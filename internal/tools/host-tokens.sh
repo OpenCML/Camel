@@ -344,8 +344,10 @@ install_host_ok() {
     [ -n "${CAMEL_HOST_HOME:-}" ] && return 0
     expected=$(install_host_expected) || expected=''
     if [ -z "$expected" ]; then
-        echo "host-tokens: refusing to install: this host is '${here}', and no expected host is known" >&2
-        echo "host-tokens: set CAMEL_INSTALL_HOST, or run install from a tree whose internal/tools/camel-gate.local.json names sshHost" >&2
+        # The sentence names the variable and its use: "no expected host is known" told a person
+        # what was missing, not what to set. One sentence, and the README's pool section quotes it word for
+        # word, so a later change to either is a change to both.
+        echo "host-tokens: refusing to install: set CAMEL_INSTALL_HOST=<host> to confirm the expected host; this host is '${here}'" >&2
         return 1
     fi
     [ "$here" = "$expected" ] && return 0
@@ -479,6 +481,15 @@ serve_broker_lock() {
         die "a self-test check started a serve on the shared pool /tmp/camel-tokens: a fixture's serve takes its own pool (CAMEL_TOKEN_DIR), the shared pool's broker lock is every run's"
     fi
     mkdir -p "$TOKEN_DIR" 2>/dev/null || die "the pool directory $TOKEN_DIR cannot be made"
+    # An upgraded broker inherits the lock from the image it replaced. The inherited
+    # descriptor *is* the lock -- same open file description, same process -- and a second `flock` on the
+    # same file would be refused even from this process (measured: the inherited fd re-locks, a fresh open
+    # is blocked), so the descriptor is adopted here instead of opened again.
+    if [ -n "${CAMEL_TOKEN_SERVE_FD:-}" ] && [ -e "/proc/$$/fd/${CAMEL_TOKEN_SERVE_FD}" ]; then
+        BROKER_FD="$CAMEL_TOKEN_SERVE_FD"
+        unset CAMEL_TOKEN_SERVE_FD
+        return 0
+    fi
     exec {BROKER_FD}>>"$BROKER_LOCK" || die "the broker lock $BROKER_LOCK cannot be opened"
     if ! flock -n "$BROKER_FD" 2>/dev/null; then
         local pid version started cwd script
@@ -750,6 +761,7 @@ holder_identity() {
 prepare() {
     [ -d "$TOKEN_DIR/queue" ] || mkdir -p "$TOKEN_DIR/queue" || die "cannot make $TOKEN_DIR"
     [ -d "$TOKEN_DIR/funnel" ] || mkdir -p "$TOKEN_DIR/funnel" || die "cannot make $TOKEN_DIR"
+    [ -d "$TOKEN_DIR/reserve" ] || mkdir -p "$TOKEN_DIR/reserve" || die "cannot make $TOKEN_DIR"
     # A pool that was configured at 24 and is now asked for 32 gets the extra files; a pool asked for fewer
     # clears the ones numbered past its size below, so the directory says what the pool is rather than what
     # it once was.
@@ -1412,6 +1424,7 @@ show() {
         fi
         i=$((i + 1))
     done
+    reserve_report
     echo "queue: (served in this order)"
     queue_list
     # A pool with room and a ticket that has waited `QUEUE_STALE_S` seconds is the shape that broke the
@@ -1475,12 +1488,87 @@ grab() { # <want> [all|upto]
     done
 }
 
-# Give back every token this process holds.
+# Give back every token this process holds. A reservation is given back with them: the tokens a ticket
+# kept for a width it never got are the pool's again the moment the wait ends, whether it ended by being
+# served, by timing out, or by the process dying and the kernel closing its descriptors.
 release_held() {
     local n
     for n in $HELD_SET; do eval "exec $((20 + n))>&-"; done
     HELD_SET=' '
     ACQ_N=0
+    reserve_clear
+}
+
+# The width the capacity can carry at all, not just now: a request wider than this is answered against the
+# capacity (it waits, and is refused when the wait runs out) and never takes a place at the head holding
+# tokens, because no token anybody gives back makes room for a width the machine cannot carry. `CAP_N` is
+# zero when the capacity is not gating at all, and then the pool's own size is the width that can be had.
+cap_carryable() { # <want>
+    local cap="$CAP_N" limit="$POOL_SIZE"
+    # The width a class can be handed at all: the tokens kept for the merge seat are not this class's to
+    # have, so a request wider than what is left of the pool is answered, not kept -- a ticket that kept
+    # tokens for a width the class limit never grants would hold the queue still for nothing.
+    [ "$CLASS_RANK" -eq 0 ] || limit=$((POOL_SIZE - FUNNEL_RESERVE))
+    [ "$limit" -ge 1 ] || limit=1
+    [ "$cap" -gt 0 ] || cap=$limit
+    [ "$cap" -le "$limit" ] || cap=$limit
+    [ "${1:-1}" -le "$cap" ]
+}
+
+# A width that is not free yet but is on its way. The ticket at the head of the queue keeps the tokens that
+# come back until it has its whole width, and then the width is issued in one go: a width is issued whole
+# or not at all, so what the pool hands back between two passes belongs to the ticket at the head before it
+# belongs to anybody behind it. The tokens it keeps are locked and running nowhere -- they are not the
+# run's yet -- and a reader that saw them counted as held with nothing running would read the pool as
+# stuck. The marker file under reserve/ is that reading: which ticket, how wide, how many it keeps now and
+# since when. Nothing about the run is here: the run starts when the width is issued.
+reserve_path() { printf '%s/reserve/%s' "$TOKEN_DIR" "$1"; }
+
+reserve_note() { # <want> <have> <since_s>
+    [ -n "${MY_TICKET:-}" ] || return 0
+    [ -d "$TOKEN_DIR/reserve" ] || mkdir -p "$TOKEN_DIR/reserve" 2> /dev/null
+    if [ "${2:-0}" -gt 0 ]; then
+        printf 'want %s\nhave %s\nsince %s\npid %s\nclass %s\nlane %s\n' \
+            "$1" "$2" "${3:-0}" "$$" "${TOKEN_CLASS:-?}" "${LANE:-?}" > "$(reserve_path "$MY_TICKET")" 2> /dev/null
+    else
+        rm -f "$(reserve_path "$MY_TICKET")" 2> /dev/null
+    fi
+    return 0
+}
+
+reserve_clear() {
+    [ -n "${MY_TICKET:-}" ] && rm -f "$(reserve_path "$MY_TICKET")" 2> /dev/null
+    return 0
+}
+
+# What the pool is keeping for the head of the queue, for `show`: the line that explains a pool with room
+# taken and work waiting. A marker whose process is gone is removed here -- a killed taker cannot write,
+# and a marker that outlived its process would read as a reservation nobody is waiting on.
+reserve_report() {
+    local f want have since pid cls lane now secs days
+    now=$(date +%s)
+    for f in "$TOKEN_DIR"/reserve/*; do
+        [ -e "$f" ] || continue
+        want=$(sed -n 's/^want //p' "$f" 2> /dev/null | head -1)
+        have=$(sed -n 's/^have //p' "$f" 2> /dev/null | head -1)
+        since=$(sed -n 's/^since //p' "$f" 2> /dev/null | head -1)
+        pid=$(sed -n 's/^pid //p' "$f" 2> /dev/null | head -1)
+        cls=$(sed -n 's/^class //p' "$f" 2> /dev/null | head -1)
+        lane=$(sed -n 's/^lane //p' "$f" 2> /dev/null | head -1)
+        case "${pid:-}" in
+            ''|*[!0-9]*) ;;
+            *) if ! kill -0 "$pid" 2> /dev/null; then rm -f "$f" 2> /dev/null; continue; fi ;;
+        esac
+        case "${have:-}" in ''|*[!0-9]*) continue ;; esac
+        [ "$have" -gt 0 ] || continue
+        secs=0
+        case "${since:-}" in
+            ''|*[!0-9]*) ;;
+            *) [ "$now" -ge "$since" ] && secs=$((now - since)) ;;
+        esac
+        echo "reserve: $have of ${want:-?} token(s) kept for the head (ticket ${f##*/}, class ${cls:-?}, lane ${lane:-?}, held ${secs}s, not yet issued, pid ${pid:-?})"
+    done
+    return 0
 }
 
 # The one routine that takes tokens: `take`, `run` and `take-up-to` all come through here, so the
@@ -1666,7 +1754,7 @@ reclaim_adopted() {
 # queue cannot hold a token nobody is using; the order still decides which waiter gets the next one
 # wherever the order is what keeps a class alive.
 acquire() {
-    local want="$1" mode="$2" t0 tms attempts=0 served=0 behind stamp n own f holding=0 parked=0 yield_said=0 order_first=0 cap_ask
+    local want="$1" mode="$2" t0 tms attempts=0 served=0 behind stamp n own f holding=0 parked=0 yield_said=0 order_first=0 cap_ask grab_want
     now_ms; t0=$NOW_MS
     HELD_SET=' '
     ACQ_N=0
@@ -1735,36 +1823,48 @@ acquire() {
         # move while a taker waits. A taker held back by it keeps its place, gives back nothing it did not
         # have to, and looks again in CAMEL_TOKEN_RECHECK_S seconds.
         pool_capacity
-        # `all` waits for a room that carries its whole width; `upto` is content with one token of it.
-        if [ "$mode" = upto ]; then cap_ask=1; else cap_ask=$want; fi
+        # `all` waits for a room that carries the rest of its width; `upto` is content with one token of it.
+        # What the taker already keeps is not counted against it: those tokens are its place in the pool.
+        if [ "$mode" = upto ]; then cap_ask=1; else cap_ask=$((want - ACQ_N)); [ "$cap_ask" -ge 1 ] || cap_ask=1; fi
+        grab_want=$want
         if capacity_short "$cap_ask"; then
-            release_held
-            # A wait for room is a wait for tokens to come back, so it takes a place in the queue: the
-            # queue is what says somebody is waiting, and a taker that waits without one reads afterwards
-            # as a taker that never waited -- `queued ticks 0/0` beside a six-hundred-second wait is how a
-            # waiting run gets reported as an instant refusal. A width the capacity cannot carry at all is
-            # the other case: no release of anybody's tokens makes room for it, so it waits holding no
-            # place, and a small request behind it is not blocked by a number that is not going to move.
-            if [ "$CAP_N" -gt 0 ] && [ "$want" -le "$CAP_N" ]; then
+            if [ "$mode" = all ] && cap_carryable "$want"; then
+                # The capacity can carry this width; what it does not have yet is the room, because other
+                # work is running. The ticket at the head waits with the tokens that come back kept for it
+                # -- up to what the capacity leaves -- and the width goes out whole when all of it is there.
+                # It is in the queue while it waits, because a wait is what the queue is for.
+                grab_want=$((ACQ_N + CAP_ROOM)); [ "$grab_want" -ge 1 ] || grab_want=1
+                if [ "$grab_want" -gt "$want" ]; then grab_want=$want; fi
                 if [ -z "$MY_TICKET" ] || [ ! -e "$TOKEN_DIR/queue/$MY_TICKET" ]; then register_ticket "$want"; fi
-            elif [ -n "$MY_TICKET" ]; then
-                drop_ticket
-                MY_TICKET=''
-            fi
-            now_ms; tms=$((NOW_MS - t0))
-            if [ "$tms" -ge $((WAIT_S * 1000)) ]; then
-                drop_ticket
-                if [ -n "${SERVING:-}" ]; then
-                    ACQ_MS=$tms
-                    echo "host-tokens: no $want token(s) of $POOL_SIZE within ${WAIT_S} s (lane=$LANE, class=$TOKEN_CLASS)" >&2
-                    return 6
+            else
+                release_held
+                # A wait for room is a wait for tokens to come back, so it takes a place in the queue: the
+                # queue is what says somebody is waiting, and a taker that waits without one reads afterwards
+                # as a taker that never waited -- `queued ticks 0/0` beside a six-hundred-second wait is how a
+                # waiting run gets reported as an instant refusal. A width the capacity cannot carry at all is
+                # the other case: no release of anybody's tokens makes room for it, so it waits holding no
+                # place, and a small request behind it is not blocked by a number that is not going to move.
+                if [ "$CAP_N" -gt 0 ] && [ "$want" -le "$CAP_N" ]; then
+                    if [ -z "$MY_TICKET" ] || [ ! -e "$TOKEN_DIR/queue/$MY_TICKET" ]; then register_ticket "$want"; fi
+                elif [ -n "$MY_TICKET" ]; then
+                    drop_ticket
+                    MY_TICKET=''
                 fi
-                die_wait "no $want token(s) of $POOL_SIZE within ${WAIT_S} s ($((tms / 1000)) s waited, lane=$LANE, class=$TOKEN_CLASS): nothing was measured, so this exits 6"
+                now_ms; tms=$((NOW_MS - t0))
+                if [ "$tms" -ge $((WAIT_S * 1000)) ]; then
+                    drop_ticket
+                    if [ -n "${SERVING:-}" ]; then
+                        ACQ_MS=$tms
+                        echo "host-tokens: no $want token(s) of $POOL_SIZE within ${WAIT_S} s (lane=$LANE, class=$TOKEN_CLASS)" >&2
+                        return 6
+                    fi
+                    die_wait "no $want token(s) of $POOL_SIZE within ${WAIT_S} s ($((tms / 1000)) s waited, lane=$LANE, class=$TOKEN_CLASS): nothing was measured, so this exits 6"
+                fi
+                [ "${CAMEL_TOKEN_QUIET:-0}" = 1 ] || capacity_note
+                attempts=$((attempts + 1))
+                sleep "$RECHECK_S" 8>&-
+                continue
             fi
-            [ "${CAMEL_TOKEN_QUIET:-0}" = 1 ] || capacity_note
-            attempts=$((attempts + 1))
-            sleep "$RECHECK_S" 8>&-
-            continue
         fi
         # A taker in the queue re-reads the load on every pass. Past the limit it hands back what it
         # holds and keeps its place -- the head does not move, and a token held while the host is over
@@ -1828,24 +1928,37 @@ acquire() {
                 release_held
                 behind="$PRED"
             else
-                grab "$want" "$mode"
+                grab "$grab_want" "$mode"
                 if [ "$ACQ_N" -ge "$want" ] || { [ "$mode" = upto ] && [ "$ACQ_N" -ge 1 ]; }; then
                     break
                 fi
-                # A part of the width is not the width: `all` gives back what it took and keeps its place,
-                # holding nothing, so no other taker waits on a run that is not running either.
-                [ "$mode" = upto ] || release_held
+                # The head keeps what came back until it has the whole width (see `reserve_note`). A part of
+                # the width is not the width: the run does not start on it, and the tokens are not offered to
+                # anybody behind the head -- they are this ticket's place in the pool, waiting to become its
+                # width. `upto` is the verb that says "what is free is enough", and it never keeps a part.
+                if [ "$mode" = all ] && [ "$ACQ_N" -gt 0 ] && cap_carryable "$want"; then
+                    reserve_note "$want" "$ACQ_N" "$((t0 / 1000))"
+                else
+                    release_held
+                fi
                 behind=''
             fi
         else
-            grab "$want" "$mode"
+            grab "$grab_want" "$mode"
             if [ "$ACQ_N" -ge "$want" ] || { [ "$mode" = upto ] && [ "$ACQ_N" -ge 1 ]; }; then
                 break
             fi
-            [ "$mode" = upto ] || release_held
             if find_pred "$TK_KEY" "$MY_TICKET"; then
+                # Not the head: what it took is not its to keep, and a token kept by a taker that is not
+                # being served is a token nobody behind it can have either.
+                release_held
                 behind="$PRED"
             else
+                if [ "$mode" = all ] && [ "$ACQ_N" -gt 0 ] && cap_carryable "$want"; then
+                    reserve_note "$want" "$ACQ_N" "$((t0 / 1000))"
+                else
+                    release_held
+                fi
                 behind=''
             fi
         fi
@@ -1882,6 +1995,9 @@ acquire() {
             sleep "0.$((RANDOM % 150 + 100))" 8>&-
         fi
     done
+    # The width is issued now: what was being kept for this ticket is the run's, and the marker that said
+    # so goes with the wait. (Before the ticket is dropped: the marker is named after it.)
+    reserve_clear
     drop_ticket
     stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     holder_identity
@@ -2212,6 +2328,9 @@ serve() {
     serve_require_installed
     serve_broker_lock
     serve_record_write
+    # The version this process is running, taken now and never re-read: the file behind `$SELF_SCRIPT` is
+    # the thing an install replaces, and the upgrade below is how this process stops being the old bytes.
+    SERVE_VERSION=$(tokens_version "$SELF_SCRIPT")
     # Its tickets are its own to clear: a helper that is killed leaves the tickets it was waiting on, and
     # the next take must not queue behind them.
     trap 'serve_record_release; reap_gone' EXIT
@@ -2236,7 +2355,13 @@ serve_loop() { # $1 = 1 for the broker, 0 for a run's lease
     BUSY_SET=' '
     SERVING=1
     CAMEL_TOKEN_QUIET=1
-    echo ready
+    # An upgraded broker is not a broker that just started: it prints the line the upgrade printed and
+    # nothing else, so an install's log has one `ready` per start, not one per upgrade.
+    if [ "${CAMEL_TOKEN_SERVE_FROM_EXEC:-0}" = 1 ]; then
+        unset CAMEL_TOKEN_SERVE_FROM_EXEC
+    else
+        echo ready
+    fi
     # The caller asks every second (its lease reads the pool on a timer), so silence is a caller that is
     # stopped or wedged: its tokens come back after $LEASE_SILENCE_S without a line, as they do when it dies,
     # and the queue is swept every $SERVE_POLL_S (a ticket left by a killed run costs the next caller at most
@@ -2248,6 +2373,9 @@ serve_loop() { # $1 = 1 for the broker, 0 for a run's lease
     # means the run is gone, and its tokens come back.
     local last=$SECONDS idle=0
     while :; do
+        # The broker follows the installed bytes: one comparison per pass, and a replacement
+        # only when the pool is quiet. A lease is not the host's serve and does not follow anything.
+        serve_upgrade_pass "$broker"
         if IFS= read -r -t "$SERVE_POLL_S" line; then
             last=$SECONDS
             idle=0
@@ -2345,6 +2473,83 @@ serve_loop() { # $1 = 1 for the broker, 0 for a run's lease
 # other lane could not lease against while the pool had free tokens).
 installed_path() {
     printf '%s\n' "${1:-${CAMEL_RUN_HOME:-${HOME:-/tmp}/camel-work/bin}/host-tokens.sh}"
+}
+
+# The broker follows the installed bytes. A host's serve is the installed copy; when a new copy
+# is written over that path, the process already serving is still the old code until it becomes the new
+# file. Each pass of its loop it compares the version it started from with the one on disk and, when they
+# differ and the pool is quiet, `exec`s the new file: same lock (inherited -- a second `flock` on the same
+# file would be refused even from this process), same pool, and no token cleared. A holder or a waiting
+# ticket is a reason to wait for the pool to be quiet, not to interrupt it -- the rule every change of the
+# pool's shape follows.
+#
+# A read that cannot be trusted is said out loud and is NOT read as "the same version": a file that is
+# gone, a `stat` that fails, or bytes that changed between the size the hash was taken from and the size
+# after it are all "cannot compare this pass". That is the shape of the three failures this line of work
+# started with: a reading that could not be taken was reported as a reading that said nothing had changed.
+SERVE_VERSION=''
+SERVE_UPGRADE_NOTE=''
+serve_note() { # <line>: one line per distinct finding, not one per pass
+    [ "$1" = "$SERVE_UPGRADE_NOTE" ] && return 0
+    SERVE_UPGRADE_NOTE="$1"
+    printf '%s\n' "$1" >&2
+}
+
+serve_upgrade_pass() { # $1 = 1 for the broker, 0 for a run's lease
+    [ "${1:-0}" = 1 ] || return 0
+    [ -n "$SERVE_VERSION" ] || return 0
+    local target size1 mtime1 size2 mtime2 v held n f
+    target=$(installed_path)
+    if [ ! -e "$target" ]; then
+        serve_note "serve ${SERVE_VERSION}: the installed copy at ${target} is gone; still serving, nothing to compare"
+        return 0
+    fi
+    size1=$(stat -c %s "$target" 2>/dev/null)
+    mtime1=$(stat -c %Y "$target" 2>/dev/null)
+    if [ -z "$size1" ] || [ -z "$mtime1" ]; then
+        serve_note "serve ${SERVE_VERSION}: cannot stat the installed copy at ${target}; not comparing it this pass"
+        return 0
+    fi
+    v=$(tokens_version "$target" 2>/dev/null)
+    size2=$(stat -c %s "$target" 2>/dev/null)
+    mtime2=$(stat -c %Y "$target" 2>/dev/null)
+    if [ -z "$v" ] || [ "$size1" != "$size2" ] || [ "$mtime1" != "$mtime2" ]; then
+        serve_note "serve ${SERVE_VERSION}: could not read the installed copy at ${target} from one end to the other (a write in progress?); not comparing it this pass"
+        return 0
+    fi
+    if [ "$v" = "$SERVE_VERSION" ]; then
+        SERVE_UPGRADE_NOTE=''
+        return 0
+    fi
+    count_held
+    held=$HELD_N
+    n=0
+    for f in "$TOKEN_DIR/queue"/t-*; do
+        [ -e "$f" ] || continue
+        ticket_alive "${f##*/}" && n=$((n + 1))
+    done
+    if [ "$held" -ne 0 ] || [ "$n" -ne 0 ]; then
+        serve_note "serve ${SERVE_VERSION}: ${target} is version ${v}; waiting for the pool to be quiet (held ${held}, queued ${n})"
+        return 0
+    fi
+    # The new file has to be a program before the old one is gone: a file that does not parse, or whose
+    # `show` does not run, is found here, while this process can still serve the pool.
+    if ! bash -n "$target" 2>/dev/null; then
+        serve_note "serve ${SERVE_VERSION}: ${target} is version ${v} but does not parse; staying on ${SERVE_VERSION}"
+        return 0
+    fi
+    if ! bash "$target" show >/dev/null 2>&1; then
+        serve_note "serve ${SERVE_VERSION}: ${target} is version ${v} but does not run (show failed); staying on ${SERVE_VERSION}"
+        return 0
+    fi
+    serve_note "serve upgraded ${SERVE_VERSION} -> ${v}"
+    export CAMEL_TOKEN_SERVE_FD="$BROKER_FD"
+    export CAMEL_TOKEN_SERVE_FROM_EXEC=1
+    # A failed `exec` would end the pool, so the shell is told to stay: the line after it says what
+    # happened instead of leaving a host with no broker and no sentence saying why.
+    shopt -s execfail
+    exec bash "$target" serve
+    serve_note "serve ${SERVE_VERSION}: exec of ${target} failed; staying on ${SERVE_VERSION}"
 }
 
 # Start a serve that stays up: its stdin is a pipe this function keeps open (a serve with no caller
@@ -3911,6 +4116,202 @@ quit
     echo "ok    a take of one beside a waiting width of twelve: served in about $cap_ms ms (the wide request holds no place in the queue)"
     checks=$((checks + 1))
     rm -rf "$cap_wpool"; mkdir -p "$cap_wpool"
+
+    # A width that is not free yet is kept for the ticket at the head of the queue. The tokens that come
+    # back are locked and counted as this ticket's place in the pool -- not issued, so the run does not
+    # start on a part of a width -- and the width goes out whole once all of it is there. The reading
+    # matters as much as the rule: a pool showing five held with nothing running would read as stuck, so
+    # `show` names the ticket, how many it keeps and for how long.
+    st_tick 'the head keeps what comes back until the width is whole'
+    local rpool="$root/reserve-pool"
+    mkdir -p "$rpool"
+    ( env CAMEL_HOST_HOME="$root/home" CAMEL_TOKEN_DIR="$rpool" CAMEL_TOKENS=6 CAMEL_TOKEN_LOAD_MAX=0 \
+        CAMEL_TOKEN_QUIET=1 bash "$0" run 4 -- sleep 10 > /dev/null 2>&1 ) &
+    rholder=$!
+    i=0
+    while [ "$i" -lt 100 ]; do
+        case "$(env CAMEL_TOKEN_DIR="$rpool" CAMEL_TOKENS=6 CAMEL_TOKEN_LOAD_MAX=0 bash "$0" show 2> /dev/null)" in
+            *'held=4'*) break ;;
+        esac
+        sleep 0.1; i=$((i + 1))
+    done
+    ( env CAMEL_HOST_HOME="$root/home" CAMEL_TOKEN_DIR="$rpool" CAMEL_TOKENS=6 CAMEL_TOKEN_LOAD_MAX=0 \
+        CAMEL_TOKEN_WAIT_S=30 bash "$0" run 6 -- true > "$root/r6.out" 2>&1 ) &
+    rtake=$!
+    sleep 1
+    rline=$(env CAMEL_TOKEN_DIR="$rpool" CAMEL_TOKENS=6 CAMEL_TOKEN_LOAD_MAX=0 bash "$0" show 2> /dev/null | sed -n 's/^\(reserve:.*\)/\1/p')
+    case "$rline" in
+        'reserve: 2 of 6 '*) echo "ok    the head keeps what came back and the reading says so: $rline" ;;
+        *) echo "FAIL  the head's reservation is not in the reading: '${rline:-none}' (needs 'reserve: 2 of 6')"; bad=$((bad + 1)) ;;
+    esac
+    checks=$((checks + 1))
+    wait "$rtake" 2> /dev/null || true
+    # The width went out whole: the issuance log says six were granted, not two and then the rest.
+    if grep -q 'take want=6 granted=6 ' "$rpool/issue.log" 2> /dev/null; then
+        echo "ok    the width is issued whole once it is whole: $(grep 'take want=6 granted=6 ' "$rpool/issue.log" | tail -1)"
+    else
+        echo "FAIL  the width was not issued whole: '$(tail -1 "$rpool/issue.log" 2> /dev/null)'"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+    kill -9 "$rholder" 2> /dev/null; wait "$rholder" 2> /dev/null
+
+    # A wait that runs out gives the kept tokens back: a reservation that outlived its wait would leave the
+    # pool holding seats for a ticket nobody is waiting on, which is worse than the wait it came from.
+    st_tick 'a wait that runs out gives the kept tokens back'
+    ( env CAMEL_HOST_HOME="$root/home" CAMEL_TOKEN_DIR="$rpool" CAMEL_TOKENS=6 CAMEL_TOKEN_LOAD_MAX=0 \
+        CAMEL_TOKEN_QUIET=1 bash "$0" run 5 -- sleep 40 > /dev/null 2>&1 ) &
+    rholder=$!
+    i=0
+    while [ "$i" -lt 100 ]; do
+        case "$(env CAMEL_TOKEN_DIR="$rpool" CAMEL_TOKENS=6 CAMEL_TOKEN_LOAD_MAX=0 bash "$0" show 2> /dev/null)" in
+            *'held=5'*) break ;;
+        esac
+        sleep 0.1; i=$((i + 1))
+    done
+    ( env CAMEL_HOST_HOME="$root/home" CAMEL_TOKEN_DIR="$rpool" CAMEL_TOKENS=6 CAMEL_TOKEN_LOAD_MAX=0 \
+        CAMEL_TOKEN_WAIT_S=2 bash "$0" take 6 > "$root/r6b.out" 2>&1 ) &
+    rtake=$!
+    sleep 1
+    rline=$(env CAMEL_TOKEN_DIR="$rpool" CAMEL_TOKENS=6 CAMEL_TOKEN_LOAD_MAX=0 bash "$0" show 2> /dev/null | sed -n 's/^\(reserve:.*\)/\1/p')
+    case "$rline" in
+        'reserve: 1 of 6 '*) echo "ok    the wait keeps one token and says so: $rline" ;;
+        *) echo "FAIL  the wait's kept token is not in the reading: '${rline:-none}' (needs 'reserve: 1 of 6')"; bad=$((bad + 1)) ;;
+    esac
+    checks=$((checks + 1))
+    wait "$rtake" 2> /dev/null; rrc=$?
+    rafter=$(env CAMEL_TOKEN_DIR="$rpool" CAMEL_TOKENS=6 CAMEL_TOKEN_LOAD_MAX=0 bash "$0" show 2> /dev/null)
+    case "$rafter" in
+        *'reserve:'*) echo "FAIL  a reservation outlived the wait that made it: $(printf '%s\n' "$rafter" | sed -n 's/^\(reserve:.*\)/\1/p')"; bad=$((bad + 1)) ;;
+        *'free=1 held=5'*) echo "ok    a wait that ran out gave the kept token back (rc=$rrc, free=1 held=5)" ;;
+        *) echo "FAIL  the kept token did not come back: '$(printf '%s\n' "$rafter" | sed -n 's/^\(free=.*\)/\1/p')' (needs free=1 held=5)"; bad=$((bad + 1)) ;;
+    esac
+    checks=$((checks + 1))
+    kill -9 "$rholder" 2> /dev/null; wait "$rholder" 2> /dev/null
+
+    # A width the capacity cannot carry never keeps anything: no token anybody gives back makes room for it,
+    # so it waits without a place at the head and is answered against the capacity, as before.
+    st_tick 'a width the capacity cannot carry keeps nothing'
+    ( env CAMEL_HOST_HOME="$root/home" CAMEL_TOKEN_DIR="$rpool" CAMEL_TOKENS=30 CAMEL_TOKEN_LOAD_MAX=0 \
+        CAMEL_TOKEN_LOAD_NOW=100 CAMEL_TOKEN_WAIT_S=3 CAMEL_TOKEN_QUIET=1 bash "$0" take 12 > "$root/r12.out" 2>&1 ) &
+    rwide=$!
+    sleep 1
+    rline=$(env CAMEL_TOKEN_DIR="$rpool" CAMEL_TOKENS=30 CAMEL_TOKEN_LOAD_MAX=0 CAMEL_TOKEN_LOAD_NOW=100 \
+        bash "$0" show 2> /dev/null | sed -n 's/^\(reserve:.*\)/\1/p')
+    if [ -z "$rline" ]; then
+        echo 'ok    a width wider than the capacity keeps nothing (no reserve line while it waits)'
+    else
+        echo "FAIL  a width wider than the capacity kept tokens: '$rline'"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+    wait "$rwide" 2> /dev/null || true
+    echo "    its answer: $(head -1 "$root/r12.out")"
+    rm -rf "$rpool"; mkdir -p "$rpool"
+
+    # The census line keeps its shape: the new reading is a line of its own, so every check and every run
+    # that reads `free= held= peak=` still reads what it read before.
+    st_tick 'the census line keeps its shape'
+    rcensus=$(env CAMEL_HOST_HOME="$root/home" CAMEL_TOKEN_DIR="$rpool" CAMEL_TOKENS=6 CAMEL_TOKEN_LOAD_MAX=0 \
+        bash "$0" show 2> /dev/null | grep -c '^free=[0-9][0-9]* held=[0-9][0-9]* peak=[0-9][0-9]*$')
+    if [ "${rcensus:-0}" -eq 1 ]; then
+        echo 'ok    the census line is still free=N held=N peak=N, with no field added to it'
+    else
+        echo "FAIL  the census line changed shape: $(env CAMEL_TOKEN_DIR="$rpool" CAMEL_TOKENS=6 bash "$0" show 2> /dev/null | grep '^free=')"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+
+    # The broker follows the installed bytes. A serve is started from a copy of this file, a
+    # token is taken, the copy is replaced by a newer one, and the assertions are: no upgrade while the
+    # token is held and `show` still names the old version; after the token is back, `serve upgraded
+    # <old> -> <new>` within tens of seconds, `show` names the new version, and the pool gave back exactly
+    # what it took (the census, which is the ledger: free=3 held=0).
+    st_tick 'the broker follows the installed bytes'
+    up_root="$root/upgrade"
+    mkdir -p "$up_root/bin" "$up_root/home" "$up_root/pool"
+    cp "$SELF_SCRIPT" "$up_root/bin/host-tokens.sh"
+    up_old=$(tokens_version "$up_root/bin/host-tokens.sh")
+    { cat "$SELF_SCRIPT"; echo '# the newer copy an install would have written'; } > "$up_root/new.sh"
+    up_new=$(tokens_version "$up_root/new.sh")
+    up_show() {
+        env CAMEL_HOST_HOME="$up_root/home" CAMEL_RUN_HOME="$up_root/bin" CAMEL_TOKEN_DIR="$up_root/pool" \
+            CAMEL_TOKENS=3 CAMEL_TOKEN_LOAD_MAX=0 bash "$SELF_SCRIPT" show 2>/dev/null
+    }
+    ( exec env CAMEL_HOST_HOME="$up_root/home" CAMEL_RUN_HOME="$up_root/bin" CAMEL_TOKEN_DIR="$up_root/pool" \
+        CAMEL_TOKENS=3 CAMEL_TOKEN_LOAD_MAX=0 CAMEL_TOKENS_SERVE_FROM_INSTALLED=0 \
+        bash "$up_root/bin/host-tokens.sh" serve < /dev/null > "$up_root/serve.log" 2>&1 ) &
+    up_serve=$!
+    i=0
+    while [ "$i" -lt 100 ]; do
+        grep -q '^ready$' "$up_root/serve.log" 2>/dev/null && break
+        sleep 0.1; i=$((i + 1))
+    done
+    up_ver0=$(up_show | sed -n 's/^serve: pid [0-9]* version \([^ ]*\).*/\1/p')
+    # The token has to outlive the `take` that took it: `take` is a function of *this* shell (a subprocess
+    # of the script would return the lock when it exits), and the subshell keeps the descriptors across
+    # `exec`, so the sleep is the holder and killing it returns the token the way killing any holder does.
+    ( TOKEN_DIR="$up_root/pool" POOL_SIZE=3 CAMEL_HOST_HOME="$up_root/home" CAMEL_TOKEN_DIR="$up_root/pool" \
+      CAMEL_TOKENS=3 CAMEL_TOKEN_LOAD_MAX=0 CAMEL_TOKEN_QUIET=1 CAMEL_LANE=selftest take 1 > /dev/null 2>&1; exec sleep 20 ) &
+    up_holder=$!
+    i=0
+    while [ "$i" -lt 100 ]; do
+        case "$(up_show)" in *'held=1'*) break ;; esac
+        sleep 0.1; i=$((i + 1))
+    done
+    cp "$up_root/new.sh" "$up_root/bin/host-tokens.sh"
+    sleep 3
+    up_mid=$(sed -n 's/^\(serve upgraded.*\)/\1/p' "$up_root/serve.log")
+    up_ver_mid=$(up_show | sed -n 's/^serve: pid [0-9]* version \([^ ]*\).*/\1/p')
+    kill "$up_holder" 2> /dev/null; wait "$up_holder" 2> /dev/null
+    i=0
+    while [ "$i" -lt 300 ]; do
+        up_line=$(sed -n 's/^\(serve upgraded.*\)/\1/p' "$up_root/serve.log")
+        [ -n "$up_line" ] && break
+        sleep 0.1; i=$((i + 1))
+    done
+    up_ver_after=$(up_show | sed -n 's/^serve: pid [0-9]* version \([^ ]*\).*/\1/p')
+    up_census=$(up_show | sed -n 's/^\(free=.*\)/\1/p')
+    kill "$up_serve" 2> /dev/null; wait "$up_serve" 2> /dev/null
+    if [ -n "$up_old" ] && [ "$up_old" != "$up_new" ] && [ "$up_ver0" = "$up_old" ] && [ -z "$up_mid" ] \
+        && [ "$up_ver_mid" = "$up_old" ] && [ "$up_line" = "serve upgraded ${up_old} -> ${up_new}" ] \
+        && [ "$up_ver_after" = "$up_new" ] && [ "${up_census%% peak=*}" = 'free=3 held=0' ]; then
+        echo "ok    the broker follows the installed bytes: held ${up_old} -> no upgrade, released -> ${up_line}, census ${up_census}"
+    else
+        echo "FAIL  the broker did not follow the installed bytes: old='$up_old' new='$up_new' version-at-start='$up_ver0' upgraded-while-held='${up_mid:-none}' version-while-held='$up_ver_mid' upgrade-line='${up_line:-none}' version-after='$up_ver_after' census='${up_census:-none}'"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+
+    # The refusal to install says which variable confirms the host, and the same command with
+    # that variable set installs. The half that refuses runs with no `CAMEL_HOST_HOME` (the check host
+    # stands aside only for a fixture's own home) and in a directory with no settings file, so the
+    # sentence is produced rather than inherited.
+    st_tick 'install says which variable confirms the host'
+    in_root="$root/installmsg"
+    mkdir -p "$in_root/nohost/home" "$in_root/nohost/pool" "$in_root/withhost/home" "$in_root/withhost/pool"
+    in_msg=$(cd "$in_root/nohost" && env -u CAMEL_HOST_HOME -u CAMEL_INSTALL_HOST -u CAMEL_TOKEN_DIR -u CAMEL_TOKENS \
+        HOME="$in_root/nohost/home" CAMEL_RUN_HOME="$in_root/nohost/bin" \
+        bash "$SELF_SCRIPT" install 2>&1 > /dev/null)
+    in_rc=$?
+    in_ok=$(cd "$in_root/withhost" && env -u CAMEL_HOST_HOME -u CAMEL_TOKEN_DIR -u CAMEL_TOKENS \
+        HOME="$in_root/withhost/home" CAMEL_RUN_HOME="$in_root/withhost/bin" \
+        CAMEL_TOKEN_DIR="$in_root/withhost/pool" CAMEL_TOKENS=3 CAMEL_TOKEN_LOAD_MAX=0 \
+        CAMEL_INSTALL_HOST="$(hostname)" bash "$SELF_SCRIPT" install 2>&1 > /dev/null)
+    in_ok_rc=$?
+    if [ -d "$in_root/withhost/home/.cache/camel-host/tokens/serve.lock" ]; then
+        kill "$(cat "$in_root/withhost/home/.cache/camel-host/tokens/serve.lock/pid" 2>/dev/null)" 2> /dev/null
+    fi
+    if [ -f "$in_root/withhost/home/.cache/camel-host/tokens/serve.stdin.holder" ]; then
+        kill "$(cat "$in_root/withhost/home/.cache/camel-host/tokens/serve.stdin.holder" 2>/dev/null)" 2> /dev/null
+    fi
+    case "$in_msg" in
+        *"refusing to install: set CAMEL_INSTALL_HOST=<host> to confirm the expected host; this host is '"*"'"*)
+            if [ "$in_rc" -eq 4 ] && [ "$in_ok_rc" -eq 0 ] && [ -x "$in_root/withhost/bin/host-tokens.sh" ]; then
+                echo "ok    the refusal names the variable and the same command installs with it: ${in_msg}"
+            else
+                echo "FAIL  the refusal names CAMEL_INSTALL_HOST, but rc=$in_rc and with it set rc=$in_ok_rc (target present: $([ -x "$in_root/withhost/bin/host-tokens.sh" ] && echo yes || echo no)); its words: $in_ok"; bad=$((bad + 1))
+            fi ;;
+        *)
+            echo "FAIL  the install refusal does not name CAMEL_INSTALL_HOST (rc=$in_rc): '${in_msg:-none}'"; bad=$((bad + 1)) ;;
+    esac
+    checks=$((checks + 1))
 
     st_tick 'end'
     # A fixture's serve is not left running. The serves the checks start are detached so that they
