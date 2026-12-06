@@ -74,8 +74,8 @@ struct FrameLayout {
     ///
     /// The type is `const void` because this header must not include `camel/runtime/exec_plan.h`
     /// (that header includes `camel/runtime/graph.h`, which includes this one): the only code that
-    /// casts it back is `execPlanAtVersion` in `src/stdlib/std/exec/exec_plan.cpp`, and what it
-    /// casts to is `const ExecPlan`, never anything else.
+    /// casts it back is `execPlanAtVersion` in `src/kernel/runtime/exec_plan_store.cpp`, and what
+    /// it casts to is `const ExecPlan`, never anything else.
     mutable std::shared_ptr<const void> execPlanOwner;
     /// The bytecode engine's own state about this version -- where its bytecode starts, how long it
     /// is, the JIT entry it made, and the lease that keeps its bytecode range: made on the
