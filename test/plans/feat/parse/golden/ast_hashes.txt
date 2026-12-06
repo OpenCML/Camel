@@ -2388,6 +2388,7 @@ a4f84544f9ff8a0d ok test/cases/compile/transforms/matmul_transpose_vector_rhs.cm
 d40aceafea66c018 ok test/cases/compile/transforms/mean_axis1_keepdims_gradient_reads_the_row_length.cml
 dd4e4da25f0b63fb ok test/cases/compile/transforms/mean_axis_last_through_the_engine.cml
 467650ad236d95f4 ok test/cases/compile/transforms/mean_axis_last_through_the_library.cml
+460a6ecf401a6527 ok test/cases/compile/transforms/mean_axis_two_lanes.cml
 3c56704109b3c184 ok test/cases/compile/transforms/min_gradient_both_legs.cml
 19446d00d4607cab ok test/cases/compile/transforms/minimum_gradient_both_legs.cml
 ba7ed89ff63d4fcc ok test/cases/compile/transforms/mixed_loop_answer_gradient.cml
