@@ -309,14 +309,18 @@ gc_node_ref_t emptyExtentsNode(WalkContext &ctx) {
 /// `sum_stated(answer, [])`, whose extents check refuses an array of any other rank instead of
 /// reading its slot at the wrong width. Handing the array on is how a loop's scalar accumulator
 /// added the slot's pointer as an f64: a subnormal that moved between runs, with no diagnostic.
+///
+/// Which element type the place holds is not part of the rule: the walk is answered an array for an
+/// `f16`, a `bf16`, a `c64` or a `c128` place exactly as for an `f64` one, and reading the array
+/// where the place reads a value is the same defect at any of them. So the two types are read, not
+/// their codes: the place states a type that is not an array, and the answer is an array whose
+/// element type is that same type.
 gc_node_ref_t elementOfArrayAnswer(WalkContext &ctx, Type *space, gc_node_ref_t node) {
     if (node == rt::kInvalidNodeRef || space == nullptr) {
         return node;
     }
-    const camel::core::type::TypeCode code = space->code();
-    if (code != camel::core::type::TypeCode::Float64 &&
-        code != camel::core::type::TypeCode::Float32) {
-        return node;
+    if (space->code() == camel::core::type::TypeCode::Array) {
+        return node; // the place reads an array, and an array is what it was answered
     }
     const camel::runtime::DraftNode *const answer = ctx.draft->node(node);
     const Type *const answerType = answer != nullptr ? answer->header.dataType : nullptr;
@@ -325,7 +329,13 @@ gc_node_ref_t elementOfArrayAnswer(WalkContext &ctx, Type *space, gc_node_ref_t 
     }
     const auto *const array   = static_cast<const ArrayType *>(answerType);
     const Type *const element = array != nullptr ? array->elemType() : nullptr;
-    if (element == nullptr || element->code() != code) {
+    if (element == nullptr || element->code() != space->code()) {
+        return node;
+    }
+    // A code does not settle a type on its own (a struct's identity, an array's element type), so
+    // the two types have to assign to each other: that is the same type, whatever the code counts.
+    Type *const elementType = const_cast<Type *>(element);
+    if (!elementType->assignableFrom(space) || !space->assignableFrom(elementType)) {
         return node;
     }
     const gc_node_ref_t extents = emptyExtentsNode(ctx);
