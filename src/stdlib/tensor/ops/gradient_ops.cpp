@@ -65,7 +65,20 @@ slot_t dimKernel(ArgsView &, ArgsView &norm, context::Context &) {
 slot_t sumToKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("sum_to", [&] {
         const Shape at = shapeArg(norm, 1);
-        return wrap(norm.resultType(), k::sumTo(tensorArg(norm, 0), at, resultAllocator()));
+        Array *const reduced = k::sumTo(tensorArg(norm, 0), at, resultAllocator());
+        if (at.empty()) {
+            // A rank-zero target is the reduction to one number, and a rank-zero tensor **is**
+            // its element (design principles 5.4): the declaration's own example says the answer
+            // is `10.0` and not an array holding it (`lib/tensor/tensor.cml#sum_to`). Handing
+            // that rank-zero array out boxed let a reader that asked for the element -- a loop's
+            // scalar accumulator, a `float` slot -- read the array's pointer as a number: a
+            // subnormal whose low bits moved between runs. The wrap is at the element type for an
+            // empty target, which is what `sum` does with the same reduction
+            // (`reduction_ops.cpp#sumAllKernel`); the declaration keeps `T[...]`, whose rank-zero
+            // case is the element itself and so is not contradicted here.
+            return wrap(static_cast<ArrayType *>(norm.resultType())->elemType(), reduced);
+        }
+        return wrap(norm.resultType(), reduced);
     });
 }
 
