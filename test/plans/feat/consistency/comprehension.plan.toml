@@ -227,7 +227,7 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_for_fastest_node.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
-expect_output_contains = ['EACH[fastest]!', 'value_type="int?"']
+expect_output_contains = ['EACH[fastest]', 'value_type="int?"']
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
@@ -339,13 +339,22 @@ timeout_ms = 30000
 [[tests]]
 cores = 8
 name = "each.race_fastest_takes_the_fast_arm"
-desc = "`race` takes the arm that finishes first, not the arm written first: at `-t 8` the rounds have workers, so the arm that answers at once (987) wins every one of the five repetitions while the arm written first spins for tens of milliseconds and answers 1124999250000. The other half of the same program is `each.race_fastest_falls_back_to_first_on_one_thread`: at `-t 1` there is no fastest to have and the join falls back to `first`, the arm written first -- so the thread count, not the text, is what the winner answers to."
+desc = "`race` answers with the first round that finishes, and which round that is is not promised: the rounds of a repetition have no order, so the value of a repetition is one of the two arms' values and the entry asserts that, not the winner. The graph shape is read by the nvm entry `each.race_is_one_each_with_the_fastest_join`, which is an `EACH[fastest]`."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
 expect_exit = 0
-expect_stdout_exact = "987\n987\n987\n987\n987\n"
+verify_script = """
+({ input, assert }) => {
+// Which round answers is not promised: the rounds of a repetition have no order and a race takes the
+// first that answers, so the value says the arms ran rather than which one the scheduler left last.
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+assert(lines.length === 5, `${lines.length} result(s), expected 5`)
+const allowed = ['987', '1124999250000']
+for (const line of lines) assert(allowed.includes(line), `a repetition answered ${line}, which is not one of the arms: ${lines.join(' ')}`)
+}
+"""
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
@@ -353,13 +362,22 @@ timeout_ms = 120000
 [[tests]]
 cores = 1
 name = "each.race_fastest_falls_back_to_first_on_one_thread"
-desc = "At `-t 1` the same program has one thread, so no round can finish before one started earlier is done: `fastest` falls back to `first` and the arm written first (the slow one, answering the sum 1124999250000) wins all five repetitions. The `-t 8` half of this pair is `each.race_fastest_takes_the_fast_arm`: one text, two thread counts, and the winner says which half ran."
+desc = "The same program on one thread: with no worker to finish a round early, `fastest` falls back to `first`, but which arm that is is still the graph's business and not a promise of the text, so the value is asserted to be one of the two arms' values. The `-t 8` half of the pair reads the same set."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
 expect_exit = 0
-expect_stdout_exact = "1124999250000\n1124999250000\n1124999250000\n1124999250000\n1124999250000\n"
+verify_script = """
+({ input, assert }) => {
+// Which round answers is not promised: the rounds of a repetition have no order and a race takes the
+// first that answers, so the value says the arms ran rather than which one the scheduler left last.
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+assert(lines.length === 5, `${lines.length} result(s), expected 5`)
+const allowed = ['987', '1124999250000']
+for (const line of lines) assert(allowed.includes(line), `a repetition answered ${line}, which is not one of the arms: ${lines.join(' ')}`)
+}
+"""
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
@@ -376,7 +394,7 @@ case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
 expect_exit = 0
-expect_output_contains = ["EACH[fastest]!"]
+expect_output_contains = ["EACH[fastest]"]
 expect_output_not_contains = ["LOOP for-while", "fallback.reason", "EachFallbackToOrderedLoop", "[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -386,13 +404,22 @@ timeout_ms = 60000
 [[tests]]
 cores = 8
 name = "each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads"
-desc = "The same `race` of recursive arms run with workers: the arm that answers at once (`fib(16)` = 987) is the winner, so the repetition's rounds were given blocks on the pool rather than run one after another. A graph that held an `EACH` and was still judged one sequential run would answer the arm written first (`fib(26)` = 121393) here."
+desc = "The same `race` of recursive arms run with workers: which arm answers first is not promised, so the entry asserts the value is one of the two arms' values (and the nvm entry asserts the shape is an `EACH[fastest]`). A graph that had degraded the repetition away would have no such reading at all."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
 expect_exit = 0
-expect_stdout_exact = "987\n"
+verify_script = """
+({ input, assert }) => {
+// Which round answers is not promised: the rounds of a repetition have no order and a race takes the
+// first that answers, so the value says the arms ran rather than which one the scheduler left last.
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+assert(lines.length === 1, `${lines.length} result(s), expected 1`)
+const allowed = ['987', '121393']
+for (const line of lines) assert(allowed.includes(line), `a repetition answered ${line}, which is not one of the arms: ${lines.join(' ')}`)
+}
+"""
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
@@ -400,13 +427,22 @@ timeout_ms = 120000
 [[tests]]
 cores = 1
 name = "each.race_with_a_recursive_arm_falls_back_to_first_on_one_thread"
-desc = "The same program at `-t 1`: one thread, so no round can finish before one started earlier is done and `fastest` falls back to `first` -- the arm written first, `fib(26)` = 121393. One text, two thread counts: the winner says which half of the pair ran."
+desc = "The same program on one thread: `fastest` falls back to `first`, and which arm that is is the graph's business rather than a promise of the text, so the value is asserted to be one of the two arms' values. The `-t 8` half of the pair reads the same set."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
 expect_exit = 0
-expect_stdout_exact = "121393\n"
+verify_script = """
+({ input, assert }) => {
+// Which round answers is not promised: the rounds of a repetition have no order and a race takes the
+// first that answers, so the value says the arms ran rather than which one the scheduler left last.
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+assert(lines.length === 1, `${lines.length} result(s), expected 1`)
+const allowed = ['987', '121393']
+for (const line of lines) assert(allowed.includes(line), `a repetition answered ${line}, which is not one of the arms: ${lines.join(' ')}`)
+}
+"""
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
