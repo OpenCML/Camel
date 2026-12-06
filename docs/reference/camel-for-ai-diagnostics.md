@@ -58,7 +58,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 254
+**Semantic — errors** (`SemanticDiag`) — 256
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -314,6 +314,8 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `AtomicUnlistedExclusive` | The 'exclusive' resource '{0}' is used in this 'atomic' block but is not in its list. |
 | `AtomicUnknownFootprint` | What this 'atomic' block touches cannot be told: {0}. |
 | `AtomicEntryNotAResource` | '{0}' in the list of this 'atomic' block is not a resource. |
+| `TopLevelValueHasEffect` | A module's top level declares values and constants; a write outside the program belongs in a function or in the entry, and computing '{0}' here reaches outside. |
+| `ExportedFunctionNeedsResultType` | The exported function '{0}' writes no return type. |
 
 **Semantic — warnings** (`SemanticDiag`) — 16
 
