@@ -376,7 +376,7 @@ vowel space other
 **对 `T?` 与 `T!` 的固定模式。** 被匹配的值是 `T?` 或 `T!` 时，`match` 恰好有两个分支：
 
 - `T?`：`case null`，加上 `case v`（把取出的值绑定为 `v`，类型 `T`）或 `case _`。
-- `T!`：`case error e`（把错误绑定为 `e`，有 `e.kind`、`e.message`、`e.location`），加上 `case v` 或 `case _`。
+- `T!`：`case error`（只接错误，不绑定），或 `case error e`（把错误绑定为 `e`，有 `e.kind`、`e.message`、`e.location`），加上 `case v` 或 `case _`。模式开头的 `error` 是关键字，不作绑定名：`case error` 只接错误，不会被当成接住一切的绑定；在别处 `error` 仍可以当名字用。
 
 ```cml
 func show(x: int?) => string {
