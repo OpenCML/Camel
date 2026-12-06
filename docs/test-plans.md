@@ -1267,10 +1267,17 @@ Every `[[tests]]` entry may use these common fields:
   reports. That half speaks about **time**: a window
   with a co-tenant makes a timing from it unreadable, and a functional assertion that failed in it
   failed just the same, so the gpu observation prints the comparability line beside its reading and
-  judges every functional failure in every window. What it does not judge is a case the machine
-  **refused** (CUDA out of memory, the device not there, the driver saying the resource is busy):
-  such a case did not run, it is taken out of the red set with the driver's own words kept, and it is
-  neither red nor green.
+  judges every functional failure in every window. A failure is one of three things, and the reading
+  keeps them apart: a **red** (the code answered wrongly -- compared with the baseline and reported
+  as a new red), a case the machine **refused** (CUDA out of memory, the device not there, the driver
+  saying the resource is busy, a `#gpu` scope this machine cannot run -- the case never ran), or a
+  case whose red was its **own timing margin** in a window the comparability line calls not
+  comparable (the runner's `below the 4x margin` sentence, whose two figures are the case's own
+  `cpu_ms` and bound; the figure states how the case was scheduled, so it did not measure). The last
+  two are taken out of the red set, named on their own lines, and are neither red nor green. The
+  observation's row in `summary.json` says all three: it decides, and its excerpt carries the
+  reading's `total`/`pass`/`fail`/`skip`/`refused`, the count of each class, and each class's names
+  with the words it was given.
 - `normalizers`
   Optional string array applied to captured output before assertions.
 - `envs`

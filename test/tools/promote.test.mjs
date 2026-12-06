@@ -32,6 +32,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 import { acquireLock, killJobProcesses, startTimeOf } from '../../scripts/lib/job.mjs'
+import { judgeReading } from '../../scripts/lib/promotion-compare.mjs'
 import { killProcessTree } from './kill-tree.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -432,6 +433,48 @@ if (want('compare')) {
     const files = reportsOf(job)
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
     check('the record names the tier its summary measured', record.tier === 'fast', JSON.stringify(record.tier))
+}
+
+// The gpu observation's reds are the cases of a second plan run, and until the tooling wrote one row
+// per case the only row it wrote was named after the layer itself: every case of the plan is absent
+// from the earlier record, and comparing them as they stand would call the whole layer new on the
+// first promotion after they became nameable. So a red of that plan is a first reading while the
+// earlier record holds none of it -- and once it does, they compare by name like everything else: the
+// six that are there are known, and the seventh is news.
+{
+    const gpuRows = ['gpu/case_a', 'gpu/case_b', 'gpu/case_c', 'gpu/case_d', 'gpu/case_e', 'gpu/case_f']
+        .map((key) => {
+            const [plan, test] = key.split('/')
+            return { plan, test, red: true }
+        })
+    const keyOf = (row) => `${row.plan}\t${row.test}`
+    const judgedFirst = judgeReading(gpuRows, {
+        known: new Set(),
+        added: new Set(),
+        tierOfCase: () => null,
+        firstReadPlan: 'gpu',
+    })
+    check(
+        'gpu reds whose plan the earlier record could not name are first readings, not new reds',
+        judgedFirst.newReds.length === 0 && judgedFirst.firstRead.length === 6,
+        JSON.stringify(judgedFirst),
+    )
+    const judgedKnown = judgeReading(gpuRows, { known: new Set(gpuRows.map(keyOf)), added: new Set(), tierOfCase: () => null })
+    check(
+        'once the record carries the gpu reds, they are known by name',
+        judgedKnown.newReds.length === 0 && judgedKnown.firstRead.length === 0,
+        JSON.stringify(judgedKnown),
+    )
+    const judgedSeventh = judgeReading([...gpuRows, { plan: 'gpu', test: 'case_g', red: true }], {
+        known: new Set(gpuRows.map(keyOf)),
+        added: new Set(),
+        tierOfCase: () => null,
+    })
+    check(
+        'and the seventh gpu red is news, because the record now says which cases it had',
+        judgedSeventh.newReds.join() === 'gpu\tcase_g' && judgedSeventh.firstRead.length === 0,
+        JSON.stringify(judgedSeventh),
+    )
 }
 
 }

@@ -55,6 +55,28 @@ try {
     Check 'the plan counts the summary carried were not touched' ($doc.summary.pass -eq 2 -and $doc.summary.fail -eq 0)
     Check 'the plan timings are not touched' (@($doc.test_timings).Count -eq 1)
 
+    # A gpu row carries the cases it is red for, and each is written as its own red, keyed by case name:
+    # a red table is keyed by case, and a row named after the layer would say "the gpu layer is red" and
+    # never which case. The row itself stays one row, and nothing else in the record moves.
+    $casesPath = Join-Path $root 'gpu-cases.json'
+    [System.IO.File]::WriteAllText($casesPath, ($summary | ConvertTo-Json -Depth 10), (New-Object System.Text.UTF8Encoding($false)))
+    $entriesWithCases = @(
+        [pscustomobject]@{ name = 'check-doc-links'; exit = 0; status = 'pass'; severity = 'green'; plan = 'check'; decides = $true; excerpt = @(); findings = $null }
+        [pscustomobject]@{ name = 'gpu-plans'; exit = 1; status = 'fail'; severity = 'red'; plan = 'gpu'; decides = $true; excerpt = @('red: a.case, b.case'); findings = $null; reds = @('a.case', 'b.case') }
+    )
+    $note5 = Add-CamelCheckEntries -SummaryPath $casesPath -Entries $entriesWithCases
+    Check 'the note counts rows, not the cases behind one row' ($note5 -like 'wrote 2 check reading(s) (1 red) into *')
+    $doc5 = Get-Content -LiteralPath $casesPath -Raw | ConvertFrom-Json
+    $gpuReds = @($doc5.reading_record.reds | Where-Object { $_.plan -eq 'gpu' })
+    Check 'a gpu row writes one red row per case it is red for' ($gpuReds.Count -eq 2)
+    Check 'each gpu red is keyed by the case name and keeps the list shape' `
+        ((@($gpuReds | ForEach-Object { $_.test }) -join ',') -eq 'a.case,b.case' -and
+            @($gpuReds | Where-Object { $null -ne $_.plan_path }).Count -eq 0 -and
+            @($gpuReds | Where-Object { $_.plan -ne 'gpu' }).Count -eq 0)
+    Check 'the row itself is still one row, named after the layer' `
+        (@($doc5.checks | Where-Object { $_.name -eq 'gpu-plans' }).Count -eq 1 -and @($doc5.checks).Count -eq 2)
+    Check 'the plan red beside them was not touched' (@($doc5.reading_record.reds | Where-Object { $_.test -eq 'a.red' }).Count -eq 1 -and @($doc5.reading_record.reds).Count -eq 3)
+
     # A host with no CUDA device: that row is written as "asked, and the answer is about the machine"
     # -- skipped / none / does not decide -- and it adds no red to the reading. A green row would be
     # read as "the gpu layer is green", which it was not asked, and a red one as a defect in the code.
@@ -71,13 +93,13 @@ try {
     [System.IO.File]::WriteAllText($hostPath, ($hostSummary | ConvertTo-Json -Depth 10), (New-Object System.Text.UTF8Encoding($false)))
     $notApplicable = @(
         [pscustomobject]@{ name = 'check-doc-links'; exit = 0; status = 'pass'; severity = 'green'; plan = 'check'; decides = $true; excerpt = @(); findings = $null; lines = 0; truncated = $false }
-        [pscustomobject]@{ name = 'gpu-plans'; exit = 0; status = 'skipped'; severity = 'none'; plan = 'gpu'; decides = $false; excerpt = @('not applicable on this host (no CUDA device): CUDA device 0 is not available (tiles:available() is false)'); findings = $null; lines = 1; truncated = $false }
+        [pscustomobject]@{ name = 'gpu-plans'; exit = 0; status = 'skipped'; severity = 'none'; plan = 'gpu'; decides = $true; excerpt = @('not applicable on this host (no CUDA device): CUDA device 0 is not available (tiles:available() is false)'); findings = $null; lines = 1; truncated = $false }
     )
     $note4 = Add-CamelCheckEntries -SummaryPath $hostPath -Entries $notApplicable
     Check 'a host with no CUDA device writes both rows and calls it zero red' ($note4 -like 'wrote 2 check reading(s) (0 red) into *')
     $doc4 = Get-Content -LiteralPath $hostPath -Raw | ConvertFrom-Json
     $gpuRow = @($doc4.checks | Where-Object { $_.name -eq 'gpu-plans' })[0]
-    Check 'the gpu row says skipped, none and that it does not decide' ($gpuRow.status -eq 'skipped' -and $gpuRow.severity -eq 'none' -and $gpuRow.decides -eq $false)
+    Check 'the gpu row says skipped, none, and keeps that it decides' ($gpuRow.status -eq 'skipped' -and $gpuRow.severity -eq 'none' -and $gpuRow.decides -eq $true)
     Check 'the gpu row keeps the probe sentence' ((@($gpuRow.excerpt) -join ' ') -like '*no CUDA device*')
     Check 'and the gpu row adds no red to the reading' (@($doc4.reading_record.reds | Where-Object { $_.test -eq 'gpu-plans' }).Count -eq 0)
     Check 'the plan red is still there beside it' (@($doc4.reading_record.reds | Where-Object { $_.test -eq 'a.red' }).Count -eq 1)
