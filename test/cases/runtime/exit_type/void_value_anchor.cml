@@ -1,0 +1,7 @@
+/// A `main` that declares `void` and whose body's last value is a plain computation: the value is
+/// dropped by the declaration, and the graph keeps an anchor of it as exit plumbing while it has no
+/// value return node.
+func main() => void sync {
+    let x = 1 + 2
+    println(x)
+}

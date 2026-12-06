@@ -1,0 +1,7 @@
+/// A `main` that declares a value and gives one: the front end accepts this program, and the two
+/// `test::` passes beside it (`test:no_value_return`, `test:no_value_return_run`) are what clear the
+/// return node afterwards -- the shape a body that gives nothing would have left, which a program
+/// cannot write any more.
+func main() => int sync {
+    return 41 + 1
+}

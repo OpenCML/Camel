@@ -1,0 +1,5 @@
+/// A `main` that declares `int` and gives nothing at all: the body ends without a value, and a
+/// function that declares a value must hand one on (design principles 9.8: `main` is a function like
+/// any other).
+func main() => int sync {
+}

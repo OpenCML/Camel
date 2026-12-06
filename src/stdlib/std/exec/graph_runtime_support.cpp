@@ -1192,10 +1192,17 @@ slot_t readRuntimeGraphReturn(camel::runtime::GCGraph *graph, Frame *frame) {
     const auto returnKind    = graph->returnKind();
     const auto returnNodeRef = graph->returnNodeRef();
     const auto *returnNode   = graph->returnNode();
-    if (returnKind == camel::runtime::GCReturnKind::None ||
-        returnNodeRef == camel::runtime::kInvalidNodeRef || returnNode == nullptr) {
-        return NullSlot;
-    }
+    // A graph that declares a value and has no node to take it from hands nothing on while saying
+    // it does: a caller can only read that as 0, which no program asked for. The front end rejects
+    // the body that writes such a function (`SemanticDiag::BodyGivesNoValue`, where the declared
+    // type meets a body that gives nothing), and std::fvm refuses to compile the graph, so a graph
+    // here is the compiler's own defect -- not an answer of 0 (design principles 3.1, 9.8).
+    GUARD(
+        returnKind != camel::runtime::GCReturnKind::None &&
+            returnNodeRef != camel::runtime::kInvalidNodeRef && returnNode != nullptr,
+        "Graph '" + graph->name() +
+            "' declares a value and has no value return node: the front end rejects a body that "
+            "gives none, so this graph was built by the compiler itself.");
 
     if (returnKind == camel::runtime::GCReturnKind::Self) {
         GUARD(returnNode->dataIndex != 0, "Runtime graph return slot resolved to slot 0.");

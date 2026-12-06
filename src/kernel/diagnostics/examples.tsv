@@ -69,6 +69,7 @@ SemanticDiag::AtomicNested	test/cases/effects/err_atomic_nested.cml
 SemanticDiag::AtomicUnknownFootprint	test/cases/effects/err_atomic_unknown_footprint.cml
 SemanticDiag::AtomicUnlistedExclusive	test/cases/effects/atomic_exclusive_unlisted.cml
 SemanticDiag::BlockBodyExitSkipsTheCommit	test/cases/compile/edit_view/body_return.cml
+SemanticDiag::BodyGivesNoValue	test/cases/compile/semantic/body_gives_no_value.cml
 SemanticDiag::BranchElementTypeMismatch	test/cases/compile/semantic/branch_element_type_mismatch.cml
 SemanticDiag::BranchReturnTypeMismatch	test/cases/compile/semantic/branch_return_mismatch.cml
 SemanticDiag::CalledFallibleValue	test/cases/compile/unused_values/called_fallible.cml

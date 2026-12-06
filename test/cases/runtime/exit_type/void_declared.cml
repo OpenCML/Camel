@@ -1,0 +1,6 @@
+/// A `main` that declares `void` and gives nothing: the graph has an exit and no value return node,
+/// which is a shape a back end must run (design principles 9.8: a program's result is not its
+/// `main`'s value).
+func main() => void sync {
+    println('void declared')
+}

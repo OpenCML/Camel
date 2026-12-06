@@ -2575,11 +2575,27 @@ void Builder::checkDeclaredReturn(
         return;
     }
     Type *declared = funcType->exitType();
-    // Not judged here: a body without a value (its last statement decides nothing about the
-    // type), and types that are not resolved yet.
-    if (declared == nullptr || declared == resultType || resultType->code() == TypeCode::Void ||
-        declared->code() == TypeCode::Ref || resultType->code() == TypeCode::Ref) {
+    // Not judged here: types that are not resolved yet (`nullptr`), and a `ref` on either side.
+    if (declared == nullptr || declared == resultType || declared->code() == TypeCode::Ref ||
+        resultType->code() == TypeCode::Ref) {
         return;
+    }
+    // A body that gives nothing, where the function declares a value: the graph would be one a
+    // caller cannot take a value out of -- of the three answers a graph gives about the value it
+    // hands back, the node that holds it has nothing to name (src/kernel/runtime/draft_outline.cpp)
+    // -- so no back end may be handed it, and `std::fvm` used to be the one that said so. The
+    // requirement is the program's, so it is reported here, once, for every back end.
+    // `Type::Void()` reaches this as the result type only from `setBodyResult`, when the body gave
+    // nothing; a type that is merely unknown is `nullptr` and is not judged.
+    if (resultType->code() == TypeCode::Void && declared->code() != TypeCode::Void) {
+        auto diag = diags_->of(SemanticDiag::BodyGivesNoValue);
+        if (origin != 0) {
+            diag.atOrigin(origin);
+        } else if (auto sourceContext = context_ ? context_->sourceContext() : nullptr) {
+            diag.atOrigin(graphOriginOf(graph));
+        }
+        diag.commit(funcType->toString(), declared->toString());
+        throw BuildAbortException();
     }
     if (acceptsAsResult(declared, resultType)) {
         return;
