@@ -52,10 +52,9 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 #   7.88 s of CPU / 12.07 s wall   (the gate run of this sweep, 109 tests)
 #
 # The CPU figure spreads 1.0-9.9 % across the three windows where the wall clock spreads more. The
-# budget is 13 s: 1.63x the highest reading rounded up to the next 1000 ms -- the headroom the four
+# The line is the timeout margin, `timeout_ms / 4` = 45 s:  1.63x the highest reading rounded up to the next 1000 ms -- the headroom the four
 # resnet referees of feat/modules/autodiff.plan.toml took -- and 1.65x the busiest reading seen.
 # The timeout below stays; it is only the liveness bound.
-cpu_budget_ms = 13000
 timeout_ms = 180000
 
 # The two readings of a training run, as bounds a plan can hold: the time it takes against the

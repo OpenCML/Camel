@@ -6,8 +6,8 @@
 // (`skip_unless = ["node", "test/tools/have-child-cpu.mjs"]`).
 //
 // The reading is `/proc/self/stat` (fields 16 and 17, `cutime` + `cstime`), the one Node can make of
-// a child and the one `test/tools/child-cpu.mjs` takes: the runner's timeout margin and a test's
-// `cpu_budget_ms` are both judged on it. A host without that file -- Windows, and macOS -- has no
+// a child and the one `test/tools/child-cpu.mjs` takes: the runner's timeout margin is judged on
+// it. A host without that file -- Windows, and macOS -- has no
 // CPU figure for any test, and the runner says so once and skips the judgement
 // (`[WARN] no /proc/self/stat here: a test's timeout margin is skipped on this host`). An entry
 // whose subject *is* that judgement therefore has nothing to judge there: an assertion about a
@@ -41,8 +41,8 @@ function childrenCpuSeconds() {
 const reading = childrenCpuSeconds()
 if (reading.seconds === null) {
     console.log(
-        `${reading.reason}: this host cannot report a child's CPU time, so a margin or a ` +
-            `cpu_budget_ms judged on it is skipped (the wall clock measures the neighbours)`
+        `${reading.reason}: this host cannot report a child's CPU time, so a margin judged on ` +
+            `it is skipped (the wall clock measures the neighbours)`
     )
     process.exit(1)
 }

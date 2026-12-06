@@ -20,7 +20,7 @@ name = "false-arm"
 args = ["std::nvm"]
 env = ["FLAG=false"]
 exit = 1
-diagnostic = "RuntimeDiag::TensorDimensionMismatch"
+diagnostic = "RuntimeDiag::DimensionMismatch"
 diagnostic_line = 18
 diagnostic_column = 53
 output_contains = ["matmul inner dimensions differ: 2 vs 3"]

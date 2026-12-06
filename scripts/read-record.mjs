@@ -9,10 +9,13 @@
  *                                [--tip <sha>] [--root <tree>] [--layers fast,slow] [--print]
  *
  * The summary is the one a host run left -- `camel-remote` fetches it into
- * `test/results/fetched/<run>/summary.json`, and `--summary` defaults to the newest one there. The
- * record is written for the tip (the commit `--tip` names, `HEAD` by default), with the run's id,
- * the digest of its summary and the path it was fetched to in it; the summary is copied beside the
- * record, which is what the push hook checks the digest against (`scripts/hooks/pre-push`).
+ * `test/results/fetched/<run>/summary.json`. `--summary` is how a caller names the run it read; a
+ * program that writes a record passes it, because the record is about that run. Left out, the
+ * newest summary under the fetched directory is used for a person at a terminal, the tool says
+ * which run it read that way (its write time is not a claim about which run a program meant), and
+ * the record is written with that run's id, the digest of its summary and the path it was fetched to;
+ * the summary is copied beside the record, which is what the push hook checks the digest against
+ * (`scripts/hooks/pre-push`).
  *
  * `--print` writes the record to stdout and nothing to disk. Every refusal names what is wrong and
  * what to do instead, and none of them writes anything.
@@ -56,7 +59,13 @@ function parseArgs(argv) {
     return out
 }
 
-/** The newest summary a run fetched, or null: `--summary` is the usual way, this is the convenient one. */
+/**
+ * The newest summary a run fetched, with the run it belongs to, or null.
+ *
+ * This is for a person at a terminal who names no run: it answers "what was read last", which is a
+ * statement about write times and not about which run a program meant. A program names its run with
+ * `--summary`, and a caller that lands here is told which run the time picked.
+ */
 function newestSummary(root) {
     const base = path.join(root, 'test', 'results', 'fetched')
     let names = []
@@ -70,9 +79,9 @@ function newestSummary(root) {
         const file = path.join(base, name, 'summary.json')
         if (!fs.existsSync(file)) continue
         const when = fs.statSync(file).mtimeMs
-        if (best === null || when > best.when) best = { file, when }
+        if (best === null || when > best.when) best = { file, run: name, when }
     }
-    return best?.file ?? null
+    return best
 }
 
 const args = parseArgs(process.argv.slice(2))
@@ -80,11 +89,23 @@ if (!fs.existsSync(args.root)) refuse(`the tree ${args.root} does not exist`, 'n
 const layers = args.layers.split(',').map((one) => one.trim()).filter(Boolean)
 if (layers.length === 0) refuse('--layers names no layer', `usage: ${USAGE}`)
 
-const summaryFile = args.summary || newestSummary(args.root)
+let summaryFile = args.summary
+// The run this reading is about, when the caller did not name one: the time picked it, and saying
+// so is the difference between a reading and a guess. A program that needs *this run's* record
+// passes `--summary` (the path `camel-remote` fetched), which also names the run in the record.
+let pickedByTime = null
 if (!summaryFile) {
-    refuse(
-        'there is no plan run summary to make a record from',
-        'a reading is a run’s, not a statement: run the plans on the host (camel-remote) and pass the summary it fetches, under test/results/fetched/<run>/summary.json',
+    pickedByTime = newestSummary(args.root)
+    if (!pickedByTime) {
+        refuse(
+            'there is no plan run summary to make a record from',
+            'a reading is a run’s, not a statement: run the plans on the host (camel-remote) and pass the summary it fetches, under test/results/fetched/<run>/summary.json',
+        )
+    }
+    summaryFile = pickedByTime.file
+    process.stderr.write(
+        `[read-record] warning: no --summary was given; the summary was taken by its write time (the newest under test/results/fetched), ` +
+            `which is run ${pickedByTime.run}. A record of a named run passes --summary test/results/fetched/<run>/summary.json.\n`,
     )
 }
 
@@ -107,5 +128,7 @@ fs.writeFileSync(recordFile, built.text)
 fs.copyFileSync(summaryFile, summaryCopy)
 process.stdout.write(
     `read-record: wrote ${recordFile} from run ${built.identity.run} (summary sha256 ${built.identity.sha256.slice(0, 12)}); ` +
-        `${built.reds} red(s), new=0\n`,
+        `${built.reds} red(s), new=0` +
+        (pickedByTime ? `; the summary was picked by write time (no --summary was given: run ${pickedByTime.run})` : '') +
+        '\n',
 )

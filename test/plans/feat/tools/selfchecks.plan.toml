@@ -53,6 +53,19 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
 [[tests]]
+name = "selfchecks.declaration_modules"
+tier = "slow"
+desc = "The declaration modules are the ones the program `registry_all.cml` imports, not the files a directory holds: a program that imports one module yields that one module and no other, and a module whose own file declares nothing (`autodiff`) stays in the set with a count of 0 rather than being dropped or raised over."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/declaration-modules.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
 name = "selfchecks.reading_normal"
 tier = "slow"
 desc = "Both directions of `normalizeReading`: under-normalising makes every comparison say changed, over-normalising makes two different failures one string. The file asserts its three cases and exits non-zero when either direction regresses."
@@ -272,6 +285,24 @@ args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
 skip_unless = ["node", "test/tools/have-windows.mjs"]
 expect_exit = 0
 expect_stdout_contains = ["PASS camel-remote-fetch: "]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+# Fast: 0.6 s. A reading is not part of a checkout: the escape copy saves every run directory the
+# checkout holds (the plan's and the later stages', including the post-stage runs the gpu observation
+# starts) before `-Clean` removes the tree, so a run's `summary.json` is readable after the checkout
+# that took it is gone.
+[[tests]]
+name = "selfchecks.camel_remote_clean_readings"
+desc = "`internal/tools/camel-remote-clean-readings.test.ps1`: the save fragment `-Clean` and the run script both use copies every run directory into `~/<workroot>/.readings/<run id>/` before the checkout is removed, writes into `late/` without overwriting the plan's copy, leaves no removal of its own, and -- planted like the host -- leaves the run's summary and its later stages' logs readable after the checkout is gone."
+kind = "behavior"
+tier = "slow"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-clean-readings.test.ps1"
+args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
+skip_unless = ["node", "test/tools/have-windows.mjs"]
+expect_exit = 0
+expect_stdout_contains = ["PASS camel-remote-clean-readings: "]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
@@ -627,6 +658,25 @@ expect_exit = 0
 expect_stdout_contains = ["promote: ", " checks, 0 failed", "[check] "]
 normalizers = ["normalize_newlines"]
 timeout_ms = 90000
+
+# Slow: about 17 s: three scenarios in one tree's fetched directory. The layer's reading is the run
+# the job's log names, not the newest file there: a later post-stage run is not read in its place, a
+# reading that was not sent back is reported as that, and a run directory swept away after the run is
+# found and named. The job record names the run, which is what the sweep of the fetched directory
+# keeps.
+[[tests]]
+name = "selfchecks.promote.reading"
+desc = "`test/tools/promote.test.mjs --sections reading`: `scripts/promote.mjs` reads the layer's summary by the run name its own log printed -- two runs in one tree do not become one reading, a reading that was not sent back is named as missing rather than replaced, and a swept-away run directory is found and named."
+kind = "behavior"
+tier = "slow"
+tool = "node"
+case = "../../../../test/tools/promote.test.mjs"
+args = ["${case}", "--sections", "reading"]
+envs = ["CAMEL_SELFCHECK_TRACE=1"]
+expect_exit = 0
+expect_stdout_contains = ["promote: ", " checks, 0 failed", "[check] "]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
 
 # Fast: well under a second. The arithmetic of the performance ratio gate over made-up rows: a case's ratio
 # to the anchor, the drift between the anchor's two readings, the verdicts against a baseline table.

@@ -19,8 +19,7 @@ desc = "Maps and sets under collection stress: a table keeps its keys and values
 # allocation, with the collector that does not move objects and with the one that does. The
 # output must be exactly that of an undisturbed run.
 
-# Thirty-six of the entries below declare their own cost bound (cpu_budget_ms) and their timeouts
-# are liveness bounds, by
+# The entries below carry no cost bound of their own and their timeouts are liveness bounds, by
 # (the rule (a)):
 #
 #   "改量 CPU 时间，不量墙钟。共享主机上的墙钟随负载漂移 ... 进程的 CPU 时间（用户态 + 内核态）基本

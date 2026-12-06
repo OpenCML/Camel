@@ -312,10 +312,10 @@ slot_t concatStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx)
 
 // ---------------------------------------------------------------- take / one_hot
 
-// The slice has one owner: the core's own node `:op/slice_sub`, which answers `t[a:b:s]` and the
-// function form `slice(t, axis, a, b, s)` alike, for any rank and any element type, with one
-// adjoint rule. This module's own slice kernel and type rule are gone with it (design principles
-// 5.4).
+// The slice has one owner: the core's own node `:op/slice_sub`, which answers `t[range(a, b, s)]`
+// and the function form `slice(t, axis, a, b, s)` alike, for any rank and any element type, with
+// one adjoint rule. This module's own slice kernel and type rule are gone with it (design
+// principles 5.4).
 
 // take(t, indices): rows along the first axis, in the order the indices give.
 slot_t takeKernel(ArgsView &, ArgsView &norm, context::Context &) {
@@ -620,7 +620,7 @@ void takeVjp(VjpBuilder &b, const VjpCall &call) {
         return;
     }
     if (call.inputs.size() > 2) {
-        // The same take on the dimension the third word names (`m[:, idx]`, design principles
+        // The same take on the dimension the third word names (`m[.., idx]`, design principles
         // 5.4). `tensor:take_grad` is the first dimension's scatter; the core's own scatter is the
         // reverse of the read along any dimension (`:tangent/scatter_take_arr`, built from the
         // zero array, design principles 9.9), and the core's rule for `:op/idx_take` builds
@@ -954,8 +954,8 @@ std::vector<OpDef> layoutOps() {
             .infer     = takeStatedInfer,
             .kernel    = &takeStatedKernel,
             .traits    = {}});
-    // The subscript forms of design principles 5.4: `t[a:b]` and `t[idx]` on a tensor. Both are
-    // the core's own operators (`t[a:b]` is `:op/slice_sub`), so only the index form needs a
+    // The subscript forms of design principles 5.4: `t[a..b]` and `t[idx]` on a tensor. Both are
+    // the core's own operators (`t[a..b]` is `:op/slice_sub`), so only the index form needs a
     // declaration of its own; a call that names the dimension it takes on (three words) is the
     // core's declaration's, and this one answers the first dimension's two-word call.
     defs.push_back(

@@ -408,15 +408,12 @@ function readRegistry(root) {
         } else {
             namesInSection.set(key, i + 1)
         }
-        if (namesAnywhere.has(name)) {
-            const other = namesAnywhere.get(name)
-            problems.push(
-                `the name '${name}' is already declared in ${other.section} (${REGISTRY_REL}:${other.line}); ` +
-                    `a diagnostic name is unique across the registry`
-            )
-        } else {
-            namesAnywhere.set(name, { section: sectionId, line: i + 1 })
-        }
+        // A name may be declared by more than one section. The name is the concept -- the shape a
+        // value was stated to have does not meet the one it arrived with -- and the section is the
+        // moment the compiler can say it: while the types are known, or only when the values run.
+        // Requiring one name per registry made the second section spell the same concept differently,
+        // which is two names for one thing.
+        namesAnywhere.set(name, { section: sectionId, line: i + 1 })
         if (code !== null) {
             const vkey = `${sectionId}:${code}`
             if (valuesInSection.has(vkey)) {

@@ -29,9 +29,9 @@ namespace camel::core::type {
 struct TypeArgument {
     Type *type = nullptr;
     std::shared_ptr<data::Data> data;
-    /// A `const [ ... ]` argument whose extents are linear forms over dimension names bound by
-    /// the signature (design principles 5.4). A type that gives its extents a meaning reads
-    /// this; a constant argument without names stays a `data`.
+    /// An argument whose extents are linear forms over dimension names bound by the signature
+    /// (design principles 5.4). A type that gives its extents a meaning reads this; a constant
+    /// argument without names stays a `data`.
     std::shared_ptr<const std::vector<ExtentForm>> extents;
 };
 

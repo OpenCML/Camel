@@ -674,7 +674,7 @@ void checkClassLabels(
 
 slot_t softmaxCrossEntropyLabelsKernel(ArgsView &, ArgsView &norm, context::Context &) {
     // The label checks are located faults of their own, not kernel failures (design principles
-    // 3.9): they run outside runKernel, which maps exceptions to TensorDimensionMismatch.
+    // 3.9): they run outside runKernel, which maps exceptions to DimensionMismatch.
     const Array *logits               = tensorArg(norm, 0);
     const std::vector<int64_t> labels = labelArg(norm, 1, "softmax_cross_entropy");
     checkClassLabels(logits, labels, "softmax_cross_entropy");

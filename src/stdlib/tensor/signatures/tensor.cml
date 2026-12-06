@@ -347,14 +347,14 @@ export func softmax_grad(y: float[...], dy: float[...], axis?: int) => float[...
 /// Layer normalization of x with gamma and beta, whose extents are the trailing ones of x, over
 /// the trailing axes; eps is 1e-5 by default. The result is `f32`.
 /// @pure
-/// @fails fault `TensorDimensionMismatch` when gamma or beta does not match the trailing extents of x
+/// @fails fault `DimensionMismatch` when gamma or beta does not match the trailing extents of x
 /// @example layer_norm(x, gamma, beta)
 export func layer_norm(x: f32[...], gamma: f32[...], beta: f32[...], eps?: number) => f32[...]
 
 /// The same normalization of `f64` tensors, in `f64`: x, gamma and beta are `f64` and the result
 /// is one too.
 /// @pure
-/// @fails fault `TensorDimensionMismatch` when gamma or beta does not match the trailing extents of x
+/// @fails fault `DimensionMismatch` when gamma or beta does not match the trailing extents of x
 /// @example layer_norm(x, gamma, beta)
 #op('tensor:layer_norm')
 export func layer_norm(x: float[...], gamma: float[...], beta: float[...], eps?: number) => float[...]
@@ -364,7 +364,7 @@ export func layer_norm(x: float[...], gamma: float[...], beta: float[...], eps?:
 /// dy of the normalization's result. `eps` is the normalization's own and is 1e-5 by default, the
 /// same default the forward call has. The result has the shape of the operand `which` names.
 /// @pure
-/// @fails fault `TensorDimensionMismatch` when dy does not have the input's extents, or gamma has more elements than the input
+/// @fails fault `DimensionMismatch` when dy does not have the input's extents, or gamma has more elements than the input
 /// @fails fault `RuntimeError` when `which` is not 0, 1 or 2
 /// @example layer_norm_grad(x, gamma, dy, 0)
 export func layer_norm_grad(x: f32[...], gamma: f32[...], dy: f32[...], which: int, eps?: number) => f32[...]
@@ -372,7 +372,7 @@ export func layer_norm_grad(x: f32[...], gamma: f32[...], dy: f32[...], which: i
 /// The same gradient of `f64` operands, in `f64`: x, gamma and dy are `f64` and the result is one
 /// too.
 /// @pure
-/// @fails fault `TensorDimensionMismatch` when dy does not have the input's extents, or gamma has more elements than the input
+/// @fails fault `DimensionMismatch` when dy does not have the input's extents, or gamma has more elements than the input
 /// @fails fault `RuntimeError` when `which` is not 0, 1 or 2
 /// @example layer_norm_grad(x, gamma, dy, 0)
 #op('tensor:layer_norm_grad')
@@ -383,21 +383,21 @@ export func layer_norm_grad(x: float[...], gamma: float[...], dy: float[...], wh
 /// The matrix product of lhs and rhs: per output element acc = +0, then acc = fma(a[i][k],
 /// b[k][j], acc) for k ascending, every fused multiply-add rounded once in `f32`.
 /// @pure
-/// @fails fault `TensorDimensionMismatch` when the inner extents do not agree
+/// @fails fault `DimensionMismatch` when the inner extents do not agree
 /// @example matmul([[1.0, 2.0]] as float[1, 2], [[3.0], [4.0]] as float[2, 1])    // [[11.0]]
 export func matmul(lhs: float[...], rhs: float[...]) => float[...]
 
 /// The affine transform of x by a rank-2 weight [in, out] whose rows are the features of x, plus
 /// a rank-1 bias [out] when given.
 /// @pure
-/// @fails fault `TensorDimensionMismatch` when the features of x are not the rows of weight, or bias is not rank 1 of the output extent
+/// @fails fault `DimensionMismatch` when the features of x are not the rows of weight, or bias is not rank 1 of the output extent
 /// @example linear(x, weight, bias)
 export func linear(x: f32[...], weight: f32[...], bias?: f32[...]) => f32[...]
 
 /// The same transform of `f64` operands, in `f64`: it takes the element type of its operands
 /// (the `f32` path is the fused one, the other element types go through `matmul` and the addition).
 /// @pure
-/// @fails fault `TensorDimensionMismatch` when the features of x are not the rows of weight, or bias is not rank 1 of the output extent
+/// @fails fault `DimensionMismatch` when the features of x are not the rows of weight, or bias is not rank 1 of the output extent
 /// @example linear(x, weight, bias)
 #op('tensor:linear')
 export func linear(x: float[...], weight: float[...], bias?: float[...]) => float[...]
@@ -450,7 +450,7 @@ export func load_npy::<T>(path: string) => T[...]
 /// copied: reading `bf16` or `f16` here passes the stored values through without rounding, so it
 /// needs no numeric permission.
 /// @pure
-/// @fails fault `TensorDimensionMismatch` when the number of bytes does not fit the shape and the element type
+/// @fails fault `DimensionMismatch` when the number of bytes does not fit the shape and the element type
 /// @example from_bytes::<f32>(to_bytes([1.0, 2.0] as float[]), [2])
 #op('tensor:from_bytes_*')
 export func from_bytes::<T>(bytes: Bytes, shape: int[]) => T[...] when is_plain::<T>()

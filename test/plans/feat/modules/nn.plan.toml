@@ -727,7 +727,7 @@ verify_script = """
 const text = input.normalized.output
 assert(input.exit_code !== 0, 'conv2d shape error case unexpectedly succeeded')
 assert(text.includes("Array shape mismatch in 'conv2d': conv2d input channels 1 do not match kernel channels 2"), 'missing conv2d channel diagnostic')
-assert(text.includes('RuntimeDiag::TensorDimensionMismatch'), 'missing tensor shape diagnostic category')
+assert(text.includes('RuntimeDiag::DimensionMismatch'), 'missing tensor shape diagnostic category')
 }
 """
 timeout_ms = 10000
@@ -1579,7 +1579,7 @@ const text = input.normalized.output
 assert(input.exit_code !== 0, 'a [2] parameter on [2,2,2] must be refused')
 assert(text.includes('batch_norm: the [2] parameter fits axes 1 or 2 of the tensor\'s shape [2, 2, 2] and does not say which one'), 'the refusal must list the axes it fits: ' + text)
 assert(text.includes('a rank-1 parameter that fits more than one axis is refused'), 'the refusal must say why: ' + text)
-assert(text.includes('RuntimeDiag::TensorDimensionMismatch'), 'missing runtime diagnostic category')
+assert(text.includes('RuntimeDiag::DimensionMismatch'), 'missing runtime diagnostic category')
 }
 """
 timeout_ms = 10000

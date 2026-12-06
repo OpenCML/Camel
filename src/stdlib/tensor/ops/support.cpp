@@ -199,7 +199,7 @@ slot_t wrap(type::Type *declared, Array *tensor) {
 mm::IAllocator &resultAllocator() { return mm::autoSpace(); }
 
 void reportShapeError(std::string_view op, const char *detail) {
-    throwRuntimeFault(RuntimeDiag::TensorDimensionMismatch, std::string(op), std::string(detail));
+    throwRuntimeFault(RuntimeDiag::DimensionMismatch, std::string(op), std::string(detail));
 }
 
 void reportKernelError(std::string_view op, const char *detail) {

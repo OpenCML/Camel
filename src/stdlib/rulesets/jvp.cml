@@ -288,7 +288,7 @@ export rule jvp_matmul::<T>(a: T[...], b: T[...]) when is_float::<T>() { matmul(
 // so a law written for one configuration answers only a node that carries that configuration.
 // For example, a `jvp_reshape` written for `[2, 2]` returns the tangent of
 // `reshape<[8, 2, 8]>(x)` reshaped to `[2, 2]`, stopping the program at
-// `TensorDimensionMismatch: [128] -> [2, 2]` -- a wrong number, not a missing one. Naming the port is
+// `DimensionMismatch: [128] -> [2, 2]` -- a wrong number, not a missing one. Naming the port is
 // the repair in the pattern half and nowhere else, and it is what all three laws do.
 //
 // A `<>` position written on a rule's **right** side is refused for a reason of its own: the right
@@ -456,7 +456,7 @@ export rule jvp_mean::<T>(xs: T[...]) when is_float::<T>() { mean(xs) => func (d
 /// the right side as an ordinary value (the protocol stated over `jvp_sum`, and the one
 /// `vmap_rule_reshape` already uses). It is not written for one constant -- `reshape<[2, 2]>` --
 /// which would put the *law's* shape on the tangent of every reshape: `reshape<[8, 2, 8]>` would answer
-/// `reshape<[2, 2]>` of a 128-element tangent, which is the `TensorDimensionMismatch` read at
+/// `reshape<[2, 2]>` of a 128-element tangent, which is the `DimensionMismatch` read at
 /// `showcase/c3-char-transformer/probes/06_layout.cml` and the reason `attention` could not be
 /// lifted at all.
 ///
@@ -1287,7 +1287,7 @@ export rule jvp_idx_take::<T>(xs: T[...], positions: int[...]) { index_take(xs, 
 
 // ---- the forward rule of `:op/slice_sub`, the slice of one axis ----
 //
-// `t[a..b]`, `t[a..b..s]`, `t[..b]`, `t[a..]` and the function form `slice<axis, start, end,
+// `t[a..b]`, `t[range(a, b, s)]`, `t[..b]`, `t[a..]` and the function form `slice<axis, start, end,
 // step>(t)` are one node, and the node's words are read positionally: the value, the axis, the two
 // bounds, the step, and the mask saying which of the two bounds the program wrote (the step-zero
 // check in `src/compile/src/gir/builder_call.cpp` reads the node this way, and the reverse rule of
@@ -1320,7 +1320,7 @@ func slice::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: 
 #op(':op/slice_sub')
 func slice_stated::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: int, extents: int[]) => T[...] panic
 
-/// `d(t[a..b..s]) = dt[a..b..s]`: the tangent of a range of positions is that range of the tangent,
+/// `d(t[range(a, b, s)]) = dt[range(a, b, s)]`: the tangent of a range of positions is that range of the tangent,
 /// written with the extents of `t` stated beside it for the law that transposes it.
 /// The operand is `T[...]` rather than `T[]`: a slice takes an array of any rank along the axis it
 /// names, and the transform asks a law at the operand's element type, so `T[]` would say one

@@ -35,7 +35,7 @@ kind = "negative"
 case = "../../../cases/modules/tensor/binary_length_error.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::TensorDimensionMismatch"
+expect_diagnostic_name = "RuntimeDiag::DimensionMismatch"
 expect_output_contains = ["payload has 3 bytes", "require 4"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
@@ -59,7 +59,7 @@ kind = "negative"
 case = "../../../cases/modules/tensor/binary_overflow_error.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::TensorDimensionMismatch"
+expect_diagnostic_name = "RuntimeDiag::DimensionMismatch"
 expect_output_contains = ["byte count overflows the address space"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
@@ -315,7 +315,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "shape_error"
-desc = "Incompatible broadcasting reports TensorDimensionMismatch with both shapes."
+desc = "Incompatible broadcasting reports DimensionMismatch with both shapes."
 kind = "behavior"
 case = "../../../cases/modules/tensor/shape_error.cml"
 args = ["${case}"]
@@ -325,7 +325,7 @@ verify_script = """
 ({ input, assert }) => {
 const text = input.normalized.output
 assert(text.includes("Array shape mismatch in 'add': cannot broadcast [2, 3] with [4, 3]"), 'missing shape mismatch detail')
-assert(text.includes('RuntimeDiag::TensorDimensionMismatch'), 'missing TensorDimensionMismatch category')
+assert(text.includes('RuntimeDiag::DimensionMismatch'), 'missing DimensionMismatch category')
 }
 """
 timeout_ms = 10000
@@ -507,7 +507,7 @@ kind = "negative"
 case = "../../../cases/modules/tensor/runtime_shape_column.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::TensorDimensionMismatch"
+expect_diagnostic_name = "RuntimeDiag::DimensionMismatch"
 expect_diagnostic_line = 10
 expect_diagnostic_column = 14
 expect_output_contains = ["matmul inner dimensions differ: 3 vs 2"]
@@ -521,7 +521,7 @@ kind = "negative"
 case = "../../../cases/modules/tensor/runtime_shape_column.cml"
 args = ["${case}", "${run_fvm}"]
 expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::TensorDimensionMismatch"
+expect_diagnostic_name = "RuntimeDiag::DimensionMismatch"
 expect_diagnostic_line = 10
 expect_diagnostic_column = 14
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

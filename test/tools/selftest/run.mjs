@@ -365,9 +365,6 @@ for (const text of [
         + "'expect_stdout_exactt'; did you mean 'expect_stdout_exact'?",
     "test/tools/selftest/strict/wrong_type.plan.toml: test 'wrong_type': "
         + 'expect_stdout_exact must be a string, got 42',
-    "test/tools/selftest/strict/cpu_budget_no_timeout.plan.toml: test "
-        + "'cpu_budget_without_timeout': cpu_budget_ms needs timeout_ms: the budget is the cost "
-        + 'bound and the timeout is the liveness bound (a hang, not a slow run)',
 ]) {
     if (!strict.output.includes(text)) problems.push(`strict: output lacks: ${text}`)
 }

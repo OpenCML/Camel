@@ -2038,6 +2038,9 @@ orphan_begin "$PPID"
 # that carry a creation record (`~/camel-work/.records/`) and that no run is inside -- a checkout
 # whose local worktree is gone is only disk, and "looks only like disk" is not a reading.
 if ($Clean) {
+    # The reading's save point, from the one function the run script also uses (`$saveReadings`): what
+    # the checkout holds is copied beside it before the checkout is removed.
+    $cleanSaveReadings = New-CamelSaveReadingsCommand -LogRoot '"$d/test/results/log"' -ReadingsRoot '"$root/.readings"'
     $cleanScript = @"
 : "`${HOME:=`$(getent passwd "`$(id -un)" | cut -d: -f6)}"
 root=`$HOME/$($cfg.hostWorkRoot)
@@ -2051,6 +2054,13 @@ d=`$root/$name
 case "`$d" in "`$root"/?*) ;; *) echo "refusing to remove `$d: it is not under `$root"; exit 3;; esac
 case "`$d" in */tmp|*/.records) echo "refusing to remove `$d: it is the cleanup root's own bookkeeping"; exit 3;; esac
 if [ -f "`$d/HEAD" ] && [ -d "`$d/objects" ]; then echo "refusing to remove `$d: it is a bare repository, not a checkout"; exit 3; fi
+# The checkout is about to go, and its `test/results/log/` goes with it. A reading is not part of
+# the checkout: save every run directory the checkout holds into `~/<workroot>/.readings/<run id>/`
+# first -- the same save point the run itself writes (`plan/` and `late/`), from the same function --
+# so a `-Clean` never decides that the evidence it happened to find is deleted. This is also why the
+# post-stage runs (the gpu observation's own runner invocations) stay readable: they are copied here
+# by their own run id, not only this checkout's last run.
+$cleanSaveReadings
 # Never gate the removal on `[ -d ]`: a half-removed checkout (a leftover tmp/ or test/results/)
 # makes the test false while the directory still exists, and the next clone then refuses a
 # non-empty destination. Report what was there and remove it either way.
@@ -2068,9 +2078,12 @@ echo "readings kept: `$kept run director(ies) under `$root/.readings (not remove
     # that is really there, and the run reports 'already gone' without removing anything. The run
     # script goes through the same normalization when it is written out.
     $cleanScript = $cleanScript -replace "`r`n", "`n"
-    $freed = & $sshExe -o ConnectTimeout=20 $sshHost $cleanScript 2>&1
+    # One line per thing that happened: the script now names every run it saved before removing the
+    # checkout, and an array interpolated into one string would join them with spaces -- the save list
+    # (and the kept count after it) would arrive as one unreadable line exactly when it is longest.
+    $freed = @(& $sshExe -o ConnectTimeout=20 $sshHost $cleanScript 2>&1 | ForEach-Object { "$_" })
     $cleanExit = $LASTEXITCODE
-    Write-Host "[camel-remote] host checkout $name`: $freed"
+    foreach ($line in $freed) { Write-Host "[camel-remote] host checkout $name`: $line" }
     # A refusal is not a cleanup: report it as one, so a script calling `-Clean` cannot read
     # "nothing to remove" as "the disk is free".
     exit $cleanExit
@@ -4145,6 +4158,12 @@ cleanup_staging_refs() {
     # so the fragment is bash exactly as written; internal/tools/camel-remote-orphan.test.ps1 extracts
     # and runs it. `orphan_dir` is set by the line before it in the remote script.
 
+    # The reading's escape copy, from one function for both callers (see
+    # `camel-remote-fetch.ps1#New-CamelSaveReadingsCommand`): every run directory the checkout holds is
+    # saved beside it, so a reading is still there after the scratch and the checkout are gone.
+    # Inserted as a variable, so the bash it carries is exactly as that function wrote it.
+    $saveReadings = New-CamelSaveReadingsCommand -LogRoot '"$R/test/results/log"' -ReadingsRoot '"$readings"'
+
     $remoteScript = @"
 set -u
 orphan_dir="`$HOME/$($cfg.hostWorkRoot)/.remote-runs"
@@ -5161,17 +5180,18 @@ if [ -n "`${symlinked_install:-}" ]; then
     rm -f "`$R/out/$verifyTag"
     echo "[camel-remote] out/${verifyTag}: the symlink to `$install_found is removed with this run (until the next build, this checkout's out/$verifyTag is empty)"
 fi
-# --- everything the later stages wrote, taken before the scratch goes -------------------------
+# --- everything this checkout holds, taken before the scratch goes ----------------------------
 # The checkers, the gpu observation and the generated-file step all write into the same run
 # directory, and each of them can rewrite a name the plan already used (a case's ``.out`` is the one a
-# ``fail=136`` run lost). ``late/`` is copied here so the plan's copy in ``plan/`` and the later stages'
-# copy in ``late/`` are both readable, and neither is the last writer's alone. The run's stream and the
-# line naming where it came from go beside them, so a person given a run id can find that run's
-# ``[FAIL]`` lines rather than whichever run wrote last.
-mkdir -p "`$readings/late"
-if [ -d "`$R/test/results/log/$runName" ]; then
-    cp -a -n "`$R/test/results/log/$runName/." "`$readings/late/" 2>/dev/null || true
-fi
+# ``fail=136`` run lost). The plan's copy is in ``plan/``; everything the later stages wrote is saved
+# in ``late/`` beside it, so both are readable and neither is the last writer's alone.
+#
+# The save walks every run directory in the checkout and not just this run's: the gpu observation
+# starts runner invocations of its own (each with its own run id), and a save that took only this
+# run left those behind in the checkout, where the next ``git clean`` or a ``-Clean`` removed them.
+# One rule for both callers -- this stage and ``-Clean`` -- so "where a reading lives" has one answer:
+# ``~/<workroot>/.readings/<run id>/{plan,late}/``.
+$saveReadings
 case "`${orphan_copy:-}" in
     '') ;;
     *) if [ -f "`$orphan_copy" ]; then cp -a -n "`$orphan_copy" "`$readings/stream.out" 2>/dev/null || true; fi ;;
@@ -6315,11 +6335,20 @@ if ($FromThisRun -and $FetchFile -ne '') {
             # stay, and anything else under the fetched directory (a file laid out without its run)
             # goes, so no path there can be mistaken for this run's.
             # A run's name starts with its date and time, so the newest sort last by name.
+            #
+            # The newest twenty is not the whole rule: a run a promotion job names -- the job whose
+            # layer is still running (its phase is not terminal), and the newest job's record -- is
+            # kept whatever its age. Deleting it turns "this job measured this tree" into "some run
+            # measured something", which is the shape the promotion read as `(no run fetched a
+            # summary.json)` on 12-06 01:36.
             $fetchedRoot = Join-Path $Path 'test/results/fetched'
             $fetchedEntries = @(Get-ChildItem -LiteralPath $fetchedRoot -Force -ErrorAction SilentlyContinue)
-            $keptRuns = @($fetchedEntries |
-                Where-Object { $_.PSIsContainer -and (Test-CamelMadeRunName -Name $_.Name) } |
-                Sort-Object Name -Descending | Select-Object -First 20 | ForEach-Object { $_.Name }) + @($runName)
+            $referencedRuns = @(Get-CamelReferencedRuns -StateDir $cfg.stateDir)
+            $keptRuns = @(Get-CamelFetchedKeepList -Names @($fetchedEntries | Where-Object { $_.PSIsContainer } | ForEach-Object { $_.Name }) `
+                    -Referenced $referencedRuns -ThisRun $runName -Newest 20)
+            if ($referencedRuns.Count -gt 0) {
+                Write-Host ("[camel-remote] -FetchFile -FromThisRun: runs a promotion job names are kept too: {0}" -f ($referencedRuns -join ', '))
+            }
             $fetchedEntries | Where-Object { $keptRuns -notcontains $_.Name } |
                 ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
         }

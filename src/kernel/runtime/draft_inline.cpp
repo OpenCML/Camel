@@ -994,8 +994,18 @@ sem::ResourceSignature renumberClauseAfterBindings(
                 ? static_cast<uint8_t>(survivingBefore(closureGone, capture))
                 : capture);
     }
+    // The clause is compared memberwise and its mangled form reads the entries in order, so the
+    // order a parameter's entries take is part of what the clause is: the one order is the one
+    // `ResourceSignature::params` documents -- index, then class, then name. A parameter that
+    // carries a place and what the place holds sits here with two entries of one index.
     std::sort(out.params.begin(), out.params.end(), [](const auto &a, const auto &b) {
-        return a.index < b.index;
+        if (a.index != b.index) {
+            return a.index < b.index;
+        }
+        if (a.cls != b.cls) {
+            return static_cast<int>(a.cls) < static_cast<int>(b.cls);
+        }
+        return a.name < b.name;
     });
     std::sort(out.ambient.begin(), out.ambient.end(), [](const auto &a, const auto &b) {
         return a.name < b.name;

@@ -12,6 +12,7 @@ RuntimeDiag::DeclaredSignatureMismatch	test/cases/compile/edit_view/declared_sig
 RuntimeDiag::DefunctionalizationIncomplete	test/cases/opt/defun/native_map.cml
 RuntimeDiag::DeviceNotSelected	test/cases/modules/tiles/gpu_scope_benchmark.cml
 RuntimeDiag::DeviceUnavailable	test/cases/modules/tiles/gpu_fallback.cml
+RuntimeDiag::DimensionMismatch	test/cases/linear/loops/fault_tensor_rank0.cml
 RuntimeDiag::DivisionByZero	test/cases/consistency/attempt/fault_outside.cml
 RuntimeDiag::EntryArgumentInvalid	test/cases/compile/entry_args/scalars.cml
 RuntimeDiag::EntryArgumentMissing	test/cases/compile/entry_args/scalars.cml
@@ -51,7 +52,6 @@ RuntimeDiag::PassesNeverRun	test/cases/linear/byref/order_direct_user.cml
 RuntimeDiag::ProgramFault	test/cases/consistency/fail_never/fail_located.cml
 RuntimeDiag::RuntimeError	test/cases/compile/collections/refuse_grad.cml
 RuntimeDiag::SliceOutOfRange	test/cases/consistency/faults/slice_out_of_range.cml
-RuntimeDiag::TensorDimensionMismatch	test/cases/linear/loops/fault_tensor_rank0.cml
 RuntimeDiag::TranslationLinksRuntime	test/cases/trans/cpp/runtime_bridge.cml
 RuntimeDiag::TranslationRefused	test/cases/compile/collections/refuse_export.cml
 RuntimeDiag::TransposeNeedsParameterShape	test/cases/modules/autodiff/transpose_needs_parameter_shape.cml

@@ -633,27 +633,34 @@ function coverageProblems(reference) {
     return problems
 }
 
-function declarationModules() {
+// The program `--verify-ops` compiles: it imports every module of the library, so its import list is
+// the compiler's own resolution of "which modules are there". A module the compiler does not load is
+// not a declaration module however its files are laid out.
+const LOADED_BY = path.join(REPO_ROOT, 'test', 'cases', 'modules', 'stdlib', 'registry_all.cml')
+
+function loadedModuleNames(loadedBy = LOADED_BY) {
+    const names = []
+    for (const line of read(loadedBy).split('\n')) {
+        const match = line.match(/^\s*import\s+([A-Za-z_]\w*)\s*$/)
+        if (match && !names.includes(match[1])) {
+            names.push(match[1])
+        }
+    }
+    if (names.length === 0) {
+        throw new Error(`${relative(loadedBy)} imports no module: the declaration modules cannot be enumerated`)
+    }
+    return names
+}
+
+// The declaration modules: the names the program `loadedBy` imports, narrowed to those with a C++ side
+// (a name the compiler loads without one registers no operator, so there is no declaration to verify).
+// `loadedBy` is a parameter so a test can name a smaller program: the enumeration is a function of the
+// program's imports, and a fixture that imports one module is what shows the directory is not read.
+function declarationModules(loadedBy = LOADED_BY) {
     const modules = []
-    // The declaration files, by module name: the flat library's `*.cml`, or every `src/stdlib/<name>/`
-    // that holds `<name>.cml`. A directory without one is not a module (`src/stdlib/rulesets/`, whose
-    // files are the dotted prefix of `rulesets.jvp`, and `src/stdlib/`, whose declaration is
-    // `std.cml` and belongs to the module whose C++ side is named `std`).
-    const files = FLAT
-        ? fs
-            .readdirSync(FLAT_LIBRARY)
-            .filter((file) => file.endsWith('.cml'))
-            .map((file) => ({ name: file.slice(0, -'.cml'.length), file: path.join(FLAT_LIBRARY, file) }))
-        : fs
-            .readdirSync(MOVED_LIBRARY, { withFileTypes: true })
-            .filter((entry) => entry.isDirectory())
-            .map((entry) => ({ name: entry.name, file: path.join(MOVED_LIBRARY, entry.name, `${entry.name}.cml`) }))
-            .filter((module) => fs.existsSync(module.file))
-            .concat(
-                fs.existsSync(path.join(MOVED_LIBRARY, 'std', 'std.cml'))
-                    ? [{ name: 'std', file: path.join(MOVED_LIBRARY, 'std', 'std.cml') }]
-                    : []
-            )
+    const files = loadedModuleNames(loadedBy)
+        .map((name) => ({ name, file: declarationFile(name) }))
+        .filter((module) => fs.existsSync(module.file))
     for (const module of files.sort((a, b) => a.name.localeCompare(b.name))) {
         const dir = cppModuleDir(module.name)
         if (!dir) continue

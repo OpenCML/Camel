@@ -18,7 +18,7 @@
 
 | 计划 | 判什么 |
 |---|---|
-| `test/plans/perf/linear/backend_differential.plan.toml` | 同一批程序在 `std::nvm` 与 `std::fvm` 上跑一遍并比对结果；判据是 CPU 预算 `cpu_budget_ms`（用例自己的注释记着一次既有的 3,558 个程序 / 1,901 s CPU / 252 s wall），墙钟超时只作活性界 |
+| `test/plans/perf/linear/backend_differential.plan.toml` | 同一批程序在 `std::nvm` 与 `std::fvm` 上跑一遍并比对结果；判据是它自己记下的 CPU 成本（用例自己的注释记着一次既有的 3,558 个程序 / 1,901 s CPU / 252 s wall），墙钟超时只作活性界 |
 | `test/plans/perf/fib.plan.toml`、`test/plans/perf/startup.plan.toml` | 解释执行一个递归程序的时间、启动段用时 |
 | `test/plans/perf/para_speedup.plan.toml`、`test/plans/perf/para.plan.toml` | 并行后端的加速比 |
 | `test/plans/perf/instruction_counts*.plan.toml` | 用户态指令数（有硬件计数器时作补充，不作主路线） |
@@ -95,7 +95,7 @@ program,backend,opt,size,status,exec_ms,frontend_ms,passes_ms,startup_ms,wall_ms
 2. **启动段。** `startup_ms`（矩阵列）与 `test/plans/perf/startup.plan.toml`；提速的收益要能分成
    "启动少花了多少"与"跑起来之后少花了多少"两段，不能合成一个墙钟。
 3. **编译/翻译段。** `frontend_ms`、`passes_ms`、`translate_ms`，以及 `std::opt` 那几遍的
-   `cpu_budget_ms`（`test/plans/perf/linear/backend_differential.plan.toml` 的既有写法）。
+   CPU 成本（`test/plans/perf/linear/backend_differential.plan.toml` 的既有读数）。
 4. **并行后端的加速比。** `prl` 对 `fvm` 的比值随核数、粒度的变化（`para_speedup`、`para` 两个计划）。
 
 **与谁比**：① 后端之间（同一窗口交替跑，互为对照）；② 与 `anchor.c`（比值闸门的分母）；

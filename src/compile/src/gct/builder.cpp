@@ -1420,9 +1420,6 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
                     .modifiers = entry.modifiers});
         }
     }
-    std::sort(signature.params.begin(), signature.params.end(), [](const auto &a, const auto &b) {
-        return a.index < b.index;
-    });
     std::sort(ambientUses.begin(), ambientUses.end(), [](const auto &a, const auto &b) {
         return a.name < b.name;
     });

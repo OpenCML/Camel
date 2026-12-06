@@ -7,7 +7,7 @@
 //
 // `jvp_reshape` used to be written for one constant (`reshape<[2, 2]>(x)`), and then a node like
 // this one was answered by a law that wrote the wrong shape into the tangent: `reshape<[8, 2, 8]>`
-// came out `reshape<[2, 2]>` and the run died with `TensorDimensionMismatch: [6] -> [2, 2]`. The law
+// came out `reshape<[2, 2]>` and the run died with `DimensionMismatch: [6] -> [2, 2]`. The law
 // is general now -- it names `dims` as its second port (`stdlib/rulesets/jvp.cml`, "It used to be
 // written for one constant") -- so no law states a configuration of its own and there is none to
 // disagree with. That is `angleargs`' face and this case does not test it.
