@@ -176,7 +176,7 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
 · **几份小计划合成一条命令**：`-Plan 'a.plan.toml,b.plan.toml'` 用逗号连起来，一次排队量完。
   宿主拥挤时这条能省掉几次 1800 s 的排队（2026-11-27 一条车道要量的两格计划合成一条命令，省了一次排队）。
   `camel-build.ps1` 的参数是 `-Parallel`，不是 `-Jobs` —— 混用会被当成没写。
-· GPU 观测没有开关：宿主有没有 CUDA 设备由**宿主自己答**（同一条跑里先问 `test/tools/have-cuda-device.mjs`），没有就写 `state=not-applicable`（`checks` 里那行 `status=skipped severity=none decides=false`）、不扫、不改退出码。旧的那个"关掉观测"的开关已经删了，再带它会报参数错误。
+· GPU 观测没有开关：宿主有没有 CUDA 设备由**宿主自己答**（同一条跑里先问 `test/tools/have-cuda-device.mjs`），没有就写 `state=not-applicable`（`checks` 里那行 `status=skipped severity=none decides=false`）、不扫、不改退出码。旧的那个"关掉观测"的开关已经删了，再带它会报参数错误。**有卡也不等于可读**：扫之前宿主会先按 `loadClassOf` 判这趟窗口（负载对核数、卡对 `nvidia-smi` 的占用），不可比就写 `status=not-comparable severity=none decides=false`、不比对、不改退出码；可比时红照旧是红。
 · 退出码：0 绿／1 红／**4 没跑起来**／**7 读数齐了但没拿到退出码**。4 与 7 都不是绿。
 · **只跑一两份小计划的车道，传 `-SlotWaitSeconds 300`**（默认 1800）。宿主忙碌、令牌池被占满时构造桶会一直
   排队等令牌，等到上限才 `no token`（计划里的用例是 `notoken`，整次退出码 2；构建在登记里是 `state=noslot`）：2026-11-26 一条车道两次各等 **1804 s**、换到 **0 个读数**。
@@ -1201,7 +1201,7 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 
 ## 一次“小验”也要付 gpu 观测的代价（2026-12-05，实测）
 
-`camel-remote.ps1` 在**每次**计划 run 之后自动追加一段 `gpu-plans` 观测：
+`camel-remote.ps1` 在**每次**计划 run 之后自动追加一段 `gpu-plans` 观测。**有卡的宿主**上它是整层扫（下面这段是那天的实测：~150 秒、187 例）：
 
 ```
 [camel-remote] --- gpu-plans: node scripts/test.js test/plans/gpu --jobs 8 --tier fast,slow ---
@@ -1209,7 +1209,30 @@ check=gpu-plans total=187 pass=149 fail=27 skip=11 red=[...]
 [camel-remote] gpu-plans: exit 1 (report only: does not decide the run, and is not one of the checks counted above)
 ```
 
-它 **~150 秒、187 例**，`report only`——不决定这趟 run 的成败，也不进上面的检查计数。所以：**一次 3 例的小验，整趟要 ~2.5 分钟**。排窗口时按这个算；看到宿主机上出现 `test/plans/gpu --tier fast,slow` 时，先确认它是不是这段观测，**别当成某条车道起了整树**（我犯过这个错，冤枉过一次车道）。
+它 `report only`——不决定这趟 run 的成败，也不进上面的检查计数。所以在**有卡**的宿主上：**一次 3 例的小验，整趟要 ~2.5 分钟**；看到宿主机上出现 `test/plans/gpu --tier fast,slow` 时，先确认它是不是这段观测，**别当成某条车道起了整树**（我犯过这个错，冤枉过一次车道）。
+
+**卡在那里，不等于卡可以读。** 构建机 88zjwei 有 8 张卡（`nvidia-smi -L | wc -l` = 8），卡是与别人的进程共用的（`nvidia-smi --query-compute-apps` 常看到 18 GB 的别人的训练）。所以扫之前宿主会先打一行窗口判词（`loadClassOf`，和 runner/比值闸门同一个函数；只判 `test/plans/gpu` 里 `--devices` 点名的那些卡）：
+
+```
+check=gpu-plans-comparability {"comparable":false,"reason":"device busy",...} ordinals=0
+```
+
+不可比时（负载超过核数，或卡被别人的进程占着）**照扫、照写读数，但不比对、不判红、不改退出码**：
+
+```
+[camel-remote]   gpu-plans not comparable this run (device busy): ...
+[camel-remote] gpu-plans: nothing was compared with internal/tools/gpu-plans.exceptions.txt, and this run's exit code does not come from the gpu layer
+```
+
+`checks[]` 里那行是 `status=not-comparable severity=none decides=false`。**可比时红就是红**（那才是闸），所以别把"不可比"读成"这层没问题"。宿主演的读不出来（没有 `nvidia-smi`、没有 loadavg）算"没读"，不算"空闲"——和负载那条规则一样。
+
+**宿主没有 CUDA 设备的**情况仍然存在（本机不是：88zjwei 有 8 张卡），那种宿主要先问一次 `test/tools/have-cuda-device.mjs`：答"无设备"就只打一行
+
+```
+check=gpu-plans total=0 pass=0 fail=0 skip=0 red=[] red_more=0 seconds=0 state=not-applicable mode=report
+```
+
+`checks` 里那行是 `status=skipped severity=none decides=false`（问过了，答案是关于这台机器的），不扫、不比对、不改退出码。所以在这种机器上"关掉观测"那个旧开关早就不需要了（已删，宿主事实由宿主自己答）。探针**根本没跑起来**（比如池子没给票）走的是 `state=noslot`，那和"主机无卡"是两件事，别混。
 
 ## 什么时候必须 install 构建机（2026-12-05，读脚本+实测）
 

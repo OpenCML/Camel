@@ -1256,7 +1256,16 @@ Every `[[tests]]` entry may use these common fields:
   busy and on a 4-core host calls an overloaded one quiet; a host that reports no
   load or no core count is not called busy, and the run says which figure it could not read.
   Any red reached some other way (a real timeout, a failed assertion) stays red: this only
-  withholds the margin verdict.
+  withholds the margin verdict. The same function has a fourth half where a caller has one: the
+  **cards** a reading's cases ran on. A CUDA card is shared hardware, so a compute process other
+  than the run's own holding memory on it, or its utilization above a floor, makes a result taken on
+  it a reading of the co-tenant's work as well as of the code. The gpu observation asks that half
+  before it sweeps (`test/tools/load-comparable.mjs --ordinals <the ordinals the gpu plans name in
+  `--devices`>`, read with `nvidia-smi`) and does not judge the layer in a window it calls not
+  comparable: the row reads `status=not-comparable` with `severity=none` and `decides=false`, and the
+  run's exit code does not come from it. A card the run never touched being busy says nothing about
+  its reading, and a host whose cards cannot be read is "not read", never "idle" -- a host the tools
+  cannot read must not silently excuse the reds it reports.
 - `normalizers`
   Optional string array applied to captured output before assertions.
 - `envs`

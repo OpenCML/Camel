@@ -155,9 +155,12 @@ foreach ($key in $gpuLines.Keys) {
 # The gpu observation has no switch: whether a host has a device is the host's answer, asked once in
 # the script above. A caller-side switch would be a second place where that fact is recorded, and the
 # two would drift -- so the tool may not carry one at all, neither as a parameter nor as a mention.
+# The switch's own name is spelled in two pieces here, so that a search for it finds the places it is
+# used and not the check that it is gone.
 $toolText = [System.IO.File]::ReadAllText($toolPath)
+$goneSwitch = '-NoGpu' + 'Watch'
 Check 'the tool carries no gpu switch: the host answers for itself' `
-    (-not $toolText.Contains('-NoGpuWatch') -and -not $toolText.Contains('$NoGpuWatch')) `
+    (-not $toolText.Contains($goneSwitch) -and -not $toolText.Contains('$NoGpu' + 'Watch')) `
     'a caller-side gpu switch survived in camel-remote.ps1'
 
 # --- every PowerShell variable it interpolates is one this file assigns --------------------

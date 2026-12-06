@@ -311,6 +311,22 @@
 # moves from run to run (the same host named 13, 18 and 12 cases in three runs an hour apart), so a
 # ratchet over it would put the machine's noise in front of the code's.
 #
+# --- a device that is there is not always a device to read --------------------
+# A CUDA card is shared hardware. Another process holding memory on it, or running kernels on it,
+# makes what a case on it states a reading of the machine as well as of the code -- the same reason a
+# timing taken above the host's core count is not a timing, and judged by the same function: before
+# sweeping, the host prints one line with `loadClassOf`'s verdict for the window the sweep is about to
+# run in, `test/tools/load-comparable.mjs --ordinals <the cards test/plans/gpu names in --devices>`.
+# Only the cards the cases ask for are judged: a card this run never touched being busy says nothing
+# about its reading. When the verdict is not comparable -- the host carrying more work than it has
+# cores, or a card busy -- the sweep still runs and its reds are still written into the reading, but
+# nothing is compared with the baseline, no red becomes news, the row reads `status: not-comparable`
+# with `severity: none` and `decides: false`, and the exit code does not come from the layer. A window
+# this code cannot read (no `nvidia-smi`, no load figure) is "not read", never "idle": the rule that a
+# host the tools cannot read must not silently excuse its reds is the same rule here. When the window
+# is comparable, a red is a red and the ratchet below still decides -- that is the half that keeps
+# this from becoming "the layer is never judged".
+#
 # --- and the ratchet is what keeps it from being background noise -------------
 # A report-only reading with no ratchet is a reading nobody has to act on: the layer could grow a new
 # red every week and every gate would still be green, and a list that is allowed to grow is a list
@@ -334,8 +350,10 @@
 #   * a sweep that was never taken (`state=noslot`) decides nothing and says so; a sweep whose runner
 #     printed no summary (`state=nosummary`) is a fault in this observation, printed as one, and it
 #     decides nothing either -- the exit code is for a gpu case that turned red, not for a host that
-#     was busy or a tool that broke; and a host with no CUDA device (`state=not-applicable`) was not
-#     swept at all, so there is nothing to ratchet: that run's exit code is the build's or the plan's.
+#     was busy or a tool that broke; and a host with no CUDA device (`state=not-applicable`) or a
+#     window this repository calls not comparable (`state=read` with the comparability line's
+#     `comparable: false`) was not judged: nothing to ratchet, and that run's exit code is the
+#     build's or the plan's.
 #
 # **This does not stand in for the fix, and it does not guard the layer.** The line makes a red gpu
 # case visible, the ratchet makes the *next* one visible without a person watching, and nothing here
@@ -2671,6 +2689,11 @@ $gpuReading = $null
 # The sentence the host's CUDA probe printed when it found no device. Set only in that case, and it
 # is what the run's reading says instead of a sweep: "not applicable" with the reason the probe gave.
 $gpuNotApplicable = ''
+# The window the sweep ran in, as `loadClassOf` judged it on the host: the JSON line the gpu block
+# printed before sweeping. Kept as text and read once, after the run -- a second reading here of the
+# same figures would be a second verdict, and two verdicts on one window is how a gate starts
+# disagreeing with itself.
+$gpuComparabilityText = ''
 # Why each red is red, by case name: the `-evidence` line that follows the reading. Empty when the
 # host printed none (an older host script), which reads as "no reason recorded for any case".
 $gpuEvidence = @{}
@@ -3752,6 +3775,7 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
     $gpuBlock = ''
     if ($gpuWanted) {
         $gpuReadingFile = "$remoteScratch/$gpuObservationName.out"
+        $gpuCompareFile = "$remoteScratch/$gpuObservationName-comparability.json"
         # A second plan run, after the first one's tokens were given back: it takes tokens again
         # through `camel-run plan`, asking for 16 at most (-Jobs can only narrow it) and running at
         # what the pool gives. The width asked for is computed here because the command is also
@@ -3773,6 +3797,25 @@ CAMEL_JOBS=1 "`$CAMEL_RUN" plan --lane "`${CAMEL_LANE:-}" --branch "`${CAMEL_BRA
 gpu_probe_code=`$?
 if [ "`$gpu_probe_code" -eq 0 ]; then
 echo '[camel-remote] --- $($gpuObservationName): $shownGpu ---'
+# Which cards this sweep's cases ask for: the ordinals `test/plans/gpu` names in `--devices` (a case
+# that names none runs on the binary's default, card 0). The ordinals are what the cases see, so they
+# are read in the same ordinal space the cases run in; a card this run never touched being busy says
+# nothing about its reading, and that is why only these are read.
+gpu_ordinals=`$(grep -rhoE '"--devices",[[:space:]]*"[0-9]+"' test/plans/gpu 2>/dev/null | grep -oE '[0-9]+' | sort -un | paste -sd, -)
+[ -z "`$gpu_ordinals" ] && gpu_ordinals=0
+# The window the sweep is about to run in: `loadClassOf` with those cards in it -- the same function
+# the runner and the ratio gate judge a reading with, so a gpu reading and a timing are told apart by
+# one rule and not two. The verdict travels as one line of JSON and the local side reads it; nothing
+# here re-derives a verdict of its own.
+node test/tools/load-comparable.mjs --ordinals "`$gpu_ordinals" > '$gpuCompareFile' 2>&1
+gpu_compare_code=`$?
+if [ "`$gpu_compare_code" -eq 0 ] && [ -s '$gpuCompareFile' ]; then
+    echo "check=$($gpuObservationName)-comparability `$(cat '$gpuCompareFile') ordinals=`$gpu_ordinals"
+else
+    # Not read is not idle: the line says the window was not read, and the local side treats an
+    # unread window like a missing figure rather than as an excuse for every red the sweep reports.
+    echo "check=$($gpuObservationName)-comparability {\"comparable\":true,\"reason\":null,\"sentence\":\"the comparability of this window was not read (load-comparable.mjs exit `$gpu_compare_code)\",\"device\":{\"asked\":false,\"cards\":[],\"busy\":[],\"readError\":\"\"}} ordinals=`$gpu_ordinals"
+fi
 # The observation is a plan run like any other: `camel-run plan` opens it at the width asked for and each
 # case takes one token from the pool. A case that gets no token within the wait is 'no token' in the
 # runner's summary, which is a reading that was not taken and not a red.
@@ -5804,6 +5847,11 @@ exit `$code
                 Set-BuildPhase 'checks' $run.lastLine
                 return
             }
+            if ($line -match '^check=([A-Za-z0-9._-]+)-comparability (\{.*\})\s+ordinals=(\S*)\s*$' -and
+                $Matches[1] -eq $gpuObservationName) {
+                $gpuComparabilityText = $Matches[2]
+                return
+            }
             if ($line -match '^__CAMEL_REMOTE_GPU_NOT_APPLICABLE__ (.*)$') {
                 # The host answered that it has no CUDA device. The sentence is the probe's own and
                 # travels to the two places a reader looks (the console line and the reading row);
@@ -6491,6 +6539,20 @@ if ($FromThisRun -and $FetchFile -ne '') {
     # that a green check summary is not read over a gpu layer somebody forgot to look at.
     $gpuObserved = @($checkResults | Where-Object { $_.name -eq $gpuObservationName })
     $checkResults = @($checkResults | Where-Object { $_.name -ne $gpuObservationName })
+    # The window's verdict, read once from the JSON line the host printed before sweeping. `comparable`
+    # is `loadClassOf`'s own answer, so a gpu reading and a timing are judged by one rule. `device busy`
+    # is named ahead of that function's `reason` because for a gpu reading it is the specific fact a
+    # reader needs -- the shared function's sentence (which may name the load) travels beside it.
+    $gpuVerdict = $null
+    if ($gpuComparabilityText -ne '') {
+        try { $gpuVerdict = $gpuComparabilityText | ConvertFrom-Json } catch { $gpuVerdict = $null }
+    }
+    $gpuDeviceBusy = $null -ne $gpuVerdict -and @($gpuVerdict.device.busy).Count -gt 0
+    $gpuComparable = -not ($null -ne $gpuVerdict -and -not [bool]$gpuVerdict.comparable)
+    $gpuComparabilityReason = if ($gpuDeviceBusy) { 'device busy' } elseif (-not $gpuComparable) { [string]$gpuVerdict.reason } else { '' }
+    # What a person reads: the shared function's sentence, and the busy card's own figures when there
+    # is one, because "busy" alone does not say whether to wait for a co-tenant or look elsewhere.
+    $gpuComparabilityNote = if ($null -eq $gpuVerdict) { '' } else { [string]$gpuVerdict.sentence }
     # The reading's own rows: one per checker, plus the gpu observation, built here and written into
     # the run's `summary.json` below. Every line this script prints about checkers is a view of this
     # list; none of them counts anything a second time.
@@ -6508,22 +6570,27 @@ if ($FromThisRun -and $FetchFile -ne '') {
         }
     }
     foreach ($result in $gpuObserved) {
-        $gpuReds = if ($null -ne $gpuReading) { @($gpuReading.red) } else { @() }
-        # A host with no CUDA device has no observation, and the row says that instead of a pass and
-        # instead of a red: `skipped` + `severity: none` + `decides: false` is the shape of "asked,
-        # and the answer is about the machine", so nobody reads it as a green layer or as a red one.
-        $gpuApplicable = -not ($null -ne $gpuReading -and $gpuReading.state -eq 'not-applicable')
-        $notApplicableRow = if ($gpuNotApplicable) { $gpuNotApplicable } else { 'the host has no CUDA device' }
-        $checkEntries += [pscustomobject]@{
-            name = $gpuObservationName; exit = [int]$result.exit
-            status = if (-not $gpuApplicable) { 'skipped' } elseif ($result.exit -eq 0 -and $gpuReds.Count -eq 0) { 'pass' } else { 'fail' }
-            severity = if (-not $gpuApplicable) { 'none' } elseif ($result.exit -eq 0 -and $gpuReds.Count -eq 0) { 'green' } else { 'red' }
-            plan = 'gpu'; decides = $false
-            excerpt = if (-not $gpuApplicable) { @("not applicable on this host (no CUDA device): $notApplicableRow") } else { @($result.excerpt) }
-            findings = $null
-            lines = if (-not $gpuApplicable) { 1 } else { $result.lines }
-            truncated = if (-not $gpuApplicable) { $false } else { [bool]$result.truncated }
+        # Three shapes, and the row says which one this run is: not applicable (no device to observe),
+        # not comparable (observed, but the window carried somebody else's work), or a reading this
+        # run judges. The row is built by the module that writes readings, so the shapes are one
+        # place and not two.
+        $gpuKind = if (-not $gpuApplicable) {
+            'not-applicable'
+        } elseif ($null -ne $gpuReading -and $gpuReading.state -eq 'read' -and -not $gpuComparable) {
+            'not-comparable'
+        } else {
+            'judged'
         }
+        $gpuRowReason = if ($gpuKind -eq 'not-applicable') {
+            $why = if ($gpuNotApplicable) { $gpuNotApplicable } else { 'the host has no CUDA device' }
+            "not applicable on this host (no CUDA device): $why"
+        } elseif ($gpuKind -eq 'not-comparable') {
+            if ($gpuComparabilityNote) { $gpuComparabilityNote } else { "this window is not comparable ($($gpuComparabilityReason))" }
+        } else {
+            ''
+        }
+        $checkEntries += Get-CamelGpuCheckEntry -Name $gpuObservationName -Exit ([int]$result.exit) `
+            -Kind $gpuKind -Reds @($gpuReading.red) -Reason $gpuRowReason -Result $result
     }
     if ($checkEntries.Count -gt 0) {
         # The one place a check result becomes a reading. It writes the entries and their reds into
@@ -6583,6 +6650,12 @@ if ($FromThisRun -and $FetchFile -ne '') {
             $notApplicableWhy = if ($gpuNotApplicable) { $gpuNotApplicable } else { 'the host has no CUDA device' }
             Write-Host ("[camel-remote]   {0} not applicable on this host (no CUDA device): {1}" -f `
                 $result.name, $notApplicableWhy)
+        } elseif ($null -ne $gpuReading -and $gpuReading.state -eq 'read' -and -not $gpuComparable) {
+            # The layer was read, but in a window whose host or cards were carrying somebody else's
+            # work: the reds are real readings of the machine, and they are not this run's verdict.
+            $comparabilityWhy = if ($gpuComparabilityNote) { $gpuComparabilityNote } else { "not comparable ($($gpuComparabilityReason))" }
+            Write-Host ("[camel-remote]   {0} not comparable this run ({1}): {2}" -f `
+                $result.name, $gpuComparabilityReason, $comparabilityWhy)
         } else {
             Write-Host ("[camel-remote]   {0} exit {1} (report only: does not decide the run, and is not one of the checks counted above)" -f `
                 $result.name, $result.exit)
@@ -6629,6 +6702,22 @@ if ($FromThisRun -and $FetchFile -ne '') {
             # here". The probe's sentence is the reason a reader needs, and no exit code comes of it.
             $notApplicableWhy = if ($gpuNotApplicable) { $gpuNotApplicable } else { 'the host has no CUDA device' }
             Write-Host "[camel-remote] gpu-plans: not applicable on this host (no CUDA device): $notApplicableWhy"
+            Write-Host "[camel-remote] gpu-plans: nothing was compared with $gpuBaselineRel, and this run's exit code does not come from the gpu layer"
+        } elseif ($gpuReading.state -eq 'read' -and -not $gpuComparable) {
+            # The layer was read, but in a window `loadClassOf` calls not comparable: the host was
+            # carrying more work than it has cores, or a card the sweep's cases ran on was in another
+            # process's hands. The reds it found are real readings of that machine and they are not a
+            # verdict on this code -- calling them news would make every co-tenant a blocker, and
+            # calling them fine would hide a red. So they are not compared, not recorded as news, and
+            # this run's exit code does not come from them; the reading keeps them for whoever runs the
+            # same sweep again on a quiet host.
+            $comparabilityWhy = if ($gpuComparabilityNote) { $gpuComparabilityNote } else { "not comparable ($($gpuComparabilityReason))" }
+            $foundReds = @($gpuReading.red)
+            Write-Host "[camel-remote] gpu-plans: not comparable this run ($($gpuComparabilityReason)): $comparabilityWhy"
+            if ($foundReds.Count -gt 0) {
+                Write-Host ("[camel-remote] gpu-plans: {0} case(s) printed red in that window and none of them is compared or counted as news: {1}" -f `
+                    $foundReds.Count, (($foundReds | Select-Object -First 12) -join ', '))
+            }
             Write-Host "[camel-remote] gpu-plans: nothing was compared with $gpuBaselineRel, and this run's exit code does not come from the gpu layer"
         } elseif ($gpuReading.state -ne 'read') {
             $why = if ($gpuReading.state -eq 'noslot') {

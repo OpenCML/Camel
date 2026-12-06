@@ -247,6 +247,26 @@ are kept apart), nothing is compared with the recorded set, and nothing from the
 exit code. There is no switch for this: a caller that could declare the host's hardware would be a
 second place where one fact is recorded.
 
+A card is shared hardware, so "the device is there" is not enough to read a gpu case: another
+process holding memory on that card, or running kernels on it, makes what a case on it states a
+reading of the machine as well as of the code -- the same reason a timing taken on a loaded host is
+not a timing. So before sweeping, the host prints one more line, the window the sweep is about to run
+in, judged by the same `loadClassOf` the runner and the ratio gate use
+(`test/tools/load-comparable.mjs --ordinals <the cards the gpu plans name>`):
+
+```
+check=gpu-plans-comparability {"comparable":false,"reason":"device busy",...} ordinals=0
+```
+
+The cards are the ones `test/plans/gpu` names in `--devices` -- a card this run never touched being
+busy says nothing about its reading. When that verdict is not comparable, the sweep still runs and
+its reds are still written into the reading, but nothing is compared with the recorded set, the row
+reads `status=not-comparable` with `severity=none` and `decides=false`, and the run's exit code does
+not come from the layer. A window this code cannot read (no `nvidia-smi`, no load figure) is "not
+read", never "idle": the same rule as elsewhere -- a host the tools cannot read must not silently
+excuse the reds it reports. When the window *is* comparable, a red is a red and the ratchet below
+still decides.
+
 A report-only reading with no ratchet is a list nobody has to act on, so the red set is compared with
 `internal/tools/gpu-plans.exceptions.txt` (one case name per line, `#` for provenance). A red the file
 records is a known red: printed, and it decides nothing -- a bit-exactness assertion that moves with

@@ -80,6 +80,52 @@ echo "[camel-remote] --- ${Name}: exit `$c ---"
 "@
 }
 
+# One row for the gpu observation, as the run's reading states it. The observation is not a checker:
+# it is a plan run that is judged only when the window it ran in is comparable, so its row has three
+# shapes and they are kept apart here instead of in the middle of the run:
+#
+#   * `judged`          -- the window was comparable: the row is a pass or a fail of the reading it
+#                          printed, and its reds are the reds the ratchet compares;
+#   * `not-applicable`  -- the host answered that it has no usable device, so the layer was not
+#                          observed: `skipped` / `none` / it does not decide, and the probe's own
+#                          sentence is what the row says;
+#   * `not-comparable`  -- the layer was read, but in a window whose host or cards were carrying
+#                          somebody else's work: `not-comparable` / `none` / it does not decide, and
+#                          the comparability sentence is what the row says. A red there is a reading
+#                          of the machine, not of the code, and it enters no ratchet.
+#
+# A row of the second or third shape adds no red to the reading: a red nobody may act on must not
+# appear in the list a red table is compared with.
+function Get-CamelGpuCheckEntry {
+    param(
+        [Parameter(Mandatory)][string]$Name,
+        [int]$Exit = 0,
+        [ValidateSet('judged', 'not-applicable', 'not-comparable')][string]$Kind = 'judged',
+        [string[]]$Reds = @(),
+        [string]$Reason = '',
+        [object]$Result = $null
+    )
+    if ($Kind -ne 'judged') {
+        $status = if ($Kind -eq 'not-applicable') { 'skipped' } else { 'not-comparable' }
+        $lines = if ($Reason) { 1 } else { 0 }
+        $excerpt = if ($Reason) { @($Reason) } else { @() }
+        return [pscustomobject]@{
+            name = $Name; exit = $Exit
+            status = $status; severity = 'none'; plan = 'gpu'; decides = $false
+            excerpt = $excerpt; findings = $null; lines = $lines; truncated = $false
+        }
+    }
+    $green = $Exit -eq 0 -and @($Reds).Count -eq 0
+    return [pscustomobject]@{
+        name = $Name; exit = $Exit
+        status = if ($green) { 'pass' } else { 'fail' }
+        severity = if ($green) { 'green' } else { 'red' }
+        plan = 'gpu'; decides = $false
+        excerpt = @($Result.excerpt); findings = $null
+        lines = $Result.lines; truncated = [bool]$Result.truncated
+    }
+}
+
 # The checkers' and the gpu observation's readings, written into the run's own `summary.json`: one entry
 # per name, with the status its exit code says, what it printed, and its reds in `reading_record.reds`
 # beside the plan's. A console line is a view of this list, never a second count of its own.
