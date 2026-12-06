@@ -479,3 +479,41 @@ enamed = 0、真缺 0。
 - 2026-12-06 13:45（协调者） **主线补满四格（`D-1206-70`）**：① `println` 交回 `void`、观察走新原生模块 `debug::print`（命名空间块没有语法入口 `parser.cpp:758–770` ⇒ 只能是模块限定名；`debug::print` 固定一元 `(x)` 或 `(fmt)(x)`，pass-through 交回第一实参，但 `println` 必须真 `void`，`println(41) + 1` 钉成期望的类型错误；语料约 120 处按"取值去用"与"测返回值"两类分治）；② 模块顶层外部写一律拒（原则 3.5，反例 `test/cases/compile/module_root/geometry.cml:9–14`）+ 导出非泛型函数必须写返回类型（12-05 已裁，`audit-principles.cn.md:108` 第 11 条）；③ `#recompute` 标签取代 `remat(f)`、`split` 在带该事实的调用上不存残差、删 `remat_operator`（标志位 `kGraphFlagRecomputeBackward` 本身违反原则 2.3）；④ `reduce`/`scan` 层化：`loop` 逐层、`each` 层内各对、上一层缓冲跨层复用（原则 3.6 说 `each` 的值是新数组、体不许写外部 `var`，故"原地"只能是同一块缓冲；新数组 `scan` 与 `stream.cml:126` 的流 `scan` 同名不同义，已记入待定 RP6，不自行改名）。显式 `each` 降级那件按指示不派（等乙-A）。任务板 256 满、teammate 16 满 ⇒ 四件复用已交回的空闲车道，卡记进 backlog。
 
 - 2026-12-06 13:45（协调者） **`mb-b118` 三车落尖 `8cfab5fced30`，第四车被文本冲突拿掉。** `gir-fill-record@2e2ec12a33 → 8311f7cfb7ba`、`doc-pass-forms@fdb2c564a4 → e403b43a14e9`、`declaration-forms@457e805dc2 → 8cfab5fced30`（`build 326.2 s`、守卫全在基线、生成全绿、`pushed yes`）；`not-judgeable-twice@9febc21cf851` 因 `textual conflict in test/tools/promote.test.mjs` 拿掉——尖上该文件已被 `reading-survives-clean`（`fa34de0c32`/`a5a188b17a` 那套 `promote`/`-Clean` 改动）续写，须在同一份新测试上重放。落尖后只读核（我做的验收）：两页坏写法已不在尖上（`git grep 'transforms::vmap(' docs benchmarks` 无命中；`opt::cse(` 只剩 `benchmarks/cc/paper-data/training-chain-n4.cml:62` 的 `.cml`，不是页面）、`declarationFile` 已导出且 `test/tools/startup-cost.mjs:86/239` 真在用、`gir.fill` 注册点已消失（只剩"为什么不注册"的注释）。
+
+## 2026-12-06 17:20 协调者：147 出账——撤回生效、但 42 条新红是另一辆改宽了；撤回那一笔，复读干净才推
+
+**147（尖 `70455175e381`，`fast` 整层 7996 条）**：`[SUMMARY] total: 7996, pass: 7859, fail: 71, skip: 61, skipped by build: 41, known failures: 4, not comparable: 1, killed by a signal: 2`；`[SPLIT] build 15.2 s, test 208.7 s`；`[TOKEN] lease held 8.0 of 8 … queued ticks 0/199, tokenWaitSeconds=14.9`；`RUN_EXIT=1`。**不 publish**（`newReds=42`）。
+
+**撤回生效（按名）**：`para.core/independent_pair_fork.prl_four_threads` **102.2 ms PASS**（146 里是 30 s 超时）、`concurrent_alloc.prl` 198.2、`concurrent_alloc.prl_fans_out` 156.8、`scalar_recursion_inline.*` 四条全 PASS、`prl.four_threads_shapes` 120.9 ⇒ 死锁那族被 `3afe0ffd68` 治好。仍红且**与撤回无关**：`concurrent_recursion.prl` 40063 ms、`merge_sort_small.prl` 40152 ms、`console_file_whole_writes.prl` 6229 ms、`prl.gc_stress_{generational,major}`；`runtime.timed/timed.prl` `notcomparable 2170.2 ms`（按 `D-1206-66` 记在案）。
+
+**42 条新红的归因**：`82c46512c4..70455175e381` 动 `src/` 的只有 `3afe0ffd68`（撤回）、`e2f83e6f80`（`debug::print`）、`d62127e631 Merge lane/release-0-3-0-module-root-writes`（父 = `0493670b84` + `dcb417fed9`“The module top level declares values, and an exported function writes its result type”，改 `gct/builder.cpp`/`gir/builder.h`/`gir/program.cpp`/`semantic.cpp`）。新红整簇是 **effect/写值族**：`callback.write_through_parameter{,_opt}.*` 8、`effect.through_parameter`、`err.closure_capture_pure`、`autodiff.{captured_var_written,captured_vars_three,effect_runs_once,…}.{fvm,nvm}` 12、`grad_{captured_var_written,module_var_sync*}` 9、`linear.var_in_sync/partial_application_written_var.*`、`defun.widened_parameter.merged`。
+
+**决策者 `D-1206-97`**：认可“撤 `d62127e631`、复读干净才推”；那 42 条**不在**那车声明的范围（顶层外部写拒、导出函数写返回类型）里 ⇒ 那车**改宽了**，交回要逐条说清它为什么碰到这些，按**原则 10.1 只拒顶层的外部写**。元层改判：**不往 `internal/tools/gpu-plans.exceptions.txt` 记**（那是与已知红并存的第二份“哪些红可以不算”）；gpu 观测行就是读数里的行，资源被拒标**未运行**、其余真红**各立卡**按“用例+卡”进已知红，判定是“**对底的新红**”而非“有没有红”；`exceptions.txt` 并进已知红后删掉。
+
+**处置**：① 147 只当“撤回生效”的读数收档，record 不 publish；② 在**新尖**上 `revert -m 1 d62127e631`（新尖已因 `lease-width` 合入前进到 `35215f9533`）；③ 再整枝合 `fsh-dev`（`07b8a2010b`，docs-only：`docs/design/release/**` + `internal/plans/…`，6 文件 +105/−395，尾注 `Lane-Reading: docs-only`）；④ 新尖整层复读，`newReds=0` 才 `publish`、`develop` 快进。
+
+**同轮另一条**：`ordered_operators_inline.prl` 在基上 PASS（147 里 51.13 ms）、在车道树上 FAIL（断言 `2 task graph(s) ran`）⇒ **该断言是调度时序敏感的**（断言的是“恰好 0 个 task graph”这个实现细节，`history` 里 12-05 也记过同条 `4 task graph(s) ran`）。决策者 `D-1206-98`：**改断言，但比含义不比数字**——断言“有序算子的各步按序执行、不重叠，从执行记录读每步起止先后来判”，删掉 `task_graphs=0`；改完用车道那笔（已换底为 `21695ab3e8`）跑一遍：记录显示重叠 ⇒ 车道真缺陷、退车道修；不重叠 ⇒ 原断言过严。派 `lane-arrangeable` 在新枝 `lane/release-0-3-0-ordered-steps-record` 上做，**不动 prl**。
+
+**另记**：任务板 `team_task_create` 返回 **`Team task limit 256 reached`**，`D-1206-98` 那张卡因此**没有板 id**，规格在派单消息里，待板子腾出补号。
+
+## 2026-12-06 17:36 协调者：尖上的读数头是坏的——一行级例外推 `34523a1b39`；合并要核“合进去的 sha = 交回时报的 sha”
+
+**症状**：`origin/integration @ 35215f9533` 的 `test/tools/run-tests.mjs` 里 `[TOKEN]` 行写成 `peak-held=${TOKEN_POOL ? slots.peak : 0}`，而 `slots` 在执行器作用域 ⇒ `main()` 求值时 `ReferenceError: slots is not defined` ⇒ **任何带票池的跑都是“计划全绿、整趟 fail”**（与 16:53 那趟 `lease-width` 的 `phase=fail` 同一个崩溃）。
+
+**根因（决策者 `D-1206-100` 点名归他记卡）**：`2886778f82` 合 `lease-width` 时**合的是车道较早的尖**——`git merge-base --is-ancestor 7438373dcb origin/integration` 为 no，`2886778f82` 的 parents 只有 `70455175e3` + `e7e59ead2c`，**交回的第三笔（读数头修复）没进**。规则：**合并时核“合进去的 sha = 车道交回时报的 sha”，不等就停下说明，不悄悄合旧尖。**
+
+**处置**：`D-1206-100` 授权按“元层一行级明显错误”的例外由协调者推：在临时工作树 `D:\Temp\tip-fix-lease`（`origin/integration` 的 detach）上 `git merge --no-ff 7438373dcb`，得 `34523a1b39`（只 `test/tools/run-tests.mjs` 3+/1−、合并形状、`porcelain` 空），推 `integration`。尖上现为 `peak-held=${leaseOfRun !== null ? leaseOfRun.slots.peak : 0}`。随后起一趟带票池的小读数（`lease-width` 探针计划 `-Jobs 2`）证明绿。
+
+**踩到的一处坑（记下）**：临时工作树没有 `.husky/_`（`core.hooksPath = .husky/_` 相对路径 ⇒ 解析到该树自己），`camel-remote` 以“a push whose hook cannot be shown to be there is not a guarded push”拒绝量任何东西（exit 2）；从主检出 `Copy-Item` 一份 `.husky\_` 进去即恢复。这正是铁律 34 说的“老树/新树都要带当前钩子”。
+
+## 2026-12-06 17:46 协调者：撤回与 `fsh-dev` 落尖、docs 批落尖、整层复读起
+
+**尖的序列**：`34523a1b39`（读数头修复）→ `4f8a56025236`（2 号：`1488ceb452` = `revert -m 1 d62127e631`，18 文件 +36/−291；`88f784106b` 合成；再 `--no-ff` 合 `fsh-dev @ d3b5c46d18`）→ `82717aebd0`（协调者按铁律 7 的**合并形状**推的 docs 批，7 文件纯 `internal/`）。
+
+**两条核（2 号给的原）**：① `git diff --name-only origin/integration..HEAD -- src/` = 7 个，全属被撤那笔：`src/compile/src/gct/builder.cpp`、`src/compile/src/gir/builder.h`、`src/compile/src/gir/program.cpp`、`src/kernel/core/error/diagnostics/messages/semantic.cpp`、`src/kernel/diagnostics/examples.tsv`、`src/kernel/diagnostics/registry.tsv`、`src/kernel/include/camel/core/error/diagnostics/messages/semantic.h`——**协调者先前说的“4 个主体”漏了 `semantic.h` 与两张注册表**；② 11 行提交里没有 lease 相关，`7438373dcb` 的修复由 integration 自带，`run-tests.mjs` 与尖零差异、坏读数头没被带回来。构建记录 `tree exit 0 (build 18.1 s)`、`build-info.json` 记 `4f8a56025236 (clean)`。
+
+**复读**：`job 20261206-094350-4f8a5602`，尖 `4f8a56025236`，`--publish --jobs 8`、已知红 5 行、`--reread-command`；它读的尖比 `82717aebd0` 少一个 docs-only 合并，功能读数不受影响。
+
+**钩子盲点（要决策者定）**：这次整枝合 `fsh-dev`，`pre-push` 钩子只扫了**第一父那侧 8 个文件**；第二父那侧 `docs/design/release/README.cn.md` 里的 `起草中（初稿已成，决策者审阅中，待裁项逐条定）` 没被扫（早先单独合 fsh-dev 时钩子正是拿它拒的）。内容已在尖上，那句要不要清由决策者定，2 号未动文档。
+
+**验收读数（`D-1206-100`）**：修复后的 2 宽小读数 `[SUMMARY] total: 7, pass: 7, fail: 0`、`[TOKEN] … lease width=2 peak-held=2 … queued ticks 0/1, tokenWaitSeconds=0.0`、`ReferenceError` 0 次、整趟 `exit 0`（`checks: 1 run, 0 failed`；`gpu-plans exit 1` 只是那层自己的读数）；临时树 `D:\Temp\tip-fix-lease` 已按规矩删除。

@@ -55,3 +55,16 @@
 ## 2026-12-06 13:05 协调者：代码已落尖，读数的缺口是工具缺陷
 
 `lane/resource-param-identity` 已在八车批（`mb-b114`）里作为 `c3055b4597` 合进 `5b05e1ed6453`（六车之一），即 `5e2520fed5` 那笔三元组排序/重建子句改动**已在 integration 上**。本条 09:45 记的"计划层读数本轮量不出来"（`11/11 [NOTOKEN]`）此后也未补——原因仍是取票坏（`D-1206-68`：宽度 >1 的 run 在池空时也拿不到票），**不是代码有疑点**。判词：本事项**代码侧完成**，读数待取票修复后由合并位的整层晋级一次覆盖；不再派新车道。
+
+## 2026-12-06 15:00 协调者：停留上限复核（逐件判，不新开分支）
+
+代码侧完成（`c3055b4597` 已在 integration）；**读数缺口的原因已消除**：票池缺陷（宽度 >1 拿不到票）随 `0493670b84` + install 修掉，本事项的四条读数**由装后第一次整层晋级按名覆盖**，不另派车道。若晋级读数里出现本事项相关新红，再开修复车道。
+
+## 2026-12-06 17:16 协调者：结项（已合入、读数由整层晋级覆盖）
+
+插件按“6h16m 无新提交”点名为超停留上限，逐件复核后**结项**，不再派车道、不再要读数：
+
+- `1ab937af98`（"One order for a parameter's resource entries, and a key that names the resource"，2 文件 +22/−3）**已在 `origin/integration` 里**：`git merge-base --is-ancestor 1ab937af98 origin/integration` exit **0**，出现在 `c3055b4597 Merge lane/resource-param-identity into integration`；`git rev-list --left-right --count lane/resource-param-identity...origin/integration` = **0 ahead / 108 behind** ⇒ 分支上没有任何东西还没合。
+- **读数由整层晋级覆盖**：147（尖 `70455175e3`，`fast` 层 7996 测试）正在跑，本事项相关的三元组/顺序键用例都在该层里；**若出账出现本事项相关新红，按“失败用例 + 改动文件”归回来再开修复车道**，否则不再单独要读数。
+- **结项口径**：本事项“代码侧完成 + 读数由晋级覆盖”，从“在做”移出；分支 `lane/resource-param-identity` 与工作树都不再有活的经手人（`git worktree list` 无挂载），**分支留本地、不删（无交付风险，等下次清枝时一并处理）**。
+

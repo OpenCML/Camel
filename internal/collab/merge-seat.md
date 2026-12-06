@@ -498,6 +498,34 @@ git diff --stat <被撤合并的父> origin/integration -- <那个子树的路�
 
 判据句：**"撤销的痕迹是一笔新提交，不是祖先关系"**。这也是为什么"撤干净"必须用内容比（子树 IDENTICAL），不能用历史形状比。
 
+## 撤一笔车道提交：形状是"枝 + 合并 + 尖上留 build 记录"（2026-12-06 实测）
+
+晋级手册里写的是"`git revert` 单笔、非合并"，**但直接推会被推预钩子拒两次**，实测原话：
+
+```
+1) refusing to push <sha>… to refs/heads/integration: <sha>… is a lane commit …
+   (it has one parent) every arrival is a merge: merge the lane into integration and push that.
+2) refusing to push HEAD to refs/heads/integration: <merge>… changes src/…/<file>,
+   which the build reads, and no commit from there to the tip was built.
+```
+
+所以撤一笔的**完整形状**（四步，顺序不能换）：
+
+```
+git revert --no-commit <被撤的提交>        # 单笔、不加 -m；有冲突就停下报
+git switch -c seat/merge-<n>               # 枝名用 seat/，不要用 lane/（那是车道的枝）
+git commit                                 # 一笔，提交说明写清撤的是哪一笔、为什么
+git merge --no-ff seat/merge-<n>           # 合进当前尖（每次到达都是合并）
+camel-remote -Build release …              # 在尖上留 build 记录（动构建读的文件必须有）
+git push origin HEAD:integration           # 推这个合并
+```
+
+- **不要先试直推**：钩子必拒，白跑两次。上一次实测的等价性证据（五条，可复用为验收）：`git diff <被撤的提交>^ <撤销提交> -- <file>` 空、`git diff <被撤的提交>^ <合并后的尖> -- <file>` 空、`rev-parse origin/integration:<file>` 与被撤提交的父同一 blob、`git diff <撤销提交> <合并后尖> --stat` 空、撤销提交的 stat 恰是被撤提交的反向且没有第二个文件。
+- **枝名写成 `lane/` 的那次**：内容与读数都对，只是枝名不对，并且没先报备；下一轮一律 `seat/merge-<n>`，且**推之前先在当轮回报里写一句"要撤哪一笔、以什么形状"**。
+- 一次实测的耗时：撤销+合并+在尖上留 build 记录共约 45 s 构建、整体一分钟内；被钩子拒的那两次各几秒。
+
+判据句：**"钩子要'每次到达都是合并'——回退也走枝 + 合并 + 尖上留 build 记录，枝名用 seat。"**
+
 ## 判断远端一条 run 死活：看远端 run 目录，不看本地镜像日志
 
 远端跑的层，本地 `D:\Temp\*.log` 只是镜像，**stdout 有缓冲**：日志 mtime 可以停十几分钟而 run 正在飞快推进。2026-11-28 01:33–01:45 我按"日志 12 分钟没长"差点判一条晋级层挂住，实际它当时正在跑（`transcript.txt` 的 mtime 跟到了当前分钟、`pass/` 下已有 7276 个用例目录、日志 128KB → 520KB、子进程 etime 00:00）。
