@@ -102,3 +102,7 @@ B 第 7 稿交回，覆盖 `designs/proposal.cn.md` 与 `designs/proposal-questi
 ## 2026-12-06T23:55+08:00 负责人：裁定
 
 调度标签（第 4 项）：收 `#unroll`、`#tile`、`#fuse`、`#inline`/`#noinline`、`#columns`；不收 `#parallel`；`#specialize` 暂缓；各归读它的库。下一项：去函数化的外来函数值。
+
+## 2026-12-07T00:00+08:00 负责人：裁定
+
+去函数化的外来函数值（第 5 项）：外来变体，去函数化即一次 `represent`；放不下函数值的目标按来源报错。下一项："同样出故障"是否要求同一个故障。
