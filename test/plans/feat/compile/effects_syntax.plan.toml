@@ -768,10 +768,11 @@ timeout_ms = 30000
 # ---- A wait on the clock is a write of it ----
 #
 # The clock is the resource whose value moves on without the program, so taking a moment from it or
-# waiting on it is a write of it rather than a read (design principles 3.3). The operators register
-# that write: `time:now` and `process:sleep` are `externalAmbient("clock", AccessMode::Write)` in
-# src/stdlib/time/module.cpp and src/stdlib/process/module.cpp. Two readings follow: a clause that
-# promises a read alone is not kept, and a statement of a wait runs even though no value is read.
+# waiting on it is a write of it rather than a read (design principles 3.3). Each place states that
+# where its own declaration lives: `now` in `src/stdlib/time.cml` (`uses var clock`), and
+# `process:sleep`, still an operator, in `externalAmbient("clock", AccessMode::Write)` at
+# src/stdlib/process/module.cpp. Two readings follow: a clause that promises a read alone is not
+# kept, and a statement of a wait runs even though no value is read.
 
 [[tests]]
 name = "clock.clause_promises_the_write"
