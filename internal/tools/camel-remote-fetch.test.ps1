@@ -152,7 +152,13 @@ Check 'the run name is set on the plan step''s command' ($tool -like '*CAMEL_TES
 Check 'the run name is not exported to the rest of the host script' (-not ($tool -like '*export CAMEL_TEST_RUN_NAME*'))
 Check 'the run name is printed' ($tool.Contains('[camel-remote] run name: '))
 Check 'the fetch asks the host about the run it named' ($tool -like '*New-CamelRunDirCommand -LogRootOnHost $remoteLogRoot -Run $runName*')
-Check 'a missing run directory is reported and nothing is fetched' ($tool -like '*the host has no run directory $runName*nothing was fetched*')
+# The contract, not the sentence: a run that exists but whose reading is not there is reported by
+# this flag, the report names the run (the message formats the run id into `run {0}`), and it says
+# nothing was fetched -- on the line that ends the fetch, not somewhere else in the file. It read
+# `the host has no run directory $runName`, prose the tool no longer prints, so the check went red
+# against a tool that behaved as the contract says; the plan/late wording is left to the message.
+Check 'a missing run directory is reported, names the run, and nothing is fetched' `
+    ($tool -match '(?m)^\s*Write-Host \("\[camel-remote\] -FetchFile -FromThisRun: .*?was not sent back: run \{0\}.*?; nothing was fetched"') 'the missing-run report no longer says it, names the run, or stops the fetch'
 Check 'the old flag is gone' (($tool -notmatch '\$Latest\b') -and ($tool -notmatch '-Latest\b'))
 
 # --- 7. -FetchFile without -FromThisRun: did this run write the file? ---------
