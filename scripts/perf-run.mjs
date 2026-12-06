@@ -33,8 +33,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { anchorDrift, anchorOf, anchorReading, judge, ratiosOf, tableFrom } from './lib/perf-ratio.mjs'
-import { loadClassOf } from '../test/tools/load-comparable.mjs'
+import { anchorDrift, anchorOf, anchorReading, judge, ratiosOf, tableFrom, windowOf } from './lib/perf-ratio.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ANCHOR_SOURCE = path.join(ROOT, 'test', 'tools', 'perf-ratio', 'anchor.c')
@@ -73,6 +72,11 @@ function parseArgs(argv) {
     return options
 }
 
+/** The tree's own commit, for a table's header when the run's summary does not carry one. */
+function treeRevision() {
+    const head = spawnSync('git', ['-C', ROOT, 'rev-parse', 'HEAD'], { encoding: 'utf8' })
+    return head.status === 0 ? head.stdout.trim() : null
+}
 function buildAnchor(scratch) {
     const out = path.join(scratch, process.platform === 'win32' ? 'anchor.exe' : 'anchor')
     const compiler = process.env.CC || 'cc'
@@ -126,57 +130,70 @@ function main() {
     const summaryPath = path.join(results, 'log', runName, 'summary.json')
     if (!fs.existsSync(summaryPath)) usage(`the runner left no summary at ${summaryPath} (exit ${runner.status}); nothing was measured`)
     const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'))
-    // The window this round was measured in, judged by the same one function the runner and the
-    // release gate use. The runner records it in the summary's `load` block; a round with no
-    // recorded window (an older record) is judged on what it has -- `loadClassOf` calls an unreadable
-    // host comparable, and says which figure it could not read.
-    const loadClass = loadClassOf(summary.load || {})
-    console.log(`[perf-run] load: ${loadClass.sentence}`)
-    if (!loadClass.comparable) {
-        // A ratio taken while the host carried more work than it has cores is a ratio of the
-        // scheduling each case got, and a baseline written from it would be a number the next quiet
-        // round has to unlearn. Nothing is judged and nothing is written: the round is retaken.
+    // The window this round was measured in, as the one judgement the runner, the release gate and
+    // this line share: `loadClassOf` with the anchor half and the table's host attached. That covers
+    // the three ways a round cannot be read -- a host carrying more work than it has cores, a reading
+    // taken on another machine than the table's, and an anchor that moved past the drift limit -- and
+    // says which one (`window.reason`, in that order).
+    const drift = anchorDrift(startMs, endMs)
+    const anchorMs = anchorOf(startMs, endMs)
+    const recorded = fs.existsSync(options.baseline) ? JSON.parse(fs.readFileSync(options.baseline, 'utf8')) : null
+    const limits = (recorded && recorded.limits) || DEFAULT_LIMITS
+    // Which machine the table was recorded on, when there is a table. The first generation has none:
+    // a table is being written, not compared, so there is no other machine to be incomparable with.
+    const tableHost = recorded
+        ? recorded.hostname || String((recorded.anchor && recorded.anchor.host) || '').split(' ')[0] || null
+        : null
+    const window = windowOf(summary.load || {}, {
+        drift,
+        limit: limits.anchorDrift,
+        host: options.update ? null : { now: os.hostname(), table: tableHost },
+    })
+    console.log(`[perf-run] window: ${window.sentence}`)
+    if (!window.comparable) {
+        // A ratio taken in a window that cannot be read is a ratio of the scheduling each case got,
+        // and a table written from it would be a number the next quiet round has to unlearn. Nothing
+        // is judged and nothing is written: the round is retaken.
         console.log(
-            `[perf-run] NOT COMPARABLE: ${loadClass.sentence}; ` +
-                `${options.update ? 'the baseline was not written' : 'no case is judged'}`
+            `[perf-run] NOT COMPARABLE (${window.reason}): ${window.sentence}; ` +
+                `${options.update ? 'the table was not written' : 'no case is judged'}`
         )
         return 3
     }
-    const drift = anchorDrift(startMs, endMs)
-    const anchorMs = anchorOf(startMs, endMs)
     const { ratios, unread } = ratiosOf(summary.test_timings || [], anchorMs, options.metric)
     if (ratios.size === 0) usage('no case produced a ratio; nothing to judge')
 
     if (options.update) {
-        const limits = fs.existsSync(options.baseline) ? JSON.parse(fs.readFileSync(options.baseline, 'utf8')).limits : DEFAULT_LIMITS
-        if (drift > limits.anchorDrift) {
-            console.log(`[perf-run] INCOMPARABLE: the anchor moved ${(drift * 100).toFixed(1)}% over the round (limit ${(limits.anchorDrift * 100).toFixed(0)}%); the baseline was not written`)
-            return 3
-        }
-        const table = tableFrom(ratios, { metric: options.metric, anchorMs, host: `${os.hostname()} ${os.cpus().length} cpus ${os.release()}`, limits })
+        const table = tableFrom(ratios, {
+            metric: options.metric,
+            anchorMs,
+            host: `${os.hostname()} ${os.cpus().length} cpus ${os.release()}`,
+            hostname: os.hostname(),
+            nproc: os.cpus().length,
+            limits,
+            load: summary.load || null,
+            revision: summary.revision || summary.commit || treeRevision(),
+        })
         fs.mkdirSync(path.dirname(options.baseline), { recursive: true })
         fs.writeFileSync(options.baseline, JSON.stringify(table, null, 2) + '\n')
-        console.log(`[perf-run] baseline written: ${ratios.size} cases to ${path.relative(ROOT, options.baseline)}`)
+        console.log(`[perf-run] table written: ${ratios.size} cases to ${path.relative(ROOT, options.baseline)}`)
         return 0
     }
 
-    if (!fs.existsSync(options.baseline)) usage(`no baseline table at ${options.baseline}; record one with --update-baseline`)
-    const table = JSON.parse(fs.readFileSync(options.baseline, 'utf8'))
+    if (!recorded) usage(`no ratio table at ${options.baseline}; record one with --update`)
+    const table = recorded
     if (table.metric !== options.metric) usage(`the table was recorded with --metric ${table.metric}, this round uses ${options.metric}`)
-    const verdict = judge(ratios, table, drift)
+    const verdict = judge(ratios, table, window)
     for (const v of verdict.verdicts) {
         const factor = v.factor === null ? '       -' : `${v.factor.toFixed(2).padStart(7)}x`
         console.log(`[perf-run] ${v.verdict.padEnd(12)} ${factor}  ${v.name}`)
     }
     for (const u of unread) console.log(`[perf-run] unread       ${u.name}: ${u.why}`)
-    console.log(
-        `[perf-run] ${verdict.incomparable ? `INCOMPARABLE: the anchor moved ${(drift * 100).toFixed(1)}% over the round (limit ${(verdict.driftLimit * 100).toFixed(0)}%); no case is judged` : `${verdict.regressions.length} case(s) more than ${verdict.limit}x their baseline ratio`}`,
-    )
+    console.log(`[perf-run] ${verdict.regressions.length} case(s) more than ${verdict.limit}x their baseline ratio`)
     if (options.out) {
-        fs.writeFileSync(options.out, JSON.stringify({ metric: options.metric, startMs, endMs, drift, verdict, unread }, null, 2) + '\n')
+        fs.writeFileSync(options.out, JSON.stringify({ metric: options.metric, startMs, endMs, window, verdict, unread }, null, 2) + '\n')
     }
     fs.rmSync(scratch, { recursive: true, force: true })
-    if (verdict.incomparable) return 3
     return verdict.regressions.length > 0 ? 1 : 0
 }
 

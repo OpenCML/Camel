@@ -1041,9 +1041,9 @@ a PowerShell gate, but the conflict-marker and citation walkers both read those 
 debugger race harness (`feat/tools/debugger`), exemplars, root Markdown and assets, the public
 headers under `include/` (mirroring `src/`), the rest of `src/` and the test harnesses. The
 plan-reachability check added the case directories whose plans live elsewhere: the loop, macro,
-JSON, unicode-path, print-format and compiler-benchmark cases. `test/perf-baseline.json`
-and `scripts/perf-gate.mjs` are the one class left without a perf plan on purpose: perf is manual
-(the rule that perf is manual), so a change there must not select a perf plan.
+JSON, unicode-path, print-format and compiler-benchmark cases. `test/selection/perf-ratios.json`
+and `scripts/perf-gate.mjs` / `scripts/perf-run.mjs` are the one class left without a perf plan on
+purpose: perf is manual (the rule that perf is manual), so a change there must not select a perf plan.
 
 Keep the file short and honest: map the smallest set of plans that would catch a regression in
 that area, specific rules first (`src/passes/sched/` before `src/passes/`, `lib/tiles/` before
@@ -2402,19 +2402,19 @@ and a build host judges them; the measured halves stay here.
 
 ```bash
 node scripts/perf-gate.mjs --list        # every plan of the directory, what each measures, and why it is in or out
-node scripts/perf-gate.mjs               # measure the gateable subset and compare with the baseline
-node scripts/perf-gate.mjs --update      # reseed test/perf-baseline.json on the host that measured it
-node scripts/perf-gate.mjs --reps 9 --threshold 20
+node scripts/perf-gate.mjs               # measure the gateable subset and print the numbers
+node scripts/perf-gate.mjs --reps 9
+node scripts/perf-run.mjs --camel <install>/bin/camel   # the ratio gate: measure, write the table, judge by ratio
 ```
 
 `--list` prints the classification of every plan in that directory and the kind of each refusal
 (a repetition that costs minutes, a measurement that only means anything inside its own run, or the
 policy `agents/test.md` quotes), and the classification is checked against the directory itself: a
 plan added under `test/plans/perf/` cannot go unclassified or be classified twice without `--list`
-saying so. It says so before it prints anything and exits 2 -- on 2026-11-29 it named eight
-unclassified plans (`gc_tools`, `instruction_counts`, `instruction_counts_load`, `merge_sort_pure`,
-`reduce_layout_counts`, `showcase_c3`, `showcase_d4`, `step_counts`), so the table is what you get
-once each of them is classified as gateable or refused by name.
+saying so. It says so before it prints anything and exits 2. The ten plans that were unclassified for
+a while (`docs_links`, `gc_tools`, `gemm_library_status`, `instruction_counts`,
+`instruction_counts_load`, `merge_sort_pure`, `reduce_layout_counts`, `rq2_c1`, `showcase_c3`,
+`showcase_d4`) are now refused by name, so `--list` names all 25 plans of the directory and exits 0.
 
 `node scripts/perf-gate.mjs` measures only the plans whose commands can be repeated often enough:
 today `perf.startup` (a few seconds per repetition) and `perf.fib` (about 11 s); every other plan is
@@ -2425,19 +2425,24 @@ How the numbers are read:
 
 - one fresh `camel` process per repetition, with the repetitions interleaved and the order rotated;
 - the wall clock, and on Linux the child's own CPU time (user+system, from `/proc/self/stat`).
-  A case whose CPU median is at least 250 ms is judged on CPU, which does not grow when the host
-  is busy; the millisecond cases are judged on the wall clock, where the spread is the protection;
-- the median and its p10..p90 spread per case. A regression is never claimed when the spreads
-  overlap;
-- the host's 1-minute load is recorded. A wall-clock case is compared only when the run is inside
-  the baseline's band (`load + 2 + 10%`); outside it the case is **inconclusive**, never a pass:
-  it says "measured at load N", and the next step is to rerun inside the band. The CPU-judged
-  cases compare at any load, because child CPU time does not grow with the host's load. A gate
-  that reds for being busy is worse than no gate.
+  A case whose CPU median is at least 250 ms is read on CPU, which does not grow when the host
+  is busy; the millisecond cases are read on the wall clock, where the spread is the protection;
+- the median and its p10..p90 spread per case, and the host's 1-minute load.
 
-`test/perf-baseline.json` is data, not a ceiling: the medians, both spreads, the exact command of
-every case, the commit, the build's own stamp, the repetition count and the host load. Seed it on
-the host whose numbers it records; a baseline from another machine is not comparable. The
+It has no verdict. A red is the ratio gate's to say and there is only one gate: `node
+scripts/perf-run.mjs` measures the same plans around the native anchor, writes
+`test/selection/perf-ratios.json`, and judges a case by how many times larger its ratio to the anchor
+is than the recorded one. A round it cannot read -- the host carrying more work than it has cores, or
+the anchor moving past the table's drift limit -- is reported and never red. That single criterion
+is why the old baseline of medians and the threshold on them are gone: two gates on one host is one
+answer too many, and the ratio is the one that survives a busy machine.
+
+`test/selection/perf-ratios.json` is the ratio gate's table, not a ceiling: the ratio of every case
+to the anchor in the round that wrote it, with the anchor reading and the limits. The header records
+where the round ran -- hostname, core count, the 1-minute load and the tree's commit -- because a
+reading taken on another machine is not "a little slower": `loadClassOf` calls it not comparable, with
+the reason `'host'`, and `perf-run.mjs` refuses to judge or write a table for a round it cannot read.
+The
 performance notes have the cost of each plan and the evidence for the
 split. The plans left out keep the measurement they already have: `perf.startup` carries its own
 CPU-time ceilings and `declaration.cost`'s per-declaration ceiling, absolute CPU total and
