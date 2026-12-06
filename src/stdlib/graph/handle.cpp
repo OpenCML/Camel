@@ -208,8 +208,10 @@ Type *HandleType::unify(Type *other) const {
         // A draft is committed as the function type it was opened on, and the commit answers with
         // that same type (design 6; `commit`'s own "the same type as the one that was opened"): the
         // two are one type, not two the one gives way to. A draft of `(x: int) => int` is not a
-        // draft of `(x: float) => float`, however far one function type can stand for the other.
-        return typeEqualsIgnoringResources(mine, theirs) ? const_cast<HandleType *>(this) : nullptr;
+        // draft of `(x: float) => float`, however far one function type can stand for the other --
+        // and a resource clause is part of that type too (design principles 5.2), so a draft of
+        // `(x: int) => int pure` is not the draft of `(x: int) => int uses var console`.
+        return mine->equals(theirs) ? const_cast<HandleType *>(this) : nullptr;
     }
     Type *united = mine->unify(theirs);
     if (united == nullptr) {
@@ -228,10 +230,12 @@ bool HandleType::equals(Type *other) const {
     if (mine == nullptr || theirs == nullptr) {
         return mine == theirs;
     }
-    // The draft states the function type it commits, and an effect qualifier is not part of that
-    // type (design principles 5.2): `Draft<(x: int) => int>` and `Draft<(x: int) => int pure>` are
-    // one type, so a draft of one is the draft the other names.
-    return typeEqualsIgnoringResources(mine, theirs);
+    // The draft states the function type it commits, and a resource clause is part of that type
+    // (design principles 5.2): `Draft<(x: int) => int>` and `Draft<(x: int) => int pure>` are two
+    // types, so a draft of one is not the draft the other names. What still goes one way is
+    // usability, which is `assignableFrom` below: a draft of a function that writes nothing is
+    // taken where a draft of a function that may write is expected.
+    return mine->equals(theirs);
 }
 
 CastSafety HandleType::castSafetyFrom(Type *source) const {
@@ -256,7 +260,11 @@ CastSafety HandleType::castSafetyFrom(Type *source) const {
         if (binding(mine) || binding(theirs)) {
             return CastSafety::Safe;
         }
-        return typeEqualsIgnoringResources(mine, theirs) ? CastSafety::Safe : CastSafety::Forbidden;
+        // What a cast into a draft position asks is whether the value can be used there, not
+        // whether the two function types are one (the identity question is `equals` above): a
+        // function that writes nothing is usable where the position allows writes, and one that
+        // writes past what the position names is not (design principles 5.2).
+        return mine->assignableFrom(theirs) ? CastSafety::Safe : CastSafety::Forbidden;
     }
     return CastSafety::Safe;
 }

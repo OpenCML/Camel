@@ -363,6 +363,28 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "editview.declared_signature_fewer_resources"
+desc = "Design section 8, the declaration half read as a usability question: the block declares `uses var console` and the function it opens reaches nothing, so a caller holding the declaration can use what the commit published (fewer resources fit where more are allowed, design principles 5.2) and the commit goes through -- the program prints `committed` and the call's number, not a refusal. The other side is `editview.declared_signature_more_resources`. A commit that turned this into an identity test would refuse here, because `(x: float) => float` and `(x: float) => float uses var console` are two types, which is what keeps this entry red if the rule becomes identity again."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/declared_signature_fewer_resources.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[fewer] committed"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "editview.declared_signature_more_resources"
+desc = "Design section 8, the declaration half, the side a caller cannot be given: the block declares `pure` and the function it opens writes `console`, so the published graph is not usable where the declaration promises `pure` (design principles 5.2) and the commit refuses -- naming `console`, the resource the declaration does not cover -- rather than publishing a function the caller would reach the console through. The refusal is a value the program answers for and prints, which is exit 0 and stdout (all or nothing, design principles 9.12); a publication that went through would print `committed` and the call's number, which is what keeps this entry red if the refusal goes away."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/declared_signature_more_resources.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[more] refused", "GraphInvalid", "console"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "editview.generic_block"
 desc = "a reading of the same gap in the shape the pass library writes: a block inside a generic function (`F` a type parameter, the function it opens known only at the instance) does not reach its commit's resolution -- `No matching function found for argument types: <> (Draft<(x: int) => int pur...` at the instance `relabel<(x: int) => int pure>`, the type checker reading a call that states no type arguments. The case reads that the block's two type arguments are not written for a call inside a generic body."
 kind = "behavior"
