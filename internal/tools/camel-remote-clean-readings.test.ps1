@@ -74,8 +74,11 @@ Check 'the same function serves -Clean (a checkout named $d, readings beside it)
 $tool = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'camel-remote.ps1') -Raw
 Check 'the run script saves the reading before it removes its scratch' `
     ($tool -match '(?s)\n\$saveReadings\r?\ncase "`\$\{orphan_copy.*?rm -rf \x27\$remoteScratch\x27') 'the fragment is not between the plan and the scratch removal'
-Check 'the run script keeps the reason on the line that inserts it (every run directory)' `
-    ($tool -match '(?s)--- everything this checkout holds.*?every run directory.*?\$saveReadings') 'the comment does not say why every directory is saved'
+Check 'the run script keeps the reason on the line that inserts it (this run, not the history)' `
+    ($tool -match '(?s)the run directories this run wrote are.*?\$saveReadings') 'the comment does not say which directories are saved'
+Check 'the run script tells the save point what this run wrote (a stamp it touches before the plan)' `
+    (($tool -match '\$saveReadings = New-CamelSaveReadingsCommand .* -Newer ''"\$R/\.readings-newer-than"''') -and
+     ($tool -match '(?s)readings-newer-than.*?__CAMEL_REMOTE_PLAN_START__')) 'the stamp is not passed or not touched before the plan'
 Check '`-Clean` saves the reading before it removes the checkout' `
     ($tool -match '(?s)\$cleanSaveReadings\s*\r?\n# Never gate the removal.*?rm -rf "`\$d"') 'the fragment is not before the removal'
 Check '`-Clean` still counts the readings that live beside the checkouts' `
@@ -131,6 +134,46 @@ if ($null -eq $bash) {
             (($out -like '*saved run 20261206_101500_4242_own1*') -and ($out -like '*saved run 20261206_102800_8888_post*')) $out
     } finally {
         Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+
+# --- 4. saving a reading does not save the checkout's history with it ------------------------
+if ($null -eq $bash) {
+    Write-Host '  SKIP  the run path saves only this run: no Git for Windows bash found'
+} else {
+    $work3 = Join-Path ([System.IO.Path]::GetTempPath()) ('camel-run-save-' + [guid]::NewGuid().ToString('N'))
+    try {
+        $tree3 = Join-Path $work3 'println-void'
+        $readings3 = Join-Path $work3 '.readings'
+        $oldRun = '20261101_000000_1_old1'
+        $ownRun = '20261207_023000_8988_own1'
+        New-Item -ItemType Directory -Path (Join-Path $tree3 "test/results/log/$oldRun") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $tree3 "test/results/log/$oldRun/summary.json") -Value '{"run":"old"}'
+        # The stamp the run script touches before its plan: the old directory stands before it, this
+        # run's own directory after it, which is exactly what tells the two apart.
+        $stamp = Join-Path $work3 'stamp'
+        Set-Content -LiteralPath $stamp -Value 'x'
+        Start-Sleep -Milliseconds 1200
+        New-Item -ItemType Directory -Path (Join-Path $tree3 "test/results/log/$ownRun/late") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $tree3 "test/results/log/$ownRun/summary.json") -Value '{"run":"own"}'
+        $treePosix3 = ($tree3 -replace '\\', '/')
+        $readingsPosix3 = ($readings3 -replace '\\', '/')
+        $stampPosix = ($stamp -replace '\\', '/')
+        $runFragment = New-CamelSaveReadingsCommand -LogRoot '"$R/test/results/log"' -ReadingsRoot '"$readings"' -Newer '"$R/.readings-newer-than"'
+        $scriptText3 = "R='$treePosix3'`nreadings='$readingsPosix3'`n" +
+            $runFragment.Replace('"$R/test/results/log"', "'$treePosix3/test/results/log'").Replace('"$readings"', "'$readingsPosix3'").Replace('"$R/.readings-newer-than"', "'$stampPosix'") + "`n"
+        $file3 = Join-Path $work3 'save.sh'
+        [System.IO.File]::WriteAllText($file3, ($scriptText3 -replace "`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
+        $out3 = (& $bash $file3.Replace('\', '/') | Out-String)
+        Check "the run's own reading is still saved (late/ holds it)" `
+            (Test-Path -LiteralPath (Join-Path $readings3 "$ownRun/late/summary.json")) $out3
+        Check 'a run the checkout still held from before is not copied into this reading' `
+            (-not (Test-Path -LiteralPath (Join-Path $readings3 $oldRun))) $out3
+        Check 'and the save names only the run it saved' `
+            (($out3 -like "*saved run $ownRun*") -and ($out3 -notlike "*saved run $oldRun*")) $out3
+    } finally {
+        Remove-Item -LiteralPath $work3 -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 

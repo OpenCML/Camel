@@ -23,7 +23,7 @@ import {
     pythonEntryPoints
 } from './cuda-visibility.mjs'
 import { CUDA_DEVICE_ORDER, PCI_BUS_ID, chooseFreeDevice } from './free-device.mjs'
-import { RUN_DIRS_KEPT, SCRATCH_DIR, formatRetention, pruneRunnerOutput, runnerOutputPath } from './runner-output.mjs'
+import { RUN_DIRS_KEPT, SCRATCH_DIR, caseTextFiles, formatRetention, pruneRunnerOutput, runnerOutputPath } from './runner-output.mjs'
 import { judgeTree, markChildrenNested, readTreeState, readTreeStateAsync, startTreeWatch, treeGuardRole } from './tree-guard.mjs'
 import { argProblems } from './cli-arg-domains.mjs'
 import { tierAccountingLine, tierAccountingProblems } from './tier-accounting.mjs'
@@ -4154,12 +4154,16 @@ function logPathOf(plan, test, status, logDir, attempt = '') {
 function writeLogFiles(plan, test, result, status, logDir, attempt = '') {
     const statusDir = logPathOf(plan, test, status, logDir, attempt)
     ensureDir(statusDir)
-    fs.writeFileSync(path.join(statusDir, 'stdout.txt'), result.stdout)
-    fs.writeFileSync(path.join(statusDir, 'stderr.txt'), result.stderr)
-    fs.writeFileSync(path.join(statusDir, 'output.txt'), result.output)
-    if (result.verification) {
-        fs.writeFileSync(path.join(statusDir, 'verify_stdout.txt'), result.verification.stdout)
-        fs.writeFileSync(path.join(statusDir, 'verify_stderr.txt'), result.verification.stderr)
+    // A green case keeps its verdict and its timing and not the text it printed; a red one, a crash and
+    // a reading keep everything. The list is `caseTextFiles`'s, so the rule lives in one place.
+    if (caseTextFiles(status, result).length) {
+        fs.writeFileSync(path.join(statusDir, 'stdout.txt'), result.stdout)
+        fs.writeFileSync(path.join(statusDir, 'stderr.txt'), result.stderr)
+        fs.writeFileSync(path.join(statusDir, 'output.txt'), result.output)
+        if (result.verification) {
+            fs.writeFileSync(path.join(statusDir, 'verify_stdout.txt'), result.verification.stdout)
+            fs.writeFileSync(path.join(statusDir, 'verify_stderr.txt'), result.verification.stderr)
+        }
     }
     fs.writeFileSync(
         path.join(statusDir, 'meta.json'),

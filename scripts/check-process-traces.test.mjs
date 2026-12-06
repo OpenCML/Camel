@@ -474,3 +474,33 @@ test('a ledger entry exempts the message and never a comment', () => {
     assert.match(stdout, /process traces in comments: 1/, stdout);
     fixture.clean();
 });
+
+// ----------------------------------------------------------------------------------------------
+// What a message may cite. A commit's object name is the one reference a message carries on purpose
+// -- it says which tree a claim was measured at -- so it is allowed there and refused in a comment,
+// where a name without its sentence records a step rather than citing one. Everything else a message
+// is refused for stays refused: the lane spelling below is the same sentence the comment rule refuses.
+test('a message that cites a commit passes, and the same citation in a comment is refused', () => {
+    const fixture = repo([]);
+    const first = fixture.commit('Add the case the record names.', { 'src/one.h': '// one\n' });
+    const second = fixture.commit(
+        `Refuse the function called through a branch.\n\nMeasured at commit ${first}.`,
+        { 'src/two.h': '// two\n' },
+    );
+    const cited = run(fixture.root, ['--range', `${first}..${second}`]);
+    assert.equal(cited.status, 0, `a message citing a commit must pass: ${cited.stdout}`);
+
+    const third = fixture.commit('Record the case the citation names.', { 'src/three.h': `// See commit ${first}.\n` });
+    const commented = run(fixture.root, ['--range', `${second}..${third}`]);
+    assert.equal(commented.status, 1, `a comment citing a commit must still be refused: ${commented.stdout}`);
+    fixture.clean();
+});
+
+test('a message that says "this lane" is still refused', () => {
+    const fixture = repo([]);
+    const first = fixture.commit('Add the case the record names.', { 'src/one.h': '// one\n' });
+    const second = fixture.commit('Both faces this lane reads carry such graphs.', { 'src/two.h': '// two\n' });
+    const { status, stdout } = run(fixture.root, ['--range', `${first}..${second}`]);
+    assert.equal(status, 1, `a lane spelling in a message must be refused: ${stdout}`);
+    fixture.clean();
+});

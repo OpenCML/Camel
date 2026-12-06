@@ -330,3 +330,22 @@ export function formatRetention(report) {
         + `; scratch roots: ${scratch.removed} removed (${megabytes(scratch.bytes_removed)})`
         + (scratch.live + scratch.young > 0 ? `, ${scratch.live + scratch.young} kept` : '')
 }
+
+/**
+ * What a finished test's log directory holds.
+ *
+ * A green case keeps its verdict and its timing and not the text it printed: that text is the bulk of a
+ * run directory, and nobody reads a passing case's output back. Three cases keep it all -- a red case,
+ * whose output is the reason it is red; a crash, which is not a pass either; and a reading
+ * (`result.benchmark`), whose numbers a person compares between two runs. Everything else gets the
+ * verdict and the timing only, which `meta.json` already carries.
+ *
+ * Returns the file names to write, so the caller has one list to follow rather than a condition per
+ * file. `verify_*` is included only when the case ran a verification.
+ */
+export function caseTextFiles(status, result = {}) {
+    if (status === 'pass' && !result.benchmark) return []
+    const files = ['stdout.txt', 'stderr.txt', 'output.txt']
+    if (result.verification) files.push('verify_stdout.txt', 'verify_stderr.txt')
+    return files
+}
