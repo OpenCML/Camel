@@ -44,7 +44,7 @@ func main() sync {
 
 ### 5.2.1 随 Camel 提供的模块
 
-不需要导入就能用的名字（全局内建）：`print`、`println`、`input`、`format`、`join`、`len`、`range`、`zip`、`head`、`tail`、`last`、`slice`、`concat`、`append`、`extend`、`contains`、`map`、`filter`、`reduce`、`foreach`、`exit`、`sleep`、`error`、`parse_int`、`parse_float`、转换函数（`int`、`float`、`string` 等），以及映射与集合的操作（[3.6](03_data_model.md#36-映射与集合)）。
+不需要导入就能用的名字（全局内建）：`print`、`println`、`input`、`format`、`join`、`len`、`range`、`zip`、`head`、`tail`、`last`、`slice`、`concat`、`append`、`extend`、`contains`、`map`、`filter`、`reduce`、`foreach`、`exit`、`error`、`parse_int`、`parse_float`、转换函数（`int`、`float`、`string` 等），以及映射与集合的操作（[3.6](03_data_model.md#36-映射与集合)）。
 
 | 模块 | 内容 |
 |---|---|
@@ -52,7 +52,7 @@ func main() sync {
 | `array` | 数组：`sort`、`argsort`、`reverse`、`take`、`drop`、`chunks`、`unique`、`find`、`find_index`、`sum`、`mean`、`min`、`max`、`argmax`、`argmin`、`sort_by`、`flat_map` 等（大部分是用 Camel 写的泛型函数，原生的只有 `argsort`、形状与布局的原子和排序、求和、最值的内核） |
 | `math` | 常量 `pi`、`e`、`inf`、`nan`（值）；初等函数、取整、`min`/`max`/`clamp`、`gcd`/`lcm`、进制转换、位运算 `bit_and` 等 |
 | `random` | 类型 `Key`；纯的键式随机 `key`、`fold`、`split`、`uniform`、`normal`、`uniform`、`normal`、`randint`、`permutation`、`shuffle`、`choice`、`sample`（键是数据或配置：`k->randint<1, 7>`、`xs->shuffle<k>`）；全局流 `seed`、`next_key`（资源 `rng`）和便利函数 `rand`、`randn` |
-| `time` | `now`、`timed`（给一次调用计时，[4.3.5](04_execution_model.md#435-计时与等待)）、`strftime`、`strptime` |
+| `time` | `now`、`timed`（给一次调用计时）；等待：原语 `until`，库函数 `sleep`、`ticks`、`with_timeout`（[4.3.5](04_execution_model.md#435-计时与等待)）；`strftime`、`strptime` |
 | `fs` | `exists`、`is_file`、`is_dir`、`mkdir`、`mkdirs`、`remove`、`remove_dir`、`list_dir`、`read_text`、`write_text`、`append_text`、`file_size`、`read_chunk`、`read_bytes`、`write_bytes`、`append_bytes` |
 | `json` | 类型 `Json`；`encode`、`decode`、`decode_as`；`kind`、`is_null`、`get`、`as_bool`、`as_int`、`as_float`、`as_string`、`as_array`、`as_object` |
 | `process`、`env` | `user_name`、`cpu_count`、终端输入；`get_cwd`、`get_env` |

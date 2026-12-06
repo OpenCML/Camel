@@ -44,7 +44,7 @@ func main() sync {
 
 ### 5.2.1 Modules provided with Camel
 
-Names that can be used without an import (global built-ins): `print`, `println`, `input`, `format`, `join`, `len`, `range`, `zip`, `head`, `tail`, `last`, `slice`, `concat`, `append`, `extend`, `contains`, `map`, `filter`, `reduce`, `foreach`, `exit`, `sleep`, `error`, `parse_int`, `parse_float`, the conversion functions (`int`, `float`, `string` and so on), and the operations on maps and sets ([3.6](03_data_model.md#36-maps-and-sets)).
+Names that can be used without an import (global built-ins): `print`, `println`, `input`, `format`, `join`, `len`, `range`, `zip`, `head`, `tail`, `last`, `slice`, `concat`, `append`, `extend`, `contains`, `map`, `filter`, `reduce`, `foreach`, `exit`, `error`, `parse_int`, `parse_float`, the conversion functions (`int`, `float`, `string` and so on), and the operations on maps and sets ([3.6](03_data_model.md#36-maps-and-sets)).
 
 | Module | Contents |
 |---|---|
@@ -52,7 +52,7 @@ Names that can be used without an import (global built-ins): `print`, `println`,
 | `array` | Arrays: `sort`, `argsort`, `reverse`, `take`, `drop`, `chunks`, `unique`, `find`, `find_index`, `sum`, `mean`, `min`, `max`, `argmax`, `argmin`, `sort_by`, `flat_map` and others (mostly generic functions written in Camel; the native parts are `argsort`, the shape and layout atoms, and the kernels of the sort, the sum and the extremes) |
 | `math` | The constants `pi`, `e`, `inf`, `nan` (values); elementary functions, rounding, `min`/`max`/`clamp`, `gcd`/`lcm`, base conversion, bit operations such as `bit_and` |
 | `random` | The type `Key`; the pure keyed draws `key`, `fold`, `split`, `uniform`, `normal`, `uniform`, `normal`, `randint`, `permutation`, `shuffle`, `choice`, `sample` (the key is data or configuration: `k->randint<1, 7>`, `xs->shuffle<k>`); the global stream `seed`, `next_key` (the resource `rng`) and the conveniences `rand`, `randn` |
-| `time` | `now`, `timed` (timing one call, [4.3.5](04_execution_model.md#435-timing-and-waiting)), `strftime`, `strptime` |
+| `time` | `now`, `timed` (timing one call); waiting: the primitive `until` and the library functions `sleep`, `ticks`, `with_timeout` ([4.3.5](04_execution_model.md#435-timing-and-waiting)); `strftime`, `strptime` |
 | `fs` | `exists`, `is_file`, `is_dir`, `mkdir`, `mkdirs`, `remove`, `remove_dir`, `list_dir`, `read_text`, `write_text`, `append_text`, `file_size`, `read_chunk`, `read_bytes`, `write_bytes`, `append_bytes` |
 | `json` | the type `Json`; `encode`, `decode`, `decode_as`; `kind`, `is_null`, `get`, `as_bool`, `as_int`, `as_float`, `as_string`, `as_array`, `as_object` |
 | `process`, `env` | `user_name`, `cpu_count`, terminal input; `get_cwd`, `get_env` |
