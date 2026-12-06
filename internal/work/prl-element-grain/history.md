@@ -31,3 +31,13 @@
 - 2026-12-05 09:25（协调者） **`lane/cc-eval-readings-element-grain` 判掉并归档**：四问——① 2 笔（`5f3ebdfd7c`「readings: the element grain, the two attempts, and why neither enters」），内容 = **读数页**（`internal/reports/cc-prelim/readings-1204/element-grain/README.cn.md` +67）**加**一次 prl 试验（`taskflow.cpp` +31/−1、`taskflow.h` +7）；② 无枝面读数；③ 读数是“两次尝试都不进入”的**否定结论**，属本事项（未开工）的前期证据；④ **不排合并车**（`铁律 31` 第二类：不提交读数页）。处置：`git tag archive/lane-cc-eval-readings-element-grain 5f3ebdfd7c` + 删本地枝（远端无同名）。**这个 tag 与 `archive/lane-prl-element-grain-element-grain-all`（`7387b35e35`）是一对**：前者是“试过、都不进入”的记录，后者是“small operators inline”的第一版；开工时两份一起看。
 
 - 2026-12-05 20:12（协调者） **插件点名“本事项在 `设计` 阶段停 1d0h”——阶段字段与实际不符，按实际改判为 `开发`。** 证据：`lane/prl-element-grain @ 4c1951bc73` **今天 15:42–18:20 落了 5 笔**（`a54d5f6f28` 粒度问题、`5e466586ae` 标量递归入口、`c37a9d0008`/`53fbc6fa54` 八 worker 读数、`4c1951bc73` 删调用交接并给粒度规则独立读数），24 files +525/−1598，枝在 `Camel-wt\arrangeable` 上、`lane-arrangeable` 持有。**事项不是“没开工”**，是阶段字段一直停在 12-04 的 `设计`。处置：`item.toml` 的 `stage` 改 `开发`、`since` 改 `2026-12-05T20:12+08:00`；**不催办、不派新车道**——车道在等宿主窗口（三条判据要 profile 构建与静窗读数，宿主在跑 milestone 与 `-AsMerge`）。**下一动作**：窗口一开取三条判据读数，交回后按 `D-025` 排队。
+
+## 2026-12-06 09:42 协调者：`grain` 的账按同机同负载重算（推翻了"四线程慢 40%"）
+
+读数（Release、load 26、每条 3 次直跑，探针枝 `lane/release-0-3-0-prl-tail-cost-probe @ fc40a83514`）：
+
+- `tail_deep`（1100002 次尾调用、零元素）：`-t 1` 0.28/0.29/0.29 s、`-t 2` 0.28、`-t 4` 0.29–0.30、`-t 8` 0.29、`-t 32` 0.29–0.31；`std::nvm` 0.23–0.25 ⇒ **宽度不花钱**。门里 `398.82 ms` 是门时 load 38–48，直跑 0.29 s ⇒ **"四线程比单线程慢 40%"是负载差，不是宽度**。
+- 拆账：254 ns/轮（`nvm` 209 ns；旧尖 69 ms ⇒ 63 ns）⇒ prl 每轮多 45–55 ns，合计 50–60 ms，点名到**每轮一次的通用走法**（`evalGraph` 结构化轮 → `runScope` → `runItems` + 帧填充）；**不是** `joinPendingCall`、hold 返回、句柄传参（`bytecode=false` 仍 0.29 s、此案例 `taken=0`）。110 ms 是门的负载差。元素侧无欠账（`map_chunks -t 1` 0.72 s 低于 `nvm` 0.78 s）。
+- **真正不达标的是元素并行**：`map_chunks` `-t 1` 0.72 s、`-t 2` 2.76–2.78 s（`user+sys` 仅 0.83 s ⇒ 2 s 在等）、`-t 4` 3.27–3.54 s ⇒ **4.9×**；每格 12–16 µs（目标 ≤2 µs），`taken=173248`。
+
+判据（下一卡，已派同一车道，先读数与方案再动代码）：① 每轮 ≤100 ns；② `map_chunks -t 4` ≤ `-t 1`×1.3、每格 ≤2 µs，并把 `-t 2` 的 2 s 拆成票/批/join 三份；③ 以后报 prl 时间必须附 `[load]`。卡 `C-1204-221`。
