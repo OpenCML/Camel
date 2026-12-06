@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-357 diagnostics: 334 errors, 23 warnings. 15 carry a machine-applicable edit, 342 say why they carry none.
+355 diagnostics: 332 errors, 23 warnings. 15 carry a machine-applicable edit, 340 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -278,8 +278,6 @@ prints one entry.
 | `0x03000211` | [SemanticDiag::RefContentHoldsRef](#refcontentholdsref) | Error | no |
 | `0x03000212` | [SemanticDiag::ResourceInferenceConflict](#resourceinferenceconflict) | Error | no |
 | `0x03000213` | [SemanticDiag::ClosureAssignsCapturedName](#closureassignscapturedname) | Error | no |
-| `0x03000214` | [SemanticDiag::CapturedVarWrittenAfterTheClosure](#capturedvarwrittenaftertheclosure) | Error | no |
-| `0x03000215` | [SemanticDiag::CapturedVarHandedToVarParameter](#capturedvarhandedtovarparameter) | Error | no |
 | `0x03000216` | [SemanticDiag::VarContextParameterCannotBeBound](#varcontextparametercannotbebound) | Error | no |
 | `0x03000217` | [SemanticDiag::ReadonlyResourceWritten](#readonlyresourcewritten) | Error | no |
 | `0x03000218` | [SemanticDiag::OperatorAccessesUndeclared](#operatoraccessesundeclared) | Error | no |
@@ -1528,7 +1526,7 @@ Ensure the type is defined and visible in the current scope.
 // state an element type are the array types -- `f32[...]` (any rank) and `f32[2, 3]` -- and a
 // signature that takes a tensor of any element type declares a type variable in its head
 // (`func count::<T>(t: T[...])`), whose call's argument fixes it. That positive spelling is
-// test/cases/loops/iterate_tensor.cml.
+// test/cases/linear/loops/iterate_tensor.cml.
 
 import { ones } from tensor
 
@@ -3490,7 +3488,7 @@ None: choice: what to iterate instead is the writer's to write
 A loop's 'for x in xs' visits the elements of xs in order (design principles 3.10): the elements of an array; the code points of a string, each a one-character string; the (key, value) pairs of a map, in key order (11.3); the sub-tensors of a tensor along its first dimension; the elements of a stream, one pull of its step function per round (5.4); and the integers of a value whose type declares how to walk it -- a range's iterator is such a declaration (5.4, 5.7). 'a..b' is the range value of the integers from 'a' to 'b - 1', left closed and right open, and a 'for' over it counts them without building the array (4.2).
 ```
 
-**Example** (`test/cases/loops/err_not_iterable.cml`, run as `camel --diag-format short test/cases/loops/err_not_iterable.cml`)
+**Example** (`test/cases/linear/loops/err_not_iterable.cml`, run as `camel --diag-format short test/cases/linear/loops/err_not_iterable.cml`)
 
 ```camel
 // `for` takes the elements of an array, a string, a map or a tensor; an int is none of them.
@@ -3552,7 +3550,7 @@ The first value of the loop state '{0}' does not give it a type ('{1}').
 The state of a loop has the type of its first value. 'null' and the empty array '[]' have none of their own: write 'null as T?', or bind the empty array with its type first ('let none: int[] = []') and start from that name.
 ```
 
-**Example** (`test/cases/loops/err_untyped_state.cml`, run as `camel --diag-format short test/cases/loops/err_untyped_state.cml`)
+**Example** (`test/cases/linear/loops/err_untyped_state.cml`, run as `camel --diag-format short test/cases/linear/loops/err_untyped_state.cml`)
 
 ```camel
 func main() sync {
@@ -3581,7 +3579,7 @@ The condition after 'while' has type '{0}'; a condition is a 'bool'.
 There is no truth-value conversion: compare explicitly ('n != 0', 'len(s) > 0', 'x != null').
 ```
 
-**Example** (`test/cases/loops/err_condition.cml`, run as `camel --diag-format short test/cases/loops/err_condition.cml`)
+**Example** (`test/cases/linear/loops/err_condition.cml`, run as `camel --diag-format short test/cases/linear/loops/err_condition.cml`)
 
 ```camel
 func main() sync {
@@ -9091,76 +9089,6 @@ func main() sync {
 }
 ```
 
-### CapturedVarWrittenAfterTheClosure
-
-`0x03000214` · Error · `SemanticDiag::CapturedVarWrittenAfterTheClosure`
-
-**Fix**
-
-None: choice: the three ways out are the writer's to choose
-
-**Message**
-
-```text
-'{0}' is assigned after the closure '{1}' was made from it, and the closure goes on holding the value it read.
-```
-
-**Help**
-
-```text
-The closure holds the value `{0}` had when it was made, so this assignment cannot reach it. Three ways out: return the new value as the closure's result; write the state as a loop's carried state (`loop state = init while ... do step(state, ...)`) or a `fold`; or hold it in a `Ref` (`ref`, `get`, `set`), which the closure captures as a handle. To keep the value the closure saw and go on assigning a name of its own, bind it first (`let x0 = x`) and let the closure mention `x0`.
-```
-
-**Example** (`test/cases/compile/var_closure/err_captured_var_written_after_the_closure.cml`, run as `camel test/cases/compile/var_closure/err_captured_var_written_after_the_closure.cml`)
-
-```camel
-func main() sync {
-    var x = 1
-    let g = func () {
-        x
-    }
-    x = 2
-    println(g())
-}
-```
-
-### CapturedVarHandedToVarParameter
-
-`0x03000215` · Error · `SemanticDiag::CapturedVarHandedToVarParameter`
-
-**Fix**
-
-None: choice: the three ways out are the writer's to choose
-
-**Message**
-
-```text
-'{0}' is handed to a `var` parameter of a call after the closure '{1}' was made from it, and the write the call hands back does not reach the closure.
-```
-
-**Help**
-
-```text
-The write stands in the callee and is handed back to `{0}` where the call is, so it changes a name the closure already holds the value of. Three ways out: return the new value instead of writing it back; write the state as a loop's carried state (`loop state = init while ... do step(state, ...)`) or a `fold`; or hold it in a `Ref` (`ref`, `get`, `set`), which the closure captures as a handle. To keep the value the closure saw and go on handing the name to a call, bind it first (`let x0 = x`) and hand `x0` on.
-```
-
-**Example** (`test/cases/compile/var_closure/err_captured_var_handed_to_var_parameter.cml`, run as `camel test/cases/compile/var_closure/err_captured_var_handed_to_var_parameter.cml`)
-
-```camel
-func bump(var p: int) => void {
-    p = p + 10
-}
-
-func main() sync {
-    var x = 1
-    let g = func () {
-        x
-    }
-    bump(x)
-    println(g())
-}
-```
-
 ### VarContextParameterCannotBeBound
 
 `0x03000216` · Error · `SemanticDiag::VarContextParameterCannotBeBound`
@@ -9437,7 +9365,7 @@ The axis {0} is out of range for a value of rank {1}.
 A subscript writes the dimension it reads on, counted from the first dimension, and the value it reads has only the dimensions its type gives it. Write an axis the value has, or write the subscript with one dimension, which writes no axis.
 ```
 
-**Example** (`test/cases/probe/index_axis/axis_one_too_far.cml`, run as `camel check test/cases/probe/index_axis/axis_one_too_far.cml`)
+**Example** (`test/cases/compile/index_axis/axis_one_too_far.cml`, run as `camel check test/cases/compile/index_axis/axis_one_too_far.cml`)
 
 ```camel
 // The axis a subscript writes is the dimension it reads on, counted from the first dimension.
@@ -9492,7 +9420,7 @@ A block runs to its end; to change nothing, write no edit
 The body of a block is statements, and it ends where it ends: the commit of an edit block is written after the body, so a return written in the body ends the body before that commit, and the block hands on neither the committed function nor the draft changes. A block body has no exit of its own: a rewrite whose decision is whether to change anything writes a view of the graph first and enters an edit only for the changes that are real.
 ```
 
-**Example** (`test/cases/probe/editview/body_return.cml`, run as `camel test/cases/probe/editview/body_return.cml`)
+**Example** (`test/cases/compile/edit_view/body_return.cml`, run as `camel test/cases/compile/edit_view/body_return.cml`)
 
 ```camel
 // A `return` written in an edit block's body is a compile error (graph-editing design 2, 5 and
@@ -9646,7 +9574,7 @@ An edit block yields a function (the new type of the function it edits); this po
 An edit block hands on the function its commit commits -- the new type of the function it edits -- so the place the block stands in has to expect a function type. A place that expects a value cannot hold that function: the commit would answer for a type the block does not yield, and the block's value would be read as a type nobody gave it. Write the block where a function type is expected, or declare the place with the type the block yields.
 ```
 
-**Example** (`test/cases/probe/editview/block_type_not_a_function.cml`, run as `camel test/cases/probe/editview/block_type_not_a_function.cml std::fvm`)
+**Example** (`test/cases/compile/edit_view/block_type_not_a_function.cml`, run as `camel test/cases/compile/edit_view/block_type_not_a_function.cml std::fvm`)
 
 ```camel
 // The position expects a value (`int!`) and an edit block yields a function: the new type of the
@@ -10725,7 +10653,7 @@ Array shape mismatch in '{0}': {1}.
 Check the shapes of all operands involved in the operation and ensure they are compatible for broadcasting or direct computation.
 ```
 
-**Example** (`test/cases/loops/fault_tensor_rank0.cml`, run as `camel --diag-format short test/cases/loops/fault_tensor_rank0.cml std::fvm`)
+**Example** (`test/cases/linear/loops/fault_tensor_rank0.cml`, run as `camel --diag-format short test/cases/linear/loops/fault_tensor_rank0.cml std::fvm`)
 
 ```camel
 // Reshaping a tensor to no dimension makes it the one element it holds,
@@ -11616,7 +11544,7 @@ Pass '{0}' cannot take the program: some values of it have several writings.
 An earlier pass (a saturation) left values with several writings, and nothing extracts them unless the pipeline says how. Put 'rewrite::extract cost=<module>::<function>' before '{0}': it chooses one writing for every value by that cost, for example 'rewrite::extract cost=rules::nodes' (a writing costs the number of its nodes).
 ```
 
-**Example** (`test/cases/feat/mm/writings/congruence.cml`, run as `camel test/cases/feat/mm/writings/congruence.cml test::tabled std::nvm`)
+**Example** (`test/cases/mm/writings/congruence.cml`, run as `camel test/cases/mm/writings/congruence.cml test::tabled std::nvm`)
 
 ```camel
 func f(a: int, b: int) => int {
@@ -12148,7 +12076,7 @@ Pass '{0}' returned a program whose call site reaches past the type it declares:
 A call site carries the type of the function value it calls, and a pass can leave a body under a type that no longer covers it -- a printing body under 'pure', which is what an inline that copies nodes with accesses, or a fold that merges two functions, leaves behind. The message names the call and the accesses the type does not cover: the type is the promise a caller relies on.
 ```
 
-**Example** (`test/cases/opt/commit_checks/fold_function_type.cml`, run as `camel test/cases/opt/commit_checks/fold_function_type.cml test::camel_commit_checks std::nvm`)
+**Example** (`test/cases/opt/commit_checks/fold_function_type.cml`, run as `camel test/cases/opt/commit_checks/fold_function_type.cml test::fold_function_type std::nvm`)
 
 ```camel
 // Two functions of the same shape -- same argument type, same result type, same value -- that differ
@@ -12388,7 +12316,7 @@ None: choice: build the declared function, or declare the function the edits bui
 An `edit` block is a declaration position: the type it writes is the whole promise its value makes, and the proof that the promise holds belongs to the commit that publishes it. A commit that publishes another function does not keep that promise, so the message names the signature the draft produced and the one the block declares.
 ```
 
-**Example** (`test/cases/probe/editview/declared_signature_mismatch.cml`, run as `camel test/cases/probe/editview/declared_signature_mismatch.cml std::nvm`)
+**Example** (`test/cases/compile/edit_view/declared_signature_mismatch.cml`, run as `camel test/cases/compile/edit_view/declared_signature_mismatch.cml std::nvm`)
 
 ```camel
 // Design `docs/design/graph-editing/README.cn.md` section 8, the signature half: the declaration

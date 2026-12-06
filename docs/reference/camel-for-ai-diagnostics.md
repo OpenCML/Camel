@@ -58,7 +58,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 256
+**Semantic — errors** (`SemanticDiag`) — 254
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -292,8 +292,6 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `RefContentHoldsRef` | '{0}' cannot be the content of a reference: {1}. |
 | `ResourceInferenceConflict` | The values '{0}' and '{1}' meet where one type is asked for, and the resources they write differ: '{2}' against '{3}'. |
 | `ClosureAssignsCapturedName` | '{0}' is assigned inside a closure, and a closure holds the value the name had when it was made, not the name. |
-| `CapturedVarWrittenAfterTheClosure` | '{0}' is assigned after the closure '{1}' was made from it, and the closure goes on holding the value it read. |
-| `CapturedVarHandedToVarParameter` | '{0}' is handed to a `var` parameter of a call after the closure '{1}' was made from it, and the write the call hands back does not reach the closure. |
 | `VarContextParameterCannotBeBound` | '{0}' cannot be bound to '{1}', a `var` context parameter: a function value made by a partial application has no call of its own to write the value back to. |
 | `OperatorAccessesUndeclared` | The operator '{0}' itemizes no accesses, and an operator of the built-in module must say what it touches. |
 | `OperatorSignatureUnresolved` | The signature of the operator '{0}' is not resolved: the type of {1} is not known where the compiler writes this call. |
@@ -336,7 +334,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `UnusedAssignedValue` | The value this assignment stores is never read. |
 | `AtomicListedUntouched` | '{0}' is in the list of this 'atomic' block but nothing in the block touches it. |
 
-**Run time and passes — errors** (`RuntimeDiag`) — 51
+**Run time and passes — errors** (`RuntimeDiag`) — 52
 
 | `RuntimeError` | An error has occurred: {0}. |
 | `DivisionByZero` | Attempted division by zero. |
@@ -356,6 +354,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `PassEffectOrder` | '{0}' committed a graph whose conflicting effects are not ordered: {1} |
 | `DeclaredSignatureMismatch` | '{0}' committed a graph whose signature is not the one the edit block declares: {1} |
 | `DeclaredEffectExceeded` | '{0}' committed a graph that touches resource '{1}', which the edit block's declaration does not name |
+| `ImplBodyBeyondDeclaration` | '{0}' is the '#impl' body of '{1}', and its effects are not within what that operator declares: {2} |
 | `MacroEvaluationFailed` | '{0}' could not be evaluated by std::macro: {1}. |
 | `EntryArgumentMissing` | No value was given for the {0} {1} of 'main'. |
 | `EntryArgumentInvalid` | Cannot bind the argument '{0}' of 'main': {1}. |
