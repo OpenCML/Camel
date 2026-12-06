@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Run one command and report the CPU time (user + system) the kernel charged to it and to every
-// process it waited for. This is the reading a plan's `cpu_budget_ms` is judged against: the
+// process it waited for. This is the reading the runner's timeout margin is judged against: the
 // process's own CPU time, not the wall clock, by the rule on the shared
 // host (the rule (a)):
 //
@@ -30,8 +30,8 @@
 // under the `child-cpu:` prefix, so the number is never lost.
 //
 // A platform that cannot read a child's CPU time (no /proc/self/stat) reports `cpu_ms: null` with
-// the reason in `reading`; the runner fails a `cpu_budget_ms` test that has no reading, because a
-// budget the runner cannot read is not a bound.
+// the reason in `reading`; the runner fails a test whose margin has no reading, because a margin
+// the runner cannot read is not a bound.
 //
 // The command's exit status is this process's status: a signal that killed the command is raised
 // against this process too, so the test's record keeps the command's own `signal` and not this

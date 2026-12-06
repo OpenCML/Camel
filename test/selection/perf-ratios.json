@@ -13,7 +13,7 @@
   "nproc": 32,
   "load": {
     "comparable": true,
-    "load1": 28.15,
+    "load1": 19.71,
     "nproc": 32,
     "availableCores": null,
     "drift": null,
@@ -23,13 +23,15 @@
       "table": null
     },
     "reason": null,
-    "sentence": "load 28.15 of 32 cores"
+    "sentence": "load 19.71 of 32 cores"
   },
-  "revision": "051f25203b23f713b2c9885f0ced2c95fbdf0625",
+  "revision": "48808e96dd87e481e246fddf14331820c6feb698",
   "ratios": {
-    "perf.fib/fvm_timeit": 9.5,
-    "perf.fib/inline_fvm_timeit": 9.526,
-    "perf.fib/inline_jit_timeit": 1.069,
-    "perf.fib/jit_timeit": 0.997
+    "perf.fib/fvm_timeit": 9.908,
+    "perf.fib/inline_fvm_timeit": 9.766,
+    "perf.fib/inline_jit_timeit": 1.091,
+    "perf.fib/inline_nvm_timeit": 71.198,
+    "perf.fib/jit_timeit": 1.103,
+    "perf.fib/nvm_timeit": 71.425
   }
 }

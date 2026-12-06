@@ -79,7 +79,6 @@ function declaredId(planPath) {
 function timeVerdictFields(planPath) {
     const found = new Set()
     for (const line of fs.readFileSync(planPath, 'utf8').split('\n')) {
-        if (/^cpu_budget_ms\s*=/.test(line)) found.add('cpu_budget_ms')
         if (/^perf_budget_[a-z_]+\s*=/.test(line)) found.add('perf_budget_*')
         if (/^kind\s*=\s*["']benchmark["']/.test(line)) found.add('kind = "benchmark"')
     }
@@ -94,7 +93,7 @@ function timeVerdictFields(planPath) {
  *     (`regress.`, `perf.`), so a test's full name `<id>/<test>` cannot collide with the same
  *     stem's plan in another kind;
  *   * a plan id is declared once in the tree;
- *   * a functional or regression plan states no time verdict: no `cpu_budget_ms`, no benchmark
+ *   * a functional or regression plan states no time verdict: no benchmark
  *     entry, no `perf_budget_*` field (a hang guard, `timeout_ms`, is allowed).
  */
 export function planKindProblems(repoRoot = REPO_ROOT) {

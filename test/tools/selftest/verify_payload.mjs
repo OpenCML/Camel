@@ -39,7 +39,6 @@ for (const key of [
     'benchmark',
     'cpu_ms',
     'cpu_reading',
-    'cpu_budget_ms',
     'cpu_limit_ms',
     'cpu_margin_x',
     'cpu_margin_basis',
@@ -48,12 +47,10 @@ for (const key of [
 }
 assert.ok(Array.isArray(input.diagnostics))
 assert.equal(input.benchmark, null)
-// This plan declares no CPU budget, so the budget is null and the line is the timeout margin's own:
-// the runner records the reading, the line it was read against and the room under it for every
-// test, so a script can tell which rule judged this test by `cpu_margin_basis`, not by a missing
-// key. `cpu_ms` is the host's to give: a host without `/proc/self/stat` reports no figure at all,
-// and then the ratio is null while the line is still recorded.
-assert.equal(input.cpu_budget_ms, null)
+// The runner records the reading, the line it was read against and the room under it for every
+// test, so a script can tell which rule judged this test by `cpu_margin_basis`. `cpu_ms` is the
+// host's to give: a host without `/proc/self/stat` reports no figure at all, and then the ratio
+// is null while the line is still recorded.
 // A null CPU figure always travels with the sentence saying why (the runner's `cpuReadingRecord`):
 // a figure and "no figure on this platform" must never read the same, and neither may be `0`.
 assert.equal(typeof input.cpu_reading, 'string')

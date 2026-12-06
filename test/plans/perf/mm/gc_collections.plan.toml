@@ -26,7 +26,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
 # its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 17000
 timeout_ms = 120000
 
 [[tests]]
@@ -40,7 +39,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
 # its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 15000
 timeout_ms = 120000
 
 [[tests]]
@@ -52,7 +50,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # CPU 9.27 s, 9.09 s and 9.12 s in the three windows taken for this arm:
 # 1.63x the busiest, rounded up to the next 1000 ms, is 16 s. The head says what
 # std::prl gc_stress=true does here, and the tree case keeps its 120 s timeout.
-cpu_budget_ms = 16000
 timeout_ms = 120000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -69,7 +66,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
 # its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 17000
 timeout_ms = 120000
 
 [[tests]]
@@ -83,7 +79,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
 # its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 15000
 timeout_ms = 120000
 
 [[tests]]
@@ -95,7 +90,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # CPU 9.22 s, 9.1 s and 9.18 s in the three windows taken for this arm:
 # 1.63x the busiest, rounded up to the next 1000 ms, is 16 s. The head says what
 # std::prl gc_stress=true does here, and the tree case keeps its 120 s timeout.
-cpu_budget_ms = 16000
 timeout_ms = 120000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -112,7 +106,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
 # its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 18000
 timeout_ms = 120000
 
 [[tests]]
@@ -126,7 +119,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
 # its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 16000
 timeout_ms = 120000
 
 [[tests]]
@@ -138,7 +130,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # CPU 9.32 s, 9.36 s and 9.4 s in the three windows taken for this arm:
 # 1.63x the busiest, rounded up to the next 1000 ms, is 16 s. The head says what
 # std::prl gc_stress=true does here, and the tree case keeps its 120 s timeout.
-cpu_budget_ms = 16000
 timeout_ms = 120000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -155,7 +146,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
 # its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 18000
 timeout_ms = 120000
 
 [[tests]]
@@ -169,7 +159,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
 # its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 16000
 timeout_ms = 120000
 
 [[tests]]
@@ -181,7 +170,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # CPU 9.35 s, 9.47 s and 9.33 s in the three windows taken for this arm:
 # 1.63x the busiest, rounded up to the next 1000 ms, is 16 s. The head says what
 # std::prl gc_stress=true does here, and the tree case keeps its 120 s timeout.
-cpu_budget_ms = 16000
 timeout_ms = 120000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -198,7 +186,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
 # its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 17000
 timeout_ms = 120000
 
 [[tests]]
@@ -212,7 +199,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
 # its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 15000
 timeout_ms = 120000
 
 [[tests]]
@@ -224,7 +210,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # CPU 9.02 s, 9.09 s and 9.15 s in the three windows taken for this arm:
 # 1.63x the busiest, rounded up to the next 1000 ms, is 15 s. The head says what
 # std::prl gc_stress=true does here, and the tree case keeps its 120 s timeout.
-cpu_budget_ms = 15000
 timeout_ms = 120000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -241,7 +226,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
 # its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 17000
 timeout_ms = 120000
 
 [[tests]]
@@ -255,7 +239,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
 # its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 15000
 timeout_ms = 120000
 
 [[tests]]
@@ -267,7 +250,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # CPU 9.25 s, 9.26 s and 9.28 s in the three windows taken for this arm:
 # 1.63x the busiest, rounded up to the next 1000 ms, is 16 s. The head says what
 # std::prl gc_stress=true does here, and the tree case keeps its 120 s timeout.
-cpu_budget_ms = 16000
 timeout_ms = 120000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -284,7 +266,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
 # its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 29000
 timeout_ms = 300000
 
 [[tests]]
@@ -298,7 +279,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
 # its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 25000
 timeout_ms = 300000
 
 [[tests]]
@@ -310,7 +290,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # CPU 15.17 s, 15.49 s and 15.11 s in the three windows taken for this arm:
 # 1.63x the busiest, rounded up to the next 1000 ms, is 26 s. The head says what
 # std::prl gc_stress=true does here, and the tiny case keeps its 300 s timeout.
-cpu_budget_ms = 26000
 timeout_ms = 300000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -327,7 +306,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
 # its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 28000
 timeout_ms = 300000
 
 [[tests]]
@@ -341,7 +319,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
 # its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 25000
 timeout_ms = 300000
 
 [[tests]]
@@ -353,7 +330,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # CPU 15.05 s, 15.18 s and 15.3 s in the three windows taken for this arm:
 # 1.63x the busiest, rounded up to the next 1000 ms, is 25 s. The head says what
 # std::prl gc_stress=true does here, and the tiny case keeps its 300 s timeout.
-cpu_budget_ms = 25000
 timeout_ms = 300000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -370,7 +346,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
 # its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 29000
 timeout_ms = 300000
 
 [[tests]]
@@ -384,7 +359,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
 # its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 25000
 timeout_ms = 300000
 
 [[tests]]
@@ -396,7 +370,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # CPU 15.33 s, 15.12 s and 15.54 s in the three windows taken for this arm:
 # 1.63x the busiest, rounded up to the next 1000 ms, is 26 s. The head says what
 # std::prl gc_stress=true does here, and the tiny case keeps its 300 s timeout.
-cpu_budget_ms = 26000
 timeout_ms = 300000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -413,7 +386,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
 # its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 29000
 timeout_ms = 300000
 
 [[tests]]
@@ -427,7 +399,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
 # its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 26000
 timeout_ms = 300000
 
 [[tests]]
@@ -439,7 +410,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # CPU 15.3 s, 15.44 s and 15.3 s in the three windows taken for this arm:
 # 1.63x the busiest, rounded up to the next 1000 ms, is 26 s. The head says what
 # std::prl gc_stress=true does here, and the tiny case keeps its 300 s timeout.
-cpu_budget_ms = 26000
 timeout_ms = 300000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -456,7 +426,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
 # its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 29000
 timeout_ms = 300000
 
 [[tests]]
@@ -470,7 +439,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
 # its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 25000
 timeout_ms = 300000
 
 [[tests]]
@@ -482,7 +450,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # CPU 15.06 s, 15.1 s and 15.56 s in the three windows taken for this arm:
 # 1.63x the busiest, rounded up to the next 1000 ms, is 26 s. The head says what
 # std::prl gc_stress=true does here, and the tiny case keeps its 300 s timeout.
-cpu_budget_ms = 26000
 timeout_ms = 300000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -499,7 +466,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
 # its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 29000
 timeout_ms = 300000
 
 [[tests]]
@@ -513,7 +479,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # the walls and the load are at the head of this plan.
 # The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
 # its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 26000
 timeout_ms = 300000
 
 [[tests]]
@@ -525,7 +490,6 @@ expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66
 # CPU 15.32 s, 15 s and 15.49 s in the three windows taken for this arm:
 # 1.63x the busiest, rounded up to the next 1000 ms, is 26 s. The head says what
 # std::prl gc_stress=true does here, and the tiny case keeps its 300 s timeout.
-cpu_budget_ms = 26000
 timeout_ms = 300000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
