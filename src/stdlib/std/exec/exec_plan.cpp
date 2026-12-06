@@ -6,18 +6,22 @@
  */
 
 #include "camel/runtime/exec_plan.h"
+#include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator.h"
 
 #include "camel/core/context/frame.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/foreign.h"
+#include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/ref.h"
+#include "camel/execute/fault_inputs.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/facts/control_regions.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/control_regions.h"
+#include "camel/utils/type.h"
 #include "graph/graph_view.h"
 
 #include <algorithm>
@@ -2337,3 +2341,84 @@ void noteCountedCreationForNode(const void *graph, gc_node_ref_t node, uint64_t 
 // through it is there too.
 
 } // namespace camel::runtime
+
+namespace camel::execute {
+
+// The question `runNode` asks before a node runs (camel/execute/fault_inputs.h). It lives here,
+// with the plan's other readers, and not in that header: every back end includes the header in its
+// hot translation unit, and the answer needs the frozen graph's record layout and the operator
+// table -- neither of which a back end's own code reads.
+std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> faultAmongInputs(
+    const camel::runtime::ExecPlan &plan, camel::core::context::Frame &frame,
+    camel::runtime::gc_node_ref_t node) {
+    const camel::runtime::GCGraph *graph = plan.graph;
+    if (graph == nullptr || node == camel::runtime::kInvalidNodeRef ||
+        node >= plan.dataIndexByRef.size()) {
+        return std::nullopt;
+    }
+    const camel::runtime::GCNode *self = graph->node(node);
+    if (self == nullptr) {
+        return std::nullopt;
+    }
+    // A node hands a failure on only where its own result is of the same shape: a failed `T!` is
+    // written into a slot of a type that has a failed form. A node whose result is an ordinary
+    // value is not skipped -- it *consumes* the failed `T!` (a call whose callee matches on it, a
+    // `!!`, a `case error` arm), and running it is what turns the failure into the value the
+    // program asked for. Skipping those and writing the pair into their slot would put a `T!` in a
+    // slot declared for another type: measured, the print of that slot aborts on the type of the
+    // value it was handed.
+    const camel::core::type::Type *selfType = self->dataType();
+    if (selfType == nullptr || selfType->code() != camel::core::type::TypeCode::Tuple ||
+        !tt::as_ptr<const camel::core::type::TupleType>(
+             const_cast<camel::core::type::Type *>(selfType))
+             ->isFallible()) {
+        return std::nullopt;
+    }
+    const auto failedInput = [&](std::span<const camel::runtime::gc_node_ref_t> inputs)
+        -> std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> {
+        for (const camel::runtime::gc_node_ref_t input : inputs) {
+            const camel::runtime::GCNode *producer = graph->node(input);
+            if (producer == nullptr || input >= plan.dataIndexByRef.size()) {
+                continue;
+            }
+            // Only a type with a failed form can hold one: the failure is read out of the slot the
+            // producer wrote, and a slot of any other type is a value, not a tagged pair.
+            const camel::core::type::Type *type = producer->dataType();
+            if (type == nullptr || type->code() != camel::core::type::TypeCode::Tuple) {
+                continue;
+            }
+            const auto *tupleType = tt::as_ptr<const camel::core::type::TupleType>(
+                const_cast<camel::core::type::Type *>(type));
+            if (tupleType == nullptr || !tupleType->isFallible()) {
+                continue;
+            }
+            const camel::runtime::gc_data_idx_t inputSlot = plan.dataIndexByRef[input];
+            const slot_t value                            = frame.get<slot_t>(inputSlot);
+            if (value != NullSlot && camel::core::rtdata::isErrorValue(value)) {
+                // The first failed input in the order the node reads them is the one it hands on.
+                return std::make_pair(plan.dataIndexByRef[node], value);
+            }
+        }
+        return std::nullopt;
+    };
+    std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> found =
+        failedInput(graph->normInputsOf(node));
+    if (!found) {
+        found = failedInput(graph->withInputsOf(node));
+    }
+    if (!found) {
+        return std::nullopt;
+    }
+    // An operator written to see a failed input and decide for it runs: reading which arm a value
+    // is belongs to it. The declaration is asked only now, so a node whose inputs all hold values
+    // pays for no lookup and no lock.
+    if (self != nullptr && self->kind == camel::runtime::GCNodeKind::Oper) {
+        const auto *body = graph->nodeBodyAs<camel::runtime::GCOperBody>(node);
+        if (body != nullptr && camel::core::OperatorTable::instance().handlesFaults(body->oper)) {
+            return std::nullopt;
+        }
+    }
+    return found;
+}
+
+} // namespace camel::execute

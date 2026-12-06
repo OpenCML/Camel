@@ -470,6 +470,16 @@ void declareBuiltinOperatorFaults() {
     // value -- it is the absence of one -- and it is the compiler's own error, so it names no
     // arithmetic kind.
     table.declareFaults(":op/tag_unwrap", {{FaultKind::Other, 0}});
+    // The operators written to see a failure and decide for it: `!!`'s two halves
+    // (`:op/tag_is_error` reads which arm a `T!` is, `:op/tag_error_value` the payload of an ok)
+    // and `case error`'s (`:op/tag_error_info` reads the error). One declaration here, where the
+    // operators are registered, and the run reads it instead of the name: a node whose input
+    // carries a failure does not execute unless its operator says it was written for one
+    // (camel/execute/operator_call.h, `faultAmongInputs`).
+    for (const std::string_view reader :
+         {":op/tag_is_error", ":op/tag_error_value", ":op/tag_error_info"}) {
+        table.declareHandlesFaults(reader);
+    }
 }
 
 } // namespace

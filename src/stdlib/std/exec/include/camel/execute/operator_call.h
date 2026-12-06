@@ -28,6 +28,7 @@
 
 #include "camel/core/context/frame.h"
 #include "camel/core/rtdata.h"
+#include "camel/execute/fault_inputs.h"
 #include "camel/profile/build_mode.h"
 #include "camel/profile/counters.h"
 #include "camel/runtime/exec_plan.h"
@@ -186,17 +187,34 @@ inline OperatorCallSite siteOfNode(
     return OperatorCallSite{plan, frame, node};
 }
 
+/// The failure `node`'s inputs carry, with the slot its own value goes in (fault_inputs.h,
+/// `faultAmongInputs`): the question is asked of the slot each input's producer wrote, so a node
+/// whose input carries a failure does not run, and the failure is what reaches the work after it.
+inline std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>>
+faultOfInputs(const OperatorCallSite &site) {
+    return faultAmongInputs(site.plan, site.frame, site.node);
+}
+
 /// Runs `call`, then the rows the plan has at the call's position, and answers what the operator
 /// produced. A back end that runs bytecode has not published the value into its slot yet (it does
 /// so after this returns), so the value the callable answers is handed to the rows rather than read
 /// back out of the frame. The rows run only when the call returns: a fault leaves the count where
 /// the call left it, which is what every back end did before there was one place.
 ///
+/// A node one of whose inputs carries a failure does not call at all: the failure is written into
+/// the node's slot and its rows run for it (faultOfInputs above), so the value that reaches the
+/// work after it is the failure and not the work's answer.
+///
 /// Every node kind a back end runs as a node reaches its position through here except two: an
 /// operator, which is `callOperator` above (the same function, named for the kind), and a LOOP
 /// node, whose position is run once per round and whose rows are its exit's --
 /// `applyRefEntriesForLoopExit`, reached from `loopEnd` by every back end.
 template <typename Run> slot_t runNode(const OperatorCallSite &site, Run &&run) {
+    if (const auto failed = faultOfInputs(site); failed.has_value()) {
+        site.frame.set(failed->first, failed->second);
+        camel::runtime::applyRefEntriesForNode(site.plan, &site.frame, site.node, failed->second);
+        return failed->second;
+    }
     const slot_t produced = std::forward<Run>(run)();
     camel::runtime::applyRefEntriesForNode(site.plan, &site.frame, site.node, produced);
     return produced;
