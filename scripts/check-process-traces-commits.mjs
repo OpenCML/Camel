@@ -29,6 +29,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { readPublished } from './process-traces-published.mjs';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -61,50 +62,7 @@ const ledgerAt = valueOf('--ledger', path.join(here, 'process-traces-published.t
 const base = valueOf('--base', 'origin/integration');
 const tip = valueOf('--tip', 'HEAD');
 
-// The published ledger: commits whose MESSAGE cannot be read because it is already public, and whose
-// lines are still read. Each name must be a commit of this repository -- a name that resolves to
-// nothing, or to something that is not a commit, is a refusal and not a line to skip, because a ledger
-// that may name anything is a place to hide a trace.
-function readLedger(file) {
-    let text;
-    try {
-        text = fs.readFileSync(file, 'utf8');
-    } catch (error) {
-        if (error.code === 'ENOENT') return new Map();
-        console.log(`check-process-traces-commits: the ledger ${file} could not be read: ${error.message}`);
-        process.exit(2);
-    }
-    const published = new Map();
-    for (const [index, raw] of text.split('\n').entries()) {
-        const line = raw.replace(/\s+$/, '');
-        if (!line.trim() || line.trimStart().startsWith('#')) continue;
-        const name = line.trim().split(/\s+/)[0];
-        if (!/^[0-9a-f]{40}$/.test(name)) {
-            console.log(`check-process-traces-commits: ${file}:${index + 1}: '${name}' is not a full commit object name.`);
-            process.exit(2);
-        }
-        // The name is checked in the repository the ledger lives in, which is the one whose history it
-        // describes -- a caller may read another tree (a fixture, a checkout of an older commit) and the
-        // ledger is still about the history it was written for.
-        let kind = '';
-        try {
-            kind = execFileSync('git', ['-C', path.dirname(file), 'cat-file', '-t', name], {
-                encoding: 'utf8',
-                stdio: ['ignore', 'pipe', 'pipe'],
-            }).trim();
-        } catch {
-            kind = '';
-        }
-        if (kind !== 'commit') {
-            console.log(`check-process-traces-commits: ${file}:${index + 1}: '${name}' is not a commit of this repository (it reads as '${kind || 'missing'}').`);
-            process.exit(2);
-        }
-        published.set(name, line.trim().slice(name.length).trim());
-    }
-    return published;
-}
-
-const published = readLedger(ledgerAt);
+const published = readPublished(ledgerAt, 'check-process-traces-commits');
 
 function git(...gitArgs) {
     return execFileSync('git', ['-C', root, '-c', 'core.quotepath=false', ...gitArgs], {
