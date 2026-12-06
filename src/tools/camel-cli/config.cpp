@@ -725,50 +725,6 @@ bool rejectUnknownOptions() {
 
 } // namespace
 
-void _printCheckArgs() {
-    cout << "Check args: " << endl;
-    cout << "\tlexical-only:" << lexical << endl;
-    cout << "\tsyntax-only:" << syntaxOnly << endl;
-    cout << "\toutput-format:" << Diag::format << endl;
-    cout << "\tmax-warning:" << Diag::maxWarnings << endl;
-    cout << "\tconfig-file:" << configFilePath << endl;
-    cout << "\tignore:" << Check::ignoreDefiFile << endl;
-    cout << "\ttarget-file:";
-    for (auto &file : targetFiles) {
-        cout << file << " ";
-    }
-    cout << endl;
-}
-
-void _printInspectArgs() {
-    cout << "Inspect args: " << endl;
-    cout << "\tdump-tokens:" << dumpTokens << endl;
-    cout << "\tdump-cst:" << dumpCST << endl;
-    cout << "\tdump-ast:" << dumpAST << endl;
-    cout << "\tdump-gct:" << dumpGCT << endl;
-    cout << "\tdump-gir:" << dumpGIR << endl;
-    cout << "\tdump-ties:" << dumpTies << endl;
-    cout << "\tpass-until:" << passUntil << endl;
-    cout << "\ttarget-file:";
-    for (auto &file : targetFiles) {
-        cout << file << " ";
-    }
-    cout << endl;
-}
-
-void printCliArgs(Command selected) {
-    switch (selected) {
-    case Command::Check:
-        _printCheckArgs();
-        break;
-    case Command::Inspect:
-        _printInspectArgs();
-        break;
-    default:
-        break;
-    }
-}
-
 bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
     // An option the command line no longer has is refused by the parser itself: a long word
     // matches an option name whole (see `parameter::match` in third_party/clipp), so a spelling

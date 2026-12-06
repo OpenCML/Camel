@@ -310,11 +310,6 @@ class DerivativeRegistry {
     bool isDiscrete(const type::Type *type) const;
 
   private:
-    struct StringHash {
-        using is_transparent = void;
-        size_t operator()(std::string_view s) const { return std::hash<std::string_view>{}(s); }
-    };
-
     mutable std::shared_mutex mutex_;
     /// One rule per operator, by the operator's id: the same key every other operator fact has
     /// (setRule files a module's URI under the id interning it gives the operator).

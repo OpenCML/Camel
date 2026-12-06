@@ -99,17 +99,6 @@ string Formatter::formatStringLiteral(const string &input, bool multiLine = fals
     return quoteChar + procStr + quoteChar;
 }
 
-inline bool isMultiLine(syn::Node context) {
-    if (context->childCount() < 2) {
-        return false;
-    }
-    const size_t firstTokenLine = context->firstToken()->line();
-    const syn::Child second     = context->child(1);
-    const size_t secondTokenLine =
-        second.isNode() ? second.node().firstToken().line() : context->lastToken()->line();
-    return firstTokenLine != secondTokenLine;
-}
-
 inline bool hasTrailingComma(syn::Node context) {
     if (!context || context->childCount() < 3) {
         return false;
