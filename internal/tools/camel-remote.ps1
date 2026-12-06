@@ -1338,6 +1338,15 @@ $checkers = [ordered]@{
     'edge-kind-layer'       = @{ script = 'scripts/check-edge-kind-layer.mjs'; args = @(); compiler = $false; reportOnly = $true; findings = 's/.*check-edge-kind-layer: ([0-9]+) edge-kind call.*/\1/p' }
     'effect-facts'          = @{ script = 'scripts/check-effect-facts.mjs'; args = @(); compiler = $false; reportOnly = $true; findings = 's/.*check-effect-facts: ([0-9]+) effect-atom call.*/\1/p' }
     'operator-uri-literals' = @{ script = 'scripts/check-operator-uri-literals.mjs'; args = @(); compiler = $false; reportOnly = $true; findings = 's/.*check-operator-uri-literals: ([0-9]+) operator URI literal.*/\1/p' }
+    # The link-time direction of the layer rule, read with `nm` over the objects this run built: an
+    # object of a lower layer that leaves a symbol undefined which a higher layer defines. The
+    # source-level guards read what a file includes, and a definition that moved to another layer
+    # leaves the call site and the include graph unchanged while the object still names the higher
+    # layer at link time -- only the objects say so. Report-only: the tree is not clean in this
+    # direction yet, and the number coming down is what this row shows. `--build build` is named
+    # rather than defaulted because the checker runs with the checkout as its working directory, and
+    # the build directory whose objects are read is this run's.
+    'layer-symbols'         = @{ script = 'scripts/check-layer-symbols.mjs'; args = @('--build', 'build'); compiler = $false; reportOnly = $true; findings = 's/.*layer-symbols: read .*, ([0-9]+) finding\(s\).*/\1/p' }
     # The effect debt: the operators of `registry_all.cml`'s modules whose record carries no `uses`
     # clause, one line each -- nobody stated the effect at either entrance. It is a reading and not a
     # wall: the list is the declarations still to write, and the number coming down is what this row
