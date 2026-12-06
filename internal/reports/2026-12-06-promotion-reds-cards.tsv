@@ -1,0 +1,13 @@
+# The card that owns a red, for a case no `--reds` registration covers
+#
+# A red known because a card answers for its case is not new: the promotion compares a case with the
+# cards that own it, and the copies of an entry over several back ends
+# (`<plan id>/<entry>.<back end>`) are one case. Three columns, tab separated:
+#
+#   plan	entry	item
+#
+# `item` is the work item that owns the fix -- the card -- not a decision number (`D-…` is the decision
+# that asked for the work; `C-…` is the card that holds it). A registration passed to `promote start
+# --reds` says the same thing and is the nearer statement, so it wins over a row here; this table is
+# for the cases no registration named.
+consistency.attempt	attempt.library.inline_opt	C-1204-214

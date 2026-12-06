@@ -96,3 +96,28 @@ export function judgeReading(rows, { known, added, tierOfCase, firstReadPlan = n
     }
     return { red, newReds, firstRead }
 }
+
+/**
+ * The gpu observation's reds, read from a summary's own record as red rows: one per case, keyed by
+ * case name, exactly as the writer put them in `reading_record.reds`. The gpu observation is a second
+ * plan run and its reds are not in `test_timings`, so a reader that compares reds with a table has to
+ * take them from the record; the row shape is `{ plan: 'gpu', test: <case>, plan_path: null }`, and a
+ * record written by an older tooling has none of them.
+ */
+export function gpuRedsOf(readingRecord) {
+    const reds = Array.isArray(readingRecord?.reds) ? readingRecord.reds : []
+    return reds
+        .filter((row) => row && String(row.plan) === 'gpu' && row.test)
+        .map((row) => ({ plan: 'gpu', test: String(row.test), red: true }))
+}
+
+/**
+ * Whether an earlier red table held any row of a plan. A table that holds none of them could not have
+ * named them (the tooling wrote one row for the whole layer), which is what makes the first appearance
+ * of a name a first reading rather than news.
+ */
+export function tableHasPlan(names, plan) {
+    const prefix = `${String(plan)}\t`
+    for (const key of names || []) if (String(key).startsWith(prefix)) return true
+    return false
+}

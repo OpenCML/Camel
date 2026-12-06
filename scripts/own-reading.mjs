@@ -3,161 +3,74 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * Write, on this machine, the record of which tree a plan run read, from the `summary.json` the run
- * left (`reading_record`). A run on the build host writes the record into the host's git directory;
- * the merge seat looks in its own, so the summary that was fetched back is turned into the record here.
+ * Write, on this machine, the record of a reading from the `summary.json` a run left.
  *
- * The record is what a merge's `Lane-Reading` line names, so it also answers the one question a merge
- * asks of a reading: are any of its reds ones the newest promotion does not list? That count is
- * written as `new=`, and a reading with a red the promotion does not list is refused here -- handing
- * it in would only move the refusal to the push.
+ * This is the name the host side was first built with: `camel-remote` used to turn the summary it
+ * fetched back into a `.lane` record here, and the runner wrote a `.lane` of its own on the host --
+ * two encodings of one reading, drifting field by field, and neither read by anything in the tree.
+ * The record has one producer now (`scripts/lib/read-record.mjs`), and this entry point is kept for
+ * the callers that name it: it writes the same `camel-read/<sha>` record `scripts/read-record.mjs`
+ * writes, from the same summary, and the two make the same text.
  *
- * Usage: node scripts/own-reading.mjs <summary.json> [--repo <worktree>]
- *   exit 0 the record was written, 1 the summary carries none (the run read no clean whole tree), the
- *   commit it names is not in this repository, there is no promotion table to compare with, or the
- *   reading has a red the newest promotion does not list, 2 bad arguments or an unreadable summary.
+ * Usage: node scripts/own-reading.mjs <summary.json> [--repo <tree>] [--tip <sha>] [--layers a,b]
+ *   exit 0 the record was written, 1 the reading was refused (the tool says what), 2 an argument is
+ *   not one this tool takes. Nothing is written by a refusal.
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
-import { writeLaneRecord, attributeGap, newRedsOf } from './lib/own-reading.mjs'
+import { fileURLToPath } from 'node:url'
+import { buildReadRecord, commonDirOf, writeReadRecord } from './lib/read-record.mjs'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const USAGE = 'node scripts/own-reading.mjs <summary.json> [--repo <tree>] [--tip <sha>] [--layers a,b]'
+
+function refuse(sentence, hint = '') {
+    process.stderr.write(`own-reading: ${sentence}${hint ? `; ${hint}` : ''}\n`)
+    process.exit(2)
+}
+
+// The arguments the lane record took and this one does not: a caller that still passes one is told
+// why it is gone instead of having it quietly dropped -- an ignored argument is how a record came to
+// say something nobody asked it to say.
+const RETIRED = {
+    '--attributes': 'who owns a new red is the promotion record’s business now, not a reading record’s',
+    '--attribute': 'who owns a new red is the promotion record’s business now, not a reading record’s',
+    '--base': 'a record no longer carries the base a reading was stacked on: the merge commit and the summary beside the record say it',
+}
 
 const args = process.argv.slice(2)
-const repoAt = args.indexOf('--repo')
-const repo = path.resolve(repoAt >= 0 ? args[repoAt + 1] ?? '' : process.cwd())
-// The position argument is the one word that is not a flag and not a flag's value. Skipping only
-// `repoAt + 1` was wrong the moment `--repo` was absent: `repoAt` is -1 there, so the first position
-// argument (`summary.json`) was skipped and the value of `--attributes` was read as the summary.
-const consumed = new Set()
-const takesOneValue = ['--repo', '--attributes', '--attribute', '--base']
-for (let at = 0; at < args.length; at += 1) {
-    if (!takesOneValue.includes(args[at])) continue
-    consumed.add(at)
-    consumed.add(at + 1)
-}
-const file = args.find((one, at) => !consumed.has(at) && !one.startsWith('--'))
-if (!file) {
-    console.error('own-reading: a summary.json is required')
-    process.exit(2)
-}
-let record
-try {
-    record = JSON.parse(fs.readFileSync(file, 'utf8')).reading_record
-} catch (error) {
-    console.error(`own-reading: ${file} could not be read: ${error.message}`)
-    process.exit(2)
-}
-if (!record) {
-    console.error('own-reading: the summary carries no reading_record (the run did not read whole plans of a clean commit)')
-    process.exit(1)
-}
-const git = (extra) => spawnSync('git', ['-C', repo, ...extra], { encoding: 'utf8' })
-const tree = git(['rev-parse', '--verify', '--quiet', `${record.commit}^{tree}`])
-if (tree.status !== 0 || tree.stdout.trim() !== record.tree) {
-    console.error(`own-reading: ${record.commit} is not a commit of ${repo} with tree ${record.tree}`)
-    process.exit(1)
-}
-const common = git(['rev-parse', '--git-common-dir']).stdout.trim()
-const plans = record.plans ?? []
-const answer = newRedsOf(record.reds ?? [], { repo, plans })
-if (!answer) {
-    console.error(`own-reading: ${path.join(repo, 'internal', 'reports')} holds no promotion red table, so a reading cannot be told from a new red`)
-    process.exit(1)
-}
-const { table, newReds } = answer
-// Who owns a red the newest promotion does not list: one line per red, `case<TAB>run<TAB>lane<TAB>files`,
-// from a file given with `--attributes` (a `.tsv`, one red a line) or from `--attribute` (the same line
-// on the command line). A reading that carries new reds stands when every one of them has a line.
-const attributes = readAttributes(args)
-if (newReds.length > 0) {
-    const keys = newReds.map((red) => `${red.plan}\t${red.case}`)
-    const { missing } = attributeGap(keys, attributes)
-    if (missing.length > 0) {
-        console.error(`own-reading: ${newReds.length} red(s) that the newest promotion ${table.n} does not list, and ${missing.length} of them with no attribution:`)
-        for (const red of newReds) {
-            const have = !missing.includes(`${red.plan}\t${red.case}`)
-            console.error(`  ${red.plan}\t${red.case}${have ? '' : '\t(no attribute line)'}`)
-        }
-        console.error('own-reading: name the lane that owns each one: --attributes <file.tsv> with a line')
-        console.error('own-reading:   <plan>/<case>\t<run>\t<lane>\t<files>')
-        console.error('own-reading: or --attribute <plan>/<case>,lane=<lane>[,files=<files>][,run=<run>] for each red.')
-        console.error('own-reading: a red nobody has answered for is not a reading a merge may land on.')
-        process.exit(1)
+let summary = ''
+let root = path.resolve(here, '..')
+let tip = 'HEAD'
+let layers = ['fast', 'slow']
+for (let i = 0; i < args.length; i += 1) {
+    const word = args[i]
+    if (RETIRED[word]) refuse(`\`${word}\` was an argument of the lane record, which is gone`, RETIRED[word])
+    if (word === '--repo' || word === '--tip' || word === '--layers') {
+        const value = args[i + 1]
+        if (value === undefined || value.startsWith('--')) refuse(`\`${word}\` needs a value`, `usage: ${USAGE}`)
+        if (word === '--repo') root = path.resolve(value)
+        else if (word === '--tip') tip = value
+        else layers = value.split(',').map((one) => one.trim()).filter(Boolean)
+        i += 1
+        continue
     }
-    record.newReds = newReds.length
-    record.attributes = attributes.filter((one) => keys.some((key) => key.replace('\t', '/') === one.case))
-} else {
-    record.newReds = 0
+    if (word.startsWith('--')) refuse(`\`${word}\` is not an argument this tool reads`, `usage: ${USAGE}`)
+    if (summary) refuse(`\`${word}\` is a second summary; a record is of one run`, `usage: ${USAGE}`)
+    summary = path.resolve(word)
 }
-record.run = record.run ?? process.env.CAMEL_RUN_ID ?? undefined
-// `base=` is what a reader follows to ask "was this reading taken against what I am about to land
-// on?". A named run has no `--changed` base, so the batch's own landing base is written instead:
-// the reading's first parent, which is the integration tip the batch stacked on. `--base <sha>`
-// overrides it; a root commit has no first parent, and then no `base=` line is written at all --
-// an empty line reads like a base of "" and a made-up one reads like a fact.
-const explicitBaseAt = args.indexOf('--base')
-const explicitBase = explicitBaseAt >= 0 ? (args[explicitBaseAt + 1] ?? '').trim() : ''
-if (explicitBase !== '') {
-    record.base = explicitBase
-} else if (!record.base) {
-    const first = git(['rev-parse', '--verify', '--quiet', `${record.commit}^1`])
-    if (first.status === 0 && first.stdout.trim() !== '') {
-        record.base = first.stdout.trim()
-    } else {
-        delete record.base
-        console.error(`own-reading: no base to write: ${record.commit} is a root commit (it has no first parent), so the record carries no base= line`)
-    }
-}
-console.log(writeLaneRecord(path.resolve(repo, common), record))
+if (!summary) refuse('a summary.json is required', `the record is made from the run’s summary; usage: ${USAGE}`)
+if (!fs.existsSync(root)) refuse(`the tree ${root} does not exist`, 'nothing was written')
 
-/** The `attribute=` lines given on the command line: a `.tsv` of them, or single lines as `--attribute`. */
-function readAttributes(argv) {
-    const out = []
-    for (let at = 0; at < argv.length; at += 1) {
-        if (argv[at] === '--attributes') {
-            const file = argv[at + 1] ?? ''
-            at += 1
-            let text = ''
-            try {
-                text = fs.readFileSync(path.resolve(repo, file), 'utf8')
-            } catch (error) {
-                console.error(`own-reading: --attributes ${file} could not be read: ${error.message}`)
-                process.exit(2)
-            }
-            for (const raw of text.split(/\r?\n/)) {
-                const one = parseAttribute(raw)
-                if (one) out.push(one)
-            }
-        } else if (argv[at] === '--attribute') {
-            const one = parseAttribute(argv[at + 1] ?? '')
-            at += 1
-            if (one) out.push(one)
-        }
-    }
-    return out
+const built = buildReadRecord({ root, summaryFile: summary, tip, layers })
+if (!built.ok) {
+    const extra = built.newReds && built.newReds.length > 0 ? `\n  ${built.newReds.join('\n  ')}` : ''
+    process.stderr.write(`own-reading: ${built.why}${extra}${built.hint ? `; ${built.hint}` : ''}\n`)
+    process.exit(1)
 }
 
-/** One attribution line, as `<plan>/<case>` then either tab cells or `key=value` pairs. */
-function parseAttribute(raw) {
-    const line = String(raw ?? '').trim()
-    if (line === '' || line.startsWith('#')) return null
-    if (line.includes('\t')) {
-        const [name = '', run = '', lane = '', files = ''] = line.split('\t')
-        return { case: name.trim(), run: run.trim(), lane: lane.trim(), files: files.trim() }
-    }
-    const [name, ...rest] = line.split(',')
-    const fields = {}
-    for (const part of rest) {
-        const at = part.indexOf('=')
-        if (at > 0) fields[part.slice(0, at).trim()] = part.slice(at + 1).trim()
-    }
-    const named = name.trim()
-    const keyed = fields.case ?? fields.name ?? named.split('=').pop()
-    const lane = fields.lane ?? named.split('=').pop()
-    return {
-        case: named.includes('=') ? String(keyed).trim() : named,
-        run: String(fields.run ?? '').trim(),
-        lane: String(lane).trim(),
-        files: String(fields.files ?? '').trim(),
-    }
-}
+const recordFile = writeReadRecord(commonDirOf(root), built, summary)
+process.stdout.write(
+    `own-reading: wrote ${recordFile} from run ${built.identity.run} (summary sha256 ${built.identity.sha256.slice(0, 12)}); ` +
+        `${built.reds} red(s), new=0\n`,
+)

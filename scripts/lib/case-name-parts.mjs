@@ -33,6 +33,16 @@ export function splitCaseName(name, isBackEnd) {
 }
 
 /**
+ * The case a measured `plan`/`test` pair is a copy of, as the tables spell it: `<plan>/<entry>` with the
+ * back end taken off. A copy carries its case's card: one defect recorded per back end would be the
+ * same defect counted once per back end, and a promotion that judged it so would refuse a red it has
+ * already answered for.
+ */
+export function caseOf(plan, test, isBackEnd) {
+    return splitCaseName(`${String(plan)}/${String(test)}`, isBackEnd).entry
+}
+
+/**
  * Where the moved-entries table says `name` went, or `undefined`. The table is asked for the whole
  * name first (an entry with no back ends is recorded with the name it runs under), then for the
  * two-part name, and a hit there gets its back end put back: the entry moved, the copies of it did

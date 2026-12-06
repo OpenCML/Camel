@@ -104,7 +104,7 @@ export function slowRedTable(tree, { planIds = null } = {}) {
  * of the same number that names the develop sha it pushed (`pushed_develop_sha`). The merge seat's
  * own discovery (`newestRedTable` in `scripts/merge-batch.mjs`) also reads the `record/` branches,
  * because a promotion's table lives there until a merge lands it; a lane's reading runs in one tree,
- * and this is the table that tree holds -- the one its `.lane` record is later compared with.
+ * and this is the table that tree holds -- the one a reading of that tree is compared with.
  */
 export function newestPromotionTable(tree) {
     const dir = path.join(tree, 'internal', 'reports')
@@ -167,56 +167,6 @@ export function planPathOf(recorded) {
     return at >= 0 ? slashed.slice(at) : slashed
 }
 
-/**
- * The reading this repository holds of one commit, as the runner wrote it beside the record of what
- * it was read against: `<dir>/<sha>.lane` names the plans it read (`plans=`) and the cases it found
- * red (`red=`).
- *
- * A merge batch is made of trees that were read before they were merged, so a red one of those
- * readings found is not a red this merge made -- `merge-batch` judges with them. A reading taken with
- * the checkout dirty (`dirty=1`) is not a reading of that commit's tree, and its names are not
- * evidence about it: it answers nothing.
- */
-export function readingOfCommit(dir, sha) {
-    let text
-    try {
-        text = fs.readFileSync(path.join(dir, `${sha}.lane`), 'utf8')
-    } catch {
-        return null
-    }
-    const plans = []
-    const reds = new Set()
-    let dirty = false
-    for (const raw of text.split(/\r?\n/)) {
-        if (raw.startsWith('plans=')) plans.push(...raw.slice('plans='.length).split(',').filter(Boolean))
-        else if (raw.startsWith('dirty=')) dirty = raw.slice('dirty='.length).trim() !== '0'
-        else if (raw.startsWith('red=')) {
-            const cells = raw.slice('red='.length).split('\t')
-            if (cells.length >= 2 && cells[0] && cells[1]) reds.add(`${cells[0]}\t${cells[1]}`)
-        }
-    }
-    if (dirty) return null
-    return { name: `${sha}.lane`, plans, reds }
-}
-
-/**
- * The reds and the plan coverage of the readings this repository holds of `shas`, as one pair: every
- * red those readings found, and every plan they read. A commit with no record, or with a dirty one,
- * contributes neither -- it cannot excuse a red and it cannot claim to have read a plan.
- */
-export function readingsOfCommits(dir, shas) {
-    const reds = new Set()
-    const plans = new Set()
-    const names = []
-    for (const sha of shas) {
-        const one = readingOfCommit(dir, sha)
-        if (!one) continue
-        names.push(one.name)
-        for (const key of one.reds) reds.add(key)
-        for (const plan of one.plans) plans.add(planPathOf(plan))
-    }
-    return { reds, plans: [...plans], names }
-}
 /**
  * The reds a set of tables and readings does not list, split three ways. A row a reading wrote before
  * the runner stopped recording an intermittent case as such names the defect that made it fail on its

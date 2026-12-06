@@ -1084,7 +1084,7 @@ timeout_ms = 60000
 [[tests]]
 name = "selfchecks.multi_backend_records"
 tier = "fast"
-desc = "`test/tools/multi-backend-records.test.mjs`: the record carries `backends_read=` and `backends_covered=` beside a `backends=` line whose old meaning (absent = every back end) is unchanged, an old record still parses, and `--as-merge` forwards the `--backends` list the caller gave instead of replacing it with the merge selection's own answer. Text and fixed arguments only: no host, no build, no `pwsh`."
+desc = "`test/tools/multi-backend-records.test.mjs`: `--as-merge` forwards the `--backends` list the caller gave instead of replacing it with the merge selection's own answer, the merge's answer stands in only when none was given, and no answer at all means every back end. Text and fixed arguments only: no host, no build, no `pwsh`."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/multi-backend-records.test.mjs"
@@ -1292,14 +1292,14 @@ expect_stdout_contains = ["backends-default: ", "0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 180000
 
-# Fast: well under a second. The evidence a merge reading is judged beside, read from the records a plan
-# run leaves (`camel-read/<sha>.lane`): the plans it read and the cases it found red, a reading taken on
-# a dirty checkout answering nothing, and the three-way judgement over them -- listed by the evidence is
-# known, read by it and not found there is new, and in a plan no reading read is set apart rather than
-# called new.
+# Fast: well under a second. The three-way judgement a merge reading is judged by, over the evidence
+# it is given -- listed by the evidence is known, read by it and not found there is new, and in a plan
+# no reading read is set apart rather than called new -- and the plan path a record keeps cut back to
+# the tree's own shape. The `.lane` reading these used to be read from is gone; the judgement takes
+# the reds and the plans it is given.
 [[tests]]
 name = "selfchecks.known_reds"
-desc = "`test/tools/known-reds.test.mjs`: a reading of a commit is read back as its plans and its reds with the plan paths cut back to the tree's own shape, a reading taken on a dirty checkout contributes neither reds nor plans, and the judgement over that evidence splits the reds a table does not list into known, new (the plan was read and the case was not found red there) and out-of-range (no reading read the plan), with a row an old reading marked intermittent counted apart."
+desc = "`test/tools/known-reds.test.mjs`: the judgement over the evidence splits the reds the tables do not list into known, new (the plan was read and the case was not found red there) and out-of-range (no reading read the plan), with a row an old reading marked intermittent counted apart, and a record's plan path is cut back to the tree's own shape."
 kind = "behavior"
 tier = "fast"
 tool = "node"
@@ -1309,6 +1309,22 @@ expect_exit = 0
 expect_stdout_contains = ["known-reds: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
+
+# Fast: under a second, in a temporary repository -- no host, no plan run. The record of a reading is
+# made from the run's summary by one producer with two entry points, and the two make the same text;
+# the gpu observation's reds are read by the same rule the promotion compares them with.
+[[tests]]
+name = "selfchecks.read_record"
+desc = "`test/tools/read-record.test.mjs`: the same summary makes the same record from the log directory and from the fetched copy, both entry points write the same bytes, the summary is copied beside the record, and the gpu observation's reds are counted and compared with the promotion table -- six cases the table never named are a first reading, a seventh it does not name refuses the record by name, and a summary outside the run directories is refused."
+kind = "behavior"
+tier = "fast"
+tool = "node"
+case = "../../../../test/tools/read-record.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["read-record: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
 
 # Fast: 0.3 s. A summary.json is written here and read back: no host, no plan run.
 [[tests]]

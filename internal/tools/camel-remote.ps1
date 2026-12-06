@@ -551,7 +551,7 @@ param(
     # merge of <branch> onto <tip>`); the run is refused only for a conflict or a branch left more than
     # a day behind. The summary is fetched back as with `-FetchFile summary.json -FromThisRun`, and the
     # record of the tree it read is written beside this checkout's git directory
-    # (`scripts/own-reading.mjs`), which is what lets the merge skip reading it again. It is one way to
+    # (`scripts/read-record.mjs`), which is what lets the merge skip reading it again. It is one way to
     # name a run, so it excludes -Plan and -Changed, and every other parameter that cannot change what
     # the merge reads is refused beside it (`Get-CamelAsMergeArgRefusal`).
     [switch]$AsMerge,
@@ -3327,8 +3327,8 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
     # `-Changed` hand it to the runner as given, and `-AsMerge` hands it over too but the entry point
     # replaces the list with the one the merge's own selection names (`test/runner.mjs`, the `--as-merge`
     # branch), so an ask that is not what ran has to be visible here and countable in the record. What
-    # actually ran is in the fetched `summary.json`'s `reading_record` and in the `.lane` record's
-    # `backends_read=` / `backends_covered=`; this line is the ask, not the answer.
+    # actually ran is in the fetched `summary.json`'s `reading_record` (`backends_read=` /
+    # `backends_covered=`); this line is the ask, not the answer.
     if ($Backends) {
         $askedBackEnds = @($Backends -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
         if ($askedBackEnds.Count -eq 1 -and $askedBackEnds[0] -eq 'all') {
@@ -6455,16 +6455,19 @@ exit `$code
     # lose one at all; the refusal prints the rows it would have dropped, with their recorded hash,
     # and writes nothing.
 # A fetched `summary.json` of a plan run carries the record of the tree the run read
-# (`reading_record`); `scripts/own-reading.mjs` writes it into this repository's git directory, where
-# the merge seat looks for it. A summary without one, a tree whose scripts lack the tool, or a failure
-# of the tool only says so: the fetch itself is not made red by it.
-function Write-CamelOwnReading {
+# (`reading_record`); `scripts/read-record.mjs` makes the reading's record from it -- one text, the
+# same one the runner writes where the plans ran -- into this repository's git directory, beside the
+# copy of the summary it was made from, where the merge seat looks for it by the path a
+# `Lane-Reading` line names. A summary the tool refuses (a narrowed run, a red the newest promotion
+# does not list), a tree whose scripts lack the tool, or a failure of the tool only says so: the
+# fetch itself is not made red by it.
+function Write-CamelReadRecord {
     param([string]$Summary)
     if ((Split-Path -Leaf $Summary) -ne 'summary.json') { return }
-    $tool = Join-Path $Path 'scripts/own-reading.mjs'
+    $tool = Join-Path $Path 'scripts/read-record.mjs'
     $node = Get-Command node -ErrorAction SilentlyContinue
     if (-not (Test-Path -LiteralPath $tool) -or $null -eq $node) { return }
-    $said = & $node.Source $tool $Summary --repo $Path 2>&1 | Out-String
+    $said = & $node.Source $tool --summary $Summary --root $Path 2>&1 | Out-String
     Write-Host ("[camel-remote] reading record: {0}" -f $said.Trim())
 }
 
@@ -6487,7 +6490,7 @@ if ($null -ne $fetchPayloadText -and $FetchFile -ne '') {
             [System.Convert]::FromBase64String($fetchPayload)) -replace "`r`n", "`n"
         [System.IO.File]::WriteAllText($fetchTarget, $fetchText, (New-Object System.Text.UTF8Encoding($false)))
         Write-Host ("[camel-remote] -FetchFile: {0} bytes written to {1}" -f $fetchText.Length, $fetchTarget)
-        Write-CamelOwnReading -Summary $fetchTarget
+        Write-CamelReadRecord -Summary $fetchTarget
     }
 }
 
@@ -6600,7 +6603,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
         } else {
             $bytes = (Get-Item -LiteralPath $fetchTarget).Length
             Write-Host ("[camel-remote] -FetchFile -FromThisRun: {0} bytes of run {1} written to {2} (from {3})" -f $bytes, $runName, $fetchTarget, $fileFrom)
-            Write-CamelOwnReading -Summary $fetchTarget
+            Write-CamelReadRecord -Summary $fetchTarget
             # Fetched runs are kept for reading, not for ever: the newest twenty run directories
             # stay, and anything else under the fetched directory (a file laid out without its run)
             # goes, so no path there can be mistaken for this run's.

@@ -104,8 +104,9 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fetchedSince, runNameOfLog, summaryOfRun } from './lib/fetched.mjs'
 import { movedTarget } from './lib/case-name-parts.mjs'
+import { CARD_TABLE_NAME, cardsByCase, knownByCardOf, parseCardTable } from './lib/promotion-cards.mjs'
 import { listBackends } from './lib/list-backends.mjs'
-import { judgeReading, layerChange } from './lib/promotion-compare.mjs'
+import { gpuRedsOf, judgeReading, layerChange, tableHasPlan } from './lib/promotion-compare.mjs'
 import { releaseRefusal } from './lib/promotion-build.mjs'
 import { readingProblems } from './lib/promotion-reading.mjs'
 import { nextPromotionNumber } from './lib/promotion-number.mjs'
@@ -1046,7 +1047,7 @@ function redClass(row) {
  * how many of those a known-failure mark took in, and how many the table keeps.
  * Readers take the first two cells of a line and skip the lines that start with `#`.
  */
-function redTableText(rows, red) {
+function redTableText(rows, red, gpuRed = new Set()) {
     const count = (status) => rows.filter((row) => row.status === status).length
     const known = count('xfail')
     const byKey = new Map(rows.map((row) => [KEY(row.plan, row.test), row]))
@@ -1054,11 +1055,16 @@ function redTableText(rows, red) {
         const { cls, evidence } = redClass(byKey.get(key))
         return `${key}\t${cls}\t${evidence}`
     })
+    // The gpu observation's reds are cases of a second plan run: they are listed in the table that
+    // holds them (a reader takes the first two cells of every line) and counted apart from the layer's,
+    // because they are not cases this layer holds.
+    const gpuLines = [...gpuRed].sort().map((key) => `${key}\tgpu\tgpu observation`)
     const header = [
-        `# ${red.size + known} failed in this layer; ${known} taken in as known; ${red.size} left in this table`,
+        `# ${red.size + known} failed in this layer; ${known} taken in as known; ${red.size} left in this table` +
+            (gpuLines.length > 0 ? `; ${gpuLines.length} red in the gpu observation` : ''),
         '# plan\ttest\tclass\tevidence',
     ]
-    return [...header, ...lines].join('\n') + '\n'
+    return [...header, ...lines, ...gpuLines].join('\n') + '\n'
 }
 
 /** The name the per-case times of one promotion take, wherever they are read from. */
@@ -1142,11 +1148,15 @@ function previousPromotion(repo, ref, reports, { remote = null, log = () => {} }
     const table = tables.get(n)
     const names = parseRedTable(git(repo, ['show', `${ref}:${table.file}`]))
     let tip = null
+    // The whole record of that promotion, when there is one: the tip, the tier, and the reds it
+    // registered with the item that owns each (`accepted_tip_reds`).
+    let recordDoc = null
     // Records written before the tier was read from the summary all measured the fast layer.
     let tier = 'fast'
     if (records.has(n)) {
         try {
             const record = JSON.parse(git(repo, ['show', `${ref}:${records.get(n).file}`]))
+            recordDoc = record
             tip = record.tip || null
             if (typeof record.tier === 'string' && record.tier) tier = record.tier
         } catch {
@@ -1171,7 +1181,7 @@ function previousPromotion(repo, ref, reports, { remote = null, log = () => {} }
             )
         }
     }
-    return { n, names, table: table.base, tip, cases, tier }
+    return { n, names, table: table.base, tip, cases, tier, record: recordDoc }
 }
 
 function readSummary(file) {
@@ -1186,8 +1196,12 @@ function readSummary(file) {
     }
     // The layer the runner was asked for, as it wrote it: the record names what was measured, not
     // what this tool's default command asks for, since --layer may ask for another tier.
+    // The gpu observation is a second plan run and its reds are not in `test_timings`: they are rows
+    // of the record the run wrote (`reading_record.reds`, one per case). They are read here for the
+    // same reason the plan's own reds are: a red nobody compares is a red nobody sees.
     return {
         rows: doc.test_timings,
+        gpuRows: gpuRedsOf(doc.reading_record),
         tier: typeof doc.tier === 'string' && doc.tier ? doc.tier : null,
         // The build the runner actually measured with, as it wrote it (`release`, or the profile name
         // it fell back to). A promotion takes release readings only: another configuration answers
@@ -1436,11 +1450,13 @@ async function runWorker(flags) {
             problems.push(`the layer command exited ${layer.code ?? `by signal ${layer.signal}`}; a finished run exits 0 or 1, so this run was cut short or never ran`)
         }
         let rows = null
+        let gpuRows = []
         let readTier = null
         let readBuild = null
         try {
             const read = readSummary(summaryFile)
             rows = read.rows
+            gpuRows = read.gpuRows
             readTier = read.tier
             readBuild = read.build
         } catch (error) {
@@ -1563,9 +1579,34 @@ async function runWorker(flags) {
         // reading of the tree. A row that does not say (an old summary) places nothing, and a red that
         // cannot be placed is judged as new: a defect is named, not excused.
         const tierOfRow = new Map(rows.map((row) => [KEY(row.plan, row.test), row.tier]))
+        // A gpu row's tier is not in the record (its row is `plan`/`test`/`plan_path`); when the plan
+        // tree still holds the case, its layer is the plan's own, and otherwise nothing is placed --
+        // which never turns a gpu verdict: a name the earlier table holds is known before the tier is
+        // asked, and a name it does not hold while the table holds other gpu rows is new.
+        for (const row of gpuRows) tierOfRow.set(KEY(row.plan, row.test), inTree.get(row.test) ?? null)
         const tierOfCase = (key) => tierOfRow.get(key) ?? null
-        const judged = judgeReading(rows, { known: previous.names, added: layers.added, tierOfCase })
-        const red = judged.red
+        // The gpu observation's rows are compared with the same table as the plan's, and the first
+        // appearance of them is a first reading: the records written before the tooling named them
+        // could not carry a gpu case at all, so "not in the table" there means "not nameable", not
+        // "not measured". Once a table holds one of them, they compare by name like every other red.
+        const gpuFirstRead = !tableHasPlan(previous?.names, 'gpu')
+        const judged = judgeReading([...rows, ...gpuRows], {
+            known: previous.names,
+            added: layers.added,
+            tierOfCase,
+            firstReadPlan: gpuFirstRead ? 'gpu' : null,
+        })
+        // The layer's own reds and the gpu observation's are both judged, but they are two lists: the
+        // row tables, the durations and the counts of this layer hold layer cases, and a gpu red has no
+        // row among them (its reading is a second plan run). The gpu reds are kept apart here and put
+        // into the table on their own line, so the next promotion reads them by name instead of
+        // meeting a name the table could not carry and calling it a first reading for ever.
+        if (gpuRows.length > 0) {
+            appendLog(dir, `[gpu] ${gpuRows.length} red row(s) of the gpu observation in this reading: ${[...judged.firstRead].filter((key) => key.startsWith('gpu\t')).length} first reading, ${[...judged.newReds].filter((key) => key.startsWith('gpu\t')).length} new, the rest known`)
+        }
+        const gpuKeys = new Set(gpuRows.map((row) => KEY(row.plan, row.test)))
+        const gpuRed = new Set([...judged.red].filter((key) => gpuKeys.has(key)))
+        const red = new Set([...judged.red].filter((key) => !gpuKeys.has(key)))
         const green = []
         const stillRed = []
         for (const row of rows.filter((one) => one.rerun)) {
@@ -1583,12 +1624,40 @@ async function runWorker(flags) {
         // not accepted, and the red it named is judged new again.
         const acceptedAtStart = (first.tipReds?.rows || []).filter((row) => !tipRedVoid(repo, tip, row))
         const acceptedAtStartKeys = new Set(acceptedAtStart.flatMap(tipRedKeys))
+        // A red is known by the case it belongs to and the card that owns it, not by the back end the
+        // runner happened to read it with. An entry that declares back ends is one case per back end
+        // (`attempt.library.inline_opt.fvm`, `.jit`, `.nvm`, `.prl`), and one defect makes all of them
+        // red: a promotion that recorded it per back end would count one card as four new reds, and the
+        // three copies the previous reading did not hold would refuse the promotion. So the card of a
+        // registered red is held for its whole case, and a red of any copy of that case is known by
+        // it. The widening stops at the case: a copy of a case no card names is still new, and a plan
+        // is never exempt as a plan -- the card has to exist and has to name this case.
+        //
+        // A red known only because the previous table lists it, with no item behind it, keeps comparing
+        // by its exact name: the table says a red, not who owns it. The cards come from where a card is
+        // written -- this job's `--reds` registration, the registration the previous promotion recorded
+        // (`accepted_tip_reds`), and the explicit table -- and the nearer statement comes first.
+        //
+        // A back end is what the runner's own vocabulary says (`run_<name>` in test/vars.toml): the
+        // verdict tools are byte-identical at the tip by the check above, so this tool's runner is the
+        // one the layer ran with.
+        const caseRunner = await import('../test/tools/run-tests.mjs')
+        const cardRows = []
+        for (const row of acceptedAtStart) cardRows.push({ plan: row.plan, entry: row.test, item: row.item })
+        for (const row of previous.record?.accepted_tip_reds || []) if (!tipRedVoid(repo, tip, row)) cardRows.push({ plan: row.plan, entry: row.test, item: row.item })
+        for (const row of promotionCardRows(repo, tip, dir, config.reports)) cardRows.push(row)
+        const cardOfCase = cardsByCase(cardRows, caseRunner.isBackEndName)
         const found = judged.newReds.slice().sort()
         const named = (key) => key.replace('\t', ' ')
-        const newReds = found.filter((key) => !acceptedAtStartKeys.has(key) && !acceptedAtStartKeys.has(named(key)))
+        const byStart = found.filter((key) => !acceptedAtStartKeys.has(key) && !acceptedAtStartKeys.has(named(key)))
+        const { newReds, knownByCard } = knownByCardOf(byStart, cardOfCase, caseRunner.isBackEndName)
+        for (const row of knownByCard) appendLog(dir, `[card] ${row.case}: known by the card ${row.card} -- a copy of this case is registered with it, and one defect makes every back end of the case red`)
         for (const row of acceptedAtStart) appendLog(dir, `[accepted] ${row.plan}/${row.test}: known on this tip (${first.tipReds.reason}); owned by ${row.item}`)
         const firstRead = judged.firstRead.slice().sort()
-        const vanished = [...previous.names].filter((key) => !red.has(key)).sort()
+        // A red of the previous table this reading did not find gone: measured against every red it did,
+        // the gpu observation's rows included -- a table that carries them has not lost them, and a plan
+        // whose reds are counted apart (`readings.fail` is the layer's) is still a plan that was read.
+        const vanished = [...previous.names].filter((key) => !judged.red.has(key)).sort()
         const count = (status) => rows.filter((row) => row.status === status).length
         // A case excused as "not comparable" by this promotion and by the one before it is a red
         // nobody judged, twice. It is re-read here by name, and when no comparable window can be
@@ -1712,7 +1781,7 @@ async function runWorker(flags) {
         const redsName = `${prefix}-reds.tsv`
         const durationsName = `${prefix}-durations.tsv`
         const recordName = `${prefix}.record.json`
-        fs.writeFileSync(path.join(out, redsName), redTableText(rows, red))
+        fs.writeFileSync(path.join(out, redsName), redTableText(rows, red, gpuRed))
         const numeric = (value) => (typeof value === 'number' ? value : '')
         fs.writeFileSync(
             path.join(out, durationsName),
@@ -1778,6 +1847,10 @@ async function runWorker(flags) {
                 attributed_reds: newReds.length - unanswered.length,
                 unattributed_reds: unanswered.map(display),
                 vanished_reds: vanished.length,
+                // The reds this reading found whose case a card already owns, with that card: neither
+                // known by this table (it did not hold that exact name) nor new (the defect is
+                // answered for).
+                known_by_card: knownByCard,
                 red_names_file: `${config.reports}/${redsName}`,
                 // What this reading measured that the one before it did not. A layer added is a first
                 // reading of it: its reds are named, and they are neither known (nothing measured them
@@ -1788,10 +1861,13 @@ async function runWorker(flags) {
                           tier_this_reading: readTier,
                           layers_compared: layers.kept,
                           layers_added: layers.added,
-                          first_read_reds: firstRead.length,
-                          first_read_names: firstRead.map(display),
                       }
                     : {}),
+                // The first readings themselves are written whenever there are any: a plan the earlier
+                // table could not name (the gpu observation, before the tooling wrote a row per case) is
+                // a first reading too, and a red of it that appears in neither count would be a red the
+                // record silently dropped.
+                ...(firstRead.length > 0 ? { first_read_reds: firstRead.length, first_read_names: firstRead.map(display) } : {}),
             },
             // Read from the plan runner's rows. The promotion itself re-ran nothing.
             timeouts_rerun: {
@@ -1855,10 +1931,16 @@ async function runWorker(flags) {
             unreadNote
                 ? `[records] ${prefix}: unread (${unreadNote}); ${red.size} red, ${newReds.length} new -- no counts written`
                 : `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new` +
-                      `${firstRead.length > 0 ? `, ${firstRead.length} first read of the ${layers.added.join(', ')} layer` : ''}` +
+                      `${
+                          firstRead.length > 0
+                              ? `, ${firstRead.length} first read of ${
+                                    layers.added.length > 0 ? `the ${layers.added.join(', ')} layer` : 'a plan the earlier table could not name'
+                                }`
+                              : ''
+                      }` +
                       `, ${green.length}/${green.length + stillRed.length} re-run timeouts green`,
         )
-        for (const key of firstRead) appendLog(dir, `[first read] ${display(key)} (its layer was not read by promotion ${previous.n})`)
+        for (const key of firstRead) appendLog(dir, `[first read] ${display(key)} (nothing before promotion ${previous.n} measured it by name)`)
 
         // ---- publish
         if (willPublish) {
@@ -2396,6 +2478,29 @@ function itemState(repo, item) {
 function itemClosed(repo, item) {
     const { stage, status } = itemState(repo, item)
     return ITEM_CLOSED_STAGE.test(stage.trim()) || /^(closed|done|complete)/i.test(status.trim())
+}
+
+/**
+ * The explicit card table of the measured tip: a card for a case no registration covers. The newest
+ * table in the reports directory is read, and a row it cannot read is said out loud -- a card
+ * silently dropped is a card the promotion would then count as a new red.
+ */
+function promotionCardRows(repo, tip, dir, reports) {
+    const listing = git(repo, ['ls-tree', '--name-only', `${tip}:${reports}`], { allowFailure: true })
+    if (!listing) return []
+    const files = listing
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => CARD_TABLE_NAME.test(line))
+        .sort()
+    if (files.length === 0) return []
+    const file = files[files.length - 1]
+    const text = git(repo, ['show', `${tip}:${reports}/${file}`], { allowFailure: true })
+    if (!text) return []
+    const { rows, refused } = parseCardTable(text)
+    for (const why of refused) appendLog(dir, `[card] ${file} refused: ${why}`)
+    if (rows.length > 0) appendLog(dir, `[card] ${rows.length} card statement(s) from ${reports}/${file}`)
+    return rows
 }
 
 // The ways a job names a red, and the ways a registration's plan/test pair can match one.
