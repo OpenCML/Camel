@@ -30,7 +30,7 @@
           "kind": "DATA",
           "label": "DATA",
           "origin": "<ORIGIN>",
-          "outputType": "() => string uses var clock, var console, env",
+          "outputType": "() => void uses var clock, var console, env",
           "roles": [],
           "source": {
             "end": {
@@ -65,12 +65,12 @@
           "id": "g0n1",
           "kind": "CALL",
           "label": "CALL",
-          "outputType": "string",
+          "outputType": "void",
           "roles": []
         }
       ],
       "normalPorts": [],
-      "signature": "() => string"
+      "signature": "() => void"
     },
     {
       "capturePorts": [],
@@ -369,7 +369,7 @@
           "kind": "OPER",
           "label": ":io/println",
           "origin": "<ORIGIN>",
-          "outputType": "string",
+          "outputType": "void",
           "roles": [
             "effect"
           ],
@@ -389,7 +389,7 @@
           "id": "g1n9",
           "kind": "GATE",
           "label": "GATE",
-          "outputType": "string",
+          "outputType": "void",
           "roles": []
         }
       ],
@@ -410,7 +410,7 @@
           "result": "g1n5"
         }
       ],
-      "signature": "() => string uses var clock, var console, env"
+      "signature": "() => void uses var clock, var console, env"
     }
   ],
   "root": "g0",

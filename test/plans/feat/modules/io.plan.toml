@@ -13,7 +13,7 @@ tags = ["feat", "modules", "io", "terminal"]
 
 [[tests]]
 name = "eprintln_without_import"
-desc = "`eprintln` is in the prelude , so a program calls it without an import; it has println's declaration shape — it returns its first argument — and writes standard error, while the value printed by println goes to standard output."
+desc = "`eprintln` is in the prelude, so a program calls it without an import; it gives back nothing (design principles 3.1) and writes standard error,where diagnostics go, not standard output."
 kind = "behavior"
 case = "../../../cases/modules/io/eprintln.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -21,7 +21,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "stderr_normalized"]
 expect_exit = 0
-expect_stdout_exact = "value: to stderr\n"
+expect_stdout_exact = "value: 1\n"
 expect_stderr_contains = ["to stderr 1"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 20000

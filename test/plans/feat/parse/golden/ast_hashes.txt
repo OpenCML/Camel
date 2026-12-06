@@ -3814,7 +3814,7 @@ a4237c45327f47e1 ok test/cases/modules/import_audit/unused_error/unused_error_wr
 c47d0c081c2a679d ok test/cases/modules/import_audit/use_let/main.cml
 2bf8db7f1dbfce52 ok test/cases/modules/import_audit/use_let/use_let_writer.cml
 f8a98bbc313de0de ok test/cases/modules/io/effect_graph.cml
-d3d1febccade1cd1 ok test/cases/modules/io/eprintln.cml
+f61e3c2ed4818fc5 ok test/cases/modules/io/eprintln.cml
 197542eced140e89 ok test/cases/modules/io/ordering.cml
 8d5e9c9efbbdfa01 ok test/cases/modules/io/raw_mode.cml
 2493a3b32fa6c4be ok test/cases/modules/io/resources.cml
@@ -4799,7 +4799,7 @@ fbb1396dc7f0b6d7 ok test/cases/opt/commit_checks/branch_and_print.cml
 4efb306950b0f73a ok test/cases/opt/commit_checks/generic_call.cml
 c49f7c6d3ff8c36b ok test/cases/opt/commit_checks/identity_at_exit.cml
 fff71cfafcd2ae61 ok test/cases/opt/commit_checks/inline_two_reads.cml
-23a37bf9b9f16206 ok test/cases/opt/commit_checks/inplace_edit.cml
+c029128e6dd4ab6e ok test/cases/opt/commit_checks/inplace_edit.cml
 3c2aaf979a89286b ok test/cases/opt/commit_checks/loop_body_read.cml
 b70183465aeb1378 ok test/cases/opt/commit_checks/port_type.cml
 04e06cb129f0948f ok test/cases/opt/commit_checks/sibling_arm.cml
