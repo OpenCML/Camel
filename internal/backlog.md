@@ -3993,3 +3993,15 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
 - **`C-1204-268` 一条程序里对同一具名函数连做多次 `opt::optimize` 并逐个 `!!` ⇒ 内部错误 `Runtime graph '__g_381__' breaks its edge invariants (1 violation(s))`（12-07 08:40 立卡，`lane-witness` 交回时发现）**：最小形状 = 一个 `main` 里三行 `let … = (subject->opt::optimize…) !! subject`；`RUN_EXIT=1`、两条红都是这一条内部错误；**拆成三份独立程序全绿**（30/30）⇒ 与 `rules: []`、`[int_distribute]`、reader 的 `[]` 分支都无关，是**同一具名函数被重写多次**这条建图路径的不变量缺陷。复现三件：5 行程序形状、`[camel: internal error: Runtime graph '__g_381__' breaks its edge invariants (1 violation(s)):]` 原文、点名 `-Plan test/plans/feat/opt/camel_optimize.plan.toml` 与单条 `camel <那个.cml> std::nvm`。判据：①同一程序里连做三次重写并逐个解错误值不再报内部错误（或给出明确诊断）；②原有 30 条 `camel_optimize` 读数不降；③**不许为它改用例**。
 - **12-07 11:00 更正（`D-1207-47`）**：三连形状**已作普通用例、31/31 绿**（挂 `known_fail` 会被判“标记过期”）；这条卡改为“**一个合法程序能触发 `Runtime graph … breaks its edge invariants`（真触发形状二分中）**”，疑似触发组 = 裸函数值绑进 `let` 再喂 `view`、`describe(a) == describe(b)` 字符串比较、`operators()` 的 `filter->count()` 组合；最小二分交回后补最小程序原文。
 - **12-07 11:00 交回（两笔 `21e07fccbc` + `d792f9fb31`）**：值经区主人出区 + 值已在调用点所在区/外层区时直接放行，`answer_/arm_answer_from_repetition` 的 8 条新用例（nvm/jit/prl）全绿；`attempt.*` 三后端仍红（认领内）、`b4_sieve.inline.commits` 仍红**待补“改前就红”的证据**；线索：失败图仅 9 节点、拼接收尾扫描 0 命中 ⇒ 是 `specializeGraphWithBindings`（`draft_inline.cpp:1060`/`:1207`）现造副本时**丢了区关系**，修法应是**复制时按 `controlRegionOf` 重新落区**，不是放宽判据。
+- **14 报点：10 条“在做”超 2 小时（最久 24 小时）的卡按“无人在做”重新登记**——`C-1204-201`(24h)、`C-1204-174`/`183`(23h)、`C-1204-167`/`168`(22h) 等：**本轮起不再算“在做”**，谁认领谁更新；已做完的请一周内收掉，仍在做的写明下一步与判据。backlog 只放手上真有的活。
+
+### 12-07 08:55 四张卡（三条既有红 + 一条缺陷类）
+
+| 卡 | 现象 | 复现 / 读数 | 归属 |
+|---|---|---|---|
+| `C-1204-269` | **降低器不许调用“自己也是推导式”的前奏函数** | `buildCollectedLoop` 物化区间时调 `to_array`（`prelude.cml:1100` 本身是推导式）；推导式恒 LOOP 后同一张图自递归到 `MaxRecursionDepthExceeded`(1000)。断法：改调内核原语 `:range/ints`（`builder_literal.cpp:565-591` 的 `rangeArrayNode`），不让前奏迁就降低器。凡“降低器要某转换、那转换又用推导式写”的组合都按这条查 | 缺陷类，立卡后随修法一起关 |
+| `C-1204-270` | `feat.compile.atomic/atomic.cml_prints_the_block`：`atomic block printed: yes` / `same output: no` | 在干净 tip 上复现，逐字同两行；删 `cml.cpp` 的 `if (false)` 死分支后仍是它 ⇒ 既有红，属 atomic 打印那条线 | 无人认领，待派 |
+| `C-1204-271` | `feat.compile.stream/stream.nullable_null_cml`：期望 exit 1、得 exit 0 | 干净 tip 上是既有红；`feat.compile.stream`+`feat.linear.subscript` 那组唯一红 | 无人认领，待派 |
+| `C-1204-272` | `feat.compile.trans.cpp/{named_struct_types, tensor_half}`：转译文本期望陈旧（`Point{lit::record_3.x, …}`、`rt::filledArray<rt::BF16>(…)`） | 干净 tip 上复现；`trans.cpp` 那组独有 | 无人认领（`std::cpp` 打印线），待派 |
+
+- 三条红的**共同点**：都在“编译期打印/转译文本”这条线上，都只在干净 tip 上复现、与任何本周的车无关；它们**不阻塞发布**（不是崩溃），但会让快层表长期带红，须落卡。
