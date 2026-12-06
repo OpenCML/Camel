@@ -4,6 +4,7 @@
 #include "camel/core/data/composite/func.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
+#include "camel/utils/type.h"
 
 using namespace std;
 using namespace camel::core::data;
@@ -65,7 +66,37 @@ void FunctionData::resolve(const data_vec_t &dataList) {
     closure_.insert(closure_.end(), dataList.begin(), dataList.end());
 }
 
-bool FunctionData::equals(const data_ptr_t &other) const { return true; }
+bool FunctionData::equals(const data_ptr_t &other) const {
+    if (other == nullptr || other->type()->code() != TypeCode::Function) {
+        return false;
+    }
+    // A boxed function value names a materialized graph (design principles 5.7): the same program
+    // and the same graph id is the same graph, and two graphs built from the same source are still
+    // two graphs. The captures are part of the value, so the names of the captured references and
+    // the resolved values behind them must agree; an unresolved capture is a `RefData` and is not
+    // the same value as anything (composite/ref.cpp).
+    auto o = tt::as_shared<FunctionData>(other);
+    if (program_ != o->program_ || graphId_ != o->graphId_ || closureRefs_ != o->closureRefs_) {
+        return false;
+    }
+    if (closure_.size() != o->closure_.size()) {
+        return false;
+    }
+    for (size_t i = 0; i < closure_.size(); ++i) {
+        const data_ptr_t &mine   = closure_[i];
+        const data_ptr_t &theirs = o->closure_[i];
+        if (mine == nullptr || theirs == nullptr) {
+            if (mine != theirs) {
+                return false;
+            }
+            continue;
+        }
+        if (!mine->equals(theirs)) {
+            return false;
+        }
+    }
+    return true;
+}
 
 data_ptr_t FunctionData::clone(bool deep) const {
     auto cloned = std::make_shared<FunctionData>(program_, graphId_, closureRefs_);

@@ -83,7 +83,33 @@ data_ptr_t TupleData::get(size_t index) const {
 }
 
 bool TupleData::equals(const data_ptr_t &other) const {
-    // TODO: implement equals for TupleData
+    if (other == nullptr || other->type()->code() != TypeCode::Tuple) {
+        return false;
+    }
+    // The type of a tuple is its element types in order, so the same type plus the same values at
+    // the same places is the same tuple value. An element that is a hole is a `RefData` and is not
+    // the same value as anything (composite/ref.cpp), so two unresolved tuples are never equal --
+    // the same answer `StructData::equals` gives.
+    if (!type_->equals(other->type())) {
+        return false;
+    }
+    auto o = tt::as_shared<TupleData>(other);
+    if (data_.size() != o->data_.size()) {
+        return false;
+    }
+    for (size_t i = 0; i < data_.size(); ++i) {
+        const data_ptr_t &mine   = data_[i];
+        const data_ptr_t &theirs = o->data_[i];
+        if (mine == nullptr || theirs == nullptr) {
+            if (mine != theirs) {
+                return false;
+            }
+            continue;
+        }
+        if (!mine->equals(theirs)) {
+            return false;
+        }
+    }
     return true;
 }
 

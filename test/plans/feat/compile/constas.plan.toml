@@ -328,6 +328,42 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
+name = "constas_tuple"
+desc = "A tuple value is part of the instance key element by element: `tag((1, 2))` and `tag((3, 4))` are two instances, and the same tuple again reuses its instance."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_tuple.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const want = ["12", "34", "12"].join(String.fromCharCode(10))
+assert(input.normalized.stdout.trim() === want, `tuple constas instances changed: ${input.normalized.stdout}`)
+}
+"""
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_tuple_graph"
+desc = "Two tuples that differ in one element make two graphs of the callee, and each call reaches its own: the value is part of the instance key."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_tuple.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const names = doc.graphs.map((g) => g.name)
+const first = names.find((name) => name.includes("1L, 2L"))
+const second = names.find((name) => name.includes("3L, 4L"))
+assert(first && second, `expected the instances tag<(1L, 2L)> and tag<(3L, 4L)>, got ${names.join(', ')}`)
+assert(first !== second, 'the two tuple values must make two instances')
+}
+"""
+timeout_ms = 8000
+
+[[tests]]
 name = "constas_as_value"
 desc = "A declaration with a `constas` parameter has no function value: the value must be given at the call."
 kind = "negative"

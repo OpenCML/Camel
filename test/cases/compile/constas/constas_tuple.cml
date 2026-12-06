@@ -1,0 +1,15 @@
+/**
+ * A `constas` value of a tuple type is part of the instance key element by element (design
+ * principles 5.4): `tag((1, 2))` and `tag((3, 4))` are two instances, each with its own value, and
+ * the same tuple again reuses its instance. A comparison that answered true for every tuple would
+ * make the second call read the first one's value and print `12` a second time.
+ */
+func tag(constas v: (int, int)) => int {
+    return v.0 * 10 + v.1
+}
+
+func main() sync {
+    println(tag((1, 2)))
+    println(tag((3, 4)))
+    println(tag((1, 2)))
+}
