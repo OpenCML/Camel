@@ -438,7 +438,7 @@ gc_node_ref_t GraphDraft::addEachNode(
     const GCEachRef ref{
         .join      = body.join,
         .spaceForm = body.spaceForm,
-    };
+        .unordered = body.unordered};
     const auto payload = bytesForStruct(ref);
     return addNode(
         DraftNodeInit{
