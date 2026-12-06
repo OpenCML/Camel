@@ -195,6 +195,58 @@ bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
     }
 }
 
+bool Builder::writesOutsideAtLoad(DraftGraphBuilder *graph, node_handle_t node) const {
+    // A module's top level is refused for a **write**, not for having an effect (design principles
+    // 205 and 10.1). The two are not the same question: an operator declared not pure for the
+    // ordering it takes -- `state::get` is the one that matters -- has an effect and writes
+    // nothing, and a box the module declares for its own functions is a value, not a statement to
+    // move into a function. So the answer for an operator is the kernel's own "is this a write a
+    // region owes" (`sem::writesForTheRegion`, resource_semantics.h): a write of a resource that
+    // reaches outside the program or of a `Handle`, and neither a read nor the allocation of a
+    // fresh resource -- `signatureOf` keeps `allocates` beside the accesses rather than in them
+    // (resource_semantics.cpp, `signatureOf`), so `state::ref` passes as the shape of the rule and
+    // not as an exception to it. What runs a body -- a call, a loop, a branch -- keeps the effect
+    // summary's answer: a body that writes is a write, and the summary is what a call site can
+    // read of one.
+    if (nodeKindOf(node) != runtime::GCNodeKind::Oper) {
+        return isEffectNode(graph, node);
+    }
+    const oper_idx_ptr_t *op = graph->operTarget(node);
+    // A node a pass wrote by URI alone records no declaration; it writes nothing this build can
+    // name, which is the same answer the effect summary gives it.
+    if (op == nullptr) {
+        return false;
+    }
+    const auto &table = camel::core::OperatorTable::instance();
+    const auto id     = table.lookup((*op)->uri());
+    if (id.has_value()) {
+        if (const auto *facts = table.semantics(*id); facts != nullptr) {
+            // A higher-order operator reaches whatever the value it is handed reaches: the clause
+            // at the operand the declaration names, read through the builder's one lookup
+            // (`functionValueAt`), the same reading the effect summary makes of the same value.
+            // What the operator declares for itself is the other half, and a write on either side
+            // is a write.
+            if (facts->resources && facts->resources->functionOperand) {
+                const auto at = functionValueAt(
+                    graph->transaction(),
+                    nodeIdOf(node),
+                    *facts->resources->functionOperand);
+                if (at.has_value() && at->site.clause.has_value()) {
+                    return sem::writesForTheRegion(*at->site.clause) || facts->writesForTheRegion();
+                }
+                // A value that writes no clause promises nothing: the conservative answer is a
+                // write, as it is for the effect summary.
+                return true;
+            }
+            return facts->writesForTheRegion();
+        }
+    }
+    // An operator nobody declared is read as writing the global resource (design principles 3.3).
+    const camel::core::sem::Effect effect = table.effectOf((*op)->uri());
+    return effect == camel::core::sem::Effect::Effectful ||
+           effect == camel::core::sem::Effect::Undeclared;
+}
+
 bool Builder::callIsChainStatement(node_handle_t node) {
     // What a `sync` block's chain carries is decided by what a call runs (design principles 3.4:
     // "调用按被调函数推出的事实判：函数体含可能出故障的计算、或函数是递归的（递归可能超过深度上限）

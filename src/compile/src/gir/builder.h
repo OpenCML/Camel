@@ -2654,6 +2654,15 @@ class Builder {
     // what it writes is handed back where the call stands. An assignment is
     // that shape and is declared state-only, for the same reason.
     bool isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const;
+    // Whether running `node` of `graph` **writes**: the narrower question a module's top level asks
+    // of its own initializers (design principles 205 and 10.1). It is `isEffectNode` for a call, a
+    // loop and a branch -- what runs there is a body, and a body that writes is a write -- and it
+    // is the kernel's own "is this a write a region owes" for an operator
+    // (`sem::writesForTheRegion`): a write of a resource that reaches outside the program or of a
+    // `Handle`, and not a read, and not the allocation of a fresh one. `state::ref` allocates and
+    // writes nothing, `state::get` reads, and both pass; `state::set` writes the box and is
+    // refused.
+    bool writesOutsideAtLoad(DraftGraphBuilder *graph, node_handle_t node) const;
     // Whether a call built as `node` is a statement of the `sync` block it is written in: the chain
     // carries what has an effect or may fault, and a call is one of those by what its callee turns
     // out to be (design principles 3.4: "调用按被调函数推出的事实判" -- a body that holds a

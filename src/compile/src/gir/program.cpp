@@ -834,15 +834,19 @@ void Builder::reportTopLevelValueEffect(const TopLevelDeclaration &declaration, 
     // program belongs in a function or in the entry (design principles 205). The top level is
     // evaluated once, when the module is loaded -- in every program that imports it, whether or
     // not it reads the value -- so a printing or writing call written here would run before
-    // `main` starts. The nodes of this build are read for that: a node that reaches outside the
-    // program is the write, and the diagnostic names the value it was written in.
+    // `main` starts. The question asked of the nodes of this build is the narrow one: which of
+    // them **writes**, not which of them has an effect. A read is a dependence and not a write,
+    // and a module that declares a box of its own is a value like any other -- `state::ref`
+    // allocates a resource and writes nothing -- so neither is a statement to move into a
+    // function (design principles 10.1). `writesOutsideAtLoad` states the test; the diagnostic
+    // names the value it was written in.
     auto &draft = rootGraph_->transaction().edit();
     for (draft_node_ref_t id = static_cast<draft_node_ref_t>(firstNode); id < draft.nodeSlotCount();
          ++id) {
         if (!draft.alive(id)) {
             continue;
         }
-        if (!isEffectNode(rootGraph_.get(), draft.ref(id))) {
+        if (!writesOutsideAtLoad(rootGraph_.get(), draft.ref(id))) {
             continue;
         }
         if (!topLevelEffectsReported_.insert(static_cast<size_t>(id)).second) {
