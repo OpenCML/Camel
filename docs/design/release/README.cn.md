@@ -21,7 +21,7 @@
 
 | 文档 | 取代 | 状态 |
 |---|---|---|
-| `principles.cn.md` 设计原则 | `docs/design-principles.cn.md` | 起草中（初稿已成，决策者审阅中，待裁项逐条定） |
+| `principles.cn.md` 设计原则 | `docs/design-principles.cn.md` | 草稿 |
 | 目标架构（写成后放在本目录） | `docs/design/architecture/` | 未开始 |
 | 主题文档组（15 组，见下表） | `docs/design/<主题>/` | 开写中 |
 
@@ -29,20 +29,20 @@
 
 | 主题目录 | 取代的旧组 | 依赖未定的讨论 |
 |---|---|---|
-| `graph-model/` 图模型与存储（初稿，决策者审阅中） | graph-model、graph-store | — |
-| `evaluation/` 求值、效应与资源（初稿，决策者审阅中） | effects、state、concurrency | — |
-| `repetition/` 重复与并行调度（初稿，决策者审阅中） | repetition、parallel-scheduling | — |
-| `streams/` 流（重写稿，负责人审阅中） | io-concurrency-streams | — |
-| `types/` 类型、泛型与类型函数（初稿，决策者审阅中） | generic-structure、generic-values | — |
-| `operators/` 算子语义与数值（初稿，决策者审阅中） | op-semantics | — |
-| `arrays/` 数组、张量与内存（初稿，决策者审阅中） | arrays-memory | — |
+| `graph-model/` 图模型与存储（草稿） | graph-model、graph-store | — |
+| `evaluation/` 求值、效应与资源（草稿） | effects、state、concurrency | — |
+| `repetition/` 重复与并行调度（草稿） | repetition、parallel-scheduling | — |
+| `streams/` 流（草稿） | io-concurrency-streams | — |
+| `types/` 类型、泛型与类型函数（草稿） | generic-structure、generic-values | — |
+| `operators/` 算子语义与数值（草稿） | op-semantics | — |
+| `arrays/` 数组、张量与内存（草稿） | arrays-memory | — |
 | `graph-editing/` 图编辑：规则、事实、`view`/`edit` | graph-editing、rewrite | 图编辑设计讨论（`internal/work/graph-editing-design`） |
 | `optimizer/` 用 Camel 写的优化器 | graph-native-optimizer、defunctionalization | 同上 |
-| `transforms/` 程序变换与训练（初稿，决策者审阅中） | program-transforms、training | — |
-| `backends/` 执行后端与 `std::cpp`（初稿，决策者审阅中） | cpp-standalone | — |
-| `gpu/` GPU 与 tiles（初稿，决策者审阅中） | gpu、tiles-route、tiles-targets、indexed-computation | — |
-| `modules/` 模块、编译单位与缓存（初稿，决策者审阅中） | module-cache、stdlib | — |
-| `pipeline/` 命令行与流水线（初稿，决策者审阅中） | cli | — |
-| `testing/` 检验与测试（初稿，决策者审阅中） | testing | — |
+| `transforms/` 程序变换与训练（草稿） | program-transforms、training | — |
+| `backends/` 执行后端与 `std::cpp`（草稿） | cpp-standalone | — |
+| `gpu/` GPU 与 tiles（草稿） | gpu、tiles-route、tiles-targets、indexed-computation | — |
+| `modules/` 模块、编译单位与缓存（草稿） | module-cache、stdlib | — |
+| `pipeline/` 命令行与流水线（草稿） | cli | — |
+| `testing/` 检验与测试（草稿） | testing | — |
 
 不进 0.3.0 设计的：`incremental`（归 0.4.0）；`showcase`、`public-repo`（不是设计，移出 `docs/design`）。
