@@ -44,7 +44,7 @@ func keys::<T, K>(xs: T[]) => K[] { return xs->map<key> }
 ### 2.3 适用条件 `when`
 
 ```camel
-func softmax::<T>(x: T[n, m], axis: int = -1) => T[n, m]
+func softmax::<T>(x: T[n, m], axis: int = 1) => T[n, m]
     when is_float::<T>()
 {
     ...

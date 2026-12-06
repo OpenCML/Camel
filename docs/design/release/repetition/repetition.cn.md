@@ -37,7 +37,7 @@ each for p in pages do save(p.path, render(p))                 // 值是 void，
 ```
 
 - **值**：体的值类型是 `T`，`each` 的值是 `T[]`，按下标排列；没有 `if` 时长度等于迭代空间的长度。体是元组时值是元组的数组，要拆成几个数组用库函数 `unzip`；在内存里按几个并列的数组存放是实现的自由。体的值是 `void` 时，`each` 的值是 `void`：它只为效应而遍历，是 `loop for x in xs do f(x)` 的无序版本。
-- **迭代空间**：数组（沿第一维）与范围。范围按下标迭代，不先造数组（原则 5.4）；缺终点的范围是错误，编译期知道时是编译错误，否则是故障（原则 5.4）。流不能作 `each` 的迭代空间：流只能消费一次、不能按下标取，逐个拉取写 `loop for x in s`（`streams/`）。
+- **迭代空间**：凡是 `for` 能遍历的（第 4 节），`each` 都能遍历（原则 3.6）：数组（沿第一维）；范围，按下标迭代，不先造数组（原则 5.4）；字符串与映射，按 `for` 的顺序编下标（字符串按码点，映射按键的升序，原则 3.10）；流，元素每到一个开一轮，下标是它在流里的位置（`streams/`）；声明了 `operator for` 的命名类型。缺终点的范围是错误，编译期知道时是编译错误，否则是故障（原则 5.4）。
 - **几个迭代空间**：`for x in xs, y in ys` 按位置配对，长度不等是故障，与 `zip` 相同。要笛卡尔积就嵌套，值是 `T[][]`，拍平显式写。
 - **省掉 `do`**：只有一个循环变量时，`do x` 可以不写：`each for x in xs if x > 0` 就是按条件保留元素。几个循环变量时必须写 `do`。
 - **一轮之内**：与普通的块一样，该怎么排序就怎么排序：同一资源上的冲突访问按书写顺序，`sync` 照常（原则 3.3、3.4）。
@@ -93,7 +93,7 @@ loop for x in xs do println(x)                                  // 值是 void
 
 `EACH` 由四样组成，存放与端口组见 `graph-model/model.cn.md` 第 4 节：
 
-- **迭代空间**：一个或几个等长的数组或范围，是节点的普通输入，决定有几轮。范围按下标迭代：一轮的元素由范围的两端与轮次算出，不造数组；负载记着空间的形式（数组或范围）。长度不等时与 `zip` 一样产生故障。
+- **迭代空间**：一个或几个序列（第 2 节），是节点的普通输入，决定有几轮。范围按下标迭代：一轮的元素由范围的两端与轮次算出，不造数组；字符串与映射与 `LOOP` 一样按 `for` 的顺序给出元素（原则 3.10）；流是迭代空间端口上的流，元素每到一个开一轮（原则 5.4）。负载记着空间的形式（数组、范围或流）。长度不等时与 `zip` 一样产生故障。
 - **区域**：体区域，输入这一轮的元素与下标，输出这一轮的值；写了 `if` 时另有条件区域，输入相同，输出 `bool`。它们与分支的臂、循环的条件与体是同一套区域机制，与外层共用帧。
 - **汇合方式**：四种，负载里一个词。汇合方式一定，值的形状、可以停的时机与故障规则就都定了，不另设属性：
 
@@ -138,24 +138,26 @@ loop for x in xs do println(x)                                  // 值是 void
 
 ## 8. 库里的重复
 
-库里的重复全部用 Camel 写：`each` 写 `EACH`，`loop` 与推导式写 `LOOP`，再加普通的递归（原则 3.6）。被处理的值是普通参数，元素函数、初值、单位元是 `with` 参数（原则 4.4、11.4），所以流水线写成 `xs->map<f>->filter<p>`。
+库里的重复全部用 Camel 写：`each` 写 `EACH`，`loop` 与推导式写 `LOOP`，再加普通的递归（原则 3.6）。被处理的值是普通参数，元素函数、合并函数、初值是 `with` 参数（原则 4.4、11.4），所以流水线写成 `xs->map<f>->filter<p>`。
 
 | 库函数 | 写法 | 图上 |
 |---|---|---|
 | `xs->map<f>` | `each for x in xs do f(x)` | `EACH[collect]`，带"不定先后" |
 | `xs->filter<p>` | `each for x in xs if p(x)` | `EACH[keep]`，带"不定先后" |
-| `xs->fold<f, initial>` | `loop acc = initial for x in xs do f(acc, x)` | `LOOP`，从左到右 |
+| `xs->fold<f, initial>` | `loop acc = initial for x in xs do f(acc, x)` | `LOOP`，从左到右，交出最终结果 |
+| `xs->scan<f, initial>` | `loop acc = initial for x in xs do { let a = f(acc, x); yield a; a }`，数组版在出口处 `->collect` | `LOOP`，从左到右，交出每一步的结果 |
 | `xs->foreach<f>` | `loop for x in xs do f(x)` | `LOOP`，按下标执行效应；各轮互不冲突时改写成 `EACH` |
 | `xs->find<p>` | `find for x in xs if p(x)` | `EACH[first]` |
 | `xs->any<p>` | `(find for x in xs if p(x) do true) != null` | `EACH[first]` |
 | `xs->all<p>` | `(find for x in xs if !p(x) do true) == null` | `EACH[first]` |
 | `first_of(cs)` | `race for c in cs do c()` | `EACH[fastest]` |
-| `xs->reduce<op, unit>` | `loop` 逐层、`each` 合并层内相邻的两个（第 8.1 节） | 外层一个 `LOOP`，每层一个 `EACH` |
-| `xs->scan<op>` | 同一棵树上两趟（第 8.2 节） | 两个 `LOOP`，每层一个 `EACH` |
+| `xs->pairwise_fold<op>` | `loop` 逐层、`each` 合并层内相邻的两个（第 8.1 节） | 外层一个 `LOOP`，每层一个 `EACH` |
+| `xs->pairwise_scan<op>` | 同一棵树上两趟（第 8.2 节） | 两个 `LOOP`，每层一个 `EACH` |
 
 - `map`、`filter` 的元素函数不要求纯（原则 3.6）：各轮访问同一资源时可以乱序交错，每次访问原子；要按顺序执行效应，用 `foreach` 或推导式。结果按位置排列。
 - 作用在范围上的同名函数用同一种写法，迭代空间换成范围：`(0 .. n)->map<f>` 是 `each for i in 0 .. n do f(i)`，不造数组（原则 5.4）。
-- 流上的 `map`、`filter`、`scan` 是流的变换，归 `streams/`；按到达顺序合并几条流的 `merge` 用 `race` 写。
+- **`fold` 与 `pairwise_fold` 怎样选**：从左到右、带初值的累积写 `fold`，要每一步的结果写 `scan`（与 JAX 的 `lax.scan` 同义）。对满足结合律的数值运算（如加法）照样写 `fold`：`reassociate` 默认允许，遍可以把累加重新分组成树，并行地算，也得到两两求和的精度；`#strict` 收回许可就严格从左到右（第 9 节，原则 7.3）。用户自己定义的可结合运算（合并统计结果、矩阵连乘），遍看不出能不能重新分组，写 `pairwise_fold`（要前缀结果写 `pairwise_scan`）就是表明可以两两合并。
+- `map`、`filter`、`fold`、`scan` 在流上的重载归 `streams/`；`pairwise_fold`、`pairwise_scan` 只用于数组。按到达顺序合并几条流的 `merge` 用 `race` 写。
 
 ```camel
 with <f: (x: T) => U>
@@ -169,18 +171,18 @@ export func filter::<T>(xs: T[]) => T[] {
 }
 ```
 
-### 8.1 `reduce`：逐层两两合并
+### 8.1 `pairwise_fold`：逐层两两合并
 
-`reduce` 是 `loop` 一层一层往上，每层用 `each` 把相邻的两个用 `op` 合并成一个；个数为奇数时最后一个留到下一层；只剩一个时停；空数组得单位元：
+`pairwise_fold` 是 `loop` 一层一层往上，每层用 `each` 把相邻的两个用 `op` 合并成一个；个数为奇数时最后一个留到下一层；只剩一个时停。它不带初值：空数组没有结果，是故障 `InvalidArgument`，与没有单位元的 `max` 相同（原则 7.7）：
 
 ```camel
-with <op: (a: T, b: T) => T, unit: T>
-export func reduce::<T>(xs: T[]) => T {
+with <op: (a: T, b: T) => T>
+export func pairwise_fold::<T>(xs: T[]) => T {
     let top = loop layer = xs while len(layer) > 1 do {
         let pairs = each for i in 0 .. len(layer) / 2 do op(layer[2 * i], layer[2 * i + 1])
         if len(layer) % 2 == 1 then pairs->append<last(layer)> else pairs
     }
-    if len(top) == 0 then unit else top[0]
+    if len(top) == 0 then fail('InvalidArgument', 'pairwise_fold of an empty array') else top[0]
 }
 ```
 
@@ -191,11 +193,11 @@ export func reduce::<T>(xs: T[]) => T {
 - **数值更好**：两两合并求和的误差随 log n 增长，从左到右累加的随 n 增长。
 - **代价**：每层一个新数组，上一层此后不再被用到，原地更新的承诺让它复用上一层的存储（原则 10.5，`arrays/`）；层间要等上一层全部算完；大数组在 CPU 上多扫几遍内存。要换成先分块再合并、寄存器里从左到右累加这类分组，是遍在 `reassociate` 许可下的改写（第 9 节）。
 
-### 8.2 `scan`：同一棵树上两趟
+### 8.2 `pairwise_scan`：同一棵树上两趟
 
-`scan` 的第 k 位是前 k+1 个元素按 `op` 合并的结果：`[1, 2, 3, 4]` 用加法得 `[1, 3, 6, 10]`；空数组得空数组。它在 `reduce` 的那棵树上分两趟写（原则 3.6）：
+`pairwise_scan` 的第 k 位是前 k+1 个元素按 `op` 合并的结果：`[1, 2, 3, 4]` 用加法得 `[1, 3, 6, 10]`；空数组得空数组。它在 `pairwise_fold` 的那棵树上分两趟写（原则 3.6）：
 
-1. **自底向上**：与 `reduce` 同一个 `loop`，但把每一层都留下：第 0 层是 `xs`，第 j+1 层是第 j 层相邻两个的合并，奇数个时最后一个照搬；直到某层只剩一个。
+1. **自底向上**：与 `pairwise_fold` 同一个 `loop`，但把每一层都留下：第 0 层是 `xs`，第 j+1 层是第 j 层相邻两个的合并，奇数个时最后一个照搬；直到某层只剩一个。
 2. **自顶向下**：最上一层的前缀就是它自己。从上往下逐层用一个 `each` 算出第 j 层的前缀 `P[j]`，第 p 位：
 
    | 位置 p | `P[j][p]` |
@@ -211,6 +213,6 @@ export func reduce::<T>(xs: T[]) => T {
 
 ## 9. 归约的分组
 
-- **后端照图执行，不改运算的分组**（原则 3.6、7.2）：同一张图在各后端上结果逐位相同，`reduce` 与 `scan` 也不例外。并行调度器可以同时算同一层的各对，但不改变哪两个先合并。
-- **改变分组是遍的事**：把逐层两两合并换成先分块、在寄存器里从左到右累加、按向量宽度分组，都要 `reassociate` 许可（默认授予，`#strict` 与安全模式下不改，原则 7.3、7.4）。这条对用户手写的算式与对库里的归约一样，归约没有特殊地位。
+- **后端照图执行，不改运算的分组**（原则 3.6、7.2）：同一张图在各后端上结果逐位相同，`pairwise_fold` 与 `pairwise_scan` 也不例外。并行调度器可以同时算同一层的各对，但不改变哪两个先合并。
+- **改变分组是遍的事**：把 `fold` 的从左到右累加改成树形，把逐层两两合并换成先分块、在寄存器里从左到右累加、按向量宽度分组，都要 `reassociate` 许可（默认授予，`#strict` 与安全模式下不改，原则 7.3、7.4）。这条对用户手写的算式与对库里的归约一样，归约没有特殊地位。
 - 内建的整体与沿轴归约（`sum`、`mean`、`max` 等）是算子，它们的数值规则（如浮点在 f64 中累加、舍入一次）归 `operators/`（原则 7.7）。

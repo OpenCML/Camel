@@ -61,7 +61,7 @@
 - `bool` 不是 `is_numeric`，`sum(bool)` 不合法；要计数先转成整数或用 `count`。
 - 整体归约与沿轴归约同名：作用于 `T[...]` 的全部元素、答元素类型的是整体形式；沿一个轴的形式带 `with <axis, keepdims>`（`x->sum<0>`），由 `with` 参数区分（原则 4.4）。
 
-这些是规范算法。默认的 `reassociate` 允许遍把累加改成分块或树形（`properties.cn.md` 第 4 节），f64 的累加类型不变，除非授予 `change_precision`。库里用 `reduce`、`scan` 写的归约，合并树由代码给出，后端照图执行（`repetition/`）。
+这些是规范算法。默认的 `reassociate` 允许遍把累加改成分块或树形（`properties.cn.md` 第 4 节），f64 的累加类型不变，除非授予 `change_precision`。库里用 `pairwise_fold`、`pairwise_scan` 写的归约，合并树由代码给出，后端照图执行；对满足结合律的数值运算写的 `fold`，默认的 `reassociate` 允许遍把累加改成树形（`repetition/`）。
 
 ## 6. 半精度：`bf16` 与 `f16`
 

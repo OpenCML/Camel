@@ -60,13 +60,13 @@ func train(m0: Mlp, batches: Batch[]) => Mlp {
 |---|---|
 | `tree_map<f>(t1, …, tn)` | 对位取 n 棵树的叶子，作为 n 个实参调用 `f`，交出同形状的树 |
 | `tree_unzip(r, like)` | `r` 的每个叶子是 k 元组时，按 `like` 的叶子边界拆成 k 棵树 |
-| `tree_reduce<op>(t, init)` | 按叶子的规范顺序从左到右折叠 |
+| `tree_fold<f>(t, init)` | 按叶子的规范顺序从左到右折叠 |
 | `tree_leaves(t)` | 叶子按规范顺序组成的元组 |
 | `tree_paths(t)` | 每个叶子的路径（`blocks.0.w`，根是空路径），同形状的字符串树 |
 
 ```camel
 let next = tree_map<func (p: f32[...], g: f32[...]) => f32[...] { p - 0.01 * g }>(m, g)
-let sq   = tree_reduce<func (acc: float, x: f32[...]) => float { acc + sum(x * x) }>(g, 0.0)
+let sq   = tree_fold<func (acc: float, x: f32[...]) => float { acc + sum(x * x) }>(g, 0.0)
 ```
 
 - **树是结构体与元组嵌套成的值**，其余都是叶子：数组、映射、`enum`、可空与可错的值整体作为一个叶子。

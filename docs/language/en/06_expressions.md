@@ -623,7 +623,7 @@ func sum_args(...ts) => int {
 A loop is an expression with a state (design principles 3.10). The state is written in the head of the loop: each name is declared once with its first value. The expression after `do` is the body; its value is the state of the next round, and the value of the whole loop is the last state. A loop that walks only for its effects may leave the state out.
 
 ```
-loop (name = init (, name = init)*)? (for name in sequence)? (while condition)? do expression
+loop (name (: type)? = init (, name (: type)? = init)*)? (for name in sequence)? (while condition)? do expression
 ```
 
 <!-- camel-snippet: fragment: the loop forms; xs, n and ds are the surrounding example's values -->
@@ -635,7 +635,7 @@ let p        = loop p = { x: 0 } for d in ds do { x: p.x + d }
 let found    = loop hit = -1 for x in xs while hit < 0 do if x > 9 then x else hit
 ```
 
-- **State.** With one name the body's value and the loop's value are that value; with several names (separated by commas) the body gives the tuple of them in the order of the head, and the loop's value is that tuple, taken apart with `let (a, b) = loop ...` or `.0`, `.1`. The state has the type of its first value; the body's value must have that type (or enter it, as an `int` enters an `int?`), otherwise `SemanticDiag::LoopBodyTypeMismatch`. `null` and the empty array `[]` have no type of their own as first values: write `null as T?`, or bind the empty array with its type first (`let none: int[] = []`) and start from that name (`SemanticDiag::LoopStateWithoutType`).
+- **State.** With one name the body's value and the loop's value are that value; with several names (separated by commas) the body gives the tuple of them in the order of the head, and the loop's value is that tuple, taken apart with `let (a, b) = loop ...` or `.0`, `.1`. The state has the type of its first value, or of its annotation when one is written (`loop acc: int[] = [] for …`), and the first value must fit the annotation. Every round's body value must fit that type (entering it counts, as an `int` enters an `int?`), otherwise `SemanticDiag::LoopBodyTypeMismatch`, whose help suggests annotating the state: when the first value is an `int[3]` and a round gives an `int[4]`, write `acc: int[] = …`. An outer `var` reassigned in the body is a loop state too, under the same rule. `null` and the empty array `[]` have no type of their own as first values: annotate the state (`loop best: int? = null …`, `loop acc: int[] = [] …`); without one it is `SemanticDiag::LoopStateWithoutType`.
 - **No state.** A loop that walks only for its effects writes no state in its head; the body's value is dropped, and the loop's value is `void`. The rounds run in index order, and so do their effects:
 
 ```cml
@@ -693,6 +693,7 @@ func main() sync {
 | Ending early, or selecting | `while`: stop when the condition turns false | `if`: keep only the rounds where the condition holds |
 | Value | The last state | The rounds' values, by index, as an array |
 
+- **Iteration space**: whatever `for` can walk ([6.8.6](#686-loop)), `each` can walk: arrays, ranges, strings and maps numbered in the order of `for` (code points, key order), and streams, where a round opens for each element as it arrives and its index is the element's position in the stream ([7.3.2](07_statements.md#732-streams)). The same holds for `find` and `race`.
 - **Value**: when the body's value has type `T`, the value of `each` is a `T[]`, in index order; with an `if`, only the rounds where the condition holds are kept. When the body writes `yield`, the exit of the `each` is a stream that hands out the values the rounds wrote, interleaved in the order they arrive ([7.3.1](07_statements.md#731-yield)).
 - **Within one round**, things are ordered as in any block.
 - **Between rounds** no order is set: accesses to one resource may interleave, and each single access is atomic (a line one `println` writes is never cut by another line). Writing `each` accepts the nondeterminism that comes with it; when the body is pure, or the rounds' accesses do not conflict, the result is still determinate. To update shared state across rounds, use the atomic operations that take values only, or `do atomic` ([4.3.4](04_execution_model.md#434-do-atomic)).
@@ -821,7 +822,7 @@ func main() sync {
 - When such a name is handed to a built-in higher-order operator (`xs->map<abs>`, `xs->fold<max, 0>`, `xs->filter<is_even>`), the operator cannot say which function it expects, so the compiler asks it about each: when exactly one is accepted, that one is meant; when none or several are, the name has no value (`SemanticDiag::FunctionNameAsValue`, which lists the candidates).
 - A binding with a function type, `let f: (x: int) => int = inc`, checks its value against the type written; a lambda's parameter types can come from that type too (above).
 - The inference does not change overload resolution: a typed lambda still picks the overload its own type picks, and an untyped one facing a group of overloads has no single expected type, so it is the error above rather than a choice of overload.
-- A generic higher-order function (`tree_reduce`, `map`: a parameter type that mentions a type variable) does not infer yet: the expected type of the argument waits for the generic instantiation, and the lambda is always lowered before it. Write the parameter types there (`tree_reduce<func (acc: int, x: int) { acc + x }>(...)`); this is still undecided.
+- A generic higher-order function (`tree_fold`, `map`: a parameter type that mentions a type variable) does not infer yet: the expected type of the argument waits for the generic instantiation, and the lambda is always lowered before it. Write the parameter types there (`tree_fold<func (acc: int, x: int) { acc + x }>(...)`); this is still undecided.
 
 ## 6.10 Higher-order operators
 
@@ -830,6 +831,9 @@ func main() sync {
 | `xs->map<f>` | Each element passed through `f`: an array when `xs` is an array, a stream when it is a stream | In element order; when `f` has effects, they happen in the order of the elements |
 | `xs->filter<p>` | The elements for which `p` is true: an array when `xs` is an array, a stream when it is a stream | Same as above |
 | `xs->fold<f, init>` | All elements merged with `f` from left to right, each step using the previous step's result; `init` for an empty array | In element order |
+| `xs->scan<f, init>` | From left to right as `fold`, giving the result of every step: an array when `xs` is an array, a stream when it is a stream | In element order |
+| `xs->pairwise_fold<op>` | All elements merged pairwise, level by level; `op` has the type `(a: T, b: T) => T`, and there is no initial value; an empty array is a fault | The grouping is fixed by the number of elements alone |
+| `xs->pairwise_scan<op>` | The prefix results on the same merge tree: position k is the merge of the first k+1 elements | Same as above |
 | `xs->foreach<f>` | None; calls `f` for each element | In element order |
 
 ```cml
@@ -852,7 +856,7 @@ item 5
 
 `map` and `filter` are an ordered `loop` with `yield`: the stream version of `xs->map<f>` is `loop for x in xs do yield f(x)`, and of `xs->filter<p>` is `loop for x in xs do if p(x) then yield x`. **The output follows the input**: each has two overloads, an array in giving an array out (the same loop with `->collect` at its exit) and a stream in giving a stream out ([7.3.2](07_statements.md#732-streams)); an array argument picks the array version, so the results in the example above are arrays. A chain of calls picks the array version all the way, and fuses into one loop in which the intermediate arrays disappear: `xs->map<f>->filter<p>->sum` is one loop. The two roads give different results only when `f` has effects or the chain stops early (such as `take`): the array version is "do `f` to every element"; for lazy stream processing over an array, write `->stream` in front, after which the stream versions are picked all the way, and `->collect` at the end for a value (`xs->stream->map<f>->take<10>->collect` does `f` only to the first 10 elements asked for). The element function may have effects; parallelism comes from purity: when the element function is pure and no state passes between rounds, the executor still computes them in parallel and hands them out in the original order.
 
-These operators are written with `loop`, and the rules of order and parallelism are in [4.8](04_execution_model.md#48-order-in-higher-order-operators). `foreach` calls `f` in index order, and the effects in `f` run as usual (a function body is a region, [4.3.2](04_execution_model.md#432-a-functions-behaviour-is-decided-by-the-function-itself)); when effects on different resources in `f` must also keep the order written, make its body a sync block (`=> sync { ... }`). A function with `var` parameters cannot be handed to these operators.
+These operators are written with `loop` (`pairwise_fold` and `pairwise_scan` also use an `each` on every level to merge neighbours), and the rules of order and parallelism are in [4.8](04_execution_model.md#48-order-in-higher-order-operators). For an associative numeric operation (such as addition) write `fold`: the default `reassociate` permission lets an optimisation pass regroup the accumulation into a tree and compute it in parallel, and under `#strict` it runs strictly from left to right; for an associative operation the user defines (merging statistics, a chain of matrix products) write `pairwise_fold`. `foreach` calls `f` in index order, and the effects in `f` run as usual (a function body is a region, [4.3.2](04_execution_model.md#432-a-functions-behaviour-is-decided-by-the-function-itself)); when effects on different resources in `f` must also keep the order written, make its body a sync block (`=> sync { ... }`). A function with `var` parameters cannot be handed to these operators.
 
 The element function is an ordinary call in the body: every call of a function value is a call node on the graph.
 

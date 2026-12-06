@@ -118,7 +118,7 @@ func main() sync {
   | `xs->contains<v>` | 是否含有等于 `v` 的元素；“等于”就是元素类型的 `==`（数组、元组、结构体按内容比较，见 [6.7.3](06_expressions.md)） |
   | `zip(xs, ys)` | `(x, y)` 元组的数组；三个或更多数组得到相应元数的元组（`zip(xs, ys, zs)`）；长度必须相同 |
   | `strs->join<sep>` | 把 `string[]` 连成一个字符串 |
-  | `map`、`filter`、`reduce`、`foreach` | 见 [6.10](06_expressions.md#610-高阶算子) |
+  | `map`、`filter`、`fold`、`scan`、`pairwise_fold`、`pairwise_scan`、`foreach` | 见 [6.10](06_expressions.md#610-高阶算子) |
   | `xs->append<v>` | 在末尾加上 `v` 的**新数组**，`xs` 不变；要追加到变量上写 `xs = xs->append<v>`（见 3.7）；连接两个数组用 `concat(xs, ys)` |
 
 - **范围是值，不是数组。** 用到大范围的地方，本意是数数，不是要一个大数组；把范围建成数组再靠优化找回来可行，但不稳定。所以 `a..b` 与 `range(a, b, s)` 的值是标准库的命名类型 `Range = { start: int?, stop: int?, step: int }`，在任何位置都不建数组。它是命名类型而不是元组，因为 `(int, int, int)` 分不出是范围还是三维位置，下标与遍历的写法要随类型走（设计原则 5.2、5.4）。
@@ -364,7 +364,7 @@ func main() sync {
 
 带 `with` 实参的操作只有一种调用写法，与标准库的约定一致：被处理的映射或集合是普通参数，其余写在尖括号里，`put<k, v>(m)`，或用管道写成 `m->put<k, v>`（两者是同一个调用）；两个参数地位对等的操作两个都是普通参数（`merge(m1, m2)`、`union(a, b)`）。把它们全写成普通参数（`put(m, k, v)`、`get(m, k)`、`has(m, k)`）是编译期错误 `SemanticDiag::NoMatchingFunction`，诊断会指出哪些实参应当写在尖括号里并给出改写后的形式；对其他标准库函数也一样（`split('a,b', ',')` 应写作 `'a,b'->split<','>`）。在一个实参表里写两个前缀形式的调用（`f(has<a>(m), has<b>(m))`）目前会被解析成比较，这时用管道形式 `f(m->has<a>, m->has<b>)`。
 
-逐个元素累积出一张映射，把映射写成 `loop` 的状态：每一轮用上一轮的表，按从左到右的顺序（[6.8.6](06_expressions.md#686-loop)）。这里不用 `reduce`：它的合并函数把两个部分结果合成一个（[4.8](04_execution_model.md#48-高阶算子的顺序)），而"表加一个词"的两边不是同一种东西。
+逐个元素累积出一张映射，把映射写成 `loop` 的状态：每一轮用上一轮的表，按从左到右的顺序（[6.8.6](06_expressions.md#686-loop)）。这正是 `fold` 的写法（[4.8](04_execution_model.md#48-高阶算子的顺序)）；`pairwise_fold` 用不上：它的合并函数把两个同类的部分结果合成一个，而"表加一个词"的两边不是同一种东西。
 
 ```cml
 func count_words(words: string[]) => Map<string, int> {
@@ -407,7 +407,7 @@ func main() sync {
     count += 10
     println(count)
 
-    var xs = [1, 2]
+    var xs: int[] = [1, 2]     // 名字的类型是标注的 int[]，可以绑定任何长度的数组
     xs = concat(xs, [3])       // 给整个变量一个新数组
     let ys = xs->append<4>     // 新数组；xs 不变
     xs = xs->append<5>         // 追加到变量上：与 x = x + 1 一样，绑定到新数组

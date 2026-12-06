@@ -44,7 +44,7 @@ func main() sync {
 
 ### 5.2.1 随 Camel 提供的模块
 
-不需要导入就能用的名字（全局内建）：`print`、`println`、`input`、`format`、`join`、`len`、`range`、`zip`、`head`、`tail`、`last`、`slice`、`concat`、`append`、`extend`、`contains`、`map`、`filter`、`reduce`、`foreach`、`exit`、`error`、`parse_int`、`parse_float`、转换函数（`int`、`float`、`string` 等），以及映射与集合的操作（[3.6](03_data_model.md#36-映射与集合)）。
+不需要导入就能用的名字（全局内建）：`print`、`println`、`input`、`format`、`join`、`len`、`range`、`zip`、`head`、`tail`、`last`、`slice`、`concat`、`append`、`extend`、`contains`、`map`、`filter`、`fold`、`scan`、`pairwise_fold`、`pairwise_scan`、`foreach`、`exit`、`error`、`parse_int`、`parse_float`、转换函数（`int`、`float`、`string` 等），以及映射与集合的操作（[3.6](03_data_model.md#36-映射与集合)）。
 
 | 模块 | 内容 |
 |---|---|
@@ -60,7 +60,6 @@ func main() sync {
 | `hash` | `sha256` |
 | `this` | `zen` |
 | `statistics` | `stdev`、`variance`、`median`、`quantile`（`mean` 在 `array`）；元素是浮点类型，答元素类型；元素不足是 `InvalidArgument` 故障 |
-| `para` | `unordered_foreach`、`unordered_reduce` |
 | `tensor`、`nn`、`autodiff`、`onnx` | 张量、网络层与优化器、求梯度、ONNX 导出；取行 `take`、`one_hot`，按目标类型重载的 `softmax_cross_entropy`（独热分布或整数类标） |
 | `python` | 嵌入 Python（需要构建时启用） |
 
@@ -238,7 +237,7 @@ func f() => int {
 - 可能没有结果的函数返回 `T?`（`find`、`index_of` 找不到，`min`、`max`、`median` 遇到空数组），用 `??` 处理；只有声明为可能失败的操作返回 `T!`（如按码点解码一个不是合法 UTF-8 的字符串）；越界与不在定义域内的实参是故障。
 - 用 Camel 写的库（如 `array`）导出的是泛型函数，在调用它的模块里按元素类型实例化（见 [7.5](07_statements.md#75-泛型函数)）。
 - 用 Camel 写的模块可以导出值（[5.3](#53-导出)）；C++ 模块也可以导出值（设计原则 10.1）：`math` 的常量 `math::pi`、`math::e`、`math::inf`、`math::nan` 不带括号，用到的地方就是那个常量，没有 root 上的节点，也不需要捕获。
-- 传给 `array` 模块高阶函数的函数用 `map` 施加：各元素上的调用之间没有顺序约定（并行调度器可以同时执行），结果按位置排列；需要顺序的副作用用内建的 `foreach`、`reduce`。
+- 传给 `array` 模块高阶函数的函数用 `map` 施加：各元素上的调用之间没有顺序约定（并行调度器可以同时执行），结果按位置排列；需要顺序的副作用用内建的 `foreach`、`fold`。
 - `camel inspect --ops <文件>` 列出内建模块与该程序导入的每个模块的全部算子及其声明的纯度。
 
 ## 5.6 模块的加载
