@@ -431,12 +431,6 @@ class Builder {
     // module's top level, wherever the builder is. A value already being built depends on
     // itself: ModuleValueCycle.
     void buildTopLevelValue(TopLevelDeclaration &declaration);
-    // Reports TopLevelValueHasEffect for the first effect the initializer of a top-level value
-    // makes: a module's top level declares values and constants, and a write outside the program
-    // written there runs when the module is loaded, before `main` (design principles 205). Nodes
-    // below `firstNode` belong to declarations built before this one, and a node a declaration
-    // built inside this one reported is skipped, so one effect is reported once.
-    void reportTopLevelValueEffect(const TopLevelDeclaration &declaration, size_t firstNode);
     // Builds the body of the top-level function `graph` unless it is built or being built (a
     // recursive call). An error in it is reported and leaves the caller's build going.
     void ensureFunctionBuilt(const compile_graph_ptr_t &graph);
@@ -517,11 +511,6 @@ class Builder {
         std::string name;
     };
     std::unordered_map<node_handle_t, TopLevelValue> topLevelValues_;
-    // The effect nodes a top-level value's build reported (design principles 205). A value whose
-    // initializer needs another top-level value builds it inside its own range, and the nested
-    // declaration reports its effect: this set is what keeps the outer declaration from reporting
-    // the same node a second time, under a name the write is not written under.
-    std::unordered_set<size_t> topLevelEffectsReported_;
 
     // The tree of the module being built. Nodes the builder writes itself (a compound
     // assignment spelled out, the tag operators of `??`) are made by it.

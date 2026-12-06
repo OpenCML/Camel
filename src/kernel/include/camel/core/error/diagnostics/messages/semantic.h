@@ -509,17 +509,15 @@ enum class SemanticDiag : uint32_t {
     /// A value of a handle type in a function that is no block's body and names no handle in its signature.
     HandleOutsideBlock = 0x000231,
     /// An operator that changes a graph, written in a `view` block.
-    EditNeedsEditBlock              = 0x000232,
-    TopLevelVarMutable              = 0x000224,
-    ExpressionNestedTooDeep         = 0x000226,
-    ExclusiveUnorderedResource      = 0x000223,
-    ExclusiveReadonlyResource       = 0x000229,
-    AtomicNested                    = 0x00022A,
-    AtomicUnlistedExclusive         = 0x00022B,
-    AtomicUnknownFootprint          = 0x00022C,
-    AtomicEntryNotAResource         = 0x00022D,
-    TopLevelValueHasEffect          = 0x00022E,
-    ExportedFunctionNeedsResultType = 0x000233,
+    EditNeedsEditBlock         = 0x000232,
+    TopLevelVarMutable         = 0x000224,
+    ExpressionNestedTooDeep    = 0x000226,
+    ExclusiveUnorderedResource = 0x000223,
+    ExclusiveReadonlyResource  = 0x000229,
+    AtomicNested               = 0x00022A,
+    AtomicUnlistedExclusive    = 0x00022B,
+    AtomicUnknownFootprint     = 0x00022C,
+    AtomicEntryNotAResource    = 0x00022D,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.
