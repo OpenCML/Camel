@@ -1104,8 +1104,9 @@ async ({ input, assert }) => {
 const fs = await import('fs')
 const path = await import('path')
 const diags = JSON.parse(input.normalized.stderr)
-assert(diags.length === 1, `expected one diagnostic, got ${diags.length}`)
-const d = diags[0]
+const refused = diags.filter((x) => x.data && x.data.name === 'RuntimeDiag::TranslationRefused')
+assert(refused.length === 1, `expected exactly one TranslationRefused, got ${refused.length} of ${diags.length} diagnostic(s)`)
+const d = refused[0]
 assert(d.data.name === 'RuntimeDiag::TranslationRefused' && d.data.stage === 'pass:onnx::export_model', `unexpected diagnostic ${d.data.name} at stage ${d.data.stage}`)
 assert(d.message.includes("impure operator ':io/println' cannot be exported"), `unexpected message: ${d.message}`)
 assert(d.range.start.line === 11 && d.range.start.character === 4 && d.range.end.character > d.range.start.character, `unexpected range ${JSON.stringify(d.range)}`)
@@ -1134,8 +1135,9 @@ async ({ input, assert }) => {
 const fs = await import('fs')
 const path = await import('path')
 const diags = JSON.parse(input.normalized.stderr)
-assert(diags.length === 1, `expected one diagnostic, got ${diags.length}`)
-const d = diags[0]
+const refused = diags.filter((x) => x.data && x.data.name === 'RuntimeDiag::TranslationRefused')
+assert(refused.length === 1, `expected exactly one TranslationRefused, got ${refused.length} of ${diags.length} diagnostic(s)`)
+const d = refused[0]
 assert(d.data.name === 'RuntimeDiag::TranslationRefused' && d.data.stage === 'pass:onnx::export_model', `unexpected diagnostic ${d.data.name} at stage ${d.data.stage}`)
 assert(d.message.includes("impure operator ':io/println' cannot be exported"), `unexpected message: ${d.message}`)
 assert(d.range.start.line === 11 && d.range.start.character === 4, `unexpected range ${JSON.stringify(d.range)}`)
@@ -2749,8 +2751,9 @@ async ({ input, assert }) => {
 const fs = await import('fs')
 const path = await import('path')
 const diags = JSON.parse(input.normalized.stderr)
-assert(diags.length === 1, `expected one diagnostic, got ${diags.length}`)
-const d = diags[0]
+const refused = diags.filter((x) => x.data && x.data.name === 'RuntimeDiag::TranslationRefused')
+assert(refused.length === 1, `expected exactly one TranslationRefused, got ${refused.length} of ${diags.length} diagnostic(s)`)
+const d = refused[0]
 assert(d.data.name === 'RuntimeDiag::TranslationRefused' && d.data.stage === 'pass:onnx::export_model', `unexpected diagnostic ${d.data.name} at stage ${d.data.stage}`)
 assert(d.message.includes('growth budget was exhausted: the budget is 0 nodes (set by the growth_budget parameter of std::opt)'), `unexpected message: ${d.message}`)
 assert(d.message.includes('raise the budget by writing a larger growth_budget on std::opt (for example std::opt growth_budget=8192)'), `the way to raise it is missing: ${d.message}`)

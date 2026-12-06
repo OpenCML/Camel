@@ -25,7 +25,7 @@ for (const pass of [null, 'std::fvm', 'std::nvm', 'std::jit', 'std::prl']) {
     let ok = false
     let why = ''
     try {
-        const diags = JSON.parse(proc.stdout)
+        const diags = JSON.parse(proc.stderr)
         const d = diags[0]
         ok =
             proc.status === 1 &&
