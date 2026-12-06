@@ -194,6 +194,16 @@ bool isNamespaceName(std::string_view text) {
     return segments >= 2;
 }
 
+/// A graph name that carries a generic argument list: `prelude::map<int, int, (item: T) => U pure>`
+/// is the *instance* a call reaches, not a declaration (the name `isNamespaceName` refuses for
+/// exactly this reason). No source writes it as the head of a `func`, and none has to: the printed
+/// call is the generic function's own form (`xs->map<closure>`), whose body the module or prelude
+/// that declares it supplies. So an instance graph is neither validated as a function head nor
+/// printed as one -- what a printed program would have to declare is a function it declared
+/// itself, and a program's own generic function is outside the printable subset for other reasons
+/// (its instance's types are what it prints).
+bool isInstanceName(std::string_view text) { return text.find('<') != std::string_view::npos; }
+
 /// True when the text is valid UTF-8, so it can be written raw in a UTF-8 source file.
 bool isUtf8(std::string_view text) {
     size_t i = 0;
@@ -385,6 +395,9 @@ class CmlPrinter {
         orderNamedTypes();
         collectMatchPatterns();
         for (auto *graph : graphs_) {
+            if (isInstanceName(graph->name())) {
+                continue;
+            }
             validateGraph(graph, graph == root);
         }
         scanBigConstants();
@@ -406,7 +419,7 @@ class CmlPrinter {
 
         std::vector<GCGraph *> functions;
         for (auto *graph : graphs_) {
-            if (graph != root && !lambdaGraphs_.contains(graph)) {
+            if (graph != root && !lambdaGraphs_.contains(graph) && !isInstanceName(graph->name())) {
                 functions.push_back(graph);
             }
         }
