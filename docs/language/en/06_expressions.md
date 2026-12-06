@@ -24,7 +24,7 @@ func (x: int) => int { x + 1 }   // lambda, see 6.9
 
 - The elements of an array literal must have the same type. An element is **a position with an expected type** ([3.3.1](03_data_model.md#331-arrays)): with a context every element takes that type, so the elements of `let xs: float[] = [1, 2.0]` are `float`; with none, the number literals of one array take the widest kind (integer < decimal), so `[1, 2.0]` is a `float[]` (as Go's untyped constants do). The element type of the empty array `[]` comes from the context: `let xs: int[] = []`, `[] as Map<string, int>`.
 - The keys of a struct literal are identifiers. A field is such a position too: in `let p: P = { a: 1, b: 2.0 }` (`P = { a: float, b: float }`) the `1` is a `float`. A field written as a name is a variable, not converted: a type it does not fit is `SemanticDiag::DeclaredTypeMismatch`.
-- **A list comprehension** `[e for x in xs if c]`: `x` has the element type of `xs`, `if c` may be left out, and the result is the array of the rounds' values of `e` by index (with `if c`, only the rounds where the condition holds). It is sugar for `each` ([6.8.7](#687-each-find-and-race)), except that it does not declare for the program that the rounds have no order among them, so **its result is always determinate**: when the rounds' accesses do not conflict, the graph holds an `EACH`, which may run in parallel; otherwise a `LOOP` that collects by index in order. The two lowerings give the same value and the same faults and differ only in whether they may run in parallel, so writing a comprehension needs no thought about whether the rounds are independent; to give up the order between rounds, write `each`. `map(xs, f)` is `[f(x) for x in xs]`, and `filter(xs, p)` is `[x for x in xs if p(x)]` ([6.10](#610-higher-order-operators)). It nests, and it may stand wherever an expression may. A source that is not an array is `SemanticDiag::ComprehensionSourceRefused`.
+- **A list comprehension** `[e for x in xs if c]`: `x` has the element type of `xs`, `if c` may be left out, and the result is the array of the rounds' values of `e` by index (with `if c`, only the rounds where the condition holds). It is a loop that collects by index in order: the graph holds a `LOOP`, and the values, effects and faults of the rounds all follow the index, so **its result is always determinate**. When the rounds' accesses do not conflict, an optimisation pass may rewrite it into an `EACH` that runs in parallel, with the same value and the same faults, so writing a comprehension needs no thought about whether the rounds are independent; to give up the order between rounds, write `each` ([6.8.7](#687-each-find-and-race)). `xs->map<f>` and `xs->filter<p>` are the same ordered kind: a `loop` with `yield`, handing out a stream that is collected into an array where an array is expected ([6.10](#610-higher-order-operators)). It nests, and it may stand wherever an expression may. A source that is not an array is `SemanticDiag::ComprehensionSourceRefused`.
 - **A spread is not in the language**: `...xs` written in a literal is an ordinary syntax error (`...` is written only in a relative module name, `import ...module`). To join arrays write `concat(xs, ys)`.
 
 ### 6.2.1 Formatted strings
@@ -177,8 +177,47 @@ func main() sync {
 42
 ```
 
-  `parse_int('x')!` ends the program there instead: the report points at the `!`, and the kind and message of the fault are that error's own. It is the inverse of `attempt` (`attempt` turns a fault into an error value, `x!` turns an error value into a fault, keeping kind and message). It is a postfix that must directly follow, at the same precedence as `.` and `[ ]`, so `read(p)!.rows` takes the value out and then reads the field, and `x!=y` matches the longest form, `x != y`. A `T!` in a type says "may fail"; an `x!` in an expression says "here it must succeed".
+  `parse_int('x')!` ends the program there instead: the report points at the `!`, and the kind and message of the fault are that error's own. It is the inverse of `try` (`try` turns the faults in its block into error values, `x!` turns an error value into a fault, keeping kind and message, [6.6.1](#661-try-blocks)). It is a postfix that must directly follow, at the same precedence as `.` and `[ ]`, so `read(p)!.rows` takes the value out and then reads the field, and `x!=y` matches the longest form, `x != y`. A `T!` in a type says "may fail"; an `x!` in an expression says "here it must succeed".
 - A left side that is not of the required form (`!!` on a `T?`, `??` on a `T!`), or a right side of the wrong type, is `SemanticDiag::TaggedOperandMismatch`. `??` on a value that cannot be null (a plain `int`, or a name an `if` already narrowed to a `T`) is allowed: its null arm is never taken and the result is the value itself; the compiler warns (`SemanticDiag::KnownNotNull`, design principles 3.8).
+
+### 6.6.1 `try` blocks
+
+Errors and faults are two different things: only an operation declared to return `T!` produces an error value; a fault such as division by zero or an out-of-range subscript propagates along dependencies, is handed outwards at the exit of a function, and in the end terminates the program with a location, and `!!` cannot catch it ([4.6](04_execution_model.md#46-faults-exit-and-resource-limits)). To turn the faults of a piece of computation into error values the program can handle, write it in a `try` block:
+
+```
+try { statement ... }
+```
+
+```cml
+func risky(d: int) => int { return 100 / d }
+
+func main() sync {
+    println(try { risky(4) } !! -1)
+    println(try { risky(0) } !! -1)
+    let r = try { risky(0) }
+    println(match r {
+        case error e => e.kind + ' at ' + e.location
+        case v => 'no fault'
+    })
+}
+```
+
+```text
+25
+-1
+DivisionByZero at main.cml:1:40
+```
+
+- **Its type**: `try { … }` is an expression. When the block's value is a `T`, its value is a `T!`; when the block's value is already a `U!`, its value is still a `U!` (there is no `U!!`): an error the block hands out stays that error, and a fault made in the block becomes an error too.
+- **No jump**: the block is evaluated by dependency as usual. A block that finishes normally hands out its value; a block in which a fault was made hands out the error value that fault becomes: `kind` is the name of the fault (such as `DivisionByZero` or `IndexOutOfRange`), `message` is the fault's message, and `location` is the `file:line:column` where the fault was made. The error value is an ordinary value, handled with `!!`, `->` or `match … case error e`; there is no `throw`, `catch` or `finally`.
+- **The boundary is the block**: the computation written in the block is inside, and the block's value (the fields of a struct and the elements of an array included) is finished inside it, so its faults all become error values; a value computed outside the block and flowing into it is outside, and its fault is handed outwards as usual. So `try { parse_row(rows[i]) }` catches the out-of-range `rows[i]`, and `let x = rows[i]; try { parse_row(x) }` does not. A fault made in a function the block calls, directly or indirectly, is inside too; a value from outside the block stays outside even when it is computed after the block started: what counts is which evaluation made the fault, not the schedule or the thread.
+- **`!` in the block ends the whole block on an error**: in `try { let a = parse(x)!; let b = lookup(a)!; f(a, b) }`, an error or a fault anywhere makes the value of the whole block that error, with its kind and message -- the `!` turns the error into a fault where it is written, and the exit of the block turns it back into an error value. Written this way, the block also turns its bugs (an index out of range, a division by zero) into errors; to keep errors apart from bugs, handle the errors in the block with `->` or `match`, not with `!`.
+- **A block whose value is a stream is turned position by position**: the value of the `try` is a `T!..`, and a fault the producer makes in its round k becomes the error at position k of the stream, where the stream ends; a fault made before the first element is handed out is the error at the first position ([7.3.2](07_statements.md#732-streams)).
+- **Effects are not rolled back**: the effects that do not depend on the fault happen as usual, and those already made (lines printed, files written) are not undone; there are no transactions on the graph.
+- **Resource limits are not turned**: too deep a recursion (`MaxRecursionDepthExceeded`) and running out of memory (`MemoryExhausted`) do not become error values at the exit of the block, and the program terminates with a location. A resource limit depends on the machine and on the run's configuration; turned into a value, it would make the value one program hands out vary with the machine. `exit(n)` is not a fault and is not turned either.
+- **As a function**: for a function that turns the faults of a call into error values, write the lambda `func (x) { try { f(x) } }`; it is a function value like any other, passed on and written in angle brackets, and `rows->map<func (r) { try { parse_row(r) } }>` gives every row a block of its own. The library's `attempt` is an ordinary function written this way with `try`.
+
+On the graph a `try` block becomes a subgraph of its own when the graph is built (as a lambda does), and the enclosing graph calls it with an ordinary call; what turns the faults into error values is the behaviour of that subgraph's exit. The exit of a subgraph has three behaviours for a fault and no others: an ordinary function and an ordinary block hand it outwards, the root function terminates with a location, and the subgraph of a `try` block turns a fault that arose in the block into an error value. The call carries no mark; a pass that inlines keeps this boundary, and does not move a computation that may fault out of the block.
 
 ## 6.7 Other operators
 
@@ -376,7 +415,7 @@ vowel space other
 **Fixed patterns for `T?` and `T!`.** When the matched value is a `T?` or a `T!`, the `match` has exactly two cases:
 
 - `T?`: `case null`, plus `case v` (which binds the unwrapped value as `v`, of type `T`) or `case _`.
-- `T!`: `case error e` (which binds the error as `e`, with `e.kind`, `e.message`, `e.location`), plus `case v` or `case _`.
+- `T!`: `case error` (which takes the error without binding it) or `case error e` (which binds the error as `e`, with `e.kind`, `e.message`, `e.location`), plus `case v` or `case _`. The `error` that opens the pattern is a keyword, not a binding name: `case error` takes the error only, and is never read as a binding that takes everything; elsewhere `error` is still usable as a name.
 
 ```cml
 func show(x: int?) => string {
@@ -407,7 +446,7 @@ A missing case, an extra case or a literal case mixed in is `SemanticDiag::Tagge
 
 Tuple patterns and struct patterns are not in the language: `case (...)` and `case {...}` are ordinary syntax errors. An identifier pattern on a value of an ordinary type (`case n => ...`), and `error e` over an ordinary type, report `SemanticDiag::IdentifierPatternNeedsNullableOrErrorType`: only the two marks `T?` and `T!` can be taken apart (3.8), so to read the value or to catch the error write `??`, `!!`, or a `match` with a literal pattern and `_`. Tuple and struct patterns of enum variants are implemented, but a field position takes only a name or `_`.
 
-`try`/`catch`/`finally` is not part of Camel (it has no stable mapping onto the graph), and none of the three is a keyword: they are ordinary names, so a `try { ... }` written with them is an ordinary syntax error. An operation that may fail returns `T!`, handled with `!!`, `->` and `case error e`.
+Camel has no `throw`, `catch` or `finally`: throwing and catching are jumps, and have no stable mapping onto the graph. An operation that may fail returns `T!`, handled with `!!`, `->` and `case error` or `case error e`; to turn the faults of a piece of computation into error values, write a `try` block ([6.6.1](#661-try-blocks)).
 
 ### 6.8.3 `match type`
 
@@ -611,13 +650,14 @@ func main() sync {
 3
 ```
 
-- **`for x in xs`** takes one element of the sequence `xs` per round, in order; `xs` is an array (a tensor is a numeric array), a range, a string or a map, or a stream ([7.3.2](07_statements.md#732-the-value-of-a-stream-and-one-pull)), or a named type that declares its own `for` operator ([7.4.5](07_statements.md#745-operator-overloading)), and any other type is `SemanticDiag::LoopSequenceNotIterable`.
+- **`for x in xs`** takes one element of the sequence `xs` per round, in order; `xs` is an array (a tensor is a numeric array), a range, a string or a map, or a stream ([7.3.2](07_statements.md#732-streams)), or a named type that declares its own `for` operator ([7.4.5](07_statements.md#745-operator-overloading)), and any other type is `SemanticDiag::LoopSequenceNotIterable`.
   - **Array**: the element itself.
   - **Range**: one integer per round, with no array built ([3.3.1](03_data_model.md#331-arrays)): the three rounds of `for i in 0..3` are `0`, `1` and `2`; a range with no stop (`a..`) counts on without end, and a `while` ends it.
   - **String**: by code point, each element the one-character string of that code point, as `s[i]` gives it (11.1): the two rounds of `for c in '中文'` are `'中'` and `'文'`, and a multi-byte character counts once.
   - **Map**: the `(key, value)` pairs in key order (the traversal order of 11.3, as `items(m)` gives them), not insertion order: in `for kv in m` the keys are strictly ascending, and `kv.0` and `kv.1` take the pair apart.
   - **Tensor**: a tensor is a numeric array (`f32[2, 3]` is one such array type), and it is walked by the array's own rule: along the first dimension, each element the sub-array with the first dimension dropped (sharing that slice of the data, not copied): a rank-2 `f32[2, 3]` gives two `f32[3]`, and a rank-1 array gives the element itself (`sum(x)` is its number). An array whose element type is not written gives elements of that same type; the element type of an `f32[...]` whose rank is unknown is still `f32[...]`. A rank-0 array has no first dimension and is not a sequence.
   An empty array, empty string, empty map, or an array whose first extent is 0 runs no round, and the loop's value is the first state. **`while c`** goes on as long as the condition holds; the condition is a `bool` (`SemanticDiag::LoopConditionNotBool`). With both, each round looks at the condition first and then takes the next element: the loop ends when the condition fails or the elements are used up. At least one of them is written.
+- **Several sequences written as a tuple are one iteration space**: `loop for (x, y) in (a, b) do …` takes one element from each sequence in step every round (a zip), and ends when either side ends. A tuple as the iteration space has two meanings and no others: without `by` it takes one from each in step like this, and with `by` it joins by key (with `each` only, [6.8.7](#687-each-find-and-race)).
 - **No `break` and no `continue`**: ending early is written as the `while` condition, skipping the rest of a round as an `if`.
 - **Scope.** The first values and the sequence are evaluated once, where the loop is, and do not see the names of the head; the condition sees the names of the state, the body those and the name of `for`. A name of the head is given once (`SemanticDiag::LoopNameRepeated`). The condition and the body see the names around the loop (a `var` is read anew in every round).
 - **After `do`** comes an expression, read as after `then`: `{ x: 1 }` is a struct, `{ 5 }` and `sync { ... }` are blocks. A `return` in such a block ends the block with the next state; it does not leave the function.
@@ -626,7 +666,7 @@ func main() sync {
 - **Numeric permissions.** Permission tags (`#reassociate`, `#contract`, ...) on a function or a block cover the bodies and conditions of the loops written in it (7.2, 7.5); `#strict` covers them too.
 - `loop`, `while`, `do`, `for` and `in` are keywords.
 
-On the graph a loop is one `LOOP` node in the graph it is written in; the condition and the body are a subgraph each, sharing one table of captured values (design principles 3.10; `docs/design/graph-model` 3.5). A string and a map are turned into their array of elements (the code points, the key-value pairs) once, where the loop is; a tensor is already a numeric array, so nothing is converted and the `LOOP` node iterates it directly. A range, a stream and a type that declares a `for` operator hand out a stream, which unfolds into the existing `while` form, one pull per round ([7.3.2](07_statements.md#732-the-value-of-a-stream-and-one-pull)). The `LOOP` node iterates an array, which is the only form the back ends and the lowering handle.
+On the graph a loop is one `LOOP` node in the graph it is written in; the condition and the body are a subgraph each, sharing one table of captured values (design principles 3.10; `docs/design/graph-model` 3.5). A string and a map are turned into their array of elements (the code points, the key-value pairs) once, where the loop is; a tensor is already a numeric array, so nothing is converted and the `LOOP` node iterates it directly. A range, a stream and a type that declares a `for` operator give a stream: the iteration space is an input port of the `LOOP` node in any case, and its type may be a stream, read one element per round, the loop ending when the stream ends ([7.3.2](07_statements.md#732-streams)); no new node kind comes in. A `loop` whose body writes `yield` has a stream as its exit, which hands out the values the rounds wrote, in the order of the rounds ([7.3.1](07_statements.md#731-yield)).
 
 ### 6.8.7 `each`, `find` and `race`
 
@@ -653,11 +693,26 @@ func main() sync {
 | Ending early, or selecting | `while`: stop when the condition turns false | `if`: keep only the rounds where the condition holds |
 | Value | The last state | The rounds' values, by index, as an array |
 
-- **Value**: when the body's value has type `T`, the value of `each` is a `T[]`, in index order; with an `if`, only the rounds where the condition holds are kept.
+- **Value**: when the body's value has type `T`, the value of `each` is a `T[]`, in index order; with an `if`, only the rounds where the condition holds are kept. When the body writes `yield`, the exit of the `each` is a stream that hands out the values the rounds wrote, interleaved in the order they arrive ([7.3.1](07_statements.md#731-yield)).
 - **Within one round**, things are ordered as in any block.
-- **Between rounds** no order is set: accesses to one resource may interleave, and each single access is atomic (a line one `println` writes is never cut by another line). Writing `each` accepts the nondeterminism that comes with it; when the body is pure, or the rounds' accesses do not conflict, the result is still determinate. To update shared state across rounds, use the atomic operations that take values only, or an `atomic` block ([4.3.4](04_execution_model.md#434-atomic-blocks)).
+- **Between rounds** no order is set: accesses to one resource may interleave, and each single access is atomic (a line one `println` writes is never cut by another line). Writing `each` accepts the nondeterminism that comes with it; when the body is pure, or the rounds' accesses do not conflict, the result is still determinate. To update shared state across rounds, use the atomic operations that take values only, or `do atomic` ([4.3.4](04_execution_model.md#434-do-atomic)).
 - **Assigning an outer `var` in the body is a compile-time error**: an `each` carries no state, and which of the new versions the rounds made should be kept has no meaning. To share, use a resource such as a `Ref`; for results, use the value of the `each`.
-- **Faults**: as for a parallel `map`, the fault at the lowest index is reported ([4.8](04_execution_model.md#48-order-in-higher-order-operators)); effects of other rounds may already have happened and are not rolled back.
+- **Faults**: the fault at the lowest index is reported ([4.8](04_execution_model.md#48-order-in-higher-order-operators)); effects of other rounds may already have happened and are not rolled back.
+
+**Grouping by key: `each … by`.** It gives up the order between different keys, for parallelism and distribution; within one key the original order stays. The pattern describes an element, and `by` names the name in the pattern that is the key; in the body the key is a value, and the other names of the pattern are this group's substreams (in the original order):
+
+<!-- camel-snippet: fragment: events is the surrounding program's stream of (user, amount) pairs -->
+
+```cml
+each for (u, amount) in events by u do
+    loop total = 0 for a in amount do { let t = total + a; yield (u, t); t }
+// in the body: u is the key, amount is this user's stream of amounts; the exit is a stream of running totals
+```
+
+- A key that has to be computed is defined on the spot, from the names of the pattern only: in `each for x in tokens by e = route(x) do …`, `e` is the expert the router chose and `x` is the stream of the elements sent to it. No key function and no lambda: the key is computed in place while grouping, and what the grouping is by stands on the graph as written.
+- A body that writes no `yield` collects by key into a map (the same rule by which `each` collects by index into an array, applied to groups); a body that writes one makes the exit of the `each` a stream, the keys interleaved in the order they arrive.
+- **Joining by key**: a tuple as the iteration space with `by` joins, and the two patterns name the joining key with one shared name: in `each for ({ id: k, amount: a }, { order_id: k, paid: p }) in (orders, payments) by k do …`, `k` is the order number and `a` and `p` are the streams of this order's amounts and payments; when one side has no element with that key, its substream is empty. A tuple without `by` takes one from each in step ([6.8.6](#686-loop)).
+- **`by` goes with `each` only**: with one order over the whole stream no grouping is needed -- one `loop` walks the whole stream with a map from key to state in its state. On an infinite stream the groups never end, which suits handing out one result per element (a running total per key), not a summary once a group is over; for that use the library function `segments`, which collects the adjacent elements with the same key into one segment (each finite, collected into an array) and hands out `(key, array)`.
 
 **Stopping early: `find` and `race`.** Both have the head of `each`, and the value of both is a `T?`, `null` when no round hits:
 
@@ -669,11 +724,11 @@ let fast = race for m in models do ask(m, q)     // the round that succeeds firs
 ```
 
 - **`find`** gives the hit at the lowest index, together with the faults met before it; when the body is pure the result is determinate. The library's `find`, `any` and `all` are written with it.
-- **`race`** gives the round that succeeds first, and a round that fails does not win; writing it accepts a result that varies with timing. The library's `first_of` is a `race`. The rounds given up: a pure computation is simply dropped; one with effects is cancelled only when it is declared cancellable (`cancellable`), and otherwise runs to its end with its result dropped.
+- **`race`** gives the round that succeeds first, and a round that fails does not win; writing it accepts a result that varies with timing. The library's `first_of` is a `race`. Once a winner is found, the losing rounds are no longer used, so they do not start; the step running now runs to its end and its result is dropped, the effects already made are not rolled back, and the later accesses to the same resources come after the whole `race`. There is no cancellation signal and no "cancellable" declaration ([4.2](04_execution_model.md#42-evaluation-by-dependency)).
 - **A body that gives `null` means the round does not count.** A condition on the element alone is written in the `if`; a condition on the computed result is checked in the body, which gives `null` when the result does not qualify: `find for x in xs do { let r = f(x); if ok(r) then r else null }`.
 - Like `each`, `find` and `race` declare that the rounds have no order among them; within a round things are ordered as in any block, and assigning an outer `var` in the body is a compile-time error.
 
-On the graph, `each`, `find`, `race` and the comprehension are all `EACH` nodes and differ only in how the rounds join: collect by position, keep by position, first by index, first by completion. The scheduler reads the join to decide when to stop; how the rounds are scheduled is the back end's decision: a sequential back end runs them one index at a time, a bytecode back end lowers them to one loop, and the parallel scheduler splits them into chunks run concurrently. There is no built-in repetition operator, and no operator calls back into the back end.
+On the graph, `each`, `find` and `race` are all `EACH` nodes and differ only in how the rounds join: collect by position, keep by position, first by index, first by completion. With `by`, how the key is computed from an element is an attribute of the `EACH` (a small computation in place), and the region inputs of each round are the key and the substreams. The scheduler reads the join to decide when to stop; how the rounds are scheduled is the back end's decision: a sequential back end runs them one index at a time, a bytecode back end lowers them to one loop, and the parallel scheduler splits them into chunks run concurrently. There is no built-in repetition operator, and no operator calls back into the back end.
 
 ## 6.9 Lambdas and function types
 
@@ -772,16 +827,18 @@ func main() sync {
 
 | Form | Result | Order |
 |---|---|---|
-| `xs->map<f>` | A new array of each element passed through `f`; `f` must be `pure` | No order between elements, may run in parallel; results arranged by position |
-| `xs->filter<p>` | The elements for which `p` is true; `p` must be `pure` | Same as above |
-| `xs->fold<f, init>` | All elements merged with `f`: the two halves each reduced, then merged; `init` for an empty array | The merge tree is fixed by the number of elements, so the result is determinate; the halves may run in parallel |
+| `xs->map<f>` | A stream of each element passed through `f`; collected into an array where an array is expected | In element order; when `f` has effects, they happen in the order of the elements |
+| `xs->filter<p>` | A stream of the elements for which `p` is true; collected into an array the same way | Same as above |
+| `xs->fold<f, init>` | All elements merged with `f` from left to right, each step using the previous step's result; `init` for an empty array | In element order |
 | `xs->foreach<f>` | None; calls `f` for each element | In element order |
 
 ```cml
 func main() sync {
     let xs = 1..6
-    println(xs->map<func (x) { x * x }>)
-    println(xs->filter<func (x) { x % 2 == 0 }>)
+    let squares: int[] = xs->map<func (x) { x * x }>
+    let evens: int[] = xs->filter<func (x) { x % 2 == 0 }>
+    println(squares)
+    println(evens)
     println(xs->fold<func (acc: int, x: int) => int { acc + x }, 0>)
     xs->filter<func (x) { x > 3 }>->foreach<func (x) sync { println('item', x) }>
 }
@@ -795,44 +852,11 @@ item 4
 item 5
 ```
 
-These operators are written with `loop`, comprehensions and recursion, and the rules of order and parallelism are in [4.8](04_execution_model.md#48-order-in-higher-order-operators). `foreach` calls `f` in index order, and the effects in `f` run as usual (a function body is a region, [4.3.2](04_execution_model.md#432-a-functions-behaviour-is-decided-by-the-function-itself)); when effects on different resources in `f` must also keep the order written, make its body a sync block (`=> sync { ... }`). A function with `var` parameters cannot be handed to these operators.
+`map` and `filter` are an ordered `loop` with `yield`: `xs->map<f>` is `loop for x in xs do yield f(x)`, and `xs->filter<p>` is `loop for x in xs do if p(x) then yield x`. An array, a range and a stream are all iteration spaces; the exit is a stream ([7.3.2](07_statements.md#732-streams)), and for an array give the expected type (`let ys: int[] = xs->map<f>`, as a range is collected into an array) or write `->collect`. A chain of calls fuses into one loop and builds no intermediate array: `xs->map<f>->filter<p>->sum` is one loop. The element function need not be pure; parallelism comes from purity, not from the way it is written: when the element function is pure and no state passes between rounds, the executor still computes them in parallel and hands them out in the original order.
 
-### 6.10.1 Fault isolation `attempt`
+These operators are written with `loop`, and the rules of order and parallelism are in [4.8](04_execution_model.md#48-order-in-higher-order-operators). `foreach` calls `f` in index order, and the effects in `f` run as usual (a function body is a region, [4.3.2](04_execution_model.md#432-a-functions-behaviour-is-decided-by-the-function-itself)); when effects on different resources in `f` must also keep the order written, make its body a sync block (`=> sync { ... }`). A function with `var` parameters cannot be handed to these operators.
 
-Errors and faults are two different things: only an operation declared to return `T!` produces an error value; division by zero, an out-of-range subscript and too deep a recursion are faults: the program terminates with a location, and `!!` cannot catch one. `attempt` is a **function transform**: `attempt(f)` gives a function whose parameters are those of `f` and whose result type is the result of `f` plus `!`, and calling it is `attempt(f)(a, b)`. There is no `try`/`catch`: the boundary must be one function call and not a stretch of written text — the computation on the graph is evaluated on demand, moved by passes and run in parallel, and only the boundary of a subgraph is stable. A fault in that call (including everything it calls, directly or indirectly) becomes an error value at the boundary, to be handled with `!!`, by carrying it on with `->`, or with `match ... case error e`. Wrap any expression in a closure: `attempt(func () { expr })()`. The value is a function value like any other: it can be passed on and written in angle brackets, `rows->map<attempt(parse_row)>`.
-
-```cml
-func risky(d: int) => int { return 100 / d }
-
-func main() sync {
-    println(attempt(risky)(4) !! -1)
-    println(attempt(risky)(0) !! -1)
-    println(attempt(func () { [1, 0, 4]->map<risky> })() !! [-1])
-    let r = attempt(risky)(0)
-    println(match r {
-        case error e => e.kind + ' at ' + e.location
-        case v => 'no fault'
-    })
-}
-```
-
-```text
-25
--1
-[-1]
-DivisionByZero at main.cml:1:40
-```
-
-- Type: `f: (A...) => T` gives `(A...) => T!`; when `f` itself returns `U!` the result is `U!` (the error value it returns comes out unchanged). A function with `with` parameters or a `var` parameter cannot be handed in directly — the marked call passes no `with` argument and gives the parameters values — so use a closure.
-- **Three boundary rules**:
-  - **the result is finished inside the boundary**: the result of `f`, the fields of a struct and the elements of an array included, is evaluated completely inside it, and the faults in them count;
-  - **a stream is isolated pull by pull**: when `f` returns a stream, every pull happens inside the boundary, the element type becomes `T!..`, and a pull that faults hands out an error;
-  - **effects are not rolled back**: the effects that happened before the fault stay (lines printed, `var`s written, files written), and there are no transactions on the graph.
-- The `kind` of the error value is the name of the fault (such as `DivisionByZero`, `IndexOutOfRange` or `MaxRecursionDepthExceeded`), `message` is the message of the fault, and `location` is the `file:line:column` where it happened.
-- The boundary is that one call: the arguments are evaluated outside it.
-- `exit(n)` is not a fault and is not isolated; running out of memory and the errors of the compiler itself are not isolated either.
-- Under the parallel scheduler, when one element of a `map` faults, the elements already started run to the end and those not yet started do not start; `attempt` gives the error value after all that were started have finished.
-- On the graph the value holds a small graph of its own whose body is one `OPER` node (`:mark/isolate`), whose first input is the captured `f` and whose other inputs are the arguments. It is a marked call of a subgraph, so its structure does not change with what the subgraph contains. For the implementation and the questions still to be ruled see the [technical note](../../technical/33_fault_isolation.md).
+The element function is an ordinary call in the body: every call of a function value is a call node on the graph, and no operator calls a function value inside itself.
 
 ## 6.11 Assignment
 
