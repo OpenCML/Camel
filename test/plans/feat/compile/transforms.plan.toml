@@ -3949,3 +3949,10 @@ args = ["--trace", "transforms", "${case}", "std::macro", "std::fvm"]
 expect_exit = 0
 expect_stdout_contains = ["13.0 61.0 22.0 20.0"]
 expect_output_not_contains = ["TRANSPOSE op signature="]
+
+[[tests]]
+name = "mean_axis_two_lanes"
+desc = "`mean<0>` and `mean<1>` on `x = [[1, 2, 3], [4, 5, 6]]` answer `[2.5, 3.5, 4.5]` (the columns' means, a lane of 2) and `[2.0, 5.0]` (the rows' means, a lane of 3): two different positive axes, two lane lengths, two numbers, each asserted. The negative axis that used to name the second lane is refused before the operator runs, so nothing here compares two spellings of one lane."
+case = "../../../cases/compile/transforms/mean_axis_two_lanes.cml"
+args = ["${case}"]
+expect_stdout_exact = "mean_axis_two_lanes down=[2.5, 3.5, 4.5]\nmean_axis_two_lanes across=[2.0, 5.0]\n"
