@@ -1,6 +1,6 @@
 #!/bin/bash
-# Runs the parallel-scheduler cases on std::fvm, std::nvm and std::prl (1 thread, 4 threads, the
-# default number of threads) with prl_bench.py, and prints one table per case.
+# Runs the parallel-scheduler cases on std::fvm, std::nvm and std::prl with the one reading tool
+# (prl_timing.py) and prints one table per case.
 #
 #   benchmarks/parallel/run.sh [--arg name=value ...] [case ...]
 #
@@ -11,16 +11,19 @@
 #   two cases at once (`--arg m=... --arg n=...`), and a name no case of the run takes is an error.
 #
 # Environment:
-#   REPS=5                    rounds per case (configurations are interleaved within a round)
-#   BUILDS="new=$CAMEL_HOME"  one or two builds, "name=CAMEL_HOME name=CAMEL_HOME"; with two,
-#                             the table gives the ratio of the first to the second
-#   CONFIGS="..."             overrides the configurations (prl_bench.py --config syntax)
-#   OUT=tmp/prl_bench         directory for the per-case JSON (every sample); with RESUME=1 the
-#                             rounds are added to what is already there
+#   REPS=5                    timed runs per configuration (configurations are interleaved within a
+#                             round, and the run rotates their order)
+#   BUILDS="new=$CAMEL_HOME"  one or two builds, "name=CAMEL_HOME name=CAMEL_HOME"; with two, the
+#                             table gives the ratio of the first to the second
+#   CONFIGS="..."             overrides the configurations (prl_timing.py --configs syntax)
+#   OUT=tmp/prl_bench         directory for the per-case JSON (every sample) and table; with
+#                             RESUME=1 the runs are added to what is already there as a further
+#                             cluster
 #   TIMEOUT=120               seconds a single run may take
+#   CPUS=0-15                 cores to pin to (default: unpinned, and the header then says 不可比)
 #
-# The load average of the machine is recorded for every run and printed in the header of each
-# table; on a busy machine only the comparison within a table means anything.
+# The load of the machine is recorded for every run and printed in the header of each table; on a
+# busy machine only the comparison within a table means anything, and the header says so.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 reps=${REPS:-5}
@@ -32,7 +35,7 @@ mkdir -p "$out"
 # The sizes of the cases whose `main` takes parameters; the names on the left of `=` are also the
 # parameters the case takes. They have no defaults of their own: without these words camel refuses
 # the run ("no value for the parameter"), and a table of dashes measures nothing. The sizes are the
-# small end -- a default run of the four (5 rounds, 5 configurations) finishes in about a minute --
+# small end -- a default run of the four (5 runs, 4 configurations) finishes in about a minute --
 # and are the numbers the tables in the README are read against; pass --arg to size a case for a
 # real measurement.
 sized_args() {
@@ -53,8 +56,7 @@ while [ $# -gt 0 ]; do
         overrides+=("$2"); shift 2 ;;
     --arg=*)
         overrides+=("${1#--arg=}"); shift ;;
-    *)
-        cases+=("$1"); shift ;;
+    *) cases+=("$1"); shift ;;
     esac
 done
 for o in ${overrides[@]+"${overrides[@]}"}; do
@@ -110,10 +112,12 @@ for name in "${cases[@]}"; do
         if [ -n "$pre" ]; then c="${pre// /+}+$c"; fi
         args+=(--config "$c")
     done
+    [ -n "${CPUS:-}" ] && args+=(--cpus "$CPUS")
     [ -n "${RESUME:-}" ] && args+=(--resume)
-    echo "## $name  ($(date -u +%FT%TZ), loadavg $(cut -d' ' -f1-3 /proc/loadavg))"
-    python3 "$here/prl_bench.py" "${args[@]}" ${argwords[@]+"${argwords[@]}"} --reps "$reps" \
-        --quiet --timeout "${TIMEOUT:-120}" --json "$out/$name.json" "$file" || status=$?
+    echo "## $name  ($(date -u +%FT%TZ), load $(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo '?'))"
+    python3 "$here/prl_timing.py" "${args[@]}" ${argwords[@]+"${argwords[@]}"} \
+        --runs "$reps" --warmup 0 --clusters 1 --quiet --timeout "${TIMEOUT:-120}" \
+        --json "$out/$name.json" --out "$out/$name.txt" "$file" || status=$?
     echo
 done
 exit $status
