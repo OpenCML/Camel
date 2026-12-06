@@ -277,26 +277,45 @@ function Add-CamelCheckEntries {
     # The reds go to the same list the plan's reds are in: a reader that compares a run with a red
     # table must not have to know that one kind of red lives in another field.
     #
-    # A checker's row is a name per case, so its red is that name. The gpu row is one reading of a
-    # whole layer and carries its cases in `reds`; each of them is written as its own row, with the
-    # case as `test`, because a red table is keyed by case and a row named after the layer would say
-    # "the gpu layer is red" and never which case -- which is the shape that made a promotion unable
-    # to compare these at all. A row with no case list keeps its own name, so an older caller's rows
-    # do not vanish from the list.
+    # A checker's row is a name per case: the check itself is the red, so its name is the case and no
+    # case list is involved. The gpu observation is one reading of a whole layer and carries its cases
+    # in `reds`; each of them is written as its own row, with the case as `test`, because a red table
+    # is keyed by case and a row named after the layer would say "the gpu layer is red" and never
+    # which case -- which is the shape that made a promotion unable to compare these at all. A red
+    # gpu row that arrives without that list is refused by name instead of falling back to the
+    # layer's name: a row no red table can match would hide that the observation said nothing about
+    # cases, and the reading would look written when it was not.
     $reds = @()
     if ($doc.reading_record.PSObject.Properties.Name -contains 'reds') {
         $reds = @($doc.reading_record.reds)
     }
-    $redNames = @{}
+    $redCases = @{}
+    $noField = @()
+    $emptyList = @()
     foreach ($entry in @($Entries)) {
         $cases = @()
-        if ($entry.PSObject.Properties.Name -contains 'reds') { $cases = @($entry.reds | Where-Object { $_ }) }
-        if ($cases.Count -eq 0) { $cases = @([string]$entry.name) }
-        $redNames[[string]$entry.name] = $cases
+        $hasField = $entry.PSObject.Properties.Name -contains 'reds'
+        if ($hasField) { $cases = @($entry.reds | Where-Object { $_ }) }
+        $name = [string]$entry.name
+        $isGpuRed = ([string]$entry.plan -eq 'gpu') -and ([string]$entry.severity -eq 'red')
+        if ($isGpuRed -and -not $hasField) { $noField += $name }
+        elseif ($isGpuRed -and $cases.Count -eq 0) { $emptyList += $name }
+        elseif ($cases.Count -eq 0) { $cases = @($name) }
+        $redCases[$name] = $cases
+    }
+    if ($noField.Count -gt 0) {
+        return ('the gpu observation row(s) {0} are red and carry no `reds` field, so the reading was not written: ' +
+            'the observation names the cases it is red for, one entry per case in `reds` -- a red table is keyed by case, ' +
+            'and a row named after the layer would say the layer is red and never which case') -f ($noField -join ', ')
+    }
+    if ($emptyList.Count -gt 0) {
+        return ('the gpu observation row(s) {0} are red with an empty `reds` list, so the reading was not written: ' +
+            'a red row of that layer names the cases it is red for, one entry per case, and an observation that read no ' +
+            'case red is not red') -f ($emptyList -join ', ')
     }
     foreach ($row in $rows) {
         if ($row.severity -ne 'red') { continue }
-        foreach ($case in @($redNames[[string]$row.name])) {
+        foreach ($case in @($redCases[[string]$row.name])) {
             $reds += [pscustomobject]@{ plan = $row.plan; test = $case; plan_path = $null }
         }
     }
