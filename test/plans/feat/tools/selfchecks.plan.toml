@@ -1321,3 +1321,17 @@ case = "../../../../internal/tools/camel-remote-check-entries.test.ps1"
 args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
 expect_stdout_contains = [" checks, 0 failed"]
 skip_unless = ["node", "test/tools/have-windows.mjs"]
+
+# Fast: 0.6 s. Throwaway repositories only: no host, no plan run, no build.
+[[tests]]
+name = "selfchecks.moved_entries_removed"
+tier = "slow"
+desc = "`scripts/check-moved-entries.mjs` and the `removed` mark: an entry that leaves with no successor is recorded as removed, and the checker asks the tree what the mark claims -- its name is one entry before the batch and none after it, nothing that did not run its program before runs it now, and the row says why -- while the reverse fixtures are refused: an entry still declared, a new name that took its case over, and a row that also names a successor. A case file another entry already ran stays legal, so a shared case is not mistaken for a writer."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/check-moved-entries.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["check-moved-entries.test: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
