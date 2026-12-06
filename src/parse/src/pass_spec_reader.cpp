@@ -440,6 +440,19 @@ DeclaredParamType declaredParamType(const ast::node_ptr_t &typeNode, const std::
         const auto &dims = array->dims();
         const bool bareDim =
             dims.size() == 1 && dims[0].pack == ast::DimPack::None && dims[0].extents.empty();
+        // `Rule[]`: a rule set, the value the rewrite module's engine takes. Its element is a value
+        // type and not a scalar, so the recursion below would refuse it; the pipeline names this
+        // one type, and a rule set is the only array a pass parameter may hold besides `int[]`.
+        if (bareDim && (*node)->size() > 0) {
+            const auto element =
+                std::dynamic_pointer_cast<ast::RefTypeLoad>((*node)->at(0)->load());
+            if (element != nullptr && element->ref().toString() == "Rule") {
+                declared.type     = PassParamType::RuleArray;
+                declared.nullable = false;
+                declared.written  = "Rule[]";
+                return declared;
+            }
+        }
         const auto element = (*node)->size() > 0 ? declaredParamType((*node)->at(0), parameter)
                                                  : DeclaredParamType{};
         if (!bareDim || element.type != PassParamType::Int || element.nullable) {
@@ -470,6 +483,9 @@ PassParamValue zeroValue(PassParamType type) {
         return std::string();
     case PassParamType::IntArray:
         return std::vector<int64_t>();
+    case PassParamType::RuleArray:
+        // A rule set is a value: the value is the call the default wrote (see readPassParams).
+        return std::string();
     case PassParamType::Function:
         // A function has no default: the parameter is required (see readPassParams).
         return std::string();
@@ -555,6 +571,55 @@ std::vector<PassParam> camel::execute::detail::readPassParams(
                 }
                 param.defaultValue = std::monostate{};
                 param.required     = !param.nullable;
+                declared.push_back(std::move(param));
+                continue;
+            }
+            if (param.type == PassParamType::RuleArray) {
+                // A rule set is a value, and a value is not a constant: the default names the
+                // function that answers it, `rules::optimizer_rules()`, written as the call it is.
+                // The pipeline calls it once, while it reads the pipeline, and hands the pass the
+                // value (camel/execute/pass/params.h).
+                std::string qualified;
+                if (pair->size() > 1 && pair->at(1)->size() > 0) {
+                    const auto &expr = pair->at(1)->at(0);
+                    // A call is a `Call` node whose children are the callee and the two argument
+                    // lists (camel/parse/ast/data.h, ReservedDataOp::Call); `f()` writes no
+                    // argument, so both lists are empty.
+                    const ast::ReservedExprLoad *call = nullptr;
+                    if (expr->type() == ast::LoadType::Data) {
+                        call = dynamic_cast<const ast::ReservedExprLoad *>(expr->load().get());
+                    }
+                    bool noArguments = call != nullptr && call->op() == ast::ReservedDataOp::Call &&
+                                       expr->size() >= 2;
+                    for (size_t i = 1; noArguments && i < expr->size(); ++i) {
+                        const auto &list = expr->at(i);
+                        if (list != nullptr && list->size() > 0) {
+                            noArguments = false;
+                        }
+                    }
+                    if (noArguments) {
+                        const auto &callee = expr->at(0);
+                        if (callee != nullptr && callee->type() == ast::LoadType::Data) {
+                            const auto *ref =
+                                dynamic_cast<const ast::RefDataLoad *>(callee->load().get());
+                            if (ref != nullptr) {
+                                qualified = ref->ref().toString();
+                            }
+                        }
+                    }
+                }
+                const size_t lastColon = qualified.rfind("::");
+                if (lastColon == std::string::npos || lastColon == 0 ||
+                    lastColon + 2 >= qualified.size()) {
+                    throw std::runtime_error(
+                        std::format(
+                            "pass declaration '{}': the default of '{}' is not a call of a "
+                            "function; a rule set's default is `rules::<function>()`",
+                            passName,
+                            name));
+                }
+                param.defaultValue = qualified + "()";
+                param.required     = false;
                 declared.push_back(std::move(param));
                 continue;
             }

@@ -14,6 +14,7 @@
 #include "camel/core/module/userdef.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/tags.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/execute/pass/detail/pass_declarations.h"
@@ -82,6 +83,24 @@ passParamsOf(const camel::core::type::FunctionType &type, std::vector<CamelParam
             // the `with` argument is that value.
             param.passType = PassParamType::Function;
             break;
+        case TypeCode::Array: {
+            // `Rule[]`: the rule set the engine takes. Its element is a value type and not a
+            // scalar, so it is the one array besides `int[]` a pass parameter holds; the pipeline
+            // resolves the default's call to the value and the `with` argument is that value.
+            const auto *array =
+                static_cast<const camel::core::type::ArrayType *>(type.withTypeAt(i));
+            if (array->elemType() == nullptr || array->elemType()->toString() != "Rule") {
+                return std::format(
+                    "its `with` parameter '{}' has type {}, and a pass written in Camel takes a "
+                    "bool, an int, a float, a string, an `int[]`, a `Rule[]` or a function; a "
+                    "parameter of another type, with the default that makes it optional, is "
+                    "declared in the module's `.cml`",
+                    param.name,
+                    type.withTypeAt(i)->toString());
+            }
+            param.passType = PassParamType::RuleArray;
+            break;
+        }
         default:
             return std::format(
                 "its `with` parameter '{}' has type {}, and a pass written in Camel takes a bool, "
@@ -182,6 +201,10 @@ inline PassParamValue zeroOf(PassParamType type) {
         // A function parameter has no default (`readPassParams` fills this): the depth of the
         // value is here only so the switch covers every type a parameter may have.
         return std::monostate{};
+    case PassParamType::RuleArray:
+        // The registration's depth of a rule-set parameter's value: the declaration's default is
+        // what the pipeline binds, and the registration only says how the value is carried.
+        return std::string();
     }
     return false;
 }
