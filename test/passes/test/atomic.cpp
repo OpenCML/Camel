@@ -57,7 +57,7 @@ Refusal commitRound(
     const gc_node_ref_t space =
         draft.materializeStaticValue(camel::core::rtdata::toSlot(spaceValue), arrayType);
     draft.setInsertRegion(0);
-    const gc_node_ref_t each = draft.addEachNode(GCEachBody{.join = EachJoin::Collect, .unordered = 1}, arrayType);
+    const gc_node_ref_t each = draft.addEachNode(GCEachBody{.join = EachJoin::Collect}, arrayType);
     draft.setNormInputs(each, std::span<const gc_node_ref_t>(&space, 1));
     const uint32_t body = draft.addRegion(GCRegionKind::EachBody, 0, each);
     draft.setInsertRegion(body);

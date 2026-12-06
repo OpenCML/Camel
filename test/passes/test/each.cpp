@@ -201,7 +201,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         // (`each`/`find`/`race`), and W5 says an EACH built from those words is unordered: the
         // rounds may interleave. Only a comprehension (a derived form) is ordered, and its EACH is
         // the one written with 0.
-        const auto build = [&](EachJoin join, uint8_t unordered, bool withCond, int32_t keepAbove, Built &out) {
+        const auto build = [&](EachJoin join, bool withCond, int32_t keepAbove, Built &out) {
             // The constant the condition compares the element with: `element > keepAbove`.
             const gc_node_ref_t limit =
                 keepAbove == 2 ? two
@@ -212,7 +212,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
                                        ? static_cast<camel::core::type::Type *>(camel::core::type::TupleType::nullable(elementType))
                                        : static_cast<camel::core::type::Type *>(arrayType);
             const gc_node_ref_t each =
-                draft.addEachNode(GCEachBody{.join = join, .unordered = unordered}, valueType);
+                draft.addEachNode(GCEachBody{.join = join}, valueType);
             draft.setNormInputs(each, std::span<const gc_node_ref_t>(&space, 1));
             const uint32_t body = draft.addRegion(GCRegionKind::EachBody, 0, each);
             // The condition region, for the join whose rounds are decided by an `if`: the case a
@@ -283,12 +283,12 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             draft.setNormInputs(shown, std::span<const gc_node_ref_t>(&each, 1));
             out = Built{each, shown};
         };
-        build(EachJoin::Collect, 1, false, 2, collect);
-        build(EachJoin::Keep, 1, true, 2, keep);
-        build(EachJoin::First, 1, true, 2, stop);
+        build(EachJoin::Collect, false, 2, collect);
+        build(EachJoin::Keep, true, 2, keep);
+        build(EachJoin::First, true, 2, stop);
         // The same join with a condition no round meets: the value is the null slot all the way to
         // the statement that prints it, so `null` reaching the program is what this one pins.
-        build(EachJoin::First, 1, true, 100, none);
+        build(EachJoin::First, true, 100, none);
 
         // The two statements are one chain -- the second waits for the first -- and the graph's
         // exit waits for both, or the layout does not hold them at all: a statement nothing waits
@@ -378,7 +378,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             draft.materializeStaticValue(camel::core::rtdata::toSlot(spaceValue), arrayType);
         draft.setInsertRegion(0);
         const gc_node_ref_t each =
-            draft.addEachNode(GCEachBody{.join = EachJoin::First, .unordered = 1}, arrayType);
+            draft.addEachNode(GCEachBody{.join = EachJoin::First}, arrayType);
         draft.setNormInputs(each, std::span<const gc_node_ref_t>(&space, 1));
         const uint32_t body = draft.addRegion(GCRegionKind::EachBody, 0, each);
         draft.setInsertRegion(body);
@@ -457,9 +457,8 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             const auto committed      = session.commitChecked();
             const GCEachBody readBack = committed->root()->eachBodyOf(each);
             os << "EACH_ROUNDTRIP join=" << static_cast<int>(readBack.join)
-               << " unordered=" << static_cast<int>(readBack.unordered)
                << " space=" << static_cast<int>(readBack.spaceForm) << " ok="
-               << (readBack.join == EachJoin::First && readBack.unordered == 1 ? "yes" : "no")
+               << (readBack.join == EachJoin::First ? "yes" : "no")
                << "\n";
         } catch (const std::exception &error) {
             os << "EACH_ROUNDTRIP refused: " << error.what() << "\n";
