@@ -391,7 +391,7 @@ func main() sync {
 - A function with a rest parameter is **not a value**: it cannot be assigned, passed as an argument, or exported and used as a function value (`SemanticDiag::RestFunctionNeedsExpansion`); it can only be called directly. A call may be in another module: the body's names are still resolved in the module that declares it (as for a generic instance), while the expansion happens in the caller's graph. A body that names a top-level **value** of its own module has no node for it in the caller's graph and reports `SemanticDiag::RestFunctionNeedsExpansion`; functions and the call's own arguments are unaffected.
 - A `with`-argument that names a generic function or a set of overloads (`tree_map<twice>`, `tree_map<bump>`) is resolved inside the callee for each call's argument types; this needs a callee with a rest parameter (the instance is expanded at the call). An ordinary generic function still takes one function value, chosen by the parameter types.
 
-**Constant value parameters (`constas`)**: among the ordinary parameters a declaration may write `constas n: int`. Its value is known at compile time and is part of the declaration's identity, not a runtime argument.
+**Constant value parameters (`constas`)**: any parameter may be written `constas n: int`, a `with` parameter as much as an ordinary one (`with <constas k: int>`, called as `f<4>(x)`). Its value is known at compile time and is part of the declaration's identity, not a runtime argument. Whether a parameter can enter a type depends only on whether it is `constas`, not on whether it sits among the `with` or the ordinary parameters: `with` is only how the call is written (design principles 4.4).
 
 ```cml
 func total(constas n: int, x: float[n]) => float {

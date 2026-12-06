@@ -391,7 +391,7 @@ func main() sync {
 - 带剩余参数的函数**不是值**：不能赋给变量、作为实参或导出后当函数值用（`SemanticDiag::RestFunctionNeedsExpansion`），只能直接调用。调用可以跨模块：函数体仍然在声明它的模块里解析（和泛型实例一样），展开在调用者的图里；函数体里用到声明模块的顶层**值**时，那个值在调用者的图里没有结点，会报 `SemanticDiag::RestFunctionNeedsExpansion`，函数和它自己的实参不受影响。
 - `with` 实参命名泛型函数或一组重载时（`tree_map<twice>`、`tree_map<bump>`），调用在被调函数里按每处调用的实参类型解析它；这要求被调函数带剩余参数（实例在调用点展开），普通的泛型函数仍按参数类型选定一个函数值。
 
-**常量值参数（`constas`）**：普通形参里可以写 `constas n: int`，它的值在编译期已知，是声明身份的一部分，而不是运行时的实参。
+**常量值参数（`constas`）**：任何形参都可以写成 `constas n: int`，普通形参与 `with` 形参一样（`with <constas k: int>`，调用写 `f<4>(x)`），它的值在编译期已知，是声明身份的一部分，而不是运行时的实参。形参能否进入类型只看它是不是 `constas`，与写在 `with` 还是普通参数里无关：`with` 只是调用时的写法（设计原则 4.4）。
 
 ```cml
 func total(constas n: int, x: float[n]) => float {

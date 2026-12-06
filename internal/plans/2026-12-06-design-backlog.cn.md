@@ -33,8 +33,10 @@
 - `Jvp<F>`、`Vmap<F>` 从 C++ 搬到 Camel、删掉 C++ 实现；类型函数 C++ 入口按契约检查（原则 5.6）。
 - 删掉 `#reads` 标签、标签声明上的 `readBy` 与"标签没有效果"警告（`gir/builder_tags.cpp`、`noteTagUse`）（原则 6.x）。
 - 核心算子 URI 改成 `std:op/…`（原则 9.x，早已定，实现未跟上；一次机械替换，不留别名）。
-- `kernel`：设计文档写成要求标签 `#kernel`，实现是装饰器 `@kernel`——先核实现里它是否改变函数（装饰器是变换、标签是事实），再定改哪一边（待负责人）。
+- `kernel` 只留 `#kernel`：去掉 `@kernel` 属性装饰器写法与属性装饰器登记机制（`attr_decorator.h`、`NodeTagSpec.decorator`）。
+- 放置：`#on(place)` 取代 `#gpu`/`#cpu`，标准库 `Place`/`host`、`tiles::gpu`，删掉 `Device<T>`，边界按需搬运（数据块已在目标处不搬）（原则 13.3、13.4）。
+- `constas` 可写在任何参数上；`has_aux` 改 `constas`（原则 4.4、5.4）。
 
 ## 待定（原则待定清单）
 
-- 第 12 条起：`Device<T>`、配置进类型、标签、循环状态类型、`race` 的出错、整数细则、广播、`transpose` 类型、部署实例、多卡、`each` 遍历字符串与映射、`scan` 同名两义、定长数组 `append`、负数轴、环境变量约定、检验不了的规则。
+- 第 12 条起：下标外开区间的空格写法与数组大小上限（第 12 条余下的 B6、L318）、标签、循环状态类型、`race` 的出错、整数细则、广播、`transpose` 类型、部署实例、`each` 遍历字符串与映射、`scan` 同名两义、定长数组 `append`、负数轴、环境变量约定、检验不了的规则。

@@ -82,7 +82,7 @@ export func grad::<F>(f: F) => Gradient<F> when is_function::<F>() {
 - **种子**：结果是浮点标量时种子是 1；结果是离散值时梯度按定义为零。结果是数组或结构体时没有"那一个"种子，用 `vjp` 自己给余切。
 - **拒绝**（编译期，说明原因）：函数没有 `with` 参数；第一个 `with` 参数是 `var`；第一个 `with` 参数没有切空间；`with` 参数写成参数包（没有"第一个"）或是 `constas`（属于签名的身份，不是值）。
 - **对数据求导**（如对抗样本）：用 lambda 把数据变成第一个 `with` 参数（原则 9.9）。
-- **带辅助值**：结果是 `(值, aux)` 的函数，`grad(f, has_aux: true)` 答 `(梯度, aux)`，`with_grad(f, has_aux: true)` 答 `((值, aux), 梯度)`，与 JAX 的次序相同；只对第一个成员求导，`aux` 原样带回。
+- **带辅助值**：`grad`、`with_grad` 的 `has_aux` 是 `constas has_aux: bool` 参数，它的值决定结果的类型（原则 4.4、5.4）。结果是 `(值, aux)` 的函数，`grad(f, has_aux: true)` 答 `(梯度, aux)`，`with_grad(f, has_aux: true)` 答 `((值, aux), 梯度)`，与 JAX 的次序相同；只对第一个成员求导，`aux` 原样带回。`has_aux: false` 就是普通形式。
 
 `stop_gradient(x)` 是恒等函数，它的规则说切向为零：值照常往下流，导数在这里截断。
 
