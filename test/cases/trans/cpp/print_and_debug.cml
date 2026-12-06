@@ -1,0 +1,21 @@
+/**
+ * The two ways a program writes what it computes, in the program std::cpp writes: `println` and
+ * `print` write and give nothing back -- the language's signature is `=> void` (prelude.cml), so
+ * what they translate to gives nothing back either -- and `debug::print` writes to the standard
+ * error after the place the call was written and gives its value back, so the observation can
+ * stand in the middle of a chain. The reading is the standard output: `sum 42`, then `a b` with no
+ * line end, then the value the observation handed on, doubled.
+ */
+
+import debug
+
+func twice(x: int) => int {
+    return x * 2
+}
+
+func main() {
+    println('sum', 2 * 21)
+    print('a', 'b')
+    let doubled = 21->debug::print->twice
+    println(doubled)
+}

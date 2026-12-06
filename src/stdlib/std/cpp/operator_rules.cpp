@@ -306,6 +306,40 @@ OperatorRule printing(const char *plain, const char *formatted) {
     };
 }
 
+/// `debug::print` (src/builtin/operators/io.cpp, __op_debug_print__): the observation of a value on
+/// its way through a pipeline. What it writes is what `print` writes -- the arguments' own text, or
+/// the text their format makes of them -- on the standard error, after the place the call was
+/// written, and its first argument is what it gives back (design principles 3.1). The place is the
+/// last ordinary argument, which the compiler fills in (debug.cml, CallSpec::callSiteAtArity); the
+/// runtime writes `[place] text` and a line end, so a program that writes the operator without a
+/// place -- the interpreter's own rule is that more than one ordinary argument makes the last one
+/// the place -- reads as `[] text`, and the two agree.
+OperatorRule debugPrinting() {
+    return {
+        [](OperatorCall &c) -> std::optional<std::string> {
+            if (c.normCount() < 2) {
+                return std::nullopt;
+            }
+            std::string values;
+            for (size_t i = 0; i + 1 < c.normCount(); ++i) {
+                values += (i ? ", " : "") + c.norm(i).text;
+            }
+            const std::string place = c.norm(c.normCount() - 1).text;
+            if (c.withCount() == 0) {
+                return std::format("rt::debugPrint({}, {})", place, values);
+            }
+            return std::format(
+                "rt::debugPrintFormatted({}, {}, {}{}{})",
+                place,
+                c.with(0).text,
+                c.site(RuntimeDiag::FormatFailed, marks(2)),
+                values.empty() ? "" : ", ",
+                values);
+        },
+        false,
+    };
+}
+
 Rules buildRules() {
     Rules r;
 
@@ -497,6 +531,9 @@ Rules buildRules() {
     // ---- Output and text (io.cpp, str.cpp) ----
     r[":io/println"] = printing("println", "printlnFormatted");
     r[":io/print"]   = printing("print", "printFormatted");
+    // A value watched on its way through a pipeline (debug.cml): the same text as `print`, on the
+    // standard error, after the place of the call, and the value itself given back.
+    r["debug:print"] = debugPrinting();
     r[":str/format"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const std::string values = joinedWith(c);

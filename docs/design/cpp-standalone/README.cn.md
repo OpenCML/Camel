@@ -425,11 +425,14 @@ rt::Fallible<int64_t> v7 = rt::attempt([&] { return risky(rt::call(depth, site_5
 | 内联表达式 | `:op/lt_l`、`:op/eq_b`、`:op/not`、`:op/mul_d` | `a < b`、`!a`、`a * b` |
 | 回绕的整数运算 | `:op/add_l`、`:op/neg_i` | `rt::add(a, b)`、`rt::neg(a)` |
 | 带位置的头文件函数 | `:op/div_l`、`:op/idx_arr`、`:op/dtol`、`:op/stol` | `rt::div(a, b, site_3)` |
+| 带位置、交回原值的头文件函数 | `debug:print` | `rt::debugPrint(rt::Str("a.cml:7:3"), a)` |
 | 头文件函数 | `:io/println`、`:str/format`、`:op/add_s`、`:str/join`、`:struct/zip`、`math:sqrt`、`time:now`、`rand:*`、`statistics:mean` | `rt::println(a, b)` |
 | 调用子图的算子（`callsGraphs`） | `:mark/map_arr`、`:mark/reduce_arr`、`:mark/isolate` | C++ 循环与 `rt::attempt`（7.2） |
 | 运行时模块（桥） | `tensor:*`、`python:*`、`onnx:*`，以及还没有独立译法的模块算子 | 第 9 节 |
 
 表里每一项的行为以运行时的实现为准，按 URI 一一对照着写（例如整数乘方是 `static_cast<int64_t>(std::pow(base, exp))`【读码 `ops.cpp` 的 `__builtin__pow__`】，浮点除法是 `rt::div` 的 IEEE 除法、零除数得无穷或 NaN，7.1）。打印的文字用 `camel/utils/number_text.h` 的 `floatText`，与运行时同一份代码。
+
+`println` 与 `print` 的声明是 `=> void`（`prelude.cml`），所以 `format.h` 里的同名函数也返回 `void`，紧挨着的 `static_assert` 把签名钉在声明上：以前它们交回第一个实参，那是声明之外多出来的一个签名，程序照样编译，也就没人发现它与语言不合。`debug:print` 的声明是 `=> T`，译法带着调用处的位置，运行时把 `[位置] 文字` 写到标准错误再交回原值，与解释器 `src/stdlib/std/builtin/operators/io.cpp` 逐字一致。
 
 `random` 模块的算子（`rand:seed`、`rand`、`randn`、`randint`、`choice`、`sample`、`shuffle`）由 `camel/standalone/random.h` 译：与模块用同一个 `std::mt19937_64`（默认种子相同）和 `camel/utils/random.h` 的同一套分布（整数用 Lemire 的方法，正态用极坐标法与 fdlibm 的对数），洗牌与抽样的取下标方式也照模块写，所以种子相同时生成的程序与解释器打印相同的数【实测：`draws.cml`、`test/cases/modules/std/random/basic.cml`】。
 

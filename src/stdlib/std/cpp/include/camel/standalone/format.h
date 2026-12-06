@@ -232,20 +232,28 @@ template <typename... Args> std::string joined(const Args &...args) {
 
 } // namespace detail
 
-/// `println(a, b, ...)`: the texts separated by blanks, then a line break. Gives `a`
-/// (design principles 3.1: an effect returns a value, here its first argument).
-template <typename First, typename... Rest> First println(const First &first, const Rest &...rest) {
+/// `println(a, b, ...)`: the texts separated by blanks, then a line break. Gives nothing back:
+/// the declaration is `=> void` (prelude.cml), because the write is the program's output and not a
+/// value (design principles 3.1).
+template <typename First, typename... Rest> void println(const First &first, const Rest &...rest) {
     write(detail::joined(first, rest...) + "\n");
-    return first;
 }
 inline void println() { write("\n"); }
 
 /// `print(a, b, ...)`: as println without the line break.
-template <typename First, typename... Rest> First print(const First &first, const Rest &...rest) {
+template <typename First, typename... Rest> void print(const First &first, const Rest &...rest) {
     write(detail::joined(first, rest...));
-    return first;
 }
 inline void print() {}
+
+// The language's signature, not this header's own: `print` and `println` are `=> void`
+// (prelude.cml), so what they give back is `void` here too. The four assertions are the pin -- a
+// helper that started handing its first argument on again would stop the C++ compiler instead of
+// quietly becoming a second signature nobody read.
+static_assert(std::is_void_v<decltype(print(1))>);
+static_assert(std::is_void_v<decltype(print())>);
+static_assert(std::is_void_v<decltype(println(1))>);
+static_assert(std::is_void_v<decltype(println())>);
 
 // ---- format (:str/format) ----
 
@@ -758,26 +766,59 @@ template <typename... Args> Str format(const Str &pattern, const Site &site, con
     return Str(detail::formatted(pattern, site, args...));
 }
 
-/// `println<pattern>(a, b, ...)`: the formatted text and a line break. Gives `a`.
+/// `println<pattern>(a, b, ...)`: the formatted text and a line break. Gives nothing back, as
+/// `println` does.
 template <typename First, typename... Rest>
-First printlnFormatted(
+void printlnFormatted(
     const Str &pattern, const Site &site, const First &first, const Rest &...rest) {
     write(detail::formatted(pattern, site, first, rest...) + "\n");
-    return first;
 }
 inline void printlnFormatted(const Str &pattern, const Site &site) {
     write(detail::formatted(pattern, site) + "\n");
 }
 
-/// `print<pattern>(a, b, ...)`: the formatted text, without a line break. Gives `a`.
+/// `print<pattern>(a, b, ...)`: the formatted text, without a line break.
 template <typename First, typename... Rest>
-First printFormatted(
+void printFormatted(
     const Str &pattern, const Site &site, const First &first, const Rest &...rest) {
     write(detail::formatted(pattern, site, first, rest...));
-    return first;
 }
 inline void printFormatted(const Str &pattern, const Site &site) {
     write(detail::formatted(pattern, site));
+}
+
+static_assert(std::is_void_v<decltype(
+    printlnFormatted(std::declval<const Str &>(), std::declval<const Site &>(), 1))>);
+static_assert(std::is_void_v<decltype(
+    printFormatted(std::declval<const Str &>(), std::declval<const Site &>(), 1))>);
+
+// ---- debug::print (debug:print) ----
+
+/// `debug::print(x)`: the observation of a value on its way through a pipeline. It writes what
+/// `print` writes -- the arguments' own text -- to the standard error after the place the call was
+/// written, and gives its first argument back, so the observation can stand in a chain
+/// (`x->debug::print->f`) and in a pure function without changing the function's type (design
+/// principles 3.1). The place is the last ordinary argument: the compiler fills it with the
+/// position of the call (debug.cml, CallSpec::callSiteAtArity), the write goes to the standard
+/// error and not the console, and both are what src/builtin/operators/io.cpp does for the operator.
+template <typename First, typename... Rest>
+First debugPrint(const Str &place, const First &first, const Rest &...rest) {
+    std::string line = "[" + place.str() + "] ";
+    line += detail::joined(first, rest...);
+    line += '\n';
+    writeErr(line);
+    return first;
+}
+
+/// `debug::print<pattern>(a, b, ...)`: the formatted text, then the same.
+template <typename First, typename... Rest>
+First debugPrintFormatted(
+    const Str &place, const Str &pattern, const Site &site, const First &first, const Rest &...rest) {
+    std::string line = "[" + place.str() + "] ";
+    line += detail::formatted(pattern, site, first, rest...);
+    line += '\n';
+    writeErr(line);
+    return first;
 }
 
 } // namespace camel::standalone

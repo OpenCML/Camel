@@ -5268,6 +5268,7 @@ f6234f5d1acc5091 ok test/cases/trans/cpp/narrow_argmax.cml
 d65b3be836245452 ok test/cases/trans/cpp/narrow_mean.cml
 af80cf3a0ed7bf4d ok test/cases/trans/cpp/narrow_reductions.cml
 67c572494e530d4f ok test/cases/trans/cpp/numel_rank.cml
+c97dbc9d2c9f750c ok test/cases/trans/cpp/print_and_debug.cml
 b3794e0f1184df1e ok test/cases/trans/cpp/print_shape.cml
 74028634e4ec46ad ok test/cases/trans/cpp/recursive_enum_shapes.cml
 256ed6427d5f9e76 ok test/cases/trans/cpp/recursive_struct_shapes.cml
