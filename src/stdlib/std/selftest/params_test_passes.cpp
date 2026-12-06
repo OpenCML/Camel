@@ -94,6 +94,12 @@ class PassParamsTestPass final : public GraphIRPass {
                 // would have nothing to call (camel/execute/pass/params.h).
                 os << callFunctionArgument(context_, vm_, args_.getFunction(p.name), 5);
                 break;
+            case PassParamType::RuleArray:
+                // A rule-set parameter is the value the declaration's call answered, not its text;
+                // this pass declares none (its list is the registration's own), so the case only
+                // makes the switch cover every type a parameter may have.
+                os << args_.text(p.name);
+                break;
             }
             os << (args_.given(p.name) ? " (given)" : " (default)");
         }

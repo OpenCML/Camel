@@ -94,3 +94,34 @@ case = "../../../cases/opt/camel_passes/cse_after_inline.cml"
 args = ["${case}", "opt::optimize", "std::stats", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["\"direct_calls\":0,"]
+
+# `rules` is extra laws, run **together with** the standard set: the algebraic stage runs
+# `concat(optimizer_rules(), rules)`, so a standard law still fires and an extra rule is added to it.
+# `[]` means "no extra rules", so leaving the `with` parameter out and writing `rules: []` are the
+# same value. One case per reading, so a red names the call it came from.
+[[tests]]
+name = "camel_optimize.rules_omitted"
+desc = "The `with` parameter left out: the standard set alone, so the `+ 0` of the subject is gone."
+kind = "behavior"
+case = "../../../cases/opt/camel_optimize/rules_omitted.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["omitted"]
+
+[[tests]]
+name = "camel_optimize.rules_empty"
+desc = "`rules: []` is the same value as leaving the parameter out: the empty set adds nothing to the standard one."
+kind = "behavior"
+case = "../../../cases/opt/camel_optimize/rules_empty.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["empty"]
+
+[[tests]]
+name = "camel_optimize.rules_extra_rule_is_added"
+desc = "`[int_distribute]` is added to the standard set and not substituted for it: the distribution law opens the `x * (y + 2)` shape."
+kind = "behavior"
+case = "../../../cases/opt/camel_optimize/rules_extra.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["extra"]

@@ -47,7 +47,7 @@ func one_hot_loss() => float {
 
 with <m: Model>
 func argmax_loss() => float {
-    let picked = argmax<-1>(m.weights)
+    let picked = argmax<1>(m.weights)
     return float(sum(f32(picked)))
 }
 

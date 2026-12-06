@@ -60,13 +60,20 @@ namespace {
     throwRuntimeFault(RuntimeDiag::InvalidArgument, where, message);
 }
 
-/// The axis as an index: a negative axis counts from the last one.
+/// The axis as an index: a position counted from 0. A negative axis is refused rather than
+/// resolved to one counted from the last: the library used to spell "the last dimension" as
+/// `axis = -1`, and a call that means a dimension has to say which one (design principles 5.4).
 size_t normalizedAxis(Int64 axis, size_t rank, const char *where) {
     const auto extent = static_cast<Int64>(rank);
-    if (axis < -extent || axis >= extent) {
+    if (axis < 0) {
+        refuse(
+            where,
+            std::format("the axis {} is negative: an axis is a position counted from 0", axis));
+    }
+    if (axis >= extent) {
         refuse(where, std::format("the axis {} is outside the rank {}", axis, rank));
     }
-    return static_cast<size_t>(axis < 0 ? axis + extent : axis);
+    return static_cast<size_t>(axis);
 }
 
 /// An array viewed as [outer, extent, inner] around one axis.

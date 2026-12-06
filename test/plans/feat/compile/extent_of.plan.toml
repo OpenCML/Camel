@@ -21,7 +21,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "shape=[2, 3] dim0=2 dim1=3 dim-1=3 numel=6\n"
+expect_stdout_exact = "shape=[2, 3] dim0=2 dim1=3 dim1=3 numel=6\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

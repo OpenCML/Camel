@@ -69,3 +69,12 @@ backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "[1, 2, 0] [2, 0, 1]\n[2, 1, 0] [0, 2, 1]\n"
+
+[[tests]]
+name = "array_kernels.axis_negative_refused"
+desc = "A negative axis on the public surface is a fault of kind InvalidArgument (design principles 5.4, `principles.cn.md:435`): an axis is a position counted from 0, and naming the last dimension is the caller's to do."
+kind = "negative"
+case = "../../../cases/modules/array_kernels/err_axis_negative.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_output_contains = ["the axis -1 is negative: an axis is a position counted from 0"]
