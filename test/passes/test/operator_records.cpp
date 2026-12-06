@@ -19,8 +19,8 @@
  * prints), so a run that asked nothing says `ok=0`.
  *
  * Each node that could not answer is named on its own line, with the origin the construction point
- * registered on it -- `gir.cast`, `gir.fill`, `gir.access` are the front end's three, and a node a
- * pass built carries that pass's own label or none:
+ * registered on it -- `gir.cast`, `gir.accs` and `gir.static.tuple.fill` name the front end's
+ * construction points, and a node a pass built carries that pass's own label or none:
  *
  *     [OO] missing graph=<id> ref=<ref> origin=<label|none> at <file>:<line> norm=<n> with=<m>
  *
