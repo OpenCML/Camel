@@ -317,10 +317,9 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `TopLevelValueHasEffect` | A module's top level declares values and constants; a write outside the program belongs in a function or in the entry, and computing '{0}' here reaches outside. |
 | `ExportedFunctionNeedsResultType` | The exported function '{0}' writes no return type. |
 
-**Semantic — warnings** (`SemanticDiag`) — 16
+**Semantic — warnings** (`SemanticDiag`) — 15
 
 | `ExitInUnusedBranch` | This '{0}' gives the value of the '{1}' it is in, and nothing uses that value: it does not leave the function. |
-| `EachFallbackToOrderedLoop` | '{0}' runs its rounds in the program's order: the resources its arms reach cannot be named, so no round can be shown to be safe to run before another. |
 | `UnusedFallibleValue` | This value has type '{0}' and nothing uses it: an error it holds is lost{1}. |
 | `NullTestNeverNull` | {0} has type '{1}', which is never null: this test is always {2}. |
 | `KnownNotNull` | '{0}' is known not to be null here (it has type '{1}'): the null case of '{2}' is never taken. |
