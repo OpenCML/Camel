@@ -127,3 +127,6 @@ S2 的区①部分（`Local` 端口组、`localPort`、良构三条、编码与�
 - 取不到的：每任务成本、锁等待——需 profile 构建，留空不编数。
 - 观察：任务今天已建起（`fib`/`merge_sort`/`range_count` 各 3/5/12 个），速度不变；`-t16` 时 CPU 膨胀而墙钟不降，收益被单节点成本吃掉。
 - 判据（规格验收用）：`prl -t1` 对 `fvm` 不超过 1.1 倍；`fib(30)`、`map_heavy` 在 `-t16` 上有可报的加速。
+- **A/B 验证（同构建 `4ac4b9fe4f`、同窗口、1 热 + 2 轮取 min）**：`fib(30)`/`map_heavy` 今天走**任务图**（各 3 个任务）⇒ `prl -t1` 1,087 / 2,160 ms（**7.17× / 8.30× fvm**）、`-t16` 0.82× / 1.26×；开关拿不到旧路：`linear=true` 反而更慢（1,283 / 2,497 ms、0 任务，判词 `bytecode hand-off is off: … asks for the node-by-node evaluator`）、`bytecode=false` 不动任务图（仍 3 任务）。
+- **决定性对照**：今天仍判 `is serial: runs as bytecode` 的程序 —— `mc_pi` fvm 156 ｜ `prl -t1` 159（**1.02×**）｜ `-t16` 70（**2.23×**）；`asian_mc` fvm 448 ｜ 437（**0.97×**）｜ 111（**4.05×**）。⇒ **判据在“字节码交接”这条路上已经满足**，卡的是“走哪条路”：今天三条走法（①字节码交接 ②任务图 ③逐节点解释），`fib`/`map_heavy` 被从 ① 换到了 ②（11-28 那窗口 `fib` 判词仍是 `is serial: runs as bytecode`）。
+- 规格要用的追问：`fib`/`map_heavy` 为什么不再被判为字节码交接（判据/阈值/建图变化），查出后并入本栏。
