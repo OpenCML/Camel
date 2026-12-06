@@ -18,7 +18,7 @@
 |---|---|---|---|---|
 | `try` 语法 | — | 已落尖 | — | 随 `try-syntax` 车进尖 |
 | 故障是值 | lane-witness | 在做 | — | `attempt.kinds/nested` 2/2；`lowest_index` 四后端 4/4；换底重跑六条待出 |
-| 时钟到达 | lane-kinds-oper | 已落尖 | — | `clock-arrival@f1413af728` 进 `8b633677007f` |
+| 时钟到达 | lane-kinds-oper | 在做 | — | 只落了第一步（`now() => float uses var clock`，随 `clock-arrival@f1413af728` 进 `8b633677007f`）；`until` 原语与运行时定时表未做 |
 
 ## 小项成批
 
