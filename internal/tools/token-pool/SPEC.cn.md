@@ -22,7 +22,8 @@
 - **判活**：`/proc/<pid>/stat` 存在、启动时刻与记录相同、状态不是 Z/X。pid 被别的进程复用不算活；僵尸不算活。
 - **回收**：任何一次推进都先删去死掉的持有者和死掉的排队票。所以 `show` 看到的永远是活着的持有者；持有进程退出、崩溃、被 SIGKILL 后，令牌在下一次推进时回来——有人在等时最迟一个轮询间隔（`CAMEL_TOKEN_POLL_MS`，默认 1000 ms；提交时立即唤醒等待者）。
 - **没有无主令牌**：令牌只以「某条持有记录的张数」存在，每条记录都有 pid、启动时刻、类、lane、用途。被占着却说不出是谁的令牌在这个模型里不存在。
-- 令牌属于被发放的那个进程，不属于它的后代：它退出后留下的子孙不再占令牌。池不杀任何进程。
+- 令牌属于被发放的那个进程，不属于它的后代：它退出后留下的子孙不再占令牌。
+- **池不杀任何进程，但点名持有太久的活进程**：一个进程持有令牌超过 `CAMEL_TOKEN_HOLD_ALARM_S`（3 h；funnel 类 `CAMEL_TOKEN_HOLD_ALARM_FUNNEL_S`，6 h），`show` 的 `status:` 行列出它，`alarm:` 行为它发一条（§10），写明 pid、lane、类、张数、已持有多久。结束它是运行器与协调者的事。
 
 ## 4 有效容量
 
@@ -137,7 +138,7 @@ funnel holders: <funnel 持有> of share <H′> (...)
 queue: (served in this order)
   ticket <票号> class=<类> effective=<有效类> waited=<秒>s want=<N> pid=<pid> lane=<lane> verb=<用途>[ whole[ (stands aside: ...)]]
 legacy: ...                ← 只在旧池仍有持有或旧 serve 仍在跑时出现
-status: <一句话：容量与外部负载、持有数、队首为什么在等、哪些整宽票在让出>
+status: <一句话：容量与外部负载、持有数、队首为什么在等、哪些整宽票在让出、哪些进程持有太久>
 alarm: none | ALARM <原因>[ | ALARM <原因> ...]
 free=<S−持有> held=<持有> peak=<历史峰值>
 ```
@@ -145,7 +146,8 @@ free=<S−持有> held=<持有> peak=<历史峰值>
 **告警只在真的异常时发**，判据按有效容量：
 
 - 某张票按当前容量与上限本可以被发放、它已等待 ≥ `CAMEL_TOKEN_QUEUE_STALE_S`（30 s），并且同样久没有任何等待者推进过状态（等待者每次推进都会更新 `poll.stamp`）——即等待者全部停住或卡死；或
-- 当前状态文件读不出来。
+- 当前状态文件读不出来；或
+- 一个活着的进程持有令牌超过它的类的时限（§3：3 h，funnel 6 h），每个这样的进程一条：`ALARM pid <pid> (lane <lane>, class <类>) has held <N> token(s) for <多久>, past the <时限> ...`。
 
 同一时刻有几条就在 `alarm:` 一行里以 ` | ` 连接，队列的那条在前。不告警的情形：容量被持有满（不论是池自己的持有还是外部负载把容量压到下限）；池大小意义上的空闲令牌（`free=`）多于有效容量所能发的；等待者正在被服务；整宽票在等整份或在让出。这些都由 `status:` 行说明。`show` 自己不更新 `poll.stamp`，所以反复查看不会掩盖告警；`show` 的推进会把可发的票发掉。
 
@@ -165,7 +167,7 @@ free=<S−持有> held=<持有> peak=<历史峰值>
 | `serve` | — | 一行说明此池没有 serve | 0 | 旧池的 serve 自我升级时会执行它，随即退出 |
 | `install` | — | 指向 `camel-run.sh install` | 2 | — |
 
-读取的环境变量：`CAMEL_TOKEN_DIR`、`CAMEL_TOKENS`、`CAMEL_TOKEN_CLASS`、`CAMEL_TOKEN_WAIT_S`、`CAMEL_TOKEN_CAPACITY_FLOOR`、`CAMEL_TOKEN_FUNNEL_SHARE`、`CAMEL_TOKEN_FUNNEL_RESERVE`、`CAMEL_TOKEN_BUILD_MAX`、`CAMEL_TOKEN_AGE_S`、`CAMEL_TOKEN_POLL_MS`、`CAMEL_TOKEN_QUEUE_STALE_S`、`CAMEL_LEASE_SILENCE_S`、`CAMEL_TOKEN_WHOLE`（`1` 整宽，`0` 或不设为默认；别的值拒绝）、`CAMEL_LANE`（默认当前目录名）、`CAMEL_TOKEN_WHO`、`CAMEL_TOKEN_QUIET`、`CAMEL_TOKEN_NOTE_FILE`、`CAMEL_TOKEN_REPORT`、`CAMEL_TOKENS_COVERED`、`CAMEL_TOKENS_HELD`、`CAMEL_CASE_READY_FD`、`CAMEL_HOST_HOME`（只用来找旧 serve）、`CAMEL_NODE`；测试用的 `CAMEL_TOKEN_LOAD_NOW`、`CAMEL_TOKEN_LOAD_FILE` 代替 `/proc/loadavg`。数值变量不是整数或小于下界时拒绝（退出 2）。
+读取的环境变量：`CAMEL_TOKEN_DIR`、`CAMEL_TOKENS`、`CAMEL_TOKEN_CLASS`、`CAMEL_TOKEN_WAIT_S`、`CAMEL_TOKEN_CAPACITY_FLOOR`、`CAMEL_TOKEN_FUNNEL_SHARE`、`CAMEL_TOKEN_FUNNEL_RESERVE`、`CAMEL_TOKEN_BUILD_MAX`、`CAMEL_TOKEN_AGE_S`、`CAMEL_TOKEN_POLL_MS`、`CAMEL_TOKEN_QUEUE_STALE_S`、`CAMEL_LEASE_SILENCE_S`、`CAMEL_TOKEN_WHOLE`（`1` 整宽，`0` 或不设为默认；别的值拒绝）、`CAMEL_TOKEN_HOLD_ALARM_S`、`CAMEL_TOKEN_HOLD_ALARM_FUNNEL_S`、`CAMEL_LANE`（默认当前目录名）、`CAMEL_TOKEN_WHO`、`CAMEL_TOKEN_QUIET`、`CAMEL_TOKEN_NOTE_FILE`、`CAMEL_TOKEN_REPORT`、`CAMEL_TOKENS_COVERED`、`CAMEL_TOKENS_HELD`、`CAMEL_CASE_READY_FD`、`CAMEL_HOST_HOME`（只用来找旧 serve）、`CAMEL_NODE`；测试用的 `CAMEL_TOKEN_LOAD_NOW`、`CAMEL_TOKEN_LOAD_FILE` 代替 `/proc/loadavg`。数值变量不是整数或小于下界时拒绝（退出 2）。
 
 不再读取：`CAMEL_TOKEN_LOAD_MAX`（负载只经 §4 的容量起作用）、`CAMEL_TOKEN_NONFUNNEL_CORES`（与预留是同一条规则）、`CAMEL_TOKEN_RECLAIM*`、`CAMEL_TOKEN_FUSER`（池不杀进程）、`CAMEL_TOKEN_RECHECK_S`、`CAMEL_TOKEN_POLL_S`、`CAMEL_TOKENS_SERVE_FROM_INSTALLED`、`CAMEL_INSTALL_HOST`（没有 serve，也没有第二个安装入口）。
 

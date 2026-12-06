@@ -703,7 +703,8 @@ export const RULES = [
         // internal/tools/token-pool/SPEC.cn.md section 10), made against the capacity it is issuing into:
         // the arithmetic this rule used to make from the pool's size called a capacity held at its floor
         // by outside load "free tokens while tickets wait". A capacity that is all held is the `status:`
-        // line's business, not an alarm.
+        // line's business, not an alarm. The line also names a live process that has held tokens past the
+        // time its class is expected to take; ending it is the runner's or the coordinator's call.
         id: 'token-pool-idle',
         level: 'wake',
         hold: 0,
@@ -711,9 +712,11 @@ export const RULES = [
         check: ({ m }) => {
             const p = readable(m.tokenPool) && m.tokenPool
             if (!p || typeof p.alarm !== 'string' || p.alarm === 'none' || p.alarm === '') return null
+            // Keyed by what the alarm is about: a stuck ticket first, else the longest holder.
             const ticket = /\bticket (t-\d+)/.exec(p.alarm)
+            const holder = /\bALARM pid (\d+) \(lane /.exec(p.alarm)
             return {
-                key: ticket ? ticket[1] : 'alarm',
+                key: ticket ? ticket[1] : holder ? `held-${holder[1]}` : 'alarm',
                 text: `令牌池自报告警：${p.alarm}。当时的状态：${p.status ?? '（没读到 status 行）'}。贴 \`host-tokens.sh show\` 原文。`,
             }
         },

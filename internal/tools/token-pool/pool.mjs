@@ -73,6 +73,10 @@ export function readConfig(env = process.env, facts = {}) {
         pollMs: whole('CAMEL_TOKEN_POLL_MS', 1000, 10),
         staleS: whole('CAMEL_TOKEN_QUEUE_STALE_S', 30, 1),
         silenceS: whole('CAMEL_LEASE_SILENCE_S', 60, 1),
+        // How long a live process may hold tokens before `show` names it: a run of cases is done in
+        // hours, a funnel run that builds and reads a whole layer in a few more.
+        holdAlarmS: whole('CAMEL_TOKEN_HOLD_ALARM_S', 3 * 3600, 1),
+        holdAlarmFunnelS: whole('CAMEL_TOKEN_HOLD_ALARM_FUNNEL_S', 6 * 3600, 1),
         whole: wholeWidth === '1',
         cls,
         dir: env.CAMEL_TOKEN_DIR || '/tmp/camel-tokens',
@@ -338,6 +342,43 @@ export function alarmOf(stored, ctx, { quietMs, staleMs }) {
 }
 
 const fixed = (x) => (Number.isFinite(x) ? x.toFixed(2) : '?')
+const span = (ms) => {
+    if (ms < 3_600_000) return `${Math.round(ms / 1000)} s`
+    const m = Math.floor(ms / 60_000)
+    return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}m`
+}
+
+/**
+ * The processes that have held tokens past the time a holder of their class is expected to take
+ * (`CAMEL_TOKEN_HOLD_ALARM_S`, 3 h; funnel `CAMEL_TOKEN_HOLD_ALARM_FUNNEL_S`, 6 h), longest first. They
+ * are alive -- a dead one is already taken back -- and the pool does not end them; it names them.
+ */
+export function longHoldersOf(state, ctx, cfg) {
+    const byProcess = new Map()
+    for (const h of state.holders) {
+        const key = `${h.pid}:${h.start}`
+        const p = byProcess.get(key) ?? { pid: h.pid, lane: h.lane, class: h.class, tokens: 0, since: h.grantedAt }
+        p.tokens += h.tokens
+        p.since = Math.min(p.since, h.grantedAt)
+        byProcess.set(key, p)
+    }
+    const long = []
+    for (const p of byProcess.values()) {
+        const limitMs = (p.class === 'funnel' ? cfg.holdAlarmFunnelS : cfg.holdAlarmS) * 1000
+        const heldMs = ctx.now - p.since
+        if (heldMs > limitMs) long.push({ ...p, heldMs, limitMs })
+    }
+    return long.sort((a, b) => b.heldMs - a.heldMs)
+}
+
+/** The alarm a holder past its time raises: who it is, and how long it has held. */
+export function longHolderAlarm(p) {
+    return (
+        `ALARM pid ${p.pid} (lane ${p.lane}, class ${p.class}) has held ${p.tokens} token(s) for ${span(p.heldMs)}, ` +
+        `past the ${span(p.limitMs)} a holder of its class is expected to take; it is alive, and the pool does not end it`
+    )
+}
+
 /** One sentence that says why the pool is as it is. */
 export function statusOf(state, ctx, cfg) {
     const held = heldOf(state) + (ctx.legacy || 0)
@@ -346,7 +387,12 @@ export function statusOf(state, ctx, cfg) {
             ? `capacity ${ctx.capacity} of ${cfg.size} (1m load ${fixed(ctx.load1)}: about ${ctx.outside} core(s) of work outside the pool` +
               (ctx.atFloor ? `, so the capacity is at its floor of ${Math.min(cfg.floor, cfg.size)})` : ')')
             : `capacity ${ctx.capacity} of ${cfg.size}`
-    if (state.queue.length === 0) return `${outside}; ${held} held; nobody waits`
+    const long = longHoldersOf(state, ctx, cfg)
+    const longText =
+        long.length === 0
+            ? ''
+            : `; held past their time: ${long.map((p) => `pid ${p.pid} (lane ${p.lane}, class ${p.class}, ${p.tokens} token(s), ${span(p.heldMs)})`).join(', ')}`
+    if (state.queue.length === 0) return `${outside}; ${held} held; nobody waits${longText}`
     const order = orderOf(state, ctx).map(({ t }) => t)
     const aside = order.filter((t) => standsAside(t, ctx.lim))
     const head = order.find((t) => !standsAside(t, ctx.lim))
@@ -369,7 +415,8 @@ export function statusOf(state, ctx, cfg) {
             : `; standing aside until the capacity can carry them: ${aside.map((t) => `${t.id} (whole width ${wantOf(t, ctx.lim)})`).join(', ')}`
     return (
         `${why}; ${state.queue.length} ticket(s) wait, first ${first.id} (class ${first.class}, want ${first.want}${first.whole ? ' whole' : ''}, waited ${waited} s)` +
-        asideText
+        asideText +
+        longText
     )
 }
 
@@ -1024,6 +1071,7 @@ function verbShow(cfg, sys) {
     const alarms = [
         ...(alarm ? [alarm] : []),
         ...(r.problems.length > 0 ? [`ALARM ${r.problems.join('; ')}`] : []),
+        ...longHoldersOf(state, ctx, cfg).map(longHolderAlarm),
     ]
     out.push(`alarm: ${alarms.length > 0 ? alarms.join(' | ') : 'none'}`)
     if (r.readOnly) out.push(`note: this process cannot write the pool (${r.readOnly}); what is shown was not committed`)

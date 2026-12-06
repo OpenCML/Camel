@@ -32,6 +32,8 @@ import {
     legacyHeld,
     limitsOf,
     locate,
+    longHolderAlarm,
+    longHoldersOf,
     orderOf,
     parseStat,
     Pool,
@@ -104,8 +106,8 @@ function ticket(state, cls, want, { since = T0, pid = nextPid++, whole = false }
     state.queue.push(t)
     return t
 }
-function holder(state, cls, tokens, { pid = nextPid++ } = {}) {
-    const h = { id: `h-${state.nextId++}`, pid, start: 1, tokens, want: tokens, class: cls, verb: 'run', lane: 'test', who: String(pid), since: T0, grantedAt: T0 }
+function holder(state, cls, tokens, { pid = nextPid++, grantedAt = T0 } = {}) {
+    const h = { id: `h-${state.nextId++}`, pid, start: 1, tokens, want: tokens, class: cls, verb: 'run', lane: 'test', who: String(pid), since: grantedAt, grantedAt }
     state.holders.push(h)
     return h
 }
@@ -492,6 +494,22 @@ await check('whole width: a width the capacity of the moment cannot carry stands
     assert.equal(ids(schedule(s, reading(cfg, s, { load1: 0 }))), `${w.id}:12`)
 })
 
+await check('a holder past its time is named with its pid, lane, tokens and how long; a funnel one has six hours', () => {
+    const cfg = config({ size: 10 })
+    const s = emptyState()
+    const slow = holder(s, 'test', 2, { grantedAt: T0 - 4 * 3_600_000 })
+    holder(s, 'funnel', 3, { grantedAt: T0 - 4 * 3_600_000 })
+    const seat = holder(s, 'funnel', 1, { grantedAt: T0 - 7 * 3_600_000 })
+    holder(s, 'test', 1, { grantedAt: T0 - 600_000 })
+    const ctx = reading(cfg, s)
+    const long = longHoldersOf(s, ctx, cfg)
+    assert.deepEqual(long.map((p) => p.pid), [seat.pid, slow.pid])
+    assert.equal(
+        longHolderAlarm(long[1]),
+        `ALARM pid ${slow.pid} (lane test, class test) has held 2 token(s) for 4h00m, past the 3h00m a holder of its class is expected to take; it is alive, and the pool does not end it`,
+    )
+    assert.match(statusOf(s, ctx, cfg), new RegExp(`held past their time: pid ${seat.pid} \\(lane test, class funnel, 1 token\\(s\\), 7h00m\\), pid ${slow.pid} `))
+})
 
 await check('liveness: a merge seat that asks for more than the whole capacity, without end, does not starve a test ticket', () => {
     // Three funnel tickets a second, each holding a token for three seconds: nine cores of demand on a
@@ -1019,6 +1037,18 @@ if (!linux) {
         assert.match(small.out, /small/)
     })
 
+    await check('a live process that has held tokens past its time is named in the status and the alarm, and left alone', async () => {
+        const env = envOf(poolDir(), { CAMEL_TOKEN_HOLD_ALARM_S: '1' })
+        const h = begin(['run', '2', '--', 'sleep', '30'], env)
+        await heldIs(env, 2)
+        await pause(1500)
+        const s = await show(env)
+        const alive = Boolean(systemFor().identity(h.pid))
+        kill(h)
+        assert.match(s.status, new RegExp(`held past their time: pid ${h.pid} \\(lane selftest, class test, 2 token\\(s\\), \\d+ s\\)`))
+        assert.match(s.alarm, new RegExp(`^ALARM pid ${h.pid} \\(lane selftest, class test\\) has held 2 token\\(s\\) for \\d+ s, past the 1 s`))
+        assert.ok(alive, 'the pool does not end a holder it names')
+    })
 
     await check('the alarm, end to end: a waiter stopped while its ticket could be served is named', async () => {
         const env = envOf(poolDir(), { CAMEL_TOKENS: '1', CAMEL_TOKEN_WAIT_S: '30', CAMEL_TOKEN_QUEUE_STALE_S: '1' })

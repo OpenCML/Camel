@@ -422,9 +422,11 @@ so there is no summary to read and no verdict to give.
 `host-tokens.sh show` is the pool's own reading: the capacity and what it is made of, the class limits,
 one row per held token naming its holder's pid, lane and class, the queue in the order it is served, a
 `status:` sentence that says why the pool is as it is (a capacity held at its floor by outside load is
-said there), the pool's own `alarm:` line -- raised only when a ticket could be served and no waiting
-process has looked at the pool for `CAMEL_TOKEN_QUEUE_STALE_S` (30 s), never because the pool's size shows
-free tokens -- and the census line `free=N held=N peak=N`. `issue.log` beside the state has one line per
+said there), the pool's own `alarm:` line -- raised when a ticket could be served and no waiting
+process has looked at the pool for `CAMEL_TOKEN_QUEUE_STALE_S` (30 s), and for each live process that has
+held tokens past `CAMEL_TOKEN_HOLD_ALARM_S` (3 h; funnel `CAMEL_TOKEN_HOLD_ALARM_FUNNEL_S`, 6 h), named by
+pid, lane and how long; never because the pool's size shows free tokens. The pool ends no process: a
+holder it names is the runner's or the coordinator's to end -- and the census line `free=N held=N peak=N`. `issue.log` beside the state has one line per
 issuance with the capacity it went out under, and one per holder taken back; `peak-<n>` markers record the
 most tokens ever held at once, which the runner prints on its `[TOKEN]` line.
 

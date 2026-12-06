@@ -60,6 +60,10 @@ const alarm = 'ALARM ticket t-17 (class test, want 2, waited 45 s) could be issu
 const raised = idle.check(pool({ alarm, tickets: [ticket('test', 'test', 45)], oldestWaitSeconds: 45 }))
 check('the pool\'s own alarm is relayed, keyed by its ticket', raised?.key === 't-17' && raised.text.includes(alarm), JSON.stringify(raised))
 check('a state the pool cannot read is relayed too', idle.check(pool({ alarm: 'ALARM state s-000000000012.json does not read as JSON' }))?.key === 'alarm')
+const long = 'ALARM pid 5150 (lane wt-seat, class test) has held 8 token(s) for 3h12m, past the 3h00m a holder of its class is expected to take; it is alive, and the pool does not end it'
+const held = idle.check(pool({ alarm: long }))
+check('a holder past its time is relayed, keyed by its pid, with its lane and how long', held?.key === 'held-5150' && held.text.includes('lane wt-seat') && held.text.includes('3h12m'), JSON.stringify(held))
+check('with a stuck ticket and a long holder on one line, the key is the ticket', idle.check(pool({ alarm: `${alarm} | ${long}` }))?.key === 't-17')
 
 console.log(`oversight-token-serve: ${checks} checks, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)
