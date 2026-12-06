@@ -1,0 +1,31 @@
+// One reading per case: `subject` has one standard law to fire (`+ 0`), so a run that applies the
+// standard set has fewer operators than the written function, and a run with `[int_distribute]`
+// added opens the `x * (y + 2)` shape. Each case is a program on its own, so a failure names the
+// one call it came from.
+import std
+import opt
+import { Node, nodes, op, op_name } from graph
+import { int_distribute } from rules
+
+func subject(x: int, y: int) => int {
+    return x * (y + 2) + 0
+}
+
+func opText(n: Node) => string spelling {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+func describe(f: (x: int, y: int) => int) => string spelling {
+    return view d = f {
+        nodes(d)->map<func (n: Node) => string {
+        return opText(n)
+    }>->join<'\n'>
+    }
+}
+func main() spelling sync {
+    let g = (subject->opt::optimize<rules: [int_distribute]>) !! subject
+    println('extra' + describe(g))
+}

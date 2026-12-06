@@ -579,8 +579,25 @@ std::vector<PassParam> camel::execute::detail::readPassParams(
                 // function that answers it, `rules::optimizer_rules()`, written as the call it is.
                 // The pipeline calls it once, while it reads the pipeline, and hands the pass the
                 // value (camel/execute/pass/params.h).
+                //
+                // `[]` is that same value written as a literal: an empty set, "no extra rules".
+                // It is read here, in this branch and nowhere else, as the call of the function
+                // that answers it (`rules::no_rules()`), so `[]` travels the one path a rule set
+                // travels -- no second way of making an empty value exists.
                 std::string qualified;
                 if (pair->size() > 1 && pair->at(1)->size() > 0) {
+                    const auto &expr = pair->at(1)->at(0);
+                    // `[]` is read by the form it is written in: an array literal has the elements
+                    // it lists, and no others, so the empty one says "no extra rules".
+                    const auto *array =
+                        expr != nullptr && expr->type() == ast::LoadType::Data
+                            ? dynamic_cast<const ast::ArrayDataLoad *>(expr->load().get())
+                            : nullptr;
+                    if (array != nullptr && array->geneCode() == "[]") {
+                        qualified = "rules::no_rules";
+                    }
+                }
+                if (pair->size() > 1 && pair->at(1)->size() > 0 && qualified.empty()) {
                     const auto &expr = pair->at(1)->at(0);
                     // A call is a `Call` node whose children are the callee and the two argument
                     // lists (camel/parse/ast/data.h, ReservedDataOp::Call); `f()` writes no

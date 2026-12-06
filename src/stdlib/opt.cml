@@ -31,8 +31,8 @@
 
 import { flatten, all, any, drop, flat_map, unique } from array
 import { Node, Graph, NodeKind, graphs, nodes, nodes_before_edits, inputs, with_inputs, value_users, users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, reads_written_slot, ungated, reaches as reaches_node, control_regions, attributes_merge, merge_attributes, declaration_tags, is_constant, constant_bytes, type_of, type_name, permissions, constant, id, replace, erase, eval, inline_call } from graph
-import { saturate as saturate_rules } from rewrite
-import { algebra as algebra_laws, distribution, simplify } from rules
+import { Rule, rewrite as rewrite_rules, saturate as saturate_rules } from rewrite
+import { algebra as algebra_laws, distribution, optimizer_rules, simplify } from rules
 import { ref, get as read_cell, set as write_cell } from state
 import { is_function } from types
 
@@ -713,15 +713,21 @@ func same_function::<F>(a: F, b: F) => bool {
 
 /// One round of the pipeline's stages in the order the C++ pass runs them: inline, fold, cse,
 /// algebra, dce (`std/cxx/opt/generic/generic.cpp`, the round at `simplifyGraph`).
-func optimize_round::<F>(f: F, growth_budget: int, constant_budget: int, safe_fp: bool) => F! when is_function::<F>() {
-    return f->inline<growth_budget: growth_budget> -> fold<constant_budget: constant_budget> -> cse -> algebra<strict: safe_fp> -> dce
+/// The algebraic stage runs the caller's `rules` **together with** the standard set, never in place
+/// of it: `concat(optimizer_rules(), rules)` puts the standard laws first and the extra ones after,
+/// which is the order `rewrite` reads a set in -- a rule that matches earlier wins, so a standard law
+/// is applied as it always was and an extra rule sees the graph those laws left, not the other way
+/// round. A caller who wants its own laws and nothing else writes `f->rewrite<rules>`, not this.
+func optimize_round::<F>(f: F, growth_budget: int, constant_budget: int, safe_fp: bool, rules: Rule[]) => F! when is_function::<F>() {
+    let laws = concat(optimizer_rules(), rules)
+    return f->inline<growth_budget: growth_budget> -> fold<constant_budget: constant_budget> -> cse -> rewrite_rules<rules: laws, strict: safe_fp> -> dce
 }
 
-func optimize_from::<F>(f: F, round: int, growth_budget: int, constant_budget: int, safe_fp: bool, max_rounds: int) => F! when is_function::<F>() {
-    let next = optimize_round(f, growth_budget, constant_budget, safe_fp)
+func optimize_from::<F>(f: F, round: int, growth_budget: int, constant_budget: int, safe_fp: bool, max_rounds: int, rules: Rule[]) => F! when is_function::<F>() {
+    let next = optimize_round(f, growth_budget, constant_budget, safe_fp, rules)
     return match next {
         case error e => next
-        case g => if round + 1 >= max_rounds || same_function(g, f) then g else optimize_from(g, round + 1, growth_budget, constant_budget, safe_fp, max_rounds)
+        case g => if round + 1 >= max_rounds || same_function(g, f) then g else optimize_from(g, round + 1, growth_budget, constant_budget, safe_fp, max_rounds, rules)
     }
 }
 
@@ -738,7 +744,7 @@ func optimize_from::<F>(f: F, round: int, growth_budget: int, constant_budget: i
 /// `->pass<parameter: value>` form.
 /// @example (func (x: int) { x * 3 + x * 4 })->optimize
 #macro
-with <growth_budget: int = 4096, constant_budget: int = 8388608, safe_fp: bool = false, max_rounds: int = 16>
+with <growth_budget: int = 4096, constant_budget: int = 8388608, safe_fp: bool = false, max_rounds: int = 16, rules: Rule[] = []>
 export func optimize::<F>(f: F) => F! when is_function::<F>() {
-    return optimize_from(f, 0, growth_budget, constant_budget, safe_fp, max_rounds)
+    return optimize_from(f, 0, growth_budget, constant_budget, safe_fp, max_rounds, rules)
 }

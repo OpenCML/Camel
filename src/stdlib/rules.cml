@@ -399,6 +399,16 @@ export func optimizer_rules() => Rule[] {
     return concat(algebra, accuracy_laws)
 }
 
+/// The empty rule set, as a function a `with` parameter default can name: a pass parameter's
+/// default must be a compile-time value and a `Rule[]` is not one, so the default is written as the
+/// qualified call the pipeline makes -- `rules: Rule[] = []` reads as `rules::no_rules()`. An empty
+/// set and "no extra rules" are the same thing, and this is that value by the one path a rule set
+/// travels.
+/// @example rules::no_rules()
+export func no_rules() => Rule[] {
+    return []
+}
+
 /// The laws of `algebra` and the accuracy laws, one way, to a fixpoint, under the numeric policy
 /// of the pass. `strict` grants no permission, as `std::opt safe_fp=true` does, so only the laws
 /// that need none fire.
