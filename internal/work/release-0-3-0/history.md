@@ -532,3 +532,10 @@ enamed = 0、真缺 0。
 - **`lane/release-0-3-0-fvm-void-return @ f22a7ea9ed`**：**文本冲突**（`docs/diagnostics.md`、`src/kernel/core/error/diagnostics/messages/semantic.{cpp,h}`）。同一车道换底解冲突，只保它自己的意图。
 - 两笔**各自交回**（sha、`diff --stat`、`porcelain 0`、点名读数），交回后进下一批；不并枝、不推远端。
 - **同批的五个已合**：`silent-spawn→ebb82638ce`、`recompute-tag→213609f436`、`record-one-producer→db2b1b033f`、`reading-expectations→47ceb5166c`、`module-root-writes-narrow→ba3c3e7d8f`。
+
+### 12-06 21:20 结账：`lane/release-0-3-0-fvm-void-return` 落尖（`59fb112a466b`）
+
+- 枝尖 `3bed8a62a1e3b730c5d75073b02887fad1501ef4`（换底到 `148861fa8ee7`，1 笔、23 文件 478+/18−、`porcelain` 0）；4 车批落尖 `59fb112a466b`（`4b6c911629→3169a3d5eaea`，`pushed yes`）。
+- 判据在最终 sha 上取：`-Plan 'compile/return_type, runtime/exit_type, runtime/invariants' -Tier fast -Jobs 2 -QueueOnTreeLock` ⇒ `BUILD_EXIT=0`、`[SUMMARY] total: 30, pass: 30, fail: 0`、`[provenance] tip 3bed8a62a1…`（binary 21:09:19、sha256 `2b86beec4973`）、`[TREE] 0 before / 0 after`；反例侧 `body_gives_no_value`（48.54 ms）与 `body_gives_no_value_void_tail`（55.66 ms）按名断言绿，`void_declared`/`void_tail_print`/`void_undeclared`/`void_value_anchor` 四后端（fvm/nvm/jit/prl）全绿，`runtime.invariants/no_value_return_commit`、`no_value_return_is_not_zero` 绿。
+- 换底解冲突：`semantic.{h,cpp}` 保留新尖的 `TopLevelValueHasEffect`(0x22E)/`ExportedFunctionNeedsResultType`(0x233)，只加 `BodyGivesNoValue = 0x000234` 与它那一条消息；`docs/diagnostics.md` 由 `--write` 重排到 357 条（`--verify-doc` 通过）。git rerere 曾自动套上一轮旧解法、会丢新尖那两条，已推倒重做并核过三条消息齐全。
+- 留给后续：`-Check ast-hashes` 14 条 stale（5 mismatch 继承红 + 9 missing，本枝 7 份新 case 在内）归 `lane-misc` 窄口重录，本车道未 `--update`；`coverage-table.json` 因本枝新增 7 份 case 需重生成，重生成验证后未提交、树已复原。
