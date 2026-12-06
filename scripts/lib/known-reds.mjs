@@ -218,14 +218,15 @@ export function readingsOfCommits(dir, shas) {
     return { reds, plans: [...plans], names }
 }
 /**
- * The reds a set of tables and readings does not list, split three ways. A case whose plan declares it
- * `flaky` names the defect that makes it fail on its own, and the runner has already given it its
- * second attempt: its red is printed and recorded and does not stop a batch. Every other red outside
- * the evidence is judged by the range the evidence covers (`covered`, the plan ids some reading of the
- * same parts actually read): a case whose plan was read and not found red there is new, and a case
- * whose plan no such reading read is outside its range -- named apart, not called new, because a merge
- * is not where a case that no reading has covered is judged. `covered` omitted says no range was ever
- * stated, and then every red outside the evidence is new.
+ * The reds a set of tables and readings does not list, split three ways. A row a reading wrote before
+ * the runner stopped recording an intermittent case as such names the defect that made it fail on its
+ * own: it is read and kept apart, and does not stop a batch. Nothing writes that marker now, so a
+ * reading written today contributes none. Every other red outside the evidence is judged by the range
+ * the evidence covers (`covered`, the plan ids some reading of the same parts actually read): a case
+ * whose plan was read and not found red there is new, and a case whose plan no such reading read is
+ * outside its range -- named apart, not called new, because a merge is not where a case that no
+ * reading has covered is judged. `covered` omitted says no range was ever stated, and then every red
+ * outside the evidence is new.
  */
 export function splitReds(reds, { known, covered = null }) {
     const outside = reds.filter((row) => !isKnownRed(row, known))

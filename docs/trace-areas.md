@@ -77,8 +77,8 @@ the repository. The same tree, read through the runner's own loader at `97259a85
 **329 of those 524 blocks are fast tier, and `npm test` selects them today**: the rule asks for the
 layer, not for a directory list, so a directory nobody names by hand is still run whenever somebody
 runs the fast layer. Whether they are red is a question about what we looked at, not a hole in the
-repository. The other 195 blocks are slow, milestone or debug tier, and the fast layer reaches them
-only through a named plan file or not at all.
+repository. The other 195 blocks are slow, milestone or (at that commit) debug tier, and the fast
+layer reaches them only through a named plan file or not at all.
 
 | Not named by our `-Plan` calls | Files | Blocks | Entries | of which fast |
 |---|---|---|---|---|

@@ -282,7 +282,7 @@ function readConfig(file) {
         b,
         select: {
             plans: (select.plans || ['test/plans']).map((entry) => String(entry)),
-            skip_tiers: (select.skip_tiers || ['debug']).map((entry) => String(entry)),
+            skip_tiers: (select.skip_tiers || []).map((entry) => String(entry)),
         },
         compare: {
             output: compare.output !== false,
@@ -399,9 +399,7 @@ function classify(block, config) {
     if (config.select.skip_tiers.includes(String(tier))) {
         return {
             kind: 'excluded',
-            reason:
-                `tier=${tier}: this tier is not run on a Release install (the deliberate abort of ` +
-                'test/plans/debug needs a Debug build)',
+            reason: `tier=${tier}: this tier is not run on this install (the config's skip_tiers names it)`,
         }
     }
     const args = (block.args || []).map((word) => String(word))

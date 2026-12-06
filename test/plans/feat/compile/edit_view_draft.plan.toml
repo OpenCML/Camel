@@ -1,5 +1,5 @@
 id = "compile.edit_view_draft"
-tier = "debug"
+build = ["debug"]
 tags = ["feat","compile","edit-view"]
 desc = "The design's block head alone, in a Debug build: whatever the compiler says about this file is what it says about the production."
 

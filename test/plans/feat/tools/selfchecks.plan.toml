@@ -245,6 +245,21 @@ expect_stdout_contains = [" checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
+# Fast: 0.4 s. The run script is generated here and read, never sent: no host, no ssh.
+[[tests]]
+name = "selfchecks.camel_remote_run_script"
+tier = "slow"
+desc = "`internal/tools/camel-remote-run-script.test.ps1`: the script `camel-remote.ps1` sends the host is read from its own here-string -- a double-quoted here-string assigned once, written as LF without a BOM, every interpolated variable one this file binds, every escape resolving to the character the host needs, the command substitutions it wrote all reaching the host, and the markers and paths the checkers open the run with present by name."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-run-script.test.ps1"
+args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
+skip_unless = ["node", "test/tools/have-windows.mjs"]
+expect_exit = 0
+expect_stdout_contains = [" checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
 # Fast: 0.5 s.
 [[tests]]
 name = "selfchecks.camel_remote_fetch"
@@ -1202,7 +1217,7 @@ timeout_ms = 180000
 # called new.
 [[tests]]
 name = "selfchecks.known_reds"
-desc = "`test/tools/known-reds.test.mjs`: a reading of a commit is read back as its plans and its reds with the plan paths cut back to the tree's own shape, a reading taken on a dirty checkout contributes neither reds nor plans, and the judgement over that evidence splits the reds a table does not list into known, new (the plan was read and the case was not found red there) and out-of-range (no reading read the plan), with a declared flaky case counted apart."
+desc = "`test/tools/known-reds.test.mjs`: a reading of a commit is read back as its plans and its reds with the plan paths cut back to the tree's own shape, a reading taken on a dirty checkout contributes neither reds nor plans, and the judgement over that evidence splits the reds a table does not list into known, new (the plan was read and the case was not found red there) and out-of-range (no reading read the plan), with a row an old reading marked intermittent counted apart."
 kind = "behavior"
 tier = "fast"
 tool = "node"

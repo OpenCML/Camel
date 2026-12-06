@@ -1,0 +1,266 @@
+# What `camel-remote.ps1` sends the host as `run.sh`, read without a host.
+#
+# The run script is a double-quoted here-string assigned to `$remoteScript` and written out as a file
+# (the file is the reason: a string piped into `ssh bash -s` arrives with the pipe's encoding, and a CR
+# before a newline makes `exit 0` fail with "numeric argument required"). Its failures are not logic
+# failures -- the PowerShell around it is right and the bash the host receives is wrong. Two of the
+# ways that has happened:
+#
+#   * an escaping mistake: a bash `$` written without its backtick is interpolated by PowerShell and
+#     arrives as an empty string, and a backtick before a newline eats the newline;
+#   * a variable that is not assigned on this path: it interpolates to the empty string, so the host
+#     receives a script with a hole where a path, a bound or a flag name should be.
+#
+# So the script is read here and checked as a script: the here-string form and the write that keeps
+# its bytes, the lines it must carry verbatim (the `set -u` it opens with, the tree and scratch paths,
+# the in-band exit marker), every PowerShell variable it interpolates being one this file assigns, and
+# -- with Git for Windows' bash on this machine -- `bash -n` accepting the generated text once each
+# interpolation stands in as a word. Nothing is sent anywhere, no checkout is touched, and nothing is
+# built.
+#
+# The push step is checked on the same reading because it decides which run this script belongs to:
+# the push is tried twice, and the script has to be the same bytes whichever try carried it, so the
+# generated script may name none of the push step's variables.
+#
+#   pwsh -NoProfile -File internal/tools/camel-remote-run-script.test.ps1
+
+[CmdletBinding()]
+param(
+    # Keep the generated script for inspection.
+    [switch]$Keep
+)
+
+$ErrorActionPreference = 'Stop'
+
+$script:failed = 0
+$script:checked = 0
+$script:skipped = 0
+
+function Check {
+    param([string]$Name, [bool]$Ok, [string]$Detail = '')
+    $script:checked++
+    if ($Ok) {
+        Write-Host "  PASS  $Name"
+    } else {
+        $script:failed++
+        Write-Host "  FAIL  $Name"
+        if ($Detail) { foreach ($line in ($Detail -split "`n")) { Write-Host "        $line" } }
+    }
+}
+
+function Skip {
+    param([string]$Name, [string]$Why)
+    $script:skipped++
+    Write-Host "  SKIP  $Name -- $Why"
+}
+
+$toolPath = Join-Path $PSScriptRoot 'camel-remote.ps1'
+if (-not (Test-Path -LiteralPath $toolPath)) {
+    Write-Host "  FAIL  the tool is beside this test"
+    Write-Host "1 checks, 1 failed"
+    exit 1
+}
+
+$tokens = $null
+$parseErrors = $null
+$toolAst = [System.Management.Automation.Language.Parser]::ParseFile($toolPath, [ref]$tokens, [ref]$parseErrors)
+
+# --- the run script, as the tool writes it -----------------------------------------------
+$assignments = @($toolAst.FindAll({
+            param($node)
+            $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+            $node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
+            $node.Left.VariablePath.UserPath -eq 'remoteScript'
+        }, $true))
+Check 'the tool assigns $remoteScript exactly once' ($assignments.Count -eq 1) "found $($assignments.Count)"
+
+$scriptNode = $null
+if ($assignments.Count -eq 1) { $scriptNode = $assignments[0].Right.Expression }
+Check 'the run script is a here-string, so its bytes are written as they were written here' `
+    (($null -ne $scriptNode) -and
+     ($scriptNode -is [System.Management.Automation.Language.ExpandableStringExpressionAst]) -and
+     ($scriptNode.StringConstantType.ToString() -eq 'DoubleQuotedHereString')) `
+    "the assignment's right side is a $($scriptNode.GetType().Name)"
+
+$rawText = if ($null -ne $scriptNode) { $scriptNode.Extent.Text } else { '' }
+$bodyStart = $rawText.IndexOf("`n") + 1
+$bodyEnd = $rawText.LastIndexOf("`n" + '"@')
+Check 'the here-string is closed by its own delimiter on a line of its own' `
+    ($bodyStart -gt 0 -and $bodyEnd -gt $bodyStart) `
+    "the text around the terminator is [$($rawText.Substring([Math]::Max(0, $rawText.Length - 6)))]"
+
+$body = if ($bodyEnd -gt $bodyStart) { $rawText.Substring($bodyStart, $bodyEnd - $bodyStart) } else { '' }
+
+# The write that keeps the bytes: the script is turned into LF and written as UTF-8 without a BOM.
+$writeText = @($toolAst.FindAll({
+            param($node)
+            $node -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and
+            $node.Member -is [System.Management.Automation.Language.StringConstantExpressionAst] -and
+            $node.Member.Value -eq 'WriteAllText' -and
+            ($node.Extent.Text -match 'remoteScript')
+        }, $true))
+Check 'the here-string is written to run.sh as a file, not piped as a string' ($writeText.Count -ge 1) `
+    "found $($writeText.Count) write(s)"
+$writeSource = if ($writeText.Count -ge 1) { $writeText[0].Extent.Text } else { '' }
+Check 'the write turns the script into LF, so no CR reaches the host' ($writeSource -match '`r`n') `
+    $writeSource
+Check 'the write is UTF-8 without a BOM, so the first byte is a byte of the script' `
+    ($writeSource -match 'UTF8Encoding\(\$false\)') $writeSource
+
+# --- the lines the host has to receive verbatim ------------------------------------------
+# `set -u` and not `set -e`: the run's exit code travels in-band on its own last line, and a stage
+# that ends non-zero has its code read and carried by the script itself -- `set -e` would end the
+# session before the marker line and the caller would hear no code at all.
+$firstLine = ($body -split "`n")[0]
+Check 'the script opens with set -u' ($firstLine.Trim() -eq 'set -u') "the first line is [$firstLine]"
+
+$keyLines = [ordered]@{
+    'the tree it works in'          = 'R=`$HOME/camel-work/$name'
+    'the scratch directory it removes at the end' = "cd /tmp && rm -rf '`$remoteScratch'"
+    'the in-band exit marker'       = 'echo "__CAMEL_REMOTE_EXIT__=`$code"'
+    'the exit that follows the marker' = 'exit `$code'
+    'the marker a failed tree prints' = '__CAMEL_REMOTE_TREE_FAILED__'
+    'the marker the checkers open with' = '__CAMEL_REMOTE_CHECKS_START__'
+    'the marker a red checker prints' = '__CAMEL_REMOTE_CHECKS_FAILED__'
+    "where a killed run's output is kept" = '`$HOME/$($cfg.hostWorkRoot)/.remote-runs'
+}
+foreach ($key in $keyLines.Keys) {
+    $literal = $keyLines[$key]
+    Check "the script carries $key" ($body.Contains($literal)) "missing: $literal"
+}
+
+# --- every PowerShell variable it interpolates is one this file assigns --------------------
+# An unassigned variable interpolates to the empty string: the host then receives a script with a
+# hole where a path, a bound or a flag name should be, and the failure shows up as bash syntax or as
+# a message about something else entirely. The set below is every name the file can bind -- a
+# parameter, an assignment (including a tuple's parts), a loop variable, or a catch's `$_` -- plus
+# the automatic names PowerShell binds itself.
+$automatic = @(
+    '_', 'args', 'Error', 'false', 'input', 'IsLinux', 'IsMacOS', 'IsWindows', 'LASTEXITCODE',
+    'Matches', 'MyInvocation', 'null', 'OFS', 'PID', 'PSBoundParameters', 'PSCmdlet', 'PSItem',
+    'PSScriptRoot', 'PSVersionTable', 'true', 'this'
+)
+$bound = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+foreach ($parameter in $toolAst.ParamBlock.Parameters) { [void]$bound.Add($parameter.Name.VariablePath.UserPath) }
+$binders = @($toolAst.FindAll({
+            param($node)
+            ($node -is [System.Management.Automation.Language.AssignmentStatementAst]) -or
+            ($node -is [System.Management.Automation.Language.ForEachStatementAst]) -or
+            ($node -is [System.Management.Automation.Language.ParamBlockAst]) -or
+            ($node -is [System.Management.Automation.Language.ForStatementAst])
+        }, $true))
+foreach ($binder in $binders) {
+    if ($binder -is [System.Management.Automation.Language.AssignmentStatementAst]) {
+        $lefts = if ($binder.Left -is [System.Management.Automation.Language.ArrayLiteralAst]) {
+            @($binder.Left.Elements)
+        } else { @($binder.Left) }
+        foreach ($left in $lefts) {
+            if ($left -is [System.Management.Automation.Language.VariableExpressionAst]) {
+                [void]$bound.Add($left.VariablePath.UserPath)
+            }
+        }
+    } elseif ($binder -is [System.Management.Automation.Language.ForEachStatementAst]) {
+        [void]$bound.Add($binder.Variable.VariablePath.UserPath)
+    } elseif ($binder -is [System.Management.Automation.Language.ForStatementAst]) {
+        foreach ($initializer in @($binder.Initializer)) {
+            if ($initializer -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+                $initializer.Left -is [System.Management.Automation.Language.VariableExpressionAst]) {
+                [void]$bound.Add($initializer.Left.VariablePath.UserPath)
+            }
+        }
+    } else {
+        foreach ($parameter in $binder.Parameters) { [void]$bound.Add($parameter.Name.VariablePath.UserPath) }
+    }
+}
+
+$interpolated = @()
+if ($null -ne $scriptNode) {
+    $interpolated = @($scriptNode.NestedExpressions |
+            Where-Object { $_ -is [System.Management.Automation.Language.VariableExpressionAst] } |
+            ForEach-Object { $_.VariablePath.UserPath })
+}
+$unknown = @($interpolated | Sort-Object -Unique | Where-Object { -not $bound.Contains($_) -and $automatic -notcontains $_ })
+Check 'every variable the script interpolates is one this file binds' ($unknown.Count -eq 0) `
+    ("interpolated but never assigned: " + ($unknown -join ', '))
+Check 'the script interpolates the names a run cannot do without' `
+    (($interpolated -contains 'name') -and ($interpolated -contains 'remoteScratch') -and
+     ($interpolated -contains 'verifyTag') -and ($interpolated -contains 'checkBlocks')) `
+    ($interpolated | Sort-Object -Unique) -join ', '
+
+# --- the generated script, resolved and parsed by bash ------------------------------------
+# Each interpolation stands in as one word (which is what an empty one would not be), the
+# PowerShell escapes are resolved the way the engine resolves them, and what is left is the text the
+# host would run. A `$(...)` that survives this is a command substitution written for bash.
+$generated = $body
+$nested = @($scriptNode.NestedExpressions) | Sort-Object { $_.Extent.StartOffset } -Descending
+foreach ($node in $nested) {
+    $start = $node.Extent.StartOffset - $scriptNode.Extent.StartOffset - $bodyStart
+    $length = $node.Extent.EndOffset - $node.Extent.StartOffset
+    if ($start -ge 0 -and ($start + $length) -le $generated.Length) {
+        $generated = $generated.Substring(0, $start) + 'x' + $generated.Substring($start + $length)
+    }
+}
+$generated = $generated.Replace('``', [string][char]1)
+$generated = $generated -replace '`\r?\n', [char]10
+$generated = [regex]::Replace($generated, '`(.)', '$1')
+$generated = $generated.Replace([string][char]1, '`')
+$generated = $generated.Replace("`r`n", "`n")
+
+# A backtick the host has to see is one the source wrote as two: a comment quoting a shell's `` `...` ``
+# is the case, and its escape resolves to the one backtick it was written as. Any other surviving
+# backtick is an escape that did not resolve to the character the host needs.
+$doubled = ([regex]::Matches($body, '``')).Count
+$leftover = ([regex]::Matches($generated, '`')).Count
+Check 'resolving the escapes leaves only the backticks the text wrote as two' ($leftover -eq $doubled) `
+    "$leftover backtick(s) left, $doubled written doubled"
+# Every `$(...)` the host runs is one this file escaped for it. A PowerShell subexpression is
+# substituted above, so a surviving one means the text was written for the wrong engine -- and a
+# lost one means a bash command substitution was interpolated away.
+$hostSubstitutions = ([regex]::Matches($generated, '\$\(')).Count
+$escapedForHost = ([regex]::Matches($body, '`\$\(')).Count
+Check 'the script hands the host the command substitutions it wrote, all of them' `
+    ($hostSubstitutions -eq $escapedForHost) "host sees $hostSubstitutions, the source escaped $escapedForHost"
+
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ('camel-run-script-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $scratch -Force | Out-Null
+try {
+    $generatedFile = Join-Path $scratch 'run.sh'
+    [System.IO.File]::WriteAllText($generatedFile, $generated + "`n", (New-Object System.Text.UTF8Encoding($false)))
+    Check 'the generated text is the run script and not a stub' ($generated.Length -gt 40000) `
+        "$($generated.Length) characters"
+
+    $bash = $null
+    try {
+        . (Join-Path $PSScriptRoot 'git-bash.ps1')
+        $bash = Get-GitBash
+    } catch {
+        $bash = $null
+    }
+    if ($bash) {
+        $bashErrors = @(& $bash -n $generatedFile 2>&1)
+        Check 'bash -n accepts the generated script' ($LASTEXITCODE -eq 0) ($bashErrors -join "`n")
+        if ($Keep) { Write-Host "  INFO  the script checked: $generatedFile" }
+    } else {
+        Skip 'bash -n accepts the generated script' 'no Git for Windows bash on this machine'
+    }
+} finally {
+    if (-not $Keep) { Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+# --- the push step cannot change which script the host gets --------------------------------
+# The push is tried twice, five seconds apart. The script is generated and written before it, so both
+# tries carry the same bytes -- unless the script interpolates something the push step assigns, in
+# which case a run retried into a second attempt would send a different script than the first one.
+$pushNames = @('pushAttempts', 'pushExit', 'pushLog', 'pushOutput', 'pushTry')
+$leaked = @($interpolated | Sort-Object -Unique | Where-Object { $pushNames -contains $_ })
+Check 'the generated script names nothing the push step assigns' ($leaked.Count -eq 0) `
+    ("interpolated from the push step: " + ($leaked -join ', '))
+
+# The push step is not this test's: its shape -- a loop of two tries and the block that reports the
+# second failure -- is read by the test for that change, and a second test of one thing is no test.
+# --- result -------------------------------------------------------------------------------
+Write-Host ''
+Write-Host ("{0} checks, {1} failed" -f $script:checked, $script:failed)
+if ($script:skipped -gt 0) { Write-Host ("{0} skipped" -f $script:skipped) }
+if ($script:failed -gt 0) { exit 1 }
+exit 0

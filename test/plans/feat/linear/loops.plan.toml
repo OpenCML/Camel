@@ -1,7 +1,6 @@
 id = "linear.loops"
 order = 348
 tier = "fast"
-debug_tier = true # also selected by --tier debug (Debug build)
 tags = ["feat", "linear", "loops"]
 desc = "The structured loop (design principles 3.10): the `do` form compiled to a LOOP node with its condition and body regions, run by every back end (nvm, fvm, jit and prl in the frame of the function, each reading the same regions), the elements a string, a map and a tensor give it (11.1, 11.3), its diagnostics, and the refusals of the consumers that do not handle it yet. The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects."
 

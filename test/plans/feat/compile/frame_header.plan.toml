@@ -1,5 +1,5 @@
 id = "compile.frame_header"
-tier = "debug"
+build = ["debug"]
 tags = ["feat","compile","frame"]
 desc = "The frame header a standalone build writes: the reading is the header the compiler emits for a program run by the standalone harness."
 

@@ -2,17 +2,18 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * A plan that declares `profile_build = true` on Release: its entries are skipped with the reason,
- * not started and reported red for output a Release build cannot print.
+ * A plan whose entries are only meaningful on a Profile build -- the one whose counters are compiled
+ * in -- says so once, `build = ["profile"]`, and a Release run skips its entries with the reason
+ * rather than starting them and reporting red for output that build cannot print.
  *
  * Four readings, on the runner's own functions:
  *
- *   1. `loadPlanEntries` marks every entry of the plan (`__profileBuild`), inherited from the plan's
- *      field rather than written on each test;
+ *   1. `loadPlanEntries` gives every entry of the plan the plan's list (`__build`), and says the
+ *      answer came from the plan rather than from each test;
  *   2. when the binary names itself a Release build (`--version` says `(Build …)`) the answer is a
- *      skip whose reason names the plan's declaration and says `this build is Release`;
+ *      skip whose reason names the declaration and says `this build is Release`;
  *   3. when the binary names itself a Profile build the answer is `null` -- the entry may run;
- *   4. a plan that does not declare it answers `null` on any build, so nothing that never asked for
+ *   4. a plan that declares no `build` answers `null` on any build, so nothing that never asked for
  *      a Profile build is skipped.
  *
  * The word a binary answers is named here rather than probed (`options.buildWord`), so this test
@@ -27,7 +28,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildWordOfVersion, loadPlanEntries, profileBuildAnswer } from './run-tests.mjs';
+import { buildAnswer, buildWordOfVersion, loadPlanEntries } from './run-tests.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'profile-build-'));
@@ -47,29 +48,31 @@ function planFile(name, extra) {
     return file;
 }
 
-const marked = planFile('marked.plan.toml', 'profile_build = true');
+const marked = planFile('marked.plan.toml', 'build = ["profile"]');
 const plain = planFile('plain.plan.toml', 'desc = "reads no instrumented output"');
 
 const markedEntries = loadPlanEntries(marked).entries;
 check(
-    'every entry of a plan that declares profile_build carries it',
-    markedEntries.length === 2 && markedEntries.every((one) => one.__profileBuild === true),
-    `entries=${markedEntries.map((one) => `${one.name}:${one.__profileBuild}`).join(',')}`,
+    'every entry of a plan that declares build = ["profile"] carries it, and says the plan said so',
+    markedEntries.length === 2 &&
+        markedEntries.every((one) => Array.isArray(one.__build) && one.__build.join(',') === 'profile') &&
+        markedEntries.every((one) => one.__buildFrom === 'plan'),
+    `entries=${markedEntries.map((one) => `${one.name}:${one.__build}:${one.__buildFrom}`).join(',')}`,
 );
 
-const releaseAnswer = profileBuildAnswer(markedEntries[0], { buildWord: 'Build' });
+const releaseAnswer = buildAnswer(markedEntries[0], { buildWord: 'Build' });
 check(
     'a binary that names itself a Release build skips the entry, and the reason says so',
     releaseAnswer?.skip !== undefined &&
-        /profile_build = true/.test(releaseAnswer.skip) &&
+        /build = \[profile\]/.test(releaseAnswer.skip) &&
         /this build is Release/.test(releaseAnswer.skip),
     JSON.stringify(releaseAnswer),
 );
 
-const profileAnswer = profileBuildAnswer(markedEntries[0], { buildWord: 'Profile' });
+const profileAnswer = buildAnswer(markedEntries[0], { buildWord: 'Profile' });
 check('a binary that names itself a Profile build may run', profileAnswer === null, JSON.stringify(profileAnswer));
 
-const unknownAnswer = profileBuildAnswer(markedEntries[0], { buildWord: null });
+const unknownAnswer = buildAnswer(markedEntries[0], { buildWord: null });
 check(
     'a binary whose version line names no kind of build is not read as a Profile build',
     unknownAnswer?.skip !== undefined && /names no kind of build/.test(unknownAnswer.skip),
@@ -88,9 +91,9 @@ check(
 const plainEntries = loadPlanEntries(plain).entries;
 check(
     'a plan that does not declare it is not skipped on Release',
-    plainEntries.every((one) => one.__profileBuild === undefined) &&
-        profileBuildAnswer(plainEntries[0], { buildWord: 'Build' }) === null,
-    JSON.stringify(plainEntries.map((one) => one.__profileBuild)),
+    plainEntries.every((one) => one.__build === undefined) &&
+        buildAnswer(plainEntries[0], { buildWord: 'Build' }) === null,
+    JSON.stringify(plainEntries.map((one) => one.__build)),
 );
 
 fs.rmSync(work, { recursive: true, force: true });

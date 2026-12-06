@@ -111,10 +111,10 @@ check(
     JSON.stringify({ newReds: withoutRange.newReds, gap: withoutRange.gap }),
 )
 check(
-    'a case the plan declares flaky is neither new nor a gap: its own defect has its own row',
-    splitReds([{ plan: 'exemplars', test: 'a_flaky_case', flaky: 'its own defect' }], { known: new Set(), covered: new Set() }).intermittent
+    'a row an old reading marked intermittent is neither new nor a gap: it keeps its own row',
+    splitReds([{ plan: 'exemplars', test: 'an_unsteady_case', flaky: 'its own defect' }], { known: new Set(), covered: new Set() }).intermittent
         .length === 1,
-    'a declared flaky case was judged as new',
+    'a row an old reading marked intermittent was judged as new',
 )
 
 // The rule a merge's known set is built by: the base tip's own reading says what was already red; a

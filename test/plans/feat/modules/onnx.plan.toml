@@ -3618,7 +3618,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "ort_library_in_build"
-tier = "debug"
+build = ["debug"]
 desc = "After the build, the install the run uses carries `onnxruntime.dll` (Windows) or `libonnxruntime.so.1` (Linux) under `$CAMEL_HOME/lib` (Windows also `$CAMEL_HOME/bin`). The program prints the path and the size of every candidate it finds, and exits 1 naming the missing step when it finds none."
 kind = "behavior"
 tool = "python"
@@ -3635,7 +3635,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "ort_absent_refuses"
-tier = "debug"
+build = ["debug"]
 desc = "A shadow `CAMEL_HOME` (every real entry symlinked, `lib` without the onnxruntime file) runs the same MLP program: `run` answers `ExportUnsupported: onnx: cannot load ...` and the program prints `first run failed`. The case prints `counter-check: refused` when the runtime is what does the work, and `counter-check: RAN WITHOUT ORT` if a number comes back with no library."
 kind = "behavior"
 tool = "python"

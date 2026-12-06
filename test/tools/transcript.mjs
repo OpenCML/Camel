@@ -33,16 +33,15 @@ import { fileURLToPath } from 'node:url'
 export const TRANSCRIPT_NAME = 'transcript.txt'
 
 /**
- * One case line. The seven verdicts the runner prints, and nothing else: a failure's detail lines
+ * One case line. The six verdicts the runner prints, and nothing else: a failure's detail lines
  * are indented under their case line, a plan header is `[PLAN]`, and the roster of names that only
  * passed on a re-run is `[INFO]` -- so a line that starts with one of these labels is exactly one
- * counted verdict. `FLAKY` is a verdict, not a detail: the case was red on its first attempt and
- * green on its second, and `[SUMMARY] total:` counts it. `NOTOKEN` is one too: a case that never
- * started for want of a token, counted in the total beside the others. `NOTCOMPARABLE` is the third
- * state (`test/tools/load-comparable.mjs#loadClassOf`): a case the host's scheduling left unread,
+ * counted verdict. `NOTOKEN` is a verdict too: a case that never started for want of a token,
+ * counted in the total beside the others. `NOTCOMPARABLE` is the third state
+ * (`test/tools/load-comparable.mjs#loadClassOf`): a case the host's scheduling left unread,
  * counted in the total and in the summary's own field, and neither green nor red.
  */
-export const CASE_LINE = /^\[(PASS|FAIL|SKIP|XFAIL|FLAKY|NOTOKEN|CAPPED|NOTCOMPARABLE)] /
+export const CASE_LINE = /^\[(PASS|FAIL|SKIP|XFAIL|NOTOKEN|CAPPED|NOTCOMPARABLE)] /
 
 /**
  * How many case lines `text` holds. The count the check is made of, as a pure function.
@@ -119,7 +118,7 @@ export function openTranscript(dir) {
  * The end of the run, read off the record it wrote: how many case lines the transcript holds, and
  * whether that is the number the summary counted.
  *
- * `total` is the summary's own total -- pass + fail + skip + xfail + flaky, the number
+ * `total` is the summary's own total -- pass + fail + skip + xfail, the number
  * `printRunSummary` prints. Nothing here writes to it, and nothing here writes to the transcript;
  * the question is only whether the file that exists holds one line per counted verdict.
  */

@@ -27,7 +27,7 @@
  *                     the names, and ackends_covered=<n> says how many there were
  *   tier=<layer>      the layer the run read
  *   total=, pass=, fail=   the run's own summary numbers
- *   red=<plan>\t<case>\t<plan file>\t<flaky text>   one line per red of the fast layer
+ *   red=<plan>\t<case>\t<plan file>   one line per red of the fast layer
  */
 
 import fs from 'node:fs'
@@ -38,7 +38,7 @@ export const LANE_RECORD_SUFFIX = '.lane'
 
 const toSlashes = (text) => String(text).replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
 
-/** The text of a record. `reds` rows carry `plan`, `test`, `plan_path` and `flaky` as a summary row does. */
+/** The text of a record. `reds` rows carry `plan`, `test` and `plan_path` as a summary row does. */
 export function formatLaneRecord(record) {
     const lines = [
         `commit=${record.commit}`,
@@ -83,7 +83,7 @@ export function formatLaneRecord(record) {
     ]
     for (const red of record.reds) {
         const cell = (value) => String(value ?? '').replace(/[\t\r\n]+/g, ' ')
-        lines.push(`red=${cell(red.plan)}\t${cell(red.test)}\t${cell(toSlashes(red.plan_path ?? ''))}\t${cell(red.flaky)}`)
+        lines.push(`red=${cell(red.plan)}\t${cell(red.test)}\t${cell(toSlashes(red.plan_path ?? ''))}`)
     }
     // Who owns each red the newest promotion does not list: `case`, the run it was read in, the lane
     // that owns it, and the files the lane changed. A merge may land on a reading that carries new
@@ -105,8 +105,11 @@ export function parseLaneRecord(text) {
         const key = raw.slice(0, at)
         const value = raw.slice(at + 1)
         if (key === 'red') {
+            // A record written before the column was dropped carries a fourth cell; it is read and
+            // kept, so an old reading's intermittent red still reads as one. Records written now
+            // carry three cells and no such marker.
             const [plan = '', test = '', planPath = '', flaky = ''] = value.split('\t')
-            out.reds.push({ plan, test, plan_path: planPath, flaky })
+            out.reds.push(flaky ? { plan, test, plan_path: planPath, flaky } : { plan, test, plan_path: planPath })
         } else if (key === 'attribute') {
             const [name = '', run = '', lane = '', files = ''] = value.split('\t')
             out.attributes.push({ case: name, run, lane, files })

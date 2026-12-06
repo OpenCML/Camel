@@ -51,7 +51,7 @@ expect_stderr_contains = ["Camel Invariant Violation:", "Region of a node that i
 # No `expect_exit`: the guard aborts, and no plan field says "ended by a signal" -- POSIX records
 # `signal = SIGABRT` with a null exit code, MSVC turns `abort()` into exit status 3. The abort is
 # asserted from the runner's verify payload, which carries both (docs/test-plans.md,
-# "verify_script"), the way test/plans/debug/view_escape.plan.toml does.
+# "verify_script"), the way feat/mm/blocks.plan.toml does.
 expect_exit = "script"
 verify_script = """
 if (input.signal !== null) {

@@ -183,8 +183,8 @@ It also never runs the plan files `agents/test.md` forbids on a shared host (GC 
 and poison, progen, the PyTorch comparisons, the benchmarks): it prints them by name with the
 reason on every run, and refuses with a message naming the policy when asked for one --
 `--tier all`, `--all`, `--suite`, or an `--include` / positional target that is, or contains, one
-of them. A skipped plan is unknown, not green. The debug layer (`--tier debug`) is out of scope
-for the same reason: it is never part of a Release gate.
+of them. A skipped plan is unknown, not green. An entry that needs a Debug build says
+`build = ["debug"]`; the gate's Release run skips it with that reason and never claims it.
 
 `--jobs N` (default 8), `--camel <path>` (the install every layer measures; this tree's
 `out/latest` without it), `--only fast|slow|static` (a PARTIAL run, for re-checking one layer),
@@ -210,11 +210,11 @@ node test/tools/run-tests.mjs --update-golden test/plans/feat/parse/core.plan.to
 ```
 
 `--jobs N` sets the number of tests run at once (default: the processor count). `--tier
-fast|slow|milestone|all|debug` selects a layer, orthogonal to the target; the default is `fast` for
+fast|slow|milestone|all` selects a layer, orthogonal to the target; the default is `fast` for
 a directory target and for the whole plan tree, which is the `all` target (`all`, `--all` or
-`test/plans`) and not `.`. The five values are `test/tools/run-tests.mjs#TIERS`, and `all` is every
-plan and test except the `debug` layer, which needs a Debug build and `--tier debug`. A plan
-**file** named as the target is read at the layer like a directory: its other layers need `--tier all`.
+`test/plans`) and not `.`. The four values are `test/tools/run-tests.mjs#TIERS`, and `all` is every
+plan and test in the tree. A plan **file** named as the target is read at the layer like a
+directory: its other layers need `--tier all`.
 `--changed` selects the plans the working tree touches relative to `origin/develop` (override
 with `CAMEL_TEST_BASE`): directory rules in `test/plan-selection.json` first, file rules second.
 

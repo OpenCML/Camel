@@ -68,14 +68,13 @@ $env:PATH = "$env:CAMEL_HOME\bin;$env:PATH"
 - When adding a new feature or a new test case, first run the relevant case manually from the command line and inspect the execution flow and stdout/stderr directly before relying on the plan runner. Only add or refine automated `verify_*` logic after the manual run confirms the observable behavior you actually want to lock in.
 - `npm run test` runs the **fast** layer of `smoke` plus all `feat/**` plans, in parallel (one test per core).
 - `npm run test:all` runs the `all` layer: every plan and test under `test/plans/`, including
-  `perf/**` and the slow tests, **except the `debug` layer** -- the tests whose own tier is
-  `debug` (the deliberate abort under `test/plans/debug/`), which need a Debug build and only
-  `--tier debug` selects. The plans marked `debug_tier` are not that exception: they run in
-  Release as well.
+  `perf/**` and the slow tests. An entry that needs another build says so itself
+  (`build = ["debug"]`, `build = ["profile"]`) and is skipped with that reason, so a Release run of
+  `all` reaches every entry and starts the ones its build can answer.
 - `--jobs N` sets the parallel width; `--jobs 1` reproduces the serial run.
-  `--tier fast|slow|milestone|all|debug` selects a layer (default `fast`) for a directory or the
+  `--tier fast|slow|milestone|all` selects a layer (default `fast`) for a directory or the
   whole tree; a plan **file** named as the target is read at the layer too (`--tier all` for every entry). Those
-  five are the whole set (`test/tools/run-tests.mjs#TIERS`) and
+  four are the whole set (`test/tools/run-tests.mjs#TIERS`) and
   `test/tools/run-tests.mjs#selectTier` is the selection; a `tier` written on a plan is only the
   default for its tests (`test/tools/run-tests.mjs#testTier`), and an old label such as `smoke`,
   `feat` or `benchmark` is read as `fast`.
@@ -83,7 +82,7 @@ $env:PATH = "$env:CAMEL_HOME\bin;$env:PATH"
   `test/plan-selection.json` first, file rules second; base the merge base of `HEAD` and
   `origin/integration` (`origin/develop` when that cannot be read), override with `CAMEL_TEST_BASE`;
   the first line names the base and its commit.
-- The plan file format (`tier`, `flaky`, `cores`, `[defaults]` and the `verify_*` fields) is documented in `docs/test-plans.md`.
+- The plan file format (`tier`, `cores`, `build`, `[defaults]` and the `verify_*` fields) is documented in `docs/test-plans.md`.
 - In the collaboration lanes, builds and plan runs go to the build host through `internal/tools/camel-remote.ps1`. The merge gate is the fast layer run there, not GitHub Actions; see `internal/collab`.
 - Prefer passing the target explicitly instead of adding new `npm run test:*` aliases.
 - Shorthand targets such as `smoke`, `feat`, `all`, `parse`, `compile`, `opt`, `trans`, `linear`, `para`, `modules`, and `perf` resolve to the matching plan directories. The whole plan tree is `all` (`--all`, or the `test/plans` directory itself); `.` is not the whole tree: the leading dots of a target are stripped, so `.` is the bare name `feat`, i.e. `test/plans/feat`.
