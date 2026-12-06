@@ -81,6 +81,9 @@
  *   --reports <dir>         where the promotion records live in the repository (default internal/reports)
  *   --reports-ref <ref>     the tree the previous promotion is read from (default: the measured tip)
  *   --jobs <n>              passed to the layer command as {jobs} (default 8)
+ *   --reread-command <c>    re-reads the cases the last two promotions excused as "not comparable",
+ *                           one command over {worktree}, {backends}, {jobs} and {entries} (the names,
+ *                           comma-joined); without it a twice-excused case is disclosed, not re-read
  *   --heartbeat-limit <s>   a worker silent for longer than this is dead (default 180)
  *   --heartbeat-interval <s>  how often the worker beats (default 20)
  *   --no-fetch              do not fetch develop before publishing
@@ -270,6 +273,7 @@ function parseArgs(argv) {
         'tip', 'repo', 'state-dir', 'layer', 'cleanup', 'publish-command', 'publish-worktree', 'tree-maker', 'remote',
         'develop', 'reports', 'reports-ref', 'jobs', 'heartbeat-limit', 'heartbeat-interval', 'lines', 'job',
         'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command', 'approved-by', 'reds', 'reason', 'unread',
+        'reread-command',
     ])
     const bare = new Set(['publish', 'no-fetch', 'no-verify-publish', 'json'])
     for (let i = 0; i < argv.length; i += 1) {
@@ -765,6 +769,10 @@ function doStart(flags) {
             layerTimeout: Number(flags['layer-timeout'] || 7200),
             shortTimeout: Number(flags['short-timeout'] || 600),
             listCasesCommand: flags['list-cases-command'] || null,
+        // A named re-read of the cases the last two promotions excused as "not comparable", run as
+        // its own command over `{worktree}`, `{backends}`, `{jobs}` and `{entries}`. Without it a
+        // twice-excused case is still disclosed (record section and sentence), just not re-read.
+        reread: flags['reread-command'] || null,
             acceptMissing: String(flags['accept-missing'] || '').split(',').map((name) => name.trim()).filter(Boolean),
             cleanup: flags.cleanup === undefined ? DEFAULT_CLEANUP : flags.cleanup,
             publishCommand: flags['publish-command'] || DEFAULT_PUBLISH,
@@ -1188,6 +1196,56 @@ function readSummary(file) {
     }
 }
 
+/**
+ * The per-case times of promotion `n`, read from `ref` or from that promotion's record branch: the
+ * same two places `previousPromotion` looks in for the cases it measured. `null` when neither holds
+ * them -- a reading that cannot be found is said, never read as "no case was excused there".
+ */
+function durationsTextOf(repo, ref, reports, n, remote, log) {
+    const listing = git(repo, ['ls-tree', '-r', '--name-only', ref, '--', reports], { allowFailure: true }) || ''
+    const inRef =
+        listing
+            .split('\n')
+            .map((line) => line.trim())
+            .find((file) => new RegExp(`-promotion-${n}-durations\\.tsv$`).test(path.posix.basename(file))) || null
+    if (inRef) return { file: inRef, text: git(repo, ['show', `${ref}:${inRef}`]), where: ref }
+    const branch = recordBranchOf(repo, remote, n, null)
+    const file = branch ? durationsOn({ repo, branch }, reports) : null
+    if (file && new RegExp(`-promotion-${n}-durations\\.tsv$`).test(path.posix.basename(file))) {
+        return { file, text: git(repo, ['show', `${branch}:${file}`]), where: branch }
+    }
+    log(`[not-judgeable] promotion ${n}'s per-case times are not in ${ref} nor on a record branch: its excuses are not read`)
+    return null
+}
+
+/** The rows of a durations table whose status is the runner's "not comparable". */
+function notComparableRows(text) {
+    const rows = []
+    for (const line of String(text || '').split('\n')) {
+        if (!line || line.startsWith('#')) continue
+        const [plan, test, status] = line.split('\t')
+        if (!plan || !test) continue
+        if (status === 'notcomparable') rows.push({ plan, test, key: KEY(plan, test) })
+    }
+    return rows
+}
+
+/**
+ * The names excused as "not comparable" by the promotion before this one **and** by the one before
+ * that: two silent exemptions in a row. A name that reads same-status twice is not judged, and a
+ * third silent exemption is what this list exists to prevent: it is re-read by name when a comparable
+ * window can be found, and written into the record when it cannot.
+ */
+function twiceExcused(repo, ref, reports, n, remote, log) {
+    if (!(n > 1)) return { names: [], excusedIn: [], missing: false }
+    const last = durationsTextOf(repo, ref, reports, n, remote, log)
+    const before = durationsTextOf(repo, ref, reports, n - 1, remote, log)
+    if (!last || !before) return { names: [], excusedIn: [n - 1, n], missing: true }
+    const inBefore = new Set(notComparableRows(before.text).map((row) => row.key))
+    const names = notComparableRows(last.text).filter((row) => inBefore.has(row.key))
+    return { names, excusedIn: [n - 1, n], missing: false, files: [before.file, last.file] }
+}
+
 function localDate() {
     const now = new Date()
     const two = (n) => String(n).padStart(2, '0')
@@ -1532,6 +1590,75 @@ async function runWorker(flags) {
         const firstRead = judged.firstRead.slice().sort()
         const vanished = [...previous.names].filter((key) => !red.has(key)).sort()
         const count = (status) => rows.filter((row) => row.status === status).length
+        // A case excused as "not comparable" by this promotion and by the one before it is a red
+        // nobody judged, twice. It is re-read here by name, and when no comparable window can be
+        // found it is written into the record and said out loud: a publish that says nothing about
+        // it can no longer happen. It does not block the publish -- a window we could not find is
+        // not a red -- but it can no longer be silent, which is how one case stayed hidden for
+        // two promotions behind two "not comparable" labels.
+        let twice = { names: [], excusedIn: [], missing: false }
+        if (previous && previous.n > 0) {
+            try {
+                twice = twiceExcused(repo, reportsRef, config.reports, previous.n, config.remote, (line) => appendLog(dir, line))
+            } catch (error) {
+                appendLog(dir, `[not-judgeable] the excused names of the last two promotions could not be read: ${error.message}`)
+                twice = { names: [], excusedIn: [], missing: true }
+            }
+        }
+        const excusedHere = new Set(rows.filter((row) => row.status === 'notcomparable').map((row) => KEY(row.plan, row.test)))
+        const backlog = (twice.names || []).filter((row) => excusedHere.has(row.key))
+        let reread = null
+        if (backlog.length > 0) {
+            reread = { reread_by: config.reread ? 'a named re-read of these cases' : 'nothing: no --reread-command was given' }
+            if (config.reread) {
+                const entries = backlog.map((row) => `${row.plan}/${row.test}`).join(',')
+                const startedAt = Date.now()
+                appendLog(dir, `[not-judgeable] re-reading ${backlog.length} case(s) by name: ${backlog.map((row) => `${row.plan}/${row.test}`).join(', ')}`)
+                const ran = await children.run(fill(config.reread, { ...values, entries }), { label: 'reread', cwd: tree, limitSeconds: config.layerTimeout })
+                const file = ran.error ? null : fetchedSince(tree, 'summary.json', startedAt)
+                let readRows = []
+                if (file) {
+                    try {
+                        readRows = readSummary(file).rows
+                    } catch {
+                        readRows = []
+                    }
+                }
+                const byKey = new Map(readRows.map((row) => [KEY(row.plan, row.test), row]))
+                const statuses = backlog.map((row) => {
+                    const got = byKey.get(row.key)
+                    const status = got ? got.status : 'not run'
+                    return { plan: row.plan, test: row.test, status, comparable: status !== 'notcomparable' }
+                })
+                reread = {
+                    reread_by: 'a named re-read of these cases',
+                    exit: typeof ran.code === 'number' ? ran.code : null,
+                    run: file ? path.basename(path.dirname(file)) : null,
+                    comparable: statuses.some((row) => row.comparable),
+                    statuses,
+                }
+                appendLog(
+                    dir,
+                    `[not-judgeable] re-read: ` +
+                        statuses.map((row) => `${row.plan}/${row.test} ${row.status}`).join(', ') +
+                        `${reread.run ? ` (run ${reread.run})` : ' (no summary came back)'}`,
+                )
+            }
+        }
+        const rereadJudged = new Set(
+            (reread && reread.statuses ? reread.statuses : []).filter((row) => row.comparable).map((row) => KEY(row.plan, row.test)),
+        )
+        const notJudged = backlog.filter((row) => !rereadJudged.has(row.key))
+        const notJudgedSentence =
+            notJudged.length === 0
+                ? null
+                : `[not-judgeable-twice] ${notJudged.length} case(s) excused as not comparable in promotions ` +
+                  `${(twice.excusedIn || []).join(' and ')}, and no comparable window could read them here: ` +
+                  `${notJudged.map((row) => `${row.plan}/${row.test}`).join(', ')} -- listed in the record, and not exempt a third time.`
+        if (notJudgedSentence) {
+            appendLog(dir, notJudgedSentence)
+            say(notJudgedSentence)
+        }
         const readings = {
             total: rows.length,
             pass: count('pass'),
@@ -1570,6 +1697,11 @@ async function runWorker(flags) {
             comparedWith: previous.table || 'nothing (no earlier promotion)',
             newReds: newReds.map(display),
             mergesInRange: merges,
+            // Travels to `publish`: a publish that would say nothing about cases excused twice is
+            // what this field exists to make impossible, on both publish paths.
+            notJudgeableTwice: notJudged.length
+                ? { count: notJudged.length, names: notJudged.map((row) => display(row.key)), sentence: notJudgedSentence }
+                : null,
         })
 
         // ---- records
@@ -1636,6 +1768,10 @@ async function runWorker(flags) {
             comparison: {
                 against: previous.table || 'nothing (no earlier promotion)',
                 new_reds: newReds.length,
+                // The cases nobody judged twice: not reds (a window that cannot be found is not a
+                // red), but not silent either. A third exemption has to be said, and this count is
+                // what the next promotion reads first.
+                not_judged_twice: notJudged.length,
                 // The same rule the push applies to a merge: a new red is a red a lane owns and has
                 // named, not automatically a refusal. The names travel with the count so the record
                 // checker refuses exactly the reds nobody answered for, and can say which and where.
@@ -1668,6 +1804,21 @@ async function runWorker(flags) {
                 still_red_not_timeout: stillRed,
             },
             ...(acceptedAbsent.length ? { accepted_missing_cases: acceptedAbsent } : {}),
+            // The cases excused twice and still not judged here, with what was tried: a re-read that
+            // found a comparable window (and what it said), or the fact that no window was found.
+            // Absent when nothing was excused twice, so a record that says nothing about it means
+            // exactly that: nothing to say.
+            ...(notJudged.length
+                ? {
+                      not_judgeable_twice: {
+                          count: notJudged.length,
+                          names: notJudged.map((row) => display(row.key)),
+                          excused_in: twice.excusedIn || [],
+                          reread: reread || { reread_by: 'nothing: no comparable window was sought' },
+                          sentence: notJudgedSentence,
+                      },
+                  }
+                : {}),
             ...(renamedCases.length ? { renamed_cases: renamedCases } : {}),
             ...(leftLayer.length ? { left_this_layer_cases: leftLayer } : {}),
             // The reds this promotion knew before it measured, with the evidence and the item that owns
@@ -2106,6 +2257,26 @@ async function publishLater(flags) {
             }
         }
         const developBefore = remoteDevelop(config, repo)
+        // A publish that says nothing about the cases excused twice is the one thing this path must
+        // not do: the publish is not blocked (a window nobody could find is not a red), but the
+        // record carries the section and the sentence is printed here, so the push is never silent
+        // about them. When the reading was taken before this rule existed, the section is written
+        // into the record now, from the job's own account of the comparison.
+        const twiceBacklog =
+            record?.not_judgeable_twice && record.not_judgeable_twice.count > 0
+                ? record.not_judgeable_twice
+                : job?.notJudgeableTwice && job.notJudgeableTwice.count > 0
+                  ? job.notJudgeableTwice
+                  : null
+        if (twiceBacklog) {
+            if (record && !record.not_judgeable_twice) record.not_judgeable_twice = twiceBacklog
+            const said =
+                twiceBacklog.sentence ||
+                `[not-judgeable-twice] ${twiceBacklog.count} case(s) excused as not comparable twice and not read in a comparable window here: ` +
+                    `${(twiceBacklog.names || []).join(', ')} -- listed in the record, and not exempt a third time.`
+            say(said)
+            appendLog(dir, said)
+        }
         const notWhole = !record || record.kind !== 'promotion' || record.tip !== tip || record.scope !== WHOLE_SCOPE || !(record.readings?.total > 0) || !record.tier
         const why =
             job.published ? `it already published ${job.published.sha.slice(0, 12)}`
