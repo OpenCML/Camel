@@ -250,18 +250,22 @@ function declarationFile(module) {
 }
 
 function declarationCount() {
-    let count = 0
+    let total = 0
+    const withoutDeclarations = []
     for (const module of DECLARATION_MODULES) {
         const file = declarationFile(module)
         const text = fs.readFileSync(file, 'utf8')
         const declarations = (text.match(/^\s*export\s+func\s/gm) || []).length
+        // A module the compiler loads that declares nothing of its own is a module whose operators
+        // are declared by another one (the engine's transforms are `vjp`'s and `transforms`'
+        // declarations): it contributes 0 to the unit and is named, never thrown over. A module
+        // whose file is missing is still a failure, and `declarationFile` is where that is raised.
         if (declarations === 0) {
-            const where = path.relative(REPO_ROOT, file).split(path.sep).join('/')
-            throw new Error(`${where} declares no \`export func\`: the unit of declaration.cost would come from nothing`)
+            withoutDeclarations.push(module)
         }
-        count += declarations
+        total += declarations
     }
-    return count
+    return { total, withoutDeclarations }
 }
 
 // The phase report the compiler writes to stderr with CAMEL_TIME_PHASES=-, as a JSON object.
@@ -300,7 +304,12 @@ function pinnedPairs(report) {
 function declarationCost(rounds) {
     const argv = [camelExe(), 'inspect', '--ops', REGISTRY_ALL]
     const env = { ...process.env, CAMEL_TIME_PHASES: '-' }
-    const declarations = declarationCount()
+    const declared = declarationCount()
+    if (declared.total === 0) {
+        throw new Error(
+            'no module declares an \`export func\`: the unit of declaration.cost would come from nothing',
+        )
+    }
     const perDeclaration = []
     const totals = []
     const seen = new Set()
@@ -368,7 +377,7 @@ function declarationCost(rounds) {
                     'time: the measurement examined nothing'
             )
         }
-        perDeclaration.push(nanos / 1e3 / declarations)
+        perDeclaration.push(nanos / 1e3 / declared.total)
         totals.push(nanos / 1e6)
     }
     // A derived module that the compiler did not compile (a `.cml` that no program imports, a
@@ -382,7 +391,8 @@ function declarationCost(rounds) {
         )
     }
     return {
-        declarations,
+        declarations: declared.total,
+        withoutDeclarations: declared.withoutDeclarations,
         rounds,
         duplicates,
         perDeclaration: summarize(perDeclaration),
@@ -614,6 +624,8 @@ function main() {
     if (declarations !== null) {
         console.log(
             `declaration.cost declarations=${declarations.declarations} ` +
+                `declaring_modules=${DECLARATION_MODULES.length - declarations.withoutDeclarations.length}/${DECLARATION_MODULES.length} ` +
+                `no_declarations=${declarations.withoutDeclarations.join(',') || '-'} ` +
                 `metric=cpu_user_plus_system ` +
                 `per_declaration_us=${declarations.perDeclaration.median.toFixed(1)} ` +
                 `us_min=${declarations.perDeclaration.min.toFixed(1)} ` +

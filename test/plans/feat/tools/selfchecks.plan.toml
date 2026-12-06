@@ -53,6 +53,19 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
 [[tests]]
+name = "selfchecks.declaration_modules"
+tier = "slow"
+desc = "The declaration modules are the ones the program `registry_all.cml` imports, not the files a directory holds: a program that imports one module yields that one module and no other, and a module whose own file declares nothing (`autodiff`) stays in the set with a count of 0 rather than being dropped or raised over."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/declaration-modules.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
 name = "selfchecks.reading_normal"
 tier = "slow"
 desc = "Both directions of `normalizeReading`: under-normalising makes every comparison say changed, over-normalising makes two different failures one string. The file asserts its three cases and exits non-zero when either direction regresses."
