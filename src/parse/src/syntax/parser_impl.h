@@ -387,6 +387,7 @@ class ParserImpl {
     void parseEachExpr();
     void parseEditExpr();
     void parseViewExpr();
+    void parseTryExpr();
     /// The two productions above, which differ only in the word that opens them and the node kind
     /// the block is closed as.
     void parseBlockHeaded(NK kind);

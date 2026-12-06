@@ -3609,7 +3609,8 @@ class Builder {
     /// holds): the pipe's call whose receiver is a tagged value does not report, it takes the
     /// receiver apart instead.
     void yieldToPipe(const GCT::node_ptr_t &call);
-    /// `match x { case null => ..  case v => .. }` and `case error e` over a tagged `x`.
+    /// `match x { case null => ..  case v => .. }` and `case error` / `case error e` over a tagged
+    /// `x`.
     node_handle_t visitTaggedMatch(
         const GCT::node_ptr_t &gct, node_handle_t scrutinee, camel::core::type::TupleType *type);
     // ---- The enum (design principles 5.3). A value is a tag and the data of its variant; a

@@ -896,6 +896,8 @@ Value Builder::visitExpr(syn::Node context) {
         return visitEditExpr(cst::EditExpr(context));
     case NK::ViewExpr:
         return visitViewExpr(cst::ViewExpr(context));
+    case NK::TryExpr:
+        return visitTryExpr(cst::TryExpr(context));
     case NK::EachExpr:
         return visitEachExpr(cst::EachExpr(context));
     case NK::StaticLoopExpr:

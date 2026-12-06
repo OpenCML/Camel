@@ -1,7 +1,8 @@
 // Every keyword of the lexer in a position the parser accepts it in, where there is one.
-// `inner`, `outer`, `shared`, `is`, `of`, `keyof`, `try`, `catch`, `finally` and
+// `inner`, `outer`, `shared`, `is`, `of`, `keyof`, `catch`, `finally` and
 // `throw` are not keywords: they are ordinary names, so they appear
-// below as values.
+// below as values. `try` is a keyword now (design principles 3.9), so it appears below
+// as the head of a block rather than as a name.
 
 import math_tools from .local.tools
 import os
@@ -44,7 +45,6 @@ func control(dir: string, xs: int[]) => int! {
     let is = 8
     let of = 9
     let keyof = 10
-    let try = 11
     let catch = 12
     let finally = 13
     let throw = 14

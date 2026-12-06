@@ -63,6 +63,7 @@ f020b37e7f32c555 no test/cases/parse/rulings/stream_type_as_interval.cml
 2f1d2b4be1e27a17 no test/cases/parse/syntax/colon_return_type.cml
 76a68601ec4fcd2a ok test/cases/parse/syntax/comparison_across_lines.cml
 8d5c69d3d3e0ca04 no test/cases/parse/syntax/comparison_needs_space.cml
+7afe92b1ccd7a38b no test/cases/parse/syntax/error_is_not_a_name.cml
 b72d001809d62610 no test/cases/parse/syntax/extra_semicolon.cml
 6a213ee7454ef5f4 no test/cases/parse/syntax/ident_list_open.cml
 0e071542102cd34f no test/cases/parse/syntax/line_starts_with_operator.cml
@@ -87,6 +88,7 @@ fbe8682693d41406 ok test/cases/parse/syntax/postfix_bang.cml
 7b9b389837d9070a no test/cases/parse/syntax/resource_group_open.cml
 66cfabf5a5316093 ok test/cases/parse/syntax/subscript_forms.cml
 e5389c159ce131ec no test/cases/parse/syntax/tag_group_open.cml
+6861028920552e7e no test/cases/parse/syntax/try_is_not_a_name.cml
 a8fca3b35939a5bc ok test/cases/parse/syntax/tuple_and_parenthesis.cml
 5e1568190a4c6ff1 no test/cases/parse/syntax/type_arguments_missing_name.cml
 74892aed291affc3 no test/cases/parse/syntax/type_arguments_old_equals.cml
@@ -1934,7 +1936,7 @@ bbad8b887b06e75d ok test/cases/compile/semantic/decorator_nonfunc_return.cml
 ad2df6df7de458d7 ok test/cases/compile/semantic/enum_where_type_expected.cml
 03ce476584a4ed32 ok test/cases/compile/semantic/field_type_forward_reference.cml
 0b4abfbfee77f874 ok test/cases/compile/semantic/mutual_struct_array.cml
-3c5e52a18f60a42f ok test/cases/compile/semantic/not_keywords_are_names.cml
+876a1407b564924a ok test/cases/compile/semantic/not_keywords_are_names.cml
 82caf510d0b5d29a ok test/cases/compile/semantic/raise_is_a_name.cml
 94cca39ba5866a8d ok test/cases/compile/semantic/recursive_struct_array.cml
 83d1060b69a79491 ok test/cases/compile/semantic/recursive_struct_array_gc.cml
@@ -2117,7 +2119,9 @@ dcd994656817b763 ok test/cases/compile/stream/probe_unwrap_nullable.cml
 2a9ab67619d5f667 ok test/cases/compile/stream/pull_order.cml
 1762f99c5220aa8e ok test/cases/compile/stream/range_count_find.cml
 98ab032d8a7a487f ok test/cases/compile/stream/range_step.cml
+1aa4c7fd07cf5e9c ok test/cases/compile/stream/range_step_consumed.cml
 4e94a31f39135fa7 ok test/cases/compile/stream/range_step_runtime.cml
+959782ebac33738d ok test/cases/compile/stream/range_step_value.cml
 f3c7a82a89e0e7c0 ok test/cases/compile/stream/range_step_zero.cml
 33eba5c937945efb ok test/cases/compile/stream/range_two_arguments.cml
 10e50c717a928315 ok test/cases/compile/stream/range_two_arguments_builtin.cml
@@ -2199,6 +2203,7 @@ bdff9e3f246ee57b ok test/cases/compile/tagged/err_plain_use.cml
 9e35560f1b0b74d4 ok test/cases/compile/tagged/err_two_layer_error.cml
 23297d7b3dd84bc3 ok test/cases/compile/tagged/err_two_layer_null.cml
 dab4304f6253ea7d ok test/cases/compile/tagged/err_wrong_form.cml
+9077e6007d881034 ok test/cases/compile/tagged/error_case_without_a_name.cml
 702c064e1a22ecdf ok test/cases/compile/tagged/error_position_pipeline.cml
 3b03d31fd016f45d ok test/cases/compile/tagged/fallible.cml
 8b666300b7bec27f ok test/cases/compile/tagged/generic.cml
@@ -2211,6 +2216,7 @@ dab4304f6253ea7d ok test/cases/compile/tagged/err_wrong_form.cml
 27532ebba56dab7f ok test/cases/compile/tagged/pass_nullable.cml
 283f2578b5a138a1 ok test/cases/compile/tagged/pipelines.cml
 7de24b95955ac58e ok test/cases/compile/tagged/stdlib.cml
+6a16ea1e94c80f52 ok test/cases/compile/tagged/try_block_value.cml
 d9ea45a3009c6b11 ok test/cases/compile/tagged/two_layer.cml
 6aada493e57f6d03 ok test/cases/compile/tagged/unwrap_null.cml
 373120ad66936384 ok test/cases/compile/tagged/unwrap_null_attempt.cml
@@ -5170,7 +5176,7 @@ b4f87dc8815fbd31 ok test/cases/tools/facts/a_gradient_value.cml
 3d745e647211d229 ok test/cases/tools/grammar/comments.cml
 37fcc88b5bb3b3c2 no test/cases/tools/grammar/context_keywords.cml
 6024145b1d660aa6 ok test/cases/tools/grammar/functions.cml
-a6f8d960f1594448 ok test/cases/tools/grammar/keywords.cml
+909b245118d0752a ok test/cases/tools/grammar/keywords.cml
 6506b80e4d556aab no test/cases/tools/grammar/literals.cml
 d815d2e33168dc60 ok test/cases/tools/grammar/modules.cml
 9af59da9400b8cc6 ok test/cases/tools/grammar/operators.cml

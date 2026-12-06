@@ -1611,6 +1611,20 @@ any Formatter::visitEditExpr(cst::EditExpr context) { return formatBlockHeaded(c
 
 any Formatter::visitViewExpr(cst::ViewExpr context) { return formatBlockHeaded(context, "view"); }
 
+/*
+tryExpr    : 'try' stmtBlock ;
+A block whose value is fallible: the word, then the block. Nothing else is written (no `catch`, no
+`finally`), so printing the block is the whole of it, and a comment before the block is written by
+the visit that starts it.
+*/
+any Formatter::visitTryExpr(cst::TryExpr context) {
+    string result = "try ";
+    if (const syn::Child body = context.lastChild(); body.isNode()) {
+        result += any_cast<string>(visit(body.node()));
+    }
+    return result;
+}
+
 string Formatter::formatBlockHeaded(syn::Node context, const char *word) {
     string result    = string(word) + " ";
     const auto &name = context.get<cst::IdentDef>();
@@ -2374,6 +2388,7 @@ any Formatter::dispatch(syn::Node context) {
         CAMEL_FORMAT(StaticLoopExpr)
         CAMEL_FORMAT(EditExpr)
         CAMEL_FORMAT(ViewExpr)
+        CAMEL_FORMAT(TryExpr)
         CAMEL_FORMAT(TypeCase)
         CAMEL_FORMAT(TypeCasePattern)
         CAMEL_FORMAT(MemberAccess)

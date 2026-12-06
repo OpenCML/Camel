@@ -38,6 +38,8 @@ std::string to_string(DataType type) {
         return "EditExpr";
     case DataType::ViewExpr:
         return "ViewExpr";
+    case DataType::TryExpr:
+        return "TryExpr";
     case DataType::Literal:
         return "Literal";
     case DataType::Array:
@@ -315,5 +317,9 @@ const std::string BlockHeadLoad::toString() const {
 const std::string BlockHeadLoad::geneCode() const {
     return (dataType() == DataType::EditExpr ? "edit " : "view ") + root_.toString() + " =";
 }
+
+const std::string TryExprLoad::toString() const { return "TryExpr"; }
+
+const std::string TryExprLoad::geneCode() const { return "try"; }
 
 } // namespace camel::parse::ast

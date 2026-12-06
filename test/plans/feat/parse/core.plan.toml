@@ -484,3 +484,33 @@ expect_output_contains = ["Expected ',' or ')' before ':'."]
 expect_output_not_contains = ["did you mean"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
+
+[[tests]]
+name = "syntax.try_is_not_a_name"
+desc = "`try` opens a block whose value is fallible (design principles 3.9), so it is a keyword and not a name: `let try = 1` is refused where a name must stand, by the ordinary keyword-as-a-name diagnostic."
+kind = "negative"
+case = "../../../cases/parse/syntax/try_is_not_a_name.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::KeywordAsIdentifier"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 9
+expect_diagnostic_code = "0x02000006"
+expect_output_contains = ["'try' is a keyword and cannot be used as a name"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "syntax.error_is_not_a_name"
+desc = "`error` at the start of a pattern is the keyword that opens the error case (design principles 3.8), and the name the error is bound to is written after it: `case error error` writes the keyword where the name must stand and is refused there."
+kind = "negative"
+case = "../../../cases/parse/syntax/error_is_not_a_name.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::KeywordAsIdentifier"
+expect_diagnostic_line = 14
+expect_diagnostic_column = 20
+expect_diagnostic_code = "0x02000006"
+expect_output_contains = ["'error' is a keyword and cannot be used as a name"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
