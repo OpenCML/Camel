@@ -93,7 +93,7 @@ case = "../../tools/startup-cost.mjs"
 # `${camel}` is the compiler of the build under test, named as an argument.
 args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
-expect_stdout_contains = ["startup.cost metric=cpu_user_plus_system", "startup.cost version", "startup.cost imports_nothing", "startup.cost inspect_ops", "startup.cost imports_all", "declaration.cost declarations=", "per_declaration_us=", "total_ms=", "duplicates=0"]
+expect_stdout_contains = ["startup.cost metric=cpu_user_plus_system", "startup.cost version", "startup.cost imports_nothing", "startup.cost inspect_ops", "startup.cost imports_all", "declaration.cost declarations=", "declaring_modules=", "no_declarations=autodiff", "per_declaration_us=", "total_ms=", "duplicates=0"]
 # The runner judges this entry on its own CPU time for the same reason the tool inside it
 # already reads its four ceilings that way (see the header above), by the rule of
 # The rule the gate implements:
