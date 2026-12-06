@@ -157,12 +157,8 @@ std::optional<camel::core::attr::AttrSetId> Builder::staticGrantOf(const GCT::no
     const auto compute = [&]() -> std::optional<camel::core::attr::AttrSetId> {
         const GCT::node_ptr_t expr = anno->at(0);
         GCT::node_ptr_t callee     = expr;
-        std::vector<GCT::node_ptr_t> args;
         if (expr->type() == GCT::NodeKind::WITH) {
             callee = expr->at(0);
-            for (size_t i = 1; i < expr->size(); ++i) {
-                args.push_back(expr->at(i));
-            }
         }
         // A name the program binds itself (a value, a function, a generic function) is not
         // the operator: the decorator is applied as any other.
@@ -243,34 +239,9 @@ std::optional<camel::core::attr::AttrSetId> Builder::staticGrantOf(const GCT::no
             entity->operGroup()->resolvers().size() != 1) {
             return std::nullopt;
         }
-        const auto grant = camel::core::OperatorTable::instance().grantOf(
-            entity->operGroup()->resolvers().front().first);
-        if (grant == nullptr) {
-            return std::nullopt;
-        }
-        // The with-arguments must be constants: literals, or constants a module exports.
-        std::vector<data_ptr_t> values;
-        for (const GCT::node_ptr_t &arg : args) {
-            if (arg->type() == GCT::NodeKind::DATA) {
-                values.push_back(arg->data());
-                continue;
-            }
-            if (arg->type() != GCT::NodeKind::DREF) {
-                return std::nullopt;
-            }
-            const auto value = imported(arg);
-            if (!value.has_value() || !value->isValue()) {
-                return std::nullopt;
-            }
-            values.push_back(value->value());
-        }
-        const std::optional<camel::core::attr::AttrValueId> granted =
-            grant->value ? grant->value(values)
-                         : std::optional<camel::core::attr::AttrValueId>(camel::core::attr::unit());
-        if (!granted.has_value()) {
-            return std::nullopt;
-        }
-        return camel::core::attr::single(camel::core::attr::key(grant->key), *granted);
+        // The attribute-decorator mechanism is removed (release 0.3.0): no operator grants an
+        // attribute when it is used as a decorator, so the graph builder applies none.
+        return std::nullopt;
     };
     std::optional<camel::core::attr::AttrSetId> result;
     try {

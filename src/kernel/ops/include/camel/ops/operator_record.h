@@ -211,22 +211,6 @@ struct ConversionTypes {
 };
 
 /**
- * What an operator used as a decorator grants (language reference 7.6): an attribute on the
- * nodes written in the function or block it decorates -- the arms, loop bodies and lambdas
- * written there included -- and on no function it calls. Anywhere the decorator cannot be
- * applied while the graph is built it runs like any ordinary operator, and its runtime form may
- * return the function unchanged, because an attribute only allows a library to do something
- * else: a node without it is always correct.
- */
-struct AttrGrant {
-    /// The attribute key's name; the library registers the key with its kind and its rules.
-    std::string key;
-    /// The value granted for the with-arguments of one use, given as the constants written
-    /// (aligned with the with-parameters); nullopt when the constants do not give one.
-    std::function<std::optional<attr::AttrValueId>(std::span<const data::data_ptr_t> with)> value;
-};
-
-/**
  * What the compiler does at a call of the operator because of what the operator is, instead of
  * because of a name the compiler knows.
  */
@@ -400,9 +384,6 @@ struct Record {
      * tell "not one of the three" from "nobody said".
      */
     SubscriptForm subscript = SubscriptForm::None;
-
-    /// What the operator grants when it is used as a decorator.
-    std::shared_ptr<const AttrGrant> grant;
 
     /// What the compiler does at a call of it because of what the operator is.
     std::optional<CallSpec> callSpec;
@@ -736,7 +717,6 @@ class CppRegistration {
     CppRegistration &reusesOperand(bool reuses = true);
     CppRegistration &handsOnOperandValue(bool onlyOutsideArrays = false);
     CppRegistration &conversion(ConversionTypes types);
-    CppRegistration &grant(AttrGrant grant);
     CppRegistration &callSpec(CallSpec spec);
     CppRegistration &callForm(CallForm form);
 

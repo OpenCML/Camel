@@ -185,27 +185,22 @@ bool Builder::rejectVjpAnnotation(cst::FuncAnno context) {
     return true;
 }
 
-Value Builder::visitFuncAnno(cst::FuncAnno context) {
-    ENTER("FuncAnno");
-
-    Reference ref = value_cast<Reference>(visitIdentRef(context->get<cst::IdentRef>()));
-    if (!context->get<cst::AngledValues>()) {
-        // `@name`: the decorator itself.
-        node_ptr_t refNode = createNodeAs<RefDataLoad>(ref);
-        setNodeTokenRangeByContext(refNode, context);
-        LEAVE("FuncAnno");
-        return refNode;
+bool Builder::rejectDecorator(cst::FuncAnno context) {
+    // The attribute-decorator mechanism is removed in release 0.3.0: the `@name` spelling is still
+    // parsed, and every use is refused here -- a tag (`#name`) is how a program writes what a
+    // decorator used to grant. The two spellings removed earlier keep their own explanation.
+    if (rejectParenthesizedName(context) || rejectVjpAnnotation(context)) {
+        return true;
     }
-    // `@name<args>`: the decorator bound to its with-arguments.
-    node_ptr_t annoNode = createNodeAs<ReservedExprLoad>(ReservedDataOp::Bind);
-    setNodeTokenRangeByContext(annoNode, context);
-    *annoNode << createNodeAs<RefDataLoad>(ref);
-    const ArgumentValues values =
-        value_cast<ArgumentValues>(visitAngledValues(context->get<cst::AngledValues>()));
-    *annoNode << values.data << values.named;
-
-    LEAVE("FuncAnno");
-    return annoNode;
+    const std::string annotation = context->get<cst::IdentRef>()->text();
+    diags_->of(SemanticDiag::InvalidAnnotation)
+        .at(rangeOf(context->firstToken(), context->lastToken()))
+        .commit(
+            annotation,
+            "the attribute-decorator mechanism is gone: '@" + annotation +
+                "' grants nothing; write the tag '#" + annotation +
+                "' on the function or block instead");
+    return true;
 }
 
 /*
@@ -220,18 +215,10 @@ is refused at the `:`.
 Value Builder::visitFuncDecl(cst::FuncDecl context) {
     ENTER("FuncDecl");
 
-    // Decorators are applied to the function. The removed `@name(args)` spelling and the removed
-    // `@vjp<rule>` decorator are reported and add no decorator (numeric permissions and custom
-    // derivative rules are tags now, design principles 7.2, 8).
-    node_ptr_t annoListNode = nullptr;
+    // Decorators are refused: the attribute-decorator mechanism is gone, and a tag is what a
+    // program writes instead (design principles 6.2, 7.2, 8).
     for (const auto &funcAnno : context->all<cst::FuncAnno>()) {
-        if (rejectParenthesizedName(funcAnno) || rejectVjpAnnotation(funcAnno)) {
-            continue;
-        }
-        if (!annoListNode) {
-            annoListNode = createNodeAs<RepeatedLoad>("FuncAnno");
-        }
-        *annoListNode << any2node(visitFuncAnno(funcAnno));
+        rejectDecorator(funcAnno);
     }
 
     // A function written without a body is a declaration of an operator of a C++ module (design
@@ -362,10 +349,7 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
     if (!operatorSymbol.empty()) {
         unwrapNodeAs<FuncDeclLoad>(funcDeclNode)->setDeclaredIn(namespaceStack_);
     }
-    if (annoListNode) {
-        *funcDeclNode << annoListNode;
-    }
-    // The tag uses written before the function, after the decorators. They are read when the
+    // The tag uses written before the function. They are read when the
     // function is compiled: a tag declared `on func` belongs to the declaration, one declared
     // `on nodes` to the nodes of its body (design principles 6.2).
     addTagUses(funcDeclNode, context);

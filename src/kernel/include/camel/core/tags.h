@@ -196,17 +196,9 @@ std::optional<Position> positionFromName(std::string_view name);
 
 // ---- C++ module registration ------------------------------------------------------------
 
-/// How a C++ module declares a tag that is written on nodes: it registers the attribute key
-/// and, when the tag has a decorator form (`@kernel`), the decorator that grants it. This is
-/// the one call that takes the place of attr::registerKey and OperatorTable::declareGrant.
+/// How a C++ module declares a tag that is written on nodes: it registers the attribute key.
+/// The key's name, kind and rules are the whole declaration.
 struct NodeTagSpec {
-    /// The operator URI of the decorator that grants the tag (`tiles:kernel`), when the tag
-    /// may also be written in the `@` form; empty for none.
-    std::string decorator;
-    /// The attribute value for the with-arguments written; nullopt when they do not give one
-    /// (the decorator is then applied when it runs). Null: unit whatever the arguments.
-    std::function<std::optional<attr::AttrValueId>(std::span<const data::data_ptr_t> args)>
-        value;
     attr::ValueKind kind = attr::ValueKind::Unit;
     /// Null: the inner value wins (what a same-name fact written closer says).
     attr::CombineRule combine;
@@ -214,7 +206,7 @@ struct NodeTagSpec {
     attr::MergeRule merge;
 };
 
-/// Declares one node tag: its attribute key, its decorator when it has one, and its rules.
+/// Declares one node tag: its attribute key and its rules.
 /// `qualifiedName` is the key name (`test.mark`, `tiles.kernel`).
 TagId declareNodeTag(std::string_view qualifiedName, Positions positions, NodeTagSpec spec);
 

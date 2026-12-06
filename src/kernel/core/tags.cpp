@@ -500,17 +500,11 @@ std::optional<Position> positionFromName(std::string_view name) {
 }
 
 TagId declareNodeTag(std::string_view qualifiedName, Positions positions, NodeTagSpec spec) {
-    // The one call that replaces attr::registerKey and OperatorTable::declareGrant: the key
-    // has the tag's name, and the decorator that grants it (when there is one) is declared
-    // together with the tag.
+    // Registers the key the tag's nodes carry: its name is the tag's name, and its kind and
+    // rules are what the declaration gives.
     attr::registerKey(
         qualifiedName,
         {.kind = spec.kind, .combine = std::move(spec.combine), .merge = std::move(spec.merge)});
-    if (!spec.decorator.empty()) {
-        OperatorTable::instance().declareGrant(
-            spec.decorator,
-            {.key = std::string(qualifiedName), .value = std::move(spec.value)});
-    }
     Decl decl;
     decl.name = std::string(qualifiedName);
     const size_t sep = decl.name.rfind("::");

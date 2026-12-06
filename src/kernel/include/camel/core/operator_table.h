@@ -366,31 +366,6 @@ using TypeFolder = std::function<std::optional<slot_t>(
     std::span<type::Type *const> types, type::static_args_t statics, mm::IAllocator &allocator)>;
 
 /**
- * What an operator used as a decorator grants (language reference 7.6): an attribute
- * (camel/core/node_attrs.h) on the nodes written in the function or block it decorates, the
- * arms, loop bodies and lambdas written there included, and on no function they call.
- *
- * The operator itself takes its with-arguments and one function and returns a function of the
- * same type (OperatorTraits as for any operator). When a decorator names it with with-arguments
- * that are constants, the graph builder applies it while it builds the function: it gives the
- * nodes the attribute and drops the call, so passes see the attribute and the function stays
- * the one written. Anywhere else (a decorator that names it through a variable, arguments known
- * only at run time, a call written as a call) the operator runs like any other; its function is
- * then the decorator's runtime form, which may return the function unchanged
- * (camel::core::module::attrDecoratorIdentity): an attribute only allows a library to do
- * something else, so a node without it is always correct.
- */
-struct AttrGrant {
-    /// The attribute key's name; the library registers the key with its kind and rules
-    /// (attr::registerKey).
-    std::string key;
-    /// The value granted for the with-arguments of one use, given as the constants written
-    /// (aligned with the with-parameters); nullopt when the constants do not give one, and the
-    /// decorator is then applied when it runs. Null: attr::unit() whatever the arguments.
-    std::function<std::optional<attr::AttrValueId>(std::span<const data::data_ptr_t> with)> value;
-};
-
-/**
  * What the compiler does at a call of the operator because of what the operator is (design
  * principles 6.6): facts of the operator, declared with it, instead of names the compiler
  * knows. Declared at module load time (OperatorTable::declareCallSpec).
@@ -723,17 +698,6 @@ class OperatorTable {
     /// three, and one nobody stated anything about. Lock-free, like `shapeOfOperator`.
     camel::ops::SubscriptForm subscriptFormOf(OperId id) const;
 
-    // ---- Decorators that grant attributes (language reference 7.6) -------------------------
-
-    /// Declares that the operator `uri`, used as a decorator, grants an attribute (AttrGrant).
-    /// Module load time; std::invalid_argument when the key is not a valid key name.
-    /// One tag declares its decorator and its node-attribute form together with
-    /// tag::declareNodeTag (camel/core/tags.h); this is the part that makes the decorator work.
-    void declareGrant(std::string_view uri, AttrGrant grant);
-
-    /// What the operator `uri` grants, or nullptr when it is not declared to grant anything.
-    std::shared_ptr<const AttrGrant> grantOf(std::string_view uri) const;
-
     // ---- Call-site facts (CallSpec) --------------------------------------------------------
 
     /// Declares the call-site facts of the operator `uri` (module load time).
@@ -1042,8 +1006,6 @@ class OperatorTable {
         /// The types this operator converts between (declareConversion), or nullopt when it is
         /// not a conversion. Guarded by mutex_, written at module load time only.
         std::optional<ConversionTypes> conversion;
-        /// What it grants as a decorator (declareGrant), or nullptr.
-        std::shared_ptr<const AttrGrant> grant;
 
         /// The call-site facts (declareCallSpec), or null.
         std::unique_ptr<CallSpec> callSpec;
