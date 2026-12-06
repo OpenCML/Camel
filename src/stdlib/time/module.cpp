@@ -41,11 +41,13 @@ bool TimeModule::load() {
             {"strftime", true},
             {"strptime", true},
         });
-    // What each touches (docs/design/op-semantics 8): the clock, and taking a moment is a **write**
-    // of it (design principles 3.3: changing the outside world is a write, and reading a clock is
-    // reading something that moves on without the program). Nothing outside the program is left
-    // as it was, so the access is an effect: it cannot be reused, and it cannot be dropped because
-    // nothing reads the value.
+    // What the time operators touch (docs/design/op-semantics 8): the clock, written rather than
+    // read (design principles 3.3: it moves on without the program, so a moment is not a value to
+    // be reused). This is the **operator's** own footprint, and it is what a declaration's clause
+    // is held to: `now` promises `uses var clock` where it is declared, and the compiler refuses
+    // that promise when the operator under it touches something else. The two are a promise and the
+    // footprint it is checked against, not the same fact written twice -- a copy could drift in
+    // silence, and this pair cannot.
     {
         using camel::core::sem::AccessMode;
         using camel::core::sem::externalAmbient;
