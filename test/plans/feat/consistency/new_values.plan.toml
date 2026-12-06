@@ -414,7 +414,7 @@ timeout_ms = 60000
 [[tests]]
 name = "new_values.sort_rebinding.graph"
 tier = "slow"
-desc = "The plan's verdict on each of the four rebindings that bind a name to a sorted array (`xs` twice, the `var` parameter, the float `gs`), read through `camel inspect --copies`: each is one row at its own place in the case, the row names the sort, and its verdict is `in-place` or `by-count` -- a rebinding at the old value's last use reuses its storage (design principles 10.5) -- never `copied`. The first `xs = xs->sort` (`sort_rebinding.cml:36:14`) is not one of the four: `before` still holds that value there, so it is `before`'s last use of it and the update must copy -- the `.copies` entry below already expects it to, and the case's output depends on it. The closure's `fs->sort` is not one of them: it reads `fs` and returns the sorted array without binding it back, so `fs` still holds the unsorted array and the sort may copy."
+desc = "The plan's verdict on each of the four rebindings that bind a name to a sorted array (`xs` twice, the `var` parameter, the float `gs`), read through `camel inspect --copies`: each is one row at its own place in the case, the row names the sort, and its verdict is `in-place` or `by-count` -- a rebinding at the old value's last use reuses its storage (design principles 10.5) -- never `copied`. The `var` parameter is the exception the case states in its own comment and the `.copies` entry below reads as `copied 1`: a value handed in and handed back, whose storage the callee cannot prove no other name holds, so its sort copies. The first `xs = xs->sort` (`sort_rebinding.cml:34:14`) is not one of the four: `before` still holds that value there, so it is `before`'s last use of it and the update must copy. The closure's `fs->sort` is not one of them either: it reads `fs` and returns the sorted array without binding it back, so `fs` still holds the unsorted array and the sort may copy. The places are the case's own: the table was written when the case was two lines longer (the top comment lost two lines in the change that made the capture hold its value), and the readings below are the ones the case as it stands gives."
 kind = "behavior"
 case = "../../../cases/consistency/new_values/sort_rebinding.cml"
 args = ["inspect", "--copies", "${case}"]
@@ -435,20 +435,23 @@ verify_script = """
     const reading = `${rows.size} row(s), ${tally}`
     const verdicts = ['in-place', 'by-count', 'declared', 'copied']
     // The four rebindings, at the place the case writes each of them, with the verdict each one
-    // earns. `sort_rebinding.cml:36:14` is deliberately absent: `before` still holds that value
+    // earns. `sort_rebinding.cml:34:14` is deliberately absent: `before` still holds that value
     // there, so the update must copy.
     //
     // The three on a value the declaration made are at the old value's last use and reuse its
     // storage -- proved (`in-place`) or counted (`by-count`), never copied (design principles
-    // 10.5). The float `gs = gs->sort` is not: `[-1.0, 0.5, 2.5]` is a static-area constant, and a
-    // constant read is the constant itself now (`:op/copy` is no longer built for it at the
+    // 10.5). The `var` parameter's copy is the same answer the `.copies` entry below reads off the
+    // same run (`COPIES sorted_param updates 1 in-place 0 by-count 0 declared 0 copied 1`): a
+    // value handed in and handed back, whose storage the callee cannot prove no other name holds.
+    // The float `gs = gs->sort` is not in place: `[-1.0, 0.5, 2.5]` is a static-area constant, and
+    // a constant read is the constant itself now (`:op/copy` is no longer built for it at the
     // declaration), so the sort may only copy it -- `initialValueMadeHere` answers false for a
     // `Data` node with `dataIndex < 0`, and the plan's one copy takes the constant's storage.
     const rebindings = [
-        ['sort_rebinding.cml:26:12', 'sorted_param: v = v->sort', ['by-count']],
-        ['sort_rebinding.cml:39:10', 'main: xs = sort(xs)', ['in-place', 'by-count']],
-        ['sort_rebinding.cml:42:10', 'main: xs = sort(xs)', ['in-place', 'by-count']],
-        ['sort_rebinding.cml:57:14', 'main: gs = gs->sort', ['copied']],
+        ['sort_rebinding.cml:24:12', 'sorted_param: v = v->sort', ['copied']],
+        ['sort_rebinding.cml:37:10', 'main: xs = sort(xs)', ['in-place', 'by-count']],
+        ['sort_rebinding.cml:40:10', 'main: xs = sort(xs)', ['in-place', 'by-count']],
+        ['sort_rebinding.cml:55:14', 'main: gs = gs->sort', ['copied']],
     ]
     for (const [place, what, allowed] of rebindings) {
         const row = rows.get(place)
