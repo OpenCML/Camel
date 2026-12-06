@@ -313,15 +313,32 @@ for (const entry of units) {
 
 const rows = [...perFile.entries()].sort((left, right) => left[0].localeCompare(right[0]))
 const armsOf = (entry) => [...entry.values()].reduce((count, item) => count + item.arms, 0)
-const totals = rows.reduce(
-    (sum, [, entry]) => ({
-        switches: sum.switches + entry.size,
-        arms: sum.arms + armsOf(entry),
-        files: sum.files + 1,
-        withDefault: sum.withDefault + [...entry.values()].filter((item) => item.hasDefault).length,
-    }),
-    { switches: 0, arms: 0, files: 0, withDefault: 0 },
-)
+
+/**
+ * The comparable group: the files the baseline's census counted. That census recorded a file's
+ * switch class only when the file held two arms or more, so a file with a single arm was not part of
+ * the population the baseline describes. This filter reproduces that population -- it does not
+ * discard small switches as uninteresting; the raw group below still holds every one of them.
+ */
+const comparable = rows.filter(([, entry]) => armsOf(entry) >= 2)
+const raw = rows
+
+const summarise = (group) =>
+    group.reduce(
+        (sum, [, entry]) => ({
+            switches: sum.switches + entry.size,
+            arms: sum.arms + armsOf(entry),
+            files: sum.files + 1,
+            withDefault: sum.withDefault + [...entry.values()].filter((item) => item.hasDefault).length,
+        }),
+        { switches: 0, arms: 0, files: 0, withDefault: 0 },
+    )
+const totals = summarise(comparable)
+const rawTotals = summarise(raw)
+
+const outside = rows.filter(([file]) => !ownership.inEnumHome(file, STORED_KIND_ENUM))
+const known = outside.filter(([file]) => ownership.knownOutsideOf(file) !== null)
+const newOutside = outside.filter(([file]) => ownership.knownOutsideOf(file) === null)
 
 if (asJson) {
     console.log(
@@ -335,8 +352,11 @@ if (asJson) {
                     arms: armsOf(entry),
                     default: `${[...entry.values()].filter((item) => item.hasDefault).length}/${entry.size}`,
                     home: ownership.inEnumHome(file, STORED_KIND_ENUM),
+                    knownOutside: ownership.knownOutsideOf(file),
                 })),
-                totals,
+                comparable: totals,
+                raw: rawTotals,
+                newOutside: newOutside.map(([file]) => file),
             },
             null,
             2,
@@ -351,13 +371,23 @@ if (asJson) {
             `${file}: ${entry.size} switch(es), ${armsOf(entry)} arm(s), default ${defaultState}, home ${inHome ? 'yes' : 'no'}`,
         )
     }
+    for (const [file] of known) {
+        const row = ownership.knownOutsideOf(file)
+        console.log(`${file}: known outside the home (${row.migration}): ${row.reason}`)
+    }
+    for (const [file] of newOutside) console.log(`${file}: outside the home and not recorded as known`)
     console.log(
-        `${NAME}: ${totals.switches} switch(es) over ${STORED_KIND_ENUM}, ${totals.arms} arm(s), ` +
+        `${NAME}: comparable ${totals.switches} switch(es) over ${STORED_KIND_ENUM}, ${totals.arms} arm(s), ` +
             `${totals.files} file(s), read with ${version}${allUnits ? '' : ' (units whose text mentions the enum)'}`,
     )
+    console.log(
+        `${NAME}: raw ${rawTotals.switches} switch(es), ${rawTotals.arms} arm(s), ${rawTotals.files} file(s) ` +
+            '(every switch, the single-arm files included)',
+    )
     console.log(`${NAME}: home is ${TABLE_PATH} (the split, directory and enum table; see the file comment)`)
+    console.log(`${NAME}: ${known.length} known-outside row(s), ${newOutside.length} new one(s)`)
     console.log(`guard-count: ${NAME} ${totals.arms}`)
+    console.log(`guard-count-raw: ${NAME} ${rawTotals.arms}`)
 }
 
-const outside = rows.filter(([file]) => !ownership.inEnumHome(file, STORED_KIND_ENUM))
-if (enforce) process.exitCode = outside.length > 0 ? 1 : 0
+if (enforce) process.exitCode = newOutside.length > 0 ? 1 : 0

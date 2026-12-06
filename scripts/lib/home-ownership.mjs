@@ -145,6 +145,21 @@ export function loadOwnership(root) {
         enumHome.set(name, { files, dirs })
     }
 
+    const knownOutside = raw.knownOutside && typeof raw.knownOutside === 'object' ? raw.knownOutside : {}
+    /** @type {Map<string, {reason: string, migration: string}>} */
+    const outsideRows = new Map()
+    for (const [file, entry] of Object.entries(knownOutside)) {
+        if (!isRepoRelative(file))
+            fail(`knownOutside names ${JSON.stringify(file)}, which is not a repository-relative path`)
+        if (!fs.existsSync(path.join(root, file))) fail(`knownOutside names ${file}, which this tree does not have`)
+        const reason = entry && typeof entry.reason === 'string' ? entry.reason.trim() : ''
+        const migration = entry && typeof entry.migration === 'string' ? entry.migration.trim() : ''
+        if (reason.length === 0)
+            fail(`knownOutside['${file}'] gives no reason, and a row without one is a silent permission`)
+        if (migration.length === 0) fail(`knownOutside['${file}'] names no migration, so nothing says how the row ends`)
+        outsideRows.set(file, { reason, migration })
+    }
+
     const matchesScan = (rel) => {
         if (!scannedRoots.some((scanned) => rel === scanned || rel.startsWith(`${scanned}/`))) return false
         const suffix = path.extname(rel)
@@ -189,5 +204,17 @@ export function loadOwnership(root) {
             return false
         },
         matchesScan,
+        /**
+         * The row that records a file as knowingly outside the home, when the table has one. A row
+         * carries a reason and the migration that ends it: it is a debt with a name, not a switch
+         * that permits any crossing.
+         */
+        knownOutsideOf(rel) {
+            return outsideRows.get(rel.split(path.sep).join('/')) ?? null
+        },
+        /** How many such rows the table holds: the number must not grow. */
+        knownOutsideCount() {
+            return outsideRows.size
+        },
     }
 }
