@@ -153,7 +153,7 @@ keyParamPair       : ('var' | 'const')? identDef (':' typeExpr ('=' dataExpr)?)?
 pairedParams       : keyParamPair (',' keyParamPair)*
 parentParams       : '(' pairedParams? ','? ')'
 angledParams       : '<' pairedParams? ','? '>'
-dataExpr           : ctrlExpr | loopExpr | editExpr | viewExpr
+dataExpr           : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr
 ctrlExpr           : 'if' logicalOrExpr 'then' blockExpr ('else' blockExpr)?
                      | 'match' identRef '{' matchCase+ '}'
                      | 'match' 'type' typeExpr '{' typeCase* '}'
@@ -230,6 +230,7 @@ eachFor            : 'for'? identDef 'in' logicalOrExpr
 eachIf             : 'if' logicalOrExpr
 editExpr           : 'edit' identDef '=' logicalOrExpr stmtBlock
 viewExpr           : 'view' identDef '=' logicalOrExpr stmtBlock
+tryExpr            : 'try' stmtBlock
 typeExpr           : '...' typeExpr | arrayType ('?' | '!' | '..')*
 arrayType          : specType arrayDim+
 arrayDim           : '[' (']' | arrayDimItem (',' arrayDimItem)* ','?)? ']'
