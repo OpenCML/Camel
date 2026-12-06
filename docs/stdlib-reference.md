@@ -5077,6 +5077,32 @@ x shifted right by count bits, keeping the sign (an arithmetic shift): `-8->shr<
 - Failure: fault `InvalidArgument` when count is negative or not below the width of x.
 - Example: `256->shr<4>` gives `16`
 
+#### `floor_div`
+
+```camel
+floor_div: (a: T, b: T) => T when is_same::<T, i32>()
+floor_div: (a: T, b: T) => T when is_same::<T, int>()
+```
+
+a divided by b, rounded towards negative infinity: the quotient whose remainder carries b's
+sign, so -7 floor_div 2 is -4, while `/` rounds towards zero.
+
+- Failure: fault `DivisionByZero` when b is zero.
+- Example: `floor_div(-7, 2)` gives `-4`
+
+#### `floor_mod`
+
+```camel
+floor_mod: (a: T, b: T) => T when is_same::<T, i32>()
+floor_mod: (a: T, b: T) => T when is_same::<T, int>()
+```
+
+The remainder that goes with `floor_div`: a - floor_div(a, b) * b, which carries b's sign, so
+-7 floor_mod 2 is 1, while `%` carries the dividend's sign.
+
+- Failure: fault `DivisionByZero` when b is zero.
+- Example: `floor_mod(-7, 2)` gives `1`
+
 <a id="statistics"></a>
 
 ## `statistics`: variance, standard deviation, median and quantile

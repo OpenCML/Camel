@@ -431,7 +431,7 @@ collect: (s: T..) => T[]
 tee: <n: int = 8> (s: T..) => (T.., T..)
 ```
 
-**`math`** — import { ... } from math — 50 name(s)
+**`math`** — import { ... } from math — 52 name(s)
 
 ```text
 pi: float
@@ -492,6 +492,10 @@ shl: <count: int> (x: T) => T when is_same::<T, i32>()
 shl: <count: int> (x: T) => T when is_same::<T, int>()
 shr: <count: int> (x: T) => T when is_same::<T, i32>()
 shr: <count: int> (x: T) => T when is_same::<T, int>()
+floor_div: (a: T, b: T) => T when is_same::<T, i32>()
+floor_div: (a: T, b: T) => T when is_same::<T, int>()
+floor_mod: (a: T, b: T) => T when is_same::<T, i32>()
+floor_mod: (a: T, b: T) => T when is_same::<T, int>()
 ```
 
 **`statistics`** — import { ... } from statistics — 4 name(s)
