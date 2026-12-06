@@ -4724,9 +4724,10 @@ class CmlPrinter {
         // (`stdlib/prelude.cml` states it where `to_range` is declared), not a property the
         // operator's record could carry -- no reader but a printer has any use for it, and stating
         // it on the record would be the kernel holding a fact of one printer's business. The
-        // interval's own operator (`:struct/range`, the array of the integers) is told apart from
-        // this one by its record (`Record::subscript`), which is the fact a reader wants there.
-        // Everything else this printer asks about a node is read from its operator's record.
+        // interval's own operator (`:struct/range`, the same value with the step written out) is
+        // told apart from this one by its record (`Record::subscript`), which is the fact a reader
+        // wants there. Everything else this printer asks about a node is read from its operator's
+        // record.
         if (uri == ":range/to_range") {
             // The interval `a..b` is this call with its step of 1 written out (design principles
             // 4.2, 5.4), so a step of one is written back as the interval it is: that keeps the
@@ -4755,10 +4756,9 @@ class CmlPrinter {
         // The form that writes a step (`Record::subscript`): printed as the call it is.
         if (camel::core::OperatorTable::instance().subscriptFormOf(oper) ==
             camel::ops::SubscriptForm::Range) {
-            // The array of the integers of a step: `a..b` is the range value now and not this
-            // array (design principles 4.2, 5.4), so the array is written as the call it is --
-            // printing it `a..b` would print a program of another type. A step of one is no
-            // exception: `range(a, b, 1)` is the array.
+            // `range(a, b, s)` is the range value with its step written out, the same value `a..b`
+            // is (design principles 4.2, 5.4), so it is printed as the call it is: `a..b` names no
+            // step, and printing a step of one `a..b` would print a program of another shape.
             if (inputs.size() == 3) {
                 return {
                     std::format(

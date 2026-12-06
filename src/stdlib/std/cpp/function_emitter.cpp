@@ -1296,8 +1296,8 @@ FunctionEmitter::Iteration FunctionEmitter::openIteration(
         // `for i in a..b`: the graph's sequence is the pair of the interval's two bounds
         // (design principles 4.2, LoopIterableForm::Interval). The C++ this exporter writes
         // has no loop driver of its own — it writes the loop out — so the interval becomes
-        // the array of its integers here, with the operation the interval is
-        // (`:struct/range`, rt::range). What the program computes is the same.
+        // the array of its integers here, with the array form the compiler builds
+        // (`:range/ints`, rt::range). What the program computes is the same.
         //
         // The array's type is the element's in rt::Array, and not the type of the node that
         // holds the two bounds: that node's type is the pair, and a pair is written as a

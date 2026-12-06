@@ -9,18 +9,37 @@
 
 #pragma once
 
+#include "camel/standalone/core.h"
 #include "camel/standalone/opt.h"
 
+#include <string>
 #include <utility>
 
 namespace camel::standalone {
 
-/// The range `a..b` as the value of its own type (`:range/to_range`, design principles 4.2, 5.4):
-/// the record of the standard library's `Range`, whose two ends are `int?` and whose step is an
-/// `int`. The array of the same integers is `range(a, b, s)`, and it keeps its own form (array.h);
-/// the two are not one value, so this is the only place the record's shape is written in C++.
+/// The range as the value of its own type (`:range/to_range` and `:struct/range` -- `a..b` and
+/// `range(a, b, s)`, one value; design principles 4.2, 5.4): the record of the standard library's
+/// `Range`, whose two ends are `int?` and whose step is an `int`. The array of the same integers is
+/// `to_array`'s, which is a walk of the range and not a form of it, so this is the only place the
+/// record's shape is written in C++.
 template <typename Record> Record makeRange(int64_t start, int64_t stop, int64_t step) {
     return Record{Opt<int64_t>(start), Opt<int64_t>(stop), step};
+}
+
+/// The same record, where the step is written out and may be 0: a step of 0 names no walk, so it is
+/// InvalidArgument at `site`, with the words the array form (`rt::range`, array.h) faults with
+/// (values: "to_array", what is wrong). A range whose step is written has to say this even where
+/// the program only holds the value and never walks it.
+template <typename Record>
+Record makeRange(int64_t start, int64_t stop, int64_t step, const Site &site) {
+    if (step == 0) [[unlikely]] {
+        fault(
+            site,
+            {"to_array",
+             "the step is 0 (from " + std::to_string(start) + " to " + std::to_string(stop) +
+                 "); a range needs a step that moves"});
+    }
+    return makeRange<Record>(start, stop, step);
 }
 
 /// `s.field = value` (:op/set_field, src/builtin/operators/set_value.cpp): the record with that

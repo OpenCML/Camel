@@ -23,10 +23,18 @@ slot_t __len_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context
 std::shared_ptr<camel::core::type::FuncTypeResolver> extentOfResolver();
 
 slot_t __zip__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+// The record `Range`, the value form of a stepped range: `range(a, b, s)` (`:struct/range`) and
+// `to_range(a, b, s)` (`:range/to_range`) are the same value, spelled two ways (design principles
+// 4.2, 5.4).
 slot_t __range__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-// The range as its own value: `to_range(a, b, s)`, the record `Range` the interval `a..b` is
-// (`:range/to_range`). The array of the same step is `__range__` above.
 slot_t __to_range__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+// The integers a step names, as an array: the form the compiler builds where it needs them as an
+// array (the reverse walk of a transposed loop); no program name, no declaration (`:range/ints`).
+slot_t __range_ints__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+// The URI of that array form. It is spelled here, beside the operator's definition and its executor
+// entry (`builtin.cpp`), because it is the one place the operator is defined; a rule, a transform
+// or a printer that needs it reads this name instead of writing the URI again.
+constexpr const char *kRangeIntsUri = ":range/ints";
 // The subscript forms of design principles 5.4: `t[a:b:s]`, `t[i]` (on the axis it names, which
 // is the first one when it names none), `t[idx]` and `last(t)`.
 slot_t __slice_sub__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);

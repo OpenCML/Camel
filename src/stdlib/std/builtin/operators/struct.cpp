@@ -280,7 +280,63 @@ slot_t __zip__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return rtdata::toSlot(result);
 }
 
+namespace {
+
+/// The record `Range`, built from the three numbers it names: the value form that `range(a, b, s)`
+/// (`:struct/range`) and `to_range(a, b, s)` (`:range/to_range`) both are (design principles 4.2,
+/// 5.4). The record is the declaration's own type, which the resolver hands the kernel as the
+/// result type (`:op/mem_blocks` reads its four fields the same way), so the fields are written
+/// through it and nothing here copies the shape of `Range`. `spelled` is the name the fault names:
+/// one value, two spellings, and the sentence says which was written.
+slot_t makeRangeValue(ArgsView &norm, std::string_view spelled) {
+    Int64 start = norm.get<Int64>(0);
+    Int64 stop  = norm.get<Int64>(1);
+    Int64 step  = (norm.size() == 3) ? norm.get<Int64>(2) : 1;
+    if (step == 0) {
+        throwRuntimeFault(
+            RuntimeDiag::InvalidArgument,
+            spelled,
+            std::format(
+                "the step is 0 (from {} to {}); a range needs a step that moves",
+                start,
+                stop));
+    }
+    const auto *structType = dynamic_cast<const StructType *>(norm.resultType());
+    ASSERT(
+        structType != nullptr && structType->size() == 3,
+        "a range must have the record of `Range` -- three fields -- as its result type");
+    // The two ends are `int?`: a value in a nullable field is the box the tag lives in
+    // (rtdata/tagged.h), so both are boxed here. The step is a plain `int`.
+    const auto *startType = tt::as_ptr<TupleType>(structType->typeAt(0));
+    const auto *stopType  = tt::as_ptr<TupleType>(structType->typeAt(1));
+    Struct *result        = Struct::create(3, mm::autoSpace());
+    result->set<slot_t>(0, makeSome(rtdata::toSlot(start), startType), structType);
+    result->set<slot_t>(1, makeSome(rtdata::toSlot(stop), stopType), structType);
+    result->set<Int64>(2, step, structType);
+    return rtdata::toSlot(result);
+}
+
+} // namespace
+
 slot_t __range__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    (void)with;
+    (void)ctx;
+    return makeRangeValue(norm, "range");
+}
+
+slot_t __to_range__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    (void)with;
+    (void)ctx;
+    return makeRangeValue(norm, "to_range");
+}
+
+slot_t __range_ints__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    // The integers a step names, as an array: the form the compiler itself builds where it needs
+    // the integers of a step as an array -- the reverse walk of a transposed loop builds
+    // `range(n - 1, -1, -1)` and iterates the array (`transforms/transpose/members/loop.cpp`) --
+    // and no name a program writes, which is why nothing declares it (`:struct/copy_arr` is the
+    // same kind of kernel). A program's conversion from a range to an array is `to_array`, one
+    // value at a time.
     Int64 start = norm.get<Int64>(0);
     Int64 stop  = norm.get<Int64>(1);
     Int64 step  = (norm.size() == 3) ? norm.get<Int64>(2) : 1;
@@ -288,7 +344,7 @@ slot_t __range__(ArgsView &with, ArgsView &norm, Context &ctx) {
     if (step == 0) {
         throwRuntimeFault(
             RuntimeDiag::InvalidArgument,
-            "range",
+            "to_array",
             std::format(
                 "the step is 0 (from {} to {}); a range needs a step that moves",
                 start,
@@ -307,42 +363,6 @@ slot_t __range__(ArgsView &with, ArgsView &norm, Context &ctx) {
     for (size_t i = 0; i < count; ++i, value += step)
         result->set(i, value);
 
-    return rtdata::toSlot(result);
-}
-
-slot_t __to_range__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    // `to_range(a, b, s)` (:range/to_range, declared in stdlib/prelude.cml) is the range as the
-    // value of its own type -- the three numbers the interval `a..b` is -- and not the array of
-    // the integers they name: that one is `range(a, b, s)` (design principles 4.2, 5.4). The
-    // record is the declaration's own type, which the resolver hands the kernel as the result
-    // type (`:op/mem_blocks` reads its four fields the same way), so the fields are written
-    // through it and nothing here copies the shape of `Range`.
-    (void)with;
-    (void)ctx;
-    Int64 start = norm.get<Int64>(0);
-    Int64 stop  = norm.get<Int64>(1);
-    Int64 step  = (norm.size() == 3) ? norm.get<Int64>(2) : 1;
-    if (step == 0) {
-        throwRuntimeFault(
-            RuntimeDiag::InvalidArgument,
-            "to_range",
-            std::format(
-                "the step is 0 (from {} to {}); a range needs a step that moves",
-                start,
-                stop));
-    }
-    const auto *structType = dynamic_cast<const StructType *>(norm.resultType());
-    ASSERT(
-        structType != nullptr && structType->size() == 3,
-        "to_range must have the record of `Range` -- three fields -- as its result type");
-    // The two ends are `int?`: a value in a nullable field is the box the tag lives in
-    // (rtdata/tagged.h), so both are boxed here. The step is a plain `int`.
-    const auto *startType = tt::as_ptr<TupleType>(structType->typeAt(0));
-    const auto *stopType  = tt::as_ptr<TupleType>(structType->typeAt(1));
-    Struct *result        = Struct::create(3, mm::autoSpace());
-    result->set<slot_t>(0, makeSome(rtdata::toSlot(start), startType), structType);
-    result->set<slot_t>(1, makeSome(rtdata::toSlot(stop), stopType), structType);
-    result->set<Int64>(2, step, structType);
     return rtdata::toSlot(result);
 }
 

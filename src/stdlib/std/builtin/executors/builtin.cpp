@@ -371,6 +371,11 @@ std::unordered_map<std::string, operator_t> makeOpsImplMap() {
         // The range as its own value, the record `Range` the interval `a..b` is.
         {"range/to_range", __to_range__},
 
+        // The integers a step names, as an array: the form the compiler builds where it needs an
+        // array (the reverse walk of a transposed loop, `:range/ints`). No declaration names it and
+        // no call form reaches it, so it is not a name of the language -- `to_array` is.
+        {"range/ints", __range_ints__},
+
         {"struct/concat_arr", __concat_arr__},
 
         {"struct/append_arr", __append_arr__},
@@ -695,6 +700,7 @@ void registerBuiltinOperatorTraits() {
         "op/tag_null_value",
         "op/tag_throw",
         "op/tag_unwrap",
+        "range/ints",
         "range/to_range",
         "str/format",
         "str/join",

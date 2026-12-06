@@ -756,31 +756,12 @@ the type to know what it does is what the node kinds were.
 - Pure.
 - Example: `access_key::<{ x: int, y: int }, int><'y'>({ x: 1, y: 2 })` gives `2`
 
-### Arrays
-
-#### `range`
-
-```camel
-range: (start: int, end: int, step: int) => int[] panic
-```
-
-The array of the integers of a step: `start`, `start + step`, ... up to, not including, `end`;
-with no step the step is 1. This is the materialised form and nothing else asks for it: the
-interval `a..b` is the value `to_range(a, b, 1)` (design principles 4.2, 5.4), and `to_array`
-is the one place a range becomes an array. `step` must move: a step of 0 is a fault, and a
-constant call with a step of 0 is refused where it is written. The result is empty when the
-step does not carry `start` towards `end`.
-
-- Failure: fault `InvalidArgument` when the step is 0.
-- Example: `range(0, 10, 3)` gives `[0, 3, 6, 9]`
-- Example: `range(10, 0, -3)` gives `[10, 7, 4, 1]`
-
 ### Ranges
 
 A range is a value of its own type, not an array (design principles 5.4): `Range` writes the
 three numbers that name it down, `to_array` is the one conversion from it to the integers it
 names, and `to_range` is the constructor the interval `a..b` itself is built with (with a step
-of 1).
+of 1). `range(a, b, s)` is the same value with the step written out: one type, one array.
 
 These names are written without an `import`: the prelude is the built-in module's declaration
 file, and what it exports comes along with the built-in rules it declares (design principles
@@ -794,11 +775,28 @@ to_range: (start: int, stop: int, step: int) => Range panic
 ```
 
 The range from start up to, not including, stop, taken in steps of step: what the interval
-`a..b` is, with a step of 1, and what its three numbers are. `step` must move, as the array
-`range(a, b, s)` requires.
+`a..b` is, with a step of 1, and what its three numbers are. `step` must move, as `range`
+requires.
 
 - Failure: fault `InvalidArgument` when the step is 0.
 - Example: `to_range(1, 5, 1)->to_array()` gives `[1, 2, 3, 4]`
+
+#### `range`
+
+```camel
+range: (start: int, end: int, step: int) => Range panic
+```
+
+The integers of a step as the value of the range type: `start`, `start + step`, ... up to, not
+including, `end`. This is the interval `a..b` with its step written out -- the same value
+`to_range(a, b, s)` is -- and it builds no array (design principles 4.2, 5.4); the array of
+those integers is `to_array`, the one conversion from a range. `step` must move: a step of 0 is
+a fault, and a constant call with a step of 0 is refused where it is written. The range is
+empty when the step does not carry `start` towards `end`.
+
+- Failure: fault `InvalidArgument` when the step is 0.
+- Example: `range(0, 10, 3)->to_array()` gives `[0, 3, 6, 9]`
+- Example: `range(10, 0, -3)->to_array()` gives `[10, 7, 4, 1]`
 
 #### `to_array`
 
@@ -807,9 +805,10 @@ to_array: (r: Range) => int[]
 ```
 
 The integers of r as an array: the conversion from a range to the array it is not, and the only
-one -- nothing turns an array into a range. A range whose end is left out names no array (an
-open end is a bound of the axis the range is a subscript of), so the call faults instead of
-inventing one.
+one -- nothing turns an array into a range. The integers are walked once, as the loop over a
+range walks them (`operator for`), so nothing here builds a second value of the range; a range
+whose end is left out names no array (an open end is a bound of the axis the range is a
+subscript of), so the call faults instead of inventing one.
 
 - Failure: fault `RangeWithoutEnd` when start or stop is null.
 - Example: `to_range(1, 5, 1)->to_array()` gives `[1, 2, 3, 4]`

@@ -158,8 +158,11 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
             lastIndex,
             std::span<const gc_node_ref_t>(lastRound.data(), lastRound.size()));
         const std::array<gc_node_ref_t, 3> steps{lastIndex, intConstant(-1), intConstant(-1)};
+        // The integers as an array, which is what the reverse loop iterates: the compiler's own
+        // form of a step (`:range/ints`), because `range(a, b, s)` is the range *value* since
+        // release 0.3.0 (design principles 5.4) and the array is `to_array`'s.
         Type *const rangeType = ArrayType::create(Type::Int64());
-        backwardsRange        = draft.addOperNode(rangeType, nullptr, ":struct/range");
+        backwardsRange        = draft.addOperNode(rangeType, nullptr, ":range/ints");
         draft.setNormInputs(
             backwardsRange,
             std::span<const gc_node_ref_t>(steps.data(), steps.size()));
@@ -1119,8 +1122,10 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                     roundsOfLoop,
                     next,
                     intConstantNode(walkCtx, 1)};
+                // The shape is an `int[]` (`tensor:full` reads one), so it is the compiler's array
+                // form of a step, not the range value `range(a, b, s)` is (design principles 5.4).
                 const gc_node_ref_t shape =
-                    draft.addOperNode(ArrayType::create(Type::Int64()), nullptr, ":struct/range");
+                    draft.addOperNode(ArrayType::create(Type::Int64()), nullptr, ":range/ints");
                 draft.setNormInputs(shape, countUp);
                 const gc_node_ref_t zeroElement = draft.materializeStaticValue(
                     *element->zero,

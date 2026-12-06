@@ -32,11 +32,11 @@ export func reverse::<T>(xs: T[]) => T[] {
     // The order is built as an index array and the elements are taken by it, because a stepped
     // slice writes both of its bounds: a walk from the last position to the beginning writes an
     // end of -1, and a slice refuses a bound outside the axis (a negative one included), so it is
-    // a fault (design principles 5.4). An index array is not a bound. `range` answers the empty
+    // a fault (design principles 5.4). An index array is not a bound. The range names the empty
     // sequence when its step does not carry its start towards its end, so the empty array takes
-    // no position (`range(-1, -1, -1)` is empty) and the one-element array takes position 0
+    // no position (`range(-1, -1, -1)` names none) and the one-element array takes position 0
     // (`range(0, -1, -1)` is `[0]`) -- never -1, which no array has.
-    let order = range(len(xs) - 1, -1, -1)
+    let order = to_array(range(len(xs) - 1, -1, -1))
     return xs[order]
 }
 
@@ -65,7 +65,7 @@ export func chunks::<T>(xs: T[]) => T[][] {
 /// Each element with its index.
 /// @example ['a', 'b']->enumerate    // [(0, 'a'), (1, 'b')]
 export func enumerate::<T>(xs: T[]) => (int, T)[] {
-    return zip(range(0, len(xs), 1), xs)
+    return zip(to_array(range(0, len(xs), 1)), xs)
 }
 
 /// The elements of the inner arrays, in order.

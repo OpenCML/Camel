@@ -4042,7 +4042,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // nobody explains gets read as a defect.
     const failures = noToken
         ? [
-              `no token: the pool gave this case none within CAMEL_TOKEN_WAIT_S (${process.env.CAMEL_TOKEN_WAIT_S || 1800} s), ` +
+              `no token: the pool gave this case none within CAMEL_TOKEN_WAIT_S (${process.env.CAMEL_TOKEN_WAIT_S || 300} s), ` +
                   'so it did not run and nothing was measured. The reading of this case is missing, not red',
               ...String(proc.stderr).split('\n').filter((line) => line.startsWith('host-tokens: no ')).slice(0, 1),
           ]
