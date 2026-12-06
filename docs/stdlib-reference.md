@@ -1652,10 +1652,11 @@ The tree is the data, the directory is where it goes: `tree->save_tree<dir: 'out
 holds something other than a tree of the type asked for is an error value too. Walking a tree is
 the tree library's (`lib/tree/tree.cml`), not this module's.
 
-A checkpoint here is what is written down, not what is recomputed: the transform that trades
-memory for recomputation (the same values, the annotated section recomputed in the backward pass)
-is named `remat` in this standard library, and never `checkpoint` -- so a name in a gradient that
-says checkpoint is this module, and a name that says `remat` is that transform.
+A checkpoint here is what is written down, not what is recomputed: trading memory for
+recomputation is the `#recompute` label on a function (the same values, the annotated section
+recomputed in the backward pass), and the word `checkpoint` names only this module -- so a name
+in a gradient that says checkpoint is this module, and a label that says recompute is that
+trade.
 
 #### `tree_leaves`
 
@@ -1912,29 +1913,6 @@ costs, not what a call of it costs. What stays per call is the function value, c
 residuals that call's `lin` carries.
 
 - Example: `let back = transpose(func (x: float) { 2.0 * x + 3.0 * x })`
-
-#### `remat`
-
-```camel
-remat: (f: F) => F when is_function::<F>()
-```
-
-Memory for recomputation: `remat(f)` gives a function whose graph is `f`'s graph with the
-property "a call of it is recomputed on the backward pass instead of kept". The property is the graph's, not the call site's and not a tag's: the call
-answers with a new graph whose body is the body it was given, so a call through it is a call of
-the same function and no value changes -- what changes is what a step that cuts the graph in two
-has to keep across the cut. `split` reads the property: the values of a marked graph that cannot
-be recomputed from the parameters are not residuals, and the backward half computes them again
-(`lib/transforms/split.cpp`). JAX writes the same transform as `jax.checkpoint`, whose other
-name is `jax.remat`; in this tree "checkpoint" is the persistence module `ckpt`, so the transform
-takes the other word.
-
-The type is the argument's own: a function in, the same function out, which is the whole of what
-the name says. `lib/transforms/remat_operator.cpp` answers `(f: F) => F` and builds the graph
-the value stands on; the shapes a call site can write today are the ones `jvp`'s and `split`'s
-declarations show, because the result of a call is the exit type its resolver gives.
-
-- Example: `let remembered = remat(func (x: int) { x + 1 })`
 
 #### `first_with_as_param`
 
@@ -8815,12 +8793,10 @@ scalar (it gives the result and the pullback from the cotangent of the result to
 and `jvp` is forward mode (the result and its tangent along a direction); both land with the
 autodiff lane, not before they work.
 
-The memory-for-recomputation transform -- `remat` -- is not here: it is a transform of the
-`transforms` module (`lib/transforms/signatures/transforms.cml`), because what it changes is a property of
-a graph and a call site, not a derivative. JAX calls the same transform `jax.checkpoint` and, by
-its other name, `jax.remat`; in this tree "checkpoint" is the persistence module
-`lib/ckpt/ckpt.cml` and stays that, so the transform takes the other word and there is no second
-name for a reader to disambiguate.
+Trading memory for recomputation is a label, not a transform of this module: `#recompute` on a
+function says its calls store no residual and are computed again on the backward pass, and it is
+a standard tag of the core (`lib/prelude.cml` is where the derivative tags are declared; this one
+needs no rule). Nothing about a derivative changes, so there is nothing here to name.
 
 What is left here is the engine: this module's four transforms are C++ (`src/stdlib/autodiff/`),
 and the derivative rules are the C++ compiler's. Everything a program can *write* has moved out

@@ -228,14 +228,13 @@ tree_reduce: <f: (acc: R, leaf: A) => R> (t: T, init: R) => R
 tree_unzip: (r: R, s: S) => ?
 ```
 
-**`transforms`** — import { ... } from transforms — 9 name(s)
+**`transforms`** — import { ... } from transforms — 8 name(s)
 
 ```text
 reinterp: <h: RuleSet> (f: F) => Lifted<F> when is_function::<F>()
 split: (f: (v: float, d: float) => (float, float)) => (v: float, d: float) => (float, (float, float) => float)
 split_transpose: (f: (v: float, d: float) => (float, float)) => (v: float) => (float, (float) => (float,))
 transpose: (f: F) => Transpose<F> when is_function::<F>()
-remat: (f: F) => F when is_function::<F>()
 first_with_as_param: (f: F) => FirstWithAsParam<F> when is_function::<F>()
 jvp: (f: F) => Jvp<F> when is_function::<F>()
 vmap: (f: F) => Vmap<F> when is_function::<F>()
