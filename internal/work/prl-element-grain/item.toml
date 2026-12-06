@@ -1,7 +1,7 @@
 title = "prl: the element loop runs one flow per element"
 owner = "coordinator"
-stage = "开发"
-since = "2026-12-05T20:12+08:00"
+stage = "作废"
+since = "2026-12-06T18:45+08:00"
 branches = ["lane/cc-eval-readings-element-grain", "lane/cc-eval-readings-element-grain-all", "lane/d254-elem-grain-probe"]
 criteria = ["c1_monte_carlo m=40000 streams=1 -t8: task_graphs falls from 40000 to the scopes that really need a flow, stdout unchanged at 31287", "concurrent_recursion.prl still meets its peer in every leaf (8 of 8): a fix may not remove concurrency the program can see", "feat/para/core plus jit_framed: no red beyond the ones already on the tip"]
 links = ["internal/reports/cc-prelim/readings-1204/element-grain/README.cn.md"]

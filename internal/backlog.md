@@ -3751,3 +3751,228 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
 - 判词：denormal 不是 range 值那笔造出来的；那笔只是把**数组形式**也引到同一条坏路径（`fbe638fcdb` 绿、`dcb417fed9` 红 的二分一致）。坏点在**两种循环形式共用**的地方：`src/stdlib/transforms/transpose/members/loop.cpp:956-979` 的逃逸累加器（不受 `intervalForm`/`iterates` 影响）。
 - 候选（只读，按代码顺序）：① seed 位错（`accPort` 第 1 轮初值是数组零 ⇒ 第 2 轮 `:op/add_d` 把指针当 double 读，正合 1e-311 级、每次变）；② `newPorts` 与 `componentTypes` 错序；③ `sumOfCotangents` 按 `space`（float）选 `:op/add_d` 而值不是 float。下一趟用 `stateCount`/`carriedCount`/`stateComponent[]`/`caught.size()` 与 `loopNorm.size()`/`newPorts.size()` 四数定位。
 - 边界：“147 上还有红”**撤掉**——那台安装不是尖；改判需在尖上用 `std::fvm` 复现并贴两个 `fd_agrees`。
+
+### 12-06 18:05 `C-1206-506`：晋级 145 干净——`0 new red`，撤回的 42 条全绿
+
+- 读数（`job 20261206-094350-4f8a5602`，尖 `4f8a56025236`）：`[records] 7999 cases, 34 red, 0 new, 0/0 re-run timeouts green`；`[SUMMARY] total: 7999, pass: 7899, fail: 34, skip: 61, skipped by build: 41, known failures: 4, not comparable: 1, killed by a signal: 2`。
+- 对照 147（`70455175e381`，`pass 7859 / fail 71`）：fail 71→34、pass +40；撤回后 `module-root-writes` 族（effect/captured-var 那 42 条）**一条不剩**；`vanished_reds: 1`（`gpu.profile/explicit_device_synchronization` 真变绿）。
+- 5 行已知红按登记收下（`inline_opt.{jit,nvm,prl}` → `C-1204-214`；`scalar_weight_in_tensor_loop.{fvm,nvm}` → `C-1206-491`）。
+- `not_judgeable_twice`：`runtime.timed/timed.prl` 第三次仍 `notcomparable`（141 秒级窗口 `load 72.04`），按 `D-1206-66` 记在案、不再豁免第三次。
+- 发布：`develop` 快进到 `4f8a56025236`；这趟读的尖比 integration（`0591272650`）少 **docs 批**与后续合并，下一次晋级会带上，**不记缺口**。
+
+### 12-06 18:05 `C-1206-507`：声明来源的记录在内核层不可达——“拒绝”该由规则选择层做
+
+- 读数（`lane-enter-shape` 三趟，profile，`7c6829bad7` 上 `total 2975 / pass 1918 / fail 313`）：
+- ① **`when` 问不出来**：`DeclaredFuncTypeResolver`（`resolver.h:385+`）只有 `resolve`/`resolveForCall`/`typesFromExpected`/`signature`/`varParameters`/… **没有条件谓词**；`len::<A>(x: A) => int when is_array::<A>()` 的 `when` 是编译期规则条件 ⇒ A 绑到 `Range` 成功、记录写成 `(Range) => int`、`checkOperator` 比 "Range vs Range" 通过。
+- ② **`:op/enter` 一族在内核层必误拒**：声明 `(x: T) => U` 的 `U` 只由节点结果类型给出；`resolveForCall` 带上期望结果类型后参数 `void` 时 `T` 属“未陈述”、`typesFromExpected(void)` 给不出 `U` ⇒ **212 条**实证，都是编译器接受的图。
+- ③ **记录过期与“不动已有记录”相冲**：`:op/fill` 一类节点被改写重定输入类型后，编译器记录（参数 `(float[]) => float pure`）与实际（`(float) => (float[],)`）不一致 ⇒ **约 90 条**；刷新它＝回到“内核自己写记录”。
+- 判词：**拒绝该发生在“规则选择”那层（看得见 `when` 的地方），不是内核 resolver**；`lane-enter-shape` 已撤掉那一半、只交端口检查（`draft_session.cpp` +12）。
+- 后续：另立卡把“规则会不会选这份声明”落到规则选择层；那层的拥有者另派。
+
+### 12-06 18:05 `C-1206-508`：`len_arr(Range)` 仍被接受（已知缺陷）
+
+- 探针原文（`decl_record_probe`）：`operand type Range = Range`、`operand range -> encoded, nothing refused`；正向对照 `operand array -> encoded, nothing refused`。
+- 与 `C-1206-507` 同源：`len::<A>(x: A) => int when is_array::<A>()` 的 `when` 在记录层看不见，`Range` 当作 `A` 绑定成功。**不是端口问题**，端口一问零拒绝、零噪音（50 个 fail 目录 459 条消息里没有一条 port 消息）。
+
+### 12-06 18:05 `C-1206-509`：`diag-json-stream` 与 `diag-json-readers` 同题，等合并批后判
+
+- `lane/release-0-3-0-diag-json-stream`（1 笔，`c8616e247d`，`src/tools/camel-cli/main.cpp` +6：JSON 数组是完整报告、其后不再写计数）与 `lane/release-0-3-0-diag-json-readers`（5 笔，同一文件更完整的重做 `d3c813bcdb` 等）**同题**。
+- 逐行核过：`if (useJsonFormat) { return; }` 在 readers 里已有（两处），但注释与位置不同 ⇒ 不能断言“已吸收”。**不删**，记一行，合并批之后按 `check-diag-json` 与用例红绿判“存档后删”。
+
+### 12-06 18:10 `C-1206-507`（改向，决策者 `D-1206-101`）：提交检查按算子声明（含 `when`）判，不读任何记录
+
+- **目标**：提交时的检查按**算子声明**判——`when` 也要真求值——**不读任何记录**。记录是第二份真相；第三道墙（`fill` 改写后记录过期）正是它的症状，按图上端口类型现判就没有过期。
+- **三道墙是产出处的缺口，要在产出处修**：
+- ① `resolver` 不能求 `when`：`DeclaredFuncTypeResolver` 的接口没有条件谓词 ⇒ 让它能对一份声明求值 `when`（不是把“规则会不会选它”搬到别层）。
+- ② 212 条 `:op/enter` 类声明在**输入、输出类型都在图上**时仍拒：**先查**是 resolver 只做单向推断（给定结果类型也推不出 `U`），还是这些声明本身写得不全；按查到的结论修，不加按算子名的特例。
+- ③ 去掉记录：`refreshOperRecord` 那套“内核写记录、检查比记录”整体退场，改为按声明 + 图上端口类型现判。
+- **判据**：`len_arr(Range)` 在提交时**被拒**；`fill` 改写后的图**被接受**；那 212 条**被接受**；**不新增按算子名的特例**。
+- **否决的方向（原卡写法）**：“把拒绝挪到规则选择层”只拦得住经过规则选择的图，遍直接写节点就绕过 ⇒ 等于又信一个生产者。不采用。
+- **排期**：车道闸关着（未合 `lane/` 24 条 > 20），等本轮合并批降到 20 以下再开枝；开到 `lane/release-0-3-0-<描述>`，事项 `release-0-3-0`。
+
+### 12-06 18:12 `C-1206-510`：等待改成时钟的到达（`D-1206-103`）——`clock` 资源、`until` 原语、去掉 `sleep_for`
+
+- **原则**（负责人定，见 `fsh-dev@d193f465aa`）：**时间是只读的外部资源 `clock`**；**取消就是不再被用到**。
+- **现状读数**：`src/stdlib/process.cml:15-16` `process:sleep` 无资源声明；`src/kernel/.../operators.cpp:66` 用 `sleep_for` **占住工作线程**；`src/stdlib/time.cml:13` `now()` 也无资源，效应只靠 C++ 侧特征声明（**第二份真相**）。
+- **要做**：
+- ① **（`D-1206-104` 更正）`clock` 不是 `readonly`**：原则 3.3 外部资源一条写明**读时钟是写**（不合并、函数体内按书写顺序），`clock` 是**默认可见的基本资源、不在 `time.cml` 另声明**；`now()` 与 `until()` 都写 **`uses var clock`**。各轮等待照样能重叠：等待期间没有访问在进行，对时钟的访问只发生在到达那一刻。删掉 C++ 侧那两处效应特征后行为不变（效应只从声明读出），**这一笔可单独先交**。
+- ② 原语 `until(t: float) => float uses clock`：运行时持有“到达”——调度器一张**定时表**，派到节点时登记、到点标就绪、**不再被用到时删除**；串行后端无别的可跑时才等最早到点；**不占线程**；去掉 `sleep_for` 与它的 `BlockingWaitScope`。
+- ③ 库函数（放 `time`）：`sleep(d) = until(now()+d)`、`ticks(d)` 时钟流、`with_timeout`（race 写）；**`process::sleep` 删掉、不留别名**。
+- ④ **没被任何东西用到的等待给编译期警告**。
+- **判据**：`sleep` 与 `now` 的效应**只从声明读出**（删掉 C++ 效应特征后行为不变）；**十个并行轮各 `sleep(1)` 总耗时约 1 秒**且只用一个线程以内的等待；`race` 里计时器输掉后**定时表里没有残留**；`sync{println a; sleep 1; println b}` 两行间隔 **≥1 秒**。**不加按算子名的特例。**
+- **同题旧枝（铁律 25）**：只查到 `docsgen/bench-timed`（文档/基准，不同题），**代码侧无同题旧枝** ⇒ 需开新枝。
+- **排期**：车道闸关着（未合 `lane/` 24 条 > 20）；本轮 9 条合批落定、降到 20 以下即开 `lane/release-0-3-0-clock-arrival`；① 可先作为第一笔单独交回。
+
+#### 12-06 18:16 侦查结论（`lane-enter-shape`，只读）：212 条是 **resolver 单向推断的缺口**，不是声明不全
+
+- **判词**：`enter::<T, U>(x: T) => U` 声明完整（T 来自参数、U 来自结果），但 `resolveForCall` 两条路各要求**一次给全**变量：`resolve` 只从参数取（U 无人陈述 → 拒）、`typesFromExpected` 只从结果取（T 不在结果里 → 拒），**没有任何一步把“参数给的 T”与“结果给的 U”合起来**。
+- **缺口确切行号**：`src/kernel/core/type/resolver.cpp:456-460` —— 要求 `bindable_` 里**每一个**变量都从结果绑出，T 绑不出就整条返回空（入口条件 `:443-450` 的 `onlyInResult` 其实允许“部分变量在结果里”）。
+- **最硬反证**：编译器自己解这算子时**把两个类型实参都写出来**——`src/compile/src/gir/builder_control.cpp:115` `group->resolveForCall({source, target}, target, {}, {source}, statics)`；`resolveForCall` 拿到 `typesFromExpected` 的答案后会**重入**（`resolver.cpp:477-478`），所以只要把 T 也写进去整条就通。节点两侧信息不缺：输入是报文里的 `ordinary arguments of type (...)`，输出是 `builder_control.cpp:104-122` 建节点时 `addOperNode(*op, 0)` 的 exit（即 target）。
+- **修的方向（给开枝的输入）**：让 `resolveForCall` 把“参数侧绑出的变量”与“结果侧绑出的变量”**合并**后再判定，而不是任一侧为空即整条拒。
+- **`when` 求值接口清单**（文件:行）：表示 `src/compile/include/camel/compile/gct/tree.h:327-333`（`WhenClause`）+ `:475`（存储表）+ `src/compile/src/gct/tree.cpp:202-210`（读写）/`:815-816`（克隆）；求值 `src/compile/src/gir/builder.h:2092` `evaluateWhenCondition(...)`（说明 `:2178`）；调用点 `gir/builder.cpp:484,493,568,577,905,1045,1199,1210`、`builder_call.cpp:1766`、`builder_generics.cpp:521`、`gct/builder.cpp:396`；规则选择处 `gir/builder.cpp:471-500` 与 `:559-580`；图端口类型表 `src/kernel/include/camel/runtime/graph.h:781` `funcType()`、`:1139` `normPorts()`、`:1140` `withPorts()`，判定 `src/kernel/runtime/graph_edges.cpp:223-259` `checkPortTypes` + `:263-288` `judgePort`，调用 `draft_session.cpp:2818-2829`。
+- **层边界**：内核不依赖 `compile/GCT`（`GCT::` 在 `src/kernel` 只命中两处无关引用）；冻结的 `Program`/`GCGraph` 只带 `funcType()`，**不带声明身份、更不带 `when`**。
+
+### 12-06 18:22 `C-1206-511`：`checkPortTypes` 拿裸下标对齐端口与参数——“`()` 位”被读成参数
+
+- **读数**：`lane-enter-shape` 的 ① 在尖 `f43a28acac` 上跑四层，两条**合法**用例变红：`transforms.split_of_a_call_through_a_value`、`transforms.value_call_with_a_function_parameter`；报文 `graph 'split_of_jvp_of_use_backward' declares parameter 0 as '()', and its port node 1 carries a 'float'`。
+- **真因**：`src/stdlib/transforms/split.cpp:1829-1868` 给“没有切空间/离散位”的参数保留一个 `()` 位，注释写明那是**半张图给出的回答、不是它拿的参数**；`:4160-4173` 按 `portParametersOf` 只给**吃端口**的参数建端口。而 `src/kernel/runtime/graph_edges.cpp:230-235` 的 `checkPortTypes` **按裸下标**把第 i 个端口对第 i 个声明参数、且不跳 `()` 位 ⇒ 第 0 个端口（`float`）被对到第 0 个参数（`()`）。
+- **规则唯一处**：`src/stdlib/transforms/transpose/signature.h:47-60`（“`normPorts()` 的第 `i` 位属于 `portParametersOf(...)[i]`；`()` 位不吃端口”）。旁证 `split.cpp:1826-1828`、用例自述 `test/cases/compile/transforms/value_call_with_a_function_parameter.cml:3-5`。
+- **修法**：内核调不到 stdlib 的规则，但拿得到“声明类型是不是空元组”这一个事实 ⇒ 在 `checkPortTypes` 对齐处**跳过空元组参数**（`TypeCode::Tuple` 且 `size()==0`），端口按吃端口参数顺序对；“端口多于声明”那条判据改成对**吃端口的参数个数**比。注释注明这是对 `signature.h:47-60` 那一条的**同一件事的重述**，不是内核自创、不是按算子名的特例。
+- **判据**：上面两条转绿；四层对基线 30 行**0 新红**；`smoke/core` 0 fail；`rev-list=1`、`porcelain 0`。
+
+### 18:25 陈旧卡 triage（插件又报"在做超 2 小时"10 条）
+
+- `C-1204-167`/`C-1204-168`/`C-1204-169`（回传取"最后一个 run"、`-Clean` 删读数目录、`.out` 顶掉层输出）→ **卡住（等元层）**：落点在 `camel-remote` 的清理与回传，属元层（铁律 18）；`lane-misc` 手上先做 `cpu-budget-retirement`，这批排在它之后。**状态写回 `blocked`**。
+- `C-1204-183`（宿主删树写固定 `cleanup.log`）→ **卡住（等决策者定字段）**：`~/camel-work/.records/cleanup.log` 与写入路径都还不存在（11:10 实测），不是"等字段设计"而是"能力未落地"。**`blocked`**。
+- `C-1204-201`（`std::macro` 求值拿裸 `Function *` 过安全点）→ **卡住（等唤醒）**：处方在卡里（`eval.cpp:1051/1066/1094` 与 `rewrite.cpp:96-108`）；`lane-backend-speed` inactive，唤醒排在合批之后。**`blocked`**。
+- `C-1204-225` ①（退役 `cpu_budget_ms` 46/47 文件）→ **在做**（`lane-misc`，规约 `internal/work/tools/cpu-budget-retirement.md`）；这轮无新读数，状态留 `doing`，**时间戳按本条更新**。
+- `C-1204-227`（JSON 形态 stderr 必须是一份可解析报告）→ **等位**：排在 `lane-ssa-residue` 的 751 之后，那枝本轮进合并队列（`4f4879b25a`），落尖后唤醒。**`blocked` 到 751 落尖**。
+- `C-1204-229`（池：一个容量、不许部分发票）→ **在做、未落**：`host-tokens.sh` 改动未交回；本轮 `lease width=8 peak-held=8` 的读数说明"整趟按宽度一次拿全"在 8 宽上成立，但"下限 8 进发票判据"与"部分发票 2/8"两条未验。**`doing`**。
+- `C-1204-224`（锁的持有者死了锁不失效）与 `C-1204-226`（`-SlotWaitSeconds` 没当取票等待）→ **卡住（等元层）**：两条都要改 `camel-remote`/`host-tokens.sh` 的行为（铁律 18 归决策者）；本轮 `tokenWaitSeconds=0.2`（8 宽）与 `0.0`（2 宽）仍在，`-SlotWaitSeconds` 未验。**`blocked`**。
+- `C-1204-228`（checkers/gpu 进读数）→ **已落尖**（`43a2ad4eb657`），本卡可收；**收掉**（`done`）。
+- `C-1204-174` → **已收**（作废并入 `C-1204-194`，缺陷由 `1655b912e0` 修好）。
+
+- **12-06 18:26 施工依据（原则已落尖 `3f1553f513d2`，2 号逐字核）**：`docs/design-principles-log.cn.md:916` =“**取消就是不再被用到**”（没有取消信号，删去资源修饰词与算子上的 `cancellable`；区域取消标志树/`#cancellable` 的**命令式中断模型已撤回**）；`:917` =“**等待是时钟的到达**”——时间是外部资源 `clock`、**读时钟按 3.3 是写**（“不合并、函数体内按书写顺序”；同日更正决策者先写的“只读”）、等待期间没有访问在进行、访问只在到达那一刻、`until(t)` 由运行时定时表持有**不占线程**、不再被用到就从表里删掉、`sleep`/`ticks`/`with_timeout` 是**库函数**、没人用到的等待不执行并给警告、**语义只给下界**。基础资源表里 `clock` 在 `docs/design-principles.cn.md:156` 与 `docs/design/release/principles.cn.md:152`（“读是依赖、写是效应”；“读时钟”明确列为写）。
+
+### 12-06 18:30 `C-1206-512`：`test/plans/feat/mm/gc_poison_sweep.plan.toml` 在尖上是坏计划（`<invalid plan>`）
+
+- **读数**：`lane-stdlib-reds` 整层 fast 的 42 条红里，第 40 条是 `gc_poison_sweep <invalid plan>`——不是用例红，是**计划本身读不进来**（同一个 schema 闭集合的错法，与它自己临时计划的 `cores` 同类）。**在尖 `0591272650` 上就是这样**，与那条车道无关。
+- **判据**：`node scripts/test.js test/plans/feat/mm/gc_poison_sweep.plan.toml` 能列出用例（不再 `<invalid plan>`），且该计划条目的红绿与上一份晋级红表逐名对得上。
+- **归属**：`gc_poison_sweep` 是 `lane/release-0-3-0-poison-gc`（`636df8b708`）那一族；合它的时候一并修，或单开一笔。**先记卡**。
+- **同轮两条坑（给所有车道）**：① `camel-remote -Plan` 的参数**必须正斜杠**（`test/plans`），反斜杠会被当成一个文件名拒跑；② **计划顶层不能写 `cores`**（计划 schema 是闭的，`cores` 只在 `[[tests]]` 里、或在 `[defaults]` 里）。
+
+### 12-06 18:40 `C-1206-513`：`rodinia_hotspot_recurrence` 进已知红——首次见红的尖与区间内的合并（不二分）
+
+- **首次见红**：尖 `f43a28acac`，profile 构建，run `20261206-180758-515440`：`check=gpu-plans total=187 pass=174 fail=9 skip=4 refused=3 red=[loop_boundaries_faults_permissions,resident_loop_declares_its_blocks,softmax_operators,gelu_operators,layer_norm_operators,rodinia_hotspot_recurrence]`。此后 `83c137387d`（run `…182408`）、`c6978f730f`（run `…183133`）、`51d56377b5`（run `…183337`）三趟**都还红**，六条未记录红的名字不变。
+- **上一次它绿**：**手上没有 profile 口径的绿读数**。该用例计划写 `skip_unless = ["node","test/tools/have-cuda-device.mjs","0","--profile"]` ⇒ **只有 profile 构建跑它**；release 读数里它是 `skip`（`skip=11`），所以 145 晋级的 5 条红表里没有它，跳过不算绿（例外表自己的规矩：`A skip is not a pass`）。宿主只留 20 份 `.out`，最早一份带它的 profile 读数（17:47，`20261206-174310`）**已经红**了。
+- **区间**：`4f8a56025236..origin/integration` 里**碰 `gpu`/`src/stdlib/tiles`/`benchmarks/rq2/hotspot` 的合并 = 0 笔**（`git log --oneline <区间> -- gpu src/stdlib/tiles …` 空）⇒ **区间内没有能引起它的代码改动**。
+- **旁证（关键）**：这些 gpu 观测**全部 `comparable:false`**——`check=gpu-plans-comparability {"comparable":false,"load1":83..90,…,"device":{…"foreign":[{"pid":2449466,"usedMiB":1690},{"pid":2449473,"usedMiB":1982},{"pid":2449482,"usedMiB":1690}]}}`；卡上有别人的 3 个进程共约 5.4 GB。**同机外部租户把卡也占了**，所以“未记录红”6 条不是可比读数。
+- **处置**：按决策者 `D-1206-106` 记已知红；**不改 `internal/tools/gpu-plans.exceptions.txt`**（它自己的条件：只有“已证明不是代码的错”才准进表，而现在证据是“设备被外部占用、不可比”，不是那条证明）；**不做二分**；等**一次 profile 静窗读数**（`load1` 低、卡上无 foreign 进程）再判它是真红还是噪声。
+
+### 12-06 18:50 `C-1206-514`：计时是求值在时钟上的一次访问——取消“在内部调用函数值的算子”（`D-1206-107`）
+
+- **原则（已落尖 `da8c28ad2aee`，`fsh-dev 0c4b3adb6c`）**：3.3「**一次调用的资源，按它所经位置的类型算**」——把纯函数传给 `uses var clock` 的形参，经它的调用就是时钟上的一次写；遍把被调者换成已知函数或内联时**保留这次调用的资源**（被调体比调用少的资源 = 不能拆的边界）。3.4「**计时就是让这次求值成为时钟上的一次访问**：按 as-if 纯计算没有时间，要量它就必须成为可观察事件，观察者是时钟」。2.2「**没有在内部调用函数值的算子**」。正文 `docs/design/release/principles.cn.md:161/170/187/195`。
+- **① 只读清点（先做，交决策者）**：`src/` 里凡**在实现内部调用函数值**（参数来的、节点引来的、闭包来的）的算子/内建，逐个给 `算子名 / 文件:行（真正 invoke 的那一句）/ 现在从图上拿什么概念 / 按新规则缺什么图上概念`。已知 `time:timed`；attempt 的 `:mark`/`isolate` **只列不改**（另议）。不许只列这两个：按 `src/kernel/core/operator_table.cpp` 与 `src/stdlib/std/builtin/executors/` 的登记表逐个过。**不加按算子名的特例。**
+- **② `time::timed` 改成普通库函数**：`time.cml` 里 `func timed<T, R>(f: (x: T) => R uses var clock, x: T) => (R, float)`，体是 `now() / f(x) / now()`；**删掉 `time:timed` 算子与它的 C++**；`perf::timeit` 建在它上面不变。
+- **③ 编译器与遍按新规则**：经**写明子句**的位置调用，调用节点的资源**取位置的类型**、不按实参值缩小；**内联或换成已知被调者时保留这些资源**。
+- **判据**：`timed(f, 3)`（常量参数、`f` 纯）**测到运行时执行而不是 0**；循环里 `timed` 同一纯调用**每轮都测**；`timed` 与块外相同的 `f(3)` **不合并**；**GPU 上耗时含内核完成**；①的清单交回决策者。
+- **同题旧枝（铁律 25）**：只查 `docsgen/bench-timed`（文档/基准，不同题）；`timed/timeit/timing/clock/watch` 无代码侧旧枝 ⇒ 需开 `lane/release-0-3-0-timed-call`。
+- **排期**：① 已派 `lane-kinds-oper` 立刻做（只读）；②③ 等车道闸降到 20 以下（现 22 条未合，合批落定即开）。
+
+- **12-06 18:55 裁定（`D-1206-110`）**：**2.2 名单只剩 `time:timed` 一条**——第 2 族（`std:opt`/`std:nvm`/`std:macro`/`std:cxx::{inline,fold,algebra,saturate,cse,dce,order}`，经 `applyRegisteredPass`）**不进名单**：遍把函数值**当图来读、变换或交给执行器**，是对“图这个值”的操作，不是“在算子里调用函数值算出结果”（原则 2.2 已补这句，`fsh-dev` 最新）。`attempt` 的 `:mark` 是**带记号的 CALL**，不在名单，隔离路径另议。`tiles/module.cpp:556`、`tiles/region_test_pass.cpp:93` 两处进 **3.3 资源面**，随 `timed-call` 卡一并看。**② 的范围因此只剩：删 `time:timed` 算子与其 C++、把 `timed` 写成 `time.cml` 普通库函数；③ 的资源面按 3.3“按所经位置类型”取。**
+
+- **12-06 19:00 ② 的开工图（`lane-kinds-oper` 只读，`integration` 尖 `014cf5fc0b`）**：
+  - **`src/stdlib/time.cml`**：`:44` 的 `#op('time:timed')` 整行删、`:45` 签名改 `export func timed::<T, R>(f: (x: T) => R uses var clock, x: T) => (R, float)`（体 `now()/f(x)/now()`）；注释 `:30-43` **要改写不是打补丁**——`:30`/`:35-37` 论证的是“整数纳秒所以需要算子”，算子在则理由在、算子删则这段一起死；**单位从 `(R,int)` 纳秒改成 `(R,float)` 秒（与 `now()` 同单位）要在交回里点名给理由**。
+  - **随算子删的 C++/登记**：`time/operators.cpp:37`（执行器表）、`:63-83`（`__time_timed__`：`:67` 取 `Function*`、`:75` `invokeFunction`、`:82` 纳秒断言）、`:50-56` 注释；`time/module.cpp:39`（名字表）、`:53-61`（资源声明，`:61` `functionOperand` 是本模块唯一使用点）、`:66`（语义表）。**后果**：`:75` 那个 `invokeFunction` 调用点消失，全树只剩 `tiles/module.cpp:556`、`tiles/region_test_pass.cpp:93`，**3.3 资源面第 1 项随之消失**。`time/CMakeLists.txt` 无 `operators` 命名行（目录收集），删完 `operators.cpp` 是否变空壳要一并判。
+  - **`perf::timeit` 是“要真写实现”不是换名**：`src/stdlib/perf.cml:40` 定义、`:53` 唯一调用点；**它今天根本不调 `timed`**，`time.cml:39-40` 那句“`timeit` is built on this”是**旧注释/愿望**；且它测 `() => void`、`timed` 要 `(x: T) => R`，形状不同——这是 ② 的真判断点。
+  - **③ 的现状落点**：`src/compile/src/gir/builder_resources.cpp:963-987` 已经是“按 `functionOperand` 的**类型**读访问”（`:973` `readFunctionOperandReach`、`:525` 定义、`builder.h:2799/2826`、`builder_atomic.cpp:96` `reachOfCall`）；**缺的是 3.3 第二半——替换/内联后“资源不得变少”那一步在这个块里没有对应语句**（现状，不给改法）。
+  - **判据用例位置**：`timed(f,3)` 常量参数纯 `f` 有（`test/cases/runtime/timed/measured_call.cml` + `test/cases/cpp/timed_standalone.cml` + `test/plans/feat/compile/cpp_timed.plan.toml`）；**“循环里每轮都测”“与块外同一 `f(3)` 不合并”“GPU 耗时含内核完成”三条没有用例**，要在 `timed-call` 枝上补。改签名/单位后要复核的既有调用面：`var_param_function/passed_on_as_value.cml`、`opt/inline/arm_call_then_effect.cml`、`opt/camel_inline/fs_copies_order.cml`、`para/core/merge_sort.cml`、`tools/debugger/fixtures/tail_steps.cml`、tiles 的 `resident_opaque_capture.cml`/`returned_loss_pullback.cml`。
+
+### 12-06 19:05 `C-1206-515`：转置“非数组序列”守卫是一条死防御——判删（枝1 撤）
+
+- **读数**：`lane-stdlib-reds` 枝1（`lane/release-0-3-0-module-root-writes @ 6119ff22c7`，20 行）里 `sequenceType->code() != Array` 那一支，**在合法程序里没有入口**：
+  1. `src/stdlib/std/builtin/modules/globals.cpp:1988-2008` 的 `__iter__`（`:struct/iter_str`）注释定死“**循环造图时在首轮之前把字符串转成那个数组**” ⇒ 走查看到的 sequence 已是 `string[]`；
+  2. `SemanticDiag::LoopSequenceNotIterable`（`src/compile/src/gir/builder_control.cpp:3227/3311`）只放行**数组 / 字符串 / 映射 / 张量 / 流 / 带 `__iter__` 的命名类型**，每种都在建 Loop 节点**之前**归成数组（映射在 `collection.cpp` 加自己的 `__iter__` 重载；张量是“数值数组归核”；流展开成 `while`、连 Loop 节点都没有）；
+  3. 剩下的区间形态由 `intervalForm` 那一支走掉，进不到这段。
+- **实测**：`for c in "ab"` + `vjp(g)` 在 `6119ff22c7` 上 **exit 0**（守卫不触发）；在 12/04 无守卫的安装上同样 `value= 2.0` 正常退出 ⇒ **加与不加行为一致**，走查确实没把字符串当数组读。
+- **判**：**删掉那 20 行、枝1 存档后撤**（不放宽检查、不留“防御性但无案可断”的注释冒充覆盖）。理由：一道在任何合法程序里都进不去的分支不是守卫，它给的是“有人看着这里”的错觉；若 `sequenceType == nullptr`（前端未记类型）那一支确有引擎/库入口，只留那 3–5 行并把“因类型未记录而拒绝”写成实话。
+- **证据保留**：`wip/release-0-3-0-module-root-writes = 6119ff22c7`；`camel-built/c6978f730` 构建记录与枝2（`3d5ff8a2f2`+`c6978f730f`）无关、照常进队列。
+
+### 12-06 19:20 `C-1206-516`：`try` 取代 `attempt`，故障改为值（`D-1206-112`）
+
+- **原则（`fsh-dev 5bbb422fed`：2.2、3.9 与 3.8 固定模式）**：
+  - ① **语法**：`try { … }` 块表达式，`try` 成关键字；值 `T!`，块值已是 `U!` 时仍为 `U!`；**不设 `catch`、不设 `throw`**。
+  - ② **建图**：块成为它自己的**子图 + 一次调用**；子图出口的故障行为是**内核定义的封闭三种**（交给外层 / 根函数终止 / 把起源在里面的转成错误），**`try` 是唯一造出第三种的写法**；**删 `:mark`/`:isolate` 记号与识别它的代码、删 `FaultIsolationScope`**；`attempt` 改为标准库里**用 `try` 写的一行普通函数**。
+  - ③ **执行**：故障是**槽里的值**（种类、消息、产生位置、产生它的那次激活）；输入里有故障值的节点**不执行**、把它写进输出；出口按自己的行为处理；"起源在里面"按**激活父链**判定。**先串行后端，再推其他后端，语义只在图模型里定义一次。**
+  - ④ **流**：块的值是流时，第 k 轮的故障变成第 k 个位置的错误，流结束。
+  - ⑤ **资源极限不转换**（保留可隔离故障的允许表）。
+  - ⑥ **模式**：模式开头的 `error` 是关键字；`case error` 只接错误不绑定，`case error e` 绑定。
+  - ⑦ **内联**：不把出口行为是"转成错误"的子图溶进外层。
+  - **禁止**（负责人特别要求别做成命令式模型）：用 C++ 异常与栈展开在节点之间运送故障、线程局部的范围或计数、按名字识别。
+- **判据**：`try { parse_row(rows[i]) }` 收住越界；`let x = rows[i]; try { parse_row(x) }` **不收**；`prl` 下块里分到别的线程的节点出的故障**照样被收**；生成器**逐位置**转换；**递归过深与内存耗尽不转换**；`try { a! ; … }` 在**第一个错误处结束整块**；`case error =>` **只接错误不绑定**；**执行器里没有为隔离写的 `try`/`catch`**。
+- **排期**：闸门现 21 条未合（>20）⇒ 先做只读清点（`:mark`/`:isolate` 落点、`FaultIsolationScope` 六处、`attempt` 实现与用法、三种出口行为现状、串行后端入口），派 `lane-witness`；闸门一开拆两枝：`lane/release-0-3-0-try-syntax`（①⑥）、`lane/release-0-3-0-fault-as-value`（②③④⑤⑦）。
+- **同题旧枝（铁律 25）**：`try/attempt/fault/isolat/mark` 查无旧枝。
+- **现状线索**：`FaultIsolationScope` 命中 6 文件（`src/kernel/core/error/runtime.cpp:293-294`、`runtime.h`、`std/fvm/fastvm.cpp`、`std/nvm/nodevm.cpp`、`std/prl/taskflow.cpp`、`std/macro/eval.cpp`）；`:mark`/`:isolate` 由 `builtin_semantics.cpp:185/673` 登记、`fault_isolation.h:36/40` 定义 URI。
+
+- **12-06 19:25 `C-1206-491` 取样读数（`lane-stdlib-reds`，只读，`-NoBuild`，宿主 `a5b3ecac1b4b`）**：
+  - **表（形式 × 梯度，`std::fvm`、`lr=0.1`、`w0=[1,2]`、3 轮、真值 `-7.29`）**：
+    | 形式 | library（`vjp` 的 `with_grad`） | engine（`autodiff`） | 中心差分 | 判定 |
+    |---|---|---|---|---|
+    | 区间 `for i in range(0,3,1)` + 标量权重 `with <lr: float>` | **`1.98176373075416e-309`**（同进程第二次 `1.98176373103388e-309`；另一趟 `2.07998818052349e-309`） | `-7.290000000000001` | `-7.290000000104158` | **`fd_agrees false`** |
+    | 展开（三步写成三句） | `-7.290000000000001` | `-7.290000000000001` | 同上 | `fd_agrees true` |
+    | rank-1 权重 `[0.1]` + 区间 | `[-7.290000000000001]` | `-7.290000000000001` | — | 正确 |
+  - **稳定复现**：三趟都是区间红/展开绿；**但数值不稳定**——同进程连调两次低位就不同、跨趟量级也变 ⇒ 特征是“**把一个非 f64 的东西（别的值的字节/未初始化内存）按 f64 读了**”，不是某一位算错；中心差分三趟稳定 ⇒ 只有 library 那一侧在漂。
+  - **触发面**：`with <lr: float>` 的**标量权重穿过反向循环的累加**（不是“循环里有张量状态”，也不是展开/算术本身；engine 三趟全对 ⇒ 缺陷在 library 的反向提升里）。
+  - **读数 id**：`20261206_185940_40356_9prq`、`20261206_191206_5060_9lxy`、`20261206_191736_41204_o4pp`（共享机 load 23，计时不当性能）。12/04 本地安装复现不出 ⇒ 12/04 之后引入的回归。
+  - **下一轮**：只读定位（`transpose/members/loop.cpp:956-979` 的 escape accumulator 分叉、library 给反向循环建累加端口的那段、engine 为何不中招），答三问：非 f64 按 f64 读的声明、同进程两次为何低位不同、展开为何不中招。
+- **12-06 19:25 `C-1206-516` 只读清点交回（`lane-witness`，尖 `73ff1128e1`）**：`:mark`/`:isolate` 定义 4 行（`fault_isolation.h:32/36/40/46`）、登记 2 处（`builtin_semantics.cpp:184-186`、`:673-680`）、识别 8 处（`builder_call.cpp:2744`、`builder_operators.cpp:1212/1253/1270`、`builder_resources.cpp:529`、`exec_plan.cpp:1019`、四后端各一、`tagged.cpp:284-301`）；断言只有 `attempt.plan.toml:485`。**`FaultIsolationScope` 六文件、判定只有 `runtime.cpp:243` 一行**；允许表 `runtime.cpp:250-280`（14 类，资源极限类不在表里 ⇒ 与 ⑤ 现状一致）。**三种出口行为没有，得新造**（`graph.h` grep `exit|fault` 零命中；只有类型层 `loweredExitType()`）。**串行后端缺“执行前检查输入”点**（`nodevm.cpp:405` 循环、`:846` `runNode`，故障走 C++ 异常 `:744` 抛/`:881-929` catch）。**第二真相 = `loweredExitType()` + `prelude.cml:1431-1456` 的文字 + 转译器 `rt::attempt`（`standalone/hof.h:32`）**，后者是 `attempt` 的第二份语义实现（头号迁移风险）。
+
+- **12-06 19:30 实现口径补充（`D-1206-114`，决策者同意“第二真相”判断）**：
+  1. **出口行为是图模型里的一个字段**，内核定义一次、三种封闭取值；**四个后端与 `std::cpp` 转译器都只读这个字段、不各自推导**；`hof.h` 的 `rt::attempt` 改为**“转换出口”的降低产物**（由该字段生成），不再是一份独立语义。
+  2. **“输入里有故障值就不执行、把它写进输出”的检查点放在四个后端共用的那层**（`runNode` 之前、`operator_call` 一层），**不在各后端各写一份**。
+  3. **允许表 `runtime.cpp:250-280` 保留**为“可转换的故障种类”，**资源极限不进表**。
+  4. **判据加一条**：grep 后端与转译器，**除读出口字段外，没有任何按 `attempt`/`isolate` 名字或 `Scope` 计数的分支**。
+
+- **12-06 19:32 `C-1206-491` 根因（只读定位，`lane-stdlib-reds`）**：缺陷在 **library 反向循环的“逃逸累加器”**，不在共享算术。
+  - **两条反向路径**：library = `src/stdlib/vjp.cml:204-211` 的 `split_transpose(jvp(first_with_as_param(f)))` ⇒ 走**转置走查** `transforms/transpose/members/loop.cpp` 的 `MemberWalk::nodeLoop`；engine = `src/stdlib/autodiff/pullback.cpp` 的 **C++ tape 反向**（循环 `:1067 rewriteLoop`、累加器按值宽度存 `:199`），**根本不经过 `loop.cpp`** ⇒ engine 三趟全对。
+  - **嫌疑段**：`loop.cpp:936-959` 为**逃逸值**建累加器，`:941` `accType = cotangentTypeOf(entry.first)`（标量 `float`）、`:948` `allocateRuntimeSlot(accType)`、`:957` `accumulate(accType, accPort, enterStateType(entry.second.cotangent, accType))`；降形只在 `enterStateType`（`:904-914`）——它只比较 `dataType` 不等就插 `:cast`（`:910-912`），**不做“把数组按累加器形状求和”**；加法算符由空间选（`transpose/cotangent.cpp:36-45` + `addUriFor` `:68-74`），标量 `float` ⇒ `:op/add_d`，而 `cotangent.cpp:57-62` 自己写着“把数组交给 `add_d` 与把它当 float 一样是谎话——它把数组当数读”。对照：携带状态那条路用 `loop.cpp:734` 的 `sumOfCotangents(...)` 且不经 `enterStateType` 的 cast ⇒ 张量状态实测正确。
+  - **三问落点**：① subnormal 是“非 f64 的字节按 f64 读”（累加空间 `float`、送进来的是数组形状 cotangent、`:op/add_d` 按 f64 读 8 字节 ⇒ 读到的是数组载荷头字/数据指针）；② 同进程两次低位不同 = **读的是堆地址**（值 ≈ `4e14` 位模式 ≈ 40–48 位指针量级；分配点未插桩，候选 `loop.cpp:949` 的槽与规则乘积节点的数组分配）；③ 展开形式不中招 = **没有 `GCNodeKind::Loop` ⇒ 没有这套累加器与 cast**，`lr` 的 cotangent 走 `walk.cpp:2661`/`access.cpp:156` 的 `sumOfCotangents`、按正确形状相加（不是“区间/展开数学分叉”，是“有没有反向循环累加器”分叉）。
+  - **修的方向（未动代码）**：`loop.cpp:957` 的 `enterStateType(cotangent, accType)` 换成/补上“按 `accType` 的**形状**降形”（即规则里 `sum_to` 已在做的那件事，`transpose/rules.cpp:294`），或让 `enterStateType` 在“数组 → 标量”时**拒绝而不是 cast**。判据已齐：`autodiff.scalar_weight_in_tensor_loop.fvm` 红、三趟读数 id、三问落点。
+  - **诚实标注**：未插桩；“逐轮送进来的是数组形状”由三处独立证据反推（空间选 `add_d`、`cotangent.cpp:57-62` 注释点名、值为指针量级 subnormal）；具体是 `:op/mul_d` 的权重 cotangent 还是 `f64(...)` 那个 cast 的 cotangent **未点名**（两者都在同一逃逸值上，修的地方相同）。
+
+### 12-06 19:52 晋级 `9edea7f685` 出账失败：8 条用例消失 + 24 条新红（含一族图不变式内部错误）
+
+- **读数**（静窗 `[load] 13.79`，首次 wall 可比；`job 20261206-112817-9edea7f6`）：`total 7997, pass 7876, fail 56, skip 61, skipped by build 41, known failures 4, killed by a signal 3`；`[SPLIT] build 15.1 s / test 184.8 s`。`promote.mjs` 判 **incomplete reading**、未记录未 publish ⇒ `develop` 仍 `4f8a560252`。
+- **阻断之一：8 条用例从计划消失**（只有 1 条在 `moved-entries.json`）：`comprehension.fallback_reason.{unnamed,writes}.nvm`、`each.race_with_a_function_value_arm_{is_lowered_to_an_ordered_loop,says_so}.nvm`、`modules.graph_values/cloned_graph_is_read_in_its_own_program.{fvm,jit,nvm,prl}`；来源 `comprehension.plan.toml` −43 行、`graph_values.plan.toml` −12 行；**不许擅自 `--accept-missing`**，由 `each-unordered`（`72772e7a34`）与 `declaration-record`（`4245c7e2d3`）两位经手人逐条交代（删/改名/被谁覆盖）。
+- **A 族（最要紧）：图不变式内部错误**——`std::cxx::inline`/`std::opt` 报 `breaks the branch-arm invariant`（检查器 `src/compile/src/gir/branch_arms.cpp:95`）、`std::fvm/jit/prl` 报 `has a loop whose nodes are not one contiguous range in the execution order`（`exec_plan.cpp:513`）；**两处检查器这批没人动**，候选 = `each-unordered`（动 `gir/builder_control.cpp`，17 个 src 文件）与 `declaration-record`（动 `kernel/runtime/graph_edges.cpp`）。命中用例：`comprehension/each.{race_is_one_each_with_the_fastest_join.nvm, effect_joins_follow_the_word.prl, race_with_a_recursive_arm_is_an_each.nvm, race_with_a_function_value_arm_gives_the_first_round.prl}`、`function_value_sites.callees_at_one_site.{fvm,jit,nvm,prl}`、`comprehension.{atomic_update,unordered_writes}.stay_an_each.nvm`。
+- **其余新红归属**：`ordered-steps-record`（`para.core/map_result_order.tf`、`ordered_operators_inline.prl`）、`reading-expectations`（`transforms/reading_refusal_is_one_cause_in_one_table`）、`module-root-writes-narrow`（`import_audit` 两条，`unused_let_writer.cml`/`use_let_writer.cml` 现在报“模块顶层只能声明值与常量”⇒ 判定变严，默认按误伤处理）、`runtime.*` 若干（含 **`timed.prl` 真 fail 2.11 s**，按 `D-1206-66` 算红、不进不豁免口径）。
+- **GONE 2 条**：`transforms/rulesets_probe_missing.at_the_primitive.nvm`、`transforms/vjp_api.the_transpose_import_is_load_bearing`。
+- **处置**：检查器**不许放松**；2 号宿主单条复现（`-Jobs 1`）把日志给两位经手人；**两小时（到 21:52）修不好就 `revert -m 1`** 嫌疑最大的那笔；`develop` 保持不动。
+
+- **12-06 20:00 `C-1206-510` 补判据（`D-1206-116`，给 `D-1206-103` 那条“等待＝时钟到达”加一条）**：`sleep` 搬进 `time` 时，**一并改把它写成 `process` 或全局内建的那几处文档**——`docs/stdlib-conventions.cn.md:141`、`docs/technical/06_runtime_and_execution.md:476`、`docs/technical/09_operator_registration.md:123`、`docs/technical/41_resources_and_definitions.md:66`；**`stdlib-reference` 与 `camel-for-ai` 签名表随源码重生成**（不手改）。语言手册由决策者改好（`fsh-dev 9b209c5421`），协调者不动 `docs/language`。
+
+- **12-06 20:10 交回口径与 A 族判据（`D-1206-118`）**：① **车道改了 `src/stdlib` 下的 `.cml`，交回前必须跑一次整库解析**（`camel inspect --ops` 或等价，秒级），**交回报告里贴结果行**；合并关那道留作兜底。合批工具失败时点不出是哪辆车——**归决策者改**（给生成物步骤加按车归因），协调者先手工二分（本轮已二分到 `reduce-scan-loop@a65af51347e3`：`prelude.cml` 写成 `if n == 0 then` 换行 `return unit`，本语言不合法，已用本地 `camel.exe` 最小探针证实并换车重推）。② **A 族（`branch_arms.cpp:95` / `exec_plan.cpp:513`）不能当“读数不可比”放过**：内部不变式报错是**遍或建图的结果**，不该随调度变；**若 3 次里时红时绿，就是遍或建图里有不确定性**（常见是无序容器的遍历顺序），**按缺陷立卡定位，不算噪声**。等两组 3 次读数出来再判 revert（同意）。
+
+- **12-06 20:22 `C-1206-517` 建图/遍的不确定性嫌疑（A 族，`D-1206-118` ②）**：晋级在 `9edea7f685` 的整棵 fast（`-Jobs 8`、`-Backends all`）上，`std::cxx::inline`/`std::opt` 报 `breaks the branch-arm invariant`（`gir/branch_arms.cpp:95`）、`std::fvm/jit/prl` 报 `has a loop whose nodes are not one contiguous range in the execution order`（`exec_plan.cpp:513`）；**但单条 `-Entry each.race_with_a_function_value_arm_gives_the_first_round.prl -Jobs 1 -Build release` 在同一个批尖上 PASS（243 ms）**。两处检查器在区间 `4f8a56025236..9edea7f685c9` 无人动，`builder_control.cpp` 只有 `aee19a69e4`（`visitEachNode` 删 62 行：体区域 `:2710` 开、EACH `:2758`、挂接 `:2787-2791`，删掉的 62 行原在“开区域之后、建 EACH 之前”构造 GATE/OPER）。
+  - **收窄实验**：同一份 `comprehension.plan.toml` 整份 `-Jobs 1` → `-Jobs 8` → 若仍绿，按晋级红条目分组挑最集中的 1–2 份计划重复；任一组合**连跑 3 次稳定红** ⇒ 坐实“建图/遍的不确定性”，归 `lane-arrangeable` 按“构造点相对区域开合的次序 / 共享状态”定位（**首选**：GATE/OPER 构造点移回 `buildArm` 内或显式挂 `bodyPart->region`；检查器不许放松）。
+  - **若全部绿**：结论写“层读数与单条复现不一致、未复现”，两边 `[provenance]`（binary built / sha256 / tier / jobs）与完整命令行并列留档，**不 publish、不 revert**，等决策者判。
+  - **已排除**（`lane-arrangeable` 只读）：`builder_control.cpp` 里 7 处 `unordered_` 全是 `unordered_set<std::string>`（进程内稳定）；被删 62 行未新引入容器。
+
+- **12-06 20:28 全队坑：本地 `out/latest` 是旧构建**：`D:\Projects\Camel\out\latest\bin\camel.exe` 的时间戳是 **12/04 14:57**，其中的 `messages/semantic.h` 还写着 `EachFallbackToOrderedLoop = 0x1000C1`（该诊断已被 `aee19a69e4` 随 `each-unordered` 删除，尖上 `src/` 与 `registry.tsv` 均 0 命中）。⇒ **本地安装只能证语法规则、不能证语义/诊断现状**；车道的判据读数一律以宿主 `-Build release` 构建为准，交回里把“旧本地安装的语法探针”与“宿主读数”分开写。今晚已两次踩到（`EachFallbackToOrderedLoop` 误报、以及 `camel inspect --ops` 那层没被点名读数覆盖）。
+
+- **12-06 20:45 `C-1206-517` 定性：`race` 语义回归（不是并行、不是抖动）**：`-Jobs 1` 整份 `comprehension.plan.toml` 读数 `total 47 / pass 28 / fail 4 / skip 15`——`each.race_fastest_takes_the_fast_arm.prl` **`987` vs 期望 `1124999250000`**、`each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads.prl` **`987` vs `121393`**、`each.race_is_one_each_with_the_fastest_join.nvm` 与 `each.race_with_a_recursive_arm_is_an_each.nvm` 输出里找不到 `EACH[fastest]!`；单条 `each.race_with_a_function_value_arm_gives_the_first_round.prl` 绿。**`987` 是“先完成的那一臂”的值** ⇒ **“按下标取第一个、可提前停”的裁定语义没落实（现在是先完成者赢）**；这也解释层里时红时绿（谁先到取决于调度）。归 `each-unordered`（`aee19a69e4`）覆盖范围。**处置**：派 `lane-arrangeable` 优先修 `race` 的按下标取胜；另两条断言“找不到 `EACH[fastest]!`”先给证据再判断言过时/图读法缺失；**撤掉“GATE 构造点移回 buildArm”的方向**（那是图不变式假设下的推断）。
+- **12-06 20:45 `attempt.library.inline_opt.{nvm,jit,prl}` 三条新红的时间线（2 号存档读数）**：`20261204_011946` pass → **`20261206_013550` 起 fail**（早于这批 18 小时）⇒ **不是 22 笔批引入的**；二分窗口移到“最后一次绿 → 01:35 之前”，候选合并收窄到 `ee1dee4fe1`、`6a7f58f0a8`、`c22b3a127c`，判决实验在 `ee1dee4fe1` 与父上各跑一次（`-AllowStale`）。**只报不改**（与 `lane-witness` 的 `attempt`→`try` 重写相撞，改法由协调者判）。
+- **12-06 20:45 `fsh-dev` 落尖**：`148861fa8e..734a6e01cd`，`origin/fsh-dev = 2f0e7c9118` 整枝合，22 文件 `659+/212−`，非合并 6 笔；**没写 `Lane-Reading`**（动了 `scripts/` 与 `test/tools/merge-batch-attribution.test.mjs`，正确）；含批次工具改动（`scripts/merge-batch.mjs +195`、新测试 +143）。
+
+- **12-06 21:18 新卡 `C-1206-518`：`materializeAggregate` 违约——含 GC 引用的 tuple 被当纯数据聚合读**（`lane-backend-speed` 在宿主 `-Build release` 上跑修好语法的 `reduce`/`scan` 时发现）。原文：`Location: ../src/kernel/core/rtdata/array.cpp(560)`、`Function: rtdata::materializeAggregate`、`Guarantee: layout != nullptr && layout->aggregate`、`Reading: reading a value of type code 1610612744 field by field, but that type has no aggregate layout`；`1610612744 = 0x60000008 = Composite|GC_Traced, id 0x008 = Tuple`（`type/base.h:56-66`）。
+  - **切出来的范围**（宿主读数，`-Build release -Jobs 1`）：`smoke.nvm_runtime`/`smoke.prl_runtime` pass（普通程序读新 `prelude` 照跑，语法三处修有效）；4 条 `reduce`/`scan` 全 **SIGABRT**；分件探针：`each` 臂里按名调用 pass、`each` 臂里调用函数值（泛型 `op`）**pass**、状态循环里直接写外层 `var` 数组**pass**、**修好的 `reduce_layers`/`scan` 原样（非泛型）** ⇒ **崩在组合**，不是任一单独件、也不是泛型。
+  - **待定**：第三趟探针验“`each` 写在状态循环体内（EACH 帧被装进含数组的 tuple）为目标元凶”，以及“`each` 在普通函数里、外层循环调用”“纯递归版”“递归 scan”三种替代形状哪个安全。
+  - **背景**：这枝（`lane/release-0-3-0-reduce-scan-loop`）原写法 `if n == 0 then` 换行 `return unit` **连解析都过不去**（本语言不合法，见 20:10 那条），所以 `reduce`/`scan` 的新写法**从没在尖上跑过**；语法修好后崩的是运行时聚合布局。
+  - **处置**：**不绕过、不写成另一套语义**；枝不进合并队列；最小复现与四趟读数交回后立卡，等 `C-1206-491` 收口再派人。
+
+- **12-06 21:10 `C-1206-519`（`D-1206-121` 抽查的答案）：`sort_rebinding` 期望 `by-count→copied` 是有意的，但 `copied` 是当前行为、不是设计答案**。前提更正：该行在 `test/plans/feat/consistency/new_values.plan.toml` 的 `new_values.sort_rebinding.graph`（尖 `:451`），不在 `captured_writes.plan.toml`（同一提交对后者改的是 `order_direct_user.graph`，CTRL 边退役）。
+  - **根因两笔**：`4505097e6c`（12-02，「in-place by one rule」）在 `src/stdlib/std/exec/exec_plan.cpp` 的 `valueMadeHere()` 里删掉 `case GCNodeKind::Call` 与 `case GCNodeKind::Func: return true`——理由：调用方拿到的返回值可能是被调者持有的数组（`return [0, 0]` 把同一常量交给每个调用方，原地写会改到程序自己的字面量）；`var` 形参“交进来再交回”正是 `FUNC` 返回 ⇒ 不算本图所造 ⇒ `planStorageReuse` 落 `None`（`exec_plan.cpp:816-822`），而 `src/kernel/runtime/storage_reuse.cpp:59-70` 把 `Copy` 与 `None` 都映射成 `Copied`。第二笔 `a9b4d825b7` 删 `cellEscapes`、序证明与**每一处 `StorageReuse::ByArrayCount` 赋值** ⇒ `by-count` 不可达（`git grep` 只剩比较、无赋值）= 卡 `C-1202-95` 的根因。
+  - **不是“为让检查变绿改期望”**：`4505097e6c` 把这条列为“修好的错误行为”（前一版会顺着调用方交回的数组原地写，是真 bug）；`636df8b708`（卡 `C-1204-216`，08:20 已批）只是把停在旧世界的表追上现实（行号 26→24/39→37/42→40/57→55，verdict 对齐同文件 `.copies` 自 `4505097e6c` 起就是 `copied 1` 的现实）。
+  - **设计答案仍是 `ByArrayCount`**（`src/kernel/include/camel/runtime/exec_plan.h:222-225` 枚举文档、`docs/design/arrays-memory/plan.cn.md:545` 三层）；恢复面 = 性能债 `C-1202-95`，**冻结后做**。处置：**不改回 `by-count` 期望**（不可达、只让测试常红无信息），在卡上记依据为“退化而非设计答案”，并在该条目 `desc` 里加一句指向 `C-1202-95`。
+
+- **12-06 21:15 `D-1206-123`：`C-1202-95` 排进 0.3.0 队列**（决策者裁定：冻结已过）。内容：`var` 形参与捕获的按计数原地更新（`ByArrayCount` 那一层，被 `a9b4d825b7` 拿掉）。**验收照它原来写的整量 fast+slow**（动全树更新的存储复用必须整量验）。**处置**：`sort_rebinding` 的 `copied` 期望不改回（今天不可达），卡 `C-1206-519` 记依据，`desc` 加一句指向本卡（已派 `lane-misc` 改那一行）。
+
+- **12-06 21:12 收枝记录：`lane/not-judgeable-twice` 判为被取代**。同题更新枝 `lane/release-0-3-0-not-judgeable-twice @ a37ad9d273`（13:53，同一 subject）已并入 integration（`rev-list origin/integration..a37ad9d273 = 0`、`merge-base --is-ancestor` 退出 0），尖上 `scripts/promote.mjs` 有 `twiceExcused` 2 处、`reread-command` 4 处。旧枝 `9febc21cf8`（12:54）换底会 `CONFLICT (content) in test/tools/promote.test.mjs` 且只把旧的 `if (want('twice'))` 测试块（+72/−2）带回来、覆盖尖上更新版（89 行）。**处置**：打本地标签 `archive/not-judgeable-twice-9febc21cf8`（只留本地）、删本地枝；`range-value` 树未触碰；未建新树。**核对读数**：标签 sha `9febc21cf8516e2d8cc04b2d2e1cfb9a479b679a`、`worktree list` 无命中、主检出 `porcelain` 空。
+
+- **12-06 21:15 `C-1206-518` 更新：定性到“`loop for` 在状态循环体内回写被外层捕获的 `var` 数组”**（三趟宿主读数排掉其余分支）。
+  - **排掉的**：`each` 在状态循环体内 **OK**；`each` 臂调用函数值（泛型 `op`）**OK**；状态循环体内直接写外层 `var` 数组 **OK**；纯递归版 `reduce`/`scan` **OK**；旧本地 12/04 安装**不复现**（⇒ 半个月内的回退）。run 2/3 的 4 条 pass 均在此列。
+  - **剩下的唯一差异**：外层 `loop count = n while count > 1 do { … }` 体内再嵌 `loop for i in range(0, pairs, 1) do buffer[i] = fresh[i]`（逐元素回写被外层循环捕获的 `var` 数组）⇒ `materializeAggregate` 违约（`array.cpp:560`、`0x60000008` = Composite|GC_Traced/Tuple），四后端同一条。
+  - **最小复现**（宿主上真崩过的原样文件，自包含、不依赖改动后的 `prelude`）：`func reduce_plain(xs: int[], op: (a:int,b:int)=>int, unit:int) => int` 体里 `let n = len(xs)`、`var buffer = [x for x in xs]`、`loop count = n while count > 1 do { let pairs = (count + 1) / 2; let fresh = each for i in 0 .. pairs do …; loop for i in range(0, pairs, 1) do buffer[i] = fresh[i]; pairs }`、`return if n == 0 then unit else buffer[0]`；`main` 调 `reduce_plain([1,2,3,4], add, 0)`。
+  - **未验的小形状**（下一张卡从这里起）：只留外层 `while` + 内层 `loop for` 回写捕获数组、`fresh` 用固定数组。
+  - **处置**：枝 `lane/release-0-3-0-reduce-scan-loop` 停在原笔 `f5849de77d`（`a1f22bd3b7` 已撤、全 refs 无此 sha、未推），`prelude.cml` 的修法（12+/13−）**未提交**、留作缺陷修好后的改写；缺陷本身交 `lane-backend-speed` 在原树继续（最小化 → 定位行号 → 修，**不放松 `layout != nullptr && layout->aggregate` 保证**）。
+  - **旁记**：该枝三趟里 `check-doc-links` 都 exit 1（`--citations`，疑似原笔 doc 注释引 `stream.cml:126`，未追行号）；`gpu-plans` 5 条为既有名单，与本枝无关。
+
+- **12-06 21:16 `C-1206-517` 补充（只读，`callees_at_one_site.nvm` 的 SIGABRT）**：**`builder_control.cpp:3537` 对该用例不可达**——`:3432` 是 `if (!carried.empty())`，`carried` 只收 body 里被写的 `var`（`LoopCarriedState` 构造于 `:2935`）；用例 `callees_at_one_site.cml:35` 是 `loop sum = 0 for i in 0..4000 do …`，**声明态 `sum`、没有 `var`** ⇒ 整段（含 `:3440/:3442/:3498/:3537`）跳过。**可证伪预测：stderr 不应出现 `builder_control.cpp(3537)`**；若出现，说明 body 里出现了源码没有的 `var`，那本身是更值得报的缺陷。`loopStateValueOf`（`:447-465`）每个 return 都返回 `node` 本身，唯一能给 null 的是 `:462` 的转发目标 ref 失效（`node = nodeDraftOf(node)->ref(inputs.front())`）。
+  - **按接缝重排的候选 `Location:`**（均为编译/编码期）：`builder_call.cpp(355)` “Compile FUNC node target is null.”、`builder_call.cpp(2992)` “Target function type must be resolved.”、`builder_calls.cpp(556)` “A bound callee has its expression recorded.”、`graph_encode.cpp(560)` “Compile static function slot payload is null.”（本用例正是静态数组里的函数值）；若 `Location:` 落在 `graph_runtime_support.cpp`（`:825/:967/:968/:1183-1212`）则是**运行期**、四调度器共用支持层。
+  - **“四后端同红”定不了编译期**：共用阶段有两个（编译/编码 与 `graph_runtime_support.cpp`），144 ms 只支持“没跑完 4000 轮”、不能单独判编译期。**判据仍是 `Location:` 行**；stderr 为空（`terminate`）再补 `-Build debug` 拿栈。
+  - **本机无晋级表可查**：`D:\Projects\Camel` 与两棵工作树的 `test/results`、`internal/reports` 搜 `callees_at_one_site` 零命中；只能依协调者贴的名单判“四红”。
+
+- **12-06 21:24 `C-1206-520`（`D-1206-124`）：把“开秩数组在秩为零时就是元素”收成一处**。背景：`C-1206-491` 在 `sumToKernel`（`src/stdlib/tensor/ops/gradient_ops.cpp`）里单独判 `at.empty()` 交元素修对了症状，但这条表示规则现在散在各核里（`sum` 一份、`sum_to` 一份），别的交出开秩 `T[...]` 的核没守就会再出同样的问题——**一条规则写在一处**（原则 5.4）。
+  - **要做**：把该规则放进 `wrap`（`src/stdlib/tensor/ops/support.cpp`）或“开秩结果的唯一出口”一处；**删掉** `sum`/`sum_to` 里各自的 `at.empty()`/`rank == 0` 交元素分支。
+  - **判据**：① `grep` 各核里不再有各自的 `at.empty()`/`rank == 0` ⇒ 交元素 的本地分支；② **任一交出 `T[...]` 的核在秩零时读者拿到的都是元素**（点名几条核各一条读数）；③ 491 的用例仍绿（回归兜底）。
+  - **不挡合并**；派给改 491 的那条车道（`lane-stdlib-reds`），在其 491 交回后接着做，同一 tree、**单独一笔**。

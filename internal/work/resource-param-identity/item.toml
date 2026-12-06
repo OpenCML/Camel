@@ -1,7 +1,7 @@
 title = "一个形参的资源身份：量体按 index 合并、resource_semantics 按三元组认，两套规则要并成一套"
 owner = "coordinator"
-stage = "开发"
-since = "2026-12-06T08:25+08:00"
+stage = "完成"
+since = "2026-12-06T18:45+08:00"
 branches = []
 criteria = ["第一步（决定方向，先做这个）：查语言里**一个形参能否在不同路径上带两种（类, 名）**——能，量体（`Builder::addParamUse` 与 `uniteReach`）就按三元组各记一条、**同一条内只放宽 mode**；不能，就把“一个形参至多一条 use”写成**断言**，`resource_semantics` 那边退回按 index 认。两条路**只取一条**，身份规则全程一份", "第二步（量体现状记清）：`builder_resources.cpp:82 uniteReach` 按 index 合并、类不同并成 `Unknown`；`:241 addParamUse` 按 index 合并、第二个名字直接丢（`found->name` 只在空时才填）；`resource_semantics` 已按（形参、ResourceClass、资源名）三元组认 `ParamUse`（`resource_semantics.h` 的 `covers`/`paramUseBefore`）", "第三步（判据读数）：取定方向后，一条最小程序读出“同一形参两种资源名”在诊断与边界检查上的行为（改前/改后原文），并证明**没有**第二个身份规则留下来（`grep` 不到按 index 合并的那条路，或它只在断言里）", "第四步（不越界）：本卡不是“放宽边界”——是并成一条身份规则；不做为过检查而放宽 `PassBoundaryResources`", "优先级：在 `opt-impl-bodies` 之后；开枝前先在事项 history 写清第一步的问答结论"]
 links = ["internal/work/opt-impl-bodies/history.md"]
