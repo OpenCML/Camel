@@ -2089,25 +2089,34 @@ void TaskflowExecSchedPass::runItems(
     // here.
     const camel::profile::counters::BusyScope busy;
     auto *graph = plan.graph;
-    PendingCall pending;
+    // The calls this walk has out. The two children of a node are independent pieces of the same
+    // rule, so the walk holds two slots: a walk that could hold only one dives into
+    // one subtree while the other waits for a reservation, and a refused reservation then runs two
+    // calls in a row on that one thread -- their waits add up where their work should.
+    std::array<PendingCall, kMaxPendingCalls> pending{};
     size_t index = 0;
     // The walk may be unwinding past a handed-out call: the wait still has to happen before the
     // frame goes back to the pool, so it is the one thing this function does on every way out.
     struct AbandonOnUnwind {
         TaskflowExecSchedPass &pass;
-        PendingCall &pending;
+        std::array<PendingCall, kMaxPendingCalls> &pending;
         TaskflowGcRegion &region;
-        ~AbandonOnUnwind() { pass.abandonPendingCall(region, pending); }
+        ~AbandonOnUnwind() {
+            for (PendingCall &call : pending) {
+                pass.abandonPendingCall(region, call);
+            }
+        }
     } abandonOnUnwind{*this, pending, region};
     for (const PlanItem &item : items) {
-        // The conservative shape of the one-waiting-call rule this walk follows (the hand-off
-        // it replaces kept one waiting call per thread, and so does this): the caller runs the
-        // item straight after the one it handed out -- the plan says that item does not wait
-        // for the call (`PlanItem::nextWaits`) -- and joins here, before the item after that,
-        // where the plan stops saying so. A walk therefore never carries two waits, and no step
-        // waits for a value that belongs to an item the walk has already passed.
-        if (pending.live && index > pending.item + 1) {
-            joinPendingCall(plan, items[pending.item], frame, region, pending);
+        // Every call whose value is needed at this item is joined before it runs: a call the step
+        // after it waits for (`PlanItem::nextWaits`) is joined there, and one the step after it
+        // does not wait for is joined one item later, where the plan stops promising that the value
+        // is not needed. The two child calls of a node are therefore both out until the node that
+        // reads them.
+        for (PendingCall &call : pending) {
+            if (call.live && call.joinAt <= index) {
+                joinPendingCall(plan, items[call.item], frame, region, call);
+            }
         }
         switch (item.kind) {
         case ItemKind::Leaf: {
@@ -2128,17 +2137,32 @@ void TaskflowExecSchedPass::runItems(
                 tailNode.store(item.node, std::memory_order_release);
                 break;
             }
-            // The step this item's caller runs next is the item after this one in the list it
-            // is run from, and the plan says whether it waits for this call
-            // (`PlanItem::nextWaits`, design principles 3.6): when it does, this call is not
-            // work the thread can hand out. When it does not, the call is that independent
-            // work, and it is handed out whole -- the activation is the piece, not a scope of
-            // it -- so the caller runs the next item while the worker runs the call
-            // (startPendingCall; the join is the walk's, above).
-            if (walkIsScopeItems && !item.nextWaits && !pending.live &&
-                startPendingCall(plan, item, frame, region, pending)) {
-                pending.item = index;
-                break;
+            // The step this item's caller runs next is the item after this one in the list it is
+            // run from, and the plan says whether it waits for this call (`PlanItem::nextWaits`,
+            // design principles 3.6). Either answer leaves the call a piece of work the caller may
+            // hand out: when the next step waits, the caller has nothing of its own to run and
+            // waits for this call here; when it does not, the caller runs that step while the
+            // worker runs the call. What the answer decides is where the walk joins (joinAt),
+            // not whether the call may be handed out -- the two children of a node are both out
+            // until the node that reads them.
+            if (walkIsScopeItems) {
+                bool handedOut = false;
+                for (PendingCall &call : pending) {
+                    if (call.live) {
+                        continue;
+                    }
+                    handedOut = startPendingCall(plan, item, frame, region, call);
+                    if (handedOut) {
+                        call.item   = index;
+                        call.joinAt = item.nextWaits ? index + 1 : index + 2;
+                    }
+                    // The rule refused (no free worker): the caller runs the call. Asking the other
+                    // slot would be the same question to the same pool.
+                    break;
+                }
+                if (handedOut) {
+                    break;
+                }
             }
             (void)executeCallNodeWithRows(graph, item.node, frame, region, item.nextWaits);
             break;
@@ -2193,9 +2217,12 @@ void TaskflowExecSchedPass::runItems(
         }
         ++index;
     }
-    if (pending.live) {
-        // The last item's call: nothing after it in this list, so the walk is where it waits.
-        joinPendingCall(plan, items[pending.item], frame, region, pending);
+    // The calls still out at the end of the list: nothing after them here, so the walk is where
+    // they are waited for.
+    for (PendingCall &call : pending) {
+        if (call.live) {
+            joinPendingCall(plan, items[call.item], frame, region, call);
+        }
     }
 }
 

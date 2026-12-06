@@ -461,3 +461,27 @@ const counted = /\[taskflow\] grain: asked=/.test(stderr)
 assert(counted !== refused, `the grain line is the scheduler's and is written whatever the hand-off does: refused=${refused} counted=${counted}: ${stderr}`)
 }
 """
+
+# --- the walk unwinds past a call it handed out ------------------------------------------------
+
+[[tests]]
+name = "fault_with_two_calls_out"
+tier = "slow"
+desc = "Two independent calls are handed out, and the first one's join raises its fault while the second is still out, so the run unwinds past a handed-out call and the walk has to wait for it and give its frame back first. `test/cases/para/handoff/fault_with_two_calls_out.cml` isolates the fault with `attempt`, then runs the same two-call shape again: the caught message is the first call's division by zero, and the second round reads 16 on the same frame pool. The frame pool has no reading a plan can take, so the behaviour is the judgement -- that round runs on the pool the unwind gave its frames back to, and a frame it had not waited for is one the next activation is handed while a worker still writes it."
+case = "../../../cases/para/handoff/fault_with_two_calls_out.cml"
+backends = ["nvm", "fvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_starts_with = "Attempted division by zero.\n16\n"
+verify_script = """
+({ input, assert }) => {
+// Two lines, two judgements, because the frame pool has no reading a plan can take:
+//   line 1  the caught fault is the first call's, raised at its join, not the second call's and
+//           not whichever of the two finished first;
+//   line 2  the same two-call shape runs again after the catch and is right -- the frames came
+//           back, since that round runs on the same pool.
+const said = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Boolean)
+assert(said[0] === 'Attempted division by zero.', `the caught fault is the first call's: ${said.join(' | ')}`)
+assert(said[1] === '16', `the same shape ran again after the catch and was right: ${said.join(' | ')}`)
+}
+"""
