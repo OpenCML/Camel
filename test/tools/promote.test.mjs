@@ -315,6 +315,22 @@ function status(s) {
     }
 }
 
+// The refusal as a caller reads it: the one line of fields beside the sentence, on stderr. A check
+// that reads it cannot be moved by a reworded sentence.
+const REFUSAL = 'PROMOTE_REFUSAL '
+function refusalOf(run) {
+    const line = String(run.err)
+        .split('\n')
+        .filter((one) => one.startsWith(REFUSAL))
+        .pop()
+    if (!line) return null
+    try {
+        return JSON.parse(line.slice(REFUSAL.length))
+    } catch {
+        return null
+    }
+}
+
 async function until(s, wanted, ms = 60000) {
     const seen = []
     const stop = Date.now() + ms
@@ -1143,12 +1159,27 @@ if (want('publish')) {
     const script = withTools('tools-script', () => fs.appendFileSync(path.join(repo, 'scripts/promote.mjs'), '// newer\n'))
     const b = scenario({})
     const refusedScript = promote('start', checked(b, script))
-    check('a differing scripts/promote.mjs refuses the start, names the file and the measured commit, and starts nothing', refusedScript.code === 2 && refusedScript.err.includes('scripts/promote.mjs') && refusedScript.err.includes(script.slice(0, 12)) && !fs.existsSync(path.join(b.state, 'promotion', 'lock')) && !fs.existsSync(b.file('pids.jsonl')), `${refusedScript.code} ${refusedScript.err}`)
+    const scriptRefusal = refusalOf(refusedScript)
+    check(
+        'a differing scripts/promote.mjs refuses the start, names the file and the measured commit, and starts nothing',
+        refusedScript.code === 2 &&
+            scriptRefusal?.reason === 'verdict-tools-differ' &&
+            scriptRefusal.files.includes('scripts/promote.mjs') &&
+            scriptRefusal.measured === script &&
+            !fs.existsSync(path.join(b.state, 'promotion', 'lock')) &&
+            !fs.existsSync(b.file('pids.jsonl')),
+        `${refusedScript.code} ${refusedScript.err}`,
+    )
     const lib = names.find((n) => n.startsWith('scripts/lib/'))
     const libTip = withTools('tools-lib', () => fs.appendFileSync(path.join(repo, lib), '// newer\n'))
     const c = scenario({})
     const refusedLib = promote('start', checked(c, libTip))
-    check('a differing imported library refuses the start and names it, not the files that agree', refusedLib.code === 2 && refusedLib.err.includes(lib) && !refusedLib.err.includes('scripts/promote.mjs') && !fs.existsSync(c.file('pids.jsonl')), `${refusedLib.code} ${refusedLib.err}`)
+    const libRefusal = refusalOf(refusedLib)
+    check(
+        'a differing imported library refuses the start and names it, not the files that agree',
+        refusedLib.code === 2 && libRefusal?.reason === 'verdict-tools-differ' && libRefusal.files.length === 1 && libRefusal.files[0] === lib && !fs.existsSync(c.file('pids.jsonl')),
+        `${refusedLib.code} ${refusedLib.err}`,
+    )
 }
 
 }
@@ -1190,9 +1221,10 @@ if (want('layer')) {
 
     const b = withLayer(scenario({}), '-Build profile')
     const refused = promote('start', b.args)
+    const buildRefusal = refusalOf(refused)
     check(
         'a template that names the profile build is refused by name, naming the template, and starts nothing',
-        refused.code === 2 && /names the 'profile' build/.test(refused.err) && refused.err.includes('--tier fast') && !fs.existsSync(b.file('pids.jsonl')),
+        refused.code === 2 && buildRefusal?.reason === 'layer-names-build' && buildRefusal.build === 'profile' && !fs.existsSync(b.file('pids.jsonl')),
         `${refused.code} ${refused.err}`,
     )
 
