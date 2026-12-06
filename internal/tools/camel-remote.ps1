@@ -696,11 +696,16 @@ param(
     # rather than a lane's whole evening.
     [int]$SlotWaitSeconds = 300,
 # How important this run is to everyone else waiting for the host's token pool. The pool serves
-    # waiters by class, then by arrival (internal/tools/host-tokens.sh): `funnel` is the run every lane
-    # waits on (the merge seat's build, a promotion), `build` a lane's own build, `test` an ordinary
-    # run, `batch` work nobody is waiting for. The class also sets the CPU priority the run's
-    # processes start at (`funnel` and `build` normal, `test` nice 10, `batch` nice 19).
+    # waiters by class, then by arrival (internal/tools/token-pool/SPEC.cn.md): `funnel` is the run every
+    # lane waits on (the merge seat's build, a promotion), `build` a lane's own build, `test` an
+    # ordinary run, `batch` work nobody is waiting for. Every class runs at the same CPU priority: the
+    # pool decides when a run starts, not how fast it runs.
     [ValidateSet('funnel', 'build', 'test', 'batch')][string]$TokenClass = 'test',
+    # Take the plan's width whole or wait for it (CAMEL_TOKEN_WHOLE=1 on the plan step only,
+    # internal/tools/token-pool/SPEC.cn.md section 6): the runner's lease is issued all of `-Jobs` at
+    # once, never a part to grow from. For timed readings that are compared, where the width is part of
+    # what is measured. Off by default, the merge seat's whole-layer runs included.
+    [switch]$WholeWidth,
     # Wait for this run's checkout when another run holds it, instead of stopping at once.
     #
     # Two runs on one worktree cannot share it: the second one's build replaces `out/latest`
@@ -915,6 +920,9 @@ $runName = New-CamelRunName
 # run builds at `build` and tests at its own class; the merge seat and a promotion are `funnel` in both
 # stages, and work nobody waits for stays `batch` in both.
 $buildTokenClass = if ($TokenClass -eq 'test') { 'build' } else { $TokenClass }
+# `-WholeWidth` reaches the plan step alone, as a prefix assignment on its command: the build's width
+# probe, the checkers and the per-compile tokens take what there is room for, as always.
+$wholeWidthText = if ($WholeWidth) { "CAMEL_TOKEN_WHOLE='1' " } else { '' }
 # Where a `-FromThisRun` fetch lands in this tree: under a directory named after this run, keeping the
 # run's relative path as its tail, so two cases of one run cannot overwrite each other and the path
 # says which run the file came from. A path without the run in it was the same for every run, and a
@@ -3415,7 +3423,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
     # must be the runner (after any other assignments), or the runner names its own directory and the
     # fetch after the plan finds nothing. A plan command shaped otherwise is refused here, not there.
     if ($runPlan -ne ':') {
-        $runPlan = $runPlan.Replace('cd $R/ && ', "cd `$R/ && CAMEL_TEST_RUN_NAME='$runName' $hostEnvText")
+        $runPlan = $runPlan.Replace('cd $R/ && ', "cd `$R/ && CAMEL_TEST_RUN_NAME='$runName' $wholeWidthText$hostEnvText")
         if ($runPlan -notmatch "CAMEL_TEST_RUN_NAME='[^']*' (\w+='[^']*' )*node ") {
             throw "camel-remote: the plan command does not hand its run name to the runner: $runPlan"
         }
@@ -4828,14 +4836,9 @@ export CAMEL_PATCH_SHA256='$patchHash'
 # How long a build waits for its tokens, and a test case for its one token, before giving up
 # (-SlotWaitSeconds); the checkout's lock above is waited for the same number of seconds.
 export CAMEL_TOKEN_WAIT_S='$SlotWaitSeconds'
-# The pool's queue order and CPU priority for this run (-TokenClass); the build stage below queues in
-# a class of its own, set on that one command.
+# The pool's queue order for this run (-TokenClass); the build stage below queues in a class of its own,
+# set on that one command.
 export CAMEL_TOKEN_CLASS='$TokenClass'
-# The pool's load gate is off for every run this script starts, so no caller has to remember it: the
-# gate reads the other work on a shared host, a run it refuses measured nothing, and the load it reads
-# is often the run in front of it, which then never finishes. Every stage below (build, checkers,
-# plan) inherits this. A caller that wants the gate back names a number in its own environment.
-export CAMEL_TOKEN_LOAD_MAX="`${CAMEL_TOKEN_LOAD_MAX:-0}"
 # The plan step's runner names its run directory this (it is set on that one command, see ```$runPlan``),
 # so the fetch after the plan (-FromThisRun) reads exactly this run's directory.
 echo "[camel-remote] run name: $runName"
@@ -5279,10 +5282,9 @@ fi
 # record this stage writes.
 $astStage
 $vscodeDeps
-# The plan draws from the same pool the build does, one token per test case: ``camel-run plan`` only
-# says the width the plan is opened at, and the runner takes one token per case from a single helper
-# process (internal/tools/host-tokens.sh serve) that holds the locks, so no case starts a shell of its
-# own and the tokens go back with the helper if the run dies. A case waiting for a token is waiting, not
+# The plan draws from the same pool the build does: ``camel-run plan`` only says the width the plan is
+# opened at, and the runner holds one lease on the pool for all its cases (internal/tools/host-tokens.sh
+# lease), so no case takes a token of its own and the tokens go back with the lease if the run dies. A case waiting for a token is waiting, not
 # failing; one whose wait runs out did not run and is 'notoken' in the runner's summary (not red, and
 # the run exits 2). The shell that starts the runner turns core dumps off (ulimit -c 0), which every
 # case inherits: a crashing case is still red, and does not spend time writing a core.

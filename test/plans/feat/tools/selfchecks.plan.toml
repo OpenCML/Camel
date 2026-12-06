@@ -851,10 +851,10 @@ expect_stdout_contains = ["oversight-items: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
-# Fast: no git, no host. The two rules that read the build host's token pool.
+# Fast: no git, no host. The rule that reads the build host's token pool.
 [[tests]]
 name = "selfchecks.oversight_token_serve"
-desc = "`test/tools/oversight-token-serve.test.mjs`: `token-serve-down` reports a pool line that says `serve=none` and nothing else, and `token-pool-idle` leaves waiting with no serve to it and reports only a wait the pool's own ordering does not explain (a funnel ticket still ordered as funnel, or any ticket with no funnel run about)."
+desc = "`test/tools/oversight-token-serve.test.mjs`: `token-pool-idle` relays the pool's own `alarm:` line and makes no judgement of its own -- a capacity held at its floor by outside load, with free tokens by the pool's size and a ticket waiting, raises nothing; a pool that prints no judgement raises nothing; a holder past its time is relayed keyed by its pid; and no rule about a serve is left."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/oversight-token-serve.test.mjs"
@@ -920,27 +920,27 @@ expect_stdout_contains = ["golden-scope: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 180000
 
-# The host's token pool is a bash script over flock, so its self-test runs where flock exists (the
-# build host) and is skipped elsewhere. The case file runs it through node so the plan needs no shell
-# tool of its own.
+# The host's token pool (internal/tools/token-pool/SPEC.cn.md). Its policy is checked on every
+# platform; the pool through `host-tokens.sh`, with real processes, where /proc exists (the build host),
+# and the test says which part it ran. The case file runs it through node so the plan needs no shell tool
+# of its own.
 [[tests]]
 name = "selfchecks.host_tokens"
 tier = "slow"
-desc = "`internal/tools/host-tokens.sh self-test`: tokens are taken and given back per process, a crashed holder's tokens return to the pool, two takers that each want more than half the pool both finish one after the other, and the peak never exceeds the pool."
+desc = "`internal/tools/host-tokens.sh self-test` (`internal/tools/token-pool/pool.test.mjs`): every guarantee of the pool's specification -- the capacity from outside load with its floor, the class order, aging, the funnel share and reserve, the build limit, issuing what there is room for at a ticket's turn so nothing starves (the incident of 2026-12-06 among them), growth only while nobody waits, a whole-width ticket issued its width at once or standing aside when the capacity cannot carry it, a dead holder or waiter taken back, a live holder past its time named, the lease protocol, covering, the wait and its exit 6, an alarm only for a queue nobody serves or a holder past its time, the interface callers read -- within 30 s whatever wait the environment names."
 kind = "behavior"
 tool = "node"
-skip_unless = ["bash", "-c", "command -v flock"]
 case = "../../../../test/cases/tools/host_tokens/selftest.mjs"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["selftest: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
-timeout_ms = 180000
+timeout_ms = 120000
 
 [[tests]]
 name = "selfchecks.lease"
 tier = "slow"
-desc = "`test/tools/lease.test.mjs`: the run's lease on the host's token pool against a pool made up in the test -- the first token is waited for and the rest taken at once up to the target (the run's width, the cases left, the fair share), growth when tokens come free, shrinking to the share only after somebody has been queued for two seconds and not at every reading, the idle tokens given back first, the tail of the run given back at once, a case that asks for four cores waiting for four permits, a request above the share satisfied with the share, a serial case holding every permit with no growth under it, a run without a first token, and a run without a pool unchanged."
+desc = "`test/tools/lease.test.mjs`: the run's lease on the host's token pool against a pool made up in the test -- the whole width asked for in one request, the part that is free served at the run's turn and grown into once it comes free and nobody waits, a wait in the queue while nothing is free, a GPU job counted as two cores, the tail of the run given back at once and never grown back into, a case that asks for four cores waiting for four permits, a request above the served width satisfied with the width, a serial case holding every permit with nothing changed under it, a run without a first token, and a run without a pool unchanged."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/lease.test.mjs"

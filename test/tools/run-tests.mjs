@@ -70,21 +70,20 @@ const REPO_ROOT = path.dirname(TEST_ROOT)
 const IS_WINDOWS = process.platform === 'win32'
 
 // The host's token pool. A run holds one lease on it for its whole length (`test/tools/lease.mjs`): it
-// asks for its whole width -- `--jobs` in cores -- in one request and is served all of it or waits in the
-// pool's queue for all of it; once served it does not grow or shrink for the pool's other readers, only
-// for the tail of its own cases. The runner's parallel slots are the tokens in hand; a case takes no token
-// of its own. The helper `internal/tools/host-tokens.sh serve` holds the locks, so the kernel returns
-// every token when it or this runner dies -- a case that hangs and is killed cannot carry a token away. A
-// run that waited out `CAMEL_TOKEN_WAIT_S` for its width ran nothing: each of its cases is `notoken`, not
-// a red reading. The cases start directly, under `CAMEL_TOKENS_COVERED=1`, so whatever they start takes
-// nothing more. When no pool is configured (`CAMEL_TOKEN_DIR` unset) nothing here changes: the slots are
-// `--jobs` and a lane runs as it always did.
-// The pool's taker is the *installed* copy, not this checkout's. The serve a run starts is
-// the host's serve for every lane at once, so the copy it starts has to be the one every lane is the same
-// version as: the installed copy `camel-run.sh install` put there. A serve started from a checkout is how
-// tonight's runs came to lease against a pool they could not be handed tokens from -- `[TOKEN] no token
-// within the wait` while the pool showed free tokens -- so this name never points at the checkout, and a
-// host with no install is told so (`noInstalledTaker`) instead of the checkout becoming the owner.
+// asks for its width -- `--jobs` in cores -- in one request and waits its turn in the pool's queue; at its
+// turn it is issued the width or as much of it as there is room for, and grows toward the rest only while
+// nobody waits (internal/tools/token-pool/SPEC.cn.md). The tail of its own cases gives tokens back. The
+// runner's parallel slots are the tokens in hand; a case takes no token of its own. The helper
+// `internal/tools/host-tokens.sh lease` is the holder, so the pool takes every token back when it or this
+// runner dies -- a case that hangs and is killed cannot carry a token away. A run that waited out
+// `CAMEL_TOKEN_WAIT_S` for its width ran nothing: each of its cases is `notoken`, not a red reading. The
+// cases start directly, under `CAMEL_TOKENS_COVERED=1`, so whatever they start takes nothing more. When no
+// pool is configured (`CAMEL_TOKEN_DIR` unset) nothing here changes: the slots are `--jobs` and a lane
+// runs as it always did.
+// The pool's taker is the *installed* copy, not this checkout's: the pool is one per host and every lane
+// advances it, so the rules it is advanced by have to be the host's one installed version, the one
+// `camel-run.sh install` put there. This name never points at the checkout, and a host with no install is
+// told so (`noInstalledTaker`) instead of the checkout becoming the taker.
 const INSTALL_DIR = process.env.CAMEL_RUN_HOME || path.join(os.homedir(), 'camel-work', 'bin')
 const HOST_TOKENS = path.join(INSTALL_DIR, 'host-tokens.sh')
 const CHECKOUT_HOST_TOKENS = path.join(REPO_ROOT, 'internal', 'tools', 'host-tokens.sh')
@@ -96,8 +95,8 @@ const TOKEN_POOL = POOL_ASKED && fs.existsSync(HOST_TOKENS)
 // this replaces reported every case `notoken` and called it a reading.
 function noInstalledTaker() {
     console.error(`${COLORS.red}[FAIL]${COLORS.reset} the token pool at ${process.env.CAMEL_TOKEN_DIR} has no installed taker at ${HOST_TOKENS}`)
-    console.error(`    A lane does not start a serve; the installed copy does. 请在构建机执行 \`camel-run.sh install\``)
-    console.error(`    (this checkout's copy at ${CHECKOUT_HOST_TOKENS} is not used for the pool: a serve of another version makes every other lane's lease fail while the pool has free tokens)`)
+    console.error(`    The pool is advanced by the host's installed taker only. 请在构建机执行 \`camel-run.sh install\``)
+    console.error(`    (this checkout's copy at ${CHECKOUT_HOST_TOKENS} is not used for the pool: one pool advanced by two versions of its rules is two pools)`)
 }
 
 // The run's lease on the pool (`test/tools/lease.mjs`): set by `executePlans` when a pool is configured,
@@ -7486,7 +7485,7 @@ async function main() {
             + `, lease width=${options.jobs} peak-held=${leaseOfRun !== null ? leaseOfRun.slots.peak : 0}`
             + (leaseOfRun !== null && !leaseOfRun.covered
                 ? `, lease held ${leaseOfRun.summary().avgHeld.toFixed(1)} of ${options.jobs} on average (most ${leaseOfRun.stats.heldMax})`
-                  + `, served in one request (no growth, no share)`
+                  + `, grew ${leaseOfRun.stats.grows}x (+${leaseOfRun.stats.grown}) toward its width`
                   + `, gave back at the tail ${leaseOfRun.stats.tail}x (-${leaseOfRun.stats.tailTokens})`
                   + `, queued ticks ${leaseOfRun.stats.queuedTicks}/${leaseOfRun.stats.ticks}`
                   + (leaseOfRun.failed

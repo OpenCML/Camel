@@ -43,9 +43,9 @@ export func tree_paths::<T>(t: T, here: string = '') {
 
 ```camel
 with <f: (acc: R, leaf: A) => R>
-export func tree_reduce::<T, R, A>(t: T, init: R) => R {
+export func tree_fold::<T, R, A>(t: T, init: R) => R {
     return match type T {
-        case struct | tuple => static loop a = init for n, _ in fields T do tree_reduce<f>(t.[n], a)
+        case struct | tuple => static loop a = init for n, _ in fields T do tree_fold<f>(t.[n], a)
         case _ => f(init, t)
     }
 }

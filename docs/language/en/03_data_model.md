@@ -118,7 +118,7 @@ func main() sync {
   | `xs->contains<v>` | Whether an element equals `v`, by the `==` of the element type (arrays, tuples and structs compare by content, see [6.7.3](06_expressions.md)) |
   | `zip(xs, ys)` | An array of `(x, y)` tuples; three or more arrays give tuples of that many elements (`zip(xs, ys, zs)`); the lengths must be equal |
   | `strs->join<sep>` | Joins a `string[]` into one string |
-  | `map`, `filter`, `reduce`, `foreach` | See [6.10](06_expressions.md#610-higher-order-operators) |
+  | `map`, `filter`, `fold`, `scan`, `pairwise_fold`, `pairwise_scan`, `foreach` | See [6.10](06_expressions.md#610-higher-order-operators) |
   | `xs->append<v>` | A **new array** with `v` at the end; `xs` is unchanged. To append to a variable write `xs = xs->append<v>` (see 3.7); to join two arrays use `concat(xs, ys)` |
 
 - **A range is a value, not an array.** Where a program uses a large range, what it means is counting, not a large array; building the array and relying on optimisation to take it back works, but not reliably. So the value of `a..b` and of `range(a, b, s)` is the standard library's named type `Range = { start: int?, stop: int?, step: int }`, and no position builds an array from it. It is a named type and not a tuple because `(int, int, int)` cannot tell a range from a position in three dimensions, and the way it is subscripted and walked goes with its type (design principles 5.2, 5.4).
@@ -364,7 +364,7 @@ func main() sync {
 
 An operation with `with` arguments has one calling form, the convention of the standard library: the map or set that is worked on is the ordinary argument and the rest goes in angle brackets, `put<k, v>(m)` or, as a pipe, `m->put<k, v>` (the same call); an operation on two operands of equal standing takes both as ordinary arguments (`merge(m1, m2)`, `union(a, b)`). Writing everything as ordinary arguments (`put(m, k, v)`, `get(m, k)`, `has(m, k)`) is the compile-time error `SemanticDiag::NoMatchingFunction`, and the diagnostic names the arguments that belong in angle brackets and gives the call as it should be written; the same holds for the other library functions (`split('a,b', ',')` is written `'a,b'->split<','>`). Two prefix-form calls in one argument list (`f(has<a>(m), has<b>(m))`) are currently parsed as comparisons; use the pipe form there, `f(m->has<a>, m->has<b>)`.
 
-To build a map up element by element, carry the map as the state of a `loop`: each round uses the previous round's table, from left to right ([6.8.6](06_expressions.md#686-loop)). `reduce` is not the tool here: its merge function joins two partial results into one ([4.8](04_execution_model.md#48-order-in-higher-order-operators)), and the two sides of "a table plus a word" are not the same kind of thing.
+To build a map up element by element, carry the map as the state of a `loop`: each round uses the previous round's table, from left to right ([6.8.6](06_expressions.md#686-loop)). This is what `fold` does ([4.8](04_execution_model.md#48-order-in-higher-order-operators)); `pairwise_fold` is not the tool here: its merge function joins two partial results of the same kind into one, and the two sides of "a table plus a word" are not the same kind of thing.
 
 ```cml
 func count_words(words: string[]) => Map<string, int> {
@@ -407,7 +407,7 @@ func main() sync {
     count += 10
     println(count)
 
-    var xs = [1, 2]
+    var xs: int[] = [1, 2]     // the name's type is the annotated int[], so arrays of any length bind to it
     xs = concat(xs, [3])       // give the whole variable a new array
     let ys = xs->append<4>     // a new array; xs is unchanged
     xs = xs->append<5>         // append to the variable: bind it to the new array, as x = x + 1 does

@@ -55,13 +55,15 @@ export func vjp::<F>(f: F) => Vjp<F> when is_function::<F>() {
     let fwd = split(jvp(f))                 // 变换在这里做，只做一次
     return func <...ws>(...xs) {
         let (y, lin) = fwd<...ws>(...xs)    // lin：捕获这次调用的残差，只接切向
-        (y, transpose(lin))
+        let back = transpose(lin)           // 接余切，再为 lin 的每个参数接一个值端口
+        (y, func (ct) { back(ct, ...zero_tangent(xs)) })
     }
 }
 ```
 
 - **变换在 `vjp(f)` 求值时做完**：`split(jvp(f))` 写在 `vjp` 的函数体里，不在它交出的闭包里；每次调用交出的函数只执行已经建好的图。
 - **`transpose(lin)` 不是每次调用重做一次转置**：`lin` 是代码静态、捕获着残差的闭包，按闭包的规则（skeleton 第 6.1 节）转置的是它的代码——在拆分时就已确定、按图只转置一次——捕获原样带过去。每次调用付出的只是造一个闭包值。实现可以在拆分时就把后一半的代码转置好。
+- **值端口给零切向**：`transpose(lin)` 的类型是 `Transpose<Lin>`，除余切外为 `lin` 的每个参数留一个值端口（原则 9.9）。`lin` 的参数都是切向，转置规则不读切向的值，所以这里给零切向（`zero_tangent(x)` 与 `x` 的切向同型、处处为零）；这些端口在实例化后全被删掉，没有代价（skeleton 第 5 节）。交出的回传函数只接余切，类型是 `Pullback<F>`。
 - **`with` 值是后一半的残差**：后一半读到的 `with` 值在 `lin` 的捕获里，所以回传函数不接 `with` 列表，`with` 值只在调用处写一次。
 
 ### 3.3 对权重求导：`grad`、`with_grad`
@@ -73,7 +75,7 @@ export func grad::<F>(f: F) => Gradient<F> when is_function::<F>() {
     let fwd = split(jvp(first_with_as_param(f)))
     return func <w, ...ws>(...xs) {
         let (y, lin) = fwd<...ws>(w, ...xs)
-        transpose(lin)(seed_of(y)).0
+        transpose(lin)(seed_of(y), zero_tangent(w), ...zero_tangent(xs)).0
     }
 }
 ```

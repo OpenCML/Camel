@@ -29,7 +29,7 @@
 | `var` 形参 | `func step(var p: Params, g: Params) { p.w -= g.w }`，调用处写回 |
 | 状态当值传递 | `loop state = init for batch in data do step(state, batch)` |
 | 循环里收集 | 每轮向状态数组追加（原则 3.10） |
-| 逐层的归约 | `reduce` 每层交出一个新数组（原则 3.6），上一层此后不再被用到 |
+| 逐层的归约 | `pairwise_fold` 每层交出一个新数组（原则 3.6），上一层此后不再被用到 |
 | 遍改写图 | 图只被唯一持有时原地改写（原则 9.1），同一条规则 |
 
 所以训练循环照常写，参数在原处更新，不需要 JAX 的 `donate_argnums` 那类提示。
