@@ -299,11 +299,6 @@ void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
         if (!isOperator) {
             rejectRedeclaredFunction(name, tt::as_ptr<FunctionType>(boundType(type)), child);
         }
-        if (!appliedDecoratorsOf(child).empty()) {
-            diags_->of(SemanticDiag::GenericFunctionUnsupported)
-                .atOrigin(child->origin())
-                .commit(name, "decorated: a decorator takes a function value");
-        }
         auto tmpl = std::make_shared<GenericTemplate>();
         // An operator's template is named as the program writes it (`operator +`), in its
         // diagnostics and in the names of its instances.

@@ -318,14 +318,6 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
-            SemanticDiag::GenericFunctionUnsupported,
-            {
-                "GenericFunctionUnsupported",
-                "The generic function '{0}' cannot be {1}.",
-                "A decorator is applied where the declaration is: '@d func f' is 'let f = d(f0)', and d takes the function as its value (design principles 6.1). The attribute-decorator mechanism is removed (release 0.3.0), so a decorator is refused at its annotation and no declaration is decorated: write a tag instead, '#name' on the function or block, which writes the same facts (design principles 6.2).",
-            },
-        },
-        {
             SemanticDiag::PackExpansionNeedsOnePack,
             {
                 "PackExpansionNeedsOnePack",
