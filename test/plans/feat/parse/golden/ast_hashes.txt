@@ -713,6 +713,7 @@ fbe3cc322f6d79e8 ok showcase/i2-diffusion-step/step_gpu.cml
 5a5825a1965452d6 ok src/stdlib/autodiff.cml
 ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 a5076fc3f00f63eb ok src/stdlib/ckpt.cml
+44b3710030a5c190 ok src/stdlib/debug.cml
 091e49283aec1438 ok src/stdlib/env.cml
 14ec9198ca11688c ok src/stdlib/fs.cml
 8b6c08be92b1cbad ok src/stdlib/graph.cml
@@ -740,7 +741,7 @@ f3490561b9f52da8 ok src/stdlib/rewrite.cml
 27fc4f4fd00b5fb6 ok src/stdlib/sim.cml
 fbee9706a35c06e9 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-7078e4c2ab215825 ok src/stdlib/std.cml
+1623da9e03f62ff2 ok src/stdlib/std.cml
 1e853ee4b632ef01 ok src/stdlib/str.cml
 46747b8669c63121 ok src/stdlib/stream.cml
 1c6bac2a49af2a6a ok src/stdlib/tensor.cml
@@ -757,7 +758,7 @@ b8be8f955e2d7f2e ok src/stdlib/vjp.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 cf0a8be6c6447d08 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-f5f2f047982fda84 ok src/stdlib/rulesets/jvp.cml
+7d75901474a60d5b ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
 782a4a2d7e661d26 ok src/stdlib/rulesets/transpose.cml
@@ -1024,6 +1025,7 @@ ff87ac0b6290b15c ok test/cases/compile/diag_render/werror_no_position.cml
 a6c82cd5a35f8c66 ok test/cases/compile/diag_streams/fault_after_output.cml
 0a1c64bd844a37b7 ok test/cases/compile/diag_streams/two_errors_each_once.cml
 6a6a11290293497a ok test/cases/compile/edit_view/argument_control_mismatch.cml
+0e84c9e2d867bce0 ok test/cases/compile/edit_view/block_body_when_reads_the_head_module.cml
 8a7a22829cb2cc7b ok test/cases/compile/edit_view/block_bound_only.cml
 a27b4ab99ff185be ok test/cases/compile/edit_view/block_footprint_exceeds.cml
 18e9628aa445f181 ok test/cases/compile/edit_view/block_footprint_ok.cml
@@ -2370,7 +2372,7 @@ a4f84544f9ff8a0d ok test/cases/compile/transforms/matmul_transpose_vector_rhs.cm
 7f49521964e4134a ok test/cases/compile/transforms/max_gradient_both_legs.cml
 1b8c99d40584e0d1 ok test/cases/compile/transforms/max_min_axis_lane_tangent.cml
 8142db236253bea1 ok test/cases/compile/transforms/maximum_gradient_both_legs.cml
-ff8bfc8be2726b74 ok test/cases/compile/transforms/mean_axis1_keepdims_gradient_reads_the_row_length.cml
+d40aceafea66c018 ok test/cases/compile/transforms/mean_axis1_keepdims_gradient_reads_the_row_length.cml
 19c3fa2d40000eda ok test/cases/compile/transforms/mean_axis_negative_axis_through_the_engine.cml
 e8630ea3cd8df583 ok test/cases/compile/transforms/mean_axis_negative_axis_through_the_library.cml
 3c56704109b3c184 ok test/cases/compile/transforms/min_gradient_both_legs.cml
@@ -2399,7 +2401,7 @@ a4a36916c462e6be ok test/cases/compile/transforms/relu_gradient_of_a_stated_shap
 64d299e99ee3aa59 ok test/cases/compile/transforms/remat_capture_is_a_constant.cml
 dc56f491f6a31250 ok test/cases/compile/transforms/reverse_rules_scan.cml
 4e63b35be0730188 ok test/cases/compile/transforms/rsqrt_gradient_both_legs.cml
-827ecc1d91bb869a ok test/cases/compile/transforms/rules_angle_args_reshape_shape.cml
+462904b2c8018173 ok test/cases/compile/transforms/rules_angle_args_reshape_shape.cml
 755177e24f74916d ok test/cases/compile/transforms/rulesets_probe_missing.cml
 0e73b848f5cc7ea1 ok test/cases/compile/transforms/same_name_callees.cml
 e4e7b89cab3769ee ok test/cases/compile/transforms/scalar_extremum_gradient.cml
@@ -3692,6 +3694,8 @@ a45948295113b9b8 ok test/cases/modules/autodiff/jax_names/remat.cml
 541b0bf8b2555fd9 ok test/cases/modules/autodiff/jvp_discrete/bool.cml
 53e416b02711dec7 ok test/cases/modules/autodiff/jvp_discrete/int.cml
 63372e24ba39d13a ok test/cases/modules/autodiff/jvp_discrete/string.cml
+06f94ef36fa93a9f ok test/cases/modules/debug/observation.cml
+7aea467183de0b3b ok test/cases/modules/debug/observation_statement.cml
 8ce6565e5f0f11c0 ok test/cases/modules/definitions/bad_definitions.cml
 e98457264d0e285d ok test/cases/modules/definitions/broken_definitions.cml
 3e66e9169a58a160 ok test/cases/modules/definitions/check.cml
@@ -4374,7 +4378,7 @@ b578fbb978a5d8bf ok test/cases/modules/stdlib/reduced_reduction_bytes.cml
 176d9dccead67f7a ok test/cases/modules/stdlib/reduced_subtraction.cml
 08bc367a6a557ce6 ok test/cases/modules/stdlib/reduced_sum_refused.cml
 30b50fb5e0a6b1fc ok test/cases/modules/stdlib/reduced_widen.cml
-3cdc0cda5a66afa9 ok test/cases/modules/stdlib/registry_all.cml
+055fed7b93726c2b ok test/cases/modules/stdlib/registry_all.cml
 a7fa8492c15a4b3e ok test/cases/modules/stdlib/registry_tensor.cml
 0f2ed69800c65461 ok test/cases/modules/stdlib/stats_quantiles.cml
 14660c56ebd80b13 ok test/cases/modules/stdlib/str_chars.cml
@@ -4440,7 +4444,7 @@ c7559981e87c2b85 ok test/cases/modules/tensor/print_value.cml
 2603f3f96e98aa93 ok test/cases/modules/tensor/reductions.cml
 b0bf8af2711d0eb7 ok test/cases/modules/tensor/reshape_view_gc.cml
 8781b0f9f0e3a586 ok test/cases/modules/tensor/runtime_shape_column.cml
-3b78a6e23255240d ok test/cases/modules/tensor/shape_error.cml
+c20d3611314d982c ok test/cases/modules/tensor/shape_error.cml
 3e3db766ffc4cb63 ok test/cases/modules/tensor/static_shape_error.cml
 990b907ad4fd9699 ok test/cases/modules/tensor/static_types.cml
 82f67f0fb5aee3b9 ok test/cases/modules/tensor/struct_covariance.cml
@@ -5344,7 +5348,7 @@ b0e9fe71403eabc7 ok test/cases/transforms/nested/nest_named.cml
 be1f74b94ec4cb82 ok test/cases/transforms/nested/nest_quartic_forward.cml
 0e5dba57676c56d4 ok test/cases/transforms/nested/nest_square.cml
 5c73c039e49d6855 ok test/cases/transforms/nested/rule_constant_agrees.cml
-702f8b98ad36916f ok test/cases/transforms/nested/rule_writes_a_constant.cml
+a21f237530bbf8c1 ok test/cases/transforms/nested/rule_writes_a_constant.cml
 ffe28b80d230d5ff ok test/cases/transforms/remat/remat_arm.cml
 cd5fc9fc36af1f9f ok test/cases/transforms/remat/remat_mark.cml
 2c81964e52c38c08 ok test/cases/transforms/remat/remat_split.cml

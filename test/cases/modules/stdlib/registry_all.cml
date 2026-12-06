@@ -14,6 +14,10 @@ import bytes
 // `hash` and `env` are declaration modules (`stdlib/hash.cml`, `stdlib/env.cml`): `hash` is pure,
 // and `env` keeps its `env` resource and its effects in C++.
 import ckpt
+// `debug` is a declaration module too (`stdlib/debug.cml`): the observed `channel` and the two forms
+// of `debug::print` are declared there, and the module keeps the kernel and the resource contract of
+// its one operator in C++.
+import debug
 import env
 import fs
 import graph

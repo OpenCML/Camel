@@ -1,0 +1,131 @@
+id = "modules.debug_observation"
+tier = "fast"
+order = 926
+tags = ["feat", "modules", "debug", "observation"]
+desc = "`debug::print` observes a value on its way through a program: it writes the value and the place the call was written to the standard error, and gives the value back, so an observation inside a chain changes nothing of what the program computes (design principles 3.1)"
+
+# The observation is an external write and not a value: `println` gives back nothing, and a program
+# that wants to watch a value uses `debug::print`, which gives the value back and can stand in the
+# middle of an expression. The two forms are one operator (`debug:print`), and the place of the call
+# reaches the kernel as one more ordinary argument the builder adds.
+
+[defaults]
+kind = "behavior"
+args = ["${case}"]
+
+[[tests]]
+name = "debug.print_observes_and_gives_the_value_back"
+desc = "The value a `debug::print` call was given is the value it gives back -- on both forms, in a chain and as a call -- and each observation names the file and line it was written on, so the standard error holds exactly the two observations and the program's own output is unchanged"
+case = "../../../cases/modules/debug/observation.cml"
+expect_exit = 0
+expect_stdout_contains = ["49"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+verify_script = """
+({ input, assert }) => {
+  // The program's own output is what it printed and nothing else: the observation went to the
+  // standard error, where it does not mix with what the person at the terminal was meant to read.
+  assert(input.normalized.stdout.trim() === '49', `the program's output was '${input.normalized.stdout.trim()}', expected '49'`)
+  // One line per observation, each with the place it was written.
+  const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('[observation.cml:'))
+  assert(lines.length === 2, `${lines.length} observation line(s) named their place, expected 2: ${lines.join(' | ')}`)
+  // A line is '[<file>:<line>:<column>] <value>': split it by hand, so the reading is of the shape
+  // and not of a pattern that could be read wrong.
+  const read = (line, value, what) => {
+    const close = line.indexOf('] ')
+    assert(close > 0, `${what}: the observation has no '] ' after its place: ${line}`)
+    const place = line.slice(1, close)
+    const parts = place.split(':')
+    assert(parts.length === 3, `${what}: the place is not 'file:line:column': ${place}`)
+    assert(parts[0] === 'observation.cml', `${what}: the place names '${parts[0]}', expected 'observation.cml'`)
+    assert(Number.isInteger(Number(parts[1])) && Number(parts[1]) > 0, `${what}: the place has no line number: ${place}`)
+    assert(line.slice(close + 2) === value, `${what}: the observed value is '${line.slice(close + 2)}', expected '${value}'`)
+    return Number(parts[1])
+  }
+  const firstLine  = read(lines[0], '21', 'the first observation')
+  const secondLine = read(lines[1], '7', 'the second observation')
+  // The place is the line the call was written on, not the line of the statement around it: the two
+  // observations are written on two different lines, so the two places must differ the same way.
+  assert(firstLine < secondLine, `the two observations name lines ${firstLine} and ${secondLine}`)
+}
+"""
+timeout_ms = 20000
+
+# --- the observation is an effect, not a value that may be dropped -------------------------------
+# The resource `debug::channel` is declared `observed`: the semantics erase the access (an operator
+# that only observes is pure), the build writes it. A write runs with the region it is written in, so
+# neither the erasure nor the unused value may make a pass delete the node. These four entries read
+# the same program after `std::opt` -- the pass whose DCE takes away what nothing reads -- and after
+# `std::cxx::inline`, and one of them reads a `debug::print` whose value is thrown away.
+
+[[tests]]
+name = "debug.print_survives_opt"
+desc = "After `std::opt`, whose DCE deletes what nothing reads, both observations are still written: the value of the operation is not what keeps it alive, and the erased `observed` access may not be read as 'nobody needs this node'"
+case = "../../../cases/modules/debug/observation.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["49"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+verify_script = """
+({ input, assert }) => {
+  assert(input.normalized.stdout.trim() === '49', `after std::opt the program's output was '${input.normalized.stdout.trim()}', expected '49'`)
+  const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('[observation.cml:'))
+  assert(lines.length === 2, `after std::opt ${lines.length} observation line(s) named their place, expected 2 -- a pass dropped the observation: ${input.normalized.stderr.trim().split('\n').join(' | ')}`)
+  const value = (line) => line.slice(line.indexOf('] ') + 2)
+  assert(value(lines[0]) === '21', `after std::opt the first observation wrote '${value(lines[0])}', expected '21'`)
+  assert(value(lines[1]) === '7', `after std::opt the second observation wrote '${value(lines[1])}', expected '7'`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "debug.print_survives_inline_opt"
+desc = "The same reading with the function bodies inlined first: `std::cxx::inline std::opt` keeps both observations, so the observation travels through a splice unchanged"
+case = "../../../cases/modules/debug/observation.cml"
+args = ["${case}", "std::cxx::inline", "std::opt", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["49"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+verify_script = """
+({ input, assert }) => {
+  assert(input.normalized.stdout.trim() === '49', `after std::cxx::inline std::opt the program's output was '${input.normalized.stdout.trim()}', expected '49'`)
+  const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('[observation.cml:'))
+  assert(lines.length === 2, `after std::cxx::inline std::opt ${lines.length} observation line(s) named their place, expected 2 -- a pass dropped the observation: ${input.normalized.stderr.trim().split('\n').join(' | ')}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "debug.statement_observation_runs"
+desc = "A `debug::print` whose value is discarded is an observation and not dead code: it writes before the program's own output"
+case = "../../../cases/modules/debug/observation_statement.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["done"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+verify_script = """
+({ input, assert }) => {
+  assert(input.normalized.stdout.trim() === 'done', `the program's output was '${input.normalized.stdout.trim()}', expected 'done'`)
+  const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('[observation_statement.cml:'))
+  assert(lines.length === 1, `${lines.length} observation line(s) named their place, expected 1: ${input.normalized.stderr.trim().split('\n').join(' | ')}`)
+  assert(lines[0].slice(lines[0].indexOf('] ') + 2) === '41', `the observation wrote '${lines[0].slice(lines[0].indexOf('] ') + 2)}', expected '41'`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "debug.statement_observation_survives_opt"
+desc = "The same statement-shaped observation after `std::opt`: the write is kept although nothing reads the value, because the write is the effect"
+case = "../../../cases/modules/debug/observation_statement.cml"
+args = ["${case}", "std::opt", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["done"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+verify_script = """
+({ input, assert }) => {
+  assert(input.normalized.stdout.trim() === 'done', `after std::opt the program's output was '${input.normalized.stdout.trim()}', expected 'done'`)
+  const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('[observation_statement.cml:'))
+  assert(lines.length === 1, `after std::opt ${lines.length} observation line(s) named their place, expected 1 -- DCE dropped the observation: ${input.normalized.stderr.trim().split('\n').join(' | ')}`)
+  assert(lines[0].slice(lines[0].indexOf('] ') + 2) === '41', `after std::opt the observation wrote '${lines[0].slice(lines[0].indexOf('] ') + 2)}', expected '41'`)
+}
+"""
+timeout_ms = 20000
