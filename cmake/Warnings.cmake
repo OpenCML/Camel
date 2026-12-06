@@ -92,6 +92,12 @@ set(CAMEL_WARNINGS_FATAL
     # `-Wreturn-stack-address`, whose one instance (`src/kernel/execute/limits.cpp#stackHere`) returns a stack
     # address as a `uintptr_t` on purpose, and turning that red would only buy a pragma.
     -Werror=dangling-gsl
+    # A switch that enumerates a value and does not write it is a case nobody wrote, and `-Wall`
+    # already reports it: what such a report lacked was a build that fails on it, so eleven of them
+    # sat in a warning list nobody reads. This one diagnostic, not the `switch` group:
+    # `-Wswitch-enum` also reports every value a switch leaves to its `default` on purpose, and that
+    # is a style the code argues about rather than a defect.
+    -Werror=switch
 )
 
 # The core library's own switches beyond the set above.
