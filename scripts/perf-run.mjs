@@ -15,7 +15,7 @@
 // limits is docs/design/testing/ratio-gate-experiment.cn.md.
 //
 //   node scripts/perf-run.mjs --camel <install>/bin/camel [--plans test/plans/perf] [--metric cpu|wall]
-//        [--anchor <binary>] [--anchor-runs 5] [--baseline <table>] [--update]
+//        [--anchor <binary>] [--anchor-runs 5] [--baseline <table>] [--update-baseline]
 //        [--out <report.json>] [--jobs 1] [-- <more runner arguments>]
 //
 // Without `--anchor` the anchor is built from its source with `${CC:-cc} -O2` into a scratch
@@ -72,6 +72,11 @@ function parseArgs(argv) {
     return options
 }
 
+/** The tree's own commit, for a table's header when the run's summary does not carry one. */
+function treeRevision() {
+    const head = spawnSync('git', ['-C', ROOT, 'rev-parse', 'HEAD'], { encoding: 'utf8' })
+    return head.status === 0 ? head.stdout.trim() : null
+}
 function buildAnchor(scratch) {
     const out = path.join(scratch, process.platform === 'win32' ? 'anchor.exe' : 'anchor')
     const compiler = process.env.CC || 'cc'
@@ -167,7 +172,7 @@ function main() {
             nproc: os.cpus().length,
             limits,
             load: summary.load || null,
-            revision: summary.revision || summary.commit || null,
+            revision: summary.revision || summary.commit || treeRevision(),
         })
         fs.mkdirSync(path.dirname(options.baseline), { recursive: true })
         fs.writeFileSync(options.baseline, JSON.stringify(table, null, 2) + '\n')
