@@ -166,30 +166,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
-name = "comprehension.fallback_reason.writes"
-desc = "The same program read as a graph: the LOOP a writing comprehension fell back to carries `fallback.reason="writes"`, the criterion that stopped the EACH, and the rounds' values are unchanged."
-kind = "behavior"
-case = "../../../cases/consistency/comprehension/conflicting_rounds.cml"
-args = ["${case}", "test::region_effects", "std::nop"]
-backends = ["nvm"]
-expect_exit = 0
-expect_stdout_contains = ["REGION-FX kg=LOOP", "fallback.reason=\"writes\"", "REGION-FX done"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
-
-[[tests]]
-name = "comprehension.fallback_reason.unnamed"
-desc = "A comprehension whose round calls a function value the graph knows only by its type falls back too, and its LOOP names the other criterion: the walk can reach the callee but cannot tell it apart, so `fallback.reason="unnamed"`."
-kind = "behavior"
-case = "../../../cases/consistency/comprehension/fallback_reason_unnamed.cml"
-args = ["${case}", "test::region_effects", "std::nop"]
-backends = ["nvm"]
-expect_exit = 0
-expect_stdout_contains = ["REGION-FX kg=LOOP", "fallback.reason=\"unnamed\"", "REGION-FX done"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
-
-[[tests]]
 name = "each.forms"
 desc = "`each for x in xs if c do e` with a condition, with `do` left out (the loop variable is the value), without a condition, over two spaces paired by position, and with a block body. It lowers to one EACH."
 case = "../../../cases/consistency/comprehension/each_forms.cml"
@@ -438,28 +414,15 @@ timeout_ms = 120000
 # The shape a `race` does still fall back on: an arm that calls a function value. It cannot be told
 # apart round by round, so the repetition is an ordered loop -- and that one is reported.
 [[tests]]
-name = "each.race_with_a_function_value_arm_is_lowered_to_an_ordered_loop"
-desc = "A `race` whose arm calls a function *value* has no named resources: the round's footprint cannot be shown to be a read, so the build gives the EACH up and lowers an ordered `LOOP for-while` carrying `fallback.reason=\"unnamed\"`. This entry reads that shape off the graph."
+name = "each.race_with_a_function_value_arm_stays_an_each"
+desc = "A `race` whose arm calls a function *value* keeps its `EACH[fastest]`: the rounds of a repetition the program wrote have no order against each other whatever their arms reach, so no shape falls back on the reach of an arm. This entry reads that shape off the graph."
 kind = "behavior"
-case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_is_lowered_to_an_ordered_loop.cml"
+case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
 expect_exit = 0
-expect_output_contains = ['LOOP for-while', 'fallback.reason=\"unnamed\"']
-expect_output_not_contains = ["EACH[fastest]", "[Error]", "error[", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
-
-[[tests]]
-name = "each.race_with_a_function_value_arm_says_so"
-desc = "The same fallback is reported: the program is told that its `race` runs the rounds in the program's order because the resources its arms reach cannot be named (EachFallbackToOrderedLoop), instead of the shape changing silently. A fallback the arm's *writes* cause is not reported -- that one is the ordered execution the word already allows."
-kind = "negative"
-case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_is_lowered_to_an_ordered_loop.cml"
-args = ["${case}", "std::nop"]
-backends = ["nvm"]
-expect_exit = 0
-expect_output_contains = ["EachFallbackToOrderedLoop", "runs its rounds in the program's order"]
-expect_diagnostic_name = "SemanticDiag::EachFallbackToOrderedLoop"
+expect_output_contains = ['EACH[fastest]']
+expect_output_not_contains = ["LOOP for-while", "fallback.reason", "[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -468,7 +431,7 @@ cores = 8
 name = "each.race_with_a_function_value_arm_gives_the_first_round"
 desc = "The same lowered program run at `-t 8`: the value is the arm written first (1124999250000) five times out of five, because an ordered loop gives the first round's result and the eight threads have no rounds to reorder."
 kind = "behavior"
-case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_is_lowered_to_an_ordered_loop.cml"
+case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
 expect_exit = 0

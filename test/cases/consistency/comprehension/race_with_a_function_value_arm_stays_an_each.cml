@@ -1,0 +1,32 @@
+// The shape a `race` keeps: an arm that calls a function *value* names no resources, and it does
+// not have to. The rounds of a repetition the program wrote have no order against each other
+// whatever their arms reach -- `each`, `find` and `race` are the words that say so -- so the
+// repetition keeps its `EACH[fastest]`, and the winner is the round that answers first.
+//
+// A recursive arm is the same shape from the other side: `fib` closes a cycle whose least fixed
+// point is the empty set, and that `race` keeps its `EACH[fastest]` too
+// (`race_with_a_recursive_arm_is_an_each.cml`).
+
+func apply(f: (x: int) => int, x: int) => int {
+    return f(x)
+}
+
+func spin(n: int) => int {
+    return (loop s = 0, i = 0 while i < n do (s + i, i + 1)).0
+}
+
+func double(n: int) => int {
+    return n * 2
+}
+
+func run() => int? panic {
+    return race for x in [0, 1] do if x == 0 then apply(spin, 1500000) else apply(double, 493)
+}
+
+func main() sync {
+    println(run())
+    println(run())
+    println(run())
+    println(run())
+    println(run())
+}
