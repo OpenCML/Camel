@@ -117,3 +117,36 @@
 | **`bash -n` 通过是"一台机器一个答案"，宿主上跑的脚本要以宿主 bash 为准**（2026-11-27，令牌池那笔差点把宿主全部运行打断） | `fsh-dev` 把 `MY_TICKET=$( … case "$n" in ''|*[!0-9]*) n=0 ;; esac … )` 写进 `host-tokens.sh`：本机 bash 5.2+/5.3 `bash -n` 放行，宿主 `bash 5.1.16` **exit 2**：`line 362: syntax error near unexpected token ';;'`。机制：**bash 5.2 之前解析 `$( … )` 是数括号找结尾**，命令替换里裸的 `pattern)` 那个 `)` 被当成替换结尾；`dash -n` 通过、单行写法通过、把 `case` 换成 `if` 也通过。而 `camel-remote` 每笔运行都先 source 这个脚本 ⇒ 一旦合进去，宿主上所有车道 `exit 2`（实测最小计划 `build 20.1 s` 被打断） | ① 脚本里**命令替换内别写裸的 `case` 模式**：写成 `case "$n" in (''|*[!0-9]*) …`（前导括号，POSIX 允许、所有 bash 都认）或抽成函数 ② 判"脚本能不能跑"要在**宿主 bash** 上 `bash -n`，不在本机 ③ 判"是不是换行/传输问题"时，先比 `sha256`（这次逐位相同）、再比 `file`/`od -c`、最后才归因；**"CR 为 0"只能排除换行，不能排除解析** |
 | **改一整段注释会把刚删掉的 ruling 引用引回来**（2026-11-27，同一天第二次撞同一道闸） | 上一条说的是"碰一行就把历史引用变成新增行"；这一条是它的复发形态：车道**重写一整段头注释**时，把前一天刚被删掉的 `(D-1127-213, form 乙)` 又写回去了 ⇒ 推被拒（`process traces in comments: 1 … bad_axis.cml:5`）。删括号的人不是写注释的人，所以"上次刚清过"这件事在文件里没有痕迹 | 规则从"推前看一眼"改成**动作级**：① 重写注释段落之后、提交之前，重扫本文件里的 `D-\d{4}-\d{3}`；② 合并位在推前对这批改过的注释行做一次同一正则的扫描；③ 清引用时**只删括号、保住句子其余**（判词允许删 ruling 编号，不允许删解释） |
 | **节点必须取自 `open(p)` 那张 draft，不能取自 `graphs_of(p)`／发布态**（2026-11-27，`case_study` 8 条红） | `034436d3de` 把 `graph` 迁成"draft 就是它编辑的那张图"：`open` 交回 draft、根查询改吃 draft（`nodes(d)`/`graphs(d)`/`params(d)`/`exit(d)`）、`replace(old,new)`/`erase(n)` 去掉前导 `t`。`examples/case-study/edits.cml` 没跟着迁：每个 rewrite 自己 `open` 一次，但待改节点来自**外部对 `graphs_of(p)` 的遍历** ⇒ 两张不同的图，运行期报 `Invalid argument of 'graph.replace': the node names a published program, and no edit changes a program.`（`RuntimeDiag::InvalidArgument 0x04000034`） | ① 一次 `open(p)`，nodes/graphs 都从这张 draft 上取，编辑完 `commit(t)`；**只读路径不 commit**；② 判"是不是两张图"看节点来源与编辑目标是否同一张 draft，不看类型对不对（类型全对，错在身份）；③ 包编不过时程序侧只看到 `PassNotApplicable: … does not compile`，真实行号被包住（见 `task-336`），别把"pass 不适用"当成"库没问题" |
+
+## 护栏必须改写待删列表本身，不能只打印"跳过"（12-06 实测）
+
+`seat-merge-2` 清宿主 `/tmp` 残留时写了一道"目录必须为空才删"的护栏，但 `rm -rf -- "${list[@]}"` 用的是**护栏之前**的列表：护栏只 `echo SKIP`、没有把条目从 `list` 里剔除，于是 196 个目录**全部被删**（每个都 `SKIP`、每个都删，日志自相矛盾）。删除范围没越界（严格等于清单），但这行输出会让下一个人以为"护栏起作用了"。
+
+两条：
+
+- **护栏要在"造列表"这一步过滤**（`kept=()` / `shopt -s nullglob` + 循环里 `continue`），`rm` 只吃过滤后的数组；**打印"跳过"与真正跳过必须是同一处判断**。
+- **清单的列格式是隐式契约**：`awk '{print $3}'` 依赖"mtime 路径"两列，改了格式就会删错路径。要在删除前**重新生成清单并核前缀**，别复用一份来历不明的文本。
+- 顺带一条事实：`~/camel-work/.records/cleanup.log` **根本不存在**——"删树写固定日志"这件事从未落地过（卡在等字段与探针的设计）。
+
+**更正（同日实测）**：上面那条"196 个是空壳、784 KB"的判断**作废**——`find -printf "%k"` 只报**目录 inode** 的块数（恒为 4 KB），不含内容；真实内容要 `du -s` 递归，单个 1~2 MB，**实际回收 46 M → 19 M（约 27 MB）**，差 35 倍。另 `find … -mindepth 1 -type f` 写在**深度 1 的目录本身**上下钻不下去，`-type f` 匹配不到任何东西，于是"没有文件"也是命令写错、不是事实。
+护栏那 196 次 `SKIP` **不是误报**：那些目录**确实非空**，护栏判得对；错的只是让 `rm` 吃了护栏之前的列表。
+
+## 量目录大小：`du -s` 递归，别用 `find -printf %k`
+
+`find -printf "%k"` 对目录只给 inode 的 4 KB；`find -mindepth 1 -type f` 若写在 `-maxdepth 1` 的目录名上，永远匹配 0 个。**报"空壳 / 多少 MB"之前先跑 `du -sh <路径>` 与 `du -shc <集合>`**，两者差一个数量级就说明量错了。
+
+## `rebase` 只报冲突的文件，静默自动合并的"不该带的文件"要靠收尾检查（12-06 实测）
+
+一条车道枝里带了两个 `internal/` 文件（协调者所有）。换底时只有一处报 `UU`（用 `--ours` 解决即可），另一处**自动合并、没有冲突**，于是 `rebase` 一声不响地把它留在 diff 里——直到收尾数 `git diff --name-only` 的 `internal/*` 命中才看见。
+
+判据三条：① 换底后**数 `internal/*` 命中数**（不是"有没有冲突"）；② 看 `git diff --stat` 的总增减（两处各一行，`+127/−128` 会变成 `+125/−126`）；③ 摘掉静默带入的文件用 `git checkout <尖> -- <path>` 后 `git commit --amend --no-edit`，别在 rebase 里指望它出现。
+
+顺带：`check-process-traces-commits.mjs` 只按 `origin/integration..HEAD` 算，传 `--range` 它不采用——读它的 rc 时要按它自己的口径复核范围。
+
+## 只换 `host-tokens.sh` 不更新 `camel-run.sha`，会让宿主上每一次编译都撞在准入检查上（12-06 实测）
+
+`bin/host-tokens.sh install` 只换 taker 那份字节，**`bin/camel-run.sha` 里记的第三栏仍是旧 taker** ⇒ `camel-run` 自己的完整性检查拒绝：`[camel-run] installed bytes differ from the install record: expected a8c5fc46…, found 692562a2…`，`camel-remote` 走"没有准入工具"那支 **exit 3**（`merge-batch: build (3 merge(s)) exit 3`）。看起来像锁冲突、其实是记录不一致。
+
+处置：在宿主检出上跑 `bash internal/tools/host/camel-run.sh install`，它重写记录并把三栏对齐（`record_after=aa60a5fa5 7d6f3496cc… 692562a22187…`），**不换 serve**（serve 还是 taker install 起的那个），所以不打断别人的读数。
+
+判据三条：① `cat bin/camel-run.sha` 的三栏与 `git show <尖>:internal/tools/host/host-tokens.sh` 的 md5 一致；② `take-up-to 1` 能拿到；③ `show` 的 `serve=` 与你刚装的那版一致。**读数头里那三栏跟着变了 ⇒ 旧读数不能用新头的规则判。**

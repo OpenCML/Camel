@@ -225,7 +225,7 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
   **已在 integration 修好**（正确形状：`--- check check-doc-links: node scripts/check-doc-links.mjs --citations ---` → `--- check-doc-links: exit 0 ---`，约 3 秒）。
   ⇒ 你那条 run 若**仍然**挂在这行，先看是不是你的树还没换底到带修复的 integration，别再去查宿主、也别为绕锁去抢别人的树。
   ⇒ 例外照旧：读到 `[SUMMARY]` / `RUN_EXIT` / `[TREE]` 就算读数到手，挂住超过 3 分钟就按你自己记录的 PID 整棵收掉。
-  ⇒ **`exit` 非 0 时先看 `RUN_EXIT` 与 `[camel-remote] checks:` 两行，再开口说红**（2026-11-27 一条车道实测）：`RUN_EXIT=0` + `checks: 1 run, 1 failed (check-doc-links exit 1)` = **计划全绿、收尾文档检查红**（那次是别人探针文件里一条失效引用 `test/cases/probe/probe_pools_reverse.cml:1` 把行号当引用）。这类“计划绿但命令红”最常见的误读是把红记到自己的改动上 —— 先分清是 `[SUMMARY]` 里的 fail 还是 `checks:` 里的 failed。
+  ⇒ **说红之前先读 `summary.json` 的 `checks[]` 与 `[SUMMARY]`，别先看 `exit`**（12-06 起 `rc` 只表示"读数回来了"）：checkers 与 gpu 观测的结果现在是 `summary.json` 的 `checks[]` 行（`name`/`status`/`severity`/`decides`），红的也进 `reading_record.reds`；`[camel-remote] checks:` 那行是从这张表数出来的。**只有 checkers 红的跑现在 `exit 0`**——按 rc 判红会让红悄悄消失。分两件事读：计划红在 `[SUMMARY]` 的 `fail`，checker 红在 `checks[]` 里 `status=fail`（`decides=true` 才决定，`decides=false` 是 report-only）。这类"计划绿但命令红"最常见的误读是把红记到自己的改动上。
 · **要换一把宿主 tree lock，就换 checkout 路径**：锁是按 checkout 路径的 cksum 建的。合法的换法只有“另开一棵树”（`-Detach <sha>` 造测量树，或 `git worktree add --detach`）并跑完删掉；**不要动别人的树，也不要去动别人的锁**。
 · **新开的树没有钩子**：`git worktree add` 不会装 `.husky/_`，而 `npx husky` 需要那棵树里有 `node_modules`。缺钩子时 git **不报错**（`core.hooksPath` 指向不存在的目录 ⇒ 每一次 push 的所有钩子静默跳过）。要么用 `new-worktree.ps1` 建（它把这件事做成一步），要么从主检出复制 **husky 自己的 `_` 目录**（不是手写），再用 `-VerifyOnly` 读到检查器自己的输出才算有守卫。
 · **新开的树还缺 `internal/tools/camel-gate.local.json`**（git-ignored 的本地闸门配置）：2026-11-27 一条车道换到新树后，第一次起跑直接报错退出，把本地配置从原树复制过去才跑起来。`new-worktree.ps1` **会替你把它复制过去**：`Copy-GateSettings` 做 `Copy-Item -LiteralPath <源> -Destination <目标> -Force`，然后打印 `copied internal/tools/camel-gate.local.json from <repo>`；源不存在时打一行 warning（"the new tree has no settings file; a develop push from it will be refused until one is written"）。所以**用 `new-worktree.ps1` 建的树不用自己补**；只有手抄 `git worktree add` 的树才要：`Test-Path <树>\internal\tools\camel-gate.local.json`，缺就从原树复制（同机、只读来源）。它不入库，也不该入库。（2026-11-29 核于 `ddb4fb24db`：`internal/tools/new-worktree.ps1:124-134`；本页 `:313` 早就写着它把这件事与 `.husky/_` 做成一步 —— 是这一行旧了，不是那一行。）
@@ -1333,3 +1333,59 @@ git -C <checkout> cat-file -t <枝尖>                    # commit
 
 - 唯一可用的对照是**同读法、同选择面、只差一个输入**的一对：同一枝在两个尖上的两次 `-AsMerge`，或同一尖上基面与枝面**都用 `-AsMerge`**。
 - 形状不对等的一对只能作参考，不能当判据。
+
+## 读数头里的安装三栏要现读，不要抄旧值
+
+宿主上的 `camel-run` 与 `host-tokens.sh` 会被别的车道装过很多次。读数头的三栏（来源提交 / `camel-run` sha256 / taker sha256）必须在**起跑那一刻**从宿主读：
+
+```
+cat /home/zjwei/camel-work/bin/camel-run.sha        # 三栏：<install source commit> <camel-run sha256> <host-tokens.sh sha256>
+sha256sum /home/zjwei/camel-work/bin/camel-run      # 与第二栏比
+bash /home/zjwei/camel-work/bin/host-tokens.sh show  # serve: pid … version …（第三栏的 12 位前缀）
+```
+
+抄旧值的后果不是"少写一行"，是**整趟读数作废**：旧 taker 没有"按可用核发票 / COVERED 持有者 / 无票 `exit 9`"，在"票"这一层与现在的宿主不可比。同理，`~/camel-work/host-tokens.sh`（未装的那份）与 `bin/host-tokens.sh`（装上的）**不是一份东西**，`show` 的 `size` 都可能不同——只认 `bin/` 下那份。
+
+## 宿主上的目录不是你的：别删 `~/camel-work/*`
+
+宿主（`tangshan88`）的 `~/camel-work/` 下有全队共用的东西：`Camel.git`（镜像）、`tree`（晋级每次要用的热检出）、`bin/`（装好的 `camel-run`、`host-tokens.sh`）、各车道自己的工作树。
+
+`tree` 在 12-06 09:48 被清掉过一次，下一趟晋级只能重新克隆 + 全量编（857 个目标、多约 20 分钟）。当时在宿主上跑过的 `camel-remote` 每一趟都打印了 `not removing host checkouts this run: the workstation could not say which worktrees exist` ⇒ **不是工具删的，是某次手动 `rm`**。
+
+规则：
+
+- 只删**你自己创建、并且记过清单**的临时目录（用 `mktemp -d` 或在专用根下建）；
+- `tree`、`Camel.git`、`bin/`、别人的工作树**一律不删、不 `git clean`、不 `git reset --hard`**；要清理先问谁建的、经协调者同意；
+- 读数用 `camel-remote`（它自己带 checkout 清理与保留策略），不要为了"跑得快"直连 ssh 绕开票池；
+- 真需要重建 `tree`，报给协调者，由协调者决定谁在哪一刻重建。
+
+## 脚本化替换：锚点先证唯一，或者按行号
+
+12-06 实测：一条车道用 `String.replace` 把 `assert(diags.length === 1, 'one diagnostic'); const d = diags[0]` 换成"只数 Error"的版本，锚点在文件里出现 **6 次**，`replace` 只打中第一个 ⇒ 改错了另外两条 entry（:16/:40），同一轮里 `JSON.parse(整条 stderr)` 又因 stderr 混排文本而 `SyntaxError`。它自己 `git reset --hard` 回原状、改为**按行号 + 逐行核对原内容**，行数不变、`7 增 6 删` 才绿。
+
+做法：
+
+- 替换前先数锚点：`(Select-String -Pattern <锚点> | Measure-Object).Count`，**不为 1 就别替换**；
+- 多处同一形状要改时，用**行号**（先打印目标行原文核对，再按行改），改完 `git diff` 逐行看；
+- 改完必跑 `git diff --stat <基>..HEAD` 与逐行 diff，确认**只有该改的行**变了；
+- 替换脚本要**先 dry-run**（打印将改的行号与原内容），再落盘。
+
+## 条目只有在它声明的 `build` 里存在
+
+12-06 同一天三次踩同一个坑：临时加的计划条目没写 `build`，默认是 `release`，而那次用 `-Build profile` 跑 ⇒ `--entry matched no entry`，被读成"名字写错"或"没等到票"。
+
+规则：
+
+- 跑之前先核**两件一致**：条目的 `build` 列表 与 这次的 `-Build`；不一致就是"这条条目在当前层没声明"，不是名字错、也不是票的事；
+- 临时探针条目要显式写 `build = ["release","profile"]`（或只 `profile`），**跑完撤掉这处 fixture 改动**，不留树里；
+- 交回里写清**这条读数来自哪个 build**（`[provenance]` 与头行都有）：profile 才有 `steps:`，Release 只有 `grain:`/`bytecode:`，混着比就是"两条读数不是一对"；
+- **profile-only 代码放进 Release 会出 `-Wunneeded-internal-declaration`**（`if constexpr` 不实例化 ⇒ helper 没人用）：加 `[[maybe_unused]]`，别让警告留下——它同时是"这段代码在 Release 里零成本"的旁证。
+
+## 取数：怎么点一条用例（12-06 一天内三个人在这里翻车）
+
+- **名字从工具的表里拿**：`node test/tools/run-tests.mjs --list-cases <计划文件或目录> --tier <层>`，它打印的 `name` 就是 `--entry` 收的东西，形如 `planId/entry名.后端`（`para.tmp_diag/call_4e3_t4.prl`）。**`planId.name` 不是寻址键**，照它写必然 `matched no entry`。
+- **写错参数名时先看 `[ARGV]`**：runner 只认小写长横线（`--tier/--entry/--build`）；写 `-Tier` 会被拒并把**整个可用参数表**打出来——那行就是权威清单。
+- **不要把选项数组经嵌套 `pwsh -Command` 传**：`-Entry @('a','b')` 会被拆成位置参数（报"找不到接受自变量"）。要传多值就**逗号连写成一个字符串**（`-Entry 'a,b'`，不带空格）。
+- **`matched no entry` 有三个来源**，逐个排：① 名字不是 `--list-cases` 给的那个（最常见）；② 条目不在这次 `-Build` 的 `build` 声明里；③ `-Tier` 层里没有它。**先排 ①，别先猜 ②。**
+- **`exit 2` 与 `exit 9` 不是一回事**：`2` 是选择拒绝（名字/层/构建），`9` 是"未运行：等待 N 秒未得票"。**把 `exit 2` 记成"没票"会让整条诊断跑偏**——12-06 就这样跑偏过三次。
+- **临时探针用单独的临时计划文件**（只放要跑的几条、显式写 `build`），`-Plan <临时文件>` 整层跑即可；`--tier all` 只落在那个临时文件上，不是整份选中计划。跑完**撤掉临时文件与临时提交**。

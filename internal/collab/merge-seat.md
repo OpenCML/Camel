@@ -294,7 +294,7 @@ ast hashes: <N> file(s) checked, 0 stale
 
 两个坑：
 
-- `-Check ast-hashes` 的退出码可能是 **1**，而 ast 本身是 `exit 0 / 0 stale` —— 那个 1 来自它**连带跑的 `check-doc-links`**。两个检查共用一个退出码，会让"0 stale"和"exit 1"同时出现；看到这种组合先分开读各自的 `exit`，别把 rc 当成 ast 的判词。
+- `-Check ast-hashes` 的判词**不是这趟的退出码**（12-06 起 `rc` 只表示"读数回来了"）：checkers 的结果在 `summary.json` 的 `checks[]` 里，`[camel-remote] checks:` 那行是从表里数出来的。改动之前它曾连带跑 `check-doc-links`、两个检查共用一个退出码，于是出现"`0 stale` 与 `exit 1` 同时出现"；现在读 `checks[]` 里 `ast-hashes` 那条的 `status`/`exit`，别看整趟 rc。
 - 数字跟着**尖端**走：换个尖端，stale 行数就该变（本晚实测：`1c226f5d99` 上 3 行，`faa0167b1a` 上 10 行，合完 `rule-branch` 后 12 行）。照抄上一轮的差数会漏录。
 
 ## 推完的核对是回读远端，不是"我 push 了"
