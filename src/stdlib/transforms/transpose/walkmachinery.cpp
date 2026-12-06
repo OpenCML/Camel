@@ -283,11 +283,68 @@ aggregateOfMembers(WalkContext &ctx, Type *aggregateType, const std::vector<gc_n
     return ctx.draft->addConstruction(aggregateType, source, std::span<const gc_node_ref_t>(parts));
 }
 
+/// The extents list `[] as int[]`: no dimension, which is the shape a rank-zero answer states. It
+/// is what `sum_stated` reads to know that the value it is handed is one number.
+gc_node_ref_t emptyExtentsNode(WalkContext &ctx) {
+    ArrayType *const extentsType = ArrayType::create(Type::Int64());
+    const int64_t noExtent[1] = {0};
+    ::Array *const empty      = ::Array::create(
+        camel::core::mm::autoSpace(),
+        extentsType,
+        std::span<const int64_t>(noExtent, 1),
+        /*zeroInit=*/true);
+    if (empty == nullptr) {
+        return rt::kInvalidNodeRef;
+    }
+    return ctx.draft->materializeStaticValue(
+        camel::core::rtdata::toSlot<::Array *>(empty),
+        extentsType,
+        rt::kGCNodeFlagConstant);
+}
+
+/// A cotangent whose own type is an array where the place it fills is one element. A law answers
+/// `T[...]` -- `sum_to` reduces a broadcast to the operand's shape, and a rank-zero operand's
+/// shape is one number -- while the place reads the element itself: rank zero **is** the element
+/// (design principles 5.4), so the number is asked for by the operator that states it,
+/// `sum_stated(answer, [])`, whose extents check refuses an array of any other rank instead of
+/// reading its slot at the wrong width. Handing the array on is how a loop's scalar accumulator
+/// added the slot's pointer as an f64: a subnormal that moved between runs, with no diagnostic.
+gc_node_ref_t elementOfArrayAnswer(WalkContext &ctx, Type *space, gc_node_ref_t node) {
+    if (node == rt::kInvalidNodeRef || space == nullptr) {
+        return node;
+    }
+    const camel::core::type::TypeCode code = space->code();
+    if (code != camel::core::type::TypeCode::Float64 &&
+        code != camel::core::type::TypeCode::Float32) {
+        return node;
+    }
+    const camel::runtime::DraftNode *const answer = ctx.draft->node(node);
+    const Type *const answerType = answer != nullptr ? answer->header.dataType : nullptr;
+    if (answerType == nullptr || answerType->code() != camel::core::type::TypeCode::Array) {
+        return node;
+    }
+    const auto *const array   = static_cast<const ArrayType *>(answerType);
+    const Type *const element = array != nullptr ? array->elemType() : nullptr;
+    if (element == nullptr || element->code() != code) {
+        return node;
+    }
+    const gc_node_ref_t extents = emptyExtentsNode(ctx);
+    if (extents == rt::kInvalidNodeRef) {
+        return node;
+    }
+    return primitiveOf(ctx, space, "tensor:sum_stated", {node, extents});
+}
+
 gc_node_ref_t
 sumOfCotangents(WalkContext &ctx, Type *space, gc_node_ref_t into, gc_node_ref_t node) {
+    // Every cotangent this sum is handed is first made the element the place reads, when the law
+    // answered an array for that place: the one reduction sits here, where every channel of the
+    // walk's accumulation meets, rather than in each of them.
+    node = elementOfArrayAnswer(ctx, space, node);
     if (into == rt::kInvalidNodeRef) {
         return node;
     }
+    into                     = elementOfArrayAnswer(ctx, space, into);
     const std::string addUri = addUriOfSpace(space);
     if (space != nullptr && !addUri.empty() &&
         space->code() != camel::core::type::TypeCode::Tuple &&
@@ -552,7 +609,10 @@ void addCotangentTo(WalkContext &ctx, gc_node_ref_t ref, gc_node_ref_t node) {
         return;
     }
     if (!hasCotangent[ref]) {
-        cotangent[ref]    = node;
+        // The first contribution is kept as it arrives, so an answer that came as an array for a
+        // place that reads one element is made that element here, before it is kept -- the sums
+        // below go through `sumOfCotangents`, which asks the same question of both sides.
+        cotangent[ref]    = elementOfArrayAnswer(ctx, cotangentTypeOfValue(ctx, ref), node);
         hasCotangent[ref] = true;
         return;
     }
@@ -1068,6 +1128,9 @@ gc_node_ref_t armCotangentOf(
 void addLocalCotangent(WalkContext &ctx, ArmWalk &arm, gc_node_ref_t ref, gc_node_ref_t node) {
     std::vector<gc_node_ref_t> &local = *arm.local;
     std::vector<bool> &hasLocal       = *arm.hasLocal;
+    // The first contribution is stored as it arrives, so it is made the element the place reads
+    // here, before either branch keeps it: `sumOfCotangents` does the same for the sums.
+    node = elementOfArrayAnswer(ctx, cotangentTypeOfValue(ctx, ref), node);
     if (!hasLocal[ref]) {
         local[ref]    = node;
         hasLocal[ref] = true;
@@ -1094,6 +1157,9 @@ void deliverCotangent(
     // component read, the escaped value's for an escape. One answer, asked once -- the place being
     // filled is a node this build made, so it cannot be asked.
     Type *const ctSpace                        = cotangentTypeOfValue(ctx, target);
+    // The first contribution of a place is kept as it arrives (the escape channel stores it whole),
+    // so the array an answer came as is made the element here, once, for every channel below.
+    node                                       = elementOfArrayAnswer(ctx, ctSpace, node);
     const std::vector<gc_node_ref_t> &stops    = *arm.stops;
     std::vector<gc_node_ref_t> &portCotangents = *arm.portCotangents;
     for (size_t i = 0; i < stops.size(); ++i) {
