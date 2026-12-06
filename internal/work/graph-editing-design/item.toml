@@ -1,7 +1,7 @@
 title = "图编辑的语法语义模型：对抗式设计与相关工作调研"
 owner = "decision-maker"
-stage = "设计"
-since = "2026-12-05T23:40+08:00"
+stage = "待负责人审"
+since = "2026-12-06T23:57+08:00"
 branches = []
 criteria = ["两位设计者各出方案、互审、修改、互评，最后得到一份针对 Camel 的推荐方案（designs/ 下）", "相关工作按需求类别逐条调研，写明成熟做法、对 Camel 的借鉴与不同（related-work.cn.md）", "拿不定的问题逐条记下，写明候选与各方理由，等负责人讨论（open-questions.cn.md）", "方案经负责人讨论定下的部分，再写进 docs/design/release/ 的主题文档与原则；本事项的文件不是施工依据"]
 links = ["docs/design/release/principles.cn.md", "docs/design/graph-editing/README.cn.md", "docs/design/graph-native-optimizer/README.cn.md"]
