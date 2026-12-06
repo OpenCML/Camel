@@ -10,7 +10,7 @@ import { MIRRORED_KINDS } from './tools/plan-kinds.mjs'
 // The one implementation of what a `--tier` value names (`all` -> every layer but `debug`, and the
 // order two layers are written in): this run reads it to decide whether a caller's `--tier` names the
 // layer the merge selection does. Importing it is the point -- a second copy here is a copy that drifts.
-import { canonicalTier } from './tools/run-tests.mjs'
+import { canonicalTier, planTargetRefusalLine } from './tools/run-tests.mjs'
 import { describeChangedBase, resolveChangedBase } from '../scripts/lib/changed-base.mjs'
 import { mergeSelection } from '../scripts/lib/merge-selection.mjs'
 import { defaultBackend } from '../scripts/lib/plan-scope.mjs'
@@ -122,18 +122,19 @@ function resolveTarget(input) {
 }
 
 /**
- * The targets that name no plan: a directory holding no plan file, which is what
- * `test/plans/feat/docs_links` is (the plan's fixture directory; the plan file beside it is
- * `docs_links.plan.toml` and the suffix-less shorthand above does not fire, because the
- * directory exists). `--list` used to print such a directory and exit 0, which reads as "this
- * is what the run would do" when the run would do nothing; the run path refuses the same target
- * (test/tools/run-tests.mjs, `reachedNothing`) and the two entry points must not disagree about
- * what a target means. A path that does not exist is left to the run path's ENOENT.
+ * The targets that name nothing: a path that is not there, or a directory holding no plan file --
+ * which is what `test/plans/feat/docs_links` is (the plan's fixture directory; the plan file beside
+ * it is `docs_links.plan.toml` and the suffix-less shorthand above does not fire, because the
+ * directory exists). `--list` used to print such a target and exit 0, which reads as "this is what
+ * the run would do" when the run would do nothing or, for a path that is not there, would refuse;
+ * the run path refuses both (test/tools/run-tests.mjs, `reachedNothing`), with the same sentence and
+ * the same exit code, and the two entry points must not disagree about what a target means.
  */
-function targetsHoldingNoPlan(targets) {
+function targetsNamingNothing(targets) {
     return targets.filter((target) => {
         const absolute = path.resolve(target)
-        if (!fs.existsSync(absolute) || !fs.statSync(absolute).isDirectory()) return false
+        if (!fs.existsSync(absolute)) return true
+        if (!fs.statSync(absolute).isDirectory()) return false
         let plans = 0
         const walk = (directory) => {
             for (const name of fs.readdirSync(directory)) {
@@ -153,18 +154,12 @@ function relativeToRepo(target) {
 }
 
 /**
- * The one sentence a target that reaches no plan gets, shared in wording with the run path
- * (test/tools/run-tests.mjs prints the same one to stdout). The self-test asserts both, so a
- * rewording in one place cannot quietly leave the two entry points describing the same mistake
- * differently.
+ * The sentence a target that names nothing gets is the run path's own (`planTargetRefusalLine` in
+ * test/tools/run-tests.mjs, imported above): `--list` and a run must not describe one mistake in two
+ * ways, and a rewording must not be able to reach only one of the two entry points.
  */
 function noPlanSentence(target) {
-    const beside = `${path.resolve(target)}.plan.toml`
-    const hint = fs.existsSync(beside) ? `; the plan file beside it is ${relativeToRepo(beside)}` : ''
-    return (
-        `[PLAN ERROR] ${relativeToRepo(target)} holds no *.plan.toml, so this run would start ` +
-        `nothing${hint}. A target is a *.plan.toml or a directory that contains one.`
-    )
+    return `[PLAN ERROR] ${planTargetRefusalLine(target)}`
 }
 
 function parseArgs(argv) {
@@ -1137,7 +1132,7 @@ export function main(argv = process.argv.slice(2)) {
         // path gives it: printing the directory and exit 0 would answer "what would this run?"
         // with a path no plan is behind, and the two entry points would disagree about a target
         // that means nothing.
-        const barren = targetsHoldingNoPlan(selection.targets)
+        const barren = targetsNamingNothing(selection.targets)
         if (barren.length > 0) {
             for (const target of barren) console.log(noPlanSentence(target))
             process.exit(2)

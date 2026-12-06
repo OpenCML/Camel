@@ -171,8 +171,8 @@ import { parseTomlFile } from './toml-lite.mjs'
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 // What the last accepted reading was, beside the only script that reads it -- and under `test/tools/`
-// rather than beside `test/perf-baseline.json`, because a tracked file the selection rules name
-// nothing for is a hole in `--changed` (test/tools/selftest/run.mjs). Read by the ratchet below,
+// rather than under `test/selection/`, because a tracked file the selection rules name nothing for is
+// a hole in `--changed` (test/tools/selftest/run.mjs). Read by the ratchet below,
 // written only by `--update-baseline`.
 const BASELINE_PATH = path.join(HERE, 'plan-fields-baseline.json')
 

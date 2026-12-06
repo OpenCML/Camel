@@ -174,7 +174,7 @@ function planLabel(planPath) {
 }
 
 /** Levenshtein distance, for "did you mean": a one-letter typo must name the field it meant. */
-function editDistance(lhs, rhs) {
+export function editDistance(lhs, rhs) {
     let previous = Array.from({ length: rhs.length + 1 }, (_, index) => index)
     for (let i = 1; i <= lhs.length; i++) {
         const current = [i]
@@ -198,6 +198,71 @@ function closestField(key, allowed) {
         }
     }
     return best
+}
+
+/**
+ * The few names a mistyped one is most likely to have meant, nearest first.
+ *
+ * A wrong `--entry` or target name is a typo of a name that exists, so the useful answer is the few
+ * names a hand could have produced, not the three least-bad names in a tree of four thousand. The
+ * bound is a third of the word's length with a floor of two edits: `parra` is two edits from `para`
+ * and is kept, while a name that is nothing like any entry suggests nothing -- and a suggestion that
+ * is nothing like what was meant is worse than none, because it invites a second wrong name.
+ *
+ * Both spellings of a name are compared, because both are names a caller may type: `plan/name` and
+ * the bare `name` for an entry, and a path and its own last segment for a target.
+ */
+export function closestNames(word, candidates, limit = 3) {
+    const best = new Map()
+    const bound = Math.max(2, Math.ceil(String(word).length / 3))
+    for (const candidate of candidates) {
+        if (!candidate) continue
+        const spelling = String(candidate)
+        const bare = spelling.slice(spelling.lastIndexOf('/') + 1)
+        const distance = Math.min(editDistance(String(word), spelling), editDistance(String(word), bare))
+        if (distance > bound) continue
+        const earlier = best.get(spelling)
+        if (!earlier || distance < earlier.distance) best.set(spelling, { name: spelling, distance })
+    }
+    return [...best.values()]
+        .sort((lhs, rhs) => lhs.distance - rhs.distance || lhs.name.localeCompare(rhs.name))
+        .slice(0, limit)
+}
+
+/** ` Did you mean 'a', 'b'?` -- the half of a refusal that names what exists, or nothing. */
+export function suggestNames(word, candidates, limit = 3) {
+    // A candidate spelled exactly like the word is the word itself -- the directory that holds no
+    // plan is in the candidate list as a directory, and suggesting it back would be no suggestion.
+    const rows = closestNames(word, candidates, limit).filter((row) => row.name !== String(word))
+    if (rows.length === 0) return ''
+    return ` Did you mean ${rows.map((row) => `'${row.name}'`).join(', ')}?`
+}
+
+/**
+ * The names a plan target could have been: every plan file the tree holds, by the path a caller
+ * would type and by the plan's own id, plus the directories that hold plans. A caller writes
+ * `test/plans/feat/para/memory.plan.toml`, `test/plans/feat/para/memory` or `para`, and a
+ * suggestion that is none of those is not a suggestion.
+ */
+export function planTargetNames() {
+    const names = []
+    for (const planPath of walkPlans(PLANS_ROOT)) {
+        names.push(relPath(planPath))
+        names.push(relPath(planPath).replace(/\.plan\.toml$/, ''))
+        names.push(path.basename(planPath, '.plan.toml'))
+    }
+    const walkDirectories = (directory) => {
+        for (const name of fs.readdirSync(directory)) {
+            const entry = path.join(directory, name)
+            if (!fs.statSync(entry).isDirectory()) continue
+            if (entry.includes(`${path.sep}golden`) || entry.includes(`${path.sep}goldens`)) continue
+            names.push(relPath(entry))
+            names.push(name)
+            walkDirectories(entry)
+        }
+    }
+    walkDirectories(PLANS_ROOT)
+    return names
 }
 
 function checkFields(planPath, entry, allowed, where) {
@@ -1230,8 +1295,15 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
  * host for everything must start neither a timing verdict nor a soak, and the one definition lives in
  * plan-kinds.mjs. A target that names `perf/` or `stress/`, or a plan under one, is read: that is
  * how the workstation's measurement line and a developer working on the module ask.
+ *
+ * A target that is not there reaches no plan and does not throw. `walkPlans` stats its way in, and a
+ * mistyped name used to leave here as an `ENOENT` stack trace: exit 1, no sentence about the name,
+ * and every consumer read that as "the selection could not be read". It is the same answer as a
+ * directory that holds no plan -- the run would start nothing -- and it gets the sentence with the
+ * name in it, which is what a caller can act on.
  */
 function plansOfTarget(target) {
+    if (!fs.existsSync(target)) return []
     const found = walkPlans(target)
     if (path.resolve(target) !== path.resolve(PLANS_ROOT)) return found
     return found.filter((planPath) => !excludedFromWholeTree(planPath, PLANS_ROOT))
@@ -1354,14 +1426,14 @@ function positiveInteger(value, what) {
  * only word that may omit the leading dashes (see the refusal below).
  */
 const KNOWN_ARGV = [
-    'targets (a plan file, a plan directory, or a short name such as smoke)',
+'targets (a plan file, a plan directory, or a short name such as smoke; a target that reaches no plan file refuses the run, with the plans nearest to the name)',
     '--tier fast|slow|milestone|all',
     '--build release|debug|profile',
     '--camel <install>',
     '--jobs <n>',
     '--backends <list>|all  (comma-separated; unset reads the tree\'s default back end, `default_backend` of test/vars.toml: of the cases that expand over back ends, only these back ends run, and `all` runs every one; a back end is also kept when one of the `_`-separated words of its name is listed)',
     '--update-golden  (rewrites the snapshot of every entry the run starts: with no --entry that is every entry of the named plans)',
-    '--entry <name or plan/name, * wildcard>  (repeatable; only these entries run, so only their goldens are written)',
+    '--entry <name or plan/name, * wildcard>  (repeatable; only these entries run, so only their goldens are written; a pattern that names no entry refuses the run with the entries nearest to it, and one that names an entry of another layer refuses with the layer and the --tier that reads it)',
     '--compile-only',
     '--list-known',
     '--list-cases',
@@ -1444,7 +1516,9 @@ function parseArgs(argv) {
         selectionCases: null,
         // `--entry <pattern>` runs only the entries it names: `<plan id>/<name>` or the bare name, `*`
         // standing for any run of characters. Empty means every entry of the targets. It is what
-        // keeps `--update-golden` from rewriting the snapshot of an entry nobody selected.
+        // keeps `--update-golden` from rewriting the snapshot of an entry nobody selected. A pattern
+        // that names no entry refuses the run before its first case (exit 2), with the entries
+        // nearest to it: a narrowing that selects nothing is never widened into a run of the rest.
         entries: [],
         // The dispatch id that approved a run the owner has to approve (see `approvalNeeds`).
         approvedBy: null,
@@ -4784,13 +4858,29 @@ function selectTier(plans, tier, compileOnly = false, keep = null) {
         indexOfPlanName.set(`${entry.plan.id}/${entry.test.name}`, index)
     })
     const selected = new Set()
+    // The entries a `--entry` pattern or a recorded case list named that the layer left out. They
+    // are the answer to "why did this select nothing" when the name was right: the selection rule
+    // is the layer first and the name second, so a named entry of another layer is nowhere in
+    // `selected`, and a run that reported only its own zero would send the caller hunting a name
+    // that is spelled correctly in a file this run never opened. The layer rule is not changed here
+    // -- only what the run can say about it.
+    const namedButFiltered = []
+    const declaredTiers = new Map()
     order.forEach((entry, index) => {
+        const own = entry.test.__planError ? 'failing' : testTier(entry.plan, entry.test)
+        if (!declaredTiers.has(own)) declaredTiers.set(own, 0)
+        declaredTiers.set(own, declaredTiers.get(own) + 1)
         // `--tier` selects entries the same way whatever named the plan: a directory, a plan file on
         // the command line, or a change that edited the file. To read every entry of a plan, ask for
         // `--tier all`.
-        if (wants(entry.plan, entry.test) && keptBySelection(entry.plan, entry.test)) {
-            selected.add(index)
+        const wanted = wants(entry.plan, entry.test)
+        if (keep === null) {
+            if (wanted) selected.add(index)
+            return
         }
+        const kept = keep(listedName(entry.plan, entry.test))
+        if (kept && wanted) selected.add(index)
+        else if (kept && !wanted) namedButFiltered.push({ name: listedName(entry.plan, entry.test), tier: own })
     })
     const pending = [...selected]
     while (pending.length > 0) {
@@ -4895,7 +4985,22 @@ function selectTier(plans, tier, compileOnly = false, keep = null) {
             }
         }
     }
-    return { plans: selectedPlans, emptyByLayer, unproven, argProblems: argProblemsOfPlans, tierAccounting, tier }
+    return {
+        plans: selectedPlans,
+        emptyByLayer,
+        unproven,
+        argProblems: argProblemsOfPlans,
+        tierAccounting,
+        tier,
+        // What this run starts, counted where the selection is made, and the named entries the layer
+        // left out (with their own tiers): a zero selection has to say which zero it is, and a name
+        // that was spelled correctly in another layer is a different zero from a name that is
+        // nowhere. Both are counted here, never inferred later from a message.
+        startedEntries: selected.size,
+        declaredEntries: order.length,
+        declaredTiers: [...declaredTiers.entries()].sort((lhs, rhs) => lhs[0].localeCompare(rhs[0])),
+        namedButFiltered,
+    }
 }
 
 /**
@@ -5274,20 +5379,29 @@ function printTimeSensitive(options) {
  * The one rule for "which entries does this run start" beyond the layer: a recorded selection
  * (`--selection-cases`) and the `--entry` patterns, both of which must hold. `keep` is null when
  * neither is given. `unmatched()` lists the `--entry` patterns that named no entry, which is a
- * selection error and never a smaller run.
+ * selection error and never a smaller run; `seen()` is every `<plan id>/<name>` the rule was asked
+ * about, which is what a refusal suggests in place of a pattern that names nothing.
+ *
+ * A pattern's hits are a *set of names*, not a count, because the layer asks this rule twice: once
+ * for the entries it starts and once (in `selectTier`) for an entry whose own tier another layer
+ * holds. A name that exists in this tree but is filtered out is a hit -- the pattern named it and
+ * the layer left it out -- and that is a different answer from "this name exists nowhere", so the
+ * two must not be told apart by asking the same question twice.
  */
 function caseKeeper(options, selection) {
     const matchers = options.entries.map((pattern) => ({
         pattern,
         regex: new RegExp('^' + pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$'),
-        hits: 0,
+        hits: new Set(),
     }))
+    const seen = []
     const entryKept = (name) => {
+        if (!seen.includes(name)) seen.push(name)
         const bare = name.slice(name.indexOf('/') + 1)
         let kept = false
         for (const matcher of matchers) {
             if (matcher.regex.test(name) || matcher.regex.test(bare)) {
-                matcher.hits++
+                matcher.hits.add(name)
                 kept = true
             }
         }
@@ -5296,7 +5410,158 @@ function caseKeeper(options, selection) {
     const keep = selection === null && matchers.length === 0
         ? null
         : (name) => (selection === null || selection.names.has(name)) && (matchers.length === 0 || entryKept(name))
-    return { keep, unmatched: () => matchers.filter((matcher) => matcher.hits === 0).map((matcher) => matcher.pattern) }
+    return {
+        keep,
+        unmatched: () => matchers.filter((matcher) => matcher.hits.size === 0).map((matcher) => matcher.pattern),
+        // The names each pattern did name, whatever the layer did with them: what a refusal says
+        // when the answer to "why did this select nothing" is "you named an entry of another layer".
+        named: () => matchers.map((matcher) => ({ pattern: matcher.pattern, names: [...matcher.hits] })),
+        seen: () => seen,
+    }
+}
+
+/** `'name' is layer 'slow'` for the entries a pattern named and the layer left out, or nothing. */
+function layerLeftOutLine(named, filtered, layer) {
+    const leftOut = []
+    for (const { pattern, names } of named) {
+        for (const name of names) {
+            const row = filtered.find((entry) => entry.name === name)
+            if (row && !leftOut.some((entry) => entry.name === name)) leftOut.push({ ...row, pattern })
+        }
+    }
+    if (leftOut.length === 0) return ''
+    const shown = leftOut
+        .slice(0, 5)
+        .map((entry) => `'${entry.name}' is layer '${entry.tier}' (named by --entry '${entry.pattern}')`)
+        .join(', ')
+    const rest = leftOut.length > 5 ? ` and ${leftOut.length - 5} more` : ''
+    return `--entry named ${leftOut.length} entr${leftOut.length === 1 ? 'y' : 'ies'} not in the '${layer}' layer: ${shown}${rest}`
+}
+
+/**
+ * The sentence a `--entry` pattern that named nothing gets, and never a smaller run.
+ *
+ * The pattern is quoted as typed, and beside it the entries this run would have started that are
+ * nearest to it: a wrong name is almost always a typo of a right one, and "matched no entry" alone
+ * leaves the caller to guess which. `*` is dropped from the pattern before the distance is taken --
+ * it is a wildcard, so it is not part of the name the caller had in mind, and keeping it would make
+ * every pattern with one look further from every entry than it is.
+ */
+function entryRefusalLine(patterns, seen) {
+    const parts = patterns.map((pattern) => {
+        const rows = closestNames(pattern.replace(/\*/g, ''), seen)
+        if (rows.length === 0) return `'${pattern}'`
+        return `'${pattern}' (closest: ${rows.map((row) => `'${row.name}'`).join(', ')})`
+    })
+    return `--entry matched no entry: ${parts.join(', ')}`
+}
+
+/**
+ * The sentence a target that named no plan gets, with the names nearest to what the caller typed.
+ * Two cases share its shape and differ in the fact: a path that is not there names nothing at all,
+ * and a directory that is there but holds no plan is the fixture-directory case --
+ * `test/plans/feat/docs_links` beside `docs_links.plan.toml` -- so it names the plan file beside it.
+ * A run that would start nothing is refused before its first case, and the refusal names the target
+ * as the caller wrote it: a sentence that summed several up would leave the reader to work out which
+ * one is wrong. Exported because `test/runner.mjs` refuses the same target for `--list`, and the two
+ * entry points must not describe one mistake in two ways.
+ */
+export function planTargetRefusalLine(target) {
+    const names = planTargetNames()
+    const full = path.resolve(target)
+    const shown = relPath(full)
+    const suggestions = suggestNames(shown, names)
+    if (!fs.existsSync(full)) {
+        return (
+            `${shown} names nothing in this tree: no such file or directory.${suggestions} ` +
+            'A target is a *.plan.toml or a directory that contains one, so this run would start nothing.'
+        )
+    }
+    const beside = `${full}.plan.toml`
+    const hint = fs.existsSync(beside) ? `; the plan file beside it is ${relPath(beside)}` : ''
+    return (
+        `${shown} holds no *.plan.toml, so this run would start nothing${hint}.${suggestions} ` +
+        'A target is a *.plan.toml or a directory that contains one.'
+    )
+}
+
+/** One line per target this run reached and that named no plan; see `planTargetRefusalLine`. */
+function targetRefusalLines(targets) {
+    return targets.map(planTargetRefusalLine)
+}
+
+/**
+ * The line the reading opens with: what this run actually selected, in the things that decide it --
+ * the plans (or the recorded selection, or the whole tree), the entries it starts, the named entries
+ * the layer left out, the layer and the build. It is printed before the `[tier]` accounting and
+ * before any case starts, and before the refusals above it in this file, because it answers the
+ * question a reader has when the numbers come (or when they do not come): what was this a reading
+ * *of*, and why did it select nothing.
+ */
+function selectionLine(options, selected) {
+    const named = options.targets.map((target) => relPath(target))
+    const parts = []
+    if (options.selectionEmpty) parts.push('selection: a measured-empty change selection (no plan)')
+    else if (options.selectionCases !== null) {
+        const recorded = path.resolve(options.selectionCases)
+        parts.push(`selection: the recorded case selection ${relPath(recorded)}`)
+    } else if (named.length === 0) parts.push('selection: the whole plan tree (every plan but the perf and stress ones)')
+    else {
+        parts.push(`selection: ${named.length} named target(s) (${named.join(', ')}) -- those plans and nothing else`)
+    }
+    parts.push(`layer: ${selected.tier}${options.tierExplicit ? '' : ' (the runner default)'}`)
+    parts.push(`build: ${options.build}${options.camel ? ` from ${relPath(options.camel)}` : ''}`)
+    const started = loadedStartCount(options, selected)
+    const patterns = options.entries.length === 0 ? '(no --entry: every entry of that selection)' : `(${options.entries.length} --entry pattern(s): ${options.entries.map((one) => `'${one}'`).join(', ')})`
+    parts.push(`entries: ${started} started ${patterns}`)
+    // The named entries the layer left out are the whole answer to a run that selected nothing while
+    // the names were right: printed here, on the line a reader reads first, so the zero cannot be
+    // mistaken for a selection that was asked for nothing.
+    const filtered = selected.namedButFiltered || []
+    if (filtered.length > 0) {
+        const shown = filtered.slice(0, 5).map((entry) => `'${entry.name}' (layer ${entry.tier})`).join(', ')
+        const rest = filtered.length > 5 ? ` and ${filtered.length - 5} more` : ''
+        parts.push(`left out by layer '${selected.tier}': ${filtered.length} named entr${filtered.length === 1 ? 'y' : 'ies'} ${shown}${rest}`)
+    }
+    // A plan *file* on the command line is read at the layer too: the entries of its other layers do
+    // not start. The line is the one the reader needs and used to be printed later, only when the run
+    // went on to start something -- which is exactly when it was least needed: a named plan file whose
+    // entries are all in another layer started nothing and said nothing about why. It is part of this
+    // first line now, so every run with a named plan file prints it, including a run that refuses.
+    const fileTargets = options.targets.filter((target) => {
+        try {
+            return fs.statSync(target).isFile()
+        } catch {
+            return false
+        }
+    })
+    if (fileTargets.length > 0 && selected.tier !== 'all') {
+        const named = new Set(fileTargets.map((target) => path.resolve(target)))
+        const startedOfNamed = selected.plans
+            .filter((plan) => named.has(path.resolve(plan.__planPath)))
+            .reduce((total, plan) => total + plan.tests.length, 0)
+        parts.push(
+            `named plan target(s) read at --tier ${selected.tier}: ${startedOfNamed} ` +
+                `entr${startedOfNamed === 1 ? 'y' : 'ies'} of ${fileTargets.length} plan file(s) started; ` +
+                'the entries of the other layers need --tier all',
+        )
+    }
+    return parts.join('; ')
+}
+
+/** The entries this selection starts, or the count before the closure when a caller has no plane to report. */
+function loadedStartCount(options, selected) {
+    if (typeof selected.startedEntries === 'number') return selected.startedEntries
+    let total = 0
+    for (const plan of selected.plans) total += plan.tests.length
+    return total
+}
+
+/** ` (declared: 3 in 'slow')` -- where a selection's entries live when the layer it reads holds none. */
+function declaredTiersLine(selected) {
+    const tiers = selected.declaredTiers || []
+    if (tiers.length === 0) return ''
+    return ` (declared: ${tiers.map(([tier, count]) => `${count} in '${tier}'`).join(', ')})`
 }
 
 /**
@@ -5307,7 +5572,7 @@ function caseKeeper(options, selection) {
  */
 function listSelectedCases(options) {
     const selection = options.selectionCases === null ? null : readCaseSelection(options.selectionCases)
-    const { keep, unmatched } = caseKeeper(options, selection)
+    const { keep, unmatched, named, seen } = caseKeeper(options, selection)
     const selected = loadPlans(
         options.targets,
         options.tier,
@@ -5317,16 +5582,38 @@ function listSelectedCases(options) {
     )
     if (selection !== null) refuseRecordThatNarrowsLayer(options, selection, selected)
     if (unmatched().length > 0) {
-        console.error(`${COLORS.red}[PLAN ERROR]${COLORS.reset} --entry matched no entry: ${unmatched().join(', ')}`)
+        console.error(`${COLORS.red}[PLAN ERROR]${COLORS.reset} ${entryRefusalLine(unmatched(), seen())}`)
         return 2
     }
     if (selected.reachedNothing.length > 0) {
-        for (const target of selected.reachedNothing) {
-            console.error(
-                `${COLORS.red}[PLAN ERROR]${COLORS.reset} ${relPath(path.resolve(target))} holds no ` +
-                    '*.plan.toml, so it names no case'
-            )
+        for (const line of targetRefusalLines(selected.reachedNothing)) {
+            console.error(`${COLORS.red}[PLAN ERROR]${COLORS.reset} ${line}`)
         }
+        return 2
+    }
+    // A listing of nothing is a selection error too, and the same one the run refuses: a list that
+    // printed `cases: 0` and exited 0 would answer "this is what would run" with nothing, and the
+    // reason -- a named entry of another layer -- would be nowhere in the answer.
+    const namedButFiltered = selected.namedButFiltered || []
+    if (selected.startedEntries === 0 && namedButFiltered.length > 0) {
+        const tiers = [...new Set(namedButFiltered.map((entry) => entry.tier))].sort()
+        console.error(
+            `${COLORS.red}[PLAN ERROR]${COLORS.reset} ${layerLeftOutLine(named(), namedButFiltered, selected.tier)}. ` +
+                `This selection reads the '${selected.tier}' layer and holds 0 entries: --tier ${tiers.join('/')} ` +
+                '(or --tier all) lists them.',
+        )
+        return 2
+    }
+    // The same zero without a pattern: plan files were read and this layer holds none of their
+    // entries. `cases: 0` with exit 0 would be a listing of a selection that does not exist, so the
+    // listing refuses and says which layers the entries are in.
+    if (selected.startedEntries === 0 && options.targets.length > 0 && !options.selectionEmpty && selection === null) {
+        const declared = declaredTiersLine(selected)
+        console.error(
+            `${COLORS.red}[PLAN ERROR]${COLORS.reset} this selection holds 0 entries: ` +
+                `${selected.reachedButFiltered} plan file(s) were read and none of their entries is in the ` +
+                `'${selected.tier}' layer${declared}. --tier all lists every layer.`,
+        )
         return 2
     }
     const missing = missingCaseNames(selected.plans, selection === null ? null : selection.names)
@@ -6657,18 +6944,11 @@ async function main() {
         options.jobs = 1
     }
     const sharedVars = loadVars(options)
-    const namedPlans = options.targets.filter((target) => {
-        try {
-            return fs.statSync(target).isFile()
-        } catch {
-            return false
-        }
-    })
     // A recorded case selection (`--changed` hands one over) runs exactly those cases. It is a
     // narrowing of the same load, not a second one: the plans are still the selection's targets, and
     // `keep` decides which of their entries the change touched.
     const selection = options.selectionCases === null ? null : readCaseSelection(options.selectionCases)
-    const { keep, unmatched } = caseKeeper(options, selection)
+    const { keep, unmatched, named, seen } = caseKeeper(options, selection)
     const selected = loadPlans(
         options.targets,
         options.tier,
@@ -6678,19 +6958,65 @@ async function main() {
         options.relevanceOrder === true
     )
     const plans = selected.plans
+    // The reading's first line, printed before every refusal below it: a run that starts nothing
+    // still selected something, and "0 entries, and here is the name the layer left out" is the
+    // answer a reader needs before the refusal it explains. The `[tier]` accounting further down
+    // says how many cases the layer kept, after this line has said what was asked for.
+    console.log(`${COLORS.cyan}[reading]${COLORS.reset} ${selectionLine(options, selected)}`)
     const stressRefusal = approvalRefusal(options, plans)
     if (stressRefusal) {
         console.error(`${COLORS.red}[拒绝]${COLORS.reset} ${stressRefusal}`)
         process.exitCode = 2
         return 2
     }
+    // A target that reached no plan file refuses the run before anything starts: nothing would run,
+    // so no [SUMMARY] could say anything true about it. It gets a sentence of its own -- the layer
+    // sentence further down answers "these plans belong to another tier", a different question and
+    // the wrong answer for a path that holds no plan -- and it names the plan file beside the
+    // directory when there is one, because that is the mistake this refusal exists for:
+    // `test/plans/feat/docs_links` is the fixture directory beside `docs_links.plan.toml`. It is
+    // asked before the `--entry` question: a pattern that names no entry *of a target that names no
+    // plan* is the plan's name being wrong, and answering with the pattern would send the caller to
+    // fix the half that was right.
+    // Written to stdout on purpose: the helper that runs this on the host loses the run's stderr,
+    // so a refusal written there would be a red with no reason (the old
+    // `[FAIL] this run selected no test at all` line never reached the operator from a host run).
+    if (selected.reachedNothing.length > 0) {
+        for (const line of targetRefusalLines(selected.reachedNothing)) {
+            console.log(`${COLORS.red}[PLAN ERROR]${COLORS.reset} ${line}`)
+        }
+        console.log(
+            `${COLORS.red}[PLAN ERROR]${COLORS.reset} ${selected.reachedNothing.length} target(s) named no plan, ` +
+                'so nothing was started: a selection error, not a run of zero tests.',
+        )
+        process.exitCode = 2
+        return 2
+    }
     // An entry pattern that names nothing is a selection error: running the rest, or an update that
-    // records nothing, would read as a success.
+    // records nothing, would read as a success. The line carries the nearest entries, because the
+    // caller's mistake is a name, and the answer they need is the name they meant.
     const unmatchedPatterns = unmatched()
     if (unmatchedPatterns.length > 0) {
         console.log(
-            `${COLORS.red}[PLAN ERROR]${COLORS.reset} --entry matched no entry: ${unmatchedPatterns.join(', ')}. ` +
-                'Nothing was started.'
+            `${COLORS.red}[PLAN ERROR]${COLORS.reset} ${entryRefusalLine(unmatchedPatterns, seen())}. ` +
+                'Nothing was started.',
+        )
+        process.exitCode = 2
+        return 2
+    }
+    // The other zero: every name in the selection exists, and the layer this run reads holds none of
+    // them. `--tier` filters before the names are matched, so a correctly spelled slow entry named on
+    // a fast run is nowhere in the selection -- and a run that said only "no [SUMMARY]" would send
+    // the caller to look for a plan stage that never had anything to start. The refusal names the
+    // entry, its own layer and the flag that reads it, and starts nothing.
+    const namedButFiltered = selected.namedButFiltered || []
+    if (selected.startedEntries === 0 && namedButFiltered.length > 0) {
+        const sentence = layerLeftOutLine(named(), namedButFiltered, selected.tier) || entryRefusalLine(unmatchedPatterns, seen())
+        const tiers = [...new Set(namedButFiltered.map((entry) => entry.tier))].sort()
+        console.log(
+            `${COLORS.red}[PLAN ERROR]${COLORS.reset} ${sentence}. This run reads the '${selected.tier}' ` +
+                `layer and selected 0 entries, so nothing was started: --tier ${tiers.join('/')} ` +
+                `(or --tier all) reads them.`,
         )
         process.exitCode = 2
         return 2
@@ -6712,32 +7038,6 @@ async function main() {
             process.exitCode = 2
             return 2
         }
-    }
-    // A target that reached no plan file refuses the run before anything starts: nothing would run,
-    // so no [SUMMARY] could say anything true about it. It gets a sentence of its own -- the layer
-    // sentence further down answers "these plans belong to another tier", a different question and
-    // the wrong answer for a path that holds no plan -- and it names the plan file beside the
-    // directory when there is one, because that is the mistake this refusal exists for:
-    // `test/plans/feat/docs_links` is the fixture directory beside `docs_links.plan.toml`.
-    // Written to stdout on purpose: the helper that runs this on the host loses the run's stderr,
-    // so a refusal written there would be a red with no reason (the old
-    // `[FAIL] this run selected no test at all` line never reached the operator from a host run).
-    if (selected.reachedNothing.length > 0) {
-        for (const target of selected.reachedNothing) {
-            const beside = `${path.resolve(target)}.plan.toml`
-            const hint = fs.existsSync(beside) ? `; the plan file beside it is ${relPath(beside)}` : ''
-            console.log(
-                `${COLORS.red}[PLAN ERROR]${COLORS.reset} ${relPath(path.resolve(target))} holds no *.plan.toml, ` +
-                    `so this run would start nothing${hint}. A target is a *.plan.toml or a directory that ` +
-                    'contains one.',
-            )
-        }
-        console.log(
-            `${COLORS.red}[PLAN ERROR]${COLORS.reset} ${selected.reachedNothing.length} target(s) named no plan, ` +
-                'so nothing was started: a selection error, not a run of zero tests.',
-        )
-        process.exitCode = 2
-        return 2
     }
     // A plan that names an option value the CLI does not take is a plan error, and the run refuses
     // instead of starting it: the CLI would exit 1 while parsing, and that exit code is not a
@@ -6791,6 +7091,8 @@ async function main() {
     // skipped appears in no summary, so a plan would prove less than its file says while looking
     // green. The started count is counted, never computed: `backends.length` times the entries reads
     // 7339 for a layer that starts 3404.
+    // The reading's first line was printed where the selection was made, before the refusals; this is
+    // the layer's accounting of what it kept.
     {
         const rows = selected.tierAccounting || []
         console.log(`${COLORS.cyan}[tier]${COLORS.reset} ${tierAccountingLine(selected.tier, rows)}`)
@@ -6881,7 +7183,7 @@ async function main() {
         console.error(
             `${COLORS.red}[FAIL]${COLORS.reset} this run selected no test at all: ` +
                 `${selected.reachedButFiltered} plan file(s) were read and none of their entries is in the ` +
-                `'${options.tier}' layer (--tier all runs every layer)`,
+                `'${options.tier}' layer${declaredTiersLine(selected)} (--tier all runs every layer)`,
         )
         process.exitCode = 1
         return 1
@@ -6905,16 +7207,9 @@ async function main() {
         )
     }
     console.log(`${COLORS.cyan}[RETAIN]${COLORS.reset} ${formatRetention(retention)}`)
-    if (namedPlans.length > 0 && options.tier !== 'all') {
-        // A plan file on the command line is read at the layer like any other target: the entries of
-        // its other layers do not start. Said once, with the count that did, so that a reader who
-        // expected the whole file sees why it is smaller and how to read all of it.
-        const named = new Set(namedPlans.map((target) => path.resolve(target)))
-        const started = selected.plans.filter((plan) => named.has(path.resolve(plan.__planPath))).reduce((total, plan) => total + plan.tests.length, 0)
-        console.log(
-            `${COLORS.cyan}[INFO]${COLORS.reset} named plan target(s) read at --tier ${options.tier}: ${started} entr${started === 1 ? 'y' : 'ies'} of ${namedPlans.length} plan file(s) started; the entries of the other layers need --tier all`
-        )
-    }
+    // The "named plan file read at this layer" sentence is part of the `[reading]` line printed where
+    // the selection was made: it is said for every run that names a plan file, including the ones that
+    // refuse, and once.
     if (options.selectionEmpty) {
         // The zero below is the answer, not a layer that failed to fill: the selection was measured
         // empty before this process started. It says which zero it is, because the summary of a run

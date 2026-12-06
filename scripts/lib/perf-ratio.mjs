@@ -7,7 +7,9 @@
 // (test/tools/perf-ratio/anchor.c) measured in the same window. The gate is how many times larger
 // that ratio is than the ratio recorded in the baseline table. The anchor runs before the cases and
 // again after them; when the two readings differ by more than `anchorDrift` the load changed during
-// the window and the round is "incomparable": it is reported and never red.
+// the window and the round is "incomparable": it is reported and never red. That half of the window
+// is judged by `windowOf`, which asks `loadClassOf` -- the same function that judges the host's own
+// load -- so a round has one verdict and one reason (`'load'` or `'anchorDrift'`) and not one per file.
 //
 // The baseline table (test/selection/perf-ratios.json) is
 //
@@ -21,6 +23,8 @@
 //     "ratios": { "<plan id>/<test name>": 3.41, ... } }
 
 export const SCHEMA = 'camel-perf-ratios/1'
+
+import { loadClassOf } from '../../test/tools/load-comparable.mjs'
 
 const median = (values) => {
     const sorted = [...values].sort((a, b) => a - b)
@@ -75,12 +79,33 @@ export function ratiosOf(rows, anchorMs, metric) {
 }
 
 /**
+ * The window a round was measured in, as the one judgement every caller shares:
+ * `loadClassOf` with the round's `{ drift, limit }` for the anchor half. A round whose host carried
+ * more work than it has cores, a round whose anchor moved, and a round read on a machine other than
+ * the table's are all "not comparable", and the reason says which (`'load'`, then `'host'`, then
+ * `'anchorDrift'`).
+ */
+export function windowOf(loadBlock, { drift = null, limit = null, host = null } = {}) {
+    const carried = loadBlock && typeof loadBlock === 'object' ? loadBlock : {}
+    return loadClassOf({
+        load1: carried.load1 ?? null,
+        nproc: carried.nproc ?? null,
+        availableCores: carried.availableCores ?? null,
+        anchorDrift: drift === null || limit === null ? null : { drift, limit },
+        host,
+    })
+}
+
+/**
  * Judges a round against the baseline table. `factor` is ratio / baseline: 1.0 is unchanged, 2.0 is
  * twice as slow relative to the anchor. A case with no baseline is never red.
+ *
+ * `window` is `windowOf`'s verdict; a round it calls not comparable judges nothing red and says
+ * which half of the window said so.
  */
-export function judge(ratios, table, drift) {
-    const { ratio: limit, anchorDrift: driftLimit } = table.limits
-    const incomparable = drift > driftLimit
+export function judge(ratios, table, window) {
+    const { ratio: limit } = table.limits
+    const incomparable = Boolean(window && window.comparable === false)
     const verdicts = []
     for (const [name, ratio] of ratios) {
         const base = table.ratios[name]
@@ -94,16 +119,41 @@ export function judge(ratios, table, drift) {
     for (const name of Object.keys(table.ratios)) {
         if (!ratios.has(name)) verdicts.push({ name, ratio: null, base: table.ratios[name], factor: null, verdict: 'not run' })
     }
-    return { incomparable, drift, limit, driftLimit, verdicts, regressions: verdicts.filter((v) => v.verdict === 'REGRESSION') }
+    return {
+        incomparable,
+        reason: window?.reason ?? null,
+        drift: window?.drift ?? null,
+        driftLimit: window?.driftLimit ?? null,
+        limit,
+        verdicts,
+        regressions: verdicts.filter((v) => v.verdict === 'REGRESSION'),
+    }
 }
 
-/** A table from a comparable round. */
-export function tableFrom(ratios, { metric, anchorMs, host, limits }) {
+/**
+ * A table from a comparable round. The header records where the round ran and what it measured --
+ * host, the load it was read at, and the tree the numbers belong to -- so the next round can say
+ * whether it is being compared with numbers from the same kind of machine.
+ */
+export function tableFrom(ratios, {
+    metric,
+    anchorMs,
+    host,
+    hostname = null,
+    nproc = null,
+    limits,
+    load = null,
+    revision = null,
+}) {
     return {
         schema: SCHEMA,
         metric,
         limits,
         anchor: { ms: Math.round(anchorMs * 100) / 100, host },
+        hostname: hostname || null,
+        nproc: nproc || null,
+        load: load || null,
+        revision: revision || null,
         ratios: Object.fromEntries([...ratios].sort(([a], [b]) => a.localeCompare(b)).map(([name, ratio]) => [name, Math.round(ratio * 1000) / 1000])),
     }
 }

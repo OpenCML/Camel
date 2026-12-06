@@ -217,7 +217,7 @@ const RULELESS_GROUPS = [
     {
         group: 'test-scaffolding',
         allowlisted: true,
-        match: /^test\/\.gitignore$|^test\/README\.md$|^test\/plans\/\.gitkeep$|^test\/perf-baseline\.json$|^test\/cases\/opt\/progen\/(README\.md|findings\.json)$/
+        match: /^test\/\.gitignore$|^test\/README\.md$|^test\/plans\/\.gitkeep$|^test\/cases\/opt\/progen\/(README\.md|findings\.json)$/
     }
 ]
 

@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 141,
-  "tip": "b52bd05b7680ebcf886f4dc4d0bc593c3fd2fef6",
+  "promotion": 144,
+  "tip": "a6d590450b7cd8f9f21f367511ae511bd11dac25",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
-    "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp (fvm), src/stdlib/std/fvm/jit/mir/mir_builder.h (fvm), src/stdlib/std/fvm/jit/mir/mir_encode.cpp (fvm) and 7 more changed)",
-    "note": "1087 entries of the fast layer declare more than one back end (3666 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1087,
-    "copies": 3666,
+    "read": "fvm",
+    "why": "default (fvm)",
+    "note": "1095 entries of the fast layer declare more than one back end (3698 copies); the reading names fvm, so the other copies are not read",
+    "entries_declaring_more_than_one": 1095,
+    "copies": 3698,
     "names": [
       "fvm",
       "inline_fvm",
@@ -57,6 +57,7 @@
       "test/plans/feat/compile/diag_streams.plan.toml",
       "test/plans/feat/compile/edit_view.plan.toml",
       "test/plans/feat/compile/edit_view_ast.plan.toml",
+      "test/plans/feat/compile/edit_view_draft.plan.toml",
       "test/plans/feat/compile/edit_view_regions.plan.toml",
       "test/plans/feat/compile/edit_view_semantics.plan.toml",
       "test/plans/feat/compile/effects_syntax.plan.toml",
@@ -70,6 +71,7 @@
       "test/plans/feat/compile/extent_of.plan.toml",
       "test/plans/feat/compile/fold_arms.plan.toml",
       "test/plans/feat/compile/fold_calls.plan.toml",
+      "test/plans/feat/compile/frame_header.plan.toml",
       "test/plans/feat/compile/fstring.plan.toml",
       "test/plans/feat/compile/function_value_positions.plan.toml",
       "test/plans/feat/compile/function_values.plan.toml",
@@ -398,6 +400,7 @@
       "test/plans/feat/parse/rules.plan.toml",
       "test/plans/feat/parse/rulings.plan.toml",
       "test/plans/feat/parse/tuples.plan.toml",
+      "test/plans/feat/probe/refleak.plan.toml",
       "test/plans/feat/runtime/add_param.plan.toml",
       "test/plans/feat/runtime/adopt_chain.plan.toml",
       "test/plans/feat/runtime/attempt_in_loop.plan.toml",
@@ -421,6 +424,7 @@
       "test/plans/feat/runtime/oper_shape.plan.toml",
       "test/plans/feat/runtime/pass_call_in_program.plan.toml",
       "test/plans/feat/runtime/program_graphs.plan.toml",
+      "test/plans/feat/runtime/range_function_value.plan.toml",
       "test/plans/feat/runtime/range_rounds.plan.toml",
       "test/plans/feat/runtime/timed.plan.toml",
       "test/plans/feat/tools/argv.plan.toml",
@@ -435,6 +439,7 @@
       "test/plans/feat/tools/inspect_copies.plan.toml",
       "test/plans/feat/tools/inspect_reuse.plan.toml",
       "test/plans/feat/tools/lsp.plan.toml",
+      "test/plans/feat/tools/portability.plan.toml",
       "test/plans/feat/tools/selfchecks.plan.toml",
       "test/plans/feat/tools/selftest.plan.toml",
       "test/plans/feat/trans/annotated_dump.plan.toml",
@@ -463,148 +468,41 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 435,
-    "hash": "14bbb13b6b23e35b41710e6cfafbb0e7ee91d53c28e46bfab1e27c5433440bdd"
+    "count": 440,
+    "hash": "05b815f99993b5dd71bb77bea7af6cc86bd0f31925e8dcd5f02e89e8d4726650"
   },
   "jobs": 16,
-  "measured_at": "2026-12-05T23:26:35.505Z",
+  "measured_at": "2026-12-06T02:19:42.072Z",
   "readings": {
-    "total": 7937,
-    "pass": 7874,
-    "fail": 37,
-    "skip": 22,
-    "known": 4
+    "total": 5390,
+    "pass": 5320,
+    "fail": 30,
+    "skip": 37,
+    "known": 2
   },
   "comparison": {
-    "against": "2026-12-06-promotion-140-reds.tsv",
-    "new_reds": 3,
+    "against": "2026-12-06-promotion-143-reds.tsv",
+    "new_reds": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "compile.entry_args entry_args.missing_argument_json",
-      "compile.impl impl.kernel_site",
-      "modules.onnx pass_export_refusal_located.growth_budget_json"
-    ],
-    "vanished_reds": 0,
-    "red_names_file": "internal/reports/2026-12-06-promotion-141-reds.tsv"
+    "unattributed_reds": [],
+    "vanished_reds": 3,
+    "red_names_file": "internal/reports/2026-12-06-promotion-144-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 5,
+    "count": 0,
     "run_alone": true,
     "limit_factor": 2,
     "green": [],
-    "still_red_not_timeout": [
-      {
-        "case": "para.core/map_chunks.prl",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "para.core/map_chunks.prl_one_worker",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "prl_handoff_functional/prl.four_threads_shapes",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "prl_handoff_functional/prl.gc_stress_generational",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "prl_handoff_functional/prl.gc_stress_major",
-        "reason": "timed out again at the doubled limit"
-      }
-    ]
+    "still_red_not_timeout": []
   },
-  "accepted_missing_cases": [
-    "compile.diag_options/format.env",
-    "compile.diag_options/info.invalid_format",
-    "consistency.faults/fault.float_div_zero.fvm",
-    "consistency.faults/fault.float_div_zero.jit",
-    "consistency.faults/fault.float_div_zero.nvm",
-    "consistency.faults/fault.float_div_zero.prl",
-    "consistency.faults_optimized/fault.float_div_zero.fvm",
-    "consistency.faults_optimized/fault.float_div_zero.jit",
-    "consistency.faults_optimized/fault.float_div_zero.nvm",
-    "consistency.faults_optimized/fault.float_div_zero.prl",
-    "modules.definitions/mean_empty_fault_expanded.fvm",
-    "modules.definitions/mean_empty_fault_expanded.jit",
-    "modules.definitions/mean_empty_fault_expanded.nvm",
-    "modules.definitions/mean_empty_fault_expanded.prl"
-  ],
-  "renamed_cases": [
-    "var_closure/err.a_captured_var_assigned_after_the_closure -> var_closure/ok.a_captured_var_assigned_after_the_closure",
-    "var_closure/err.a_captured_var_handed_to_a_var_parameter -> var_closure/ok.a_captured_var_handed_to_a_var_parameter",
-    "var_closure/err.a_captured_var_written_after_its_closure_is_put_into_an_array -> var_closure/ok.a_captured_var_written_after_its_closure_is_put_into_an_array"
-  ],
-  "red_table": "internal/reports/2026-12-06-promotion-141-reds.tsv",
-  "red_table_rows": 37,
-  "durations_file": "internal/reports/2026-12-06-promotion-141-durations.tsv",
-  "next_promotion_compares_against": "internal/reports/2026-12-06-promotion-141-reds.tsv",
-  "new_red_names": [
-    "compile.entry_args entry_args.missing_argument_json",
-    "compile.impl impl.kernel_site",
-    "modules.onnx pass_export_refusal_located.growth_budget_json"
-  ],
-  "merges_in_range": [
-    "b52bd05b76 Merge the lane at 2dfdd06fac: a float division by zero is an IEEE value, and an empty mean is a fault",
-    "f85edec935 Merge the lane at 62db67fa30: a gpu plan is classified by its path, not by a stringified object",
-    "ca47754e05 Merge the planning records into integration",
-    "46c2820f1d Merge the lane at 66771ca2e6: the error format is a switch alone, and the JSON array goes to standard error",
-    "866df251d8 Merge the lane at 60a128bdc2: the pool's size is the host's cores, and the record follows it",
-    "694dbe3bfc Merge the merge seat's rule about behavioural pages into integration",
-    "77f9bc7137 Merge the diagnostic format pages into integration",
-    "b88fedfc96 Merge the link fix and this cycle's work items into integration",
-    "e3a63dd335 Merge the lane at a8de51d2a1: the pool is a count of cores, and a run takes its whole width or queues",
-    "ba098896cd Merge the command line page's line about the pass the pipeline did not insert into integration",
-    "e8a555b4ce Merge this cycle's work items into integration",
-    "a71187c222 Merge the audit page's corrected in-progress marks into integration",
-    "4a659ae4b6 Merge the audit page's settled items and this cycle's work items into integration",
-    "6b388600cd Merge the run configuration's document lines into integration",
-    "c45292591e Merge the lane at 3b1c5773b5: one spelling for a tail call, answered by the plan",
-    "1d217ab91a Merge the lane at b99ab22653: the run configuration reads two settings, and a wrong file stops the run",
-    "72fdcd449e Merge the development branch's records into integration",
-    "b83cf7b38a Merge the design records and the two settled audit lines into integration",
-    "cb812fdb8d Merge the lane at 6463d97c5e: the places a node's kind is still branched on are counted, and the runtime asks one table",
-    "9ec39d4eca Merge the collaboration batch into integration",
-    "d1837654ea Merge the lane at 50fcfcb521: the give-way note says where the token went, and the README names the pool",
-    "b91d4fa308 Merge record/promotion-140-d7974c2c9160 into integration",
-    "6f15b6ec25 Merge the lane at 3b428a46f9: two retired diagnostics are gone, and the capture the closure took is the value"
-  ],
-  "accepted_tip_reds": [
-    {
-      "plan": "compile.entry_args",
-      "test": "entry_args.missing_argument_json",
-      "run": "20261206_070445_41372_w8i6",
-      "load": "56.85,53.67,50.81->112.28,73.48,63.73",
-      "baseline_same_red": "false",
-      "item": "release-0-3-0",
-      "fixed_by": ""
-    },
-    {
-      "plan": "compile.impl",
-      "test": "impl.kernel_site",
-      "run": "20261206_070445_41372_w8i6",
-      "load": "56.85,53.67,50.81->112.28,73.48,63.73",
-      "baseline_same_red": "false",
-      "item": "release-0-3-0",
-      "fixed_by": ""
-    },
-    {
-      "plan": "modules.onnx",
-      "test": "pass_export_refusal_located.growth_budget_json",
-      "run": "20261206_070445_41372_w8i6",
-      "load": "56.85,53.67,50.81->112.28,73.48,63.73",
-      "baseline_same_red": "false",
-      "item": "release-0-3-0",
-      "fixed_by": ""
-    }
-  ],
-  "accepted_tip_reds_reason": "the reading covered every back end on the release build in a window that was not quiet (load 56.85 before and 112.28 after the run); the three rows are behaviour and diagnostic reds, not timeouts: one expects the entry-argument refusal text on stdout and read exit 1 without it, one expects a PASS line and read none, and one read a document whose JSON is followed by more text at offset 741, all three of which point at the diagnostic wording and rendering that this range changed, so no revert and no bisect is indicated until that lane has read them; the five timeouts of this layer are all on the prl back end and are held out of this table as readings not comparable under this load",
-  "accepted_tip_reds_registered_at": "2026-12-05T23:27:44.403Z",
+  "red_table": "internal/reports/2026-12-06-promotion-144-reds.tsv",
+  "red_table_rows": 30,
+  "durations_file": "internal/reports/2026-12-06-promotion-144-durations.tsv",
+  "durations_on": "record/promotion-144-a6d590450b7c",
+  "next_promotion_compares_against": "internal/reports/2026-12-06-promotion-144-reds.tsv",
   "pushed_as": "develop",
-  "develop_before": "d7974c2c9160b9d5b52f4747aacd9682353bb6db",
-  "pushed_develop_sha": "b52bd05b7680ebcf886f4dc4d0bc593c3fd2fef6",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "468036dd9056e80f62f13701eaabde621dd2cc7b",
+  "pushed_develop_sha": "a6d590450b7cd8f9f21f367511ae511bd11dac25"
 }

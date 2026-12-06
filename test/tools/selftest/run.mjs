@@ -1150,10 +1150,6 @@ const RULELESS_ALLOWED = [
         why: 'records of the selection itself (the coverage table, the map of moved plan entries); no plan reads them',
     },
     {
-        match: /^test\/perf-baseline\.json$/,
-        why: 'the manual perf baseline; a change here must not select a perf plan',
-    },
-    {
         match: /^test\/cases\/opt\/progen\/(README\.md|findings\.json)$/,
         why: 'the progen corpus documentation and its findings index are read by the manual progen tool; the finding and judgement programs next to them are named by rules',
     },

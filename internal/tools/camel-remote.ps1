@@ -46,10 +46,11 @@
 #     nothing and says why. `internal/tools/camel-remote-cleanup.test.ps1` is the proof of that;
 #   * `-Clean` drops one checkout by name when a task is finished.
 #
-# Exit code is the exit code of the build or of the plan run, or -- when -Check was given and the
-# plan was green -- of the first checker that failed. 6 means the tree under test changed while the
-# run held it, or the probe that reads that could not read it (see "the tree under test is the tree
-# this run handed over"). 5 means the gpu observation read a case red
+# Exit code is the exit code of the build or of the plan run. A red checker is not in it: a reading
+# that came back is a reading, and the checker's own exit code is in its entry of the run's `checks`
+# (see "-Check runs the repository's own checkers there"). 6 means the tree under test changed while
+# the run held it, or the probe that reads that could not read it (see "the tree under test is the
+# tree this run handed over"). 5 means the gpu observation read a case red
 # that its baseline does not name (see "the gpu layer is observed, and never gates"; the known reds
 # never decide a run). 4 means the -NoBuild guard refused before anything ran; 3 means the host is
 # short of disk; 2 means the worktree, the push or the transfer failed, -Check named a checker
@@ -253,9 +254,11 @@
 #     entry (one invocation, no paraphrase), and it is a wall, not `reportOnly`;
 #   * the stages are build -> plan -> checks, so one call answers both questions and a failing plan
 #     still gets its checkers (their readings are not thrown away with the plan's);
-#   * the run exits non-zero when any checker failed, and the exit code is the plan's when it failed,
-#     otherwise the first failing checker's. A name this script does not know is exit 2 before
-#     anything runs: a check that was silently skipped is a green that proves nothing;
+#   * the run's exit code is the plan's (or the build's), never a checker's: each checker's own code
+#     is in its entry of the run's `checks`, with the lines it printed, so "the reading came back"
+#     and "a checker is red" are two readings and not one number. A name this script does not know
+#     is still exit 2 before anything runs: a check that was silently skipped is a green that proves
+#     nothing;
 #   * -NoBuild's guard runs before the checkers, exactly as it does before a plan, so a checker that
 #     reads the install cannot be pointed at another tree's build.
 #
@@ -503,7 +506,10 @@ param(
     # comma-separated). Each word reaches the runner as `--entry`. Under -UpdateGolden no other entry's
     # golden is rewritten; in a checking run only the named entries are read, which is how a red case
     # is read by name. Without it, both mean every entry of the named plans. A word that names no
-    # entry refuses the run, and -Changed and -AsMerge readings are never narrowed.
+    # entry refuses the run, and the refusal names the entries nearest to it: the narrowing is never
+    # widened into a run of the rest, and -Changed and -AsMerge readings are never narrowed. A word
+    # that names an entry of another layer is refused too, with the layer it belongs to and the -Tier
+    # that reads it: the layer is applied before the names, so that entry selects nothing here.
     [string[]]$Entry = @(),
     # Re-record the front-end AST snapshot instead of checking it: runs
     # `test/tools/parsecheck/check.py snapshot --update` on the host, after the build and before the
@@ -2620,6 +2626,15 @@ $gpuSkipped = @()
 # what was asked for.
 $checksStartedAt = $null
 $checkResults = @()
+# The checker's own output, kept while it runs: its header names it, its footer gives its exit code, and
+# the lines in between are what its entry in the reading carries. A console line that counts checkers is
+# a view of those entries, not a second count.
+$checkCapturing = $null
+$checkCaptured = New-Object System.Collections.Generic.List[string]
+# How many lines the checker printed, so an entry that keeps only the tail says so instead of looking
+# like the whole output. 40 is enough for a checker whose findings are a list (a citation walk prints
+# one line per citation) and small enough that a summary does not carry a checker's transcript.
+$checkCaptureTotal = 0
 # The gpu observation's own reading, kept apart from the check results: it is not one of the checks
 # and it does not pass through `$checkers`, but its `red=[...]` is what the ratchet below compares
 # with the recorded red set. Null means the observation did not run (a -NoGpuWatch run, a build-only
@@ -5062,7 +5077,8 @@ echo "RUN_EXIT=`$code"
 if [ '$($treeProbeAfterPlan.ToString())' = 'True' ]; then
     if ! tree_probe after-plan; then
         echo '__CAMEL_REMOTE_TREE_FAILED__'
-        # A red plan keeps its own exit code, the way a red checker does; the tree reading still
+        # A red plan keeps its own exit code; a red checker is a reading and not an exit code, so it
+        # no longer takes the plan's place. The tree reading still
         # reaches the caller through the marker and the printed block.
         if [ "`$code" -eq 0 ]; then code=6; fi
     fi
@@ -5104,12 +5120,13 @@ if [ -f "`$R/test/results/log/$runName/summary.json" ]; then
     echo '__CAMEL_REMOTE_SUMMARY_END__'
     echo "[camel-remote] readings: the plan's summary.json is on its way back now, before the checkers and the gpu observation run"
 else
-    echo "[camel-remote] readings: the plan wrote no summary.json, so nothing is sent back yet -- a run without one is not a reading"
+    echo "[camel-remote] readings: the plan wrote no summary.json, so nothing is sent back yet -- a run without one is not a reading, and nothing in this tool reads its absence as a pass"
 fi
 # --- the checkers -----------------------------------------------------------
 # One stage, one report: each checker prints its own output verbatim between a header naming it and
-# a footer naming its exit code. The stage carries the first failure out, so a red checker makes the
-# run red even when the plan above was green (and a red plan keeps its own exit code).
+# a footer naming its exit code. The stage does not decide the run's exit code -- a reading that came
+# back is a reading, and a red checker is one of its entries; a caller that wants checkers to decide
+# reads the entries. A red plan keeps its own exit code, as before.
 if [ -n '$checkList' ]; then
     checkfail=0
     echo '__CAMEL_REMOTE_CHECKS_START__'
@@ -5119,8 +5136,10 @@ if [ -n '$checkList' ]; then
     echo "[camel-remote] checks: reading tree `$(git rev-parse --short HEAD) with out/$verifyTag/bin/camel sha256 `$(sha256sum out/$verifyTag/bin/camel 2>/dev/null | cut -c1-12)"
 $checkBlocks
     if [ `$checkfail -ne 0 ]; then
+        # The checker's exit code is a reading, not this run's exit: ``code`` stays the plan's (or the
+        # build's), and the result travels in the run's ``checks`` entries. A reading that came back is
+        # a reading even when a checker is red; a caller that wants checkers to decide reads them.
         echo '__CAMEL_REMOTE_CHECKS_FAILED__'
-        if [ `$code -eq 0 ]; then code=`$checkfail; fi
     fi
 fi
 # --- the generated-file step (only with -Generate) ---------------------------
@@ -5667,10 +5686,39 @@ exit `$code
                     }
                 }
             }
+            # The checker's header starts its capture; every line up to the footer is its own output.
+            if ($cleanLine -match '^\[camel-remote\] --- check ([A-Za-z0-9._-]+): ') {
+                $checkCapturing = $Matches[1]
+                $checkCaptured.Clear()
+                $checkCaptureTotal = 0
+                $run.lastLine = $cleanLine
+                Publish-Run
+                Write-Host $line
+                return
+            }
+            if ($null -ne $checkCapturing -and $cleanLine -notmatch '^\[camel-remote\] --- ([A-Za-z0-9._-]+): exit (\d+) ---$') {
+                if (-not [string]::IsNullOrWhiteSpace($cleanLine)) {
+                    $checkCaptureTotal++
+                    [void]$checkCaptured.Add($cleanLine)
+                    while ($checkCaptured.Count -gt 40) { $checkCaptured.RemoveAt(0) }
+                }
+                return
+            }
             # The per-checker footer: the name and the exit code of one checker, kept for the run's
             # own summary. The line itself is printed, because that is what a lane reads.
             if ($cleanLine -match '^\[camel-remote\] --- ([A-Za-z0-9._-]+): exit (\d+) ---$') {
-                $checkResults += [pscustomobject]@{ name = $Matches[1]; exit = [int]$Matches[2] }
+                $findings = $null
+                foreach ($capturedLine in @($checkCaptured)) {
+                    if ($capturedLine -match '^check=[^ ]+ findings=([0-9]+) ') { $findings = [int]$Matches[1] }
+                }
+                $checkResults += [pscustomobject]@{
+                    name = $Matches[1]; exit = [int]$Matches[2]
+                    excerpt = @($checkCaptured); findings = $findings
+                    lines = $checkCaptureTotal
+                    truncated = ($checkCaptureTotal -gt $checkCaptured.Count)
+                }
+                $checkCapturing = $null
+                $checkCaptured.Clear()
                 $run.lastLine = $cleanLine
                 Publish-Run
                 Set-BuildPhase 'checks' $cleanLine
@@ -5678,10 +5726,12 @@ exit `$code
                 return
             }
             if ($line -match '__CAMEL_REMOTE_CHECKS_FAILED__') {
-                $run.phase = 'fail'
-                $run.lastLine = "[camel-remote] a checker failed on $sshHost"
+                # A red checker is an entry of the reading, not a failed run: the reading came back, and
+                # the row that is red says so by name. The state here follows the exit code, which the
+                # checker no longer decides.
+                $run.lastLine = "[camel-remote] a checker is red on $sshHost (the reading is back; see the checks entries)"
                 Publish-Run
-                Set-BuildPhase 'fail' $run.lastLine
+                Set-BuildPhase 'checks' $run.lastLine
                 return
             }
             if ($line -match '^BUILD_EXIT=(\d+)\s*$') {
@@ -5936,12 +5986,13 @@ exit `$code
     # A build that ran and made no step is not a run with nothing built: the tree was already the
     # latest, the install under it is this tree's own, and the plan reads the install that is there.
     # So this case is never one of the not-built states, whatever the exit code says -- the exit code
-    # of such a run is the plan's and the checkers', not a verdict about a build that had nothing left
+    # of such a run is the plan's (or the build's), not a verdict about a build that had nothing left
     # to do.
     #
     # "Nothing was built" also has to mean "and nothing was read": `-NoBuild` runs never build, so
-    # their exit code is the plan's and the checkers' -- and reading a red checker as `build-not-made`
-    # told a reader with a plan's [SUMMARY] above them that no plan had run. The plan stage's own
+    # their exit code is the plan's -- and a red checker, which is a reading and not an exit code, was
+    # once read as `build-not-made` and told a reader with a plan's [SUMMARY] above them that no plan
+    # had run. The plan stage's own
     # start is what says a reading exists; without it, and with nothing built, the state names the
     # way the run had nothing to read.
     if ($run.checkoutHeld -or ($null -eq $run.buildJobs -and $code -ne 0 -and $null -eq $planStartedAt -and -not $run.buildUptodate)) {
@@ -6352,14 +6403,51 @@ if ($FromThisRun -and $FetchFile -ne '') {
     # that a green check summary is not read over a gpu layer somebody forgot to look at.
     $gpuObserved = @($checkResults | Where-Object { $_.name -eq $gpuObservationName })
     $checkResults = @($checkResults | Where-Object { $_.name -ne $gpuObservationName })
+    # The reading's own rows: one per checker, plus the gpu observation, built here and written into
+    # the run's `summary.json` below. Every line this script prints about checkers is a view of this
+    # list; none of them counts anything a second time.
+    $checkEntries = @()
+    foreach ($result in $checkResults) {
+        $spec = $checkers[$result.name]
+        $decides = -not ($spec -and $spec.reportOnly)
+        $checkEntries += [pscustomobject]@{
+            name = $result.name; exit = [int]$result.exit
+            status = if ($result.exit -eq 0) { 'pass' } else { 'fail' }
+            severity = if ($result.exit -eq 0) { 'green' } else { 'red' }
+            plan = 'check'; decides = $decides
+            excerpt = @($result.excerpt); findings = $result.findings
+            lines = $result.lines; truncated = [bool]$result.truncated
+        }
+    }
+    foreach ($result in $gpuObserved) {
+        $gpuReds = if ($null -ne $gpuReading) { @($gpuReading.red) } else { @() }
+        $checkEntries += [pscustomobject]@{
+            name = $gpuObservationName; exit = [int]$result.exit
+            status = if ($result.exit -eq 0 -and $gpuReds.Count -eq 0) { 'pass' } else { 'fail' }
+            severity = if ($result.exit -eq 0 -and $gpuReds.Count -eq 0) { 'green' } else { 'red' }
+            plan = 'gpu'; decides = $false
+            excerpt = @($result.excerpt); findings = $null
+            lines = $result.lines; truncated = [bool]$result.truncated
+        }
+    }
+    if ($checkEntries.Count -gt 0) {
+        # The one place a check result becomes a reading. It writes the entries and their reds into
+        # `summary.json`, and says what it wrote; a run whose summary never came back keeps them on the
+        # console, and the sentence says that instead of pretending a file was written.
+        $checkReadingNote = Add-CamelCheckEntries -SummaryPath $summaryTarget -Entries $checkEntries
+        Write-Host "[camel-remote] readings: $checkReadingNote"
+    }
     if ($checkResults.Count -gt 0) {
-        # A report-only entry's exit code does not decide the run, so it must not be counted in
-        # `failed` here -- and it must not vanish either, because a number nobody sees cannot be
-        # watched coming down. It is counted as run, and named as report only in the list below.
-        $checkFailed = @($checkResults | Where-Object { $_.exit -ne 0 -and -not $checkers[$_.name].reportOnly })
         $checksSeconds = if ($null -ne $checksStartedAt) { [math]::Round(($finishedAt - $checksStartedAt).TotalSeconds) } else { 0 }
-        Write-Host ("[camel-remote] checks: {0} run, {1} failed ({2} s)" -f `
-            $checkResults.Count, $checkFailed.Count, $checksSeconds)
+        # `N run` and `M failed` are the reading's own rows: run is every entry whose plan is `check`,
+        # and failed is the reds that decide. A report-only red is counted in the second clause, so a
+        # number nobody can see cannot be watched coming down.
+        $checkRows = @($checkEntries | Where-Object { $_.plan -eq 'check' })
+        $checkFailed = @($checkRows | Where-Object { $_.severity -eq 'red' -and $_.decides })
+        $checkReportRed = @($checkRows | Where-Object { $_.severity -eq 'red' -and -not $_.decides })
+        $failedClause = if ($checkReportRed.Count -gt 0) { ", {0} report-only red (not deciding)" -f $checkReportRed.Count } else { '' }
+        Write-Host ("[camel-remote] checks: {0} run, {1} failed{2} ({3} s)" -f `
+            $checkRows.Count, $checkFailed.Count, $failedClause, $checksSeconds)
         foreach ($result in $checkResults) {
             $only = if ($checkers[$result.name].reportOnly) { ' (report only: does not decide the run)' } else { '' }
             Write-Host ("[camel-remote]   {0} exit {1}{2}" -f $result.name, $result.exit, $only)
@@ -6532,7 +6620,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
     } elseif (-not $NoBuild -or $checkNames.Count -gt 0) {
         # Build-only run, a checks run with no plan, or the build/link died before a plan started.
         # Record the build's own exit when there is one and no checker followed it; the ssh exit
-        # code covers a dead connection and a red checker. The timestamps are the build's, so
+        # code covers a dead connection. The timestamps are the build's, so
         # history shows slot wait + compile, never transfer + queue folded into compile time; a
         # checks run is credited with its own stage, because it is work this entry must not hide.
         $recordedExit = if ($null -ne $astExit -and $astExit -ne 0) { $astExit }

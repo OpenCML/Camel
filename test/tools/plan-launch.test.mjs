@@ -118,6 +118,119 @@ check(
     r.out.slice(0, 600),
 )
 
+// `runRaw` is `run` for a command line that is not "this plan file and then extra words": a wrong
+// plan name is the target itself, and the fixture plan must not be in the selection the refusal is
+// about. The stub install is the same, and so is the results root the nested runs write into.
+function runRaw(...argv) {
+    fs.rmSync(WORK, { recursive: true, force: true })
+    fs.mkdirSync(path.dirname(stubCamel), { recursive: true })
+    fs.writeFileSync(stubCamel, '')
+    const proc = spawnSync(
+        process.execPath,
+        [path.join('test', 'tools', 'run-tests.mjs'), ...argv, '--jobs', '2', '--camel', stubCamel],
+        {
+            cwd: ROOT,
+            encoding: 'utf8',
+            timeout: 120000,
+            env: {
+                ...process.env,
+                CAMEL_TEST_RESULTS_ROOT: path.join(WORK, 'results'),
+                CAMEL_TEST_GPU_CARDS: '0, GPU-a, 40000, 40960, busy card',
+            },
+        },
+    )
+    const out = `${proc.stdout || ''}${proc.stderr || ''}`.replace(/\x1b\[[0-9;]*m/g, '')
+    return { status: proc.status, out, wallMs: 0 }
+}
+
+// A wrong name is refused with the name and the names nearest to it, before anything starts: the
+// reading of a mistyped name must not be a smaller run, and the answer a caller needs is the name
+// they meant.
+r = run([...entry('a'), ...entry('b')], '--entry', 'self.plan_launch/aa')
+check(
+    'a wrong --entry name is refused, names the typo and the entries nearest to it, and starts nothing',
+    r.status === 2 &&
+        /--entry matched no entry: 'self\.plan_launch\/aa' \(closest: 'self\.plan_launch\/a'/.test(r.out) &&
+        !/\[SUMMARY\]/.test(r.out) &&
+        !/\[PASS\]/.test(r.out),
+    `exit ${r.status}: ${r.out.slice(-600)}`,
+)
+// The refusal is explained by a line the reader has already seen: the reading says what the run
+// selected (0 started, the pattern it names) *before* the refusal says why. The order is the point --
+// the sentence "selected 0" and the sentence "here is the name" are two halves of one answer, and a
+// refusal printed above the reading sends the reader to the plan stage for a selection question.
+check(
+    'the reading line is printed before the refusal it explains',
+    r.out.indexOf('[reading]') >= 0 && r.out.indexOf('[reading]') < r.out.indexOf('[PLAN ERROR]'),
+    `exit ${r.status}: ${r.out.slice(0, 900)}`,
+)
+r = runRaw('test/plans/feat/parra')
+check(
+    'a plan target that is not there is refused, named, and starts nothing',
+    r.status === 2 && /test\/plans\/feat\/parra names nothing in this tree/.test(r.out) && !/\[SUMMARY\]/.test(r.out),
+    `exit ${r.status}: ${r.out.slice(-600)}`,
+)
+check(
+    'and names the plans nearest to the misspelling',
+    /Did you mean .*test\/plans\/feat\/para/.test(r.out),
+    r.out.slice(-600),
+)
+r = run([...entry('a'), ...entry('b')], '--entry', 'a', '--tier', 'fast')
+check(
+    'the reading opens with what it selected: plans, entries, layer and build',
+    /\[reading\] selection: 1 named target\(s\) \(test\/results\/plan-launch-selftest\/inner\.plan\.toml\) -- those plans and nothing else; layer: fast; build: release/.test(
+        r.out,
+    ) && /entries: 1 started \(1 --entry pattern\(s\): 'a'\)/.test(r.out),
+    r.out.slice(0, 700),
+)
+
+// A correctly spelled name in another layer: `--tier` filters before the names are matched, so the
+// entry is nowhere in the selection. The run must not report only "no [SUMMARY]" -- it names the
+// entry, the layer it belongs to and the flag that reads it, and starts nothing.
+r = run([...entry('a'), ...entry('b', ['tier = "slow"'])], '--tier', 'fast', '--entry', 'self.plan_launch/b')
+check(
+    'a correctly spelled entry of another layer is refused, names its layer, and starts nothing',
+    r.status === 2 &&
+        /--entry named 1 entry not in the 'fast' layer: 'self\.plan_launch\/b' is layer 'slow'/.test(r.out) &&
+        /selected 0 entries, so nothing was started: --tier slow/.test(r.out) &&
+        !/\[SUMMARY\]/.test(r.out) &&
+        !/\[PASS\]/.test(r.out),
+    `exit ${r.status}: ${r.out.slice(-700)}`,
+)
+check(
+    'and the reading line says what it selected and what the layer left out',
+    /\[reading\] .*entries: 0 started/.test(r.out) &&
+        /left out by layer 'fast': 1 named entry 'self\.plan_launch\/b' \(layer slow\)/.test(r.out),
+    r.out.slice(0, 900),
+)
+
+// The same zero without a pattern: the plan file is read and this layer holds none of its entries.
+r = run([...entry('b', ['tier = "slow"'])], '--tier', 'fast')
+check(
+    'a selection whose entries are all in another layer fails the run and says why it started nothing',
+    r.status === 1 &&
+        /declares 1 test\(s\) none of which this run selects/.test(r.out) &&
+        !/\[SUMMARY\]/.test(r.out) &&
+        !/\[PASS\]/.test(r.out),
+    `exit ${r.status}: ${r.out.slice(-600)}`,
+)
+r = run(['tier = "slow"', ...entry('b')], '--tier', 'fast')
+check(
+    'a plan file of another layer selects nothing, and the count says which layer its entries are in',
+    r.status === 1 &&
+        /this run selected no test at all: 1 plan file\(s\) were read and none of their entries is in the 'fast' layer \(declared: 1 in 'slow'\)/.test(
+            r.out,
+        ) &&
+        !/\[SUMMARY\]/.test(r.out),
+    `exit ${r.status}: ${r.out.slice(-600)}`,
+)
+r = run([...entry('a'), ...entry('b', ['tier = "slow"'])], '--tier', 'fast', '--entry', 'self.plan_launch/b', '--list-cases')
+check(
+    'a listing of nothing is refused too, instead of printing cases: 0',
+    r.status === 2 && /not in the 'fast' layer/.test(r.out) && /0 entries/.test(r.out) && !/cases: 0/.test(r.out),
+    `exit ${r.status}: ${r.out.slice(-600)}`,
+)
+
 fs.rmSync(WORK, { recursive: true, force: true })
 console.log(`plan-launch: ${checks} checks, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

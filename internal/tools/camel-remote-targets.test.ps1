@@ -104,6 +104,18 @@ Check 'and names what a -Plan target is, so the reader knows what to type' (@($g
 Check 'two missed paths are two lines, each with its own spelling' (@(Get-CamelPlanTargetRefusal -Targets @(Resolve-CamelPlanTarget -Values @('test/plans/nothing-here', 'test/plans/gone-too') -Root $scratch) -Tier '').Count -eq 3) 'two refusals and the explaining line'
 Check 'a -Tier does not excuse a path that names nothing' ((@(Get-CamelPlanTargetRefusal -Targets $gone -Tier 'fast')).Count -gt 0) 'the layer is not the question a missing path asks'
 Check 'nor does -UpdateGolden' ((@(Get-CamelPlanTargetRefusal -Targets $gone -Tier '' -Golden)).Count -gt 0) 'a recording names the plans it rewrites, and a path that names nothing is not one'
+# The nearest names, on the refusal line: a mistyped target is a typo of a name this tree has, and
+# `no such plan file` alone leaves the caller to search for the name they meant. The fixture's own
+# names are `test/plans/alpha`, its plan files and `test/plans/beta`; `test/plans/alph` is one edit
+# from the directory.
+$typo = @(Resolve-CamelPlanTarget -Values @('test/plans/alph') -Root $scratch)
+$typoRefusal = @(Get-CamelPlanTargetRefusal -Targets $typo -Tier '')
+Check 'a near miss names the plans nearest to it, on the same line' (
+    @($typoRefusal | Where-Object { $_ -like '*no such plan file: test/plans/alph*' -and $_ -like "*test/plans/alpha'*" }).Count -eq 1
+) ($typoRefusal -join ' / ')
+Check 'a name unlike anything suggests nothing rather than a wrong name' (
+    @($typoRefusal[0] -notlike '*did you mean*') -or (@(Get-CamelPlanTargetRefusal -Targets @(Resolve-CamelPlanTarget -Values @('zzzzzzzz') -Root $scratch) -Tier '') | Where-Object { $_ -notlike '*did you mean*' }).Count -ge 1
+) ($typoRefusal -join ' / ')
 Check 'a plan file that exists is not refused' ((@(Get-CamelPlanTargetRefusal -Targets $fileTarget -Tier '')).Count -eq 0) 'the file target resolves'
 
 # --- 4. `all` and the plans root are the whole tree --------------------------

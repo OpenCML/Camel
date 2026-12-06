@@ -154,7 +154,8 @@ altogether, so an unchanged re-run costs one build pass and the plan.
 | Parameter | Meaning |
 |---|---|
 | `-Path <worktree>` | Required. The worktree to send. Its branch name and its directory name decide the staging ref and the host checkout. |
-| `-Plan <target>[,...]` | One plan file or plan directory per element; a shorthand target such as `smoke` also works. Empty means "build only". |
+| `-Plan <target>[,...]` | One plan file or plan directory per element; a shorthand target such as `smoke` also works. Empty means "build only". A target that names no plan is refused here, before the push, with the path as it was typed and the plans nearest to it -- it is never widened into the whole fast layer. |
+| `-Entry <pattern>[,...]` | Narrow a run of named plans to the entries the patterns name (`<plan id>/<name>` or the bare name, `*` for any run of characters). A pattern that names nothing is refused by the runner with the entries nearest to it, and starts nothing: a narrowing that selects nothing is never a run of the rest. The layer is applied before the names, so a correctly spelled entry of another layer selects nothing here and is refused by name, with the layer it belongs to and the `-Tier` that reads it -- not with a missing `[SUMMARY]`. |
 | `-Jobs <n>` | The plan runner's parallel width. Default 16. |
 | `-Tier <name>` | The runner's tier (`fast`, `slow`, `debug`). `debug` also makes a `-NoBuild` run check the debug install. |
 | `-Build release\|debug\|profile` | The build kind, and the spelling a reading's header prints: `release` is `Release`, `debug` is `Debug`, `profile` is `RelWithDebInfo`. Default `profile` -- the merge gate reads the diagnostics, and a Release-only gate read every one of them compiled out. A reading that names no build says `(-Build profile)` in its header, so a lane that means a Release reading has to say so. |
@@ -191,6 +192,17 @@ the tool's default. Between them a reading can be compared with another without 
 line: two runs on one tip that differ only in `-Build` read `Release (-Build release)` and
 `RelWithDebInfo (-Build profile)`, and nothing else on either reading would say which build it measured.
 
+The plan stage adds the line the *run* itself opens with, before `[tier]` and before any case:
+`[reading] selection: 1 named target(s) (test/plans/smoke) -- those plans and nothing else; layer: fast; build: release; entries: 3404 started (no --entry: every entry of that selection)`.
+It says which plans (or the recorded selection, or the whole tree), which entries it starts, which layer
+and which build produced the numbers that follow -- the things that decide a reading, on one line, so a
+count can never be read against a selection the caller did not make. It is printed before the selection
+refusals too, so a run that starts nothing opens by saying what it selected: `entries: 0 started` and,
+when the names were right and the layer left them out, `left out by layer 'fast': 1 named entry 'x' (layer
+slow)`. A zero selection is never a silent run: nothing selected is exit 2 (`--entry` named an entry of
+another layer, or a pattern that names nothing) or exit 1 (the plans were read and this layer holds none
+of their entries, with the layers counted), and neither writes a `[SUMMARY]`.
+
 `-NoBuild` is where the header can lie: it runs the install that is on the host, whatever build that
 is. A run that names `-Build`/`-Config` therefore names the configuration to the guard too, and the
 guard refuses the run (exit 4) when the install's stamp records another one, printing
@@ -203,6 +215,15 @@ baseline does not record; `4` when the `-NoBuild` guard refused or a host lock w
 measured nothing is not a red; `2` also when a test case of the plan got no token within the wait (the
 case is `notoken`, not red, and the run is incomplete); `3` when the host is short of disk; `2` when
 the worktree, the push, the transfer or a `-Check` name was wrong.
+
+The checkers are rows of a reading, not gates of their own. Each one becomes an entry of the run's
+`summary.json` under `checks` -- its `name`, its `status`, its `severity`, its `exit`, its `plan`, and
+the tail of what it printed -- and a red one is appended to `reading_record.reds`, the same list the
+plan's reds are in, so a comparison of readings finds both without knowing which field to look in. The
+console's `checks: N run, M failed` is those entries counted: `N` is the `check` rows, `M` is the reds
+that decide, and a report-only red is counted in a clause of its own rather than hidden or dropped. A
+red checker does not set this run's exit code: a reading that came back is a reading, and the row that
+is red says so by name.
 
 Reading the host's locks: `fuser -v` lists the processes that have a file **open**, which is not the
 same as holding the lock. A run that opened the descriptor and never took the lock still appears; a

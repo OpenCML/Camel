@@ -78,3 +78,59 @@ test('readLoadInputs records the invoice width, and a pinned "none" is an unread
     assert.equal(verdict.comparable, true)
     assert.equal(verdict.availableCores, 6)
 })
+// The anchor half: the ratio gate's stability check is the same judgement, so a window whose anchor
+// moved is not comparable either, and `reason` says which half decided it.
+const withDrift = (load1, nproc, drift, limit) => loadClassOf({ load1, nproc, anchorDrift: { drift, limit } })
+
+test('a quiet host with a steady anchor is comparable and names no reason', () => {
+    const verdict = withDrift(3, 8, 0.05, 0.2)
+    assert.equal(verdict.comparable, true)
+    assert.equal(verdict.reason, null)
+    assert.equal(verdict.drift, 0.05)
+    assert.equal(verdict.driftLimit, 0.2)
+    assert.equal(loadClassOf({ load1: 3, nproc: 8 }).reason, null)
+})
+
+test('a quiet host whose anchor moved is not comparable, and the reason names the anchor', () => {
+    const verdict = withDrift(3, 8, 0.31, 0.2)
+    assert.equal(verdict.comparable, false)
+    assert.equal(verdict.reason, 'anchorDrift')
+    assert.match(verdict.sentence, /the anchor moved 31\.0% over the window \(limit 20%\)/)
+})
+
+test('a busy host is not comparable whatever the anchor did; both bad is the load, by the fixed order', () => {
+    assert.equal(withDrift(40, 8, 0.01, 0.2).reason, 'load')
+    const both = withDrift(40, 8, 0.5, 0.2)
+    assert.equal(both.comparable, false)
+    assert.equal(both.reason, 'load')
+    assert.match(both.sentence, /carrying more work than it has cores/)
+    assert.match(both.sentence, /and the anchor moved 50\.0% over the window/)
+})
+
+test('an unreadable host with a moved anchor is not comparable either, and says both', () => {
+    const verdict = loadClassOf({ load1: null, nproc: 8, anchorDrift: { drift: 0.4, limit: 0.2 } })
+    assert.equal(verdict.comparable, false)
+    assert.equal(verdict.reason, 'anchorDrift')
+    assert.match(verdict.sentence, /reports no 1-minute load average, and the anchor moved/)
+})
+
+// The host half: a reading taken on a machine other than the table's is a different measurement, not
+// a slower one, so it is the same judgement and the same `reason`.
+test('a reading taken on the table\'s own host, quiet, is comparable and names no reason', () => {
+    const verdict = loadClassOf({ load1: 3, nproc: 8, host: { now: 'tangshan88', table: 'tangshan88' } })
+    assert.equal(verdict.comparable, true)
+    assert.equal(verdict.reason, null)
+    assert.match(verdict.sentence, /load 3\.00 of 8 cores/)
+})
+
+test('a reading taken on another host is not comparable, and the reason names the host', () => {
+    const verdict = loadClassOf({
+        load1: 3,
+        nproc: 8,
+        anchorDrift: { drift: 0.01, limit: 0.2 },
+        host: { now: 'workstation', table: 'tangshan88' },
+    })
+    assert.equal(verdict.comparable, false)
+    assert.equal(verdict.reason, 'host')
+    assert.match(verdict.sentence, /the table records `tangshan88` and this reading was taken on `workstation`/)
+})
