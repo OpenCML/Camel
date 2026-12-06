@@ -479,6 +479,53 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
 }
 
 /*
+TryExpr(StmtBlock body) : Data ;
+A `try` block (design principles 3.9) is a block applied where it is written, the way a headed
+block's body already is: a function with no parameters whose body is that block, made where the
+block stands, so a name the body uses from outside is captured as any block's is. What is
+different is the boundary: the block is its own graph, and what the graph does at its exit is
+decided by the block -- the faults that arise in it become error values, so the value of the
+expression is the block's with `!` appended (`T` becomes `T!`, and a block whose value already is
+`U!` keeps `U!`: there is no `U!!`).
+The tree therefore keeps two things: the closure's graph is marked as a `try` block's (the mark is
+what the graph builder sets the exit behaviour from), and the value is the closure called where the
+block stands. The call is written as `attempt`'s transform of the closure -- the one shape the
+front end already has for "a block whose faults become values" -- because the boundary is a
+temporary bridge: the exit behaviour above is what the block says, and the transform names the
+mechanism the runtime has today.
+*/
+node_ptr_t Builder::visitTryExpr(const AST::node_ptr_t &ast) {
+    ENTER("TryExpr");
+    node_ptr_t execNode = visitStmtBlock(ast->atAs<AST::StmtBlockLoad>(0), false);
+    FunctionTypeFactory factory; // no parameters; the result is the block's value
+    FunctionType *type  = factory.buildOpen();
+    node_ptr_t typeNode = tree_->makeType(type);
+    node_ptr_t funcNode = tree_->makeFunc("");
+    // The mark the graph builder reads: this body is a `try` block's, so its graph's exit
+    // behaviour is the one that turns the faults arising in it into error values.
+    tree_->setTryBlock(funcNode.get());
+    *funcNode << typeNode << execNode;
+    setOriginFromAst(context_, typeNode, ast, camel::source::OriginKind::GctNode, "gct.try.type");
+    setOriginFromAst(context_, funcNode, ast, camel::source::OriginKind::GctNode, "gct.try.func");
+    // The value at the place the block stands: the closure's call, under the fault boundary. The
+    // transform's result is `T!` of the closure's result, and a closure that already gives `U!`
+    // gives `U!` (stdlib/std/exec/fault_isolation.cpp: there is no `U!!`).
+    node_ptr_t transform = tree_->makeLink(1);
+    *transform << tree_->makeDRef(camel::execute::kFaultIsolationName) << funcNode;
+    setOriginFromAst(
+        context_,
+        transform,
+        ast,
+        camel::source::OriginKind::GctNode,
+        "gct.try.boundary");
+    node_ptr_t valueNode = tree_->makeLink(1);
+    *valueNode << transform;
+    setOriginFromAst(context_, valueNode, ast, camel::source::OriginKind::GctNode, "gct.try.call");
+    LEAVE("TryExpr");
+    return valueNode;
+}
+
+/*
 StmtBlock(bool sync) : Stmt* stmts ;
 */
 node_ptr_t Builder::visitDecoratedBlock(const AST::node_ptr_t &ast) {
@@ -737,6 +784,9 @@ node_ptr_t Builder::visitData(const AST::node_ptr_t &ast) {
     case AST::DataType::EditExpr:
     case AST::DataType::ViewExpr:
         dataNode = visitBlockHeaded(ast);
+        break;
+    case AST::DataType::TryExpr:
+        dataNode = visitTryExpr(ast);
         break;
     case AST::DataType::Literal:
         dataNode = visitLiteral(ast);

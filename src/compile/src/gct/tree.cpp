@@ -134,6 +134,15 @@ void Tree::setBlockValue(const Node *value) {
 
 bool Tree::isBlockValue(const Node *value) const { return blockValues_.contains(value); }
 
+void Tree::setTryBlock(const Node *func) {
+    if (func == nullptr) {
+        return;
+    }
+    tryBlocks_.insert(func);
+}
+
+bool Tree::isTryBlock(const Node *func) const { return tryBlocks_.contains(func); }
+
 void Tree::addFieldTagUses(const Node *decl, size_t field, std::vector<TagUse> uses) {
     if (uses.empty()) {
         return;
