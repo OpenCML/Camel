@@ -2,7 +2,7 @@
 # `opt-abort-grad`). Prints each command's exit code and error text; nothing is measured.
 #
 #   internal/tools/camel-remote.ps1 -Path <tree> -Build profile \
-#       -Plan benchmarks/cc/paper-data/n4-abort-check.plan.toml -Tier all -Jobs 2 -NoGpuWatch \
+#       -Plan benchmarks/cc/paper-data/n4-abort-check.plan.toml -Tier all -Jobs 2 \
 #       -FetchFile pass/n4-verify/abort_check/stdout.txt -FromThisRun
 
 tier = "all"

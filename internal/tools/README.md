@@ -163,7 +163,6 @@ altogether, so an unchanged re-run costs one build pass and the plan.
 | `-NoBuild` | Skip the build and run against the install already on the host. Refuses (exit 4) when that install was built from different sources, and when it is another configuration than the `-Build`/`-Config` this run named (the reading would be of the other build; see the header below). |
 | `-AllowStale` | Let `-NoBuild` proceed past that refusal. The mismatch is still printed, and the switch is never implied. |
 | `-Check <name>[,...]` | Run the repository's own static checkers on the host after the build and after the plan; `all` runs every one. An unknown name is exit 2 before anything runs. |
-| `-NoGpuWatch` | Leave out the gpu observation: every run that takes a reading also runs `test/plans/gpu` once and prints one `check=gpu-plans … mode=report` line. |
 | `-Changed` | Run the plans the change touches (`--changed`) instead of a written list. The change is listed here, where the base branch is readable, and handed to the host as `--changed-files`; a base that cannot be read is exit 2 before the push, and it never widens to the whole fast layer. |
 | `-ChangedBase <rev>` | The base for `-Changed`. Default `origin/develop`. Unreadable here is exit 2, naming the revision. |
 | `-UpdateGolden` | Rewrite the named plans' goldens instead of checking them. It rewrites `kind = "snapshot"` goldens only, and brings every golden the run rewrote back into this tree -- all of them or none: a transfer that did not finish writes nothing and is exit 2, because the recording run is green against the files it just wrote while the next run is red against the old ones. |
@@ -237,8 +236,16 @@ The gpu plans are in no other gate: the fast layer is `test/plans/smoke` plus `t
 `test/plans/gpu` is under neither, so a red case there was read by nothing. Every run that takes a
 reading (a plan, `-Changed`, or `-Check`) therefore ends with one line a lane can paste --
 `check=gpu-plans total=<n> pass=<n> fail=<n> skip=<n> red=[<names>] red_more=<n> seconds=<n>
-state=<read|noslot|nosummary> mode=report` -- and that is the whole of what the gate says about the
-layer. It is not one of the checks counted in the summary above it.
+state=<read|noslot|nosummary|not-applicable> mode=report` -- and that is the whole of what the gate
+says about the layer. It is not one of the checks counted in the summary above it.
+
+Whether the host can be observed at all is asked on the host, once, with
+`test/tools/have-cuda-device.mjs` -- the same probe the gpu plans' own `skip_unless` uses. A host
+without a CUDA device is not swept: the line reads `state=not-applicable` with the probe's own
+sentence (no driver, no visible device, and a device held by another process are different answers and
+are kept apart), nothing is compared with the recorded set, and nothing from the layer reaches the
+exit code. There is no switch for this: a caller that could declare the host's hardware would be a
+second place where one fact is recorded.
 
 A report-only reading with no ratchet is a list nobody has to act on, so the red set is compared with
 `internal/tools/gpu-plans.exceptions.txt` (one case name per line, `#` for provenance). A red the file
@@ -246,7 +253,7 @@ records is a known red: printed, and it decides nothing -- a bit-exactness asser
 the driver or a co-tenant must not block a merge. A red the file does not record, or a reading that
 named only part of its reds, makes the run exit `5`, because that is news and news is what a gate is
 for. A recorded name that is no longer red is accepted as it is, and the run says the file can be
-trimmed, so a fix never waits for the bookkeeping. `-NoGpuWatch` leaves the sweep out, and says so.
+trimmed, so a fix never waits for the bookkeeping.
 
 None of this stands in for the fix: it makes a red gpu case visible and the next one visible without a
 person watching, and it repairs nothing. The layer is guarded when the file is empty because the cases

@@ -55,6 +55,33 @@ try {
     Check 'the plan counts the summary carried were not touched' ($doc.summary.pass -eq 2 -and $doc.summary.fail -eq 0)
     Check 'the plan timings are not touched' (@($doc.test_timings).Count -eq 1)
 
+    # A host with no CUDA device: that row is written as "asked, and the answer is about the machine"
+    # -- skipped / none / does not decide -- and it adds no red to the reading. A green row would be
+    # read as "the gpu layer is green", which it was not asked, and a red one as a defect in the code.
+    $hostPath = Join-Path $root 'nohost.json'
+    $hostSummary = @{
+        generated_at   = '2026-01-01T00:00:00Z'
+        summary        = @{ pass = 2; fail = 0; skip = 0; xfail = 0 }
+        test_timings   = @(@{ plan = 'test/plans/a.plan.toml'; test = 'a.one'; red = $false })
+        reading_record = @{
+            commit = 'x'; tree = 'y'; tier = 'fast'; dirty = 0; cases = 'whole'
+            reds   = @(@{ plan = 'test/plans/a.plan.toml'; test = 'a.red'; plan_path = 'test/plans/a.plan.toml' })
+        }
+    }
+    [System.IO.File]::WriteAllText($hostPath, ($hostSummary | ConvertTo-Json -Depth 10), (New-Object System.Text.UTF8Encoding($false)))
+    $notApplicable = @(
+        [pscustomobject]@{ name = 'check-doc-links'; exit = 0; status = 'pass'; severity = 'green'; plan = 'check'; decides = $true; excerpt = @(); findings = $null; lines = 0; truncated = $false }
+        [pscustomobject]@{ name = 'gpu-plans'; exit = 0; status = 'skipped'; severity = 'none'; plan = 'gpu'; decides = $false; excerpt = @('not applicable on this host (no CUDA device): CUDA device 0 is not available (tiles:available() is false)'); findings = $null; lines = 1; truncated = $false }
+    )
+    $note4 = Add-CamelCheckEntries -SummaryPath $hostPath -Entries $notApplicable
+    Check 'a host with no CUDA device writes both rows and calls it zero red' ($note4 -like 'wrote 2 check reading(s) (0 red) into *')
+    $doc4 = Get-Content -LiteralPath $hostPath -Raw | ConvertFrom-Json
+    $gpuRow = @($doc4.checks | Where-Object { $_.name -eq 'gpu-plans' })[0]
+    Check 'the gpu row says skipped, none and that it does not decide' ($gpuRow.status -eq 'skipped' -and $gpuRow.severity -eq 'none' -and $gpuRow.decides -eq $false)
+    Check 'the gpu row keeps the probe sentence' ((@($gpuRow.excerpt) -join ' ') -like '*no CUDA device*')
+    Check 'and the gpu row adds no red to the reading' (@($doc4.reading_record.reds | Where-Object { $_.test -eq 'gpu-plans' }).Count -eq 0)
+    Check 'the plan red is still there beside it' (@($doc4.reading_record.reds | Where-Object { $_.test -eq 'a.red' }).Count -eq 1)
+
     # A run whose summary never came back: the note says so, and nothing is invented.
     $note2 = Add-CamelCheckEntries -SummaryPath '' -Entries $entries
     Check 'no summary is said out loud, not written over' ($note2 -like '*console only*')

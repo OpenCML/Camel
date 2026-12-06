@@ -288,10 +288,28 @@
 # of one, so it takes its own tokens.
 #
 # What it prints is `check=gpu-plans total=<n> pass=<n> fail=<n> skip=<n> red=[<names>]
-# red_more=<n> seconds=<n> state=<read|noslot|nosummary> mode=report`. `state` says whether the layer
-# was read at all: 'noslot' is a layer some of whose cases got no token within the wait (the runner
-# exits 2 for that; no reading, and no red invented from it), 'nosummary' is an
-# observation that could not read its own runner.
+# red_more=<n> seconds=<n> state=<read|noslot|nosummary|not-applicable> mode=report`. `state` says
+# whether the layer was read at all: 'noslot' is a layer some of whose cases got no token within the
+# wait (the runner exits 2 for that; no reading, and no red invented from it), 'nosummary' is an
+# observation that could not read its own runner, and 'not-applicable' is a host with no CUDA device
+# (see below).
+#
+# --- whether the host can be observed is the host's answer, not the caller's --
+# The gpu layer is observable only where there is a device to observe it on, and that is a fact about
+# the machine. So the run script asks the host for a device once, with the tool that already answers
+# that question -- `test/tools/have-cuda-device.mjs`, whose answer also drives the gpu plans' own
+# `skip_unless` -- and the answer decides, in that one place: with a device the sweep below runs; with
+# none, the run prints one line naming the probe's own sentence (no driver, no visible device, or a
+# device held by another process are three different answers and are kept apart), emits
+# `state=not-applicable` with nothing in it, and does not sweep. A probe that never started at all --
+# the pool gave it no token -- is not that answer: it reads `state=noslot`, a reading that was not
+# taken, and decides nothing either. Nothing is compared with the baseline,
+# nothing reaches the exit code, and the reading carries a row with `status: skipped`, `severity:
+# none`, `decides: false` -- the shape of "asked, and the answer is about the machine". There is no
+# switch: a caller that could declare the host's hardware would be a second place where the same fact
+# is recorded, and the two would drift. On such a host the sweep is not merely useless -- its red set
+# moves from run to run (the same host named 13, 18 and 12 cases in three runs an hour apart), so a
+# ratchet over it would put the machine's noise in front of the code's.
 #
 # --- and the ratchet is what keeps it from being background noise -------------
 # A report-only reading with no ratchet is a reading nobody has to act on: the layer could grow a new
@@ -316,7 +334,8 @@
 #   * a sweep that was never taken (`state=noslot`) decides nothing and says so; a sweep whose runner
 #     printed no summary (`state=nosummary`) is a fault in this observation, printed as one, and it
 #     decides nothing either -- the exit code is for a gpu case that turned red, not for a host that
-#     was busy or a tool that broke.
+#     was busy or a tool that broke; and a host with no CUDA device (`state=not-applicable`) was not
+#     swept at all, so there is nothing to ratchet: that run's exit code is the build's or the plan's.
 #
 # **This does not stand in for the fix, and it does not guard the layer.** The line makes a red gpu
 # case visible, the ratchet makes the *next* one visible without a person watching, and nothing here
@@ -557,12 +576,9 @@ param(
     # An unknown name is exit 2 before anything runs; see "what the panel sees" and the -Check
     # section of the header for the stages and the exit code.
     [string[]]$Check = @(),
-    # Leave the gpu observation out. Every run that takes a reading also runs test/plans/gpu once and
-    # prints one `check=gpu-plans ... mode=report` line (see the header, "the gpu layer is observed,
-    # and never gates"); it never decides the exit code. This switch is for a run that wants the
-    # gate's own readings without that extra sweep -- and it names what it left out, because an
-    # absent line and a green one read the same from the outside.
-    [switch]$NoGpuWatch,
+    # (The gpu observation has no switch. Whether this host can be observed at all is the host's own
+    # fact, so it is read on the host -- by the run script's CUDA probe, the same one the gpu plans'
+    # `skip_unless` uses -- and the run prints what the host answered. A caller never declares it.)
     # Carry one row per case back from the plan stage: `--list-known` goes to the runner, and the rows
     # travel on this run's own stream between two markers, after the plan's output and before the
     # checkers. The block's presence is the only sign the channel ran -- a consumer must not read a
@@ -1340,18 +1356,17 @@ $namedOnlySkipped = @($namedOnlyNames | Where-Object { $checkNames -notcontains 
 #
 # It rides any run that takes a reading -- a plan, -Changed, or the check stage -- and not a
 # build-only run (nothing to compare) or a -UpdateGolden run (an authoring pass that rewrites goldens
-# and reads none of them back). `-NoGpuWatch` is the explicit way out, and it says so out loud: a
-# missing line and a green one read the same from the outside.
+# and reads none of them back). Whether the host can be observed at all is the host's answer: the run
+# script asks it once for a CUDA device, and a host without one prints `state=not-applicable` with the
+# probe's own sentence instead of sweeping the layer. A caller has nothing to declare and nothing to
+# leave out, so a missing line is not a thing a caller can ask for and a green one is never implied.
 $gpuObservationName = 'gpu-plans'
 # The recorded red set, read here rather than on the host: the worktree's copy is the one a lane
 # edits when it records or clears a red, and this side is where the exit code is decided.
 $gpuBaselineRel = 'internal/tools/gpu-plans.exceptions.txt'
 $gpuBaselinePath = Join-Path $Path $gpuBaselineRel
 $gpuReadingWanted = $Plan.Count -gt 0 -or $Changed -or $checkNames.Count -gt 0
-$gpuWanted = (-not $NoGpuWatch) -and (-not $UpdateGolden) -and $gpuReadingWanted
-if ($NoGpuWatch -and $gpuReadingWanted) {
-    Write-Host "[camel-remote] -NoGpuWatch: the gpu plans were not run, so this run prints no gpu reading (test/plans/gpu is observed and never gates a known red; see the header)"
-}
+$gpuWanted = (-not $UpdateGolden) -and $gpuReadingWanted
 
 # --- the citation walk is not a check somebody asks for ----------------------
 # `check-doc-links --citations` is an entry of the table above, so `-Check all` runs it -- and that
@@ -1370,7 +1385,7 @@ if ($NoGpuWatch -and $gpuReadingWanted) {
 # the caller may leave out. It is the same table entry -- the invocation cannot drift into a
 # paraphrase -- and it is a wall and not `reportOnly`, because a citation that points at nothing is a
 # broken promise in the tree and a report nobody has to act on is exactly how those two survived. It
-# costs about 2 s against the checkout, and `-NoGpuWatch` does not reach it: that switch declines a
+# costs about 2 s against the checkout, and an unobservable gpu layer does not reach it: that is a
 # plan run on devices, and this is a static read.
 #
 # A build-only run (`-Path` with neither `-Plan` nor `-Changed`) is left out on purpose: it takes no
@@ -2650,9 +2665,12 @@ $checkCaptured = New-Object System.Collections.Generic.List[string]
 $checkCaptureTotal = 0
 # The gpu observation's own reading, kept apart from the check results: it is not one of the checks
 # and it does not pass through `$checkers`, but its `red=[...]` is what the ratchet below compares
-# with the recorded red set. Null means the observation did not run (a -NoGpuWatch run, a build-only
-# run) or never printed a reading.
+# with the recorded red set. Null means the observation did not run (a build-only run) or never
+# printed a reading.
 $gpuReading = $null
+# The sentence the host's CUDA probe printed when it found no device. Set only in that case, and it
+# is what the run's reading says instead of a sweep: "not applicable" with the reason the probe gave.
+$gpuNotApplicable = ''
 # Why each red is red, by case name: the `-evidence` line that follows the reading. Empty when the
 # host printed none (an older host script), which reads as "no reason recorded for any case".
 $gpuEvidence = @{}
@@ -3744,6 +3762,16 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
         $gpuBlock = @"
 
 # --- the gpu layer: observed, never gating (see the header) -----------------
+# Whether this host has a CUDA device is asked here, once, with the tool that already answers that
+# question (`test/tools/have-cuda-device.mjs`, the same probe the gpu plans' own `skip_unless`
+# asks), and it is asked before the sweep: on a host without one the sweep names a different red
+# set every run, and comparing that with a recorded set would put a machine's noise in front of the
+# code. The probe starts the compiler, so it takes a token like every other process this run starts.
+echo '[camel-remote] --- $($gpuObservationName): node test/tools/have-cuda-device.mjs 0 ---'
+gpu_probe_file='$remoteScratch/$gpuObservationName-device.out'
+CAMEL_JOBS=1 "`$CAMEL_RUN" plan --lane "`${CAMEL_LANE:-}" --branch "`${CAMEL_BRANCH:-}" -- bash -c 'node test/tools/have-cuda-device.mjs 0' > "`$gpu_probe_file" 2>&1
+gpu_probe_code=`$?
+if [ "`$gpu_probe_code" -eq 0 ]; then
 echo '[camel-remote] --- $($gpuObservationName): $shownGpu ---'
 # The observation is a plan run like any other: `camel-run plan` opens it at the width asked for and each
 # case takes one token from the pool. A case that gets no token within the wait is 'no token' in the
@@ -3857,6 +3885,28 @@ else
     echo "check=$($gpuObservationName)-skipped [`${gpu_skipped}]"
     echo "[camel-remote] --- $($gpuObservationName): exit `$gpu_code ---"
 fi
+else
+    # Two different things can make the probe exit non-zero, and they must not read the same: the
+    # probe answering "no usable device here" is a fact about the machine, while a probe that never
+    # started (the pool gave it no token) is a reading that was not taken. The probe's own sentence
+    # is what tells them apart -- and it is also what keeps "no driver", "no visible device" and
+    # "the device is held by another process" apart, because a single sentence written here would
+    # flatten those three into one.
+    gpu_probe_why=`$(grep -v -e '^[[:space:]]*`$' -e '^\[camel' "`$gpu_probe_file" | tail -n 1 | cut -c1-300)
+    [ -z "`$gpu_probe_why" ] && gpu_probe_why="the CUDA probe exited `$gpu_probe_code and printed nothing"
+    if grep -qE 'tiles:available\(\)|cannot run ' "`$gpu_probe_file"; then
+        # The probe answered: this host has no usable device, so there is no layer to observe.
+        echo "[camel-remote] $($gpuObservationName): not applicable on this host (no CUDA device), so nothing was swept: `$gpu_probe_why"
+        echo "__CAMEL_REMOTE_GPU_NOT_APPLICABLE__ `$gpu_probe_why"
+        echo "check=$($gpuObservationName) total=0 pass=0 fail=0 skip=0 red=[] red_more=0 seconds=0 state=not-applicable mode=report"
+    else
+        # The probe was never run: that is not the host saying it has no device.
+        echo "[camel-remote] $($gpuObservationName): the CUDA probe never ran (exit `$gpu_probe_code), so the gpu layer was not read: `$gpu_probe_why"
+        echo "check=$($gpuObservationName) total=unknown pass=unknown fail=unknown skip=unknown red=[unknown] red_more=0 seconds=0 state=noslot mode=report"
+    fi
+    echo "[camel-remote] --- $($gpuObservationName): exit 0 ---"
+fi
+rm -f "`$gpu_probe_file"
 "@
     }
 
@@ -5754,6 +5804,15 @@ exit `$code
                 Set-BuildPhase 'checks' $run.lastLine
                 return
             }
+            if ($line -match '^__CAMEL_REMOTE_GPU_NOT_APPLICABLE__ (.*)$') {
+                # The host answered that it has no CUDA device. The sentence is the probe's own and
+                # travels to the two places a reader looks (the console line and the reading row);
+                # the exit code is untouched, because a machine with no device is not a red layer.
+                $gpuNotApplicable = $Matches[1].Trim()
+                $run.lastLine = "[camel-remote] gpu-plans: not applicable on $sshHost (no CUDA device)"
+                Publish-Run
+                return
+            }
             if ($line -match '^BUILD_EXIT=(\d+)\s*$') {
                 $buildExit = [int]$Matches[1]
                 $buildFinishedAt = Get-Date
@@ -6450,13 +6509,20 @@ if ($FromThisRun -and $FetchFile -ne '') {
     }
     foreach ($result in $gpuObserved) {
         $gpuReds = if ($null -ne $gpuReading) { @($gpuReading.red) } else { @() }
+        # A host with no CUDA device has no observation, and the row says that instead of a pass and
+        # instead of a red: `skipped` + `severity: none` + `decides: false` is the shape of "asked,
+        # and the answer is about the machine", so nobody reads it as a green layer or as a red one.
+        $gpuApplicable = -not ($null -ne $gpuReading -and $gpuReading.state -eq 'not-applicable')
+        $notApplicableRow = if ($gpuNotApplicable) { $gpuNotApplicable } else { 'the host has no CUDA device' }
         $checkEntries += [pscustomobject]@{
             name = $gpuObservationName; exit = [int]$result.exit
-            status = if ($result.exit -eq 0 -and $gpuReds.Count -eq 0) { 'pass' } else { 'fail' }
-            severity = if ($result.exit -eq 0 -and $gpuReds.Count -eq 0) { 'green' } else { 'red' }
+            status = if (-not $gpuApplicable) { 'skipped' } elseif ($result.exit -eq 0 -and $gpuReds.Count -eq 0) { 'pass' } else { 'fail' }
+            severity = if (-not $gpuApplicable) { 'none' } elseif ($result.exit -eq 0 -and $gpuReds.Count -eq 0) { 'green' } else { 'red' }
             plan = 'gpu'; decides = $false
-            excerpt = @($result.excerpt); findings = $null
-            lines = $result.lines; truncated = [bool]$result.truncated
+            excerpt = if (-not $gpuApplicable) { @("not applicable on this host (no CUDA device): $notApplicableRow") } else { @($result.excerpt) }
+            findings = $null
+            lines = if (-not $gpuApplicable) { 1 } else { $result.lines }
+            truncated = if (-not $gpuApplicable) { $false } else { [bool]$result.truncated }
         }
     }
     if ($checkEntries.Count -gt 0) {
@@ -6510,9 +6576,17 @@ if ($FromThisRun -and $FetchFile -ne '') {
     # The gpu reading, named as what it is: one line, and the two things a reader could otherwise get
     # wrong -- that it was one of the checks above (it was not) and that a red there decides this run
     # (it does not). Printed after the check list so it is read after the count it is not part of.
+    # A host with no CUDA device gets its own sentence: "exit 0" would read as a green gpu layer, and
+    # what happened is that the layer was not asked of this machine at all.
     foreach ($result in $gpuObserved) {
-        Write-Host ("[camel-remote]   {0} exit {1} (report only: does not decide the run, and is not one of the checks counted above)" -f `
-            $result.name, $result.exit)
+        if ($null -ne $gpuReading -and $gpuReading.state -eq 'not-applicable') {
+            $notApplicableWhy = if ($gpuNotApplicable) { $gpuNotApplicable } else { 'the host has no CUDA device' }
+            Write-Host ("[camel-remote]   {0} not applicable on this host (no CUDA device): {1}" -f `
+                $result.name, $notApplicableWhy)
+        } else {
+            Write-Host ("[camel-remote]   {0} exit {1} (report only: does not decide the run, and is not one of the checks counted above)" -f `
+                $result.name, $result.exit)
+        }
     }
 
     # --- the gpu ratchet -----------------------------------------------------
@@ -6548,7 +6622,15 @@ if ($FromThisRun -and $FetchFile -ne '') {
                 }
             }
         }
-        if ($gpuReading.state -ne 'read') {
+        if ($gpuReading.state -eq 'not-applicable') {
+            # The host has no CUDA device. Nothing was swept, so there is nothing to compare, and the
+            # run says which of the two it is: not "the layer was not read" (that would be a busy host
+            # or a broken runner, both of which can hide a reading) but "there is no layer to read
+            # here". The probe's sentence is the reason a reader needs, and no exit code comes of it.
+            $notApplicableWhy = if ($gpuNotApplicable) { $gpuNotApplicable } else { 'the host has no CUDA device' }
+            Write-Host "[camel-remote] gpu-plans: not applicable on this host (no CUDA device): $notApplicableWhy"
+            Write-Host "[camel-remote] gpu-plans: nothing was compared with $gpuBaselineRel, and this run's exit code does not come from the gpu layer"
+        } elseif ($gpuReading.state -ne 'read') {
             $why = if ($gpuReading.state -eq 'noslot') {
                 'the host gave it no token, so the gpu layer was not read'
             } else {
