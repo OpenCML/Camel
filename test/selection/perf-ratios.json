@@ -1,0 +1,35 @@
+{
+  "schema": "camel-perf-ratios/1",
+  "metric": "cpu",
+  "limits": {
+    "ratio": 1.5,
+    "anchorDrift": 0.2
+  },
+  "anchor": {
+    "ms": 180,
+    "host": "tangshan88 32 cpus 6.8.0-138-generic"
+  },
+  "hostname": "tangshan88",
+  "nproc": 32,
+  "load": {
+    "comparable": true,
+    "load1": 28.15,
+    "nproc": 32,
+    "availableCores": null,
+    "drift": null,
+    "driftLimit": null,
+    "host": {
+      "now": null,
+      "table": null
+    },
+    "reason": null,
+    "sentence": "load 28.15 of 32 cores"
+  },
+  "revision": "051f25203b23f713b2c9885f0ced2c95fbdf0625",
+  "ratios": {
+    "perf.fib/fvm_timeit": 9.5,
+    "perf.fib/inline_fvm_timeit": 9.526,
+    "perf.fib/inline_jit_timeit": 1.069,
+    "perf.fib/jit_timeit": 0.997
+  }
+}
