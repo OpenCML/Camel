@@ -1399,8 +1399,9 @@ gc_node_ref_t resolveValueCandidate(
 /// reader in the region around it would make code that runs only while the repetition does look
 /// like something the caller always has, and the commit refuses the graph by that name.
 ///
-/// A value already in `intoControl` (or in the body, when that is what was asked for) is returned
-/// unchanged. A region whose owner is gone is a value this cannot place, and answers nothing.
+/// A value in the region the call is in, or in a region around it, already runs whenever the caller
+/// does and is returned unchanged: a body's value read inside an arm is not below the arm. A region
+/// whose owner is gone is a value this cannot place, and answers nothing.
 gc_node_ref_t exitThroughNestedControlRegions(
     const GraphDraft &draft, gc_node_ref_t value, uint32_t intoControl) {
     gc_node_ref_t current = value;
@@ -1408,7 +1409,7 @@ gc_node_ref_t exitThroughNestedControlRegions(
     // malformed region table, not a licence to loop.
     for (size_t steps = 0; current != kInvalidNodeRef && steps < 64; ++steps) {
         const uint32_t here = controlRegionOf(draft, current);
-        if (here == intoControl) {
+        if (here == intoControl || draft.regionWithin(here, intoControl)) {
             return current;
         }
         const GCRegion &region = draft.region(here);
