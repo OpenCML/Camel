@@ -225,7 +225,7 @@ function configFor(gate, pin, lane, jobs) {
         label: `stage2-${gate.item}-${Object.keys(pin.gates).find((key) => pin.gates[key] === gate)}`,
         a: { name: 'baseline', commit: pin.baseline.commit, install: pin.baseline.install },
         b: { name: 'lane', commit: lane.revision || null, install: pin.lane.install },
-        select: { plans: gate.plans, skip_tiers: ['debug'] },
+        select: { plans: gate.plans, skip_tiers: [] },
         compare: { output: true, graph: true, time: true },
         output: { bound_ulp: 2, bits: 53, overrides: [] },
         graph: { pass: 'std::gir' },

@@ -146,7 +146,7 @@ function runTestCli(args, extraEnv = {}) {
 }
 
 function statusLines(output) {
-    return [...output.matchAll(/^\[(PASS|FAIL|XFAIL|SKIP|FLAKY)\] (\S+)/gm)].map((match) => `${match[1]} ${match[2]}`)
+    return [...output.matchAll(/^\[(PASS|FAIL|XFAIL|SKIP)\] (\S+)/gm)].map((match) => `${match[1]} ${match[2]}`)
 }
 
 // This fixture's own status lines: the entries whose name carries `needle`, in the order the run
@@ -771,21 +771,16 @@ if (tierLinesMilestone.join(', ') !== 'PASS tier.milestone') {
 if (!tierAll.output.includes('[SUMMARY] total: 22, pass: 22, fail: 0')) {
     problems.push(`--tier all (directory): unexpected summary (${summaryLine(tierAll.output)})`)
 }
-// `all` is the Release layers, fast, slow and milestone: the debug-layer test of the fixture must
-// stay out of it, because an aborting test would run against the Release binary and never abort.
-if (tierLinesAll.includes('PASS tier.debug')) {
-    problems.push('--tier all ran the debug test; the debug layer is opt-in')
+// There is no debug layer: an entry that needs a Debug build says `build = ["debug"]` and is skipped
+// with that reason on another build, and asking for the layer by name is refused before anything
+// starts. This one writes no run directory at all, which is why it is not a subject of any other run
+// here.
+const debugTier = runRunner(['--tier', 'debug', tierDir])
+if (debugTier.status === 0 || !debugTier.output.includes('--tier must be one of')) {
+    problems.push(`--tier debug: expected the name to be refused, got exit ${debugTier.status}: ${debugTier.output.slice(0, 200)}`)
 }
-// A debug layer runs on the Debug build; asking for it on the Release build is a contradiction
-// the runner refuses before it starts a test. This one writes no run directory at all, which is
-// why it is not a subject of any other run here.
-const debugOnRelease = runRunner(['--tier', 'debug', '--build', 'release', tierDir])
-if (debugOnRelease.status === 0 || !debugOnRelease.output.includes('--tier debug runs on the Debug build')) {
-    problems.push(`--tier debug --build release: expected a refusal, got exit ${debugOnRelease.status}: ${debugOnRelease.output.slice(0, 200)}`)
-}
-// A named plan file is read at the layer like a directory. The two layers below are named
-// explicitly, and each starts only the entry of its own layer; `--tier all` starts all but the
-// debug one.
+// A named plan file is read at the layer like a directory. The layers below are named explicitly,
+// and each starts only the entry of its own layer; `--tier all` starts every entry.
 for (const [label, run, only] of [
     ['--tier slow', runRunner(['--tier', 'slow', tierPlan]), 'PASS tier.slow'],
     ['--tier milestone', runRunner(['--tier', 'milestone', tierPlan]), 'PASS tier.milestone'],
@@ -1298,10 +1293,6 @@ function planExemption(planFile, planText) {
     }
     if (selfExcepted.some((entry) => rel === entry || rel.startsWith(entry))) {
         return 'the test/plans self rule deliberately excludes it (GC stress, progen)'
-    }
-    const topLevel = planText.split(/^\[\[/m)[0]
-    if (/^[ \t]*tier[ \t]*=[ \t]*"debug"/m.test(topLevel)) {
-        return 'it is in the debug layer, which `--changed` never runs'
     }
     if (planCasePaths(planFile).length === 0 && /^\[\[sweeps\]\]/m.test(planText)) {
         return 'it has no cases of its own: it sweeps the cases of other plans, and only its plan file selects it'
@@ -1853,80 +1844,6 @@ if (!rerunRunName || !twiceRunName) {
     }
 }
 
-// --- an entry that declares itself intermittent gets one re-run, and nothing more ----------------
-// Three runs over three fixture plans, because the field's whole claim is about which world the
-// second attempt lands in:
-//
-//   * flaky.plan.toml: `flaky.then_passes` fails its first attempt and passes the re-run, so the run
-//     reports `[FLAKY]` and counts it in `flaky`, never in `pass` -- and its case line says the pass
-//     came second. The same plan's `flaky.passes_first_time` is green first time and carries the
-//     field too: it has to read as a plain `[PASS]`. That pair is the difference between this field
-//     and `known_fail`, whose mark turns a pass into `marked known_fail but passes`;
-//   * flaky_twice.plan.toml: the case fails on both attempts and stays red. A re-run is an attempt,
-//     not an excuse, so the run's exit code and its `fail` count see a failure;
-//   * empty_flaky.plan.toml: the field written with nothing in it is refused where the plan is
-//     loaded, by file, entry and field, before any entry of that plan runs.
-// The summaries are asserted as text: `flaky: N` is the number a promotion reads, and a count that
-// disagreed with the roster below it would be two readings of one run.
-const flakyRun = runRunner([path.join(here, 'flaky', 'flaky.plan.toml')])
-const flakyLines = statusLines(flakyRun.output)
-// The order is the plan's: the control entry runs where it is written, and the case that fails
-// is printed at the end of the run, where its second attempt happened.
-const flakyOrder = ['PASS flaky.passes_first_time', 'FLAKY flaky.then_passes']
-if (flakyLines.join(' | ') !== flakyOrder.join(' | ')) {
-    problems.push(`flaky: the verdicts or their order moved (${flakyLines.join(', ') || 'none'})`)
-}
-if (!flakyRun.output.includes('[SUMMARY] total: 2, pass: 1, fail: 0, flaky: 1, re-run: 1, re-run passed: 1')) {
-    problems.push(`flaky: unexpected summary (${summaryLine(flakyRun.output)})`)
-}
-if (flakyRun.status !== 0) {
-    problems.push(`flaky: a run whose flaky case passed on its re-run did not exit green (exit ${flakyRun.status})`)
-}
-// The case line says how the green was reached: the first attempt failed, the second is the one that
-// passed, and the load is printed beside it for the same reason a timed-out re-run prints it.
-const flakyLine = flakyRun.output.split('\n').find((line) => line.startsWith('[FLAKY] flaky.then_passes'))
-if (!/^\[FLAKY\] flaky\.then_passes .*failed on the first pass, passed in \d+\.\d+ (?:s|ms) on re-run \(load /.test(flakyLine || '')) {
-    problems.push(`flaky: the verdict line does not say how it passed (${flakyLine || 'missing'})`)
-}
-// The name a promotion has to be able to list: under the summary, once, carrying the same name.
-const flakyRoster = flakyRun.output.split('\n').filter((line) => line.includes('passed on the second attempt only'))
-if (flakyRoster.length !== 1 || !flakyRoster[0].includes('flaky.then_passes')) {
-    problems.push(`flaky: the roster of names that only passed on the re-run is ${JSON.stringify(flakyRoster)}`)
-}
-if (!flakyRoster.every((line) => line.startsWith('[INFO] '))) {
-    problems.push('flaky: the roster line wears a status tag, so it would read as a second verdict')
-}
-// And the case that was green first time is a plain pass: no roster row, no mark, one `[PASS]`.
-const firstTimeLines = flakyRun.output.split('\n').filter((line) => line.includes('flaky.passes_first_time'))
-if (firstTimeLines.length !== 1 || !firstTimeLines[0].startsWith('[PASS] flaky.passes_first_time')) {
-    problems.push(`flaky: a first-time pass of a flaky-marked case is ${JSON.stringify(firstTimeLines)}`)
-}
-// Two runs: one where the re-run is the difference, one where it is not.
-const flakyTwiceRun = runRunner([path.join(here, 'flaky', 'flaky_twice.plan.toml')])
-if (statusLines(flakyTwiceRun.output).join(' | ') !== 'FAIL flaky.never_passes') {
-    problems.push(`flaky: a case that failed both attempts is ${JSON.stringify(statusLines(flakyTwiceRun.output))}`)
-}
-if (!flakyTwiceRun.output.includes('[SUMMARY] total: 1, pass: 0, fail: 1, re-run: 1, re-run passed: 0')) {
-    problems.push(`flaky: unexpected summary for the twice-failed case (${summaryLine(flakyTwiceRun.output)})`)
-}
-if (flakyTwiceRun.status === 0) {
-    problems.push('flaky: a case that failed on both attempts did not make the run red')
-}
-const twiceLine = flakyTwiceRun.output.split('\n').find((line) => line.startsWith('[FAIL] flaky.never_passes'))
-if (!/^\[FAIL\] flaky\.never_passes .*failed on the first pass, failed again on re-run \(load /.test(twiceLine || '')) {
-    problems.push(`flaky: the twice-failed line does not say both attempts failed (${twiceLine || 'missing'})`)
-}
-if (flakyTwiceRun.output.includes('passed on the second attempt only')) {
-    problems.push('flaky: a case that failed both attempts was rostered as passing on its second')
-}
-// A field with no reason is refused, by name, before the plan's entries run.
-const emptyFlakyRun = runRunner([path.join(here, 'flaky', 'empty_flaky.plan.toml')])
-if (!emptyFlakyRun.output.includes("test 'flaky.empty_reason': flaky must be a non-empty string")) {
-    problems.push(`flaky: an empty flaky field was not refused (${emptyFlakyRun.output.trim().split('\n').slice(-3).join(' / ')})`)
-}
-if (emptyFlakyRun.status === 0) {
-    problems.push('flaky: a plan whose flaky field is empty ran green')
-}
 // A reading, printed and used by nothing: how many child runs it took, what width this file put
 // them at, and what the run cost in wall time on this host. `timeout_ms` is untouched -- that is
 // what makes this line safe to add, and why it is a reading rather than a decision.

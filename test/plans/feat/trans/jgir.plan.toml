@@ -72,7 +72,7 @@ verify_script = """
 
 [[tests]]
 name = "funcvalue_text_jgir"
-tier = "debug"
+build = ["debug"]
 desc = "Four small programs that hold a function value -- a top-level function value, a closure a call returns, a function value taken as a parameter, and one printed -- through `std::jgir std::nop`: the exit code, whether the document parses, and whether the function value came out as text or as a field."
 kind = "behavior"
 tool = "python"
@@ -85,7 +85,7 @@ timeout_ms = 600000
 
 [[tests]]
 name = "funcvalue_text_print"
-tier = "debug"
+build = ["debug"]
 desc = "The same programs run as themselves, so the `println` of a function value happens: the exit code and the first diagnostic, which is what a readable refusal has to replace an abort with."
 kind = "behavior"
 tool = "python"
@@ -98,7 +98,7 @@ timeout_ms = 600000
 
 [[tests]]
 name = "funcvalue_text_refuse"
-tier = "debug"
+build = ["debug"]
 desc = "The program whose printed value has no text (`stream_pull` under `std::opt`): `std::gir` asks the printer for one -- the readable refusal is the reading -- and `std::jgir` asks for none and writes the document. Exit codes and the refusal text."
 kind = "behavior"
 tool = "python"

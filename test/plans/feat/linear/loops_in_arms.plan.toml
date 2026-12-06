@@ -1,7 +1,6 @@
 id = "linear.loops_in_arms"
 order = 357
 tier = "fast"
-debug_tier = true # also selected by --tier debug (Debug build)
 tags = ["feat", "linear", "loops"]
 desc = "A loop written as the value of a branch arm: the first round starts where the region of the arm starts, so a loop in an arm gives the value of the same loop in the function body. The matrix of shapes on every back end (nvm, fvm, jit, prl, prl without bytecode) and in every mode (interpreted, compiled, compiled without inlining, the macro evaluator), and the commit-time check that the condition and body regions of a loop are regions of where the loop is."
 

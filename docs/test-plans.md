@@ -93,8 +93,9 @@ The rules, each one enforced where it is cheap to:
   may omit the suffix: `test/plans/feat/exemplars` resolves to
   `test/plans/feat/exemplars.plan.toml`, and a bare plan id such as `feat.exemplars` resolves
   the same way. A path that is neither a directory nor a plan is still an error.
-- `node scripts/test.js --tier debug` runs the debug layer (see "The Debug Build And The Debug
-  Layer"); it builds nothing and refuses to run without a Debug binary.
+- `node scripts/test.js --build debug` runs a Debug build (see "The Debug Build"); it builds
+  nothing and refuses to run without a Debug binary. The entries that need one say
+  `build = ["debug"]` and are skipped with that reason on any other build.
 - `--build release|debug` picks the build a run addresses: `release` is `out/latest` (the
   default), `debug` is `out/debug`. `CAMEL_TEST_BUILD` sets the same thing for a shell session.
 - `--camel <path>` names the install a run measures instead: the `camel` binary at that path is
@@ -252,9 +253,10 @@ tests) or on one `[[tests]]` entry (an override), with the values `fast`, `slow`
   `node scripts/test.js test/plans --tier milestone --jobs 8`.** A red in it is an ordinary red:
   it is reworked and re-gated like any other, and it gets no ledger of its own -- the reading is the
   run's `[SUMMARY]` line together with the names of the entries that failed.
-- `debug` is a test that is only meaningful with assertions compiled in: it aborts on purpose,
-  or it checks something a Release build removes. It runs only under `--tier debug`, never under
-  `fast`, `slow`, `milestone` or `all`, because those four run the Release binary.
+- `debug` is not a layer. A test that is only meaningful with assertions compiled in -- it aborts
+  on purpose, or it checks something a Release build removes -- is an ordinary entry of its layer
+  that says `build = ["debug"]`: a run measuring another build skips it with the reason, and a
+  Debug build run of that layer starts it. `--tier debug` is not a name the runner accepts.
 
 A layer is defined by the rule above and not by how many tests are in it: the count moves with every
 case the tree gains, so a number written here would be a claim nobody re-measures. How many tests a
@@ -356,17 +358,18 @@ Rules for a new test:
 - A test that needs another test's result (`compare_to`, `backends_agree`) is kept in the same
   layer as that test. When a layer filter would separate them, the runner keeps the reference
   too, so a selected test never fails only because its baseline was filtered out.
-- A plan written before the split still works: any `tier` other than `slow`, `milestone` or
-  `debug` is the fast layer.
+- A plan written before the split still works: any `tier` other than `slow` or `milestone` is the
+  fast layer.
 - Naming a plan **file** as the target runs all its tests, whatever `--tier` says; the layer
   still filters a directory target and the whole tree. This keeps a named slow test reachable
   without `--tier all` and keeps `--tier` meaningful for a broad run.
-- A debug test that expects an abort states `expect_signal = "ABRT"` (the process dies of the abort,
-  and there is no exit code to compare) and asserts the message, and also asserts that the "not
-  caught" line is **absent**: the positive form is what makes a missing guard a failure instead of a
-  pass.
+- A test that expects an abort states `expect_signal = "ABRT"` (the process dies of the abort, and
+  there is no exit code to compare) and asserts the message, and also asserts that the "not caught"
+  line is **absent**: the positive form is what makes a missing guard a failure instead of a pass.
+  Such an entry also says `build = ["debug"]`, because the guard it reads is compiled out of a
+  Release build.
 
-## The Debug Build And The Debug Layer
+## The Debug Build
 
 A Release build compiles the debug assertions out (`NDEBUG`), so a test that relies on one can
 only run against a Debug build. The two builds are kept in separate trees:
@@ -381,56 +384,62 @@ runner never reads `out/latest` for a debug run and never silently falls back. B
 checks that the binary exists and that `camel --version` says `(Debug ...)`, and exits 2 with
 both the path it wanted and the build command when either check fails.
 
-`--tier debug` selects:
+An entry that relies on an assertion -- it aborts on purpose, or it checks something a Release
+build removes -- says which build it is worth running on, in the field every build requirement is
+written in (see "The builds an entry is worth running on"):
 
-- the plans marked `debug_tier = true`: the plans that exercise views, data blocks and the
-  executor hot paths, where a view or a store bug would surface, and
-- the tests whose own `tier` is `debug` (the deliberate abort).
+```toml
+# test/plans/feat/mm/blocks.plan.toml
+[[tests]]
+name = "blocks.view_escape_aborts"
+build = ["debug"]
+```
 
-The plans marked `debug_tier` keep their ordinary layer: they run fast in Release and are
-re-run against the Debug binary by the debug layer. Each test's timeout is multiplied by four on
-the Debug build, because unoptimised code runs the same loops tens of times slower; a test that
-exceeds that is still a failure, not a slow machine. With no target on the command line the
-debug layer scans the whole plan tree, because its abort case lives in `test/plans/debug`, which
-the ordinary `smoke` + `feat` default does not reach. Naming a plan file still narrows it:
+It stays an ordinary entry of its ordinary layer: a Release run of that layer reaches it and
+**skips it with the reason**, and a Debug build run starts it.
+
+```text
+[SKIP] blocks.view_escape_aborts  build: this entry declares build = [debug]; this build is Release
+```
 
 ```powershell
 npm run debug
-node scripts/test.js --tier debug                       # every marked plan + test/plans/debug
-node scripts/test.js --tier debug test\plans\feat\linear # only what is marked under that directory
-node scripts/test.js --build debug test\plans\feat\mm\complex.plan.toml  # one plan's entries of the default layer
+node scripts/test.js --build debug test\plans\feat\mm\blocks.plan.toml  # one plan's entries of the default layer
 ```
 
-The debug layer is opt-in: `npm run test`, `npm run test:all` and `--changed` never run it, so an
-ordinary run pays nothing for it.
+There is no debug layer and no `--tier debug`: the build an entry needs is a property of the
+entry, and the layer that selects it is its tier like every other entry's. Each test's timeout is
+multiplied by four on the Debug build, because unoptimised code runs the same loops tens of times
+slower; a test that exceeds that is still a failure, not a slow machine.
 
-### A plan that needs a Profile build: `profile_build = true`
+### An entry that needs a Profile build: `build = ["profile"]`
 
 Some cases read output only a Profile build produces -- the profiler's own counters, the cost
 probes. On a Release build they cannot pass, and they cannot honestly be called red either: the
-build under them lacks the instrumentation the case reads. Such a plan declares it:
+build under them lacks the instrumentation the case reads. The plan that holds them says which
+build they need, once for all of its entries:
 
 ```toml
-# test/plans/feat/runtime/cost_probes.plan.toml
-profile_build = true
+# test/plans/feat/runtime/cost_probes_profile.plan.toml
+build = ["profile"]
 
 [[tests]]
-name = "cost_probes.macro_call"
+name = "cost_probes.commit_counts_all_asks_the_whole_program"
 kind = "behavior"
-case = "test/cases/runtime/cost_probes/macro_call.cml"
+case = "test/cases/runtime/commit_check/all_graphs.cml"
 ```
 
 Every entry of that plan is then **skipped with the reason**, on every layer and every run that is
 not the Profile build:
 
 ```text
-[SKIP] cost_probes.macro_call  needs a profile build (the plan declares profile_build = true); this build is Release
+[SKIP] cost_probes.commit_counts_all_asks_the_whole_program  build: the plan declares build = [profile]; this build is Release
 ```
 
 and it runs when the run measures that build:
 
 ```powershell
-node scripts/test.js --build profile test\plans\feat\runtime\cost_probes.plan.toml
+node scripts/test.js --build profile test\plans\feat\runtime\cost_probes_profile.plan.toml
 ```
 
 The question the field asks is *which build the binary under the run is*, not where it was built or
@@ -488,16 +497,14 @@ case = "test/cases/compile/one_exception.cml"
 build = ["release", "profile"]   # this one reads only the program's own diagnostics
 ```
 
-The build is read the same way `profile_build` reads it: from the measured binary's `--version`,
-once per run, not from `--build` and not from the install directory (see above).
+The build is read from the measured binary's `--version`, once per run, not from `--build` and not
+from the install directory (see above).
 
 **What this field is not for.** It does not mean "skip this test on the build where it fails". An
 entry whose assertion is wrong on one build is a defect or a `known_fail`, not a `build` list; the
-list is for an assertion that is *meaningful* on one build and silent on another. Two neighbouring
-declarations are older than this field and are left where they are, to be folded in separately:
-`profile_build = true` (a plan that needs a Profile build, above) and `tier = "debug"` (a layer that
-runs only on the Debug binary). Both answer the same kind of question as `build` does; a tree that
-declares the same thing three ways is a defect of its own, recorded rather than fixed here.
+list is for an assertion that is *meaningful* on one build and silent on another. It is also the
+only field that answers which build an entry is for: saying it anywhere else is the same statement
+written twice, and a tree that says one thing twice is a defect of its own.
 
 Skipped entries are counted on the summary line as their own number, beside `skip` and never inside
 `pass` or `fail`:
@@ -833,8 +840,8 @@ plan file under `test/plans/`, resolves the `case` paths it names the way the ru
 feeds each path and its directory to the same selection function `--changed` uses. A plan that no
 case path selects is a plan whose cases nobody runs on the change that breaks them, and the
 self-test fails by name. Only the plans the project deliberately keeps out of an ordinary change
-are exempt: `perf/**`, the GC-stress/`progen` plans on the self rule's `except` list, plans in the
-debug layer, and a sweep-only plan (`feat/mm/gc_poison_sweep`), which has no cases of its own. The
+are exempt: `perf/**`, the GC-stress/`progen` plans on the self rule's `except` list, and a
+sweep-only plan (`feat/mm/gc_poison_sweep`), which has no cases of its own. The
 rules that came out of that check name the plans a directory mirror cannot reach: the linear plans
 that read cases under `test/cases/linear/loops/` beside the mirrored `loops.plan.toml`
 (`hof_declared`, `loops_in_arms`, `loop_collect`), the
@@ -1123,14 +1130,10 @@ Each plan file may define:
 - `order`
   Numeric ordering key used when the runner sorts plans.
 - `tier`
-  The plan's default layer, `fast`, `slow`, `milestone` or `debug` (see "Layers"). A test may
-  override it. A value that names none of the four is the fast layer (see "Layers"), and
+  The plan's default layer, `fast`, `slow` or `milestone` (see "Layers"). A test may override it. A
+  value that names none of the three is the fast layer (see "Layers"), and
   `scripts/tier-report.mjs` counts the entries that reached a layer that way apart from the ones a
   plan said so.
-- `debug_tier`
-  `true` selects the plan under `--tier debug` while leaving its ordinary layer alone: the plan
-  runs fast in Release and is re-run on the Debug binary by the debug layer. Use it on a plan
-  that exercises views, data blocks or the executor hot paths.
 - `parallel`
   `false` runs every test of the plan alone; a per-test `parallel` is narrower and preferred.
 - `tags`

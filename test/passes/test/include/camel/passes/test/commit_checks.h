@@ -359,8 +359,8 @@ class CommitMadeGraphOrderTestPass : public RuntimeGraphRewritePass {
  * that the check is skipped where it is not paid for, that it is not vacuous where it is asked,
  * and that the only difference between the two is the request. The debug build asks by itself, so
  * its first line is `CAMEL_CHECKS build asks=1` and the first run is refused, which is the whole
- * reading there; `test/plans/debug/camel_pass_commit_checks.plan.toml` is the plan that reads it
- * there.
+ * reading there; `test/plans/feat/opt/commit_checks.plan.toml` holds the entry that reads it, and
+ * `build = ["debug"]` is what says a Release run skips it.
  *
  * A refusal records its diagnostic and returns; it does not throw. The run ends at it one step
  * later, where the pipeline reads the recorded errors after this pass (`applyPassesDetailed`), so

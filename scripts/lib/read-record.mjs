@@ -22,7 +22,7 @@
  *
  *   summary.json fields read: `generated_at`, `tier`, `summary`, `test_timings`, `reading_record`.
  *   record fields written:   `scope=whole`, `plans=`, `backends=`, `reds=`, `baseline=`, `tier=`,
- *                            `flaky=`, `run=`, `summary=`, `summary_path=`, `started=`, `new=0`.
+ *                            `run=`, `summary=`, `summary_path=`, `started=`, `new=0`.
  */
 
 import fs from 'node:fs'
@@ -72,7 +72,7 @@ export function runOfSummary(root, summaryFile) {
 }
 
 /** The text of the record, in the form the hook and the merge batch read. */
-export function formatReadRecord({ plans, backends, reds, baseline, tier, flaky = [], identity }) {
+export function formatReadRecord({ plans, backends, reds, baseline, tier, identity }) {
     const lines = [
         'scope=whole',
         `plans=${plans.map(toSlashes).join(',')}`,
@@ -80,7 +80,6 @@ export function formatReadRecord({ plans, backends, reds, baseline, tier, flaky 
         `reds=${reds}`,
         `baseline=${baseline}`,
         `tier=${tier}`,
-        ...(flaky.length > 0 ? [`flaky=${flaky.join(',')}`] : []),
         `run=${identity.run}`,
         `summary=${identity.sha256}`,
         `summary_path=${identity.summaryPath}`,
@@ -173,6 +172,9 @@ export function buildReadRecord({ root, summaryFile, tip, layers = ['fast', 'slo
     }
     const known = (row) => (row.tier === 'slow' ? slowTable.keys : fastKnown)
     const outside = reds.filter((row) => !isKnownRed(row, known(row)))
+    // A summary written before the runner stopped recording an intermittent case as such carries the
+    // text on its row; such a row is still read here so an old summary says what it always said. A
+    // summary written now carries nothing, so this filter reads none of a new run's rows.
     const flaky = outside.filter((row) => typeof row.flaky === 'string' && row.flaky.length > 0)
     const newReds = outside.filter((row) => !flaky.includes(row))
     if (newReds.length > 0) {
@@ -199,7 +201,6 @@ export function buildReadRecord({ root, summaryFile, tip, layers = ['fast', 'slo
         reds: reds.length,
         baseline: [promotion.name, slowTable.keys ? slowTable.name : null].filter(Boolean).join(','),
         tier: record.tier,
-        flaky: flaky.map((row) => `${row.plan}/${row.test}`),
         identity,
     })
     return { ok: true, text, identity, commit, tree, reds: reds.length, summaryCopy: summaryFile }

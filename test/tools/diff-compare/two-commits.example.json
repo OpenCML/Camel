@@ -29,7 +29,7 @@
   },
   "select": {
     "plans": ["test/plans"],
-    "skip_tiers": ["debug"]
+    "skip_tiers": []
   },
   "compare": {
     "output": true,

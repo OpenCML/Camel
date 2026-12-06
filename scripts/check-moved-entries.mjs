@@ -40,7 +40,7 @@ import { cutPlanText } from './lib/plan-entry-text.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const MAP_PATH = 'test/selection/moved-entries.json'
-const LAYERS = new Set(['fast', 'slow', 'milestone', 'debug'])
+const LAYERS = new Set(['fast', 'slow', 'milestone'])
 
 function usage(message) {
     console.error(`check-moved-entries: ${message}`)
