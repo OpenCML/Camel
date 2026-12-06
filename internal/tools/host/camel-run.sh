@@ -267,17 +267,22 @@ load_line() {
 # dressed as a run that ran and reported nothing.
 #
 # The reading is the pool's own `show`: the taker is where "which tokens are held" is decided, and a
-# second opinion here would be a second rule for one resource. Bounded by `CAMEL_TOKEN_WAIT_S`, the
-# same wait a case uses. `POOL_READING` is the numbers at the moment the wait gave up.
+# second opinion here would be a second rule for one resource. The wait is `CAMEL_TOKEN_WAIT_S` -- the
+# number the gate's caller hands every wait it starts, so the plan's admission and a case's own token
+# wait are one wait, not two. `POOL_READING` is the pool at the moment the wait gave up, and
+# `POOL_WAIT_S` is how long it actually waited: a reading that says the wait was 0 s has to be a
+# reading of a pool that had a free token at once, never of a wire that dropped the number.
 wait_for_free_token() {
     local taker=$1 waited=0 wait_s="${CAMEL_TOKEN_WAIT_S:-1800}" shown size held free
     case "$wait_s" in ''|*[!0-9]*) wait_s=1800 ;; esac
+    POOL_WAIT_S=0
     while :; do
         shown=$(bash "$taker" show 2>/dev/null)
         size=$(printf '%s\n' "$shown" | sed -n 's/.*size=\([0-9][0-9]*\).*/\1/p' | head -1)
         held=$(printf '%s\n' "$shown" | sed -n 's/.*held=\([0-9][0-9]*\).*/\1/p' | tail -1)
         free=$(printf '%s\n' "$shown" | sed -n 's/.*free=\([0-9][0-9]*\).*/\1/p' | tail -1)
         POOL_READING="size=${size:-?} inUse=${held:-?} free=${free:-?}"
+        POOL_WAIT_S=$waited
         [ -n "$free" ] || free=0
         [ "$free" -gt 0 ] && return 0
         [ "$waited" -ge "$wait_s" ] && return 1
@@ -292,8 +297,9 @@ wait_for_free_token() {
 # is not any of the tool's other codes (2 no reading, 3 the install, 4 the pool's serve, 6 the
 # command's own, 7 the exit not obtained, 8 the checkout).
 not_run_no_token() {
+    echo "tokenWaitSeconds: ${POOL_WAIT_S:-0}"
     printf '未运行：等待 %s 秒未得票 -- pool %s, load %s, cores %s\n' \
-        "${CAMEL_TOKEN_WAIT_S:-1800}" "${POOL_READING:-size=? inUse=? free=?}" \
+        "${POOL_WAIT_S:-0}" "${POOL_READING:-size=? inUse=? free=?}" \
         "$(awk '{ print $1" "$2" "$3 }' /proc/loadavg 2>/dev/null || echo unknown)" "$(run_cores)"
     echo 'tokensPeak: 0'
     exit 9
@@ -331,6 +337,10 @@ cmd_plan() {
     # line that would read as a run: `HOST_JOBS` and the plan's own output never appear, and the exit
     # code is the one that says so.
     wait_for_free_token "$taker" || not_run_no_token
+    # How long the admission actually took, in the head of the reading: `tokenWaitSeconds` was read as a
+    # number about the pool when the wire was dropping the wait, and 0.0 cannot be told from "no wait
+    # needed" unless the number is the wait that was measured.
+    echo "tokenWaitSeconds: ${POOL_WAIT_S:-0}"
     pool_report
     load_line
     # `HOST_JOBS` is what the local side records as the width the run ran at: the ceiling it asked for.
@@ -525,7 +535,7 @@ cmd_self_test() {
     # 1. an empty pool: a run asking for three runs its command at three jobs and holds no token itself
     out=$(CAMEL_JOBS=3 "$SELF" plan -- bash -c 'echo "in:$CAMEL_JOBS:${CAMEL_TOKENS_COVERED:-unset}"; "$1" show | tail -1' _ "$taker" 2>&1)
     case "$out" in
-        *'HOST_JOBS=3'*'in:3:unset'*'free=4 held=0'*) echo 'ok    a plan run asks for its width as a ceiling, runs at it, and holds no token of its own' ;;
+        *'tokensWanted: 3'*'tokenWaitSeconds: 0'*'HOST_JOBS=3'*'in:3:unset'*'free=4 held=0'*) echo 'ok    a plan run asks for its width as a ceiling, runs at it, holds no token of its own, and waits 0 s for the admission' ;;
         *) echo "FAIL  a plan run on an empty pool: $out"; bad=$((bad + 1)) ;;
     esac
 
@@ -572,7 +582,7 @@ cmd_self_test() {
     out=$(CAMEL_TOKEN_WAIT_S=2 CAMEL_JOBS=2 "$SELF" plan -- bash -c 'echo ran-the-command' 2>&1)
     code=$?
     case "$code:$out" in
-        9:*'未运行：等待 2 秒未得票'*'free=0'*)
+        9:*'tokenWaitSeconds: 2'*'未运行：等待 2 秒未得票'*'free=0'*)
             case "$out" in
                 *ran-the-command*|*HOST_JOBS*) echo "FAIL  a run that got no token still read as a run: $out"; bad=$((bad + 1)) ;;
                 *) echo 'ok    a run that gets no token within its wait does not run: exit 9 and the line that says so' ;;

@@ -611,8 +611,11 @@ param(
     # the named directory is not there, nothing is fetched and no other run is read instead.
     [Alias('FromThisRun')][switch]$FromThisRunArg,
     # How long a wait for admission lasts, in seconds. There are two admissions. A token of the host's
-    # pool is waited for with this number, always (it reaches the host as `CAMEL_TOKEN_WAIT_S`): a
-    # build waits for its tokens that long, and so does each test case of a plan run for its one token.
+    # pool is waited for with this number, always (it reaches the host as `CAMEL_TOKEN_WAIT_S`): each
+    # test case of a plan run waits that long for its one token, and so does the plan's own admission
+    # before its first case -- the run says how long that wait actually was as `tokenWaitSeconds`, and a
+    # plan that gets no token for the whole wait did not run (it exits 9 and says so). A build does not
+    # wait for its tokens: it asks for the width the pool has now and runs at what it got.
     # A case whose wait runs out did not run and is reported as 'notoken', which is not a red; the run
     # then ends incomplete (exit 2). The lock of the
     # run's own checkout -- which two runs on one worktree cannot share -- is waited for with it only
