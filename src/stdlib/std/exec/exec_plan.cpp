@@ -2369,7 +2369,7 @@ std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> faultAmongInputs
             if (type == nullptr || type->code() != camel::core::type::TypeCode::Tuple) {
                 continue;
             }
-            const auto *tupleType = camel::core::tt::as_ptr<const camel::core::type::TupleType>(
+            const auto *tupleType = tt::as_ptr<const camel::core::type::TupleType>(
                 const_cast<camel::core::type::Type *>(type));
             if (tupleType == nullptr || !tupleType->isFallible()) {
                 continue;
