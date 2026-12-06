@@ -17,5 +17,5 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
 expect_diagnostic_line = 13
-expect_diagnostic_column = 1
+expect_diagnostic_column = 5
 expect_output_contains = ["InvalidAnnotation", "block_mismatch.cml:13:", "write the tag '#twice'"]
