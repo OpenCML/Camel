@@ -165,7 +165,7 @@ check(code == 0, f"the program exits 0 asking for the keys (got {code}):\n{bound
 # The bracket form is the one URI with three entries: `xs[i]` reads an element, `xs[.., 0]` reads
 # along the dimension its third word names, and `xs[positions]` reads many positions at once, so the
 # operator's *count* is what tells its keys apart, and every entry is listed here, one per count.
-# The slice is the second such URI and it has two: `t[a..b..s]` and the function form build one node
+# The slice is the second such URI and it has two: `t[range(a, b, s)]` and the function form build one node
 # of six positional words (the value, the axis, the two bounds, the step and the mask saying which
 # bounds the program wrote), and the maskless five-word shape a graph can hand a transform is listed
 # beside it (nine URIs, twelve lines).

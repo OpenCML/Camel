@@ -712,7 +712,7 @@ Array<T> slice(const Array<T> &xs, int64_t start, int64_t end, const Site &site)
     return out;
 }
 
-/// `xs[a:b]`, `xs[a:b:s]`, `xs[:b]`, `xs[a:]`, `xs[::-1]` and `slice(xs, 0, a, b, s)`
+/// `xs[a..b]`, `xs[range(a, b, s)]`, `xs[..b]`, `xs[a..]`, `xs[::-1]` and `slice(xs, 0, a, b, s)`
 /// (:op/slice_sub) as struct.cpp's __slice_sub__ reads them: `written` says which bounds the
 /// program wrote (bit 1 the end, bit 2 the start), a step of 0 or an axis outside the value is
 /// InvalidArgument at `invalid` (values: "[]", what is wrong), and a bound that leaves the
@@ -720,9 +720,9 @@ Array<T> slice(const Array<T> &xs, int64_t start, int64_t end, const Site &site)
 /// length).
 ///
 /// One of a value's dimensions is what is sliced, and every other dimension is kept whole
-/// (design principles 5.4): `m[0:2]` of a rank-2 value is its first two rows, `m[:, 1]` its second
-/// column, and the dimension sliced takes the length the bounds give it. A negative axis counts
-/// from the last dimension, which for a value of one dimension is 0 either way.
+/// (design principles 5.4): `m[0..2]` of a rank-2 value is its first two rows, `m[.., 1]` its
+/// second column, and the dimension sliced takes the length the bounds give it. A negative axis
+/// counts from the last dimension, which for a value of one dimension is 0 either way.
 template <typename T>
 void sliceGatherPlane(
     Array<T> &out, const Array<T> &xs, std::size_t axis, int64_t start, int64_t step,

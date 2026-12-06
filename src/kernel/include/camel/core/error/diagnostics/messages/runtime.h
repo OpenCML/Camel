@@ -26,7 +26,7 @@ enum class RuntimeDiag : uint32_t {
     // the catalogue calls the carrier of such a fault and the message is the program's text alone.
     ProgramFault              = 0x0001AC,
     MaxRecursionDepthExceeded = 0x000004,
-    TensorDimensionMismatch   = 0x000009,
+    DimensionMismatch         = 0x000009,
     UnrecognizedGraphPass     = 0x00000A,
     TranslationRefused        = 0x00000B,
     PassInternalError         = 0x00000C,

@@ -524,10 +524,10 @@ void scatterSliceGradient(
 
 } // namespace
 
-// `t[a:b]`, `t[a:b:s]`, `t[:b]`, `t[a:]`, `t[:]` and `slice(t, axis, a, b, s)`: one slice node,
-// whichever of the two spellings wrote it (design principles 5.4). The six words are the value,
-// the axis, the two bounds, the step and the mask that says which of the bounds the program wrote;
-// the argument count does not tell the two spellings apart.
+// `t[a..b]`, `t[range(a, b, s)]`, `t[..b]`, `t[a..]`, `t[..]` and `slice(t, axis, a, b, s)`: one
+// slice node, whichever of the two spellings wrote it (design principles 5.4). The six words are
+// the value, the axis, the two bounds, the step and the mask that says which of the bounds the
+// program wrote; the argument count does not tell the two spellings apart.
 //
 // The slice holds for any rank and along any axis: the elements are the positions the range takes
 // along the axis named, with every other coordinate left as it is. A step-1 slice of the first
@@ -572,9 +572,9 @@ slot_t __slice_sub__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return rtdata::toSlot(res);
 }
 
-// `s[a:b]`, `s[a:b:s]` and `slice(s, 0, a, b, s)` on a string: the same slice as an array's, over
-// the string's code points (design principles 5.4, 11.1), so `'中文字'[1:3]` is `'文字'`. A string
-// has one axis; naming another is the same fault an array of rank 1 gives.
+// `s[a..b]`, `s[range(a, b, s)]` and `slice(s, 0, a, b, s)` on a string: the same slice as an
+// array's, over the string's code points (design principles 5.4, 11.1), so `'中文字'[1..3]` is
+// `'文字'`. A string has one axis; naming another is the same fault an array of rank 1 gives.
 slot_t __slice_str__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)with;
     (void)ctx;
@@ -639,8 +639,8 @@ slot_t __add_bytes__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return rtdata::toSlot(BytesObject::from(out, mm::autoSpace()));
 }
 
-// `b[a:b]`, `b[a:b:s]` and `slice(b, 0, a, b, s)` on a `Bytes`: the same slice as an array's of
-// rank 1, by byte, and a `Bytes` again.
+// `b[a..b]`, `b[range(a, b, s)]` and `slice(b, 0, a, b, s)` on a `Bytes`: the same slice as an
+// array's of rank 1, by byte, and a `Bytes` again.
 slot_t __slice_bytes__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)with;
     (void)ctx;
@@ -692,7 +692,7 @@ ArrayType *resultArrayType(Type *declared, const Array *values, std::span<const 
 // that dimension, with every other coordinate left as it is. The result is the value's type one
 // dimension fewer -- the element itself for a rank-1 array, and the whole row, or a deeper slab,
 // for a higher rank. `t[i]` is the first dimension's, which is the case a two-word call is;
-// `m[:, 0]` is the second dimension's. The elements along the first dimension are what the core
+// `m[.., 0]` is the second dimension's. The elements along the first dimension are what the core
 // already hands a loop's round (`Array::firstDimensionElement`), a view of the row when the array
 // is compact; a deeper axis has no run of the block to share and is copied, which is the deviation
 // a slice of another axis records. The string, tuple and struct positions of the same operator are

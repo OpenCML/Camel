@@ -13,7 +13,7 @@
  *            dx = [0.5] * 128 the tangent is 128 * 0.5 = 64.0.
  *
  * What a law that states the shape instead answers: `reshape<[2, 2]>(dx)`, which is 128 elements
- * asked into four positions -- `TensorDimensionMismatch: [128] -> [2, 2]`, the whole program
+ * asked into four positions -- `DimensionMismatch: [128] -> [2, 2]`, the whole program
  * stopped. The wrong shape is a wrong number, not a missing one, which is why this reading exists.
  *
  * One program, one reading, for the reason `rules_angle_args_reshape.cml` gives.

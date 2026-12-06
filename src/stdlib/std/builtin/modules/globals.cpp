@@ -185,7 +185,7 @@ resolver_ptr_t namedStaticSignature(const char *name, Type *param, Type *exit) {
  * the case it names — an index or a slice bound outside it is a compile-time error, not a silent
  * truncation and not something left to the run). An array whose type states a constant extent for a
  * dimension has a length the compiler knows, so `t[i]` with a constant `i` outside the extent of
- * the dimension the call names, and `t[a:b]` with constant bounds outside it, are refused where
+ * the dimension the call names, and `t[a..b]` with constant bounds outside it, are refused where
  * they are written. An array whose type states no extent (`int[]`) keeps the run-time fault: its
  * length is not part of its type, which is the case `feat.consistency.faults`'
  * `fault.array_index_constant` records.
@@ -197,7 +197,7 @@ resolver_ptr_t namedStaticSignature(const char *name, Type *param, Type *exit) {
  * block. Where the extent is not in the type the operator is left to its kernel, which reads a
  * stepped slice as a copy — the deviation `feat.linear.subscript`'s `subscript.step` records.
  *
- * These are the checks `t[i]` and `t[a:b]` need: a `Tensor` is an array, so the built-in
+ * These are the checks `t[i]` and `t[a..b]` need: a `Tensor` is an array, so the built-in
  * `[]` operators are the ones its subscripts reach, and the rule has to be here or it is nowhere.
  */
 
@@ -668,7 +668,7 @@ FunctionType *sliceParameterTable() {
 /// faults with the core's one wording. The result type reads those same constants: the axis this
 /// call names and the length its bounds and step give it, with every other axis at the length the
 /// value's type states (sliceResultType, reached through the rule's statics path).
-/// `s[a:b]` and `slice(s, 0, a, b, s)` on a sequence of rank 1 that is not an array -- a string
+/// `s[a..b]` and `slice(s, 0, a, b, s)` on a sequence of rank 1 that is not an array -- a string
 /// (by code point) or a `Bytes` (by byte) -- giving the same kind of value. The words after the
 /// value are the axis, the two bounds, the step and the mask, as for an array
 /// (coreSliceFunctionResolver); a short function-form call is read as step 1, both written.
@@ -2043,12 +2043,13 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             {
                 {
                     ":op/slice_sub",
-                    // `t[a:b]`, `t[a:b:s]`, `t[:b]`, `t[a:]`, `t[:]`: the slice of the first
+                    // `t[a..b]`, `t[range(a, b, s)]`, `t[..b]`, `t[a..]`, `t[..]`: the slice of the
+                    // first
                     // dimension a subscript writes (design principles 5.4). The call is the
                     // slice node itself -- the value, the axis (0: a subscript slices the first
                     // dimension), the two bounds, the step, and a two-bit mask: bit 0 says
-                    // whether the end was written (`t[a:]` runs to the end), bit 1 whether the
-                    // start was (`xs[:: -1]` starts at the last element). A fixed-shape array's
+                    // whether the end was written (`t[a..]` runs to the end), bit 1 whether the
+                    // start was (`xs[::-1]` starts at the last element). A fixed-shape array's
                     // subscript is checked here, where its constants are (staticSliceRejection).
                     std::make_shared<StaticCheckedResolver>(
                         withStaticResult(

@@ -13,7 +13,7 @@ indexing syntax lands. It takes rows along the first dimension:
 - `indices` is an `int[]` or a rank-1 integer tensor (`int64`, or `int32` from the array
   bridge). A floating or rank-2 index argument is rejected when the call is known: inference
   throws a `ShapeError`, reported as `SemanticDiag::ArgumentsRejected` at the call; when the
-  argument's type is only known at run time the same check reports `TensorDimensionMismatch`
+  argument's type is only known at run time the same check reports `DimensionMismatch`
   ("expects integer indices").
 - The result shape is `[len(indices)] + shape(t)[1:]`, with `t`'s element type. `take` of a
   rank-1 tensor returns a rank-1 tensor; a scalar tensor is refused (`rank >= 1`).
@@ -80,7 +80,7 @@ different signatures — not a runtime branch:
 
 Overload resolution is the ordinary `OperatorGroup` mechanism: the one-hot definition's inference
 returns "not mine" when the target dtype is known to be integer, and the labels definition returns
-"not mine" unless it is. The labels form checks rank 2, one label per row (`TensorDimensionMismatch`)
+"not mine" unless it is. The labels form checks rank 2, one label per row (`DimensionMismatch`)
 and the label range (located `IndexOutOfRange`, "the class dimension of softmax_cross_entropy").
 
 The two forms compute the same arithmetic in the same order (row maximum, `exp` sum, `log` sum,

@@ -1083,7 +1083,7 @@ Rules buildRules() {
                     c.norm(0).text,
                     c.with(0).text,
                     c.site(
-                        RuntimeDiag::TensorDimensionMismatch,
+                        RuntimeDiag::DimensionMismatch,
                         {"reshape",
                          std::format(
                              "reshape changes tensor element count: [{}] -> [{}]",
@@ -1102,7 +1102,7 @@ Rules buildRules() {
                 count *= extent.constant();
             }
             const std::string site = c.site(
-                RuntimeDiag::TensorDimensionMismatch,
+                RuntimeDiag::DimensionMismatch,
                 {"reshape",
                  std::format(
                      "reshape changes tensor element count: [{}] -> [{}]",
@@ -1460,8 +1460,8 @@ Rules buildRules() {
     // The slice of one dimension of a value, whichever spelling wrote it (design principles 5.4):
     // the six words are the value, the axis, the two bounds, the step and the mask of the bounds
     // written, and a call that leaves the last two out stands for step 1 and "both written". The
-    // dimension the axis names is the one sliced and every other one is kept whole -- `m[0:2]` of a
-    // rank-2 value is its first two rows, `m[:, 1]` its second column -- which is what the
+    // dimension the axis names is the one sliced and every other one is kept whole -- `m[0..2]` of
+    // a rank-2 value is its first two rows, `m[.., 1]` its second column -- which is what the
     // runtime's slice does now that the shape travels with the value. An open rank is still not
     // translated: its rank is a property of the value, and a slice of it may keep or drop any
     // number of dimensions.

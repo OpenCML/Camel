@@ -161,7 +161,7 @@ An unknown rank is represented by an absent shape.
 - A shape conflict that is certain at compile time is a semantic diagnostic
   (`TensorShapeMismatch`, carrying the operator and both shapes). Unknown
   dimensions never produce errors; they fall back to runtime checks.
-- Runtime shape errors use `RuntimeDiag::TensorDimensionMismatch` instead of
+- Runtime shape errors use `RuntimeDiag::DimensionMismatch` instead of
   generic `RuntimeError` strings.
 
 #### Shapes written in a program
@@ -505,7 +505,7 @@ Decisions recorded here because they change semantics outside the module:
   initializer, and `:op/assn` accepts any value assignable to the target. For
   tensors the widened type is plain `Tensor`, so a variable initialized with a
   `[2, 1]` tensor can later hold any tensor.
-- **Runtime shape errors** use `RuntimeDiag::TensorDimensionMismatch`
+- **Runtime shape errors** use `RuntimeDiag::DimensionMismatch`
   ("Tensor shape mismatch in '<op>': <detail>") instead of generic runtime errors.
 - **GEMM dispatch.** The builtin GEMM is compiled twice (portable, AVX2+FMA) and
   selected by a runtime CPU check, so portable builds still use wide vectors.

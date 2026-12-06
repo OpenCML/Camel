@@ -115,7 +115,7 @@ mm::IAllocator &resultAllocator();
 
 /**
  * Runs a kernel body and translates its exceptions: ShapeError becomes
- * RuntimeDiag::TensorDimensionMismatch, other std::exceptions become
+ * RuntimeDiag::DimensionMismatch, other std::exceptions become
  * RuntimeDiag::RuntimeError. `op` names the operator in the message.
  */
 template <typename Fn> slot_t runKernel(std::string_view op, Fn &&body);
