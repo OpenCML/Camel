@@ -28,8 +28,8 @@ func row(i: int) => int[] {
         tbl()[1000 + i * 100 + j]
     }>
 }
-func show(x: int) => int sync {
-    return println(tbl()[x + 300])
+func show(x: int) sync {
+    println(tbl()[x + 300])
 }
 
 func all() => int[] {
