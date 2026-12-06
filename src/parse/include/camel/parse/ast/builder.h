@@ -195,6 +195,7 @@ class Builder {
     Value visitEachExpr(syntax::cst::EachExpr context);
     Value visitEditExpr(syntax::cst::EditExpr context);
     Value visitViewExpr(syntax::cst::ViewExpr context);
+    Value visitTryExpr(syntax::cst::TryExpr context);
     /// The two above, which differ only in the node kind the block is built as.
     Value visitBlockHeaded(syntax::Node context, DataType type);
     Value visitAssignExpr(syntax::cst::AssignExpr context);

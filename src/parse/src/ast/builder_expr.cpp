@@ -1661,6 +1661,27 @@ Value Builder::visitViewExpr(cst::ViewExpr context) {
     return visitBlockHeaded(context, DataType::ViewExpr);
 }
 
+/*
+tryExpr : 'try' stmtBlock ;
+The children of the node are described at TryExprLoad: one block, whether the source wrote
+statements or a single expression, as the arm of an `if` is. Nothing but the block stands in the
+node: the keyword writes no name and takes no second word (`try` has no `catch` and no `finally`),
+and the type of the value is not written -- it is the block's, plus `!`.
+*/
+Value Builder::visitTryExpr(cst::TryExpr context) {
+    ENTER("TryExpr");
+    node_ptr_t node = createNodeAs<TryExprLoad>();
+    setNodeTokenRangeByContext(node, context);
+    // [0] the body: a StmtBlock whether the source wrote statements or a single expression. A block
+    // that lost its pieces to a syntax error is not built here; the parser reports the error and
+    // the node keeps what it has.
+    if (const syn::Child body = context.lastChild(); body.isNode()) {
+        *node << any2node(visitBlockExpr(body.node()));
+    }
+    LEAVE("TryExpr");
+    return node;
+}
+
 Value Builder::visitBlockHeaded(syn::Node context, DataType type) {
     const char *kindName = type == DataType::EditExpr ? "EditExpr" : "ViewExpr";
     ENTER(kindName);

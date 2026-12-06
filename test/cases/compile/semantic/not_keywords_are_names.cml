@@ -1,11 +1,14 @@
 /**
- * `is`, `of`, `keyof`, `try`, `catch` and `finally` are not part of the language and are not
+ * `is`, `of`, `keyof`, `catch` and `finally` are not part of the language and are not
  * keywords any more: they are ordinary names, as `raise` already was (design
  * principles 3.9). A program may bind them, and a construct written with one
  * is an ordinary syntax error rather than a dedicated diagnostic.
+ * `try` is not among them any more: it opens a block whose value is fallible
+ * (design principles 3.9), so it is a keyword and a name written `try` is refused
+ * (`err.try_is_not_a_name` in the plan reads that refusal).
  */
 
-func try(x: int) => int {
+func raise(x: int) => int {
     return x + 1
 }
 
@@ -15,6 +18,6 @@ func main() sync {
     let is = 4
     let of = 5
     let keyof = 6
-    let total = try(1) + catch + finally + is + of + keyof
+    let total = raise(1) + catch + finally + is + of + keyof
     println(total)
 }

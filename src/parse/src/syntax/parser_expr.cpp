@@ -72,7 +72,7 @@ bool ParserImpl::startsExpr(TK kind) const {
     }
 }
 
-/// dataExpr : ctrlExpr | loopExpr | editExpr | viewExpr
+/// dataExpr : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr
 /// ctrlExpr : 'if' logicalOrExpr 'then' blockExpr ('else' blockExpr)?
 ///          | 'match' identRef '{' matchCase+ '}'
 ///          | 'match' 'type' typeExpr '{' typeCase* '}'
@@ -104,6 +104,8 @@ void ParserImpl::parseExpr() {
         return parseMatch();
     case TK::KwLoop:
         return parseLoop();
+    case TK::KwTry:
+        return parseTryExpr();
     case TK::KwStatic:
         // `static for` is a statement. only `static loop` is an expression, so a
         // `static for` here keeps its old reading (the token is unexpected below).
@@ -1736,6 +1738,21 @@ void ParserImpl::parseBlockHeaded(NK kind) {
         parseStmtBlock();
     }
     close(m, kind);
+}
+
+/// tryExpr : 'try' stmtBlock
+/// A block whose value is fallible (design principles 3.9): the block's own faults become error
+/// values, so the value of the expression is `T!` where the block's value is `T`, and a block whose
+/// value already is `U!` keeps `U!`. The braces are the block and always a block, as they are after
+/// `then` and after `edit`'s root: `try { name: ... }` is not a struct literal. There is no `catch`
+/// and no `finally` (`try` has no room for one), so the keyword takes the block and stops there.
+void ParserImpl::parseTryExpr() {
+    const size_t m = mark();
+    bump(); // `try`
+    if (!panic_) {
+        parseStmtBlock();
+    }
+    close(m, NK::TryExpr);
 }
 
 } // namespace camel::parse::syntax
