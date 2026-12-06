@@ -252,7 +252,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
-expect_output_contains = ["rulesets_probe_missing.cml:14:12: [Error]:", "jvp has no forward rule for `math:sin_d`", "no forward rule bound at all", "raised here"]
+expect_output_contains = ["rulesets_probe_missing.cml:14:12: [Error]:", "no forward rule bound at all", "raised here"]
 expect_refusal = ["jvp cause=rule function=f uri=math:sin_d"]
 expect_stdout_not_contains = ["0.9092974268256817"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -645,13 +645,13 @@ timeout_ms = 20000
 # guards is gone from the library (nothing to drop, and the restored half is the one that failed).
 [[tests]]
 name = "vjp_api.the_transpose_import_is_load_bearing"
-desc = "Dropping `import rulesets.transpose` from `stdlib/vjp.cml` stops the backward walk of a program that only imports `vjp`: the walk finds no family for `:op/add_d` (`TRANSPOSE ... skip=rule uri=:op/add_d reason=no-such-family`) and raises `transpose has no transpose for this function` on the library's own line (`stdlib/vjp.cml:<line>:`). With the line back the same program exits 0 and prints its four readings whole -- `vjp_ruleset value=8.0`, `(12.0)`, `vjp_ruleset cotangent=12.0`, `vjp_ruleset grad=12.0` -- and the point is `x = 2`, where the value and the gradient differ, so a run that answered the value for the derivative cannot print them. The tool drops the line in a copy of the installed library and points `CAMEL_STD_LIB` at it, so the library on disk is untouched."
+desc = "Dropping `import rulesets.transpose` from `stdlib/vjp.cml` stops the backward walk of a program that only imports `vjp`: the walk finds no family for `:op/add_d` and notes a refusal record (`READING_REFUSAL {transform, function, cause, uri}`, the shape `expect_refusal` reads) on the library's own line (`stdlib/vjp.cml:<line>:`). The entry asserts the record's fields, not the sentence the transform prints in words: the words are the transform's own (`refusal_text.cpp`) and a wording change is not a change of the transform. With the line back the same program exits 0 and prints its four readings whole -- `vjp_ruleset value=8.0`, `(12.0)`, `vjp_ruleset cotangent=12.0`, `vjp_ruleset grad=12.0` -- and the point is `x = 2`, where the value and the gradient differ, so a run that answered the value for the derivative cannot print them. The tool drops the line in a copy of the installed library and points `CAMEL_STD_LIB` at it, so the library on disk is untouched."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/check-vjp-ruleset.mjs"
 args = ["${case}", "--drop", "rulesets.transpose"]
 expect_exit = 0
-expect_output_contains = ["the library imports rulesets.transpose", "transpose has no transpose for this function", "skip=rule uri=:op/add_d reason=no-such-family", "stdlib/vjp.cml:", "prints 4 of 4 readings"]
+expect_output_contains = ["the library imports rulesets.transpose", "READING_REFUSAL ", "stdlib/vjp.cml:", "prints 4 of 4 readings"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 30000
 

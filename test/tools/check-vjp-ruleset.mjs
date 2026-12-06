@@ -54,9 +54,11 @@ const EXPECTED = {
         what: 'the forward walk asks for a rule it cannot find',
     },
     'rulesets.transpose': {
-        words: 'transpose has no transpose for this function',
+        // The refusal as a record, not as a sentence: `READING_REFUSAL {json}` on stderr, the shape
+        // `expect_refusal` reads in the plans. What the transform says in words is its own business
+        // (`refusal_text.cpp`), and pinning those words is how this case went red when they changed.
+        refusal: { transform: 'transpose', uri: ':op/add_d' },
         raised: null,
-        reading: 'skip=rule uri=:op/add_d reason=no-such-family',
         what: 'the backward walk asks for a family that is not loaded',
     },
 }
@@ -139,14 +141,26 @@ say1.push(`the library imports ${drop} (stdlib/vjp.cml:${importAt})`)
 say1.push(`dropping that one line in a copy of the library, and running the same program against the copy:`)
 
 const without = run({ CAMEL_STD_LIB: copyRoot })
-const diagnostics = without.text.split('\n').filter((line) => /error\[|^note:|-->\s|^TRANSPOSE\s/.test(line))
+const diagnostics = without.text
+    .split('\n')
+    .filter((line) => /error\[|^note:|-->\s|^TRANSPOSE\s|^READING_REFUSAL\s/.test(line))
 // The copy lives outside the checkout, so the compiler prints its path whole and with the
 // platform's own separator (`D:\Temp\...\stdlib\vjp.cml:56:35` on Windows, `/tmp/...` on Linux).
 // The claim is that the diagnostic stands on the library's own line; which slash spells that file
 // is the platform's business, so both are read.
 const onLibrary = diagnostics.some((line) => /-->\s.*stdlib[\\/]vjp\.cml:[0-9]+:[0-9]+/.test(line))
-const named = diagnostics.some((line) => line.includes(expected.words))
-const reading = expected.reading === null || diagnostics.some((line) => line.includes(expected.reading))
+const named = expected.words === undefined || diagnostics.some((line) => line.includes(expected.words))
+const reading =
+    expected.reading === undefined || diagnostics.some((line) => line.includes(expected.reading))
+// The refusal record, parsed: a field this case pins has to match, and the sentence is not read.
+const refusals = diagnostics
+    .filter((line) => line.startsWith('READING_REFUSAL '))
+    .map((line) => JSON.parse(line.slice('READING_REFUSAL '.length)))
+const refusalOk =
+    expected.refusal === undefined ||
+    refusals.some((record) =>
+        Object.entries(expected.refusal).every(([key, value]) => record[key] === value),
+    )
 const raised = expected.raised === null || diagnostics.some((line) => line.includes(expected.raised))
 
 say1.push(`  it exits ${without.status}, and its diagnostics are:`)
@@ -181,6 +195,12 @@ if (without.status === 0) {
 }
 if (!named) failed.push(`the diagnostic does not say \`${expected.words}\``)
 if (!reading) failed.push(`the walk's own reading does not say \`${expected.reading}\``)
+if (!refusalOk) {
+    failed.push(
+        `no READING_REFUSAL record matches ${JSON.stringify(expected.refusal)} ` +
+            `(saw ${JSON.stringify(refusals)})`,
+    )
+}
 if (!raised) failed.push(`the diagnostic does not carry \`${expected.raised}\``)
 if (!onLibrary) {
     failed.push('the diagnostic does not stand on a `stdlib/vjp.cml:<line>:<column>`')
