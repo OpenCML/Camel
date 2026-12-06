@@ -760,6 +760,19 @@ void OperatorTable::declareReadsTags(std::string_view uri, bool reads) {
     entries_[internLocked(uri)].readsTags = reads;
 }
 
+void OperatorTable::declareHandlesFaults(std::string_view uri, bool handles) {
+    std::unique_lock lock(mutex_);
+    entries_[internLocked(uri)].handlesFaults = handles;
+}
+
+bool OperatorTable::handlesFaults(OperId id) const {
+    if (id == camel::core::kNoOper || id >= entries_.size()) {
+        return false;
+    }
+    std::shared_lock lock(mutex_);
+    return entries_[id].handlesFaults;
+}
+
 bool OperatorTable::readsTags(std::string_view uri) const {
     const auto id = lookup(uri);
     if (!id) {
