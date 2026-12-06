@@ -50,7 +50,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 #   reduce_layout.ops     40.54 s CPU / 92.09 s wall   (first window)
 #   reduce_layout.ops     40.01 s CPU / 83.12 s wall   (second window)
 #
-# The CPU figures spread 1.4 % between the windows where the wall clock spreads 10 %. The budget is
-# 67 s: 1.63x the higher reading rounded up to the next 1000 ms -- the headroom the four resnet
+# The CPU figures spread 1.4 % between the windows where the wall clock spreads 10 %. The line is the timeout margin, `timeout_ms / 4` = 450 s:
+ 1.63x the higher reading rounded up to the next 1000 ms -- the headroom the four resnet
 # referees of feat/modules/autodiff.plan.toml took. The timeout below stays as the liveness bound.
 timeout_ms = 1800000

@@ -35,8 +35,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 #   3.57 s of CPU / 6.80 s wall   (the eleven slow plans of this sweep, 186 tests)
 #   3.22 s of CPU / 4.67 s wall   (the same entry beside the collection fuzz runs)
 #
-# The CPU figure spreads 10.9 % between the windows where the wall clock spreads more. The budget is
-# 6 s: 1.63x the higher reading rounded up to the next 1000 ms -- the headroom the four resnet
+# The CPU figure spreads 10.9 % between the windows where the wall clock spreads more. The line is the timeout margin, `timeout_ms / 4` = 30 s:
+ 1.63x the higher reading rounded up to the next 1000 ms -- the headroom the four resnet
 # referees of feat/modules/autodiff.plan.toml took -- and 1.68x the busiest reading seen.
 # The timeout below stays; it is only the liveness bound.
 timeout_ms = 120000

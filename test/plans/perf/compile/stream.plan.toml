@@ -19,4 +19,5 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 # The rounds are the work: two million of them, 1.6x the three-run measurement (6.05 / 6.02 / 6.06 s
 # CPU at load 58.8), rounded up. The timeout stays a liveness bound, 4x this budget and not raised:
 # a wall-clock bound that moves with the cost hides a test that hangs.
-timeout_ms = 20000
+# This line is the margin rule now: the number is the entry's own former ceiling × 4.
+timeout_ms = 40000

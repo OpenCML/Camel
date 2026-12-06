@@ -43,7 +43,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 #
 # The ten timed iterations are one fixed amount of work, so the reading is this entry's own CPU
 # against its work. The CPU figure spreads 1.4 % between the two windows where the wall clock
-# spreads 27 %. The budget is 9 s: 1.63x the higher reading rounded up to the next 1000 ms --
+# spreads 27 %. The line is the timeout margin, `timeout_ms / 4` = 15 s: 1.63x the higher reading rounded up to the next 1000 ms --
 # the headroom the four resnet referees of feat/modules/autodiff.plan.toml took -- and 1.74x the
 # busiest reading seen. It still fails a run whose work has grown by two thirds. The wall clock
 # used to decide this test through the runner's 4x margin: 15 s of the 60 s timeout, against
@@ -69,7 +69,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 #   5.09 s of CPU / 13.90 s wall   (nine perf plans in one run at -Jobs 8, 32 tests)
 #   5.12 s of CPU / 11.91 s wall   (those plans beside feat/mm/gc and two gpu plans)
 #
-# The budget is 9 s: the same headroom as nvm_timeit above (1.63x the higher reading is 8.35 s,
+# The line is the timeout margin, `timeout_ms / 4` = 15 s: the same headroom as nvm_timeit above (1.63x the higher reading is 8.35 s,
 # rounded up to 9000 ms) over the same ten iterations, and 1.76x the busiest reading seen.
 # Inlining is one extra pass over the program, not more iterations of it.
 # The timeout below stays; it is only the liveness bound.

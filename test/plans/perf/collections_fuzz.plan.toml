@@ -48,7 +48,7 @@ expect_stdout_contains = ["3200 of 3200 runs agree with the reference", "PASS"]
 #   collfuzz.gc_large     78.25 s CPU / 57.40 s wall   (the gate run of this sweep, 109 tests)
 #
 # The CPU figures spread 0.1-1.6 % across the first two windows and move by at most 2.0 % to the
-# third. Each budget is 1.63x that entry's highest reading rounded up to the next 1000 ms -- the
+# third. Each line is 1.63x that entry's highest reading rounded up to the next 1000 ms -- the
 # headroom the four resnet referees of feat/modules/autodiff.plan.toml took -- and 1.63-1.64x the
 # busiest reading seen. The timeouts below stay; by the rule above they are now only the liveness
 # bounds, and the longest wall seen (64.47 s) is well inside the smallest of their margins,

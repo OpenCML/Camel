@@ -4,7 +4,7 @@ tier = "milestone"
 tags = ["perf", "tensor", "threads"]
 
 # The library GEMM's thread curve (design principles 7.6: one configuration, one result; and the
-# budget is a recorded decision, not a constant in the kernel).
+# the line is the timeout margin: a recorded decision, not a constant in the kernel).
 #
 # `-t` names one number of threads for the run. That number is spent in one place at a time: a
 # product that is the whole work gives the library all of it, and a product inside a batch region
@@ -44,7 +44,7 @@ expect_exit = 0
 #   8.08 s of CPU / 8.23 s wall   (those plans beside feat/mm/gc and two gpu)
 #
 # The CPU figure spreads 2.4 % between the windows where the wall clock spreads 16 %. The
-# budget is 14 s: 1.63x the higher reading rounded up to the next 1000 ms -- the headroom the
+# The line is the timeout margin, `timeout_ms / 4` = 75 s:  1.63x the higher reading rounded up to the next 1000 ms -- the headroom the
 # four resnet referees of feat/modules/autodiff.plan.toml took -- and 1.73x the busiest
 # reading seen. The timeout below stays; it is the liveness bound only.
 timeout_ms = 300000

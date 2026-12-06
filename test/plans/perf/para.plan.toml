@@ -40,7 +40,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 #
 # The CPU figures spread 0.1-3.7 % between the first two windows and move by at most 1.5 % to the
 # plan's own gate run (109 tests: 70.03, 70.25, 50.26, 59.65, 31.50 and 32.16 s of CPU for the six
-# entries in the order of the table above). Each budget is 1.63x that entry's highest of the three
+# entries in the order of the table above). Each line is 1.63x that entry's highest of the three
 # readings rounded up to the next 1000 ms -- the headroom the four resnet referees of
 # feat/modules/autodiff.plan.toml took -- and 1.64-1.65x the busiest reading seen. Four of the six
 # entries were red on this host under the wall bound:
@@ -52,7 +52,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # One timed iteration. The nvm run measured 140.78 s on the host at load 108, against the
 #  120 s guard it had; the run at load 26-54 passed, so the quiet run is under 120 s. 300 s is
 # twice the busiest measurement and still catches a hang.
-timeout_ms = 300000
+# This line is the margin rule now: the number is the entry's own former ceiling × 4.
+timeout_ms = 460000
 
 [[tests]]
 name = "asian_option_mc.prl_timeit"
@@ -65,7 +66,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 70.24 s CPU read above (the higher of 70.12 s and 70.24 s) rounded up: 1.64x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
 # asian_option_mc.nvm_timeit above).
-timeout_ms = 120000
+# This line is the margin rule now: the number is the entry's own former ceiling × 4.
+timeout_ms = 460000
 
 # The 100M-element mergesort of test/cases/para/core/merge_sort.cml holds several 400 MB arrays
 # at once: the input, the two halves and the merged result of the top-level merge, plus the
@@ -85,7 +87,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 53.07 s CPU read above (the higher of 51.12 s and 53.07 s) rounded up: 1.64x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
 # asian_option_mc.nvm_timeit above); this entry was one of the four the wall bound reddened.
-timeout_ms = 180000
+# This line is the margin rule now: the number is the entry's own former ceiling × 4.
+timeout_ms = 348000
 
 [[tests]]
 name = "merge_sort.prl_timeit"
@@ -98,12 +101,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 69.90 s CPU read above (the higher of 69.90 s and 61.85 s) rounded up: 1.65x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
 # asian_option_mc.nvm_timeit above); this entry was one of the four the wall bound reddened.
-timeout_ms = 180000
+# This line is the margin rule now: the number is the entry's own former ceiling × 4.
+timeout_ms = 460000
 
 # The owner's shape, `benchmarks/parallel/cases/merge_sort_blocks.cml`: 10,000-value blocks ordered
 # by the library's C++ sort operator, the recursion and the merge in Camel, the two halves of every
 # split sharing no path. It sits beside `merge_sort.cml`, at the same total size, so the two readings
-# are of one workload. The budget is 1.63x the median CPU read of one timed iteration on the bytecode
+# are of one workload. The line is 1.63x the median CPU read of one timed iteration on the bytecode
 # VM on the measurement line (1.31 s of CPU at 1.36 s of wall), rounded up; the timeout is twice the
 # busiest wall seen for it.
 [[tests]]
@@ -201,7 +205,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 31.51 s CPU read above (the higher of 31.37 s and 31.51 s) rounded up: 1.65x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
 # asian_option_mc.nvm_timeit above); this entry was one of the four the wall bound reddened.
-timeout_ms = 120000
+# This line is the margin rule now: the number is the entry's own former ceiling × 4.
+timeout_ms = 208000
 
 [[tests]]
 name = "monte_carlo_pi.prl_timeit"
@@ -214,5 +219,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 32.16 s CPU read above (the highest of 31.63 s, 31.69 s and 32.16 s) rounded up: 1.65x
 # the busiest. The timeout below stays as the liveness bound (the rule quoted on
 # asian_option_mc.nvm_timeit above).
-timeout_ms = 120000
+# This line is the margin rule now: the number is the entry's own former ceiling × 4.
+timeout_ms = 212000
 

@@ -75,7 +75,7 @@ assert(field('moved') > 0, `the moving collector moved nothing: ${line[0]}`)
 #   gc_live_gb.mark_sweep             7.22 s CPU / 13.01 s wall   (second window)
 #
 # Every entry is one fixed program, so a reading is its own CPU against its work. The CPU
-# figures spread 0.1-10 % between the windows where the wall clock spreads 17-29 %. Each budget
+# figures spread 0.1-10 % between the windows where the wall clock spreads 17-29 %. Each line
 # is 1.63x that entry's higher reading rounded up to the next 1000 ms -- the headroom the four
 # resnet referees of feat/modules/autodiff.plan.toml took -- and 1.63-1.86x the busiest reading
 # seen. gc_soak_long.mark_sweep is the entry the wall bound reddened on this host: 241.63 s of

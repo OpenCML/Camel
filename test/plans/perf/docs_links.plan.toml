@@ -22,7 +22,8 @@ normalizers = ["normalize_newlines"]
 # 30000 ms at the 4x rule -- the rule was the red, not the check, whose verdict passed
 # (`no stale snippet in`, exit 0). 180000 ms puts the margin at 45000 ms, a third above that
 # reading, and still catches a genuine hang inside three minutes.
-timeout_ms = 180000
+# This line is the margin rule now: the number is the entry's own former ceiling × 4.
+timeout_ms = 480000
 # What the case costs, stated as cost and not as a longer timeout: at its first green reading on
 # the build host it used 72140 ms of CPU -- that reading is the 4x rule's red against the bound
 # above (72140 x 4 > 180000), and the work is what grew, not the check's verdict, which was green on

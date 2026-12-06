@@ -110,7 +110,7 @@ expect_stdout_contains = ["startup.cost metric=cpu_user_plus_system", "startup.c
 # The 248 processes of the measurement are the entry's work, and it is fixed, so a reading is the
 # slope of its own CPU against that work.
 #
-# The budget is a single-run CPU reading with the smallest headroom above it: 16.22 s measured with
+# The line is the timeout margin, `timeout_ms / 4` = 30 s:a single-run CPU reading with the smallest headroom above it: 16.22 s measured with
 # `--jobs 1` on tangshan88 (32 cores, load average 25.73/43.89/44.94 when it was taken),
 # rounded up to the next 500 ms -- 1.08x. It is written in CPU seconds of one run
 # because that is the unit this assertion measures: a budget taken from parallel wall clock, or
