@@ -530,6 +530,28 @@ Check 'a run with no claim, or with no stamp to read, is not refused either' `
     ((Get-CamelBinaryBuildRefusal -Claimed '' -Installed 'Release') -eq '' -and
         (Get-CamelBinaryBuildRefusal -Claimed 'Release' -Installed '') -eq '') ''
 
+# --- the build's width is not the plan's -------------------------------------
+# A build used to be capped by the width its run asked for, and a bisect step reads at `-Jobs 1`: the
+# whole tree then compiled one file at a time while every token on the host was free. The width is the
+# build's own number now -- `-BuildJobs` when named, the pool's width otherwise -- so the two things
+# this asserts are that `-Jobs` decides nothing here and that a named width is the width used.
+Check 'a build at -Jobs 1 still builds at the pool''s width, not at 1' `
+    ((Get-CamelBuildJobs -BuildJobs 0 -PoolWidth 24) -ne 1 -and (Get-CamelBuildJobs -BuildJobs 0 -PoolWidth 24) -eq 24) `
+    (Get-CamelBuildJobs -BuildJobs 0 -PoolWidth 24)
+Check '-BuildJobs names the width the build runs at' ((Get-CamelBuildJobs -BuildJobs 6 -PoolWidth 24) -eq 6) (Get-CamelBuildJobs -BuildJobs 6 -PoolWidth 24)
+Check '-BuildJobs 0 is the pool''s width, whatever the plan''s width is' `
+    ((Get-CamelBuildJobs -BuildJobs 0 -PoolWidth 18) -eq 18) (Get-CamelBuildJobs -BuildJobs 0 -PoolWidth 18)
+Check 'a host with no width of its own builds at 1, not at a number nobody chose' `
+    ((Get-CamelBuildJobs -BuildJobs 0 -PoolWidth 0) -eq 1) (Get-CamelBuildJobs -BuildJobs 0 -PoolWidth 0)
+# The cap is gone, not merely bypassed: the line that printed "it runs at that width" is what a reader
+# of an old log looks for, and its presence would say the two numbers are one again.
+Check 'the tool no longer caps the build by the run''s -Jobs' `
+    (-not ($toolText -match 'it runs at that width')) ''
+Check 'the build''s width comes from -BuildJobs and not from the plan''s -Jobs' `
+    ($toolText -match 'requested_build_jobs=\$BuildJobs') ''
+Check 'and it says which of the two numbers decided' `
+    ($toolText -match 'the width -BuildJobs names') ''
+
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }
