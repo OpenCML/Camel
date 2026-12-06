@@ -209,3 +209,138 @@ fi
 '@
     return $text.Replace('FETCHREL', $Rel)
 }
+
+# The reading's escape copy: every run directory in a checkout's `test/results/log` is copied into
+# `~/<workroot>/.readings/<run id>/late/` -- the same save point the run itself uses (`plan/` for what
+# the plan wrote, `late/` for what every later stage wrote beside it).
+#
+# One function, two callers, because the checkout is not the reading's home:
+#   * the run script calls it before it removes its scratch, so the stages that ran after the plan
+#     are saved too (the gpu observation and the checkers write into the same run directory, and a
+#     later stage can rewrite a name the plan used);
+#   * `-Clean` calls it before it removes the checkout, so "clear this checkout" is not also "delete
+#     the evidence": after a `-Clean` the run's `summary.json` is still under `.readings/<run id>/`,
+#     and `-FetchFile ... -FromThisRun` reads it there (`New-CamelReadingFileCommand`).
+#
+# Post-stage runs matter here: the gpu observation starts runner invocations of its own in the same
+# checkout, each with its own run directory. Copying only this run's directory left those behind in
+# the checkout, where the next `git clean` or a `-Clean` removed them with the tree. Every directory
+# is copied, so every stage's reading has a copy outside the checkout, named by its own run id.
+#
+# `cp -a -n` never overwrites: the first copy of a name is the one that was read, and a later stage's
+# copy of the same name goes beside it in `late/` only when it is a name `plan/` does not hold.
+function New-CamelSaveReadingsCommand {
+    [CmdletBinding()]
+    param(
+        # A shell expression for the checkout's run log directory, quoted if the caller's word needs
+        # it (for example `"$R/test/results/log"` inside the run script, `"$d/test/results/log"` for
+        # `-Clean`).
+        [Parameter(Mandatory = $true)][string]$LogRoot,
+        # The same kind of expression for the readings root (`"$HOME/camel-work/.readings"`).
+        [Parameter(Mandatory = $true)][string]$ReadingsRoot
+    )
+    if ([string]::IsNullOrWhiteSpace($LogRoot) -or [string]::IsNullOrWhiteSpace($ReadingsRoot)) {
+        throw 'camel-remote: the readings save point needs a log root and a readings root'
+    }
+    $text = @'
+if [ -d LOGROOT ]; then
+    for camel_run_dir in LOGROOT/*; do
+        [ -d "$camel_run_dir" ] || continue
+        camel_run=$(basename "$camel_run_dir")
+        case "$camel_run" in .*|*/*) continue ;; esac
+        mkdir -p READINGS/"$camel_run/late"
+        cp -a -n "$camel_run_dir/." READINGS/"$camel_run/late/" 2>/dev/null || true
+        echo "[camel-remote] readings: saved run $camel_run from the checkout; its plan and late stages stay readable"
+    done
+fi
+'@
+    return $text.Replace('LOGROOT', $LogRoot).Replace('READINGS', $ReadingsRoot)
+}
+
+# The runs a promotion job record names: its layer run (`layer.run`, written by `promote.mjs` from
+# the `[camel-remote] run name:` line the tool printed).
+#
+# A sweep of `test/results/fetched` may not delete the reading a job is about to read. Two sets are
+# kept: every job that has not finished (its lock or its record says so -- the phase is not terminal),
+# and the newest job, because the most recent promotion's record is the one a person or the next
+# promotion reads. Everything else is a run nobody named any more.
+#
+# "Newest" is the job that *started* last: the record's own `startedAt`, or the job directory's name
+# (`YYYYMMDD-HHMMSS-<tip>`), which is written from the same clock. A directory's modification time is
+# not used for this: it moves when anything writes into the job's directory, so a `status` call or a
+# cleanup touching an old job would promote it to "the most recent promotion".
+function Get-CamelReferencedRuns {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$StateDir
+    )
+    $promotion = Join-Path $StateDir 'promotion'
+    if (-not (Test-Path -LiteralPath $promotion)) { return @() }
+    $jobs = @(Get-ChildItem -LiteralPath $promotion -Directory -ErrorAction SilentlyContinue)
+    if ($jobs.Count -eq 0) { return @() }
+    $terminal = @('done', 'failed', 'cancelled', 'dead')
+    $rows = New-Object System.Collections.Generic.List[object]
+    foreach ($job in $jobs) {
+        $file = Join-Path $job.FullName 'job.json'
+        if (-not (Test-Path -LiteralPath $file)) { continue }
+        $doc = $null
+        try {
+            $doc = Get-Content -LiteralPath $file -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        } catch {
+            continue
+        }
+        if ($null -eq $doc -or $null -eq $doc.layer -or -not $doc.layer.run) { continue }
+        $run = [string]$doc.layer.run
+        if (-not (Test-CamelRunName -Name $run)) { continue }
+        $started = if ($doc.startedAt) { [string]$doc.startedAt } else { $job.Name }
+        [void]$rows.Add([pscustomobject]@{
+                Name    = $job.Name
+                Run     = $run
+                Phase   = [string]$doc.phase
+                Started = $started
+            })
+    }
+    if ($rows.Count -eq 0) { return @() }
+    $newest = @($rows | Sort-Object -Property Started, Name -Descending) | Select-Object -First 1
+    $referenced = New-Object System.Collections.Generic.List[string]
+    foreach ($row in $rows) {
+        $finished = $terminal -contains $row.Phase
+        $latest = ($row.Name -eq $newest.Name)
+        if ((-not $finished) -or $latest) {
+            if (-not $referenced.Contains($row.Run)) { [void]$referenced.Add($row.Run) }
+        }
+    }
+    return @($referenced)
+}
+
+# What a sweep of `test/results/fetched` keeps: this run, the runs a job names (in flight or the
+# newest record), and the newest runs that this tool itself named.
+#
+# The newest-runs rule is the old one (a fetched directory is a copy for reading, not an archive);
+# the two other sets are why it is not the whole rule. A run a job is about to read, or the run the
+# most recent promotion record names, is kept whatever its age: deleting it turns "a run measured
+# this" into "some run measured something".
+function Get-CamelFetchedKeepList {
+    [CmdletBinding()]
+    param(
+        # The directory names under the fetched root.
+        [string[]]$Names = @(),
+        # Runs named by a job record (`Get-CamelReferencedRuns`).
+        [string[]]$Referenced = @(),
+        # This invocation's own run.
+        [string]$ThisRun = '',
+        # How many of the newest made run names stay.
+        [int]$Newest = 20
+    )
+    $keep = New-Object System.Collections.Generic.List[string]
+    $add = {
+        param($one)
+        if ($one -and (Test-CamelRunName -Name $one) -and -not $keep.Contains($one)) { [void]$keep.Add($one) }
+    }
+    foreach ($one in @($Referenced)) { & $add $one }
+    & $add $ThisRun
+    foreach ($one in @(@($Names) | Where-Object { Test-CamelMadeRunName -Name $_ } | Sort-Object -Descending | Select-Object -First $Newest)) {
+        & $add $one
+    }
+    return @($keep)
+}

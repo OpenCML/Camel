@@ -99,7 +99,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { fetchedSince } from './lib/fetched.mjs'
+import { fetchedSince, runNameOfLog, summaryOfRun } from './lib/fetched.mjs'
 import { movedTarget } from './lib/case-name-parts.mjs'
 import { listBackends } from './lib/list-backends.mjs'
 import { judgeReading, layerChange } from './lib/promotion-compare.mjs'
@@ -1195,6 +1195,15 @@ function localDate() {
     return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
 }
 
+/** The worker log as text, or '' when it is not there yet: the log is where a step says what it ran. */
+function readLog(dir) {
+    try {
+        return fs.readFileSync(path.join(dir, 'worker.log'), 'utf8')
+    } catch {
+        return ''
+    }
+}
+
 async function runWorker(flags) {
     const root = path.join(path.resolve(flags['state-dir']), 'promotion')
     const id = flags.job
@@ -1287,9 +1296,33 @@ async function runWorker(flags) {
         // reuse, so the layer run is the only source and there is no second path to keep in step.
         const layerStarted = Date.now()
         const layer = await children.run(fill(config.layer, values), { label: 'layer', cwd: tree, limitSeconds: config.layerTimeout })
-        summaryFile = fetchedSince(tree, 'summary.json', layerStarted) ?? path.join(tree, 'test', 'results', 'fetched', '(no run fetched a summary.json)')
         if (layer.error) throw new Error(`the layer command could not run: ${layer.error.message}`)
         appendLog(dir, `[layer] exit ${layer.code}`)
+        // Which run the layer started, by the name the tool printed for it (before the plan, beside
+        // the fetch: `[camel-remote] run name: <run>`). The reading is that run's file. The write
+        // time is the fallback for a layer command that names no run, and the fallback is logged: a
+        // post-stage runner can leave a later, shorter reading in the same tree, and "the newest
+        // file" is not "this job's reading" -- a promotion that took the wrong one measured nothing.
+        const layerRun = runNameOfLog(readLog(dir))
+        if (layerRun) {
+            summaryFile = summaryOfRun(tree, layerRun)
+            if (!summaryFile) {
+                throw new Error(
+                    `this run's reading was not sent back: the layer ran as ${layerRun} and the tree has no test/results/fetched/${layerRun}/summary.json` +
+                        ' (the run directory is gone or the fetch failed; another run\'s reading is not used in its place)',
+                )
+            }
+            // The job record names the run, so a sweep of the fetched directory can tell a run a job
+            // is about to read from a run nobody needs (`camel-remote.ps1` keeps the runs a job names).
+            updateJob(dir, { layer: { run: layerRun, summary: path.relative(tree, summaryFile) } })
+        } else {
+            const byTime = fetchedSince(tree, 'summary.json', layerStarted)
+            summaryFile = byTime ?? path.join(tree, 'test', 'results', 'fetched', '(no run fetched a summary.json)')
+            appendLog(
+                dir,
+                `[layer] the layer command's log names no run; the summary was taken as the newest file written since the layer started (${byTime ? path.relative(tree, byTime) : 'none was written'}). A command that prints "[camel-remote] run name: <run>" is read by name.`,
+            )
+        }
         // The post-check lines below are a *copy*: `camel-remote` prints them and owns their meaning
         // ("report only: does not decide the run"); this tool repeats them under one heading so that
         // a red post check is not read as a broken reading. A copy, not a second judgement.

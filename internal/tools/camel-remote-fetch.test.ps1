@@ -216,6 +216,56 @@ Check 'the tool takes the stamp once the tree is in place and before the plan' `
 Check 'the tool turns a refused fetch into its nothing-was-fetched code' `
     ($tool -match '\$fetchRefused -and \$FetchFile -ne .. -and \$code -eq 0\) \{ \$code = 2 \}')
 
+# --- 8. a sweep of `test/results/fetched` keeps the runs a job names -------------------------
+# The directory is a copy for reading, not an archive: the newest twenty runs stay. But the newest
+# twenty is not the whole rule, because deleting the run a promotion job names turns "this job
+# measured this tree" into "some run measured something". The two sets are the job records: every
+# job that has not finished (its phase is not terminal) and the newest job.
+$names = @(1..25 | ForEach-Object { '20261206_1200{0:00}_1_r{1:000}' -f $_, $_ })
+$keep = Get-CamelFetchedKeepList -Names $names -Referenced @('20261101_090000_9_old1') -ThisRun '20261102_090000_9_mine' -Newest 20
+$newest20 = @($names | Sort-Object -Descending | Select-Object -First 20)
+Check 'the newest twenty made runs are kept' (@($newest20 | Where-Object { $keep -contains $_ }).Count -eq 20) ($keep -join ',')
+Check 'the older ones are not, so the rule still bounds the directory' (-not ($keep -contains $names[0])) $names[0]
+Check 'a run a job names is kept whatever its age' ($keep -contains '20261101_090000_9_old1') ($keep -join ',')
+Check 'this run is kept even when it is not among the newest' ($keep -contains '20261102_090000_9_mine') ($keep -join ',')
+Check 'a name that is not a run name is not kept' (-not ($keep -contains 'not a run')) ($keep -join ',')
+
+$stateDir = Join-Path ([System.IO.Path]::GetTempPath()) ('camel-ref-' + [guid]::NewGuid().ToString('N'))
+try {
+    $makeJob = {
+        param($id, $phase, $run, $when, $started)
+        $dir = Join-Path $stateDir "promotion/$id"
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $doc = [ordered]@{
+            phase     = $phase
+            startedAt = $started
+            layer     = $(if ($run) { [ordered]@{ run = $run } } else { $null })
+        }
+        [System.IO.File]::WriteAllText((Join-Path $dir 'job.json'), ($doc | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+        (Get-Item -LiteralPath $dir).LastWriteTime = $when
+    }
+    $now = Get-Date
+    # The older finished job's directory is the most recently written one and its record is older:
+    # "the most recent promotion" must be read from when the job started, not from the file's clock.
+    & $makeJob '20261206-010000-aaaa' 'measure' '20261206_125000_1_live' $now.AddMinutes(-2) '2026-12-06T01:00:00.000Z'
+    & $makeJob '20261205-090000-bbbb' 'done' '20261205_230000_1_older' $now '2026-12-05T09:00:00.000Z'
+    & $makeJob '20261206-020000-cccc' 'done' '20261206_130000_1_newest' $now.AddMinutes(-30) '2026-12-06T02:00:00.000Z'
+    & $makeJob '20261205-080000-dddd' 'failed' '' $now.AddMinutes(-700) '2026-12-05T08:00:00.000Z'
+    $referenced = @(Get-CamelReferencedRuns -StateDir $stateDir)
+    Check 'a job that has not finished names its run, and it is kept' ($referenced -contains '20261206_125000_1_live') ($referenced -join ',')
+    Check 'the newest job names its run even when the job is done' ($referenced -contains '20261206_130000_1_newest') ($referenced -join ',')
+    Check 'an older finished job names nothing, so a stale record does not keep a run for ever' (-not ($referenced -contains '20261205_230000_1_older')) ($referenced -join ',')
+    Check 'the newest is the job that started last, not the one whose directory was written last' `
+        ($referenced -contains '20261206_130000_1_newest' -and -not ($referenced -contains '20261205_230000_1_older')) ($referenced -join ',')
+    Check 'a job record with no run names nothing' ($referenced -notcontains '') ($referenced -join ',')
+    Check 'a state directory with no promotion records names nothing' (@(Get-CamelReferencedRuns -StateDir (Join-Path $stateDir 'absent')).Count -eq 0) ''
+} finally {
+    Remove-Item -LiteralPath $stateDir -Recurse -Force -ErrorAction SilentlyContinue
+}
+Check 'the tool keeps the referenced runs when it sweeps' `
+    ($tool -match '\$referencedRuns = @\(Get-CamelReferencedRuns -StateDir \$cfg\.stateDir\)' + '\s*' +
+        '(?s).*Get-CamelFetchedKeepList -Names') 'the sweep does not ask the job records'
+
 Write-Host ''
 if ($script:failed -eq 0) {
     Write-Host "PASS camel-remote-fetch: $($script:checked) check(s)"
