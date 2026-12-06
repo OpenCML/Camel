@@ -2575,26 +2575,26 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "mean_axis_negative_axis.engine"
+name = "mean_axis_last.engine"
 desc = "The engine's gradient of `sum(mean<axis, true>(x))` on `x = [[1, 2, 3], [4, 5, 6]]` is `1 / 3` at every element -- a mean divides by the length of the lane it reduced (three) and the surrounding `sum` hands every position the cotangent 1. Both axis spellings are printed and asserted to be the same value: `mean<-1, true>` (the last axis, without counting the rank) and `mean<1, true>` (the same lane named by position) must not be able to answer different numbers. The wrong laws separate at the FIRST element: the other extent (2) answers `0.5` and `numel(x)` (6) answers `0.16666666666666666`, so the array is the assertion rather than its sum. The neighbouring `mean_axis_negative_axis.through_the_library` entry asserts the same numbers on the library's own path, element for element."
 kind = "behavior"
-case = "../../../cases/compile/transforms/mean_axis_negative_axis_through_the_engine.cml"
+case = "../../../cases/compile/transforms/mean_axis_last_through_the_engine.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
-expect_stdout_contains = ["mean_axis_negative negative=[[0.3333333333333333, 0.3333333333333333, 0.3333333333333333], [0.3333333333333333, 0.3333333333333333, 0.3333333333333333]]", "mean_axis_negative positive=[[0.3333333333333333, 0.3333333333333333, 0.3333333333333333], [0.3333333333333333, 0.3333333333333333, 0.3333333333333333]]", "mean_axis_negative same=true"]
+expect_stdout_contains = ["mean_axis_last last=[[0.3333333333333333, 0.3333333333333333, 0.3333333333333333], [0.3333333333333333, 0.3333333333333333, 0.3333333333333333]]", "mean_axis_last named=[[0.3333333333333333, 0.3333333333333333, 0.3333333333333333], [0.3333333333333333, 0.3333333333333333, 0.3333333333333333]]", "mean_axis_last same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "mean_axis_negative_axis.through_the_library"
+name = "mean_axis_last.through_the_library"
 desc = "The same gradient through the library's `vjp` answers the engine's numbers instead of stopping on the axis. `jvp_mean_axis` (`stdlib/rulesets/jvp.cml`) used to read the axis as written, `T(1.0 / float(shape(xs)[axis]))`, so the scale it divided by indexed the two-long extent array of a 2x3 value at `-1` and the run ended inside the transposed body with `Index -1 is out of range for an array of length 2` -- this entry used to pin that refusal. The law states the axis, the flag and the extents instead (`mean_axis_stated(dxs, stated_axis_shape(axis, keepdims, shape(xs)))`) and the whole list reaches the adjoint: `mean_axis_stated_t`'s `mean_axis_cotangent` divides by `extent_product(at[2:])` and reads nothing at `at[0]`, so the axis is carried as written and the lane length is extent 1 -- the same number the engine's own `axis < 0 ? axis + rank : axis` normalization (`modules/tensor/kernels/reduce.cpp#normalizeAxis`) gives the reduction. Both halves are asserted here: the value `7.0` (`sum(mean<-1, true>(x))` on `x = [[1, 2, 3], [4, 5, 6]]`, the means 2 and 5 added) and the pullback `1 / 3` at every element, the same array the `.engine` entry asserts. The path is still the one the cut and the walk built (`rules=jvp_mean_axis,jvp_sum`, `residuals=4`, `rhs=sum_stated_t,mean_axis_stated_t`), so the entry also says that the number is the library's own and not a shortcut. An axis outside the rank is refused before this law runs -- the operator's own normalisation answers `reduce: 'tensor:mean_axis': the axis -3 is outside the rank 2` for `-3` on a rank-2 value -- and nothing takes a remainder, so nothing wraps."
 kind = "behavior"
-case = "../../../cases/compile/transforms/mean_axis_negative_axis_through_the_library.cml"
+case = "../../../cases/compile/transforms/mean_axis_last_through_the_library.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
-expect_stdout_contains = ["mean_axis_negative library value=7.00000000000000000 d=[[0.3333333333333333, 0.3333333333333333, 0.3333333333333333], [0.3333333333333333, 0.3333333333333333, 0.3333333333333333]]"]
+expect_stdout_contains = ["mean_axis_last library value=7.00000000000000000 d=[[0.3333333333333333, 0.3333333333333333, 0.3333333333333333], [0.3333333333333333, 0.3333333333333333, 0.3333333333333333]]"]
 expect_stderr_contains = ["rules=jvp_mean_axis,jvp_sum", "residuals=4", "rhs=sum_stated_t,mean_axis_stated_t"]
 
 [[tests]]
