@@ -2438,10 +2438,11 @@ is why the old baseline of medians and the threshold on them are gone: two gates
 answer too many, and the ratio is the one that survives a busy machine.
 
 `test/selection/perf-ratios.json` is the ratio gate's table, not a ceiling: the ratio of every case
-to the anchor in the round that wrote it, with the anchor reading, the limits and the host it was
-recorded on. It is generated on the host whose numbers it records (`perf-run.mjs --update`); a table
-from another machine is not comparable, and `perf-run.mjs` refuses a round it cannot read before it
-writes one. The
+to the anchor in the round that wrote it, with the anchor reading and the limits. The header records
+where the round ran -- hostname, core count, the 1-minute load and the tree's commit -- because a
+reading taken on another machine is not "a little slower": `loadClassOf` calls it not comparable, with
+the reason `'host'`, and `perf-run.mjs` refuses to judge or write a table for a round it cannot read.
+The
 performance notes have the cost of each plan and the evidence for the
 split. The plans left out keep the measurement they already have: `perf.startup` carries its own
 CPU-time ceilings and `declaration.cost`'s per-declaration ceiling, absolute CPU total and

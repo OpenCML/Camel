@@ -126,13 +126,24 @@ function main() {
     if (!fs.existsSync(summaryPath)) usage(`the runner left no summary at ${summaryPath} (exit ${runner.status}); nothing was measured`)
     const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'))
     // The window this round was measured in, as the one judgement the runner, the release gate and
-    // this line share: `loadClassOf` with the anchor half attached. That covers both ways a round
-    // cannot be read -- a host carrying more work than it has cores, and an anchor that moved past
-    // the table's drift limit -- and says which one (`window.reason`).
+    // this line share: `loadClassOf` with the anchor half and the table's host attached. That covers
+    // the three ways a round cannot be read -- a host carrying more work than it has cores, a reading
+    // taken on another machine than the table's, and an anchor that moved past the drift limit -- and
+    // says which one (`window.reason`, in that order).
     const drift = anchorDrift(startMs, endMs)
     const anchorMs = anchorOf(startMs, endMs)
-    const limits = fs.existsSync(options.baseline) ? JSON.parse(fs.readFileSync(options.baseline, 'utf8')).limits : DEFAULT_LIMITS
-    const window = windowOf(summary.load || {}, { drift, limit: limits.anchorDrift })
+    const recorded = fs.existsSync(options.baseline) ? JSON.parse(fs.readFileSync(options.baseline, 'utf8')) : null
+    const limits = (recorded && recorded.limits) || DEFAULT_LIMITS
+    // Which machine the table was recorded on, when there is a table. The first generation has none:
+    // a table is being written, not compared, so there is no other machine to be incomparable with.
+    const tableHost = recorded
+        ? recorded.hostname || String((recorded.anchor && recorded.anchor.host) || '').split(' ')[0] || null
+        : null
+    const window = windowOf(summary.load || {}, {
+        drift,
+        limit: limits.anchorDrift,
+        host: options.update ? null : { now: os.hostname(), table: tableHost },
+    })
     console.log(`[perf-run] window: ${window.sentence}`)
     if (!window.comparable) {
         // A ratio taken in a window that cannot be read is a ratio of the scheduling each case got,
@@ -152,6 +163,8 @@ function main() {
             metric: options.metric,
             anchorMs,
             host: `${os.hostname()} ${os.cpus().length} cpus ${os.release()}`,
+            hostname: os.hostname(),
+            nproc: os.cpus().length,
             limits,
             load: summary.load || null,
             revision: summary.revision || summary.commit || null,
@@ -162,8 +175,8 @@ function main() {
         return 0
     }
 
-    if (!fs.existsSync(options.baseline)) usage(`no ratio table at ${options.baseline}; record one with --update`)
-    const table = JSON.parse(fs.readFileSync(options.baseline, 'utf8'))
+    if (!recorded) usage(`no ratio table at ${options.baseline}; record one with --update`)
+    const table = recorded
     if (table.metric !== options.metric) usage(`the table was recorded with --metric ${table.metric}, this round uses ${options.metric}`)
     const verdict = judge(ratios, table, window)
     for (const v of verdict.verdicts) {

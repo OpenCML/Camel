@@ -52,9 +52,14 @@ check('a round whose anchor drifted past the limit judges nothing red', judged.i
 check('and names the anchor as the reason, not the load', judged.reason === 'anchorDrift' && judged.drift > judged.driftLimit)
 check('a quiet host with a moved anchor and a busy host with a steady one are both not comparable', windowOf({ load1: 40, nproc: 8 }, { drift: 0.01, limit: 0.2 }).reason === 'load' && windowOf({ load1: 3, nproc: 8 }, { drift: 0.01, limit: 0.2 }).reason === null)
 check('the limit is a strict "more than"', judge(new Map([['perf.a/one', 3]]), table, quiet).regressions.length === 0 && judge(new Map([['perf.a/one', 3.01]]), table, quiet).regressions.length === 1)
+check('a round read on another host is not comparable, and the host is the reason', (() => { const away = windowOf({ load1: 3, nproc: 8 }, { drift: 0.01, limit: 0.2, host: { now: 'workstation', table: 'tangshan88' } }); return away.comparable === false && away.reason === 'host' && judge(ratios, table, away).regressions.length === 0 })())
 
 const written = tableFrom(ratios, { metric: 'cpu', anchorMs: 300, host: 'h', limits: table.limits })
 check('a written table carries the schema, the metric, the limits and sorted ratios', written.schema === SCHEMA && written.metric === 'cpu' && Object.keys(written.ratios).join() === 'perf.a/one,perf.a/two,perf.b/new')
+check('a written table records the machine, its core count, the load and the tree the ratios belong to', (() => {
+    const header = tableFrom(ratios, { metric: 'cpu', anchorMs: 300, host: 'h', hostname: 'tangshan88', nproc: 32, limits: table.limits, load: { load1: 3 }, revision: 'abc' })
+    return header.hostname === 'tangshan88' && header.nproc === 32 && header.load.load1 === 3 && header.revision === 'abc' && written.hostname === null
+})())
 
 console.log(`perf-ratio: ${checks} checks, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

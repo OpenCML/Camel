@@ -81,16 +81,18 @@ export function ratiosOf(rows, anchorMs, metric) {
 /**
  * The window a round was measured in, as the one judgement every caller shares:
  * `loadClassOf` with the round's `{ drift, limit }` for the anchor half. A round whose host carried
- * more work than it has cores and a round whose anchor moved are both "not comparable", and the
- * reason says which (`'load'` first when both are).
+ * more work than it has cores, a round whose anchor moved, and a round read on a machine other than
+ * the table's are all "not comparable", and the reason says which (`'load'`, then `'host'`, then
+ * `'anchorDrift'`).
  */
-export function windowOf(loadBlock, { drift = null, limit = null } = {}) {
+export function windowOf(loadBlock, { drift = null, limit = null, host = null } = {}) {
     const carried = loadBlock && typeof loadBlock === 'object' ? loadBlock : {}
     return loadClassOf({
         load1: carried.load1 ?? null,
         nproc: carried.nproc ?? null,
         availableCores: carried.availableCores ?? null,
         anchorDrift: drift === null || limit === null ? null : { drift, limit },
+        host,
     })
 }
 
@@ -133,12 +135,23 @@ export function judge(ratios, table, window) {
  * host, the load it was read at, and the tree the numbers belong to -- so the next round can say
  * whether it is being compared with numbers from the same kind of machine.
  */
-export function tableFrom(ratios, { metric, anchorMs, host, limits, load = null, revision = null }) {
+export function tableFrom(ratios, {
+    metric,
+    anchorMs,
+    host,
+    hostname = null,
+    nproc = null,
+    limits,
+    load = null,
+    revision = null,
+}) {
     return {
         schema: SCHEMA,
         metric,
         limits,
         anchor: { ms: Math.round(anchorMs * 100) / 100, host },
+        hostname: hostname || null,
+        nproc: nproc || null,
         load: load || null,
         revision: revision || null,
         ratios: Object.fromEntries([...ratios].sort(([a], [b]) => a.localeCompare(b)).map(([name, ratio]) => [name, Math.round(ratio * 1000) / 1000])),
