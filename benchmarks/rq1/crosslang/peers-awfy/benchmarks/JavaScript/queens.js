@@ -1,5 +1,5 @@
 // @ts-check
-// This code is derived from the SOM benchmarks, see AUTHORS.md file.
+// This code is derived from the SOM benchmarks; the collection's authors and licence are recorded upstream at https://github.com/smarr/are-we-fast-yet
 //
 // Copyright (c) 2015-2016 Stefan Marr <git@stefan-marr.de>
 //

@@ -6,11 +6,11 @@
  * RQ3-L8, the library rows: per library, the lines of Lang and of C++ under one counter.
  *
  * The paper's `tables/gen/libraries-rows.tex` says "lines of Lang and of C++ per library". The
- * decision-maker's counter for it, in the words it was given in (`CC2027/eval/draft-numbers.md`,
- * which is not on this machine): a line counts when, after removing comments and the contents of
- * string literals, it still holds a non-blank character. That one counter is used for both languages
- * here -- nothing about it is per-language -- and this script does nothing else: it walks
- * `src/stdlib`, counts characters, and never runs a compiler or a clock.
+ * counter for it, in the words it was given in (the paper repository's eval draft-numbers page,
+ * which is not on this machine): a line counts when, after removing comments and
+ * the contents of string literals, it still holds a non-blank character. That one counter is used for
+ * both languages here -- nothing about it is per-language -- and this script does nothing else: it
+ * walks `src/stdlib`, counts characters, and never runs a compiler or a clock.
  *
  * What a library is:
  *   - its Lang is `src/stdlib/<lib>.cml` and every `.cml` under `src/stdlib/<lib>/`
