@@ -90,3 +90,7 @@ B 第 7 稿交回，覆盖 `designs/proposal.cn.md` 与 `designs/proposal-questi
 ## 2026-12-06T23:20+08:00 负责人：裁定
 
 全局决策（7 项待议的第 1 项）：甲（`rewrite` 挑选参数）、乙（`view` 里 `matches` 取匹配、普通代码挑选、`rewrite<…, at: …>` 施加）、丙（饱和加提取）三条都要。推翻 12-05"不另设 `matches`"。见 `open-questions.cn.md`"已定"。下一项：换表示（E5）。
+
+## 2026-12-06T23:30+08:00 负责人：裁定
+
+换表示（第 2 项）：`reinterp` 管改变每个值的含义（全覆盖），`represent<decode, encode, rules>` 管保持含义的换存法（部分覆盖可以），布局用规则加饱和加提取。下一项：`edit` 与规则的衔接。
