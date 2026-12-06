@@ -126,7 +126,7 @@ function Get-CamelGpuCheckEntry {
             "not run, the machine refused its resources: $($_.name): $(if ($_.why) { $_.why } else { 'the refusal printed no code' })"
         })
     $incomparableLines = @(@($Incomparable) | Where-Object { $_ } | ForEach-Object {
-            "not comparable in this window, so not red and not a pass (a timing reading, and the window says the card was somebody else's): $_"
+            "not comparable in this window, so not red and not a pass (a timing reading, and the window it ran in cannot read one): $_"
         })
     # The reading's own numbers first: a reader of the row can then tell how many of the failures were
     # reds from the numbers alone, and the class lines that follow name them.

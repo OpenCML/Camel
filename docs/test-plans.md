@@ -1272,8 +1272,9 @@ Every `[[tests]]` entry may use these common fields:
   as a new red), a case the machine **refused** (CUDA out of memory, the device not there, the driver
   saying the resource is busy, a `#gpu` scope this machine cannot run -- the case never ran), or a
   case whose red was its **own timing margin** in a window the comparability line calls not
-  comparable (the runner's `below the 4x margin` sentence, whose two figures are the case's own
-  `cpu_ms` and bound; the figure states how the case was scheduled, so it did not measure). The last
+  comparable (the runner's `below the 4x margin` sentence in the case's own `meta.json`, and its only
+  failure -- the figure states how the case was scheduled, so it did not measure; a case that also
+  failed an assertion stays red). The last
   two are taken out of the red set, named on their own lines, and are neither red nor green. The
   observation's row in `summary.json` says all three: it decides, and its excerpt carries the
   reading's `total`/`pass`/`fail`/`skip`/`refused`, the count of each class, and each class's names

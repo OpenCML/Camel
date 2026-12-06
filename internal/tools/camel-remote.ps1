@@ -3969,16 +3969,27 @@ else
             # sentence -- is a reading of how this host scheduled it, not of the code. The runner
             # already keeps those out of the red set, but it judges the load alone; this observation's
             # window is judged with the cards in it too, and a card another process held makes the
-            # same figure unreadable. So the case is neither red nor a pass here, and the two figures
-            # are in its own `meta.json` (the runner's own record, not a number counted here).
+            # same figure unreadable. So the case is neither red nor a pass here. The record is the
+            # runner's own `meta.json` and its own `failures` array, not a figure counted here: the
+            # margin has to be its only failure, because a case that also failed an assertion failed
+            # it whatever the window was.
             gpu_margin=0
             if [ "`$gpu_window_busy" = 1 ] && [ -f "`$gpu_dir/meta.json" ]; then
-                gpu_cpu=`$(grep -o '"cpu_ms":[^,}]*' "`$gpu_dir/meta.json" 2>/dev/null | head -n 1 | sed 's/.*:[[:space:]]*//')
-                gpu_bound=`$(grep -o '"timeout_ms":[^,}]*' "`$gpu_dir/meta.json" 2>/dev/null | head -n 1 | sed 's/.*:[[:space:]]*//')
-                case "`$gpu_cpu" in ''|*[!0-9.]*) gpu_cpu='' ;; esac
-                case "`$gpu_bound" in ''|*[!0-9.]*) gpu_bound='' ;; esac
-                if [ -n "`$gpu_cpu" ] && [ -n "`$gpu_bound" ]; then
-                    gpu_margin=`$(awk -v cpu="`$gpu_cpu" -v bound="`$gpu_bound" 'BEGIN { print (cpu * 4 > bound) ? 1 : 0 }')
+                # `meta.json` is pretty-printed by the runner (`JSON.stringify(.., null, 2)`), so the
+                # failures are read as the block between `"failures": [` and its closing `]`: one
+                # entry per line, exactly as the record writes them.
+                gpu_fail_n=`$(awk '
+                    /^[[:space:]]*"failures": \[/ { on = (/\]/) ? 0 : 1; next }
+                    on && /^[[:space:]]*\][,]?[[:space:]]*$/ { on = 0; next }
+                    on && /^[[:space:]]*"/ { n++ }
+                    END { print n + 0 }' "`$gpu_dir/meta.json" 2>/dev/null)
+                gpu_margin_n=`$(grep -cE 'below the 4x margin|no CPU reading to judge the margin' "`$gpu_dir/meta.json" 2>/dev/null || true)
+                case "`$gpu_fail_n" in ''|*[!0-9]*) gpu_fail_n=0 ;; esac
+                case "`$gpu_margin_n" in ''|*[!0-9]*) gpu_margin_n=0 ;; esac
+                # The margin has to be *every* failure the record names: a case that also failed an
+                # assertion failed it whatever the window was, and a real failure wins.
+                if [ "`$gpu_fail_n" -ge 1 ] && [ "`$gpu_margin_n" -eq "`$gpu_fail_n" ]; then
+                    gpu_margin=1
                 fi
             fi
             if [ "`$gpu_margin" = 1 ]; then
@@ -6806,7 +6817,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
     # and it is named -- a count of failures nobody can act on is what this observation exists not
     # to be, and so is a red spent on a co-tenant.
     foreach ($notComparable in $gpuIncomparable) {
-        Write-Host ("[camel-remote] gpu-plans: {0} did not measure, the window could not read its timing (a card another process held): not red, not a pass" -f `
+        Write-Host ("[camel-remote] gpu-plans: {0} did not measure, the window it ran in cannot read a timing (see the comparability line): not red, not a pass" -f `
             $notComparable)
     }
 

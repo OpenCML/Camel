@@ -234,32 +234,44 @@ AssertionError: error[RuntimeDiag::DeviceUnavailable]: CUDA device 0 was named b
     # the case's files, the second is the runner's own `cpu_ms`/`timeout_ms` in its `meta.json` and the
     # window's verdict, and the third is neither. All three are read by the host, so the list a red
     # table is compared with has only the case a person can act on.
+    # The `meta.json` these cases carry is the runner's own shape: `JSON.stringify(record, null, 2)`,
+    # with `failures` as a block of one-line strings. Written the same way here, so the block reader
+    # is exercised against the format it will meet.
     $classes = @(
         @{ name = 'case_refused'; stderr = 'AssertionError: error[RuntimeDiag::DeviceUnavailable]: CUDA device 0 was named by --devices but is not available.'; meta = $null },
-        @{ name = 'case_slow'; stderr = ''; meta = '{"test":"case_slow","cpu_ms":25650,"timeout_ms":60000,"exit_code":1}' },
-        @{ name = 'case_red'; stderr = 'AssertionError: twice is not one resident call'; meta = $null }
+        @{ name = 'case_slow'; stderr = ''; meta = @{
+                test = 'case_slow'; status = 'fail'; cpu_ms = 25650; timeout_ms = 60000
+                failures = @('used 25650 ms of CPU against a 60000 ms timeout, below the 4x margin: the bound is the work''s own time, not a bound (raise it with a stated reason, or make the test do less). The wall clock read 30000 ms, which on a shared host is the neighbours''')
+            } },
+        @{ name = 'case_red'; stderr = 'AssertionError: twice is not one resident call'; meta = $null },
+        @{ name = 'case_both'; stderr = ''; meta = @{
+                test = 'case_both'; status = 'fail'; cpu_ms = 25650; timeout_ms = 60000
+                failures = @('expected exit 0, got exit 1', 'used 25650 ms of CPU against a 60000 ms timeout, below the 4x margin')
+            } }
     )
     $classSweep = New-Object System.Text.StringBuilder
-    [void]$classSweep.AppendLine('[camel-remote] running 3 cases')
-    [void]$classSweep.AppendLine('[SUMMARY] total: 3, pass: 0, fail: 3')
+    [void]$classSweep.AppendLine('[camel-remote] running 4 cases')
+    [void]$classSweep.AppendLine('[SUMMARY] total: 4, pass: 0, fail: 4')
     foreach ($c in $classes) {
         $dir = Join-Path $work ('results/' + $c.name)
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
         & $lf (Join-Path $dir 'output.txt') ''
         & $lf (Join-Path $dir 'stdout.txt') ''
         & $lf (Join-Path $dir 'stderr.txt') $c.stderr
-        if ($c.meta) { & $lf (Join-Path $dir 'meta.json') $c.meta }
+        if ($c.meta) { & $lf (Join-Path $dir 'meta.json') ($c.meta | ConvertTo-Json -Depth 4) }
         [void]$classSweep.AppendLine(('[FAIL] {0} [0.10s]' -f $c.name))
         [void]$classSweep.AppendLine(('    [INFO] full output: {0}/ (stdout.txt, stderr.txt, output.txt, meta.json)' -f $dir.Replace('\', '/')))
     }
     $run = Invoke-GpuBlock -Env @{ ProbeCode = 0; ProbeText = 'true'; SweepCode = 1 } -SweepText $classSweep.ToString() -ComparabilityJson $busyJson
     $out = $run.Lines -join "`n"
-    Check 'a refused case, an unreadable timing and a functional failure are three answers' `
-        ($out -match 'refused=1 ' -and $out -match 'red=\[case_red\]') $out
+    Check 'a refused case, an unreadable timing and functional failures are three answers' `
+        ($out -match 'refused=1 ' -and $out -match 'red=\[case_red,case_both\]') $out
+    Check 'a case that failed an assertion as well as its margin stays a red' `
+        ($out -notmatch 'incomparable \[[^]]*case_both') $out
     Check 'the unreadable timing is named apart instead of red' ($out -match 'check=gpu-plans-incomparable \[case_slow\]') $out
     Check 'the refused case keeps the language own words' `
         ($out -match 'check=gpu-plans-refused \[case_refused\|RuntimeDiag::DeviceUnavailable\]') $out
-    Check 'only the functional failure is left in the red line' ($out -notmatch 'red=\[[^]]*case_slow' -and $out -notmatch 'red=\[[^]]*case_refused') $out
+    Check 'the other two are not in the red line' ($out -notmatch 'red=\[[^]]*case_slow' -and $out -notmatch 'red=\[[^]]*case_refused') $out
 } finally {
     foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
     $env:PATH = $savedPath
@@ -294,20 +306,20 @@ Check 'a refused case is named in the row and is not counted as a red' `
 # The three answers in one row, with the counts a reader of the reading gets instead of the console: the
 # functional failure is what the row is red for, and the other two are named with their own words so
 # "three failed" does not read as "three were judged red".
-$threeAnswers = Get-CamelGpuCheckEntry -Name 'gpu-plans' -Exit 1 -Kind 'judged' -Reds @('case_red') `
+$threeAnswers = Get-CamelGpuCheckEntry -Name 'gpu-plans' -Exit 1 -Kind 'judged' -Reds @('case_red', 'case_both') `
     -Refused @([pscustomobject]@{ name = 'case_refused'; why = 'RuntimeDiag::DeviceUnavailable' }) `
     -Incomparable @('case_slow') `
-    -Reading ([pscustomobject]@{ total = 3; pass = 0; fail = 3; skip = 0; refused = 1 }) `
+    -Reading ([pscustomobject]@{ total = 4; pass = 0; fail = 4; skip = 0; refused = 1 }) `
     -Result ([pscustomobject]@{ excerpt = @('ok'); lines = 1; truncated = $false })
 $threeText = $threeAnswers.excerpt -join ' '
-Check 'the row is red for the functional failure and says how many of each it had' `
+Check 'the row is red for the functional failures and says how many of each it had' `
     ($threeAnswers.status -eq 'fail' -and $threeAnswers.severity -eq 'red' -and $threeAnswers.decides -eq $true -and
-        $threeText -match 'total=3 pass=0 fail=3 skip=0 refused=1; not comparable: 1; red: 1') $threeText
+        $threeText -match 'total=4 pass=0 fail=4 skip=0 refused=1; not comparable: 1; red: 2') $threeText
 Check 'the refused case is named in the row with the language own words' `
     ($threeText -match 'not run, the machine refused its resources: case_refused: RuntimeDiag::DeviceUnavailable') $threeText
 Check 'the unreadable timing is named in the row as neither red nor a pass' `
     ($threeText -match 'not comparable in this window, so not red and not a pass.*case_slow') $threeText
-Check 'the functional red is named last, as the red' ($threeText -match 'red: case_red') $threeText
+Check 'the functional reds are named last, as the reds' ($threeText -match 'red: case_red, case_both') $threeText
 Check 'the row counts the lines it wrote and says whether the capture was cut' `
     ($threeAnswers.lines -ge 4 -and $threeAnswers.truncated -eq $false)
 $onlyUnread = Get-CamelGpuCheckEntry -Name 'gpu-plans' -Exit 1 -Kind 'judged' -Reds @() `
