@@ -908,3 +908,7 @@ Two runs, verbatim, the same: \	otal: 69, pass: 50, fail: 3, skip: 16\; the thre
 
 - 本事项是**决策者的常驻工具桶**（60 条 branches 现均已不在本地，落地走 `integration`）；插件按“开发两小时无新分支”点名，**不是停滞**。
 - 当前桶内具体活：`cpu-budget-retirement` 规约（`lane-misc`）、`merge-batch` 两条缺陷（换尖造副本、生成的提交说明带日期路径——已由 `D-1206-*` 通道报给决策者）、`perf-ratios` 首代表（宿主静窗才生成）。
+
+## 2026-12-07T00:29+08:00 决策者：结项
+
+本事项的工具枝都已经 integration 落地，`trp-tools3` 那条由 `test/tools/run-tests.mjs` 承担（存档标签 05502d1f3d）。判据里两件遗留：无 JIT 构建的 `JitRefusal` 已挪出 `#if ENABLE_FASTVM_JIT`（`fastvm.h:298`）；`fastvm_stats.cpp:228-229` 写统计文件失败仍静默，转入 `release-0-3-0` 第 1 周小项（照 `phase_timer` 的形：一行 stderr、保留程序退出码）。以后的元层工具各立事项，不再进这个桶。
