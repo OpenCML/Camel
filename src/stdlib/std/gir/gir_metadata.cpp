@@ -156,10 +156,7 @@ string recordLabel(
         // and a
         // `!` after it says the rounds are declared to have no order among them.
         const camel::runtime::GCEachBody body = graph->eachBodyOf(nodeRef);
-        return std::format(
-            "EACH[{}]{}",
-            camel::runtime::eachJoinName(body.join),
-            body.unordered ? "!" : "");
+        return std::format("EACH[{}]{}", camel::runtime::eachJoinName(body.join), "");
     }
     case camel::runtime::GCNodeKind::Loop: {
         // `LOOP while`: the condition and the body are regions of the graph, drawn as such. The
