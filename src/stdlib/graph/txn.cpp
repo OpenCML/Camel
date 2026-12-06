@@ -1381,13 +1381,17 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
             const Program *committed = state->session.commit(true, declaration, declarationStated);
             const auto *published = committed != nullptr ? committed->root()->funcType() : nullptr;
             if (declaration != nullptr && published != nullptr &&
-                !camel::core::type::typeEqualsIgnoringResources(declaration, published)) {
-                // The second of the declaration's questions: the graph the commit published is
-                // not the signature the block declared. Answered here, at the same entry, so no
-                // commit answer is asked twice and none is asked elsewhere. The refusal is the
-                // value this `commit` hands back, worded as the diagnostic words it: a stored
-                // run-time diagnostic would end the run before the program could read the value
-                // (design `graph-editing` 6.4: the block's value is the error value).
+                !declaration->assignableFrom(const_cast<FunctionType *>(published))) {
+                // The second of the declaration's questions: what the commit published is not
+                // usable where the block's declaration is used. It is a usability question and not
+                // an identity one (design principles 5.2): a body that writes fewer resources than
+                // the declaration names goes through, and one that writes past it is refused -- the
+                // published type in the words below names the resources it reaches. Answered here,
+                // at the same entry, so no commit answer is asked twice and none is asked
+                // elsewhere. The refusal is the value this `commit` hands back, worded as the
+                // diagnostic words it: a stored run-time diagnostic would end the run before the
+                // program could read the value (design `graph-editing` 6.4: the block's value is
+                // the error value).
                 result = makeError(
                     "GraphInvalid",
                     camel::runtime::commitViolationMessage(
@@ -1395,9 +1399,8 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
                         camel::runtime::CommitViolation{
                             .check = camel::runtime::CommitCheck::DeclaredSignature,
                             .text  = std::string(
-                                         "the published graph is not the function the block's "
-                                        "declaration "
-                                        "states: ") +
+                                         "the published graph is not usable where the block's "
+                                         "declaration is used: ") +
                                      camel::core::type::typeToString(published)}),
                     "<graph::commit>");
             } else {

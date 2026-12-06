@@ -1,0 +1,42 @@
+// Design `docs/design/graph-editing/README.cn.md` section 8, the declaration half read as a
+// usability question rather than an identity one: the block declares a signature that names a
+// resource, and the function it opens names none.
+//
+// The declaration the commit answers for is the type written outside the block, and the question it
+// asks of the published graph is whether a caller holding that declaration can use what the commit
+// produced -- not whether the two are one type. A function that writes nothing is usable where a
+// caller may write `console` (design principles 5.2: fewer resources fit where more are allowed),
+// so this commit goes through, and the value the block hands back is the function.
+//
+// The other side of the same question is `declared_signature_more_resources.cml`: a body that
+// writes `console` where the declaration promises `pure` is not usable there, and the commit
+// refuses naming the resource the declaration does not cover.
+//
+// What the program does with the committed value is ordinary: it calls it. A commit that refused
+// would print `refused` and no number, which is what keeps this entry red if the rule turns into an
+// identity test again -- `(x: float) => float` and `(x: float) => float uses var console` are two
+// types (design principles 5.2) that a caller may still substitute one for the other in this
+// direction.
+import { exit } from graph
+
+func plain(x: float) => float {
+    return x * 2.0
+}
+
+func widened(f: (x: float) => float) => ((x: float) => float uses var console)! {
+    // The declaration is the type written here, in the position outside the block; the block head
+    // writes no type (design 2, section 15). It names `console`, and the function that is opened
+    // reaches nothing: a body with fewer resources is the one a wider declaration takes.
+    let g: ((x: float) => float uses var console)! = edit d = f {
+        let out = exit(d)
+        out
+    }
+    return g
+}
+
+func main() sync {
+    println(match widened(plain) {
+        case error e => `[fewer] refused: ${e}`
+        case h => `[fewer] committed: ${h(2.5)}`
+    })
+}
