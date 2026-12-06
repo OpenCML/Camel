@@ -20,6 +20,7 @@
 
 #include "camel/standalone/core.h"
 #include "camel/standalone/half.h"
+#include "camel/standalone/record.h"
 #include "camel/standalone/str.h"
 
 #include <algorithm>
@@ -1525,15 +1526,9 @@ inline Array<Str> chars(const Str &s) {
 /// (`for i in a..b`, `function_emitter.cpp`) reads the interval's integers with, and what the
 /// compiler's own array form of a step (`:range/ints`) writes. The value form of the same three
 /// numbers is `rt::makeRange` (record.h). A step of 0 is InvalidArgument at `site` (values:
-/// "to_array", what is wrong).
+/// "range", what is wrong), the judgement `requireMovingStep` makes for both forms.
 inline Array<int64_t> range(int64_t start, int64_t stop, int64_t step, const Site &site) {
-    if (step == 0) [[unlikely]] {
-        fault(
-            site,
-            {"to_array",
-             "the step is 0 (from " + std::to_string(start) + " to " + std::to_string(stop) +
-                 "); a range needs a step that moves"});
-    }
+    requireMovingStep(start, stop, step, site);
     Array<int64_t> out;
     std::size_t count = 0;
     if ((step > 0 && start < stop) || (step < 0 && start > stop)) {

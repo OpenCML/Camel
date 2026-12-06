@@ -26,19 +26,27 @@ template <typename Record> Record makeRange(int64_t start, int64_t stop, int64_t
     return Record{Opt<int64_t>(start), Opt<int64_t>(stop), step};
 }
 
-/// The same record, where the step is written out and may be 0: a step of 0 names no walk, so it is
-/// InvalidArgument at `site`, with the words the array form (`rt::range`, array.h) faults with
-/// (values: "to_array", what is wrong). A range whose step is written has to say this even where
-/// the program only holds the value and never walks it.
-template <typename Record>
-Record makeRange(int64_t start, int64_t stop, int64_t step, const Site &site) {
+/// The step a walk needs: a step of 0 names no sequence at all, whatever its two ends are, so the
+/// record of a range, the array of the integers a step names (`rt::range`, array.h) and the walk
+/// through them refuse it with one judgement and one sentence. The fault is named `range`: that is
+/// the value the three numbers are, and `to_array` only walks it.
+inline void requireMovingStep(int64_t start, int64_t stop, int64_t step, const Site &site) {
     if (step == 0) [[unlikely]] {
         fault(
             site,
-            {"to_array",
+            {"range",
              "the step is 0 (from " + std::to_string(start) + " to " + std::to_string(stop) +
                  "); a range needs a step that moves"});
     }
+}
+
+/// The same record, where the step is written out and may be 0: a step of 0 names no walk, so it
+/// is InvalidArgument at `site`, with the words the array form (`rt::range`, array.h) faults with
+/// (values: "range", what is wrong). A range whose step is written has to say this even where the
+/// program only holds the value and never walks it.
+template <typename Record>
+Record makeRange(int64_t start, int64_t stop, int64_t step, const Site &site) {
+    requireMovingStep(start, stop, step, site);
     return makeRange<Record>(start, stop, step);
 }
 
