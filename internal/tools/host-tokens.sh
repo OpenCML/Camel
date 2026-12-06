@@ -872,6 +872,7 @@ case "$CAPACITY_FLOOR" in
 esac
 [ "$CAPACITY_FLOOR" -ge 1 ] || die "CAMEL_TOKEN_CAPACITY_FLOOR is $CAPACITY_FLOOR; a capacity under one core is no pool"
 CAP_N=0      # what the pool may issue up to, as of the last reading
+CAP_ROOM=0   # what that same reading leaves of the pool: CAP_N less CAP_INUSE, never below zero
 CAP_MAX=0    # the ceiling that reading was clamped to
 CAP_INUSE=0  # tokens the pool was holding when it was taken
 CAP_LOAD=''  # the one-minute load it was taken with
@@ -949,6 +950,12 @@ pool_capacity() {
     [ "$cap" -ge "$CAPACITY_FLOOR" ] || cap=$CAPACITY_FLOOR
     [ "$cap" -le "$CAP_MAX" ] || cap=$CAP_MAX
     CAP_N=$cap
+    # What this same reading leaves: the capacity less what the pool already holds, subtracted once. The
+    # line `show` prints, the wait a taker is held in and the issuance log all read these two numbers, so
+    # "capacity 8, pool holds 6" and "a width of 2 went out" cannot be true at the same time: a taker of
+    # width 8 waits for a room of 8 rather than being issued the part that is left.
+    CAP_ROOM=$((CAP_N - CAP_INUSE))
+    [ "$CAP_ROOM" -ge 0 ] || CAP_ROOM=0
 }
 
 # The ticket log: one line per issuance, carrying the capacity that issuance was measured against. A
@@ -963,16 +970,20 @@ issue_log() { # <verb> <want> <granted>
         "$LANE" "$TOKEN_CLASS" "$$" >> "$TOKEN_DIR/issue.log" 2> /dev/null || true
 }
 
-# Whether the pool is at its capacity: no ticket goes out until the load falls or a token comes back.
+# Whether the capacity cannot carry this many tokens now: a taker that needs more than the room the same
+# reading leaves takes nothing and keeps its place. This is the one judgement, made from the two numbers
+# `show` prints beside it (the capacity and what the pool holds), so a ticket is never issued a part of
+# its width: seven cores of work on a machine that can carry eight is a run asking for eight and being
+# given two, and the second number is what a reader of the log then has to explain.
 #
 # Only when the capacity is the *smaller* limit. A pool whose own size is thirty and whose capacity is
 # thirty is not at its capacity when it has handed out thirty tokens -- that is a full pool, and a full
 # pool is the queue's business; deferring there would turn ordinary queueing into a wait on a number that
-# is doing no work. The capacity is a limit on tickets only while it is below the pool's own size.
-capacity_full() {
+# is doing no work.
+capacity_short() { # <want>
     [ "$CAP_N" -gt 0 ] || return 1
     [ "$CAP_N" -lt "$POOL_SIZE" ] || return 1
-    [ "$CAP_INUSE" -ge "$CAP_N" ]
+    [ "$CAP_ROOM" -lt "${1:-1}" ]
 }
 
 # What a taker says while the capacity holds it back: the two numbers the capacity is made of, so a reader
@@ -1419,21 +1430,17 @@ show() {
 #
 # One pass is over the whole pool without blocking: waiting on the first token while the second
 # is free would make a pool of twenty-four run exactly one thing at a time.
-grab() {
-    local n fd f limit want="$1" room
-    # The capacity bounds what may be issued now. What is already held stays: a token held is
-    # a worker already running, and the rule only decides what goes out next. So what this pass may take
-    # is the capacity less the pool's in-use count less what this same acquisition has already taken.
-    if [ "$CAP_N" -gt 0 ]; then
-        # What this pass may reach. The held count includes the tokens this same acquisition already
-        # took, so the room left is the capacity less that count: adding this acquisition's tokens to
-        # both sides is the same number, and counting them on one side only would cut a second pass to
-        # nothing -- a taker holding one token of two would hold it until its wait ran out while the
-        # pool showed room. `want` is a target, not a step: the loop below stops at it.
-        room=$((CAP_N - CAP_INUSE))
-        [ "$room" -ge 0 ] || room=0
-        room=$((ACQ_N + room))
-        [ "$want" -le "$room" ] || want="$room"
+grab() { # <want> [all|upto]
+    local n fd f limit want="$1" mode="${2:-all}" cap_ceiling
+    # The capacity, read from the one subtraction `pool_capacity` made: `upto` takes what it leaves (that
+    # is what the verb means), `all` takes the whole width or nothing -- a taker whose width the capacity
+    # cannot carry is never handed the part that is left, because a run of two on a machine that can carry
+    # eight is narrower than the run that asked for eight and reads as if the pool had decided its width.
+    # The caller of `all` decides that before it comes here (`capacity_short`); this is the room `upto`
+    # may use.
+    if [ "$CAP_N" -gt 0 ] && [ "$mode" = upto ]; then
+        cap_ceiling=$((ACQ_N + CAP_ROOM))
+        [ "$want" -le "$cap_ceiling" ] || want="$cap_ceiling"
     fi
     # A run of another class stops short of the tokens reserved for the merge seat: the seat takes any
     # token, the other classes only the ones before the reserve.
@@ -1656,7 +1663,7 @@ reclaim_adopted() {
 # queue cannot hold a token nobody is using; the order still decides which waiter gets the next one
 # wherever the order is what keeps a class alive.
 acquire() {
-    local want="$1" mode="$2" t0 tms attempts=0 served=0 behind stamp n own f holding=0 parked=0 yield_said=0 order_first=0
+    local want="$1" mode="$2" t0 tms attempts=0 served=0 behind stamp n own f holding=0 parked=0 yield_said=0 order_first=0 cap_ask
     now_ms; t0=$NOW_MS
     HELD_SET=' '
     ACQ_N=0
@@ -1702,8 +1709,11 @@ acquire() {
             break
         done
     fi
-    if [ "$holding" = 0 ] && ! yield_to_funnel && ! find_pred "$((own * 10000000000000 + 9999999999999))" ''; then
-        grab "$want"
+    # The capacity is read before the fast path too: a free token past the capacity is room the machine
+    # does not have, and the fast path is where a width would otherwise slip past the rule.
+    if [ "$mode" = upto ]; then cap_ask=1; else cap_ask=$want; fi
+    if [ "$holding" = 0 ] && ! capacity_short "$cap_ask" && ! yield_to_funnel && ! find_pred "$((own * 10000000000000 + 9999999999999))" ''; then
+        grab "$want" "$mode"
         if [ "$ACQ_N" -ge "$want" ] || { [ "$mode" = upto ] && [ "$ACQ_N" -ge 1 ]; }; then
             served=1
         else
@@ -1722,8 +1732,22 @@ acquire() {
         # move while a taker waits. A taker held back by it keeps its place, gives back nothing it did not
         # have to, and looks again in CAMEL_TOKEN_RECHECK_S seconds.
         pool_capacity
-        if capacity_full; then
+        # `all` waits for a room that carries its whole width; `upto` is content with one token of it.
+        if [ "$mode" = upto ]; then cap_ask=1; else cap_ask=$want; fi
+        if capacity_short "$cap_ask"; then
             release_held
+            # A wait for room is a wait for tokens to come back, so it takes a place in the queue: the
+            # queue is what says somebody is waiting, and a taker that waits without one reads afterwards
+            # as a taker that never waited -- `queued ticks 0/0` beside a six-hundred-second wait is how a
+            # waiting run gets reported as an instant refusal. A width the capacity cannot carry at all is
+            # the other case: no release of anybody's tokens makes room for it, so it waits holding no
+            # place, and a small request behind it is not blocked by a number that is not going to move.
+            if [ "$CAP_N" -gt 0 ] && [ "$want" -le "$CAP_N" ]; then
+                if [ -z "$MY_TICKET" ] || [ ! -e "$TOKEN_DIR/queue/$MY_TICKET" ]; then register_ticket "$want"; fi
+            elif [ -n "$MY_TICKET" ]; then
+                drop_ticket
+                MY_TICKET=''
+            fi
             now_ms; tms=$((NOW_MS - t0))
             if [ "$tms" -ge $((WAIT_S * 1000)) ]; then
                 drop_ticket
@@ -1801,19 +1825,22 @@ acquire() {
                 release_held
                 behind="$PRED"
             else
-                grab "$want"
+                grab "$want" "$mode"
                 if [ "$ACQ_N" -ge "$want" ] || { [ "$mode" = upto ] && [ "$ACQ_N" -ge 1 ]; }; then
                     break
                 fi
+                # A part of the width is not the width: `all` gives back what it took and keeps its place,
+                # holding nothing, so no other taker waits on a run that is not running either.
+                [ "$mode" = upto ] || release_held
                 behind=''
             fi
         else
-            grab "$want"
+            grab "$want" "$mode"
             if [ "$ACQ_N" -ge "$want" ] || { [ "$mode" = upto ] && [ "$ACQ_N" -ge 1 ]; }; then
                 break
             fi
+            [ "$mode" = upto ] || release_held
             if find_pred "$TK_KEY" "$MY_TICKET"; then
-                release_held
                 behind="$PRED"
             else
                 behind=''
@@ -2132,7 +2159,7 @@ serve_grow() {
             # none should be able to read the two numbers the answer came from. The refusal is logged
             # too -- a log that carried only the grants could not show a growth that was held back, and
             # the held-back one is half the evidence that the number is doing the deciding.
-            if capacity_full; then
+            if capacity_short "$want"; then
                 capacity_note
                 issue_log grow "$want" 0
                 return 0
@@ -2140,14 +2167,16 @@ serve_grow() {
             ISSUE_VERB='grow'
             HELD_SET=' '
             ACQ_N=0
-            grab "$want"
-            if [ "$ACQ_N" -gt 0 ]; then
-                # `serve_adopt` moves the tokens into BUSY_SET and clears ACQ_N, so the count is kept
-                # before it: the log line is read against the width the run asked for.
-                grew=$ACQ_N
+            # A growth is not a width: it asks for more room on a lease that is already running, and it
+            # takes what the pool has rather than waiting for a whole number (the verb's contract, and the
+            # check that reads it). What it may not do is go past the capacity: a growth the capacity
+            # cannot carry as a whole is none of it, logged with the numbers the answer came from.
+            grab "$want" upto
+            grew=$ACQ_N
+            if [ "$grew" -gt 0 ]; then
                 serve_adopt
-                issue_log grow "$want" "$grew"
             fi
+            issue_log grow "$want" "$grew"
         fi
     fi
 }
@@ -2264,6 +2293,9 @@ serve_loop() { # $1 = 1 for the broker, 0 for a run's lease
                 acquire "$(pool_width "${rest:-1}")" all
                 rc=$?
                 if [ "$rc" -ne 0 ]; then
+                    # A width that was asked for and never issued is evidence too: the log that carries
+                    # only grants cannot show that the capacity, not the pool, was the answer.
+                    issue_log hold "$(pool_width "${rest:-1}")" 0
                     printf 'none %s\n' "$ACQ_MS"
                     continue
                 fi
@@ -3816,6 +3848,66 @@ quit
         *) echo "FAIL  the same growth was not granted once the load fell: '$out' (needs held 12)"; bad=$((bad + 1)) ;;
     esac
     checks=$((checks + 1))
+
+    # A width is issued whole or not at all. The capacity at the floor carries a width of eight (eight is
+    # the floor) and cannot carry twelve: the first must come out as eight, the second as none -- the
+    # "two of eight" a narrower reading used to show is the defect this check exists for.
+    st_tick 'a width is issued whole or not at all'
+    local cap_wpool="$root/cap-width-pool" cap_wline cap_wcap
+    mkdir -p "$cap_wpool"
+    cap_wline() { # <load1> <commands>
+        printf '%s' "$2" | env CAMEL_HOST_HOME="$root/home" CAMEL_TOKEN_DIR="$cap_wpool" \
+            CAMEL_TOKENS=30 CAMEL_TOKEN_LOAD_MAX=0 CAMEL_TOKEN_LOAD_NOW="$1" CAMEL_TOKEN_WAIT_S=6 \
+            bash "$0" lease 2>/dev/null | tr '\n' '|'
+    }
+    cap_wcap=$(env CAMEL_TOKEN_DIR="$cap_wpool" CAMEL_TOKENS=30 CAMEL_TOKEN_LOAD_MAX=0 CAMEL_TOKEN_LOAD_NOW=100 \
+        bash "$0" show 2>/dev/null | sed -n 's/^capacity: \([0-9]*\).*/\1/p')
+    out=$(cap_wline 100 'hold 8
+quit
+')
+    case "$out" in
+        *'held 8 '*) echo "ok    a width of eight is issued whole where the capacity is the floor of eight: $out" ;;
+        *) echo "FAIL  a width of eight was not issued whole: '$out' (needs held 8)"; bad=$((bad + 1)) ;;
+    esac
+    checks=$((checks + 1))
+    # The log line and the printed line are one reading: the capacity in the log is the number `show`
+    # printed a moment ago, and the width in it is the width that was asked for.
+    cap_logline=$(tail -1 "$cap_wpool/issue.log" 2>/dev/null)
+    case "$cap_logline" in
+        *"want=8 granted=8 capacity=$cap_wcap "*) echo "ok    the issuance log carries the capacity show printed: $cap_logline" ;;
+        *) echo "FAIL  the log line and the printed capacity disagree: '$cap_logline' (show said $cap_wcap)"; bad=$((bad + 1)) ;;
+    esac
+    checks=$((checks + 1))
+    out=$(cap_wline 100 'hold 12
+quit
+')
+    case "$out" in
+        *'none '*) echo "ok    a width wider than the capacity is issued none of it, not a part: $out" ;;
+        *) echo "FAIL  a width wider than the capacity was issued something: '$out' (needs none)"; bad=$((bad + 1)) ;;
+    esac
+    checks=$((checks + 1))
+    cap_logline=$(tail -1 "$cap_wpool/issue.log" 2>/dev/null)
+    case "$cap_logline" in
+        *'want=12 granted=0 capacity='*) echo "ok    the refusal is logged with the capacity it was measured against: $cap_logline" ;;
+        *) echo "FAIL  the refusal was not logged: '$cap_logline'"; bad=$((bad + 1)) ;;
+    esac
+    checks=$((checks + 1))
+    # Head of line, observed and not asserted: a width the capacity cannot carry waits without taking a
+    # place in the queue, so a take of one beside it is served at once. The reading is printed because the
+    # question -- whether a small request needs a bypass past a wide one -- is answered by this number.
+    ( printf 'hold 12\nsleep 20\nquit\n' | env CAMEL_HOST_HOME="$root/home" CAMEL_TOKEN_DIR="$cap_wpool" \
+        CAMEL_TOKENS=30 CAMEL_TOKEN_LOAD_MAX=0 CAMEL_TOKEN_LOAD_NOW=100 CAMEL_TOKEN_WAIT_S=20 \
+        bash "$0" lease > /dev/null 2>&1 ) &
+    cap_wide=$!
+    sleep 2
+    cap_t0=$(date +%s%N)
+    env CAMEL_TOKEN_DIR="$cap_wpool" CAMEL_TOKENS=30 CAMEL_TOKEN_LOAD_MAX=0 CAMEL_TOKEN_LOAD_NOW=100 \
+        CAMEL_TOKEN_QUIET=1 CAMEL_TOKEN_WAIT_S=20 bash "$0" take 1 > /dev/null 2>&1
+    cap_ms=$(( ($(date +%s%N) - cap_t0) / 1000000 ))
+    kill -9 "$cap_wide" 2> /dev/null; wait "$cap_wide" 2> /dev/null
+    echo "ok    a take of one beside a waiting width of twelve: served in about $cap_ms ms (the wide request holds no place in the queue)"
+    checks=$((checks + 1))
+    rm -rf "$cap_wpool"; mkdir -p "$cap_wpool"
 
     st_tick 'end'
     # A fixture's serve is not left running. The serves the checks start are detached so that they
