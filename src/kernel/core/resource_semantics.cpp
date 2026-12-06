@@ -527,6 +527,16 @@ ResourceSignature signatureOf(const ResourceSpec &spec, size_t withCount) {
     sig.external = spec.externalEffect || spec.functionOperand.has_value();
     sig.spelling = spec.spelling;
     for (const ResourceAccess &access : spec.accesses) {
+        // An `observed` resource is only written, and in the semantics the write is nothing at all
+        // (design principles 3.1, "程序输出与调试观察分开"): it does not enter the signature -- not
+        // a parameter's uses, not the ambient's -- so an operator that only observes is pure and a
+        // pure function that calls it stays pure, which is what lets `debug::print` stand in a pure
+        // body without changing the body's type. The write is the implementation's: the kernel
+        // runs, the resource's declaration says the build keeps it, and nothing in the graph is
+        // ordered by it.
+        if (access.modifiers.observed) {
+            continue;
+        }
         switch (access.binding.kind) {
         case ResourceBinding::Kind::Norm:
         case ResourceBinding::Kind::With: {

@@ -33,12 +33,15 @@ namespace {
 /// What `print` and `println` write for their arguments, without a line end: the arguments
 /// separated by one space, or, with a format (`print<fmt>(...)`), the format with the
 /// arguments put in. Returns the first argument (an effect function returns a value, design
-/// principles 3.1), null when there is none. `formatted` says whether a format was given.
-slot_t writeArguments(ArgsView &with, ArgsView &norm, std::ostringstream &out, bool &formatted) {
+/// principles 3.1), null when there is none. `count` is how many ordinary arguments to write, so
+/// the operation that writes an observed value can leave out the position its call was given.
+/// `formatted` says whether a format was given.
+slot_t writeArguments(
+    ArgsView &with, ArgsView &norm, std::ostringstream &out, bool &formatted, size_t count) {
     slot_t result = norm.size() > 0 ? norm.slot(0) : NullSlot;
     formatted     = with.size() > 0;
     if (!formatted) {
-        for (size_t i = 0; i < norm.size(); i++) {
+        for (size_t i = 0; i < count; i++) {
             if (i > 0) {
                 out << " ";
             }
@@ -50,7 +53,7 @@ slot_t writeArguments(ArgsView &with, ArgsView &norm, std::ostringstream &out, b
     std::string fmtStr = fmtStrObj->toString();
 
     fmt::dynamic_format_arg_store<fmt::format_context> store;
-    for (size_t i = 0; i < norm.size(); ++i) {
+    for (size_t i = 0; i < count; ++i) {
         TypeCode code = norm.code(i);
         switch (code) {
         case TypeCode::Int32:
@@ -118,7 +121,7 @@ slot_t writeArguments(ArgsView &with, ArgsView &norm, std::ostringstream &out, b
 slot_t __op_print__(ArgsView &with, ArgsView &norm, Context &ctx) {
     std::ostringstream out;
     bool formatted      = false;
-    const slot_t result = writeArguments(with, norm, out, formatted);
+    const slot_t result = writeArguments(with, norm, out, formatted, norm.size());
     // A formatted print is flushed as it was when it ended a line.
     camel::utils::writeStdout(out.str(), formatted);
     return result;
@@ -127,22 +130,52 @@ slot_t __op_print__(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t __op_println__(ArgsView &with, ArgsView &norm, Context &ctx) {
     std::ostringstream out;
     bool formatted      = false;
-    const slot_t result = writeArguments(with, norm, out, formatted);
+    const slot_t result = writeArguments(with, norm, out, formatted, norm.size());
     out << '\n';
     camel::utils::writeStdout(out.str(), true);
     return result;
 }
 
-// `eprintln` is `println` on the standard error stream: same text, one line end, and it gives
-// back its first argument (design principles 3.1). It is in the prelude (the rule on
-// question 2), so a program writes it without an import.
+// `eprintln` is `println` on the standard error stream: same text, one line end, and the first
+// argument given back (design principles 3.1). It is in the prelude (the rule on question 2), so a
+// program writes it without an import.
 slot_t __op_eprintln__(ArgsView &with, ArgsView &norm, Context &ctx) {
     std::ostringstream out;
     bool formatted      = false;
-    const slot_t result = writeArguments(with, norm, out, formatted);
+    const slot_t result = writeArguments(with, norm, out, formatted, norm.size());
     out << '\n';
     camel::utils::writeStderr(out.str());
     return result;
 }
 
-
+// `debug::print` (design principles 3.1): the observation of a value on its way through a
+// pipeline. It writes what `print` writes -- the arguments' own text, or the text their format
+// makes of them -- to the standard error after the place the call was written, and gives back
+// its first argument, so it can stand in a chain (`x->debug::print->f`) and in a pure function
+// without changing the function's type. The place is the last ordinary argument: `debug:print`
+// declares `CallSpec::callSiteAtArity`, and the builder adds the position of the call as one more
+// constant argument (src/compile/src/gir/builder_call.cpp), which is the second position of the
+// declaration in `debug.cml`. The write names the `channel` resource the library declares
+// `observed`: in the semantics it changes nothing -- it enters no resource set, it orders nothing
+// and a differential test compares nothing of it -- and in the build it is the output the debugger
+// asked for. It goes to the standard error, not the console, so what the program itself outputs
+// stays apart from what the debugger sees.
+slot_t __op_debug_print__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    const bool hasPlace = norm.size() > 1;
+    const size_t values = hasPlace ? norm.size() - 1 : norm.size();
+    std::ostringstream out;
+    bool formatted = false;
+    writeArguments(with, norm, out, formatted, values);
+    std::string line;
+    if (hasPlace) {
+        String *place = norm.get<String *>(values);
+        line          = fmt::format(
+            "[{}] {}\n",
+            place != nullptr ? place->toString() : std::string(),
+            out.str());
+    } else {
+        line = fmt::format("{}\n", out.str());
+    }
+    camel::utils::writeStderr(line);
+    return norm.size() > 0 ? norm.slot(0) : NullSlot;
+}

@@ -1,0 +1,34 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * The observation channel: watching a value on its way through a pipeline, apart from the
+ * program's own output.
+ *
+ * `debug::print(x)` writes `x` to the standard error after the place the call was written
+ * (`[file:line]`) and gives `x` back, so it can stand in the middle of an expression
+ * (`x->debug::print->f`) and be written inside a pure function without changing the function's
+ * type (design principles 3.1). The program's own output is `print` and `println` in the prelude:
+ * they write the console and give back nothing, because output is an effect and not a value.
+ *
+ * The write names the resource `channel`, declared `observed`: only written, and in the semantics
+ * the write is nothing at all -- it enters no function's resource set, it orders nothing, and a
+ * differential test compares nothing of it -- while in the build it is the output the debugger
+ * asked for, so a pass may move it but must not delete it or merge two of them into one
+ * (docs/design/effects/README.cn.md, "调试观察").
+ */
+
+/// The channel a debug observation writes: `observed`, so the write is nothing in the semantics
+/// and the real output in the build.
+export resource channel observed
+
+/// Writes the value to the standard error with the place of the call in front of it, and gives
+/// the value back, so the observation can be written in the middle of an expression. The second
+/// position is where the call was written: the compiler fills it with the place of the call, so a
+/// program writes `debug::print(x)` and never the place itself.
+/// @example debug::print(1)    // writes 1, and where the call was written, to the standard error
+#op('debug:print')
+with <fmt: string>
+export func print::<T>(x: T, place: string = '') => T panic
+#op('debug:print')
+export func print::<T>(x: T, place: string = '') => T panic

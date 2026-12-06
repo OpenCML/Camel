@@ -1,0 +1,22 @@
+/**
+ * `debug::print` observes a value without changing the program: it writes the value and the place
+ * the call was written to the standard error, and gives the value back (design principles 3.1).
+ *
+ * Two forms, one observation: `x->debug::print` in the middle of a chain, and `debug::print(x)` as
+ * a call. Both give the value back, so neither changes what the program computes; the only thing
+ * that moves is the standard error. The arithmetic below is the reading: `2*21 + 7` is what the
+ * program prints, and a value that did not come back unchanged would print something else.
+ */
+
+import debug
+
+func twice(x: int) => int {
+    return x * 2
+}
+
+func main() {
+    // The observation stands in a chain: the value that goes in is the value that comes out.
+    let doubled = 21->debug::print->twice
+    let observed = debug::print(7)
+    println(doubled + observed)
+}

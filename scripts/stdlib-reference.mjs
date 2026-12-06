@@ -123,6 +123,16 @@ const MODULES = [
     },
     { name: 'ckpt', title: '`ckpt`: parameter trees and checkpoints', kind: 'cpp', source: 'ckpt.cml', declaration: true, computed: 'signatures/ckpt.cml' },
     {
+        name: 'debug',
+        title: '`debug`: the observation channel',
+        kind: 'cpp',
+        // The declarations, not a signature file: the observed `channel` and the two forms of
+        // `debug::print` are what the module compiles, and the kernel writes the same text `print`
+        // writes (design principles 3.1).
+        source: 'debug.cml',
+        declaration: true,
+    },
+    {
         name: 'tree',
         title: '`tree`: parameter trees written in Camel',
         kind: 'camel',
@@ -3195,6 +3205,8 @@ const EXCEPTIONS = {
                 'the rule answers `Tensor`, a named aggregate of the module; the declaration writes the `f32[...]` it produces',
             'max_pool2d_grad (nn:max_pool2d_grad)#result':
                 'the rule answers `Tensor`, a named aggregate of the module; the declaration writes the `f32[...]` it produces',
+            'print (debug:print)#result':
+                'the declaration and the rule both answer `T`, the type of the value the observation was given -- a bare type variable, which this comparison reads on neither side; the operator is `debug::print`, a pass-through by design (design principles 3.1)',
             'run_preferred_resident (tiles:run_preferred_resident)#result':
                 'the rule answers `DeviceAggregate`, a named aggregate; the declaration writes `Device<f32>`',
             'softmax_cross_entropy_grad (nn:softmax_cross_entropy_grad)#result':
