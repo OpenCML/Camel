@@ -1864,10 +1864,14 @@ slot_t TaskflowExecSchedPass::evalGraph(
         region.safepoint("taskflow graph boundary");
 
         if (plan->structured) {
-            // The call site's answer is the entry scope's own; a graph reached through a tail call
-            // is entered with nothing after it in the caller, which is the tail call's point.
+            // The call site's answer is the entry scope's own. A graph reached through a tail call
+            // is entered with nothing after it in the caller, which is the tail call's point: the
+            // only step this walk has left is the join of the answer. Every round of this loop is
+            // such a graph, so from the second round on the answer is the same one every time --
+            // the caller waits -- and a tail chain stays on the thread it started on instead of
+            // handing its arm out once per round.
             runScope(*plan, *plan->scopes.front(), currFrame, tailNode, region, callerWaitsOnCall);
-            callerWaitsOnCall = false;
+            callerWaitsOnCall = true;
         } else {
             runLinearBody(*plan, currFrame, tailNode, region);
         }
@@ -1954,23 +1958,20 @@ void TaskflowExecSchedPass::runScope(
     // pieces all wait for the step before starting the next one). The thread arriving here is
     // inside one item list, and the item it runs next is the one the plan puts after the item it is
     // at; when that item waits for this one, the thread can only wait, so the work is not
-    // independent and it runs in place. `PlanItem::nextWaits` is that answer, filled once per list
-    // from the edges the items were ordered by (buildStructuredPlan); the entry scope of a graph
-    // has no item list here and the call site answers it (`callerWaitsOnThisItem`).
+    // independent and it runs in place. `PlanItem::nextWaits` is that answer for the step after an
+    // item of the same list, filled once per list from the edges the items were ordered by
+    // (buildStructuredPlan). Where a list ends, or where the step after the item is a node of the
+    // item rather than the next item -- the join of a branch -- the item cannot answer it, and the
+    // walk states it instead (`callerWaitsOnThisItem`).
     //
     // A scope that came out as one chain answers the same question from the other side: the
     // arriving thread has no second chain of its own to run while the first is out. It is inlined
     // for that reason, not as a granularity judgement, and before the reservation, so that a piece
     // nothing is split from does not spend one.
-    bool callerWaits = callerWaitsOnThisItem;
-    if (scope.parentScope >= 0) {
-        const PlanScope &parent = *plan.scopes[static_cast<size_t>(scope.parentScope)];
-        callerWaits =
-            scope.parentItem < parent.items.size() && parent.items[scope.parentItem].nextWaits;
-    }
+    const bool callerWaits = callerWaitsOnThisItem;
     const bool oneChain = scope.chains.size() <= 1;
     if (oneChain || nativeStackIsTight(region.thread())) {
-        runItems(plan, scope.items, frame, tailNode, region, true);
+        runItems(plan, scope.items, frame, tailNode, region, true, callerWaits);
         return;
     }
     const bool forced = fanOutAll_;
@@ -1982,7 +1983,7 @@ void TaskflowExecSchedPass::runScope(
             ++counts.grainAsked;
             ++counts.grainInPlace;
         }
-        runItems(plan, scope.items, frame, tailNode, region, true);
+        runItems(plan, scope.items, frame, tailNode, region, true, callerWaits);
         return;
     }
     const bool reserved = !forced && reserveFreeWorker();
@@ -2002,7 +2003,7 @@ void TaskflowExecSchedPass::runScope(
         }
     }
     if (!forced && !reserved) {
-        runItems(plan, scope.items, frame, tailNode, region, true);
+        runItems(plan, scope.items, frame, tailNode, region, true, callerWaits);
         return;
     }
     // The reservation is given back however this runs out -- the flow finishing, a failure in the
@@ -2081,7 +2082,7 @@ void TaskflowExecSchedPass::runScope(
 
 void TaskflowExecSchedPass::runItems(
     GraphPlan &plan, std::span<const PlanItem> items, Frame *frame, std::atomic<uint32_t> &tailNode,
-    TaskflowGcRegion &region, bool walkIsScopeItems) {
+    TaskflowGcRegion &region, bool walkIsScopeItems, bool listCallerWaits) {
     // The work one thread does for one chain of a scope: the stretch a scope task is counted by. A
     // chain run inside another stretch (the entry graph's own items, a nested call) counts nothing
     // here.
@@ -2163,12 +2164,23 @@ void TaskflowExecSchedPass::runItems(
                 throw std::runtime_error("Taskflow BRCH arm index is out of range.");
             }
             if (const int32_t armScope = branch.armScopes[arm]; armScope >= 0) {
+                // What the thread runs after this arm: the join the walk runs below, which waits
+                // for the arm's value; nothing at all when the arm ends in a tail call, since the
+                // graph hands its answer on and leaves; or, when this item is the end of the list,
+                // whatever the list itself has after it (`listCallerWaits`). In the first two cases
+                // the arm is not work this thread has something else to run beside, so it runs
+                // where it is; only a list with its own next step lets the arm go out.
+                // `PlanItem::nextWaits` cannot answer for a Branch item: the join is a node of the
+                // item, not the item after it.
+                const bool armCallerWaits = item.nextWaits || item.afterTail ||
+                                            (index + 1 == items.size() && listCallerWaits);
                 runScope(
                     plan,
                     *plan.scopes[static_cast<size_t>(armScope)],
                     frame,
                     tailNode,
-                    region);
+                    region,
+                    armCallerWaits);
             }
             if (item.afterTail && tailNode.load(std::memory_order_acquire) != kInvalidNodeRef) {
                 break; // the arm ended in a tail call: there is no value to join
@@ -3204,16 +3216,22 @@ void TaskflowExecSchedPass::joinPendingCall(
     Frame *callee  = pending.callee;
     pending.callee = nullptr;
     --region.thread().callDepth;
-    taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
+    // The reservation is given back when the piece is *done*, not when the wait starts. The rule
+    // promises that a handed-out piece has a worker for it, and that promise is what the next
+    // thread reads (`reserveFreeWorker`): a thread that gave its slot back and then parked would be
+    // counted as a free worker while it is not one, and a pool of N threads would end up with N
+    // parked waiters and a queue nothing runs.
     slot_t value = NullSlot;
     try {
         value = pending.value.get();
     } catch (...) {
+        taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
         if (callee != nullptr) {
             framePool_.release(callee);
         }
         throw;
     }
+    taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
     // The value is copied into the caller frame inside the region and the activation's frame is
     // given back after it: until then the activation's return slot is the root that keeps the value
     // alive while the caller walks on (a collection may run between the worker's last write and
@@ -3238,7 +3256,9 @@ void TaskflowExecSchedPass::abandonPendingCall(TaskflowGcRegion &region, Pending
     Frame *callee  = pending.callee;
     pending.callee = nullptr;
     --region.thread().callDepth;
-    taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
+    // The slot is held across the wait, the same way the join holds it: a parked thread is not a
+    // free worker, and giving the slot back before the wait would let the next piece be handed out
+    // to a pool that has none left.
     // The wait still happens: the child of a handed-out call is running on a frame this pool owns,
     // and giving that frame back before the child is done would hand a frame another thread is
     // still writing to the next activation. Only the outcome is dropped -- a fault of the child is
@@ -3247,6 +3267,7 @@ void TaskflowExecSchedPass::abandonPendingCall(TaskflowGcRegion &region, Pending
         (void)pending.value.get();
     } catch (...) {
     }
+    taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
     if (callee != nullptr) {
         framePool_.release(callee);
     }
