@@ -150,3 +150,10 @@ S2 的区①部分（`Local` 端口组、`localPort`、良构三条、编码与�
 | P8 | 驻留执行（流的先跑与共享） | 第 3 周 | ②（`std/prl` + `std/exec/stream_runtime`） | 未开 |
 
 - P0 的验收：脚本在构建机跑通；基线表进本页或上面“并行底座读数”一节。上面那张读数表就是 P0 之前的量法（同一窗口三数同源），P0 的表要能与它逐项对得上，对不上要说明量具差在哪。
+
+## 规则引擎地基：第 2 周一笔（`D-1207-47`）
+
+- **现状（合并不挡，先合）**：`with <… rules: Rule[] = []>` 的默认值在 `pass_spec_reader.cpp:590-598` 被读成“要调用的那个函数”（`param.defaultValue = qualified + "()"`），`pass.cpp:876` 的 `bindRuleSetValues` 再用 `libraryFunction`/`graphCaller` 调它一次、扎根、`args.setRuleSet(...)`；`no_rules()`（`rules.cml:402-411`）就是这条路上被调的那一步。
+- **要做的一笔（第 2 周，规则引擎地基车道）**：`Rule[]` 的默认值是**声明里的编译期常量**，与其余 `with` 形参的默认值同一性质 ⇒ **`pass_spec_reader` 直接读那个常量**，**删掉 `qualified + "()"` 这条取值路与 `no_rules()`**，`bindRuleSetValues` 只处理**调用处显式给的**规则集。
+- **不是**“内核另造空数组”：去掉的是一条只有 `Rule[]` 形参走的特殊路；用户在 `opt.cml` 里照旧写 `rules: Rule[] = []`（`D-1207-19`）。
+- 验收：`[]` 与省略默认值两条读数不变（逐字相同）、`[negate]`/`optimizer_rules()` 作默认值仍拒且消息不变、`[int_distribute]` 标准集与额外规则都生效；`camel_optimize` 那一批全绿。
