@@ -1,6 +1,9 @@
-/** Helper module: the bottom of the diamond, whose top-level value has an effect. */
-func compute() => int sync {
-    println('computing the common value')
+/**
+ * Helper module: the bottom of the diamond, whose top-level value is computed from what the
+ * module declares (design principles 10.1 and 205).
+ */
+
+func compute() => int {
     return 40
 }
 

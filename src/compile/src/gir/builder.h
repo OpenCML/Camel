@@ -431,6 +431,12 @@ class Builder {
     // module's top level, wherever the builder is. A value already being built depends on
     // itself: ModuleValueCycle.
     void buildTopLevelValue(TopLevelDeclaration &declaration);
+    // Reports TopLevelValueHasEffect for the first effect the initializer of a top-level value
+    // makes: a module's top level declares values and constants, and a write outside the program
+    // written there runs when the module is loaded, before `main` (design principles 205). Nodes
+    // below `firstNode` belong to declarations built before this one, and a node a declaration
+    // built inside this one reported is skipped, so one effect is reported once.
+    void reportTopLevelValueEffect(const TopLevelDeclaration &declaration, size_t firstNode);
     // Builds the body of the top-level function `graph` unless it is built or being built (a
     // recursive call). An error in it is reported and leaves the caller's build going.
     void ensureFunctionBuilt(const compile_graph_ptr_t &graph);
@@ -511,6 +517,11 @@ class Builder {
         std::string name;
     };
     std::unordered_map<node_handle_t, TopLevelValue> topLevelValues_;
+    // The effect nodes a top-level value's build reported (design principles 205). A value whose
+    // initializer needs another top-level value builds it inside its own range, and the nested
+    // declaration reports its effect: this set is what keeps the outer declaration from reporting
+    // the same node a second time, under a name the write is not written under.
+    std::unordered_set<size_t> topLevelEffectsReported_;
 
     // The tree of the module being built. Nodes the builder writes itself (a compound
     // assignment spelled out, the tag operators of `??`) are made by it.
@@ -2643,6 +2654,15 @@ class Builder {
     // what it writes is handed back where the call stands. An assignment is
     // that shape and is declared state-only, for the same reason.
     bool isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const;
+    // Whether running `node` of `graph` **writes**: the narrower question a module's top level asks
+    // of its own initializers (design principles 205 and 10.1). It is `isEffectNode` for a call, a
+    // loop and a branch -- what runs there is a body, and a body that writes is a write -- and it
+    // is the kernel's own "is this a write a region owes" for an operator
+    // (`sem::writesForTheRegion`): a write of a resource that reaches outside the program or of a
+    // `Handle`, and not a read, and not the allocation of a fresh one. `state::ref` allocates and
+    // writes nothing, `state::get` reads, and both pass; `state::set` writes the box and is
+    // refused.
+    bool writesOutsideAtLoad(DraftGraphBuilder *graph, node_handle_t node) const;
     // Whether a call built as `node` is a statement of the `sync` block it is written in: the chain
     // carries what has an effect or may fault, and a call is one of those by what its callee turns
     // out to be (design principles 3.4: "调用按被调函数推出的事实判" -- a body that holds a
