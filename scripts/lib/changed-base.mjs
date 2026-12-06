@@ -34,10 +34,11 @@ function git(args, cwd) {
 }
 
 /**
- * `{ ref, hash, how, refused }`: `ref` is what `git diff` is given (the explicit value, the merge-base
+ * `{ ref, hash, how, kind, refused }`: `ref` is what `git diff` is given (the explicit value, the merge-base
  * commit, or the fallback ref), `hash` the commit it names or null when it names nothing here, `how` the
- * sentence that says why this base, and `refused` the sentence for a named base that does not resolve
- * (null otherwise).
+ * sentence that says why this base, `kind` the same answer as a name ('explicit', 'env', 'merge-base' or
+ * 'fallback') for a caller that compares it rather than reads it, and `refused` the sentence for a named
+ * base that does not resolve (null otherwise).
  */
 export function resolveChangedBase({ env = process.env, cwd = process.cwd(), explicit = null } = {}) {
     const named = explicit || env.CAMEL_TEST_BASE
@@ -48,12 +49,13 @@ export function resolveChangedBase({ env = process.env, cwd = process.cwd(), exp
             ref: named,
             hash,
             how,
+            kind: explicit ? 'explicit' : 'env',
             refused: hash ? null : `${how} ${named} does not resolve to a commit here (\`git rev-parse --verify --quiet ${named}^{commit}\` answered nothing); name a commit that exists (a sha), or fetch the remote so the name exists, or give no base`,
         }
     }
     const common = git(['merge-base', 'HEAD', INTEGRATION_REF], cwd)
-    if (common) return { ref: common, hash: common, how: `merge base of HEAD and ${INTEGRATION_REF}`, refused: null }
-    return { ref: FALLBACK_REF, hash: git(['rev-parse', '--verify', '--quiet', `${FALLBACK_REF}^{commit}`], cwd), how: `${FALLBACK_REF}, because ${INTEGRATION_REF} cannot be read`, refused: null }
+    if (common) return { ref: common, hash: common, how: `merge base of HEAD and ${INTEGRATION_REF}`, kind: 'merge-base', refused: null }
+    return { ref: FALLBACK_REF, hash: git(['rev-parse', '--verify', '--quiet', `${FALLBACK_REF}^{commit}`], cwd), how: `${FALLBACK_REF}, because ${INTEGRATION_REF} cannot be read`, kind: 'fallback', refused: null }
 }
 
 /** The first line of a run: which base, and the commit. */

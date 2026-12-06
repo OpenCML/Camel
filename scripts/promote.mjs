@@ -260,8 +260,14 @@ function effectiveLayerOf(flags) {
     return layerWithDefaults(flags.layer || DEFAULT_LAYER)
 }
 
-function fail(code, why) {
+function fail(code, why, detail = {}) {
     process.stderr.write(`promote: ${why}\n`)
+    // The refusal as fields beside the sentence, on the same stream: `reason` is the name a caller
+    // acts on and does not change with the wording, and the rest is what the refusal is about. A
+    // refusal already arrives on stderr, so a caller that reads one reads it there. Only a refusal
+    // that names a reason gains the line: the others are one sentence by design, and a caller that
+    // reads the sentence of a publish refusal reads exactly one line.
+    if (detail.reason) process.stderr.write(`PROMOTE_REFUSAL ${JSON.stringify({ exit: code, ...detail })}\n`)
     process.exit(code)
 }
 
@@ -646,6 +652,7 @@ function refuseUnapprovedLayer(flags) {
             `--layer names the '${namedBuild.value || '(no value)'}' build: this template is\n  ${template}\n` +
                 'and a promotion reads `-Build release`. Drop the switch (the default layer carries it), ' +
                 'or write `-Build release`.',
+            { reason: 'layer-names-build', build: namedBuild.value || null },
         )
     }
     const namedConfig = switchesOf(template).find((sw) => sw.key === 'config')
@@ -655,6 +662,7 @@ function refuseUnapprovedLayer(flags) {
             `--layer names the '${namedConfig.value || '(no value)'}' configuration: this template is\n  ${template}\n` +
                 'and a promotion reads the Release configuration. Drop `-Config` and let the build name the ' +
                 'configuration it is about.',
+            { reason: 'layer-names-configuration', configuration: namedConfig.value || null },
         )
     }
     const tier = tierNamedBy(layer)
@@ -727,7 +735,11 @@ function doStart(flags) {
     // The tool that judges must be the one the measured commit carries.
     const differ = toolsThatDiffer(SCRIPT_REPO, repo, tip)
     if (differ.length > 0) {
-        fail(2, `the orchestrating tree (${SCRIPT_REPO}) is not at the measured commit ${tip.slice(0, 12)} for the files that decide the verdict; these differ: ${differ.join(', ')}. Move the orchestrating tree to the measured commit first, or start from a checkout of the measured commit.`)
+        fail(2, `the orchestrating tree (${SCRIPT_REPO}) is not at the measured commit ${tip.slice(0, 12)} for the files that decide the verdict; these differ: ${differ.join(', ')}. Move the orchestrating tree to the measured commit first, or start from a checkout of the measured commit.`, {
+            reason: 'verdict-tools-differ',
+            files: differ,
+            measured: tip,
+        })
     }
 
     // A red registered on this tip with its evidence (`--reds`) is known before the reading and is not

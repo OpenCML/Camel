@@ -79,21 +79,37 @@ function repo() {
     return r
 }
 
+// The answer as a caller reads it: the one line of fields this run ends with. A check that reads it
+// cannot be moved by a reworded sentence -- the sentences stay what a lane reads and repairs the
+// record from, and this file compares none of them.
+const STATE = 'CHECK_AST_HASHES_STATE '
+function stateOf(out) {
+    const line = out.split('\n').filter((one) => one.startsWith(STATE)).pop()
+    if (!line) return null
+    try {
+        return JSON.parse(line.slice(STATE.length))
+    } catch {
+        return null
+    }
+}
+
 try {
     // 1. CI shape: no origin/develop, no origin/integration, no CAMEL_TEST_BASE.
     {
         const { dir } = repo()
         const r = run(dir)
-        check('no base resolves: the whole record is read, and says so', /base unresolvable .*read the whole record/.test(r.out), r.out)
-        check('no base resolves: not refused for the base', !/this checkout has no ref|bad revision/.test(r.out), r.out)
-        check('no base resolves: not a narrow run', !/changed against/.test(r.out), r.out)
+        const state = stateOf(r.out)
+        check('no base resolves: the whole record is read, and says so', state?.baseHow === 'unresolved' && state.scope === 'whole' && state.reason !== 'base-unresolvable', r.out)
+        check('no base resolves: not refused for the base', state?.reason !== 'base-unresolvable', r.out)
+        check('no base resolves: not a narrow run', state?.scope === 'whole', r.out)
     }
     // 2. CAMEL_TEST_BASE names a commit: the narrow run against it.
     {
         const { dir, base } = repo()
         const r = run(dir, { CAMEL_TEST_BASE: base })
-        check('CAMEL_TEST_BASE: names itself as the base', r.out.includes('CAMEL_TEST_BASE') && r.out.includes(base), r.out)
-        check('CAMEL_TEST_BASE: narrow run over the diff, exit 0', r.code === 0 && /1 \.cml file\(s\) changed against/.test(r.out), `${r.code} ${r.out}`)
+        const state = stateOf(r.out)
+        check('CAMEL_TEST_BASE: names itself as the base', state?.baseHow === 'env' && state.base === base, r.out)
+        check('CAMEL_TEST_BASE: narrow run over the diff, exit 0', r.code === 0 && state?.scope === 'changed' && state.changed === 1, `${r.code} ${r.out}`)
     }
     // 3. origin/integration exists: the merge base with it is the base.
     {
@@ -101,21 +117,27 @@ try {
         git(dir, 'update-ref', 'refs/remotes/origin/integration', base)
         git(dir, 'update-ref', 'refs/remotes/origin/develop', 'HEAD')
         const r = run(dir)
-        check('origin/integration: the merge base is the base', r.out.includes('merge base of HEAD and origin/integration') && r.out.includes(base), r.out)
-        check('origin/integration: narrow run over the diff, exit 0', r.code === 0 && /1 \.cml file\(s\) changed against/.test(r.out), `${r.code} ${r.out}`)
+        const state = stateOf(r.out)
+        check('origin/integration: the merge base is the base', state?.baseHow === 'merge-base' && state.base === base, r.out)
+        check('origin/integration: narrow run over the diff, exit 0', r.code === 0 && state?.changed === 1, `${r.code} ${r.out}`)
     }
     // 4. only origin/develop exists: it is the last resort.
     {
         const { dir, base } = repo()
         git(dir, 'update-ref', 'refs/remotes/origin/develop', base)
         const r = run(dir)
-        check('origin/develop only: used as the fallback', r.out.includes('origin/develop, because origin/integration cannot be read') && r.code === 0, `${r.code} ${r.out}`)
+        check('origin/develop only: used as the fallback', stateOf(r.out)?.baseHow === 'fallback' && r.code === 0, `${r.code} ${r.out}`)
     }
-    // 5. a CAMEL_TEST_BASE that names nothing: nothing resolves, the whole record is read.
+    // 5. a CAMEL_TEST_BASE that names nothing: nothing resolves, and no other base is read instead.
     {
         const { dir } = repo()
         const r = run(dir, { CAMEL_TEST_BASE: 'no-such-ref' })
-        check('unresolvable CAMEL_TEST_BASE: refused by name, exit 2, nothing read', r.code === 2 && r.out.includes('CAMEL_TEST_BASE no-such-ref does not resolve') && !/read the whole record|changed against/.test(r.out), `${r.code} ${r.out}`)
+        const state = stateOf(r.out)
+        check(
+            'unresolvable CAMEL_TEST_BASE: refused by name, exit 2, nothing read',
+            r.code === 2 && state?.status === 'undecided' && state.reason === 'base-unresolvable' && state.base === 'no-such-ref' && state.baseHow === 'env' && state.stale === null,
+            `${r.code} ${r.out}`,
+        )
     }
     // 6. --base: a ref that does not exist is refused by name and never answered with another base; a sha
     // that exists is used; nothing given takes the default chain.
@@ -123,11 +145,17 @@ try {
         const { dir, base } = repo()
         git(dir, 'update-ref', 'refs/remotes/origin/develop', base)
         const refused = run(dir, {}, ['--base', 'origin/integration'])
-        check('--base naming a ref that does not exist: exit 2, named, no fallback to another base', refused.code === 2 && refused.out.includes('--base origin/integration does not resolve') && !/HEAD~1|as the diff base|changed against/.test(refused.out), `${refused.code} ${refused.out}`)
+        const refusedState = stateOf(refused.out)
+        check(
+            '--base naming a ref that does not exist: exit 2, named, no fallback to another base',
+            refused.code === 2 && refusedState?.status === 'undecided' && refusedState.reason === 'base-unresolvable' && refusedState.base === 'origin/integration' && refusedState.baseHow === 'explicit',
+            `${refused.code} ${refused.out}`,
+        )
         const given = run(dir, {}, ['--base', base])
-        check('--base naming a sha that exists: used', given.code === 0 && given.out.includes('changed against') && given.out.includes(base.slice(0, 12)), `${given.code} ${given.out}`)
+        const givenState = stateOf(given.out)
+        check('--base naming a sha that exists: used', given.code === 0 && givenState?.baseHow === 'explicit' && givenState.base === base, `${given.code} ${given.out}`)
         const none = run(dir, {}, ['--changed'])
-        check('nothing given: the default chain answers', none.code === 0 && none.out.includes('origin/develop, because origin/integration cannot be read'), `${none.code} ${none.out}`)
+        check('nothing given: the default chain answers', none.code === 0 && stateOf(none.out)?.baseHow === 'fallback', `${none.code} ${none.out}`)
     }
 } finally {
     for (const dir of made) fs.rmSync(dir, { recursive: true, force: true })
