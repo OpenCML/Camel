@@ -1,0 +1,136 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * `scripts/merge-batch.mjs` when integration moves while a batch builds, over a throwaway remote.
+ * The batch's lane changes a build input (`src/in.txt`) and so makes a generated record stale; the
+ * build stub then pushes one commit to integration, as another lane would meanwhile.
+ *
+ *   a clean arrival     the batch is merged onto the new tip and pushed. The commit the tool wrote for
+ *                       the generated-file step carries no path and no date (the process-trace check
+ *                       the push hook runs refuses both), and passes that same checker.
+ *   a red arrival       the arrival makes a cheap check fail. Nothing is pushed, and the seat is left
+ *                       on a commit that holds the arrival: a seat on the batch's own tip would
+ *                       be behind integration and refused as a non-fast-forward by its next push.
+ *
+ * Exit: 0 when every check holds, 1 when one does not.
+ */
+import './git-env.mjs'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const repo = path.resolve(here, '..', '..')
+const tool = process.env.MERGE_BATCH_TOOL ? path.resolve(process.env.MERGE_BATCH_TOOL) : path.join(repo, 'scripts', 'merge-batch.mjs')
+const checkerFile = path.join(repo, 'scripts', 'check-process-traces.mjs')
+delete process.env.CAMEL_TEST_BASE
+
+const checks = []
+const check = (name, holds, detail) => checks.push({ name, holds: Boolean(holds), detail: detail ?? '' })
+const git = (dir, args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).replace(/\n+$/, '')
+function write(dir, rel, text) {
+    const full = path.join(dir, rel)
+    fs.mkdirSync(path.dirname(full), { recursive: true })
+    fs.writeFileSync(full, text, 'utf8')
+}
+function commit(dir, note) {
+    git(dir, ['add', '-A'])
+    git(dir, ['commit', '--quiet', '-m', note])
+    return git(dir, ['rev-parse', 'HEAD'])
+}
+function identity(dir) {
+    git(dir, ['config', 'user.name', 'merge-batch remerge test'])
+    git(dir, ['config', 'user.email', 'merge-batch-remerge@example.invalid'])
+    git(dir, ['config', 'core.autocrlf', 'false'])
+    git(dir, ['config', 'commit.gpgsign', 'false'])
+}
+
+const top = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-batch-remerge-'))
+const RECORD = 'internal/reports/2026-12-06-cards.tsv'
+
+function scenario(tag, arrivalFile) {
+    const root = path.join(top, tag)
+    const remote = path.join(root, 'remote.git')
+    const maker = path.join(root, 'maker')
+    const seat = path.join(root, 'seat')
+    const buildStub = path.join(root, 'stub-build.mjs')
+    fs.mkdirSync(root, { recursive: true })
+    execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=integration', remote])
+    execFileSync('git', ['init', '--quiet', '--initial-branch=integration', maker])
+    identity(maker)
+    git(maker, ['remote', 'add', 'origin', remote])
+    write(
+        maker,
+        'scripts/test.js',
+        `const argv = process.argv.slice(2);\n` +
+            `if (argv.includes('--list-backends')) { process.stdout.write('(the selection file sets no limit)\\n'); process.exit(0); }\n` +
+            `if (argv.includes('--list')) { process.stdout.write('test/plans/feat/x.plan.toml\\n'); process.exit(0); }\n` +
+            `process.exit(0);\n`,
+    )
+    // The record is made from src/in.txt; a stale record is rewritten by `write`.
+    write(
+        maker,
+        'gen.mjs',
+        `import fs from 'node:fs';\nconst want = 'from ' + fs.readFileSync('src/in.txt', 'utf8');\n` +
+            `if (process.argv[2] === 'write') { fs.writeFileSync(${JSON.stringify(RECORD)}, want); process.exit(0); }\n` +
+            `process.exit(fs.readFileSync(${JSON.stringify(RECORD)}, 'utf8') === want ? 0 : 1);\n`,
+    )
+    write(maker, 'scripts/generated-files.json', JSON.stringify({ generated: [{ file: RECORD, regenerate: 'node gen.mjs write', check: 'node gen.mjs check' }] }) + '\n')
+    // A cheap check that the red arrival fails.
+    write(maker, 'scripts/check-doc-links.mjs', `import fs from 'node:fs';\nprocess.exit(fs.existsSync('docs/arrival-bad.md') ? 1 : 0);\n`)
+    fs.mkdirSync(path.join(maker, 'scripts'), { recursive: true })
+    fs.copyFileSync(checkerFile, path.join(maker, 'scripts', 'check-process-traces.mjs'))
+    write(maker, 'src/in.txt', '1\n')
+    write(maker, RECORD, 'from 1\n')
+    write(maker, 'docs/.gitkeep', '')
+    const root0 = commit(maker, 'the integration tip the lane branched from')
+    git(maker, ['checkout', '--quiet', '-b', 'lane/x', root0])
+    write(maker, 'src/in.txt', '2\n')
+    commit(maker, 'change the input')
+    git(maker, ['push', '--quiet', 'origin', 'lane/x'])
+    git(maker, ['checkout', '--quiet', 'integration'])
+    git(maker, ['push', '--quiet', 'origin', 'integration'])
+    // The build: the first time it runs, another lane's page arrives on integration.
+    fs.writeFileSync(
+        buildStub,
+        `import fs from 'node:fs';import { execFileSync } from 'node:child_process';\n` +
+            `const flag = ${JSON.stringify(path.join(root, 'arrived'))};\nif (!fs.existsSync(flag)) {\n  fs.writeFileSync(flag, '1');\n` +
+            `  const g = (a) => execFileSync('git', ['-C', ${JSON.stringify(maker)}, ...a]);\n` +
+            `  fs.writeFileSync(${JSON.stringify(path.join(maker, arrivalFile))}, 'x\\n');\n` +
+            `  g(['add', '-A']); g(['commit', '--quiet', '-m', 'another lane adds a page']); g(['push', '--quiet', 'origin', 'integration']);\n}\n`,
+    )
+    execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', remote, seat])
+    identity(seat)
+    git(seat, ['fetch', '--quiet', 'origin', 'lane/x:lane/x'])
+    const result = spawnSync(process.execPath, [tool, '--seat', seat, '--lane', 'lane/x', '--push', '--build', `node "${buildStub}"`], { encoding: 'utf8' })
+    const out = `${result.stdout ?? ''}${result.stderr ?? ''}`
+    const arrived = git(maker, ['rev-parse', 'HEAD'])
+    return { status: result.status ?? -1, out, seat, remote, arrived }
+}
+
+const isAncestor = (dir, a, b) => spawnSync('git', ['-C', dir, 'merge-base', '--is-ancestor', a, b]).status === 0
+
+const clean = scenario('clean', 'docs/arrival.md')
+check('a clean arrival: the batch is merged over it and pushed', clean.status === 0 && git(clean.remote, ['rev-parse', 'integration']) !== clean.arrived && isAncestor(clean.remote, clean.arrived, 'integration'), clean.out)
+const regen = git(clean.seat, ['log', '--format=%H%x1f%B%x1e', clean.arrived + '..HEAD'])
+    .split('\x1e').map((one) => one.trim()).filter((one) => /generated files checked/.test(one))
+check('the regeneration commit message names no file and no date', regen.length > 0 && regen.every((one) => !/2026|\.tsv|internal\/|: /.test(one.split('\x1f')[1] ?? '')), regen.join('\n'))
+check('the file list is in the output instead', clean.out.includes(`generated ${RECORD}`), clean.out)
+const range = spawnSync(process.execPath, [checkerFile, '--root', clean.seat, '--range', `${clean.arrived}..${git(clean.remote, ['rev-parse', 'integration'])}`], { encoding: 'utf8' })
+check('the process-trace checker finds no trace in those messages', !/process traces in commit messages/.test(range.stdout), range.stdout)
+
+const red = scenario('red', 'docs/arrival-bad.md')
+check('a red arrival: nothing is pushed', red.status !== 0 && git(red.remote, ['rev-parse', 'integration']) === red.arrived, red.out)
+check('the seat is left on a commit that holds the arrival', isAncestor(red.seat, red.arrived, 'HEAD'), `${git(red.seat, ['status', '-sb']).split('\n')[0]}\n${red.out}`)
+
+fs.rmSync(top, { recursive: true, force: true })
+const failed = checks.filter((one) => !one.holds)
+for (const one of failed) {
+    console.log(`FAIL  ${one.name}`)
+    console.log(`      ${one.detail.split('\n').filter(Boolean).slice(0, 12).join('\n      ')}`)
+}
+console.log(`merge-batch-remerge: ${checks.length} checks, ${failed.length} failed`)
+process.exit(failed.length ? 1 : 0)
