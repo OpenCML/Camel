@@ -1367,8 +1367,7 @@ class CanonicalDocument {
         // differ in either are two documents, which is what this form is for.
         json each{
             {"join", eachJoinName(body.join)},
-            {"space", body.spaceForm == 1 ? "range" : "array"},
-            {"unordered", body.unordered != 0}};
+            {"space", body.spaceForm == 1 ? "range" : "array"}};
         const uint32_t conditionRegion = graph->loopRegionOf(ref, GCRegionKind::EachCond);
         const uint32_t bodyRegion      = graph->loopRegionOf(ref, GCRegionKind::EachBody);
         if (conditionRegion != 0)

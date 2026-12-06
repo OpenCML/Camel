@@ -2774,7 +2774,7 @@ f6fcf21f7aecb45e ok test/cases/consistency/comprehension/graph_written_out.cml
 6d809a14c03ef2b2 ok test/cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml
 0e956ac2302d8b42 ok test/cases/consistency/comprehension/race_for_fastest_node.cml
 74257dcc8a853537 ok test/cases/consistency/comprehension/race_reports_the_earlier_round.cml
-c00826a99292a8c1 ok test/cases/consistency/comprehension/race_with_a_function_value_arm_is_lowered_to_an_ordered_loop.cml
+4d5d1d68635ec9f4 ok test/cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml
 a16dccad7d2393ac ok test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml
 89d67b7fd18e192d ok test/cases/consistency/comprehension/range_rounds.cml
 b1aa8b3516151f19 ok test/cases/consistency/comprehension/shadowed.cml

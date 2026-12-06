@@ -2540,8 +2540,7 @@ Builder::EachCombiner Builder::eachJoinOf(const GCT::node_ptr_t &gct) {
     // The rounds are declared unordered by the three words a program writes, and by nothing else:
     // a comprehension is the sugar for `each` without that declaration.
     const camel::core::RepetitionForm form = gct->eachForm();
-    const bool written                     = form != camel::core::RepetitionForm::Comprehension;
-    EachCombiner combiner{runtime::EachJoin::Collect, written};
+    EachCombiner combiner{runtime::EachJoin::Collect};
     switch (form) {
     case camel::core::RepetitionForm::Each:
     case camel::core::RepetitionForm::Comprehension:
@@ -2741,62 +2740,6 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         throw BuildAbortException();
     }
 
-    // A round that writes a resource has no order against its other rounds -- the commit refuses
-    // one inside an EACH body or condition whatever the repetition declared (`eachBodyWrite`,
-    // runtime/resources.cpp) -- so this repetition is a sequence: the EACH draft just built is
-    // given up and the rounds are lowered as a LOOP. The condition's accesses are read too -- a
-    // condition that writes is as unorderable as a body that does. Nothing is reported for a round
-    // that writes: the shape changes, the meaning does not, and the values are the ones the ordered
-    // lowering gives, in the rounds' order. The keyword's join goes with the fallback
-    // (`eachJoinOf`): a `find` or a `race` still gives one round's result and stops at the round it
-    // meets first, which is the value the word names.
-    //
-    // A footprint that cannot be *named* is a different answer, and it is reported: the round's
-    // resources are unknown, so the order the lowering gives is a choice the compiler made rather
-    // than a fact about the program, and a `race` that silently became `first` is a promise the
-    // reader would not otherwise see broken (EachFallbackToOrderedLoop). What the arm's reach could
-    // not name is said in the reason; the shape itself is still the ordered one.
-    {
-        std::vector<draft_node_ref_t> made;
-        const draft_node_ref_t first = condPart != nullptr
-                                           ? std::min(bodyPart->firstNode, condPart->firstNode)
-                                           : bodyPart->firstNode;
-        std::string reason;
-        if (eachRoundsConflict(currGraph_.get(), first, made, &reason)) {
-            // A comprehension is the sugar for "the value of each round, by position": it is an
-            // EACH when the rounds can be shown not to meet and a loop otherwise, and the program
-            // wrote nothing that the loop breaks. The words `each`, `find` and `race` declare more,
-            // and a demotion of one of them is reported.
-            if (reason == "unnamed" &&
-                gct->eachForm() != camel::core::RepetitionForm::Comprehension) {
-                const char *word = "each";
-                switch (gct->eachForm()) {
-                case camel::core::RepetitionForm::Race:
-                    word = "race";
-                    break;
-                case camel::core::RepetitionForm::Find:
-                    word = "find";
-                    break;
-                default:
-                    break;
-                }
-                diags_->of(SemanticDiag::EachFallbackToOrderedLoop)
-                    .atOrigin(gct->origin())
-                    .commit(std::string(word), reason);
-            }
-            return buildCollectedLoop(
-                gct,
-                combiner.join,
-                sequence,
-                runtimeRange ? rangeValue : nullptr,
-                elementType,
-                resultType,
-                bodyPart,
-                condPart,
-                made,
-                reason);
-        }
-    }
     // The value is the rounds' results: one per round (by position), or one per round whose
     // condition holds, in the rounds' order (keep). Whether the rounds are declared unordered is
     // eachJoinOf's answer: only the words a program writes declare it, a comprehension does not.
@@ -2815,7 +2758,6 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     node_handle_t eachNode = currGraph_->addRegionEachNode(
         combiner.join,
         intervalSpace ? 1 : 0,
-        combiner.unordered ? 1 : 0,
         valueType);
     registerNodeOrigin(context_, eachNode, gct, "gir.each");
     stampPermissions(eachNode);

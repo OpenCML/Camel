@@ -2070,14 +2070,6 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
-            SemanticDiag::EachFallbackToOrderedLoop,
-            {
-                "EachFallbackToOrderedLoop",
-                "'{0}' runs its rounds in the program's order: the resources its arms reach cannot be named, so no round can be shown to be safe to run before another.",
-                "The reach of a round is measured from the calls its arm makes. A call through a function value names no resource, so the repetition is lowered as an ordered loop (fallback.reason='{1}'). Call a function the program writes by name, or accept the order the loop runs in.",
-            },
-        },
-        {
             SemanticDiag::UnusedFallibleValue,
             {
                 "UnusedFallibleValue",

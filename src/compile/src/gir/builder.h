@@ -3392,7 +3392,6 @@ class Builder {
     /// fastest round, and both take one round's result, so their value is a `T?` (W8).
     struct EachCombiner {
         runtime::EachJoin join;
-        bool unordered; ///< the program declared that the rounds have no order
     };
     EachCombiner eachJoinOf(const GCT::node_ptr_t &gct);
     /// `for x in s` where `s` is a stream (design principles 5.4; the shape the rule gives): the

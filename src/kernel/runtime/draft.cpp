@@ -3010,7 +3010,7 @@ GCEachBody GraphDraft::eachBodyOf(gc_node_ref_t id) const {
             id,
             draftNode == nullptr ? -1 : static_cast<int>(draftNode->header.kind)));
     const auto *ref = DraftNodeView::payloadAs<GCEachRef>(draftNode);
-    return GCEachBody{.join = ref->join, .spaceForm = ref->spaceForm, .unordered = ref->unordered};
+    return GCEachBody{.join = ref->join, .spaceForm = ref->spaceForm};
 }
 
 GCGraph *GraphDraft::encode(const std::string &mangledName, const std::string &name) const {
