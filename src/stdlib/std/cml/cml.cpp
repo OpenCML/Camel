@@ -3465,6 +3465,22 @@ class CmlPrinter {
                 if (ref == tail) {
                     tailPrintedAsStatement = true;
                 }
+            } else if (ref == tail && !isRoot_ && !handsBlockValue(ref, tail, node)) {
+                // A block that hands no value on -- a `void` body -- still runs the statement the
+                // source wrote last. The one reader of that statement is the exit gate, which
+                // forwards the value only to wait on it: `sitsInAGateSlotWithNoText` is the other
+                // slot of the same gate, and this is the forwarded one. `handsBlockValue` is what
+                // says a block would answer with the value, so `void` is the case where no
+                // `return` spells it -- and the tail's own printing has nothing to write either.
+                // Without this the last statement of every `void` body was dropped:
+                // `func main() sync { println('a'); println('b') }` printed `println('a')` alone,
+                // and the round trip answered one line fewer than the origin,
+                // `trans/cml/linear.cml` and `trans/cml/var_param.cml` with it.
+                branchAsStatement_     = true;
+                const std::string text = expression(ref).text;
+                branchAsStatement_     = false;
+                emit(indent_ + text);
+                tailPrintedAsStatement = true;
             }
         } else if (
             (users > 1 || needsAnnotation(ref)) && !typeWrittenByUse(ref) &&
