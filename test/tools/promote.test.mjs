@@ -431,6 +431,28 @@ if (want('publish')) {
     check('--publish with no new red calls the publish command with exactly the measured sha', job.phase === 'done' && published?.sha === tip, `${job.phase} ${job.error ?? ''} ${JSON.stringify(published)} ${begun.err}`)
     const recordCommit = job.published?.recordCommit
     check('the publish tree carries the record above the tip, and the tip is what was published', recordCommit && recordCommit !== tip && git(repo, ['merge-base', '--is-ancestor', tip, recordCommit]) === '' && git(repo, ['show', '--name-only', '--format=', recordCommit]).includes('promotion-5.record.json'), `${recordCommit}`)
+    // The per-case times are a reading, not a record: they are committed above the records commit, on
+    // the record branch, so the records-only merge that reaches integration never carries them.
+    const recordBranch = job.published?.recordBranch
+    const landingFiles = recordCommit ? git(repo, ['show', '--name-only', '--format=', recordCommit]) : ''
+    const branchFiles = recordBranch ? git(repo, ['ls-tree', '-r', '--name-only', recordBranch, '--', 'internal/reports']) : ''
+    check(
+        'the per-case times stay on the record branch, above the commit that lands',
+        recordBranch &&
+            branchFiles.includes('-promotion-5-durations.tsv') &&
+            !landingFiles.includes('-promotion-5-durations.tsv') &&
+            git(repo, ['merge-base', '--is-ancestor', recordCommit, recordBranch]) === '',
+        `branch ${recordBranch}: [${branchFiles}]; landing commit: [${landingFiles}]`,
+    )
+    const publishedFiles = reportsOf(job)
+    const publishedRecord = publishedFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(publishedFiles['promotion-5.record.json'], 'utf8')) : {}
+    check(
+        'the record says which branch the times are readable from, beside the path inside it',
+        typeof publishedRecord.durations_file === 'string' &&
+            publishedRecord.durations_file.endsWith('-promotion-5-durations.tsv') &&
+            publishedRecord.durations_on === recordBranch,
+        JSON.stringify({ durations_file: publishedRecord.durations_file, durations_on: publishedRecord.durations_on, recordBranch }),
+    )
 }
 
 }
@@ -923,6 +945,52 @@ if (want('layer')) {
         'the two spellings leave one switch set, so their readings are of one build',
         switchWordsOf(configA.layer) === switchWordsOf(configC.layer),
         `${switchWordsOf(configA.layer)}\n    vs\n    ${switchWordsOf(configC.layer)}`,
+    )
+}
+
+}
+// ---- 9. the previous promotion's per-case times are read from its record branch, and a promotion
+// whose times cannot be found anywhere is compared without them rather than refused.
+if (want('durations')) {
+{
+    const times = '2026-11-24-promotion-4-durations.tsv'
+    const branch4 = `record/promotion-4-${first.slice(0, 12)}`
+    // Promotion 4's times live on its record branch and not in the tree the comparison reads: what a
+    // checkout after the move looks like.
+    git(repo, ['branch', '-f', branch4, tip])
+    git(repo, ['checkout', '--quiet', '-b', 'no-times', tip])
+    git(repo, ['rm', '--quiet', `internal/reports/${times}`])
+    git(repo, ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'the times moved to the record branch'])
+    git(repo, ['checkout', '--quiet', 'main'])
+    const workerLogOf = (s, job) => {
+        const file = job?.id ? path.join(s.state, 'promotion', job.id, 'worker.log') : null
+        return file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+    }
+    const s = scenario({})
+    promote('start', [...s.args, '--reports-ref', 'no-times'])
+    const { job } = await until(s, ended)
+    check(
+        "the previous promotion's times are read from its record branch when the tree does not hold them",
+        job.phase === 'done' && job.verdict === 'no new red' && String(job.comparedWith || '').includes('promotion-4-reds.tsv'),
+        `${job.phase} ${job.verdict} ${job.comparedWith} ${job.error ?? ''}`,
+    )
+    check(
+        'and no line says the times could not be found',
+        !/\[durations\]/.test(workerLogOf(s, job)),
+        workerLogOf(s, job).split('\n').filter((line) => line.includes('[durations]')).join(' / '),
+    )
+    // Without the branch there is nothing to read: one line, and the reading is judged without the
+    // case list -- not refused, and not called a promotion with no case went missing.
+    git(repo, ['branch', '-D', branch4])
+    const s2 = scenario({})
+    promote('start', [...s2.args, '--reports-ref', 'no-times'])
+    const { job: job2 } = await until(s2, ended)
+    const log2 = workerLogOf(s2, job2)
+    check(
+        'a promotion whose times are on no branch is said once and judged without them, not refused',
+        job2.phase === 'done' &&
+            /\[durations\] promotion 4's per-case times are not in no-times and it has no record branch that could be found: the cases it measured are not compared/.test(log2),
+        `${job2.phase} ${job2.error ?? ''} ${log2.split('\n').filter((line) => line.includes('[durations]')).join(' / ')}`,
     )
 }
 

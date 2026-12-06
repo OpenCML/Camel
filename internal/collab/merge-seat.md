@@ -89,7 +89,10 @@ node scripts/promote.mjs cancel [<任务号>]                  # 结束工作进
   二分用 `scripts/bisect-merge.mjs`。
 - 三份产物写在任务目录 `<stateDir>/promotion/<任务号>/reports/`：`<日期>-promotion-<n>-reds.tsv`、`-durations.tsv`、
   `.record.json`（记录里 `comparison.against` 写明比的是哪张表；上一次晋级有记录而没有红表时报错而不是去比更早的表）。
-  **只有真正发布了的晋级，才把这三份提交进仓库的 `internal/reports/`** —— 带新红的红表进了仓库，下一次就会拿它当基线。
+  **`reds.tsv` 与 `.record.json` 提交进仓库的 `internal/reports/`；`-durations.tsv` 是读数不是规范，只提交在
+  `record/promotion-<n>-<尖>` 记录分支上（记录提交之上一笔），树里不留**——下一次要读上一次的逐例时间，从那条记录分支读
+  （`git show record/promotion-<n>-<尖>:internal/reports/<日期>-promotion-<n>-durations.tsv`），读不到就写一行、不判。
+  **只有真正发布了的晋级，才把红表与记录提交进仓库** —— 带新红的红表进了仓库，下一次就会拿它当基线。
 - **编号从 `develop` 自己的历史取**：每次发布在推上去的那一笔上写 `refs/tags/promotion/<n>` 并推这个 tag，下一次读
   `for-each-ref --merged <remote>/<develop> refs/tags/promotion/` 取最大号 +1；`develop` 不带的分支上的 tag 不算。
   **不要从 `internal/reports/` 里"编号最大"的表推下一号**：记录提交在被测提交之**上**，到 `integration` 比晋级晚，
@@ -97,8 +100,9 @@ node scripts/promote.mjs cancel [<任务号>]                  # 结束工作进
   被测尖上 `internal/reports/` 的表号只是最后一层退路（读不到 tag 时的兜底，例如没取到 tag 的 clone），
   日志里 `[number] promotion N: develop's tags …, reports of the measured tip … (taken from tags|tables)` 那行写明这一号取自哪一路。
   判据在 `scripts/lib/promotion-number.mjs`；`record/promotion-<n>-<尖>` 枝**不是**编号来源。
-- `--publish` 的步骤：在发布工作树（`--publish-worktree`，缺省取本机设置的 `mergeWorktree`）里把三份产物提交在被测提交之上
+- `--publish` 的步骤：在发布工作树（`--publish-worktree`，缺省取本机设置的 `mergeWorktree`）里把**红表与记录两份**提交在被测提交之上
   （钩子读的是推送所在树的 HEAD，记录写不进它自己所记的提交），再推**被测提交本身**，不是记录提交；推完读回远端核对。
+  **逐例时间不在这笔提交里**：它是记录提交之**上**的另一笔，只落在记录分支上——记录提交以 records-only 合并进 `integration` 时因此不会把它带进树。
 - **记录页与晋级是同一步，被抢了会重试**：推完被测提交，工具紧接着把那个记录提交以 `--no-ff` 合到 `integration` 的尖上（第一父 = 当时的
   `integration` 尖、第二父 = 记录提交，消息带 `Lane-Reading: docs-only`，正是钩子对"落 integration"要求的形状），再推 `refs/heads/integration`。
   `integration` 在晋级期间会被合并位推进，所以**每次尝试前都重新 `fetch` integration、在新尖上重做这个合并**：non-fast-forward 就重来，
