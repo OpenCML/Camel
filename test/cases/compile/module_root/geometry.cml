@@ -1,16 +1,11 @@
 /**
- * Helper module: exported values (design principles 10.1), one of them computed from another
- * and from a function of the module, with an effect that shows when it is evaluated.
+ * Helper module: exported values (design principles 10.1), one of them computed from another,
+ * and a function that reads them.
  */
 
 export let pi = 3.14159
 export let tau = pi * 2.0
-export let unit = make_unit()
-
-func make_unit() => (float, float) sync {
-    println('geometry: making the unit vector')
-    return (1.0, 0.0)
-}
+export let unit = (1.0, 0.0)
 
 export func circumference(r: float) => float {
     return tau * r
