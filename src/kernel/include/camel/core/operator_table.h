@@ -644,6 +644,17 @@ class OperatorTable {
     /// The operators declared to read tag facts, in the order their ids were seated.
     std::vector<std::string_view> tagReadingOperators() const;
 
+    /// Declares that the operator is written to see a failed `T!` in one of its inputs and decide
+    /// what it means: the operators a program's `!!` arm and its `case error` case are written
+    /// with, which read the error arm instead of computing on the value. One fact, stated where
+    /// the operator is registered, and the run reads the declaration rather than the name: a node
+    /// whose input carries a failure does not execute unless its operator says it was written for
+    /// one (`camel/execute/operator_call.h`, `faultAmongInputs`).
+    void declareHandlesFaults(std::string_view uri, bool handles = true);
+
+    /// Whether the operator was declared to see a failed input (declareHandlesFaults).
+    bool handlesFaults(OperId id) const;
+
     // ---- The implementation of a pass ------------------------------------------------------
     //
     // A pass is a function of the standard library (design principles 9.3) and it is an operator
@@ -1033,6 +1044,9 @@ class OperatorTable {
         /// The operator is a pass that reads tag facts (declareReadsTags): the tag registry's
         /// `isReader` answers from here, and no separate list of readers is kept beside it.
         bool readsTags = false;
+        /// The operator is written to see a failed `T!` in an input and decide what it means
+        /// (declareHandlesFaults): the run does not skip it when an input carries a failure.
+        bool handlesFaults = false;
         /// The operator answers a value an operand already holds (declareHandsOnOperandValue):
         /// the element read hands on the slot the array holds. `handsOnOnlyOutsideArrays` says
         /// that holds only when the result is not an array -- a row of a higher-rank value is a
