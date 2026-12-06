@@ -67,15 +67,29 @@ export function layerChange(previous, readTier) {
  * `tierOfCase` answers which layer a case belongs to now (null when the plan tree no longer has it). A
  * case it cannot place is not called a first reading: a red this cannot be placed in a layer the
  * earlier reading held is judged as new, because a defect must be named rather than excused.
+ *
+ * `firstReadPlan` names a plan whose rows the earlier record could not carry at all, and it is the one
+ * exception to that rule. The gpu observation is such a plan: its reds are the cases of a second plan
+ * run, and until the tooling wrote one row per case, the only row it wrote was named after the layer
+ * itself -- so every case of it is absent from the earlier record, and comparing them as they stand
+ * would call a whole layer new on the first promotion after they became nameable. A red of that plan is
+ * therefore a first reading when the earlier record holds none of it: nothing was measured to make it
+ * red, the record simply could not say its name. Once a record carries them, they compare by name like
+ * everything else, and the first case that is not in it is new.
  */
-export function judgeReading(rows, { known, added, tierOfCase }) {
+export function judgeReading(rows, { known, added, tierOfCase, firstReadPlan = null }) {
     const red = new Set()
     for (const row of rows) if (row.red !== false) red.add(`${String(row.plan)}\t${String(row.test)}`)
     const addedLayers = layersOf([...added].join(','))
+    const firstReadWhen = firstReadPlan ? String(firstReadPlan) : null
     const firstRead = []
     const newReds = []
     for (const key of [...red].sort()) {
         if (known.has(key)) continue
+        if (firstReadWhen && key.split('\t')[0] === firstReadWhen) {
+            firstRead.push(key)
+            continue
+        }
         const tier = addedLayers.size > 0 ? tierOfCase(key) : null
         if (tier && addedLayers.has(String(tier).toLowerCase())) firstRead.push(key)
         else newReds.push(key)

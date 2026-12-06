@@ -81,19 +81,22 @@ echo "[camel-remote] --- ${Name}: exit `$c ---"
 }
 
 # One row for the gpu observation, as the run's reading states it. The observation is not a checker:
-# it is a plan run whose functional results are judged in every window, and its row has two shapes,
-# kept apart here instead of in the middle of the run:
+# it is a plan run whose functional results are judged in every window, and its row has three answers
+# to give, kept apart here instead of in the middle of the run:
 #
-#   * `judged`          -- the reading is a pass or a fail of the cases it printed, and its reds are
-#                          the reds the ratchet compares. A case the machine refused is not among
-#                          them: it did not run, and it is named in the row's excerpt with the
-#                          driver's own words instead of being counted as either;
+#   * `judged`          -- the reading's functional reds are the reds the ratchet compares, and they
+#                          are what this row is red for (`decides`). A case the machine refused did not
+#                          run, and a case whose red was its own timing margin in a window nobody can
+#                          read did not measure: both are named in the row's excerpt, by class, with
+#                          the driver's own words or the figures, and neither is a red;
 #   * `not-applicable`  -- the host answered that it has no usable device, so the layer was not
-#                          observed: `skipped` / `none` / it does not decide, and the probe's own
-#                          sentence is what the row says.
+#                          observed: `skipped` / `none` with the probe's own sentence;
+#   * neither -- a failure count with no functional red in it (every red refused or unreadable): the
+#                          row says `skipped`, because "ran and nothing passed" and "judged and red"
+#                          are different answers and a red table must not see the first as the second.
 #
-# A row of the second shape adds no red to the reading: a red nobody may act on must not appear in the
-# list a red table is compared with.
+# The row is a reading of this layer: a red in it is a red. `decides` is true for both shapes, because
+# what decides is the reading and not the shape; `skipped` says which shape it was.
 function Get-CamelGpuCheckEntry {
     param(
         [Parameter(Mandatory)][string]$Name,
@@ -102,6 +105,9 @@ function Get-CamelGpuCheckEntry {
         [string[]]$Reds = @(),
         [string]$Reason = '',
         [object]$Refused = @(),
+        [string[]]$Incomparable = @(),
+        [string]$Window = '',
+        [object]$Reading = $null,
         [object]$Result = $null
     )
     if ($Kind -eq 'not-applicable') {
@@ -109,29 +115,57 @@ function Get-CamelGpuCheckEntry {
         $excerpt = if ($Reason) { @($Reason) } else { @() }
         return [pscustomobject]@{
             name = $Name; exit = $Exit
-            status = 'skipped'; severity = 'none'; plan = 'gpu'; decides = $false
-            excerpt = $excerpt; findings = $null; lines = $lines; truncated = $false
+            status = 'skipped'; severity = 'none'; plan = 'gpu'; decides = $true
+            excerpt = $excerpt; findings = $null; lines = $lines; truncated = $false; reds = @()
         }
     }
-    $green = $Exit -eq 0 -and @($Reds).Count -eq 0
-    # The refusals are in the row but not in its red set: "not run" is a third answer, and a reader of
-    # the reading has to be able to tell it from "ran and passed" without opening the console.
+    $reds = @(@($Reds) | Where-Object { $_ })
+    # The two ways a failure is not a red are in the row but not in its red set: a reader of the
+    # reading has to be able to tell "not run" and "could not be measured" from "ran and passed"
+    # without opening the console.
     $refusalLines = @(@($Refused) | Where-Object { $_ } | ForEach-Object {
             "not run, the machine refused its resources: $($_.name): $(if ($_.why) { $_.why } else { 'the refusal printed no code' })"
         })
+    $incomparableLines = @(@($Incomparable) | Where-Object { $_ } | ForEach-Object {
+            "not comparable in this window, so not red and not a pass (a timing reading, and the window it ran in cannot read one): $_"
+        })
+    # The reading's own numbers first: a reader of the row can then tell how many of the failures were
+    # reds from the numbers alone, and the class lines that follow name them. The window's own sentence
+    # is in the row too, because "ten failed and six are red" is not readable without it: four of those
+    # ten were not measured in it.
+    $readingLines = @()
+    if ($null -ne $Reading) {
+        $readingLines += ("total={0} pass={1} fail={2} skip={3} refused={4}; not comparable: {5}; red: {6}" -f `
+                $Reading.total, $Reading.pass, $Reading.fail, $Reading.skip, $Reading.refused,
+            $incomparableLines.Count, $reds.Count)
+    }
+    $windowLines = if ($Window) { @("the window this sweep ran in: $Window") } else { @() }
+    $redLines = if ($reds.Count -gt 0) { @("red: " + ($reds -join ', ')) } else { @('red: none') }
+    # The row is a summary of the reading and keeps no capture of its own, so every line it has is in
+    # it: `lines` is what it writes and `truncated` says nothing was cut. What it leaves out is the
+    # sweep's own output, which the console carried whole.
+    $captured = if ($null -ne $Result) { @($Result.excerpt) } else { @() }
+    $excerpt = @($readingLines) + $windowLines + $refusalLines + $incomparableLines + $redLines + $captured
+    $failures = if ($null -ne $Reading) { [int]$Reading.fail } else { 0 }
+    $green = $reds.Count -eq 0 -and $failures -eq 0 -and $Exit -eq 0
+    $status = if ($reds.Count -gt 0) { 'fail' } elseif ($green) { 'pass' } else { 'skipped' }
     return [pscustomobject]@{
         name = $Name; exit = $Exit
-        status = if ($green) { 'pass' } else { 'fail' }
-        severity = if ($green) { 'green' } else { 'red' }
-        plan = 'gpu'; decides = $false
-        excerpt = @($Result.excerpt) + $refusalLines; findings = $null
-        lines = $Result.lines; truncated = [bool]$Result.truncated
+        status = $status
+        severity = if ($reds.Count -gt 0) { 'red' } elseif ($green) { 'green' } else { 'none' }
+        plan = 'gpu'; decides = $true
+        excerpt = $excerpt; findings = $null
+        lines = $excerpt.Count; truncated = $false
+        # The cases this row is red for, by name. The row is one reading of a whole layer, so its
+        # reds are the cases and not the row: a reader that compares a run with a red table needs the
+        # case name, which is what `Add-CamelCheckEntries` writes into `reading_record.reds`.
+        reds = @($reds)
     }
 }
 
-# What the gpu reading changes about this run: which of the answers it is, and what the layer
-# contributes to the exit code. One function, so the answer can be *asked* of it -- by a test that
-# hands it a fake red set -- instead of only being read out of a branch. `Kind` is one of:
+# What the gpu reading says about this run: which of the answers it is, and what is news in it.
+# One function, so the answer can be *asked* of it -- by a test that hands it a fake red set --
+# instead of only being read out of a branch. `Kind` is one of:
 #
 #   * `absent`        -- no observation ran;
 #   * `not-applicable`-- the host answered that it has no usable device, so there is nothing to judge;
@@ -139,11 +173,12 @@ function Get-CamelGpuCheckEntry {
 #   * `judged`        -- the reading's functional results are judged -- in every window, because
 #                        whether an output is right does not depend on who else is using the card. Reds
 #                        are compared with the baseline, and a red nobody recorded (or a reading that
-#                        named only part of its reds, or a red recorded for another reason) is news,
-#                        which is the only thing that adds exit 5. Cases the machine refused are out of
-#                        the red set before this reading arrives, so they cannot become news.
+#                        named only part of its reds, or a red recorded for another reason) is news.
+#                        Cases the machine refused are out of the red set before this reading arrives,
+#                        so they cannot become news.
 #
-# `ExitCode` is the layer's contribution and nothing else: 0 unless this is `judged` news.
+# `News` is what the reading has to say, not a contribution to the run's exit code: the exit code
+# says the reading came back, and a red of this layer is a line of the reading.
 function Get-CamelGpuOutcome {
     param(
         [AllowNull()][object]$Reading = $null,
@@ -153,7 +188,7 @@ function Get-CamelGpuOutcome {
         [string[]]$Skipped = @()
     )
     $none = [pscustomobject]@{
-        Kind = 'absent'; Incomplete = $false; ExitCode = 0
+        Kind = 'absent'; Incomplete = $false; News = $false
         Reds = @(); New = @(); Still = @(); Changed = @(); Unchecked = @(); Gone = @()
         SkippedRecorded = @(); NoReason = @(); Known = 0
     }
@@ -190,7 +225,7 @@ function Get-CamelGpuOutcome {
     $news = $new.Count -gt 0 -or $incomplete -or $changed.Count -gt 0
     return [pscustomobject]@{
         Kind = 'judged'; Comparable = $true; Incomplete = $incomplete
-        ExitCode = if ($news) { 5 } else { 0 }
+        News = $news
         Reds = $reds; New = $new; Still = $still; Changed = $changed; Unchecked = $unchecked; Gone = $gone
         SkippedRecorded = @($Baseline | Where-Object { $Skipped -contains $_ })
         NoReason = @($still | Where-Object { -not $Reasons[$_] })
@@ -203,8 +238,10 @@ function Get-CamelGpuOutcome {
 # beside the plan's. A console line is a view of this list, never a second count of its own.
 #
 # `Entries` are objects with `name`, `exit`, `status` (`pass`/`fail`), `severity` (`red`/`green`),
-# `plan` (`check`/`gpu`), `decides` (false for a report-only row) and `excerpt` (the checker's own last
-# lines). The function returns one sentence: what it wrote, or why it wrote nothing.
+# `plan` (`check`/`gpu`), `decides` (false only for a checker row that reports and does not decide; the gpu
+# row decides, because it is the run's reading of that layer), `excerpt` (the last lines) and, for the
+# gpu row, `reds`: the cases it is red for. The function returns one sentence: what it wrote, or why it
+# wrote nothing.
 function Add-CamelCheckEntries {
     param([string]$SummaryPath, [object[]]$Entries)
     if ([string]::IsNullOrWhiteSpace($SummaryPath)) {
@@ -239,13 +276,28 @@ function Add-CamelCheckEntries {
     $doc | Add-Member -NotePropertyName checks -NotePropertyValue $rows -Force
     # The reds go to the same list the plan's reds are in: a reader that compares a run with a red
     # table must not have to know that one kind of red lives in another field.
+    #
+    # A checker's row is a name per case, so its red is that name. The gpu row is one reading of a
+    # whole layer and carries its cases in `reds`; each of them is written as its own row, with the
+    # case as `test`, because a red table is keyed by case and a row named after the layer would say
+    # "the gpu layer is red" and never which case -- which is the shape that made a promotion unable
+    # to compare these at all. A row with no case list keeps its own name, so an older caller's rows
+    # do not vanish from the list.
     $reds = @()
     if ($doc.reading_record.PSObject.Properties.Name -contains 'reds') {
         $reds = @($doc.reading_record.reds)
     }
+    $redNames = @{}
+    foreach ($entry in @($Entries)) {
+        $cases = @()
+        if ($entry.PSObject.Properties.Name -contains 'reds') { $cases = @($entry.reds | Where-Object { $_ }) }
+        if ($cases.Count -eq 0) { $cases = @([string]$entry.name) }
+        $redNames[[string]$entry.name] = $cases
+    }
     foreach ($row in $rows) {
-        if ($row.severity -eq 'red') {
-            $reds += [pscustomobject]@{ plan = $row.plan; test = $row.name; plan_path = $null }
+        if ($row.severity -ne 'red') { continue }
+        foreach ($case in @($redNames[[string]$row.name])) {
+            $reds += [pscustomobject]@{ plan = $row.plan; test = $case; plan_path = $null }
         }
     }
     $doc.reading_record | Add-Member -NotePropertyName reds -NotePropertyValue $reds -Force
