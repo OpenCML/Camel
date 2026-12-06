@@ -49,6 +49,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "compile.edit_view.block_body_when_reads_the_head_module"
+desc = "A `when` inside a headed block's body reads the module the head names, as a name written in that body does: `nodes` is graph's, so the report names the module and says a condition cannot call it. A chain whose block-head row answers nothing calls the name unknown, which is the other sentence."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/block_body_when_reads_the_head_module.cml"
+args = ["check", "${case}"]
+expect_exit = 1
+expect_stderr_contains = ["module 'graph' brings it, and it is not a generic function answered at compile time"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "probe.t345_blocks_nvm"
 case = "../../../cases/compile/edit_view/body_last_expression_42.cml"
 expect_exit = 0
