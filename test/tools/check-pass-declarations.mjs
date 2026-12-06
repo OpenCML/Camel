@@ -38,6 +38,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import url from 'node:url'
 import { scanDirs, ENGINE_PARTS } from '../../scripts/lib/source-roots.mjs'
+import { declarationFile } from '../../scripts/stdlib-declarations.mjs'
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 const SELF = url.fileURLToPath(import.meta.url)
@@ -365,12 +366,13 @@ function ordinaryParameterCount(line) {
     return seen ? count + 1 : 0
 }
 
-// A module's declaration is the file of its own name in the library: `<module>.cml` at the root of
-// `src/stdlib/` since the move, beside the module's C++ directory rather than inside it
-// (it was `lib/<module>/<module>.cml` after the layout move, and one flat `stdlib/<module>.cml`
-// before it). A directory with no such file is not a module declaration: `src/stdlib/std/` holds the
-// module's C++ for the core's own declarations (`std.cml`, read above) and `src/stdlib/rulesets/` is
-// the dotted rulesets.
+// The names a module's declaration can have are the module files at the library root; where each
+// file sits in this layout is `declarationFile`'s answer, not a spelling here. The names are not the
+// modules a program imports: a pass vocabulary is wider than any import list. `opt`, `rules`, `vjp`,
+// `hot` and `analysis` declare passes and `registry_all.cml` imports none of them, so reading that
+// list here would drop those declarations and report the relation red over a library that is
+// correct. `std` and `prelude` are the core's own declarations (read above); `src/stdlib/rulesets/`
+// is the dotted rulesets.
 const moduleDeclarations = new Set()
 for (const entry of fs.readdirSync(LIBRARY)) {
     if (!entry.endsWith('.cml')) {
@@ -380,7 +382,7 @@ for (const entry of fs.readdirSync(LIBRARY)) {
     if (name === 'std' || name === 'prelude') {
         continue
     }
-    const file = path.join(LIBRARY, entry)
+    const file = declarationFile(name)
     const text = fs.readFileSync(file, 'utf8')
     for (const match of text.matchAll(
         /^\s*export\s+func\s+([A-Za-z_][A-Za-z0-9_]*)\s*::\s*<[^>]+>\s*\(/gm
@@ -492,9 +494,8 @@ const declaringModules = new Set(
 )
 // The file a module's declaration is read from, named in the failure below: a module that
 // contributes a pass and whose declaration was not read is a defect in the library, and the path is
-// what tells a reader where the declaration belongs (the module's own name at the library's root)
-// apart from where a reader went looking for it.
-const moduleDeclarationPath = (module) => `src/stdlib/${module}.cml`
+// what tells a reader where the declaration belongs -- asked of `declarationFile`, so the failure
+// names the file the layout has rather than a spelling this file kept.
 if (declaringModules.size === 0 || registeredModules.size === 0) {
     problems.push(
         `the module-level bijection was checked over ${declaringModules.size} declaring module(s) ` +
@@ -506,7 +507,7 @@ for (const module of registeredModules) {
     if (!declaringModules.has(module)) {
         problems.push(
             `the module '${module}' contributes a pass and no declaration of it was read ` +
-                `(${moduleDeclarationPath(module)})`
+                `(${path.relative(REPO_ROOT, declarationFile(module)).replaceAll(path.sep, '/')})`
         )
     }
 }

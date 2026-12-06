@@ -1254,4 +1254,4 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     main()
 }
 
-export { staticChecks, verifyOps, declarationModules, readDeclarations, readReferenceModules }
+export { staticChecks, verifyOps, declarationModules, declarationFile, readDeclarations, readReferenceModules }

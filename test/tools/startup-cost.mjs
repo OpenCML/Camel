@@ -83,7 +83,7 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { declarationModules } from '../../scripts/stdlib-declarations.mjs'
+import { declarationModules, declarationFile } from '../../scripts/stdlib-declarations.mjs'
 import { takeCamel } from './camel-arg.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -228,38 +228,26 @@ function measureCpu(argv, warmups, samples, runsPerSample) {
 }
 
 // The declarations the standard library writes: one body-less `export func` per operator of a
-// declared module. Counting them keeps the unit of `declaration.cost` in the sources. A
-// declaration is `src/stdlib/<module>.cml` since the move, the same spelling the core's
-// own files keep and the flat library used before the layout move; the layout move put it inside the
-// module's directory (`src/stdlib/<module>/<module>.cml`). Every spelling is asked, so the file the
-// tree has is read and no layout is spelled twice.
-function declarationFile(module) {
-    const candidates = [
-        path.join(REPO_ROOT, 'src', 'stdlib', `${module}.cml`),
-        path.join(REPO_ROOT, 'src', 'stdlib', module, `${module}.cml`),
-        path.join(REPO_ROOT, 'lib', module, `${module}.cml`),
-        path.join(REPO_ROOT, 'lib', 'std', `${module}.cml`),
-        path.join(REPO_ROOT, 'stdlib', `${module}.cml`),
-    ]
-    const found = candidates.find((candidate) => fs.existsSync(candidate))
-    if (found === undefined) {
-        const tried = candidates.map((candidate) => path.relative(REPO_ROOT, candidate).split(path.sep).join('/')).join(', ')
-        throw new Error(`no declaration for module ${module}: tried ${tried}`)
-    }
-    return found
-}
+// declared module. Counting them keeps the unit of `declaration.cost` in the sources. Where a
+// module's declaration file sits is `declarationFile`'s answer -- the library's own resolver, not a
+// layout spelled again here.
 
 function declarationCount() {
     let total = 0
     const withoutDeclarations = []
     for (const module of DECLARATION_MODULES) {
         const file = declarationFile(module)
+        // The resolver answers with a path even when the layout has no such file, so the missing
+        // declaration is this unit's failure to raise: it names the file that was asked for.
+        if (!fs.existsSync(file)) {
+            const where = path.relative(REPO_ROOT, file).split(path.sep).join('/')
+            throw new Error(`no declaration for module ${module}: tried ${where}`)
+        }
         const text = fs.readFileSync(file, 'utf8')
         const declarations = (text.match(/^\s*export\s+func\s/gm) || []).length
         // A module the compiler loads that declares nothing of its own is a module whose operators
         // are declared by another one (the engine's transforms are `vjp`'s and `transforms`'
-        // declarations): it contributes 0 to the unit and is named, never thrown over. A module
-        // whose file is missing is still a failure, and `declarationFile` is where that is raised.
+        // declarations): it contributes 0 to the unit and is named, never thrown over.
         if (declarations === 0) {
             withoutDeclarations.push(module)
         }
