@@ -725,10 +725,10 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 c71cf5f0da1045f8 ok src/stdlib/jit.cml
 9903e9f3375dd34d ok src/stdlib/json.cml
 781c6adf9b64b7fe ok src/stdlib/laws.cml
-dd8a2bb7d384557d ok src/stdlib/math.cml
+fc598c75a6555a6c ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
-4b2f784bad904d76 ok src/stdlib/opt.cml
+e5ac0f8ac779eb20 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 3bbb62fc105c0866 ok src/stdlib/para.cml
 156d93a3b69eac55 ok src/stdlib/perf.cml
@@ -739,7 +739,7 @@ dd8a2bb7d384557d ok src/stdlib/math.cml
 b22cff35741c8346 ok src/stdlib/random.cml
 4cbcac78fe2296ba ok src/stdlib/re.cml
 f3490561b9f52da8 ok src/stdlib/rewrite.cml
-975a24633f2e4a9d ok src/stdlib/rules.cml
+ccb8994474f448c8 ok src/stdlib/rules.cml
 27fc4f4fd00b5fb6 ok src/stdlib/sim.cml
 fbee9706a35c06e9 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
@@ -1043,7 +1043,9 @@ eaefea0af1b1f514 ok test/cases/compile/edit_view/body_fault_keeps_function.cml
 30213d3f59cf4687 ok test/cases/compile/edit_view/body_return.cml
 b8e2ff48bebd4dc7 ok test/cases/compile/edit_view/commit_of_user_visible.cml
 f28c6cae5cfae64b ok test/cases/compile/edit_view/declared_effect_exceeds_block_type.cml
+2d2d10da41232a6f ok test/cases/compile/edit_view/declared_signature_fewer_resources.cml
 0fd40a56c723332f ok test/cases/compile/edit_view/declared_signature_mismatch.cml
+e916c8d5d3634d58 ok test/cases/compile/edit_view/declared_signature_more_resources.cml
 ea6e9e3087683be6 ok test/cases/compile/edit_view/edit_value.cml
 6dd4d9579a40007c ok test/cases/compile/edit_view/generic_block.cml
 14bf6ee62b5a2794 ok test/cases/compile/edit_view/head_evaluated_once.cml
@@ -2743,7 +2745,7 @@ c043a35322663980 ok test/cases/consistency/attempt/forms.cml
 7cb912cbe25f363f ok test/cases/consistency/attempt/in_macro.cml
 c8323ffad27ef4b7 ok test/cases/consistency/attempt/kinds.cml
 3ee21b251ca3078e ok test/cases/consistency/attempt/library.cml
-75f8697063d794b9 ok test/cases/consistency/attempt/lowest_index.cml
+d6998873cc25f4db ok test/cases/consistency/attempt/lowest_index.cml
 ce8931de8401715d ok test/cases/consistency/attempt/many.cml
 8ba59b4b977b8929 ok test/cases/consistency/attempt/nested.cml
 aaf86a2923c8f9ea ok test/cases/consistency/attempt/not_isolated_exit.cml
@@ -4799,6 +4801,9 @@ f265b714fd326ae5 ok test/cases/opt/camel_inline/ordered_call_sites.cml
 c04ae1905256101b ok test/cases/opt/camel_inline/two_level_call.cml
 7980b0a8e37b9454 ok test/cases/opt/camel_optimize/optimize.cml
 cf2ebf8624e82b39 ok test/cases/opt/camel_optimize/rounds.cml
+abdad785d0fbe750 ok test/cases/opt/camel_optimize/rules_empty.cml
+4043744fa534c88a ok test/cases/opt/camel_optimize/rules_extra.cml
+ecbbba1f8e260f92 ok test/cases/opt/camel_optimize/rules_omitted.cml
 381941c3d2590bea ok test/cases/opt/camel_optimize/stages.cml
 8873f301931fc186 ok test/cases/opt/camel_optimize/word.cml
 dd336349713ffca6 ok test/cases/opt/camel_passes/cse_after_inline.cml
