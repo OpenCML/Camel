@@ -235,7 +235,7 @@ The operators of the following sections (except `&&`, `||` and `as`) are calls o
 | Unary `-` | The four real numeric types, `c64`, `c128` | |
 | `~` | `int`, `i32` | Bitwise not: `~5` is `-6` |
 
-The two operands must have the same type. There are no bitwise and, or, xor or shift operators; use `bit_and`, `bit_or` and `bit_xor` of the `math` module and `x->shl<n>`, `x->shr<n>` (the count in angle brackets); the complement is `~x`.
+The two operands must have the same type. There are no bitwise and, or, xor or shift operators; use `bit_and`, `bit_or` and `bit_xor` of the `math` module and `x->shl<n>`, `x->shr<n>` (the count in angle brackets; a count that is negative or not less than the bit width is a fault); the complement is `~x`.
 
 **Two places where mistakes are easy:**
 
@@ -720,11 +720,11 @@ each for (u, amount) in events by u do
 
 ```cml
 let hit  = find for x in xs if x > 9 do x        // the hit at the lowest index
-let fast = race for m in models do ask(m, q)     // the round that succeeds first
+let fast = race for m in models do ask(m, q)     // the first round to give a non-null value
 ```
 
 - **`find`** gives the hit at the lowest index, together with the faults met before it; when the body is pure the result is determinate. The library's `find`, `any` and `all` are written with it.
-- **`race`** gives the round that succeeds first, and a round that fails does not win; writing it accepts a result that varies with timing. The library's `first_of` is a `race`. Once a winner is found, the losing rounds are no longer used, so they do not start; the step running now runs to its end and its result is dropped, the effects already made are not rolled back, and the later accesses to the same resources come after the whole `race` ([4.2](04_execution_model.md#42-evaluation-by-dependency)).
+- **`race`** gives the first round to finish with a value that is not `null`; writing it accepts a result that varies with timing. The library's `first_of` is a `race`. An error value is an ordinary value: to skip a round that fails, write `ask(m, q) !! null` in the body. When a round faults before a winner appears, the `race` ends with that fault. Once a winner is found, the losing rounds are no longer used, so they do not start; the step running now runs to its end and its result is dropped, the effects already made are not rolled back, and the later accesses to the same resources come after the whole `race` ([4.2](04_execution_model.md#42-evaluation-by-dependency)).
 - **A body that gives `null` means the round does not count.** A condition on the element alone is written in the `if`; a condition on the computed result is checked in the body, which gives `null` when the result does not qualify: `find for x in xs do { let r = f(x); if ok(r) then r else null }`.
 - Like `each`, `find` and `race` declare that the rounds have no order among them; within a round things are ordered as in any block, and assigning an outer `var` in the body is a compile-time error.
 

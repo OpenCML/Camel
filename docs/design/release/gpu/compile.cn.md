@@ -23,14 +23,14 @@
 **段在原处换成对段图的普通调用**：一个 `CALL`，被调者是段图的函数常量，实参是段的输入。不增加节点种类（原则 2.2），也不增加算子：
 
 ```
-graph step                          // 函数带 #on(tiles::gpu)
+graph step                          // 函数带 #on(tiles::gpu(0))
   PORT m, x
   N1 = OPER tiles:upload (x)        // 从主机来的值在入口上传；已在设备上时什么也不做
   N2 = CALL seg#1 (m, N1)           // 段：普通调用，被调者是函数常量
   N3 = OPER tiles:download (N2.0)   // 主机效应读的值，下载一次
   N4 = OPER std:println (N3)
   …
-graph seg#1                         // 段图：原来的算子，节点带 #on(tiles::gpu) 的事实
+graph seg#1                         // 段图：原来的算子，节点带 #on(tiles::gpu(0)) 的事实
   PORT m, x
   … tensor:matmul、tensor:relu …
 
@@ -78,7 +78,7 @@ graph seg#1                         // 段图：原来的算子，节点带 #on(
 - **读节点的有效许可**（`operators/` permissions 第 3 节），按归约律的公式决定能做什么（`operators/` properties 第 4 节）：`contract`（默认允许）时收缩成 FMA；`reassociate`（默认允许）时归约可以分块、树形、split-K，矩阵乘可以用库实现（不含 TF32）；`change_precision` 时才用 BF16、TF32 的张量核心；`nondeterministic` 时才用浮点原子加。`#strict` 与 `safe_fp=true` 用规范算法，与 CPU 参照逐位相同（原则 7.4）。选择记在节点属性上，图上保留原算子（原则 9.6）。
 - **分组只由配置决定**：形状、设备、实现的选择定下分组，线程谁先谁后不影响；所以同一设备、同样配置两次运行逐位相同（原则 7.6）。
 - **矩阵乘的规范算法是按 k 递增的 FMA 链**（原则 7.1）：分块不改变这条链，尾部是"贡献不存在"（indexed 第 3 节）。
-- **超越函数**用设备的实现，满足记录上的 ulp 上界；所以同一个贴了 `#on(tiles::gpu)` 的函数有卡与无卡时，涉及超越函数的结果末几位可以不同（placement 第 5 节）。
+- **超越函数**用设备的实现，满足记录上的 ulp 上界；所以同一个贴了 `#on(tiles::gpu(0))` 的函数有卡与无卡时，涉及超越函数的结果末几位可以不同（placement 第 5 节）。
 - **`bf16`、`f16`** 的运算在 f32 中进行、舍入一次（原则 7.3）。
 
 ## 7. 缓存

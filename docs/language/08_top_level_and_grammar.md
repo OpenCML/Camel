@@ -102,7 +102,7 @@ stmt               : dataDecl | funcDecl | typeDecl | dataExpr | usingNamespaceD
                      | blockStmt | staticForExpr
 blockStmt          : stmtBlock | funcAnno+ stmtBlock
 stmtList           : stmt (SEP? stmt)* SEP?
-stmtBlock          : ('sync' | 'atomic' ('(' dataList ')')?)? '{' stmtList? '}'
+stmtBlock          : 'sync'? '{' stmtList? '}'
 blockExpr          : stmtBlock | dataExpr
 moduleName         : ('.' | '..' | '...')? IDENTIFIER ('.' IDENTIFIER)* ('::' IDENTIFIER)*
 importDecl         : 'import' (moduleName ('as' identDef)? | (importItem | bracedImports) 'from'
@@ -119,11 +119,10 @@ funcDecl           : frontMatter ('with' angledParams)? 'export'?
                      'func' (identRef | operatorName) typeParams? parentParams ('=>' typeExpr)?
                      resourceClause? whenClause? stmtBlock?
 tagDecl            : 'export'? 'tag' identDef typeParams? parentParams? 'on' tagPositions
-                     ('read_by' tagReaders)? whenClause?
+                     whenClause?
                      | 'export'? 'tag' identDef '=' bracketIdents
 tagPositions       : tagPositionName (',' tagPositionName)* ','?
 tagPositionName    : IDENTIFIER
-tagReaders         : identRef (',' identRef)* ','?
 tagUse             : '#' (tagRef | '[' (tagRef (',' tagRef)* ','?)? ']')
 tagRef             : identRef parentArgues?
 whenClause         : 'when' ('...' dataExpr | logicalOrExpr)
@@ -225,7 +224,8 @@ loopExpr           : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' 
 loopState          : identDef '=' logicalOrExpr
 loopFor            : 'for' identDef 'in' logicalOrExpr
 loopWhile          : 'while' logicalOrExpr
-eachExpr           : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' blockExpr)?
+eachExpr           : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' eachBody)?
+eachBody           : 'atomic' ('(' dataList ')')? stmtBlock | blockExpr
 eachFor            : 'for'? identDef 'in' logicalOrExpr
 eachIf             : 'if' logicalOrExpr
 editExpr           : 'edit' identDef '=' logicalOrExpr stmtBlock

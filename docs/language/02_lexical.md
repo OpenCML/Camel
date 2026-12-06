@@ -70,7 +70,6 @@ let c = a + b
 | 声明头 | `fact` | 事实声明：`fact` 后面跟名字，再跟 `(`、`:` 或 `::` |
 | 声明头 | `resource` | 资源声明：`resource` 后面跟名字（`export resource fs`） |
 | 声明里的子句 | `on` | 标签声明里，位置表之前的 `on`（后面是位置名） |
-| 声明里的子句 | `read_by` | 标签声明里，位置表之后的 `read_by`（后面是读取这个标签的遍） |
 | 声明里的子句 | `when` | 适用条件：函数与规则的签名之后、体之前，以及标签声明的末尾（`func f(x: T) => T when is_integer::<T>()`） |
 | 声明里的子句 | `uses` | 资源子句：函数签名或函数类型里声明效应集合的 `uses`（`uses s` 读、`uses var fs` 写，与 `var` 形参同一种写法） |
 | 声明里的子句 | `spelling` | 资源子句的前置词：声明这段正文可以读程序的写法（图或函数的名字、节点的源位置、创建顺序与创建号、节点显示成的文字）。它与效应同一套机制，写在同一个子句里、`pure`/`uses` 之前（设计原则 9.5） |
@@ -97,7 +96,7 @@ let c = a + b
 | 类型与模式位置 | `overwriting` | 资源声明里，名字之后的 `overwriting`（`resource sink overwriting`：后写覆盖先写） |
 | 类型与模式位置 | `readonly` | 资源声明里，名字之后的 `readonly`（`resource graph readonly`：它只被读，所以不与任何访问冲突、也不产生顺序；`uses var` 是类型错误） |
 | 类型与模式位置 | `observed` | 资源声明里，名字之后的 `observed`（`resource trace observed`：只有写，且语义上等于什么都没做——不进函数的资源集、不排序，但遍不能删除或合并它，程序也不能读它） |
-| 类型与模式位置 | `exclusive` | 资源声明里，名字之后的 `exclusive`（`resource session exclusive`：这个资源的访问不能在 `each` 一族的不同轮之间交错，所以在那样的体里必须放进 `atomic` 块） |
+| 类型与模式位置 | `exclusive` | 资源声明里，名字之后的 `exclusive`（`resource session exclusive`：这个资源的访问不能在 `each` 一族的不同轮之间交错，所以在那样的体里必须在 `do atomic` 的资源里） |
 | 标签位置名 | `field` | 标签声明的 `on` 之后：标签贴在结构体字段上 |
 | 标签位置名 | `nodes` | 标签声明的 `on` 之后：标签贴在区域内按词法写下的节点上 |
 | 标签位置名 | `param` | 标签声明的 `on` 之后：标签贴在函数参数上 |
@@ -106,7 +105,7 @@ let c = a + b
 | 表达式位置 | `view` | 读图块的头：`view` 后面跟名字、`=`，再跟被读的函数与块（`view d = f { … }`，块的值是体的值） |
 | 表达式位置 | `each` | 不定先后的重复的头：`each` 后面紧跟 `for`（`each for x in xs if c do e`，值是各轮的值按下标排成的数组） |
 | 表达式位置 | `find` | 早停的重复的头：`find` 后面紧跟 `for`（`find for x in xs if c do e`，值是下标最小的命中，类型是 `T?`） |
-| 表达式位置 | `race` | 按完成取首的重复的头：`race` 后面紧跟 `for`（`race for x in xs do e`，值是最先成功完成的一轮，类型是 `T?`） |
+| 表达式位置 | `race` | 按完成取首的重复的头：`race` 后面紧跟 `for`（`race for x in xs do e`，值是最先交出非空值的一轮，类型是 `T?`） |
 
 <!-- context-keywords:end -->
 
