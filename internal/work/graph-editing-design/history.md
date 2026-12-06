@@ -94,3 +94,7 @@ B 第 7 稿交回，覆盖 `designs/proposal.cn.md` 与 `designs/proposal-questi
 ## 2026-12-06T23:30+08:00 负责人：裁定
 
 换表示（第 2 项）：`reinterp` 管改变每个值的含义（全覆盖），`represent<decode, encode, rules>` 管保持含义的换存法（部分覆盖可以），布局用规则加饱和加提取。下一项：`edit` 与规则的衔接。
+
+## 2026-12-06T23:45+08:00 负责人：裁定
+
+`edit` 与规则的衔接（第 3 项）：要 `apply<r>(n)`；`rewrite<…, at: …>` 语义上是它的简写、实现走原生批量；不设 `edit f { 规则… }`。下一项：调度标签。
