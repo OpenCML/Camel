@@ -134,7 +134,7 @@ check(
 // 2. A reading, and no build record: still refused by the build rule.
 const read = build(`Merge lane/code\n\n- a unit\n\nLane-Reading: camel-read/${'a'.repeat(40)}`, 'src');
 fs.mkdirSync(path.join(read.common, 'camel-read'), { recursive: true });
-fs.writeFileSync(path.join(read.common, 'camel-read', `${'a'.repeat(40)}.lane`), 'plans=test/plans/smoke\nreds=0\nnew=0\n');
+fs.writeFileSync(path.join(read.common, 'camel-read', `${'a'.repeat(40)}`), 'scope=whole\nplans=test/plans/smoke\nreds=0\nnew=0\n');
 const readingOnly = pushIntegration(read.dir, shell, read.merged, read.tip);
 check(
     'a merge that changes a build input is refused while no build of it is recorded, even with a reading',

@@ -27,7 +27,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { buildReadRecord, commonDirOf, commitOf } from './lib/read-record.mjs'
+import { buildReadRecord, commonDirOf, writeReadRecord } from './lib/read-record.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const USAGE =
@@ -120,12 +120,7 @@ if (args.print) {
     process.exit(0)
 }
 
-const dir = path.join(commonDirOf(args.root), 'camel-read')
-fs.mkdirSync(dir, { recursive: true })
-const recordFile = path.join(dir, built.commit)
-const summaryCopy = `${recordFile}.summary.json`
-fs.writeFileSync(recordFile, built.text)
-fs.copyFileSync(summaryFile, summaryCopy)
+const recordFile = writeReadRecord(commonDirOf(args.root), built, summaryFile)
 process.stdout.write(
     `read-record: wrote ${recordFile} from run ${built.identity.run} (summary sha256 ${built.identity.sha256.slice(0, 12)}); ` +
         `${built.reds} red(s), new=0` +

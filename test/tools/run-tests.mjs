@@ -27,7 +27,7 @@ import { RUN_DIRS_KEPT, SCRATCH_DIR, formatRetention, pruneRunnerOutput, runnerO
 import { judgeTree, markChildrenNested, readTreeState, readTreeStateAsync, startTreeWatch, treeGuardRole } from './tree-guard.mjs'
 import { argProblems } from './cli-arg-domains.mjs'
 import { tierAccountingLine, tierAccountingProblems } from './tier-accounting.mjs'
-import { writeLaneRecord } from '../../scripts/lib/own-reading.mjs'
+import { buildReadRecord, writeReadRecord } from '../../scripts/lib/read-record.mjs'
 import { defaultBackend } from '../../scripts/lib/plan-scope.mjs'
 import { isKnownRed, newestPromotionTable, parseRedTable, planIdsOf, slowRedTable } from '../../scripts/lib/known-reds.mjs'
 import { formatIsoTime, provenanceLine, staleAllowedMark } from './provenance.mjs'
@@ -2226,8 +2226,9 @@ function readProvenance(options) {
 }
 
 /**
- * The record of which tree this run read (`scripts/lib/own-reading.mjs`), written to the git common
- * directory so a merge of this very tree need not read it again. A dirty checkout has no tree to
+ * Which tree this run read, as the fields the record of a reading is made from
+ * (`scripts/lib/read-record.mjs`), written to the git common directory so a merge of this very tree
+ * need not read it again. A dirty checkout has no tree to
  * name and `--update-golden`, `--compile-only` and an empty selection judge nothing, so they write
  * none; `--entry` or a recorded case list (`--changed`) ran only some cases of the plans, which the
  * record states as `cases=narrowed`. Returns the record's fields, or null.
@@ -4281,7 +4282,7 @@ let backendFilter = null
 /**
  * The back end copies `limitBackends` left out of this run, by `<plan id>/<case name>`. They are not
  * run, and they are not silently dropped either: the summary counts them as skipped and names the back
- * ends, and the `.lane` record carries the same two numbers, so a reader of either can tell a short
+ * ends, and the reading's record is made from this summary, so a reader can tell a short
  * reading from a complete one. Filled by `expandBackends`, which is the one place that decides.
  */
 const backEndsNotSelected = new Map()
@@ -7195,9 +7196,9 @@ async function main() {
 
     // The back end copies this run was told to leave out. They are already cases in this run: each got a
       // `[SKIP]` line in the transcript and is counted in `skip` where it was printed, so nothing here
-      // adds to a count. What is kept is the number by back end, for the summary line and for `.lane`.
+      // adds to a count. What is kept is the number by back end, for the summary line and the record.
       // The entries that ran as written because the asked-for set named none of their back ends
-      // (`expandBackends`). Kept with their names for the summary line and for `.lane`, and never
+      // (`expandBackends`). Kept with their names for the summary line and the record, and never
       // added to `skip` -- they ran.
       const ranAsWritten = [...backEndsRanAsWritten.values()]
       if (ranAsWritten.length > 0) {
@@ -7211,7 +7212,7 @@ async function main() {
           outcome.summary.notSelectedNames = [...new Set(notSelected.map((one) => one.__backend))].sort()
           outcome.summary.notSelectedRows = notSelected.map((one) => ({ plan: one.__planId, test: one.name, backend: one.__backend }))
       }
-      // The back ends this run actually read, by name, and how many. `.lane` writes them as
+      // The back ends this run actually read, by name, and how many. The record keeps them as
       // `backends_read=` / `backends_covered=`: `--backends all` says nothing a reader can count, and a
       // run that expanded no case over back ends says nothing at all rather than an empty list.
       const readNames = [...backEndsRead].sort()
@@ -7266,7 +7267,7 @@ async function main() {
                 tree: treeVerdict,
                 // The tree this run read, when it read one whole: a merge of that tree reads it again
                 // only when this does not cover what the merge reads. The same fields are written
-                // to `<git common dir>/camel-read/<sha>.lane` on the machine that ran the plans.
+                // to `<git common dir>/camel-read/<sha>` by the runner at the end of the run.
                 reading_record: readingRecord,
                 // The host the readings above were taken on, at the moment this record was closed:
                 // the 1-minute load average, the core count, and the width the invoice step handed
@@ -7280,9 +7281,23 @@ async function main() {
             2
         )
     )
+    // The record of what this run read, made where the plans ran: the same text
+    // `scripts/read-record.mjs` makes from the copy `camel-remote` fetches back, because both call
+    // one producer (`scripts/lib/read-record.mjs`). A reading the record cannot stand for -- a
+    // narrowed run, a red the newest promotion does not list, a run outside the run directories
+    // `camel-remote` names -- writes nothing here, and the run is not made red by it: the record is
+    // a statement about the run, and the console already says what the run did.
     if (readingRecord) {
         const common = gitOutput(['rev-parse', '--git-common-dir'])
-        if (common) writeLaneRecord(path.resolve(REPO_ROOT, common), readingRecord)
+        const summaryFile = path.join(logDir, 'summary.json')
+        if (common) {
+            try {
+                const built = buildReadRecord({ root: REPO_ROOT, summaryFile, tip: readingRecord.commit })
+                if (built.ok) writeReadRecord(path.resolve(REPO_ROOT, common), built, summaryFile)
+            } catch (error) {
+                process.stderr.write(`[WARN] the record of this reading could not be written: ${error.message}\n`)
+            }
+        }
     }
 
     // A run that starts no test measures nothing, and the code says which kind of nothing: 2 is
