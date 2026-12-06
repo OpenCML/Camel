@@ -119,24 +119,24 @@ string recordTooltip(string_view graphName, const camel::runtime::GCNode &record
 string recordLabel(
     const camel::runtime::Program &program, camel::runtime::GCGraph *graph,
     camel::runtime::gc_node_ref_t nodeRef, const camel::runtime::GCNode &record) {
-    switch (record.kind) {
-    case camel::runtime::GCNodeKind::Data: {
+    switch (graph->view().kindOf(nodeRef)) {
+    case camel::graph::NodeKind::Data: {
         const string value = formatStaticDataValue(graph, record);
         return value.empty() ? "DATA" : value;
     }
-    case camel::runtime::GCNodeKind::Port:
+    case camel::graph::NodeKind::Port:
         return portLabel(graph, nodeRef, record);
-    case camel::runtime::GCNodeKind::Bind:
+    case camel::graph::NodeKind::Bind:
         return record.dataType() ? record.dataType()->toString() : "BIND";
-    case camel::runtime::GCNodeKind::Brch:
+    case camel::graph::NodeKind::Brch:
         return "BRCH";
-    case camel::runtime::GCNodeKind::Call:
+    case camel::graph::NodeKind::Call:
         return "CALL";
-    case camel::runtime::GCNodeKind::Func: {
+    case camel::graph::NodeKind::Func: {
         auto *callee = program.calleeOf(*graph, nodeRef);
         return callee ? callee->name() : "FUNC";
     }
-    case camel::runtime::GCNodeKind::Oper:
+    case camel::graph::NodeKind::Oper:
         ASSERT(
             graph->nodePayloadBytes(nodeRef).size() >= sizeof(camel::runtime::GCOperBody),
             "GraphViz OPER payload is smaller than its fixed header.");
@@ -147,9 +147,9 @@ string recordLabel(
         // does not have (`NodeKind::Oper` is the view's answer), and the two would be two answers
         // to one question -- which is the defect the view face exists to remove.
         return std::string(graph->nodeBodyAs<camel::runtime::GCOperBody>(nodeRef)->uri());
-    case camel::runtime::GCNodeKind::Gate:
+    case camel::graph::NodeKind::Gate:
         return "GATE";
-    case camel::runtime::GCNodeKind::Each: {
+    case camel::graph::NodeKind::Each: {
         // The node that runs a body once per round of its iteration space. Its body is a region of
         // the graph like a loop's, drawn as one, and how its rounds join is the payload's: the
         // label carries the join's word in brackets, the way `LOOP while` carries the loop's form,
@@ -158,13 +158,11 @@ string recordLabel(
         const camel::runtime::GCEachBody body = graph->eachBodyOf(nodeRef);
         return std::format("EACH[{}]{}", camel::runtime::eachJoinName(body.join), "");
     }
-    case camel::runtime::GCNodeKind::Loop: {
+    case camel::graph::NodeKind::Loop: {
         // `LOOP while`: the condition and the body are regions of the graph, drawn as such. The
         // node names its form only (graph model 3.5, the LOOP card).
         return std::format("LOOP {}", camel::core::loopKindName(graph->loopKindOf(nodeRef)));
     }
-    default:
-        return "NODE";
     }
 }
 
@@ -173,33 +171,31 @@ string recordType(camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t 
     if (node == nullptr) {
         return "NODE";
     }
-    switch (node->kind) {
-    case camel::runtime::GCNodeKind::Data:
+    switch (graph.view().kindOf(nodeRef)) {
+    case camel::graph::NodeKind::Data:
         return "DATA";
-    case camel::runtime::GCNodeKind::Port:
+    case camel::graph::NodeKind::Port:
         return "PORT";
-    case camel::runtime::GCNodeKind::Bind:
+    case camel::graph::NodeKind::Bind:
         return "BIND";
-    case camel::runtime::GCNodeKind::Brch:
+    case camel::graph::NodeKind::Brch:
         return "BRCH";
-    case camel::runtime::GCNodeKind::Call:
+    case camel::graph::NodeKind::Call:
         return "CALL";
-    case camel::runtime::GCNodeKind::Func:
+    case camel::graph::NodeKind::Func:
         return "FUNC";
-    case camel::runtime::GCNodeKind::Oper:
+    case camel::graph::NodeKind::Oper:
         // `OPER` for every operator call, a conversion and a copy included: the kind column states
         // the node's kind, which is `Oper` for all of them (`NodeKind::Oper` through the view), and
         // the operator is in the label. The two deleted kinds' words are not a second spelling of
         // this column.
         return "OPER";
-    case camel::runtime::GCNodeKind::Gate:
+    case camel::graph::NodeKind::Gate:
         return "GATE";
-    case camel::runtime::GCNodeKind::Loop:
+    case camel::graph::NodeKind::Loop:
         return "LOOP";
-    case camel::runtime::GCNodeKind::Each:
+    case camel::graph::NodeKind::Each:
         return "EACH";
-    default:
-        return "NODE";
     }
 }
 

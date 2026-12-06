@@ -469,14 +469,20 @@ MacroEvaluator::tryEvaluate(const MacroCandidate &candidate, std::ostream &os) {
         if (node == nullptr) {
             return std::nullopt;
         }
-        switch (node->kind) {
-        case GCNodeKind::Func:
+        switch (runtimeGraph->view().kindOf(candidate.nodeRef)) {
+        case camel::graph::NodeKind::Func:
             return tryExecuteDirectFunc(runtimeGraph, candidate.nodeRef, os);
-        case GCNodeKind::Call:
+        case camel::graph::NodeKind::Call:
             return tryExecuteIndirectCall(runtimeGraph, candidate.nodeRef, os);
-        case GCNodeKind::Oper:
+        case camel::graph::NodeKind::Oper:
             return tryExecuteStaticOper(runtimeGraph, candidate.nodeRef, os);
-        default:
+        case camel::graph::NodeKind::Data:
+        case camel::graph::NodeKind::Port:
+        case camel::graph::NodeKind::Bind:
+        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Gate:
+        case camel::graph::NodeKind::Loop:
+        case camel::graph::NodeKind::Each:
             return std::nullopt;
         }
     } catch (const MacroExecutionError &e) {
@@ -562,29 +568,36 @@ calleeNameOf(const camel::runtime::Program &program, const GCGraph *graph, gc_no
     if (!node) {
         return "(unknown)";
     }
-    switch (node->kind) {
-    case GCNodeKind::Func:
+    switch (graph->view().kindOf(nodeRef)) {
+    case camel::graph::NodeKind::Func:
         if (const GCGraph *callee = program.calleeOf(*graph, nodeRef)) {
             return callee->name();
         }
         break;
-    case GCNodeKind::Call: {
+    case camel::graph::NodeKind::Call: {
         const auto withInputs = graph->withInputsOf(nodeRef);
         if (!withInputs.empty()) {
-            const auto *calleeNode = graph->node(withInputs.front());
-            if (calleeNode && calleeNode->kind == GCNodeKind::Data && calleeNode->dataIndex < 0) {
+            const gc_node_ref_t calleeRef = withInputs.front();
+            const auto *calleeNode        = graph->node(calleeRef);
+            if (calleeNode && graph->view().kindOf(calleeRef) == camel::graph::NodeKind::Data &&
+                calleeNode->dataIndex < 0) {
                 return macroFunctionName(
-                    fromSlot<::Function *>(
-                        getStaticRuntimeNodeSlot(program, graph, withInputs.front())));
+                    fromSlot<::Function *>(getStaticRuntimeNodeSlot(program, graph, calleeRef)));
             }
         }
     } break;
-    case GCNodeKind::Oper:
+    case camel::graph::NodeKind::Oper:
         if (const auto *body = graph->nodeBodyAs<GCOperBody>(nodeRef)) {
             return std::string(body->uri());
         }
         break;
-    default:
+    case camel::graph::NodeKind::Data:
+    case camel::graph::NodeKind::Port:
+    case camel::graph::NodeKind::Bind:
+    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Gate:
+    case camel::graph::NodeKind::Loop:
+    case camel::graph::NodeKind::Each:
         break;
     }
     return "(unknown)";
