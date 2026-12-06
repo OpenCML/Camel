@@ -1,13 +1,7 @@
 /**
- * `reduce` and `foreach` are ordered: step i runs after step i - 1. The parallel scheduler runs
- * their steps one after the other on the thread that reached the operator, because the plan says
- * that thread has nothing else to run: the step it runs after a step of the operator waits for that
- * step (the join), and design principles 3.6 hands out only work the caller has something to run
- * beside. So no scope of this run becomes a task graph (`task_graphs=0`) and no scope that reaches
- * the granularity question is taken by a worker (`taken=0`); the rule is stated in
- * stdlib/std/prl/taskflow.cpp, `runScope`. The operator is not special-cased by name: the reading
- * comes from the dependency the plan already carries (`PlanItem::nextWaits`), the same one that
- * puts step i + 1 after step i.
+ * A deliberate overlap, to prove the entry names the two steps: each step prints its own begin and
+ * the begin of the next step before either ends, so the marks read `begin 0 begin 1 ...`. The entry
+ * must fail. This branch is a probe and is not kept.
  */
 
 func main() sync {
@@ -16,6 +10,10 @@ func main() sync {
     }, 7>
     println(total)
     (0 .. 5)->foreach<func (i: int) sync {
+        println('ORDER begin', i)
+        println('ORDER begin', i + 1)
+        println('ORDER end', i + 1)
+        println('ORDER end', i)
         println('step', i)
     }>
 }

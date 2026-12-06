@@ -644,7 +644,7 @@ timeout_ms = 30000
 # the machine is.
 [[tests]]
 name = "ordered_operators_inline.prl"
-desc = "reduce over 2000 elements and foreach over 5 are not independent work: the plan puts the join of a step after that step, so the arriving thread has nothing else to run and the run builds no task graph (`task_graphs=0`) and takes no scope (`taken=0`, `in_place=asked`). The rule is the dependency the plan already carries, not a list of operator names; the result and the order of the steps are the linear back ends'."
+desc = "reduce over 2000 elements and foreach over 5 are ordered: step i waits for step i - 1, so the steps do not overlap. This entry reads that off the steps themselves -- each step prints `ORDER begin i` before its work and `ORDER end i` after it, and the marks must alternate `begin 0 end 0 begin 1 end 1 ...`; a `begin` that arrives before the previous step's `end` is an overlap and fails the entry by name. Beside it the run says it handed no scope to a worker (`taken=0`, `in_place=asked`, `forced=0`); `task_graphs` is printed for the reader and is not asserted."
 kind = "behavior"
 case = "../../../cases/para/core/ordered_operators_inline.cml"
 args = ["-t", "4", "${case}", "std::prl", "gc_stats=1", "stats=true"]
@@ -652,30 +652,51 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
-// Release and the profile build each give this entry one reading, and exactly one: the
-// counts asserted below, or the line that names what a non-profile build does not keep.
-// Both are the run's own output; the two fragments are quoted from the prints that write it.
+// The steps must not overlap, and the record of that is the order the marks were printed in. This is
+// the reading the counters cannot give: zero taken scopes is also what a scheduler that never hands
+// anything out prints.
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+const marks = []
+const other = []
+for (const line of lines) {
+  const m = /^ORDER (begin|end) (\d+)$/.exec(line)
+  if (m !== null) marks.push({ what: m[1], step: Number(m[2]) })
+  else other.push(line)
+}
+assert(other.join(' | ') === '790806 | step 0 | step 1 | step 2 | step 3 | step 4', `unexpected output: ${other.join(' | ')}`)
+let lastEnd = -1
+let open = -1
+for (let k = 0; k < marks.length; k++) {
+  const mark = marks[k]
+  if (mark.what === 'begin') {
+    assert(open < 0, `step ${open} was still open when step ${mark.step} began: the steps overlapped`)
+    if (open >= 0) return
+    assert(mark.step === lastEnd + 1, `step ${lastEnd + 1} had not begun before step ${mark.step} did (marks: ${lines.join(' | ')})`)
+    open = mark.step
+  } else {
+    assert(mark.step === open, `step ${mark.step} ended while step ${open} was open: the steps overlapped`)
+    if (mark.step !== open) return
+    open = -1
+    lastEnd = mark.step
+  }
+}
+assert(lastEnd === 4 && open < 0, `the last step to finish was ${lastEnd} (open: ${open})`)
+assert(marks.length === 10, `${marks.length} ORDER mark(s), expected two for each of five steps: ${lines.join(' | ')}`)
 const stderr = input.normalized.stderr
+// A Release build records no counts: the entry says what the run gave, and the ordered-step
+// record above is the half this reading can always take.
 const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
-const counted = /\[taskflow\] run: task_graphs=/.test(stderr) && /\[taskflow\] grain: asked=/.test(stderr)
+const counted = /\[taskflow\] grain: asked=/.test(stderr)
 assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${stderr}`)
 if (!counted) return
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === '790806 | step 0 | step 1 | step 2 | step 3 | step 4', `unexpected output: ${out}`)
-// No scope of this run became a task graph: the scheduler reports every scope it would have handed
-// out, and this program has none. Read from the run's own line.
+// The other half of the reading: no scope reached a worker.
 const run = /\[taskflow\] run: task_graphs=(\d+) workers=(\d+)/.exec(stderr)
 assert(run !== null, `no statistics line of the scheduler in stderr: ${stderr}`)
-assert(Number(run[1]) === 0, `${run[1]} task graph(s) ran: the ordered operator's steps are not independent work`)
 assert(Number(run[2]) === 4, `four workers were given, the run says ${run[2]}`)
 const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+)/.exec(stderr)
 assert(m !== null, `no grain line: ${stderr}`)
 const asked = Number(m[1]), taken = Number(m[2]), inPlace = Number(m[3]), forced = Number(m[4])
-// The steps of reduce and foreach are ordered, so they are not independent work: a scope that
-// reaches the question runs where it was reached, and nothing is handed to a worker (the rule is
-// stated in stdlib/std/prl/taskflow.cpp, `runScope`; the plan fact it reads is
-// `PlanItem::nextWaits`, filled from the same edges that order the steps).
-assert(taken === 0, `${taken} scope(s) were taken: the ordered operator's steps are not independent work`)
+assert(taken === 0, `${taken} scope(s) were taken: the ordered steps are not independent work`)
 assert(inPlace === asked, `in_place=${inPlace} but asked=${asked}: every scope that asked must have run in place`)
 assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
 assert(Number(m[5]) === 4, `four workers were given, the grain line says ${m[5]}`)
