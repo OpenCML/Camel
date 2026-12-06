@@ -1,8 +1,8 @@
 /**
- * A stream read in one arm of a branch and again in the other is one consumer per path (design
- * principles 5.4), so the two reads are legal together. When the second arm is given up because of
- * a mistake in it, the mistake is what the writer has to see: the report must not turn the two
- * legal reads into a second consumer, which would name the wrong line and hide the real error.
+ * A stream read in one arm of a branch and again in the other: a stream is a value, so each arm
+ * that a path reaches runs it on its own, and the two reads are legal together. When the second arm
+ * is given up because of a mistake in it, the mistake is what the writer has to see, and nothing
+ * about the stream hides it.
  */
 
 func count(n: int) => int.. {

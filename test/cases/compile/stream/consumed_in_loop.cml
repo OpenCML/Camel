@@ -1,9 +1,8 @@
 /**
- * A stream written outside a loop and pulled in its body is consumed once per round (design
- * principles 5.4): every round sees the same stream, because a stream is a value, so the second
- * round reads an element the first round already read. The value a round may consume is the
- * loop's own state, which the round takes from its port and hands back as the next state; the
- * diagnostic names that spelling and `for x in s`, and this program is refused.
+ * A stream pulled in the body of a `while` is a value every round reads on its own (design
+ * principles 5.4): each round's pull starts the same value again, so both rounds print 3, the first
+ * element of `count(3)` -- not the element after the round before. A loop that wants each round to
+ * take the next element carries the rest a pull answers as its own state (`loop_state_consumes`).
  */
 
 func count(n: int) => int.. {
@@ -23,10 +22,13 @@ func firstOf(p: (int, int..)?) => int {
     }
 }
 
-func twice(s: int..) => int {
-    return loop acc = 0 while acc < 2 do acc + firstOf(s())
+func twice(s: int..) => int sync {
+    return loop acc = 0 while acc < 2 do {
+        println(firstOf(s()))
+        acc + 1
+    }
 }
 
 func main() sync {
-    twice(count(3))
+    println(twice(count(3)))
 }

@@ -13,7 +13,7 @@
 #
 # The other half of the rule: a closure may not assign an outer name, and a captured `var` may not be
 # assigned between the making of the closure and its last use. Both are reported, and the `err.*`
-# entries below are the ways that write is written. `tee` holds four `Ref`s and no cells, so its five
+# entries below are the ways that write is written. a stream buffer written that way holds four `Ref`s and no cells, so its five
 # outputs do not depend on this choice.
 #
 # The entries are of two kinds, and each says which it is:

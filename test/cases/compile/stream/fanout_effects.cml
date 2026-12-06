@@ -1,0 +1,23 @@
+// A stream is a value, and a value consumed twice runs twice (design principles 5.4): the generator
+// here prints one line per element it hands out, so two `for`s over the same value print the three
+// elements twice, and each `for` gives the same total. What the program sees is a fan-out -- each
+// consumption runs the generator -- not two readers of one run.
+
+func count(n: int) => int.. sync {
+    return step(n)
+}
+
+func step(n: int) => () => (int, int..)? sync {
+    return func () sync {
+        if n > 0 then sync {
+            println(n)
+            (n, step(n - 1))
+        } else null
+    }
+}
+
+func main() sync {
+    let s = count(3)
+    println(loop acc = 0 for x in s do acc + x)
+    println(loop acc = 0 for x in s do acc + x)
+}

@@ -728,7 +728,7 @@ function closingBracket(text, open) {
 }
 
 // A declaration and the line it ends on. The formatter writes a long parameter list one parameter
-// per line -- `export func tee_note::<T>(` / `hint: int,` / ... / `) => void` -- which is one
+// per line -- `export func zip::<A, B>(` / `a: A..,` / ... / `) => (A, B)..` -- which is one
 // declaration on several lines, not a declaration and a run of unreadable text. Every reader here
 // takes the whole declaration: read from its first line alone, `bracketed` throws on the `(` it
 // cannot close, and `--write` stops on the library's 20 such declarations.
@@ -3353,8 +3353,6 @@ const EXAMPLE_STOPS = {
             'the `Bytes` overload\'s example builds its value with `encode(\'h€\')`, which is `bytes`\'s name',
         'src/stdlib/prelude.cml#slice#3':
             'the `Bytes` overload\'s example names `encode`, which is `bytes`\'s, and a doc example is compiled with this module\'s names only',
-        'src/stdlib/prelude.cml#tee_note#1':
-            'the last operand is the stream a tee reads, and no example program has one',
         'src/stdlib/python.cml#call#1':
             'the callable is a Python object from `attr`, and `sqrt` is a name the surrounding program binds',
         'src/stdlib/hot.cml#read_profile#1':

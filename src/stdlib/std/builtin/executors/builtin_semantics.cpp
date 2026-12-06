@@ -654,13 +654,6 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
     // values it gives -- and it is not pure, because those values change without an argument
     // changing (design principles 3.3: an observer of a counter the program does not own).
     table.declareResources(":op/mem_blocks", externalAmbient("mm", AccessMode::Read));
-    // `tee_note` writes the record of a tee into the report of a profile session: the profiler's
-    // own ambient resource, written the way the profiler's operators write it.
-    table.declareResources(
-        ":stream/tee_note",
-        ResourceSpec{
-            .accesses       = {ambientAccess("profiler", AccessMode::ReadModifyWrite)},
-            .externalEffect = true});
     // `:macro/cmp` is pure and declared in the pure list of `registerBuiltinOperatorTraits`: its
     // executor answers the null slot and the compiler makes no node of it
     // (src/compile/gct/builder.cpp, `ReservedDataOp::Comp`), and the two operands are function

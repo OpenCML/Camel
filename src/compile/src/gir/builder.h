@@ -1257,34 +1257,6 @@ class Builder {
     std::vector<ArmBuild *> armStack_;
     /// Hands out `ArmBuild::bodyId`: an arm's name that outlives the arm (see BodyKey).
     std::size_t nextBodyId_ = 0;
-    /// Refuses the second reader of one stream on one execution path (design principles 5.4: a
-    /// stream is read once on each path). The check measures the built graphs of the whole program
-    /// -- a value handed to a function is read where that call stands -- and records what it finds
-    /// below; the report names them per module, with the module's other diagnostics (program.cpp).
-    struct StreamViolation {
-        /// What is wrong with the read, which is the diagnostic it is reported as.
-        enum class Kind { Captured, ConsumedInLoop, ConsumedTwice };
-        Kind kind                = Kind::ConsumedTwice;
-        DraftGraphBuilder *graph = nullptr;
-        /// The capture port a capture stands for, in the graph that captured it: the way to ask,
-        /// once the body is built, whether the closure reads what it captured.
-        node_handle_t port = nullptr;
-        /// Where the read is written.
-        camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
-        /// The other place the message points at: the loop a round read stands in, or the read
-        /// before this one; none for a capture.
-        camel::source::origin_id_t related = camel::source::kInvalidOriginId;
-        std::string relatedText;
-        /// The value's type, as the message names it.
-        std::string what;
-    };
-    std::vector<StreamViolation> streamViolations_;
-    /// Measures the built graphs for the stream rule, over the whole program, and records what it
-    /// finds. Runs with the other passes that settle a program, so every body is in hand and every
-    /// read is a data edge of the graph it was written in.
-    void settleStreamLinearity();
-    /// Reports the recorded stream violations of the module being reported.
-    void reportStreamLinearity();
     /// The `match type` arm being built: its cases are not regions (only one is selected),
     /// but a `return` written in the selected body still gives the value of the match, not of
     /// the function around it.

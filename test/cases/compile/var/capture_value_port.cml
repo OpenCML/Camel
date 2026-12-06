@@ -6,8 +6,8 @@
 // It is here because the value port used to crash on exactly this program. The call site recorded a
 // read of the variable as what the call was worth, the fold at the end of the caller's body
 // erased that read (nothing used it yet), and `linkCaptureSites` then linked a node that was no
-// longer there: the builder aborted in `settleStreamLinearity` (`nodeTypeOf`, "Draft node is
-// null"). The two prints are the same program written the two ways the port has to serve: the call
+// longer there: the builder aborted (`nodeTypeOf`, "Draft node is null"). The two prints are the
+// same program written the two ways the port has to serve: the call
 // made directly, and the same function reached through the value.
 let c = 5
 

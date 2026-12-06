@@ -810,7 +810,7 @@
             "comment": "The three programs the splice left forked: their own directories resolve to feat/consistency, feat/compile/stream and feat/linear, none of which runs opt.splice_place. Name the plan whose tests they are.",
             "paths": [
                 "test/cases/consistency/partial_application/var_parameter.cml",
-                "test/cases/compile/stream/tee_result_is_tuple.cml",
+                "test/cases/compile/stream/fanout_tuple.cml",
                 "test/cases/linear/jit/perf_fib_smoke.cml"
             ],
             "plans": ["feat/opt/splice_place.plan.toml"]

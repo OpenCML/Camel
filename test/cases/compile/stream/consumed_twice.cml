@@ -1,7 +1,8 @@
 /**
- * A stream is read once on each execution path (design principles 5.4): a `for` over `s` and a
- * pull of `s` are two consumers of one stream, and the second is refused with the two places named.
- * To read one stream from two places, write `s->tee<n>` and consume each of the two streams once.
+ * A stream is a value (design principles 5.4): consuming it twice runs it twice, and each run reads
+ * the elements from the start. The `for` here sums one run of `count(3)`, and the pull asks the
+ * same value for its first element again, so it gives 3 -- the first element of a second run, not
+ * the element after the loop's last one.
  */
 
 func count(n: int) => int.. {
@@ -21,9 +22,12 @@ func firstOf(p: (int, int..)?) => int {
     }
 }
 
-func twice(s: int..) => int {
+func twice(s: int..) => int sync {
     let first = loop acc = 0 for x in s do acc + x
-    return first + firstOf(s())
+    let second = firstOf(s())
+    println(first)
+    println(second)
+    return first + second
 }
 
 func main() sync {

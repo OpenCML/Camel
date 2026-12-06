@@ -19,7 +19,7 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 87 name(s)
+**`Built-in functions`** — no import — 86 name(s)
 
 ```text
 std::mem::blocks: () => { allocs: int, frees: int, live: int, bytes: int }
@@ -171,7 +171,6 @@ union: (s: Set<T>, other: Set<T>) => Set<T>
 intersect: (s: Set<T>, other: Set<T>) => Set<T>
 difference: (s: Set<T>, other: Set<T>) => Set<T>
 is_subset: (s: Set<T>, other: Set<T>) => bool
-tee_note: (hint: int, cap: int, elements: int, peak: int, s: T..) => void
 ```
 
 **`str`** — import { ... } from str — 16 name(s)
@@ -414,7 +413,7 @@ zip_with: <f: (a: T, b: U) => V> (xs: T[], ys: U[]) => V[]
 vmap: (f: (row: T) => U) => (xs: RowsOf<T>) => U[]
 ```
 
-**`stream`** — import { ... } from stream — 12 name(s)
+**`stream`** — import { ... } from stream — 11 name(s)
 
 ```text
 unfold: (state: S, step: (state: S) => (T, S)?) => T..
@@ -428,7 +427,6 @@ scan: <f: (acc: A, x: T) => A, init: A> (s: T..) => A..
 chunks: <k: int> (s: T..) => T[]..
 zip: (a: T.., b: U..) => (T, U)..
 collect: (s: T..) => T[]
-tee: <n: int = 8> (s: T..) => (T.., T..)
 ```
 
 **`math`** — import { ... } from math — 50 name(s)

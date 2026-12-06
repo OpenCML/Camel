@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-357 diagnostics: 335 errors, 22 warnings. 15 carry a machine-applicable edit, 342 say why they carry none.
+354 diagnostics: 332 errors, 22 warnings. 15 carry a machine-applicable edit, 339 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -235,7 +235,6 @@ prints one entry.
 | `0x030001E2` | [SemanticDiag::CompOperandNotUnary](#compoperandnotunary) | Error | no |
 | `0x030001E3` | [SemanticDiag::StreamInContainer](#streamincontainer) | Error | no |
 | `0x030001E4` | [SemanticDiag::CompOperandGenericWithoutType](#compoperandgenericwithouttype) | Error | no |
-| `0x030001E5` | [SemanticDiag::StreamConsumedTwice](#streamconsumedtwice) | Error | no |
 | `0x030001E6` | [SemanticDiag::RangeStepZero](#rangestepzero) | Error | no |
 | `0x030001E7` | [SemanticDiag::StaticLoopSequenceNotKnown](#staticloopsequencenotknown) | Error | no |
 | `0x030001E8` | [SemanticDiag::RuleConstParamNotMatched](#ruleconstparamnotmatched) | Error | no |
@@ -243,9 +242,7 @@ prints one entry.
 | `0x030001EA` | [SemanticDiag::TagFieldNameAmbiguous](#tagfieldnameambiguous) | Error | no |
 | `0x030001EB` | [SemanticDiag::TagFunctionArgumentNotReadable](#tagfunctionargumentnotreadable) | Error | no |
 | `0x030001EC` | [SemanticDiag::GenericTypeArgumentGrows](#generictypeargumentgrows) | Error | no |
-| `0x030001ED` | [SemanticDiag::StreamConsumedInLoop](#streamconsumedinloop) | Error | no |
 | `0x030001EE` | [SemanticDiag::BranchElementTypeMismatch](#branchelementtypemismatch) | Error | no |
-| `0x030001EF` | [SemanticDiag::TeeHintNotPositive](#teehintnotpositive) | Error | no |
 | `0x030001F0` | [SemanticDiag::RuleWithArgumentNotConstant](#rulewithargumentnotconstant) | Error | no |
 | `0x030001F1` | [SemanticDiag::UsesPromiseViolated](#usespromiseviolated) | Error | no |
 | `0x030001F2` | [SemanticDiag::TypeAliasRecursionUnrepresented](#typealiasrecursionunrepresented) | Error | no |
@@ -7497,56 +7494,6 @@ func main() sync {
 }
 ```
 
-### StreamConsumedTwice
-
-`0x030001E5` · Error · `SemanticDiag::StreamConsumedTwice`
-
-**Fix**
-
-None: choice: a stream has one consumer on each path, so which place reads it and where the streams of tee go are the writer's to write
-
-**Message**
-
-```text
-'{0}' is consumed twice: a stream is read once on each execution path.
-```
-
-**Help**
-
-```text
-A stream is read one element at a time and is done when it ends, so on each execution path its value has one consumer (design principles 5.4). The second consumer is here and the first is here. To read one stream from two places, write `s->tee<n>`: it gives two streams, each read once, and both see the same elements.
-```
-
-**Example** (`test/cases/compile/stream/consumed_twice.cml`, run as `camel test/cases/compile/stream/consumed_twice.cml`)
-
-```camel
-func count(n: int) => int.. {
-    return step(n)
-}
-
-func step(n: int) => () => (int, int..)? {
-    return func () {
-        if n > 0 then (n, step(n - 1)) else null
-    }
-}
-
-func firstOf(p: (int, int..)?) => int {
-    return match p {
-        case null => 0
-        case v => v.0
-    }
-}
-
-func twice(s: int..) => int {
-    let first = loop acc = 0 for x in s do acc + x
-    return first + firstOf(s())
-}
-
-func main() sync {
-    twice(count(3))
-}
-```
-
 ### RangeStepZero
 
 `0x030001E6` · Error · `SemanticDiag::RangeStepZero`
@@ -7802,55 +7749,6 @@ func main() sync {
 }
 ```
 
-### StreamConsumedInLoop
-
-`0x030001ED` · Error · `SemanticDiag::StreamConsumedInLoop`
-
-**Fix**
-
-None: choice: a stream read once per round is the loop's own state, so which name carries it and how the round writes it are the writer's to write
-
-**Message**
-
-```text
-'{0}' is consumed once per round of this loop.
-```
-
-**Help**
-
-```text
-A loop's condition and its body run again on every round, so a stream named in one of them is read once per round, and under value semantics every round reads the same stream (design principles 5.4). To read one element per round, carry the stream as the loop's own state: `loop acc = 0, rest = s while ... do ...` takes the rest a round's pull answers and hands it back as the next state. To read the stream to its end, write `for x in s`, which is the loop the compiler builds for exactly that.
-```
-
-**Example** (`test/cases/compile/stream/consumed_in_loop.cml`, run as `camel test/cases/compile/stream/consumed_in_loop.cml`)
-
-```camel
-func count(n: int) => int.. {
-    return step(n)
-}
-
-func step(n: int) => () => (int, int..)? {
-    return func () {
-        if n > 0 then (n, step(n - 1)) else null
-    }
-}
-
-func firstOf(p: (int, int..)?) => int {
-    return match p {
-        case null => 0
-        case v => v.0
-    }
-}
-
-func twice(s: int..) => int {
-    return loop acc = 0 while acc < 2 do acc + firstOf(s())
-}
-
-func main() sync {
-    twice(count(3))
-}
-```
-
 ### BranchElementTypeMismatch
 
 `0x030001EE` · Error · `SemanticDiag::BranchElementTypeMismatch`
@@ -7881,51 +7779,6 @@ func pick(flag: bool, whole: int[], real: f32[]) => int[] {
 func main() sync {
     let picked = pick(true, [1, 2, 3] as int[], [f32(1.0), f32(2.0), f32(3.0)])
     if picked[0] > 0 then 0 else 1
-}
-```
-
-### TeeHintNotPositive
-
-`0x030001EF` · Error · `SemanticDiag::TeeHintNotPositive`
-
-**Fix**
-
-None: choice: how wide the buffer is expected to be is the writer's to say, and any width of 1 or more says it
-
-**Message**
-
-```text
-The `tee` width '{0}' is below 1.
-```
-
-**Help**
-
-```text
-`s->tee<n>` reads `s` once and gives two streams over the same elements, each read once (design principles 5.4). A side that runs ahead of the other buffers the elements the other has not read yet, and `n` says how wide that buffer is expected to be: it is a hint, so the executor grows the buffer rather than make a side wait, and a hint wider than the implementation's cap is clamped to it. What no buffer can be is narrower than the one element being handed over, so write `n` as 1 or more, or leave it out for the default of 8.
-```
-
-**Example** (`test/cases/compile/stream/tee_hint_not_positive.cml`, run as `camel test/cases/compile/stream/tee_hint_not_positive.cml`)
-
-```camel
-import stream
-
-func count(n: int) => int.. {
-    return step(n)
-}
-
-func step(n: int) => () => (int, int..)? {
-    return func () {
-        if n > 0 then (n, step(n - 1)) else null
-    }
-}
-
-func total(s: int..) => int {
-    return loop acc = 0 for x in s do acc + x
-}
-
-func main() sync {
-    let (left, right) = stream::tee<0>(count(3))
-    total(left) + total(right)
 }
 ```
 

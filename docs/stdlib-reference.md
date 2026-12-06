@@ -1363,24 +1363,6 @@ Whether every element of s is an element of other.
 
 - Example: `is_subset([1, 2] as Set<int>, [1, 2, 3] as Set<int>)` gives `true`
 
-### Streams
-
-#### `tee_note`
-
-```camel
-tee_note: (hint: int, cap: int, elements: int, peak: int, s: T..) => void
-```
-
-Records one `tee` (design principles 5.4) for the report of a profile session: the hint it
-took, the widest hint the implementation honours, the elements it has pulled from its source so
-far, and the most elements it has buffered at once -- with the stream it reads, whose value
-tells one tee from another and whose type the operator takes, and whose elements it does not.
-A program does not write this: `tee` calls it once per element it pulls, and `std::profile`
-prints what it recorded (`STREAM_TEE`).
-
-- Example (a fragment, not compiled): `tee_note(8, 64, 2, 2, s)` gives `the tee written `s->tee<8>` reports itself this way`
-- Why it is not compiled: the last operand is the stream a tee reads, and no example program has one
-
 <a id="str"></a>
 
 ## `str`: strings
@@ -4334,7 +4316,7 @@ nothing runs until something pulls.
   takes it as an argument; a lambda cannot capture one. So every transformation below keeps the
   upstream stream as the state of `unfold` (an argument of its step), never in a closure.
 - The transformations are pure and lazy: an element is computed when something pulls it, and
-  not before. Sharing is written, with `tee`.
+  not before. A stream is a value, so a second consumption runs it again.
 - A generator (`yield`) produces the same kind of value; `unfold` is the producer for a state
   and a step that need no generator.
 - What depends on the order of arrival or on time (merging streams, windows by time) is not
@@ -4470,24 +4452,6 @@ All the elements, as an array. The stream must end: a stream without end never r
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `from_array([1, 2, 3])->collect` gives `[1, 2, 3]`
-
-### Sharing
-
-#### `tee`
-
-```camel
-tee: <n: int = 8> (s: T..) => (T.., T..)
-```
-
-Two streams over the elements of `s` (design principles 5.4), each read once, both seeing the
-same elements in the same order. `s` is read once: the first side to need an element the buffer
-does not hold pulls it, and the other side finds it there. `n` is a hint -- the width the
-buffer is expected to have -- and is clamped to the implementation's cap.
-The result is a tuple, and taking it apart is what consumes the two streams; the streams
-themselves are values like any other, so a `tee` of one of them is another `tee`.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `let (left, right) = unfold(3, func (n: int) { if n > 0 then (n, n - 1) else null })->tee<2>`
 
 <a id="math"></a>
 

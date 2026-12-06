@@ -30,8 +30,11 @@ func main() sync {
     println(stream::from_array([1, 2, 3, 4])->stream::chunks<2>->stream::collect, stream::empty::<int>()->stream::chunks<2>->stream::collect)
     println(stream::zip(stream::from_array([1, 2]), stream::from_array(['a', 'b', 'c']))->stream::collect)
     println(stream::empty::<int>()->stream::collect, len(stream::empty::<int>()->stream::collect))
-    let (a, b) = stream::from_array([1, 2, 3])->stream::tee
-    println(a->stream::collect, b->stream::map<func (x: int) {
+    // A stream is a value: a program that consumes the same one twice runs it twice, and each run
+    // is over the elements from the start (the fan-out of a value, not a buffer shared by two
+    // sides).
+    let s = stream::from_array([1, 2, 3])
+    println(s->stream::collect, s->stream::map<func (x: int) {
         x * 10
     }>->stream::collect)
 }

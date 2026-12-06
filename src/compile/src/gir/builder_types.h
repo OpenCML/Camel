@@ -230,12 +230,4 @@ std::string constasKeyOf(const camel::core::data::data_ptr_t &data);
 /// `f<"w">`.
 std::string constasTextOf(const camel::core::data::data_ptr_t &data);
 
-/// Whether a value of this type is read once on each execution path: a stream is (design
-/// principles 5.4), and so is the step function of a stream -- a function taking nothing whose
-/// answer carries one, which is how a stream's value is spelled. A tuple or a struct that holds a
-/// stream is not a value of this kind: reading two of its members reads two members, not the
-/// stream twice. Used where a capture is made (a captured stream is refused) and by the check that
-/// counts the reads of the built graphs, so both read one rule.
-bool streamReadOnce(const camel::core::type::Type *type);
-
 } // namespace camel::compile::gir
