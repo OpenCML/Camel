@@ -3,7 +3,7 @@
 # Run it through the build host (the reading is a timing, so it has to come off the host the other
 # readings come from, and the binary has to be the tip's):
 #
-#   internal/tools/camel-remote.ps1 -Path <tree> -Build profile -Plan benchmarks/cc/paper-data/rq2-2-onnx-vs-direct.plan.toml -Tier all -Jobs 2 -NoGpuWatch -FetchFile pass/onnx_vs_direct/onnx_vs_direct/stdout.txt -FromThisRun
+#   internal/tools/camel-remote.ps1 -Path <tree> -Build profile -Plan benchmarks/cc/paper-data/rq2-2-onnx-vs-direct.plan.toml -Tier all -Jobs 2 -FetchFile pass/onnx_vs_direct/onnx_vs_direct/stdout.txt -FromThisRun
 #
 # The driver retrains the program's own four sections and runs REPS separate runs; each prints one
 # pair (direct call, `onnx::run` first and warm), so a run that faults drops out instead of

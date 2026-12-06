@@ -129,6 +129,40 @@ foreach ($key in $keyLines.Keys) {
     Check "the script carries $key" ($body.Contains($literal)) "missing: $literal"
 }
 
+# The gpu observation is a block of its own -- assigned to `$gpuBlock` and interpolated into the script
+# above -- so its lines are read on that text. `bash -n` on the whole script still sees them, and the
+# block is where the host's CUDA answer decides whether the sweep exists at all.
+$gpuAssignments = @($toolAst.FindAll({
+            param($node)
+            $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+            $node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
+            $node.Left.VariablePath.UserPath -eq 'gpuBlock' -and
+            $node.Right -is [System.Management.Automation.Language.CommandExpressionAst] -and
+            $node.Right.Expression -is [System.Management.Automation.Language.ExpandableStringExpressionAst]
+        }, $true))
+Check 'the gpu observation is generated as one block' ($gpuAssignments.Count -eq 1) "found $($gpuAssignments.Count)"
+$gpuText = if ($gpuAssignments.Count -eq 1) { $gpuAssignments[0].Right.Expression.Extent.Text } else { '' }
+$gpuLines = [ordered]@{
+    'the probe that asks the host for a CUDA device'   = 'node test/tools/have-cuda-device.mjs 0'
+    'the marker a host with no CUDA device prints'     = '__CAMEL_REMOTE_GPU_NOT_APPLICABLE__'
+    'the reading that replaces the sweep on that host' = 'state=not-applicable mode=report'
+}
+foreach ($key in $gpuLines.Keys) {
+    $literal = $gpuLines[$key]
+    Check "the gpu block carries $key" ($gpuText.Contains($literal)) "missing: $literal"
+}
+
+# The gpu observation has no switch: whether a host has a device is the host's answer, asked once in
+# the script above. A caller-side switch would be a second place where that fact is recorded, and the
+# two would drift -- so the tool may not carry one at all, neither as a parameter nor as a mention.
+# The switch's own name is spelled in two pieces here, so that a search for it finds the places it is
+# used and not the check that it is gone.
+$toolText = [System.IO.File]::ReadAllText($toolPath)
+$goneSwitch = '-NoGpu' + 'Watch'
+Check 'the tool carries no gpu switch: the host answers for itself' `
+    (-not $toolText.Contains($goneSwitch) -and -not $toolText.Contains('$NoGpu' + 'Watch')) `
+    'a caller-side gpu switch survived in camel-remote.ps1'
+
 # --- every PowerShell variable it interpolates is one this file assigns --------------------
 # An unassigned variable interpolates to the empty string: the host then receives a script with a
 # hole where a path, a bound or a flag name should be, and the failure shows up as bash syntax or as

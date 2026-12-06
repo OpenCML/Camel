@@ -1634,8 +1634,11 @@ node_handle_t Builder::materializeStaticTuple(const StaticTuple &tuple, const GC
 node_handle_t Builder::fillStaticValues(
     Type *type, const std::vector<node_handle_t> &values, const GCT::node_ptr_t &origin,
     const char *originKind) {
-    // A static value of the shape's size, and a FILL that reads one slot per value: the same
-    // construction `tree_map` now reaches through a comprehension over the fields.
+    // `originKind` is a debug label written onto the origin record, not a judgement: no code
+    // branches on it. The operator-records probe prints it as `<label|none>`, the only reader; the
+    // plan's prose names the two static-expansion labels it will report. A static value of the
+    // shape's size, and a FILL that reads one slot per value: the same construction `tree_map` now
+    // reaches through a comprehension over the fields.
     core::mm::NoCollectionScope guard;
     const bool tuple = type->code() == TypeCode::Tuple;
     const slot_t empty =

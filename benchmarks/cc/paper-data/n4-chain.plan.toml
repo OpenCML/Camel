@@ -2,7 +2,7 @@
 # build. Run on the build host; one entry, one fetch.
 #
 #   internal/tools/camel-remote.ps1 -Path <tree> -Build profile \
-#       -Plan benchmarks/cc/paper-data/n4-chain.plan.toml -Tier all -Jobs 2 -NoGpuWatch \
+#       -Plan benchmarks/cc/paper-data/n4-chain.plan.toml -Tier all -Jobs 2 \
 #       -FetchFile pass/n4-chain/n4_chain/stdout.txt -FromThisRun
 #
 # The entry is the driver: it runs `training-chain-n4.cml` (`opt::cse` -> `with_grad` -> `onnx::model`

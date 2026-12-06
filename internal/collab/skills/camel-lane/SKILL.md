@@ -176,7 +176,7 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
 · **几份小计划合成一条命令**：`-Plan 'a.plan.toml,b.plan.toml'` 用逗号连起来，一次排队量完。
   宿主拥挤时这条能省掉几次 1800 s 的排队（2026-11-27 一条车道要量的两格计划合成一条命令，省了一次排队）。
   `camel-build.ps1` 的参数是 `-Parallel`，不是 `-Jobs` —— 混用会被当成没写。
-· 免 GPU 观测、只要计划自己的退出码：加 `-NoGpuWatch`。
+· GPU 观测没有开关：宿主有没有 CUDA 设备由**宿主自己答**（同一条跑里先问 `test/tools/have-cuda-device.mjs`），没有就写 `state=not-applicable`（`checks` 里那行 `status=skipped severity=none decides=false`）、不扫、不改退出码。旧的那个"关掉观测"的开关已经删了，再带它会报参数错误。**有卡也不等于可读**：扫之前宿主会先按 `loadClassOf` 判这趟窗口（负载对核数、卡对 `nvidia-smi` 的占用）并打一行 `check=gpu-plans-comparability`。**那判词只管计时，不管对错**：卡被占着时那个窗口的计时不可比，而功能断言照判（红就是红，每趟都判）；**被机器拒绝**的用例（CUDA OOM／设备不在／驱动说资源忙）既不是红也不是绿，从红集里剔出去、单独打 `check=gpu-plans-refused [名字|原句]`、不进棘轮也不改退出码。
 · 退出码：0 绿／1 红／**4 没跑起来**／**7 读数齐了但没拿到退出码**。4 与 7 都不是绿。
 · **只跑一两份小计划的车道，传 `-SlotWaitSeconds 300`**（默认 1800）。宿主忙碌、令牌池被占满时构造桶会一直
   排队等令牌，等到上限才 `no token`（计划里的用例是 `notoken`，整次退出码 2；构建在登记里是 `state=noslot`）：2026-11-26 一条车道两次各等 **1804 s**、换到 **0 个读数**。
@@ -225,7 +225,7 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
   **已在 integration 修好**（正确形状：`--- check check-doc-links: node scripts/check-doc-links.mjs --citations ---` → `--- check-doc-links: exit 0 ---`，约 3 秒）。
   ⇒ 你那条 run 若**仍然**挂在这行，先看是不是你的树还没换底到带修复的 integration，别再去查宿主、也别为绕锁去抢别人的树。
   ⇒ 例外照旧：读到 `[SUMMARY]` / `RUN_EXIT` / `[TREE]` 就算读数到手，挂住超过 3 分钟就按你自己记录的 PID 整棵收掉。
-  ⇒ **`exit` 非 0 时先看 `RUN_EXIT` 与 `[camel-remote] checks:` 两行，再开口说红**（2026-11-27 一条车道实测）：`RUN_EXIT=0` + `checks: 1 run, 1 failed (check-doc-links exit 1)` = **计划全绿、收尾文档检查红**（那次是别人探针文件里一条失效引用 `test/cases/probe/probe_pools_reverse.cml:1` 把行号当引用）。这类“计划绿但命令红”最常见的误读是把红记到自己的改动上 —— 先分清是 `[SUMMARY]` 里的 fail 还是 `checks:` 里的 failed。
+  ⇒ **说红之前先读 `summary.json` 的 `checks[]` 与 `[SUMMARY]`，别先看 `exit`**（12-06 起 `rc` 只表示"读数回来了"）：checkers 与 gpu 观测的结果现在是 `summary.json` 的 `checks[]` 行（`name`/`status`/`severity`/`decides`），红的也进 `reading_record.reds`；`[camel-remote] checks:` 那行是从这张表数出来的。**只有 checkers 红的跑现在 `exit 0`**——按 rc 判红会让红悄悄消失。分两件事读：计划红在 `[SUMMARY]` 的 `fail`，checker 红在 `checks[]` 里 `status=fail`（`decides=true` 才决定，`decides=false` 是 report-only）。这类"计划绿但命令红"最常见的误读是把红记到自己的改动上。
 · **要换一把宿主 tree lock，就换 checkout 路径**：锁是按 checkout 路径的 cksum 建的。合法的换法只有“另开一棵树”（`-Detach <sha>` 造测量树，或 `git worktree add --detach`）并跑完删掉；**不要动别人的树，也不要去动别人的锁**。
 · **新开的树没有钩子**：`git worktree add` 不会装 `.husky/_`，而 `npx husky` 需要那棵树里有 `node_modules`。缺钩子时 git **不报错**（`core.hooksPath` 指向不存在的目录 ⇒ 每一次 push 的所有钩子静默跳过）。要么用 `new-worktree.ps1` 建（它把这件事做成一步），要么从主检出复制 **husky 自己的 `_` 目录**（不是手写），再用 `-VerifyOnly` 读到检查器自己的输出才算有守卫。
 · **新开的树还缺 `internal/tools/camel-gate.local.json`**（git-ignored 的本地闸门配置）：2026-11-27 一条车道换到新树后，第一次起跑直接报错退出，把本地配置从原树复制过去才跑起来。`new-worktree.ps1` **会替你把它复制过去**：`Copy-GateSettings` 做 `Copy-Item -LiteralPath <源> -Destination <目标> -Force`，然后打印 `copied internal/tools/camel-gate.local.json from <repo>`；源不存在时打一行 warning（"the new tree has no settings file; a develop push from it will be refused until one is written"）。所以**用 `new-worktree.ps1` 建的树不用自己补**；只有手抄 `git worktree add` 的树才要：`Test-Path <树>\internal\tools\camel-gate.local.json`，缺就从原树复制（同机、只读来源）。它不入库，也不该入库。（2026-11-29 核于 `ddb4fb24db`：`internal/tools/new-worktree.ps1:124-134`；本页 `:313` 早就写着它把这件事与 `.husky/_` 做成一步 —— 是这一行旧了，不是那一行。）
@@ -237,7 +237,7 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
   ```powershell
   $log = 'D:\Temp\<lane>-<plan>.log'
   $p = Start-Process pwsh -ArgumentList '-NoProfile','-Command',
-    "Set-Location '<你的工作树>'; pwsh -NoProfile -File .\internal\tools\camel-remote.ps1 -Path . -Plan <计划> -SlotWaitSeconds 300 -Jobs 1 -NoGpuWatch *> '$log'" `
+    "Set-Location '<你的工作树>'; pwsh -NoProfile -File .\internal\tools\camel-remote.ps1 -Path . -Plan <计划> -SlotWaitSeconds 300 -Jobs 1 *> '$log'" `
     -PassThru -WindowStyle Hidden
   $p.Id | Set-Content 'D:\Temp\<lane>-<plan>.pid'
   ```
@@ -716,7 +716,7 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 · **探针用例不要放在会被同步的路径下**（2026-11-28，`lane-arrangeable` 补测事实存储）：它把 `mixed20/60/200/500.cml` scp 到宿主 `test/cases/probe/cap386/`（git 排除、不入库），`camel-remote` 包装器同步树时**把这个目录清掉了**，于是"连跑 42 次"得到 `HARNESS_42 ok=42 → 0/42`，**表现完全是"全崩"**；把用例重新 scp 回去、同一颗 binary 立刻 `42/42`。规矩：**探针与量具用例放在同步不到的独立根**（`/tmp/<name>` 或宿主上的专用目录，并写一份清单），**不要放在 `test/cases/` 下**；看到"一批用例同时全红"，先查**它们还在不在**（`ls` 原文），再怀疑语义 —— 这是"一个假抖动能洗掉一批真红"的反面：**一次全清也能伪造出一批崩溃**。
 - **报任何行数都必须同时写量具。** 这个仓库里行数有三种量法，差不是一个常数：`wc -l` 是**物理行**（含空行与注释，论文里"库有多少行"用它）；`Get-Content | Measure-Object -Line` **只数非空行**（`int8.cml` 71 物理行 / 69 非空）；`(Get-Content $f).Count` 与 `wc -l` **只在文件末尾没有换行时差 1**（`std/cxx/opt/**` 8771 vs 8768，27 个文件里 3 个末尾无换行）。**改了旧数不要删旧值**：加一列旧值 + 一列旧量具 + 一列更正理由，并附一条硬读数证明不是内容变了（例如 `git diff --name-only <old> <new> -- src` 为空）。
 - **计划级绿不等于整层绿，全树守卫要单独点名跑。** 合并工具按"被碰到的路径"选计划，所以只改 `test/`、`docs/` 的批次会得到**计划级**读数：它**不读** `docs.headers` 这类全树守卫。批里有 `internal/reports/**`、`scripts/**`、`test/tools/**` 的**新文件**时，必须点名跑 `docs.headers`（或直接对载体跑 `node scripts/headers.mjs --check`），否则缺版权行这种红会**在 integration 上留到下一次整层读**（`make-C-gen.py` 就是这么漏进来的）。报读数时也要写明这一批是计划级还是整层。
-· **`merge-batch --read` 是整体覆盖，不是追加**（2026-11-28，`promo2` 上验「取消后成功合并」时第一次就栽在这）：覆盖时要把默认尾巴一起带上，默认读数是 `… -Plan {plans} -Tier fast -Jobs 8 -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun`。**少了 `-FetchFile summary.json -FromThisRun`，plan 跑完（exit 0）也不会把 summary 取回 seat，失败出现在读数之后**：`merge-batch: the plan run left no readable summary.json … ENOENT; nothing was pushed`（exit 2）—— **极易被误读成工具红**，实际是探针写残。这条尾巴同时正是「取消的 run 拒读」那条路的入口，所以覆盖 `--read` 时带上它，一次探针才同时走到这两条路。
+· **`merge-batch --read` 是整体覆盖，不是追加**（2026-11-28，`promo2` 上验「取消后成功合并」时第一次就栽在这）：覆盖时要把默认尾巴一起带上，默认读数是 `… -Plan {plans} -Tier fast -Jobs 8 -TokenClass funnel -FetchFile summary.json -FromThisRun`。**少了 `-FetchFile summary.json -FromThisRun`，plan 跑完（exit 0）也不会把 summary 取回 seat，失败出现在读数之后**：`merge-batch: the plan run left no readable summary.json … ENOENT; nothing was pushed`（exit 2）—— **极易被误读成工具红**，实际是探针写残。这条尾巴同时正是「取消的 run 拒读」那条路的入口，所以覆盖 `--read` 时带上它，一次探针才同时走到这两条路。
 · **换枝之后不能再用 `-NoBuild`，`internal/collab/**` 的冲突一律取 integration 那版**（`lane-oper-shape-guard` 复现 25 那一轮）：`git switch -c tmp-… <sha>` 之后 install 与树不匹配，`camel-remote.ps1 -NoBuild` 会按设计拒跑（"Re-run without -NoBuild … or pass `-AllowStale`"）—— 这是守卫做对了，**别拿 `-AllowStale` 绕过**，去掉 `-NoBuild` 重建（约 40 s）。随后 `git merge` 撞到的冲突若只在 `internal/collab/**`（卡、交接文档），**取 integration 那版继续**（`git checkout <base> -- internal/collab/` 再 `git commit --no-edit`），因为卡是文档、冲突没有语义；**冲突里出现 `src/`、`test/`、`test/plans/` 的文件才停**，`merge --abort` 报协调者。另：建临时枝前先 `git branch --list '<name>*'`（撞名会让 `switch -c` 整条失败而后续命令照样执行）。
 · **`provenance` 里 `dirty` 非 0 的读数不算读数**（同一天，`lane-oper-shape-guard` 的 25 vs 26）：一次 `dirty: 4089 files` 的跑（临时枝建失败 + merge 失败留下的半合树）读出的 25 被误当成"内联器对执行宽度不可重入"，七跑（`-Jobs 1`×3、`8`×3、`4`×1）全是 26 才洗清。交回里每段贴完整 `[provenance]`（`tip`/`binary built`/`tier`/`dirty`），`dirty` 非 0 一律打回；临时枝建失败或 merge 失败之后**先 `git status` 核空再跑**。
 · **改到内存与生命周期（facts / gc / 草稿与图的接手 / 槽位表）**：交回里**必须**带"同一程序连跑多次"的读数（形状照 `internal/collab/merge-seat.md` 里 `D-1128-42` 那一节：连跑 42 次、每笔提交各一张 0/42 vs 28/42、崩溃原文、规模阈值 n=20/60/200/500），**在工作站上跑，不上构建机**（构建机不跑高负载慢测试，合并闸门只跑快层）。**没有这份读数，合并位不收**。这条来自一次真事：一次 `18/18` 被当成"修好了"，同一程序连跑 42 次里有 **28 次崩**（`malloc_consolidate(): unaligned fastbin chunk detected`），而且红名每次不同。先上 **ASAN/gdb 拿到写越界那一行再改**；`-StackTrace` 在这条路径可能不出回溯。
@@ -1201,7 +1201,7 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 
 ## 一次“小验”也要付 gpu 观测的代价（2026-12-05，实测）
 
-`camel-remote.ps1` 在**每次**计划 run 之后自动追加一段 `gpu-plans` 观测：
+`camel-remote.ps1` 在**每次**计划 run 之后自动追加一段 `gpu-plans` 观测。**有卡的宿主**上它是整层扫（下面这段是那天的实测：~150 秒、187 例）：
 
 ```
 [camel-remote] --- gpu-plans: node scripts/test.js test/plans/gpu --jobs 8 --tier fast,slow ---
@@ -1209,7 +1209,27 @@ check=gpu-plans total=187 pass=149 fail=27 skip=11 red=[...]
 [camel-remote] gpu-plans: exit 1 (report only: does not decide the run, and is not one of the checks counted above)
 ```
 
-它 **~150 秒、187 例**，`report only`——不决定这趟 run 的成败，也不进上面的检查计数。所以：**一次 3 例的小验，整趟要 ~2.5 分钟**。排窗口时按这个算；看到宿主机上出现 `test/plans/gpu --tier fast,slow` 时，先确认它是不是这段观测，**别当成某条车道起了整树**（我犯过这个错，冤枉过一次车道）。
+它 `report only`——不决定这趟 run 的成败，也不进上面的检查计数。所以在**有卡**的宿主上：**一次 3 例的小验，整趟要 ~2.5 分钟**；看到宿主机上出现 `test/plans/gpu --tier fast,slow` 时，先确认它是不是这段观测，**别当成某条车道起了整树**（我犯过这个错，冤枉过一次车道）。
+
+**卡在那里，不等于卡可以读。** 构建机 88zjwei 有 8 张卡（`nvidia-smi -L | wc -l` = 8），卡是与别人的进程共用的（`nvidia-smi --query-compute-apps` 常看到 18 GB 的别人的训练）。所以扫之前宿主会先打一行窗口判词（`loadClassOf`，和 runner/比值闸门同一个函数；只判 `test/plans/gpu` 里 `--devices` 点名的那些卡）：
+
+```
+check=gpu-plans-comparability {"comparable":false,"reason":"device busy",...} ordinals=0
+```
+
+**这判词管的是时间，不是真假。** 卡被占着时，那个窗口里的**计时**读数不可比（和"负载超过核数"同一条），而**功能断言**（结果对不对、交出什么）跟谁在隔壁用卡无关——红就是红，每趟都判。所以那行只打在读数旁边，`checks[]` 那行照旧是 `pass`/`fail`，棘轮照旧比。三层要分清：
+
+- **被机器拒绝的用例**（CUDA OOM、设备不在、驱动说资源忙；宿主侧的小表：`RuntimeDiag::DeviceUnavailable`、`cudaError*`、`CUDA_ERROR_*`、"out of memory"、"insufficient memory"、"device busy"）**没跑**：既不是红也不是绿，从红集里剔出去，单独打一行 `check=gpu-plans-refused [名字|驱动原句]`，行里也带一句"not run, the machine refused its resources"，不进棘轮、不改退出码。拒绝是关于机器的说法，等它重跑；红是关于代码的说法，等它修。
+- **其余失败照旧是红**，静的窗口和忙的窗口一样。这条是防止"卡老被占 ⇒ 这层永远不判"的。
+- 宿主演的读不出来（没有 `nvidia-smi`、没有 loadavg）算"没读"，不算"空闲"——和负载那条规则一样，别让读不了的宿主豁免自己的红。
+
+**宿主没有 CUDA 设备的**情况仍然存在（本机不是：88zjwei 有 8 张卡），那种宿主要先问一次 `test/tools/have-cuda-device.mjs`：答"无设备"就只打一行
+
+```
+check=gpu-plans total=0 pass=0 fail=0 skip=0 red=[] red_more=0 seconds=0 state=not-applicable mode=report
+```
+
+`checks` 里那行是 `status=skipped severity=none decides=false`（问过了，答案是关于这台机器的），不扫、不比对、不改退出码。所以在这种机器上"关掉观测"那个旧开关早就不需要了（已删，宿主事实由宿主自己答）。探针**根本没跑起来**（比如池子没给票）走的是 `state=noslot`，那和"主机无卡"是两件事，别混。
 
 ## 什么时候必须 install 构建机（2026-12-05，读脚本+实测）
 
@@ -1313,3 +1333,59 @@ git -C <checkout> cat-file -t <枝尖>                    # commit
 
 - 唯一可用的对照是**同读法、同选择面、只差一个输入**的一对：同一枝在两个尖上的两次 `-AsMerge`，或同一尖上基面与枝面**都用 `-AsMerge`**。
 - 形状不对等的一对只能作参考，不能当判据。
+
+## 读数头里的安装三栏要现读，不要抄旧值
+
+宿主上的 `camel-run` 与 `host-tokens.sh` 会被别的车道装过很多次。读数头的三栏（来源提交 / `camel-run` sha256 / taker sha256）必须在**起跑那一刻**从宿主读：
+
+```
+cat /home/zjwei/camel-work/bin/camel-run.sha        # 三栏：<install source commit> <camel-run sha256> <host-tokens.sh sha256>
+sha256sum /home/zjwei/camel-work/bin/camel-run      # 与第二栏比
+bash /home/zjwei/camel-work/bin/host-tokens.sh show  # serve: pid … version …（第三栏的 12 位前缀）
+```
+
+抄旧值的后果不是"少写一行"，是**整趟读数作废**：旧 taker 没有"按可用核发票 / COVERED 持有者 / 无票 `exit 9`"，在"票"这一层与现在的宿主不可比。同理，`~/camel-work/host-tokens.sh`（未装的那份）与 `bin/host-tokens.sh`（装上的）**不是一份东西**，`show` 的 `size` 都可能不同——只认 `bin/` 下那份。
+
+## 宿主上的目录不是你的：别删 `~/camel-work/*`
+
+宿主（`tangshan88`）的 `~/camel-work/` 下有全队共用的东西：`Camel.git`（镜像）、`tree`（晋级每次要用的热检出）、`bin/`（装好的 `camel-run`、`host-tokens.sh`）、各车道自己的工作树。
+
+`tree` 在 12-06 09:48 被清掉过一次，下一趟晋级只能重新克隆 + 全量编（857 个目标、多约 20 分钟）。当时在宿主上跑过的 `camel-remote` 每一趟都打印了 `not removing host checkouts this run: the workstation could not say which worktrees exist` ⇒ **不是工具删的，是某次手动 `rm`**。
+
+规则：
+
+- 只删**你自己创建、并且记过清单**的临时目录（用 `mktemp -d` 或在专用根下建）；
+- `tree`、`Camel.git`、`bin/`、别人的工作树**一律不删、不 `git clean`、不 `git reset --hard`**；要清理先问谁建的、经协调者同意；
+- 读数用 `camel-remote`（它自己带 checkout 清理与保留策略），不要为了"跑得快"直连 ssh 绕开票池；
+- 真需要重建 `tree`，报给协调者，由协调者决定谁在哪一刻重建。
+
+## 脚本化替换：锚点先证唯一，或者按行号
+
+12-06 实测：一条车道用 `String.replace` 把 `assert(diags.length === 1, 'one diagnostic'); const d = diags[0]` 换成"只数 Error"的版本，锚点在文件里出现 **6 次**，`replace` 只打中第一个 ⇒ 改错了另外两条 entry（:16/:40），同一轮里 `JSON.parse(整条 stderr)` 又因 stderr 混排文本而 `SyntaxError`。它自己 `git reset --hard` 回原状、改为**按行号 + 逐行核对原内容**，行数不变、`7 增 6 删` 才绿。
+
+做法：
+
+- 替换前先数锚点：`(Select-String -Pattern <锚点> | Measure-Object).Count`，**不为 1 就别替换**；
+- 多处同一形状要改时，用**行号**（先打印目标行原文核对，再按行改），改完 `git diff` 逐行看；
+- 改完必跑 `git diff --stat <基>..HEAD` 与逐行 diff，确认**只有该改的行**变了；
+- 替换脚本要**先 dry-run**（打印将改的行号与原内容），再落盘。
+
+## 条目只有在它声明的 `build` 里存在
+
+12-06 同一天三次踩同一个坑：临时加的计划条目没写 `build`，默认是 `release`，而那次用 `-Build profile` 跑 ⇒ `--entry matched no entry`，被读成"名字写错"或"没等到票"。
+
+规则：
+
+- 跑之前先核**两件一致**：条目的 `build` 列表 与 这次的 `-Build`；不一致就是"这条条目在当前层没声明"，不是名字错、也不是票的事；
+- 临时探针条目要显式写 `build = ["release","profile"]`（或只 `profile`），**跑完撤掉这处 fixture 改动**，不留树里；
+- 交回里写清**这条读数来自哪个 build**（`[provenance]` 与头行都有）：profile 才有 `steps:`，Release 只有 `grain:`/`bytecode:`，混着比就是"两条读数不是一对"；
+- **profile-only 代码放进 Release 会出 `-Wunneeded-internal-declaration`**（`if constexpr` 不实例化 ⇒ helper 没人用）：加 `[[maybe_unused]]`，别让警告留下——它同时是"这段代码在 Release 里零成本"的旁证。
+
+## 取数：怎么点一条用例（12-06 一天内三个人在这里翻车）
+
+- **名字从工具的表里拿**：`node test/tools/run-tests.mjs --list-cases <计划文件或目录> --tier <层>`，它打印的 `name` 就是 `--entry` 收的东西，形如 `planId/entry名.后端`（`para.tmp_diag/call_4e3_t4.prl`）。**`planId.name` 不是寻址键**，照它写必然 `matched no entry`。
+- **写错参数名时先看 `[ARGV]`**：runner 只认小写长横线（`--tier/--entry/--build`）；写 `-Tier` 会被拒并把**整个可用参数表**打出来——那行就是权威清单。
+- **不要把选项数组经嵌套 `pwsh -Command` 传**：`-Entry @('a','b')` 会被拆成位置参数（报"找不到接受自变量"）。要传多值就**逗号连写成一个字符串**（`-Entry 'a,b'`，不带空格）。
+- **`matched no entry` 有三个来源**，逐个排：① 名字不是 `--list-cases` 给的那个（最常见）；② 条目不在这次 `-Build` 的 `build` 声明里；③ `-Tier` 层里没有它。**先排 ①，别先猜 ②。**
+- **`exit 2` 与 `exit 9` 不是一回事**：`2` 是选择拒绝（名字/层/构建），`9` 是"未运行：等待 N 秒未得票"。**把 `exit 2` 记成"没票"会让整条诊断跑偏**——12-06 就这样跑偏过三次。
+- **临时探针用单独的临时计划文件**（只放要跑的几条、显式写 `build`），`-Plan <临时文件>` 整层跑即可；`--tier all` 只落在那个临时文件上，不是整份选中计划。跑完**撤掉临时文件与临时提交**。

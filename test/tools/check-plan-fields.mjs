@@ -83,6 +83,11 @@
  *                        cannot find its target
  *   label-without-check  `kind = "negative"` with neither `expect_exit` nor `expect_signal`
  *   kind-unread          `kind` is missing, or is a value no block in the runner reads
+ *   device-without-declaration  a Python child the runner hides the machine's cards from, in a place
+ *                        where it has to ask for one (under `test/plans/gpu`, or arguments naming a
+ *                        device other than `cpu`), with no `cuda_devices` / `cuda_free_device` on the
+ *                        entry or its `[defaults]`: the child is given no device while the entry's own
+ *                        precondition says there is one
  *   mark-without-end-trigger         a `known_fail` mark with no `known_fail_ends_when`, or a value
  *                        that is neither `{ prints = "..." }` nor `{ passes = "..." }`: a debt with
  *                        no reading a run can evaluate
@@ -108,6 +113,36 @@
  * will, and an entry that is no longer needed is a finding. It holds nothing today. **An exception
  * table that can hold a broken rule is a table that makes the check stop speaking**: the rule above
  * is that a rule naming nothing is fixed or deleted, never recorded here.
+ *
+ * ## A child that is given no device, and never says it wants one
+ *
+ * `test/tools/cuda-visibility.mjs` hides the machine's cards from every Python child that did not ask
+ * for them: the child runs with `CUDA_VISIBLE_DEVICES=''`, which CUDA reads as "name no device". The
+ * default is what keeps a CPU-only Python test from measuring whoever else is on the host, and it is
+ * right. What it cannot tell from the plan is a child that *does* want a card: such a test fails with
+ * `RuntimeDiag::DeviceUnavailable: this machine has no CUDA device` -- a reading about the machine
+ * that is a fixture which never handed a device down, while the entry's own `skip_unless` probe, a
+ * node program outside that rule, saw the card. Nothing in the text said which of the two the entry
+ * meant, and the two entries this was found on (`test/plans/gpu/profile.plan.toml`) differed from
+ * every neighbour in that file by exactly that one line.
+ *
+ * So the declaration is read: `cuda_devices = true` (the machine's visible set, left as found) or
+ * `cuda_free_device = true` (one idle card, chosen by the runner). The scope is where a Python child
+ * can be hidden and still be meant to reach a card:
+ *
+ *   * an entry under `test/plans/gpu`, the layer whose premise is a card -- a CPU-only entry in that
+ *     layer states it by pinning `CUDA_VISIBLE_DEVICES` to a hiding value in its own `envs`, which is
+ *     the same decision written the other way round;
+ *   * an entry anywhere whose arguments name a device other than `cpu` (`--devices 0`,
+ *     `--devices=1`). `--devices cpu` is the opposite promise and is not reported.
+ *
+ * A `camel` entry is not reported even when it names a card: the runner hides the variable only from
+ * Python entry points (`pythonEntryPoints`), so that child is not left without a device, and asking
+ * for a declaration here would add a skip this guard invented -- on a host whose cards are all busy,
+ * an entry that runs today would stop running. A value that is a template (`${devices}`) is not
+ * judged, because the plan text does not say what it becomes; a case that names its device inside its
+ * own script rather than in `args` is outside what this file can see, as `check-cuda-visibility.mjs`
+ * says of the programs a case starts.
  *
  * It is **ratcheted**: it prints the line `plan-fields fields=<n> findings=<n> mode=report`, then
  * compares the count with `test/tools/plan-fields-baseline.json`. Findings that grow past that file
@@ -168,6 +203,7 @@ import url from 'node:url'
 import { execFileSync } from 'node:child_process'
 
 import { parseTomlFile } from './toml-lite.mjs'
+import { declaredVisibility, hidesEveryDevice } from './cuda-visibility.mjs'
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 // What the last accepted reading was, beside the only script that reads it -- and under `test/tools/`
@@ -339,6 +375,31 @@ function pinnedLines(entry) {
     return lines
 }
 
+/**
+ * The device an entry's arguments name, or null when they name none.
+ *
+ * `--devices <value>` and `--devices=<value>` are the two spellings the runner's argument reader
+ * accepts. A value that is a template (`${devices}`) is not a reading: the plan text does not say
+ * what it becomes, so the entry is left unjudged rather than reported on a guess.
+ */
+function deviceNamedBy(args) {
+    if (!Array.isArray(args)) return null
+    for (let index = 0; index < args.length; ++index) {
+        const word = String(args[index])
+        let value = null
+        if (word === '--devices') {
+            value = args[index + 1] === undefined ? null : String(args[index + 1])
+        } else if (word.startsWith('--devices=')) {
+            value = word.slice('--devices='.length)
+        } else {
+            continue
+        }
+        if (value === null || value.includes('${')) return null
+        return value
+    }
+    return null
+}
+
 function scanTree(rootDir) {
     const findings = []
     const lines = new Map()
@@ -472,6 +533,31 @@ function scanTree(rootDir) {
                         ? 'no kind is written and the schema does not require one: the entry runs as behavior'
                         : `no block in the runner reads kind '${kind}': the entry runs as behavior`,
                 )
+            }
+            // The runner hides the machine's cards from a Python child that did not ask for them
+            // (`hidesCudaDevices`: the child gets `CUDA_VISIBLE_DEVICES=''`), so a child that wants one
+            // has to say so in the entry. The two places where that is a live question are the gpu
+            // layer and an entry whose arguments name a device; the docstring above has the rule and
+            // why a `camel` entry and `--devices cpu` are not reported.
+            if ((entry.tool || 'camel') === 'python') {
+                const named = deviceNamedBy(entry.args)
+                const namesACard = named !== null && named.trim() !== '' && named.trim() !== 'cpu'
+                const inGpuLayer = relative.startsWith('test/plans/gpu/')
+                const declared =
+                    Object.prototype.hasOwnProperty.call(entry, 'cuda_devices') ||
+                    Object.prototype.hasOwnProperty.call(entry, 'cuda_free_device')
+                // A CPU-only Python entry in the gpu layer says so by pinning the variable itself:
+                // the runner leaves a value the test wrote alone, and hiding is the promise it makes.
+                const pinsHidden = hidesEveryDevice(declaredVisibility(entry))
+                if ((inGpuLayer || namesACard) && !declared && !pinsHidden) {
+                    add(
+                        'device-without-declaration',
+                        'cuda_free_device',
+                        inGpuLayer
+                            ? "a Python child in the gpu layer: the runner hides the machine's cards from it unless the entry declares `cuda_devices = true` or `cuda_free_device = true` (a CPU-only entry in this layer says so with `envs = [\"CUDA_VISIBLE_DEVICES=\"]`)"
+                            : `a Python child whose arguments name a device (--devices ${named}): the runner hides the machine's cards from it unless the entry declares \`cuda_devices = true\` or \`cuda_free_device = true\``,
+                    )
+                }
             }
             // A mark records a red; `known_fail_owner` says who ends it and `known_fail_reason` where
             // it is stuck, and neither says *what* would end it. `known_fail_ends_when` names the

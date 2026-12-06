@@ -145,7 +145,7 @@ origin/integration   22aa42ad27   （陈旧快照：整机断网，读数建在�
 
 ## 6. 闸门与推送（不要混在一起）
 
-- **合并后必须重跑第 1 层**（`-Jobs 8 -NoGpuWatch -Plan all -Tier fast`），比 `plan_id + 用例名`。
+- **合并后必须重跑第 1 层**（`-Jobs 8 -Plan all -Tier fast`），比 `plan_id + 用例名`。
 - **一次过闸的产物不止是读数，还有「这次过闸发生过」那条记录**（`C-1124-270`）。
   根因不是「ssh 慢」：`exit $code` 结束的是远端 shell，**不是所有进程继承的 fd 1**；对端只要还有一个进程握着它，
   ssh 的读循环就等不到 EOF，永远不返回（实测 `sleep 45 &` 挂 >12 s，`>/dev/null 2>&1 &` 0.7 s 返回）。
