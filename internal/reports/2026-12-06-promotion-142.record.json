@@ -528,17 +528,26 @@
   ],
   "accepted_tip_reds": [
     {
-      "plan": "consistency.comprehension",
-      "test": "each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads.prl",
-      "run": "20261206_073606_8088_1m3q",
-      "load": "26.58,42.69,52.95->104.95,63.94,55.44",
+      "plan": "prl_handoff_functional",
+      "test": "prl.gc_stress_generational",
+      "run": "20261206_084623_39236_rd89",
+      "load": "66.57,57.39,48.89->58.33,56.48,48.95",
+      "baseline_same_red": "false",
+      "item": "release-0-3-0",
+      "fixed_by": ""
+    },
+    {
+      "plan": "prl_handoff_functional",
+      "test": "prl.gc_stress_major",
+      "run": "20261206_085015_39236_ghxd",
+      "load": "25.55,41.85,44.82->20.00,41.36,44.64",
       "baseline_same_red": "false",
       "item": "release-0-3-0",
       "fixed_by": ""
     }
   ],
-  "accepted_tip_reds_reason": "the reading covered every back end on the release build and the window was not quiet (load 26.58 before and 104.95 after the run); the one row is a race on eight threads that failed on the first attempt and passed when the run re-ran it alone (re-run 1, re-run passed 1), so it is a reading not comparable under this load rather than a failure of the program, and it is to be read again by name in a quiet window",
-  "accepted_tip_reds_registered_at": "2026-12-05T23:45:38.044Z",
+  "accepted_tip_reds_reason": "these two were recorded as timed out in the reading of this tip and are red when the same case is read by name on the same binary: prl.gc_stress_generational failed in 2.23 s with `Error: gave_up=4: the gate gave up on a collection` and the gate line `[taskflow] gc: no collection for 3 polls in a row: a thread has been inside a GC region for at least 500 ms (flows=4 rss_mb=38 reason=taskflow graph boundary)` and the counters `capped=544 gave_up=4 backoff=110212 wait_ms=2005.6 max_wait_ms=502.0 collect_ms=0.2 heap_major=0 heap_requested=2 heap_deferred=2`; prl.gc_stress_major failed in 1.61 s with `Error: gave_up=3: the gate gave up on a collection` and the counters `capped=785 gave_up=3`; the case asserts on the count of collections the gate gave up on, so a non-zero count is a failure of the program and not a slow reading, and both reproduced under a load of 72.51 and of 25.55, so neither is the window; the three other names read by name at the same time were green and are not reds: para.core/map_chunks.prl 4.91 s, para.core/map_chunks.prl_one_worker 816.02 ms, prl_handoff_functional/prl.four_threads_shapes 181.75 ms, and consistency.comprehension/each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads.prl 479.39 ms",
+  "accepted_tip_reds_registered_at": "2026-12-06T00:54:12.409Z",
   "pushed_as": "develop",
   "develop_before": "b52bd05b7680ebcf886f4dc4d0bc593c3fd2fef6",
   "pushed_develop_sha": "30879c57d469ab20d54624b4df369d0caa6d4945",
