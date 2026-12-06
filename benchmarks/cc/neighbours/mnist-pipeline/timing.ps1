@@ -33,7 +33,7 @@ function Invoke-Pinned([string]$exe, [string]$script, [string]$tag) {
     $out = Join-Path $log "$tag.out.txt"
     $err = Join-Path $log "$tag.err.txt"
     $cmd = 'cmd /c start "" /affinity 0x4000 /high /wait /b "' + $exe + '" "' + $script + '" --step 0'
-    $proc = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $cmd -NoNewWindow -Wait -PassThru `
+    $proc = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $cmd -WindowStyle Hidden -Wait -PassThru `
         -RedirectStandardOutput $out -RedirectStandardError $err
     $lines = Get-Content $out -ErrorAction SilentlyContinue | Where-Object { $_ -match '^TIMED ' }
     return @{ exit = $proc.ExitCode; lines = $lines; stderr = (Get-Content $err -ErrorAction SilentlyContinue) }

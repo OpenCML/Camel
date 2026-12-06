@@ -42,7 +42,7 @@ function Invoke-Pinned([string] $Exe, [string[]] $Arguments) {
     $tag = [guid]::NewGuid().ToString('N')
     $o = Join-Path $OutDir "run-$tag.out"
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    $p = Start-Process -FilePath $Exe -ArgumentList $Arguments -NoNewWindow -PassThru `
+    $p = Start-Process -FilePath $Exe -ArgumentList $Arguments -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput $o -RedirectStandardError (Join-Path $OutDir "run-$tag.err") `
         -WorkingDirectory $OutDir
     try { $p.ProcessorAffinity = [IntPtr] $Mask } catch {}
