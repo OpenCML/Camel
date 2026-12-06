@@ -505,15 +505,6 @@ template <typename T> T *arenaAllocArray(FixedBufferAllocator &arena, size_t cou
     return ptr;
 }
 
-template <typename T> T *arenaCopyArray(FixedBufferAllocator &arena, std::span<const T> items) {
-    if (items.empty()) {
-        return nullptr;
-    }
-    T *dst = arenaAllocArray<T>(arena, items.size());
-    std::memcpy(dst, items.data(), sizeof(T) * items.size());
-    return dst;
-}
-
 template <typename T> void pushUnique(std::vector<T> &items, T value) {
     if (std::find(items.begin(), items.end(), value) == items.end()) {
         items.push_back(value);

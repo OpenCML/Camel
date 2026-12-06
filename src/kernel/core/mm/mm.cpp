@@ -24,14 +24,6 @@ std::atomic<uint32_t> nativeCodeDepth{0};
 
 namespace {
 
-std::string lowerAscii(std::string value) {
-    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char ch) {
-        return static_cast<char>(std::tolower(ch));
-    });
-    return value;
-}
-
-
 // --gc: what the command line chose before the allocator existed (-1: nothing).
 std::atomic<int> selectedCollectorMode{-1};
 std::atomic<bool> autoSpaceCreated{false};

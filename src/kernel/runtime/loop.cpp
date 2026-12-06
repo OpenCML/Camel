@@ -42,12 +42,6 @@ using camel::graph::RegionRecord;
 
 namespace {
 
-/// The capture ports of a loop graph: its with-ports once it is called (the builder makes the
-/// loop graphs so), its closure ports otherwise.
-std::span<const gc_node_ref_t> capturePortsOf(const GCGraph *graph) {
-    return graph->withPorts().empty() ? graph->closureNodes() : graph->withPorts();
-}
-
 [[noreturn]] void loopFails(const GCGraph *graph, gc_node_ref_t node, const std::string &why) {
     throw std::runtime_error(
         std::format("Runtime graph '{}' has LOOP node {}: {}.", graph->name(), node, why));

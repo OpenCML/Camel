@@ -64,20 +64,4 @@ struct NodeDebugFingerprint {
     auto operator<=>(const NodeDebugFingerprint &) const = default;
 };
 
-struct WeakPtrHash {
-    template <typename T> std::size_t operator()(const std::weak_ptr<T> &wp) const {
-        if (auto sp = wp.lock()) {
-            return std::hash<T *>()(sp.get());
-        }
-        return 0;
-    }
-};
-
-struct WeakPtrEqual {
-    template <typename T>
-    bool operator()(const std::weak_ptr<T> &lhs, const std::weak_ptr<T> &rhs) const {
-        return !lhs.owner_before(rhs) && !rhs.owner_before(lhs);
-    }
-};
-
 } // namespace camel::compile::gir
