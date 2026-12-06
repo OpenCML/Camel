@@ -1,25 +1,23 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// How a test run holds the host's tokens: one lease for the whole run, taken as the run's whole width at
-// once. The run asks the pool for `--jobs` tokens in one request (`hold N`) and is served all of them or
-// waits its turn for all of them; it does not take a part of its width and grow into the rest.
-//
-// The difference is what a pool is counted in. A lease that grew took "what was free" from moment to
-// moment, so several runs could each hold half a width for as long as nobody else wanted the tokens: no
-// run was ever queued, and the machine was filled by halves of runs rather than by runs -- seven runs of
-// eight width on a pool of thirty, which is the reading this replaced. A width that is taken whole makes
-// the unit of accounting the run: `--jobs` tokens, and a run is either in the pool or in its queue.
+// How a test run holds the host's tokens: one lease for the whole run. The run asks the pool for its
+// width -- `--jobs` in cores -- in one request (`hold N`) and waits its turn in the pool's queue; at its
+// turn the pool issues the width, or as much of it as there is room for when that is less
+// (internal/tools/token-pool/SPEC.cn.md, section 6). A run served part of its width grows toward the rest
+// once a second, and the pool grants growth only while nobody is waiting: a run never widens past
+// another run that is queued.
 //
 // GPU work counts two cores per job (`coresPerJob`, `CAMEL_TOKEN_CORES_PER_JOB`): a job there is a host
 // thread plus the device it drives, so one token per job would over-subscribe the machine the pool is
-// counting. The width is cut to the pool by the script (`pool_width`), with a line that says so.
+// counting. The width is cut to the pool by the pool, with a line that says so.
 //
 // The runner's parallel slots are the tokens in hand: `Slots` has exactly that many permits, and a case
 // starts when it holds the permits it asks for (`cores = N` asks for N). Once a second the lease looks at
-// the cases left: the tail of the run gives back what they can no longer use, at once. The tokens are
-// locked by the helper process (`internal/tools/host-tokens.sh serve`), so the kernel returns them when
-// the runner dies; nothing here cleans up after a crash.
+// the cases left: the tail of the run gives back what they can no longer use, at once, and a width given
+// back is never grown back into. The tokens are held by the helper process
+// (`internal/tools/host-tokens.sh lease`), so the pool takes them back when it ends or the runner dies;
+// nothing here cleans up after a crash.
 //
 // The numbers are in `LEASE_TUNING`, each with the reason it has the value it has.
 
@@ -126,14 +124,10 @@ export class Slots {
 
 /**
  * The runner's end of `host-tokens.sh lease`: one process for the whole run, asked one question at a
- * time over its standard input and answering on its standard output (the protocol is in that script's
- * header). A runner that dies ends the pipe, which ends the lease and returns the tokens.
- *
- * Two things this process is not: it is not the host's broker, and it does not take the broker's lock.
- * That lock belongs to the daemon `install` starts; a run's lease asks for its own tokens and holds them
- * on its own descriptors. The command says which role it is -- `lease`, not `serve` -- so a second run
- * of an evening did not exit at the broker's lock with `tokenWaitSeconds=0.0` while the pool showed free
- * tokens, and so a person reading `ps` can tell the two apart.
+ * time over its standard input and answering on its standard output (the protocol is in
+ * internal/tools/token-pool/SPEC.cn.md, section 8). A runner that dies ends the pipe, which ends the
+ * lease and returns the tokens; the lease is the holder, and the runner that started it is its owner, so
+ * everything the runner starts is covered by it.
  */
 export class Helper {
     constructor(script, env = process.env) {
@@ -261,6 +255,8 @@ export class Lease {
         this.jobs = jobs
         this.coresPerJob = cores
         this.demand = demand
+        // The widest this lease may grow to: the width it asked for, lowered by every width it gave back.
+        this.width = 0
         this.now = now
         this.tuning = tuning
         this.held = 0
@@ -292,13 +288,14 @@ export class Lease {
     }
 
     /**
-     * Asks the pool for the run's whole width and waits for it. The width is `jobs` jobs in cores
+     * Asks the pool for the run's width and waits its turn. The width is `jobs` jobs in cores
      * (`coresPerJob` each), cut at the permits the cases still need: a run of three cases asks for
-     * three, not for eight and then give five back. Nothing grows afterwards -- a pool that cannot give
-     * the width keeps the run in its queue, where other runs can see it.
+     * three, not for eight and then give five back. The pool issues the width, or what there is room for
+     * at the run's turn; `step` grows toward the rest.
      */
     async start() {
         const cores = Math.max(1, Math.min(this.jobs, this.demand()) * this.coresPerJob)
+        this.width = cores
         const answer = await this.ask('hold', cores)
         this.firstWaitMs = answer.waitMs
         if (!answer.got) {
@@ -349,10 +346,11 @@ export class Lease {
     }
 
     /**
-     * The tail of the run, and nothing else: the permits the cases left can no longer use go back at
-     * once, so a run in its last few cases does not hold a width the machine could use. What the run
-     * holds is otherwise the width it was served -- the pool's queue, not a share recomputed every
-     * second, decides who has tokens.
+     * The tail of the run, and a width not yet served. The permits the cases left can no longer use go
+     * back at once, so a run in its last few cases does not hold a width the machine could use, and a
+     * width given back is not grown back into. A run that was served less than it asked for asks to
+     * grow toward its width; the pool grants growth only while nobody waits, so the pool's queue, not
+     * this reading, decides who has tokens.
      */
     async step() {
         this.stats.ticks += 1
@@ -366,6 +364,19 @@ export class Lease {
                 this.stats.tail += 1
                 this.stats.tailTokens += excess
                 this.account(held)
+                this.width = Math.min(this.width, held)
+            }
+            return
+        }
+        const target = Math.min(this.width, demand)
+        if (target > this.held) {
+            const held = await this.ask('grow', target - this.held)
+            if (held !== null && held > this.held) {
+                this.stats.grows += 1
+                this.stats.grown += held - this.held
+                this.account(held)
+                this.slots.ceiling = held
+                this.slots.setCapacity(Math.min(held, demand))
             }
         }
     }

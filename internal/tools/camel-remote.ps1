@@ -696,10 +696,10 @@ param(
     # rather than a lane's whole evening.
     [int]$SlotWaitSeconds = 300,
 # How important this run is to everyone else waiting for the host's token pool. The pool serves
-    # waiters by class, then by arrival (internal/tools/host-tokens.sh): `funnel` is the run every lane
-    # waits on (the merge seat's build, a promotion), `build` a lane's own build, `test` an ordinary
-    # run, `batch` work nobody is waiting for. The class also sets the CPU priority the run's
-    # processes start at (`funnel` and `build` normal, `test` nice 10, `batch` nice 19).
+    # waiters by class, then by arrival (internal/tools/token-pool/SPEC.cn.md): `funnel` is the run every
+    # lane waits on (the merge seat's build, a promotion), `build` a lane's own build, `test` an
+    # ordinary run, `batch` work nobody is waiting for. Every class runs at the same CPU priority: the
+    # pool decides when a run starts, not how fast it runs.
     [ValidateSet('funnel', 'build', 'test', 'batch')][string]$TokenClass = 'test',
     # Wait for this run's checkout when another run holds it, instead of stopping at once.
     #
@@ -4828,14 +4828,9 @@ export CAMEL_PATCH_SHA256='$patchHash'
 # How long a build waits for its tokens, and a test case for its one token, before giving up
 # (-SlotWaitSeconds); the checkout's lock above is waited for the same number of seconds.
 export CAMEL_TOKEN_WAIT_S='$SlotWaitSeconds'
-# The pool's queue order and CPU priority for this run (-TokenClass); the build stage below queues in
-# a class of its own, set on that one command.
+# The pool's queue order for this run (-TokenClass); the build stage below queues in a class of its own,
+# set on that one command.
 export CAMEL_TOKEN_CLASS='$TokenClass'
-# The pool's load gate is off for every run this script starts, so no caller has to remember it: the
-# gate reads the other work on a shared host, a run it refuses measured nothing, and the load it reads
-# is often the run in front of it, which then never finishes. Every stage below (build, checkers,
-# plan) inherits this. A caller that wants the gate back names a number in its own environment.
-export CAMEL_TOKEN_LOAD_MAX="`${CAMEL_TOKEN_LOAD_MAX:-0}"
 # The plan step's runner names its run directory this (it is set on that one command, see ```$runPlan``),
 # so the fetch after the plan (-FromThisRun) reads exactly this run's directory.
 echo "[camel-remote] run name: $runName"
@@ -5279,10 +5274,9 @@ fi
 # record this stage writes.
 $astStage
 $vscodeDeps
-# The plan draws from the same pool the build does, one token per test case: ``camel-run plan`` only
-# says the width the plan is opened at, and the runner takes one token per case from a single helper
-# process (internal/tools/host-tokens.sh serve) that holds the locks, so no case starts a shell of its
-# own and the tokens go back with the helper if the run dies. A case waiting for a token is waiting, not
+# The plan draws from the same pool the build does: ``camel-run plan`` only says the width the plan is
+# opened at, and the runner holds one lease on the pool for all its cases (internal/tools/host-tokens.sh
+# lease), so no case takes a token of its own and the tokens go back with the lease if the run dies. A case waiting for a token is waiting, not
 # failing; one whose wait runs out did not run and is 'notoken' in the runner's summary (not red, and
 # the run exits 2). The shell that starts the runner turns core dumps off (ulimit -c 0), which every
 # case inherits: a crashing case is still red, and does not spend time writing a core.

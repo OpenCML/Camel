@@ -20,7 +20,7 @@
 #                                                  -> exits and names both, rather than running unknown code
 #   3. the install cannot be verified (no checkout, no `.git`, `origin/integration` never fetched)
 #                                                  -> exits and says which of the three is missing
-#   4. a needed tool is missing (`flock`, `date`)    -> exits and names it
+#   4. a needed tool is missing (`date`, `awk`)     -> exits and names it
 #   5. the installed bytes are not the bytes the install record was written for
 #                                                  -> exits and prints both digests (see `version_check`)
 #
@@ -50,11 +50,12 @@
 #   plan      run the command that follows `--` at the job count it asks for; its cases take the tokens
 #   build     take tokens for a build (`CAMEL_BUILD_TOKENS`, default 8), then run the command
 #   status    print the pool as it is now
-#   self-test check the plan admission against a pool of its own (needs `flock` and `/proc/locks`)
-#   install   idempotent: put this script and the pool's taker (`host-tokens.sh`) in the install
-#             directory and record `<version> <sha256 of this script> <sha256 of the taker>` beside
-#             them, print `installed <version> (...) at <time>`. It refuses a checkout with uncommitted
-#             changes to either file: the version would name bytes the commit does not contain.
+#   self-test check the plan admission against a pool of its own (needs node and `/proc`)
+#   install   idempotent: put this script and the pool's taker (`host-tokens.sh` and the pool it runs,
+#             `token-pool/pool.mjs`) in the install directory and record
+#             `<version> <sha256 of this script> <sha256 of the taker>` beside them, print
+#             `installed <version> (...) at <time>`. It refuses a checkout with uncommitted changes to
+#             any of the three files: the version would name bytes the commit does not contain.
 #
 # Usage from a generated run.sh:
 #   CAMEL_JOBS=16 "${CAMEL_RUN:=<home>/camel-work/bin/camel-run}" plan --lane "$name" --branch "$branch" -- \
@@ -96,11 +97,23 @@ sha_of() {
 
 digest_of() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
 
-# The two paths an install is made of, inside the checkout. They are names of the repository, not of the
+# The paths an install is made of, inside the checkout. They are names of the repository, not of the
 # install directory: an install copies these files out of a commit, and the record beside the installed
-# copies names that commit, so the bytes can be read again from it and compared.
+# copies names that commit, so the bytes can be read again from it and compared. The taker is two files
+# that travel together: the command every caller runs and the pool it runs (`token-pool/pool.mjs`,
+# installed at the same place relative to it).
 COMMIT_SELF='internal/tools/host/camel-run.sh'
 COMMIT_TAKER='internal/tools/host-tokens.sh'
+COMMIT_POOL='internal/tools/token-pool/pool.mjs'
+
+# The taker's one digest: the bytes of `host-tokens.sh` followed by the bytes of the `token-pool/pool.mjs`
+# beside it, so a change to either is a change to the taker. Empty when either file is missing.
+taker_digest() { # <path of host-tokens.sh>
+    local pool
+    pool="$(dirname "$1")/token-pool/pool.mjs"
+    [ -f "$1" ] && [ -f "$pool" ] || return 0
+    cat "$1" "$pool" | sha256sum | cut -d' ' -f1
+}
 
 self_sha() { sha_of; }
 
@@ -116,11 +129,10 @@ repo_toplevel() { git -C "$1" rev-parse --show-toplevel 2>/dev/null; }
 # The taker of the same version as this script. An install keeps it beside the installed copy, because
 # `install` copies the two together and records both. A checkout has one too, one directory above this
 # file -- and does not use it: the pool's taker is the *installed* copy, on a checkout exactly as on an
-# install (D-1204-58). A serve started out of a checkout is the host's serve for every lane, including
-# the lanes running a different version of this script, and those are the ones whose leases then fail
-# with "no token within the wait" while the pool has free tokens. So `taker_path` answers the installed
-# copy from a checkout too, and a host with no install is told to install one instead of borrowing a
-# checkout's copy.
+# install (D-1204-58). The pool is one per host and every lane reads it, so the rules it is advanced by
+# have to be one version on the host: the installed one. So `taker_path` answers the installed copy from
+# a checkout too, and a host with no install is told to install one instead of borrowing a checkout's
+# copy.
 installed_taker() { printf '%s/host-tokens.sh\n' "$INSTALL_DIR"; }
 
 taker_path() {
@@ -147,7 +159,7 @@ taker_path() {
 # record's digests with that commit's bytes at reading time made a tree's history a condition on
 # running, and stopped runs by name for a reason the person running them could not act on.
 version_check() {
-    local dir have recorded want want_taker mine mine_taker taker serve_v
+    local dir have recorded want want_taker mine mine_taker taker
     VERSION=''
     SOURCE=''
     dir=$(dirname "$SELF")
@@ -164,7 +176,7 @@ version_check() {
     want_taker=$(awk 'NR == 1 { print $3 }' "$VERSION_FILE" 2>/dev/null)
     mine=$(digest_of "$SELF")
     taker=$(taker_path)
-    mine_taker=$(digest_of "$taker")
+    mine_taker=$(taker_digest "$taker")
     if [ -z "$recorded" ] || [ -z "$want" ] || [ -z "$want_taker" ] || [ -z "$mine" ]; then
         die "the install record $VERSION_FILE cannot name these bytes: it holds '${recorded:-}' '${want:-}' '${want_taker:-}' and $SELF has no digest of its own. Reinstall with a version that records this script and its taker (camel-run.sh install)"
     fi
@@ -172,24 +184,13 @@ version_check() {
         die "installed bytes differ from the install record: expected $want, found $mine ($SELF). Reinstall from that checkout (camel-run.sh install)"
     fi
     if [ -z "$mine_taker" ]; then
-        die "the install is incomplete: $taker is missing, and a run needs the taker of the version it is. Reinstall from a checkout (camel-run.sh install), which copies both"
+        die "the install is incomplete: $taker or the token-pool/pool.mjs beside it is missing, and a run needs the taker of the version it is. Reinstall from a checkout (camel-run.sh install), which copies all three files"
     fi
     if [ "$mine_taker" != "$want_taker" ]; then
-        die "installed bytes differ from the install record: expected $want_taker, found $mine_taker ($taker). Reinstall from that checkout (camel-run.sh install)"
+        die "installed bytes differ from the install record: expected $want_taker, found $mine_taker ($taker and token-pool/pool.mjs). Reinstall from that checkout (camel-run.sh install)"
     fi
     VERSION=$(printf '%s' "$mine" | cut -c1-12)
     SOURCE="$recorded"
-    # The pool's serve is what the whole host leases through, and a serve started before this install
-    # runs the previous bytes: its version is in the pool's own `show` -- the taker's digest, which is
-    # what the record holds for the taker. Reported, not refused -- a restart under runs holding tokens
-    # would take the pool away from whoever is waiting, and the install says which command restarts it
-    # when nothing is held.
-    serve_v=$(bash "$taker" show 2>/dev/null | sed -n 's/^serve: pid [0-9][0-9]* version \([^ ]*\).*/\1/p' | head -1)
-    case "$serve_v" in
-        '') ;;
-        "$(printf '%s' "$mine_taker" | cut -c1-12)") ;;
-        *) echo "[camel-run] the running serve is version $serve_v and the installed taker is $(printf '%s' "$mine_taker" | cut -c1-12): the pool is still served by the previous bytes. Restart it when the pool is idle: bash $taker install" >&2 ;;
-    esac
 }
 
 check_version() {
@@ -206,51 +207,32 @@ check_version() {
 }
 
 check_tools() {
-    for t in flock date awk sha256sum; do
+    for t in date awk sha256sum; do
         command -v "$t" >/dev/null 2>&1 || die "missing tool: $t"
     done
 }
 
-pool_ready() { [ -d "$POOL_DIR" ] && [ -e "$POOL_DIR/token-01.lock" ]; }
+# A pool is in place once something has advanced it (its state directory), or while an earlier pool's
+# lock files are still there.
+pool_ready() { [ -d "$POOL_DIR/state" ] || [ -e "$POOL_DIR/token-01.lock" ]; }
 
-# The pool's own reading, read the pool's way: `/proc/locks` for what is held -- `fuser` cannot tell an
-# open descriptor from a held lock (internal/tools/README.md), and this line used to count open fds as
-# "in use" -- and the pool's `peak-<n>` markers for the high-water mark it recorded while handing
-# tokens out. Both live beside the tokens, so this needs no tool and no second opinion.
-pool_report() {
+# The pool's own reading, read the pool's way: its `show`, whose census line is what is held and free
+# and the most ever held at once. This script holds no token of its own (`mine` is always 0: a plan's
+# tokens are its lease's, a build's are the taker's that it `exec`s).
+pool_report() { # [taker]
+    local taker="${1:-$(taker_path)}" shown census held free peak
     if ! pool_ready; then
         echo 'tokens: unavailable'
         return
     fi
-    local held=0 free=0 ino inodes locks=' ' peak=0 f n mine=0
-    if [ -s "$POOL_DIR/inodes" ]; then
-        locks="$(< /proc/locks)" 2>/dev/null || locks=' '
-        while read -r ino; do
-            [ -n "$ino" ] || continue
-            case "$locks" in *":$ino "*) held=$((held + 1)) ;; esac
-        done < "$POOL_DIR/inodes"
-    fi
-    free=$((POOL_SIZE - held))
-    [ "$free" -ge 0 ] || free=0
-    for f in "$POOL_DIR"/peak-*; do
-        [ -e "$f" ] || continue
-        n="${f##*-}"
-        case "$n" in ''|*[!0-9]*) continue ;; esac
-        [ "$n" -gt "$peak" ] && peak=$n
-    done
-    # `mine` is what this process is holding, read from its own descriptors, not from an environment
-    # variable that nothing sets: the pool hands out fds 20+ by token index. The descriptor has to
-    # point at a token file -- an open fd in that range is not a token, and counting one reported
-    # `mine=1` for a process that held nothing.
-    n=1
-    while [ "$n" -le "$POOL_SIZE" ]; do
-        n=$((n + 1))
-        target=$(readlink "/proc/$$/fd/$((19 + n))" 2>/dev/null || true)
-        case "$target" in */token-*.lock) mine=$((mine + 1)) ;; esac
-    done
-    POOL_PEAK=$peak
-    echo "tokens: mine=$mine peak=$peak"
-    echo "pool: size=$POOL_SIZE inUse=$held free=$free"
+    shown=$(bash "$taker" show 2>/dev/null)
+    census=$(printf '%s\n' "$shown" | sed -n 's/^\(free=[0-9]* held=[0-9]* peak=[0-9]*\)$/\1/p' | tail -1)
+    free=$(printf '%s' "$census" | sed -n 's/^free=\([0-9]*\).*/\1/p')
+    held=$(printf '%s' "$census" | sed -n 's/.* held=\([0-9]*\).*/\1/p')
+    peak=$(printf '%s' "$census" | sed -n 's/.* peak=\([0-9]*\)$/\1/p')
+    POOL_PEAK=${peak:-0}
+    echo "tokens: mine=0 peak=${peak:-0}"
+    echo "pool: size=$POOL_SIZE inUse=${held:-?} free=${free:-?}"
 }
 
 
@@ -307,9 +289,9 @@ not_run_no_token() {
 
 
 # A plan run takes no token of its own. The job count it asks for (`CAMEL_JOBS`, 16 when unset) is
-# the width the test runner opens, and each case takes one token when it starts (`host-case.sh`), so the
-# pool decides from one moment to the next how many of those workers are running. The command is
-# `exec`-ed: nothing here has to outlive it, because there is nothing to give back.
+# the width the test runner opens, and the runner holds one lease on the pool for its cases
+# (`host-tokens.sh lease`), so the pool decides how many of those workers run. The command is `exec`-ed:
+# nothing here has to outlive it, because there is nothing to give back.
 cmd_plan() {
     local want="${CAMEL_JOBS:-16}"
     check_tools
@@ -341,7 +323,7 @@ cmd_plan() {
     # number about the pool when the wire was dropping the wait, and 0.0 cannot be told from "no wait
     # needed" unless the number is the wait that was measured.
     echo "tokenWaitSeconds: ${POOL_WAIT_S:-0}"
-    pool_report
+    pool_report "$taker"
     load_line
     # `HOST_JOBS` is what the local side records as the width the run ran at: the ceiling it asked for.
     echo "HOST_JOBS=$want"
@@ -392,8 +374,7 @@ cmd_status() {
 cmd_install() {
     # Idempotent: running it twice changes nothing after the first time, and it says so either way.
     mkdir -p "$INSTALL_DIR" || die "cannot create $INSTALL_DIR"
-    local here root sha digest taker_digest changed=0 src dst head tip take fetch_out
-    local held served serve_v restart_out restart_code
+    local here root sha digest taker_sum changed=0 src dst head tip take fetch_out node_bin
     here=$(cd "$(dirname "$SELF")" && pwd)
     root=$(repo_toplevel "$here")
     [ -n "$root" ] || die "cannot take a commit from $here: it is not inside a git checkout, and an install is the bytes of a commit"
@@ -403,7 +384,7 @@ cmd_install() {
     # the way in would install under a commit it is not -- which is the one thing the record exists to
     # prevent. The working tree is checked too, so a local edit is refused by name rather than silently
     # ignored in favour of the commit's bytes.
-    if [ -n "$(git -C "$root" status --porcelain --untracked-files=no -- "$COMMIT_SELF" "$COMMIT_TAKER" 2>/dev/null)" ]; then
+    if [ -n "$(git -C "$root" status --porcelain --untracked-files=no -- "$COMMIT_SELF" "$COMMIT_TAKER" "$COMMIT_POOL" 2>/dev/null)" ]; then
         die "the checkout at $here has uncommitted changes to this script or its taker, so $sha would name bytes that commit does not contain. Commit them, then install"
     fi
     # The commit has to be in this checkout before its files are taken from it: it comes from the host's
@@ -427,71 +408,60 @@ cmd_install() {
     take=$(mktemp -d) || die "cannot make a temporary directory to take the commit's files into"
     commit_bytes "$here" "$sha" "$COMMIT_SELF" > "$take/camel-run" || die "cannot take $COMMIT_SELF from $sha"
     commit_bytes "$here" "$sha" "$COMMIT_TAKER" > "$take/host-tokens.sh" || die "cannot take $COMMIT_TAKER from $sha"
-    [ -s "$take/camel-run" ] && [ -s "$take/host-tokens.sh" ] || die "the commit $sha holds an empty $COMMIT_SELF or $COMMIT_TAKER, and an empty file cannot be the installed copy"
+    mkdir -p "$take/token-pool" || die "cannot make a temporary directory to take the commit's files into"
+    commit_bytes "$here" "$sha" "$COMMIT_POOL" > "$take/token-pool/pool.mjs" || die "cannot take $COMMIT_POOL from $sha"
+    [ -s "$take/camel-run" ] && [ -s "$take/host-tokens.sh" ] && [ -s "$take/token-pool/pool.mjs" ] || die "the commit $sha holds an empty $COMMIT_SELF, $COMMIT_TAKER or $COMMIT_POOL, and an empty file cannot be the installed copy"
     digest=$(digest_of "$take/camel-run")
-    taker_digest=$(digest_of "$take/host-tokens.sh")
-    if [ -z "$digest" ] || [ -z "$taker_digest" ]; then
-        die "cannot compute a digest of the commit's $COMMIT_SELF or $COMMIT_TAKER, so the record could not be checked. Refusing to install"
+    taker_sum=$(taker_digest "$take/host-tokens.sh")
+    if [ -z "$digest" ] || [ -z "$taker_sum" ]; then
+        die "cannot compute a digest of the commit's $COMMIT_SELF, $COMMIT_TAKER or $COMMIT_POOL, so the record could not be checked. Refusing to install"
     fi
     # The script and its taker travel together: a run resolves the taker beside the installed copy,
     # and a taker of another version would admit runs by rules this version does not hold. `cmp` against
     # the destination is what makes the second install of the same commit say `unchanged`: the bytes
-    # compared are the commit's, never the already installed copy's.
-    for src in "$take/camel-run" "$take/host-tokens.sh"; do
-        if [ "$src" = "$take/camel-run" ]; then dst="$INSTALLED"; else dst="$INSTALL_DIR/host-tokens.sh"; fi
+    # compared are the commit's, never the already installed copy's. Each file is replaced by a rename,
+    # so a process already reading the old one keeps reading it whole.
+    mkdir -p "$INSTALL_DIR/token-pool" || die "cannot create $INSTALL_DIR/token-pool"
+    for src in "$take/camel-run" "$take/host-tokens.sh" "$take/token-pool/pool.mjs"; do
+        case "$src" in
+            "$take/camel-run") dst="$INSTALLED" ;;
+            "$take/host-tokens.sh") dst="$INSTALL_DIR/host-tokens.sh" ;;
+            *) dst="$INSTALL_DIR/token-pool/pool.mjs" ;;
+        esac
         if [ -f "$dst" ] && [ ! -L "$dst" ] && cmp -s "$src" "$dst"; then continue; fi
         cp "$src" "$dst.tmp" && chmod 755 "$dst.tmp" && mv -f "$dst.tmp" "$dst" || die "install failed at $dst"
         changed=$((changed + 1))
     done
     rm -rf "$take"
+    # The node the pool runs on, as this shell finds it: a non-interactive ssh shell reading the pool may
+    # have no node on its PATH, and the taker reads this file before it looks there. Not part of the
+    # record: it says where node is, not what was installed.
+    node_bin=$(command -v node 2>/dev/null || true)
+    case "$node_bin" in
+        /*) printf '%s\n' "$node_bin" > "$INSTALL_DIR/token-pool/node.path" ;;
+        *) echo "[camel-run] no node on this shell's PATH: the taker will look for one itself (set CAMEL_NODE where it cannot)" >&2 ;;
+    esac
     # `<version> <sha256 of this script> <sha256 of its taker>`: the version, and the bytes it is a
     # version of.
-    printf '%s %s %s\n' "$sha" "$digest" "$taker_digest" > "$VERSION_FILE"
-    echo "installed $sha (camel-run $digest, host-tokens.sh $taker_digest) at $(date -u +%Y-%m-%dT%H:%M:%SZ) (from $here; $([ "$changed" = 0 ] && echo 'unchanged' || echo "$changed file(s) replaced"))"
-    # The pool's serve is what the whole host leases through, and the one running was started with the
-    # bytes that were installed before these. The taker's own install is the one implementation of
-    # "stop it by its lock and start the copy that is there now", so it is called rather than copied
-    # here. A pool somebody is holding tokens of is not restarted under them: the line says which
-    # command does it when the pool is idle.
-    served=$(bash "$INSTALL_DIR/host-tokens.sh" show 2>/dev/null | sed -n 's/.*held=\([0-9][0-9]*\).*/\1/p' | head -1)
-    serve_v=$(bash "$INSTALL_DIR/host-tokens.sh" show 2>/dev/null | sed -n 's/^serve: pid [0-9][0-9]* version \([^ ]*\).*/\1/p' | head -1)
-    if [ -z "$serve_v" ]; then
-        : # No serve is running: the pool starts one on the next install or run; nothing to replace.
-    else
-        case "$serve_v" in
-            "$(printf '%s' "$taker_digest" | cut -c1-12)") : ;; # Already the bytes just installed.
-            *)
-                if [ -n "$served" ] && [ "$served" -gt 0 ]; then
-                    echo "[camel-run] the serve is still version $serve_v and $served token(s) are held: the pool is not restarted under them. Run bash $INSTALL_DIR/host-tokens.sh install when the pool is idle, or the next install once nothing holds a token" >&2
-                else
-                    restart_out=$(bash "$INSTALL_DIR/host-tokens.sh" install 2>&1)
-                    restart_code=$?
-                    if [ "$restart_code" = 0 ]; then
-                        printf '%s\n' "$restart_out" | sed -n 's/^host-tokens: /[camel-run] taker: /p' >&2
-                    else
-                        echo "[camel-run] the serve was not restarted (the taker's install exited $restart_code): the pool is still served by version $serve_v. Run bash $INSTALL_DIR/host-tokens.sh install when the pool is idle" >&2
-                    fi
-                fi
-                ;;
-        esac
-    fi
+    printf '%s %s %s\n' "$sha" "$digest" "$taker_sum" > "$VERSION_FILE"
+    echo "installed $sha (camel-run $digest, taker $taker_sum) at $(date -u +%Y-%m-%dT%H:%M:%SZ) (from $here; $([ "$changed" = 0 ] && echo 'unchanged' || echo "$changed file(s) replaced"))"
 }
 
 # The plan admission, against a pool of this test's own (four tokens in a temporary directory, so
-# nothing here touches the host's pool). It needs what the pool needs -- `flock` and a readable
-# `/proc/locks` -- and says so and stops where either is missing, instead of reporting a pass it
-# could not have measured.
+# nothing here touches the host's pool). It needs what the pool needs -- node and a readable `/proc`
+# -- and says so and stops where either is missing, instead of reporting a pass it could not have
+# measured.
 #
 # Every wait is a bounded poll on the pool's own `show`, never a clock reading: a loaded host
 # stretches every wait, so "it took under N seconds" would only say how busy the machine was.
 cmd_self_test() {
     local root taker bad=0 out pids sleeper i code
-    if ! command -v flock >/dev/null 2>&1; then
-        echo 'skip  camel-run self-test: no flock on this machine (the pool is flock on token files); run it on the build host'
+    if ! command -v node >/dev/null 2>&1 && [ -z "${CAMEL_NODE:-}" ]; then
+        echo 'skip  camel-run self-test: no node on this machine (the pool runs on node); run it on the build host'
         return 0
     fi
-    if [ ! -r /proc/locks ]; then
-        echo 'skip  camel-run self-test: /proc/locks is not readable here (the pool reads held tokens from it); run it on the build host'
+    if [ ! -r /proc/self/stat ]; then
+        echo 'skip  camel-run self-test: /proc is not readable here (the pool tells a live holder from a dead one by it); run it on the build host'
         return 0
     fi
     taker=$(taker_path)
@@ -503,10 +473,14 @@ cmd_self_test() {
     version_check
     root=$(mktemp -d "${TMPDIR:-/tmp}/camel-run-selftest.XXXXXX") || die "cannot make a test directory"
     export CAMEL_TOKEN_DIR="$root/pool" CAMEL_TOKENS=4 CAMEL_LANE=selftest CAMEL_TOKEN_WAIT_S=120
+    # These checks are about the plan's admission, not about how a machine shares its pool: no funnel
+    # reserve (on a pool of four it would keep one token from every test-class case), and an idle machine
+    # (the one at hand may be busy, and its load is not what is measured).
+    export CAMEL_TOKEN_FUNNEL_RESERVE=0 CAMEL_TOKEN_LOAD_NOW=0
     POOL_DIR="$root/pool"
     # The test measures its own pool, so a cover it inherited does not apply to it (see the same line
-    # in host-tokens.sh's self-test): run as a case, every take would otherwise take nothing.
-    unset CAMEL_TOKENS_COVERED CAMEL_TOKENS_HELD
+    # in the pool's own tests): run as a case, every take would otherwise take nothing.
+    unset CAMEL_TOKENS_COVERED CAMEL_TOKENS_HELD CAMEL_TOKEN_CLASS
     "$taker" show >/dev/null 2>&1
 
     # Wait until the pool shows PATTERN, at most about 30 s.
@@ -569,15 +543,13 @@ cmd_self_test() {
 
     # 3. nothing free: a run that asks for tokens and gets none within its wait has not run, and says so
     #    with a code of its own -- it does not start, print a width, or run its command. The pool is
-    #    narrowed to one token for this check, because a pool of four keeps a share free for another
-    #    class and cannot be filled by runs of one class.
+    #    narrowed to one token for this check and that token is held by a process of its own.
+    for i in $(tree_of "$sleeper" | sort -rn); do kill -9 "$i" 2>/dev/null; done
+    wait "$sleeper" 2>/dev/null
     export CAMEL_TOKENS=1
-    bash "$taker" show >/dev/null 2>&1
-    # The one token is held the way the pool counts a held token -- a flock on its file -- so this
-    # check measures the pool full without asking a run of the test's own class to take more than its
-    # share.
-    flock "$POOL_DIR/token-01.lock" sleep 60 &
-    pids="$sleeper $!"
+    settle 'free=1 held=0' || echo 'FAIL  the short-pool holder did not let go'
+    "$taker" run 1 -- sleep 60 >/dev/null 2>&1 &
+    pids="$!"
     settle 'free=0 held=1' || echo 'FAIL  the holder did not take the test pool'
     out=$(CAMEL_TOKEN_WAIT_S=2 CAMEL_JOBS=2 "$SELF" plan -- bash -c 'echo ran-the-command' 2>&1)
     code=$?
@@ -591,20 +563,13 @@ cmd_self_test() {
         *) echo "FAIL  a plan run on a full pool: exit $code: $out"; bad=$((bad + 1)) ;;
     esac
     if [ -n "$hostcase" ]; then
-        # One token free: the run starts at its width, one case takes the token and the other waits out
-        # its own wait and exits 6 without having run.
-        export CAMEL_TOKENS=2
-        last=$(printf '%s' "$pids" | awk '{ print $NF }')
-        for i in $(tree_of "$last" | sort -rn); do kill -9 "$i" 2>/dev/null; done
-        wait 2>/dev/null
-        bash "$taker" show >/dev/null 2>&1
-        flock "$POOL_DIR/token-01.lock" sleep 60 &
-        pids="$pids $!"
-        settle 'free=1 held=1' || echo 'FAIL  the one-token pool did not settle'
-        out=$(CAMEL_TOKEN_WAIT_S=2 CAMEL_JOBS=2 "$SELF" plan -- bash -c 'bash "$1" echo case-ran; echo "case-exit:$?"' _ "$hostcase" 2>&1)
+        # The same full pool, met by a case rather than by the plan's admission: the case waits out its
+        # own wait and exits 6 without having run.
+        out=$(CAMEL_TOKEN_WAIT_S=2 bash -c 'bash "$1" echo case-ran; echo "case-exit:$?"' _ "$hostcase" 2>&1)
         case "$out" in
-            *'case-exit:6'*) echo 'ok    with one token free a case that gets none within its wait exits 6 and does not run' ;;
-            *) echo "FAIL  a case on a pool with one free token: $out"; bad=$((bad + 1)) ;;
+            *case-ran*) echo "FAIL  a case on a full pool ran: $out"; bad=$((bad + 1)) ;;
+            *'case-exit:6'*) echo 'ok    a case that gets no token within its wait exits 6 and does not run' ;;
+            *) echo "FAIL  a case on a full pool: $out"; bad=$((bad + 1)) ;;
         esac
     fi
     export CAMEL_TOKENS=4
@@ -647,8 +612,9 @@ cmd_self_test() {
         code=$?
         case "$code:$out" in
             0:*'CAMEL_RUN '*)
-                if [ -f "$root/bin/host-tokens.sh" ] && [ "$(awk 'NR == 1 { print NF }' "$root/bin/camel-run.sha")" = 3 ]; then
-                    echo 'ok    an install copies the taker beside the script and records both digests'
+                if [ -f "$root/bin/host-tokens.sh" ] && [ -f "$root/bin/token-pool/pool.mjs" ] \
+                    && [ "$(awk 'NR == 1 { print NF }' "$root/bin/camel-run.sha")" = 3 ]; then
+                    echo 'ok    an install copies the taker and its pool beside the script and records both digests'
                 else
                     echo "FAIL  the install left no taker or a record without its digest: $(ls "$root/bin" 2>&1)"; bad=$((bad + 1))
                 fi
@@ -688,7 +654,8 @@ cmd_self_test() {
     # checkout holds must replace it, and a mirror that does not carry the commit must stop the install.
     # A fake checkout is used because the change has to be a commit, and this test must not edit the tree
     # it is running in; it needs git and nothing else, so it runs from an installed copy too.
-    if command -v git >/dev/null 2>&1 && [ -f "$(dirname "$SELF")/../host-tokens.sh" ]; then
+    if command -v git >/dev/null 2>&1 && [ -f "$(dirname "$SELF")/../host-tokens.sh" ] \
+        && [ -f "$(dirname "$SELF")/../token-pool/pool.mjs" ]; then
         checks=$((checks + 3))
         local fake
         # 7. an install replaces a taker the checkout changed, and records the commit's digest. The
@@ -696,9 +663,10 @@ cmd_self_test() {
         #    a checkout, so the second install compared the installed copy with itself and answered
         #    `unchanged` -- while recording the new commit next to the old taker's digest.
         fake="$root/fake"
-        mkdir -p "$fake/internal/tools/host"
+        mkdir -p "$fake/internal/tools/host" "$fake/internal/tools/token-pool"
         cp "$(dirname "$SELF")/camel-run.sh" "$fake/internal/tools/host/camel-run.sh"
         cp "$(dirname "$SELF")/../host-tokens.sh" "$fake/internal/tools/host-tokens.sh"
+        cp "$(dirname "$SELF")/../token-pool/pool.mjs" "$fake/internal/tools/token-pool/pool.mjs"
         ( cd "$fake" && git init -q . && git add -A \
             && git -c user.name=test -c user.email=test@example.invalid commit -qm 'the first version' )
         inst() {
@@ -712,14 +680,14 @@ cmd_self_test() {
         inst >/dev/null
         printf '# the taker of the second version\n' >> "$fake/internal/tools/host-tokens.sh"
         ( cd "$fake" && git add -A && git -c user.name=test -c user.email=test@example.invalid commit -qm 'the second version' )
-        want_taker=$(sha256sum "$fake/internal/tools/host-tokens.sh" | cut -d' ' -f1)
+        want_taker=$(taker_digest "$fake/internal/tools/host-tokens.sh")
         out=$(inst)
         case "$out" in
             *'1 file(s) replaced)'*) said=1 ;;
             *) said='' ;;
         esac
         got_taker=$(awk 'NR == 1 { print $3 }' "$root/fakebin/camel-run.sha" 2>/dev/null)
-        installed_taker=$(sha256sum "$root/fakebin/host-tokens.sh" 2>/dev/null | cut -d' ' -f1)
+        installed_taker=$(taker_digest "$root/fakebin/host-tokens.sh")
         if [ "$said" = 1 ] && [ "$got_taker" = "$want_taker" ] && [ "$installed_taker" = "$want_taker" ]; then
             echo 'ok    an install of a commit whose taker changed replaces it and records the taker of that commit'
         else

@@ -464,20 +464,24 @@ fs.writeFileSync(path.join(work, 'files.txt'), selected.map((f) => path.relative
 
 // The host's token pool, if this host has one: the sweep is the largest single consumer on the
 // machine (654 units at -P 16 is every core for ten minutes), so it takes its tokens before it starts
-// and gives them back when the container exits. The tokens bound `-P`, which is the number of
-// compiles that may run at once; a pool with fewer free tokens than `--jobs` therefore makes this
-// sweep *queue* for them at the start rather than fail, and the reading says what it got.
-const tokenTool = path.join(ROOT, 'internal', 'tools', 'host-tokens.sh')
+// and gives them back when the container exits. The pool issues what it can when the sweep's turn
+// comes, up to what was asked (internal/tools/token-pool/SPEC.cn.md, section 6), and the tokens it
+// issued bound `-P`, the number of compiles that run at once: the width reaches the container as
+// `CAMEL_TOKENS_HELD`. The taker is the host's installed copy, the one every run on the host uses; this
+// tree's copy only where nothing is installed.
+const installedTool = path.join(process.env.CAMEL_RUN_HOME || path.join(os.homedir(), 'camel-work', 'bin'), 'host-tokens.sh')
+const tokenTool = fs.existsSync(installedTool) ? installedTool : path.join(ROOT, 'internal', 'tools', 'host-tokens.sh')
 const poolSize = Number(process.env.CAMEL_TOKENS || 0)
 const usePool = !opt.dryRun && !!process.env.CAMEL_TOKEN_DIR && poolSize > 0 && fs.existsSync(tokenTool)
 const tokens = usePool ? Math.min(opt.jobs, poolSize) : 0
 if (usePool) {
-    console.log(`clang-syntax: tokens=${tokens} of pool ${process.env.CAMEL_TOKEN_DIR} (--jobs ${opt.jobs}${tokens < opt.jobs ? ', narrowed to the pool' : ''})`)
+    console.log(`clang-syntax: asks for ${tokens} token(s) of pool ${process.env.CAMEL_TOKEN_DIR} (--jobs ${opt.jobs}${tokens < opt.jobs ? ', narrowed to the pool' : ''}); -P is what it is issued`)
 }
 
 const script = `set -u
 cd ${q(ROOT)}
-xargs -d '\\n' -n 1 -P ${tokens || opt.jobs} sh -c < ${q(path.join(work, 'jobs.txt'))}
+echo "clang-syntax: -P \${CAMEL_TOKENS_HELD:-${tokens || opt.jobs}}"
+xargs -d '\\n' -n 1 -P "\${CAMEL_TOKENS_HELD:-${tokens || opt.jobs}}" sh -c < ${q(path.join(work, 'jobs.txt'))}
 `
 fs.writeFileSync(path.join(work, 'run.sh'), script)
 
@@ -485,13 +489,17 @@ const started = Date.now()
 // The tree and the home directory are what a compile line reaches for (the tree's sources, the
 // toolchain's installation); the scratch directory carries the script the container runs.
 const mounts = ['-v', `${ROOT}:${ROOT}`, '-v', `${os.homedir()}:${os.homedir()}`, '-v', `${work}:${work}`]
-const dockerArgs = ['run', '--rm', '--network=none', ...mounts, '-w', ROOT, opt.image, 'sh', path.join(work, 'run.sh')]
-// `host-tokens.sh run N -- docker ...` holds N tokens for the container's whole life and returns them
-// when it exits; the container's other fds are docker's business, so the token is held by the docker
-// client that lives exactly as long as the container does.
+// `-e CAMEL_TOKENS_HELD` passes the issued width from the docker client's environment, where
+// `host-tokens.sh run` put it; without a pool it is unset and `-P` is `--jobs`.
+const dockerArgs = ['run', '--rm', '--network=none', '-e', 'CAMEL_TOKENS_HELD', ...mounts, '-w', ROOT, opt.image, 'sh', path.join(work, 'run.sh')]
+// `host-tokens.sh run N -- docker ...` holds its tokens for the container's whole life and returns them
+// when it exits: the tokens are issued to the process that becomes the docker client, which lives
+// exactly as long as the container does.
+const withoutWidth = { ...process.env }
+delete withoutWidth.CAMEL_TOKENS_HELD
 const run = tokens > 0
-    ? spawnSync('bash', [tokenTool, 'run', String(tokens), '--', 'docker', ...dockerArgs], { stdio: 'inherit' })
-    : spawnSync('docker', dockerArgs, { stdio: 'inherit' })
+    ? spawnSync('bash', [tokenTool, 'run', String(tokens), '--', 'docker', ...dockerArgs], { stdio: 'inherit', env: withoutWidth })
+    : spawnSync('docker', dockerArgs, { stdio: 'inherit', env: withoutWidth })
 const seconds = Math.round((Date.now() - started) / 100) / 10
 summary.seconds = seconds
 

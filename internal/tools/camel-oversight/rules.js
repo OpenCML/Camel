@@ -698,55 +698,23 @@ export const RULES = [
     },
 {
         // Two things the coordinator cannot see for itself: the token pool on the build host, and whether
-        // a lane's tool copy matches the installed one. Both are the criterion the tools' own self-check
-        // uses; the plugin only reports them -- it does not decide what a run does.
-        // A pool that reported every token free while every build on the host was queued went
-        // unnoticed for half an hour, and the cause was trees carrying several versions of
-        // `host-tokens.sh` against one installed copy.
+        // a lane's tool copy matches the installed one. The plugin only reports them -- it does not decide
+        // what a run does. Whether the pool is wrong is the pool's own judgement (its `alarm:` line,
+        // internal/tools/token-pool/SPEC.cn.md section 10), made against the capacity it is issuing into:
+        // the arithmetic this rule used to make from the pool's size called a capacity held at its floor
+        // by outside load "free tokens while tickets wait". A capacity that is all held is the `status:`
+        // line's business, not an alarm.
         id: 'token-pool-idle',
         level: 'wake',
         hold: 0,
         cooldown: 120,
         check: ({ m }) => {
             const p = readable(m.tokenPool) && m.tokenPool
-            if (!p || !(p.open > 0) || !(p.oldestWaitSeconds > 30)) return null
-            // With no serve running the cause is already named, by `token-serve-down`.
-            if (p.serve === 'none') return null
-            // A ticket can wait with tokens free by the pool's own rule: while a funnel-class run holds
-            // or waits, the other classes run at most a few at a time, and a funnel ticket at the
-            // funnel share is ordered as build. Only a wait no rule explains is reported: a funnel
-            // ticket still ordered as funnel, or any ticket while no funnel run is about.
-            const tickets = Array.isArray(p.tickets) ? p.tickets : null
-            let stuck = null
-            if (tickets) {
-                const funnelAbout = (p.funnelHeld ?? 0) > 0 || tickets.some((one) => one.cls === 'funnel')
-                const unexplained = tickets.filter(
-                    (one) => one.waited > 30 && ((one.cls === 'funnel' && one.effective === 'funnel') || !funnelAbout),
-                )
-                if (unexplained.length === 0) return null
-                stuck = Math.max(...unexplained.map((one) => one.waited))
-            }
-            const waited = Math.round(stuck ?? p.oldestWaitSeconds)
+            if (!p || typeof p.alarm !== 'string' || p.alarm === 'none' || p.alarm === '') return null
+            const ticket = /\bticket (t-\d+)/.exec(p.alarm)
             return {
-                key: 'idle',
-                text: `令牌池有空票而票据在等，且池自己的规则解释不了：可发的空位 ${p.open} 个、最老一张没有理由的票已等 ${waited} s（funnel 占用 ${p.funnelHeld ?? '?'} / ${p.funnelShare ?? '?'}）。贴 \`host-tokens.sh show\` 原文，看那张票的 class 与 effective。`,
-            }
-        },
-    },
-    {
-        // The serve is the one process that hands tokens out; with none running the pool falls back
-        // to bare lock files and tickets wait behind a pool that looks free. It went down once with
-        // nobody noticing, and the waiting was put down to a version skew that was not there.
-        id: 'token-serve-down',
-        level: 'wake',
-        hold: 5,
-        cooldown: 120,
-        check: ({ m }) => {
-            const p = readable(m.tokenPool) && m.tokenPool
-            if (!p || p.serve !== 'none') return null
-            return {
-                key: 'none',
-                text: '构建机上令牌池的 serve 没在跑（`host-tokens.sh show` 报 serve=none）：票据只能靠锁文件直接发，会出现有空位而票在等。先归因再重起：贴 serve.lock 的有无与 mtime、serve.log 末尾、上一条 serve 的 pid 是否还在；再让合并位按尖 `camel-run.sh install` 起 serve，回报版本、pid 与 ppid。每条 run 自己的 per-run serve 不算这里的 serve。',
+                key: ticket ? ticket[1] : 'alarm',
+                text: `令牌池自报告警：${p.alarm}。当时的状态：${p.status ?? '（没读到 status 行）'}。贴 \`host-tokens.sh show\` 原文。`,
             }
         },
     },
