@@ -503,7 +503,10 @@ param(
     # comma-separated). Each word reaches the runner as `--entry`. Under -UpdateGolden no other entry's
     # golden is rewritten; in a checking run only the named entries are read, which is how a red case
     # is read by name. Without it, both mean every entry of the named plans. A word that names no
-    # entry refuses the run, and -Changed and -AsMerge readings are never narrowed.
+    # entry refuses the run, and the refusal names the entries nearest to it: the narrowing is never
+    # widened into a run of the rest, and -Changed and -AsMerge readings are never narrowed. A word
+    # that names an entry of another layer is refused too, with the layer it belongs to and the -Tier
+    # that reads it: the layer is applied before the names, so that entry selects nothing here.
     [string[]]$Entry = @(),
     # Re-record the front-end AST snapshot instead of checking it: runs
     # `test/tools/parsecheck/check.py snapshot --update` on the host, after the build and before the
@@ -5104,7 +5107,7 @@ if [ -f "`$R/test/results/log/$runName/summary.json" ]; then
     echo '__CAMEL_REMOTE_SUMMARY_END__'
     echo "[camel-remote] readings: the plan's summary.json is on its way back now, before the checkers and the gpu observation run"
 else
-    echo "[camel-remote] readings: the plan wrote no summary.json, so nothing is sent back yet -- a run without one is not a reading"
+    echo "[camel-remote] readings: the plan wrote no summary.json, so nothing is sent back yet -- a run without one is not a reading, and nothing in this tool reads its absence as a pass"
 fi
 # --- the checkers -----------------------------------------------------------
 # One stage, one report: each checker prints its own output verbatim between a header naming it and

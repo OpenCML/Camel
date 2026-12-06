@@ -154,7 +154,8 @@ altogether, so an unchanged re-run costs one build pass and the plan.
 | Parameter | Meaning |
 |---|---|
 | `-Path <worktree>` | Required. The worktree to send. Its branch name and its directory name decide the staging ref and the host checkout. |
-| `-Plan <target>[,...]` | One plan file or plan directory per element; a shorthand target such as `smoke` also works. Empty means "build only". |
+| `-Plan <target>[,...]` | One plan file or plan directory per element; a shorthand target such as `smoke` also works. Empty means "build only". A target that names no plan is refused here, before the push, with the path as it was typed and the plans nearest to it -- it is never widened into the whole fast layer. |
+| `-Entry <pattern>[,...]` | Narrow a run of named plans to the entries the patterns name (`<plan id>/<name>` or the bare name, `*` for any run of characters). A pattern that names nothing is refused by the runner with the entries nearest to it, and starts nothing: a narrowing that selects nothing is never a run of the rest. The layer is applied before the names, so a correctly spelled entry of another layer selects nothing here and is refused by name, with the layer it belongs to and the `-Tier` that reads it -- not with a missing `[SUMMARY]`. |
 | `-Jobs <n>` | The plan runner's parallel width. Default 16. |
 | `-Tier <name>` | The runner's tier (`fast`, `slow`, `debug`). `debug` also makes a `-NoBuild` run check the debug install. |
 | `-Build release\|debug\|profile` | The build kind, and the spelling a reading's header prints: `release` is `Release`, `debug` is `Debug`, `profile` is `RelWithDebInfo`. Default `profile` -- the merge gate reads the diagnostics, and a Release-only gate read every one of them compiled out. A reading that names no build says `(-Build profile)` in its header, so a lane that means a Release reading has to say so. |
@@ -190,6 +191,17 @@ a switch the caller did not name printed bare (`-Tier`), so its absence is visib
 the tool's default. Between them a reading can be compared with another without remembering a command
 line: two runs on one tip that differ only in `-Build` read `Release (-Build release)` and
 `RelWithDebInfo (-Build profile)`, and nothing else on either reading would say which build it measured.
+
+The plan stage adds the line the *run* itself opens with, before `[tier]` and before any case:
+`[reading] selection: 1 named target(s) (test/plans/smoke) -- those plans and nothing else; layer: fast; build: release; entries: 3404 started (no --entry: every entry of that selection)`.
+It says which plans (or the recorded selection, or the whole tree), which entries it starts, which layer
+and which build produced the numbers that follow -- the things that decide a reading, on one line, so a
+count can never be read against a selection the caller did not make. It is printed before the selection
+refusals too, so a run that starts nothing opens by saying what it selected: `entries: 0 started` and,
+when the names were right and the layer left them out, `left out by layer 'fast': 1 named entry 'x' (layer
+slow)`. A zero selection is never a silent run: nothing selected is exit 2 (`--entry` named an entry of
+another layer, or a pattern that names nothing) or exit 1 (the plans were read and this layer holds none
+of their entries, with the layers counted), and neither writes a `[SUMMARY]`.
 
 `-NoBuild` is where the header can lie: it runs the install that is on the host, whatever build that
 is. A run that names `-Build`/`-Config` therefore names the configuration to the guard too, and the
