@@ -41,3 +41,19 @@
 - **真正不达标的是元素并行**：`map_chunks` `-t 1` 0.72 s、`-t 2` 2.76–2.78 s（`user+sys` 仅 0.83 s ⇒ 2 s 在等）、`-t 4` 3.27–3.54 s ⇒ **4.9×**；每格 12–16 µs（目标 ≤2 µs），`taken=173248`。
 
 判据（下一卡，已派同一车道，先读数与方案再动代码）：① 每轮 ≤100 ns；② `map_chunks -t 4` ≤ `-t 1`×1.3、每格 ≤2 µs，并把 `-t 2` 的 2 s 拆成票/批/join 三份；③ 以后报 prl 时间必须附 `[load]`。卡 `C-1204-221`。
+
+## 2026-12-06 11:30 协调者：停留原因（阻塞在票池，不是没人做）
+
+本事项的读数活停在**票池口径缺陷**（`C-1204-229`，决策者认领、`lane/release-0-3-0-one-capacity-one-grant` 在改）：`tokensWanted: 8` 只发 2 张、以及"要 1 张、池 30 张空着却被拒且 `queued ticks 0/0`"。⇒ `steps:` / `grain:` / `bytecode:` / `diag` 四条读数**一条也取不到**，第一步 `prepareBytecodeHandoff` 放宽按"先读数后代码"**不动**。
+
+已交回的两笔已整理（`6511981114` 只 `src/`、`a335b9c828` 只 `test/` 临时物待撤），编译证据成对（profile `steps=0` = ccache 命中即内容一致；release `steps=44` 真编、`roundSamplePhase` 的诊断已消失、三条 warning 全在既有代码）。**池修好落尖并 install 后一次跑 `tmp_diag.plan.toml` 取全，再撤临时物、再谈第一步。**
+
+## 2026-12-06 12:20 协调者：仍在票池上，不是无人做
+
+读数四条（`steps:` / `grain:` / `bytecode:` / 全部 `diag` 块数）仍一条未取：**票池修复 `lane/release-0-3-0-one-capacity-one-grant` 已完成待落尖**（`hold`/`take`/`run` 改"全宽或排队"、`capacity` 一个算法、`selftest 60/0`），落尖后**必须 install** 才能量（它改的是 `host-tokens.sh`）。
+
+车道已把复跑材料备齐（原命令、`[NOTOKEN] 0.00 ms`、`queued ticks 0/0`、在服 broker 版本 `a8c5fc46f879` 与树上脚本不同）；落尖+install 后**只跑一次**，取齐四条并附 `-t 4` wall、`-t 1` 三次中位。**这条事项的停留长度等于池的问题持续长度，不是车道的闲散时间。**
+
+## 2026-12-06 13:05 协调者：停留变长的原因换了一次（不是车道闲散）
+
+`one-capacity-one-grant` 已落尖（`fbe638fcdb11` 之前那批）且 **install 完成**（`host-tokens.sh` = `692562a22187`），但读数仍一条未取——原因换成了**取票本身坏掉**：四趟实测（含静窗 `load1 11.31`、池 `inUse=0 free=30`）全部 `no token`、`tokenWaitSeconds=0.0`；同一小时里**宽度 1** 的 `plan jobs=1` 却拿到 `lease held 1.0 of 1` ⇒ 落到"整宽发票"那条（`D-1206-52` 的 `57e1f02bf3`）。决策者定为急件（`D-1206-68`），修好前**这台机上任何宽度 >1 的读数都取不到**。prl 的两条候选（`tmp-revert @ 6c57889b2f`、`(a) 3c05b72496`）保留在枝上不交；14:35 晋级位单笔 `revert 442cd94d92`（保留 `eb11a6f5b5`）。**这条事项的停留长度仍等于工具缺陷的持续长度。**
