@@ -63,7 +63,8 @@
 | 核心层：SSA 尾巴 | lane-ssa-residue | 在做 | — | 清单四块已报；先跑点名取今日真红集 |
 | 核心层：图视图读者迁移（内核区） | lane-ssa-residue | 未开 | — | SSA 尾巴之后 |
 | 规则引擎地基 | lane-witness | 未开 | — | 索引→收齐匹配→`matches`→选参→`apply`→`rewrite` |
-| 流的核心 | lane-backend-speed | 未开 | — | 等施工规格 |
+| 流的核心 S0（删线性检查与 tee，"消费几次执行几次"） | lane-backend-speed | 在做 | — | 施工规格第 7 节 S0 步；不依赖别的车道 |
+| 流的核心 S1（nvm 走法成为可暂停对象） | lane-backend-speed | 未开 | — | **排在故障是值在 nvm 上合并之后**，同在区② |
 | `.cmc` 读回与两处链接层上行依赖 | lane-editview-commit | 未开 | — | 摘取之后 |
 | 重构瘦身：删已被设计取代的 | lane-parked-rebase | 在做 | — | `Device`/旧流编码本周不动（结论进风险清单）；做死代码与去重 |
 | `C-1206-518`（stream 元组判据） | lane-backend-speed | 交回待合 | — | 9/9 绿（含 `k+carried=2` 加测）；待交回 |
@@ -75,6 +76,19 @@
 - 小项全部落地：上表“小项成批”一栏没有“未开/在做”。
 - `try` 与故障是值全后端。
 - develop 每天前进一次。
+
+## S2 的前提（第 2 周开头开 S2 之前，这四条必须在 12-13 前合并）
+
+S2（流的核心最大一步、横跨区①②③④）的前提是下面四件在第 1 周末前合并：
+
+- `try` 两枝（`try` 语法与 `try` 的语义两半）；
+- 故障是值（`lane-witness`，枝 `lane/release-0-3-0-fault-as-value`，已交回 `9a62a9f4b8`）；
+- 资源纳入类型（`lane-oper-shape-guard`，区③）；
+- 图视图迁移前半（`lane-ssa-residue`，内核区）。
+
+S2 的区①部分（`Local` 端口组、`localPort`、良构三条、编码与哈希）先单独合一小枝；`core-edges`/`core-node-kinds`/校验合一接在它后面（D11）。
+
+另：S4 融合用图内核原语 `graph::fuse` 加 Camel 驱动，不先写 C++ 遍；“序列函数两个重载”车道**必须排在 S4 之后**，S4 的链式读数超 10% 它就不能合；穿过流求导在 S4 里做（求导前先融合），不是 0.4.0。
 
 ## 本周预估计不完（周初已向决策者报过）
 
