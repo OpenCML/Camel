@@ -537,7 +537,6 @@ enum class SemanticDiag : uint32_t {
     MatchWildcardRedundant = 0x100132,
     // Tags (design principles 6.2): the tag is declared for no pass in the pipeline, so nothing
     // reads what was written.
-    TagHasNoReader = 0x100160,
     // A dimension name is written once in a signature, so it relates nothing (design principles
     // 5.4): write `?` if the size is not meant as a relation.
     DimensionNameUsedOnce = 0x100161,

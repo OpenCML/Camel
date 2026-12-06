@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-357 diagnostics: 335 errors, 22 warnings. 15 carry a machine-applicable edit, 342 say why they carry none.
+356 diagnostics: 335 errors, 21 warnings. 15 carry a machine-applicable edit, 341 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -312,7 +312,6 @@ prints one entry.
 | `0x03100130` | [SemanticDiag::EnumVariantCaseRepeated](#enumvariantcaserepeated) | Warn | no |
 | `0x03100131` | [SemanticDiag::MatchCaseAfterWildcard](#matchcaseafterwildcard) | Warn | no |
 | `0x03100132` | [SemanticDiag::MatchWildcardRedundant](#matchwildcardredundant) | Warn | no |
-| `0x03100160` | [SemanticDiag::TagHasNoReader](#taghasnoreader) | Warn | no |
 | `0x03100161` | [SemanticDiag::DimensionNameUsedOnce](#dimensionnameusedonce) | Warn | no |
 | `0x031001A5` | [SemanticDiag::TypeVariableUnused](#typevariableunused) | Warn | no |
 | `0x031001C0` | [SemanticDiag::NeverArgumentCall](#neverargumentcall) | Warn | no |
@@ -10260,41 +10259,6 @@ func f(s: Shape) => float {
 
 func main() => void sync {
     println(f(Shape::Circle(1.0)))
-}
-```
-
-### TagHasNoReader
-
-`0x03100160` · Warn · `SemanticDiag::TagHasNoReader`
-
-**Fix**
-
-None: context: the tag has no reader, so either the tag or the reader has to be declared, and that is a design decision
-
-**Message**
-
-```text
-The tag '{0}' is written, but none of the passes it names ({1}) is in the pipeline.
-```
-
-**Help**
-
-```text
-A tag only allows a pass to do something; with no such pass in the pipeline the tag has no effect. Add the pass it names ('read_by'), or remove the tag.
-```
-
-**Example** (`test/cases/modules/rules/reads_target.cml`, run as `camel test/cases/modules/rules/reads_target.cml reads_pass::apply std::nvm`)
-
-```camel
-import { marked } from reads_pass
-
-#[marked]
-func f(x: int) => int {
-    return x
-}
-
-func main() {
-    println(f(1))
 }
 ```
 

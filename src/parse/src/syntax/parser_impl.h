@@ -229,8 +229,7 @@ class ParserImpl {
     /// A position name: `func`, `type`, `field`, `nodes`, `param` (design principles 6.2). The
     /// first three are keywords of the language; all five are names here only.
     void parseTagPositionName();
-    /// `read_by` names: identRef (',' identRef)*
-    void parseTagReaders();
+
     /// At `operator` followed by an operator symbol, right after `func`: the name of an
     /// operator overload rather than a function named `operator`.
     bool atOperatorName() const;
@@ -307,8 +306,8 @@ class ParserImpl {
         }
         return i;
     }
-    /// The token at offset `n` is the identifier `word` (a contextual keyword: `tag`, `on` and
-    /// `read_by` are not reserved words).
+    /// The token at offset `n` is the identifier `word` (a contextual keyword: `tag` and `on`
+    /// are not reserved words).
     bool atWord(uint32_t n, std::string_view word) const {
         const uint32_t i = offsetOf(n);
         return toks_[i].kind == TK::Identifier && tree_.tokens_.text(i) == word;

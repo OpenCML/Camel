@@ -609,14 +609,6 @@ const std::vector<FateRow> &fateTable() {
             notNode,
             notNode,
             "a declaration fact (a resource name): no node carries it.");
-        add("reads",
-            "*",
-            "#reads (a pass declaration)",
-            notNode,
-            notNode,
-            notNode,
-            notNode,
-            "a declaration fact (the tags a pass reads): no node carries it.");
         add("op",
             "*",
             "#op (a declaration)",

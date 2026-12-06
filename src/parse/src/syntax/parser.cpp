@@ -809,16 +809,16 @@ void ParserImpl::parseFuncDecl() {
     parseFuncDeclRest(m);
 }
 
-/// tagDecl : 'export'? 'tag' identDef typeParams? parentParams? 'on' tagPositions
-///             ('read_by' tagReaders)? whenClause?
+/// tagDecl : 'export'? 'tag' identDef typeParams? parentParams? 'on' tagPositions whenClause?
 ///         | 'export'? 'tag' identDef '=' bracketIdents
 ///
 /// A tag is a name in the namespace of functions and types (design principles 6.2): the
-/// positions after `on` say where it may be written, `read_by` names the passes that read it,
-/// and the second form makes it the group of the tags in the list (`tag finite_math = [no_nans,
-/// no_infs]`). `tag`, `on` and `read_by` are contextual: they are not reserved words, and a
-/// declaration starts with `tag` only when a name, `::`, `(`, `=` or the contextual `on`
-/// follows it.
+/// positions after `on` say where it may be written, and the second form makes it the group of
+/// the tags in the list (`tag finite_math = [no_nans, no_infs]`). A tag declares no readers:
+/// whether a pass reads it is the pipeline's business, not the declaration's (there is no
+/// `#reads`, no `read_by`, and no warning about a tag nothing reads). The words `tag` and `on`
+/// are contextual -- not reserved words -- and a declaration starts with `tag` only when a
+/// name, `::`, `(`, `=` or the contextual `on` follows it.
 ///
 /// A tag's parameters are its own -- they are what a use builds its fact from -- so they are
 /// written in parentheses, a name and a type each (`tag width(w: int) on field`). Its type
@@ -851,10 +851,7 @@ void ParserImpl::parseTagDecl() {
     }
     bump(); // `on`
     parseTagPositions();
-    if (atWord(0, "read_by")) {
-        bump();
-        parseTagReaders();
-    }
+
     if (atWord(0, "when")) {
         parseWhenClause();
     }
@@ -876,8 +873,7 @@ bool ParserImpl::atTagDecl(uint32_t n) const {
 void ParserImpl::parseTagPositions() {
     const size_t m = mark();
     parseTagPositionName();
-    while (cur_ == TK::Comma && !atWord(1, "read_by") &&
-           (peek(1) == TK::Identifier || isKeyword(peek(1))) && !panic_) {
+    while (cur_ == TK::Comma && (peek(1) == TK::Identifier || isKeyword(peek(1))) && !panic_) {
         bump();
         parseTagPositionName();
     }
@@ -906,17 +902,6 @@ void ParserImpl::parseTagPositionName() {
     close(m, NK::IdentDef);
 }
 
-/// tagReaders : identRef (',' identRef)* ','?
-void ParserImpl::parseTagReaders() {
-    const size_t m = mark();
-    parseIdentRef(NK::IdentRef);
-    while (cur_ == TK::Comma && peek(1) == TK::Identifier && !panic_) {
-        bump();
-        parseIdentRef(NK::IdentRef);
-    }
-    eat(TK::Comma);
-    close(m, NK::TagReaders);
-}
 
 /// tagUse : '#' (tagRef | '[' (tagRef (',' tagRef)* ','?)? ']')
 /// The `#` forms of design principles 6.2: `#name`, `#name(args)` and the group

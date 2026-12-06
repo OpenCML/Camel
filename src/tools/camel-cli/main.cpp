@@ -882,13 +882,6 @@ int runCommand(int argc, char *argv[]) {
                     commandLineWarnings.push_back(std::move(*neverRun));
                 }
             }
-            // A tag whose declaration names the passes that read it, written into a pipeline
-            // that has none of them: nothing reads it, so writing it had no effect.
-            for (auto &unread : tagsNeverReadWarnings(Run::resolvedPassList, ctx)) {
-                if (applyWarningPolicy(unread)) {
-                    commandLineWarnings.push_back(std::move(unread));
-                }
-            }
         }
         ctx->dumpModuleWarnings(diagOut, useJsonFormat, commandLineWarnings);
         for (const Diagnostic &warning : commandLineWarnings) {

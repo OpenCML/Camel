@@ -301,9 +301,6 @@ class TagDeclLoad : public StmtLoad {
     const std::vector<Reference> &aliases() const { return aliases_; }
     bool isGroup() const { return !aliases_.empty(); }
 
-    /// The passes the declaration says read it, as written (`std::opt`, `tensor::fuse`).
-    void addReader(Reference reader) { readBy_.push_back(std::move(reader)); }
-    const std::vector<Reference> &readBy() const { return readBy_; }
 
     const std::string toString() const override;
     const std::string geneCode() const override;
@@ -315,7 +312,6 @@ class TagDeclLoad : public StmtLoad {
     std::string when_;
     uint8_t on_ = 0;
     std::vector<Reference> aliases_;
-    std::vector<Reference> readBy_;
 };
 
 } // namespace camel::parse::ast

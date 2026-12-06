@@ -975,8 +975,7 @@ void Builder::checkOperatorDeclaration(
 FuncDecl(Ref ref) : FuncAnno* anno, FuncData ;
 */
 /*
-tagDecl : 'export'? 'tag' identDef typeParams? parentParams? 'on' tagPositions
-            ('read_by' tagReaders)? whenClause?
+tagDecl : 'export'? 'tag' identDef typeParams? parentParams? 'on' tagPositions whenClause?
         | 'export'? 'tag' identDef '=' bracketIdents ;
 The tag is registered here, before any type is declared (visitModule), so that a `#` use reads
 it. It lowers to no node: a tag is a compile-time name, not a value of the program (design
@@ -1007,9 +1006,7 @@ void Builder::visitTagDecl(const AST::node_ptr_t &ast) {
     for (const auto &alias : decl->aliases()) {
         tag.aliases.push_back(alias);
     }
-    for (const auto &reader : decl->readBy()) {
-        tag.readBy.push_back(reader.toString());
-    }
+
     const auto id = camel::core::tag::declare(std::move(tag));
     module_->addDeclaredTag(decl->ref().toString(), id);
     LEAVE("TagDecl");

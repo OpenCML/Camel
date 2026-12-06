@@ -267,7 +267,6 @@ SemanticDiag::TagArgumentNotValue	test/cases/compile/tags/err_tag_argument.cml
 SemanticDiag::TagArgumentType	test/cases/compile/tags/err_float.cml
 SemanticDiag::TagFieldNameAmbiguous	test/cases/compile/static_expansion/tags_field_name_conflict.cml
 SemanticDiag::TagFunctionArgumentNotReadable	test/cases/compile/static_expansion/tags_function_argument.cml
-SemanticDiag::TagHasNoReader	test/cases/modules/rules/reads_target.cml
 SemanticDiag::TagNameAsValue	test/cases/compile/tags/err_tag_as_value.cml
 SemanticDiag::TagNotAPermission	test/cases/modules/rules/err_requires_unknown.cml
 SemanticDiag::TagNotAtPosition	test/cases/compile/tags/err_position.cml

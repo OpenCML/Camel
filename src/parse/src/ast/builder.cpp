@@ -494,11 +494,7 @@ Value Builder::visitTagDecl(cst::TagDecl context) {
                 }
             }
         }
-        if (const auto readers = context->get<cst::TagReaders>()) {
-            for (const auto reader : readers->all<cst::IdentRef>()) {
-                decl->addReader(value_cast<Reference>(visitIdentRef(reader)));
-            }
-        }
+
         if (const auto when = context->get<cst::WhenClause>()) {
             // The condition is kept as written, without the `when` word: a tag carries no
             // instance of its own for the type parameters to be bound in, so what the condition

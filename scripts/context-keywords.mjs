@@ -116,13 +116,6 @@ export const CONTEXT_KEYWORDS = [
         evidence: ['if (!atWord(0, "on")) {'],
     },
     {
-        word: 'read_by',
-        group: 'clause',
-        zh: '标签声明里，位置表之后的 `read_by`（后面是读取这个标签的遍）',
-        en: 'the `read_by` of a tag declaration, after its list of positions (the passes that read the tag follow)',
-        evidence: ['if (atWord(0, "read_by")) {'],
-    },
-    {
         word: 'when',
         group: 'clause',
         zh: '适用条件：函数与规则的签名之后、体之前，以及标签声明的末尾（`func f(x: T) => T when is_integer::<T>()`）',

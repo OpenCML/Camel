@@ -451,7 +451,6 @@ semantic	MatchCaseAfterWildcard	0x100131	warn	This case follows 'case _': it is 
 semantic	MatchWildcardRedundant	0x100132	warn	Every variant of '{0}' is matched before 'case _': the wildcard is never taken.	Naming every variant already covers every value of the enum. Remove 'case _', or remove the case it was meant to stand in for.	none: choice: the repair is a decision only the writer can make	gir
 # Tags (design principles 6.2): the tag is declared for no pass in the pipeline, so nothing
 # reads what was written.
-semantic	TagHasNoReader	0x100160	warn	The tag '{0}' is written, but none of the passes it names ({1}) is in the pipeline.	A tag only allows a pass to do something; with no such pass in the pipeline the tag has no effect. Add the pass it names ('read_by'), or remove the tag.	none: context: the tag has no reader, so either the tag or the reader has to be declared, and that is a design decision	library
 # A dimension name is written once in a signature, so it relates nothing (design principles
 # 5.4): write `?` if the size is not meant as a relation.
 semantic	DimensionNameUsedOnce	0x100161	warn	The dimension name '{0}' is written once in this signature, so it relates nothing.	A name relates the extents that write it. If the size is not a relation, write '?' instead; if it is, write the name in another parameter or in the return type.	none: choice: the repair is a decision only the writer can make	gct

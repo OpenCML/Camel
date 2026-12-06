@@ -230,15 +230,6 @@ bool passKernelLookupInstalled();
 struct CamelPassDescriptor {
     PassDescriptor descriptor;
     std::vector<PassParam> params;
-    /// Records the tags the pass's function declares it reads (`#reads(...)`). The library fills
-    /// this in because it is the layer that knows the module and the function; the registry and
-    /// the rule that writes the reader are the kernel's, and the kernel calls this once a word has
-    /// resolved. It is a callback and not a name so that the tag registry stays where it is: the
-    /// library says which pass, not where readers are kept.
-    ///
-    /// Calling it again is harmless: it writes a reader set, so a second call records the same
-    /// reader. No caller guards against that by counting calls.
-    std::function<void()> declareTagReads;
 };
 
 /// The lookup a pass written in Camel is resolved through, installed by the standard library,
