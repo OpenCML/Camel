@@ -21,11 +21,12 @@
 //   node test/tools/startup-cost.mjs --reps 40       more processes per sample
 //   node test/tools/startup-cost.mjs --samples 9     more samples per command
 //
-// Every line carries the ceiling it is read against and a `result=PASS|FAIL`, and a crossed ceiling
-// is named on standard output (`startup-cost: FAILED <measurement>: cpu median <value> ms exceeds
-// ceiling <bound> ms`) -- the stream the plan keeps. A reason on standard error is a reason the
-// gate's reader never sees. A command that cannot run at all is that measurement's result, not a
-// reason to lose the rest of the log.
+// Every line carries the ceiling it was read against and `result=RECORDED`: the ceiling is a reading
+// now, and the judge is the ratio table (`test/selection/perf-ratios.json`), where each of these
+// numbers is one entry -- `startup.inspect_ops`, `startup.imports_all`, `startup.per_declaration`,
+// `startup.total`. `--only NAME` takes one of those measurements on its own, which is what the plan's
+// entries do. A command that cannot run at all is that measurement's result, not a reason to lose the
+// rest of the log.
 //
 // Node cannot ask for RUSAGE_CHILDREN, so a child's CPU time is the delta of the CPU time of every
 // child reaped so far (`cutime` + `cstime` of /proc/self/stat, fields 16 and 17; spawnSync has
@@ -128,7 +129,7 @@ function camelExe() {
 function usage(message) {
     if (message) console.error(`startup-cost: ${message}`)
     console.error(
-        'usage: node test/tools/startup-cost.mjs [--json] [--reps N] [--samples N] [--camel PATH]'
+        'usage: node test/tools/startup-cost.mjs [--json] [--only NAME] [--reps N] [--samples N] [--camel PATH]'
     )
     process.exit(2)
 }
@@ -509,6 +510,16 @@ const DECLARATION_TOTAL_CEILING_MS = 60
 // one application of the structural assertion.
 const DECLARATION_ROUNDS = 21
 
+// What `--only` may name: the four commands of the entry's own measurement, and the two numbers the
+// declaration rounds produce. Each is one row of the ratio table (the plan has one entry per name).
+const ONLY_NAMES = [...CASES.map((testCase) => testCase.name), 'per_declaration', 'total']
+
+// Whether a printed ceiling is also a verdict. It is not: the ratio table carries these numbers now, and
+// a constant in CPU milliseconds is the second judge the ratio table retired. The number stays on the line
+// as a reading -- a crossed one says the measurement moved, which is what the reader of the table checks
+// against the ratio -- and the entry passes on its own exit code, not on this comparison.
+const ceilingJudges = () => false
+
 function main() {
     const named = takeCamel(process.argv.slice(2), REPO_ROOT, usage)
     CAMEL = named.camel
@@ -518,6 +529,12 @@ function main() {
     const runsPerSample = repsAt >= 0 ? Number(args[repsAt + 1]) : RUNS_PER_SAMPLE
     const samplesAt = args.indexOf('--samples')
     const samples = samplesAt >= 0 ? Number(args[samplesAt + 1]) : SAMPLES
+    const onlyAt = args.indexOf('--only')
+    const only = onlyAt >= 0 ? args[onlyAt + 1] : null
+    if (onlyAt >= 0 && !ONLY_NAMES.includes(only)) {
+        console.error(`startup-cost: --only needs one of ${ONLY_NAMES.join(', ')}`)
+        return 2
+    }
     if (!Number.isInteger(runsPerSample) || runsPerSample < MIN_RUNS_PER_SAMPLE) {
         console.error(
             `startup-cost: --reps needs an integer of at least ${MIN_RUNS_PER_SAMPLE} ` +
@@ -535,7 +552,12 @@ function main() {
     }
     const results = []
     const failures = []
+    // `--only` measures one number for the ratio table: it starts that command (or that half of the
+    // declaration measurement) and nothing else, and the ceiling it prints is a reading, not a verdict --
+    // the case's judge is the ratio gate now (the plan's entries say so), so a crossed number here is
+    // recorded and never failed.
     for (const testCase of CASES) {
+        if (only !== null && only !== 'per_declaration' && only !== 'total' && testCase.name !== only) continue
         // A command that cannot run (a missing file, a crash, a host that cannot read a child's CPU
         // time) is this case's result, not a reason to lose the other three: an exception here used
         // to leave standard output empty, and the plan could only report "expected exit 0, got 1".
@@ -553,29 +575,34 @@ function main() {
         }
         results.push({ name: testCase.name, ceiling_ms: testCase.ceilingMs, ...summary })
         // `--json` is the reporting mode: it prints the numbers and gates nothing.
-        if (!json && summary.median > testCase.ceilingMs) {
+        if (ceilingJudges(only) && !json && summary.median > testCase.ceilingMs) {
             failures.push(
                 `${testCase.name}: cpu median ${summary.median.toFixed(1)} ms exceeds ceiling ${testCase.ceilingMs} ms`
             )
         }
     }
+    // The declaration work is priced once and reported as two numbers, `per_declaration` and `total`:
+    // a `--only` run of either one takes that measurement alone, and a `--only` run of a command does
+    // not start it at all.
     let declarations = null
     try {
-        declarations = declarationCost(DECLARATION_ROUNDS)
+        if (only === null || only === 'per_declaration' || only === 'total') declarations = declarationCost(DECLARATION_ROUNDS)
     } catch (error) {
         // Same rule as the four commands above: name what failed and why on standard output.
         failures.push(`declaration.cost: ${error.message}`)
     }
-    let declarationVerdict = 'PASS'
-    if (declarations !== null) {
-        if (!json && declarations.perDeclaration.median > DECLARATION_CEILING_US) {
+    // Both numbers are rows of the ratio table now (`startup.per_declaration`, `startup.total`): the
+    // ceilings stay on the line as readings and judge nothing (see `ceilingJudges`).
+    let declarationVerdict = ceilingJudges(only) ? 'PASS' : 'RECORDED'
+    if (declarations !== null && ceilingJudges(only) && !json) {
+        if (declarations.perDeclaration.median > DECLARATION_CEILING_US) {
             declarationVerdict = 'FAIL'
             failures.push(
                 `declaration.cost: cpu median ${declarations.perDeclaration.median.toFixed(1)} us per declaration ` +
                     `exceeds ceiling ${DECLARATION_CEILING_US} us`
             )
         }
-        if (!json && declarations.total.median > DECLARATION_TOTAL_CEILING_MS) {
+        if (declarations.total.median > DECLARATION_TOTAL_CEILING_MS) {
             declarationVerdict = 'FAIL'
             failures.push(
                 `declaration.cost: the declaration modules' cpu total ${declarations.total.median.toFixed(1)} ms ` +
@@ -613,7 +640,7 @@ function main() {
             )
             continue
         }
-        const verdict = result.median > result.ceiling_ms ? 'FAIL' : 'PASS'
+        const verdict = !ceilingJudges(only) ? 'RECORDED' : result.median > result.ceiling_ms ? 'FAIL' : 'PASS'
         console.log(
             `startup.cost ${result.name.padEnd(16)} cpu_median=${result.median.toFixed(1)} ms ` +
                 `cpu_min=${result.min.toFixed(1)} cpu_max=${result.max.toFixed(1)} ` +
