@@ -83,3 +83,5 @@ internal/tools/camel-gate.local.json
 tmp_artifacts/
 # The list a relaxed process-traces check appends to (scripts/hooks/relaxed); deleted with the switch.
 scripts/hooks/relaxed-traces.list
+# The timestamp the remote wrapper writes before a run: it is the tool's, not a change to the tree.
+.readings-newer-than
