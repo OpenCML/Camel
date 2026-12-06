@@ -27,21 +27,16 @@
 #pragma once
 
 #include "camel/core/context/frame.h"
-#include "camel/core/operator_table.h"
 #include "camel/core/rtdata.h"
-#include "camel/core/rtdata/tagged.h"
-#include "camel/core/type/composite/tuple.h"
+#include "camel/execute/fault_inputs.h"
 #include "camel/profile/build_mode.h"
 #include "camel/profile/counters.h"
 #include "camel/runtime/exec_plan.h"
-#include "camel/runtime/graph.h"
 #include "camel/utils/assert.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
-#include <optional>
-#include <tuple>
 #include <utility>
 
 namespace camel::execute {
@@ -192,68 +187,12 @@ inline OperatorCallSite siteOfNode(
     return OperatorCallSite{plan, frame, node};
 }
 
-/// The failure an input of the node carries, with the slot the node's own value is written in, or
-/// nothing when no input carries one.
-///
-/// A failure is a value, and it stands in the slot of the value it is the failure of: `T!` is
-/// `Tuple(2){value, null}` for a value and `Tuple(2){zero, Error*}` for a failure
-/// (camel/core/rtdata/tagged.h). So the question "did this node's input fail" is asked of the slot
-/// the input's producer wrote, and the type that says a slot may hold the failed form is the
-/// producer's own declared type -- a slot of a type that has no failed form cannot hold one, and
-/// is not read here.
-///
-/// A node whose input carries a failure does not run: it hands the failure on, into its own slot,
-/// and its rows run as they would after any other value. That is what makes a failed call stop the
-/// work that depended on it without the failure travelling as an exception through the stack.
-///
-/// The one exception is declared, not named: an operator written to see a failed input and decide
-/// for it (`!!`, `case error`; `OperatorTable::declareHandlesFaults`) runs, because reading the
-/// error arm is its work. The declaration is read only when a failure is found, so the path where
-/// nothing failed holds no lock and no lookup.
+/// The failure `node`'s inputs carry, with the slot its own value goes in (fault_inputs.h,
+/// `faultAmongInputs`): the question is asked of the slot each input's producer wrote, so a node
+/// whose input carries a failure does not run, and the failure is what reaches the work after it.
 inline std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>>
-faultAmongInputs(const OperatorCallSite &site) {
-    const camel::runtime::GCGraph *graph = site.plan.graph;
-    if (graph == nullptr || site.node == camel::runtime::kInvalidNodeRef ||
-        site.node >= site.plan.dataIndexByRef.size()) {
-        return std::nullopt;
-    }
-    const auto failedInput = [&](std::span<const camel::runtime::gc_node_ref_t> inputs)
-        -> std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> {
-        for (const camel::runtime::gc_node_ref_t input : inputs) {
-            const camel::runtime::GCNode *producer = graph->node(input);
-            if (producer == nullptr || input >= site.plan.dataIndexByRef.size()) {
-                continue;
-            }
-            const camel::core::type::Type *type = producer->dataType();
-            if (type == nullptr || type->code() != camel::core::type::TypeCode::Tuple ||
-                !camel::core::type::tt::as_ptr<camel::core::type::TupleType>(type)->isFallible()) {
-                continue;
-            }
-            const camel::runtime::gc_data_idx_t inputSlot = site.plan.dataIndexByRef[input];
-            const slot_t value                            = site.frame.get<slot_t>(inputSlot);
-            if (value != NullSlot && camel::core::rtdata::isErrorValue(value)) {
-                // The first failed input in the order the node reads them is the one it hands on.
-                return std::make_pair(site.plan.dataIndexByRef[site.node], value);
-            }
-        }
-        return std::nullopt;
-    };
-    std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> found =
-        failedInput(graph->normInputsOf(site.node));
-    if (!found) {
-        found = failedInput(graph->withInputsOf(site.node));
-    }
-    if (!found) {
-        return std::nullopt;
-    }
-    const camel::runtime::GCNode *node = graph->node(site.node);
-    if (node != nullptr && node->kind == camel::runtime::GCNodeKind::Oper) {
-        const auto *body = graph->nodeBodyAs<camel::runtime::GCOperBody>(site.node);
-        if (body != nullptr && camel::core::OperatorTable::instance().handlesFaults(body->oper)) {
-            return std::nullopt;
-        }
-    }
-    return found;
+faultOfInputs(const OperatorCallSite &site) {
+    return faultAmongInputs(site.plan, site.frame, site.node);
 }
 
 /// Runs `call`, then the rows the plan has at the call's position, and answers what the operator
@@ -263,7 +202,7 @@ faultAmongInputs(const OperatorCallSite &site) {
 /// the call left it, which is what every back end did before there was one place.
 ///
 /// A node one of whose inputs carries a failure does not call at all: the failure is written into
-/// the node's slot and its rows run for it (faultAmongInputs above), so the value that reaches the
+/// the node's slot and its rows run for it (faultOfInputs above), so the value that reaches the
 /// work after it is the failure and not the work's answer.
 ///
 /// Every node kind a back end runs as a node reaches its position through here except two: an
@@ -271,7 +210,7 @@ faultAmongInputs(const OperatorCallSite &site) {
 /// node, whose position is run once per round and whose rows are its exit's --
 /// `applyRefEntriesForLoopExit`, reached from `loopEnd` by every back end.
 template <typename Run> slot_t runNode(const OperatorCallSite &site, Run &&run) {
-    if (const auto failed = faultAmongInputs(site); failed.has_value()) {
+    if (const auto failed = faultOfInputs(site); failed.has_value()) {
         site.frame.set(failed->first, failed->second);
         camel::runtime::applyRefEntriesForNode(site.plan, &site.frame, site.node, failed->second);
         return failed->second;
