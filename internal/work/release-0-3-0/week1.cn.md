@@ -96,3 +96,14 @@ S2 的区①部分（`Local` 端口组、`localPort`、良构三条、编码与�
 ## 本周预估计不完（周初已向决策者报过）
 
 规则引擎地基多半只到“索引 + 收齐匹配 + `matches` + 选参”；`.cmc` 读回只到骨架；图视图迁移只能完成内核区半；计时改库函数顺延到第 2 周初；`循环状态类型`/`整数细则`/`广播编译期错误`/`轴不收负数` 四项大概率顺延。
+
+## 每日审查
+
+- 12-07：`internal/plans/2026-12-07-daily-review.cn.md`（代码 R1–R9、工具 T1–T7）；R1（同步链在内联代码周围放错）与 R2（带写的推导式变成无序）是语义回归，排在本周小项前。
+
+## `has_aux` 三行（决策者 D-1207-15 定，三块都在 0.3.0 做）
+
+- 原则 5.6 已定“类型函数的尖括号里只有类型与编译期的值”，因此②③是落实已定设计、不是扩张；③不新造“类型层按值分支”——类型函数今天已能写多条带 `when` 的声明（`types.cml:225 Gradient<F>` 即 `when is_integer::<T>()`），按值分支即 `when has_aux = GradientAndAux<F>` 与 `when !has_aux = Gradient<F>`，重叠按 `when` 的统一规则判。
+- 只剩两件：①普通参数的 `constas` 默认值（小卡，已派前端车道原地换活）；②类型函数收编译期值参数（名字在类型体与 `when` 里可见，按（函数，类型实参，值实参）缓存，值按实例键的相等比；中卡，接在①后，同一条车道）。
+- 两件合并后，才把 `grad`/`with_grad` 合成一个声明；在那之前 `signatures/autodiff.cml` 一行不动。
+- 卡 ① 交接（树 `front-end-small-b @ 9556c43ecd`，枝 `lane/release-0-3-0-frontend-small-b`，树干净未提交）：①`src/parse/src/syntax/parser.cpp:1497-1500` 去掉 `angled &&`（普通参数列表 `angled == false`），并改 `:1437` 语法注释与 `:1442`“written first”一句；②`src/compile/src/gct/builder_type.cpp:638` 已为每个参数压了 `defaults.norm` 空槽，`:639-665` 的普通参数 `constas` 分支照 `with` 侧 `:594-610`/`:616-617` 补“求默认表达式填进 `defaults.norm.back()` + `:627-630` 的次序检查”；③`src/compile/src/gir/builder_generics.cpp:1162`/`:1747` 的 `ConstasArgumentMissing` 要让“声明里有默认值”豁免，并确认普通参数的默认值填充路径是否覆盖 `constas` 形参（下一轮先读这段 60 行）；④`builder_type.cpp` 的默认值登记牵连 `defaults.norm` 索引语义（`:637` 注释），必须整段读完再改。
