@@ -873,6 +873,23 @@ function formatBatch(baseSha) {
 }
 
 /**
+ * Asks the repository's own process-trace checker (the one the pre-push hook calls) about the
+ * messages of the commits `from..to`. Returns the lines it refuses, or '' when the messages are
+ * clean or the seat has no checker (the hook is then the only reader). Only the message half of its
+ * reading is asked here; the added lines of generated files are the hook's to judge.
+ */
+function commitMessageTraces(from, to) {
+    const checker = path.join(seat, 'scripts', 'check-process-traces.mjs')
+    if (!fs.existsSync(checker)) return ''
+    const run = spawnSync(process.execPath, [checker, '--root', seat, '--range', `${from}..${to}`], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+    const out = `${run.stdout || ''}${run.stderr || ''}`
+    const at = out.indexOf('process traces in commit messages')
+    if (at >= 0) return out.slice(at).split('\n').slice(0, 4).join(' | ')
+    if (run.status === 2) return `the checker could not read ${from.slice(0, 12)}..${to.slice(0, 12)}`
+    return ''
+}
+
+/**
  * The generated-file step: run on the merged tree for every batch, because these files are made from
  * the whole tree and a batch that touched none of them can still make one stale. For each entry the
  * `check` runs first: a current file is not rewritten, so the usual batch pays one check per file.
@@ -911,11 +928,12 @@ function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '', form
     let result = tip
     if (git(['diff', '--cached', '--quiet'], { allowFailure: true }).code !== 0) {
         const title = entries.length > 0 ? 'generated files checked and regenerated on the merged tree' : 'source files formatted on the merged tree'
-        const listed = [
-            ...entries.map((one) => `- ${one.file}: ${one.check}${one.host ? ' (on the host build)' : ''}`),
-            ...formatted.map((one) => `- ${one}: formatted`),
-        ].join('\n')
-        const body = `${title}\n\n${listed}\n`
+        // The files go to the output, not into the message: a message is read by someone asking why a
+        // line changed, and a list of paths (some of them dated records) is what the process-trace
+        // check refuses there.
+        for (const one of entries) process.stdout.write(`merge-batch: generated ${one.file}: ${one.check}${one.host ? ' (on the host build)' : ''}\n`)
+        for (const one of formatted) process.stdout.write(`merge-batch: formatted ${one}\n`)
+        const body = `${title}\n`
         const file = path.join(os.tmpdir(), `merge-batch-${process.pid}.msg`)
         try {
             fs.writeFileSync(file, body)
@@ -924,6 +942,11 @@ function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '', form
             fs.writeFileSync(file, `${title}\n`)
             const tree = git(['rev-parse', `${side}^{tree}`]).out
             result = git(['commit-tree', tree, '-p', tip, '-p', side, '-F', file]).out
+            const refused = commitMessageTraces(tip, result)
+            if (refused) {
+                git(['checkout', '--quiet', '--force', '--detach', tip])
+                fail(2, `the commit message this tool wrote for the generated-file step carries process traces; nothing was pushed: ${refused}`)
+            }
         } finally {
             fs.rmSync(file, { force: true })
         }
@@ -1565,6 +1588,10 @@ function main() {
             remerges++
             pushedOnto = arrived
             git(['checkout', '--quiet', '--detach', arrived])
+            // Every stop below leaves the seat on integration's tip, not on the batch's own tip: a seat
+            // left on the batch has a history that does not hold what integration holds, and its next
+            // push is refused as a non-fast-forward. The batch's tip stays named in the summary.
+            const settle = () => git(['checkout', '--quiet', '--force', '--detach', arrived])
             const lanes = merged.map((one) => one.lane.branch).join(', ')
             const merge = git(
                 ['merge', '--no-ff', '--quiet', '-m', `Merge the batch built at ${tip.slice(0, 12)}: ${lanes}`, tip],
@@ -1578,6 +1605,7 @@ function main() {
             let landed = head()
             const landedFiles = git(['diff', '--name-only', tip, landed]).out.split('\n').filter(Boolean)
             if (!['cheap', 'none'].includes(arrivalClass(landedFiles, generatedFiles))) {
+                settle()
                 process.stdout.write(`merge-batch: the merge onto ${arrived.slice(0, 12)} differs from the batch in a file the build reads; run the batch again from the new tip\n`)
                 break
             }
@@ -1600,8 +1628,17 @@ function main() {
             ]
             const red = gates.find((command) => spawnSync(command, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).status !== 0) ?? (planAdded && planAdded.length > 0 ? `${PLAN_FIELDS_CHECK}: ${planAdded.length} finding(s) the batch adds` : undefined)
             if (red) {
-                git(['checkout', '--quiet', '--force', '--detach', tip])
+                settle()
                 process.stdout.write(`merge-batch: the merge onto ${arrived.slice(0, 12)} fails a cheap check (${red}); run the batch again from the new tip\n`)
+                break
+            }
+            // What is pushed next is the landing, and it has to hold what integration held when it was
+            // made; anything else is refused at the push and says nothing about why.
+            if (git(['merge-base', '--is-ancestor', arrived, 'HEAD'], { allowFailure: true }).code !== 0) {
+                const wrong = head()
+                settle()
+                process.stdout.write(`merge-batch: the landing ${wrong.slice(0, 12)} does not contain ${arrived.slice(0, 12)}, which integration holds; nothing is pushed
+`)
                 break
             }
             carryRecords(tip, landed)
