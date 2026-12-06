@@ -1,0 +1,12 @@
+/**
+ * An exported function that is not generic writes the type it gives: a module that imports it
+ * reads the declaration and never the body (design principles 4.4). This one leaves it out.
+ */
+
+export func double(x: int) {
+    return x * 2
+}
+
+func main() sync {
+    println(double(2))
+}

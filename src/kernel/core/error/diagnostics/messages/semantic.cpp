@@ -2046,6 +2046,22 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::TopLevelValueHasEffect,
+            {
+                "TopLevelValueHasEffect",
+                "A module's top level declares values and constants; a write outside the program belongs in a function or in the entry, and computing '{0}' here reaches outside.",
+                "A module's top level is evaluated once, when the module is loaded, so printing or writing a file there would happen before `main` runs -- in every program that imports the module, whether or not it reads the value (design principles 205: a write is a root of the region it is written in, and an import runs no code). A value the top level computes from its own declarations is a constant; a call that reaches outside -- a `sync` function, or an operator that writes a resource -- belongs in a function, which `main` or a function it calls runs.",
+            },
+        },
+        {
+            SemanticDiag::ExportedFunctionNeedsResultType,
+            {
+                "ExportedFunctionNeedsResultType",
+                "The exported function '{0}' writes no return type.",
+                "A module that imports an exported function reads its declaration and never its body (design principles 4.4), and a function that is not generic has no head parameter the result could depend on, so what it gives is written after `=>`. A private function may leave the return type out and have it inferred from the body, and a generic one may leave it out and have it inferred for each instance. Write `=> T` after the parameter list.",
+            },
+        },
+        {
             SemanticDiag::ExitInUnusedBranch,
             {
                 "ExitInUnusedBranch",

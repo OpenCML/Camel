@@ -1,0 +1,17 @@
+/**
+ * The same write inside a function is fine: a function runs when it is called, and `main` is
+ * where a program's writes belong (design principles 205).
+ */
+
+func make_unit() => (float, float) sync {
+    println('making the unit vector')
+    return (1.0, 0.0)
+}
+
+func unit() => (float, float) sync {
+    return make_unit()
+}
+
+func main() sync {
+    println(unit().0)
+}
