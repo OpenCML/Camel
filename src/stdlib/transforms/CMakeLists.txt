@@ -13,7 +13,6 @@ add_camel_module(
     reinterp_operator.cpp
     reinterp_walk.cpp
     refusal_text.cpp
-    remat_operator.cpp
     rule_expand.cpp
     fold_loop.cpp
     split.cpp

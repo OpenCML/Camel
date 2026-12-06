@@ -5,9 +5,10 @@
  * `first_with_as_param(f)` as an operator of the `transforms` module (see
  * first_with_as_param_operator.h).
  *
- * The wiring is `remat`'s and `jvp`'s: a type resolver, a kernel and the three registrations. What
- * the kernel does is `remat`'s too -- clone `f`'s graph into a member of a `GraphDraftGroup` and
- * answer a function value over the copy -- with one difference that is the whole of the transform:
+ * The wiring is `jvp`'s: a type resolver, a kernel and the three registrations. What the kernel
+ * does is what a graph-copying transform does -- clone `f`'s graph into a member of a
+ * `GraphDraftGroup` and answer a function value over the copy -- with one difference that is the
+ * whole of the transform:
  * the clone's first declared `with` port is registered as an ordinary port, in front of the ones
  * the source graph had, and the copied signature says the same thing.
  *
@@ -143,9 +144,9 @@ FunctionType *firstWithAsParamSignature(FunctionType *function) {
 
 namespace {
 
-/// The type of the call: `(f: F) => firstWithAsParamSignature(F)`. The reinterpreted function is the
-/// *exit* type, not the whole type, so a call of the operator is typed as the function it answers
-/// (the shape `rematOperatorSignature` and `jvpOperatorSignature` have).
+/// The type of the call: `(f: F) => firstWithAsParamSignature(F)`. The reinterpreted function is
+/// the *exit* type, not the whole type, so a call of the operator is typed as the function it
+/// answers (the shape `jvpOperatorSignature` has).
 FunctionType *firstWithAsParamOperatorSignature(FunctionType *function) {
     FunctionType *reinterpreted = firstWithAsParamSignature(function);
     if (reinterpreted == nullptr) {
@@ -294,8 +295,8 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             draft.appendNormPort(port);
         }
         // The captures of the source graph are ports too, and the copy has to declare them or a
-        // call through the reinterpreted value binds nothing (the defect `remat_operator.cpp`
-        // records for the same copy).
+        // call through the reinterpreted value binds nothing: a copy that declared none binds
+        // nothing for a call through the value and answers the zero of every capture's slot.
         for (rt::gc_node_ref_t port : cloned.closureNodes) {
             draft.appendClosureNode(port);
         }

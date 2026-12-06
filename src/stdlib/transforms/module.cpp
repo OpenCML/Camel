@@ -12,7 +12,6 @@
 #include "jvp_operator.h"
 #include "node_operator.h"
 #include "reinterp_operator.h"
-#include "remat_operator.h"
 #include "split.h"
 #include "split_operator.h"
 #include "transpose_operator.h"
@@ -60,9 +59,6 @@ class TransformsExecutor : public Executor {
         for (auto &[name, kernel] : camel::transforms::reinterpOperatorKernels()) {
             all[name] = kernel;
         }
-        for (auto &[name, kernel] : camel::transforms::rematOperatorKernels()) {
-            all[name] = kernel;
-        }
         for (auto &[name, kernel] : camel::transforms::firstWithAsParamOperatorKernels()) {
             all[name] = kernel;
         }
@@ -78,7 +74,6 @@ TransformsModule::TransformsModule(context_ptr_t ctx) : BuiltinModule("transform
     camel::transforms::registerVmapOperatorMetadata();
     camel::transforms::registerSplitOperatorMetadata();
     camel::transforms::registerReinterpOperatorMetadata();
-    camel::transforms::registerRematOperatorMetadata();
     // `jvp` and `vmap` are not operators of this module: they are the library's `reinterp<jvp>` and
     // `reinterp<vmap>` (transforms.cml), and their hosts are registered beside the metadata below.
     // `transpose` is the second one, and it is the same kind of value: the pullback of a linear
@@ -92,12 +87,6 @@ TransformsModule::TransformsModule(context_ptr_t ctx) : BuiltinModule("transform
     }
     // `split` cuts a lifted function into the two halves `vjp` is written with (split.cpp).
     for (const auto &group : camel::transforms::splitOperatorGroups()) {
-        exportEntity(group->name(), group);
-    }
-    // `remat` marks a function's graph as recomputable on the backward pass (remat_operator.cpp);
-    // the values are the function's, so the mark is a property of the graph and not a second
-    // meaning of the call.
-    for (const auto &group : camel::transforms::rematOperatorGroups()) {
         exportEntity(group->name(), group);
     }
     // `first_with_as_param` reinterprets a signature: it answers a copy of the function's graph

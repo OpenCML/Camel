@@ -8,6 +8,7 @@
  */
 
 #include "camel/core/operator_table.h"
+#include "camel/core/tags.h"
 #include "camel/core/type/tree.h"
 #include "graph/graph_view.h"
 #include "node_operator.h"
@@ -2108,7 +2109,7 @@ SplitGraph cutLoopGraph(
     if (takenAfterTheLoop != 0) {
         os << " after=" << takenAfterTheLoop;
     }
-    if (function->recomputesOnBackward()) {
+    if (camel::core::tag::declaresRecompute(*function)) {
         os << " recompute=1";
     }
     os << " kind=" << camel::core::loopKindName(cut.body.kind) << " states=" << stateCount

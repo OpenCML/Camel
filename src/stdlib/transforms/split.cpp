@@ -9,6 +9,7 @@
 
 #include "camel/core/derivative.h"
 #include "camel/core/source/ids.h"
+#include "camel/core/tags.h"
 #include "camel/core/type/enum.h"
 #include "camel/runtime/branch_draft.h"
 
@@ -988,10 +989,11 @@ bool planBranch(
             }
             const uint32_t at = function->nodeRegion(ref);
             if (at == arm.region && node->kind == rt::GCNodeKind::Oper &&
-                function->recomputesOnBackward() && !waitsOnAStatement(*function, ref)) {
+                camel::core::tag::declaresRecompute(*function) &&
+                !waitsOnAStatement(*function, ref)) {
                 // The rule is the straight-line body's: a value the tangent side reads crosses the
                 // cut and is stored, unless the graph says its values are computed again on the
-                // backward pass (`remat`, `residualsOf`), and then only what the backward half
+                // backward pass (`#recompute`, `residualsOf`), and then only what the backward half
                 // already has crosses. An arm that is told so computes the operator again from what
                 // it reads, which is classified below like any other read.
                 for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
@@ -1443,15 +1445,15 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
         }
     }
     // Program order: the parameters by their index, then the computed values by their node.
-    // A graph that says its calls are recomputed on the backward pass (`remat`,
-    // kGraphFlagRecomputeBackward, camel/runtime/graph.h) crosses the cut with its parameters and
-    // nothing else: every other value is computed again in the backward half from them, because a
+    // A graph that says its calls are recomputed on the backward pass (the `#recompute` fact,
+    // camel/core/tags.h) crosses the cut with its parameters and nothing else: every other value is
+    // computed again in the backward half from them, because a
     // value that is not a residual is not where Half's walk stops -- it copies what produces it
     // instead (the `crossesCut` branch of copyHalf). The mark says "store less, compute again", and
     // this is the whole of what it buys at the cut: the parameters are what the call is given, and
     // what the body made of them is not carried. The values are the same either way; only the count
     // of what crosses the cut changes, which is why the reading below prints the mark beside it.
-    if (lifted.recomputesOnBackward()) {
+    if (camel::core::tag::declaresRecompute(lifted)) {
         std::erase_if(found, [&portIndex, &linearHalves](gc_node_ref_t ref) {
             if (std::find(linearHalves.begin(), linearHalves.end(), ref) != linearHalves.end()) {
                 // A linear half is not recomputed here: it is the callee's own second half, and
@@ -2805,7 +2807,7 @@ SplitGraph cutBranchGraph(
                ? forwardMade->funcType()->toString()
                : std::string("-"))
        << " residuals=" << built.residuals << " arms=" << arms.size();
-    if (function->recomputesOnBackward()) {
+    if (camel::core::tag::declaresRecompute(*function)) {
         os << " recompute=1";
     }
     os << '\n';
@@ -4255,10 +4257,10 @@ SplitGraph buildSplitGraph(
                ? forwardMade->funcType()->toString()
                : std::string("-"))
        << " residuals=" << built.residuals;
-    // Printed only when the graph being cut carries the mark, so every other cut keeps the line it
-    // had: `remat`'s own line says the property was set, and this one says what the cut did with
-    // it.
-    if (function->recomputesOnBackward()) {
+    // Printed only when the graph being cut carries the `#recompute` fact, so every other cut keeps
+    // the line it had: this one says what the cut did with the fact -- the values the backward half
+    // computes again are not residuals.
+    if (camel::core::tag::declaresRecompute(*function)) {
         os << " recompute=1";
     }
     os << '\n';

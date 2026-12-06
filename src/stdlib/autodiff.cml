@@ -39,12 +39,10 @@
  * and `jvp` is forward mode (the result and its tangent along a direction); both land with the
  * autodiff lane, not before they work.
  *
- * The memory-for-recomputation transform -- `remat` -- is not here: it is a transform of the
- * `transforms` module (`lib/transforms/signatures/transforms.cml`), because what it changes is a property of
- * a graph and a call site, not a derivative. JAX calls the same transform `jax.checkpoint` and, by
- * its other name, `jax.remat`; in this tree "checkpoint" is the persistence module
- * `lib/ckpt/ckpt.cml` and stays that, so the transform takes the other word and there is no second
- * name for a reader to disambiguate.
+ * Trading memory for recomputation is a label, not a transform of this module: `#recompute` on a
+ * function says its calls store no residual and are computed again on the backward pass, and it is
+ * a standard tag of the core (`lib/prelude.cml` is where the derivative tags are declared; this one
+ * needs no rule). Nothing about a derivative changes, so there is nothing here to name.
  *
  * What is left here is the engine: this module's four transforms are C++ (`src/stdlib/autodiff/`),
  * and the derivative rules are the C++ compiler's. Everything a program can *write* has moved out
