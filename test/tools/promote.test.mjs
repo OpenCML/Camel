@@ -109,6 +109,7 @@ write(path.join(repo, '.gitignore'), 'internal/tools/camel-gate.local.json\n')
 // scripts/test.js (a verdict tool, copied above) hands its arguments to the runner; this one answers the
 // back-end question the way a selection file with no limit does.
 write(path.join(repo, 'test/runner.mjs'), "export function main() { console.log('(no limit: every back end)') }" + String.fromCharCode(10))
+
 const first = commitAll(repo, 'first')
 git(repo, ['update-ref', 'refs/remotes/origin/develop', first])
 write(path.join(repo, 'internal/reports/2026-11-24-promotion-4-reds.tsv'), 'p\told_red\nq\tother_old_red\n')
@@ -123,6 +124,32 @@ commitAll(repo, 'feature work')
 git(repo, ['checkout', '--quiet', 'main'])
 git(repo, ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'merge', '--quiet', '--no-ff', '-m', 'merge feature', 'feature'])
 const tip = git(repo, ['rev-parse', 'HEAD'])
+
+// A second repository whose previous promotion recorded a card for a red (`accepted_tip_reds`): the
+// card of a known red is read from the record, not only from this job's own `--reds`.
+const cardRepo = path.join(root, 'repo-card')
+fs.cpSync(repo, cardRepo, { recursive: true })
+write(path.join(cardRepo, 'internal/reports/2026-11-25-promotion-5-reds.tsv'), '# 1 failed in this layer; 0 taken in as known; 1 left in this table\n# plan\ttest\tclass\tevidence\np\told_red\texit\tstatus=fail\n')
+write(
+    path.join(cardRepo, 'internal/reports/2026-11-25-promotion-5.record.json'),
+    JSON.stringify({
+        kind: 'promotion',
+        promotion: 5,
+        tip: first,
+        accepted_tip_reds: [{ plan: 'p', test: 'old_red', run: 'the layer', load: 'load', baseline_same_red: 'same red', item: 'C-1204-214' }],
+    }),
+)
+const cardTip = commitAll(cardRepo, 'reports of promotion 5, which recorded a card')
+
+// A third repository that holds the explicit card table and nothing else: a case no registration
+// covers, with the item that owns it.
+const tableRepo = path.join(root, 'repo-card-table')
+fs.cpSync(repo, tableRepo, { recursive: true })
+write(
+    path.join(tableRepo, 'internal/reports/2026-11-26-promotion-reds-cards.tsv'),
+    '# plan\tentry\titem\np\told_red\tC-1204-214\n',
+)
+const tableTip = commitAll(tableRepo, 'the explicit card table')
 
 // ---- the stubs: one for the layer, one for the publish
 write(
@@ -224,9 +251,11 @@ function scenario(overrides) {
     write(path.join(dir, 'scenario.json'), JSON.stringify(doc))
     const q = (p) => `"${slash(p)}"`
     const args = [
-        '--repo', repo,
+        // A scenario may name another repository (one whose reports say more than the shared one):
+        // its tip is the commit that repository's reports are read at.
+        '--repo', doc.repo ?? repo,
         '--state-dir', path.join(dir, 'state'),
-        '--tip', tip,
+        '--tip', doc.tip ?? tip,
         // The layer the stub reads is the fast layer, and it says so: `promote.mjs` refuses a layer
         // command that names no tier, because a plan run with no tier reads the plan file's own default.
         '--layer', `node ${q(path.join(stubs, 'layer.mjs'))} "{worktree}" ${q(path.join(dir, 'scenario.json'))} --tier fast`,
@@ -234,6 +263,8 @@ function scenario(overrides) {
         '--cleanup', `node ${q(path.join(stubs, 'cleanup.mjs'))} ${q(path.join(dir, 'cleanup.log'))}`,
         '--publish-command', `node ${q(path.join(stubs, 'publish.mjs'))} {sha} "{worktree}" ${q(path.join(dir, 'published.json'))}`,
         '--list-cases-command', `node ${q(path.join(stubs, 'listcases.mjs'))} ${q(path.join(dir, 'scenario.json'))}`,
+        // A registered red carries the item (the card) that owns it: `--reds` needs its reason too.
+        ...(doc.reds ? ['--reds', doc.reds, '--reason', doc.redsReason ?? 'registered for the fixture'] : []),
         '--no-fetch',
         '--no-verify-publish',
         '--heartbeat-interval', '1',
@@ -433,6 +464,75 @@ if (want('compare')) {
     const files = reportsOf(job)
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
     check('the record names the tier its summary measured', record.tier === 'fast', JSON.stringify(record.tier))
+}
+
+// ---- a red is known by the case it belongs to and the card that owns it, not by the back end
+// An entry measured over several back ends is one case per back end, and one defect makes all of them
+// red. The cards come from the job's own `--reds` registration, the previous promotion's record and
+// the explicit table; the rule never widens past the case, and never without a card.
+const CARD_READING_ROWS = [...BASE_ROWS, row('p', 'old_red.jit', 'fail'), row('p', 'other_case.jit', 'fail')]
+const byCard = (job, files) => {
+    const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : { comparison: {} }
+    return { record, known: record.comparison?.known_by_card || [] }
+}
+{
+    // The job's registration names the case with the item that owns it: the copy the table holds
+    // (`.fvm`) is registered, the copies it does not hold (`.jit`) follow the same card.
+    const s = scenario({
+        rows: [...BASE_ROWS, row('p', 'old_red.jit', 'fail')],
+        reds: 'p\told_red.fvm\tthe layer\tload\tsame red\tC-1204-214',
+    })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    const { known } = byCard(job, reportsOf(job))
+    check(
+        'a registered card answers for every back end copy of its case',
+        job.verdict === 'no new red' && known.length === 1 && known[0].case === 'p old_red.jit' && known[0].card === 'C-1204-214',
+        `${job.verdict} ${JSON.stringify(job.newReds)} ${JSON.stringify(known)} ${job.error ?? ''}`,
+    )
+}
+{
+    // The same reading with no card anywhere: the copy the table does not hold is a new red, and so is
+    // any copy of a case no card names -- the rule is not "a plan with one known red is exempt".
+    const s = scenario({ rows: CARD_READING_ROWS })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    const { known } = byCard(job, reportsOf(job))
+    check(
+        'without a card the other back end copy is still a new red',
+        job.verdict === 'new red' &&
+            (job.newReds || []).join() === 'p old_red.jit,p other_case.jit' &&
+            known.length === 0,
+        `${job.verdict} ${JSON.stringify(job.newReds)} ${JSON.stringify(known)}`,
+    )
+}
+{
+    // The previous promotion recorded the registration: its record is where the card is read from.
+    const s = scenario({ repo: cardRepo, tip: cardTip, rows: CARD_READING_ROWS })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    const files = reportsOf(job)
+    const record = files['promotion-6.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-6.record.json'], 'utf8')) : { comparison: {} }
+    const known = record.comparison?.known_by_card || []
+    check(
+        'the card of the previous promotion\'s record answers for the case too',
+        job.verdict === 'new red' && (job.newReds || []).join() === 'p other_case.jit' && known.length === 1 && known[0].card === 'C-1204-214',
+        `${job.verdict} ${JSON.stringify(job.newReds)} ${JSON.stringify(known)} ${job.error ?? ''}`,
+    )
+}
+{
+    // The explicit table names a card for a case no registration covers.
+    const s = scenario({ repo: tableRepo, tip: tableTip, rows: CARD_READING_ROWS })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    const files = reportsOf(job)
+    const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : { comparison: {} }
+    const known = record.comparison?.known_by_card || []
+    check(
+        'the explicit card table answers for a case no registration names',
+        job.verdict === 'new red' && (job.newReds || []).join() === 'p other_case.jit' && known.length === 1 && known[0].case === 'p old_red.jit',
+        `${job.verdict} ${JSON.stringify(job.newReds)} ${JSON.stringify(known)} ${job.error ?? ''}`,
+    )
 }
 
 // The gpu observation's reds are the cases of a second plan run, and until the tooling wrote one row

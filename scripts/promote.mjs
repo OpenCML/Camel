@@ -101,6 +101,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fetchedSince, runNameOfLog, summaryOfRun } from './lib/fetched.mjs'
 import { movedTarget } from './lib/case-name-parts.mjs'
+import { CARD_TABLE_NAME, cardsByCase, knownByCardOf, parseCardTable } from './lib/promotion-cards.mjs'
 import { listBackends } from './lib/list-backends.mjs'
 import { judgeReading, layerChange } from './lib/promotion-compare.mjs'
 import { releaseRefusal } from './lib/promotion-build.mjs'
@@ -1134,11 +1135,15 @@ function previousPromotion(repo, ref, reports, { remote = null, log = () => {} }
     const table = tables.get(n)
     const names = parseRedTable(git(repo, ['show', `${ref}:${table.file}`]))
     let tip = null
+    // The whole record of that promotion, when there is one: the tip, the tier, and the reds it
+    // registered with the item that owns each (`accepted_tip_reds`).
+    let recordDoc = null
     // Records written before the tier was read from the summary all measured the fast layer.
     let tier = 'fast'
     if (records.has(n)) {
         try {
             const record = JSON.parse(git(repo, ['show', `${ref}:${records.get(n).file}`]))
+            recordDoc = record
             tip = record.tip || null
             if (typeof record.tier === 'string' && record.tier) tier = record.tier
         } catch {
@@ -1163,7 +1168,7 @@ function previousPromotion(repo, ref, reports, { remote = null, log = () => {} }
             )
         }
     }
-    return { n, names, table: table.base, tip, cases, tier }
+    return { n, names, table: table.base, tip, cases, tier, record: recordDoc }
 }
 
 function readSummary(file) {
@@ -1525,9 +1530,34 @@ async function runWorker(flags) {
         // not accepted, and the red it named is judged new again.
         const acceptedAtStart = (first.tipReds?.rows || []).filter((row) => !tipRedVoid(repo, tip, row))
         const acceptedAtStartKeys = new Set(acceptedAtStart.flatMap(tipRedKeys))
+        // A red is known by the case it belongs to and the card that owns it, not by the back end the
+        // runner happened to read it with. An entry that declares back ends is one case per back end
+        // (`attempt.library.inline_opt.fvm`, `.jit`, `.nvm`, `.prl`), and one defect makes all of them
+        // red: a promotion that recorded it per back end would count one card as four new reds, and the
+        // three copies the previous reading did not hold would refuse the promotion. So the card of a
+        // registered red is held for its whole case, and a red of any copy of that case is known by
+        // it. The widening stops at the case: a copy of a case no card names is still new, and a plan
+        // is never exempt as a plan -- the card has to exist and has to name this case.
+        //
+        // A red known only because the previous table lists it, with no item behind it, keeps comparing
+        // by its exact name: the table says a red, not who owns it. The cards come from where a card is
+        // written -- this job's `--reds` registration, the registration the previous promotion recorded
+        // (`accepted_tip_reds`), and the explicit table -- and the nearer statement comes first.
+        //
+        // A back end is what the runner's own vocabulary says (`run_<name>` in test/vars.toml): the
+        // verdict tools are byte-identical at the tip by the check above, so this tool's runner is the
+        // one the layer ran with.
+        const caseRunner = await import('../test/tools/run-tests.mjs')
+        const cardRows = []
+        for (const row of acceptedAtStart) cardRows.push({ plan: row.plan, entry: row.test, item: row.item })
+        for (const row of previous.record?.accepted_tip_reds || []) if (!tipRedVoid(repo, tip, row)) cardRows.push({ plan: row.plan, entry: row.test, item: row.item })
+        for (const row of promotionCardRows(repo, tip, dir, config.reports)) cardRows.push(row)
+        const cardOfCase = cardsByCase(cardRows, caseRunner.isBackEndName)
         const found = judged.newReds.slice().sort()
         const named = (key) => key.replace('\t', ' ')
-        const newReds = found.filter((key) => !acceptedAtStartKeys.has(key) && !acceptedAtStartKeys.has(named(key)))
+        const byStart = found.filter((key) => !acceptedAtStartKeys.has(key) && !acceptedAtStartKeys.has(named(key)))
+        const { newReds, knownByCard } = knownByCardOf(byStart, cardOfCase, caseRunner.isBackEndName)
+        for (const row of knownByCard) appendLog(dir, `[card] ${row.case}: known by the card ${row.card} -- a copy of this case is registered with it, and one defect makes every back end of the case red`)
         for (const row of acceptedAtStart) appendLog(dir, `[accepted] ${row.plan}/${row.test}: known on this tip (${first.tipReds.reason}); owned by ${row.item}`)
         const firstRead = judged.firstRead.slice().sort()
         const vanished = [...previous.names].filter((key) => !red.has(key)).sort()
@@ -1642,6 +1672,10 @@ async function runWorker(flags) {
                 attributed_reds: newReds.length - unanswered.length,
                 unattributed_reds: unanswered.map(display),
                 vanished_reds: vanished.length,
+                // The reds this reading found whose case a card already owns, with that card: neither
+                // known by this table (it did not hold that exact name) nor new (the defect is
+                // answered for).
+                known_by_card: knownByCard,
                 red_names_file: `${config.reports}/${redsName}`,
                 // What this reading measured that the one before it did not. A layer added is a first
                 // reading of it: its reds are named, and they are neither known (nothing measured them
@@ -2225,6 +2259,29 @@ function itemState(repo, item) {
 function itemClosed(repo, item) {
     const { stage, status } = itemState(repo, item)
     return ITEM_CLOSED_STAGE.test(stage.trim()) || /^(closed|done|complete)/i.test(status.trim())
+}
+
+/**
+ * The explicit card table of the measured tip: a card for a case no registration covers. The newest
+ * table in the reports directory is read, and a row it cannot read is said out loud -- a card
+ * silently dropped is a card the promotion would then count as a new red.
+ */
+function promotionCardRows(repo, tip, dir, reports) {
+    const listing = git(repo, ['ls-tree', '--name-only', `${tip}:${reports}`], { allowFailure: true })
+    if (!listing) return []
+    const files = listing
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => CARD_TABLE_NAME.test(line))
+        .sort()
+    if (files.length === 0) return []
+    const file = files[files.length - 1]
+    const text = git(repo, ['show', `${tip}:${reports}/${file}`], { allowFailure: true })
+    if (!text) return []
+    const { rows, refused } = parseCardTable(text)
+    for (const why of refused) appendLog(dir, `[card] ${file} refused: ${why}`)
+    if (rows.length > 0) appendLog(dir, `[card] ${rows.length} card statement(s) from ${reports}/${file}`)
+    return rows
 }
 
 // The ways a job names a red, and the ways a registration's plan/test pair can match one.
