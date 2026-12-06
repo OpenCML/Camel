@@ -99,13 +99,13 @@ timeout_ms = 30000
 
 [[tests]]
 name = "writings.nop_does_not_widen_the_rule"
-desc = "The refusal still stands for a pass that reads the program: `std::nop` declaring that it takes the state declares nothing for anyone else, so the same saturation followed by `std::opt` is still refused with PassNeedsExtraction, naming the extraction to put before the pass. The pass it names is `std::defunctionalize`, the fixed lowering step the pipeline runs ahead of `std::opt`; the optimizer behind it reads the program too and is refused for the same reason. The two readings differ -- this one exits 1, `writings.nop_takes_the_state` exits 0 -- which is what makes the pair evidence and not a run that stopped refusing everything."
+desc = "The refusal still stands for a pass that reads the program: `std::nop` declaring that it takes the state declares nothing for anyone else, so the same saturation followed by `std::opt` is still refused with PassNeedsExtraction, naming the extraction to put before the pass. The pass it names is `std::opt` -- the pass the pipeline wrote, which is the one refused (design principles 9.1, 9.2: the driver runs what the program wrote and inserts no step ahead of it), and the lowering `std::opt` runs inside itself reads the program too. The two readings differ -- this one exits 1, `writings.nop_takes_the_state` exits 0 -- which is what makes the pair evidence and not a run that stopped refusing everything."
 kind = "behavior"
 case = "../../../cases/mm/writings/saturate_draw.cml"
 args = ["${case}", "std::cxx::saturate", "std::opt", "std::nop"]
 
 expect_exit = 1
-expect_output_contains = ["PassNeedsExtraction", "std::defunctionalize", "rewrite::extract cost="]
+expect_output_contains = ["PassNeedsExtraction", "Pass 'std::opt' cannot take the program", "rewrite::extract cost="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 

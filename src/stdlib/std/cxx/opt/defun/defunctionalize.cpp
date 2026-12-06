@@ -1230,9 +1230,9 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
         }
     }
     // A pass that silently gives up looks exactly like one that found nothing to do: every family
-    // it leaves as written is named with the reason, on the report line and as a warning. A pass
-    // the pipeline inserted says nothing: its report would be written on the program's own output,
-    // and the program did not ask for it.
+    // it leaves as written is named with the reason, on the report line and as a warning. The run
+    // `std::opt` makes of this step says nothing: its report would be written on the program's own
+    // output, and the program did not ask for it.
     const auto reportRefused = [&] {
         if (!report_) {
             return;
@@ -1917,8 +1917,9 @@ namespace {
 using camel::execute::PassKernel;
 
 /// The lowering step itself. `report` is declared in stdlib/std.cml with a default of true: a
-/// program that names the pass is asking what it did, and the pipeline runs it with the parameter
-/// off (`fixedLoweringSteps`), so an inserted step writes nothing on the program's own output.
+/// program that names the pass is asking what it did, and `std::opt` -- which runs this step first,
+/// as part of its own definition -- runs it with the parameter off, so the optimizer's own run
+/// writes nothing on the program's own output.
 const PassKernel defunctionalizeKernel(
     "std:defunctionalize",
     [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
