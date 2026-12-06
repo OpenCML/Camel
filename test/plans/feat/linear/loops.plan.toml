@@ -886,6 +886,19 @@ expect_stdout_exact = "box 0\nbox 0\nbox 0\n0\nset 1\nset 2\nset 3\n0\n3\n4\n6\n
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
+[[tests]]
+name = "loops.carried_var_after_stream_loop"
+desc = "A `for` over an interval carries a `var` the program reads after it, and what the `var` takes is the state's component of the loop's value, not the machine the loop runs. `range(0, 2, 1)` is a value whose `__iter__` is a stream, so the loop is the machine that polls it -- the stream, the flag that says the stream is over, and the states behind them -- and its value is that tuple; a read of the carried `var` after the loop printed the tuple itself (a stream where an `int` or an array belonged) until the hand-out said which of the loop's components the state sits at. One `var` (2), two `var`s (220: whether the loop's value wraps the states is a question about that value, not about how many states the program wrote), and an array written in place ([7, 7, 3, 4], the shape a captured array had when the type of the value handed to it disagreed with the value) all print the state. Every back end runs the same graph."
+kind = "behavior"
+case = "../../../cases/linear/loops/carried_var_after_stream_loop.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "2\n220\n[7, 7, 3, 4]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
 # A `let` in a loop body that names a state the loop head carries is a name of the round's value of
 # its own (`:struct/copy_arr`, the same operator the loop rewrite gives a carried array): the path
 # write after it copies, so the name keeps the value the round started with.

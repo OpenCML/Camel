@@ -2507,18 +2507,19 @@ node_handle_t Builder::attachVisibleLoopState(
 
 void Builder::handCarriedStatesOut(
     node_handle_t loopNode, const std::vector<LoopCarriedState> &carried,
-    const std::vector<Type *> &states, size_t firstState, uint32_t firstMember,
+    const std::vector<Type *> &states, size_t firstState, uint32_t firstMember, bool wrapped,
     const GCT::node_ptr_t &gct) {
     // A `var` the body wrote is a state of the loop, so a read written after the loop reads the
     // state the loop hands out: the component of the loop's value at the position the state has
-    // among the loop's states. The value is a tuple whenever the loop has several states, so the
-    // component is read out of it; the read stands in the region the loop is written in, which is
-    // where a read after the loop looks for it.
-    const bool tupleValue = states.size() > 1;
+    // among the loop's states. Whether that value is a tuple is not a question about the program's
+    // states alone -- a loop over a stream runs a machine whose value keeps the stream and the flag
+    // that says it is over in front of them (buildStreamLoop) -- so the caller says it, and this
+    // reads the component out of the tuple it was told about; the read stands in the region the
+    // loop is written in, which is where a read after the loop looks for it.
     for (size_t j = 0; j < carried.size(); ++j) {
         const size_t index  = firstState + j;
         node_handle_t value = loopNode;
-        if (tupleValue) {
+        if (wrapped) {
             value = memberReadNodeOf(
                 loopNode,
                 states[index],
@@ -3946,7 +3947,14 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // arm around it has the join carry it. The stream path hands its states out the same way
     // (buildStreamLoop): one function, so the two forms of a loop cannot come to read the value the
     // other one leaves.
-    handCarriedStatesOut(loopNode, carried, stateTypes, declaredStates, 0, gct);
+    handCarriedStatesOut(
+        loopNode,
+        carried,
+        stateTypes,
+        declaredStates,
+        0,
+        stateTypes.size() > 1,
+        gct);
     if (splitApplied) {
         // The programme sees the struct, not its parts: it is rebuilt from the loop's value,
         // once, in the layout of the type the state had (nested structs included). Nothing of
@@ -4396,7 +4404,7 @@ node_handle_t Builder::buildStreamLoop(
     // state the loop hands out: the value of the LOOP's state, which is what the `let` writing's
     // destructuring is (visitLoopNode). The two forms of a loop hand their states out the same way,
     // so that neither can come to leave the value the other one leaves.
-    handCarriedStatesOut(loopNode, carried, stateTypes, k, 2, gct);
+    handCarriedStatesOut(loopNode, carried, stateTypes, k, 2, true, gct);
     return loopValue;
 }
 
