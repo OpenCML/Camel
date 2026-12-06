@@ -380,8 +380,18 @@ sem::ResourceSignature capturesAsParameters(
             std::remove(clause.captures.begin(), clause.captures.end(), was),
             clause.captures.end());
     }
+    // One clause has one sequence: the order `ResourceSignature::params` documents -- index, then
+    // class, then name -- because the clause is compared memberwise and its mangled form reads the
+    // entries in order. A parameter whose place and whose handle both moved here is two entries of
+    // one index, and the sort has to tell them apart.
     std::sort(clause.params.begin(), clause.params.end(), [](const auto &a, const auto &b) {
-        return a.index < b.index;
+        if (a.index != b.index) {
+            return a.index < b.index;
+        }
+        if (a.cls != b.cls) {
+            return static_cast<int>(a.cls) < static_cast<int>(b.cls);
+        }
+        return a.name < b.name;
     });
     return clause;
 }

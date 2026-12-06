@@ -1493,9 +1493,22 @@ struct ResourceKeys {
 ResourceKeys resourceKeysOf(const camel::core::sem::ResourceSignature &reach) {
     ResourceKeys out;
     for (const auto &use : reach.params) {
-        // A parameter's own resource says nothing about order: a `var` cell is ordered by its value
-        // (a data edge), and a handle names a box the access itself places.
-        out.keys.push_back(ResourceKey{.key = std::format("p{}", static_cast<int>(use.index))});
+        // One key names one resource, the same `(index, class, name)` this file's `uniteReach` and
+        // `addParamUse` keep the identity of: a `var` parameter carries the cell it names and the
+        // handle that cell holds as two entries (`sem::ResourceSignature::ParamUse`), and they are
+        // two resources. A key on the number alone made them one, and ordered an effect on the cell
+        // against an effect on the box as if they were one thing.
+        //
+        // The entry's mode and modifiers stay off the key: they are not what the walk reads it for.
+        // A cell is ordered by its value (a data edge), and a handle names a box the access itself
+        // places -- `handleOrderKeyOf` is that key, and it is not this one.
+        out.keys.push_back(
+            ResourceKey{
+                .key = std::format(
+                    "p{}:{}:{}",
+                    static_cast<int>(use.index),
+                    static_cast<int>(use.cls),
+                    use.name)});
     }
     for (const auto &use : reach.ambient) {
         out.keys.push_back(
