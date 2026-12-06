@@ -8,6 +8,13 @@
       "split": false,
       "derived": true
     },
+      {
+        "old": "comprehension.each.race_with_a_function_value_arm_says_so",
+        "new": "comprehension.each.race_with_a_function_value_arm_stays_an_each",
+        "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+        "split": false,
+        "derived": true
+      },
     {
       "old": "compile.stream/stream.interval_loop_not_materialised",
       "new": "perf.compile.stream/stream.interval_loop_not_materialised",
