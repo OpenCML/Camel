@@ -1,12 +1,14 @@
 /**
  * A branch is used as a whole: it uses every value its arms read from outside (design principles
- * 3.1), so `println(1)` runs when the branch runs, whichever arm is taken. Folding the condition
+ * 3.1), so `debug::print(1)` runs when the branch runs, whichever arm is taken. Folding the condition
  * must not take the effect away with the arm that is not taken.
  */
 
+import debug
+
 func pick(c: bool) => int {
-    let a = println(1)
-    return if c then a else (println(2) - 1)
+    let a = debug::print(1)
+    return if c then a else (debug::print(2) - 1)
 }
 
 func main() sync {

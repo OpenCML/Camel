@@ -109,8 +109,11 @@ verify_script = """
 const out = input.normalized.stdout
 const line = (l) => assert(out.includes(l + '\n'), `missing: ${l}`)
 const num = (re, what) => { const m = out.match(re); assert(m, `missing ${what}`); return Number(m[1]) }
+// The case prints, and `println` gives back nothing (design principles 3.1): the seed reads one
+// shape fewer than it did when the write handed its value on, and the two shapes the inline touched
+// are asked again where the old program asked three.
 for (const l of [
-  'FACTS seeded core.shape 18', 'FACTS seeded core.instance 5', 'FACTS seeded core.reorder 2',
+  'FACTS seeded core.shape 17', 'FACTS seeded core.instance 5', 'FACTS seeded core.reorder 2',
   'FACTS seeded core.effects 7', 'FACTS seeded core.loopDomain 2', 'FACTS seeded core.resources 8',
   // Each graph also holds one `core.nodeEffects` fact per OPER node: every pass's effect-boundary
   // check reads them (pass.cpp, collectEffects), so seeding and inlining store them.
@@ -119,7 +122,7 @@ for (const l of [
   // inlining leaves it a graph of the program, unchanged. The other callees are inlined into main
   // and are no graphs of the program afterwards (their facts are among the ones gone, below).
   'FACTS graph countdown valid=6 revalidated=0 stale=0',
-  'FACTS graph main valid=15 revalidated=6 stale=11', 'FACTS graph __root__ valid=0 revalidated=0 stale=2',
+  'FACTS graph main valid=15 revalidated=6 stale=10', 'FACTS graph __root__ valid=0 revalidated=0 stale=2',
   // The kinds of main, fact by fact: the conservative rule reads declarations and the graph, so
   // every such fact on main is stale. The check pass collects the versions the inlining replaced
   // first, which is when the framework's store moves a fact to the version still there and checks
@@ -131,7 +134,7 @@ for (const l of [
   'FACTS graph kind main core.effects valid=0 revalidated=0 stale=1',
   'FACTS graph kind main core.instance valid=0 revalidated=0 stale=2',
   'FACTS graph kind main core.resources valid=0 revalidated=0 stale=5',
-  'FACTS graph kind main core.shape valid=0 revalidated=6 stale=3',
+  'FACTS graph kind main core.shape valid=0 revalidated=6 stale=2',
   // What the check pass counts gone here is of two kinds. Twelve are the facts of the callees
   // inlining removed: their graphs are no graphs of the program afterwards. Fourteen more name a
   // graph the program *holds* -- the body of an `#impl` function, the graph of a type

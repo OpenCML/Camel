@@ -1,5 +1,6 @@
 func echo(x: int) => int sync {
-    return println(x)
+    println(x)
+    return x
 }
 
 func main() sync {

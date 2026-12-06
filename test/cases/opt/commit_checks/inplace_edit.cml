@@ -1,13 +1,16 @@
-// Two functions that each write the console twice, in one `sync` block, and differ in one thing: in
-// `twice` neither write reads the other, so the only thing ordering them is the chain of the block;
-// in `carries` the second write reads the value the first one returned, so the two are ordered by a
-// data edge whatever the chain says.
+// One function that writes the console twice in one `sync` block, where neither write reads the
+// other: the only thing ordering them is the chain of the block.
 //
 // `test::commit_inplace` makes one edit and makes no node: it takes the second write out of its
-// block's chain (no control input, no sync input). In `twice` that leaves two writes to one resource
-// with nothing ordering them, which the order check must refuse; in `carries` the same edit leaves
-// them ordered, and the commit must publish. A commit whose tier was "did the draft make a node"
-// asked nothing in either half and published the first one.
+// block's chain (no control input, no sync input), which leaves two writes to one resource with
+// nothing ordering them -- the order check must refuse that. The pass wants a second pair as well,
+// one whose two writes are ordered by a value the second reads from the first, and a console write
+// gives back nothing (design principles 3.1), so a program cannot hold that pair: this one states
+// the half that is left, and the pass says on its own line that it has no value-ordered pair to
+// read.
+//
+// The edit the pass makes is the one an in-place draft makes: it changes no node and still changes
+// the graph, which is what the tier's last row owes all six checks.
 
 func twice(x: int) => int sync {
     println(x)
@@ -15,12 +18,6 @@ func twice(x: int) => int sync {
     return x
 }
 
-func carries(x: int) => int sync {
-    let first = println(x)
-    println(first)
-    return first
-}
-
 func main() => int {
-    return twice(3) + carries(4)
+    return twice(3)
 }

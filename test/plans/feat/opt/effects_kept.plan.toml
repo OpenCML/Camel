@@ -32,7 +32,8 @@ desc = "No pass: the statement of the `sync` block prints `5`, and the function 
 case = "../../../cases/opt/effects/dce_effect_under_pure_arithmetic.cml"
 args = ["${case}", "${backend}"]
 expect_exit = 0
-expect_stdout_exact = "5\n"
+expect_stdout_exact = ""
+expect_stderr_contains = ["] 5"]
 
 [[tests]]
 name = "dce_effect_under_pure_arithmetic.dce"
@@ -40,7 +41,8 @@ desc = "`std::cxx::dce` drops the unread subtraction: the print it holds stays."
 case = "../../../cases/opt/effects/dce_effect_under_pure_arithmetic.cml"
 args = ["${case}", "std::cxx::dce", "${backend}"]
 expect_exit = 0
-expect_stdout_exact = "5\n"
+expect_stdout_exact = ""
+expect_stderr_contains = ["] 5"]
 
 [[tests]]
 name = "dce_effect_under_pure_arithmetic.opt"
@@ -49,7 +51,8 @@ desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/dce_effect_under_pure_arithmetic.cml"
 args = ["${case}", "std::opt", "${backend}"]
 expect_exit = 0
-expect_stdout_exact = "5\n"
+expect_stdout_exact = ""
+expect_stderr_contains = ["] 5"]
 
 [[tests]]
 name = "inline_argument_effect.reference"
@@ -57,7 +60,8 @@ desc = "No pass: `first` returns the 5 it reads, and the argument's `9` is print
 case = "../../../cases/opt/effects/inline_argument_effect.cml"
 args = ["-o", "${test_tmp}/entry.txt", "${case}", "${backend}"]
 expect_exit = "script"
-expect_stdout_exact = "9\n"
+expect_stdout_exact = ""
+expect_stderr_contains = ["] 9"]
 verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
@@ -73,7 +77,8 @@ desc = "`std::cxx::inline` binds no use to the parameter the callee never reads;
 case = "../../../cases/opt/effects/inline_argument_effect.cml"
 args = ["-o", "${test_tmp}/entry.txt", "${case}", "std::cxx::inline", "${backend}"]
 expect_exit = "script"
-expect_stdout_exact = "9\n"
+expect_stdout_exact = ""
+expect_stderr_contains = ["] 9"]
 verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
@@ -90,7 +95,8 @@ desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/inline_argument_effect.cml"
 args = ["-o", "${test_tmp}/entry.txt", "${case}", "std::opt", "${backend}"]
 expect_exit = "script"
-expect_stdout_exact = "9\n"
+expect_stdout_exact = ""
+expect_stderr_contains = ["] 9"]
 verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
@@ -106,7 +112,8 @@ desc = "No pass: `println(1)` runs because the branch uses it as a whole, then t
 case = "../../../cases/opt/effects/fold_keeps_arm_effect.cml"
 args = ["${case}", "${backend}"]
 expect_exit = 0
-expect_stdout_exact = "1\n2\n1\n"
+expect_stdout_exact = "1\n"
+expect_stderr_contains = ["] 1", "] 2"]
 
 [[tests]]
 name = "fold_keeps_arm_effect.fold_after_inline"
@@ -114,7 +121,8 @@ desc = "Inlining makes the condition constant and the fold takes the other arm; 
 case = "../../../cases/opt/effects/fold_keeps_arm_effect.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${backend}"]
 expect_exit = 0
-expect_stdout_exact = "1\n2\n1\n"
+expect_stdout_exact = "1\n"
+expect_stderr_contains = ["] 1", "] 2"]
 
 [[tests]]
 name = "fold_keeps_arm_effect.opt"
@@ -123,7 +131,8 @@ desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/fold_keeps_arm_effect.cml"
 args = ["${case}", "std::opt", "${backend}"]
 expect_exit = 0
-expect_stdout_exact = "1\n2\n1\n"
+expect_stdout_exact = "1\n"
+expect_stderr_contains = ["] 1", "] 2"]
 
 [[tests]]
 name = "branch_keeps_outer_effect.reference"
@@ -131,7 +140,8 @@ desc = "No pass: both calls print `1` before the `3` written after the branch."
 case = "../../../cases/opt/effects/branch_keeps_outer_effect.cml"
 args = ["${case}", "${backend}"]
 expect_exit = 0
-expect_stdout_exact = "1\n3\n4\n1\n3\n3\n"
+expect_stdout_exact = "4\n3\n"
+expect_stderr_contains = ["] 1", "] 3"]
 
 [[tests]]
 name = "branch_keeps_outer_effect.fold_after_inline"
@@ -139,7 +149,8 @@ desc = "The second call's condition is constant after inlining; the effect the d
 case = "../../../cases/opt/effects/branch_keeps_outer_effect.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${backend}"]
 expect_exit = 0
-expect_stdout_exact = "1\n3\n4\n1\n3\n3\n"
+expect_stdout_exact = "4\n3\n"
+expect_stderr_contains = ["] 1", "] 3"]
 
 [[tests]]
 name = "branch_keeps_outer_effect.opt"
@@ -148,7 +159,8 @@ desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/branch_keeps_outer_effect.cml"
 args = ["${case}", "std::opt", "${backend}"]
 expect_exit = 0
-expect_stdout_exact = "1\n3\n4\n1\n3\n3\n"
+expect_stdout_exact = "4\n3\n"
+expect_stderr_contains = ["] 1", "] 3"]
 
 # The assertion the rest of this plan cannot make: the output itself. Every entry above compares a
 # pass against the same program with no pass, on four back ends -- but each of them names the bytes it
@@ -235,7 +247,8 @@ desc = "No pass: the two prints of the source run, and the program returns the s
 case = "../../../cases/opt/effects/fold_leaves_no_control_edge.cml"
 args = ["${case}", "${backend}"]
 expect_exit = 0
-expect_stdout_exact = "8\n8\n"
+expect_stdout_exact = ""
+expect_stderr_contains = ["] 8"]
 
 [[tests]]
 name = "fold_leaves_no_control_edge.fold"
@@ -243,7 +256,8 @@ desc = "`std::cxx::fold` takes the same two prints on every back end."
 case = "../../../cases/opt/effects/fold_leaves_no_control_edge.cml"
 args = ["${case}", "std::cxx::fold", "${backend}"]
 expect_exit = 0
-expect_stdout_exact = "8\n8\n"
+expect_stdout_exact = ""
+expect_stderr_contains = ["] 8"]
 
 [[tests]]
 name = "fold_leaves_no_control_edge.opt"
@@ -252,7 +266,8 @@ desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/fold_leaves_no_control_edge.cml"
 args = ["${case}", "std::opt", "${backend}"]
 expect_exit = 0
-expect_stdout_exact = "8\n8\n"
+expect_stdout_exact = ""
+expect_stderr_contains = ["] 8"]
 
 # "Is an operator the passes write still reachable?" is a number pinned by name: `:enum/tag` and
 # `:enum/field` over `test/cases/opt/defun`, and `:enum/make` pinned to zero, with the writer it
@@ -523,7 +538,7 @@ verify_script = '''
   assert(holders.length === 1, 'expected one graph with a branch: ' + holders.map(g => g.name))
   const graph = holders[0]
   const branch = graph.nodes.find(n => n.kind === 'BRCH')
-  const prints = graph.nodes.filter(n => n.kind === 'OPER' && String(n.label).includes(':io/println'))
+  const prints = graph.nodes.filter(n => n.kind === 'OPER' && (String(n.label).includes(':io/println') || String(n.label).includes('debug:print')))
   assert(prints.length === 2, 'expected the body print and the arm print: ' + JSON.stringify(prints.map(n => n.label)))
   const statement = prints.find(n => n.region === undefined)
   assert(statement !== undefined, 'no print stands in the body block: ' + JSON.stringify(prints.map(n => [n.id, n.region])))

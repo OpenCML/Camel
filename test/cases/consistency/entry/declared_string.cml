@@ -1,9 +1,10 @@
 /**
- * A `main` that declares `string`: what it returns is the result of the program. `println(x)`
- * returns `x` (an effect function returns a value), so the text is printed by the call and
- * then written as the result.
+ * A `main` that declares `string`: what it returns is the result of the program. `println` gives back
+ * nothing (an effect is not a value, design principles 3.1), so the text is printed by the call, and
+ * the `return` is the value that is written as the result.
  */
 
 func main() => string sync {
     println('a')
+    return 'a'
 }

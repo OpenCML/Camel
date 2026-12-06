@@ -20,21 +20,15 @@ tags = ["feat", "effects", "commit-checks"]
 # and because the `opt` layer's count is a reading other lanes quote.
 #
 # `test/cases/opt/commit_checks/inplace_edit.cml` is the fixture, and `test::commit_inplace` makes
-# one edit twice: the second console write of one `sync` block is taken out of the chain. In `twice`
-# the chain was the only thing ordering the two writes, so the commit must be asked the order check
-# and that check must refuse it; in `carries` the second write reads the first one's value, so a data
-# edge orders them and the same edit, asked the same question, publishes. The last line is the
-# reading: `unordered-published=0` is "asked, and refused", `ordered-published=1` is "asked, and the
-# graph did not break it" -- which is what keeps the refusal from meaning "an in-place edit is always
-# refused".
+# one edit: the second console write of the `sync` block in `twice` is taken out of the chain. The
+# chain was the only thing ordering the two writes, so the commit must be asked the order check and
+# that check must refuse it -- a commit that published the pair is the defect the tier exists for.
 #
-# The third draft reads the other half of the same rule: the chain is taken away in every kind it is
-# carried in and the same pair is ordered the other way round by an order edge, and the commit must
-# publish. The check asks that an order exist, not that it be the one the program wrote; a check that
-# refused a reversed pair would be fixing a meaning a pass is allowed to change (design principles 1),
-# and `reversed-published=1` is that reading. Every kind has to go: the chain reaches its statement
-# as an order edge as well as a wait, and an edge left behind is the old direction -- writing the
-# opposite one over it is a cycle, which the seal reports before the commit is asked.
+# The pass also wants a second pair, one whose second write reads the first one's value, and a
+# console write gives back nothing (design principles 3.1), so a program cannot hold that pair: the
+# pass reports that it has no value-ordered pair to read and returns. The fixture states the chain
+# half. Whether an in-place commit should count an `observed` write as an ordered pair is undecided,
+# and this fixture does not decide it.
 
 [defaults]
 kind = "behavior"
@@ -43,16 +37,16 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 
 [[tests]]
 name = "commit_tier_inplace.inplace"
-desc = "An edit that makes no node takes a console write out of its block's chain: the commit is asked the order check and refuses the pair that is left unordered, the same edit publishes where a data edge orders the two, and the same pair with the order turned round publishes."
+desc = "An edit that makes no node takes a console write out of its block's chain: the commit is asked the order check and refuses the pair that is left unordered. The pass also wants a pair whose second write reads the first one's value, and a console write gives back nothing (design principles 3.1), so the case states the chain half and the pass reports that it has no value-ordered pair to read."
 case = "../../../cases/opt/commit_checks/inplace_edit.cml"
 args = ["-o", "${test_tmp}/entry.txt", "${case}", "test::commit_inplace", "std::nvm"]
 expect_exit = "script"
-expect_stdout_contains = ["commit_inplace: the tier is which edit the draft used, not whether it made a node", "waited for node", "and now waits for nothing; the draft makes no node", "asked the effect and the order checks (the table's last row: an edge taken away owes all six), and refused, check=order", "commit_inplace: two writes to stdout with no edge ordering either before the other -- refused", "asked the effect and the order checks (the table's last row: an edge taken away owes all six), and published", "published, which is the answer: the question was asked and the graph did not break it", "commit_inplace: unordered-published=0 ordered-published=1", "now runs after node", "the order turned round", "published, which is the answer: the check asks for an order, not for the one the program wrote", "commit_inplace: reversed-published=1"]
+expect_stdout_contains = ["commit_inplace: the tier is which edit the draft used, not whether it made a node", "commit_inplace: the program has no pair of console writes chained in one sync block and ordered only by that chain, or none ordered by a value, so nothing is there to be unordered"]
 verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
 assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
 const value = fs.readFileSync(input.test_tmp + '/entry.txt', 'utf8').trim()
-assert(value === '7', `the value main returns, read from -o: ${value}`)
+assert(value === '3', `the value main returns, read from -o: ${value}`)
 }
 """

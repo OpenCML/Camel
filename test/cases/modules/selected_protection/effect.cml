@@ -1,13 +1,18 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+import debug
+
 // The program's only external access, and the rewrite that would drop it: `discard` replaces
 // `x * 0` by 0, which leaves the print without a data use. The print is kept by its graph and not
 // by a selected guard (design principles 9.7), so it is still in the graph (`std::jgir` prints it)
-// and still runs (stdout) with `protect_order=false`: that parameter does not reach it.
+// and still runs (the standard error) with `protect_order=false`: that parameter does not reach it.
+//
+// The value the product is made of is the one `debug::print` gives back; `println` gives back
+// nothing (design principles 3.1), so it cannot stand inside the multiplication.
 
 func probe(a: int) => int {
-    return println(a) * 0
+    return debug::print(a) * 0
 }
 func main() {
     probe(41)

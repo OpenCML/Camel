@@ -19,7 +19,7 @@ tags = ["feat", "linear", "runtime", "effects"]
 
 [[tests]]
 name = "order_edges.nvm"
-desc = "An order edge only orders, and it is not what makes an effect run: `let a = println(1); let b = println(2); return b` prints both, because a write to a resource outside the program is used by the region it is written in (design principles 3.1) -- not because the second write was written after it -- `var x = println(1); x = println(2); return x` prints only the second write, and a sync block's own chain still runs every statement of it in order (nvm)."
+desc = "An order edge only orders, and it is not what makes an effect run: `println(1); println(2)` prints both, because a write to a resource outside the program is used by the region it is written in (design principles 3.1) -- not because the second write was written after it -- `var x = 1; x = 2; println(x); return x` prints the one read of the cell, and a sync block's own chain still runs every statement of it in order (nvm)."
 kind = "behavior"
 case = "../../../cases/linear/runtime/order_edges.cml"
 args = ["${case}", "${run_nvm}"]
@@ -28,9 +28,9 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split('\n')
-const expected = ['1', '2', '2', '2', '2', '1', '2', '2']
+const expected = ['1', '2', '2', '2', '2', '1', '2']
 assert(lines.length === expected.length, `expected ${expected.length} lines, got ${lines.length}: ${lines.join(',')}`)
-const where = ['first_dropped(1)', 'first_dropped(2)', 'main(1)', 'write_used', 'main(2)', 'both_kept(1)', 'both_kept(2)', 'main(3)']
+const where = ['first_dropped(1)', 'first_dropped(2)', 'main(1)', 'write_used', 'main(2)', 'both_kept(1)', 'main(2)']
 for (let i = 0; i < expected.length; i++) {
 assert(lines[i] === expected[i], `${where[i]}: expected ${expected[i]}, got ${lines[i]} (all: ${lines.join(',')})`)
 }
@@ -40,7 +40,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "order_edges.fvm"
-desc = "An order edge only orders, and it is not what makes an effect run: `let a = println(1); let b = println(2); return b` prints both, because a write to a resource outside the program is used by the region it is written in (design principles 3.1) -- not because the second write was written after it -- `var x = println(1); x = println(2); return x` prints only the second write, and a sync block's own chain still runs every statement of it in order (fvm)."
+desc = "An order edge only orders, and it is not what makes an effect run: `println(1); println(2)` prints both, because a write to a resource outside the program is used by the region it is written in (design principles 3.1) -- not because the second write was written after it -- `var x = 1; x = 2; println(x); return x` prints the one read of the cell, and a sync block's own chain still runs every statement of it in order (fvm)."
 kind = "behavior"
 case = "../../../cases/linear/runtime/order_edges.cml"
 args = ["${case}", "${run_fvm}"]
@@ -49,9 +49,9 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split('\n')
-const expected = ['1', '2', '2', '2', '2', '1', '2', '2']
+const expected = ['1', '2', '2', '2', '2', '1', '2']
 assert(lines.length === expected.length, `expected ${expected.length} lines, got ${lines.length}: ${lines.join(',')}`)
-const where = ['first_dropped(1)', 'first_dropped(2)', 'main(1)', 'write_used', 'main(2)', 'both_kept(1)', 'both_kept(2)', 'main(3)']
+const where = ['first_dropped(1)', 'first_dropped(2)', 'main(1)', 'write_used', 'main(2)', 'both_kept(1)', 'main(2)']
 for (let i = 0; i < expected.length; i++) {
 assert(lines[i] === expected[i], `${where[i]}: expected ${expected[i]}, got ${lines[i]} (all: ${lines.join(',')})`)
 }
@@ -62,7 +62,7 @@ timeout_ms = 10000
 [[tests]]
 name = "order_edges.jit"
 tier = "slow"
-desc = "An order edge only orders, and it is not what makes an effect run: `let a = println(1); let b = println(2); return b` prints both, because a write to a resource outside the program is used by the region it is written in (design principles 3.1) -- not because the second write was written after it -- `var x = println(1); x = println(2); return x` prints only the second write, and a sync block's own chain still runs every statement of it in order (jit)."
+desc = "An order edge only orders, and it is not what makes an effect run: `println(1); println(2)` prints both, because a write to a resource outside the program is used by the region it is written in (design principles 3.1) -- not because the second write was written after it -- `var x = 1; x = 2; println(x); return x` prints the one read of the cell, and a sync block's own chain still runs every statement of it in order (jit)."
 kind = "behavior"
 case = "../../../cases/linear/runtime/order_edges.cml"
 args = ["${case}", "${run_jit}"]
@@ -71,9 +71,9 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split('\n')
-const expected = ['1', '2', '2', '2', '2', '1', '2', '2']
+const expected = ['1', '2', '2', '2', '2', '1', '2']
 assert(lines.length === expected.length, `expected ${expected.length} lines, got ${lines.length}: ${lines.join(',')}`)
-const where = ['first_dropped(1)', 'first_dropped(2)', 'main(1)', 'write_used', 'main(2)', 'both_kept(1)', 'both_kept(2)', 'main(3)']
+const where = ['first_dropped(1)', 'first_dropped(2)', 'main(1)', 'write_used', 'main(2)', 'both_kept(1)', 'main(2)']
 for (let i = 0; i < expected.length; i++) {
 assert(lines[i] === expected[i], `${where[i]}: expected ${expected[i]}, got ${lines[i]} (all: ${lines.join(',')})`)
 }
@@ -85,7 +85,7 @@ timeout_ms = 10000
 cores = 4
 name = "order_edges.prl"
 tier = "slow"
-desc = "An order edge only orders, and it is not what makes an effect run: `let a = println(1); let b = println(2); return b` prints both, because a write to a resource outside the program is used by the region it is written in (design principles 3.1) -- not because the second write was written after it -- `var x = println(1); x = println(2); return x` prints only the second write, and a sync block's own chain still runs every statement of it in order (prl)."
+desc = "An order edge only orders, and it is not what makes an effect run: `println(1); println(2)` prints both, because a write to a resource outside the program is used by the region it is written in (design principles 3.1) -- not because the second write was written after it -- `var x = 1; x = 2; println(x); return x` prints the one read of the cell, and a sync block's own chain still runs every statement of it in order (prl)."
 kind = "behavior"
 case = "../../../cases/linear/runtime/order_edges.cml"
 args = ["--threads", "${cores}", "${case}", "${run_prl}"]
@@ -94,9 +94,9 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split('\n')
-const expected = ['1', '2', '2', '2', '2', '1', '2', '2']
+const expected = ['1', '2', '2', '2', '2', '1', '2']
 assert(lines.length === expected.length, `expected ${expected.length} lines, got ${lines.length}: ${lines.join(',')}`)
-const where = ['first_dropped(1)', 'first_dropped(2)', 'main(1)', 'write_used', 'main(2)', 'both_kept(1)', 'both_kept(2)', 'main(3)']
+const where = ['first_dropped(1)', 'first_dropped(2)', 'main(1)', 'write_used', 'main(2)', 'both_kept(1)', 'main(2)']
 for (let i = 0; i < expected.length; i++) {
 assert(lines[i] === expected[i], `${where[i]}: expected ${expected[i]}, got ${lines[i]} (all: ${lines.join(',')})`)
 }

@@ -4,12 +4,13 @@
 // order edge, and a GATE carries no control input (5.3) -- it forwards a value and waits on the
 // chain through a sync edge.
 
-// The chain: two statements written directly in the body of a `sync` function. `println(x)`
-// returns `x`, so the tail's value is what the block returns, and the block's value node is the
-// GATE that forwards it (5.3).
+// The chain: the statements written directly in the body of a `sync` function are joined by sync
+// edges. `println` gives back nothing (design principles 3.1), so the block's value is the
+// `return`'s own, and the block's value node is the GATE that forwards it (5.3).
 func block_chain() => int sync {
-    let a = println(1)
-    return println(2)
+    println(1)
+    println(2)
+    return 2
 }
 
 // Ordering that is not a sync chain: the write of `x` and the read of it are two executions on one
@@ -17,7 +18,8 @@ func block_chain() => int sync {
 // make the write execute (section 1, formal F3).
 func var_order() => int {
     var x = 1
-    x = println(2)
+    x = 2
+    println(x)
     return x
 }
 

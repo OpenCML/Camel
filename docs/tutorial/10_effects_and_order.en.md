@@ -281,19 +281,20 @@ What an effect acts on is called a **resource**: standard output is one, the fil
 assigning to a variable of the program is not an effect, it is a value under another name
 ([design principles 3.3](../design-principles.en.md#33-resources-uses-and-pure)). **Two effects on the same resource
 that both execute happen in the order written, and need no sync block**. In
-[`examples/10_same_resource.cml`](examples/10_same_resource.cml) both prints go to standard output and both results are
-used (`println` returns its argument), so they happen in the order written with no warning at all:
+[`examples/10_same_resource.cml`](examples/10_same_resource.cml) both prints go to standard output, so they happen in
+the order written with no warning at all:
 
 ```cml
 // Two effects on the same resource (the console) keep the written order without a sync block.
 // Run: camel docs/tutorial/examples/10_same_resource.cml
 
-func report() => int {
-    return 5->println->println
+func report() {
+    println(5)
+    println(5)
 }
 
-func main() sync {
-    println(report())
+func main() {
+    report()
 }
 ```
 
@@ -304,11 +305,12 @@ camel docs/tutorial/examples/10_same_resource.cml
 ```text
 5
 5
-5
 ```
 
-`5->println->println` is two prints: the first one's result (still `5`) is passed to the second, so both are needed.
-There is no `sync` here and no warning -- **the order within one resource comes from the resource itself**.
+`report` holds two prints, and what runs them is not a reader of their result -- `println` gives back `void`, nothing at
+all -- but the **write itself**: the writes of a region run with that region
+([design principles 3.1](../design-principles.en.md#31-evaluation-by-dependency)). There is no `sync` here and no warning
+-- **the order within one resource comes from the resource itself**.
 
 The other way round: two effects on **different** resources have no order between them unless you write them into one
 sync block. So a requirement like "write the file first, then print" is written as a sync block, not left to the

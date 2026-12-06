@@ -3,10 +3,10 @@
 // carried by an order edge between the two calls, not by the schedule.
 //
 // The review's minimal program: the two calls are statements of one body that is not a `sync`
-// block, both values are used by the result, so both effects run -- and the order they run in is
-// the one they are written in. `main` returns the first one, 9.
+// block. `println` gives back nothing (design principles 3.1), so no value keeps either of them;
+// what keeps them is the write, which runs with the region it is written in -- and the order they
+// run in is the one they are written in.
 func main() {
-    let x = println(9)
-    let y = println(0)
-    if x > 100 then y else x
+    println(9)
+    println(0)
 }

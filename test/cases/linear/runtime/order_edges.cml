@@ -3,36 +3,29 @@
 // write of `println` run is the region it is written in, not a
 // later write on the same resource (formal F2, item 7).
 
-// `println(x)` returns `x`, so `b`'s effect is used by `return b`. `a`'s is needed by nobody, and it
-// runs anyway: this body is a region, and a write to stdout is a root of it. The name is what the
-// case used to measure -- the first write was dropped.
+// `println(x)` gives back nothing (design principles 3.1), so these two writes are not a value the
+// block hands on: they run because the body is a region, and a write to stdout is a root of it. The
+// name is what the case used to measure -- the first write was dropped.
 func first_dropped() => int {
-    let a = println(1)
-    let b = println(2)
-    return b
+    println(1)
+    println(2)
+    return 2
 }
 
-// The positive half of F3 (design principles 3.5): the read uses the write nearest before it,
-// so that write executes. Here the nearest write is the second one, and it prints 2.
-//
-// The other half -- `var x = println(1); x = println(2); return x`, where the initializer's
-// write is read by nothing and must not run -- is not asserted here yet. The rule is that the
-// variable is a name for values: the read has a data edge from the nearest write and none from
-// the initializer, so the initializer's effect is reachable only if the read takes it --
-//
-// the rule and
-// " -capture-order-edge".
+// The positive half of F3 (design principles 3.5): the read of the cell is ordered with the write
+// nearest before it.
 func write_used() => int {
     var x = 1
-    x = println(2)
+    x = 2
+    println(x)
     return x
 }
 
 // The statements a sync block writes directly are a chain of sync edges: each one is used by
 // the one after it (and the tail by the block's value), so all of them run, in writing order.
 func both_kept() => int sync {
-    let a = println(1)
-    return println(2)
+    println(1)
+    return 2
 }
 
 func main() sync {

@@ -1,10 +1,12 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+import debug
+
 // Candidate deletion with observable execution and a retained final print.
 
 func probe(a: int) => int {
-    return (println(9) / a) * 0
+    return (debug::print(9) / a) * 0
 }
 func main() {
     println(probe(0))

@@ -12,9 +12,11 @@
  * any pass runs.
  */
 
+import debug
+
 func pick(c: bool) => int {
-    let a = println(1)
-    return if c then a else (println(2) - 1)
+    let a = debug::print(1)
+    return if c then a else (debug::print(2) - 1)
 }
 
 func main() sync {

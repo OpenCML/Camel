@@ -69,16 +69,16 @@ digraph GraphIR {
         O01 [label="EXIT", type="EXIT"];
         N13 [label="3", type="DATA", origin=<ORIGIN>, span="42:19-42:20", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="int"];
         N14 [label="shared", type="FUNC", origin=<ORIGIN>, span="42:12-42:21", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="int"];
-        N15 [label=":io/println", type="OPER", origin=<ORIGIN>, span="42:4-42:11", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="int"];
+        N15 [label=":io/println", type="OPER", origin=<ORIGIN>, span="42:4-42:11", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="void"];
         N16 [label="literals", type="FUNC", origin=<ORIGIN>, span="43:12-43:22", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="int"];
-        N17 [label=":io/println", type="OPER", origin=<ORIGIN>, span="43:4-43:11", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="int"];
+        N17 [label=":io/println", type="OPER", origin=<ORIGIN>, span="43:4-43:11", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="void"];
         N18 [label="4", type="DATA", origin=<ORIGIN>, span="44:20-44:21", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="int"];
         N19 [label="written", type="FUNC", origin=<ORIGIN>, span="44:12-44:22", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="int"];
-        N1A [label=":io/println", type="OPER", origin=<ORIGIN>, span="44:4-44:11", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="int"];
+        N1A [label=":io/println", type="OPER", origin=<ORIGIN>, span="44:4-44:11", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="void"];
         N1B [label="5", type="DATA", origin=<ORIGIN>, span="45:18-45:19", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="int"];
         N1C [label="apart", type="FUNC", origin=<ORIGIN>, span="45:12-45:20", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="int"];
-        N1D [label=":io/println", type="OPER", origin=<ORIGIN>, span="45:4-45:11", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="int"];
-        N1E [label="GATE", type="GATE", value_type="int"];
+        N1D [label=":io/println", type="OPER", origin=<ORIGIN>, span="45:4-45:11", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="void"];
+        N1E [label="GATE", type="GATE", value_type="void"];
         N1E -> O01 [label="0", type="EXIT"];
         N13 -> N14 [label="0|0", type="NORM"];
         N14 -> N15 [label="0|0", type="NORM"];
@@ -97,8 +97,8 @@ digraph GraphIR {
         N1D -> N1E [label="SYNC", type="SYNC"];
     }
     O00 [label="EXIT", type="EXIT"];
-    N1F [label="Function(graph=main, tupleSlots=0)", type="DATA", origin=<ORIGIN>, span="41:0-46:1", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="() => int uses var console"];
-    N20 [label="CALL", type="CALL", value_type="int"];
+    N1F [label="Function(graph=main, tupleSlots=0)", type="DATA", origin=<ORIGIN>, span="41:0-46:1", srcfile="<ROOT>/test/cases/opt/camel_passes/cse_subject.cml", value_type="() => void uses var console"];
+    N20 [label="CALL", type="CALL", value_type="void"];
     N20 -> O00 [label="0", type="EXIT"];
     N1F -> N20 [label="0|0", type="WITH"];
 }

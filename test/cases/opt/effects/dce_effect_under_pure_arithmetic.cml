@@ -1,9 +1,14 @@
 /**
  * A statement of a `sync` block runs where it is written, and the effect inside it is the statement
- * (design principles 3.4): `println(5) - 1` prints `5` whether or not anything reads the result.
- * `std::cxx::dce` may not drop the effect together with the unread subtraction.
+ * (design principles 3.4): `debug::print(5) - 1` observes `5` whether or not anything reads the
+ * result. `std::cxx::dce` may not drop the effect together with the unread subtraction.
+ *
+ * The value that is thrown away is the one `debug::print` gives back; the observation itself is a
+ * write, and `println` gives back nothing, so it could not stand inside the subtraction at all.
  */
 
+import debug
+
 func main() sync {
-    let r = println(5) - 1
+    let r = debug::print(5) - 1
 }

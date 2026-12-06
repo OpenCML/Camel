@@ -250,19 +250,20 @@ func main() {
 效应作用的对象叫**资源**：标准输出是一个，文件系统是一个；`var` 不是——给自己的变量赋值不是效应，只是一个
 值换了个名字（[设计原则 3.3](../design-principles.cn.md#33-资源uses-与-pure)）。**同一个资源上两个都会执行的
 效应，按书写顺序发生，不需要同步块**。
-[`examples/10_same_resource.cml`](examples/10_same_resource.cml) 里两个打印都写向标准输出，两个的结果都被用到
-（`println` 返回它的参数），于是它们按书写顺序发生，一条警告都没有：
+[`examples/10_same_resource.cml`](examples/10_same_resource.cml) 里两个打印都写向标准输出，于是它们按书写顺序发生，
+一条警告都没有：
 
 ```cml
 // Two effects on the same resource (the console) keep the written order without a sync block.
 // Run: camel docs/tutorial/examples/10_same_resource.cml
 
-func report() => int {
-    return 5->println->println
+func report() {
+    println(5)
+    println(5)
 }
 
-func main() sync {
-    println(report())
+func main() {
+    report()
 }
 ```
 
@@ -273,10 +274,9 @@ camel docs/tutorial/examples/10_same_resource.cml
 ```text
 5
 5
-5
 ```
 
-`5->println->println` 是两次打印：第一次的结果（还是 `5`）接着喂给第二次，所以两次都被需要。这段代码没有
+`report` 里是两次打印：执行它们不是靠"返回值被用到"——`println` 交回 `void`，什么都不交回——而是靠**写本身**，一个区域的写随该区域执行（[设计原则 3.1](../design-principles.cn.md#31-按依赖求值)）。这段代码没有
 `sync`，也没有警告——**同一个资源上的顺序是资源本身带来的**。
 
 反过来：不同资源上的两个效应之间**没有**先后，除非你把它们写进同一个同步块。所以"我要先写文件再打印"这类
