@@ -33,3 +33,21 @@
 > **时刻更正（12-07 07:05 北京）**：上面那批记录原先标成“14 报点”，按本机 `+08:00` 核**现在是北京 07:00 前后**，故这批应为**北京 06 报点**。此后报点统一用北京时间（02/06/10/14/18/22），页内不再写本地机器时间。
 
 - **更正（`D-1207-53`）**：LOOP→EACH 的改写**只在用户写进流水线的 `std::opt` 里跑**；**不跑 `std::opt` 的编译期图 golden 以后一直是 LOOP**、不会再被改回去，只有带 `std::opt` 的 golden 会变。前奏的 `filter`/`keep` 变成 LOOP 正是原则要的形状（`principles.cn.md:222`、`234`：`map`、`filter` 用 loop 写、按下标顺序）。用例与注释只写“一条推导式是按下标顺序的循环”，不写排期。
+
+### 07:50 CST `C-1204-269` 第二笔：四种写法被否、三条结构事实被证
+
+| 试过的写法 | 读数原文 | 为什么不行 |
+|---|---|---|
+| `makeDRef(":range/ints")` | `error[SemanticDiag::UnresolvedReference]: Unresolved reference: ':range/ints'` at `values.cml:24:57` | dref 要名字，URI 不是名字 |
+| `addOperNode(rangeArrayType(), lookup(kRangeIntsUri))` + `linkNodes(Norm, range, node)` | 四后端 `SIGABRT rc=134` | 契约（`operator_rules.cpp:1619-1632`）要 `start, stop, step` 三个整数（第三可省），不是 1 个 Range；且它是“编译器需要数组时造的形式，never a name a program writes” |
+| 把 `to_array` 写成非推导式（(a3)） | 未落笔（决策者否：LOOP 本可直走区间，不该物化） | 决策者 `D-1207-56` 给了正解：`LoopIterableForm::Interval` |
+| `intervalValue(zero, range_count)` + `setLoopIterableInterval` + 无条件关掉 `range_nth` | `[SUMMARY] pass 44 / fail 8`：`values` 四红、`each.labels` 红、`effect_joins` 新增红、`range_rounds_are_walked` 新增红 | `rangeValue != nullptr` 只表示“源是区间”，`buildCollectedLoop` 内没有“非区间 EACH”，所以关 `range_nth` 把 EACH 那条路一起改了；且区间形态下体 port 收的是**元素**，不是轮号 |
+
+**三条被证实的结构事实（下一笔的前提）**
+1. `intervalBoundsOf` 形态无关：`graph.cpp:2043-2061` 读 `fillPayloadOf` 的值 + slot 号，不看构造模板 ⇒ **不需要放宽判据、不需要动 kernel**（`graph.h:983` 的注释在收窄实现，不是实现本身）。
+2. 区间形态下体 port 的类型语义是**元素**：`loop.cpp:455-473` 令 `element = Int64()` 并要求 `bodyType(bodyPorts().front())` assignable from 它。
+3. `buildCollectedLoop` 拿不到“这条 LOOP 是不是区间形态”：`rangeValue` 只表示“源是区间”；要不要走区间、体 port 喂什么，**必须一起决定**。
+
+**卡点（下一笔的唯一未知）**：执行侧每轮把什么喂给体 port——读 `loopIterableFormOf` 在 `gc_graph_view.cpp` / `graph_view.h` / `graph.h` / `loop.cpp` 的用法即可定；拿到这一读就能一次写对，**不写第 5 种猜测**。
+
+- 现状：第一笔（两 golden + `each.labels` 真值 `LOOP for`）成立，枝 `19cada017d`（基 `55ea72cbfa`），`porcelain` 空、未推；第二笔三试三退、改动全部回退。

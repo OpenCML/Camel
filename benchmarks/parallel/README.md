@@ -46,7 +46,7 @@ The defaults are the small end, chosen so that a default run of the four finishe
 minute and every configuration has a number; they are not a measurement size. `--arg` on `run.sh`
 replaces a default by name and reaches only the cases that take that name, so one run can size
 several cases at once (`--arg m=200000 --arg n=800`); a name no case of the run takes is refused
-rather than silently measured at the default. `prl_bench.py --arg` is the same channel one level
+rather than silently measured at the default. `prl_timing.py --arg` is the same channel one level
 down, for a single program.
 
 ## Running
@@ -72,7 +72,39 @@ benchmarks/parallel/run.sh monte_carlo mandelbrot_rows
 benchmarks/parallel/run.sh kfold --arg n=800 --arg epochs=3
 ```
 
-`run.sh` interleaves the configurations round by round and records the load average with
-every run; `prl_bench.py --help` has the options (CPU pinning, JSON output, resuming).
+`run.sh` is a thin wrapper around `prl_timing.py`, the one reading instrument (below).
 `stack_sample.sh` takes stack samples of a running case. On a machine with other load only the
 comparison within one table means anything: read the minima and the per-round ratios.
+
+## The reading instrument
+
+`prl_timing.py` is the single tool for the three numbers the design page asks for -- T_S
+(`std::fvm` one thread), T_1 (`std::prl` one worker) and T_P (`std::prl` P workers) -- and
+the three ratios that follow (T_1/T_S overhead, T_S/T_P absolute speed-up, T_1/T_P self scaling).
+It merged what `prl_bench.py`, `run.sh`, `internal/tools/prl-timing.ps1` and
+`internal/tools/prl-window.ps1` each carried, and it is what the construction spec's P0 asks for
+(`internal/work/release-0-3-0/prl-single-path-spec.cn.md`, section 5).
+
+One run: it prints the gate first (the cores it is pinned to and the read-back, the priority
+class, the power plan, the load before and after every run, and `verdict=可比的窗口` or
+`verdict=不可比` with the reason); it checks that `std::nvm` and `std::prl -t P` print the
+same lines before anything is timed; it warms every configuration once and then times it
+`--runs` times per cluster, interleaved round by round and with the order rotated, and
+`--clusters 2` repeats the whole set back to back as two independent readings; and it prints
+per program every configuration with its runs, minimum, median, CPU time, exit and load, then
+T_S, T_1, T_P and the three ratios per cluster and over both.
+
+`--stats` adds `stats=true` to the `std::prl` configurations and keeps the scheduler's own
+count next to the time, so a profile build's evidence and its timing come from one run.
+`--json` keeps every sample, `--out` writes the table, `--resume` adds further clusters to
+an existing `--json`, and `--p0` selects the spec's five programs and the 1/2/4/8/16 ladder.
+
+```sh
+# the spec's baseline: five programs, fvm and the ladder, nine runs each, two clusters
+python3 benchmarks/parallel/prl_timing.py --p0 --runs 9 --clusters 2 --cpus 0-15 \
+    --json out/p0-baseline.json --out out/p0-baseline.md
+
+# one program, one comparison
+python3 benchmarks/parallel/prl_timing.py --configs std::fvm std::prl:1,4 \
+    benchmarks/parallel/cases/mc_pi.cml
+```
