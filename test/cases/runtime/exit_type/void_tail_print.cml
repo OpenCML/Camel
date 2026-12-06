@@ -1,0 +1,7 @@
+/// A `main` that declares nothing and whose body's last statement gives nothing: `print()` with no
+/// arguments is declared `=> void`, so the body's value is void and the graph keeps no value return
+/// node.
+func main() sync {
+    println('tail')
+    print()
+}

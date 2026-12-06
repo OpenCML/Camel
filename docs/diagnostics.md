@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-356 diagnostics: 334 errors, 22 warnings. 15 carry a machine-applicable edit, 341 say why they carry none.
+357 diagnostics: 335 errors, 22 warnings. 15 carry a machine-applicable edit, 342 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -304,6 +304,7 @@ prints one entry.
 | `0x03000231` | [SemanticDiag::HandleOutsideBlock](#handleoutsideblock) | Error | no |
 | `0x03000232` | [SemanticDiag::EditNeedsEditBlock](#editneedseditblock) | Error | no |
 | `0x03000233` | [SemanticDiag::ExportedFunctionNeedsResultType](#exportedfunctionneedsresulttype) | Error | no |
+| `0x03000234` | [SemanticDiag::BodyGivesNoValue](#bodygivesnovalue) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -9972,6 +9973,36 @@ export func double(x: int) {
 
 func main() sync {
     println(double(2))
+}
+```
+
+### BodyGivesNoValue
+
+`0x03000234` · Error · `SemanticDiag::BodyGivesNoValue`
+
+**Fix**
+
+None: choice: give the declared type a value, or declare the type the body has
+
+**Message**
+
+```text
+The body of '{0}' gives no value, and the function declares '{1}'.
+```
+
+**Help**
+
+```text
+A function that declares a value hands one on: end its body with an expression of that type, or write 'return <value>'. A body whose last statement only writes -- 'println(...)', an assignment to a name outside it -- gives nothing, and so does an empty body; a function whose whole work is that declares 'void'. A 'main' is a function like any other: its value is the program's result, and a 'main' that declares 'void' gives nothing as that result (design principles 9.8).
+```
+
+**Example** (`test/cases/compile/semantic/body_gives_no_value.cml`, run as `camel test/cases/compile/semantic/body_gives_no_value.cml`)
+
+```camel
+/// A `main` that declares `int` and gives nothing at all: the body ends without a value, and a
+/// function that declares a value must hand one on (design principles 9.8: `main` is a function like
+/// any other).
+func main() => int sync {
 }
 ```
 

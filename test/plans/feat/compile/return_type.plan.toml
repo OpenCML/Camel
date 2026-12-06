@@ -108,3 +108,39 @@ expect_diagnostic_name = "SemanticDiag::CallingIncompleteFunction"
 expect_output_contains = ["Cannot call function 'f' with type '(n: int) => <null>' as its type is not fully constructed yet."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
+
+# A function that declares a value and whose body gives none. The body's value is what the graph
+# hands on: an empty body and a body that ends in a statement giving nothing both leave the graph
+# with an exit and no value return node, which is a graph a caller cannot take a value out of. It is
+# reported where it is written, once, for every back end -- std::fvm used to be the only reader that
+# said so (an internal error naming its own compile), and std::nvm and std::prl read the missing
+# value as 0. Neither is a program's repair, so the requirement moved to the front end
+# (SemanticDiag::BodyGivesNoValue, docs/diagnostics.md) and the body that breaks it names its line.
+# A println that gives nothing back makes a function declared => string the same error: the
+# declaration has to return, or change its type.
+
+[[tests]]
+name = "body_gives_no_value"
+desc = "A `main` declared `int` whose body gives nothing at all: an empty body. Reported at the body, with its line, before any back end sees the graph. The run reports SemanticDiag::BodyGivesNoValue and no back end is asked to answer for the missing value -- it is not a PassInternalError and not a 0."
+kind = "negative"
+case = "../../../cases/compile/semantic/body_gives_no_value.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::BodyGivesNoValue"
+expect_output_contains = ["gives no value, and the function declares 'int'"]
+expect_output_not_contains = ["internal error", "Camel Invariant Violation", "requires a value return node"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "body_gives_no_value_void_tail"
+desc = "A `main` declared `int` whose body ends in a statement that gives nothing (`print()` with no arguments is `=> void`). The same diagnostic: the declaration asks for a value and the body gives none. The run reports SemanticDiag::BodyGivesNoValue and no back end is asked to answer for the missing value -- it is not a PassInternalError and not a 0."
+kind = "negative"
+case = "../../../cases/compile/semantic/body_gives_no_value_void_tail.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::BodyGivesNoValue"
+expect_output_contains = ["gives no value, and the function declares 'int'"]
+expect_output_not_contains = ["internal error", "Camel Invariant Violation", "requires a value return node"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000

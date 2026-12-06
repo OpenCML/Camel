@@ -28,3 +28,31 @@ expect_signal = "SIGABRT"
 expect_stderr_contains = ["Camel Invariant Violation", "node body read on a node that carries none", "has no payload, so the record at that offset is not a body"]
 expect_output_not_contains = ["NODE_BODY_WITHOUT_PAYLOAD graph="]
 timeout_ms = 20000
+# A graph that declares a value and has no value return node. The front end rejects the body that
+# would write one (SemanticDiag::BodyGivesNoValue), and std::fvm refuses to compile one; the node VM
+# used to read the missing value as 0, which is an answer no program asked for and no writer can
+# repair. The read is an invariant now (readRuntimeGraphReturn, src/stdlib/std/exec). A pass is the
+# one writer that can still make the graph, so these two entries are its reading: the commit accepts
+# the graph (nothing in the seal requires a return node), and the run that hands it to a scheduler
+# stops on the invariant, with the sentence that says which rule the front end keeps.
+
+[[tests]]
+name = "runtime.invariants.no_value_return_commit"
+desc = "A pass clears the root's return node while its signature goes on declaring int, and commits: the commit accepts the graph and the run ends normally, so what a graph may be is not narrowed by the seal -- which is why the read has to be the check. Prints what the graph declared before the edit and what the commit made of it."
+kind = "behavior"
+case = "../../../cases/runtime/no_value_return/program.cml"
+args = ["${case}", "test::no_value_return"]
+expect_exit = 0
+expect_stdout_contains = ["NO_VALUE declares_value=1", "NO_VALUE accepted return="]
+timeout_ms = 20000
+
+[[tests]]
+name = "runtime.invariants.no_value_return_is_not_zero"
+desc = "The same edit handed on to std::nvm: the graph declares int and has no value return node, so the read of its return stops the process and names the rule, instead of answering with a value of 0 (which the node VM did, src/kernel/runtime/draft_outline.cpp used to say so). It is a Release build: the check is alive in the build that ships, which is the point."
+kind = "negative"
+case = "../../../cases/runtime/no_value_return/program.cml"
+args = ["${case}", "test::no_value_return_run", "std::nvm"]
+expect_signal = "SIGABRT"
+expect_stdout_contains = ["NO_VALUE declares_value=1", "NO_VALUE accepted return="]
+expect_stderr_contains = ["Camel Invariant Violation", "declares a value and has no value return node", "the front end rejects a body that gives none"]
+timeout_ms = 20000
