@@ -26,6 +26,12 @@
  * Exit codes: 0 the tip has a record that holds, 1 it has none or the record does not hold, 2 it
  * could not be decided (the commit is not on this history, the records cannot be read), which must
  * never read as "this tip is wrong".
+ *
+ * The last line of stdout states the same answer in fields, for a caller that is not a person:
+ * `PROMOTION_RECORD_STATE {json}` with `status` (accepted, refused, undecided), `exit`, and
+ * `refusals[]` -- one `reason` per refusal, with the counts that decided it. The sentences above it
+ * are what a person repairs the record from, so their wording is free to change; the names of the
+ * reasons are not, and a test of this script reads them instead of the sentences.
  */
 
 import { execFileSync } from 'node:child_process'
@@ -36,9 +42,21 @@ function say(line) {
     console.log(line)
 }
 
-function refuse(code, why) {
-    say(`promotion-record: ${why}`)
+// The line a reader other than a person reads. The sentences above it are for whoever repairs the
+// record, so their wording is free to change; this shape is not, and a caller that has to act on a
+// refusal reads it instead of matching the prose. One line, on stdout, after every sentence: `status`
+// is 'accepted', 'refused' or 'undecided'; `exit` is the code the process leaves with; `refusals`
+// names one `reason` per refusal, with the counts that decided it.
+const STATE = 'PROMOTION_RECORD_STATE '
+
+function finish(status, code, refusals = [], extra = {}) {
+    say(STATE + JSON.stringify({ status, exit: code, ...extra, refusals }))
     process.exit(code)
+}
+
+function refuse(code, reason, why, detail = {}) {
+    say(`promotion-record: ${why}`)
+    finish(code === 2 ? 'undecided' : 'refused', code, [{ reason, ...detail }])
 }
 
 function git(cwd, args, allowFailure = false) {
@@ -46,7 +64,7 @@ function git(cwd, args, allowFailure = false) {
         return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).replace(/\n+$/, '')
     } catch (error) {
         if (allowFailure) return null
-        refuse(2, `git ${args.join(' ')} failed in ${cwd}: ${error.stderr?.trim() || error.message}`)
+        refuse(2, 'cannot-read', `git ${args.join(' ')} failed in ${cwd}: ${error.stderr?.trim() || error.message}`)
     }
 }
 
@@ -84,9 +102,12 @@ function count(value) {
 // the repair is in the record and not in this file.
 function promotionProblems(doc, tip) {
     const problems = []
+    // One refusal is one object: `reason` is the name a caller acts on and does not change with the
+    // wording, `text` is the sentence a person reads, and `detail` holds the counts that decided it.
+    const add = (reason, text, detail = {}) => problems.push({ reason, text, detail })
     const which = String(doc.promotion ?? '?')
     if (String(doc.tip || '') !== tip) {
-        problems.push(`promotion ${which}: it records tip ${String(doc.tip || 'nothing').slice(0, 9)}, and this push publishes ${tip.slice(0, 9)}`)
+        add('tip-mismatch', `promotion ${which}: it records tip ${String(doc.tip || 'nothing').slice(0, 9)}, and this push publishes ${tip.slice(0, 9)}`, { promotion: which, recorded: String(doc.tip || ''), publishes: tip })
     }
     // A record that says the reading was not read states no counts, and is not asked for them: the
     // owner asked for the tip to be published before the reading of the layer on it was read, and the
@@ -94,33 +115,33 @@ function promotionProblems(doc, tip) {
     // have been compared with, so the reading it stands for can still be looked for later.
     if (doc.unread === true) {
         if (!String(doc.unread_note || '').trim()) {
-            problems.push(`promotion ${which}: it says the reading was not read and does not say why (unread_note)`)
+            add('unread-note-missing', `promotion ${which}: it says the reading was not read and does not say why (unread_note)`, { promotion: which })
         }
         if (!String((doc.comparison || {}).against || '').trim()) {
-            problems.push(`promotion ${which}: comparison.against names no earlier promotion, so nothing was compared case by case`)
+            add('comparison-missing', `promotion ${which}: comparison.against names no earlier promotion, so nothing was compared case by case`, { promotion: which })
         }
         return problems
     }
     const read = doc.readings || {}
     const cells = ['total', 'pass', 'fail', 'skip'].map((name) => count(read[name]))
     if (cells.some((one) => one === null)) {
-        problems.push(`promotion ${which}: readings.total/pass/fail/skip have to be four counts; it has ${JSON.stringify(read)}`)
+        add('readings-not-counts', `promotion ${which}: readings.total/pass/fail/skip have to be four counts; it has ${JSON.stringify(read)}`, { promotion: which, readings: read })
     } else if (cells[0] === 0) {
-        problems.push(`promotion ${which}: readings.total is 0, so the layer it claims to have measured is empty`)
+        add('readings-empty', `promotion ${which}: readings.total is 0, so the layer it claims to have measured is empty`, { promotion: which })
     } else if (cells[1] + cells[2] + cells[3] > cells[0]) {
-        problems.push(`promotion ${which}: ${cells[1]} pass + ${cells[2]} fail + ${cells[3]} skip is more than ${cells[0]} cases`)
+        add('readings-overflow', `promotion ${which}: ${cells[1]} pass + ${cells[2]} fail + ${cells[3]} skip is more than ${cells[0]} cases`, { promotion: which, total: cells[0], summed: cells[1] + cells[2] + cells[3] })
     }
     for (const field of ['tier', 'scope']) {
         if (!String(doc[field] || '').trim()) {
-            problems.push(`promotion ${which}: it does not say ${field === 'tier' ? 'which layer' : 'what was measured'} (${field})`)
+            add(field === 'tier' ? 'tier-missing' : 'scope-missing', `promotion ${which}: it does not say ${field === 'tier' ? 'which layer' : 'what was measured'} (${field})`, { promotion: which })
         }
     }
     const cmp = doc.comparison || {}
     if (!String(cmp.against || '').trim()) {
-        problems.push(`promotion ${which}: comparison.against names no earlier promotion, so nothing was compared case by case`)
+        add('comparison-missing', `promotion ${which}: comparison.against names no earlier promotion, so nothing was compared case by case`, { promotion: which })
     }
     if (count(cmp.new_reds) === null || count(cmp.vanished_reds) === null) {
-        problems.push(`promotion ${which}: comparison.new_reds and comparison.vanished_reds have to be counts`)
+        add('comparison-counts-missing', `promotion ${which}: comparison.new_reds and comparison.vanished_reds have to be counts`, { promotion: which })
     } else if (count(cmp.new_reds) > 0) {
         // The same rule the push applies to a merge, at the develop layer: a red the newest promotion
         // did not list is a red a lane owns and has named, not a refusal by itself. What refuses is a
@@ -129,14 +150,24 @@ function promotionProblems(doc, tip) {
         const attributed = count(cmp.attributed_reds)
         const unanswered = Array.isArray(cmp.unattributed_reds) ? cmp.unattributed_reds.filter((one) => String(one).trim()) : null
         if (attributed === null || unanswered === null) {
-            problems.push(
+            add(
+                'new-reds-unattributed',
                 `promotion ${which}: comparison.new_reds is ${cmp.new_reds}, so the record has to say how many of them name a lane ` +
                     '(comparison.attributed_reds) and which name none (comparison.unattributed_reds)',
+                { promotion: which, new_reds: count(cmp.new_reds), attributed: null, unattributed: null },
             )
         } else if (unanswered.length > 0 || attributed < count(cmp.new_reds)) {
             const named = unanswered.length > 0 ? `: ${unanswered.join(', ')}` : ''
-            problems.push(
+            add(
+                'new-reds-unattributed',
                 `promotion ${which}: comparison.new_reds is ${cmp.new_reds}, and ${unanswered.length > 0 ? unanswered.length : count(cmp.new_reds) - attributed} of them name no lane that owns them${named}`,
+                {
+                    promotion: which,
+                    new_reds: count(cmp.new_reds),
+                    attributed,
+                    unattributed: unanswered.length > 0 ? unanswered.length : count(cmp.new_reds) - attributed,
+                    unattributed_reds: unanswered,
+                },
             )
         }
     }
@@ -148,17 +179,21 @@ function promotionProblems(doc, tip) {
     const green = Array.isArray(rerun.green) ? rerun.green : null
     const stillRed = Array.isArray(rerun.still_red_not_timeout) ? rerun.still_red_not_timeout : null
     if (timedOut === null || green === null || stillRed === null) {
-        problems.push(
+        add(
+            'timeouts-fields-missing',
             `promotion ${which}: timeouts_rerun needs count, green[] and still_red_not_timeout[] -- a timeout counts as red only ` +
                 'after it was run alone and failed again',
+            { promotion: which },
         )
     } else if (green.length + stillRed.length !== timedOut) {
-        problems.push(
+        add(
+            'timeouts-unaccounted',
             `promotion ${which}: timeouts_rerun.count is ${timedOut}, but ${green.length} green and ${stillRed.length} still red ` +
                 `account for ${green.length + stillRed.length}: every timeout has to be run alone and land in one of the two`,
+            { promotion: which, count: timedOut, green: green.length, still_red: stillRed.length },
         )
     } else if (timedOut > 0 && rerun.run_alone !== true) {
-        problems.push(`promotion ${which}: timeouts_rerun.run_alone is not true, so its ${timedOut} timeout(s) were never re-run alone`)
+        add('timeouts-not-rerun', `promotion ${which}: timeouts_rerun.run_alone is not true, so its ${timedOut} timeout(s) were never re-run alone`, { promotion: which, count: timedOut })
     }
     return problems
 }
@@ -166,7 +201,7 @@ function promotionProblems(doc, tip) {
 function doVerifyPromotion() {
     const [localSha] = process.argv.slice(2)
     if (!localSha || !SHA.test(localSha)) {
-        refuse(2, `a <local-sha> is needed as a full commit sha; it got '${localSha ?? ''}'`)
+        refuse(2, 'bad-sha', `a <local-sha> is needed as a full commit sha; it got '${localSha ?? ''}'`, { got: String(localSha ?? '') })
     }
     const root = process.cwd()
 
@@ -177,8 +212,10 @@ function doVerifyPromotion() {
     if (git(root, ['merge-base', '--is-ancestor', localSha, 'HEAD'], true) === null) {
         refuse(
             2,
+            'tip-not-on-history',
             `the commit being pushed as develop (${localSha.slice(0, 9)}) is not on this checkout's history, so a ` +
                 `promotion record read here cannot be about it; push from the checkout that carries the tip being published`,
+            { tip: localSha },
         )
     }
 
@@ -208,22 +245,25 @@ function doVerifyPromotion() {
         say('  and commit it on the tree this push leaves from.')
         // A checkout that could read nothing has not answered the question; one that read records and
         // found none naming this tip has answered it.
-        process.exit(found.length === 0 && unreadable.length > 0 ? 2 : 1)
+        const code = found.length === 0 && unreadable.length > 0 ? 2 : 1
+        finish(code === 2 ? 'undecided' : 'refused', code, [
+            { reason: 'no-record', tip: localSha, records: found.length, unreadable: unreadable.length },
+        ])
     }
     if (mine.length > 1) {
         const tips = mine.map((one) => one.file).join(', ')
-        refuse(2, `two promotion records claim the tip ${localSha.slice(0, 9)} (${tips}); one tip has one reading`)
+        refuse(2, 'two-records', `two promotion records claim the tip ${localSha.slice(0, 9)} (${tips}); one tip has one reading`, { tip: localSha, files: mine.map((one) => one.file) })
     }
 
     const record = mine[0]
     const problems = promotionProblems(record.doc, localSha)
     if (problems.length > 0) {
         say(`promotion-record: the promotion record for ${localSha.slice(0, 9)} (${record.file}) does not hold`)
-        for (const problem of problems) say(`  ${problem}`)
+        for (const problem of problems) say(`  ${problem.text}`)
         say('')
         say('  A develop push is checked against a promotion record, so a record that cannot say which tip,')
         say('  which layer, what it was compared with, or what its timeouts did is not one.')
-        process.exit(1)
+        finish('refused', 1, problems.map((one) => ({ reason: one.reason, ...one.detail })), { tip: localSha, record: record.file })
     }
     if (record.doc.unread === true) {
         say(
@@ -231,7 +271,7 @@ function doVerifyPromotion() {
                 `promotion ${record.doc.promotion ?? '?'}, the reading was not read -- ${String(record.doc.unread_note)}, ` +
                 `and would have been compared with ${String(record.doc.comparison.against)}`,
         )
-        process.exit(0)
+        finish('accepted', 0, [], { tip: localSha, record: record.file, unread: true })
     }
     const read = record.doc.readings
     say(
@@ -239,7 +279,7 @@ function doVerifyPromotion() {
             `promotion ${record.doc.promotion ?? '?'}, ${read.total} case(s) ${read.pass} pass / ${read.fail} fail / ${read.skip} skip, ` +
             `compared with ${String(record.doc.comparison.against)}, ${record.doc.timeouts_rerun.count} timeout(s) re-run`,
     )
-    process.exit(0)
+    finish('accepted', 0, [], { tip: localSha, record: record.file })
 }
 
 doVerifyPromotion()
