@@ -106,6 +106,7 @@ function Get-CamelGpuCheckEntry {
         [string]$Reason = '',
         [object]$Refused = @(),
         [string[]]$Incomparable = @(),
+        [string]$Window = '',
         [object]$Reading = $null,
         [object]$Result = $null
     )
@@ -129,15 +130,22 @@ function Get-CamelGpuCheckEntry {
             "not comparable in this window, so not red and not a pass (a timing reading, and the window it ran in cannot read one): $_"
         })
     # The reading's own numbers first: a reader of the row can then tell how many of the failures were
-    # reds from the numbers alone, and the class lines that follow name them.
+    # reds from the numbers alone, and the class lines that follow name them. The window's own sentence
+    # is in the row too, because "ten failed and six are red" is not readable without it: four of those
+    # ten were not measured in it.
     $readingLines = @()
     if ($null -ne $Reading) {
         $readingLines += ("total={0} pass={1} fail={2} skip={3} refused={4}; not comparable: {5}; red: {6}" -f `
                 $Reading.total, $Reading.pass, $Reading.fail, $Reading.skip, $Reading.refused,
             $incomparableLines.Count, $reds.Count)
     }
+    $windowLines = if ($Window) { @("the window this sweep ran in: $Window") } else { @() }
     $redLines = if ($reds.Count -gt 0) { @("red: " + ($reds -join ', ')) } else { @('red: none') }
-    $synthetic = @($readingLines) + $refusalLines + $incomparableLines + $redLines
+    # The row is a summary of the reading and keeps no capture of its own, so every line it has is in
+    # it: `lines` is what it writes and `truncated` says nothing was cut. What it leaves out is the
+    # sweep's own output, which the console carried whole.
+    $captured = if ($null -ne $Result) { @($Result.excerpt) } else { @() }
+    $excerpt = @($readingLines) + $windowLines + $refusalLines + $incomparableLines + $redLines + $captured
     $failures = if ($null -ne $Reading) { [int]$Reading.fail } else { 0 }
     $green = $reds.Count -eq 0 -and $failures -eq 0 -and $Exit -eq 0
     $status = if ($reds.Count -gt 0) { 'fail' } elseif ($green) { 'pass' } else { 'skipped' }
@@ -146,8 +154,8 @@ function Get-CamelGpuCheckEntry {
         status = $status
         severity = if ($reds.Count -gt 0) { 'red' } elseif ($green) { 'green' } else { 'none' }
         plan = 'gpu'; decides = $true
-        excerpt = $synthetic + @($Result.excerpt); findings = $null
-        lines = [int]$Result.lines + $synthetic.Count; truncated = [bool]$Result.truncated
+        excerpt = $excerpt; findings = $null
+        lines = $excerpt.Count; truncated = $false
         # The cases this row is red for, by name. The row is one reading of a whole layer, so its
         # reds are the cases and not the row: a reader that compares a run with a red table needs the
         # case name, which is what `Add-CamelCheckEntries` writes into `reading_record.reds`.

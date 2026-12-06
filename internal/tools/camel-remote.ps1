@@ -6732,9 +6732,12 @@ if ($FromThisRun -and $FetchFile -ne '') {
         } else {
             ''
         }
+        # The row's own lines are the reading's, so the captured console text of this block is not
+        # passed: a checker's capture is another checker's numbers, and a row that carried them would
+        # say "lines=2, truncated=true" about a text it never had.
         $checkEntries += Get-CamelGpuCheckEntry -Name $gpuObservationName -Exit ([int]$result.exit) `
             -Kind $gpuKind -Reds @($gpuReading.red) -Reason $gpuRowReason -Refused $gpuRefused `
-            -Incomparable @($gpuIncomparable) -Reading $gpuReading -Result $result
+            -Incomparable @($gpuIncomparable) -Window $gpuComparabilityNote -Reading $gpuReading
     }
     if ($checkEntries.Count -gt 0) {
         # The one place a check result becomes a reading. It writes the entries and their reds into

@@ -1277,8 +1277,10 @@ Every `[[tests]]` entry may use these common fields:
   failed an assertion stays red). The last
   two are taken out of the red set, named on their own lines, and are neither red nor green. The
   observation's row in `summary.json` says all three: it decides, and its excerpt carries the
-  reading's `total`/`pass`/`fail`/`skip`/`refused`, the count of each class, and each class's names
-  with the words it was given.
+  reading's `total`/`pass`/`fail`/`skip`/`refused`, the count of each class, the window's own
+  sentence, and each class's names with the words it was given. The row is a summary and keeps no
+  capture of its own, so `lines` is what it writes and `truncated` is false: nothing of it is cut, and
+  the sweep's whole output is the console's.
 - `normalizers`
   Optional string array applied to captured output before assertions.
 - `envs`

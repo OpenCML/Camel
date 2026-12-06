@@ -308,9 +308,8 @@ Check 'a refused case is named in the row and is not counted as a red' `
 # "three failed" does not read as "three were judged red".
 $threeAnswers = Get-CamelGpuCheckEntry -Name 'gpu-plans' -Exit 1 -Kind 'judged' -Reds @('case_red', 'case_both') `
     -Refused @([pscustomobject]@{ name = 'case_refused'; why = 'RuntimeDiag::DeviceUnavailable' }) `
-    -Incomparable @('case_slow') `
-    -Reading ([pscustomobject]@{ total = 4; pass = 0; fail = 4; skip = 0; refused = 1 }) `
-    -Result ([pscustomobject]@{ excerpt = @('ok'); lines = 1; truncated = $false })
+    -Incomparable @('case_slow') -Window 'load 34.24 of 32 cores: a timing taken in this window states the scheduling' `
+    -Reading ([pscustomobject]@{ total = 4; pass = 0; fail = 4; skip = 0; refused = 1 })
 $threeText = $threeAnswers.excerpt -join ' '
 Check 'the row is red for the functional failures and says how many of each it had' `
     ($threeAnswers.status -eq 'fail' -and $threeAnswers.severity -eq 'red' -and $threeAnswers.decides -eq $true -and
@@ -320,8 +319,10 @@ Check 'the refused case is named in the row with the language own words' `
 Check 'the unreadable timing is named in the row as neither red nor a pass' `
     ($threeText -match 'not comparable in this window, so not red and not a pass.*case_slow') $threeText
 Check 'the functional reds are named last, as the reds' ($threeText -match 'red: case_red, case_both') $threeText
-Check 'the row counts the lines it wrote and says whether the capture was cut' `
-    ($threeAnswers.lines -ge 4 -and $threeAnswers.truncated -eq $false)
+Check 'the row writes every line it has, and says none of it was cut' `
+    ($threeAnswers.lines -eq @($threeAnswers.excerpt).Count -and $threeAnswers.truncated -eq $false)
+Check 'the row carries the window own sentence, so the counts can be read against it' `
+    ($threeText -match 'the window this sweep ran in: load 34.24 of 32 cores') $threeText
 $onlyUnread = Get-CamelGpuCheckEntry -Name 'gpu-plans' -Exit 1 -Kind 'judged' -Reds @() `
     -Incomparable @('case_slow') `
     -Reading ([pscustomobject]@{ total = 2; pass = 0; fail = 2; skip = 0; refused = 0 }) `
