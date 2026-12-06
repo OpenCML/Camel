@@ -1,29 +1,25 @@
 /**
- * A function that captures a value, marked for recomputation: the marked copy keeps the capture.
+ * The capture a labeled function keeps: `plus` reads `c` from a `with` parameter and is declared
+ * `#recompute`, so its cut keeps the parameters -- `x` and `c` -- and computes the body again on the
+ * backward pass instead of storing `x + c`. A capture read as its slot's zero would answer 1.0 for a
+ * call at c = 3.0; the answer is 4.0, and the cut says `recompute=1`.
  *
- * `remat` copies the graph it is handed and sets one bit on the copy, so the copy is the same
- * function. A copy that declared no captures was not: the value it was handed to still carried the
- * closure, the graph said it captured nothing, and a call through it bound nothing -- every read of a
- * capture answered the zero of its slot. `make(3.0)(1.0)` is `4.0`, but through the marked value it
- * printed `1.0` (the body read `x + 0`); batched, `vmap(remat(make(3.0)))([1, 2, 3])` printed
- * `[2.0, 4.0, 6.0]` where `[4.0, 5.0, 6.0]` is the answer (author's review, high-2, the same
- * capture-loss class as `vmap`'s).
- *
- * The first line is the per-call reading with the capture read by hand (`1 + 3`), the second the same
- * defect seen through the batch. Both are hand-computed here so neither depends on the other.
+ * The defect this case was written for belonged to the copy: a value-level transform that cloned the
+ * body without declaring its captures had every read of one answer the zero of its slot. The label
+ * takes no copy -- the fact is on the declaration and the graph is the one the compiler built -- so
+ * the same class of failure is now a cut that drops a parameter, which the first line catches.
  */
-import rulesets.vmap
-import { vmap, remat } from transforms
+import rulesets.jvp
+import { jvp, split } from transforms
 
-func make(c: float) => (x: float) => float {
-    return func (x: float) {
-        x + c
-    }
+#recompute
+with <c: float>
+func plus(x: float) => float {
+    return x + c
 }
 
 func main() sync {
-    let xs: float[3] = [1.0, 2.0, 3.0]
-    let marked = remat(make(3.0))
-    'remat capture value={}'->format<marked(1.0)>->println
-    println(vmap(remat(make(3.0)))(xs))
+    let step = split(jvp(plus))
+    let (value, backward) = step<3.0>(1.0)
+    'remat capture value={} tangent={}'->format<value, backward(1.0)>->println
 }

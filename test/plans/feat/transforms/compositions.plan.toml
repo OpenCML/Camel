@@ -10,10 +10,10 @@
 # finite difference rounding bound at h = 1e-5 (2.0e-10 for f, 3.6e-10 for g) and far narrower than
 # any real defect would be.
 #
-# `remat` (recompute a subgraph on the backward pass instead of storing its residuals) has no case
-# here yet: its expectation is "the numbers above, bit for bit, and a lower residual count", which
-# is a property of a run and not of a value. It stays in the page
-# (`docs/design/program-transforms/m6-combination-numbers.cn.md` 4) until M1/M4 make it runnable.
+# The label `#recompute` (recompute a subgraph on the backward pass instead of storing its
+# residuals) has no case here: its expectation is "the numbers above, bit for bit, and a lower
+# residual count", which is a property of a run and not of a value, and `modules.remat` reads it
+# where the cut is made.
 
 [[tests]]
 name = "compositions.vjp_single"

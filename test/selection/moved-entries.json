@@ -2242,6 +2242,13 @@
           "derived": true
         },
         {
+          "old": "modules.jax_alignment/present.remat",
+          "new": "modules.jax_alignment/absent.remat",
+          "plan": "test/plans/feat/modules/jax_alignment.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
           "old": "debug.view_escape/debug.view_escape_aborts_alias",
           "new": "mm.blocks/blocks.view_escape_aborts_alias",
           "plan": "test/plans/feat/mm/blocks.plan.toml",

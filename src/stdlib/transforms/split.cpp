@@ -1454,14 +1454,25 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
     // what the body made of them is not carried. The values are the same either way; only the count
     // of what crosses the cut changes, which is why the reading below prints the mark beside it.
     if (camel::core::tag::declaresRecompute(lifted)) {
-        std::erase_if(found, [&portIndex, &linearHalves](gc_node_ref_t ref) {
-            if (std::find(linearHalves.begin(), linearHalves.end(), ref) != linearHalves.end()) {
-                // A linear half is not recomputed here: it is the callee's own second half, and
-                // recomputing it would mean rebuilding the callee inside this one.
-                return false;
-            }
-            return portIndex[ref] == Residual::kNotAParameter;
-        });
+        std::erase_if(
+            found,
+            [&portIndex, &linearHalves, &isWithPort, &isCaptured](gc_node_ref_t ref) {
+                if (std::find(linearHalves.begin(), linearHalves.end(), ref) !=
+                    linearHalves.end()) {
+                    // A linear half is not recomputed here: it is the callee's own second half, and
+                    // recomputing it would mean rebuilding the callee inside this one.
+                    return false;
+                }
+                // What the call supplies is not what the body computed: a parameter, a `with` value
+                // and a captured value are all given, so the backward half cannot make them again
+                // -- it would have nothing to make them from. Recomputing them would drop the value
+                // the second half reads and the cut would refuse at a port with no producer. They
+                // cross; what the body made of them does not.
+                if (isWithPort(ref) || isCaptured(ref)) {
+                    return false;
+                }
+                return portIndex[ref] == Residual::kNotAParameter;
+            });
     }
     // A call of a callee that answers the pair (value, tangent) is not a value the cut can carry,
     // and the reason is the same one that makes the call readable at all: the pair. The value half

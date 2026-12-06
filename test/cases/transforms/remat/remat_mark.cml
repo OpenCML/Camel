@@ -1,21 +1,26 @@
-// The graph property `remat` sets, read in one run: the function as it was written carries no
-// property, the value `remat` gives carries it, and both compute the same number. The line the
-// kernel prints is the reading -- `in_recompute=0 out_recompute=1` -- and the three values below it
-// say the mark changes nothing a program can print (the rule: the mark is a
-// property of the graph, not of a call site and not a tag).
+// The label read through a gradient, which is where a value sees it: `f(x) = x * x * y` declared
+// `#recompute` and its plain twin are called through `grad`, and the two readings are the same --
+// the label says how a call runs, never what it computes. `grad` differentiates the `with`
+// parameter, so `grad(f)<2.0>(3.0)` is df/dy = x*x = 9.0; the number is where the label must not
+// show up, and it does not.
 //
-// Marking a marked function is marking it once, which the last call shows: it prints no second
-// `REINTERP remat` line, and its value is the same 18.0.
-import { remat } from transforms
+// The fact is a declaration's, so it is written once, where the function is declared, not at a call
+// site: a call of `f` is the same call with or without it. What the label does to a *cut* is read
+// by `remat.split` and `remat.split_through_an_arm`, which is where `recompute=1` is visible.
+import { grad } from autodiff
 
-func h(x: float, y: float) => float {
+with <y: float>
+func plain(x: float) => float {
+    return x * x * y
+}
+
+#recompute
+with <y: float>
+func h(x: float) => float {
     return x * x * y
 }
 
 func main() sync {
-    'remat_mark plain value={}'->format<h(3.0, 2.0)>->println
-    let marked = remat(h)
-    'remat_mark marked value={}'->format<marked(3.0, 2.0)>->println
-    let again = remat(marked)
-    'remat_mark again value={}'->format<again(3.0, 2.0)>->println
+    'remat_mark plain value={} dfdy={}'->format<plain<2.0>(3.0), grad(plain)<2.0>(3.0)>->println
+    'remat_mark marked value={} dfdy={}'->format<h<2.0>(3.0), grad(h)<2.0>(3.0)>->println
 }
