@@ -22,7 +22,7 @@
 读者为什么要关心：
 
 - **写程序的人**：怎样看图、优化、导出、只看不跑；`std::macro` 什么时候需要；项目的默认流水线写在哪里。
-- **写遍与库的人**：遍怎样声明、参数怎样从命令行传进来、遍的前提怎样表达、标签怎样声明读它的遍。
+- **写遍与库的人**：遍怎样声明、参数怎样从命令行传进来、遍的前提怎样表达。
 - **写工具的人**：命令的形状、诊断的去处与格式、退出码。
 - **实现的人**：驱动程序与遍驱动只做什么、不做什么。
 
@@ -73,5 +73,5 @@
 | `operators/` | 数值许可、安全模式（原则第 7 节） | 安全模式是做数值选择的遍的参数 `safe_fp=true`，同一件事在各遍上同一个参数名（passes 3.3） |
 | `arrays/` | 原地更新、数据块、内存上限（原则 10.5） | 内存上限是进程级选项 `--spaces`、`--gc`；复制提示是 `camel inspect --copies`（cli 2.3） |
 | `repetition/` | `std::prl` 的调度（原则 9.10） | `std::prl` 的参数只管读数；线程数是进程级的 `-t`；递归上限是进程级的 `--max-recursion-depth` |
-| `gpu/` | `#gpu`、`tiles`、设备（原则第 13 节） | `#gpu` 由 `tiles::compile` 读，没有读它的遍时警告（passes 第 6 节）；用哪些设备是进程级的 `--devices`；`camel devices` 报告装了什么 |
+| `gpu/` | `#gpu`、`tiles`、设备（原则第 13 节） | `#gpu` 由 `tiles::compile` 读；用哪些设备是进程级的 `--devices`；`camel devices` 报告装了什么 |
 | `testing/` | 检验与测试、差分对照、`camel check-module` | `camel bench`；测试运行器用 `--diag-format short`；`--commit-check all` 排查漏查 |
