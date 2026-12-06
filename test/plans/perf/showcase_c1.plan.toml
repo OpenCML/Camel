@@ -36,7 +36,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 #   13.99 s of CPU / 19.05 s wall   (the same entry beside the collection fuzz runs)
 #
 # The CPU figure spreads 0.7 % between the windows where the wall clock spreads more. The line is the timeout margin, `timeout_ms / 4` = 30 s:
- 1.63x the higher reading rounded up to the next 1000 ms -- the headroom the four resnet
+# 1.63x the higher reading rounded up to the next 1000 ms -- the headroom the four resnet
 # referees of feat/modules/autodiff.plan.toml took -- and 1.63x the busiest reading seen.
 # The wall clock used to decide this test through the runner's 4x margin, 30 s of this
 # timeout, and the busiest run read 25.29 s of that: 16 % of room, on a host whose load is

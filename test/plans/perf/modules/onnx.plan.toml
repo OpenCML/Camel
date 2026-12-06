@@ -34,7 +34,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 #                                    budget; the run waited 210 s for a build slot, another lane)
 #
 # An 8.8% spread in the CPU figure against the wall clock, which is the neighbours'. The line is the timeout margin, `timeout_ms / 4` = 199 s:
- 1.63x the higher of the two readings it was set from (121.81 s), rounded up, the same
+# 1.63x the higher of the two readings it was set from (121.81 s), rounded up, the same
 # headroom as the four autodiff budgets taken by this rule, and 1.63x the busiest reading of the
 # three as well. It still fails a run whose work has grown by two thirds.
 #
