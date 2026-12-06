@@ -1,0 +1,15 @@
+/**
+ * The imported unit of the read-back probe: a function the program calls and a value only this
+ * file reads, so that the compile of the program is the compile of two units and the cache has two
+ * sources to ask about.
+ */
+
+let factor: int = 3
+
+func twice(x: int) => int {
+    return x + x
+}
+
+export func scale(x: int) => int {
+    return twice(x) * factor
+}

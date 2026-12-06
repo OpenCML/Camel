@@ -3,6 +3,7 @@
 
 #include <sstream>
 
+#include "camel/compile/cache/unit_cache.h"
 #include "camel/compile/module_source.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
@@ -1239,6 +1240,13 @@ int main(int argc, char *argv[]) {
             phase::enable("-");
         } else if (i > 0 && arg.starts_with("--time-phases=")) {
             phase::enable(std::string(arg.substr(std::string_view("--time-phases=").size())));
+        } else if (i > 0 && arg == "--no-cache") {
+            // The module cache's one switch, taken out here beside `--time-phases` for the same
+            // reason: it has to be off before the first module is loaded. One flag covers both
+            // sides -- a run that may not read what was written may not write what it will not
+            // read (camel/compile/cache/unit_cache.h). The cache is on unless a run asks not to
+            // use it: it is an optimization no run should have to know about.
+            camel::compile::cache::setEnabled(false);
         } else if (i > 0 && (arg == "-I" || arg == "--include")) {
             if (i + 1 >= arguments.size()) {
                 std::cerr << "Error: " << arg << " requires a directory." << std::endl;

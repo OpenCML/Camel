@@ -29,6 +29,7 @@
 #include "core/module/entity_internal.h"
 #include "core/module/userdef_internal.h"
 
+#include "camel/compile/cache/unit_cache.h"
 #include "camel/compile/gct.h"
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/encode.h"
@@ -146,6 +147,12 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         }
         const diagnostics_ptr_t &diagnostics = module.diagnostics();
         if (!frontEnd->parser->ast()) {
+            // The module cache's question, asked before the source is read: is there a unit beside
+            // this file that this build could read back instead of compiling it? Today the answer
+            // is always no -- nothing writes a cache file, so `recordReadBack` reports a miss and
+            // the source is read and built exactly as it was before (camel/compile/cache/
+            // unit_cache.h says what the read side needs and what the loading half will be).
+            camel::compile::cache::recordReadBack(module.name(), module.path());
             camel::utils::phase::Scope phaseScope("parse", module.name());
             const auto override = module.context()->sourceOverride(module.path());
             std::istringstream buffer(override.value_or(""));

@@ -342,6 +342,13 @@ const char *kMeasurementOptionsHelp =
     "        --time-phases=<file>  write it to <file> (also: CAMEL_TIME_PHASES=<file>); with\n"
     "                              the counting allocator shim preloaded, also the allocations\n";
 
+/// `--no-cache` is taken out of argv the same way, and for the same reason: it has to hold before
+/// the first module is loaded.
+const char *kCacheOptionsHelp =
+    "\nCACHING\n"
+    "        --no-cache            compile every unit and use no cache file: the module cache\n"
+    "                              (docs/design/module-cache) reads and writes nothing\n";
+
 } // namespace
 
 int exitCode = 0;
@@ -1138,6 +1145,7 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
         cout << subcommandUsage();
         cout << kWarningOptionsHelp;
         cout << kMeasurementOptionsHelp;
+        cout << kCacheOptionsHelp;
     }
 
     if (showDocs) {
