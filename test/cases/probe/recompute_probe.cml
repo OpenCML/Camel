@@ -1,0 +1,20 @@
+import rulesets.jvp
+import { jvp, split } from transforms
+
+func plain(x: float, y: float) => float {
+    return x * x * y
+}
+
+#recompute
+func h(x: float, y: float) => float {
+    return x * x * y
+}
+
+func main() sync {
+    let a = split(jvp(plain))
+    let (v1, b1) = a(3.0, 2.0)
+    'probe plain value={} dfdx={} dfdy={}'->format<v1, b1(1.0, 0.0), b1(0.0, 1.0)>->println
+    let c = split(jvp(h))
+    let (v2, b2) = c(3.0, 2.0)
+    'probe tagged value={} dfdx={} dfdy={}'->format<v2, b2(1.0, 0.0), b2(0.0, 1.0)>->println
+}

@@ -318,21 +318,14 @@ bool declaresJit(const camel::runtime::GCGraph &graph);
 /// is built, beside markMacro.
 void markJit(camel::runtime::GraphDraft &draft, attr::AttrSetId declaration);
 
-/// Whether the graph's exit node carries the `recompute` fact of the declaration it was built
-/// from: a call of that function stores no residual across the cut and is computed again on the
-/// backward pass from what the cut already carries (`split`, design principles 9.9). `recompute`
-/// takes the shape `macro` does -- the fact lives on the declaration *and*, marked by the
-/// compiler, on the graph's exit node -- so a pass reads it from the graph it is handed, without
-/// the module that declared the function (design principles 6.2). False for a graph whose exit
-/// node is not set.
+/// Whether the graph was built from a declaration that writes `#recompute`: a call of that
+/// function stores no residual across a cut and is computed again on the backward pass from what
+/// the cut already carries (`split`, design principles 9.9). The fact is a declaration fact, so it
+/// is read off the graph the way `#jvp(rule)` is -- no node carries a copy of it, and a graph built
+/// from a primal keeps the primal's declaration facts (`JvpLift`, `first_with_as_param`). False for
+/// a graph whose declaration writes no such tag.
 bool declaresRecompute(const camel::runtime::GraphDraft &draft);
 bool declaresRecompute(const camel::runtime::GCGraph &graph);
-
-/// Puts the `recompute` fact of a function's declaration on the graph's exit node, the node that
-/// stands for what the function gives. `declaration` is the set tagFactsOfList built for the
-/// declaration; without the `recompute` key this does nothing. The compiler calls it once per
-/// function after its body is built, beside markMacro.
-void markRecompute(camel::runtime::GraphDraft &draft, attr::AttrSetId declaration);
 
 /// The facts attached to the declaration `name` of `module` (`on func`, `on type`).
 attr::AttrSetId ofDeclaration(const module::Module &module, const Reference &name);

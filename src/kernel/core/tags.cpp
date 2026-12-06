@@ -818,30 +818,20 @@ void markJit(camel::runtime::GraphDraft &draft, attr::AttrSetId declaration) {
 
 bool declaresRecompute(const camel::runtime::GraphDraft &draft) {
     const attr::AttrKey key = recomputeKey();
-    const auto exit         = draft.exitNode();
-    if (key == attr::kNoKey || exit == camel::runtime::kInvalidNodeRef) {
+    const attr::AttrSetId facts = draft.declarationFacts();
+    if (key == attr::kNoKey || facts == attr::kNoAttrs) {
         return false;
     }
-    return attr::valueOf(draft.nodeAttrs(exit), key) != attr::kNoValue;
+    return attr::valueOf(facts, key) != attr::kNoValue;
 }
 
 bool declaresRecompute(const camel::runtime::GCGraph &graph) {
     const attr::AttrKey key = recomputeKey();
-    const auto exit         = graph.exitNodeRef();
-    if (key == attr::kNoKey || exit == camel::runtime::kInvalidNodeRef) {
+    const attr::AttrSetId facts = graph.declarationFacts();
+    if (key == attr::kNoKey || facts == attr::kNoAttrs) {
         return false;
     }
-    return attr::valueOf(graph.nodeAttrs(exit), key) != attr::kNoValue;
-}
-
-void markRecompute(camel::runtime::GraphDraft &draft, attr::AttrSetId declaration) {
-    const attr::AttrKey key = recomputeKey();
-    const auto exit         = draft.exitNode();
-    if (key == attr::kNoKey || exit == camel::runtime::kInvalidNodeRef ||
-        attr::valueOf(declaration, key) == attr::kNoValue) {
-        return;
-    }
-    draft.setNodeAttrs(exit, attr::unite(draft.nodeAttrs(exit), attr::single(key, attr::unit())));
+    return attr::valueOf(facts, key) != attr::kNoValue;
 }
 
 void attachToField(

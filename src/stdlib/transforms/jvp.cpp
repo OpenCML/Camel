@@ -4135,6 +4135,10 @@ bool JvpLift::run() {
     seenKinds   = 0;
     transaction.edit().setFuncType(signature);
     transaction.edit().addLineageRef(source);
+    // The primal's declaration facts go with the lift for the same reason `first_with_as_param`
+    // copies them: a graph built from a declaration is still about that declaration, and
+    // `#recompute` is what `split` asks of the graph a derivative cuts.
+    transaction.edit().setDeclarationFacts(function.declarationFacts());
     parameterCount = sourceType->normTypesCount();
     withCount      = function.funcType() != nullptr ? function.funcType()->withTypesCount() : 0;
     originalWith   = function.view().ports(camel::graph::PortGroup::Context);

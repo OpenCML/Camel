@@ -1238,11 +1238,9 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
         camel::core::tag::markIndependentElements(graph->edit(), tags.declaration);
         camel::core::tag::markMacro(graph->edit(), tags.declaration);
         camel::core::tag::markJit(graph->edit(), tags.declaration);
-        camel::core::tag::markRecompute(graph->edit(), tags.declaration);
     }
     if (name.empty()) {
         camel::core::tag::markMacro(graph->edit(), enclosingDeclaration_);
-        camel::core::tag::markRecompute(graph->edit(), enclosingDeclaration_);
     }
     // The declaration's facts go with the graph (design principles 6.2, 10.1): a pass reads what
     // a declaration writes through the function it was given — `#jvp(rule)` names a rule graph,
