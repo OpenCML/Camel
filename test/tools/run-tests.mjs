@@ -7466,7 +7466,9 @@ async function main() {
             // The run's two numbers, printed whether or not this run holds a lease of its own: the
             // width the caller asked for (`--jobs`) and the most permits the run ever had in hand.
             // "A run holds at most its own width" is read from these two, not from the pool's peak.
-            + `, lease width=${options.jobs} peak-held=${TOKEN_POOL ? slots.peak : 0}`
+            // The peak comes from the lease's own semaphore: a run with no pool has no permits to
+            // count, and the semaphore of a leased run is the one its cases queue on.
+            + `, lease width=${options.jobs} peak-held=${leaseOfRun !== null ? leaseOfRun.slots.peak : 0}`
             + (leaseOfRun !== null && !leaseOfRun.covered
                 ? `, lease held ${leaseOfRun.summary().avgHeld.toFixed(1)} of ${options.jobs} on average (most ${leaseOfRun.stats.heldMax})`
                   + `, served in one request (no growth, no share)`
