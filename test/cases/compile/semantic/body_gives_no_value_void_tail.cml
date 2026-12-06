@@ -1,0 +1,5 @@
+/// A `main` that declares `int` and whose body's last statement gives nothing: `print()` with no
+/// arguments is declared `=> void`, so the body's value is void while the signature declares `int`.
+func main() => int sync {
+    print()
+}

@@ -55,3 +55,142 @@ case = "../../../cases/runtime/exit_type/legal_exits.cml"
 expect_exit = 0
 expect_stdout_contains = ["legal_exits 2 3 4.5 -1.0 42 3.0 42 1.5"]
 expect_output_not_contains = ["refused", "edge invariants"]
+
+# A graph that gives nothing is a graph a back end must run. The requirement that a graph which
+# declares a value hands one on is not the same rule as this one, and std::fvm is where the two were
+# once read as one: its compile refused every graph without a value return node, so a oid shape
+# -- and the three entries elsewhere named for it -- looked like a debt of the FastVM. Measured on
+# the tip, all of them run on every back end, and no back end is asked to answer for a value the
+# program never gave. The four shapes below are the ones a program writes when it gives nothing:
+# no declared type, a declared oid, a body whose last statement gives nothing, and a body whose
+# value the declaration drops. Each is run on all four scheduling back ends, and the same program
+# must print the same thing on each (docs/diagnostics.md, SemanticDiag::BodyGivesNoValue, is the
+# other half: a body that declares a value and gives none is rejected where it is written).
+
+[[tests]]
+name = "runtime.exit_type.void_undeclared.fvm"
+desc = "A `main` that declares nothing and gives nothing: it calls a function whose body gives nothing, so `main` is inferred `void`. The graph has an exit and no value return node. On std::fvm."
+case = "../../../cases/runtime/exit_type/void_undeclared.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["undeclared"]
+
+[[tests]]
+name = "runtime.exit_type.void_undeclared.nvm"
+desc = "A `main` that declares nothing and gives nothing: it calls a function whose body gives nothing, so `main` is inferred `void`. The graph has an exit and no value return node. On std::nvm."
+case = "../../../cases/runtime/exit_type/void_undeclared.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["undeclared"]
+
+[[tests]]
+name = "runtime.exit_type.void_undeclared.jit"
+desc = "A `main` that declares nothing and gives nothing: it calls a function whose body gives nothing, so `main` is inferred `void`. The graph has an exit and no value return node. On std::jit."
+case = "../../../cases/runtime/exit_type/void_undeclared.cml"
+args = ["${case}", "std::jit"]
+expect_exit = 0
+expect_stdout_contains = ["undeclared"]
+
+[[tests]]
+name = "runtime.exit_type.void_undeclared.prl"
+desc = "A `main` that declares nothing and gives nothing: it calls a function whose body gives nothing, so `main` is inferred `void`. The graph has an exit and no value return node. On std::prl."
+case = "../../../cases/runtime/exit_type/void_undeclared.cml"
+args = ["${case}", "std::prl"]
+expect_exit = 0
+expect_stdout_contains = ["undeclared"]
+
+[[tests]]
+name = "runtime.exit_type.void_declared.fvm"
+desc = "A `main` declared `void` gives nothing: the graph has an exit and no value return node, which is a shape every back end must run (design principles 9.8: a program has no result through its `main`'s value). On std::fvm."
+case = "../../../cases/runtime/exit_type/void_declared.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["void declared"]
+
+[[tests]]
+name = "runtime.exit_type.void_declared.nvm"
+desc = "A `main` declared `void` gives nothing: the graph has an exit and no value return node, which is a shape every back end must run (design principles 9.8: a program has no result through its `main`'s value). On std::nvm."
+case = "../../../cases/runtime/exit_type/void_declared.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["void declared"]
+
+[[tests]]
+name = "runtime.exit_type.void_declared.jit"
+desc = "A `main` declared `void` gives nothing: the graph has an exit and no value return node, which is a shape every back end must run (design principles 9.8: a program has no result through its `main`'s value). On std::jit."
+case = "../../../cases/runtime/exit_type/void_declared.cml"
+args = ["${case}", "std::jit"]
+expect_exit = 0
+expect_stdout_contains = ["void declared"]
+
+[[tests]]
+name = "runtime.exit_type.void_declared.prl"
+desc = "A `main` declared `void` gives nothing: the graph has an exit and no value return node, which is a shape every back end must run (design principles 9.8: a program has no result through its `main`'s value). On std::prl."
+case = "../../../cases/runtime/exit_type/void_declared.cml"
+args = ["${case}", "std::prl"]
+expect_exit = 0
+expect_stdout_contains = ["void declared"]
+
+[[tests]]
+name = "runtime.exit_type.void_tail_print.fvm"
+desc = "A `main` that declares nothing and whose body ends in a statement that gives nothing (`print()` with no arguments is `=> void`): the body's value is void, and the graph keeps no value return node. On std::fvm."
+case = "../../../cases/runtime/exit_type/void_tail_print.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["tail"]
+
+[[tests]]
+name = "runtime.exit_type.void_tail_print.nvm"
+desc = "A `main` that declares nothing and whose body ends in a statement that gives nothing (`print()` with no arguments is `=> void`): the body's value is void, and the graph keeps no value return node. On std::nvm."
+case = "../../../cases/runtime/exit_type/void_tail_print.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["tail"]
+
+[[tests]]
+name = "runtime.exit_type.void_tail_print.jit"
+desc = "A `main` that declares nothing and whose body ends in a statement that gives nothing (`print()` with no arguments is `=> void`): the body's value is void, and the graph keeps no value return node. On std::jit."
+case = "../../../cases/runtime/exit_type/void_tail_print.cml"
+args = ["${case}", "std::jit"]
+expect_exit = 0
+expect_stdout_contains = ["tail"]
+
+[[tests]]
+name = "runtime.exit_type.void_tail_print.prl"
+desc = "A `main` that declares nothing and whose body ends in a statement that gives nothing (`print()` with no arguments is `=> void`): the body's value is void, and the graph keeps no value return node. On std::prl."
+case = "../../../cases/runtime/exit_type/void_tail_print.cml"
+args = ["${case}", "std::prl"]
+expect_exit = 0
+expect_stdout_contains = ["tail"]
+
+[[tests]]
+name = "runtime.exit_type.void_value_anchor.fvm"
+desc = "A `main` declared `void` whose body's last value is a plain computation: the declaration drops it, and the graph keeps an anchor of the value as exit plumbing while it has no value return node. On std::fvm."
+case = "../../../cases/runtime/exit_type/void_value_anchor.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["3"]
+
+[[tests]]
+name = "runtime.exit_type.void_value_anchor.nvm"
+desc = "A `main` declared `void` whose body's last value is a plain computation: the declaration drops it, and the graph keeps an anchor of the value as exit plumbing while it has no value return node. On std::nvm."
+case = "../../../cases/runtime/exit_type/void_value_anchor.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["3"]
+
+[[tests]]
+name = "runtime.exit_type.void_value_anchor.jit"
+desc = "A `main` declared `void` whose body's last value is a plain computation: the declaration drops it, and the graph keeps an anchor of the value as exit plumbing while it has no value return node. On std::jit."
+case = "../../../cases/runtime/exit_type/void_value_anchor.cml"
+args = ["${case}", "std::jit"]
+expect_exit = 0
+expect_stdout_contains = ["3"]
+
+[[tests]]
+name = "runtime.exit_type.void_value_anchor.prl"
+desc = "A `main` declared `void` whose body's last value is a plain computation: the declaration drops it, and the graph keeps an anchor of the value as exit plumbing while it has no value return node. On std::prl."
+case = "../../../cases/runtime/exit_type/void_value_anchor.cml"
+args = ["${case}", "std::prl"]
+expect_exit = 0
+expect_stdout_contains = ["3"]

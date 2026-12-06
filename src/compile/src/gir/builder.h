@@ -4298,8 +4298,12 @@ class Builder {
     // The body of a graph (function, lambda, branch arm): a block of its own, whatever block
     // the function or arm is written in.
     node_handle_t visitBodyNode(const GCT::node_ptr_t &gct);
-    // Makes `result` the result of `graph` when its body set none with `return`.
-    void setBodyResult(const compile_graph_ptr_t &graph, node_handle_t result);
+    // Makes `result` the result of `graph` when its body set none with `return`. `bodyOrigin`
+    // locates the body: a body that gives nothing is judged against the graph's declared type
+    // there (SemanticDiag::BodyGivesNoValue); 0 leaves that judgement out (a body whose value was
+    // dropped on purpose, which declares none).
+    void
+    setBodyResult(const compile_graph_ptr_t &graph, node_handle_t result, uint64_t bodyOrigin = 0);
     /// Reports SemanticDiag::ArgumentNeedsConversion (and aborts) when the arguments of `call`
     /// fit exactly one of `candidates` but for types that leave open what a parameter fixes,
     /// i.e. when writing `as` at those arguments makes the call compile. Returns otherwise.

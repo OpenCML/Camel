@@ -4,6 +4,15 @@
 // The runner's two hard rules: a full-tier or stress run needs an approval id, and no run uses more
 // than the test-time cap of pure test time. The runs here use node-tool fixture plans and a stand-in
 // install (the plans never start it), so no build is needed.
+//
+// What this file compares is the runner's console contract -- the `[SUMMARY]` marker, the
+// `[APPROVED]` announcement, the cap heading and the roster layout -- and that text *is* the feature
+// here: a person at a terminal reads the roster to see which cases the cap stopped, and
+// `capRosterLines` is the formatter under test. The runner's machine channel (`summary.json`) carries
+// the cap counts (`capReached`, `capped`, `cappedRows`, `capLimitMs`) but not these markers or the
+// layout, and a run's own directory is only known when the caller names it
+// (`CAMEL_TEST_RUN_NAME`), so turning these checks into field reads would mean teaching the gate a
+// second output contract instead of reading the one it has. They stay sentence checks on purpose.
 
 import fs from 'node:fs'
 import os from 'node:os'

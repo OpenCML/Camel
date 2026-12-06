@@ -1,0 +1,9 @@
+/// A `main` that declares nothing and gives nothing: it calls a function whose body gives nothing,
+/// so what `main` gives is inferred `void`, and the graph has an exit and no value return node.
+func note() sync {
+    println('undeclared')
+}
+
+func main() sync {
+    note()
+}

@@ -1834,7 +1834,9 @@ void Builder::buildFuncBody(
             droppedGraphs_.insert(unitGraphKeyOf(graph));
         }
         node_handle_t bodyResult = visitBodyNode(gct->at(1));
-        setBodyResult(graph, dropped ? nullptr : bodyResult);
+        // A body whose value was dropped declares none, so there is no declared type to hold its
+        // nothing against: the origin is left out for it (see `setBodyResult`).
+        setBodyResult(graph, dropped ? nullptr : bodyResult, dropped ? 0 : gct->at(1)->origin());
         // The tags written before the function are the placement of its body as a whole: a
         // consumer that asks the body region (region 0) finds them without walking the nodes
         // (docs/design/gpu/plan.cn.md 2.2). Only the tags written on this declaration, not

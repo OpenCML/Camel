@@ -290,10 +290,13 @@ DraftOutlineResult outlineDraftNodes(
     // The three answers the graph gives about the value it hands back, and they are three: the exit
     // is where a run of it ends, the output is what it hands on, and the return is how -- `Self`,
     // the node that holds the value is the value returned, which is what a function's body does
-    // (`test/passes/test/resources.cpp` builds a synthesized function the same way). A graph with
-    // an exit and no return node is a graph a call cannot take a value out of: std::fvm refuses to
-    // compile it ("requires a value return node") and the node VM answers nothing through it, which
-    // is a call whose value reads as 0.
+    // (`test/passes/test/resources.cpp` builds a synthesized function the same way). They are
+    // written together for that reason: a graph with an exit and no return node hands nothing on
+    // while its signature says it hands a value, and nothing may read a value out of it -- std::fvm
+    // refuses to compile it, and the runtime read of a graph's return
+    // (`readRuntimeGraphReturn`, src/stdlib/std/exec) is an invariant violation rather than a value
+    // of 0. A program does not reach either: a body that declares a value and gives none is
+    // rejected where it is written (`SemanticDiag::BodyGivesNoValue`).
     made.setExitNode(copyOf.at(boundary.result));
     made.setOutputNode(copyOf.at(boundary.result));
     made.setReturnNode(copyOf.at(boundary.result), GCReturnKind::Self);

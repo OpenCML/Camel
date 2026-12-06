@@ -5409,7 +5409,8 @@ void Builder::markLoopStateInPlaceOne(
     }
 }
 
-void Builder::setBodyResult(const compile_graph_ptr_t &graph, node_handle_t result) {
+void Builder::setBodyResult(
+    const compile_graph_ptr_t &graph, node_handle_t result, uint64_t bodyOrigin) {
     if (graph->view().exitNode() != runtime::kInvalidNodeRef) {
         return;
     }
@@ -5418,6 +5419,13 @@ void Builder::setBodyResult(const compile_graph_ptr_t &graph, node_handle_t resu
     // GATE moves onto the GATE that hands the pack on.
     const bool packs = graph->funcType() != nullptr && graph->funcType()->varParamCount() > 0;
     if (result == nullptr) {
+        // The body gave nothing. A function that declares a value cannot be one: it is reported
+        // here, at the body, so that no back end is handed a graph whose declared value has no node
+        // to come from (SemanticDiag::BodyGivesNoValue). `packs` does not soften that -- the pack
+        // carries the `var` parameters' final values, not the value the signature declares.
+        if (bodyOrigin != 0) {
+            checkDeclaredReturn(graph, Type::Void(), bodyOrigin);
+        }
         result = graph->addStaticDataNode(Data::null());
         if (packs) {
             node_handle_t packed = packVarResults(graph, nullptr, nullptr);

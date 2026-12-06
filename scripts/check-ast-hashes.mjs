@@ -205,6 +205,27 @@ const HANDOVER = AST_HANDOVER
 /** A reading: `<16 hex> <ok|no> <path>` (`test/tools/parsecheck/snapshot.cpp`, `runHashes`). */
 const READING = /^([0-9a-f]{16}) (ok|no) (.+)$/
 
+// The answer as fields, for a caller that is not a person. The sentences above it are what a lane
+// reads and repairs the record from, so their wording is free to change; these names are not.
+const STATE = 'CHECK_AST_HASHES_STATE '
+const report = { scope: 'whole', base: null, baseHow: 'none', changed: null, checked: null, stale: null, unread: null }
+
+/**
+ * The run's answer in one line, then out. `status` is 'ok', 'stale' or 'undecided'; `exit` is the
+ * code; `scope` is 'whole' or 'changed'; `base` is the ref the diff was taken against and `baseHow`
+ * how it was chosen ('explicit', 'env', 'merge-base', 'fallback' or 'unresolved').
+ */
+function finish(status, code, extra = {}) {
+    Object.assign(report, extra)
+    console.log(STATE + JSON.stringify({ status, exit: code, ...report }))
+    process.exit(code)
+}
+
+/** The resolver's name for where a base came from; the sentence it prints beside it may change. */
+function baseHowOf(base) {
+    return base.kind || 'none'
+}
+
 function usage(message) {
     if (message) console.error(`[${NAME}] ${message}`)
     console.error(
@@ -219,7 +240,7 @@ function usage(message) {
             '                 --only narrows the *files* re-hashed, not the run: check.py hashes\n' +
             '                 all 227 probes every time, so one file re-hashes 228 lines'
     )
-    process.exit(2)
+    finish('undecided', 2, { reason: 'usage' })
 }
 
 /**
@@ -231,10 +252,10 @@ function usage(message) {
  * an exit code with no sentence after it -- which is the reading of a tool that broke, not the
  * reading of a run that refused.
  */
-function refuse(lines) {
+function refuse(lines, refusal = {}) {
     for (const line of [].concat(lines)) console.log(`[${NAME}] ${line}`)
     console.log(`[${NAME}] refusing: a run that did not read the tree has no stale count to report`)
-    process.exit(2)
+    finish('undecided', 2, { reason: 'refused', ...refusal })
 }
 
 const argv = process.argv.slice(2)
@@ -287,6 +308,10 @@ for (let i = 0; i < taken.rest.length; i++) {
 // `--changed` and `--base` answer the same question, and a run that gave both would silently read one
 // of them; the ref `--changed` reads is the one the rest of the tree reads, so a caller that wants a
 // different base names it with `--base`.
+// A base the caller named is kept apart from the one `--changed` resolved: the two are read back in
+// different places below, and a resolved base fed to the resolver again would be reported as a base
+// the caller named.
+const namedBase = base
 if (changedScope && base !== null) {
     usage('--changed and --base name the same narrowing; give one of them')
 }
@@ -296,12 +321,18 @@ if (changedScope) {
     // `origin/develop`), the run reads the whole record: that reads more than the narrow scope and
     // cannot miss a stale line, whereas a refusal would report nothing at all.
     const found = resolveChangedBase()
-    if (found.refused) refuse(found.refused)
+    if (found.refused) refuse(found.refused, { reason: 'base-unresolvable', base: found.ref, baseHow: baseHowOf(found) })
+    report.scope = 'changed'
     if (found.hash === null) {
         console.log(`[${NAME}] --changed: base unresolvable (${found.how}), read the whole record`)
+        report.scope = 'whole'
+        report.base = null
+        report.baseHow = 'unresolved'
     } else {
         console.log(`[${NAME}] ${describeChangedBase(found)}`)
         base = found.ref
+        report.base = found.ref
+        report.baseHow = baseHowOf(found)
     }
 }
 // `--only` names what to re-record, so it has no meaning without `--update`: reading it as "compare
@@ -356,14 +387,19 @@ function changedAgainst(ref) {
 }
 
 /** The diff this run narrows to, or `null` for the whole corpus. */
-if (base !== null) {
+if (namedBase !== null) {
     // A base named on the command line is exact: the one resolver (`scripts/lib/changed-base.mjs`) either
     // finds it or says it cannot, and the run stops. It is never answered with another base.
-    const named = resolveChangedBase({ explicit: base })
-    if (named.refused) refuse(named.refused)
+    const named = resolveChangedBase({ explicit: namedBase })
+    if (named.refused)
+        refuse(named.refused, { reason: 'base-unresolvable', base: named.ref, baseHow: 'explicit' })
     base = named.ref
+    report.scope = 'changed'
+    report.base = named.ref
+    report.baseHow = 'explicit'
 }
 const changed = base === null ? null : changedAgainst(base)
+report.changed = changed === null ? null : changed.length
 
 /** Is this path part of the corpus the snapshot records (`corpus.py`'s walk)? */
 const inCorpus = inAstScope
@@ -396,7 +432,7 @@ if (scope.length === 0 && changed !== null) {
         `[${NAME}] nothing for this gate to read: a merge that changes no .cml of the corpus cannot ` +
             'leave the record stale, and no line of it was compared'
     )
-    process.exit(0)
+    finish('ok', 0, { checked: 0, stale: 0, unread: 0 })
 }
 if (scope.length === 0) {
     refuse(
@@ -776,7 +812,7 @@ if (stale > 0) {
             'test/plans/feat/parse -UpdateAstHashes` on the host; never a bulk `--update` for one ' +
             'case (agents/test.md).'
     )
-    process.exit(1)
+    finish('stale', 1, { checked, stale, unread, mismatch: mismatch.length, missing: missing.length, gone: gone.length })
 }
 
 console.log(
@@ -785,4 +821,4 @@ console.log(
         : `ast hashes: ${checked} file(s) read, 0 stale; ${unread} of the ${recorded.size} ` +
               `recorded line(s) were not read (a diff run against ${base})`
 )
-process.exit(0)
+finish('ok', 0, { checked, stale: 0, unread })

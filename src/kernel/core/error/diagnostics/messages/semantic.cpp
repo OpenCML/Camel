@@ -2062,6 +2062,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::BodyGivesNoValue,
+            {
+                "BodyGivesNoValue",
+                "The body of '{0}' gives no value, and the function declares '{1}'.",
+                "A function that declares a value hands one on: end its body with an expression of that type, or write 'return <value>'. A body whose last statement only writes -- 'println(...)', an assignment to a name outside it -- gives nothing, and so does an empty body; a function whose whole work is that declares 'void'. A 'main' is a function like any other: its value is the program's result, and a 'main' that declares 'void' gives nothing as that result (design principles 9.8).",
+            },
+        },
+        {
             SemanticDiag::ExitInUnusedBranch,
             {
                 "ExitInUnusedBranch",
