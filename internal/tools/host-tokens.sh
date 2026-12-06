@@ -2950,10 +2950,19 @@ self_test() {
     for p in $pids; do wait "$p" || true; done
     eval "$(st_summary "$log")"
     order=$(st_order "$log")
-    if [ "$order" = 'F t1 t2 t3 ' ] && [ "$ends" -eq 4 ] && [ "$fails" -eq 0 ]; then
-        echo 'ok    a funnel waiter that arrived last is served before three test waiters'
+    # The reading is about the seat: the funnel waiter is served before the three test waiters, which is
+    # what makes the seat's measurement not wait on the machine's other runs. The order *among* the three
+    # is not a judgement and is not asserted: a free token is taken by a waiter before the queue order is
+    # read (holding a token nobody uses is the thing that stalls a pool), so which of three identical
+    # requests wakes first decides which of them starts. Measured: the tail order came back t1 t3 t2 in
+    # one run and t1 t2 t3 in others, with the funnel first in both. So the test compares the first name
+    # and the set of the rest, not the line.
+    first=${order%% *}
+    rest=$(printf '%s\n' "${order#* }" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ')
+    if [ "$first" = 'F' ] && [ "$rest" = 't1 t2 t3 ' ] && [ "$ends" -eq 4 ] && [ "$fails" -eq 0 ]; then
+        echo "ok    a funnel waiter that arrived last is served before three test waiters (order '$order')"
     else
-        echo "FAIL  a funnel waiter behind three test waiters: order '$order' (needs 'F t1 t2 t3 '), $(st_summary "$log")"; bad=$((bad + 1))
+        echo "FAIL  a funnel waiter behind three test waiters: order '$order' (needs F first, then t1 t2 t3 in any order), $(st_summary "$log")"; bad=$((bad + 1))
     fi
     checks=$((checks + 1))
     rm -f "$log" "$log.lock"
