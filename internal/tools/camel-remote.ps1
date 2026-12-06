@@ -38,9 +38,15 @@
 #     re-patched instead, because otherwise the run silently measures the earlier run's sources;
 #   * at the start of each run the host removes the checkouts whose worktree no longer exists here
 #     (each one holds a 130-220 MB build directory), prunes day-old scratch directories under /tmp,
-#     prints the free space it has, and refuses to build under 5 GB. A checkout is removed only when
-#     three readings agree: this machine's `git worktree list` answered and does not name it, no
-#     directory of that name is left beside the worktrees, and nothing on the host is using it (its
+#     prints the free space it has, and refuses to build under 5 GB. Under that threshold it also
+#     reclaims the checkouts no run has touched for six hours (see `reclaim_idle_checkouts`), because the
+#     alternative is that every lane waits on one lane's finished build. What it never reclaims is a
+#     checkout a run holds or is inside, a `merge-seat-*` checkout, or anything the disk guard's own
+#     bookkeeping lives in; `-DryRun` prints that list and removes nothing.
+#
+#     A checkout is removed only when the readings agree: for the sweep above, this machine's
+#     `git worktree list` answered and does not name it, no directory of that name is left beside
+#     the worktrees, and nothing on the host is using it (its
 #     per-checkout lock is free, no process's cwd or executable is inside it, it was not written in
 #     the last ten minutes). A reading that failed is never read as "gone": the run then removes
 #     nothing and says why. `internal/tools/camel-remote-cleanup.test.ps1` is the proof of that;
@@ -504,6 +510,11 @@ param(
     # Drop this worktree's checkout on the host, build directory included, and stop. The branch
     # itself lives in the bare repository and locally; only the compiled output is lost.
     [switch]$Clean,
+    # The disk guard's reclaim as a reading instead of a removal: when the host is under the threshold,
+    # say which checkouts it would remove and how much that is, remove nothing, and stop before the build.
+    # What it names is what the automatic pass itself would pick, because it is the same pass -- the switch
+    # only turns its `rm` off. Refused with -Clean and -Cancel, which are removals of their own.
+    [switch]$DryRun,
     # End the run that holds this checkout's lock on the host -- the one whose host, pid, run id and
     # start time the lock records -- and end this workstation's own side of it, so the host's
     # watchdog does not go on believing somebody is waiting for the reading. This is what a person
@@ -2107,6 +2118,10 @@ orphan_begin "$PPID"
 # away when a task is finished; the stale ones are reclaimed at the start of a run, but only those
 # that carry a creation record (`~/camel-work/.records/`) and that no run is inside -- a checkout
 # whose local worktree is gone is only disk, and "looks only like disk" is not a reading.
+if ($DryRun -and ($Clean -or $Cancel)) {
+    Write-Host '[camel-remote] -DryRun reports what the disk guard would reclaim, so it cannot be combined with -Clean or -Cancel, which are removals of their own'
+    exit 2
+}
 if ($Clean) {
     # The reading's save point, from the one function the run script also uses (`$saveReadings`): what
     # the checkout holds is copied beside it before the checkout is removed.
@@ -3264,7 +3279,30 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
     $live = Get-CamelLiveWorktrees -Path $Path
     Add-PhaseMark 'live'
     $liveNames = @($live.Names)
-    $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
+    # What the readings on the host are pointed at, read here because neither of the two maps lives on the
+# host: the readings map of the preliminary-report tree and the evaluation results of the archive. A
+# name is anything shaped like a run directory (a date-time stem, optionally with a suffix, or a
+# pid-date stamp). One source missing makes the whole rule refuse to run -- `trusted` travels to the host
+# as 0, the host then treats every directory as referenced, and only rule (b) applies.
+$readingsRefNames = @()
+$readingsRefTrusted = $true
+foreach ($refSource in @(
+        (Join-Path $Path 'internal/reports/cc-prelim'),
+        (Join-Path $Path 'Camel-Archive/CC2027/eval/results'))) {
+    if (-not (Test-Path -LiteralPath $refSource)) { $readingsRefTrusted = $false; continue }
+    $refFiles = @(Get-ChildItem -LiteralPath $refSource -Recurse -File -ErrorAction SilentlyContinue)
+    if ($refFiles.Count -eq 0) { $readingsRefTrusted = $false; continue }
+    foreach ($refFile in $refFiles) {
+        $refText = ''
+        try { $refText = [IO.File]::ReadAllText($refFile.FullName) } catch { $readingsRefTrusted = $false; continue }
+        foreach ($m in [regex]::Matches($refText, '(?<![0-9a-z])(?:20[0-9]{6}_[0-9]{6}(?:_[0-9]+)?(?:_[a-z0-9]+)?|[0-9]+-20[0-9]{6,14})(?![0-9a-z])')) {
+            $readingsRefNames += $m.Value
+        }
+    }
+}
+$readingsRefNames = @($readingsRefNames | Sort-Object -Unique)
+Write-Host ("[camel-remote] readings map: {0} name(s) referenced, sources {1}" -f $readingsRefNames.Count, $(if ($readingsRefTrusted) { 'read' } else { 'not all readable, so every directory counts as referenced' }))
+$liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     if ($live.Trusted) {
         # Printed every run: when a checkout does go, this is the line that says what the run knew.
         Write-Host ("[camel-remote] live worktrees: {0}" -f ($liveNames -join ' '))
@@ -4164,6 +4202,7 @@ proc_hit_for() {
 }
 cleanup_host_checkouts() {
     local root="$1"
+    local logroot="$root/.records"
     local live="$2"
     local trusted="$3"
     local skip="$4"
@@ -4269,7 +4308,7 @@ cleanup_host_checkouts() {
             # is exported (`CAMEL_LANE`) and falls back to `unknown` the same way.
             printf '%s\t%s\trun=%s lane=%s\ttree=%s\tsize_before=%s\treadings: record=%s lock=%s cwd_processes=%s last_change=%ss\n' \
                 "$(date -Iseconds)" "$(uname -n)" "${CAMEL_RUN_ID:-unknown (not exported into the cleanup sweep)}" "${CAMEL_LANE:-unknown}" \
-                "$n" "${dup:-unknown}" "yes" "FREE" "${cwd_now:-unknown}" "$quiet_s" >> "$root/.records/cleanup.log"
+                "$n" "${dup:-unknown}" "yes" "FREE" "${cwd_now:-unknown}" "$quiet_s" >> "$logroot/cleanup.log"
         else
             echo "[camel-remote] keeping host checkout $n: a run took its lock while it was being removed"
         fi
@@ -4279,6 +4318,88 @@ cleanup_host_checkouts() {
     # camel-remote-cleanup-sweep-cost.test.ps1 is what reads it.
     if [ -n "$proc_snapshot_ms" ]; then
         proc_snapshot_age_ms=$(( ($(date +%s%N) - proc_snapshot_ms) / 1000000 ))
+    fi
+}
+# --- checkouts no run has touched for six hours, and only when the disk is short ---
+# The sweep above removes what the workstation says is gone: a checkout whose worktree it no longer
+# lists. It cannot remove a checkout somebody still has a worktree for, and on a full host those are most
+# of the space -- a lane's build is a few gigabytes, it is wanted for one item, and after that nothing
+# asks for it again until the lane's next run rebuilds it from the same sources.
+#
+# So a second pass, asking a different question: not "does the workstation still list this" but "has any
+# run touched it for six hours". It runs only when the free space is under the guard's threshold, so a
+# host with room keeps every checkout it has, and it takes the same lock, process and record readings the
+# sweep takes. The idle period is longer than the sweep's ten minutes because those measure different
+# things: ten minutes is a run that is still writing, six hours is a session nobody has come back to.
+#
+# What it never removes: this run's own checkout, the staging bare, the cleanup root and its records, the
+# runner's scratch beside the checkouts, anything a run holds the lock of or is working inside, and any
+# checkout whose name begins `merge-seat-` -- a seat serves a batch of other people's merges, and an idle
+# seat is waiting for its next one rather than done. A directory without a creation record is not this
+# mechanism's to remove, the same rule as (d) above.
+#
+# The record is one line per removal in the same `cleanup.log` the sweep writes, so the question "who
+# removed that tree, and what did the readings say when it went" has one answer whatever removed it.
+reclaim_idle_checkouts() {
+    local root="$1"
+    local logroot="$root/.records"
+    local grace_minutes="$2"
+    local own="$3"
+    local dry="$4"
+    local d dd n key lockf du_mb total=0 count=0
+    proc_hits=()
+    proc_snapshot_ms=''
+    proc_snapshot_lines=0
+    for d in "$root"/*/; do
+        [ -d "$d" ] || continue
+        dd="${d%/}"
+        n=$(basename "$dd")
+        case "$n" in "$own"|bin|tmp|.records) continue;; esac
+        case "$n" in *-test-tmp) continue;; esac
+        case "$n" in merge-seat-*) continue;; esac
+        if [ -f "$dd/HEAD" ] && [ -d "$dd/objects" ]; then continue; fi
+        if [ ! -f "$root/.records/$n" ]; then continue; fi
+        if [ -n "$(find "$dd" -maxdepth 3 -mmin "-$grace_minutes" -print -quit 2>/dev/null)" ]; then continue; fi
+        key=$(printf %s "$dd" | cksum | cut -d" " -f1)
+        lockf="/tmp/camel-tree-$key.lock"
+        if ! flock -n "$lockf" true 2>/dev/null; then
+            echo "[camel-remote] keeping host checkout $n: a run holds its lock"
+            continue
+        fi
+        proc_snapshot_take "$root"
+        if [ "$proc_snapshot_lines" = 0 ]; then
+            echo "[camel-remote] keeping host checkout $n: the host's process list could not be read, so this pass cannot say nothing is using it"
+            continue
+        fi
+        if proc_hit_for "$dd"; then
+            echo "[camel-remote] keeping host checkout $n: a process is using it ($proc_used_by)"
+            continue
+        fi
+        du_mb=$(du -sm "$dd" 2>/dev/null | cut -f1)
+        case "$du_mb" in ''|*[!0-9]*) du_mb=0;; esac
+        if [ "$dry" = True ]; then
+            echo "[camel-remote] would remove host checkout $n: no run has used it for $((grace_minutes / 60)) h, ${du_mb} MB"
+            total=$((total + du_mb))
+            count=$((count + 1))
+            continue
+        fi
+        if flock -n "$lockf" rm -rf "$dd" 2>/dev/null; then
+            reclaimed=1
+            rm -f "$root/.records/$n"
+            total=$((total + du_mb))
+            count=$((count + 1))
+            echo "[camel-remote] removing host checkout $n: no run has used it for $((grace_minutes / 60)) h, ${du_mb} MB"
+            printf "%s\t%s\trun=%s lane=%s\ttree=%s\tsize_before=%s MB\treadings: record=yes lock=FREE processes=0 idle_minutes=%s\n" \
+                "$(date -Iseconds)" "$(uname -n)" "${CAMEL_RUN_ID:-unknown}" "${CAMEL_LANE:-unknown}" \
+                "$n" "$du_mb" "$grace_minutes" >> "$logroot/cleanup.log"
+        else
+            echo "[camel-remote] keeping host checkout $n: a run took its lock while it was being removed"
+        fi
+    done
+    if [ "$dry" = True ]; then
+        echo "[camel-remote] -DryRun: would reclaim $count tree(s), $total MB; nothing was removed"
+    else
+        echo "[camel-remote] reclaimed $count tree(s), $total MB"
     fi
 }
 # --- staging refs follow the branches that exist here ---
@@ -4387,6 +4508,108 @@ cleanup_staging_refs() {
     done
     echo "[camel-remote] staging refs: $staging_refs_total, removed $staging_refs_removed, kept $staging_refs_named commit-named"
 }
+# --- the run directories nothing points at, and the big files inside the ones that are pointed at ---
+# `.readings` is the archive of what each run said: one directory per run, and on a host that runs all
+# day it grows without limit -- tens of gigabytes of it are binary dumps, traces, core files and logs a
+# single debugging session wrote once. Two rules, and the second is the careful one:
+#
+#   (a) a directory that no report and no archive points at, and that nothing has written for seven
+#       days, is reclaimed whole. What counts as a point is a name in the preliminary report tree's
+#       readings map or in the archive tree's evaluation results; both are read on the workstation,
+#       because the host has neither checkout. If either of them
+#       could not be read, this rule does not run at all -- an unreadable map is not an empty one, and
+#       "I could not find the reference" must never be read as "nothing refers to it";
+#   (b) inside a directory that IS pointed at, a file larger than a megabyte and older than seven days
+#       is reclaimed one by one. The small files stay: the csv, json, toml, txt and meta of a run are the
+#       reading itself, and a directory worth keeping is not made worthless to save four kilobytes.
+#
+# Each removal is one line in the records' cleanup.log, with its class, its age and its size before it
+# went, so the question "what happened to that run's output" has an answer that names the rule.
+reclaim_readings() {
+    local root="$1"
+    local referenced="$2"
+    local trusted="$3"
+    local grace_days="$4"
+    local dry="$5"
+    local logroot="$6"
+    local dirs=0 dmb=0 files=0 fmb=0 n d ref mb f fsize
+    [ -d "$root" ] || return 0
+    [ -n "$logroot" ] || logroot="$(dirname "$root")/.records"
+    mkdir -p "$logroot"
+    for d in "$root"/*/; do
+        [ -d "$d" ] || continue
+        n=$(basename "${d%/}")
+        ref=1
+        if [ "$trusted" = 1 ]; then
+            case " $referenced " in *" $n "*) ref=1;; *) ref=0;; esac
+        fi
+        if [ "$ref" = 0 ] && [ -z "$(find "${d%/}" -newermt "-$grace_days days" -print -quit 2>/dev/null)" ]; then
+            mb=$(du -sm "${d%/}" 2>/dev/null | cut -f1)
+            case "$mb" in ''|*[!0-9]*) mb=0;; esac
+            dirs=$((dirs + 1))
+            dmb=$((dmb + mb))
+            if [ "$dry" = True ]; then
+                echo "[camel-remote] would reclaim readings directory $n: nothing points at it, idle over $grace_days d, ${mb} MB"
+            elif rm -rf "${d%/}"; then
+                echo "[camel-remote] reclaiming readings directory $n: nothing points at it, idle over $grace_days d, ${mb} MB"
+                printf "%s\t%s\tkind=readings-unreferenced\tidle_days>%s\tsize_before=%s MB\tpath=%s\n" \
+                    "$(date -Iseconds)" "$(uname -n)" "$grace_days" "$mb" "$n" >> "$logroot/cleanup.log"
+            fi
+            continue
+        fi
+        # A directory somebody points at keeps its reading and loses the debris in it, one file at a
+        # time: larger than a megabyte and untouched for the grace period, which is the shape of a trace,
+        # a dump or a core file rather than of the run's own output.
+        for f in $(find "${d%/}" -type f -size +1024k -mtime "+$grace_days" 2>/dev/null); do
+            fsize=$(du -m "$f" 2>/dev/null | cut -f1)
+            case "$fsize" in ''|*[!0-9]*) fsize=0;; esac
+            files=$((files + 1))
+            fmb=$((fmb + fsize))
+            if [ "$dry" = True ]; then
+                echo "[camel-remote] would reclaim readings file $n/${f#"${d%/}/"}: over ${fsize} MB and idle over $grace_days d"
+            elif rm -f "$f"; then
+                printf "%s\t%s\tkind=readings-largefile\tidle_days>%s\tsize_before=%s MB\tpath=%s/%s\n" \
+                    "$(date -Iseconds)" "$(uname -n)" "$grace_days" "$fsize" "$n" "${f#"${d%/}/"}" >> "$logroot/cleanup.log"
+            fi
+        done
+        echo "[camel-remote] readings $n: kept, large files reclaimed: $files so far"
+    done
+    if [ "$dry" = True ]; then
+        echo "[camel-remote] -DryRun: readings would reclaim $dirs whole director(ies) ($dmb MB) and $files large file(s) ($fmb MB)"
+    else
+        echo "[camel-remote] readings: reclaimed $dirs director(ies) ($dmb MB) and $files large file(s) ($fmb MB)"
+    fi
+}
+# --- a creation record for a checkout that predates the rule that writes one ---
+# The record is what the sweep above and the reclaim beside it judge by: a checkout without one is never
+# removed, which is right for a directory this mechanism did not create but wrong for the many that were
+# created before every run wrote the record. So once, per checkout, the record is written from the one
+# fact the tree itself offers -- when it was last written -- and said so in the log. It is written by the
+# same rule as a run's own record, so a reader cannot tell the two apart except by the log line, and that
+# is deliberate: the record means "this checkout is ours", not "which run made it".
+backfill_records() {
+    local root="$1"
+    local logroot="$root/.records"
+    local d n ts added=0
+    [ -d "$root" ] || return 0
+    mkdir -p "$root/.records"
+    for d in "$root"/*/; do
+        [ -d "$d" ] || continue
+        n=$(basename "${d%/}")
+        case "$n" in tmp|.records|bin) continue;; esac
+        case "$n" in *-test-tmp) continue;; esac
+        if [ -f "${d%/}/HEAD" ] && [ -d "${d%/}/objects" ]; then continue; fi
+        [ -f "$root/.records/$n" ] && continue
+        ts=$(stat -c %y "${d%/}" 2>/dev/null)
+        [ -n "$ts" ] || continue
+        printf "%s\t%s\t%s\n" "backfill" "$ts" "${d%/}" > "$root/.records/$n"
+        printf "%s\t%s\tkind=record-backfill\ttree=%s\tlast_write=%s\n" \
+            "$(date -Iseconds)" "$(uname -n)" "$n" "$ts" >> "$logroot/cleanup.log"
+        added=$((added + 1))
+    done
+    echo "[camel-remote] creation records: wrote $added for checkouts that had none"
+}
+
 # --- end host cleanup guard ---
 '@
     # The run's end when its reader is gone, and a host-side copy of what the run said. Single-quoted
@@ -4564,6 +4787,7 @@ C=`$HOME/$($cfg.hostClangEnv)
 V=`$HOME/$($cfg.hostBuildEnv)
 B=`$HOME/$($cfg.hostBenchEnv)
 $cleanupGuard
+backfill_records "`$HOME/$($cfg.hostWorkRoot)"
 cleanup_host_checkouts "`$HOME/$($cfg.hostWorkRoot)" '$($liveNames -join ' ')' '$liveTrustedFlag' '$bareLeaf'
 cleanup_staging_refs "`$HOME/$($cfg.hostBareRepo)" '$($stagingKeep -join ' ')' '$stagingKeepFlag' '360'
 cleanup_camel_scratch "`$HOME/$($cfg.hostBareRepo)" '1440' '$($run.runId)'
@@ -4598,7 +4822,18 @@ case "`$freekb" in
         ;;
     *)
         echo "[camel-remote] host: `$((freekb/1048576)) GB free, `${size_mb:-?} MB of checkouts"
-        if [ "`$freekb" -lt 5242880 ]; then echo '[camel-remote] under 5 GB free on the host; run -Clean on the worktrees that are done'; exit 3; fi
+        # Under the threshold the reclaim runs before the verdict: what is idle on this host is often
+        # enough, and a guard whose only advice is "go and run -Clean" turns one lane's disk problem into
+        # every lane's afternoon. The reading is taken again afterwards, because what decides whether the
+        # build may start is the free space now, not the number that asked for the reclaim.
+        if [ "`$freekb" -lt 5242880 ]; then
+reclaim_readings "`$HOME/$($cfg.hostWorkRoot)/.readings" '$($readingsRefNames -join ' ')' '$($readingsRefTrusted)' '7' '$($DryRun.ToString())' '$HOME/$($cfg.hostWorkRoot)/.records'
+            reclaim_idle_checkouts "`$HOME/$($cfg.hostWorkRoot)" '360' '$name' '$($DryRun.ToString())'
+            freekb=`$(df -P -k "`$HOME" 2>/dev/null | awk 'NR==2{print `$4}')
+            echo "[camel-remote] host: `$((freekb/1048576)) GB free after the reclaim"
+            if [ '$($DryRun.ToString())' = True ]; then echo '[camel-remote] -DryRun: the reclaim above was a reading, not a removal; stopping before the build'; exit 3; fi
+            if [ "`$freekb" -lt 5242880 ]; then echo '[camel-remote] under 5 GB free on the host after the reclaim; run -Clean on the trees that are done'; exit 3; fi
+        fi
         ;;
 esac
 phase_mark size

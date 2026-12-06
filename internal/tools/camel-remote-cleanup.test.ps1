@@ -55,7 +55,7 @@ $script:skipped = 0
 # first `Check` after the harness's output asserts), plus its exit code and that assertion itself.
 # A run without a bash counts all of them as skipped, so the total is the same number either way and
 # a skipped part B cannot pass for a smaller green one.
-$script:partBChecks = 40
+$script:partBChecks = 67
 $script:partBTotal = $script:partBChecks + 2
 
 function Check {
@@ -215,6 +215,19 @@ Check 'the staging-ref sweep is called with a six-hour grace' `
     'the call does not pass 360'
 Check 'the sweep keeps a ref it cannot date rather than removing it' `
     ([regex]::IsMatch($guard, '(?s)age could not be read.*?continue')) 'no such branch in the fragment'
+# The reclaim is a policy with a price: it spends somebody else's build to buy this host's disk.
+# So it may run in exactly one place -- the branch that has just read the free space and found it
+# short -- and it may be reached by exactly one call. A second call somewhere else would reclaim a
+# checkout on a host with room, which is the one thing this pass must never do.
+Check 'the reclaim is called once' `
+    (([regex]::Matches($srcText, 'reclaim_idle_checkouts "')).Count -eq 1) 'the reclaim is called more than once'
+$iFree = $srcText.IndexOf('if [ "`$freekb" -lt 5242880 ]; then')
+$iCall = $srcText.IndexOf('reclaim_idle_checkouts "`$HOME')
+Check 'the reclaim runs only where the free space was read and found short' `
+    ($iFree -ge 0 -and $iCall -gt $iFree -and ($srcText.Substring($iFree, $iCall - $iFree)).Length -lt 1200) `
+    "free=$iFree call=$iCall"
+Check 'the dry-run switch reaches the host script' `
+    (([regex]::Matches($srcText, '\$\(\$DryRun\.ToString\(\)\)')).Count -ge 1) 'the switch is not passed through'
 
 # --- Part B: the guard, in bash ----------------------------------------------
 Write-Host ''
@@ -375,6 +388,64 @@ if (-not $guard) {
         'git -C "$S" rev-parse --verify --quiet refs/heads/gone-two >/dev/null && pass "a failed branch reading removes nothing" || bad "a failed branch reading removes nothing" "$out"',
         'case "$out" in *"could not say which branches exist"*) pass "a failed branch reading says why";; *) bad "a failed branch reading says why" "$out";; esac',
         '[ "$removed3" = 0 ] && pass "a failed branch reading reports no reclaim" || bad "a failed branch reading reports no reclaim" "removed=$removed3"',
+'',
+'# --- the reclaim pass: what it may remove, and what it must never remove ---------',
+'# The fixtures the sweep above left are reused where they answer the same question: busy-c holds a',
+'# lock, probe-f has a process inside, stray-g has no record, and live-a is the checkout a run would',
+'# name as its own.',
+'mk idle-h; mkrec idle-h',
+'mk young-i; mkrec young-i; touch "$T/young-i/file"',
+'mk merge-seat-1; mkrec merge-seat-1',
+'out=$(reclaim_idle_checkouts "$T" 360 live-a False 2>&1)',
+'[ -d "$T/idle-h" ] && bad "the reclaim removes a checkout no run has used for six hours" "$out" || pass "the reclaim removes a checkout no run has used for six hours"',
+'[ -d "$T/young-i" ] && pass "the reclaim keeps a checkout written minutes ago" || bad "the reclaim keeps a checkout written minutes ago" "$out"',
+'[ -d "$T/merge-seat-1" ] && pass "the reclaim keeps a merge seat checkout" || bad "the reclaim keeps a merge seat checkout" "$out"',
+'[ -d "$T/live-a" ] && pass "the reclaim keeps the run own checkout" || bad "the reclaim keeps the run own checkout" "$out"',
+'[ -d "$T/busy-c" ] && pass "the reclaim keeps a checkout whose lock is held" || bad "the reclaim keeps a checkout whose lock is held" "$out"',
+'[ -d "$T/probe-f" ] && pass "the reclaim keeps a checkout a process is inside" || bad "the reclaim keeps a checkout a process is inside" "$out"',
+'[ -d "$T/stray-g" ] && pass "the reclaim keeps a directory with no creation record" || bad "the reclaim keeps a directory with no creation record" "$out"',
+'[ ! -f "$T/.records/idle-h" ] && pass "the reclaim drops the record of what it removed" || bad "the reclaim drops the record of what it removed" "$out"',
+'grep -q "idle_minutes=360" "$T/.records/cleanup.log" 2>/dev/null && pass "the reclaim writes one log line per removal" || bad "the reclaim writes one log line per removal" "$out"',
+'mk dry-k; mkrec dry-k; mk dry-l; mkrec dry-l',
+'out=$(reclaim_idle_checkouts "$T" 240 "" True 2>&1)',
+'[ -d "$T/dry-k" ] && [ -d "$T/dry-l" ] && pass "a dry run removes nothing" || bad "a dry run removes nothing" "$out"',
+'case "$out" in *"would reclaim 2 tree(s)"*) pass "a dry run says how many trees and how much";; *) bad "a dry run says how many trees and how much" "$out";; esac',
+'[ -f "$T/.records/dry-k" ] && pass "a dry run keeps the records it would have dropped" || bad "a dry run keeps the records it would have dropped" "$out"','',
+'# --- the readings reclaim: two rules, and the one that must refuse to run ---------',
+'# A reading is a run directory of the archive. The old one nothing points at goes whole; the one a map',
+'# points at keeps its reading and loses the file that is larger than a megabyte and older than a week,',
+'# because that shape is a trace, a dump or a core file rather than the run''s own output.',
+'mkdir -p "$T/.readings"',
+'mkrd() { mkdir -p "$T/.readings/$1"; echo x > "$T/.readings/$1/f"; touch -d "10 days ago" "$T/.readings/$1" "$T/.readings/$1/f"; }',
+'mkrd old-unref',
+'mkrd old-ref',
+'head -c 2000000 /dev/zero > "$T/.readings/old-ref/big.bin"; touch -d "10 days ago" "$T/.readings/old-ref/big.bin"',
+'echo small > "$T/.readings/old-ref/small.csv"; touch -d "10 days ago" "$T/.readings/old-ref/small.csv"',
+'mkrd fresh-unref; echo y > "$T/.readings/fresh-unref/g"',
+'out=$(reclaim_readings "$T/.readings" "old-ref" 1 7 True "$T/.records" 2>&1)',
+'[ -d "$T/.readings/old-unref" ] && pass "a dry run keeps the unreferenced reading" || bad "a dry run keeps the unreferenced reading" "$out"',
+'[ -f "$T/.readings/old-ref/big.bin" ] && pass "a dry run keeps the large file" || bad "a dry run keeps the large file" "$out"',
+'case "$out" in *"would reclaim 1 whole director"*) pass "a dry run counts the directory it would take";; *) bad "a dry run counts the directory it would take" "$out";; esac',
+'case "$out" in *"and 1 large file"*) pass "a dry run counts the large file it would take";; *) bad "a dry run counts the large file it would take" "$out";; esac',
+'out=$(reclaim_readings "$T/.readings" "old-ref" 1 7 False "$T/.records" 2>&1)',
+'[ -d "$T/.readings/old-unref" ] && bad "the unreferenced old reading goes" "$out" || pass "the unreferenced old reading goes"',
+'[ -d "$T/.readings/old-ref" ] && pass "a referenced reading stays" || bad "a referenced reading stays" "$out"',
+'[ -f "$T/.readings/old-ref/big.bin" ] && bad "the large file in a referenced reading goes" "$out" || pass "the large file in a referenced reading goes"',
+'[ -f "$T/.readings/old-ref/small.csv" ] && pass "the small file in it stays" || bad "the small file in it stays" "$out"',
+'[ -d "$T/.readings/fresh-unref" ] && pass "a reading written in the last week stays" || bad "a reading written in the last week stays" "$out"',
+'[ ! -d "$T/.readings/.records" ] && pass "the log does not live inside the archive" || bad "the log does not live inside the archive" "$out"',
+'grep -q "kind=readings-unreferenced" "$T/.records/cleanup.log" && pass "the reading removal is logged" || bad "the reading removal is logged" "$out"',
+'unref=$(reclaim_readings "$T/.readings" "old-ref" 0 7 True "$T/.records" 2>&1)',
+'case "$unref" in *"would reclaim 0 whole director"*) pass "an unreadable map reclaims no directory";; *) bad "an unreadable map reclaims no directory" "$unref";; esac',
+'',
+'# --- the backfill: a record for what predates the rule that writes one ------------',
+'mkdir -p "$T/bf-x"; echo x > "$T/bf-x/f"',
+'mkdir -p "$T/bf-y"; echo x > "$T/bf-y/f"; mkrec bf-y',
+'out=$(backfill_records "$T" 2>&1)',
+'[ -f "$T/.records/bf-x" ] && pass "the backfill writes a record for a checkout that had none" || bad "the backfill writes a record for a checkout that had none" "$out"',
+'[ "$(cut -f1 "$T/.records/bf-y")" = "test-run" ] && pass "the backfill leaves an existing record alone" || bad "the backfill leaves an existing record alone" "$out"',
+'grep -q "kind=record-backfill" "$T/.records/cleanup.log" && pass "the backfill logs what it wrote" || bad "the backfill logs what it wrote" "$out"'
+        '',
         'cleanup_staging_refs "$T/nope" "live-one" "1" "360" > "$O/refs4.txt" 2>&1',
         'out=$(cat "$O/refs4.txt")',
         'case "$out" in *"is not a repository this run can read"*) pass "a bare that cannot be read is named and left alone";; *) bad "a bare that cannot be read is named" "$out";; esac',
