@@ -725,23 +725,14 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
                     graph->name(),
                     ref));
         }
-        switch (node->kind) {
-        case GCNodeKind::Func:
-        case GCNodeKind::Bind:
-        case GCNodeKind::Call:
-        case GCNodeKind::Brch:
-        case GCNodeKind::Oper:
-        case GCNodeKind::Loop:
-            if (!node->hasPayload()) {
-                throw std::runtime_error(
-                    std::format(
-                        "Runtime graph '{}' has node {} of a kind with a payload without one.",
-                        graph->name(),
-                        ref));
-            }
-            break;
-        default:
-            break;
+        // A kind whose payload is a record has to have one; whether it does is the kind table's
+        // answer (`bodyBytes`), not a list here that a kind can be added to without.
+        if (kindFactsOf(node->kind).bodyBytes != 0 && !node->hasPayload()) {
+            throw std::runtime_error(
+                std::format(
+                    "Runtime graph '{}' has node {} of a kind with a payload without one.",
+                    graph->name(),
+                    ref));
         }
         if (node->dataIndex > 0 && static_cast<size_t>(node->dataIndex) >= runtimeSlotCount) {
             throw std::runtime_error(
@@ -907,32 +898,17 @@ struct DraftPayloadPlan {
     gc_cnt_t payloadWordCount = 0;
 };
 
-/// Words of the payload area a node of this kind takes: its body (for OPER and FILL the
-/// bytes the draft holds), rounded up to whole words; 0 for kinds without a payload.
+/// Words of the payload area a node of this kind takes: its body (for OPER the bytes the draft
+/// holds, since its boxed arguments follow the record), rounded up to whole words; 0 for kinds
+/// without a payload. Which kinds have a body and how large it is is the kind table's answer; a
+/// draft's operator payload is the one whose body is not the whole of it.
 size_t draftPayloadWords(const DraftNodeHeader &header) {
-    size_t bodyBytes = 0;
-    switch (header.kind) {
-    case GCNodeKind::Func:
-    case GCNodeKind::Bind:
-        bodyBytes = sizeof(GCFuncRef);
-        break;
-    case GCNodeKind::Call:
-        bodyBytes = sizeof(GCCallBody);
-        break;
-    case GCNodeKind::Oper:
+    const KindFacts facts = kindFactsOf(header.kind);
+    size_t bodyBytes      = facts.bodyBytes;
+    if (facts.body == NodeBody::OperBody) {
+        // A draft's operator payload is its record plus the boxed arguments written after it, so
+        // the record's size is not what the plan has to leave room for.
         bodyBytes = std::max<size_t>(header.payloadBytes, 1);
-        break;
-    case GCNodeKind::Brch:
-        bodyBytes = sizeof(GCBrchBody);
-        break;
-    case GCNodeKind::Loop:
-        bodyBytes = sizeof(GCLoopRef);
-        break;
-    case GCNodeKind::Each:
-        bodyBytes = sizeof(GCEachRef);
-        break;
-    default:
-        return 0;
     }
     return (bodyBytes + kPayloadWordBytes - 1) / kPayloadWordBytes;
 }
@@ -1320,9 +1296,8 @@ void emitDraftPayload(
         const GCNode &header = record;
 
         const auto payloadBytes = draft.payloadOf(planned.draftId);
-        switch (draftHeader->kind) {
-        case GCNodeKind::Func:
-        case GCNodeKind::Bind:
+        switch (kindFactsOf(draftHeader->kind).body) {
+        case NodeBody::FuncRef:
             if (!payloadBytes.empty()) {
                 const GraphId callee = draft.calleeIdOf(planned.draftId);
                 // The frozen node names the callee by its index in the reference table; a
@@ -1343,7 +1318,7 @@ void emitDraftPayload(
                 writeBody(payload.payload, header, body);
             }
             break;
-        case GCNodeKind::Loop: {
+        case NodeBody::LoopRef: {
             // A loop is its regions: nothing of the frozen payload is a graph, so the node is its
             // fields and nothing else.
             ASSERT(
@@ -1359,7 +1334,7 @@ void emitDraftPayload(
                     .collectionCount = body.collectionCount,
                 });
         } break;
-        case GCNodeKind::Each: {
+        case NodeBody::EachRef: {
             // An EACH is its body region and its iteration space (its normal inputs): the payload
             // is how the rounds join, and nothing else.
             ASSERT(
@@ -1369,14 +1344,14 @@ void emitDraftPayload(
             std::memcpy(&body, payloadBytes.data(), sizeof(body));
             writeBody(payload.payload, header, body);
         } break;
-        case GCNodeKind::Call:
+        case NodeBody::CallBody:
             writeBody(
                 payload.payload,
                 header,
                 payloadBytes.empty() ? GCCallBody{}
                                      : *reinterpret_cast<const GCCallBody *>(payloadBytes.data()));
             break;
-        case GCNodeKind::Oper:
+        case NodeBody::OperBody:
             if (!payloadBytes.empty()) {
                 std::memcpy(
                     payload.payload + header.payload,
@@ -1384,7 +1359,7 @@ void emitDraftPayload(
                     payloadBytes.size_bytes());
             }
             break;
-        case GCNodeKind::Brch: {
+        case NodeBody::BrchBody: {
             GUARD(
                 payloadBytes.size_bytes() >= sizeof(GCBrchBody),
                 std::format(
@@ -3102,38 +3077,13 @@ std::span<const std::byte> GCGraph::nodePayloadBytes(gc_node_ref_t ref) const {
     if (n == nullptr || !n->hasPayload()) {
         return {};
     }
-    // The size follows from the kind (and for a FILL from its slot count), as the encoder
-    // laid it out (draftPayloadWords): no scan for the next payload.
+    // The size follows from the kind (and for a draft's operator payload from its own byte count),
+    // as the encoder laid it out (draftPayloadWords): no scan for the next payload. The bytes are
+    // the kind table's answer about the payload's body; a kind with none answers 0, and so does an
+    // unlisted one.
     const auto *body = reinterpret_cast<const std::byte *>(chunkOf(ref).payload + n->payload);
-    size_t bytes     = 0;
-    switch (n->kind) {
-    case GCNodeKind::Func:
-    case GCNodeKind::Bind:
-        bytes = sizeof(GCFuncRef);
-        break;
-    case GCNodeKind::Call:
-        bytes = sizeof(GCCallBody);
-        break;
-    case GCNodeKind::Oper:
-        bytes = sizeof(GCOperBody);
-        break;
-    case GCNodeKind::Brch:
-        bytes = sizeof(GCBrchBody);
-        break;
-    case GCNodeKind::Loop:
-        bytes = sizeof(GCLoopRef);
-        break;
-    case GCNodeKind::Each:
-        // An EACH's payload is one word (how its rounds join): `graph.h` states the record and
-        // `draftPayloadWords` lays it out for the encoder. It has to be here for the same reason
-        // the other kinds are -- this is where the frozen graph answers how many bytes of a node
-        // are its payload, and `default:` answers "none". Without it a decoded or cloned EACH lost
-        // the two bytes the plan reads (`GraphDraft::decode` -> payloadBytesForSourceNode -> this),
-        // and the spliced EACH reached the runtime with a payload it never had: the plan then took
-        // the array form of a range and `loop_frame.h` refused the iteration space.
-        bytes = sizeof(GCEachRef);
-        break;
-    default:
+    const size_t bytes = kindFactsOf(n->kind).bodyBytes;
+    if (bytes == 0) {
         return {};
     }
     const size_t words = (bytes + kPayloadWordBytes - 1) / kPayloadWordBytes;
