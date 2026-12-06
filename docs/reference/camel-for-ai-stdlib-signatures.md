@@ -212,6 +212,13 @@ save_tree: <dir: string, dataset_manifest_sha256: string? = null> (tree: T) => v
 load_tree: <dataset_manifest_sha256: string? = null> (dir: string) => T! panic uses fs, var console when has_ckpt_form::<T>()
 ```
 
+**`debug`** — import { ... } from debug — 1 name(s)
+
+```text
+print: <fmt: string> (x: T, place: string = '') => T panic
+print: (x: T, place: string = '') => T panic
+```
+
 **`tree`** — import { ... } from tree — 4 name(s)
 
 ```text
