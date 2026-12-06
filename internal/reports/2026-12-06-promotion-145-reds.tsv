@@ -1,4 +1,4 @@
-# 38 failed in this layer; 4 taken in as known, 0 as flaky; 34 left in this table
+# 38 failed in this layer; 4 taken in as known; 34 left in this table
 # plan	test	class	evidence
 compile.entry_args	entry_args.missing_argument_json	exit	status=fail
 compile.impl	impl.kernel_site	exit	status=fail
@@ -6,29 +6,29 @@ consistency.attempt	attempt.library.inline_opt.fvm	exit	status=fail
 consistency.attempt	attempt.library.inline_opt.jit	exit	status=fail
 consistency.attempt	attempt.library.inline_opt.nvm	exit	status=fail
 consistency.attempt	attempt.library.inline_opt.prl	exit	status=fail
-consistency.comprehension	each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads.prl	exit	status=pass
-consistency.limits	limit.tail_calls_not_counted.prl	exit	status=fail
 consistency.narrowing	narrowing.behaviour.passes	exit	status=fail
-consistency.values	value.tail_deep.prl	exit	status=fail
 feat.bindings.python	python_binding.boundary	exit	status=fail
-gpu.profile	explicit_device_synchronization	exit	status=fail
 gpu.tiles	resident_loop_declares_its_blocks	exit	status=fail
 mm.writings	rules.from_functions	exit	status=fail
 mm.writings	rules.greedy	exit	status=fail
-modules.graph	node_kinds_match_the_graph	assertion	verify_ms=109.4, status=fail
-modules.onnx	pass_export_refusal_located.growth_budget_json	assertion	verify_ms=65.2, status=fail
+modules.autodiff_library_reverse	autodiff.scalar_weight_in_tensor_loop.fvm	exit	status=fail
+modules.autodiff_library_reverse	autodiff.scalar_weight_in_tensor_loop.nvm	exit	status=fail
+modules.graph	node_kinds_match_the_graph	assertion	verify_ms=96.6, status=fail
+modules.onnx	pass_export_refusal_located.growth_budget_json	assertion	verify_ms=47.9, status=fail
 modules.op_record	op_record.uses_reach_the_record	exit	status=fail
-modules.rules_differential	rules.differential_every_law_keeps_its_value	assertion	verify_ms=102.1, status=fail
+modules.rules_differential	rules.differential_every_law_keeps_its_value	assertion	verify_ms=53.9, status=fail
 modules.tiles	placement.shared_dynamic_closure	exit	status=fail
-modules.tiles	regions.fvm	assertion	verify_ms=55.8, status=fail
-modules.tiles	regions.jit	assertion	verify_ms=44.6, status=fail
-modules.tiles	regions.nvm	assertion	verify_ms=64.6, status=fail
+modules.tiles	regions.fvm	assertion	verify_ms=59.2, status=fail
+modules.tiles	regions.jit	assertion	verify_ms=62.3, status=fail
+modules.tiles	regions.nvm	assertion	verify_ms=90.4, status=fail
 opt.camel_passes	camel_passes.dce.by_cpp	exit	status=fail
 opt.jit_compile	run.exec.under.node.vm.refuses	exit	status=fail
-opt.rounds_warning	rounds.opt	assertion	verify_ms=63.4, status=fail
-para.core	console_file_whole_writes.prl	assertion	verify_ms=247.3, status=fail
-prl_handoff_functional	prl.gc_stress_generational	assertion	verify_ms=49.1, status=fail
-prl_handoff_functional	prl.gc_stress_major	assertion	verify_ms=59.3, status=fail
+opt.rounds_warning	rounds.opt	assertion	verify_ms=62, status=fail
+para.core	concurrent_recursion.prl	assertion	verify_ms=43.8, status=fail
+para.core	console_file_whole_writes.prl	assertion	verify_ms=198.6, status=fail
+para.core	merge_sort_small.prl	assertion	verify_ms=46.4, status=fail
+prl_handoff_functional	prl.gc_stress_generational	assertion	verify_ms=48.3, status=fail
+prl_handoff_functional	prl.gc_stress_major	assertion	verify_ms=40.3, status=fail
 runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	exit	status=fail
 trans.cpp	named_struct_types	exit	status=fail
 trans.cpp	tensor_half	exit	status=fail

@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 142,
-  "tip": "30879c57d469ab20d54624b4df369d0caa6d4945",
+  "promotion": 145,
+  "tip": "4f8a56025236ef6cfea24951f077addb28d91507",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/exec/include/camel/execute/node_step.h (exec) changed)",
-    "note": "1087 entries of the fast layer declare more than one back end (3666 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1087,
-    "copies": 3666,
+    "why": "all (because src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/cpp/include/camel/standalone/array.h (cpp), src/stdlib/std/cpp/include/camel/standalone/record.h (cpp), src/stdlib/std/cpp/operator_rules.cpp (cpp), src/stdlib/std/cxx/opt/defun/defunctionalize.cpp (cxx), src/stdlib/std/cxx/opt/defun/defunctionalize.h (cxx) and 4 more changed)",
+    "note": "1095 entries of the fast layer declare more than one back end (3698 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1095,
+    "copies": 3698,
     "names": [
       "fvm",
       "inline_fvm",
@@ -57,6 +57,7 @@
       "test/plans/feat/compile/diag_streams.plan.toml",
       "test/plans/feat/compile/edit_view.plan.toml",
       "test/plans/feat/compile/edit_view_ast.plan.toml",
+      "test/plans/feat/compile/edit_view_draft.plan.toml",
       "test/plans/feat/compile/edit_view_regions.plan.toml",
       "test/plans/feat/compile/edit_view_semantics.plan.toml",
       "test/plans/feat/compile/effects_syntax.plan.toml",
@@ -70,6 +71,7 @@
       "test/plans/feat/compile/extent_of.plan.toml",
       "test/plans/feat/compile/fold_arms.plan.toml",
       "test/plans/feat/compile/fold_calls.plan.toml",
+      "test/plans/feat/compile/frame_header.plan.toml",
       "test/plans/feat/compile/fstring.plan.toml",
       "test/plans/feat/compile/function_value_positions.plan.toml",
       "test/plans/feat/compile/function_values.plan.toml",
@@ -248,6 +250,7 @@
       "test/plans/feat/modules/ckpt.plan.toml",
       "test/plans/feat/modules/conv2d_shaped_extent.plan.toml",
       "test/plans/feat/modules/ddpm_primitives.plan.toml",
+      "test/plans/feat/modules/debug_observation.plan.toml",
       "test/plans/feat/modules/definitions.plan.toml",
       "test/plans/feat/modules/dup_protocol.plan.toml",
       "test/plans/feat/modules/fusion_group.plan.toml",
@@ -398,6 +401,7 @@
       "test/plans/feat/parse/rules.plan.toml",
       "test/plans/feat/parse/rulings.plan.toml",
       "test/plans/feat/parse/tuples.plan.toml",
+      "test/plans/feat/probe/refleak.plan.toml",
       "test/plans/feat/runtime/add_param.plan.toml",
       "test/plans/feat/runtime/adopt_chain.plan.toml",
       "test/plans/feat/runtime/attempt_in_loop.plan.toml",
@@ -462,85 +466,120 @@
       "test/plans/gpu/profile.plan.toml",
       "test/plans/gpu/reading.plan.toml",
       "test/plans/gpu/tiles.plan.toml",
+      "test/plans/probe/lease-width/lease_width.plan.toml",
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 437,
-    "hash": "7faebc8cb2d6844647f0c6eded8374de19d33c0c295ba208ca089428a3d967cf"
+    "count": 442,
+    "hash": "783b572d93f76b20473aa2864d9be439897eaefab13baee6045a925f10045833"
   },
-  "jobs": 16,
-  "measured_at": "2026-12-05T23:45:07.649Z",
+  "jobs": 8,
+  "measured_at": "2026-12-06T10:04:39.562Z",
   "readings": {
-    "total": 7944,
-    "pass": 7885,
+    "total": 7999,
+    "pass": 7899,
     "fail": 34,
-    "skip": 22,
+    "skip": 61,
     "known": 4
   },
   "comparison": {
-    "against": "2026-12-06-promotion-141-reds.tsv",
-    "new_reds": 1,
+    "against": "2026-12-06-promotion-144-reds.tsv",
+    "new_reds": 0,
+    "not_judged_twice": 1,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "consistency.comprehension each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads.prl"
-    ],
-    "vanished_reds": 4,
-    "red_names_file": "internal/reports/2026-12-06-promotion-142-reds.tsv"
+    "unattributed_reds": [],
+    "vanished_reds": 1,
+    "red_names_file": "internal/reports/2026-12-06-promotion-145-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 1,
+    "count": 0,
     "run_alone": true,
     "limit_factor": 2,
     "green": [],
-    "still_red_not_timeout": [
-      {
-        "case": "consistency.comprehension/each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads.prl",
-        "reason": "the re-run ended pass"
-      }
-    ]
+    "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-06-promotion-142-reds.tsv",
-  "red_table_rows": 34,
-  "durations_file": "internal/reports/2026-12-06-promotion-142-durations.tsv",
-  "next_promotion_compares_against": "internal/reports/2026-12-06-promotion-142-reds.tsv",
-  "new_red_names": [
-    "consistency.comprehension each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads.prl"
-  ],
-  "merges_in_range": [
-    "30879c57d4 Merge fsh-dev: the seven-twenty record joins the plan page",
-    "d59b3c0cb0 Merge record/promotion-141-b52bd05b7680 into integration",
-    "a651ce2ab3 Merge the regenerated selection table after the operator-records text changed",
-    "ed8453e5bb Merge the lane at d552968577: the operator-records page states what its four readings print",
-    "3e0aca72ad Merge the lane at 9e28743c13: Type::mangle is exhaustive, and a type self-test pins every spelling",
-    "ac2c643b42 Merge the lane at 12143a51f5: the split_transpose declaration carries the example its sibling carries",
-    "552612aec7 Merge the lane at 6bd5027597: a value pointer does not outlive a call that may reach a safepoint",
-    "9e7342e91a Merge fsh-dev: the six-fifty record joins the plan page",
-    "906d6e6dbb Merge the record page: the night's work items and two corrections",
-    "66d2be4184 Merge the lane at acc3ea1901: the guards that only count references are read at the fast layer",
-    "d775aa8c1a Merge the lane at 8e78f7f979: what a back end does with a node of a kind is one table",
-    "b1a2e5cbac Merge the lane at c59b753e65: a reading names its switches, and an install of another build is refused",
-    "8c807657cf Merge the lane at d008079834: the definition graph can say a refusal, and the mangler spells never",
-    "8321116ae6 Merge the plan page's newest record",
-    "a569457666 Merge the collaboration notes: five cards from tonight's readings",
-    "f92ea355a9 Merge the lane at 4184e23da2: an each that falls back to an ordered loop hands its arm the range's integer"
-  ],
+  "not_judgeable_twice": {
+    "count": 1,
+    "names": [
+      "runtime.timed timed.prl"
+    ],
+    "excused_in": [
+      143,
+      144
+    ],
+    "reread": {
+      "reread_by": "a named re-read of these cases",
+      "exit": 0,
+      "run": "20261206_175409_44064_ugyz",
+      "comparable": false,
+      "statuses": [
+        {
+          "plan": "runtime.timed",
+          "test": "timed.prl",
+          "status": "notcomparable",
+          "comparable": false
+        }
+      ]
+    },
+    "sentence": "[not-judgeable-twice] 1 case(s) excused as not comparable in promotions 143 and 144, and no comparable window could read them here: runtime.timed/timed.prl -- listed in the record, and not exempt a third time."
+  },
   "accepted_tip_reds": [
     {
-      "plan": "consistency.comprehension",
-      "test": "each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads.prl",
-      "run": "20261206_073606_8088_1m3q",
-      "load": "26.58,42.69,52.95->104.95,63.94,55.44",
+      "plan": "consistency.attempt",
+      "test": "attempt.library.inline_opt.jit",
+      "run": "20261206_143517_41600_0hv0",
+      "load": "64.69",
       "baseline_same_red": "false",
-      "item": "release-0-3-0",
+      "item": "C-1204-214",
+      "fixed_by": ""
+    },
+    {
+      "plan": "consistency.attempt",
+      "test": "attempt.library.inline_opt.nvm",
+      "run": "20261206_143517_41600_0hv0",
+      "load": "64.69",
+      "baseline_same_red": "false",
+      "item": "C-1204-214",
+      "fixed_by": ""
+    },
+    {
+      "plan": "consistency.attempt",
+      "test": "attempt.library.inline_opt.prl",
+      "run": "20261206_143517_41600_0hv0",
+      "load": "64.69",
+      "baseline_same_red": "false",
+      "item": "C-1204-214",
+      "fixed_by": ""
+    },
+    {
+      "plan": "modules.autodiff_library_reverse",
+      "test": "autodiff.scalar_weight_in_tensor_loop.fvm",
+      "run": "20261206_143517_41600_0hv0",
+      "load": "64.69",
+      "baseline_same_red": "false",
+      "item": "C-1206-491",
+      "fixed_by": ""
+    },
+    {
+      "plan": "modules.autodiff_library_reverse",
+      "test": "autodiff.scalar_weight_in_tensor_loop.nvm",
+      "run": "20261206_143517_41600_0hv0",
+      "load": "64.69",
+      "baseline_same_red": "false",
+      "item": "C-1206-491",
       "fixed_by": ""
     }
   ],
-  "accepted_tip_reds_reason": "the reading covered every back end on the release build and the window was not quiet (load 26.58 before and 104.95 after the run); the one row is a race on eight threads that failed on the first attempt and passed when the run re-ran it alone (re-run 1, re-run passed 1), so it is a reading not comparable under this load rather than a failure of the program, and it is to be read again by name in a quiet window",
-  "accepted_tip_reds_registered_at": "2026-12-05T23:45:38.044Z",
+  "accepted_tip_reds_reason": "the three inline_opt back-end copies are one case, owned by the branch-arm invariant card C-1204-214; the two scalar_weight_in_tensor_loop back-ends are the same pre-existing denormal red, present on the tip before this window and measured on both tips (owned by C-1206-491)",
+  "accepted_tip_reds_registered_at": "2026-12-06T09:43:50.276Z",
+  "red_table": "internal/reports/2026-12-06-promotion-145-reds.tsv",
+  "red_table_rows": 34,
+  "durations_file": "internal/reports/2026-12-06-promotion-145-durations.tsv",
+  "durations_on": "record/promotion-145-4f8a56025236",
+  "next_promotion_compares_against": "internal/reports/2026-12-06-promotion-145-reds.tsv",
   "pushed_as": "develop",
-  "develop_before": "b52bd05b7680ebcf886f4dc4d0bc593c3fd2fef6",
-  "pushed_develop_sha": "30879c57d469ab20d54624b4df369d0caa6d4945",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "a6d590450b7cd8f9f21f367511ae511bd11dac25",
+  "pushed_develop_sha": "4f8a56025236ef6cfea24951f077addb28d91507"
 }
