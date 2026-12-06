@@ -171,33 +171,31 @@ bool nodeMayFault(
         }
     }
 
-    switch (kind) {
-    case GCNodeKind::Data:
-    case GCNodeKind::Port:
-    case GCNodeKind::Brch:
-    case GCNodeKind::Bind:
+    // The kind's own fault, asked once in the table: an operator's is its record's, a node that
+    // runs a graph answers for what it runs, and a structure's is not its own -- what faults inside
+    // its regions is collected by the walk that enters them. A kind the table does not name answers
+    // through kUnlistedKindFacts, which claims a fault rather than inventing 'cannot fail'.
+    const OwnFault own = ownFaultOf(kindFactsOf(kind).effect);
+    if (own == OwnFault::None) {
         return false;
-    case GCNodeKind::Oper: {
-        // The operator's own answer, from its record: `panic` is the one statement of it
-        // (design principles 3.9), and a record nobody stated `panic` for answers that a call may
-        // fail. `recordOf` is the join from the node's operator id to the record.
-        const camel::ops::Record *record = camel::core::OperatorTable::instance().recordOf(oper);
-        if (record == nullptr) {
-            return true; // no operator, so no record: not known never to fault
-        }
-        // An elementwise operator fails only when its operands' shapes do not broadcast: asked
-        // with every shape the type states in full, it cannot (the fact's `cannotFault` term, which
-        // is the operator record's). The
-        // elementwise bit is a second item and is still read from the table.
-        const std::optional<camel::core::OperatorTraits> traits =
-            camel::core::OperatorTable::instance().find(oper);
-        return record->mayFault() && !(traits.has_value() && traits->elementwise && fixedShapes);
     }
-    default:
-        // A call, a function, a gate, a loop: what it runs is not in this table, and nothing
-        // says it cannot fault.
+    if (own == OwnFault::CalleeGraph) {
         return true;
     }
+    // The operator's own answer, from its record: `panic` is the one statement of it (design
+    // principles 3.9), and a record nobody stated `panic` for answers that a call may fail.
+    // `recordOf` is the join from the node's operator id to the record.
+    const camel::ops::Record *record = camel::core::OperatorTable::instance().recordOf(oper);
+    if (record == nullptr) {
+        return true; // no operator, so no record: not known never to fault
+    }
+    // An elementwise operator fails only when its operands' shapes do not broadcast: asked with
+    // every shape the type states in full, it cannot (the fact's `cannotFault` term, which is
+    // the operator record's). The elementwise bit is a second item and is still read from the
+    // table.
+    const std::optional<camel::core::OperatorTraits> traits =
+        camel::core::OperatorTable::instance().find(oper);
+    return record->mayFault() && !(traits.has_value() && traits->elementwise && fixedShapes);
 }
 
 namespace graph {
@@ -205,23 +203,22 @@ namespace graph {
 bool is_chain_statement(
     GCNodeKind kind, camel::core::OperId oper, const camel::core::type::Type *castTarget,
     const camel::core::type::Type *castSource, bool standsForRegion) {
-    switch (kind) {
-    case GCNodeKind::Call:
-    case GCNodeKind::Func:
+    // Which order a kind carries, asked once in the table: Never, Always, a kind that owns a region
+    // (where the caller's standsForRegion is the answer), and the operator, whose answer is its
+    // record's and lives in the fact layer.
+    switch (kindFactsOf(kind).carriesOrder) {
+    case CarriesOrder::Always:
         // A call runs a graph: what it does is not in the operator table, and nothing says it
-        // cannot fail. Naming the callee directly changes neither its effects nor its faults.
+        // cannot fail. Naming the callee directly changes neither its effects nor its faults. A
+        // GATE is where a sync block hands its value on and where the chain's wait reaches that
+        // value (edges.cn.md 5.3): the chain orders it though the gate computes nothing.
         return true;
-    case GCNodeKind::Brch:
-    case GCNodeKind::Loop:
-        // A branch or a loop is a statement when it carries something: it stands on the outside
-        // for what runs inside it (edges.cn.md 4.6). One that carries nothing is a value the model
-        // lets a pass arrange freely.
+    case CarriesOrder::WithRegion:
+        // A branch or a loop is a statement when it carries something: it stands on the outside for
+        // what runs inside it (edges.cn.md 4.6). One that carries nothing is a value the model lets
+        // a pass arrange freely.
         return standsForRegion;
-    case GCNodeKind::Gate:
-        // A `GATE` is where a `sync` block hands its value on and where the chain's wait reaches
-        // that value (edges.cn.md 5.3): the chain orders it even though the gate computes nothing.
-        return true;
-    case GCNodeKind::Oper: {
+    case CarriesOrder::FactLayer: {
         // Two questions meet at an operator node, and the fact answers one of them: whether a pass
         // may move, merge or drop the call (`core.arrangeable`, design principles 3.4 -- pure, no
         // external effect, cannot fault, ends), and whether the call must run where the program
@@ -237,9 +234,9 @@ bool is_chain_statement(
         return !camel::facts::operatorArrangeable(oper).all() ||
                !camel::core::OperatorTable::instance().mayBeRecomputed(oper);
     }
-    default:
-        // A `Data`, a `Port`, and the three of the four operators that cannot fail:
-        // computed from what it reads, with nothing to fail and nothing to order.
+    case CarriesOrder::Never:
+        // A Data and a Port: computed from what it reads, with nothing to fail and nothing to
+        // order.
         //
         // An `Each` lands here too, and that is *not* the answer it deserves: an each runs a body
         // region the way a loop does, so the statement question is the loop's (does it carry
@@ -282,24 +279,14 @@ bool is_chain_statement(const GCGraph &graph, gc_node_ref_t ref) {
         }
         return is_chain_statement(node->kind, oper, nullptr, nullptr, standsForRegion);
     }
-    switch (node->kind) {
-    case GCNodeKind::Oper: {
+    // Whether this node names an operator is the table's `body`, not a second reading of the kind:
+    // an operator node carries its operator in its payload and the others carry none.
+    if (kindFactsOf(node->kind).body == NodeBody::OperBody) {
         const auto *body = graph.nodeBodyAs<GCOperBody>(ref);
-        return is_chain_statement(
-            node->kind,
-            body != nullptr ? body->oper : camel::core::kNoOper,
-            nullptr,
-            nullptr,
-            standsForRegion);
+        const auto named = body != nullptr ? body->oper : camel::core::kNoOper;
+        return is_chain_statement(node->kind, named, nullptr, nullptr, standsForRegion);
     }
-    default:
-        return is_chain_statement(
-            node->kind,
-            camel::core::kNoOper,
-            nullptr,
-            nullptr,
-            standsForRegion);
-    }
+    return is_chain_statement(node->kind, camel::core::kNoOper, nullptr, nullptr, standsForRegion);
 }
 
 } // namespace graph
@@ -331,14 +318,11 @@ bool nodeMayFault(const GCGraph &graph, gc_node_ref_t ref) {
     if (node == nullptr) {
         return true;
     }
-    switch (node->kind) {
-    case GCNodeKind::Oper: {
+    if (kindFactsOf(node->kind).body == NodeBody::OperBody) {
         const auto *body = graph.nodeBodyAs<GCOperBody>(ref);
         return body == nullptr || nodeMayFault(node->kind, body->oper);
     }
-    default:
-        return nodeMayFault(node->kind, camel::core::kNoOper);
-    }
+    return nodeMayFault(node->kind, camel::core::kNoOper);
 }
 
 using camel::core::rtdata::fromSlot;
@@ -725,23 +709,14 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
                     graph->name(),
                     ref));
         }
-        switch (node->kind) {
-        case GCNodeKind::Func:
-        case GCNodeKind::Bind:
-        case GCNodeKind::Call:
-        case GCNodeKind::Brch:
-        case GCNodeKind::Oper:
-        case GCNodeKind::Loop:
-            if (!node->hasPayload()) {
-                throw std::runtime_error(
-                    std::format(
-                        "Runtime graph '{}' has node {} of a kind with a payload without one.",
-                        graph->name(),
-                        ref));
-            }
-            break;
-        default:
-            break;
+        // A kind whose payload is a record has to have one; whether it does is the kind table's
+        // answer (`bodyBytes`), not a list here that a kind can be added to without.
+        if (kindFactsOf(node->kind).bodyBytes != 0 && !node->hasPayload()) {
+            throw std::runtime_error(
+                std::format(
+                    "Runtime graph '{}' has node {} of a kind with a payload without one.",
+                    graph->name(),
+                    ref));
         }
         if (node->dataIndex > 0 && static_cast<size_t>(node->dataIndex) >= runtimeSlotCount) {
             throw std::runtime_error(
@@ -907,32 +882,17 @@ struct DraftPayloadPlan {
     gc_cnt_t payloadWordCount = 0;
 };
 
-/// Words of the payload area a node of this kind takes: its body (for OPER and FILL the
-/// bytes the draft holds), rounded up to whole words; 0 for kinds without a payload.
+/// Words of the payload area a node of this kind takes: its body (for OPER the bytes the draft
+/// holds, since its boxed arguments follow the record), rounded up to whole words; 0 for kinds
+/// without a payload. Which kinds have a body and how large it is is the kind table's answer; a
+/// draft's operator payload is the one whose body is not the whole of it.
 size_t draftPayloadWords(const DraftNodeHeader &header) {
-    size_t bodyBytes = 0;
-    switch (header.kind) {
-    case GCNodeKind::Func:
-    case GCNodeKind::Bind:
-        bodyBytes = sizeof(GCFuncRef);
-        break;
-    case GCNodeKind::Call:
-        bodyBytes = sizeof(GCCallBody);
-        break;
-    case GCNodeKind::Oper:
+    const KindFacts facts = kindFactsOf(header.kind);
+    size_t bodyBytes      = facts.bodyBytes;
+    if (facts.body == NodeBody::OperBody) {
+        // A draft's operator payload is its record plus the boxed arguments written after it, so
+        // the record's size is not what the plan has to leave room for.
         bodyBytes = std::max<size_t>(header.payloadBytes, 1);
-        break;
-    case GCNodeKind::Brch:
-        bodyBytes = sizeof(GCBrchBody);
-        break;
-    case GCNodeKind::Loop:
-        bodyBytes = sizeof(GCLoopRef);
-        break;
-    case GCNodeKind::Each:
-        bodyBytes = sizeof(GCEachRef);
-        break;
-    default:
-        return 0;
     }
     return (bodyBytes + kPayloadWordBytes - 1) / kPayloadWordBytes;
 }
@@ -1320,9 +1280,8 @@ void emitDraftPayload(
         const GCNode &header = record;
 
         const auto payloadBytes = draft.payloadOf(planned.draftId);
-        switch (draftHeader->kind) {
-        case GCNodeKind::Func:
-        case GCNodeKind::Bind:
+        switch (kindFactsOf(draftHeader->kind).body) {
+        case NodeBody::FuncRef:
             if (!payloadBytes.empty()) {
                 const GraphId callee = draft.calleeIdOf(planned.draftId);
                 // The frozen node names the callee by its index in the reference table; a
@@ -1343,7 +1302,7 @@ void emitDraftPayload(
                 writeBody(payload.payload, header, body);
             }
             break;
-        case GCNodeKind::Loop: {
+        case NodeBody::LoopRef: {
             // A loop is its regions: nothing of the frozen payload is a graph, so the node is its
             // fields and nothing else.
             ASSERT(
@@ -1359,7 +1318,7 @@ void emitDraftPayload(
                     .collectionCount = body.collectionCount,
                 });
         } break;
-        case GCNodeKind::Each: {
+        case NodeBody::EachRef: {
             // An EACH is its body region and its iteration space (its normal inputs): the payload
             // is how the rounds join, and nothing else.
             ASSERT(
@@ -1369,14 +1328,14 @@ void emitDraftPayload(
             std::memcpy(&body, payloadBytes.data(), sizeof(body));
             writeBody(payload.payload, header, body);
         } break;
-        case GCNodeKind::Call:
+        case NodeBody::CallBody:
             writeBody(
                 payload.payload,
                 header,
                 payloadBytes.empty() ? GCCallBody{}
                                      : *reinterpret_cast<const GCCallBody *>(payloadBytes.data()));
             break;
-        case GCNodeKind::Oper:
+        case NodeBody::OperBody:
             if (!payloadBytes.empty()) {
                 std::memcpy(
                     payload.payload + header.payload,
@@ -1384,7 +1343,7 @@ void emitDraftPayload(
                     payloadBytes.size_bytes());
             }
             break;
-        case GCNodeKind::Brch: {
+        case NodeBody::BrchBody: {
             GUARD(
                 payloadBytes.size_bytes() >= sizeof(GCBrchBody),
                 std::format(
@@ -2145,20 +2104,17 @@ bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node) {
     if (header == nullptr) {
         return false;
     }
-    switch (header->kind) {
-    case GCNodeKind::Func:
-    case GCNodeKind::Call:
-    case GCNodeKind::Brch:
-    case GCNodeKind::Loop:
+    // Which order a kind carries, asked once in the table and not read off the kind here. A kind
+    // that owns a region carries the order of what runs inside it (edges.cn.md 4.6); a gate carries
+    // the one a sync block's chain writes (5.3); the operator's answer is its record's.
+    switch (kindFactsOf(header->kind).carriesOrder) {
+    case CarriesOrder::Never:
+        return false; // a value, or not a node of a graph a pass works on
+    case CarriesOrder::Always:
         return true;
-    case GCNodeKind::Gate:
-        // The wait is what makes a gate more than plain forwarding: the sync edge a `sync`
-        // block's chain writes, or what the gate waits on as a region's exit.
-        return !draft.syncInputsOf(node).empty();
-    case GCNodeKind::Dead:
-    case GCNodeKind::Bind:
-        return false; // not nodes of a graph a pass works on
-    default: {
+    case CarriesOrder::WithRegion:
+        return true;
+    case CarriesOrder::FactLayer: {
         // Every other node carries the order when either of two questions is answered yes: whether
         // a pass may move it (`core.arrangeable`, design principles 3.4), which is the fact's
         // answer and not a second reading of the node's kind; and whether it may be recomputed
@@ -3102,38 +3058,13 @@ std::span<const std::byte> GCGraph::nodePayloadBytes(gc_node_ref_t ref) const {
     if (n == nullptr || !n->hasPayload()) {
         return {};
     }
-    // The size follows from the kind (and for a FILL from its slot count), as the encoder
-    // laid it out (draftPayloadWords): no scan for the next payload.
+    // The size follows from the kind (and for a draft's operator payload from its own byte count),
+    // as the encoder laid it out (draftPayloadWords): no scan for the next payload. The bytes are
+    // the kind table's answer about the payload's body; a kind with none answers 0, and so does an
+    // unlisted one.
     const auto *body = reinterpret_cast<const std::byte *>(chunkOf(ref).payload + n->payload);
-    size_t bytes     = 0;
-    switch (n->kind) {
-    case GCNodeKind::Func:
-    case GCNodeKind::Bind:
-        bytes = sizeof(GCFuncRef);
-        break;
-    case GCNodeKind::Call:
-        bytes = sizeof(GCCallBody);
-        break;
-    case GCNodeKind::Oper:
-        bytes = sizeof(GCOperBody);
-        break;
-    case GCNodeKind::Brch:
-        bytes = sizeof(GCBrchBody);
-        break;
-    case GCNodeKind::Loop:
-        bytes = sizeof(GCLoopRef);
-        break;
-    case GCNodeKind::Each:
-        // An EACH's payload is one word (how its rounds join): `graph.h` states the record and
-        // `draftPayloadWords` lays it out for the encoder. It has to be here for the same reason
-        // the other kinds are -- this is where the frozen graph answers how many bytes of a node
-        // are its payload, and `default:` answers "none". Without it a decoded or cloned EACH lost
-        // the two bytes the plan reads (`GraphDraft::decode` -> payloadBytesForSourceNode -> this),
-        // and the spliced EACH reached the runtime with a payload it never had: the plan then took
-        // the array form of a range and `loop_frame.h` refused the iteration space.
-        bytes = sizeof(GCEachRef);
-        break;
-    default:
+    const size_t bytes = kindFactsOf(n->kind).bodyBytes;
+    if (bytes == 0) {
         return {};
     }
     const size_t words = (bytes + kPayloadWordBytes - 1) / kPayloadWordBytes;

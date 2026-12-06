@@ -689,7 +689,13 @@ class CanonicalWalk {
             key += static_cast<char>('0' + static_cast<int>(role_[ref]));
             break;
         case GCNodeKind::Loop:
+            // All three fields of the payload are the loop's content: two loops that differ in any
+            // of them are not the same node.
             key += static_cast<char>('0' + static_cast<int>(graph_.loopKindOf(ref)));
+            key += '/';
+            key += static_cast<char>('0' + static_cast<int>(graph_.loopIterableFormOf(ref)));
+            key += '/';
+            key += std::to_string(graph_.loopCollectionCountOf(ref));
             break;
         default:
             break;

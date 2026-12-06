@@ -100,11 +100,17 @@ uint64_t ownContentHash(const Program &program, const GCGraph &graph) {
         case GCNodeKind::Func:
             h.str(program.calleeOf(graph, ref) ? program.calleeOf(graph, ref)->name() : "");
             break;
-        case GCNodeKind::Loop:
-            h.u64(static_cast<uint64_t>(graph.loopKindOf(ref)));
-            // The parts of a loop are regions of this graph: their nodes are hashed with it, so
-            // there is nothing else of the loop to hash.
+        case GCNodeKind::Loop: {
+            // All three fields of the payload are the loop: its form, where its elements come from,
+            // and how many values it collects. Its body and condition are regions of this graph and
+            // their nodes are hashed with it; these three are the loop's own bytes, and hashing one
+            // of them would make two loops that differ in the others one graph to the fact file.
+            const auto *body = graph.nodeBodyAs<GCLoopRef>(ref);
+            h.u64(static_cast<uint64_t>(body->kind));
+            h.u64(static_cast<uint64_t>(body->iterableForm));
+            h.u64(body->collectionCount);
             break;
+        }
         case GCNodeKind::Each: {
             // Unlike a loop, an EACH has meaning outside its regions: the body region's nodes say
             // what a round computes, and nothing in them says how the rounds join (positions, the
