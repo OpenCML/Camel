@@ -505,3 +505,15 @@ enamed = 0、真缺 0。
 **处置**：`D-1206-100` 授权按“元层一行级明显错误”的例外由协调者推：在临时工作树 `D:\Temp\tip-fix-lease`（`origin/integration` 的 detach）上 `git merge --no-ff 7438373dcb`，得 `34523a1b39`（只 `test/tools/run-tests.mjs` 3+/1−、合并形状、`porcelain` 空），推 `integration`。尖上现为 `peak-held=${leaseOfRun !== null ? leaseOfRun.slots.peak : 0}`。随后起一趟带票池的小读数（`lease-width` 探针计划 `-Jobs 2`）证明绿。
 
 **踩到的一处坑（记下）**：临时工作树没有 `.husky/_`（`core.hooksPath = .husky/_` 相对路径 ⇒ 解析到该树自己），`camel-remote` 以“a push whose hook cannot be shown to be there is not a guarded push”拒绝量任何东西（exit 2）；从主检出 `Copy-Item` 一份 `.husky\_` 进去即恢复。这正是铁律 34 说的“老树/新树都要带当前钩子”。
+
+## 2026-12-06 17:46 协调者：撤回与 `fsh-dev` 落尖、docs 批落尖、整层复读起
+
+**尖的序列**：`34523a1b39`（读数头修复）→ `4f8a56025236`（2 号：`1488ceb452` = `revert -m 1 d62127e631`，18 文件 +36/−291；`88f784106b` 合成；再 `--no-ff` 合 `fsh-dev @ d3b5c46d18`）→ `82717aebd0`（协调者按铁律 7 的**合并形状**推的 docs 批，7 文件纯 `internal/`）。
+
+**两条核（2 号给的原）**：① `git diff --name-only origin/integration..HEAD -- src/` = 7 个，全属被撤那笔：`src/compile/src/gct/builder.cpp`、`src/compile/src/gir/builder.h`、`src/compile/src/gir/program.cpp`、`src/kernel/core/error/diagnostics/messages/semantic.cpp`、`src/kernel/diagnostics/examples.tsv`、`src/kernel/diagnostics/registry.tsv`、`src/kernel/include/camel/core/error/diagnostics/messages/semantic.h`——**协调者先前说的“4 个主体”漏了 `semantic.h` 与两张注册表**；② 11 行提交里没有 lease 相关，`7438373dcb` 的修复由 integration 自带，`run-tests.mjs` 与尖零差异、坏读数头没被带回来。构建记录 `tree exit 0 (build 18.1 s)`、`build-info.json` 记 `4f8a56025236 (clean)`。
+
+**复读**：`job 20261206-094350-4f8a5602`，尖 `4f8a56025236`，`--publish --jobs 8`、已知红 5 行、`--reread-command`；它读的尖比 `82717aebd0` 少一个 docs-only 合并，功能读数不受影响。
+
+**钩子盲点（要决策者定）**：这次整枝合 `fsh-dev`，`pre-push` 钩子只扫了**第一父那侧 8 个文件**；第二父那侧 `docs/design/release/README.cn.md` 里的 `起草中（初稿已成，决策者审阅中，待裁项逐条定）` 没被扫（早先单独合 fsh-dev 时钩子正是拿它拒的）。内容已在尖上，那句要不要清由决策者定，2 号未动文档。
+
+**验收读数（`D-1206-100`）**：修复后的 2 宽小读数 `[SUMMARY] total: 7, pass: 7, fail: 0`、`[TOKEN] … lease width=2 peak-held=2 … queued ticks 0/1, tokenWaitSeconds=0.0`、`ReferenceError` 0 次、整趟 `exit 0`（`checks: 1 run, 0 failed`；`gpu-plans exit 1` 只是那层自己的读数）；临时树 `D:\Temp\tip-fix-lease` 已按规矩删除。
