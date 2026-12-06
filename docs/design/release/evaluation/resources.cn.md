@@ -46,7 +46,7 @@
 | `readonly` | 只有读 | 读它从不冲突 | `graph`、`spelling` |
 | `observed` | 只有写，且写满足擦除 | 不进资源集、不排序；但不能删除或合并 | `debug::channel` |
 
-另有两个修饰词说明并发时的用法：`exclusive`（访问不能在不同轮之间交错）与 `cancellable`（访问可以被取消），见 `concurrency.cn.md`。
+另有一个修饰词说明并发时的用法：`exclusive`（访问不能在不同轮之间交错），见 `concurrency.cn.md`。
 
 **组合。** 修饰词可以叠加，等式也就叠加；矛盾的组合在资源声明处报错：
 

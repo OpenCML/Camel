@@ -84,7 +84,7 @@ variant   : name | name '(' type, ... ')' | name '{' name: type, ... '}'
 
 - `T?`, `T!`: [3.4](03_data_model.md#34-may-be-null-t-and-may-fail-t).
 - `::<T>`: a function, `rule` or `fact` declares its type parameters after its name ([7.5](07_statements.md#75-generic-functions)).
-- `constas n`: two uses, both compile-time names ([design principles 5.4](../../design-principles.en.md)): it names a dimension in a `const` argument -- the name is bound by `constas` where it first appears in a parameter type, and written as plain `n` afterwards -- or it is a **value parameter** of a function declaration (`func f(constas n: int, ...)`), bound by the constant at the call ([7.5](07_statements.md#75-generic-functions)). A value parameter may be written at any position in the parameter list, and there may be any number of them; each value is its own part of the instance key. A dimension name in a shape does not write `constas`: the name binds where it first appears in a parameter type and is written as plain `n` afterwards (see the array row of [3.1](03_data_model.md)).
+- `constas n`: two uses, both compile-time names ([design principles 5.4](../../design-principles.en.md)): it names a dimension in a `const` argument -- the name is bound by `constas` where it first appears in a parameter type, and written as plain `n` afterwards -- or it is a **value parameter** of a function declaration, ordinary or `with` (`func f(constas n: int, ...)`, `with <constas k: int>`), bound by the constant at the call ([7.5](07_statements.md#75-generic-functions)). A value parameter may be written at any position in the parameter list, and there may be any number of them; each value is its own part of the instance key. A dimension name in a shape does not write `constas`: the name binds where it first appears in a parameter type and is written as plain `n` afterwards (see the array row of [3.1](03_data_model.md)).
 - `enum`: [3.5](03_data_model.md#35-enums).
 - Angle brackets: the arguments of a type function ([7.7](07_statements.md#77-type-declarations)) or the arguments of a module type.
 
@@ -102,7 +102,7 @@ stmt               : dataDecl | funcDecl | typeDecl | dataExpr | usingNamespaceD
                      | blockStmt | staticForExpr
 blockStmt          : stmtBlock | funcAnno+ stmtBlock
 stmtList           : stmt (SEP? stmt)* SEP?
-stmtBlock          : ('sync' | 'atomic' ('(' dataList ')')?)? '{' stmtList? '}'
+stmtBlock          : 'sync'? '{' stmtList? '}'
 blockExpr          : stmtBlock | dataExpr
 moduleName         : ('.' | '..' | '...')? IDENTIFIER ('.' IDENTIFIER)* ('::' IDENTIFIER)*
 importDecl         : 'import' (moduleName ('as' identDef)? | (importItem | bracedImports) 'from'
@@ -119,11 +119,10 @@ funcDecl           : frontMatter ('with' angledParams)? 'export'?
                      'func' (identRef | operatorName) typeParams? parentParams ('=>' typeExpr)?
                      resourceClause? whenClause? stmtBlock?
 tagDecl            : 'export'? 'tag' identDef typeParams? parentParams? 'on' tagPositions
-                     ('read_by' tagReaders)? whenClause?
+                     whenClause?
                      | 'export'? 'tag' identDef '=' bracketIdents
 tagPositions       : tagPositionName (',' tagPositionName)* ','?
 tagPositionName    : IDENTIFIER
-tagReaders         : identRef (',' identRef)* ','?
 tagUse             : '#' (tagRef | '[' (tagRef (',' tagRef)* ','?)? ']')
 tagRef             : identRef parentArgues?
 whenClause         : 'when' ('...' dataExpr | logicalOrExpr)
@@ -225,7 +224,8 @@ loopExpr           : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' 
 loopState          : identDef '=' logicalOrExpr
 loopFor            : 'for' identDef 'in' logicalOrExpr
 loopWhile          : 'while' logicalOrExpr
-eachExpr           : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' blockExpr)?
+eachExpr           : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' eachBody)?
+eachBody           : 'atomic' ('(' dataList ')')? stmtBlock | blockExpr
 eachFor            : 'for'? identDef 'in' logicalOrExpr
 eachIf             : 'if' logicalOrExpr
 editExpr           : 'edit' identDef '=' logicalOrExpr stmtBlock

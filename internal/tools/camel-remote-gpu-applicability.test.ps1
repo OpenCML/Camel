@@ -453,6 +453,39 @@ Check 'the local side reads the line it printed: the reading, its evidence, its 
         $gpuEvidence.Count -eq 13 -and @($gpuSkipped).Count -eq 4 -and $gpuComparabilityText -eq $busyJson) `
     "reading=$gotReading`n        evidence=$($gpuEvidence.Count) skipped=$(@($gpuSkipped).Count) refused=$gotRefusal comparability=$gpuComparabilityText"
 
+# --- a sweep that was not read is not a reading --------------------------------------------
+# `state=noslot` / `state=nosummary` print `unknown` for every count and for the red list. The line is
+# parsed to "no value" (never 0, never a case named unknown), and its row says "not run" -- no throw,
+# neither red nor green, no counts.
+$noslotLine = 'check=gpu-plans total=unknown pass=unknown fail=unknown skip=unknown refused=unknown red=[unknown] red_more=0 seconds=0 state=noslot mode=report'
+$nosummaryLine = 'check=gpu-plans total=unknown pass=unknown fail=unknown skip=unknown refused=0 red=[unknown] red_more=0 seconds=12 state=nosummary mode=report'
+foreach ($unreadCase in @(@('noslot', $noslotLine), @('nosummary', $nosummaryLine))) {
+    $stateName = $unreadCase[0]
+    $gpuReading = $null
+    . $processRemoteLine $unreadCase[1] 6>$null
+    Check "a $stateName line is read as state=$stateName" ($null -ne $gpuReading -and $gpuReading.state -eq $stateName)
+    Check "a $stateName line has no red name and no counts (unknown is no value, not 0)" `
+        (@($gpuReading.red).Count -eq 0 -and $null -eq $gpuReading.total -and $null -eq $gpuReading.fail -and $null -eq $gpuReading.pass)
+    $unreadOutcome = Get-CamelGpuOutcome -Reading $gpuReading
+    Check "a $stateName reading is an unread outcome, not a judged one" ($unreadOutcome.Kind -eq 'unread')
+    $row = $null
+    $threw = $false
+    try {
+        $row = Get-CamelGpuCheckEntry -Name 'gpu-plans' -Exit 0 -Kind 'not-run' -Reds @($gpuReading.red) `
+            -Reason "not run (state=$stateName)" -Reading $gpuReading
+    } catch { $threw = $true }
+    Check "a $stateName row is built without throwing" (-not $threw -and $null -ne $row)
+    Check "a $stateName row says not run, is neither red nor green, and has no reds" `
+        ($row.status -eq 'skipped' -and $row.severity -eq 'none' -and @($row.reds).Count -eq 0 -and
+            ($row.excerpt -join ' ') -match "not run \(state=$stateName\)")
+    # Even a judged row handed such a reading must not throw on the missing count.
+    $judgedOnUnread = $null
+    try { $judgedOnUnread = Get-CamelGpuCheckEntry -Name 'gpu-plans' -Exit 0 -Kind 'judged' -Reds @() -Reading $gpuReading } catch { }
+    Check "a judged row handed a $stateName reading does not throw on the missing count" ($null -ne $judgedOnUnread)
+}
+Check 'the call site writes every outcome that is not judged as a not-run row' `
+    ($toolText -match "default \{ 'not-run' \}")
+
 Write-Output ''
 Write-Output ("{0} checks, {1} failed, {2} skipped" -f $checks, $failed, $skipped)
 if ($failed -gt 0) { exit 1 }

@@ -37,7 +37,7 @@ export func tree_paths::<T>(t: T, here: string = '') {
 - **只有被选中的臂建图、做类型检查**（相当于 C++ 的 `if constexpr`）：上例的 `case _` 里没有字段可取，但它不会在结构体上被检查。各臂里的名字照常在定义处解析（generics 3.3），拼错的名字不因臂没被选中而漏报。
 - **它不是运行时的类型判断**：Camel 没有那种能力（原则 5.10）。`match type` 在实例化时就定了，选中的臂是直线代码，图上不留分支节点。
 
-**叶子与内部节点。** 参数树把结构体与普通的元组当作内部节点，其余一切——标量、数组、字符串、映射、集合、`enum`、`T?`、`T!`、函数、`Device<T>`——是叶子（原则 13.5：树的形状由类型决定）。`T?`、`T!` 是叶子，在 `match type` 里有自己的形状词 `nullable`、`fallible`，`case tuple` 不会把 `f32[3]?` 拆开；要在它里面递归，库自己写 `case nullable` 的臂，用 `PayloadOf<T>` 取出 `T`。叶子是 `tree` 模块的视角，不是核心概念：`tree` 的函数先写 `case #leaf`（声明时贴了 `#leaf`、要整体当作叶子的结构体或元组，如把一份 `type Config = { lr: float, steps: int }` 整体放进参数树），再写 `case struct | tuple` 递归进字段，最后 `case _` 把其余一切当作叶子。
+**叶子与内部节点。** 参数树把结构体与普通的元组当作内部节点，其余一切——标量、数组、字符串、映射、集合、`enum`、`T?`、`T!`、函数——是叶子（原则 13.5：树的形状由类型决定）。`T?`、`T!` 是叶子，在 `match type` 里有自己的形状词 `nullable`、`fallible`，`case tuple` 不会把 `f32[3]?` 拆开；要在它里面递归，库自己写 `case nullable` 的臂，用 `PayloadOf<T>` 取出 `T`。叶子是 `tree` 模块的视角：`tree` 的函数先写 `case #leaf`（声明时贴了 `#leaf`、要整体当作叶子的结构体或元组，如把一份 `type Config = { lr: float, steps: int }` 整体放进参数树），再写 `case struct | tuple` 递归进字段，最后 `case _` 把其余一切当作叶子。
 
 ### 2.2 `fields T`、`static for`、`static loop`、`t.[n]`
 
@@ -163,7 +163,7 @@ export type Gradient<F> = <...WithOf<F>>(...ParamsOf<F>) => Tangent<FirstOf<With
 
 ### 3.4 高阶类型
 
-类型函数可以作为类型函数的实参：在类型位置上不带尖括号写类型函数的名字，就是指这个类型函数本身，如 `MapLeaves<Device, Params>` 把 `Params` 的每个叶子类型换成 `Device<叶子>`（原则 5.6）。形参是类型还是类型函数，由函数体里的用法推出（被加上尖括号调用的是类型函数）。它在值层的那一半是泛型函数值（generics 第 5 节）。
+类型函数可以作为类型函数的实参：在类型位置上不带尖括号写类型函数的名字，就是指这个类型函数本身，如 `MapLeaves<RowsOf, Params>` 把 `Params` 的每个叶子类型换成 `RowsOf<叶子>`（原则 5.6）。形参是类型还是类型函数，由函数体里的用法推出（被加上尖括号调用的是类型函数）。它在值层的那一半是泛型函数值（generics 第 5 节）。
 
 ### 3.5 类型谓词
 
@@ -172,7 +172,6 @@ export type Gradient<F> = <...WithOf<F>>(...ParamsOf<F>) => Tangent<FirstOf<With
 ### 3.6 库里的类型计算
 
 - **合并、裁剪结构体的字段**由标准库的类型函数提供（原则 5.6 的 `merge`、`omit`），用 `fields T` 与 `static for` 写成。这是"没有类型运算符"（README 3.4）的另一面：需要的类型计算有，写在库里。
-- **`Device<T>` 对结构体与元组按字段分配**（原则 13.3）：`Device<{ a: A }>` 与 `{ a: Device<A> }` 是同一个类型，`match type` 看到的是结构体，字段是 `Device<A>` 叶子，`tree_map` 不需要知道它。按字段分配是一个类型函数，由 `gpu/` 定义。
 
 ## 4. 实现的形态
 
