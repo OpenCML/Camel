@@ -70,6 +70,7 @@ The other way round, `func` and `type` among the position names are reserved wor
 | Declaration heads | `fact` | a fact declaration: `fact` followed by a name and then `(`, `:` or `::` |
 | Declaration heads | `resource` | a resource declaration: `resource` followed by a name (`export resource fs`) |
 | Clauses of a declaration | `on` | the `on` of a tag declaration, before its list of positions (a position name follows) |
+| Clauses of a declaration | `read_by` | the `read_by` of a tag declaration, after its list of positions (the passes that read the tag follow) |
 | Clauses of a declaration | `when` | a condition: after the signature of a function or a rule and before its body, and at the end of a tag declaration (`func f(x: T) => T when is_integer::<T>()`) |
 | Clauses of a declaration | `uses` | the `uses` of a resource clause: the effects a function's signature or a function type declares (`uses s` reads, `uses var fs` writes, written the way a `var` parameter is) |
 | Clauses of a declaration | `spelling` | the leading word of a resource clause: it declares that the body may read the spelling of the program (a graph's or a function's name, a node's source position, creation order and creation numbers, the text a node shows). It is the mechanism an effect uses, written before `pure`/`uses` in that clause (design principles 9.5) |
@@ -96,7 +97,7 @@ The other way round, `func` and `type` among the position names are reserved wor
 | Type and pattern positions | `overwriting` | in a resource declaration, after the name: `overwriting` (`resource sink overwriting`: a later write overwrites an earlier one) |
 | Type and pattern positions | `readonly` | in a resource declaration, after the name: `readonly` (`resource graph readonly`: it is only ever read, so it conflicts with no access and orders none; `uses var` on it is a type error) |
 | Type and pattern positions | `observed` | in a resource declaration, after the name: `observed` (`resource trace observed`: writes only, and in the semantics nothing at all -- it is not in the resource set of a function and orders nothing, yet a pass may neither drop nor merge it and the program cannot read it) |
-| Type and pattern positions | `exclusive` | in a resource declaration, after the name: `exclusive` (`resource session exclusive`: its accesses may not interleave between the rounds of an `each`-family body, so in such a body it must be among the resources of `do atomic`) |
+| Type and pattern positions | `exclusive` | in a resource declaration, after the name: `exclusive` (`resource session exclusive`: its accesses may not interleave between the rounds of an `each`-family body, so in such a body they are made inside an `atomic` block) |
 | Tag position names | `field` | after the `on` of a tag declaration: the tag holds for a struct field |
 | Tag position names | `nodes` | after the `on` of a tag declaration: the tag holds for the nodes written lexically in a region |
 | Tag position names | `param` | after the `on` of a tag declaration: the tag holds for a function parameter |
@@ -105,7 +106,7 @@ The other way round, `func` and `type` among the position names are reserved wor
 | Expression positions | `view` | the head of a view block: `view` followed by a name, `=` and the function the block reads, then the block (`view d = f { … }`, whose value is the body's) |
 | Expression positions | `each` | the head of a repetition whose rounds have no order against each other: `each` directly followed by `for` (`each for x in xs if c do e`, whose value is the values of the rounds by position) |
 | Expression positions | `find` | the head of a repetition that stops at the first hit: `find` directly followed by `for` (`find for x in xs if c do e`, whose value is the first hit by index, of type `T?`) |
-| Expression positions | `race` | the head of a repetition that takes the first round to finish: `race` directly followed by `for` (`race for x in xs do e`, whose value is the first round to give a value that is not `null`, of type `T?`) |
+| Expression positions | `race` | the head of a repetition that takes the first round to finish: `race` directly followed by `for` (`race for x in xs do e`, whose value is the first round to finish without a fault, of type `T?`) |
 
 <!-- context-keywords:end -->
 
