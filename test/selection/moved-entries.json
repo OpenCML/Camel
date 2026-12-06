@@ -1,5 +1,5 @@
 {
-  "comment": "Entries moved between plans, as `old full test name` -> `new full test name` and the plan that now holds it. A full name is `<plan id>/<entry name>`. `split: false` is a plain move: the old name is gone. `split: true` means the entry also stays where it was, without its time bound: the old name is the functional entry and the new one is the performance entry that carries the bound. `node scripts/check-moved-entries.mjs --before <ref> --after <ref>` proves a batch. `derived: true` means the new entry was made from the old one and is not byte-identical to it, so only their presence is checked: the usual shape is a functional copy made from the entry that keeps the time bound, and the other is an entry whose reading was re-pointed -- same program, same arguments, assertions rewritten to the new reading -- which leaves no old name behind and is therefore written `split: false`. `merged: true` is two entries that ran the same program with the same arguments made one: the old name is gone, the new one holds both entries' assertions, and only its presence is checked.",
+  "comment": "Entries moved between plans, as `old full test name` -> `new full test name` and the plan that now holds it. A full name is `<plan id>/<entry name>`. `split: false` is a plain move: the old name is gone. `split: true` means the entry also stays where it was, without its time bound: the old name is the functional entry and the new one is the performance entry that carries the bound. `node scripts/check-moved-entries.mjs --before <ref> --after <ref>` proves a batch. `derived: true` means the new entry was made from the old one and is not byte-identical to it, so only their presence is checked: the usual shape is a functional copy made from the entry that keeps the time bound, and the other is an entry whose reading was re-pointed -- same program, same arguments, assertions rewritten to the new reading -- which leaves no old name behind and is therefore written `split: false`. `merged: true` is two entries that ran the same program with the same arguments made one: the old name is gone, the new one holds both entries' assertions, and only its presence is checked. `removed: true` is an entry that left and has no successor, with a `why` sentence: the check is that its name is one entry before the batch and none after, and that no entry of the after tree still runs the `case` file it ran -- the file a removal leaves behind is the file that proves it did not happen. A `new` name on a `removed` row is a contradiction. `added: true` is the other half of the count: an entry the batch brings in with no source, written with the plan that holds it and a `why`, and read as +1 -- a batch that removes one entry and adds an unrelated one (a self-check of the tool that reads this map, say) reconciles to zero because both halves are named.",
   "entries": [
     {
       "old": "compile.stream/stream.interval_loop_not_materialised",
@@ -2240,6 +2240,24 @@
           "plan": "test/plans/feat/mm/blocks.plan.toml",
           "split": false,
           "derived": true
+        },
+        {
+          "old": "modules.jax_alignment/present.remat",
+          "new": "modules.jax_alignment/absent.remat",
+          "plan": "test/plans/feat/modules/jax_alignment.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "modules.graph_values/cloned_graph_is_read_in_its_own_program",
+          "removed": true,
+          "why": "the `remat` function retires and takes the copy it made with it; what it traded for is the label `#recompute` on a declaration now, and the invariant this entry pinned -- a graph cloned at run time is read in the program the clone belongs to -- is pinned by `reinterpretation_copies_the_body_into_its_own_program` through `first_with_as_param`, the copying transform that remains"
+        },
+        {
+          "new": "tools.selfchecks/selfchecks.moved_entries_removed",
+          "added": true,
+          "plan": "test/plans/feat/tools/selfchecks.plan.toml",
+          "why": "the `removed` mark needs a fixture that proves it refuses a removal that did not happen, and this is the entry that starts it; no earlier test does its work, so it has no source"
         },
         {
           "old": "debug.view_escape/debug.view_escape_aborts_alias",

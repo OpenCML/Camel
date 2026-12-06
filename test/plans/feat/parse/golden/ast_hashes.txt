@@ -710,9 +710,9 @@ fbe3cc322f6d79e8 ok showcase/i2-diffusion-step/step_gpu.cml
 6cf449c16768f1ef ok showcase/s1-stream-fib/fib.cml
 09bfc532e4e8dfe7 ok src/stdlib/analysis.cml
 15bdb022f0c17d84 ok src/stdlib/array.cml
-5a5825a1965452d6 ok src/stdlib/autodiff.cml
+ba420f61022e3510 ok src/stdlib/autodiff.cml
 ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
-a5076fc3f00f63eb ok src/stdlib/ckpt.cml
+b8cf2b7865b234b5 ok src/stdlib/ckpt.cml
 44b3710030a5c190 ok src/stdlib/debug.cml
 091e49283aec1438 ok src/stdlib/env.cml
 14ec9198ca11688c ok src/stdlib/fs.cml
@@ -765,7 +765,7 @@ b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
 4832c2dd20018198 ok src/stdlib/rulesets/vmap.cml
 dd4c8b901fd63335 no src/stdlib/tensor/signatures/tensor.cml
 e8f8a7dd6fa0eb20 ok src/stdlib/tiles/signatures/tiles.cml
-8b489ab1167788d6 no src/stdlib/transforms/signatures/transforms.cml
+c64a18cd693951aa no src/stdlib/transforms/signatures/transforms.cml
 58f2a1144eea4ff4 ok test/cases/bindings/python_boundary.cml
 a35781b26d5c9bd1 ok test/cases/bindings/python_broken.cml
 a1044e65884eae2c ok test/cases/bindings/python_rules.cml
@@ -2397,7 +2397,7 @@ f3155ad7468e0e86 ok test/cases/compile/transforms/pow_gradient_through_the_libra
 a4a36916c462e6be ok test/cases/compile/transforms/relu_gradient_of_a_stated_shape.cml
 479f57e9fc8b9c46 ok test/cases/compile/transforms/relu_gradient_through_the_engine.cml
 34beeb27c73e4b8f ok test/cases/compile/transforms/relu_gradient_through_the_library.cml
-64d299e99ee3aa59 ok test/cases/compile/transforms/remat_capture_is_a_constant.cml
+a63c827f336932cf ok test/cases/compile/transforms/remat_capture_is_a_constant.cml
 dc56f491f6a31250 ok test/cases/compile/transforms/reverse_rules_scan.cml
 4e63b35be0730188 ok test/cases/compile/transforms/rsqrt_gradient_both_legs.cml
 462904b2c8018173 ok test/cases/compile/transforms/rules_angle_args_reshape_shape.cml
@@ -3637,7 +3637,7 @@ af5171845f2fb0fc ok test/cases/modules/autodiff/opt_keeps_the_body_for_a_later_l
 864f59296cadc3af ok test/cases/modules/autodiff/refuse_container_concat.cml
 1aa5c7651935cbf4 ok test/cases/modules/autodiff/refuse_container_reshape.cml
 c22237e25985202c ok test/cases/modules/autodiff/refuse_gradient_element_type_rule.cml
-96e670e55d7b52b4 ok test/cases/modules/autodiff/remat_identity.cml
+7b5e412fd8d8dbcd ok test/cases/modules/autodiff/remat_identity.cml
 e0f528fd59aa2850 ok test/cases/modules/autodiff/reshape_adjoint_shape.cml
 8e59ad85fa1eb838 ok test/cases/modules/autodiff/rules_angle_args_mean_transpose.cml
 3f8657dd1e7ae4b5 ok test/cases/modules/autodiff/rules_angle_args_reshape.cml
@@ -3682,11 +3682,11 @@ fc6850555e23e978 ok test/cases/modules/autodiff/whole_extrema_tie_grad.cml
 ed54f2d66bafe6cb ok test/cases/modules/autodiff/with_grad_old_name.cml
 980c3f578256b099 ok test/cases/modules/autodiff/with_value_gradient_library_matches_engine.cml
 09c6bca0adaa7e59 ok test/cases/modules/autodiff/jax_names/argnums.cml
-4afb69272da03c01 ok test/cases/modules/autodiff/jax_names/checkpoint.cml
+288356040c621cfa ok test/cases/modules/autodiff/jax_names/checkpoint.cml
 aa437c2a2fdeb742 ok test/cases/modules/autodiff/jax_names/has_aux_false.cml
 b386f0e10dea8dd0 ok test/cases/modules/autodiff/jax_names/has_aux_plain.cml
 345a372f74c90b04 ok test/cases/modules/autodiff/jax_names/jvp.cml
-a45948295113b9b8 ok test/cases/modules/autodiff/jax_names/remat.cml
+3c75409833e82b14 ok test/cases/modules/autodiff/jax_names/remat.cml
 379f5ae94244e01a ok test/cases/modules/autodiff/jax_names/vjp.cml
 018b21ade76e0b75 ok test/cases/modules/autodiff/jax_names/vmap_in_axes.cml
 2b8cff31859d7bb0 ok test/cases/modules/autodiff/jax_names/vmap_two_parameters.cml
@@ -3792,7 +3792,6 @@ c2d2177e9dfe63bd ok test/cases/modules/graph_pass/unused_target.cml
 44d7681f19dc7fb7 ok test/cases/modules/graph_scope/held_outside.cml
 69d8e3613cfe413c ok test/cases/modules/graph_scope/leaves_as_value.cml
 668d16b439ce0a09 ok test/cases/modules/graph_values/attempt_holders.cml
-acbce82472d855a5 ok test/cases/modules/graph_values/clone_program.cml
 4cc0767e2869e5c4 ok test/cases/modules/graph_values/discard_pass.cml
 351b206b04cb238d ok test/cases/modules/graph_values/discard_target.cml
 36debc70617bd863 ok test/cases/modules/graph_values/function_txn.cml
@@ -5348,9 +5347,9 @@ be1f74b94ec4cb82 ok test/cases/transforms/nested/nest_quartic_forward.cml
 0e5dba57676c56d4 ok test/cases/transforms/nested/nest_square.cml
 5c73c039e49d6855 ok test/cases/transforms/nested/rule_constant_agrees.cml
 a21f237530bbf8c1 ok test/cases/transforms/nested/rule_writes_a_constant.cml
-ffe28b80d230d5ff ok test/cases/transforms/remat/remat_arm.cml
-cd5fc9fc36af1f9f ok test/cases/transforms/remat/remat_mark.cml
-2c81964e52c38c08 ok test/cases/transforms/remat/remat_split.cml
+76909077b81271d9 ok test/cases/transforms/remat/remat_arm.cml
+ee6b553828b5b1ec ok test/cases/transforms/remat/remat_mark.cml
+c7319b9f24be6f8f ok test/cases/transforms/remat/remat_split.cml
 90ad7f5062c0ceaa ok test/cases/transforms/split/split_backward_tangent.cml
 a94c4bde08147cd7 ok test/cases/transforms/split/split_branch_arms.cml
 b88925d13c7437f9 ok test/cases/transforms/split/split_branch_author.cml

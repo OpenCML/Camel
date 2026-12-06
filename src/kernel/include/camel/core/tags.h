@@ -318,6 +318,15 @@ bool declaresJit(const camel::runtime::GCGraph &graph);
 /// is built, beside markMacro.
 void markJit(camel::runtime::GraphDraft &draft, attr::AttrSetId declaration);
 
+/// Whether the graph was built from a declaration that writes `#recompute`: a call of that
+/// function stores no residual across a cut and is computed again on the backward pass from what
+/// the cut already carries (`split`, design principles 9.9). The fact is a declaration fact, so it
+/// is read off the graph the way `#jvp(rule)` is -- no node carries a copy of it, and a graph built
+/// from a primal keeps the primal's declaration facts (`JvpLift`, `first_with_as_param`). False for
+/// a graph whose declaration writes no such tag.
+bool declaresRecompute(const camel::runtime::GraphDraft &draft);
+bool declaresRecompute(const camel::runtime::GCGraph &graph);
+
 /// The facts attached to the declaration `name` of `module` (`on func`, `on type`).
 attr::AttrSetId ofDeclaration(const module::Module &module, const Reference &name);
 /// The facts attached to the overload `signature` of the declaration `name`.

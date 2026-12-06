@@ -127,8 +127,8 @@ export function applyNormalizers(text, names, roots = {}) {
                 return `${graph}::node#${label}`
             })
         } else if (name === 'normalize_graph_ids') {
-            // A transform's reading names the graph it made (`REINTERP remat ... graph=49`,
-            // `REINTERP jvp ... graph=56`). That number is the per-run allocation index of the
+            // A transform's reading names the graph it made (`REINTERP jvp ... graph=56`,
+            // `REINTERP split ... graph=57`). That number is the per-run allocation index of the
             // graph, not the reading: it moves when any other declaration module adds a graph (the
             // same reason `normalize_origins` exists for source positions), while the transform
             // still made one graph and set the same bits on it. Replacing it with `<GRAPH>` keeps

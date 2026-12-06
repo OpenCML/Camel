@@ -28,7 +28,17 @@
 //   3. every old name of the map resolves to exactly one entry before, and every new name to
 //      exactly one entry after; a moved (not split) entry's old name is gone, a split entry's old
 //      name is still one entry; and the batch declares no full name (`<plan id>/<entry name>`) twice
-//      that was not already declared twice before it.
+//      that was not already declared twice before it;
+//   4. every entry the map marks `added` is one entry the batch brings in and no entry that left: its
+//      name is none before the batch and exactly one after it, in the plan the map names, and it says
+//      why it is new. The mark is what makes the count rule a reconciliation and not a guess: a batch
+//      that removes one entry and adds an unrelated one nets to zero, and the map says both halves;
+//   5. every entry the map marks `removed` is one entry that left and has no successor: its old name
+//      is exactly one entry before the batch and none after it, no entry of the after tree runs the
+//      `case` file it ran (the mark is a claim about the tree, and the tree is what is asked -- a
+//      "removed" entry some surviving entry still runs is a removal that did not happen), and it says
+//      why it went in one sentence. A `new` name on a `removed` row is a contradiction: an entry
+//      either moved or it did not.
 //
 // It is run by hand for each batch and is in no gate. Exit 0 when the batch holds, 1 when it does
 // not (every problem is printed), 2 on a usage error.
@@ -181,18 +191,74 @@ function main(argv) {
     } catch {
         earlier = []
     }
-    const known = new Set(earlier.map((entry) => `${entry.old}\0${entry.new}`))
-    map = map.filter((entry) => !known.has(`${entry.old}\0${entry.new}`))
+    const keyOf = (entry) => `${entry.old ?? ''}\0${entry.new ?? ''}`
+    const known = new Set(earlier.map(keyOf))
+    map = map.filter((entry) => !known.has(keyOf(entry)))
     const a = readTree(before)
     const b = readTree(after)
     const problems = []
 
     const splits = map.filter((entry) => entry.split === true).length
     const merges = map.filter((entry) => entry.merged === true).length
-    if (b.total !== a.total + splits - merges) {
-        problems.push(`entry count: ${a.total} before, ${b.total} after; expected ${a.total + splits - merges} (${a.total} + ${splits} split - ${merges} merged)`)
+    const removeds = map.filter((entry) => entry.removed === true).length
+    const addeds = map.filter((entry) => entry.added === true).length
+    if (b.total !== a.total + splits - merges - removeds + addeds) {
+        problems.push(
+            `entry count: ${a.total} before, ${b.total} after; expected ${a.total + splits - merges - removeds + addeds} (${a.total} + ${splits} split - ${merges} merged - ${removeds} removed + ${addeds} added)`,
+        )
     }
     for (const entry of map) {
+        if (entry.added === true) {
+            if (entry.old !== undefined) problems.push(`${entry.new}: an added entry has no source, and the map names ${entry.old}`)
+            if (typeof entry.why !== 'string' || entry.why.trim() === '') problems.push(`${entry.new}: an added entry says why it is new ('why' is missing)`)
+            const beforeRows = a.byName.get(entry.new) || []
+            const afterRows = b.byName.get(entry.new) || []
+            if (beforeRows.length !== 0) problems.push(`${entry.new}: ${beforeRows.length} entries before the batch; an added entry is new`)
+            if (afterRows.length !== 1) problems.push(`${entry.new}: ${afterRows.length} entries after, expected exactly one`)
+            if (afterRows.length === 1 && entry.plan !== undefined && afterRows[0].file !== entry.plan) problems.push(`${entry.new}: found in ${afterRows[0].file}, the map says ${entry.plan}`)
+            continue
+        }
+        if (entry.removed === true) {
+            if (entry.new !== undefined) problems.push(`${entry.old}: a removed entry has no successor, and the map names ${entry.new}`)
+            if (typeof entry.why !== 'string' || entry.why.trim() === '') problems.push(`${entry.old}: a removed entry says why it went ('why' is missing)`)
+            const olds = a.byName.get(entry.old) || []
+            const after = b.byName.get(entry.old) || []
+            if (olds.length !== 1) problems.push(`${entry.old}: ${olds.length} entries before, expected exactly one (a removed entry is one entry that leaves)`)
+            if (after.length !== 0) problems.push(`${entry.old}: ${after.length} entries after the batch; a removed entry leaves none`)
+            if (olds.length === 1) {
+                const oldRun = effectiveFields(olds[0].plan, olds[0].text)
+                const caseName = oldRun.get('case')
+                if (caseName === undefined) {
+                    problems.push(`${entry.old}: it ran no case before, so there is no writer whose absence could be checked`)
+                } else {
+                    const gone = caseFile(olds[0].file, caseName)
+                    // A writer is an entry that runs the same program. A file the batch keeps running
+                    // from an entry that ran it before the batch is not this entry's writer -- the
+                    // case file is shared, and the entry that left is one of its callers. A name that
+                    // did not run it before and runs it after is: the program was asked for again
+                    // under another name while this map says the entry is gone.
+                    const runners = (tree) => {
+                        const names = []
+                        for (const [full, entries] of tree.byName) {
+                            for (const e of entries) {
+                                const run = effectiveFields(e.plan, e.text)
+                                const other = run.get('case')
+                                if (other !== undefined && caseFile(e.file, other) === gone) names.push(full)
+                            }
+                        }
+                        return names
+                    }
+                    const beforeErrors = runners(a).filter((full) => full !== entry.old)
+                    const newcomers = runners(b).filter((full) => !beforeErrors.includes(full))
+                    if (newcomers.length > 0) {
+                        problems.push(
+                            `${entry.old}: removed, and ${gone} is still run by ${newcomers.slice(0, 3).join(', ')}${newcomers.length > 3 ? ` and ${newcomers.length - 3} more` : ''} (a removed entry has no writer left)`,
+                        )
+                    }
+                }
+            }
+            continue
+        }
         const olds = a.byName.get(entry.old) || []
         const news = b.byName.get(entry.new) || []
         const oldAfter = b.byName.get(entry.old) || []
@@ -240,7 +306,7 @@ function main(argv) {
 
     for (const problem of problems) console.log(`[moved-entries] ${problem}`)
     console.log(
-        `[moved-entries] ${map.length} map entr${map.length === 1 ? 'y' : 'ies'} (${splits} split, ${merges} merged), ` +
+        `[moved-entries] ${map.length} map entr${map.length === 1 ? 'y' : 'ies'} (${splits} split, ${merges} merged, ${removeds} removed, ${addeds} added), ` +
             `${a.total} entries before, ${b.total} after: ${problems.length === 0 ? 'the batch holds' : `${problems.length} problem(s)`}`,
     )
     return problems.length === 0 ? 0 : 1

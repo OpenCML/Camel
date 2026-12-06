@@ -3,55 +3,51 @@ order = 364
 tier = "fast"
 tags = ["feat", "modules", "autodiff", "remat"]
 
-# `remat` names the memory-for-recomputation transform: JAX spells it `jax.checkpoint`, whose other
-# name is `jax.remat`; in this tree "checkpoint" is the persistence module `ckpt` (stdlib/ckpt.cml),
-# so the transform takes the other word (the rule,
+# Trading memory for recomputation: a call of a function declared `#recompute` stores no residual
+# across a derivative's cut and is computed again on the backward pass (design principles 9.9). The
+# trade is the label, not a transform: JAX spells it `jax.checkpoint`, whose other name is
+# `jax.remat`, and this tree writes it where the function is declared, so nothing a program can call
+# changes and no number moves. The name `remat` stays the plan's because it is JAX's word for the
+# trade; the spelling the tree has is the tag, and `modules.jax_alignment` pins that the call shape
+# JAX writes is refused.
 #
-# Since the rule the name is a *transform of the `transforms` module*
-# (stdlib/signatures/transforms.cml), not a library identity: `remat(f)` builds a new graph whose body
-# is `f`'s graph plus the graph property `kGraphFlagRecomputeBackward`, and a call through it is a
-# call of the same code, so no number moves. The two readings below are the two halves of that: what
-# a value reads of it (the identity, digit for digit) and what the graph reads of it (the property,
-# once with and once without).
-#
-# What a *pass* stores is still a reading of the graph and not of the output; the count `split`
-# reports for a cut is the type's to state, and an item the signature has no slot for is
-# recomputed in the second half.
-#
-# The name's arrival is also the tripwire of `modules.jax_alignment`: `remat` was pinned there as
-# a refused import, and that case flips to the value it prints when this module exports the name.
+# What a *pass* stores is a reading of the graph and not of the output; the count `split` reports for
+# a cut is the type's to state, and an item the signature has no slot for is recomputed in the
+# second half. The four entries below read the label from four sides: the numbers a value sees
+# (identity), the cut a gradient makes (mark), a cut through a branch (arm), and the whole-section
+# cut with its residual count (split).
 
 [[tests]]
 name = "remat.identity"
-desc = "`remat(f)` is `f`: for `f(x, y) = x * x * y` at x = 3, y = 2 both paths print 18.0, df/dx = 12.0 and df/dy = 9.0, the gradient read through `grad` on the two `with`-parameter orders. The value has to be identical digit for digit -- a transform that moved a number would not be a recomputation of the same graph. The two `REINTERP remat` lines the transform prints are the mark being set twice (`in_recompute=0 out_recompute=1`), and the ids in them are the run's, so the values are matched as lines and the reading as a fragment."
+desc = "`#recompute` is a label on a declaration, not a change to a value: for `f(x, y) = x * x * y` at x = 3, y = 2 the labeled declaration and its plain twin print 18.0, df/dx = 12.0 and df/dy = 9.0 -- the value and the gradient read through `grad` on the two `with`-parameter orders. The two paths have to agree digit for digit: a label that moved a number would not be a recomputation of the same body."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/remat_identity.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["stdout_normalized"]
 expect_exit = 0
-expect_output_contains = ["remat plain value=18.0 dfdx=12.0 dfdy=9.0", "remat value=18.0 dfdx=12.0 dfdy=9.0", "in_recompute=0 out_recompute=1"]
+expect_output_contains = ["remat plain value=18.0 dfdx=12.0 dfdy=9.0", "remat value=18.0 dfdx=12.0 dfdy=9.0"]
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "remat.attribute"
-desc = "The graph property, read twice in one run: `h` as written carries none, the value `remat(h)` gives carries it -- the kernel prints `in_recompute=0 out_recompute=1` -- and the three calls print 18.0, 18.0, 18.0. Marking a marked function is marking it once: the second call prints no second `REINTERP remat` line and gives the same value."
+desc = "The label read through a gradient, which is where a value can see it: `grad` of `f(x) = x * x * y` declared `#recompute` and of its plain twin answer the same 18.0 and df/dy = x*x = 9.0 at x = 3, y = 2. The number is where the label must not show up, and it does not: the fact is written once, at the declaration, and a call of the function is the same call with or without it. What the label does to a cut is read by `remat.split` and `remat.split_through_an_arm`."
 kind = "behavior"
 case = "../../../cases/transforms/remat/remat_mark.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["stdout_normalized"]
 expect_exit = 0
-expect_output_contains = ["in_recompute=0 out_recompute=1", "remat_mark plain value=18.0", "remat_mark marked value=18.0", "remat_mark again value=18.0"]
+expect_output_contains = ["remat_mark plain value=18.0 dfdy=9.0", "remat_mark marked value=18.0 dfdy=9.0"]
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "remat.split_through_an_arm"
-desc = "The mark through a branch: `split(jvp(h))` and `split(remat(jvp(h)))` for a `h` whose arms compute `x * x * y` and `x * y` answer the same value and the same two partials at a point in each arm, digit for digit, and the marked one says `recompute=1`: the backward half makes the arm's products again."
+desc = "The label through a branch: `split(jvp(plain))` and `split(jvp(h))` for a body whose arms compute `x * x * y` and `x * y` answer the same value and the same two partials at a point in each arm, digit for digit, and the labeled cut says `recompute=1`: the backward half makes the arm's products again."
 kind = "behavior"
 case = "../../../cases/transforms/remat/remat_arm.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -65,7 +61,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "remat.split"
-desc = "The mark read where it matters, the cut: `split(jvp(h))` for `h(x, y) = x * x * y` carries three residuals (x, y, and the product x*x the backward half's rule reads), and `split(remat(jvp(h)))` carries two -- the parameters -- and says `recompute=1`: the backward half makes x*x again from x. The four numbers are the same either way, digit for digit. The two counts are 3 and 2 and not the 5 and 4 this entry pinned before 2026-11-04: the list used to hold each parameter's **tangent** port as well -- copied in as if a port were a computed value -- and the parameters' value ports are `x` and `y` themselves, already members, so nothing is carried twice (modules/transforms/split.cpp#residualsOf)."
+desc = "The label read where it matters, the cut: `split(jvp(plain))` for `h(x, y) = x * x * y` carries three residuals (x, y, and the product x*x the backward half's rule reads), and `split(jvp(h))` for the same body declared `#recompute` carries two -- the parameters -- and says `recompute=1`: the backward half makes x*x again from x. The four numbers are the same either way, digit for digit, so the reading is 'two residuals fewer, not one value different'. The two counts are 3 and 2 and not the 5 and 4 an earlier reading pinned: the list used to hold each parameter's **tangent** port as well -- copied in as if a port were a computed value -- and the parameters' value ports are `x` and `y` themselves, already members, so nothing is carried twice (modules/transforms/split.cpp#residualsOf)."
 kind = "behavior"
 case = "../../../cases/transforms/remat/remat_split.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]

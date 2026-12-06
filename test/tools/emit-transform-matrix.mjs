@@ -12,7 +12,7 @@ const OUT = 'D:/Temp/mx4'
 fs.rmSync(OUT, { recursive: true, force: true })
 fs.mkdirSync(OUT, { recursive: true })
 
-const ROWS = ['transpose', 'jvp', 'split', 'vmap', 'remat', 'grad', 'grad_aux', 'with_grad', 'with_grad_aux']
+const ROWS = ['transpose', 'jvp', 'split', 'vmap', 'grad', 'grad_aux', 'with_grad', 'with_grad_aux']
 const SHAPES = ['s1', 's2', 's3', 's4', 's5', 's6']
 
 const IMPORTS = {
@@ -23,7 +23,6 @@ const IMPORTS = {
     jvp: 'import { jvp } from transforms\nimport rulesets.jvp',
     split: 'import { split } from transforms\nimport rulesets.jvp',
     vmap: 'import { vmap } from transforms\nimport rulesets.vmap',
-    remat: 'import { remat } from transforms',
     grad: 'import { grad } from autodiff\nimport rulesets.jvp\nimport rulesets.transpose',
     grad_aux: 'import { grad } from autodiff\nimport rulesets.jvp\nimport rulesets.transpose',
     with_grad: 'import { with_grad } from autodiff\nimport rulesets.jvp\nimport rulesets.transpose',
@@ -59,13 +58,6 @@ const ROW = {
         mainCall: (arg) => `    let batched = vmap(${arg})\n    let out = batched([1.0, 2.0])\n    println(out[0])\n    println(out[1])`,
         viaBody: (arg) => `    let batched = vmap(${arg})\n    return batched([1.0, 2.0])`,
         viaPrint: 'let out = via(dbl)\n    println(out[0])\n    println(out[1])',
-        inSig: '(y: float) => float',
-    },
-    remat: {
-        type: 'float',
-        mainCall: (arg) => `    let again = remat(${arg})\n    println(again(2.0))`,
-        viaBody: (arg) => `    let again = remat(${arg})\n    return again(2.0)`,
-        viaPrint: 'println(via(dbl))',
         inSig: '(y: float) => float',
     },
     grad: {

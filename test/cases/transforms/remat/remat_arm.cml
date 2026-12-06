@@ -1,25 +1,30 @@
-// The mark through an arm: `h(x, y)` is a branch whose first arm computes `x * x * y` and whose
-// second computes `x * y`. The cut is made twice, of the lifted function and of the same function
-// marked by `remat`, and the numbers of each reading (the value and the two partials, at a point in
-// each arm) are the same either way: the mark changes what the cut keeps, never what the backward
-// half answers. The marked cut says `recompute=1`: the backward half makes the arm's products again
-// from the parameters instead of reading them out of the arm's residual.
+// The label through an arm: `h(x, y)` is a branch whose first arm computes `x * x * y` and whose
+// second computes `x * y`. The cut is made twice, of the lifted `plain` and of the lifted function
+// declared `#recompute`, and the numbers of each reading (the value and the two partials, at a point
+// in each arm) are the same either way: the label changes what the cut keeps, never what the
+// backward half answers. The labeled cut says `recompute=1`: the backward half makes the arm's
+// products again from the parameters instead of reading them out of the arm's residual.
 import rulesets.jvp
-import { jvp, remat, split } from transforms
+import { jvp, split } from transforms
 
+func plain(x: float, y: float) => float {
+    return if x > 0.0 then x * x * y else x * y
+}
+
+#recompute
 func h(x: float, y: float) => float {
     return if x > 0.0 then x * x * y else x * y
 }
 
 func main() sync {
-    let plain = split(jvp(h))
-    let marked = split(remat(jvp(h)))
-    let (pv, pb) = plain(3.0, 2.0)
-    let (mv, mb) = marked(3.0, 2.0)
+    let plainCut = split(jvp(plain))
+    let markedCut = split(jvp(h))
+    let (pv, pb) = plainCut(3.0, 2.0)
+    let (mv, mb) = markedCut(3.0, 2.0)
     'arm_remat positive plain value={} dfdx={} dfdy={}'->format<pv, pb(1.0, 0.0), pb(0.0, 1.0)>->println
     'arm_remat positive marked value={} dfdx={} dfdy={}'->format<mv, mb(1.0, 0.0), mb(0.0, 1.0)>->println
-    let (nv, nb) = plain(-1.0, 2.0)
-    let (kv, kb) = marked(-1.0, 2.0)
+    let (nv, nb) = plainCut(-1.0, 2.0)
+    let (kv, kb) = markedCut(-1.0, 2.0)
     'arm_remat negative plain value={} dfdx={} dfdy={}'->format<nv, nb(1.0, 0.0), nb(0.0, 1.0)>->println
     'arm_remat negative marked value={} dfdx={} dfdy={}'->format<kv, kb(1.0, 0.0), kb(0.0, 1.0)>->println
 }

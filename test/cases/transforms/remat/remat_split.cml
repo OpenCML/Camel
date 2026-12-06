@@ -1,16 +1,13 @@
-// The mark read where it matters: the cut. `h(x, y) = x * x * y` lifted by `jvp` crosses the cut
+// The label read where it matters: the cut. `h(x, y) = x * x * y` lifted by `jvp` crosses the cut
 // with three values -- x, y, and the product x*x that the backward half's rule for the second `mul`
-// reads. The same lifted function marked by `remat` crosses with two: the parameters are the whole
-// of what the cut keeps, and the backward half makes x*x again from x. What the four numbers say is
-// that the mark moved none of them, and what the two `REINTERP split` lines say is what changed --
+// reads. The same body declared `#recompute` crosses with two: the parameters are the whole of what
+// the cut keeps, and the backward half makes x*x again from x. What the four numbers say is that the
+// label moved none of them, and what the two `REINTERP split` lines say is what changed --
 // `residuals=3` and `residuals=2 recompute=1`.
 //
-// The shape is the whole-section one: `remat(jvp(h))` marks the lifted graph itself, which is the
-// extreme form of the rule (`docs/design/program-transforms/m6-combination-numbers.cn.md` 4: a
-// section that is wholly recomputed keeps only its entry values). The nested shape -- `g(x, y) =
-// remat(h)(x, y) * y`, where the marked graph is a call *inside* the graph being split -- needs the
-// mark to be on the call's callee when `split` walks the lifted body, which is what the compile-time
-// instantiation step gives; until then the cut reads the graph it is handed.
+// The label is on the declaration, not on a value: `plain` is the same body without it, so the two
+// cuts differ in the fact alone and in nothing else about the graph. A value-level transform that
+// copied the body would have put the fact on a second graph; there is no copy here.
 //
 // The closure ABI is what the four lines below read. `split(lifted)` is the
 // forward function; `plainForward(3.0, 2.0)` answers the value and a linear map closed over that
@@ -20,18 +17,22 @@
 // `plainBackward(plainResiduals, 1.0, 0.0)`. Nothing about the four numbers changed; the residuals
 // stopped being a value the program holds.
 import rulesets.jvp
-import { jvp, remat, split } from transforms
+import { jvp, split } from transforms
 
+func plain(x: float, y: float) => float {
+    return x * x * y
+}
+
+#recompute
 func h(x: float, y: float) => float {
     return x * x * y
 }
 
 func main() sync {
-    let lifted = split(jvp(h))
+    let lifted = split(jvp(plain))
     let (plainValue, plainBackward) = lifted(3.0, 2.0)
     'split_remat plain value={} dfdx={} dfdy={}'->format<plainValue, plainBackward(1.0, 0.0), plainBackward(0.0, 1.0)>->println
-    let marked = remat(jvp(h))
-    let markForward = split(marked)
-    let (markValue, markBackward) = markForward(3.0, 2.0)
+    let marked = split(jvp(h))
+    let (markValue, markBackward) = marked(3.0, 2.0)
     'split_remat marked value={} dfdx={} dfdy={}'->format<markValue, markBackward(1.0, 0.0), markBackward(0.0, 1.0)>->println
 }

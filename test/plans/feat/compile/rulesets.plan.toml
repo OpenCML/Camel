@@ -695,24 +695,23 @@ assert(line === 20 && column === 13, `the position is ${line}:${column}, and the
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# `remat` copies the graph and sets one bit on the copy, so the copy is the same function -- and a
-# copy that declared none of the graph's captures was not: the value still carried the closure, the
-# graph said it took none, and every read of a capture answered the zero of its slot. `make(3.0)(1.0)`
-# printed `1.0` where `4.0` is the answer, and batched it printed `[2.0, 4.0, 6.0]` where the answer is
-# `[4.0, 5.0, 6.0]` (the same capture-loss class as `vmap`'s).
+# The label takes no copy, so the capture-loss defect it was written for (a clone that declared none
+# of the graph's captures, every read answering the zero of its slot) cannot happen the same way; the
+# same class of failure is now a cut that drops a parameter, and the entry reads that: a labeled
+# function's cut keeps the parameters it is given and computes the body again, so a call at c = 3.0
+# answers 4.0 and not 1.0.
 [[tests]]
 name = "remat_keeps_a_captured_value"
-desc = "A function that captures a value, marked for recomputation: `remat(make(3.0))(1.0)` answers `4.0` -- `1 + 3` -- where it printed `1.0` (the capture's slot read as its zero), and the same function batched through `vmap` answers `[4.0, 5.0, 6.0]` where it printed `[2.0, 4.0, 6.0]`. The mark still sets the property on the copy, which the `in_recompute=0 out_recompute=1` lines say, and the numbers are the same on the two back ends. Before 2026-11-02 the copy declared no capture port at all, so a call through the marked value bound nothing (author's review, high-2)."
+desc = "A function that captures a value through a `with` parameter, declared `#recompute`: the cut of its lift keeps the parameters -- `x` and `c` -- and computes `x + c` again on the backward pass, so a call at c = 3.0 answers value 4.0 and tangent 1.0, where a capture dropped from the cut would answer with the zero of its slot. The cut says `recompute=1`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/remat_capture_is_a_constant.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_output_contains = ["in_recompute=0 out_recompute=1", "remat capture value=4.0", "[4.0, 5.0, 6.0]", "asked=1 found=1 missing=0 rules=vmap_rule_add elements=float"]
+expect_output_contains = ["recompute=1", "remat capture value=4.0 tangent=1.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
-
 # A rule's right side is a function value (`x + w => (dx, dw) => dx`), so the result type of the
 # rule's `__rhs` signature is a closure type -- and a function type built on that path interned
 # itself and left its result out of the type table, so the result's `typeId()` was 0. `0` is

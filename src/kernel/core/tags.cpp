@@ -199,6 +199,17 @@ void declareStandardTags() {
         jit.readBy = {"jit::compile"};
         declare(std::move(jit));
 
+        // `#recompute` on a function (design principles 9.9): a call of it stores no residual
+        // across a derivative's cut and is computed again on the backward pass from what the cut
+        // carries. It is a standard tag, so a program writes it without an import, and it is a
+        // declaration fact only: what changes is the cut `split` leaves, which is the transform's
+        // reading, not a mark beside it. The tag says how a call runs, never what it computes.
+        Decl recompute;
+        recompute.name  = "recompute";
+        recompute.ident = "recompute";
+        recompute.on    = Func;
+        declare(std::move(recompute));
+
         // `#resource` on a type declaration (design effects plan 3.1): a value of the type is a
         // handle, one resource per value, named by the declaration. It is a standard tag, so a
         // program writes it without an import, and it is declaration-only: it says nothing about
@@ -691,6 +702,20 @@ attr::AttrKey jitKey() {
     return decl != nullptr ? decl->key : attr::kNoKey;
 }
 
+// `recompute` is a standard tag of the core, read the way `macro` and `jit` are: by the
+// declaration's fact, and on the exit node of the graph that declaration built, so a transform
+// reads it from the graph it was handed.
+constexpr std::string_view kRecompute = "recompute";
+
+attr::AttrKey recomputeKey() {
+    const auto id = find(std::string_view{}, kRecompute);
+    if (!id.has_value()) {
+        return attr::kNoKey;
+    }
+    const Decl *decl = get(*id);
+    return decl != nullptr ? decl->key : attr::kNoKey;
+}
+
 } // namespace
 
 bool declaresIndependentElements(const camel::runtime::GraphDraft &draft) {
@@ -789,6 +814,24 @@ void markJit(camel::runtime::GraphDraft &draft, attr::AttrSetId declaration) {
         return;
     }
     draft.setNodeAttrs(exit, attr::unite(draft.nodeAttrs(exit), attr::single(key, attr::unit())));
+}
+
+bool declaresRecompute(const camel::runtime::GraphDraft &draft) {
+    const attr::AttrKey key = recomputeKey();
+    const attr::AttrSetId facts = draft.declarationFacts();
+    if (key == attr::kNoKey || facts == attr::kNoAttrs) {
+        return false;
+    }
+    return attr::valueOf(facts, key) != attr::kNoValue;
+}
+
+bool declaresRecompute(const camel::runtime::GCGraph &graph) {
+    const attr::AttrKey key = recomputeKey();
+    const attr::AttrSetId facts = graph.declarationFacts();
+    if (key == attr::kNoKey || facts == attr::kNoAttrs) {
+        return false;
+    }
+    return attr::valueOf(facts, key) != attr::kNoValue;
 }
 
 void attachToField(
