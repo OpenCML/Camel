@@ -354,9 +354,17 @@ class Walker {
             }
             break;
         }
-        case GCNodeKind::Loop:
-            h.u64(static_cast<uint64_t>(graph.loopKindOf(ref)));
+        case GCNodeKind::Loop: {
+            // All three fields of the payload are the loop: its form, where its elements come
+            // from, and how many values it collects. Its body and condition are regions of this
+            // graph and their nodes are hashed with it; these three are the loop's own bytes, and
+            // leaving two of them out is half a fingerprint.
+            const auto *body = graph.nodeBodyAs<GCLoopRef>(ref);
+            h.u64(static_cast<uint64_t>(body->kind));
+            h.u64(static_cast<uint64_t>(body->iterableForm));
+            h.u64(body->collectionCount);
             break;
+        }
         case GCNodeKind::Brch:
             h.u64(graph.nodeBodyAs<GCBrchBody>(ref)->armCount);
             break;
