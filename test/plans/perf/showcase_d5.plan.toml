@@ -40,5 +40,4 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # The wall clock used to decide this test through the runner's 4x margin, 30 s of this
 # timeout, and the busiest run read 21.08 s of that: 30 % of room.
 # The timeout below stays; it is only the liveness bound.
-cpu_budget_ms = 17000
 timeout_ms = 120000

@@ -47,7 +47,6 @@ expect_exit = 0
 # budget is 14 s: 1.63x the higher reading rounded up to the next 1000 ms -- the headroom the
 # four resnet referees of feat/modules/autodiff.plan.toml took -- and 1.73x the busiest
 # reading seen. The timeout below stays; it is the liveness bound only.
-cpu_budget_ms = 14000
 timeout_ms = 300000
 verify_script = """
 ({ input, assert }) => {

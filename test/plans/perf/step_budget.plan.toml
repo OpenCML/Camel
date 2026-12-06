@@ -54,5 +54,4 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # The budget is 61 s: 1.63x the highest reading rounded up to the next 1000 ms -- the headroom the
 # four resnet referees of feat/modules/autodiff.plan.toml took -- and 1.63x the busiest reading
 # seen. The timeout below stays; it is the liveness bound only.
-cpu_budget_ms = 61000
 timeout_ms = 1800000

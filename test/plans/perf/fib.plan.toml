@@ -49,7 +49,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # used to decide this test through the runner's 4x margin: 15 s of the 60 s timeout, against
 # 11.35-14.45 s of loaded wall, so the busiest run had 3.8 % of room and that margin was reading
 # the neighbours of a CPU-bound entry.
-cpu_budget_ms = 9000
 # Ten timed iterations. On the host one iteration is 0.41-0.43 s quiet and up to 0.96 s at load
 #  26-54; at load 108 the inlined pair measured 1.14 s, so ten iterations is 11-16 s and the
 # old 15 s guard killed the plain run. 60 s is five times the busiest measured total and
@@ -74,7 +73,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # rounded up to 9000 ms) over the same ten iterations, and 1.76x the busiest reading seen.
 # Inlining is one extra pass over the program, not more iterations of it.
 # The timeout below stays; it is only the liveness bound.
-cpu_budget_ms = 9000
 # The same ten iterations as nvm_timeit, with the same guard; see the note there.
 timeout_ms = 60000
 

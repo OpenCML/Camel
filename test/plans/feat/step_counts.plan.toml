@@ -49,7 +49,7 @@ expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # The two guards are not CPU-heavy: each runs two profiled runs of the step (count runs the
 # forward-only build's pair as well), measured 5.0 s and 3.6 s of wall under the runner, far inside
-# the timeout. They declare no cpu_budget_ms. The timeout stays as their liveness bound.
+# the timeout. They declare no cost bound. The timeout stays as their liveness bound.
 timeout_ms = 300000
 
 [[tests]]

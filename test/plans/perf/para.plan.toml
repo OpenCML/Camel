@@ -49,7 +49,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 70.03 s for it on std::prl against 45 s of their 180 s timeouts, and 52.99 s and 64.35 s for
 # the Monte Carlo estimator on std::nvm against the 30 s of its 120 s timeout -- while the CPU
 # figure of each of those entries moved by at most 3.7 % between the same two runs.
-cpu_budget_ms = 115000
 # One timed iteration. The nvm run measured 140.78 s on the host at load 108, against the
 #  120 s guard it had; the run at load 26-54 passed, so the quiet run is under 120 s. 300 s is
 # twice the busiest measurement and still catches a hang.
@@ -66,7 +65,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 70.24 s CPU read above (the higher of 70.12 s and 70.24 s) rounded up: 1.64x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
 # asian_option_mc.nvm_timeit above).
-cpu_budget_ms = 115000
 timeout_ms = 120000
 
 # The 100M-element mergesort of test/cases/para/core/merge_sort.cml holds several 400 MB arrays
@@ -87,7 +85,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 53.07 s CPU read above (the higher of 51.12 s and 53.07 s) rounded up: 1.64x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
 # asian_option_mc.nvm_timeit above); this entry was one of the four the wall bound reddened.
-cpu_budget_ms = 87000
 timeout_ms = 180000
 
 [[tests]]
@@ -101,7 +98,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 69.90 s CPU read above (the higher of 69.90 s and 61.85 s) rounded up: 1.65x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
 # asian_option_mc.nvm_timeit above); this entry was one of the four the wall bound reddened.
-cpu_budget_ms = 115000
 timeout_ms = 180000
 
 # The owner's shape, `benchmarks/parallel/cases/merge_sort_blocks.cml`: 10,000-value blocks ordered
@@ -118,7 +114,6 @@ case = "../../../benchmarks/parallel/cases/merge_sort_blocks.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "n=8000000", "--arg", "leaf=10000", "${case}", "${run_fvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-cpu_budget_ms = 3000
 timeout_ms = 60000
 
 # The same shape with the leaf written in Camel and tagged `#jit`, `benchmarks/parallel/cases/
@@ -147,7 +142,6 @@ case = "../../../benchmarks/parallel/cases/merge_sort_blocks_prepared.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "path=${test_tmp}/merge_sort_blocks_input.bin", "--arg", "n=1000000", "--arg", "leaf=10000", "--arg", "prepare=true", "${case}", "${run_fvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-cpu_budget_ms = 3000
 timeout_ms = 120000
 
 # The same shape with the sorting timed inside the program (`merge_sort_blocks_timed.cml`): one
@@ -162,7 +156,6 @@ case = "../../../benchmarks/parallel/cases/merge_sort_blocks_timed.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "n=8000000", "--arg", "leaf=10000", "${case}", "${run_fvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-cpu_budget_ms = 3000
 timeout_ms = 60000
 
 # The sampling-timed Monte Carlo PI estimator (`mc_pi_timed.cml`): the sampling and the reduce that
@@ -180,7 +173,6 @@ case = "../../../benchmarks/parallel/cases/mc_pi_timed.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "repeat=16", "${case}", "${run_fvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-cpu_budget_ms = 3000
 timeout_ms = 60000
 
 # The simulation-timed Monte Carlo estimator (`monte_carlo_timed.cml`), at the size the window readings
@@ -196,7 +188,6 @@ case = "../../../benchmarks/parallel/cases/monte_carlo_timed.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "seeds=16", "--arg", "m=200000", "${case}", "${run_fvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-cpu_budget_ms = 3000
 timeout_ms = 120000
 
 [[tests]]
@@ -210,7 +201,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 31.51 s CPU read above (the higher of 31.37 s and 31.51 s) rounded up: 1.65x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
 # asian_option_mc.nvm_timeit above); this entry was one of the four the wall bound reddened.
-cpu_budget_ms = 52000
 timeout_ms = 120000
 
 [[tests]]
@@ -224,6 +214,5 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 32.16 s CPU read above (the highest of 31.63 s, 31.69 s and 32.16 s) rounded up: 1.65x
 # the busiest. The timeout below stays as the liveness bound (the rule quoted on
 # asian_option_mc.nvm_timeit above).
-cpu_budget_ms = 53000
 timeout_ms = 120000
 

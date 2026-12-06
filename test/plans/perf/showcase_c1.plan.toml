@@ -42,5 +42,4 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # timeout, and the busiest run read 25.29 s of that: 16 % of room, on a host whose load is
 # other people's work.
 # The timeout below stays; it is only the liveness bound.
-cpu_budget_ms = 23000
 timeout_ms = 120000

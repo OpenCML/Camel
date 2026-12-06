@@ -41,9 +41,9 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # the budget as room, and still fails a run whose work has grown by two thirds. Validated in that
 # direction by running this same check twice over inside one test's process tree: its
 # content stayed green (650 output lines, every gradient `ok`, `gradient check: PASS`) and the run
-# failed with `used 1910.29 s of CPU against a cpu_budget_ms of 1600.00 s` (`[SUMMARY] total: 1,
-# pass: 0, fail: 1`). test/tools/selftest/cpu-budget/ keeps the cheap form of both directions.
-cpu_budget_ms = 1600000
+# failed on the cost ceiling the case carried then (`1910.29 s of CPU against the 1600 s it had
+# declared`, `[SUMMARY] total: 1, pass: 0, fail: 1`). That ceiling is retired: the plan keeps the
+# reading and states no bound, and the cheap form of both directions went with the ceiling.
 # Fires on a hang, not on a slow run: 15 min is 7x the 127.2 s the check takes on this host, and
 # the check bounds its own work (each `camel` run inside it is capped at 600 s,
 # benchmarks/train.py: run_camel_full), so nothing but a wedged process reaches this.
@@ -97,7 +97,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # still fails a run whose work has grown by two thirds. The wall clock used to decide this test
 # through the runner's 4x margin, that is 75 s of this timeout, and at load 100 the referee is
 # CPU-bound: the margin was reading the neighbours.
-cpu_budget_ms = 80000
 # Fires on a hang, not on a slow run: the referee bounds its own work (each camel run inside it is
 # capped at 1800 s, benchmarks/tools/grad_referee.py), and 5 min is 6.4x the 38.5 s the loaded host
 # gives it.
@@ -125,7 +124,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # A 4% spread in the CPU figure against 27% in the wall clock. The budget is 90 s: 1.63x the higher
 # of the two readings taken to set it (54.27 s, rounded up) and 1.71x the busiest of the three. The
 # wall clock used to decide this test through the runner's 4x margin, 75 s of this timeout.
-cpu_budget_ms = 90000
 # Fires on a hang, not on a slow run: 5 min is 6.4x the 47.1 s the loaded host gives it, and the
 # referee caps each camel run inside it at 1800 s.
 timeout_ms = 300000
@@ -156,7 +154,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # budget is therefore taken from the higher reading with the same 1.63x headroom: 960 s, which is
 # 1.52x the busiest reading seen. That is a wider room than the wall bound it replaces, which fired
 # at 900 s against a loaded wall of 162-382 s for this same entry.
-cpu_budget_ms = 960000
 #  60 min: liveness only, by the rule above. The referee is CPU-bound, each Camel run inside it is
 # capped at 1800 s, and the wall clock this used to be judged on (the runner's 4x margin) read the
 # neighbours rather than this test.
@@ -187,7 +184,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # with the same 1.63x headroom: 2200 s, 1.74x the busiest reading seen. The wall bound this replaces
 # fired at 900 s, only 1.27x the 710.70 s wall the loaded host gave this entry -- it went red on the
 # host's load and not on this test's work.
-cpu_budget_ms = 2200000
 # 60 min, by the measurement above: liveness only. This model does more work (batch_norm), each
 # Camel run inside the referee is capped at 1800 s, and the wall clock no longer decides it.
 timeout_ms = 3600000

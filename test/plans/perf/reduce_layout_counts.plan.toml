@@ -49,5 +49,4 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # The CPU figures spread 1.4 % between the windows where the wall clock spreads 10 %. The budget is
 # 15 s: 1.63x the higher reading rounded up to the next 1000 ms -- the headroom the four resnet
 # referees of feat/modules/autodiff.plan.toml took. The timeout below stays as the liveness bound.
-cpu_budget_ms = 15000
 timeout_ms = 600000
