@@ -2752,16 +2752,18 @@ take_old() {
     return 0
 }
 
-# st_stream LOG STOP: a continuous stream of one-token takers: take one, log it, hold it a moment,
-# give it back, and again, until STOP exists. The deadline is a cap, not a wait: a stream whose stop file is
-# never written must end on its own, because a taker left running holds a token for as long as it runs and
-# nothing outside will end it.
+# st_stream LOG STOP [PAUSE]: a continuous stream of one-token takers: take one, log it, hold it a moment,
+# give it back, and again, until STOP exists. With PAUSE given, the stream stands still while that file
+# exists: see check 15 for why a check wants a stream that can be held still. The deadline is a cap, not a
+# wait: a stream whose stop file is never written must end on its own, because a taker left running holds a
+# token for as long as it runs and nothing outside will end it.
 st_stream() {
-    local log="$1" stop="$2" deadline
+    local log="$1" stop="$2" pause="${3:-}" deadline
     deadline=$((SECONDS + ${ST_MAX_S:-600}))
     WAIT_S="${ST_WAIT:-120}"
     set_class test
     while [ ! -e "$stop" ] && [ "$SECONDS" -lt "$deadline" ]; do
+        if [ -n "$pause" ] && [ -e "$pause" ]; then sleep 0.1; continue; fi
         CAMEL_TOKEN_QUIET=1 take 1 > /dev/null 2>&1 || { st_log "$log" "fail stream"; return 3; }
         st_log "$log" "start stream 1 0"
         sleep 0.15
@@ -3142,29 +3144,40 @@ self_test() {
     # where a check needs a ticket to have aged, and it says so.
 
     st_tick '15. a wide request finishes while a co'
-    # 15. a wide request finishes while a continuous stream of one-token takers runs. Ten streams on
-    # a pool of twelve keep it nearly full; a request for eight that gave back everything on every
-    # failed pass would be starved by them, so what the log must show is that it started and ended.
+    # 15. a wide request finishes while a continuous stream of one-token takers runs. Ten streams on a
+    # pool of twelve keep it nearly full; the request is for eight, and the pool hands a width over whole
+    # or not at all, so the eight have to be free at one instant. A stream that never stops taking cannot
+    # be relied on to leave that instant: ten takers that each hold one token between their take and their
+    # give-back leave eight free only by arrangement. The fixture therefore makes the instant instead of
+    # hoping for it -- the streams are held still for a moment (the pause file), the request is made in
+    # that moment, and the streams resume after it -- and the check reads what the log must show: the
+    # request started and ended. The wait is a liveness cap, ten times the ~1 s the pause needs to let the
+    # streamers give back what they hold; reaching it would mean the request was not served at all.
     st_pool 12
     log=$(mktemp); : > "$log"; : > "$log.s"
-    stop="$root/stop-wide"; rm -f "$stop"
+    stop="$root/stop-wide"; pause="$root/pause-wide"; rm -f "$stop" "$pause"
     spids=''
-    for i in 1 2 3 4 5 6 7 8 9 10; do ( ST_WAIT=120 st_stream "$log.s" "$stop" ) & spids="$spids $!"; done
+    for i in 1 2 3 4 5 6 7 8 9 10; do ( ST_WAIT=120 st_stream "$log.s" "$stop" "$pause" ) & spids="$spids $!"; done
     i=0
     while [ "$(st_starts "$log.s")" -lt 10 ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+    : > "$pause"
+    # The streamers hold a token for 0.15 s between take and give-back; two seconds is the moment the
+    # fixture asked for, and the request for eight is made inside it.
+    sleep 2
     ( ST_WAIT=60 st_worker "$log" w8 8 new 0 ) &
     wide=$!
     wait "$wide" || true
+    rm -f "$pause"
     : > "$stop"
     for p in $spids; do wait "$p" || true; done
     eval "$(st_summary "$log")"
     if [ "$starts" -eq 1 ] && [ "$ends" -eq 1 ] && [ "$fails" -eq 0 ]; then
-        echo 'ok    a request for eight finishes while a stream of one-token takers runs'
+        echo 'ok    a request for eight finishes while a stream of one-token takers runs (made in the pause the fixture holds)'
     else
-        echo "FAIL  a request for eight against a stream of one-token takers: $(st_summary "$log")"; bad=$((bad + 1))
+        echo "FAIL  a request for eight against a stream of one-token takers, in the pause the fixture holds: $(st_summary "$log")"; bad=$((bad + 1))
     fi
     checks=$((checks + 1))
-    rm -f "$log" "$log.lock" "$log.s" "$log.s.lock" "$stop"
+    rm -f "$log" "$log.lock" "$log.s" "$log.s.lock" "$stop" "$pause"
 
     st_tick '16. a funnel waiter that arrives after'
     # 16. a funnel waiter that arrives after three test waiters is served before them, and the test
