@@ -123,18 +123,6 @@ std::string regionKindName(GCRegionKind kind) {
     return "region";
 }
 
-std::string fillKindName(GCFillKind kind) {
-    switch (kind) {
-    case GCFillKind::Tuple:
-        return "tuple";
-    case GCFillKind::Array:
-        return "array";
-    case GCFillKind::Struct:
-        return "struct";
-    }
-    return "tuple";
-}
-
 /// A type's entry, without its table index: components are table indices filled in later.
 class CanonicalDocument {
   public:

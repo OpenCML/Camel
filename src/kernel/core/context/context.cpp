@@ -403,11 +403,6 @@ std::string EntryConfig::toString() const {
     return os.str();
 }
 
-inline bool fileExists(const std::filesystem::path &path) {
-    std::ifstream file(path);
-    return file.good();
-}
-
 /// The key a module file is cached under: a resolved path, lexically normalized, so two spellings
 /// of one file (`a/../b`) are one module and two files are two modules even when they have the
 /// same name. Every path a lookup produces is absolute, built from the entry directory and the

@@ -51,21 +51,6 @@ bool sameOrEnteringStruct(Type *a, Type *b) {
            (a->assignableFrom(b) || b->assignableFrom(a));
 }
 
-// An element stands at a callback's parameter: the same type, or an unnamed struct and a named one
-// with its fields, which is the relation the other joins use (design principles 5.2). The
-// callback's parameter takes the element's resources when its own clause is unwritten.
-bool elementEntersParameter(Type *parameter, Type *element) {
-    if (sameTypeWithUnwrittenResources(parameter, element)) {
-        return true;
-    }
-    if (parameter->code() != TypeCode::Struct || element->code() != TypeCode::Struct ||
-        static_cast<const StructType *>(parameter)->named() ==
-            static_cast<const StructType *>(element)->named()) {
-        return false;
-    }
-    return parameter->assignableFrom(element);
-}
-
 /// Whether a value of type `type` exists at run time, so that an operator taking a value of
 /// every type (`string(x)`) may take it: not `void`, not a type the compiler uses on its own
 /// (a type variable, a union, a reference). This is what a parameter typed `any` accepts.
@@ -98,18 +83,6 @@ resolver_ptr_t withStaticResult(resolver_ptr_t resolver, ResolverWithStaticsFunc
         dynamic->withStatics(std::move(callback));
     }
     return resolver;
-}
-
-/// A rule of one ordinary parameter whose signature records the parameter's name: the name is
-/// what a named argument binds to (`len(x: xs)`), so a rule and the declaration it is written
-/// beside must give a position the same name (stdlib-conventions, "the same meaning at a position
-/// shares its name"). `StaticFuncTypeResolver::create` takes types only, and a signature built
-/// from types records no names at all, so the name is written here.
-resolver_ptr_t namedStaticSignature(const char *name, Type *param, Type *exit) {
-    FunctionTypeFactory factory;
-    factory.addNormArg(name, param, false);
-    factory.setExitType(exit);
-    return StaticFuncTypeResolver::create(factory.build());
 }
 
 /// The two entries a group adds for the reduced-precision floating types, written where the
