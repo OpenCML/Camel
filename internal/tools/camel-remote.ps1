@@ -46,10 +46,11 @@
 #     nothing and says why. `internal/tools/camel-remote-cleanup.test.ps1` is the proof of that;
 #   * `-Clean` drops one checkout by name when a task is finished.
 #
-# Exit code is the exit code of the build or of the plan run, or -- when -Check was given and the
-# plan was green -- of the first checker that failed. 6 means the tree under test changed while the
-# run held it, or the probe that reads that could not read it (see "the tree under test is the tree
-# this run handed over"). 5 means the gpu observation read a case red
+# Exit code is the exit code of the build or of the plan run. A red checker is not in it: a reading
+# that came back is a reading, and the checker's own exit code is in its entry of the run's `checks`
+# (see "-Check runs the repository's own checkers there"). 6 means the tree under test changed while
+# the run held it, or the probe that reads that could not read it (see "the tree under test is the
+# tree this run handed over"). 5 means the gpu observation read a case red
 # that its baseline does not name (see "the gpu layer is observed, and never gates"; the known reds
 # never decide a run). 4 means the -NoBuild guard refused before anything ran; 3 means the host is
 # short of disk; 2 means the worktree, the push or the transfer failed, -Check named a checker
@@ -253,9 +254,11 @@
 #     entry (one invocation, no paraphrase), and it is a wall, not `reportOnly`;
 #   * the stages are build -> plan -> checks, so one call answers both questions and a failing plan
 #     still gets its checkers (their readings are not thrown away with the plan's);
-#   * the run exits non-zero when any checker failed, and the exit code is the plan's when it failed,
-#     otherwise the first failing checker's. A name this script does not know is exit 2 before
-#     anything runs: a check that was silently skipped is a green that proves nothing;
+#   * the run's exit code is the plan's (or the build's), never a checker's: each checker's own code
+#     is in its entry of the run's `checks`, with the lines it printed, so "the reading came back"
+#     and "a checker is red" are two readings and not one number. A name this script does not know
+#     is still exit 2 before anything runs: a check that was silently skipped is a green that proves
+#     nothing;
 #   * -NoBuild's guard runs before the checkers, exactly as it does before a plan, so a checker that
 #     reads the install cannot be pointed at another tree's build.
 #
