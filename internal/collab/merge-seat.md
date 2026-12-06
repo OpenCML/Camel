@@ -59,7 +59,7 @@ node scripts/merge-batch.mjs --seat <座位工作树> --lanes <lanes.json> --pus
 **本地 `npm run build` 对钩子无效**（2026-11-27 交付夜实测，卡了 40 分钟）：座位在本地编出 `BUILD_EXIT=0` 也**不写** `camel-built/<sha>`，
 钩子仍拒，原文是
 `pre-push: refusing to push HEAD to refs/heads/integration: <sha>… changes src/tools/camel-cli/config.cpp, which the build reads, and no commit from there to the tip was built.`
-改成对座位跑 `camel-remote.ps1 -Path . -Jobs 1 -TokenClass funnel -NoGpuWatch`（`BUILD_EXIT=0`、`BUILD_SECONDS=30`）后一次通过。
+改成对座位跑 `camel-remote.ps1 -Path . -Jobs 1 -TokenClass funnel`（`BUILD_EXIT=0`、`BUILD_SECONDS=30`）后一次通过。
 ⇒ 判据只有一条：**推之前必须有一次 `camel-remote` 留下的构建记录**，本地编过不算。看到上面那句拒文，不要重跑合并，去补那次 remote 构建。
 
 `--build "<命令>"` 换编译命令（`{seat}` 代表座位路径；退出码等于 `--red-exit`，默认 1，才算"源码编不过"，
@@ -266,9 +266,9 @@ node scripts/promote.mjs cancel [<任务号>]                  # 结束工作进
 
 ```
 ① 合：git merge --no-ff <lane>；golden 文件若冲突，一律取 integration 侧（golden 的 owner 是录制方，不是车道）
-② 复录：camel-remote.ps1 -Path . -UpdateAstHashes -TokenClass funnel -NoGpuWatch  ⇒ 输出里必须见到 kept 0 recorded line(s) of the N
+② 复录：camel-remote.ps1 -Path . -UpdateAstHashes -TokenClass funnel  ⇒ 输出里必须见到 kept 0 recorded line(s) of the N
         （kept 0 = 整表重算；有 kept 说明你在一个不是尖端的树上录，或者只点了一部分文件）
-③ 复检：camel-remote.ps1 -Path . -Check ast-hashes -TokenClass funnel -NoGpuWatch ⇒ ast hashes: N file(s) checked, 0 stale
+③ 复检：camel-remote.ps1 -Path . -Check ast-hashes -TokenClass funnel ⇒ ast hashes: N file(s) checked, 0 stale
 ④ 才编 / 才推：golden 是 test 数据、不是构建输入，所以这一笔本身不要求重编；但**同批的代码改动**仍然要一次构建记录
 ```
 

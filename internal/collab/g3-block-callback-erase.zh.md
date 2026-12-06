@@ -310,7 +310,7 @@ N09(:io/println) -> N0B(:io/println)   ORDER   console
 
 ```powershell
 pwsh -NoProfile -File .\internal\tools\camel-remote.ps1 -Path . -Plan '<plan>' -Tier fast -Jobs 2 `
-  -NoGpuWatch -SlotWaitSeconds 900 -QueueOnTreeLock `
+  -SlotWaitSeconds 900 -QueueOnTreeLock `
   -FetchFile 'fail/g3_gir/probe.g3_gir_block/stdout.txt' -FromThisRun
 ```
 

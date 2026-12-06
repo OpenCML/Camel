@@ -176,7 +176,7 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
 · **几份小计划合成一条命令**：`-Plan 'a.plan.toml,b.plan.toml'` 用逗号连起来，一次排队量完。
   宿主拥挤时这条能省掉几次 1800 s 的排队（2026-11-27 一条车道要量的两格计划合成一条命令，省了一次排队）。
   `camel-build.ps1` 的参数是 `-Parallel`，不是 `-Jobs` —— 混用会被当成没写。
-· 免 GPU 观测、只要计划自己的退出码：加 `-NoGpuWatch`。
+· GPU 观测没有开关：宿主有没有 CUDA 设备由**宿主自己答**（同一条跑里先问 `test/tools/have-cuda-device.mjs`），没有就写 `state=not-applicable`（`checks` 里那行 `status=skipped severity=none decides=false`）、不扫、不改退出码。旧的那个"关掉观测"的开关已经删了，再带它会报参数错误。**有卡也不等于可读**：扫之前宿主会先按 `loadClassOf` 判这趟窗口（负载对核数、卡对 `nvidia-smi` 的占用）并打一行 `check=gpu-plans-comparability`。**那判词只管计时，不管对错**：卡被占着时那个窗口的计时不可比，而功能断言照判（红就是红，每趟都判）；**被机器拒绝**的用例（CUDA OOM／设备不在／驱动说资源忙）既不是红也不是绿，从红集里剔出去、单独打 `check=gpu-plans-refused [名字|原句]`、不进棘轮也不改退出码。
 · 退出码：0 绿／1 红／**4 没跑起来**／**7 读数齐了但没拿到退出码**。4 与 7 都不是绿。
 · **只跑一两份小计划的车道，传 `-SlotWaitSeconds 300`**（默认 1800）。宿主忙碌、令牌池被占满时构造桶会一直
   排队等令牌，等到上限才 `no token`（计划里的用例是 `notoken`，整次退出码 2；构建在登记里是 `state=noslot`）：2026-11-26 一条车道两次各等 **1804 s**、换到 **0 个读数**。
@@ -237,7 +237,7 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
   ```powershell
   $log = 'D:\Temp\<lane>-<plan>.log'
   $p = Start-Process pwsh -ArgumentList '-NoProfile','-Command',
-    "Set-Location '<你的工作树>'; pwsh -NoProfile -File .\internal\tools\camel-remote.ps1 -Path . -Plan <计划> -SlotWaitSeconds 300 -Jobs 1 -NoGpuWatch *> '$log'" `
+    "Set-Location '<你的工作树>'; pwsh -NoProfile -File .\internal\tools\camel-remote.ps1 -Path . -Plan <计划> -SlotWaitSeconds 300 -Jobs 1 *> '$log'" `
     -PassThru -WindowStyle Hidden
   $p.Id | Set-Content 'D:\Temp\<lane>-<plan>.pid'
   ```
@@ -716,7 +716,7 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 · **探针用例不要放在会被同步的路径下**（2026-11-28，`lane-arrangeable` 补测事实存储）：它把 `mixed20/60/200/500.cml` scp 到宿主 `test/cases/probe/cap386/`（git 排除、不入库），`camel-remote` 包装器同步树时**把这个目录清掉了**，于是"连跑 42 次"得到 `HARNESS_42 ok=42 → 0/42`，**表现完全是"全崩"**；把用例重新 scp 回去、同一颗 binary 立刻 `42/42`。规矩：**探针与量具用例放在同步不到的独立根**（`/tmp/<name>` 或宿主上的专用目录，并写一份清单），**不要放在 `test/cases/` 下**；看到"一批用例同时全红"，先查**它们还在不在**（`ls` 原文），再怀疑语义 —— 这是"一个假抖动能洗掉一批真红"的反面：**一次全清也能伪造出一批崩溃**。
 - **报任何行数都必须同时写量具。** 这个仓库里行数有三种量法，差不是一个常数：`wc -l` 是**物理行**（含空行与注释，论文里"库有多少行"用它）；`Get-Content | Measure-Object -Line` **只数非空行**（`int8.cml` 71 物理行 / 69 非空）；`(Get-Content $f).Count` 与 `wc -l` **只在文件末尾没有换行时差 1**（`std/cxx/opt/**` 8771 vs 8768，27 个文件里 3 个末尾无换行）。**改了旧数不要删旧值**：加一列旧值 + 一列旧量具 + 一列更正理由，并附一条硬读数证明不是内容变了（例如 `git diff --name-only <old> <new> -- src` 为空）。
 - **计划级绿不等于整层绿，全树守卫要单独点名跑。** 合并工具按"被碰到的路径"选计划，所以只改 `test/`、`docs/` 的批次会得到**计划级**读数：它**不读** `docs.headers` 这类全树守卫。批里有 `internal/reports/**`、`scripts/**`、`test/tools/**` 的**新文件**时，必须点名跑 `docs.headers`（或直接对载体跑 `node scripts/headers.mjs --check`），否则缺版权行这种红会**在 integration 上留到下一次整层读**（`make-C-gen.py` 就是这么漏进来的）。报读数时也要写明这一批是计划级还是整层。
-· **`merge-batch --read` 是整体覆盖，不是追加**（2026-11-28，`promo2` 上验「取消后成功合并」时第一次就栽在这）：覆盖时要把默认尾巴一起带上，默认读数是 `… -Plan {plans} -Tier fast -Jobs 8 -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun`。**少了 `-FetchFile summary.json -FromThisRun`，plan 跑完（exit 0）也不会把 summary 取回 seat，失败出现在读数之后**：`merge-batch: the plan run left no readable summary.json … ENOENT; nothing was pushed`（exit 2）—— **极易被误读成工具红**，实际是探针写残。这条尾巴同时正是「取消的 run 拒读」那条路的入口，所以覆盖 `--read` 时带上它，一次探针才同时走到这两条路。
+· **`merge-batch --read` 是整体覆盖，不是追加**（2026-11-28，`promo2` 上验「取消后成功合并」时第一次就栽在这）：覆盖时要把默认尾巴一起带上，默认读数是 `… -Plan {plans} -Tier fast -Jobs 8 -TokenClass funnel -FetchFile summary.json -FromThisRun`。**少了 `-FetchFile summary.json -FromThisRun`，plan 跑完（exit 0）也不会把 summary 取回 seat，失败出现在读数之后**：`merge-batch: the plan run left no readable summary.json … ENOENT; nothing was pushed`（exit 2）—— **极易被误读成工具红**，实际是探针写残。这条尾巴同时正是「取消的 run 拒读」那条路的入口，所以覆盖 `--read` 时带上它，一次探针才同时走到这两条路。
 · **换枝之后不能再用 `-NoBuild`，`internal/collab/**` 的冲突一律取 integration 那版**（`lane-oper-shape-guard` 复现 25 那一轮）：`git switch -c tmp-… <sha>` 之后 install 与树不匹配，`camel-remote.ps1 -NoBuild` 会按设计拒跑（"Re-run without -NoBuild … or pass `-AllowStale`"）—— 这是守卫做对了，**别拿 `-AllowStale` 绕过**，去掉 `-NoBuild` 重建（约 40 s）。随后 `git merge` 撞到的冲突若只在 `internal/collab/**`（卡、交接文档），**取 integration 那版继续**（`git checkout <base> -- internal/collab/` 再 `git commit --no-edit`），因为卡是文档、冲突没有语义；**冲突里出现 `src/`、`test/`、`test/plans/` 的文件才停**，`merge --abort` 报协调者。另：建临时枝前先 `git branch --list '<name>*'`（撞名会让 `switch -c` 整条失败而后续命令照样执行）。
 · **`provenance` 里 `dirty` 非 0 的读数不算读数**（同一天，`lane-oper-shape-guard` 的 25 vs 26）：一次 `dirty: 4089 files` 的跑（临时枝建失败 + merge 失败留下的半合树）读出的 25 被误当成"内联器对执行宽度不可重入"，七跑（`-Jobs 1`×3、`8`×3、`4`×1）全是 26 才洗清。交回里每段贴完整 `[provenance]`（`tip`/`binary built`/`tier`/`dirty`），`dirty` 非 0 一律打回；临时枝建失败或 merge 失败之后**先 `git status` 核空再跑**。
 · **改到内存与生命周期（facts / gc / 草稿与图的接手 / 槽位表）**：交回里**必须**带"同一程序连跑多次"的读数（形状照 `internal/collab/merge-seat.md` 里 `D-1128-42` 那一节：连跑 42 次、每笔提交各一张 0/42 vs 28/42、崩溃原文、规模阈值 n=20/60/200/500），**在工作站上跑，不上构建机**（构建机不跑高负载慢测试，合并闸门只跑快层）。**没有这份读数，合并位不收**。这条来自一次真事：一次 `18/18` 被当成"修好了"，同一程序连跑 42 次里有 **28 次崩**（`malloc_consolidate(): unaligned fastbin chunk detected`），而且红名每次不同。先上 **ASAN/gdb 拿到写越界那一行再改**；`-StackTrace` 在这条路径可能不出回溯。
@@ -1201,7 +1201,7 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 
 ## 一次“小验”也要付 gpu 观测的代价（2026-12-05，实测）
 
-`camel-remote.ps1` 在**每次**计划 run 之后自动追加一段 `gpu-plans` 观测：
+`camel-remote.ps1` 在**每次**计划 run 之后自动追加一段 `gpu-plans` 观测。**有卡的宿主**上它是整层扫（下面这段是那天的实测：~150 秒、187 例）：
 
 ```
 [camel-remote] --- gpu-plans: node scripts/test.js test/plans/gpu --jobs 8 --tier fast,slow ---
@@ -1209,7 +1209,27 @@ check=gpu-plans total=187 pass=149 fail=27 skip=11 red=[...]
 [camel-remote] gpu-plans: exit 1 (report only: does not decide the run, and is not one of the checks counted above)
 ```
 
-它 **~150 秒、187 例**，`report only`——不决定这趟 run 的成败，也不进上面的检查计数。所以：**一次 3 例的小验，整趟要 ~2.5 分钟**。排窗口时按这个算；看到宿主机上出现 `test/plans/gpu --tier fast,slow` 时，先确认它是不是这段观测，**别当成某条车道起了整树**（我犯过这个错，冤枉过一次车道）。
+它 `report only`——不决定这趟 run 的成败，也不进上面的检查计数。所以在**有卡**的宿主上：**一次 3 例的小验，整趟要 ~2.5 分钟**；看到宿主机上出现 `test/plans/gpu --tier fast,slow` 时，先确认它是不是这段观测，**别当成某条车道起了整树**（我犯过这个错，冤枉过一次车道）。
+
+**卡在那里，不等于卡可以读。** 构建机 88zjwei 有 8 张卡（`nvidia-smi -L | wc -l` = 8），卡是与别人的进程共用的（`nvidia-smi --query-compute-apps` 常看到 18 GB 的别人的训练）。所以扫之前宿主会先打一行窗口判词（`loadClassOf`，和 runner/比值闸门同一个函数；只判 `test/plans/gpu` 里 `--devices` 点名的那些卡）：
+
+```
+check=gpu-plans-comparability {"comparable":false,"reason":"device busy",...} ordinals=0
+```
+
+**这判词管的是时间，不是真假。** 卡被占着时，那个窗口里的**计时**读数不可比（和"负载超过核数"同一条），而**功能断言**（结果对不对、交出什么）跟谁在隔壁用卡无关——红就是红，每趟都判。所以那行只打在读数旁边，`checks[]` 那行照旧是 `pass`/`fail`，棘轮照旧比。三层要分清：
+
+- **被机器拒绝的用例**（CUDA OOM、设备不在、驱动说资源忙；宿主侧的小表：`RuntimeDiag::DeviceUnavailable`、`cudaError*`、`CUDA_ERROR_*`、"out of memory"、"insufficient memory"、"device busy"）**没跑**：既不是红也不是绿，从红集里剔出去，单独打一行 `check=gpu-plans-refused [名字|驱动原句]`，行里也带一句"not run, the machine refused its resources"，不进棘轮、不改退出码。拒绝是关于机器的说法，等它重跑；红是关于代码的说法，等它修。
+- **其余失败照旧是红**，静的窗口和忙的窗口一样。这条是防止"卡老被占 ⇒ 这层永远不判"的。
+- 宿主演的读不出来（没有 `nvidia-smi`、没有 loadavg）算"没读"，不算"空闲"——和负载那条规则一样，别让读不了的宿主豁免自己的红。
+
+**宿主没有 CUDA 设备的**情况仍然存在（本机不是：88zjwei 有 8 张卡），那种宿主要先问一次 `test/tools/have-cuda-device.mjs`：答"无设备"就只打一行
+
+```
+check=gpu-plans total=0 pass=0 fail=0 skip=0 red=[] red_more=0 seconds=0 state=not-applicable mode=report
+```
+
+`checks` 里那行是 `status=skipped severity=none decides=false`（问过了，答案是关于这台机器的），不扫、不比对、不改退出码。所以在这种机器上"关掉观测"那个旧开关早就不需要了（已删，宿主事实由宿主自己答）。探针**根本没跑起来**（比如池子没给票）走的是 `state=noslot`，那和"主机无卡"是两件事，别混。
 
 ## 什么时候必须 install 构建机（2026-12-05，读脚本+实测）
 

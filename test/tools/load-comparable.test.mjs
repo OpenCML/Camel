@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { loadClassOf, readLoadInputs } from './load-comparable.mjs'
+import { loadClassOf, readDeviceInputs, readLoadInputs } from './load-comparable.mjs'
 
 const at = (load1, nproc, availableCores = null) => loadClassOf({ load1, nproc, availableCores })
 
@@ -133,4 +133,135 @@ test('a reading taken on another host is not comparable, and the reason names th
     assert.equal(verdict.comparable, false)
     assert.equal(verdict.reason, 'host')
     assert.match(verdict.sentence, /the table records `tangshan88` and this reading was taken on `workstation`/)
+})
+
+// The device half: a CUDA card is shared hardware. A card another process holds memory on, or is
+// running kernels on, makes what a case on it states a reading of the machine rather than of the
+// code -- the same judgement the load half makes, applied to the other shared resource.
+const card = (ordinal, { utilPct = 1, foreign = [] } = {}) => ({
+    ordinal,
+    utilPct,
+    memoryUsedMiB: 100,
+    memoryTotalMiB: 24576,
+    foreign,
+})
+
+test('a card nothing else is using keeps a quiet host comparable, and the sentence says so', () => {
+    const verdict = loadClassOf({ load1: 3, nproc: 8, device: { asked: true, cards: [card(0)] } })
+    assert.equal(verdict.comparable, true)
+    assert.equal(verdict.reason, null)
+    assert.match(verdict.sentence, /card\(s\) 0 were held by no other process/)
+    assert.deepEqual(verdict.device.busy, [])
+    assert.equal(verdict.device.asked, true)
+})
+
+test('a card another process holds memory on is not comparable, and the reason is `device busy`', () => {
+    const verdict = loadClassOf({
+        load1: 3,
+        nproc: 8,
+        device: { asked: true, cards: [card(0, { utilPct: 78, foreign: [{ pid: 12345, usedMiB: 19000 }] })] },
+    })
+    assert.equal(verdict.comparable, false)
+    assert.equal(verdict.reason, 'device busy')
+    assert.deepEqual(verdict.device.busy, [0])
+    assert.match(verdict.sentence, /card 0 \(.*pid 12345 holding 19000 MiB, 78% utilization\)/)
+    assert.match(verdict.sentence, /co-tenant/)
+})
+
+test('a card busy only by utilization is busy too: a process that names no memory is still running kernels', () => {
+    const verdict = loadClassOf({ load1: 3, nproc: 8, device: { asked: true, cards: [card(2, { utilPct: 40 })] } })
+    assert.equal(verdict.comparable, false)
+    assert.equal(verdict.reason, 'device busy')
+    assert.match(verdict.sentence, /card 2 \(.*40% utilization\)/)
+})
+
+test('a card at the floor is idle and one above it is not', () => {
+    assert.equal(loadClassOf({ load1: 3, nproc: 8, device: { asked: true, cards: [card(0, { utilPct: 9 })] } }).comparable, true)
+    assert.equal(loadClassOf({ load1: 3, nproc: 8, device: { asked: true, cards: [card(0, { utilPct: 10 })] } }).comparable, false)
+})
+
+test('only the cards the cases named are judged: a busy card this run never touched says nothing', () => {
+    const verdict = loadClassOf({
+        load1: 3,
+        nproc: 8,
+        device: { asked: true, cards: [card(0), card(1, { utilPct: 90, foreign: [{ pid: 7, usedMiB: 1000 }] })] },
+    })
+    // Card 1 is in the figure because the caller asked about it; a caller that did not ask does not
+    // see it at all, which is the case below.
+    assert.equal(verdict.comparable, false)
+    const unasked = loadClassOf({ load1: 3, nproc: 8 })
+    assert.equal(unasked.comparable, true)
+    assert.equal(unasked.device.asked, false)
+    assert.doesNotMatch(unasked.sentence, /card/)
+})
+
+test('the cards were not read is not "the cards are idle": it decides nothing, like a missing load', () => {
+    const verdict = loadClassOf({ load1: 3, nproc: 8, device: { asked: false, cards: [], readError: 'nvidia-smi: ENOENT' } })
+    assert.equal(verdict.comparable, true)
+    assert.equal(verdict.reason, null)
+    assert.equal(verdict.device.asked, false)
+})
+
+test('a busy host with a busy card is the load by the fixed order, and the sentence still names the card count', () => {
+    const verdict = loadClassOf({
+        load1: 40,
+        nproc: 32,
+        device: { asked: true, cards: [card(0, { foreign: [{ pid: 9, usedMiB: 100 }] })] },
+    })
+    assert.equal(verdict.reason, 'load')
+    assert.match(verdict.sentence, /carrying more work than it has cores/)
+})
+
+test('readDeviceInputs reads the cards the caller named, and its two figures are the ones it reports', () => {
+    const answers = {
+        '--query-gpu=index,uuid,memory.used,memory.total,utilization.gpu':
+            '0, GPU-aaa, 512, 24576, 2\n1, GPU-bbb, 20000, 24576, 77\n',
+        '--query-compute-apps=gpu_uuid,pid,used_memory': 'GPU-bbb, 4242, 19000\nGPU-bbb, 99, 500\n',
+    }
+    const device = readDeviceInputs({
+        ordinals: [0, 1],
+        run: (args) => ({ status: 0, stdout: answers[args[0]] ?? '', stderr: '' }),
+    })
+    assert.equal(device.asked, true)
+    assert.deepEqual(device.cards.map((entry) => entry.ordinal), [0, 1])
+    assert.deepEqual(device.cards[0].foreign, [])
+    assert.deepEqual(device.cards[1].foreign, [
+        { pid: 4242, usedMiB: 19000 },
+        { pid: 99, usedMiB: 500 },
+    ])
+    const verdict = loadClassOf({ load1: 3, nproc: 8, device })
+    assert.equal(verdict.comparable, false)
+    assert.equal(verdict.reason, 'device busy')
+})
+
+test('readDeviceInputs skips this run\'s own pids, so its own cases do not read as a co-tenant', () => {
+    const device = readDeviceInputs({
+        ordinals: [0],
+        ownPids: [4242],
+        run: (args) =>
+            args[0] === '--query-gpu=index,uuid,memory.used,memory.total,utilization.gpu'
+                ? { status: 0, stdout: '0, GPU-aaa, 512, 24576, 2\n' }
+                : { status: 0, stdout: 'GPU-aaa, 4242, 400\n' },
+    })
+    assert.deepEqual(device.cards[0].foreign, [])
+    assert.equal(loadClassOf({ load1: 3, nproc: 8, device }).comparable, true)
+})
+
+test('a host without nvidia-smi is "not read", never "idle"', () => {
+    const device = readDeviceInputs({ ordinals: [0], run: () => ({ error: new Error('spawn nvidia-smi ENOENT'), status: null, stdout: '' }) })
+    assert.equal(device.asked, false)
+    assert.match(device.readError, /nvidia-smi/)
+    assert.equal(loadClassOf({ load1: 3, nproc: 8, device }).comparable, true)
+})
+
+test('an ordinal no card answers for is not silently judged idle', () => {
+    const device = readDeviceInputs({
+        ordinals: [7],
+        run: (args) =>
+            args[0] === '--query-gpu=index,uuid,memory.used,memory.total,utilization.gpu'
+                ? { status: 0, stdout: '0, GPU-aaa, 1, 2, 0\n' }
+                : { status: 0, stdout: '' },
+    })
+    assert.equal(device.asked, false)
+    assert.match(device.readError, /7 named no card/)
 })

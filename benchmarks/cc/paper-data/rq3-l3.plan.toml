@@ -1,7 +1,7 @@
 # The lane's two count readings, on one clean tip build.
 #
 #   internal/tools/camel-remote.ps1 -Path <tree> -Build profile \
-#       -Plan benchmarks/cc/paper-data/rq3-l3.plan.toml -Tier all -Jobs 8 -NoGpuWatch \
+#       -Plan benchmarks/cc/paper-data/rq3-l3.plan.toml -Tier all -Jobs 8 \
 #       -FetchFile pass/rq3-l3/rq3_l3.n1_commit_count/stdout.txt -FromThisRun
 #
 # The one entry is the reading driver. It takes the N1 chain's commit count (the commit-count entry

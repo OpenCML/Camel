@@ -135,14 +135,16 @@ import {
 const SCRIPT = fileURLToPath(import.meta.url)
 const SCRIPT_REPO = path.resolve(path.dirname(SCRIPT), '..')
 
-// `-NoGpuWatch`: the gpu observation never decides green or red, and with it the layer can wait up to
-// half an hour for a second slot after the plan itself has finished.
+// The gpu observation needs no switch: whether this host has a device to observe is asked on the host,
+// and a host without one prints `state=not-applicable` and sweeps nothing. That is why the layer line
+// below names no gpu option at all -- and why a promotion on a CUDA-less host does not wait for a
+// sweep whose red set would differ every run.
 //
 // `-Build release`: the build is named here rather than left to the tool's default. A promotion's red
 // table is what every lane compares against, and a profile build reports some cases as green that
 // Release does not run the same way.
 const DEFAULT_LAYER =
-    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Jobs {jobs} -TokenClass funnel -Kind promote -Build release -NoGpuWatch -FetchFile summary.json -FromThisRun'
+    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Jobs {jobs} -TokenClass funnel -Kind promote -Build release -FetchFile summary.json -FromThisRun'
 const DEFAULT_CLEANUP = 'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Clean'
 const DEFAULT_TREE_MAKER =
     'pwsh -NoProfile -File "{repo}/internal/tools/new-worktree.ps1" -Path "{tree}" -Detach {sha} -FromCheckout "{repo}" -NoFetch {hooks}'
@@ -199,9 +201,9 @@ function layerSwitchStart(words) {
 /**
  * The switches a layer command carries, in order, as `{ name, key, value, text }`.
  *
- * `text` is the switch as the line has it (`-Build release`, `-NoGpuWatch`), so a template can be
- * rebuilt out of its own words; `key` is the spelling-insensitive name (`build` for `-Build`), because
- * a template may spell a switch the way the tool it runs spells it (`--tier`).
+ * `text` is the switch as the line has it (`-Build release`, `-FetchFile summary.json`), so a template
+ * can be rebuilt out of its own words; `key` is the spelling-insensitive name (`build` for `-Build`),
+ * because a template may spell a switch the way the tool it runs spells it (`--tier`).
  */
 function switchesOf(command) {
     const words = commandWords(command)
