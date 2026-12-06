@@ -40,7 +40,7 @@ func main(name: string, times: int) sync {
 Hello, Camel! x2
 ```
 
-详细规则见 [cli.cn.md](../cli.cn.md)“`main` 带参数或有返回值的程序”。
+详细规则见 [../cli.cn.md](../cli.cn.md)“`main` 带参数或有返回值的程序”。
 
 ## 4.2 按依赖求值
 
@@ -93,7 +93,7 @@ hello from greet
 
 **程序输出与调试观察分开。** `print`、`println` 写 `console`，是程序的输出，交回 `void`。要在数据流里看一个中间值，用 `debug::print(x)`：它交回 `x`，所以可以写成 `x->debug::print->f`。它写在纯函数里也不改变函数的类型：它写的资源 `debug::channel` 是 `observed` 的，只有写，在语义里等于什么都没做，不进函数的资源集、不排序，但遍不能删除或合并它，程序也不能读它。
 
-警告输出到标准错误，程序照常运行。用 `-Wno-unused-assigned-value` 关闭某个警告、`-Wnone` 全部关闭，用 `-Werror` 把警告当作错误（见 [cli.cn.md](../cli.cn.md)“诊断”）。
+警告输出到标准错误，程序照常运行。用 `-Wno-unused-assigned-value` 关闭某个警告、`-Wnone` 全部关闭，用 `-Werror` 把警告当作错误（见 [../cli.cn.md](../cli.cn.md)“诊断”）。
 
 ## 4.3 `sync`
 
@@ -339,7 +339,7 @@ error[RuntimeDiag::MaxRecursionDepthExceeded]: Maximum recursion depth (1000) ex
 
 （其后是位置与建议。）
 
-**其他上限**：单张图的节点、块与边表项各不超过 65,535；图空间、永久空间、元空间三块内存各 256 MB，分别由 `--spaces graph_mb=`、`--spaces perm_mb=`、`--spaces meta_mb=` 调整，耗尽时是 `RuntimeDiag::MemoryExhausted`。完整的表见 [cli.cn.md](../cli.cn.md) “资源上限”。
+**其他上限**：单张图的节点、块与边表项各不超过 65,535；图空间、永久空间、元空间三块内存各 256 MB，分别由 `--spaces graph_mb=`、`--spaces perm_mb=`、`--spaces meta_mb=` 调整，耗尽时是 `RuntimeDiag::MemoryExhausted`。完整的表见 [../cli.cn.md](../cli.cn.md) “资源上限”。
 
 ## 4.7 遍与流水线
 

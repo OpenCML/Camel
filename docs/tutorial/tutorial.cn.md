@@ -1038,7 +1038,7 @@ onnx::export_model: wrote model.onnx
 
 得到的 `model.onnx` 有一个形状为 `[2, 3]` 的输入 `x` 和一个输出 `output`；用 ONNX Runtime 喂同一个 `x.npy`，得到同样的 `[[2.], [0.]]`。
 
-导出遍能翻译就翻译，翻译不了（程序里有打印、读文件等效应）就报错并指出位置。既要计时、打印又要导出的程序，改为在程序里调用 `onnx.export_model` 导出自己的某个函数（[cli.cn.md](../cli.cn.md) “以遍的形式导出 ONNX”）。
+导出遍能翻译就翻译，翻译不了（程序里有打印、读文件等效应）就报错并指出位置。既要计时、打印又要导出的程序，改为在程序里调用 `onnx.export_model` 导出自己的某个函数（[../cli.cn.md](../cli.cn.md) “以遍的形式导出 ONNX”）。
 
 ## 16. 求梯度
 

@@ -1,6 +1,6 @@
 # This code is based on the SOM class library.
 #
-# Copyright (c) 2001-2021 see AUTHORS.md file
+# Copyright (c) 2001-2021; the collection's authors and licence are recorded upstream at https://github.com/smarr/are-we-fast-yet
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the 'Software'), to deal
