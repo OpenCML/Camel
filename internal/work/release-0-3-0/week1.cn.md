@@ -11,6 +11,7 @@
 | develop 前进（崩溃族清零） | seat-merge-2 | 在做 | — | 147：`new red` 51，崩溃 10 条；revert 落尖后点名 10→8 待出 |
 | 令牌池切重写版 | seat-merge-1 | 在做 | — | 尖已含重写版，install 与 `show` 首两行待报 |
 | 过时卡清账（常驻） | lane-misc | 在做 | — | AST 重录 `0 stale`（`dc9eee2ba4` 待合）；小残留三项待开 |
+| `Data::equals` 四类恒真（数组/元组/函数/null） | 待派（区①） | 在做 | — | 按“编译期值是否同一个值”改对：类型相同才可能相等、标量按位、数组/元组逐个、函数同一图同版本且实参与捕获逐个、null 只等于 null；哈希必须一致；改前改后差异逐条列出 |
 
 ## 落地
 
@@ -45,7 +46,8 @@
 | 环境变量台账 | lane-parked-rebase | 未开 | — | — |
 | 秩零规则收进一处 | lane-stdlib-reds | 在做 | — | 判据按 `D-142`：`T[...]` 进 `T` 一律真取元素 + 端口类型检查 |
 | 遍形参认 `Rule[]` 与 `opt::optimize` 的 `rules` 参数 | lane-witness | 在做 | — | 排在规则引擎地基之前 |
-| 小残留（`collect()`、内部编号、`std::macro` 常量按性质） | lane-misc | 未开 | — | 排在 AST 收尾之后 |
+| 小残留（`collect()`、内部编号、`std::macro` 常量按性质） | lane-misc | 未开 | — | 排在 AST 收尾之后；`collect()` 记“已接上、不删” |
+| `fastvm_stats.cpp:228-229` 写统计文件失败仍静默退 0 | lane-misc | 未开 | — | 照 `phase_timer` 的形改成一行 stderr、保留程序退出码；配一个写到不可写路径的用例 |
 
 ## 中项
 
