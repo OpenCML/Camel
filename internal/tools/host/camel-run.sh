@@ -113,15 +113,6 @@ commit_bytes() { # <checkout-or-subdirectory> <commit> <path>
 
 repo_toplevel() { git -C "$1" rev-parse --show-toplevel 2>/dev/null; }
 
-# The checkout the installed copy's bytes can be checked against: an installed copy is a file in a
-# directory that is not a checkout, so it reads the recorded commit out of the tree the run is for
-# (`CAMEL_RUN_CHECKOUT`, or the directory this command was started in). Empty when there is none -- and
-# then the record cannot be checked against the commit, which `version_check` says rather than hides.
-verify_repo() {
-    local dir="${CAMEL_RUN_CHECKOUT:-$PWD}"
-    repo_toplevel "$dir" 2>/dev/null || printf ''
-}
-
 # The taker of the same version as this script. An install keeps it beside the installed copy, because
 # `install` copies the two together and records both. A checkout has one too, one directory above this
 # file -- and does not use it: the pool's taker is the *installed* copy, on a checkout exactly as on an
@@ -143,18 +134,22 @@ taker_path() {
 }
 
 # What version these bytes are, said only when it can be said truthfully; `VERSION` is the one name
-# every message uses afterwards.
+# every message uses afterwards, and `SOURCE` is the commit the record says they came from.
 #
-# The installed copy lives in a directory that is not a checkout, so git cannot name it there. The
-# install record is the provenance then -- but a record is a name for the bytes that were installed,
-# and it says nothing about a file that has changed since. A fallback that reads the record without
-# checking it prints a version number about some other file, which is worse than refusing: the
-# reader cannot tell it apart from a true one. So the record is believed only when this file's own
-# digest is the digest the record was written for. A disagreement exits with both digests, because
-# "install did not keep up" is the finding, and "unknown version" would hide it.
+# The installed copy lives in a directory that is not a checkout, so git cannot name it there. What
+# the record has to prove is the bytes: this file's digest and its taker's are compared with the two
+# digests the install wrote, and a disagreement exits with both numbers, because "the installed bytes
+# are not what was installed" is the finding and "unknown version" would hide it.
+#
+# The commit in the record says where those bytes came from, and a reading does not have to be able to
+# read it. The host's tools are the host's: every run on this host loads the installed copy, and a tree
+# that has not fetched the commit the install names is still a tree whose runs should go. Comparing the
+# record's digests with that commit's bytes at reading time made a tree's history a condition on
+# running, and stopped runs by name for a reason the person running them could not act on.
 version_check() {
-    local dir have recorded want want_taker mine mine_taker taker repo commit_self commit_taker serve_v
+    local dir have recorded want want_taker mine mine_taker taker serve_v
     VERSION=''
+    SOURCE=''
     dir=$(dirname "$SELF")
     have=$(sha_of)
     if [ -n "$have" ]; then
@@ -174,45 +169,27 @@ version_check() {
         die "the install record $VERSION_FILE cannot name these bytes: it holds '${recorded:-}' '${want:-}' '${want_taker:-}' and $SELF has no digest of its own. Reinstall with a version that records this script and its taker (camel-run.sh install)"
     fi
     if [ "$mine" != "$want" ]; then
-        die "install did not keep up: $VERSION_FILE says $recorded, written for bytes $want, but $SELF is $mine. Reinstall from that checkout (camel-run.sh install); these bytes have no version until then, and a run will not take a token on a version nobody can name"
+        die "installed bytes differ from the install record: expected $want, found $mine ($SELF). Reinstall from that checkout (camel-run.sh install)"
     fi
     if [ -z "$mine_taker" ]; then
         die "the install is incomplete: $taker is missing, and a run needs the taker of the version it is. Reinstall from a checkout (camel-run.sh install), which copies both"
     fi
     if [ "$mine_taker" != "$want_taker" ]; then
-        die "install did not keep up: $VERSION_FILE says $recorded, written for a taker $want_taker, but $taker is $mine_taker. Reinstall from that checkout (camel-run.sh install)"
+        die "installed bytes differ from the install record: expected $want_taker, found $mine_taker ($taker). Reinstall from that checkout (camel-run.sh install)"
     fi
-    # The digests in the record are numbers the install wrote; the bytes to compare them with are the
-    # commit's, read again. Comparing a digest with the number beside it only proves the record agrees
-    # with itself -- a file edited after it was written, or a record copied from another tree, passes
-    # that and is exactly what "the install is not the commit" looks like.
-    repo=$(verify_repo)
-    if [ -n "$repo" ]; then
-        if ! git -C "$repo" cat-file -e "${recorded}^{commit}" 2>/dev/null; then
-            die "the install names $recorded and this tree ($repo) cannot read that commit, so its bytes cannot be checked. Run from the checkout that commit is in, or install from the tip"
-        fi
-        commit_self=$(commit_bytes "$repo" "$recorded" "$COMMIT_SELF" | sha256sum | cut -d' ' -f1)
-        commit_taker=$(commit_bytes "$repo" "$recorded" "$COMMIT_TAKER" | sha256sum | cut -d' ' -f1)
-        if [ -n "$commit_self" ] && [ "$commit_self" != "$mine" ]; then
-            die "install does not match its commit: $SELF is $mine, and $COMMIT_SELF at $recorded is $commit_self. Reinstall from that checkout (camel-run.sh install)"
-        fi
-        if [ -n "$commit_taker" ] && [ "$commit_taker" != "$mine_taker" ]; then
-            die "install does not match its commit: $taker is $mine_taker, and $COMMIT_TAKER at $recorded is $commit_taker. Reinstall from that checkout (camel-run.sh install)"
-        fi
-    else
-        echo "[camel-run] the installed bytes were compared with the record only: ${CAMEL_RUN_CHECKOUT:-$PWD} is not a checkout, so $recorded cannot be read to compare them with the commit" >&2
-    fi
+    VERSION=$(printf '%s' "$mine" | cut -c1-12)
+    SOURCE="$recorded"
     # The pool's serve is what the whole host leases through, and a serve started before this install
-    # runs the previous bytes: its version is in the pool's own `show`. Reported, not refused -- a
-    # restart under runs holding tokens would take the pool away from whoever is waiting, and the
-    # install says which command restarts it when nothing is held.
+    # runs the previous bytes: its version is in the pool's own `show` -- the taker's digest, which is
+    # what the record holds for the taker. Reported, not refused -- a restart under runs holding tokens
+    # would take the pool away from whoever is waiting, and the install says which command restarts it
+    # when nothing is held.
     serve_v=$(bash "$taker" show 2>/dev/null | sed -n 's/^serve: pid [0-9][0-9]* version \([^ ]*\).*/\1/p' | head -1)
     case "$serve_v" in
         '') ;;
-        "$recorded"*) ;;
-        *) echo "[camel-run] the running serve is version $serve_v and the installed taker is $recorded: the pool is still served by the previous bytes. Restart it when the pool is idle: bash $taker install" >&2 ;;
+        "$(printf '%s' "$mine_taker" | cut -c1-12)") ;;
+        *) echo "[camel-run] the running serve is version $serve_v and the installed taker is $(printf '%s' "$mine_taker" | cut -c1-12): the pool is still served by the previous bytes. Restart it when the pool is idle: bash $taker install" >&2 ;;
     esac
-    VERSION="$recorded"
 }
 
 check_version() {
@@ -284,6 +261,45 @@ load_line() {
 }
 
 
+# Whether the pool has anything to hand out, watched without taking it. A plan run holds no token of
+# its own, so this is the one question it can answer before it starts: with every token held for the
+# whole wait, no case would start, and the run would print no `[SUMMARY]` and exit 0 -- "did not run"
+# dressed as a run that ran and reported nothing.
+#
+# The reading is the pool's own `show`: the taker is where "which tokens are held" is decided, and a
+# second opinion here would be a second rule for one resource. Bounded by `CAMEL_TOKEN_WAIT_S`, the
+# same wait a case uses. `POOL_READING` is the numbers at the moment the wait gave up.
+wait_for_free_token() {
+    local taker=$1 waited=0 wait_s="${CAMEL_TOKEN_WAIT_S:-1800}" shown size held free
+    case "$wait_s" in ''|*[!0-9]*) wait_s=1800 ;; esac
+    while :; do
+        shown=$(bash "$taker" show 2>/dev/null)
+        size=$(printf '%s\n' "$shown" | sed -n 's/.*size=\([0-9][0-9]*\).*/\1/p' | head -1)
+        held=$(printf '%s\n' "$shown" | sed -n 's/.*held=\([0-9][0-9]*\).*/\1/p' | tail -1)
+        free=$(printf '%s\n' "$shown" | sed -n 's/.*free=\([0-9][0-9]*\).*/\1/p' | tail -1)
+        POOL_READING="size=${size:-?} inUse=${held:-?} free=${free:-?}"
+        [ -n "$free" ] || free=0
+        [ "$free" -gt 0 ] && return 0
+        [ "$waited" -ge "$wait_s" ] && return 1
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+# What a run that got no token says, and with a code of its own: the caller has to be able to tell
+# "this did not run" from "this ran and failed", and those two read alike when the only reading left
+# is an exit code of 0 over a plan that started nothing. 9 is not a verdict -- 0 and 1 are -- and it
+# is not any of the tool's other codes (2 no reading, 3 the install, 4 the pool's serve, 6 the
+# command's own, 7 the exit not obtained, 8 the checkout).
+not_run_no_token() {
+    printf '未运行：等待 %s 秒未得票 -- pool %s, load %s, cores %s\n' \
+        "${CAMEL_TOKEN_WAIT_S:-1800}" "${POOL_READING:-size=? inUse=? free=?}" \
+        "$(awk '{ print $1" "$2" "$3 }' /proc/loadavg 2>/dev/null || echo unknown)" "$(run_cores)"
+    echo 'tokensPeak: 0'
+    exit 9
+}
+
+
 # A plan run takes no token of its own. The job count it asks for (`CAMEL_JOBS`, 16 when unset) is
 # the width the test runner opens, and each case takes one token when it starts (`host-case.sh`), so the
 # pool decides from one moment to the next how many of those workers are running. The command is
@@ -311,6 +327,10 @@ cmd_plan() {
     taker=$(taker_path)
     [ -x "$taker" ] || die "token pool present but the installed taker $taker is missing: refusing to run plans outside the pool. 请在构建机执行 \`camel-run.sh install\`"
     echo "tokensWanted: $want"
+    # A run that asks for tokens and gets none within its wait has not run. Checked here, before any
+    # line that would read as a run: `HOST_JOBS` and the plan's own output never appear, and the exit
+    # code is the one that says so.
+    wait_for_free_token "$taker" || not_run_no_token
     pool_report
     load_line
     # `HOST_JOBS` is what the local side records as the width the run ran at: the ceiling it asked for.
@@ -353,6 +373,7 @@ cmd_status() {
     # cheapest command there is -- rather than on the run it would have refused.
     version_check
     say "CAMEL_RUN $VERSION"
+    [ -n "$SOURCE" ] && echo "installedFrom: $SOURCE"
     pool_report
     echo "tokensPeak: ${POOL_PEAK:-0}"
     load_line
@@ -428,7 +449,7 @@ cmd_install() {
         : # No serve is running: the pool starts one on the next install or run; nothing to replace.
     else
         case "$serve_v" in
-            "$sha"*) : ;; # Already the bytes just installed.
+            "$(printf '%s' "$taker_digest" | cut -c1-12)") : ;; # Already the bytes just installed.
             *)
                 if [ -n "$served" ] && [ "$served" -gt 0 ]; then
                     echo "[camel-run] the serve is still version $serve_v and $served token(s) are held: the pool is not restarted under them. Run bash $INSTALL_DIR/host-tokens.sh install when the pool is idle, or the next install once nothing holds a token" >&2
@@ -536,25 +557,47 @@ cmd_self_test() {
         echo 'skip  the short-pool check: this copy has no host-case.sh beside its taker'
     fi
 
-    # 3. nothing free: the run does not wait for tokens, so it starts and its command runs; a case that
-    #    cannot get a token within the wait exits 6 without having run
-    "$taker" run 1 -- sleep 60 >/dev/null 2>&1 &
+    # 3. nothing free: a run that asks for tokens and gets none within its wait has not run, and says so
+    #    with a code of its own -- it does not start, print a width, or run its command. The pool is
+    #    narrowed to one token for this check, because a pool of four keeps a share free for another
+    #    class and cannot be filled by runs of one class.
+    export CAMEL_TOKENS=1
+    bash "$taker" show >/dev/null 2>&1
+    # The one token is held the way the pool counts a held token -- a flock on its file -- so this
+    # check measures the pool full without asking a run of the test's own class to take more than its
+    # share.
+    flock "$POOL_DIR/token-01.lock" sleep 60 &
     pids="$sleeper $!"
-    settle 'free=0 held=4'
+    settle 'free=0 held=1' || echo 'FAIL  the holder did not take the test pool'
     out=$(CAMEL_TOKEN_WAIT_S=2 CAMEL_JOBS=2 "$SELF" plan -- bash -c 'echo ran-the-command' 2>&1)
     code=$?
     case "$code:$out" in
-        0:*'HOST_JOBS=2'*'ran-the-command'*) echo 'ok    a plan run on a full pool still starts: it asks the pool for nothing until a case needs a token' ;;
+        9:*'未运行：等待 2 秒未得票'*'free=0'*)
+            case "$out" in
+                *ran-the-command*|*HOST_JOBS*) echo "FAIL  a run that got no token still read as a run: $out"; bad=$((bad + 1)) ;;
+                *) echo 'ok    a run that gets no token within its wait does not run: exit 9 and the line that says so' ;;
+            esac
+            ;;
         *) echo "FAIL  a plan run on a full pool: exit $code: $out"; bad=$((bad + 1)) ;;
     esac
     if [ -n "$hostcase" ]; then
+        # One token free: the run starts at its width, one case takes the token and the other waits out
+        # its own wait and exits 6 without having run.
+        export CAMEL_TOKENS=2
+        last=$(printf '%s' "$pids" | awk '{ print $NF }')
+        for i in $(tree_of "$last" | sort -rn); do kill -9 "$i" 2>/dev/null; done
+        wait 2>/dev/null
+        bash "$taker" show >/dev/null 2>&1
+        flock "$POOL_DIR/token-01.lock" sleep 60 &
+        pids="$pids $!"
+        settle 'free=1 held=1' || echo 'FAIL  the one-token pool did not settle'
         out=$(CAMEL_TOKEN_WAIT_S=2 CAMEL_JOBS=2 "$SELF" plan -- bash -c 'bash "$1" echo case-ran; echo "case-exit:$?"' _ "$hostcase" 2>&1)
         case "$out" in
-            *case-ran*) echo 'FAIL  a case ran without a token'; bad=$((bad + 1)) ;;
-            *'case-exit:6'*) echo 'ok    a case that gets no token within the wait exits 6 and does not run' ;;
-            *) echo "FAIL  a case on a full pool: $out"; bad=$((bad + 1)) ;;
+            *'case-exit:6'*) echo 'ok    with one token free a case that gets none within its wait exits 6 and does not run' ;;
+            *) echo "FAIL  a case on a pool with one free token: $out"; bad=$((bad + 1)) ;;
         esac
     fi
+    export CAMEL_TOKENS=4
     # The holder's command inherits its tokens, so the whole tree goes.
     for sleeper in $pids; do
         for i in $(tree_of "$sleeper" | sort -rn); do kill -9 "$i" 2>/dev/null; done
@@ -587,7 +630,7 @@ cmd_self_test() {
     #    Only a checkout can install, so the installed copy skips this; a self-test installs from whatever
     #    tree it is in, so it says so with `CAMEL_RUN_INSTALL_ANY_REF=1` rather than pretending to be the tip.
     if [ -n "$(sha_of)" ]; then
-        checks=$((checks + 2))
+        checks=$((checks + 3))
         out=$(CAMEL_HOST_HOME="$root/ihome" CAMEL_TOKEN_DIR="$root/ipool" \
             CAMEL_RUN_HOME="$root/bin" CAMEL_RUN_INSTALL_ANY_REF=1 bash "$SELF" install 2>&1 \
             && CAMEL_HOST_HOME="$root/ihome" CAMEL_TOKEN_DIR="$root/ipool" CAMEL_RUN_HOME="$root/bin" bash "$root/bin/camel-run" status 2>&1)
@@ -606,8 +649,26 @@ cmd_self_test() {
         out=$(CAMEL_HOST_HOME="$root/ihome" CAMEL_TOKEN_DIR="$root/ipool" CAMEL_RUN_HOME="$root/bin" bash "$root/bin/camel-run" status 2>&1)
         code=$?
         case "$code:$out" in
-            3:*'written for a taker'*) echo 'ok    an installed copy refuses a taker that is not the one its record names' ;;
+            3:*'installed bytes differ from the install record'*) echo 'ok    an installed copy refuses a taker whose bytes are not the ones its record names' ;;
             *) echo "FAIL  a changed taker was not refused: exit $code: $out"; bad=$((bad + 1)) ;;
+        esac
+        # The record also names the commit those bytes came from, and a reading does not have to be able
+        # to read it. The installed copy is the host's tool: every run on the host loads it, and a tree
+        # that has not fetched that commit is still a tree whose runs should go. Read from a second
+        # repository, whose history has nothing to do with the install's.
+        CAMEL_HOST_HOME="$root/ihome" CAMEL_TOKEN_DIR="$root/ipool" CAMEL_RUN_HOME="$root/bin" \
+            CAMEL_RUN_INSTALL_ANY_REF=1 bash "$SELF" install >/dev/null 2>&1
+        rm -rf "$root/elsewhere"
+        git init -q "$root/elsewhere" 2>/dev/null \
+            && ( cd "$root/elsewhere" && git -c user.name=test -c user.email=test@example.invalid \
+                commit -q --allow-empty -m elsewhere >/dev/null 2>&1 )
+        out=$(cd "$root/elsewhere" && CAMEL_HOST_HOME="$root/ihome" CAMEL_TOKEN_DIR="$root/ipool" \
+            CAMEL_RUN_HOME="$root/bin" bash "$root/bin/camel-run" status 2>&1)
+        code=$?
+        want_bytes=$(digest_of "$root/bin/camel-run" | cut -c1-12)
+        case "$code:$out" in
+            0:*"CAMEL_RUN $want_bytes"*) echo 'ok    a reading from a tree that cannot read the record commit runs, and names the installed bytes' ;;
+            *) echo "FAIL  a reading from a tree that cannot read the record commit: exit $code: $out"; bad=$((bad + 1)) ;;
         esac
     else
         echo 'skip  the install checks: this copy is not in a checkout, and only a checkout can install'

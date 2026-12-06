@@ -2,14 +2,23 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * Two faults in `internal/tools/camel-remote.ps1` that no run on a build host announces.
+ * Three faults in `internal/tools/camel-remote.ps1` that no run on a build host announces.
  *
- * 1. The run script the tool writes for the host is a PowerShell here-string. In it a backtick
- *    followed by a letter is an escape, comments included: a comment that quoted a command in
- *    backticks as `no longer red` carried a line break into the script, and the host read the
- *    rest of the comment as the command `o`. The script then failed on a line nobody wrote.
- *    A case reads the here-string and refuses every such escape, and every unescaped `$` followed
- *    by a digit (which expands to nothing), wherever it stands.
+ * 1. The run script the tool writes for the host is a PowerShell here-string, and every line in it
+ *    is expanded: a backtick followed by a letter is an escape even inside a comment, and so is a
+ *    `$` that starts a variable. A comment that quoted `nproc` in backticks carried a line break
+ *    into the script, and the host read the rest of the comment as the command `proc` -- a command
+ *    nobody wrote, in the middle of a real run (`proc: command not found`). A comment is a byte: it
+ *    has to arrive as the one line it was written as, whatever it quotes.
+ *
+ *    Measured by expanding the here-string the way PowerShell does, line by line, and comparing the
+ *    result with the line that was written: a character rule cannot see every way a line can change,
+ *    and the rules it can see are the ones that made the doubled backticks look wrong. A synthetic
+ *    comment quoting `$(nproc)`, `${...}` and `$(...)` is expanded too, so the four shapes this bug
+ *    is about are held down by a case and not by the absence of any.
+ *
+ *    Code lines keep the character rules: there a backtick escape is deliberate, and an unescaped
+ *    `$` followed by a digit is a PowerShell variable that does not exist and arrives as nothing.
  *
  * 2. `-FetchFile <f> -FromThisRun` reads the directory this run wrote, so everything it needs --
  *    the tree name and the run name -- has to be the one the run used. The tree name is `$name`,
@@ -41,18 +50,86 @@ const from = source.indexOf('\n', open) + 1
 const close = source.indexOf('\n"@', from)
 assert.notEqual(close, -1, 'the run script here-string is not closed')
 const firstLine = source.slice(0, from).split('\n').length
+const body = source.slice(from, close)
+const bodyLines = body.split('\n')
+const isComment = (line) => line.trimStart().startsWith('#')
+
+// 1a. code lines: the character rules apply where an escape is how the generator is written
 const bad = []
-source
-    .slice(from, close)
-    .split('\n')
-    .forEach((line, i) => {
-        // `x with x one of the letters PowerShell gives a meaning (null, alert, backspace, escape,
-        // form feed, line feed, carriage return, tab, vertical tab, unicode)
-        if (/`[0abefnrtvu]/.test(line)) bad.push(`${firstLine + i}: special escape: ${line.trim().slice(0, 90)}`)
-        // an unescaped $0..$9 is a PowerShell variable that does not exist: it arrives as nothing
-        if (/(?<!`)\$[0-9]/.test(line)) bad.push(`${firstLine + i}: unescaped digit variable: ${line.trim().slice(0, 90)}`)
-    })
+bodyLines.forEach((line, i) => {
+    if (isComment(line)) return
+    // `x with x one of the letters PowerShell gives a meaning (null, alert, backspace, escape,
+    // form feed, line feed, carriage return, tab, vertical tab, unicode)
+    if (/`[0abefnrtvu]/.test(line)) bad.push(`${firstLine + i}: special escape: ${line.trim().slice(0, 90)}`)
+    // an unescaped $0..$9 is a PowerShell variable that does not exist: it arrives as nothing
+    if (/(?<!`)\$[0-9]/.test(line)) bad.push(`${firstLine + i}: unescaped digit variable: ${line.trim().slice(0, 90)}`)
+})
 assert.deepEqual(bad, [], `the run script here-string carries PowerShell escapes the host will not read as written:\n${bad.join('\n')}`)
+
+// 1b. comment lines are bytes: what the generator expands must be the line that was written, as it
+// was written. Every character PowerShell would read in it is escaped in the here-string, so the
+// comparison is with the source line itself and not with a re-escaped copy of it.
+const commentLines = bodyLines.filter(isComment).map((line, i) => ({ line, at: firstLine + bodyLines.indexOf(line, i) }))
+// The four shapes this bug is about, as a comment would have to write them to arrive whole.
+const syntheticLiteral =
+    '# the pool is $(nproc) and ${CAMEL_TOKENS:-x} and $(( 1 + 2 )) -- `run the command` here'
+const escapeForHereString = (line) => line.replaceAll('`', '``').replaceAll('$', '`$')
+// the inverse of the escaping, left to right: a doubled backtick is one backtick, an escaped dollar
+// is a dollar, and every other character stands for itself
+const unescape = (line) => line.replace(/``|`\$/g, (m) => (m === '``' ? '`' : '$'))
+
+const ps = ['powershell', 'pwsh']
+    .map((exe) => ({ exe, probe: spawnSync(exe, ['-NoProfile', '-Command', 'exit 0'], { encoding: 'utf8' }) }))
+    .find((c) => c.probe.status === 0)
+
+let expansionChecked = 0
+if (!ps) {
+    console.log('camel-remote script: escapes checked; the comment expansion needs PowerShell (skipped)')
+} else {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-comment-'))
+    try {
+        const items = [...commentLines.map((c) => c.line), escapeForHereString(syntheticLiteral)]
+        // One here-string per line, expanded by PowerShell exactly as the run script's own is: an
+        // item that comes back as two lines, or as one different line, is the fault.
+        const out = path.join(work, 'expanded.txt').replaceAll('\\', '/')
+        const cut = '@@@CUT@@@'
+        const probe = [
+            `[System.IO.File]::WriteAllText('${out}', '', (New-Object System.Text.UTF8Encoding($false)))`,
+            '$enc = New-Object System.Text.UTF8Encoding($false)',
+            ...items.flatMap((item) => [
+                '$s = @"',
+                item,
+                '"@',
+                `[System.IO.File]::AppendAllText('${out}', $s + '${cut}' + [char]10, $enc)`,
+            ]),
+        ]
+        const probeFile = path.join(work, 'probe.ps1')
+        fs.writeFileSync(probeFile, probe.join('\n') + '\n')
+        const done = spawnSync(ps.exe, ['-NoProfile', '-File', probeFile], { encoding: 'utf8' })
+        assert.equal(done.status, 0, `the comment expansion probe failed:\n${done.stderr}`)
+        const parts = fs.readFileSync(out, 'utf8').split(`${cut}\n`)
+        assert.equal(parts.length, items.length + 1, `the probe wrote ${parts.length - 1} line(s) for ${items.length}`)
+        const expanded = parts.slice(0, -1)
+        const split = []
+        const changed = []
+        commentLines.forEach((c, i) => {
+            const got = expanded[i]
+            if (got.includes('\n')) split.push(`${c.at}: one comment line came back as ${got.split('\n').length}: '${c.line.trim().slice(0, 70)}'`)
+            else if (got !== unescape(c.line)) changed.push(`${c.at}: written '${c.line.trim().slice(0, 80)}' but the run script would carry '${got.trim().slice(0, 80)}'`)
+        })
+        assert.deepEqual(split, [], `a comment line was split by an escape the host reads as a line break:\n${split.join('\n')}`)
+        assert.deepEqual(changed, [], `a comment does not arrive as the line it was written as:\n${changed.join('\n')}`)
+        const synthetic = expanded[expanded.length - 1]
+        assert.equal(
+            synthetic,
+            syntheticLiteral,
+            'a comment quoting $(nproc), ${...} and $(...) did not arrive whole: it is an escape the host reads as something else',
+        )
+        expansionChecked = commentLines.length + 1
+    } finally {
+        fs.rmSync(work, { recursive: true, force: true })
+    }
+}
 
 // 2a. the tree name is assigned once, and no loop reuses it as its variable
 const assigns = [...source.matchAll(/^\s*\$name\s*=(?!=)/gm)].length
@@ -61,11 +138,10 @@ assert.equal(loops, 0, 'a foreach uses $name as its loop variable, which changes
 assert.equal(assigns, 1, `$name is assigned ${assigns} times; the tree name is set once, from the path`)
 
 // 2b. the run-directory query reads standard output only, even under $ErrorActionPreference = 'Stop'
-const ps = ['powershell', 'pwsh']
-    .map((exe) => ({ exe, probe: spawnSync(exe, ['-NoProfile', '-Command', 'exit 0'], { encoding: 'utf8' }) }))
-    .find((c) => c.probe.status === 0)
 if (!ps || process.platform !== 'win32') {
-    console.log('camel-remote script and fetch: escapes and name checked; the ssh stand-in case needs Windows PowerShell (skipped)')
+    console.log(
+        `camel-remote script and fetch: escapes and name checked, ${expansionChecked} comment line(s) expanded; the ssh stand-in case needs Windows PowerShell (skipped)`,
+    )
 } else {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-fetch-'))
     try {
@@ -86,5 +162,7 @@ if (!ps || process.platform !== 'win32') {
     } finally {
         fs.rmSync(work, { recursive: true, force: true })
     }
-    console.log('camel-remote script and fetch: no stray escapes in run.sh, $name set once, host query ignores stderr (3 checks)')
+    console.log(
+        `camel-remote script and fetch: no stray escapes in run.sh, ${expansionChecked} comment line(s) expanded, $name set once, host query ignores stderr (4 checks)`,
+    )
 }
