@@ -57,7 +57,9 @@ const EXPECTED = {
         // The refusal as a record, not as a sentence: `READING_REFUSAL {json}` on stderr, the shape
         // `expect_refusal` reads in the plans. What the transform says in words is its own business
         // (`refusal_text.cpp`), and pinning those words is how this case went red when they changed.
-        refusal: { transform: 'transpose', uri: ':op/add_d' },
+        // The fields the record states, not the place: the call this walk stopped at names a graph,
+        // and the record carries the cause it refused for, which is what a plan can pin.
+        refusal: { transform: 'transpose', cause: 'rule' },
         raised: null,
         what: 'the backward walk asks for a family that is not loaded',
     },

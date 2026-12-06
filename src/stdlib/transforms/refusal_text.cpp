@@ -20,6 +20,7 @@
  */
 
 #include "refusal_text.h"
+#include "transforms/refusal_readings.h"
 
 #include "transpose.h"
 #include "transpose_operator.h"
@@ -469,6 +470,27 @@ void raiseRefusal(TransformName which, const WalkStop &stop) {
 }
 
 void throwTransposeRefusal(const TransposeRefusal &refusal) {
+    // The refusal as a record, beside the sentence: a plan asks what was refused and where
+    // (expect_refusal, and the reading log reader), and these fields are the answer. The sentence
+    // below is this transform's own wording and stays out of the record, so a change of words is
+    // not a change of the refusal. The cause is translated only where the two vocabularies say the
+    // same thing -- a call whose callee has no transpose of its own is the walk finding no rule for
+    // that callee -- and every other cause of this transform keeps its own word
+    // (`transposeRefusalWord`) rather than being read as a cause it is not. No function name is
+    // recorded: the graph a refusal names is the walk's own name for it, which a plan cannot pin.
+    {
+        const RefusalCause cause = refusal.cause == TransposeRefusalCause::CallNoTranspose
+                                       ? RefusalCause::Rule
+                                       : RefusalCause::None;
+        RefusalReading record("transpose", {}, cause);
+        if (!refusal.uri.empty()) {
+            record.atUri(refusal.uri);
+        }
+        if (!refusal.rule.empty()) {
+            record.atRule(refusal.rule);
+        }
+        noteRefusal(record);
+    }
     // A cause the language has a rule for is raised as the diagnostic the registry declares for it,
     // not as the catch-all: `ParameterShape` is the shape rule -- the adjoint of a linear map needs
     // the shape of its domain, and the program's type does not state it -- so a reader is told to
