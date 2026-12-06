@@ -45,14 +45,14 @@
 func squares(n: int) => int.. { loop for i in 0..n do yield i * i }
 
 // map / filter：有序的 loop 加 yield，任何序列（数组、范围、流）都能作迭代空间
-func map<T, U>(xs: T.., with f: (x: T) => U) => U.. { loop for x in xs do yield f(x) }
-func filter<T>(xs: T.., with p: (x: T) => bool) => T.. { loop for x in xs do if p(x) then yield x }
+func map::<T, U>(xs: T.., with f: (x: T) => U) => U.. { loop for x in xs do yield f(x) }
+func filter::<T>(xs: T.., with p: (x: T) => bool) => T.. { loop for x in xs do if p(x) then yield x }
 
 let ys: int[] = xs->map<f>      // 要数组的地方按期望类型收成数组（与范围 a .. b 今天的做法相同），或写 ->collect
 let s = xs->map<f>->filter<p>->sum    // 融合后是一个循环，中间不产生任何数组
 
 // merge：库函数；each 的两轮各转发一条源流，出口是流，按到达交错
-func merge<T>(a: T.., b: T..) => T.. {
+func merge::<T>(a: T.., b: T..) => T.. {
     each for i in 0..2 do if i == 0 then loop for x in a do yield x else loop for x in b do yield x
 }
 
