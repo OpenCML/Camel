@@ -5,45 +5,54 @@
 /**
  * Every switch over a stored node kind, read from the compiler's own AST.
  *
- * The question is "which files enumerate the kinds of a node", and a text pattern cannot answer it.
- * It sees `case GCNodeKind::X:` and misses `case camel::runtime::GCNodeKind::X:` and
- * `case rt::GCNodeKind::X:` -- ninety-nine arms in eleven files, the difference between a number a
- * reader believes and a number that describes the tree. It also sees a code block in a markdown
- * page. Both are failures of the same kind: a spelling is not the property being asked about.
+ * The question is "which places enumerate the kinds of a node", and a text pattern cannot answer
+ * it. It sees `case GCNodeKind::X:` and misses `case camel::runtime::GCNodeKind::X:` and
+ * `case rt::GCNodeKind::X:` (ninety-nine arms in eleven files), it misses an arm written through an
+ * alias or through `using enum`, and it counts a fenced code block in a markdown page as arms of a
+ * switch. A spelling is not the property being asked about.
  *
- * So this reads the AST. A switch whose condition's type is the stored-kind enum, and a `case`
- * whose constant resolves to one of that enum's enumerators, are what the invariant talks about;
- * how the source spelled the name -- bare, with `namespace`, with `using enum`, through an alias --
- * is a fact about the spelling, and the compiler has already resolved it away. The old
- * `scripts/check-node-kinds.mjs` and its baseline are gone: one truth, or none.
+ * So the matcher is a matcher on the AST, where the compiler has already resolved aliases and
+ * namespaces away:
+ *
+ *   switch   a `switch` whose condition's type, desugared, is the stored-kind enum
+ *   arm      a `case` whose constant is an enumerator of that enum
+ *   default  a `default` inside such a switch
+ *
+ * `hasUnqualifiedDesugaredType` is what makes "however it was spelled" true: a bare name, a
+ * qualified name, an alias, and `using enum` all reach the same canonical type, so one matcher
+ * answers for all four. The old text guard and its baseline are deleted rather than kept beside
+ * this one: two truths about one invariant drift apart.
  *
  * --- input -----------------------------------------------------------------
- *   `compile_commands.json`, written by the build (`CMAKE_EXPORT_COMPILE_COMMANDS=ON`). The
- *   translation unit's own flags are what decide that `GCNodeKind` is the enum in that file, so
- *   the reading is only as right as the flags.
+ *   `compile_commands.json`, written by the build (`CMakeLists.txt` sets
+ *   `CMAKE_EXPORT_COMPILE_COMMANDS ON`). A unit's own flags are what decide that `GCNodeKind` is
+ *   the enum in that file, so a reading is only as right as the flags. A json written by another
+ *   checkout (the build host) is re-rooted onto this tree, and a flag this compiler refuses is
+ *   dropped and the unit retried.
  *
- *   `scripts/home-ownership.json`, through `scripts/lib/home-ownership.mjs`: the files a reading
+ *   `scripts/home-ownership.json`, through `scripts/lib/home-ownership.mjs`: the units a reading
  *   covers (`scannedRoots`, `extensions`) and the home each file belongs to (`splits`,
- *   `directoryHomes`). A split file's fragments share the home of the file they came from, so a
- *   reader inside a fragment is inside the home -- not a crossing invented by a filename.
+ *   `directoryHomes`, `enumHomes`). A split file's fragments share the home of the file they came
+ *   from, so a reader inside a fragment is inside the home, not a crossing invented by a filename.
  *
  * --- output ----------------------------------------------------------------
- *   One line per file that holds a switch over the stored kind:
+ *   one line per file that holds a switch over the stored kind:
  *     `<path>: <switches> switch(es), <arms> arm(s), default <yes|no|mixed>, home <yes|no>`
- *   then the totals and a `guard-count:` line, in the shape `scripts/guards-baseline.json` reads.
+ *   then the totals and a `guard-count:` line, the shape `scripts/guards-baseline.json` reads.
  *
  * --- usage -----------------------------------------------------------------
- *   node scripts/check-node-kind-switch.mjs --compile-commands <path/to/compile_commands.json>
+ *   node scripts/check-node-kind-switch.mjs --compile-commands <compile_commands.json>
  *   node scripts/check-node-kind-switch.mjs --compile-commands <...> --enforce
- *   node scripts/check-node-kind-switch.mjs --compile-commands <...> --json
+ *   node scripts/check-node-kind-switch.mjs --compile-commands <...> --all-units
+ *   node scripts/check-node-kind-switch.mjs --sample <file.cpp>
  *
- * `--enforce` exits 1 when a switch sits outside its home, and 0 otherwise; the bare form reports
- * and exits 0. Exit 2 is a reading that could not be taken: no table, no compile commands, no
- * clang, or an AST that would not parse -- never a green.
+ * `--enforce` exits 1 when a switch sits outside its home. Exit 2 is a reading that could not be
+ * taken -- no table, no compile commands, no clang-query, a unit that will not parse -- never a
+ * green. `--all-units` reads every unit the build names instead of only those whose text mentions
+ * the enum; the mention filter is a time saver, and a reading taken with it says so.
  */
 
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -51,8 +60,6 @@ import { loadOwnership, TABLE_PATH } from './lib/home-ownership.mjs'
 
 const NAME = 'check-node-kind-switch'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-
-/** The enum whose numbers a node stores, and the type a switch over it is tested for. */
 const STORED_KIND_ENUM = 'GCNodeKind'
 
 const die = (message) => {
@@ -63,159 +70,28 @@ const die = (message) => {
 const argv = process.argv.slice(2)
 let enforce = false
 let asJson = false
+let allUnits = false
 let compileCommands = null
-/** A single translation unit read without a build's compile commands (a sample, for the self-check). */
 let sample = null
 for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     if (arg === '--enforce') enforce = true
     else if (arg === '--json') asJson = true
+    else if (arg === '--all-units') allUnits = true
     else if (arg === '--sample') {
         const value = argv[index + 1]
         if (!value) die('--sample needs a file')
         sample = path.resolve(value)
         index += 1
     } else if (arg === '--compile-commands') {
-        compileCommands = argv[index + 1]
-        if (!compileCommands) die('--compile-commands needs a path')
+        const value = argv[index + 1]
+        if (!value) die('--compile-commands needs a path')
+        compileCommands = path.resolve(value)
         index += 1
     } else die(`unknown argument '${arg}'`)
 }
-if (sample === null && compileCommands === null) die('--compile-commands is required: the flags decide what the AST says (or --sample for one file)')
-
-/** The compiler driver whose AST this reads. `clang++` because every entry is a C++ unit. */
-function clangDriver() {
-    const candidate = process.env.CML_CLANGXX || 'clang++'
-    try {
-        const version = execFileSync(candidate, ['--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
-        const first = version.split('\n')[0].trim()
-        return { driver: candidate, version: first }
-    } catch {
-        die(`no C++ compiler driver found ('${candidate}'); set CML_CLANGXX to the clang++ to read the AST with`)
-    }
-}
-
-/**
- * The flags of one translation unit, with the arguments this driver cannot take removed.
- * `-o`, `-c`, `-MF`/`-MT`/`-MQ` and the output name describe a build, not what the file means.
- */
-function flagsOf(entry) {
-    const words = Array.isArray(entry.arguments) ? entry.arguments.slice() : (entry.command ?? '').split(/\s+/)
-    const output = []
-    const dropped = new Set(['-o', '-c', '-MF', '-MT', '-MQ', '-MD', '-MMD', '-MP', '-Winvalid-pch'])
-    for (let index = 0; index < words.length; index += 1) {
-        const word = words[index]
-        if (index === 0) continue // the compiler itself
-        if (dropped.has(word)) {
-            if (word === '-o' || word === '-MF' || word === '-MT' || word === '-MQ') index += 1
-            continue
-        }
-        if (word.startsWith('/Fo') || word.startsWith('/Fd') || word.startsWith('-fdiagnostics')) continue
-        output.push(word)
-    }
-    return output
-}
-
-/** Reads one translation unit's AST as JSON, or throws with the compiler's own complaint. */
-function astOf(driver, entry) {
-    const file = path.resolve(entry.directory ?? ROOT, entry.file)
-    const flags = flagsOf(entry)
-    const args = ['-fsyntax-only', '-Xclang', '-ast-dump=json', ...flags, file]
-    let text
-    try {
-        text = execFileSync(driver, args, {
-            encoding: 'utf8',
-            maxBuffer: 1 << 30,
-            stdio: ['ignore', 'pipe', 'pipe'],
-        })
-    } catch (error) {
-        const message = (error.stderr ?? '').toString().trim().split('\n').slice(0, 3).join(' | ')
-        throw new Error(`${path.relative(ROOT, file)}: the AST would not parse: ${message}`)
-    }
-    const start = text.indexOf('{')
-    if (start < 0) throw new Error(`${path.relative(ROOT, file)}: the compiler printed no AST`)
-    // The dump is one JSON object; anything the compiler writes after it must not make the reading
-    // fail, so the object is found by its own braces rather than by taking the rest of the output.
-    let depth = 0
-    let inString = false
-    let escaped = false
-    let end = -1
-    for (let index = start; index < text.length; index += 1) {
-        const character = text[index]
-        if (inString) {
-            if (escaped) escaped = false
-            else if (character === '\\') escaped = true
-            else if (character === '"') inString = false
-            continue
-        }
-        if (character === '"') inString = true
-        else if (character === '{') depth += 1
-        else if (character === '}') {
-            depth -= 1
-            if (depth === 0) {
-                end = index
-                break
-            }
-        }
-    }
-    if (end < 0) throw new Error(`${path.relative(ROOT, file)}: the AST is not closed`)
-    return { file, ast: JSON.parse(text.slice(start, end + 1)) }
-}
-
-/** The qualifier of a type as the AST spells it, without the sugar an alias adds. */
-function typeNameOf(node) {
-    if (!node) return null
-    if (node.kind === 'ElaboratedType') return typeNameOf(node.ownedTagDecl) ?? node.desugaredQualType ?? node.qualType ?? null
-    if (node.kind === 'TypedefType' || node.kind === 'UsingType') return typeNameOf(node.desugaredQualType ? { kind: 'Spelled', name: node.desugaredQualType } : null)
-    if (node.kind === 'Spelled') return node.name
-    if (node.kind === 'RecordType') return node.decl?.name ?? null
-    return node.qualType ?? null
-}
-
-/**
- * Whether a type refers to the stored-kind enum, however the source spelled it: the AST has
- * already resolved an alias and `using enum`, so this reads the resolved type, and only falls back
- * to the spelling when the dump gives a name without a declaration.
- */
-/**
- * Whether a type refers to the stored-kind enum, however the source spelled it: the dump has
- * already resolved an alias and a `using namespace`-style spelling into `desugaredQualType`, so
- * this reads the resolved type and only falls back to the spelling the dump gives.
- */
-function isStoredKindType(node) {
-    if (!node) return false
-    for (const key of ['desugaredQualType', 'qualType']) {
-        const spelled = node[key]
-        if (typeof spelled === 'string' && spelled.includes(STORED_KIND_ENUM)) return true
-    }
-    return false
-}
-
-/** Walks the AST once, collecting each switch over the stored kind with its arms and its default. */
-/** Walks the AST once, collecting each switch over the stored kind with its arms and its default. */
-function switchesOf(root) {
-    const found = []
-    const walk = (node) => {
-        if (!node || typeof node !== 'object') return
-        if (node.kind === 'SwitchStmt') {
-            const children = node.inner ?? []
-            const condition = children[0]
-            if (isStoredKindType(condition?.type)) {
-                const body = children.find((child) => child.kind === 'CompoundStmt')
-                const statements = body?.inner ?? []
-                found.push({
-                    line: node.range?.begin?.line ?? 0,
-                    arms: statements.filter((child) => child.kind === 'CaseStmt').length,
-                    hasDefault: statements.some((child) => child.kind === 'DefaultStmt'),
-                })
-            }
-        }
-        for (const child of node.inner ?? []) walk(child)
-        if (node.body && node.body !== node) walk(node.body)
-    }
-    walk(root)
-    return found
-}
+if (sample === null && compileCommands === null)
+    die('--compile-commands is required: the flags decide what the AST says (or --sample for one file)')
 
 const ownership = (() => {
     try {
@@ -225,58 +101,226 @@ const ownership = (() => {
     }
 })()
 
-let commands = []
-if (sample === null) try {
-    commands = JSON.parse(fs.readFileSync(path.resolve(compileCommands), 'utf8'))
-} catch (error) {
-    die(`cannot read the compile commands at ${compileCommands} (${error.message}); the build writes them with CMAKE_EXPORT_COMPILE_COMMANDS=ON`)
-}
-if (sample === null && (!Array.isArray(commands) || commands.length === 0)) die(`${compileCommands} holds no translation unit`)
+const SWITCH = `switchStmt(hasCondition(hasType(hasUnqualifiedDesugaredType(enumType(hasDeclaration(enumDecl(hasName("${STORED_KIND_ENUM}"))))))))`
+const MATCHER = `stmt(anyOf(caseStmt(hasAncestor(${SWITCH}.bind("switch"))), defaultStmt(hasAncestor(${SWITCH}.bind("switch")))))`
 
-const relOf = (entry) => path.relative(ROOT, path.resolve(entry.directory ?? ROOT, entry.file)).split(path.sep).join('/')
-const shownOf = (entry) => (sample === null ? relOf(entry) : path.relative(ROOT, sample).split(path.sep).join('/'))
-const selected =
-    sample === null
-        ? commands.filter((entry) => ownership.matchesScan(relOf(entry)))
-        : [{ directory: path.dirname(sample), file: path.basename(sample), arguments: ['clang++', '-std=c++20', sample] }]
-if (selected.length === 0) {
-    die(`the compile commands hold no unit under ${ownership.scannedRoots.join(', ')} with ${ownership.extensions.join('/')}, so this reading matched nothing and proves nothing`)
+function queryDriver() {
+    const candidate = process.env.CML_CLANG_QUERY || 'clang-query'
+    try {
+        const version = execFileSync(candidate, ['--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+        const line = version.split('\n').find((entry) => entry.includes('LLVM')) ?? version.split('\n')[0]
+        return { driver: candidate, version: line.trim() }
+    } catch {
+        die(`no clang-query found ('${candidate}'); set CML_CLANG_QUERY to the clang-query to read the AST with`)
+    }
 }
 
-const { driver, version } = clangDriver()
+/**
+ * The flags of one entry, moved onto this tree when the compile commands were written for another
+ * checkout: a path inside that checkout is re-rooted here when its local counterpart exists, one
+ * outside is dropped, and `-o`/`-c` and the dependency-file options describe a build this is not.
+ */
+function localFlagsOf(entry, hostRoot) {
+    const words = Array.isArray(entry.arguments) ? entry.arguments.slice() : (entry.command ?? '').split(/\s+/)
+    const output = []
+    const reRoot = (value) => {
+        if (hostRoot === null) return value
+        if (!value.startsWith(hostRoot)) return null
+        const local = ROOT + value.slice(hostRoot.length)
+        return fs.existsSync(local) ? local : null
+    }
+    for (let index = 1; index < words.length; index += 1) {
+        const word = words[index]
+        if (word === '-o' || word === '-c' || word === '-MF' || word === '-MT' || word === '-MQ') {
+            index += 1
+            continue
+        }
+        if (word.startsWith('-DCMAKE_INTDIR')) continue
+        if (word === '-I' || word === '-isystem' || word === '-iquote') {
+            const value = words[index + 1] ?? ''
+            index += 1
+            const local = reRoot(value)
+            if (local !== null) output.push(word, local)
+            continue
+        }
+        const joined = ['-I', '-isystem', '-iquote'].find((prefix) => word.startsWith(prefix) && word.length > prefix.length)
+        if (joined !== undefined) {
+            const local = reRoot(word.slice(joined.length))
+            if (local !== null) output.push(joined + local)
+            continue
+        }
+        output.push(word)
+    }
+    return output
+}
+
+/** A path clang-query reported, as this tree names it; null when it is outside the scanned roots. */
+function relOfReported(reported, hostRoot) {
+    const raw = String(reported).split('\\').join('/')
+    for (const scanned of ownership.scannedRoots) {
+        const at = raw.indexOf(`/${scanned}/`)
+        if (at > 0) return raw.slice(at + 1)
+        if (raw.startsWith(`${scanned}/`)) return raw
+    }
+    if (hostRoot !== null && raw.startsWith(hostRoot)) return raw.slice(hostRoot.length + 1)
+    return null
+}
+
+/** The path a unit has in this tree; a path from another checkout is cut at its first scanned root. */
+function relOf(entry) {
+    const raw = String(entry.file).split('\\').join('/')
+    for (const scanned of ownership.scannedRoots) {
+        const at = raw.indexOf(`/${scanned}/`)
+        if (at > 0) return { rel: raw.slice(at + 1), hostRoot: raw.slice(0, at) }
+    }
+    return {
+        rel: path.relative(ROOT, path.resolve(entry.directory ?? ROOT, entry.file)).split(path.sep).join('/'),
+        hostRoot: null,
+    }
+}
+
+/**
+ * One unit, one pass. Every match binds the switch it belongs to, so the arms and the distinct
+ * switches come out together; whether a match is an arm or a `default` is decided by the source
+ * text at the match's own line, which is what the matcher already selected for.
+ */
+/** Source lines of a file a match reported, read once. */
+const lineCache = new Map()
+function readLinesOf(rel) {
+    if (lineCache.has(rel)) return lineCache.get(rel)
+    let lines = []
+    try {
+        lines = fs.readFileSync(path.resolve(ROOT, rel), 'utf8').split('\n')
+    } catch {
+        lines = []
+    }
+    lineCache.set(rel, lines)
+    return lines
+}
+
+function readUnit(entry, driver) {
+    const { rel, hostRoot } = relOf(entry)
+    const file = path.resolve(ROOT, rel)
+    let source = ''
+    try {
+        source = fs.readFileSync(file, 'utf8')
+    } catch {
+        return null
+    }
+    const sourceLines = source.split('\n')
+    const flags = localFlagsOf(entry, hostRoot)
+    let used = flags
+    let text = null
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+        try {
+            text = execFileSync(driver, ['-c', `m ${MATCHER}`, file, '--', ...used], {
+                encoding: 'utf8',
+                maxBuffer: 1 << 28,
+                stdio: ['ignore', 'pipe', 'pipe'],
+            })
+            break
+        } catch (error) {
+            const complaint = String(error.stderr ?? '')
+            const unsupported = complaint.match(/unsupported option '([^']+)'/)
+            if (unsupported === null) {
+                const message = complaint.trim().split('\n').slice(0, 3).join(' | ')
+                throw new Error(`${rel}: the AST would not parse: ${message}`)
+            }
+            used = used.filter((flag) => flag !== unsupported[1])
+        }
+    }
+    if (text === null) throw new Error(`${rel}: the compiler would not take the flags`)
+
+    const switches = new Map()
+    let pendingRoot = null
+    for (const line of text.split('\n')) {
+        const root = line.match(/^(.*):(\d+):(\d+): note: "root" binds here$/)
+        if (root !== null) {
+            pendingRoot = { path: root[1], line: Number(root[2]), col: Number(root[3]) }
+            continue
+        }
+        const bound = line.match(/^(.*):(\d+):(\d+): note: "switch" binds here$/)
+        if (bound === null) continue
+        if (pendingRoot === null) continue
+        const boundRel = relOfReported(bound[1], hostRoot) ?? rel
+        const rootRel = relOfReported(pendingRoot.path, hostRoot) ?? boundRel
+        const rootSource = rootRel === rel ? sourceLines : readLinesOf(rootRel)
+        const text_ = (rootSource[pendingRoot.line - 1] ?? '').slice(Math.max(0, pendingRoot.col - 1)).trim()
+        const perFileOfSwitch = switches.get(boundRel) ?? new Map()
+        const item = perFileOfSwitch.get(`${bound[2]}:${bound[3]}`) ?? { line: Number(bound[2]), arms: 0, hasDefault: false }
+        if (!/(^|[^\w:])case\b/.test(text_)) item.hasDefault = true
+        else item.arms += 1
+        perFileOfSwitch.set(`${bound[2]}:${bound[3]}`, item)
+        switches.set(boundRel, perFileOfSwitch)
+        pendingRoot = null
+    }
+    return { rel, switches }
+}
+
+const { driver, version } = queryDriver()
+
+const units = (() => {
+    if (sample !== null) {
+        return [
+            {
+                rel: path.relative(ROOT, sample).split(path.sep).join('/'),
+                file: sample,
+                directory: path.dirname(sample),
+                arguments: [driver, '-std=c++20', sample],
+            },
+        ]
+    }
+    let commands
+    try {
+        commands = JSON.parse(fs.readFileSync(compileCommands, 'utf8'))
+    } catch (error) {
+        die(`cannot read the compile commands at ${compileCommands} (${error.message})`)
+    }
+    if (!Array.isArray(commands) || commands.length === 0) die(`${compileCommands} holds no translation unit`)
+    const selected = commands.filter((entry) => ownership.matchesScan(relOf(entry).rel))
+    if (selected.length === 0)
+        die(
+            `the compile commands hold no unit under ${ownership.scannedRoots.join(', ')} with ${ownership.extensions.join('/')}, so this reading matched nothing and proves nothing`,
+        )
+    return selected
+})()
 
 const perFile = new Map()
-for (const entry of selected) {
-    const rel = shownOf(entry)
-    let read
+for (const entry of units) {
+    const rel = relOf(entry).rel
+    if (!allUnits && sample === null) {
+        let text
+        try {
+            text = fs.readFileSync(path.resolve(ROOT, rel), 'utf8')
+        } catch {
+            continue
+        }
+        if (!text.includes(STORED_KIND_ENUM)) continue
+    }
+    let result
     try {
-        read = astOf(driver, entry)
+        result = readUnit(entry, driver)
     } catch (error) {
         die(error.message)
     }
-    const switches = switchesOf(read.ast)
-    if (switches.length === 0) continue
-    const inHome = ownership.inEnumHome(rel, STORED_KIND_ENUM)
-    const entry_ = perFile.get(rel) ?? { switches: 0, arms: 0, hasDefault: 0, withoutDefault: 0, lines: [] }
-    for (const item of switches) {
-        entry_.switches += 1
-        entry_.arms += item.arms
-        if (item.hasDefault) entry_.hasDefault += 1
-        else entry_.withoutDefault += 1
-        entry_.lines.push({ line: item.line, arms: item.arms, hasDefault: item.hasDefault })
+    if (result === null || result.switches.size === 0) continue
+    for (const [fileRel, switchMap] of result.switches) {
+        const merged = perFile.get(fileRel) ?? new Map()
+        for (const [key, item] of switchMap) merged.set(key, item)
+        perFile.set(fileRel, merged)
     }
-    perFile.set(rel, entry_)
 }
 
 const rows = [...perFile.entries()].sort((left, right) => left[0].localeCompare(right[0]))
+const armsOf = (entry) => [...entry.values()].reduce((count, item) => count + item.arms, 0)
 const totals = rows.reduce(
     (sum, [, entry]) => ({
-        switches: sum.switches + entry.switches,
-        arms: sum.arms + entry.arms,
+        switches: sum.switches + entry.size,
+        arms: sum.arms + armsOf(entry),
         files: sum.files + 1,
-        withoutDefault: sum.withoutDefault + entry.withoutDefault,
+        withDefault: sum.withDefault + [...entry.values()].filter((item) => item.hasDefault).length,
     }),
-    { switches: 0, arms: 0, files: 0, withoutDefault: 0 },
+    { switches: 0, arms: 0, files: 0, withDefault: 0 },
 )
 
 if (asJson) {
@@ -284,14 +328,13 @@ if (asJson) {
         JSON.stringify(
             {
                 compiler: version,
-                compileCommands: path.resolve(compileCommands),
                 table: TABLE_PATH,
                 files: rows.map(([file, entry]) => ({
                     file,
-                    switches: entry.switches,
-                    arms: entry.arms,
-                    default: entry.hasDefault === entry.switches ? 'yes' : entry.withoutDefault === entry.switches ? 'no' : 'mixed',
-                    home: entry.lines.every(() => true),
+                    switches: entry.size,
+                    arms: armsOf(entry),
+                    default: `${[...entry.values()].filter((item) => item.hasDefault).length}/${entry.size}`,
+                    home: ownership.inEnumHome(file, STORED_KIND_ENUM),
                 })),
                 totals,
             },
@@ -301,18 +344,18 @@ if (asJson) {
     )
 } else {
     for (const [file, entry] of rows) {
-        const defaultState =
-            entry.hasDefault === entry.switches ? 'yes' : entry.withoutDefault === entry.switches ? 'no' : 'mixed'
+        const withDefault = [...entry.values()].filter((item) => item.hasDefault).length
+        const defaultState = withDefault === entry.size ? 'yes' : withDefault === 0 ? 'no' : 'mixed'
         const inHome = ownership.inEnumHome(file, STORED_KIND_ENUM)
         console.log(
-            `${file}: ${entry.switches} switch(es), ${entry.arms} arm(s), default ${defaultState}, home ${inHome ? 'yes' : 'no'}`,
+            `${file}: ${entry.size} switch(es), ${armsOf(entry)} arm(s), default ${defaultState}, home ${inHome ? 'yes' : 'no'}`,
         )
     }
     console.log(
         `${NAME}: ${totals.switches} switch(es) over ${STORED_KIND_ENUM}, ${totals.arms} arm(s), ` +
-            `${totals.files} file(s), read with ${version}`,
+            `${totals.files} file(s), read with ${version}${allUnits ? '' : ' (units whose text mentions the enum)'}`,
     )
-    console.log(`${NAME}: home is ${TABLE_PATH} (the split and directory table; see the file comment)`)
+    console.log(`${NAME}: home is ${TABLE_PATH} (the split, directory and enum table; see the file comment)`)
     console.log(`guard-count: ${NAME} ${totals.arms}`)
 }
 
