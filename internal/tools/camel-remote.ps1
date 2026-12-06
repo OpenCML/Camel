@@ -3657,6 +3657,12 @@ fi
 echo '__CAMEL_REMOTE_AST_FILE_BEGIN__'
 base64 "$R/test/plans/feat/parse/golden/ast_hashes.txt"
 echo '__CAMEL_REMOTE_AST_FILE_END__'
+# The record was just rewritten in the host's checkout, and that checkout is a working tree this tool
+# reuses: a modified file there is what the next run's forced checkout refuses to overwrite
+# (`build-not-made`), so the write-back puts the file back. The copy that matters has already left on
+# this stream, and the caller writes it into the workstation tree.
+git -C "$R" checkout -- test/plans/feat/parse/golden/ast_hashes.txt 2>/dev/null || true
+echo '[camel-remote] the host checkout is clean again: its copy of the AST record was put back'
 '@.Replace('TAG', $verifyTag).Replace('NOTE', $astBuiltNote).Replace('ONLY', $astOnlyArgs).Replace('DROP', $astDropArgs)
     } else { ':' }
 
@@ -6909,6 +6915,13 @@ if ($FromThisRun -and $FetchFile -ne '') {
             } else {
                 [System.IO.File]::WriteAllText($astTarget, $astText, (New-Object System.Text.UTF8Encoding($false)))
                 $astAfter = @(Get-Content -LiteralPath $astTarget)
+                # What the workstation tree now holds, so a caller can compare it with what it had: the
+                # hash of the file written, and how many lines it gained or lost. The line numbers are
+                # the record's, not this run's, because that is how a reader opens the file.
+                $astHash = (Get-FileHash -LiteralPath $astTarget -Algorithm SHA256).Hash.ToLowerInvariant()
+                $astDelta = $astAfter.Count - $astBefore.Count
+                Write-Host ("[camel-remote] AST snapshot: wrote {0} ({1} line(s), {2:+0;-0;0} vs before), sha256 {3}" -f `
+                    $astTarget, $astAfter.Count, $astDelta, $astHash)
                 $astBeforeSet = [System.Collections.Generic.HashSet[string]]::new()
                 foreach ($astLine in $astBefore) { [void]$astBeforeSet.Add($astLine) }
                 $astAfterSet = [System.Collections.Generic.HashSet[string]]::new()
