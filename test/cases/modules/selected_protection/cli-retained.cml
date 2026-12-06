@@ -1,10 +1,12 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+import debug
+
 // A demanded print that a selected multiply-zero rule can discard.
 
 func probe(a: int) => int {
-    return println(a) * 0
+    return debug::print(a) * 0
 }
 func main() {
     println(probe(41))

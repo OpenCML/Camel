@@ -1,10 +1,11 @@
 // Two effects on the same resource (the console) keep the written order without a sync block.
 // Run: camel docs/tutorial/examples/10_same_resource.cml
 
-func report() => int {
-    return 5->println->println
+func report() {
+    println(5)
+    println(5)
 }
 
-func main() sync {
-    println(report())
+func main() {
+    report()
 }

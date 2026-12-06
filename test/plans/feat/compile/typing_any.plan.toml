@@ -115,7 +115,6 @@ const out = input.normalized.stdout.trim()
 const want = [
   'true [1, 2] (1, a) { k: 2.5 }',
   '41',
-  '42',
   '[1] and (2, b)',
   '{"a":[1,2],"b":[true,"x"]} [',
   '  1.5',
@@ -124,6 +123,17 @@ const want = [
 assert(out === want, `unexpected output: ${out}`)
 }
 """
+timeout_ms = 10000
+
+[[tests]]
+name = "any_typing.println_gives_back_nothing"
+desc = "`println` gives back nothing (design principles 3.1), so its result is not a value an operator can take: `println(41) + 1` is a type error, and watching a value on its way through an expression is `debug::print(x)`, which gives it back"
+kind = "negative"
+case = "../../../cases/compile/any_typing/println_gives_back_nothing.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_output_contains = ["println_gives_back_nothing.cml:6:", "No matching function found for argument types: <> (void, int)", "operator '+' is not defined for these operand types"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]

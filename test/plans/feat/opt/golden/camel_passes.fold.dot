@@ -7,7 +7,7 @@ digraph GraphIR {
             N00 [label="6", type="DATA", origin=<ORIGIN>, span="18:16-18:17", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
             N01 [label="4", type="DATA", origin=<ORIGIN>, span="19:16-19:17", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
             N02 [label="2", type="DATA", origin=<ORIGIN>, span="20:16-20:17", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
-            N03 [label=":io/println", type="OPER", origin=<ORIGIN>, span="21:4-21:11", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
+            N03 [label=":io/println", type="OPER", origin=<ORIGIN>, span="21:4-21:11", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="void"];
             N04 [label="0", type="DATA", origin=<ORIGIN>, span="22:11-22:12", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
             N05 [label="GATE", type="GATE", value_type="int"];
             N06 [label="10", type="DATA", origin=<ORIGIN>, span="19:14-19:15", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
@@ -22,7 +22,7 @@ digraph GraphIR {
             O03 [label="EXIT", type="EXIT"];
             N08 [label="2", type="DATA", origin=<ORIGIN>, span="26:12-26:13", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
             N09 [label="3", type="DATA", origin=<ORIGIN>, span="27:12-27:13", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
-            N0A [label=":io/println", type="OPER", origin=<ORIGIN>, span="28:4-28:11", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="bool"];
+            N0A [label=":io/println", type="OPER", origin=<ORIGIN>, span="28:4-28:11", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="void"];
             N0B [label="0", type="DATA", origin=<ORIGIN>, span="29:11-29:12", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
             N0C [label="GATE", type="GATE", value_type="int"];
             N0D [label="true", type="DATA", origin=<ORIGIN>, span="28:14-28:15", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="bool"];
@@ -40,7 +40,7 @@ digraph GraphIR {
             N10 [label=":op/mul_l", type="OPER", origin=<ORIGIN>, span="33:14-33:15", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
             N11 [label="1", type="DATA", origin=<ORIGIN>, span="33:20-33:21", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
             N12 [label=":op/add_l", type="OPER", origin=<ORIGIN>, span="33:18-33:19", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
-            N13 [label=":io/println", type="OPER", origin=<ORIGIN>, span="33:4-33:11", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
+            N13 [label=":io/println", type="OPER", origin=<ORIGIN>, span="33:4-33:11", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="void"];
             N14 [label="0", type="DATA", origin=<ORIGIN>, span="34:11-34:12", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
             N15 [label="GATE", type="GATE", value_type="int"];
             F04 -> N0E [label="0", type="NORM_PORT"];
@@ -55,13 +55,13 @@ digraph GraphIR {
         }
         O01 [label="EXIT", type="EXIT"];
         N16 [label="chain", type="FUNC", origin=<ORIGIN>, span="38:12-38:19", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
-        N17 [label=":io/println", type="OPER", origin=<ORIGIN>, span="38:4-38:11", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
+        N17 [label=":io/println", type="OPER", origin=<ORIGIN>, span="38:4-38:11", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="void"];
         N18 [label="compare", type="FUNC", origin=<ORIGIN>, span="39:12-39:21", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
-        N19 [label=":io/println", type="OPER", origin=<ORIGIN>, span="39:4-39:11", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
+        N19 [label=":io/println", type="OPER", origin=<ORIGIN>, span="39:4-39:11", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="void"];
         N1A [label="4", type="DATA", origin=<ORIGIN>, span="40:17-40:18", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
         N1B [label="live", type="FUNC", origin=<ORIGIN>, span="40:12-40:19", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
-        N1C [label=":io/println", type="OPER", origin=<ORIGIN>, span="40:4-40:11", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="int"];
-        N1D [label="GATE", type="GATE", value_type="int"];
+        N1C [label=":io/println", type="OPER", origin=<ORIGIN>, span="40:4-40:11", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="void"];
+        N1D [label="GATE", type="GATE", value_type="void"];
         N1D -> O01 [label="0", type="EXIT"];
         N16 -> N17 [label="0|0", type="NORM"];
         N16 -> N17 [label="SYNC", type="SYNC"];
@@ -78,8 +78,8 @@ digraph GraphIR {
         N1C -> N1D [label="SYNC", type="SYNC"];
     }
     O00 [label="EXIT", type="EXIT"];
-    N1E [label="Function(graph=main, tupleSlots=0)", type="DATA", origin=<ORIGIN>, span="37:0-41:1", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="() => int uses var console"];
-    N1F [label="CALL", type="CALL", value_type="int"];
+    N1E [label="Function(graph=main, tupleSlots=0)", type="DATA", origin=<ORIGIN>, span="37:0-41:1", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_subject.cml", value_type="() => void uses var console"];
+    N1F [label="CALL", type="CALL", value_type="void"];
     N1F -> O00 [label="0", type="EXIT"];
     N1E -> N1F [label="0|0", type="WITH"];
 }

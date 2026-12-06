@@ -1,0 +1,8 @@
+// `println` gives back nothing (design principles 3.1: the program's output is an effect, not a
+// value), so its result cannot be used as one. The addition below is a type error, and this case is
+// the reading of that error: a program that wants to watch a value on its way through an expression
+// writes `debug::print(x)`, which gives the value back.
+func main() sync {
+    let n = println(41) + 1
+    println(n)
+}

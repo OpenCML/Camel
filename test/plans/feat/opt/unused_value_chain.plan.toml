@@ -28,7 +28,8 @@ case = "../../../cases/opt/generic/unused_effect_chain.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["stdout_normalized"]
-expect_stdout_exact = "5\n6\n"
+expect_stdout_exact = ""
+expect_stderr_contains = ["] 5", "] 6"]
 
 [[tests]]
 name = "unused_effect_chain.dce"
@@ -37,7 +38,8 @@ case = "../../../cases/opt/generic/unused_effect_chain.cml"
 args = ["${case}", "std::cxx::dce", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["stdout_normalized"]
-expect_stdout_exact = "5\n6\n"
+expect_stdout_exact = ""
+expect_stderr_contains = ["] 5", "] 6"]
 
 [[tests]]
 name = "unused_effect_chain.opt"
@@ -47,7 +49,8 @@ case = "../../../cases/opt/generic/unused_effect_chain.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["stdout_normalized"]
-expect_stdout_exact = "5\n6\n"
+expect_stdout_exact = ""
+expect_stderr_contains = ["] 5", "] 6"]
 
 [[tests]]
 name = "unused_effect_chain.opt_nvm"
@@ -55,7 +58,8 @@ tier = "slow"
 desc = "`std::opt std::nvm`, the pipeline the report names: the optimized graph runs the prints exactly as the program writes them."
 case = "../../../cases/opt/generic/unused_effect_chain.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_stdout_exact = "5\n6\n"
+expect_stdout_exact = ""
+expect_stderr_contains = ["] 5", "] 6"]
 
 [[tests]]
 name = "unused_effect_chain.graph"
@@ -98,7 +102,8 @@ case = "../../../cases/opt/generic/unused_effect_chain_param.cml"
 args = ["${case}", "--arg", "x=3", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["stdout_normalized"]
-expect_stdout_exact = "5\n6\n"
+expect_stdout_exact = ""
+expect_stderr_contains = ["] 5", "] 6"]
 
 [[tests]]
 name = "unused_effect_chain_param.dce"
@@ -107,7 +112,8 @@ case = "../../../cases/opt/generic/unused_effect_chain_param.cml"
 args = ["${case}", "--arg", "x=3", "std::cxx::dce", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["stdout_normalized"]
-expect_stdout_exact = "5\n6\n"
+expect_stdout_exact = ""
+expect_stderr_contains = ["] 5", "] 6"]
 
 [[tests]]
 name = "unused_effect_chain_param.opt_nvm"
@@ -115,7 +121,8 @@ tier = "slow"
 desc = "The non-constant shape through `std::opt std::nvm`: the prints run in written order."
 case = "../../../cases/opt/generic/unused_effect_chain_param.cml"
 args = ["${case}", "--arg", "x=3", "std::opt", "std::nvm"]
-expect_stdout_exact = "5\n6\n"
+expect_stdout_exact = ""
+expect_stderr_contains = ["] 5", "] 6"]
 
 [[tests]]
 name = "unused_pure_chain.dce_graph"

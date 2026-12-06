@@ -32,14 +32,13 @@ namespace {
 
 /// What `print` and `println` write for their arguments, without a line end: the arguments
 /// separated by one space, or, with a format (`print<fmt>(...)`), the format with the
-/// arguments put in. Returns the first argument (an effect function returns a value, design
-/// principles 3.1), null when there is none. `count` is how many ordinary arguments to write, so
-/// the operation that writes an observed value can leave out the position its call was given.
+/// arguments put in. The write gives back nothing (design principles 3.1): the program's own
+/// output is an effect, not a value. `count` is how many ordinary arguments to write, so the
+/// operation that writes an observed value can leave out the position its call was given.
 /// `formatted` says whether a format was given.
-slot_t writeArguments(
+void writeArguments(
     ArgsView &with, ArgsView &norm, std::ostringstream &out, bool &formatted, size_t count) {
-    slot_t result = norm.size() > 0 ? norm.slot(0) : NullSlot;
-    formatted     = with.size() > 0;
+    formatted = with.size() > 0;
     if (!formatted) {
         for (size_t i = 0; i < count; i++) {
             if (i > 0) {
@@ -47,7 +46,7 @@ slot_t writeArguments(
             }
             printSlot(out, norm.slot(i), norm.type(i));
         }
-        return result;
+        return;
     }
     String *fmtStrObj  = with.get<String *>(0);
     std::string fmtStr = fmtStrObj->toString();
@@ -109,7 +108,6 @@ slot_t writeArguments(
     } catch (const fmt::format_error &e) {
         throwRuntimeFault(RuntimeDiag::FormatFailed, std::string(fmtStr), std::string(e.what()));
     }
-    return result;
 }
 
 } // namespace
@@ -117,35 +115,37 @@ slot_t writeArguments(
 // The text of one call is built whole and handed to the console in one write
 // (camel/utils/console.h), so calls running at the same time never cut each other's lines.
 // `print` ends nothing with a line end, with a format or without; `println` ends what it
-// writes with exactly one (design principles 10.6).
+// writes with exactly one (design principles 10.6). Neither gives back the value it wrote: the
+// program's output is an effect and not a value (design principles 3.1), and watching a value is
+// `debug::print`.
 slot_t __op_print__(ArgsView &with, ArgsView &norm, Context &ctx) {
     std::ostringstream out;
-    bool formatted      = false;
-    const slot_t result = writeArguments(with, norm, out, formatted, norm.size());
+    bool formatted = false;
+    writeArguments(with, norm, out, formatted, norm.size());
     // A formatted print is flushed as it was when it ended a line.
     camel::utils::writeStdout(out.str(), formatted);
-    return result;
+    return NullSlot;
 }
 
 slot_t __op_println__(ArgsView &with, ArgsView &norm, Context &ctx) {
     std::ostringstream out;
-    bool formatted      = false;
-    const slot_t result = writeArguments(with, norm, out, formatted, norm.size());
+    bool formatted = false;
+    writeArguments(with, norm, out, formatted, norm.size());
     out << '\n';
     camel::utils::writeStdout(out.str(), true);
-    return result;
+    return NullSlot;
 }
 
-// `eprintln` is `println` on the standard error stream: same text, one line end, and the first
-// argument given back (design principles 3.1). It is in the prelude (the rule on question 2), so a
-// program writes it without an import.
+// `eprintln` is `println` on the standard error stream: same text, one line end, and nothing given
+// back (design principles 3.1). It is in the prelude (the rule on question 2), so a program writes
+// it without an import.
 slot_t __op_eprintln__(ArgsView &with, ArgsView &norm, Context &ctx) {
     std::ostringstream out;
-    bool formatted      = false;
-    const slot_t result = writeArguments(with, norm, out, formatted, norm.size());
+    bool formatted = false;
+    writeArguments(with, norm, out, formatted, norm.size());
     out << '\n';
     camel::utils::writeStderr(out.str());
-    return result;
+    return NullSlot;
 }
 
 // `debug::print` (design principles 3.1): the observation of a value on its way through a

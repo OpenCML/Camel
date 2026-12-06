@@ -9,13 +9,15 @@
 //                  type, so the difference is the position and not the type.
 //
 // `effect_mul_zero` used to be the third difference and is kept in the corpus as the agreement
-// instead: `println(5) * 0`. The legacy law table has no `x * 0` law and leaves it alone; the rules
-// library has `int_mul_zero`, which would replace the product by the constant 0 and leave the print
+// instead: `debug::print(5) * 0`. The legacy law table has no `x * 0` law and leaves it alone; the rules
+// library has `int_mul_zero`, which would replace the product by the constant 0 and leave the observation
 // without a user, and the engine refuses that match, because the part the right side drops is a
 // call and not a pure computation (design principles 9.7). Both sides therefore keep the effect, and
 // the two entries that pin it -- `algebra_rules.divergence.library_runs` for the values and
 // `algebra_rules.divergence.differs` for the graph -- turn red if a rule or an engine change drops
 // it again.
+
+import debug
 
 func anchor_add(x: int) => int {
     return x + 0
@@ -26,7 +28,7 @@ func anchor_mul32(x: i32) => i32 {
 }
 
 func effect_mul_zero() => int sync {
-    let a = println(5) * 0
+    let a = debug::print(5) * 0
     println(a)
     return 0
 }

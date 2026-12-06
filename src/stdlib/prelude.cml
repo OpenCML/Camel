@@ -834,42 +834,44 @@ export func error(kind: string, message: string = '') => Error
 
 // ---- input and output ----
 
-/// Writes the arguments, separated by spaces, without a line end, and gives back the first one
-/// (so that the write can be part of the data flow). The other arguments may each have a type
-/// of their own. With a format, print<fmt>(...), writes the format with the arguments put in,
-/// also without a line end.
+/// Writes the arguments, separated by spaces, without a line end, and gives back nothing: the
+/// write is the program's output, not a value (design principles 3.1). The other arguments may
+/// each have a type of their own. With a format, print<fmt>(...), writes the format with the
+/// arguments put in, also without a line end. To watch a value on its way through a pipeline,
+/// write `debug::print(x)`, which gives `x` back.
 /// @example print('a', 1)    // a 1
 #op(':io/print')
 with <fmt: string>
-export func print::<T>(x: T, ...rest) => T panic
+export func print::<T>(x: T, ...rest) => void panic
 #op(':io/print')
-export func print::<T>(x: T, ...rest) => T panic
+export func print::<T>(x: T, ...rest) => void panic
 #op(':io/print')
 export func print() => void panic
 
-/// Writes the arguments, separated by spaces, and a line end, and gives back the first one (so
-/// that the write can be part of the data flow). The other arguments may each have a type of
-/// their own. With a format, println<fmt>(...), writes the format with the arguments put in and
-/// one line end.
+/// Writes the arguments, separated by spaces, and a line end, and gives back nothing: the write
+/// is the program's output, not a value (design principles 3.1). The other arguments may each
+/// have a type of their own. With a format, println<fmt>(...), writes the format with the
+/// arguments put in and one line end. To watch a value on its way through a pipeline, write
+/// `debug::print(x)`, which gives `x` back.
 /// @example println('a', 1)    // a 1
 #op(':io/println')
 with <fmt: string>
-export func println::<T>(x: T, ...rest) => T panic
+export func println::<T>(x: T, ...rest) => void panic
 #op(':io/println')
-export func println::<T>(x: T, ...rest) => T panic
+export func println::<T>(x: T, ...rest) => void panic
 #op(':io/println')
 export func println() => void panic
 
 /// Writes the arguments, separated by spaces, and a line end, to standard error, and gives back
-/// the first one (so that the write can be part of the data flow). The other arguments may each
-/// have a type of their own. With a format, eprintln<fmt>(...), writes the format with the
-/// arguments put in and one line end.
+/// nothing: the write is the program's output, not a value (design principles 3.1). The other
+/// arguments may each have a type of their own. With a format, eprintln<fmt>(...), writes the
+/// format with the arguments put in and one line end.
 /// @example eprintln('a', 1)    // a 1
 #op(':io/eprintln')
 with <fmt: string>
-export func eprintln::<T>(x: T, ...rest) => T panic
+export func eprintln::<T>(x: T, ...rest) => void panic
 #op(':io/eprintln')
-export func eprintln::<T>(x: T, ...rest) => T panic
+export func eprintln::<T>(x: T, ...rest) => void panic
 #op(':io/eprintln')
 export func eprintln() => void panic
 
