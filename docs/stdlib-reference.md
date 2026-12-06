@@ -485,45 +485,47 @@ position of the call. `return error(...)` hands it out of a function declared `T
 #### `print`
 
 ```camel
-print: <fmt: string> (x: T, ...rest) => T panic
-print: (x: T, ...rest) => T panic
+print: <fmt: string> (x: T, ...rest) => void panic
+print: (x: T, ...rest) => void panic
 print: () => void panic
 ```
 
-Writes the arguments, separated by spaces, without a line end, and gives back the first one
-(so that the write can be part of the data flow). The other arguments may each have a type
-of their own. With a format, print<fmt>(...), writes the format with the arguments put in,
-also without a line end.
+Writes the arguments, separated by spaces, without a line end, and gives back nothing: the
+write is the program's output, not a value (design principles 3.1). The other arguments may
+each have a type of their own. With a format, print<fmt>(...), writes the format with the
+arguments put in, also without a line end. To watch a value on its way through a pipeline,
+write `debug::print(x)`, which gives `x` back.
 
 - Example: `print('a', 1)` gives `a 1`
 
 #### `println`
 
 ```camel
-println: <fmt: string> (x: T, ...rest) => T panic
-println: (x: T, ...rest) => T panic
+println: <fmt: string> (x: T, ...rest) => void panic
+println: (x: T, ...rest) => void panic
 println: () => void panic
 ```
 
-Writes the arguments, separated by spaces, and a line end, and gives back the first one (so
-that the write can be part of the data flow). The other arguments may each have a type of
-their own. With a format, println<fmt>(...), writes the format with the arguments put in and
-one line end.
+Writes the arguments, separated by spaces, and a line end, and gives back nothing: the write
+is the program's output, not a value (design principles 3.1). The other arguments may each
+have a type of their own. With a format, println<fmt>(...), writes the format with the
+arguments put in and one line end. To watch a value on its way through a pipeline, write
+`debug::print(x)`, which gives `x` back.
 
 - Example: `println('a', 1)` gives `a 1`
 
 #### `eprintln`
 
 ```camel
-eprintln: <fmt: string> (x: T, ...rest) => T panic
-eprintln: (x: T, ...rest) => T panic
+eprintln: <fmt: string> (x: T, ...rest) => void panic
+eprintln: (x: T, ...rest) => void panic
 eprintln: () => void panic
 ```
 
 Writes the arguments, separated by spaces, and a line end, to standard error, and gives back
-the first one (so that the write can be part of the data flow). The other arguments may each
-have a type of their own. With a format, eprintln<fmt>(...), writes the format with the
-arguments put in and one line end.
+nothing: the write is the program's output, not a value (design principles 3.1). The other
+arguments may each have a type of their own. With a format, eprintln<fmt>(...), writes the
+format with the arguments put in and one line end.
 
 - Example: `eprintln('a', 1)` gives `a 1`
 
