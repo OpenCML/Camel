@@ -24,7 +24,7 @@ func (x: int) => int { x + 1 }   // lambda, see 6.9
 
 - The elements of an array literal must have the same type. An element is **a position with an expected type** ([3.3.1](03_data_model.md#331-arrays)): with a context every element takes that type, so the elements of `let xs: float[] = [1, 2.0]` are `float`; with none, the number literals of one array take the widest kind (integer < decimal), so `[1, 2.0]` is a `float[]` (as Go's untyped constants do). The element type of the empty array `[]` comes from the context: `let xs: int[] = []`, `[] as Map<string, int>`.
 - The keys of a struct literal are identifiers. A field is such a position too: in `let p: P = { a: 1, b: 2.0 }` (`P = { a: float, b: float }`) the `1` is a `float`. A field written as a name is a variable, not converted: a type it does not fit is `SemanticDiag::DeclaredTypeMismatch`.
-- **A list comprehension** `[e for x in xs if c]`: `x` has the element type of `xs`, `if c` may be left out, and the result is the array of the rounds' values of `e` by index (with `if c`, only the rounds where the condition holds). It is a loop that collects by index in order: the graph holds a `LOOP`, and the values, effects and faults of the rounds all follow the index, so **its result is always determinate**. When the rounds' accesses do not conflict, an optimisation pass may rewrite it into an `EACH` that runs in parallel, with the same value and the same faults, so writing a comprehension needs no thought about whether the rounds are independent; to give up the order between rounds, write `each` ([6.8.7](#687-each-find-and-race)). `xs->map<f>` and `xs->filter<p>` are the same ordered kind: a `loop` with `yield`, handing out a stream that is collected into an array where an array is expected ([6.10](#610-higher-order-operators)). It nests, and it may stand wherever an expression may. A source that is not an array is `SemanticDiag::ComprehensionSourceRefused`.
+- **A list comprehension** `[e for x in xs if c]`: `x` has the element type of `xs`, `if c` may be left out, and the result is the array of the rounds' values of `e` by index (with `if c`, only the rounds where the condition holds). It is a loop that collects by index in order: the graph holds a `LOOP`, and the values, effects and faults of the rounds all follow the index, so **its result is always determinate**. When the rounds' accesses do not conflict, an optimisation pass may rewrite it into an `EACH` that runs in parallel, with the same value and the same faults, so writing a comprehension needs no thought about whether the rounds are independent; to give up the order between rounds, write `each` ([6.8.7](#687-each-find-and-race)). `xs->map<f>` and `xs->filter<p>` are ordered loops of the same kind: an array in gives an array out, and a stream in gives a stream out ([6.10](#610-higher-order-operators)). It nests, and it may stand wherever an expression may. A source that is not an array is `SemanticDiag::ComprehensionSourceRefused`.
 - **A spread is not in the language**: `...xs` written in a literal is an ordinary syntax error (`...` is written only in a relative module name, `import ...module`). To join arrays write `concat(xs, ys)`.
 
 ### 6.2.1 Formatted strings
@@ -827,18 +827,16 @@ func main() sync {
 
 | Form | Result | Order |
 |---|---|---|
-| `xs->map<f>` | A stream of each element passed through `f`; collected into an array where an array is expected | In element order; when `f` has effects, they happen in the order of the elements |
-| `xs->filter<p>` | A stream of the elements for which `p` is true; collected into an array the same way | Same as above |
+| `xs->map<f>` | Each element passed through `f`: an array when `xs` is an array, a stream when it is a stream | In element order; when `f` has effects, they happen in the order of the elements |
+| `xs->filter<p>` | The elements for which `p` is true: an array when `xs` is an array, a stream when it is a stream | Same as above |
 | `xs->fold<f, init>` | All elements merged with `f` from left to right, each step using the previous step's result; `init` for an empty array | In element order |
 | `xs->foreach<f>` | None; calls `f` for each element | In element order |
 
 ```cml
 func main() sync {
     let xs = 1..6
-    let squares: int[] = xs->map<func (x) { x * x }>
-    let evens: int[] = xs->filter<func (x) { x % 2 == 0 }>
-    println(squares)
-    println(evens)
+    println(xs->map<func (x) { x * x }>)
+    println(xs->filter<func (x) { x % 2 == 0 }>)
     println(xs->fold<func (acc: int, x: int) => int { acc + x }, 0>)
     xs->filter<func (x) { x > 3 }>->foreach<func (x) sync { println('item', x) }>
 }
@@ -852,7 +850,7 @@ item 4
 item 5
 ```
 
-`map` and `filter` are an ordered `loop` with `yield`: `xs->map<f>` is `loop for x in xs do yield f(x)`, and `xs->filter<p>` is `loop for x in xs do if p(x) then yield x`. An array, a range and a stream are all iteration spaces; the exit is a stream ([7.3.2](07_statements.md#732-streams)), and for an array give the expected type (`let ys: int[] = xs->map<f>`, as a range is collected into an array) or write `->collect`. A chain of calls fuses into one loop and builds no intermediate array: `xs->map<f>->filter<p>->sum` is one loop. The element function need not be pure; parallelism comes from purity, not from the way it is written: when the element function is pure and no state passes between rounds, the executor still computes them in parallel and hands them out in the original order.
+`map` and `filter` are an ordered `loop` with `yield`: the stream version of `xs->map<f>` is `loop for x in xs do yield f(x)`, and of `xs->filter<p>` is `loop for x in xs do if p(x) then yield x`. **The output follows the input**: each has two overloads, an array in giving an array out (the same loop with `->collect` at its exit) and a stream in giving a stream out ([7.3.2](07_statements.md#732-streams)); an array argument picks the array version, so the results in the example above are arrays. A chain of calls picks the array version all the way, and fuses into one loop in which the intermediate arrays disappear: `xs->map<f>->filter<p>->sum` is one loop. The two roads give different results only when `f` has effects or the chain stops early (such as `take`): the array version is "do `f` to every element"; for lazy stream processing over an array, write `->stream` in front, after which the stream versions are picked all the way, and `->collect` at the end for a value (`xs->stream->map<f>->take<10>->collect` does `f` only to the first 10 elements asked for). The element function need not be pure; parallelism comes from purity, not from the way it is written: when the element function is pure and no state passes between rounds, the executor still computes them in parallel and hands them out in the original order.
 
 These operators are written with `loop`, and the rules of order and parallelism are in [4.8](04_execution_model.md#48-order-in-higher-order-operators). `foreach` calls `f` in index order, and the effects in `f` run as usual (a function body is a region, [4.3.2](04_execution_model.md#432-a-functions-behaviour-is-decided-by-the-function-itself)); when effects on different resources in `f` must also keep the order written, make its body a sync block (`=> sync { ... }`). A function with `var` parameters cannot be handed to these operators.
 
