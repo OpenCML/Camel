@@ -4042,8 +4042,12 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // nobody explains gets read as a defect.
     const failures = noToken
         ? [
-              `no token: the pool gave this case none within CAMEL_TOKEN_WAIT_S (${process.env.CAMEL_TOKEN_WAIT_S || 300} s), ` +
-                  'so it did not run and nothing was measured. The reading of this case is missing, not red',
+              leaseOfRun?.failure === 'gone'
+                  ? `no token: the pool's helper exited (${leaseOfRun.failureWhy}) before it answered, ` +
+                        'so no token was ever asked for and this case did not run. Nothing was measured; the ' +
+                        'pool was not asked and this case was not refused by it'
+                  : `no token: the pool gave this case none within CAMEL_TOKEN_WAIT_S (${process.env.CAMEL_TOKEN_WAIT_S || 300} s), ` +
+                        'so it did not run and nothing was measured. The reading of this case is missing, not red',
               ...String(proc.stderr).split('\n').filter((line) => line.startsWith('host-tokens: no ')).slice(0, 1),
           ]
         : logContext.options.compileOnly
@@ -7382,7 +7386,9 @@ async function main() {
             + ` (scratch ${(slotTiming.scratch_ms_total / 1000).toFixed(1)} s, prep ${(slotTiming.prep_ms_total / 1000).toFixed(1)} s, spawn ${(slotTiming.spawn_ms_total / 1000).toFixed(1)} s)`
             + `, token take 0 per case`
             + (lease !== null
-                ? ` (lease: ${(lease.firstWaitMs / 1000).toFixed(1)} s for the first token, ${(lease.helperMs / 1000).toFixed(1)} s in ${lease.calls} helper calls)`
+                ? lease.failure === 'gone'
+                    ? ` (lease: the helper exited (${lease.failureWhy}) after ${lease.calls} call(s) -- no token was asked for, so there is no wait to report)`
+                    : ` (lease: ${(lease.firstWaitMs / 1000).toFixed(1)} s for the first token, ${(lease.helperMs / 1000).toFixed(1)} s in ${lease.calls} helper calls)`
                 : '')
             + `, validation ${(slotTiming.validate_ms_total / 1000).toFixed(1)} s over ${slotTiming.validated_cases}`
             + `, probes ${(slotTiming.probe_ms_total / 1000).toFixed(1)} s over ${slotTiming.probed_cases}`
@@ -7425,8 +7431,12 @@ async function main() {
                   + `, served in one request (no growth, no share)`
                   + `, gave back at the tail ${leaseOfRun.stats.tail}x (-${leaseOfRun.stats.tailTokens})`
                   + `, queued ticks ${leaseOfRun.stats.queuedTicks}/${leaseOfRun.stats.ticks}`
-                  + (leaseOfRun.failed ? ', no token within the wait' : '')
-                  + `, tokenWaitSeconds=${(leaseOfRun.firstWaitMs / 1000).toFixed(1)}`
+                  + (leaseOfRun.failed
+                      ? leaseOfRun.failure === 'gone'
+                          ? `, the helper exited (${leaseOfRun.failureWhy}) before it answered, so this run took no token`
+                          : ', no token within the wait'
+                      : '')
+                  + (leaseOfRun.failure === 'gone' ? '' : `, tokenWaitSeconds=${(leaseOfRun.firstWaitMs / 1000).toFixed(1)}`)
                 : '')
         )
     }

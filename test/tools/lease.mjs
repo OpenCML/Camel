@@ -134,6 +134,10 @@ export class Helper {
         this.pending = []
         this.buffer = ''
         this.gone = false
+        // How the child went, when it went: an answer that says `gone` is not an answer about the pool,
+        // and a run that prints "no token within the wait" for it claims a wait that never happened.
+        this.exitCode = null
+        this.exitSignal = null
         this.chain = Promise.resolve()
         this.ready = null
         this.child = spawn('bash', [script, 'lease'], {
@@ -143,7 +147,7 @@ export class Helper {
         this.child.stdin.on('error', () => {})
         this.child.stdout.setEncoding('utf8')
         this.child.stdout.on('data', (chunk) => this.onData(chunk))
-        this.child.on('close', () => this.onGone())
+        this.child.on('close', (code, signal) => this.onGone(code, signal))
         this.started = new Promise((resolve) => {
             this.ready = resolve
         })
@@ -161,11 +165,33 @@ export class Helper {
         }
     }
 
-    onGone() {
+    onGone(code = null, signal = null) {
         this.gone = true
+        this.exitCode = code
+        this.exitSignal = signal
+        // A lease that exits 0 is still a lease that left: its `trap 'exit 0' TERM` makes "I was stopped"
+        // look like "I finished", so the one thing the record can say that a reader can act on is whether
+        // a request was waiting when it went.
+        this.closedWhileWaiting = this.pending.length > 0
         this.ready()
         for (const settle of this.pending) settle(['gone'])
         this.pending = []
+    }
+
+    /**
+     * Why the helper is not there, in the words a reader can check: the exit code the helper chose (the
+     * taker's refusals are 3, 4 and 6), or the signal that stopped it. Nothing here says anything about
+     * the pool -- a helper that exited before it answered never asked for a token, so a run that reports
+     * this must not report a wait either.
+     */
+    goneReason() {
+        if (!this.gone) return ''
+        const how = this.exitSignal
+            ? `killed by signal ${this.exitSignal}`
+            : this.exitCode === null || this.exitCode === undefined
+            ? 'its pipe closed'
+            : `exit code ${this.exitCode}`
+        return this.closedWhileWaiting ? `${how} while a request was waiting` : how
     }
 
     /** One request, one answer, in order. */
@@ -187,6 +213,9 @@ export class Helper {
         const a = await this.request(`hold ${width}`)
         if (a[0] === 'held') return { got: true, held: Number(a[1]), nice: Number(a[2]) || 0, waitMs: Number(a[3]) || 0 }
         if (a[0] === 'covered') return { got: true, covered: true, held: 0, nice: 0, waitMs: 0 }
+        // `gone` is the helper leaving, not the pool answering: the request was never put to the pool, so
+        // the caller must not turn this into a wait of zero seconds (see `goneReason`).
+        if (a[0] === 'gone') return { got: false, gone: true, why: this.goneReason(), held: 0, nice: 0, waitMs: 0 }
         return { got: false, held: 0, nice: 0, waitMs: Number(a[1]) || 0 }
     }
 
@@ -231,6 +260,10 @@ export class Lease {
         this.held = 0
         this.nice = 0
         this.failed = false
+        // `wait` is the pool answering none after the wait; `gone` is the helper leaving before it was
+        // asked. The two are different readings and the run prints them differently (see `start`).
+        this.failure = null
+        this.failureWhy = ''
         this.covered = false
         this.firstWaitMs = 0
         this.busy = false
@@ -264,6 +297,11 @@ export class Lease {
         this.firstWaitMs = answer.waitMs
         if (!answer.got) {
             this.failed = true
+            // The helper leaving is not the pool saying no: no token was asked for, so there is no wait to
+            // report either. Keeping the two apart is what stops a dead helper being read as a zero-second
+            // wait on a pool that had free tokens.
+            this.failure = answer.gone ? 'gone' : 'wait'
+            this.failureWhy = answer.why || ''
             this.slots.setCapacity(Number.MAX_SAFE_INTEGER)
             return
         }
@@ -351,6 +389,8 @@ export class Lease {
             spanMs,
             avgHeld: spanMs > 0 ? heldMs / spanMs : this.held,
             firstWaitMs: this.firstWaitMs,
+            failure: this.failure,
+            failureWhy: this.failureWhy,
             helperMs: this.helperMs,
             calls: this.calls,
         }
