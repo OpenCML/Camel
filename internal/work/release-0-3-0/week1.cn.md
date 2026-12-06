@@ -25,7 +25,7 @@
 
 | 项 | 车道 | 状态 | 交回 sha | 验收读数 |
 |---|---|---|---|---|
-| 块修饰符与 `atomic` 的位置检查 | lane-enter-shape | 在做 | — | 先做前端半（`T[...]`→`T` 取元素 + 端口检查） |
+| 块修饰符与 `atomic` 的位置检查 | lane-enter-shape（**中项，见下**） | 在做 | — | 解析器位置检查已可编（`BUILD_EXIT=0`）；9 个用例与 18 条条目要按“每轮语境”重写，非小项 |
 | `constas` 写在任何参数上与 `has_aux` | lane-enter-shape | 未开 | — | — |
 | 编译期值的封闭集合 | lane-enter-shape | 未开 | — | — |
 | 循环状态的类型与标注 | lane-kinds-oper（改派） | 在做 | — | 见 small-items-b 四项之一 |
@@ -56,6 +56,7 @@
 | 资源纳入类型（区③） | lane-oper-shape-guard | 在做 | — | 枝 `lane/release-0-3-0-resource-in-type`，计划已交 |
 | 计时改库函数（接资源纳入类型） | lane-oper-shape-guard | 未开 | — | 周末接上 |
 | 被动的调试观察 | lane-misc | 未开 | — | 先交三五行计划 |
+| 块修饰符与 `atomic` 的位置检查 | lane-enter-shape | 在做 | — | 解析器位置检查已可编（`BUILD_EXIT=0`、87 steps/18.5 s）；9 个用例按“每轮语境”`each … do atomic` 重写 + 18 条计划条目 + AST 重录，一次提交；**实现为“`EachBody` 区内套 `Atomic` 区”，与设计页 EACH 负载形态有偏差（已记账、转决策者）** |
 
 ## 三条大线
 
