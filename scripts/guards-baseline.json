@@ -1,8 +1,11 @@
 {
-    "_caps": ["check-internal-files", "check-internal-lines"],
+    "_caps": [
+        "check-internal-files",
+        "check-internal-lines"
+    ],
     "check-edge-kind-layer": 147,
     "check-effect-facts": 0,
-    "check-operator-uri-literals": 383,
+    "check-operator-uri-literals": 380,
     "check-layer-includes": 64,
     "check-internal-files": 300,
     "check-internal-lines": 85000
