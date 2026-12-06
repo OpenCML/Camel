@@ -15,7 +15,7 @@
 // limits is docs/design/testing/ratio-gate-experiment.cn.md.
 //
 //   node scripts/perf-run.mjs --camel <install>/bin/camel [--plans test/plans/perf] [--metric cpu|wall]
-//        [--anchor <binary>] [--anchor-runs 5] [--baseline <table>] [--update-baseline]
+//        [--anchor <binary>] [--anchor-runs 5] [--baseline <table>] [--update]
 //        [--out <report.json>] [--jobs 1] [-- <more runner arguments>]
 //
 // Without `--anchor` the anchor is built from its source with `${CC:-cc} -O2` into a scratch
@@ -148,7 +148,14 @@ function main() {
     if (ratios.size === 0) usage('no case produced a ratio; nothing to judge')
 
     if (options.update) {
-        const table = tableFrom(ratios, { metric: options.metric, anchorMs, host: `${os.hostname()} ${os.cpus().length} cpus ${os.release()}`, limits })
+        const table = tableFrom(ratios, {
+            metric: options.metric,
+            anchorMs,
+            host: `${os.hostname()} ${os.cpus().length} cpus ${os.release()}`,
+            limits,
+            load: summary.load || null,
+            revision: summary.revision || summary.commit || null,
+        })
         fs.mkdirSync(path.dirname(options.baseline), { recursive: true })
         fs.writeFileSync(options.baseline, JSON.stringify(table, null, 2) + '\n')
         console.log(`[perf-run] table written: ${ratios.size} cases to ${path.relative(ROOT, options.baseline)}`)

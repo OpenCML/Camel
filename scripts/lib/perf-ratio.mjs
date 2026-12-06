@@ -128,13 +128,19 @@ export function judge(ratios, table, window) {
     }
 }
 
-/** A table from a comparable round. */
-export function tableFrom(ratios, { metric, anchorMs, host, limits }) {
+/**
+ * A table from a comparable round. The header records where the round ran and what it measured --
+ * host, the load it was read at, and the tree the numbers belong to -- so the next round can say
+ * whether it is being compared with numbers from the same kind of machine.
+ */
+export function tableFrom(ratios, { metric, anchorMs, host, limits, load = null, revision = null }) {
     return {
         schema: SCHEMA,
         metric,
         limits,
         anchor: { ms: Math.round(anchorMs * 100) / 100, host },
+        load: load || null,
+        revision: revision || null,
         ratios: Object.fromEntries([...ratios].sort(([a], [b]) => a.localeCompare(b)).map(([name, ratio]) => [name, Math.round(ratio * 1000) / 1000])),
     }
 }

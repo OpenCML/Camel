@@ -7,54 +7,34 @@
 // The perf layer is deliberately outside `--changed` and outside `npm run test` (section 6,
 // test/plan-selection.json): its plans are long, two of them hold gigabytes, four compare against
 // PyTorch, and a threshold on a shared host reds for being busy. The consequence is that nothing
-// notices a performance regression. This script is the one place that can measure it on purpose:
-// it is manual, it is never wired into a gate, and it only measures the plans whose cost allows a
-// measurement to be repeated.
+// notices a performance regression. This script is the older of the two measurement entries: it
+// measures the plans whose cost allows a measurement to be repeated, and it prints what it measured.
+// **It does not judge.** The one criterion is the ratio gate: `node scripts/perf-run.mjs` measures a
+// round against the anchor, writes `test/selection/perf-ratios.json` and judges a case by its ratio.
 //
-//   node scripts/perf-gate.mjs                  measure and compare against test/perf-baseline.json
+//   node scripts/perf-gate.mjs                  measure the gateable plans and print the numbers
 //   node scripts/perf-gate.mjs --list            every perf plan, and why each is in or out
-//   node scripts/perf-gate.mjs --update          measure and rewrite the baseline (seed it on the host)
-//   node scripts/perf-gate.mjs --reps 9 --threshold 20
+//   node scripts/perf-gate.mjs --reps 9
 //   node scripts/perf-gate.mjs --plans perf.startup --json
 //
 // What it measures is the exact commands the gateable plans time, not the plan runner around them.
 // Every repetition is one fresh `camel` process; the repetitions are interleaved (round by round,
-// with the order rotated each round) so that a change in the host's load hits every case alike,
-// and the verdict reads medians, never a single run.
+// with the order rotated each round) so that a change in the host's load hits every case alike, and
+// the reading is the median of the repetitions, never a single run.
 //
 // Two numbers per repetition: the wall clock, and on Linux the child's own CPU time (user+system),
 // read from the `cutime`/`cstime` fields of /proc/self/stat around the child. Wall clock is what a
-// user waits; CPU time is what the work costs. made the same choice for the same reason: at
-// load 200 the wall clock is mostly waiting for a core, while the CPU column's two independent runs
-// differed by under 3%. A case whose child CPU is at least 250 ms is
-// judged on CPU, where the 10 ms tick of /proc is a few percent at most; a shorter one is judged on
-// the wall clock, where the spread is the protection.
+// user waits; CPU time is what the work costs. A case whose child CPU is at least 250 ms is read on
+// CPU, where the 10 ms tick of /proc is a few percent at most; a shorter one is read on the wall
+// clock, where the spread is the protection. Both are printed with their p10..p90.
 //
-// The verdicts, in order:
-//   * the case has no baseline            -> "no baseline", never a failure;
-//   * a wall-clock case whose run left the load band the baseline was recorded in
-//                                         -> "inconclusive", never a pass: the line says "measured
-//     at load N" and the next step is to rerun within the band. A CPU case is compared at any load,
-//     because child CPU time is what the work costs rather than how long the host made it wait:
-//      The judgement is by CPU for that reason: two independent CPU runs differed by under 3%,
-//     while the wall clock at load 150..215 is 2-5x the quiet one;
-//   * the current and baseline spreads (p10..p90) overlap -> "ok (spread overlaps)": a regression
-//     is never claimed from numbers that a busy host can produce;
-//   * otherwise slower by at least --threshold percent -> "REGRESSION" (exit 1);
-//   * otherwise faster by at least --threshold percent -> "faster", else "ok".
-// The wall band is `baseline load + 2 + 10%` on the 1-minute average of the worst round: a
-// millisecond number read on a host that is a tenth busier is not the same number. Exit codes:
-// 0 no regression (including "inconclusive" and "no baseline"), 1 a regression, 2 a usage error or
-// a refused plan, 3 a measured command failed.
-//
-// The baseline is data, not a ceiling: test/perf-baseline.json records the medians, both spreads,
-// the exact command of every case, the commit, the build's own stamp (out/latest/build-info.json),
-// the repetition count and the host load at the time. It is seeded on the Linux host because the
-// numbers are that host's; a baseline from another machine is not comparable.
+// Exit codes: 0 measured, 2 a usage error or a refused plan, 3 a measured command failed. There is
+// no "regression" exit code here any more: a red is the ratio gate's to say, and this script prints
+// the numbers that gate is about.
 //
 // The plans this script refuses are refused by name, with the policy that keeps them out of every
-// gate. `--list` prints the whole classification; the numbers behind it are in
-// and docs/test-plans.md "Performance measurement" states the rule.
+// gate. `--list` prints the whole classification, and docs/test-plans.md "Performance measurement"
+// states the rule.
 
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -64,15 +44,12 @@ import { fileURLToPath } from 'node:url'
 import { takeCamel } from '../test/tools/camel-arg.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DEFAULT_BASELINE = path.join(REPO_ROOT, 'test', 'perf-baseline.json')
-const BASELINE_SCHEMA = 'camel-perf-gate/1'
 // /proc/self/stat reports children in USER_HZ ticks, which is 100 on every Linux architecture.
 const CLOCK_TICKS = 100
 // Below this, one /proc tick is more than a percent of the number, so the wall clock is the read.
 const CPU_METRIC_MIN_MS = 250
 const DEFAULT_REPS = 5
 const DEFAULT_WARMUP = 1
-const DEFAULT_THRESHOLD_PCT = 15
 const CHILD_TIMEOUT_MS = 900000
 // The cheap cases of perf.startup are milliseconds: their spread is the whole verdict, so they take
 // at least this many samples even when --reps is small (test/tools/startup-cost.mjs reads the same
@@ -360,7 +337,7 @@ function usage(message) {
     }
     console.error(
         'usage: node scripts/perf-gate.mjs [--list] [--plans perf.startup,perf.fib] [--reps N]\n' +
-            '       [--warmup N] [--update] [--baseline FILE] [--threshold PCT] [--camel PATH] [--json]'
+            '       [--warmup N] [--camel PATH] [--json]'
     )
     process.exit(2)
 }
@@ -369,12 +346,9 @@ function parseArgs(argv) {
     const options = {
         list: false,
         json: false,
-        update: false,
         plans: null,
         reps: DEFAULT_REPS,
         warmup: DEFAULT_WARMUP,
-        threshold: DEFAULT_THRESHOLD_PCT,
-        baseline: DEFAULT_BASELINE,
     }
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i]
@@ -388,8 +362,6 @@ function parseArgs(argv) {
             options.list = true
         } else if (arg === '--json') {
             options.json = true
-        } else if (arg === '--update') {
-            options.update = true
         } else if (arg === '--plans') {
             options.plans = value()
                 .split(',')
@@ -399,10 +371,6 @@ function parseArgs(argv) {
             options.reps = Number(value())
         } else if (arg === '--warmup') {
             options.warmup = Number(value())
-        } else if (arg === '--threshold') {
-            options.threshold = Number(value())
-        } else if (arg === '--baseline') {
-            options.baseline = path.resolve(value())
         } else if (arg === '--help' || arg === '-h') {
             usage()
         } else {
@@ -414,9 +382,6 @@ function parseArgs(argv) {
     }
     if (!Number.isInteger(options.warmup) || options.warmup < 0) {
         usage('--warmup needs an integer of at least 0')
-    }
-    if (!Number.isFinite(options.threshold) || options.threshold < 0) {
-        usage('--threshold needs a non-negative number of percent')
     }
     return options
 }
@@ -449,9 +414,9 @@ function refuse(plan) {
                 `  ${plan.cost}.\n` +
                 `  its own baseline or ceiling: ${plan.own}.\n` +
                 '  What the plan reads is asserted inside one run -- its own measurement, or a relation\n' +
-                '  between two sides of that run -- not a stored baseline, and this gate compares medians\n' +
-                '  against test/perf-baseline.json. Run that plan itself; the property is asserted by the\n' +
-                '  run that measured it.\n'
+                '  between two sides of that run -- not a stored baseline, and this script only prints what\n' +
+                '  it measured: the ratio line (scripts/perf-run.mjs) is where a case is judged. Run that\n' +
+                '  plan itself; the property is asserted by the run that measured it.\n'
         )
     } else if (plan.refusal === 'expensive') {
         console.error(
@@ -706,160 +671,26 @@ function loadSummary(samples) {
     }
 }
 
-function readBaseline(file) {
-    if (!fs.existsSync(file)) {
-        return null
-    }
-    const text = fs.readFileSync(file, 'utf8')
-    let baseline
-    try {
-        baseline = JSON.parse(text)
-    } catch (error) {
-        throw new Error(`${path.relative(REPO_ROOT, file)} is not readable JSON: ${error.message}`)
-    }
-    if (!baseline || baseline.schema !== BASELINE_SCHEMA) {
-        throw new Error(
-            `${path.relative(REPO_ROOT, file)} has schema ${baseline && baseline.schema}, this script writes ${BASELINE_SCHEMA}`
-        )
-    }
-    return baseline
-}
-
-function writeBaseline(file, measured, planIds, options, revision, build, host, load) {
-    const cases = {}
+function printMeasurement(measured, options) {
+    console.log(
+        'case'.padEnd(24) + 'plan'.padEnd(14) + 'metric'.padEnd(7) + 'n'.padStart(4) + '  ' + 'median [p10, p90]'.padEnd(30)
+    )
     for (const [name, entry] of Object.entries(measured)) {
-        cases[name] = { plan: entry.plan, command: entry.command, metric: entry.metric, wall: entry.wall, cpu: entry.cpu }
-    }
-    const baseline = {
-        schema: BASELINE_SCHEMA,
-        description:
-            'Medians and spreads of the commands of the gateable perf plans, measured on the host ' +
-            'named below. `node scripts/perf-gate.mjs` compares against this file; `--update` ' +
-            'rewrites it from a run on the same kind of host. A baseline from another machine is ' +
-            'not comparable (docs/test-plans.md, "Performance measurement").',
-        written_at: new Date().toISOString(),
-        written_by: 'node scripts/perf-gate.mjs --update',
-        plans: planIds,
-        reps: options.reps,
-        warmup: options.warmup,
-        metric_rule:
-            `child CPU time when its median is at least ${CPU_METRIC_MIN_MS} ms ` +
-            '(RUSAGE_CHILDREN via /proc/self/stat, Linux), else the wall clock',
-        load_band:
-            'a wall-clock case is comparable when its worst 1-minute load is at most baseline load + 2 ' +
-            '+ 10%; a CPU case is compared at any load, because child CPU time does not grow with load',
-        load: load,
-        host: host,
-        commit: revision,
-        build: build,
-        cases: cases,
-    }
-    fs.writeFileSync(file, JSON.stringify(baseline, null, 2) + '\n')
-    return baseline
-}
-
-function spreadsOverlap(baseline, current) {
-    return current.p10 <= baseline.p90 && baseline.p10 <= current.p90
-}
-
-function bandLimit(baselineLoad) {
-    // The wall-clock band: a tenth busier plus two, on the 1-minute average.
-    return baselineLoad + 2 + baselineLoad * 0.1
-}
-
-function compare(measured, baseline, options) {
-    const rows = []
-    const load = baseline.load ? baseline.load.max.load1 : null
-    const currentLoad = options.currentLoad
-    let bandIssue = null
-    if (!baseline.load) {
-        bandIssue = 'the baseline records no host load'
-    } else if (!currentLoad) {
-        bandIssue = 'this platform reports no load average, so a wall-clock measurement cannot be placed against the baseline'
-    } else if (currentLoad.load1 > bandLimit(load)) {
-        bandIssue =
-            `wall clock measured at load ${currentLoad.load1.toFixed(1)}; the baseline was measured at ` +
-            `load ${load.toFixed(1)} and the band is ${bandLimit(load).toFixed(1)}`
-    }
-    for (const [name, entry] of Object.entries(measured)) {
-        const baselineCase = baseline.cases[name]
-        if (!baselineCase) {
-            rows.push({ name, entry, verdict: 'no baseline', detail: null, metric: entry.metric })
-            continue
-        }
-        const metric = baselineCase.metric === 'cpu' || baselineCase.metric === 'wall' ? baselineCase.metric : entry.metric
-        const base = baselineCase[metric]
-        const now = entry[metric]
-        if (!base || !now) {
-            rows.push({
-                name,
-                entry,
-                metric,
-                verdict: 'inconclusive',
-                detail: `the baseline has ${metric === 'cpu' ? 'CPU' : 'wall-clock'} numbers this run cannot produce`,
-            })
-            continue
-        }
-        const ratio = now.median / base.median
-        let row = { name, entry, metric, base, now, ratio }
-        // Only a wall-clock number is a load reading as well as a work reading; a CPU number is
-        // compared at any load (see the header).
-        if (bandIssue && metric === 'wall') {
-            row.verdict = 'inconclusive'
-            row.detail = bandIssue
-        } else if (spreadsOverlap(base, now)) {
-            row.verdict = 'ok'
-            row.detail = 'spread overlaps'
-        } else if (ratio > 1 + options.threshold / 100) {
-            row.verdict = 'regression'
-            row.detail =
-                `median ${formatMs(base.median)} -> ${formatMs(now.median)} ` +
-                `(+${((ratio - 1) * 100).toFixed(0)}%), spreads do not overlap ` +
-                `(baseline ${formatMs(base.p10)}..${formatMs(base.p90)}, now ${formatMs(now.p10)}..${formatMs(now.p90)})`
-        } else if (ratio < 1 - options.threshold / 100) {
-            row.verdict = 'faster'
-            row.detail = `median ${formatMs(base.median)} -> ${formatMs(now.median)} (${((ratio - 1) * 100).toFixed(0)}%)`
-        } else {
-            row.verdict = 'ok'
-            row.detail = null
-        }
-        rows.push(row)
-    }
-    return { rows, bandIssue }
-}
-
-function printTable(rows) {
-    const header =
-        'case'.padEnd(24) +
-        'plan'.padEnd(14) +
-        'metric'.padEnd(7) +
-        'n'.padStart(4) +
-        '  ' +
-        'baseline (median [p10, p90])'.padEnd(28) +
-        '  ' +
-        'current'.padEnd(28) +
-        '  ' +
-        'ratio'.padStart(6) +
-        '  verdict'
-    console.log(header)
-    for (const row of rows) {
-        const n = row.now ? row.now.n : row.entry[row.metric].n
+        const reading = entry[entry.metric]
         console.log(
-            row.name.padEnd(24) +
-                (row.entry.plan || '').padEnd(14) +
-                row.metric.padEnd(7) +
-                String(n).padStart(4) +
+            name.padEnd(24) +
+                (entry.plan || '').padEnd(14) +
+                entry.metric.padEnd(7) +
+                String(reading.n).padStart(4) +
                 '  ' +
-                (row.base ? formatSpread(row.base) : '-').padEnd(28) +
-                '  ' +
-                formatSpread(row.now || row.entry[row.metric]).padEnd(28) +
-                '  ' +
-                (row.ratio ? `${row.ratio.toFixed(2)}x` : '-').padStart(6) +
-                '  ' +
-                row.verdict +
-                (row.detail && row.verdict === 'ok' ? ` (${row.detail})` : '')
+                formatSpread(reading).padEnd(30)
         )
     }
+    console.log(
+        `\n${Object.keys(measured).length} case(s) measured, ${options.reps} repetitions, ` +
+            `${options.warmup} warm-up round(s). Nothing above is a verdict: node scripts/perf-run.mjs ` +
+            'is the ratio gate, and it judges a case by its ratio to the anchor.'
+    )
 }
 
 function printConditions(caseCount, options, revision, build, host, load) {
@@ -1001,23 +832,6 @@ function printList(options, inventory) {
             }
         }
     }
-    let baseline = null
-    try {
-        baseline = readBaseline(options.baseline)
-    } catch (error) {
-        console.log(`\nbaseline: ${displayPath(options.baseline)} is unusable (${error.message})`)
-    }
-    const baselinePath = displayPath(options.baseline)
-    if (baseline) {
-        const load = baseline.load ? `, load ${baseline.load.max.load1.toFixed(1)}` : ''
-        console.log(
-            `\nbaseline: ${baselinePath} (${baseline.written_at}, commit ` +
-                `${baseline.commit && baseline.commit.revision ? baseline.commit.revision.slice(0, 10) : 'unknown'}, ` +
-                `${Object.keys(baseline.cases).length} cases, ${baseline.reps} reps${load})`
-        )
-    } else {
-        console.log(`\nbaseline: ${baselinePath} does not exist; --update seeds it on the host`)
-    }
     console.log('\nthe default --plans is the gateable set; docs/test-plans.md, "Performance measurement"')
 }
 
@@ -1084,55 +898,9 @@ function main() {
         )
     }
 
-    if (options.update) {
-        const baseline = writeBaseline(
-            options.baseline,
-            measured,
-            options.selected.map((plan) => plan.id),
-            options,
-            revision,
-            build,
-            host,
-            load
-        )
-        log(
-            `perf-gate: wrote ${displayPath(options.baseline)}: ` +
-                `${Object.keys(baseline.cases).length} cases, ${options.reps} repetitions` +
-                `${load ? `, load ${load.max.load1.toFixed(1)}` : ''}`
-        )
-        if (host.cores > 0 && load && load.max.load1 > host.cores / 2) {
-            log(
-                `perf-gate: caution: this baseline was seeded at load ${load.max.load1.toFixed(1)} on ` +
-                    `${host.cores} cores. A wall-clock run above load ${bandLimit(load.max.load1).toFixed(1)} is ` +
-                    'inconclusive against it; the CPU-judged cases compare at any load.'
-            )
-        }
-        if (!options.json) {
-            return 0
-        }
-    }
-
-    let baseline = null
-    try {
-        baseline = readBaseline(options.baseline)
-    } catch (error) {
-        console.error(`perf-gate: ${error.message}`)
-        return 2
-    }
-
-    // A baseline is a property of one machine. A different name or core count is the cheap signal
-    // that this run is not on it; the numbers would still compare, so say so instead of pretending.
-    if (baseline && baseline.host && (baseline.host.name !== host.name || baseline.host.cores !== host.cores)) {
-        console.error(
-            `perf-gate: caution: the baseline was recorded on ${baseline.host.name} (${baseline.host.cores} cores); ` +
-                `this is ${host.name} (${host.cores} cores). A baseline from another machine is not comparable; ` +
-                '--update reseeds it here.'
-        )
-    }
-
+    printMeasurement(measured, options)
     if (options.json) {
         const payload = {
-            schema: BASELINE_SCHEMA,
             measured_at: new Date().toISOString(),
             camel: options.camel,
             host,
@@ -1142,72 +910,10 @@ function main() {
             plans: options.selected.map((plan) => plan.id),
             commit: revision,
             build,
-            baseline: baseline ? { path: displayPath(options.baseline), written_at: baseline.written_at } : null,
             cases: measured,
         }
-        if (baseline && !options.update) {
-            payload.verdicts = compare(measured, baseline, options).rows.map((row) => ({
-                case: row.name,
-                metric: row.metric,
-                verdict: row.verdict,
-                ratio: row.ratio || null,
-            }))
-        }
         console.log(JSON.stringify(payload, null, 2))
-        return 0
     }
-
-    if (!baseline) {
-        console.log(
-            `\nperf-gate: no baseline at ${displayPath(options.baseline)}; nothing to ` +
-                'compare. Run --update on the host to seed one.'
-        )
-        console.log('verdict: no regression claim (there is no baseline)')
-        return 0
-    }
-
-    console.log(
-        `perf-gate: baseline ${displayPath(options.baseline)} ` +
-            `(${baseline.written_at}, commit ` +
-            `${baseline.commit && baseline.commit.revision ? baseline.commit.revision.slice(0, 10) : 'unknown'}, ` +
-            `${baseline.reps} reps, load ${baseline.load ? baseline.load.max.load1.toFixed(1) : 'unknown'})`
-    )
-    const { rows, bandIssue } = compare(measured, baseline, options)
-    console.log('')
-    printTable(rows)
-    const regressions = rows.filter((row) => row.verdict === 'regression')
-    const inconclusive = rows.filter((row) => row.verdict === 'inconclusive')
-    const without = rows.filter((row) => row.verdict === 'no baseline')
-    const faster = rows.filter((row) => row.verdict === 'faster')
-    const ok = rows.filter((row) => row.verdict === 'ok')
-    const counts =
-        `${ok.length} ok, ${faster.length} faster, ${regressions.length} regression, ` +
-        `${inconclusive.length} inconclusive, ${without.length} without a baseline`
-    for (const row of regressions) {
-        console.log(`\nREGRESSION ${row.name} (${row.metric}): ${row.detail}`)
-    }
-    for (const row of inconclusive) {
-        console.log(`\ninconclusive ${row.name}: ${row.detail} -- not a pass`)
-    }
-    for (const row of without) {
-        console.log(`\nno baseline for ${row.name}; the current number is ${formatSpread(row.entry[row.metric])}`)
-    }
-    console.log(`\nsummary: ${counts}`)
-    if (regressions.length > 0) {
-        console.log(`verdict: ${regressions.length} regression(s) against the baseline`)
-        return 1
-    }
-    if (inconclusive.length > 0) {
-        const loadText = options.currentLoad
-            ? `measured at load ${options.currentLoad.load1.toFixed(1)}`
-            : 'without a load average'
-        console.log(
-            `verdict: no regression in ${ok.length + faster.length} comparable case(s); ` +
-                `${inconclusive.length} inconclusive (${loadText}: not a pass, rerun when the host is inside the band)`
-        )
-        return 0
-    }
-    console.log('verdict: no regression against the baseline (spreads overlap or the change is below the threshold)')
     return 0
 }
 
