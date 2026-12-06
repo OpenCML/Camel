@@ -37,7 +37,7 @@ export func tree_paths::<T>(t: T, here: string = '') {
 - **只有被选中的臂建图、做类型检查**（相当于 C++ 的 `if constexpr`）：上例的 `case _` 里没有字段可取，但它不会在结构体上被检查。各臂里的名字照常在定义处解析（generics 3.3），拼错的名字不因臂没被选中而漏报。
 - **它不是运行时的类型判断**：Camel 没有那种能力（原则 5.10）。`match type` 在实例化时就定了，选中的臂是直线代码，图上不留分支节点。
 
-**叶子与内部节点。** 参数树把结构体与普通的元组当作内部节点，其余一切——标量、数组、字符串、映射、集合、`enum`、`T?`、`T!`、函数、`Device<T>`——是叶子（原则 13.5：树的形状由类型决定）。`T?`、`T!` 是叶子，在 `match type` 里有自己的形状词 `nullable`、`fallible`，`case tuple` 不会把 `f32[3]?` 拆开；要在它里面递归，库自己写 `case nullable` 的臂，用 `PayloadOf<T>` 取出 `T`。叶子是 `tree` 模块的视角，不是核心概念：`tree` 的函数先写 `case #leaf`（声明时贴了 `#leaf`、要整体当作叶子的结构体或元组，如把一份 `type Config = { lr: float, steps: int }` 整体放进参数树），再写 `case struct | tuple` 递归进字段，最后 `case _` 把其余一切当作叶子。
+**叶子与内部节点。** 参数树把结构体与普通的元组当作内部节点，其余一切——标量、数组、字符串、映射、集合、`enum`、`T?`、`T!`、函数、`Device<T>`——是叶子（原则 13.5：树的形状由类型决定）。`T?`、`T!` 是叶子，在 `match type` 里有自己的形状词 `nullable`、`fallible`，`case tuple` 不会把 `f32[3]?` 拆开；要在它里面递归，库自己写 `case nullable` 的臂，用 `PayloadOf<T>` 取出 `T`。叶子是 `tree` 模块的视角：`tree` 的函数先写 `case #leaf`（声明时贴了 `#leaf`、要整体当作叶子的结构体或元组，如把一份 `type Config = { lr: float, steps: int }` 整体放进参数树），再写 `case struct | tuple` 递归进字段，最后 `case _` 把其余一切当作叶子。
 
 ### 2.2 `fields T`、`static for`、`static loop`、`t.[n]`
 

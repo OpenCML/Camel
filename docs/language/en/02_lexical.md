@@ -50,7 +50,7 @@ The following words are reserved and cannot be used as names (using one gives `S
 | Types and conversion | `as` `const` `constas` `enum` `typeof` |
 | Literals | `null` `true` `false` |
 
-`is`, `of`, `keyof`, `throw`, `catch`, `finally` and `raise` are not keywords: they are ordinary names, and writing one is an ordinary name or a syntax error. Camel has no throwing and no catching: an error value is an ordinary value, and a `try` block only turns the faults in the block into error values ([6.6.1](06_expressions.md#661-try-blocks), design principles 3.9).
+`is`, `of`, `keyof`, `throw`, `catch`, `finally` and `raise` are ordinary names, usable as the names of variables, functions and the like.
 
 
 Names of the form `__x__` (two underscores on each side) are the compiler's own: the operators are functions of such names (`a + b` is `__add__(a, b)`). A variable, a parameter or a function cannot take one (`SemanticDiag::ReservedIdentifier`). To define an operator for a type of the program, write `func operator +(a: V, b: V): V` ([7.4.5](07_statements.md#745-operator-overloading)); `operator` is not a keyword, and is read this way only right after `func` and before an operator.

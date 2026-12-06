@@ -50,7 +50,7 @@ let c = a + b
 | 类型与转换 | `as` `const` `constas` `enum` `typeof` |
 | 字面量 | `null` `true` `false` |
 
-`is`、`of`、`keyof`、`throw`、`catch`、`finally`、`raise` 不是关键字：它们是普通的名字，写了就是普通的名字或语法错误。Camel 没有抛出与捕获：错误值是普通的值，`try` 块只把块里的故障变成错误值（[6.6.1](06_expressions.md#661-try-块)，设计原则 3.9）。
+`is`、`of`、`keyof`、`throw`、`catch`、`finally`、`raise` 是普通的名字，可以作变量、函数等的名字。
 
 
 形如 `__x__`（前后各两个下划线）的名字是编译器自己用的：运算符就是这样命名的函数（`a + b` 是 `__add__(a, b)`）。变量、形参、函数都不能取这样的名字（`SemanticDiag::ReservedIdentifier`）。程序要给自己的类型定义运算符，写 `func operator +(a: V, b: V): V`（[7.4.5](07_statements.md#745-运算符重载)）；`operator` 不是关键字，只有紧跟在 `func` 之后、后面是一个运算符时才是这种写法。
