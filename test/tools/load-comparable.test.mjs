@@ -78,3 +78,38 @@ test('readLoadInputs records the invoice width, and a pinned "none" is an unread
     assert.equal(verdict.comparable, true)
     assert.equal(verdict.availableCores, 6)
 })
+// The anchor half: the ratio gate's stability check is the same judgement, so a window whose anchor
+// moved is not comparable either, and `reason` says which half decided it.
+const withDrift = (load1, nproc, drift, limit) => loadClassOf({ load1, nproc, anchorDrift: { drift, limit } })
+
+test('a quiet host with a steady anchor is comparable and names no reason', () => {
+    const verdict = withDrift(3, 8, 0.05, 0.2)
+    assert.equal(verdict.comparable, true)
+    assert.equal(verdict.reason, null)
+    assert.equal(verdict.drift, 0.05)
+    assert.equal(verdict.driftLimit, 0.2)
+    assert.equal(loadClassOf({ load1: 3, nproc: 8 }).reason, null)
+})
+
+test('a quiet host whose anchor moved is not comparable, and the reason names the anchor', () => {
+    const verdict = withDrift(3, 8, 0.31, 0.2)
+    assert.equal(verdict.comparable, false)
+    assert.equal(verdict.reason, 'anchorDrift')
+    assert.match(verdict.sentence, /the anchor moved 31\.0% over the window \(limit 20%\)/)
+})
+
+test('a busy host is not comparable whatever the anchor did; both bad is the load, by the fixed order', () => {
+    assert.equal(withDrift(40, 8, 0.01, 0.2).reason, 'load')
+    const both = withDrift(40, 8, 0.5, 0.2)
+    assert.equal(both.comparable, false)
+    assert.equal(both.reason, 'load')
+    assert.match(both.sentence, /carrying more work than it has cores/)
+    assert.match(both.sentence, /and the anchor moved 50\.0% over the window/)
+})
+
+test('an unreadable host with a moved anchor is not comparable either, and says both', () => {
+    const verdict = loadClassOf({ load1: null, nproc: 8, anchorDrift: { drift: 0.4, limit: 0.2 } })
+    assert.equal(verdict.comparable, false)
+    assert.equal(verdict.reason, 'anchorDrift')
+    assert.match(verdict.sentence, /reports no 1-minute load average, and the anchor moved/)
+})
