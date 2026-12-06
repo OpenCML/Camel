@@ -259,7 +259,7 @@ timeout_ms = 20000
 [[tests]]
 name = "order_direct_user.graph"
 tier = "slow"
-desc = "`before(i + 1); modify(i)` in a sync body: the body orders its statements, so the graph has the control edge `before` -> `modify` even though `before` never touches `i`, and the read written after `modify` follows it. (The retired `wait` ordered the direct user of `i` instead: `+` -> `modify` and no `before` -> `modify`.) `before` is a statement of that chain because its body is a `sync` body with a print in it (design principles 3.4), not because it is a call: a call of a function that declares nothing and whose body only computes is arranged freely and stands on no chain (3.1), which `test/plans/feat/compile/chain.plan.toml` reads in both directions. The `2` the program prints before `2011` is the print `before` makes."
+desc = "`before(i + 1); modify(i)` in a sync body, read against the three edges of docs/design/effects/edges.cn.md. `before` is a statement of the block's chain because its body prints (design principles 3.4: a sync block orders the effects written in it), so a sync edge carries it to the chain tail `GATE` -- the print `before` makes is the `2` the program prints before `2011`. `modify` is not on that chain: assigning a `var` is not an effect (3.1), the final value of a `var` parameter is one more value the function returns (3.1, 3.5), so `modify`'s body holds only computations, and a call whose body only computes is arranged freely and stands on no chain (3.4). The read written after `modify` takes the value the call returned by a data edge: the write is ordered by the value and not by a statement place. The entry asserts the new shape and, beside it, the absence of the old one: the kind \"control edge\" no longer exists (edges.cn.md 1 and 17), so the dump carries no CTRL edge anywhere and the pair the old shape read as `before` -> `modify` is not one. `test/plans/feat/linear/effects_model_edges.plan.toml` reads the same clause on the frozen input, and `test/plans/feat/compile/chain.plan.toml` reads the chain question in both directions."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -268,21 +268,54 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const text = input.normalized.stdout
-const edge = (from, to, type) =>
-    new RegExp(from + ' -> ' + to + ' \\[label="[^"]*", type="' + type + '"').test(text)
+// The edges of the dump, read the way `linear.effects_model_edges` reads them.
+const edges = []
+for (const line of text.split('\n')) {
+    const m = line.match(/^\s*(\w+)\s*->\s*(\w+)\s*\[label="([^"]*)",\s*type="([^"]*)"/)
+    if (m) edges.push({ pred: m[1], user: m[2], label: m[3], type: m[4] })
+}
 const call = (label) => {
     const m = text.match(new RegExp('(N[0-9A-F]+) \\[label="' + label + '", type="FUNC"'))
-    assert(m, `no call of ${label}`)
+    assert(m, 'no call of ' + label)
     return m[1]
 }
 const a = call('before'), modify = call('modify')
-assert(edge(a, modify, 'CTRL'), 'missing control edge `before` -> `modify`: a sync body orders its statements')
-// The `+` of `i + 1` still feeds the call: the value does not depend on which statement runs first.
-const adds = [...text.matchAll(/(N[0-9A-F]+) \[label=":op\/add[^"]*", type="OPER"/g)].map(m => m[1])
-assert(adds.some(n => edge(n, a, 'NORM')), 'no `+` feeding `before`')
-// The read written after modify follows it.
-const reads = [...text.matchAll(/(N[0-9A-F]+) \[label=":var\/(?:get|peek)", type="OPER"/g)].map(m => m[1])
-assert(reads.some(r => edge(modify, r, 'CTRL')), 'missing control edge modify -> later read of i')
+// (a) `before` is a statement of the block's chain: the chain carries it to the value's tail GATE
+// by a sync edge (docs/design-principles.cn.md 3.4; docs/design/effects/edges.cn.md 5.3).
+const gates = [...text.matchAll(/(N[0-9A-F]+) \[label="GATE", type="GATE"/g)].map((m) => m[1])
+assert(gates.length > 0, 'the value of the sync block stands on a GATE')
+assert(
+    gates.some((g) => edges.some((e) => e.pred === a && e.user === g && e.type === 'SYNC')),
+    'before is a statement of the block chain: a sync edge reaches the tail GATE (' + gates.join(', ') + ')'
+)
+// (b) The read written after `modify` takes the value the call returned, by a data edge: assigning
+// a `var` is not an effect and the final value of a `var` parameter is one of the call's results
+// (docs/design-principles.cn.md 3.1), so the value is what orders the two.
+const reads = [...text.matchAll(/(N[0-9A-F]+) \[label=":op\/access", type="OPER"/g)].map((m) => m[1])
+assert(reads.length > 0, 'the read written after modify is an access node')
+assert(
+    reads.some((r) => edges.some((e) => e.pred === modify && e.user === r && e.type === 'NORM')),
+    'the read after modify takes the value the call returned by a data edge (' + modify + ' -> ' + reads.join(', ') + ')'
+)
+// The other side, asserted rather than left out: the kind "control edge" no longer exists
+// (docs/design/effects/edges.cn.md 1 and 17), so the dump carries none anywhere, and the pair the
+// old shape read as a control edge is not one.
+const ctrl = edges.filter((e) => e.type === 'CTRL')
+assert(
+    ctrl.length === 0,
+    'docs/design/effects/edges.cn.md 17: the kind control edge no longer exists; the graph has ' +
+        ctrl.length + ' CTRL edge(s): ' + ctrl.slice(0, 6).map((e) => e.pred + '->' + e.user).join(', ')
+)
+assert(
+    !edges.some((e) => e.pred === a && e.user === modify && e.type === 'CTRL'),
+    'before -> modify is not a control edge'
+)
+// `modify` stands on no chain at all: not a sync place, not an order edge (3.1, 3.4 -- a call of a
+// body that only computes is arranged freely).
+assert(
+    !edges.some((e) => e.user === modify && (e.type === 'SYNC' || e.type === 'ORDER')),
+    'modify is on a chain: a call of a body that only computes stands on none'
+)
 }
 """
 timeout_ms = 10000
