@@ -85,11 +85,13 @@ const PLANS = [
             'program, inspect --ops over the whole standard library, and the same imports on the run path',
         cost: 'a few seconds per repetition: the whole plan is 2.1 s',
         own:
-            'yes: four CPU-time ceilings (the rule: CPU time, not the ' +
-            'wall clock) and declaration.cost -- per declaration, absolute CPU total and the ' +
-            'structural assertion that no (phase, module) repeats in a round; the ' +
-            'compile-work share retired with that rule',
-        cases: [
+            'no absolute ceiling judges this plan: each of its four commands and both of the ' +
+            'declaration numbers is a row of the ratio table (startup.cost, startup.inspect_ops, ' +
+            'startup.imports_all, startup.per_declaration, startup.total), so the ceiling the tool ' +
+            'prints is recorded and the table judges -- the constants in CPU milliseconds were the ' +
+            'second judge D-1206-27 retired. The measurement stays CPU time, not the wall clock, and ' +
+            'declaration.cost keeps the structural assertion that no (phase, module) repeats in a ' +
+            'round; the compile-work share retired with the old rule.',        cases: [
             {
                 name: 'startup.version',
                 // The process itself: dynamic loading and argument parsing, with no Context.
