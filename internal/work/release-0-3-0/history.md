@@ -517,3 +517,18 @@ enamed = 0、真缺 0。
 **钩子盲点（要决策者定）**：这次整枝合 `fsh-dev`，`pre-push` 钩子只扫了**第一父那侧 8 个文件**；第二父那侧 `docs/design/release/README.cn.md` 里的 `起草中（初稿已成，决策者审阅中，待裁项逐条定）` 没被扫（早先单独合 fsh-dev 时钩子正是拿它拒的）。内容已在尖上，那句要不要清由决策者定，2 号未动文档。
 
 **验收读数（`D-1206-100`）**：修复后的 2 宽小读数 `[SUMMARY] total: 7, pass: 7, fail: 0`、`[TOKEN] … lease width=2 peak-held=2 … queued ticks 0/1, tokenWaitSeconds=0.0`、`ReferenceError` 0 次、整趟 `exit 0`（`checks: 1 run, 0 failed`；`gpu-plans exit 1` 只是那层自己的读数）；临时树 `D:\Temp\tip-fix-lease` 已按规矩删除。
+
+## 2026-12-06 18:05 协调者：晋级 145 干净（`0 new red`）、`develop` 快进；声明来源的记录在内核层撞墙
+
+**`lane-enter-shape` 的 `②`（记录=声明）三趟读数与三条阻塞**（`7c6829bad7`，profile，`total 2975 / pass 1918 / fail 313`）：① `when` 不在 `DeclaredFuncTypeResolver`（`resolver.h:385+` 无任何条件成员）⇒ `len::<A>(x: A) => int when is_array::<A>()` 的 `A` 绑到 `Range`、记录写成 `(Range) => int`、检查通过；② `:op/enter` 一族 `(x: T) => U` 的 `U` 只由结果给出，参数 `void` 时 `typesFromExpected` 给不出 ⇒ **212 条**必误拒；③ `:op/fill` 等被改写重定输入类型后记录过期 ⇒ **约 90 条**，刷新它＝内核自己写记录（判据禁止）。**判词：拒绝该由规则选择层做**；`②` 整笔撤掉，枝条只留端口检查（`f43a28acac`，`draft_session.cpp` +12，`rev-list=1`），另要一趟撤掉 `②` 后的四层读数作验收（对基线 30 行逐名比应 0 新红）。三条阻塞与 `len_arr(Range)` 仍被接受记 `C-1206-507`/`C-1206-508`。
+
+**晋级 145**（`job 20261206-094350-4f8a5602`，尖 `4f8a56025236`）：`[records] 7999 cases, 34 red, 0 new`、`verdict = no new red`、`unattributed_reds: []`、`vanished_reds: 1`（`gpu.profile/explicit_device_synchronization`）；`[SUMMARY] total 7999 / pass 7899 / fail 34 / known 4 / not comparable 1 / killed 2`；`[TOKEN] … lease width=8 peak-held=8 … queued ticks 0/209, tokenWaitSeconds=0.2`。撤回后那 42 条一条不剩；5 行已知红按登记收下。`develop` 快进到 `4f8a56025236`，比 integration 少 docs 批与后续合并，下次晋级带上、不记缺口。`runtime.timed/timed.prl` 第三次 `notcomparable`（`load 72.04`），按 `D-1206-66` 记在案。
+
+**合并闸门重开**：成批合并按 `silent-spawn` → `prl-iterable-type`（等 `lane-arrangeable` 4 趟判词）→ `b126` → `recompute-tag @ 4f4879b25a` → `record-one-producer` → `each-unordered` → `fvm-void-return` → `reading-expectations @ 82eaee7f87` → `module-root-writes-narrow @ c6978f730f` 的顺序（`C-1206-503`：合进去的 sha 必须等于交回时报的 sha）。`fsh-dev` 又前进 8 笔，由 2 号整枝再合一次。
+
+## 2026-12-06 18:45 协调者：两笔被合批拿掉的车道已派回去修（不是新活）
+
+- **`lane/release-0-3-0-each-unordered @ d09949c480`**：合批拒它的不是语法，是**过程痕迹**——`test/plans/feat/trans/cml.plan.toml:52` 的 `desc = "A comprehension is sugar for one EACH node (do…` 里带了工作项编号字样。派 `lane-parked-rebase` 在它自己的枝上把那行 desc 改成不点名编号的英文描述、全枝 grep 掉 `C-<数字>` 与日期路径，再 `rebase origin/integration`。
+- **`lane/release-0-3-0-fvm-void-return @ f22a7ea9ed`**：**文本冲突**（`docs/diagnostics.md`、`src/kernel/core/error/diagnostics/messages/semantic.{cpp,h}`）。同一车道换底解冲突，只保它自己的意图。
+- 两笔**各自交回**（sha、`diff --stat`、`porcelain 0`、点名读数），交回后进下一批；不并枝、不推远端。
+- **同批的五个已合**：`silent-spawn→ebb82638ce`、`recompute-tag→213609f436`、`record-one-producer→db2b1b033f`、`reading-expectations→47ceb5166c`、`module-root-writes-narrow→ba3c3e7d8f`。
