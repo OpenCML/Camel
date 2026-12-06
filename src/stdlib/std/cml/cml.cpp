@@ -2720,6 +2720,12 @@ class CmlPrinter {
         Expr tail;
         bool hasTail = false;
         bool sync    = false;
+        /// The Atomic region that is the whole body, when there is one: the body prints as
+        /// `atomic (locks) { ... }` after the `do` of the each-family node, not as a block
+        /// statement inside another block (`atomicBodyOfRegion`).
+        uint32_t atomic = 0;
+        /// The locks of that region, read where the body's names are in scope.
+        std::string atomicList;
         std::string closeIndent;
         std::string tailIndent;
     };
@@ -2743,10 +2749,10 @@ class CmlPrinter {
         return around == region ? block : 0;
     }
 
-    /// Wraps the lines printed since `from` in `atomic (locks) { ... }`. A lock is written as the
-    /// name the program binds its value to, or as the resource it is; a handle that has no name in
-    /// the source cannot be written, and the graph is refused.
-    void wrapAtomic(uint32_t block, size_t from) {
+    /// The locks of the Atomic region `block` as they are written after `atomic`: the name the
+    /// program binds a handle's value to, or the resource an ambient lock is. A handle that has no
+    /// name in the source cannot be written, and the graph is refused.
+    std::string atomicListText(uint32_t block) {
         std::string list;
         for (const camel::runtime::AtomicLock &lock :
              camel::runtime::atomicLocksOf(*graph_, block)) {
@@ -2762,6 +2768,12 @@ class CmlPrinter {
             }
             list += (list.empty() ? "" : ", ") + text;
         }
+        return list;
+    }
+
+    /// Wraps the lines printed since `from` in `atomic (locks) { ... }`.
+    void wrapAtomic(uint32_t block, size_t from) {
+        const std::string list = atomicListText(block);
         for (size_t i = from; i < lines_.size(); ++i) {
             std::string indented = "    " + lines_[i];
             for (size_t at = indented.find('\n'); at != std::string::npos;
@@ -2774,6 +2786,44 @@ class CmlPrinter {
             lines_.begin() + static_cast<std::ptrdiff_t>(from),
             indent_ + (list.empty() ? std::string("atomic {") : "atomic (" + list + ") {"));
         lines_.push_back(indent_ + "}");
+    }
+
+    /// The Atomic region that is the *whole* body of `region`, when there is one: every statement
+    /// of the region stands in it and it stands in the region itself. `do atomic` is written after
+    /// the `do` of an each-family body (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH`
+    /// 的 体里), so the block is printed there and not as a statement inside another block, which
+    /// is a place the source could not have written it. A body a pass left with statements outside
+    /// the block is more than the block and keeps the statement form (`0`).
+    uint32_t atomicBodyOfRegion(uint32_t region, const std::vector<gc_node_ref_t> &order) const {
+        if (region == 0) {
+            return 0;
+        }
+        const camel::runtime::GCRegion *one = graph_->region(region);
+        if (one == nullptr || (one->kind != camel::runtime::GCRegionKind::EachBody &&
+                               one->kind != camel::runtime::GCRegionKind::EachCond)) {
+            return 0;
+        }
+        uint32_t block = 0;
+        for (const gc_node_ref_t ref : order) {
+            if (graph_->node(ref) == nullptr || control_->controlOf(ref) != region) {
+                continue;
+            }
+            // A region port is the body's parameter and a gate is the plumbing that carries a value
+            // out of it: neither is a statement the body writes, and the each's element, its index
+            // and the gate that collects the round's value stand in the body of every such body
+            // (`processNode` writes nothing for any of them).
+            if (graph_->node(ref)->kind == camel::runtime::GCNodeKind::Port ||
+                graph_->node(ref)->kind == camel::runtime::GCNodeKind::Gate) {
+                continue;
+            }
+            const uint32_t around =
+                camel::runtime::atomicRegionAround(*graph_, graph_->nodeRegion(ref));
+            if (around == 0 || (block != 0 && around != block)) {
+                return 0;
+            }
+            block = around;
+        }
+        return block != 0 && graph_->region(block)->parent == region ? block : 0;
     }
 
     void printStatements() {
@@ -2882,14 +2932,20 @@ class CmlPrinter {
         // Same reason as in `printStatements`: a nested lambda replaces `topo_` while this loop
         // walks it.
         const std::vector<gc_node_ref_t> order = topo_;
-        uint32_t openBlock                     = 0;
-        size_t openAt                          = 0;
+        // A body that is one Atomic block prints the block after the `do` of the node that owns the
+        // region: the block's statements are what the ordering is for, so the body does not also
+        // print `sync` -- the source has no spelling that is both, and the graph's ordering edges
+        // come with the block.
+        const uint32_t bodyAtomic = atomicBodyOfRegion(region, order);
+        const bool needsSync      = bodyAtomic == 0 && regionNeedsSync(region);
+        uint32_t openBlock        = 0;
+        size_t openAt             = 0;
         for (const gc_node_ref_t ref : order) {
             const camel::runtime::GCNode *node = graph_->node(ref);
             if (node == nullptr || control_->controlOf(ref) != region) {
                 continue;
             }
-            const uint32_t block = atomicBlockOf(ref, region);
+            const uint32_t block = bodyAtomic != 0 ? 0 : atomicBlockOf(ref, region);
             if (block != openBlock) {
                 if (openBlock != 0) {
                     wrapAtomic(openBlock, openAt);
@@ -2907,7 +2963,11 @@ class CmlPrinter {
         body.lines       = std::move(lines_);
         body.closeIndent = outerIndent;
         body.tailIndent  = indent_;
-        body.sync        = regionNeedsSync(region);
+        body.sync        = needsSync;
+        body.atomic      = bodyAtomic;
+        if (bodyAtomic != 0) {
+            body.atomicList = atomicListText(bodyAtomic);
+        }
         // A region whose value is the value its last write wrote, with no chain of its own to run
         // that write: the write is the region's last statement, as `printStatements` prints it for
         // a body. `return <value>` there would hand the value on behind no wait at all and leave
@@ -2957,10 +3017,17 @@ class CmlPrinter {
 
     /// A block for a region body, inline when it has no statements and no ordering to keep.
     std::string blockText(const Body &body, bool forceBraces) {
-        if (!forceBraces && body.lines.empty() && !body.sync) {
+        if (!forceBraces && body.lines.empty() && !body.sync && body.atomic == 0) {
             return body.hasTail ? body.tail.text : "()";
         }
-        std::string text = body.sync ? "sync {\n" : "{\n";
+        std::string text;
+        if (body.atomic != 0) {
+            // The block is written after the `do` of the each-family node that owns the region, so
+            // the opener carries no indentation: the `do` and the block are one line.
+            text = body.atomicList.empty() ? "atomic {\n" : "atomic (" + body.atomicList + ") {\n";
+        } else {
+            text = body.sync ? "sync {\n" : "{\n";
+        }
         for (const std::string &line : body.lines) {
             text += line;
             text += '\n';

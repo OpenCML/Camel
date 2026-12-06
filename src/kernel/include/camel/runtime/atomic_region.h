@@ -25,6 +25,7 @@
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
 
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -61,5 +62,18 @@ uint32_t atomicRegionAround(const GCGraph &graph, uint32_t region);
 
 /// The locks as one line, `[account, console]`, for the dumps and the diagnostics.
 std::string atomicLocksText(std::span<const AtomicLock> locks);
+
+/// The first Atomic region of `graph` that does not stand inside the body of an each-family node,
+/// with the region around it. `do atomic` is a property of the rounds of an `each`, `find` or
+/// `race` body (design concurrency, layer 4): the region carries the locks those rounds take, and a
+/// region anywhere else carries locks no round takes, so no back end would ever release them. The
+/// reading looks out through the regions that only say where code came from (`Block`, `Inline`):
+/// what decides the place is the first control region around the block.
+struct AtomicPlacement {
+    uint32_t region = 0; // the Atomic region
+    uint32_t around = 0; // the region it stands in; 0 is the graph's body
+};
+
+std::optional<AtomicPlacement> atomicRegionOutsideEachBody(const GCGraph &graph);
 
 } // namespace camel::runtime

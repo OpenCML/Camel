@@ -1593,9 +1593,11 @@ Value Builder::visitLoopExpr(cst::LoopExpr context) {
 }
 
 /*
-eachExpr : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' blockExpr)? ;
-The children of the node are described at EachExprLoad. A body that is not written is the one
-loop variable read as a value, in a block of its own, as the body of `do x` would be.
+eachExpr : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' (eachAtomicBody |
+blockExpr))? ; The children of the node are described at EachExprLoad. The body after `do` is a
+block either way: the atomic body is a block carrying the word and the list of resources its rounds
+lock (visitStmtBlock reads them), and a body that is not written is the loop variable read as a
+value, in a block of its own, as the body of `do x` would be.
 */
 Value Builder::visitEachExpr(cst::EachExpr context) {
     ENTER("EachExpr");

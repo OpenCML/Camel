@@ -430,6 +430,14 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             },
         },
         {
+            RuntimeDiag::PassAtomicOutsideEachBody,
+            {
+                "PassAtomicOutsideEachBody",
+                "'{0}' committed a graph that holds an 'Atomic' region outside the body of an each-family node: {1}",
+                "`do atomic` is written after the `do` of an `each`, `find` or `race` body, and the graph keeps it as an `Atomic` region inside that body's region: the region names the locks the rounds of that body take, and no round outside the body takes them. A region anywhere else holds locks nothing releases and orders nothing. Put the block in the body whose rounds it belongs to, or take the block out (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里).",
+            },
+        },
+        {
             RuntimeDiag::PassesNeverRun,
             {
                 "PassesNeverRun",

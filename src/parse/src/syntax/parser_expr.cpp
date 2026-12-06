@@ -1665,7 +1665,8 @@ void ParserImpl::parseLoop() {
     close(m, NK::LoopExpr);
 }
 
-/// eachExpr : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' blockExpr)?
+/// eachExpr : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf?
+///            ('do' ('atomic' ('(' dataList ')')? blockBody | blockExpr))?
 /// eachFor : 'for'? identDef 'in' logicalOrExpr
 /// eachIf : 'if' logicalOrExpr
 /// A repetition whose rounds have no order against each other (design repetition, `each`, `find`
@@ -1675,6 +1676,8 @@ void ParserImpl::parseLoop() {
 /// holds the expression is not taken. The body after `do` is read as what follows `then` is; it may
 /// be left out when there is exactly one loop variable, and then the body is that variable (the
 /// check that there is one is this function's: with several the missing `do` is a syntax error).
+/// `atomic` after the `do` makes the rounds indivisible (design concurrency, layer 4), and is the
+/// only place the word is written; the block after it is the body.
 /// The word is a contextual keyword (scripts/context-keywords.mjs): it opens the head only when
 /// `for` follows it.
 void ParserImpl::parseEachExpr() {
@@ -1714,7 +1717,13 @@ void ParserImpl::parseEachExpr() {
     }
     if (cur_ == TK::KwDo && !panic_) {
         bump();
-        parseBlockExpr();
+        // `do atomic` is the one place the word is written (design concurrency, layer 4): the
+        // round of an `each` family body is indivisible, and the block after it is that body.
+        if (cur_ == TK::KwAtomic) {
+            parseAtomicBlock();
+        } else {
+            parseBlockExpr();
+        }
     } else if (spaces > 1 && !panic_) {
         // Without `do` the value is the loop variable, which names one thing only when there is
         // one variable.

@@ -1,6 +1,8 @@
 /**
- * The same block with `session` in its list, and the same block without a list: both lock the
- * exclusive resource, so both are accepted and run as ordinary blocks.
+ * The same round with `session` in its list, and the same round without a list: both lock the
+ * exclusive resource, so both are accepted and run as ordinary rounds. Each round is its graph's
+ * only loop -- `listed` holds the one that names its resources, `main` the one that locks its whole
+ * footprint -- and the two calls add up to 3.
  */
 
 import state
@@ -11,12 +13,16 @@ func send(x: int) => int uses var session {
     return x
 }
 
-func main() sync {
-    let a = state::ref(0)
-    atomic (a, session) {
+func listed(a: state::Ref<int>) sync {
+    each for round in [0] do atomic (a, session) {
         state::set(a, send(1))
     }
-    atomic {
+}
+
+func main() sync {
+    let a = state::ref(0)
+    listed(a)
+    each for round in [0] do atomic {
         state::set(a, state::get(a) + send(2))
     }
     println(state::get(a))

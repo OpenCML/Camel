@@ -40,6 +40,7 @@
 
 #pragma once
 
+#include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/index_semantics.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/resource_semantics.h"
@@ -503,6 +504,10 @@ enum class CommitCheck : uint8_t {
     DeclaredEffect    = 3,
     // an `exclusive` resource used in an each-family body outside an `atomic` block
     Exclusive = 4,
+    // an `Atomic` region that does not stand in the body of an each-family node (design
+    // concurrency, layer 4: the region holds the locks of those rounds, and a region anywhere else
+    // holds locks no round takes)
+    AtomicPlacement = 5,
 };
 
 std::string_view commitCheckName(CommitCheck check);
@@ -693,6 +698,21 @@ std::optional<CommitViolation> exclusiveOutsideAtomic(
     const Program &program, const GCGraph &graph, std::span<const gc_node_ref_t> scope,
     const std::function<bool(const GCGraph &, gc_node_ref_t)> &inEachFamilyBody);
 
+/// The place of an `Atomic` region (design concurrency, layer 4: "`Atomic` 区域只出现在 `EACH` 的
+/// 体里"): the first one that does not stand in the body of an each-family node, naming the region.
+/// `do atomic` is a property of the rounds of such a body, and the region carries the locks those
+/// rounds take, so a region anywhere else carries locks no round takes -- no back end would ever
+/// release them.
+///
+/// A reading, not a refusal: the commit does not ask it. A pass that inlines a function whose round
+/// is `each ... do atomic` publishes a copy of the region outside the body it came from (the
+/// inliner flattens the region tree it copies), so asking this at every commit would fail a program
+/// for inlining a round -- a defect of the inliner, named here rather than reported against the
+/// program. Every graph the front end builds holds its regions in that body (the parser writes
+/// `atomic` only after the `do`), which is the reading a run takes: `test::atomic` prints it for
+/// the program it is given and for two drafts that differ in the place alone.
+std::optional<CommitViolation> atomicPlacementViolation(const GCGraph &graph);
+
 /// Whether a commit of `graph` added an access: some node `made` names carries an access (or an
 /// effect outside the program). This is the first half of the tier; the
 /// second half -- the nodes the commit changed in place -- is `GraphDraft::lowLevelEdits`, and
@@ -751,6 +771,14 @@ clauseOfOperand(const GCGraph &graph, gc_node_ref_t node, const core::sem::Resou
 /// The same reading for a call through a function value: the callee is the call's first `with`
 /// input.
 core::FunctionValueClause clauseOfCall(const GCGraph &graph, gc_node_ref_t node);
+
+/// The diagnostic a refusal is reported as: the one `reportCommitViolation` records, and the one a
+/// caller that catches `GraphCommitRefused` reports itself. The rule that made the refusal answers
+/// with its `CommitViolation` carrying the check (`CommitCheck`), and this names the pair the
+/// refusal travels as: `commitCheckName` the check, this the code, `commitViolationMessage` the
+/// wording. Reading the code here rather than from the diagnostic channel is what lets a caller
+/// that never recorded the refusal pin the same reading a run would print.
+core::error::RuntimeDiag commitViolationDiag(const CommitViolation &violation);
 
 /// The refusal worded as the diagnostic words it (`site` is the pass's name, or `graph::commit`),
 /// without recording anything. A commit that answers a value reports through that value: the graph

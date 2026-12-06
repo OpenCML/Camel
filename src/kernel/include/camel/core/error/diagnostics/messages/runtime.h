@@ -132,6 +132,7 @@ enum class RuntimeDiag : uint32_t {
     // blocker scan names none, and the message says so rather than guessing one).
     JitExecHasNoKernel         = 0x000228,
     PassExclusiveOutsideAtomic = 0x0001B3,
+    PassAtomicOutsideEachBody  = 0x000229,
     // Warnings (severity bits = Warn).
     PassesNeverRun                = 0x10000F,
     ConstantExpressionFaults      = 0x100015,

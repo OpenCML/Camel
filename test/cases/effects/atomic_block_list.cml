@@ -1,6 +1,6 @@
 /**
- * An `atomic` block with a list locks exactly the resources it names. Both references below are
- * touched, so the list is the whole footprint; the block runs as the same ordinary block, and the
+ * A `do atomic` body with a list locks exactly the resources it names. Both references below are
+ * touched, so the list is the whole footprint; the round runs as the same ordinary round, and the
  * list only says what a parallel back end takes at its entry.
  */
 
@@ -9,7 +9,7 @@ import state
 func main() sync {
     let source = state::ref(40)
     let target = state::ref(2)
-    atomic (source, target) {
+    each for round in [0] do atomic (source, target) {
         state::set(source, state::get(source) - 8)
         state::set(target, state::get(target) + 8)
     }

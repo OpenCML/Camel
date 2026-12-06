@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-353 diagnostics: 332 errors, 21 warnings. 15 carry a machine-applicable edit, 338 say why they carry none.
+354 diagnostics: 333 errors, 21 warnings. 15 carry a machine-applicable edit, 339 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -368,6 +368,7 @@ prints one entry.
 | `0x040001CC` | [RuntimeDiag::ImplBodyBeyondDeclaration](#implbodybeyonddeclaration) | Error | no |
 | `0x04000227` | [RuntimeDiag::HostArrayAccess](#hostarrayaccess) | Error | no |
 | `0x04000228` | [RuntimeDiag::JitExecHasNoKernel](#jitexechasnokernel) | Error | no |
+| `0x04000229` | [RuntimeDiag::PassAtomicOutsideEachBody](#passatomicoutsideeachbody) | Error | no |
 | `0x0410000F` | [RuntimeDiag::PassesNeverRun](#passesneverrun) | Warn | no |
 | `0x04100015` | [RuntimeDiag::ConstantExpressionFaults](#constantexpressionfaults) | Warn | no |
 | `0x04100016` | [RuntimeDiag::TranslationLinksRuntime](#translationlinksruntime) | Warn | no |
@@ -9507,8 +9508,8 @@ import state
 
 func main() sync {
     let a = state::ref(0)
-    atomic {
-        atomic {
+    each for outer in [0] do atomic {
+        each for inner in [0] do atomic {
             state::set(a, 1)
         }
     }
@@ -9549,7 +9550,7 @@ func send(x: int) => int uses var session {
 
 func main() sync {
     let a = state::ref(0)
-    atomic (a) {
+    each for round in [0] do atomic (a) {
         state::set(a, send(1))
     }
     println(state::get(a))
@@ -9579,8 +9580,8 @@ An `atomic` block locks the resources it touches, and the compiler reads them fr
 **Example** (`test/cases/effects/err_atomic_unknown_footprint.cml`, run as `camel test/cases/effects/err_atomic_unknown_footprint.cml`)
 
 ```camel
-func run_twice(f: (x: int) => int) => int {
-    atomic {
+func run_twice(f: (x: int) => int) => int? {
+    find for round in [0] do atomic {
         f(1) + f(2)
     }
 }
@@ -10324,7 +10325,7 @@ import state
 func main() sync {
     let a = state::ref(0)
     let b = state::ref(0)
-    atomic (a, b) {
+    each for round in [0] do atomic (a, b) {
         state::set(a, 1)
     }
     println(state::get(a))
@@ -12351,6 +12352,28 @@ None: runtime: the build has no code generator for an operator, and no program e
 
 ```text
 The run asked a `#jit` function to run as machine code and this machine or this build cannot do it. Build with a JIT that emits code for the operator, or run the program on a back end that executes it without `jit::compile`. A `#jit` function is never replayed on the interpreter, so this is a refusal of the promise and not a fallback: the value the call would have produced is not produced.
+```
+
+*No example: no test small enough to show raises it.*
+
+### PassAtomicOutsideEachBody
+
+`0x04000229` · Error · `RuntimeDiag::PassAtomicOutsideEachBody`
+
+**Fix**
+
+None: choice: which each-family body the work belongs to, or that it needs no block at all, is the writer's decision
+
+**Message**
+
+```text
+'{0}' committed a graph that holds an 'Atomic' region outside the body of an each-family node: {1}
+```
+
+**Help**
+
+```text
+`do atomic` is written after the `do` of an `each`, `find` or `race` body, and the graph keeps it as an `Atomic` region inside that body's region: the region names the locks the rounds of that body take, and no round outside the body takes them. A region anywhere else holds locks nothing releases and orders nothing. Put the block in the body whose rounds it belongs to, or take the block out (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里).
 ```
 
 *No example: no test small enough to show raises it.*

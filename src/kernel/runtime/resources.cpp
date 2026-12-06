@@ -2201,6 +2201,8 @@ std::string_view commitCheckName(CommitCheck check) {
         return "declared effect";
     case CommitCheck::Exclusive:
         return "exclusive";
+    case CommitCheck::AtomicPlacement:
+        return "atomic placement";
     }
     return "effect";
 }
@@ -2965,6 +2967,28 @@ std::optional<CommitViolation> exclusiveOutsideAtomic(
     return exclusiveUse(program, graph, table, scope, inEachFamilyBody);
 }
 
+std::optional<CommitViolation> atomicPlacementViolation(const GCGraph &graph) {
+    const std::optional<AtomicPlacement> placed = atomicRegionOutsideEachBody(graph);
+    if (!placed) {
+        return std::nullopt;
+    }
+    const GCRegion *record = graph.region(placed->region);
+    return CommitViolation{
+        .check  = CommitCheck::AtomicPlacement,
+        .graph  = &graph,
+        .first  = kInvalidNodeRef,
+        .second = kInvalidNodeRef,
+        .origin = record != nullptr ? record->origin : 0,
+        .text   = std::format(
+            "graph '{}' holds an `Atomic` region (#{}) that is not in the body of an each-family "
+            "node: `do atomic` is a property of the rounds of an `each`, `find` or `race` body "
+            "(design concurrency, layer 4), so the locks this region names belong to those rounds, "
+            "and no round of this graph takes them",
+            graph.name(),
+            placed->region),
+    };
+}
+
 /// What a graph's own type declares about what it may reach, as one line a reader can compare: the
 /// clause the analysis spells, "nothing" for a clause that covers nothing, and a phrase for a type
 /// that states no clause at all (which covers everything -- `effectBeyondDeclaration` passes over
@@ -3078,6 +3102,7 @@ std::optional<CommitViolation> commitViolation(
     // and 8). The commit's own questions stay what the edit's tier asks; the declaration adds its
     // own on top, and never takes the place of one.
     const bool asksDeclaration = declaration != nullptr && declarationStated;
+
     if (!asksEffects && !asksOrder) {
         if (!signatureChanged && !asksDeclaration) {
             return std::nullopt;
@@ -3267,10 +3292,8 @@ bool commitAddsAccess(
     return addsAnAccess(table, made);
 }
 
-namespace {
-
-/// Which diagnostic a refused commit is. One reading for the value the graph module answers and the
-/// report a pass records: the same refusal cannot be two diagnostics.
+/// Which diagnostic a refused commit is: the one reading the value the graph module answers and the
+/// report a pass records both take (resources.h), so the same refusal cannot be two diagnostics.
 core::error::RuntimeDiag commitViolationDiag(const CommitViolation &violation) {
     switch (violation.check) {
     case CommitCheck::Effect:
@@ -3283,11 +3306,11 @@ core::error::RuntimeDiag commitViolationDiag(const CommitViolation &violation) {
         return core::error::RuntimeDiag::DeclaredEffectExceeded;
     case CommitCheck::Exclusive:
         return core::error::RuntimeDiag::PassExclusiveOutsideAtomic;
+    case CommitCheck::AtomicPlacement:
+        return core::error::RuntimeDiag::PassAtomicOutsideEachBody;
     }
     return core::error::RuntimeDiag::PassEffectBeyondType;
 }
-
-} // namespace
 
 std::string commitViolationMessage(const std::string &site, const CommitViolation &violation) {
     // No sink: the builder words the message and stores nothing (diagnostics.h, `commit`), which is

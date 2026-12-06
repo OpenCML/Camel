@@ -1,27 +1,29 @@
 /**
- * An `atomic` block is a block whose accesses are one step (design concurrency, layer 4): it takes
- * the resources it touches at its entry and gives them back at its exit. On the sequential back
- * ends nothing else runs between its statements, so it runs as the ordinary block it is written as,
- * and the two back ends print the same.
+ * A `do atomic` body is the round of an `each` family body whose accesses are one step (design
+ * concurrency, layer 4): the round takes the resources it touches at its entry and gives them back
+ * at its exit. On the sequential back ends nothing else runs between its statements, so it runs as
+ * the ordinary round it is written as, and the two back ends print the same.
  *
- * `withdraw` reads the balance, decides, and writes it: three accesses of one `Ref` that must not
- * be pulled apart by another round. The block names no list, so it locks its footprint, which is
- * the one reference it is handed.
+ * `withdraw` reads the balance and writes it back, and both accesses are inside the round, so no
+ * other round can be pulled between them. The round names no list, so it locks its footprint, which
+ * is the one reference it is handed. Each call prints the balance the round left.
  */
 
 import state
 
-func withdraw(account: state::Ref<int>) => int {
-    atomic {
-        let balance = state::get(account)
-        if balance >= 10 then state::set(account, balance - 10) else balance
+func withdraw(account: state::Ref<int>) sync {
+    each for round in [0] do atomic {
+        state::set(account, state::get(account) - 10)
     }
 }
 
 func main() sync {
-    let account = state::ref(25)
-    println(withdraw(account))
-    println(withdraw(account))
-    println(withdraw(account))
+    let account = state::ref(30)
+    withdraw(account)
+    println(state::get(account))
+    withdraw(account)
+    println(state::get(account))
+    withdraw(account)
+    println(state::get(account))
     println(state::get(account))
 }
