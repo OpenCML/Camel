@@ -4005,3 +4005,15 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
 | `C-1204-272` | `feat.compile.trans.cpp/{named_struct_types, tensor_half}`：转译文本期望陈旧（`Point{lit::record_3.x, …}`、`rt::filledArray<rt::BF16>(…)`） | 干净 tip 上复现；`trans.cpp` 那组独有 | 无人认领（`std::cpp` 打印线），待派 |
 
 - 三条红的**共同点**：都在“编译期打印/转译文本”这条线上，都只在干净 tip 上复现、与任何本周的车无关；它们**不阻塞发布**（不是崩溃），但会让快层表长期带红，须落卡。
+
+### 07:35 CST 五张卡（前端/打印器/内联器/prl 四条 + AST 陈旧五条）
+
+| 卡 | 现象 | 读数 / 位置 | 归属 |
+|---|---|---|---|
+| `C-1204-273` | **前端缺陷**：`state::Ref` 参数在轮里用过、循环后又读 ⇒ `internal error: Runtime graph 'f' breaks the branch-arm invariant: OPER N (state:get) runs in the body (region 0) and reads PORT 0, which lies in the body of EACH M (region 1)` | `std::fvm`；front-end-small 那条车道改用例形状绕开、未改编译器 | 待派 |
+| `C-1204-274` | `std::cxx::inline` 把 Atomic 区域**重挂到体外**（拍平被拷的区域树，`draft_inline.cpp`） | 这是“atomic 判据只能是读数、不能进用例断言”的原因；将来要真拒，得先修内联器 | 待派（第 2 周） |
+| `C-1204-275` | `std::cml` 打印器**丢“读循环值”的语句**：`println(each …)` 整句不见、`let r = each …` + `println(r)` 少一句；循环值无人用时整块体打成 `func main() sync {}` | `atomic.cml_prints_the_block` 因此只钉位置读数 `atomic block printed: yes`，desc 已写明“打印出来的程序还没跑，等这条打印器缺陷” | 待派（打印线） |
+| `C-1204-276` | prl `buildStructuredPlan` **先抛 `it has a loop` 再抛 `it has an atomic block`** ⇒ 后者不可达（原子图现在必带循环） | 用例改钉真实读数 `evaluated node by node: it has a loop` + `32\n10` | 待派（诊断可达性） |
+| `C-1204-277` | **AST 记录五条继承陈旧**：`src/stdlib/array.cml`、`src/stdlib/prelude.cml`、`test/cases/compile/stream/range_step.cml`、`range_step_runtime.cml`、`test/cases/para/core/ordered_operators_inline.cml` | `-Check ast-hashes`: `{"status":"stale","stale":5,"mismatch":5,"missing":0,"gone":0}`；与 front-end-small 那笔无关（它改的九条 0 mismatch） | 待派（合并位下一批补，`-Check` 为准） |
+
+- **`C-1204-269` 结论更新**：断环的正解是“**LOOP 遍历区间用 `LoopIterableForm::Interval`，不物化**”；实测卡在**前端没为 `a..b` 保留那对 bounds**（`graph.h:981-985` 要静态 pair 的 components 0/1，而 `buildCollectedLoop` 手里只有 `Range` 值，`builder_control.cpp:2634-2637`）。三轮尝试的原文留档：`UnresolvedReference`（dref 不是算子）→ `SIGABRT`（`:range/ints` 要 start/stop/step，`operator_rules.cpp:1619-1632`）→ Range 值不是 pair。**教训：节点契约先读、再改。**
