@@ -275,6 +275,21 @@ expect_stdout_contains = [" checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
+# Slow: three scenarios, each one child pwsh.
+[[tests]]
+name = "selfchecks.camel_remote_push_retry"
+tier = "slow"
+desc = "`internal/tools/camel-remote-push-retry.test.ps1`: the push retry run rather than read -- the loop and the failure block are taken out of `camel-remote.ps1` as written there and executed in front of a `git` that fails on demand and a `Start-Sleep` that records instead of waiting. A push that fails once is tried a second time, five seconds later, with the same ref, and a second try that succeeded is a success; a push that fails twice ends in exit 2 with a message that says it was the push and not a build or a test, names each try with its exit code and prints what each one said; a push that succeeded first time neither retries nor waits; the retry is one loop and not a parameter, and the tool's only whole-second wait is inside it."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-push-retry.test.ps1"
+args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
+skip_unless = ["node", "test/tools/pwsh-selfcheck.mjs", "--probe"]
+expect_exit = 0
+expect_stdout_contains = [" checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
 # Fast: 0.6 s.
 [[tests]]
 name = "selfchecks.camel_remote_targets"
