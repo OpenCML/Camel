@@ -52,6 +52,8 @@ export class Slots {
     constructor(capacity) {
         this.capacity = capacity
         this.free = capacity
+        // The most permits held at once, over this semaphore's life.
+        this.peak = 0
         // The most permits a request may ask for: the fair share of the lease, or the capacity when
         // there is no lease. A request for more is satisfied with this many.
         this.ceiling = capacity
@@ -91,6 +93,10 @@ export class Slots {
     take(need, all) {
         this.free -= need
         if (all) this.exclusive = true
+        // The widest this semaphore was ever used at once. A run reports it beside the lease width,
+        // because the two are the two numbers the rule "a run holds at most its own width" is read
+        // from: the width it was granted, and the most it ever had in hand.
+        if (this.inUse() > this.peak) this.peak = this.inUse()
     }
 
     release(taken, all = false) {

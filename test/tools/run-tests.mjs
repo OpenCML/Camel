@@ -1098,6 +1098,29 @@ function isSerial(plan, test) {
 }
 
 /**
+ * The threads a case declares it keeps busy: `cores` when the plan says it, else the count in the
+ * case's own arguments (`-t N` / `--threads N`, the compiler's flag for the same thing), else one.
+ * A plan that writes `-t 8` and no `cores` still asks the machine for eight threads; reading only
+ * `cores` handed it one permit and let it run eight threads inside that one, which is a share of a
+ * run's lease that is not the share the case declared. The caller cuts the number at the run's
+ * width, so this one is the declaration and not the answer.
+ */
+function declaredThreads(test) {
+    if (Number.isInteger(test.cores) && test.cores >= 1) return test.cores
+    const args = Array.isArray(test.args) ? test.args : []
+    for (let i = 0; i < args.length; i++) {
+        const arg = String(args[i])
+        if (arg === '-t' || arg === '--threads') {
+            const next = Number(args[i + 1])
+            if (Number.isInteger(next) && next >= 1) return next
+        }
+        const joined = arg.match(/^(?:-t|--threads)=(\d+)$/)
+        if (joined) return Number(joined[1])
+    }
+    return 1
+}
+
+/**
  * Run one child process and collect its output, as `spawnSync` did, but without blocking the
  * runner: the other tests run while this one waits. The timeout kills the whole process tree
  * (a test may have started a compiler or an interpreter of its own).
@@ -3886,11 +3909,17 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     const spawned = launch
     // The run holds the token (`leaseOfRun`); this case only has to say so to whatever it starts. A run
     // that never got its first token has no case that ran.
+    //
+    // Every case of a leased run says it, and not only the cases of a run that took its own lease: a
+    // run started inside another run's case (`answer.covered`) is inside a token it did not take, and
+    // its cases are inside that same token. Leaving the claim unset there made each case take a token
+    // of its own from the pool while the run's lease was being read as the run's whole width -- two
+    // accounts of the same tokens, and the pool's was the one nobody had capped.
     const noToken = leaseOfRun !== null && leaseOfRun.failed
-    if (leaseOfRun !== null && !noToken && !leaseOfRun.covered) {
+    if (leaseOfRun !== null && !noToken) {
         env.CAMEL_TOKENS_COVERED = '1'
         env.CAMEL_TOKENS_HELD = '1'
-        niceValue = leaseOfRun.nice
+        if (!leaseOfRun.covered) niceValue = leaseOfRun.nice
     }
     const proc = noToken
         ? { status: 6, signal: null, error: null, timedOut: false, wallMs: leaseOfRun.firstWaitMs, stdout: '', stderr: '', cpuReport: '' }
@@ -5498,8 +5527,14 @@ function slotTiming(entry, clock, marks, windows) {
         red: isRedStatus(entry.outcome ? entry.outcome.status : 'fail'),
         // How long the case queued for its token, apart from its duration: `child_ms` and the
         // timeout start when the token was held. null where no pool is configured; for a `notoken`
-        // case it is the whole time it waited.
-        token_wait_ms: result && typeof result.tokenWaitMs === 'number' ? roundMs(result.tokenWaitMs) : null,
+        // case it is the whole time it waited. A case that waited inside its run's lease (for a share
+        // of a width smaller than the threads it declared) is charged that wait here too: the lease is
+        // the accounting of the run, and the queue inside it is the case's own.
+        token_wait_ms: result && typeof result.tokenWaitMs === 'number'
+            ? roundMs(result.tokenWaitMs)
+            : hasSlot && leaseOfRun !== null
+            ? roundMs(acquiredAt - (clock.dependenciesDoneAt ?? clock.enqueuedAt ?? acquiredAt))
+            : null,
         // The child was ended at its limit: what separates a case that is slow from one that is wrong.
         timed_out: result ? result.timedOut === true : false,
         serial: clock.serial === true,
@@ -6145,8 +6180,10 @@ async function executePlans(plans, options, sharedVars, logDir) {
     }
 
     // The permits the cases that have not finished still need: the lease sizes itself to this, so a run
-    // whose tail has fewer cases than tokens gives the rest back.
-    const permitsOf = (entry) => (isSerial(entry.plan, entry.test) ? options.jobs : Math.min(options.jobs, entry.test.cores ?? 1))
+    // whose tail has fewer cases than tokens gives the rest back. The number a case asks for is the
+    // threads it declares, never more than the run's width (a case that declares eight in a run of four
+    // waits inside the lease for four, and does not take eight from the pool beside it).
+    const permitsOf = (entry) => (isSerial(entry.plan, entry.test) ? options.jobs : Math.min(options.jobs, declaredThreads(entry.test)))
     let remainingPermits = 0
     for (const entry of entries) remainingPermits += permitsOf(entry)
     if (TOKEN_POOL) {
@@ -6176,9 +6213,9 @@ async function executePlans(plans, options, sharedVars, logDir) {
             }
             clock.dependenciesDoneAt = performance.now()
             const serial = isSerial(entry.plan, entry.test)
-            // A serial case holds every slot; one that says how many cores it keeps busy holds that
+            // A serial case holds every slot; one that declares how many threads it runs holds that
             // many, never more than the run has.
-            const tokens = serial ? options.jobs : Math.min(options.jobs, entry.test.cores ?? 1)
+            const tokens = serial ? options.jobs : Math.min(options.jobs, declaredThreads(entry.test))
             clock.serial = serial
             clock.tokens = tokens
             let taken = 0
@@ -7230,6 +7267,10 @@ async function main() {
         }
         console.log(
             `${COLORS.cyan}[TOKEN]${COLORS.reset} pool ${process.env.CAMEL_TOKEN_DIR} peak=${peak}`
+            // The run's two numbers, printed whether or not this run holds a lease of its own: the
+            // width the caller asked for (`--jobs`) and the most permits the run ever had in hand.
+            // "A run holds at most its own width" is read from these two, not from the pool's peak.
+            + `, lease width=${options.jobs} peak-held=${TOKEN_POOL ? slots.peak : 0}`
             + (leaseOfRun !== null && !leaseOfRun.covered
                 ? `, lease held ${leaseOfRun.summary().avgHeld.toFixed(1)} of ${options.jobs} on average (most ${leaseOfRun.stats.heldMax})`
                   + `, served in one request (no growth, no share)`

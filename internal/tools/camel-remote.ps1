@@ -4853,6 +4853,15 @@ if [ '$NoBuild' != 'True' ]; then
     # only wait; asking first is what keeps the seat's runs ahead of a build nobody is waiting on. A
     # machine with no token pool keeps the width this script has always used.
     build_ask="`${CAMEL_TOKENS:-`$(( `$(nproc 2>/dev/null || echo 32) - 2 ))}"
+    # A build is a stage of one run, and one run's whole width is the `-Jobs` its caller asked for. A
+    # build that ran at the pool's size held the host's budget while the run it belongs to had not
+    # reached its plan stage yet, so the tokens that run held were the build's width and not the width
+    # that was asked for -- a run of four seen holding nineteen. The cap is that run's own number,
+    # printed with the pool's so a reader can tell which of the two decided.
+    if [ "`$requested_jobs" -gt 0 ] 2>/dev/null && [ "`$build_ask" -gt "`$requested_jobs" ]; then
+        echo "[camel-remote] the build is a stage of a run of `$requested_jobs; it runs at that width, not the pool's `$build_ask"
+        build_ask="`$requested_jobs"
+    fi
     build_width="`$build_ask"
     if [ -f "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" ]; then
         build_got=`$(CAMEL_LANE='$name' CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_TOKEN_QUIET=1 \
