@@ -1050,8 +1050,58 @@ function redTableText(rows, red) {
     return [...header, ...lines].join('\n') + '\n'
 }
 
-/** The previous promotion, read from `ref`: its number, red table and (when it has one) record. */
-function previousPromotion(repo, ref, reports) {
+/** The name the per-case times of one promotion take, wherever they are read from. */
+const DURATIONS_NAME = /-durations\.tsv$/
+
+/**
+ * The record branch of promotion `n` as a ref this repository can read, or null when it has none it
+ * can find. The branch is `record/promotion-<n>-<tip>`: the local refs answer it when the publish ran
+ * here, and otherwise `ls-remote` names it and one fetch brings it. `tip`, when the record names one,
+ * decides between two branches of the same number -- a tip promoted twice has a branch per publish,
+ * and only the one carrying this comparison's measured commit is the table to read.
+ */
+function recordBranchOf(repo, remote, n, tip) {
+    const prefix = `record/promotion-${n}-`
+    const wanted = tip ? `${prefix}${tip.slice(0, 12)}` : null
+    const pick = (names) => (wanted ? names.find((name) => name.endsWith(wanted)) : null) || names.sort().at(-1) || null
+    const local = (git(repo, ['for-each-ref', '--format=%(refname:short)', `refs/remotes/${remote}/${prefix}*`, `refs/heads/${prefix}*`], { allowFailure: true }) || '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+    if (local.length > 0) return pick(local)
+    if (!remote) return null
+    const listed = git(repo, ['ls-remote', '--heads', remote, `refs/heads/${prefix}*`], { allowFailure: true }) || ''
+    const named = listed
+        .split('\n')
+        .map((line) => line.split(/\s+/)[1])
+        .filter(Boolean)
+    if (named.length === 0) return null
+    const full = pick(named)
+    const short = full.slice('refs/heads/'.length)
+    const fetched = git(repo, ['fetch', '--quiet', remote, `${full}:refs/remotes/${remote}/${short}`], { allowFailure: true })
+    return fetched === null ? null : `${remote}/${short}`
+}
+
+/** The path of promotion `n`'s per-case times on `branch`, or null when that branch has none. */
+function durationsOn(ref, reports) {
+    const listing = git(ref.repo, ['ls-tree', '-r', '--name-only', ref.branch, '--', reports], { allowFailure: true }) || ''
+    return (
+        listing
+            .split('\n')
+            .map((line) => line.trim())
+            .filter((file) => DURATIONS_NAME.test(path.posix.basename(file)))
+            .sort()
+            .at(-1) || null
+    )
+}
+
+/**
+ * The previous promotion, read from `ref`: its number, red table and (when it has one) record. Its
+ * per-case times are a reading and are kept on that promotion's record branch, so they are read from
+ * there when `ref` does not hold them; a branch that cannot be found is said once through `log` and
+ * the comparison is made without them (`cases: null` -- not judged, not "no case went missing").
+ */
+function previousPromotion(repo, ref, reports, { remote = null, log = () => {} } = {}) {
     const listing = git(repo, ['ls-tree', '-r', '--name-only', ref, '--', reports], { allowFailure: true })
     if (listing === null) throw new Error(`the tree ${ref} could not be listed`)
     const tables = new Map()
@@ -1080,8 +1130,6 @@ function previousPromotion(repo, ref, reports) {
     if (n === 0) return { n: 0, names: new Set(), table: null, tip: null, cases: null }
     const table = tables.get(n)
     const names = parseRedTable(git(repo, ['show', `${ref}:${table.file}`]))
-    // Every case that promotion measured, with its plan id: what this reading has to still hold.
-    const cases = durationFiles.has(n) ? parseRedTable(git(repo, ['show', `${ref}:${durationFiles.get(n)}`])) : null
     let tip = null
     // Records written before the tier was read from the summary all measured the fast layer.
     let tier = 'fast'
@@ -1092,6 +1140,24 @@ function previousPromotion(repo, ref, reports) {
             if (typeof record.tier === 'string' && record.tier) tier = record.tier
         } catch {
             tip = null
+        }
+    }
+    // Every case that promotion measured, with its plan id: what this reading has to still hold.
+    let cases = null
+    const inRef = durationFiles.get(n) || null
+    if (inRef) {
+        cases = parseRedTable(git(repo, ['show', `${ref}:${inRef}`]))
+    } else {
+        const branch = recordBranchOf(repo, remote, n, tip)
+        const file = branch ? durationsOn({ repo, branch }, reports) : null
+        if (file) {
+            cases = parseRedTable(git(repo, ['show', `${branch}:${file}`]))
+        } else {
+            log(
+                `[durations] promotion ${n}'s per-case times are not in ${ref}` +
+                    `${branch ? ` nor on its record branch ${branch}` : ' and it has no record branch that could be found'}: ` +
+                    'the cases it measured are not compared (nothing is called new or vanished for want of them)',
+            )
         }
     }
     return { n, names, table: table.base, tip, cases, tier }
@@ -1293,7 +1359,10 @@ async function runWorker(flags) {
         let previous = null
         let previousError = null
         try {
-            previous = previousPromotion(repo, reportsRef, config.reports)
+            previous = previousPromotion(repo, reportsRef, config.reports, {
+                remote: config.remote,
+                log: (line) => appendLog(dir, line),
+            })
         } catch (error) {
             previousError = error
         }
@@ -1577,7 +1646,10 @@ async function runWorker(flags) {
                 : {}),
             red_table: `${config.reports}/${redsName}`,
             red_table_rows: red.size,
+            // The path inside the record branch, and the branch that carries it: the times are not in
+            // the tree, so a path alone would point at nothing after the publish.
             durations_file: `${config.reports}/${durationsName}`,
+            durations_on: `record/promotion-${promotion}-${tip.slice(0, 12)}`,
             next_promotion_compares_against: `${config.reports}/${redsName}`,
             ...(newReds.length ? { new_red_names: newReds.map(display), merges_in_range: merges } : {}),
             ...(willPublish ? { pushed_as: config.develop, develop_before: developBefore, pushed_develop_sha: tip } : {}),
@@ -1603,7 +1675,7 @@ async function runWorker(flags) {
         // ---- publish
         if (willPublish) {
             setPhase('publish')
-            await publish({ config, repo, tip, dir, out, names: [redsName, durationsName, recordName], promotion, children, values, setPhase, developBefore })
+            await publish({ config, repo, tip, dir, out, names: [redsName, durationsName, recordName], promotion, recordBranch: `record/promotion-${promotion}-${tip.slice(0, 12)}`, children, values, setPhase, developBefore })
         }
         clearInterval(beat)
         const final = readJob(dir)
@@ -1644,7 +1716,7 @@ function notFastForward(config, repo, developBefore, tip) {
  * publish tree and what is pushed is the tip itself, not that commit. `developBefore` is the remote
  * develop the push is a fast-forward of. `how` is added to the `published` entry of the job.
  */
-async function publish({ config, repo, tip, dir, out, names, promotion, children, values, setPhase, developBefore, how = {}, verify = config.verifyPublish }) {
+async function publish({ config, repo, tip, dir, out, names, promotion, recordBranch, children, values, setPhase, developBefore, how = {}, verify = config.verifyPublish }) {
     const refused = notFastForward(config, repo, developBefore, tip)
     if (refused) throw new Error(refused)
     const tree = publishTreeOf(config, repo, dir)
@@ -1662,7 +1734,14 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     git(tree, ['checkout', '--quiet', '--detach', tip])
     const reportsDir = path.join(tree, config.reports)
     fs.mkdirSync(reportsDir, { recursive: true })
-    for (const name of names) fs.copyFileSync(path.join(out, name), path.join(reportsDir, name))
+    // The per-case times are a reading, not a record: they are committed above the records commit, on
+    // the record branch, so the tree a comparison checks out carries two files per promotion and not
+    // eight thousand lines. Only the landing names go into the commit that reaches `integration`.
+    const durationsName = names.find((name) => DURATIONS_NAME.test(name)) || null
+    for (const name of names) {
+        if (name === durationsName) continue
+        fs.copyFileSync(path.join(out, name), path.join(reportsDir, name))
+    }
     // The retention rule for promotion records is the publish's, not a person's: the last three
     // promotions' records are kept -- this one and the two before it. It is applied here, with this
     // publish's own records already in the tree and before the commit that carries them, so the set
@@ -1684,8 +1763,25 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     const recordCommit = git(tree, ['rev-parse', 'HEAD'])
     // The branch names the commit it measured as well as the number, so a second promotion that
     // takes the same number leaves a branch of its own and nothing has to be pushed over another.
-    const recordBranch = `record/promotion-${promotion}-${tip.slice(0, 12)}`
-    git(repo, ['branch', '-f', recordBranch, recordCommit])
+    // The reading's per-case times go on the record branch and nowhere else: this commit is above the
+    // one that lands, so a records-only merge onto `integration` never carries them, and
+    // `previousPromotion` reads them from the branch. A branch that cannot be written is said, not
+    // thrown: the records have already landed and the promotion is not undone by a reading.
+    let durationsCommit = null
+    if (durationsName) {
+        try {
+            fs.copyFileSync(path.join(out, durationsName), path.join(reportsDir, durationsName))
+            git(tree, ['checkout', '--quiet', '-B', recordBranch])
+            git(tree, ['add', '--', path.posix.join(config.reports, durationsName)])
+            git(tree, ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', `promotion ${promotion}: the per-case times of the reading on ${tip.slice(0, 12)}`])
+            durationsCommit = git(tree, ['rev-parse', 'HEAD'])
+            git(tree, ['checkout', '--quiet', '--detach', tip])
+        } catch (error) {
+            appendLog(dir, `[publish] ${durationsName} was not committed on ${recordBranch}: ${error.message}`)
+            git(tree, ['checkout', '--quiet', '--detach', tip], { allowFailure: true })
+        }
+    }
+    git(repo, ['branch', '-f', recordBranch, durationsCommit || recordCommit])
     appendLog(dir, `[publish] records committed as ${recordCommit.slice(0, 12)} on ${recordBranch}; publishing ${tip}`)
     // The worker runs detached and without a console, so an ssh that wants to ask anything (a
     // passphrase, a host key) cannot, and what it would have said goes to a console nobody has: the
@@ -1834,6 +1930,7 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
                 sha: tip,
                 recordCommit,
                 recordBranch,
+                durationsCommit: durationsCommit || null,
                 recordPushed: !recordPush.error && recordPush.code === 0,
                 promotionTag: tagged ? tag : null,
                 recordOnIntegration: landing.landed,
@@ -1963,7 +2060,10 @@ async function publishLater(flags) {
         let previous = null
         if (record) {
             try {
-                previous = previousPromotion(repo, config.reportsRef || tip, config.reports)
+                previous = previousPromotion(repo, config.reportsRef || tip, config.reports, {
+                    remote: config.remote,
+                    log: (line) => appendLog(dir, line),
+                })
             } catch (error) {
                 previous = { error: error.message }
             }
@@ -1992,7 +2092,7 @@ async function publishLater(flags) {
             const setPhase = (phase) => appendLog(dir, `[publish] ${phase}`)
             try {
                 await publish({
-                    config, repo, tip, dir, out, names, promotion: record.promotion, children, values, setPhase, developBefore,
+                    config, repo, tip, dir, out, names, promotion: record.promotion, recordBranch: `record/promotion-${record.promotion}-${tip.slice(0, 12)}`, children, values, setPhase, developBefore,
                     how: { later: true, by: 'promote.mjs publish' },
                     verify: config.verifyPublish && flags['no-verify-publish'] !== true,
                 })

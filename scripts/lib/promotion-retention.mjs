@@ -4,14 +4,15 @@
 /**
  * The retention rule for promotion records, applied by the publish step itself instead of by whoever
  * remembers: a promotion's records are kept for the last three promotions -- the current one and the
- * two before it. The previous one is the next one's comparison, and the timeout-bound script reads
- * the per-case times of exactly these three; the ones before that are already out of date.
+ * two before it. The previous one is the next one's comparison, and the per-case times of those three
+ * are what a timeout bound is read from; the ones before that are already out of date.
  *
- * A promotion writes three files in the reports directory, all named `<date>-promotion-<n><suffix>`:
- * `-durations.tsv` (每例时间, read by the timeout-bound script's last-three reading), `-reds.tsv`
- * (the red table the next promotion compares against) and `.record.json` (the record itself). One set
- * is one promotion, and the set older than those is removed whole: a durations table left behind is a
- * promotion the reader can still count, which is what the rule exists to stop.
+ * A promotion writes two files in the reports directory, both named `<date>-promotion-<n><suffix>`:
+ * `-reds.tsv` (the red table the next promotion compares against) and `.record.json` (the record
+ * itself). The per-case times are a reading rather than a record and are kept on the promotion's own
+ * record branch, not in this tree; the table is what the comparisons read them from. One set is one
+ * promotion, and the set older than those is removed whole: a red table left behind is a promotion the
+ * reader can still count, which is what the rule exists to stop.
  *
  * `justPublished` is the number the publish that calls this took, and it counts as present even when
  * its files are not in this tree yet -- the publish commits the record on the measured tip and the
@@ -25,6 +26,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+// The durations suffix is still here although this tree no longer holds such a file: a publish tree
+// checked out before the times moved to the record branch can still carry one, and a table left behind
+// is what the rule exists to remove -- it goes with the rest of its set.
 const SET = /^\d{4}-\d{2}-\d{2}-promotion-(\d+)(-durations\.tsv|-reds\.tsv|\.record\.json)$/
 const KEEP = 3
 
