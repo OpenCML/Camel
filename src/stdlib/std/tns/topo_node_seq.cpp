@@ -148,7 +148,7 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
                 string res                            = format(
                     "EACH: {}{} space={} slot={}",
                     camel::runtime::eachJoinName(each.join),
-                    "",
+                    each.unordered ? "!" : "",
                     each.spaceForm == 1 ? "range" : "array",
                     node.dataIndex);
                 const auto normInputs = runtimeGraph->normInputsOf(nodeRef);

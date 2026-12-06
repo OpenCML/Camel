@@ -3923,10 +3923,7 @@ class CmlPrinter {
         }
 
         std::string text;
-        // The graph no longer says which spelling the repetition came from -- an EACH means the
-        // rounds have no order, whoever wrote it -- so the printer writes the word: a bracket form
-        // would claim the repetition was a comprehension, which nothing here can know.
-        if (false) {
+        if (each.unordered == 0) {
             // The brackets are the one spelling that does not declare the rounds unordered, so
             // they are written for exactly the EACH that does not: a round's value is one
             // expression, and the comprehension's own text is what the front end lowered.

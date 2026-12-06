@@ -462,6 +462,7 @@ struct GCEachRef {
     /// round is "before" which. It is the payload's word, not a property of the join: a `collect`
     /// over pure rounds and a `collect` whose rounds write a shared console differ here. The low
     /// byte of what the record kept as `reserved1`; the payload stays one word.
+    uint8_t unordered  = 0;
     uint8_t reserved1  = 0;
     uint32_t reserved2 = 0;
 };
@@ -475,6 +476,7 @@ struct GCEachBody {
     /// iterated by index.
     uint8_t spaceForm = 0;
     /// Whether the rounds are declared to have no order among them, as GCEachRef::unordered says.
+    uint8_t unordered = 0;
 };
 static_assert(std::is_trivially_copyable_v<GCEachBody>);
 
@@ -977,7 +979,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         return GCEachBody{
             .join      = body->join,
             .spaceForm = body->spaceForm,
-        };
+            .unordered = body->unordered};
     }
     /// The two bounds of the interval a loop iterates (LoopIterableForm::Interval), the first
     /// bound first: the pair of integers the front end built for `a..b`, whose components 0 and 1
