@@ -11,6 +11,11 @@
  * (red table, per-case durations, the promotion record the push hook asks for), and, when asked and
  * no red is new, `develop` fast-forwarded to exactly the commit that was measured.
  *
+ * Two of those records are written into the reports directory and the per-case times are not: they
+ * are a reading, and they live on the branch named after the promotion and the commit it measured,
+ * above the commit that lands, not in it. The next promotion reads them from that branch; the
+ * `durations_file` of a promotion record names a path inside it.
+ *
  * A reading counts only when it is complete: the layer command has to exit the way a finished run
  * exits, and every case of the previous promotion's reading has to be in this one. Anything else
  * fails the job without records or publish. Timeouts are the plan runner's business: it re-runs
@@ -1647,7 +1652,8 @@ async function runWorker(flags) {
             red_table: `${config.reports}/${redsName}`,
             red_table_rows: red.size,
             // The path inside the record branch, and the branch that carries it: the times are not in
-            // the tree, so a path alone would point at nothing after the publish.
+            // the tree, so a path alone would point at nothing after the publish. `durations_file`
+            // names a path that is inside the record branch, not a file of the measured tree.
             durations_file: `${config.reports}/${durationsName}`,
             durations_on: `record/promotion-${promotion}-${tip.slice(0, 12)}`,
             next_promotion_compares_against: `${config.reports}/${redsName}`,
