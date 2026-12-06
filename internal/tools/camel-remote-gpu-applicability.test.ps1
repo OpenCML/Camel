@@ -300,6 +300,12 @@ Check 'the ratchet does not branch on the window comparability' `
 # there is no reading to name, so the line the host prints for them must say `red=[]`.
 Check 'the not-applicable line the host prints has no reds to compare' `
     ($text -match 'red=\[\] red_more=0 seconds=0 state=not-applicable')
+# Every line the local side parses carries the field, including the two that are not readings: a line
+# without `refused=` would not match the parser and would arrive as "no observation at all".
+Check 'the not-applicable line carries refused=0, so the local parser reads it' `
+    ($text -match 'skip=0 refused=0 red=\[\] red_more=0 seconds=0 state=not-applicable')
+Check 'the noslot line carries refused=unknown, so the local parser reads it too' `
+    ($text -match 'skip=unknown refused=unknown red=\[unknown\]')
 Check 'the not-applicable answer comes from the probe branch, after the probe has run' `
     ($text.IndexOf('state=not-applicable') -gt $text.IndexOf('gpu_probe_code'))
 

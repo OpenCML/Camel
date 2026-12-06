@@ -3842,7 +3842,7 @@ if [ "`$gpu_code" -eq 2 ]; then
     # started, or the transcript fell short of the count. None of these is a red; this observation
     # decides nothing, so it says it did not read and goes.
     echo '[camel-remote] $($gpuObservationName): the runner took no reading (exit 2: a case got no host token, nothing started, or the transcript fell short), so the gpu layer was not read'
-    echo "check=$($gpuObservationName) total=unknown pass=unknown fail=unknown skip=unknown red=[unknown] red_more=0 seconds=0 state=noslot mode=report"
+    echo "check=$($gpuObservationName) total=unknown pass=unknown fail=unknown skip=unknown refused=unknown red=[unknown] red_more=0 seconds=0 state=noslot mode=report"
 else
     gpu_ms=`$(( (`$(date +%s%N) - gpu_started_ns) / 1000000 ))
     gpu_seconds=`$(( gpu_ms / 1000 ))
@@ -3992,11 +3992,11 @@ else
         # The probe answered: this host has no usable device, so there is no layer to observe.
         echo "[camel-remote] $($gpuObservationName): not applicable on this host (no CUDA device), so nothing was swept: `$gpu_probe_why"
         echo "__CAMEL_REMOTE_GPU_NOT_APPLICABLE__ `$gpu_probe_why"
-        echo "check=$($gpuObservationName) total=0 pass=0 fail=0 skip=0 red=[] red_more=0 seconds=0 state=not-applicable mode=report"
+        echo "check=$($gpuObservationName) total=0 pass=0 fail=0 skip=0 refused=0 red=[] red_more=0 seconds=0 state=not-applicable mode=report"
     else
         # The probe was never run: that is not the host saying it has no device.
         echo "[camel-remote] $($gpuObservationName): the CUDA probe never ran (exit `$gpu_probe_code), so the gpu layer was not read: `$gpu_probe_why"
-        echo "check=$($gpuObservationName) total=unknown pass=unknown fail=unknown skip=unknown red=[unknown] red_more=0 seconds=0 state=noslot mode=report"
+        echo "check=$($gpuObservationName) total=unknown pass=unknown fail=unknown skip=unknown refused=unknown red=[unknown] red_more=0 seconds=0 state=noslot mode=report"
     fi
     echo "[camel-remote] --- $($gpuObservationName): exit 0 ---"
 fi
@@ -5820,14 +5820,14 @@ exit `$code
             # because it is not one of them, and kept at all because its `red=[...]` is what the
             # ratchet below compares with the recorded red set. The line still falls through to the
             # tail below, because it is one of the lines a lane reads.
-            if ($cleanLine -match '^check=([A-Za-z0-9._-]+) total=(\S+) pass=(\S+) fail=(\S+) skip=(\S+) refused=(\d+) red=\[([^\]]*)\] red_more=(\d+) seconds=(\S+) state=(\S+) mode=report$') {
+            if ($cleanLine -match '^check=([A-Za-z0-9._-]+) total=(\S+) pass=(\S+) fail=(\S+) skip=(\S+) refused=(\S+) red=\[([^\]]*)\] red_more=(\d+) seconds=(\S+) state=(\S+) mode=report$') {
                 if ($Matches[1] -eq $gpuObservationName) {
                     $gpuReading = [pscustomobject]@{
                         total   = $Matches[2]
                         pass    = $Matches[3]
                         fail    = $Matches[4]
                         skip    = $Matches[5]
-                        refused = [int]$Matches[6]
+                        refused = if ($Matches[6] -match '^\d+$') { [int]$Matches[6] } else { $Matches[6] }
                         red     = @($Matches[7] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
                         redMore = [int]$Matches[8]
                         seconds = $Matches[9]
