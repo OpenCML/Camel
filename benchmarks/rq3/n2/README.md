@@ -6,7 +6,7 @@ against the loop semantics it has to preserve.
 
 Each program prints three lines:
 
-    batched <values>     the answer of `transforms::vmap(f)` over the whole array
+    batched <values>     the answer of `transforms::vmap` over the whole array
     looped  <values>     the answer of `array::vmap(f)`, which applies `f` once per sample
     maxdiff <number>     the largest elementwise difference between the two answers
 
