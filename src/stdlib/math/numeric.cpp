@@ -14,7 +14,6 @@
  */
 
 #include "numeric.h"
-#include "half.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/math/minmax.h"
@@ -22,6 +21,8 @@
 #include "camel/core/rtdata/string.h"
 #include "camel/core/type.h"
 #include "camel/core/type/resolver.h"
+#include "camel/utils/int_div.h"
+#include "half.h"
 
 #include <cmath>
 #include <cstdint>
@@ -225,6 +226,38 @@ slot_t __math_shr_l__(ArgsView &with, ArgsView &norm, Context &) {
     return shiftByWith<Int64>(false, "shr", with, norm);
 }
 
+// `floor_div` and `floor_mod` (design principles 5.1): the quotient rounded towards negative
+// infinity and the remainder that goes with it, so a negative numerator floors instead of
+// truncating -- `floor_div(-7, 2)` is -4, `floor_mod(-7, 2)` is 1. The language's `/` and `%`
+// truncate towards zero and leave the dividend's sign, which is the other pair; both are wanted,
+// and this one keeps `q * b + r == a` with `r` carrying the divisor's sign.
+template <typename T> slot_t floorPairBy(bool quotient, ArgsView &, ArgsView &norm, Context &) {
+    const T a = norm.get<T>(0);
+    const T b = norm.get<T>(1);
+    if (b == 0) {
+        throwRuntimeFault(RuntimeDiag::DivisionByZero);
+    }
+    const T r = camel::utils::remainder(a, b);
+    if (!quotient) {
+        return toSlot(r != 0 && ((r < 0) != (b < 0)) ? static_cast<T>(r + b) : r);
+    }
+    const T q = camel::utils::quotient(a, b);
+    return toSlot(r != 0 && ((r < 0) != (b < 0)) ? static_cast<T>(q - 1) : q);
+}
+
+slot_t __math_floor_div_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return floorPairBy<Int32>(true, with, norm, ctx);
+}
+slot_t __math_floor_div_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return floorPairBy<Int64>(true, with, norm, ctx);
+}
+slot_t __math_floor_mod_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return floorPairBy<Int32>(false, with, norm, ctx);
+}
+slot_t __math_floor_mod_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return floorPairBy<Int64>(false, with, norm, ctx);
+}
+
 // The square root in f64, the kernel every float type goes through: the operand widens to f64
 // exactly and the result is rounded once into the type asked for. sqrt(-0) is -0 and sqrt of a
 // negative number is NaN (the C library's, which is IEEE 754's).
@@ -290,6 +323,10 @@ std::unordered_map<std::string, operator_t> getMathNumericOpsMap() {
     ops["shl_l"]   = __math_shl_l__;
     ops["shr_i"]   = __math_shr_i__;
     ops["shr_l"]   = __math_shr_l__;
+    ops["floor_div_i"] = __math_floor_div_i__;
+    ops["floor_div_l"] = __math_floor_div_l__;
+    ops["floor_mod_i"] = __math_floor_mod_i__;
+    ops["floor_mod_l"] = __math_floor_mod_l__;
     ops["sqrt_d"]  = __math_sqrt_d__;
     return ops;
 }

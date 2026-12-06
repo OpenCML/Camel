@@ -18,7 +18,9 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/int_div.h"
+
 #include "camel/utils/utf8.h"
+#include <string>
 
 #include "half_ops.h"
 #include "struct.h"
@@ -696,15 +698,35 @@ slot_t __builtin__mod__(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t __builtin__pow__(ArgsView &with, ArgsView &norm, Context &ctx) {
     TypeCode lhsType = norm.code(0);
     switch (lhsType) {
+    // An integer power is a repeated product (design principles 5.1): there is no integer for a
+    // negative exponent, and `std::pow` would answer one silently -- `2 ^ -1` is 0.5, cast to 0,
+    // and `0 ^ -1` is infinite, cast to whatever the conversion leaves. So a negative exponent is
+    // a fault rather than a rounded answer nobody asked for.
     case TypeCode::Int32: {
         Int32 base = norm.get<Int32>(0);
         Int32 exp  = norm.get<Int32>(1);
+        if (exp < 0) {
+            throwRuntimeFault(
+                RuntimeDiag::InvalidArgument,
+                "**",
+                "the exponent " + std::to_string(exp) +
+                    " is negative: an integer power is a repeated product, and no integer is "
+                    "the power of a negative one");
+        }
         return toSlot(static_cast<Int32>(std::pow(base, exp)));
     }
 
     case TypeCode::Int64: {
         Int64 base = norm.get<Int64>(0);
         Int64 exp  = norm.get<Int64>(1);
+        if (exp < 0) {
+            throwRuntimeFault(
+                RuntimeDiag::InvalidArgument,
+                "**",
+                "the exponent " + std::to_string(exp) +
+                    " is negative: an integer power is a repeated product, and no integer is "
+                    "the power of a negative one");
+        }
         return toSlot(static_cast<Int64>(std::pow(base, exp)));
     }
 
