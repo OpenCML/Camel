@@ -8,7 +8,7 @@ LexicalDiag::UnclosedStringLiteral	test/cases/compile/precedence/unterminated_st
 LexicalDiag::UnterminatedComment	test/cases/parse/syntax/unterminated_comment.cml
 RuntimeDiag::ConstantExpressionFaults	test/cases/opt/generic/fold_constant_fault.cml
 RuntimeDiag::ConversionOutOfRange	test/cases/consistency/faults/float_to_int_range.cml
-RuntimeDiag::DeclaredSignatureMismatch	test/cases/probe/editview/declared_signature_mismatch.cml
+RuntimeDiag::DeclaredSignatureMismatch	test/cases/compile/edit_view/declared_signature_mismatch.cml
 RuntimeDiag::DefunctionalizationIncomplete	test/cases/opt/defun/native_map.cml
 RuntimeDiag::DeviceNotSelected	test/cases/modules/tiles/gpu_scope_benchmark.cml
 RuntimeDiag::DeviceUnavailable	test/cases/modules/tiles/gpu_fallback.cml
@@ -68,7 +68,7 @@ SemanticDiag::AtomicListedUntouched	test/cases/effects/atomic_list_untouched.cml
 SemanticDiag::AtomicNested	test/cases/effects/err_atomic_nested.cml
 SemanticDiag::AtomicUnknownFootprint	test/cases/effects/err_atomic_unknown_footprint.cml
 SemanticDiag::AtomicUnlistedExclusive	test/cases/effects/atomic_exclusive_unlisted.cml
-SemanticDiag::BlockBodyExitSkipsTheCommit	test/cases/probe/editview/body_return.cml
+SemanticDiag::BlockBodyExitSkipsTheCommit	test/cases/compile/edit_view/body_return.cml
 SemanticDiag::BranchElementTypeMismatch	test/cases/compile/semantic/branch_element_type_mismatch.cml
 SemanticDiag::BranchReturnTypeMismatch	test/cases/compile/semantic/branch_return_mismatch.cml
 SemanticDiag::CalledFallibleValue	test/cases/compile/unused_values/called_fallible.cml
@@ -103,7 +103,7 @@ SemanticDiag::DuplicateRuleForOperator	test/cases/compile/rulesets/rulesets.err_
 SemanticDiag::DynamicCastForbidden	test/cases/compile/collections/err_value_type.cml
 SemanticDiag::EachBodyGivesNoValue	test/cases/consistency/comprehension/err_each_body_gives_no_value.cml
 SemanticDiag::EachFallbackToOrderedLoop	test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml
-SemanticDiag::EditBlockTypeNotAFunction	test/cases/probe/editview/block_type_not_a_function.cml
+SemanticDiag::EditBlockTypeNotAFunction	test/cases/compile/edit_view/block_type_not_a_function.cml
 SemanticDiag::EditNeedsEditBlock	test/cases/modules/graph_scope/edit_in_view.cml
 SemanticDiag::EffectInRuleCondition	test/cases/modules/rules/condition_rewrite.cml
 SemanticDiag::ElementTypeMismatch	test/cases/compile/literals/context_struct_field_variable.cml
@@ -157,7 +157,7 @@ SemanticDiag::ImplSignatureMismatch	test/cases/compile/native/impl_signature.cml
 SemanticDiag::ImportNameConflict	test/cases/compile/module_imports/d5_conflict.cml
 SemanticDiag::ImportNameNotExported	test/cases/compile/namespace_rules/p09_import_alias.cml
 SemanticDiag::ImportedModuleHasErrors	test/cases/compile/module_imports/import_order/relative_name/main_short.cml
-SemanticDiag::IndexAxisOutOfRange	test/cases/probe/index_axis/axis_one_too_far.cml
+SemanticDiag::IndexAxisOutOfRange	test/cases/compile/index_axis/axis_one_too_far.cml
 SemanticDiag::InvalidAccessIndex	test/cases/consistency/faults/tuple_index_static.cml
 SemanticDiag::InvalidAnnotation	test/cases/compile/tags/err_numeric_annotation.cml
 SemanticDiag::InvalidExtentExpression	test/cases/compile/array_shape/err_negative.cml
