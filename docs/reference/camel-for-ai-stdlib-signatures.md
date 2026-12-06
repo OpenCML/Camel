@@ -527,7 +527,7 @@ randn: () => float
 **`time`** — import { ... } from time — 4 name(s)
 
 ```text
-now: () => float
+now: () => float uses var clock
 strftime: <format: string> (timestamp: float) => string panic
 strptime: <format: string> (text: string) => float!
 timed: (f: (x: T) => R, x: T) => (R, int)

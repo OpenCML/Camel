@@ -5343,18 +5343,23 @@ A number drawn from the normal distribution with mean 0 and deviation 1, from th
 ## `time`
 
 A moment is a `float`: seconds since 1970-01-01 00:00 UTC, with a fraction. Reading the clock is
-an effect (`now`); turning a moment into text and back is pure and always in UTC, so the same
-moment gives the same text on every machine.
+an effect, and `now` states it where the function is declared (`uses var clock`); turning a moment
+into text and back is pure and always in UTC, so the same moment gives the same text on every
+machine.
 
 #### `now`
 
 ```camel
-now: () => float
+now: () => float uses var clock
 ```
 
 The current time, in seconds since the epoch.
 
-- With effects: reads the clock.
+The clock is an outside thing that moves on without the program, so taking a moment is a **write**
+of it and not a read of a value (design principles 3.3): two calls are two accesses, neither may be
+reused for the other, and neither may be dropped because nothing reads what it answered.
+
+- With effects: writes the clock.
 - Example: `now()` gives `1791806400.25`
 
 #### `strftime`
