@@ -121,7 +121,6 @@ SemanticDiag::EnumWrittenWhereATypeIsExpected	test/cases/compile/semantic/enum_w
 SemanticDiag::ExclusiveReadonlyResource	test/cases/effects/err_resource_exclusive_readonly.cml
 SemanticDiag::ExclusiveUnorderedResource	test/cases/effects/err_resource_exclusive_unordered.cml
 SemanticDiag::ExitInUnusedBranch	test/cases/compile/diag_json/warning_with_error.cml
-SemanticDiag::ExportedFunctionNeedsResultType	test/cases/compile/module_root/exported_result_refused.cml
 SemanticDiag::ExpressionNestedTooDeep	test/cases/compile/long_expression/var_chain_5000.cml
 SemanticDiag::ExtentNotADimension	test/cases/compile/extents/computed_negative.cml
 SemanticDiag::ExtentOfNeedsStatedShape	test/cases/compile/transforms/extent_of_needs_a_type_that_states_its_shape.cml
@@ -281,7 +280,6 @@ SemanticDiag::TaggedOperandMismatch	test/cases/compile/tagged/err_wrong_form.cml
 SemanticDiag::TaggedTypeNesting	test/cases/compile/generic_explicit_nullable_error.cml
 SemanticDiag::TaggedValueNotOpened	test/cases/compile/tagged/err_member.cml
 SemanticDiag::TeeHintNotPositive	test/cases/compile/stream/tee_hint_not_positive.cml
-SemanticDiag::TopLevelValueHasEffect	test/cases/compile/module_root/top_level_effect_refused.cml
 SemanticDiag::TopLevelVarMutable	test/cases/compile/module_root/top_level_var_refused.cml
 SemanticDiag::TupleUnpackingCountMismatch	test/cases/compile/err_lambda_tuple_arity.cml
 SemanticDiag::TypeAliasRecursionUnrepresented	test/cases/compile/semantic/type_recursion_through_map.cml

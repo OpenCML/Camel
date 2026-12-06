@@ -1539,27 +1539,6 @@ node_ptr_t Builder::visitFuncDecl(const AST::node_ptr_t &ast) {
         throw BuildAbortException();
     }
     funcDeclPending_    = true;
-    // An exported function that is not generic writes the type it gives (design principles 4.4):
-    // a module that imports it reads the declaration and never the body, and a function with no
-    // head parameter has nothing the result's type could be read from, so what it gives is
-    // written after `=>`. A function the module keeps private may leave it out and have it
-    // inferred from the body, and a generic one may leave it out and have it inferred for each
-    // instance -- the three facts are read off one declaration: exported, not generic, no result
-    // type written. An operator overload is read from its symbol (its name is the compiler's) and
-    // a body-less declaration has NativeDeclarationIncomplete to answer for its signature, so
-    // both are left to their own checks.
-    if (declLoad->operatorSymbol().empty() && !declLoad->ruleBinding() &&
-        funcDataNode->size() >= 2 && exportedRefs_.contains(declLoad->ref().toString())) {
-        const auto &funcTypeNode = funcDataNode->atAs<AST::FuncTypeLoad>(0);
-        const bool generic       = !funcTypeNode->loadAs<AST::FuncTypeLoad>()->typeParams().empty();
-        const bool written       = !funcTypeNode->atAs<AST::OptionalLoad>(2)->empty();
-        if (!generic && !written) {
-            diags_->of(SemanticDiag::ExportedFunctionNeedsResultType)
-                .at(funcTypeNode->load()->tokenRange())
-                .commit(declLoad->ref().toString());
-            throw BuildAbortException();
-        }
-    }
     node_ptr_t funcNode = visitFuncData(funcDataNode);
     if (declLoad->ruleBinding()) {
         // The function a rule with `with` parameters is written as: a use of its name as a value

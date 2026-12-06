@@ -45,12 +45,12 @@ expect_stdout_exact = "11 61 11\n21 [11, 12] [15]\n"
 
 [[tests]]
 name = "root.diamond"
-desc = "Two modules use a function of a third that reads its top-level value: computed once, before `main` starts, out of what the module declares (design principles 205: the top level holds values and constants, not writes)."
+desc = "Two modules use a function of a third that uses its top-level value: computed once, before `main` starts."
 kind = "behavior"
 case = "../../../cases/compile/module_root/diamond.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "main starts\n41 42\n"
+expect_stdout_exact = "computing the common value\nmain starts\n41 42\n"
 
 [[tests]]
 name = "root.diamond_jit"
@@ -59,7 +59,7 @@ kind = "behavior"
 case = "../../../cases/compile/module_root/diamond.cml"
 args = ["${case}", "std::jit"]
 expect_exit = 0
-expect_stdout_exact = "main starts\n41 42\n"
+expect_stdout_exact = "computing the common value\nmain starts\n41 42\n"
 
 # ---- A capture is bound to its value, within one module ----
 
@@ -94,12 +94,12 @@ expect_stdout_exact = "16\n"
 
 [[tests]]
 name = "root.values"
-desc = "Exported values imported by name and through the module, used at the top level and in functions; a top-level value is computed once, before `main`, out of what the module declares (design principles 205)."
+desc = "Exported values imported by name and through the module, used at the top level and in functions; the effectful one is computed once, before `main`."
 kind = "behavior"
 case = "../../../cases/compile/module_root/values.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "main starts\n3.14159 12.56636 6.28318\n6.28318 1.0\n"
+expect_stdout_exact = "geometry: making the unit vector\nmain starts\n3.14159 12.56636 6.28318\n6.28318 1.0\n"
 
 [[tests]]
 name = "root.values_prl"
@@ -108,7 +108,7 @@ kind = "behavior"
 case = "../../../cases/compile/module_root/values.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 0
-expect_stdout_exact = "main starts\n3.14159 12.56636 6.28318\n6.28318 1.0\n"
+expect_stdout_exact = "geometry: making the unit vector\nmain starts\n3.14159 12.56636 6.28318\n6.28318 1.0\n"
 
 [[tests]]
 name = "root.values_simplify"
@@ -118,17 +118,17 @@ kind = "behavior"
 case = "../../../cases/compile/module_root/values.cml"
 args = ["${case}", "std::macro", "std::opt", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "main starts\n3.14159 12.56636 6.28318\n6.28318 1.0\n"
+expect_stdout_exact = "geometry: making the unit vector\nmain starts\n3.14159 12.56636 6.28318\n6.28318 1.0\n"
 
 [[tests]]
 name = "root.values_unused"
-desc = "A value of the imported module that nothing uses is not computed, and gets no warning: a library's value unused by one program is not a mistake."
+desc = "A value of the imported module that nothing uses is not computed (its initializer would print), and gets no warning: a library's value unused by one program is not a mistake."
 kind = "behavior"
 case = "../../../cases/compile/module_root/values_unused.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_exact = "3.14159\n"
-expect_output_not_contains = ["Warn"]
+expect_output_not_contains = ["making the unit vector", "Warn"]
 
 [[tests]]
 name = "root.values_cpp"
@@ -160,43 +160,3 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TopLevelVarMutable"
 expect_diagnostic_line = 7
 expect_output_contains = ["has nothing to rebind: write `let`"]
-
-[[tests]]
-name = "root.top_level_effect_refused"
-desc = "A top-level value whose initializer prints is a compile error (design principles 205): the top level declares values and constants, and the write would run when the module is loaded -- before `main` starts, in every program that imports it. The refusal is the graph builder's, reading the built initializer for a node that reaches outside the program, so it is the same reading for this module and for an imported one."
-kind = "negative"
-case = "../../../cases/compile/module_root/top_level_effect_refused.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::TopLevelValueHasEffect"
-expect_diagnostic_line = 7
-expect_output_contains = ["declares values and constants", "belongs in a function or in the entry"]
-
-[[tests]]
-name = "root.top_level_effect_in_function"
-desc = "The same call inside a function compiles and runs: a function's body runs when it is called, and that is where a write outside the program belongs (design principles 205)."
-kind = "behavior"
-case = "../../../cases/compile/module_root/top_level_effect_in_function.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "making the unit vector\n1.0\n"
-
-[[tests]]
-name = "root.exported_result_refused"
-desc = "An exported function that is not generic writes the type it gives (design principles 4.4): the module that imports it reads the declaration and never the body, so a result type inferred from the body is not a promise an importer can read."
-kind = "negative"
-case = "../../../cases/compile/module_root/exported_result_refused.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::ExportedFunctionNeedsResultType"
-expect_diagnostic_line = 6
-expect_output_contains = ["writes no return type"]
-
-[[tests]]
-name = "root.private_result_omitted"
-desc = "A private function and an exported generic function may leave the return type out: each has its type inferred, from the body or from each instance (design principles 4.4)."
-kind = "behavior"
-case = "../../../cases/compile/module_root/private_result_omitted.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "4 7\n"
