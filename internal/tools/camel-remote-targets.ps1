@@ -62,9 +62,74 @@ function Resolve-CamelPlanTarget {
             Name  = $name
             Full  = $full
             Plans = $count
+            # The tree the name was resolved against, so the refusal below can suggest the names
+            # nearest to a mistyped one without the caller passing the root a second time.
+            Root  = $rootFull
         }
     }
     return $resolved
+}
+
+# A plan name is a typo of a name that exists more often than it is something new, so the refusal
+# below names the few nearest. The distance is Levenshtein on the name as typed and on its own last
+# segment, because both are spellings a caller uses (`test/plans/feat/para` and `para`), and the
+# bound is a third of the word's length with a floor of two: `parra` is kept, a word unlike every
+# name suggests nothing -- a suggestion that is nothing like what was meant invites a second wrong
+# name.
+function Get-CamelPlanNameDistance {
+    param([string]$Left, [string]$Right)
+    $l = "$Left".ToLowerInvariant()
+    $r = "$Right".ToLowerInvariant()
+    $previous = @(0..$r.Length)
+    for ($i = 1; $i -le $l.Length; $i++) {
+        $current = @($i) + @(0) * $r.Length
+        for ($j = 1; $j -le $r.Length; $j++) {
+            $cost = if ($l[$i - 1] -eq $r[$j - 1]) { 0 } else { 1 }
+            $current[$j] = [Math]::Min([Math]::Min($previous[$j] + 1, $current[$j - 1] + 1), $previous[$j - 1] + $cost)
+        }
+        $previous = $current
+    }
+    return [int]$previous[$r.Length]
+}
+
+function Get-CamelClosestPlanNames {
+    param([string]$Word, [string[]]$Candidates = @(), [int]$Limit = 3)
+    $bound = [Math]::Max(2, [int][Math]::Ceiling("$Word".Length / 3))
+    $rows = foreach ($candidate in $Candidates) {
+        if (-not $candidate) { continue }
+        $bare = $candidate.Substring($candidate.LastIndexOf('/') + 1)
+        $distance = [Math]::Min((Get-CamelPlanNameDistance $Word $candidate), (Get-CamelPlanNameDistance $Word $bare))
+        if ($distance -le $bound) { [pscustomobject]@{ Name = $candidate; Distance = $distance } }
+    }
+    return @($rows | Sort-Object Distance, Name | Select-Object -First $Limit)
+}
+
+# Every name a `-Plan` target could have been: the plan files in this tree (as a path, without the
+# suffix, and by their own file name) and the directories that hold plans. Cached per root: a target
+# list asks once, and the walk is 4000-odd files.
+$script:CamelPlanNameCache = @{}
+function Get-CamelPlanNameCandidates {
+    param([string]$Root = '.')
+    $rootFull = (Resolve-Path -LiteralPath $Root).Path
+    if ($script:CamelPlanNameCache.ContainsKey($rootFull)) { return $script:CamelPlanNameCache[$rootFull] }
+    $names = New-Object System.Collections.Generic.List[string]
+    $plansRoot = Join-Path $rootFull 'test/plans'
+    if (Test-Path -LiteralPath $plansRoot) {
+        foreach ($file in Get-ChildItem -LiteralPath $plansRoot -Recurse -File -Filter '*.plan.toml' -ErrorAction SilentlyContinue) {
+            $rel = ($file.FullName.Substring($rootFull.Length).TrimStart('\', '/')) -replace '\\', '/'
+            $names.Add($rel)
+            $names.Add(($rel -replace '\.plan\.toml$', ''))
+            $names.Add($file.BaseName)
+        }
+        foreach ($dir in Get-ChildItem -LiteralPath $plansRoot -Recurse -Directory -ErrorAction SilentlyContinue) {
+            $rel = ($dir.FullName.Substring($rootFull.Length).TrimStart('\', '/')) -replace '\\', '/'
+            if ($rel -match '(^|/)(golden|goldens)(/|$)') { continue }
+            $names.Add($rel)
+            $names.Add($dir.Name)
+        }
+    }
+    $script:CamelPlanNameCache[$rootFull] = @($names)
+    return $script:CamelPlanNameCache[$rootFull]
 }
 
 # The one line about the plan selection, printed before the push. It states the three things a
@@ -156,10 +221,18 @@ function Get-CamelPlanTargetRefusal {
     $missing = @(@($Targets) | Where-Object { $_.Kind -eq 'missing' })
     if ($missing.Count -gt 0) {
         # One line per missed path, each carrying the caller's own spelling: a sentence that summed
-        # the list up would leave the reader to work out which of several is the wrong one.
+        # the list up would leave the reader to work out which of several is the wrong one. The line
+        # also names the few plans nearest to the misspelling: a wrong target is a typo of a name
+        # that exists far more often than it is something new, and "no such plan file" alone leaves
+        # the caller to search the tree for the name they meant.
         $lines = @()
         foreach ($one in $missing) {
-            $lines += "[camel-remote] no such plan file: $($one.Name); nothing was sent to the host (exit 2)."
+            $root = if ($one.PSObject.Properties['Root'] -and $one.Root) { $one.Root } else { '.' }
+            $closest = @(Get-CamelClosestPlanNames -Word $one.Name -Candidates @(Get-CamelPlanNameCandidates -Root $root))
+            $hint = if ($closest.Count -gt 0) {
+                ' (did you mean ' + (($closest | ForEach-Object { "'$($_.Name)'" }) -join ', ') + '?)'
+            } else { '' }
+            $lines += "[camel-remote] no such plan file: $($one.Name)$hint; nothing was sent to the host (exit 2)."
         }
         $lines += '[camel-remote] a -Plan target is a plan file or a directory of plan files in this tree, and that path is neither: the run would have travelled to the host, synced the tree and left a run directory under .remote-runs before the runner refused it, so it is refused here instead.'
         return $lines
