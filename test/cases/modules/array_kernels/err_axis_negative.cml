@@ -1,0 +1,13 @@
+/**
+ * A negative axis on the public surface (design principles 5.4: an axis is a position counted
+ * from 0, and a negative one is a fault -- to name the last dimension write its index or a named
+ * dimension). The library used to spell "the last dimension" as `-1`, which is why this case
+ * pins the refusal on the very call that used to work.
+ */
+import { reshape } from tensor
+import { sum } from array
+
+func main() sync {
+    let x = reshape<[2, 3]>([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    println(x->sum<-1>)
+}

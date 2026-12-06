@@ -137,7 +137,18 @@ Array *reduceAxis(
                            : op == ReduceOp::ArgMax ? "tensor:argmax_axis"
                                                     : "tensor:argmin_axis";
     const int64_t signedRank = static_cast<int64_t>(input->rank());
-    if (axisArg < -signedRank || axisArg >= signedRank) {
+    // A negative axis is refused at the operator rather than resolved to one counted from the
+    // last: the library used to spell "the last dimension" as `axis = -1`, and a call that means
+    // a dimension has to say which one (design principles 5.4). `normalizeAxis` still resolves a
+    // negative axis for the callers inside the library that hand one down.
+    if (axisArg < 0) {
+        core::error::throwRuntimeFault(
+            core::error::RuntimeDiag::InvalidArgument,
+            axisName,
+            "the axis " + std::to_string(axisArg) +
+                " is negative: an axis is a position counted from 0");
+    }
+    if (axisArg >= signedRank) {
         throw std::invalid_argument(
             std::string("'") + axisName + "': the axis " + std::to_string(axisArg) +
             " is outside the rank " + std::to_string(signedRank));
