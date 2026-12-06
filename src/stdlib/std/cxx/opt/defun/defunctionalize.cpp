@@ -254,10 +254,12 @@ std::span<const std::byte> payloadOf(const void *body, size_t size) {
     return std::span<const std::byte>(static_cast<const std::byte *>(body), size);
 }
 
-/// Whether two signatures are one value's type: the same parameters and the same result, in
-/// structure, with the effect qualifiers left out. `pure` and a resource clause say which
-/// executions a value may take part in, and a `pure` value goes where the plain signature is
-/// expected without a conversion, so they do not make another type (design principles 5.2).
+/// Whether two signatures are **one family**, not one type: the same parameters and the same
+/// result in structure, with the resource clauses left out. A resource clause is part of the
+/// function type (design principles 5.2), so two signatures that differ in one are two types; what
+/// this asks is only which of them a single `enum` may stand for. Defunctionalization families by
+/// structure, and a family does not split on resources (5.2), so the clause is left out here and
+/// every other question about identity reads `typeEquals`.
 bool sameFamily(ty::Type *left, ty::Type *right) {
     return left != nullptr && right != nullptr && left->code() == TypeCode::Function &&
            right->code() == TypeCode::Function && ty::typeEqualsIgnoringResources(left, right);
