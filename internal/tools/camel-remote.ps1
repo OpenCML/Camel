@@ -1585,7 +1585,7 @@ function Start-HostProcess {
         $file = $env:ComSpec
         $argv = @('/c', "`"$Exe`"") + $Arguments
     }
-    return Start-Process -FilePath $file -ArgumentList $argv -NoNewWindow -PassThru `
+    return Start-Process -FilePath $file -ArgumentList $argv -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput $OutFile -RedirectStandardError $ErrFile
 }
 

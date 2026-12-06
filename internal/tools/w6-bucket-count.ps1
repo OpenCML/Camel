@@ -347,14 +347,14 @@ if (-not [string]::IsNullOrWhiteSpace($Records)) {
             $rel = $file.Substring($Root.Length).TrimStart('\', '/')
             $o1 = Join-Path $scratch 'o1'; $o2 = Join-Path $scratch 'o2'
             $e1 = Join-Path $scratch 'e1'; $e2 = Join-Path $scratch 'e2'
-            $p1 = Start-Process -FilePath $Camel -ArgumentList @($file, 'opt::fold', 'opt::cse', 'opt::dce', 'opt::inline', 'std::nvm') -RedirectStandardInput $emptyIn -RedirectStandardOutput $o1 -RedirectStandardError $e1 -NoNewWindow -PassThru -Wait
-            $p2 = Start-Process -FilePath $Camel -ArgumentList @($file, 'std::cxx::fold', 'std::cxx::cse', 'std::cxx::dce', 'std::cxx::inline', 'std::nvm') -RedirectStandardInput $emptyIn -RedirectStandardOutput $o2 -RedirectStandardError $e2 -NoNewWindow -PassThru -Wait
+            $p1 = Start-Process -FilePath $Camel -ArgumentList @($file, 'opt::fold', 'opt::cse', 'opt::dce', 'opt::inline', 'std::nvm') -RedirectStandardInput $emptyIn -RedirectStandardOutput $o1 -RedirectStandardError $e1 -WindowStyle Hidden -PassThru -Wait
+            $p2 = Start-Process -FilePath $Camel -ArgumentList @($file, 'std::cxx::fold', 'std::cxx::cse', 'std::cxx::dce', 'std::cxx::inline', 'std::nvm') -RedirectStandardInput $emptyIn -RedirectStandardOutput $o2 -RedirectStandardError $e2 -WindowStyle Hidden -PassThru -Wait
             $same = if ((Get-FileHash $o1).Hash -eq (Get-FileHash $o2).Hash) { 1 } else { 0 }
             $diag = if ((Get-FileHash $e1).Hash -eq (Get-FileHash $e2).Hash) { 1 } else { 0 }
             if ($measure) {
                 $m1 = Join-Path $scratch 'm1'; $m2 = Join-Path $scratch 'm2'
-                $q1 = Start-Process -FilePath $Camel -ArgumentList @($file, 'opt::fold', 'opt::cse', 'opt::dce', 'opt::inline', 'std::stats', 'std::cpp', 'std::nop') -RedirectStandardInput $emptyIn -RedirectStandardOutput $m1 -RedirectStandardError $e1 -NoNewWindow -PassThru -Wait
-                $q2 = Start-Process -FilePath $Camel -ArgumentList @($file, 'std::cxx::fold', 'std::cxx::cse', 'std::cxx::dce', 'std::cxx::inline', 'std::stats', 'std::cpp', 'std::nop') -RedirectStandardInput $emptyIn -RedirectStandardOutput $m2 -RedirectStandardError $e2 -NoNewWindow -PassThru -Wait
+                $q1 = Start-Process -FilePath $Camel -ArgumentList @($file, 'opt::fold', 'opt::cse', 'opt::dce', 'opt::inline', 'std::stats', 'std::cpp', 'std::nop') -RedirectStandardInput $emptyIn -RedirectStandardOutput $m1 -RedirectStandardError $e1 -WindowStyle Hidden -PassThru -Wait
+                $q2 = Start-Process -FilePath $Camel -ArgumentList @($file, 'std::cxx::fold', 'std::cxx::cse', 'std::cxx::dce', 'std::cxx::inline', 'std::stats', 'std::cpp', 'std::nop') -RedirectStandardInput $emptyIn -RedirectStandardOutput $m2 -RedirectStandardError $e2 -WindowStyle Hidden -PassThru -Wait
                 $mn1 = ''; $mn2 = ''; $ml1 = 0; $ml2 = 0
                 $r = Read-Measures $m1 $q1.ExitCode; $mn1 = $r.Nodes; $ml1 = $r.Lines
                 $r = Read-Measures $m2 $q2.ExitCode; $mn2 = $r.Nodes; $ml2 = $r.Lines
