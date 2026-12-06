@@ -358,23 +358,36 @@ proc_script_of() {
     return 0
 }
 
-# A "serve" that is running under this user, for *this* pool, and what started it: its PID, the script its
-# command line names, and its cwd. This is the reading `install` uses when the lock is missing (D-1204-71);
-# stopping is `install`'s decision, never this function's, and only a serve whose script is not the installed
-# copy's is stopped there. A serve whose `CAMEL_HOST_HOME` names another pool is not this install's kind: the
-# pool is what a serve serves, and stopping another pool's serve would take a home this script was not asked
-# about. A command line this script cannot read a name from is reported as `unknown`.
-serve_strays() {
-    pgrep -u "$(id -u)" -f 'host-tokens\.sh serve' 2>/dev/null | while IFS= read -r one; do
-        [ "$one" = "$$" ] && continue
-        local cmd script dir their_home
-        their_home=$(tr '\0' '\n' <"/proc/$one/environ" 2>/dev/null | sed -n 's/^CAMEL_HOST_HOME=//p' | head -1)
-        [ "${their_home:-}" = "${CAMEL_HOST_HOME:-}" ] || continue
-        cmd=$(tr '\0' ' ' <"/proc/$one/cmdline" 2>/dev/null)
-        script=$(proc_script_of "$one")
-        dir=$(readlink "/proc/$one/cwd" 2>/dev/null)
-        printf '%s\t%s\t%s\t%s\n' "$one" "${script:-unknown}" "${dir:-unknown}" "$cmd"
-    done
+# Whether a pid is a taker being asked to serve, read argument by argument: an argument that is a copy of
+# this script, followed by the word `serve`. A whole command line that merely contains those words is a
+# shell running somebody's text -- a heredoc whose body mentions `host-tokens.sh serve` -- and stopping it
+# killed the shell an install was running from. So the arguments are what is compared, and an argument
+# carrying whitespace is text, never a path.
+pid_is_serve() {
+    local pid=$1 arg next=0
+    while IFS= read -r arg; do
+        if [ "$next" = 1 ]; then
+            [ "$arg" = 'serve' ] && return 0
+            return 1
+        fi
+        case "$arg" in
+            *[[:space:]]*) ;;
+            *host-tokens.sh) next=1 ;;
+        esac
+    done <<<"$(tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null)"
+    return 1
+}
+
+# The serve `install` may replace, from the record alone: the pid it names, if that pid is alive and its
+# own argv is a taker being asked to serve. Nothing is scanned: a process is not a serve because its
+# command line mentions one.
+serve_from_record() {
+    local pid
+    pid=$(tr -d '\n' <"$SERVE_LOCK/pid" 2>/dev/null)
+    [ -n "$pid" ] || return 1
+    kill -0 "$pid" 2>/dev/null || return 1
+    pid_is_serve "$pid" || return 1
+    printf '%s\n' "$pid"
 }
 
 serve_refuse() {
@@ -1974,10 +1987,12 @@ serve_loop() { # $1 = 1 for the broker, 0 for a run's lease
 # `install` stops the old serve first, and only then
 # starts the new one.
 #
-# The old serve is found the way it was started: through the lock's PID. A serve that is running with no
-# lock is found by name among this user's processes (`serve_strays`) and stopped there when its command
-# line names another copy of this script, one line per PID said before the stop (D-1204-71); a serve that
-# names the installed copy's own script is that copy's own, running without its lock, and is left alone.
+# The old serve is found the way it was started: through the record's PID, and only there. A command line
+# that mentions a taker is not a serve -- a shell running a heredoc whose text quotes `host-tokens.sh serve`
+# is one -- and scanning for one is how an install once stopped the shell it was being run from. With no
+# record, or a record whose PID is gone or is not a taker being asked to serve, nothing is scanned and
+# nothing is stopped: the line says there is no serve to replace, and the next install finds whatever runs
+# then by the record it writes.
 # A serve whose lock names another copy of this script (a checkout's) is this script's to replace: it
 # says which one it was, and stops it by the PID the lock gave (D-1204-58 -- that is the serve every
 # other lane could not lease against while the pool had free tokens).
@@ -2034,6 +2049,14 @@ install_tokens() {
     install_host_ok || exit 4
     local target="${1:-$(installed_path)}"
     mkdir -p "$(dirname "$target")" || die "the install directory of $target cannot be made"
+    # The cart cannot be loaded from itself: an install run from the installed copy would copy that file
+    # onto itself (`cp: … are the same file`), and the version it records would be the one already there.
+    local self_real target_real
+    self_real=$(cd "$(dirname "$0")" 2>/dev/null && pwd -P)/$(basename "$0")
+    target_real=$(cd "$(dirname "$target")" 2>/dev/null && pwd -P)/$(basename "$target")
+    if [ "$self_real" = "$target_real" ]; then
+        die "install must run from a checkout, not from the installed copy: $self_real is also the target. Run internal/tools/host-tokens.sh install from the tree whose bytes you mean, or run camel-run.sh install"
+    fi
     local pid version started cwd owner new
     if [ -d "$SERVE_LOCK" ]; then
         if fields=$(serve_lock_fields); then
@@ -2066,34 +2089,11 @@ install_tokens() {
             rm -rf "$SERVE_LOCK" 2>/dev/null
         fi
     else
-        # No lock: a serve is running now that the lock does not describe -- a copy that kept no lock, or one
-        # whose lock was removed under it. The installed copy is the only serve the host runs (D-1204-58), so
-        # a serve whose command line names another copy is replaced here: it is said and stopped by its PID,
-        # and the install goes on (D-1204-71 -- refusing left a host where the lock had been cleaned and the
-        # install still would not go). One that names the installed copy's own script is that copy's own
-        # serve, running without its lock, and is left alone.
-        local stray one script dir cmd
-        stray=$(serve_strays)
-        if [ -n "$stray" ]; then
-            while IFS="$(printf '\t')" read -r one script dir cmd; do
-                [ -n "$one" ] || continue
-                if [ "$script" = "$target" ]; then
-                    echo "host-tokens: serve pid $one runs the installed copy's own script with no lock (cwd $dir); leaving it" >&2
-                    continue
-                fi
-                echo "host-tokens: stopped $one started by ${script:-unknown} (cwd ${dir:-unknown})" >&2
-                kill "$one" 2>/dev/null
-                local waited=0
-                while [ "$waited" -lt 100 ] && kill -0 "$one" 2>/dev/null; do
-                    sleep 0.1
-                    waited=$((waited + 1))
-                done
-                if kill -0 "$one" 2>/dev/null; then
-                    echo "host-tokens: pid $one did not stop after 10 s; sending KILL" >&2
-                    kill -9 "$one" 2>/dev/null
-                fi
-            done <<< "$stray"
-        fi
+        # No record: nothing here is known to be a serve, so nothing is stopped. A process whose command
+        # line mentions one is not a serve -- an install once killed the shell it was running from because
+        # that shell's text held the words -- and a serve that runs without a record is left to the next
+        # install, which finds it by the record that one writes.
+        echo "host-tokens: no serve to replace: no record at $SERVE_LOCK names one (nothing was scanned or stopped)" >&2
     fi
     cp "$0" "$target" || die "the script could not be copied to $target"
     chmod +x "$target" 2>/dev/null

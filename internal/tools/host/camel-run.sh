@@ -261,6 +261,45 @@ load_line() {
 }
 
 
+# Whether the pool has anything to hand out, watched without taking it. A plan run holds no token of
+# its own, so this is the one question it can answer before it starts: with every token held for the
+# whole wait, no case would start, and the run would print no `[SUMMARY]` and exit 0 -- "did not run"
+# dressed as a run that ran and reported nothing.
+#
+# The reading is the pool's own `show`: the taker is where "which tokens are held" is decided, and a
+# second opinion here would be a second rule for one resource. Bounded by `CAMEL_TOKEN_WAIT_S`, the
+# same wait a case uses. `POOL_READING` is the numbers at the moment the wait gave up.
+wait_for_free_token() {
+    local taker=$1 waited=0 wait_s="${CAMEL_TOKEN_WAIT_S:-1800}" shown size held free
+    case "$wait_s" in ''|*[!0-9]*) wait_s=1800 ;; esac
+    while :; do
+        shown=$(bash "$taker" show 2>/dev/null)
+        size=$(printf '%s\n' "$shown" | sed -n 's/.*size=\([0-9][0-9]*\).*/\1/p' | head -1)
+        held=$(printf '%s\n' "$shown" | sed -n 's/.*held=\([0-9][0-9]*\).*/\1/p' | tail -1)
+        free=$(printf '%s\n' "$shown" | sed -n 's/.*free=\([0-9][0-9]*\).*/\1/p' | tail -1)
+        POOL_READING="size=${size:-?} inUse=${held:-?} free=${free:-?}"
+        [ -n "$free" ] || free=0
+        [ "$free" -gt 0 ] && return 0
+        [ "$waited" -ge "$wait_s" ] && return 1
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+# What a run that got no token says, and with a code of its own: the caller has to be able to tell
+# "this did not run" from "this ran and failed", and those two read alike when the only reading left
+# is an exit code of 0 over a plan that started nothing. 9 is not a verdict -- 0 and 1 are -- and it
+# is not any of the tool's other codes (2 no reading, 3 the install, 4 the pool's serve, 6 the
+# command's own, 7 the exit not obtained, 8 the checkout).
+not_run_no_token() {
+    printf '未运行：等待 %s 秒未得票 -- pool %s, load %s, cores %s\n' \
+        "${CAMEL_TOKEN_WAIT_S:-1800}" "${POOL_READING:-size=? inUse=? free=?}" \
+        "$(awk '{ print $1" "$2" "$3 }' /proc/loadavg 2>/dev/null || echo unknown)" "$(run_cores)"
+    echo 'tokensPeak: 0'
+    exit 9
+}
+
+
 # A plan run takes no token of its own. The job count it asks for (`CAMEL_JOBS`, 16 when unset) is
 # the width the test runner opens, and each case takes one token when it starts (`host-case.sh`), so the
 # pool decides from one moment to the next how many of those workers are running. The command is
@@ -288,6 +327,10 @@ cmd_plan() {
     taker=$(taker_path)
     [ -x "$taker" ] || die "token pool present but the installed taker $taker is missing: refusing to run plans outside the pool. 请在构建机执行 \`camel-run.sh install\`"
     echo "tokensWanted: $want"
+    # A run that asks for tokens and gets none within its wait has not run. Checked here, before any
+    # line that would read as a run: `HOST_JOBS` and the plan's own output never appear, and the exit
+    # code is the one that says so.
+    wait_for_free_token "$taker" || not_run_no_token
     pool_report
     load_line
     # `HOST_JOBS` is what the local side records as the width the run ran at: the ceiling it asked for.
@@ -514,25 +557,47 @@ cmd_self_test() {
         echo 'skip  the short-pool check: this copy has no host-case.sh beside its taker'
     fi
 
-    # 3. nothing free: the run does not wait for tokens, so it starts and its command runs; a case that
-    #    cannot get a token within the wait exits 6 without having run
-    "$taker" run 1 -- sleep 60 >/dev/null 2>&1 &
+    # 3. nothing free: a run that asks for tokens and gets none within its wait has not run, and says so
+    #    with a code of its own -- it does not start, print a width, or run its command. The pool is
+    #    narrowed to one token for this check, because a pool of four keeps a share free for another
+    #    class and cannot be filled by runs of one class.
+    export CAMEL_TOKENS=1
+    bash "$taker" show >/dev/null 2>&1
+    # The one token is held the way the pool counts a held token -- a flock on its file -- so this
+    # check measures the pool full without asking a run of the test's own class to take more than its
+    # share.
+    flock "$POOL_DIR/token-01.lock" sleep 60 &
     pids="$sleeper $!"
-    settle 'free=0 held=4'
+    settle 'free=0 held=1' || echo 'FAIL  the holder did not take the test pool'
     out=$(CAMEL_TOKEN_WAIT_S=2 CAMEL_JOBS=2 "$SELF" plan -- bash -c 'echo ran-the-command' 2>&1)
     code=$?
     case "$code:$out" in
-        0:*'HOST_JOBS=2'*'ran-the-command'*) echo 'ok    a plan run on a full pool still starts: it asks the pool for nothing until a case needs a token' ;;
+        9:*'未运行：等待 2 秒未得票'*'free=0'*)
+            case "$out" in
+                *ran-the-command*|*HOST_JOBS*) echo "FAIL  a run that got no token still read as a run: $out"; bad=$((bad + 1)) ;;
+                *) echo 'ok    a run that gets no token within its wait does not run: exit 9 and the line that says so' ;;
+            esac
+            ;;
         *) echo "FAIL  a plan run on a full pool: exit $code: $out"; bad=$((bad + 1)) ;;
     esac
     if [ -n "$hostcase" ]; then
+        # One token free: the run starts at its width, one case takes the token and the other waits out
+        # its own wait and exits 6 without having run.
+        export CAMEL_TOKENS=2
+        last=$(printf '%s' "$pids" | awk '{ print $NF }')
+        for i in $(tree_of "$last" | sort -rn); do kill -9 "$i" 2>/dev/null; done
+        wait 2>/dev/null
+        bash "$taker" show >/dev/null 2>&1
+        flock "$POOL_DIR/token-01.lock" sleep 60 &
+        pids="$pids $!"
+        settle 'free=1 held=1' || echo 'FAIL  the one-token pool did not settle'
         out=$(CAMEL_TOKEN_WAIT_S=2 CAMEL_JOBS=2 "$SELF" plan -- bash -c 'bash "$1" echo case-ran; echo "case-exit:$?"' _ "$hostcase" 2>&1)
         case "$out" in
-            *case-ran*) echo 'FAIL  a case ran without a token'; bad=$((bad + 1)) ;;
-            *'case-exit:6'*) echo 'ok    a case that gets no token within the wait exits 6 and does not run' ;;
-            *) echo "FAIL  a case on a full pool: $out"; bad=$((bad + 1)) ;;
+            *'case-exit:6'*) echo 'ok    with one token free a case that gets none within its wait exits 6 and does not run' ;;
+            *) echo "FAIL  a case on a pool with one free token: $out"; bad=$((bad + 1)) ;;
         esac
     fi
+    export CAMEL_TOKENS=4
     # The holder's command inherits its tokens, so the whole tree goes.
     for sleeper in $pids; do
         for i in $(tree_of "$sleeper" | sort -rn); do kill -9 "$i" 2>/dev/null; done

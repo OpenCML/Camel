@@ -247,11 +247,9 @@ else
     check fail 'two leases at once, in two differently named trees, both took a token' "lane_a=$lane_a lane_b=$lane_b a=$(tr '\n' ' ' <"$h7/lease-a.log") b=$(tr '\n' ' ' <"$h7/lease-b.log")"
 fi
 
-# 8. `install` with a serve running that no lock describes: the serve is found by name among
-# this user's processes, its script is not the installed copy's, so it is said and stopped by its PID and
-# the install goes on. Refusing here is how a host ended up with a cleaned lock and an install that still
-# would not go. The copy that serves is a copy of this tool, not the tool: the reading is about a serve
-# whose command line names something other than the installed copy.
+# 8. `install` with a serve running that no record describes: nothing is scanned and nothing is stopped.
+# A serve keeps running and the install says there is none to replace -- guessing from command lines is
+# how an install stopped the shell it was being run from.
 h8=$(fresh_home)
 mkdir -p "$h8/wild"
 cp "$tool" "$h8/wild/host-tokens.sh"
@@ -262,18 +260,42 @@ target8="$h8/installed/bin/host-tokens.sh"
 install8=$(env CAMEL_HOST_HOME="$h8" CAMEL_TOKEN_DIR="$h8/pool" CAMEL_RUN_HOME="$h8/installed/bin" bash "$tool" install "$target8" 2>&1)
 install8_code=$?
 new8=$(printf '%s\n' "$install8" | tail -n 1)
-if [ "$install8_code" -eq 0 ] &&
-    printf '%s' "$install8" | grep -q "stopped $p8 started by $h8/wild/host-tokens.sh (cwd " &&
-    ! kill -0 "$p8" 2>/dev/null &&
-    [ -x "$target8" ] &&
-    [ "$(cat "$h8/tokens/serve.lock/pid" 2>/dev/null)" = "$new8" ] &&
-    [ "$(cat "$h8/tokens/serve.lock/script" 2>/dev/null)" = "$target8" ]; then
-    check ok 'install stops a serve that has no lock, says which copy started it, and installs'
+# Nothing was killed, so the wild serve still holds the broker lock and the new one cannot start: what
+# is asserted is the reading, not a success -- "no serve to replace" said plainly, the wild serve alive,
+# and no stop line naming it.
+if printf '%s' "$install8" | grep -q 'no serve to replace' &&
+    kill -0 "$p8" 2>/dev/null &&
+    ! printf '%s' "$install8" | grep -q "stopped $p8"; then
+    check ok 'install stops nothing it has no record of, and says there is no serve to replace'
 else
-    check fail 'install stops a serve that has no lock, says which copy started it, and installs' "exit=$install8_code wild_alive=$(kill -0 "$p8" 2>/dev/null && echo yes || echo no) new=$new8 lock_pid=$(cat "$h8/tokens/serve.lock/pid" 2>/dev/null) lock_script=$(cat "$h8/tokens/serve.lock/script" 2>/dev/null) out=$(printf '%s' "$install8" | tr '\n' '|')"
+    check fail 'install stops nothing it has no record of, and says there is no serve to replace' "exit=$install8_code wild_alive=$(kill -0 "$p8" 2>/dev/null && echo yes || echo no) out=$(printf '%s' "$install8" | tr '\n' '|')"
 fi
-kill "$new8" 2>/dev/null
-kill "$(cat "$h8/copy.holder.$$" 2>/dev/null)" 2>/dev/null
+kill "$p8" 2>/dev/null
+[ -n "${new8:-}" ] && kill "$new8" 2>/dev/null
+sleep 0.3
+
+# 8b. an unrelated process whose text quotes `host-tokens.sh serve` is not a serve: the install replaces
+# the serve its record names and leaves that process alone.
+h8b=$(fresh_home)
+p8b=$(start_serve "$h8b")
+( bash -c 'printf "%s\n" "timeout 150 bash host-tokens.sh serve" >/dev/null; sleep 30' >/dev/null 2>&1 & echo $! > "$h8b/bystander.pid" )
+bystander=$(cat "$h8b/bystander.pid")
+sleep 0.3
+target8b="$h8b/installed/bin/host-tokens.sh"
+install8b=$(env CAMEL_HOST_HOME="$h8b" CAMEL_TOKEN_DIR="$h8b/pool" CAMEL_RUN_HOME="$h8b/installed/bin" bash "$tool" install "$target8b" 2>&1)
+install8b_code=$?
+new8b=$(printf '%s\n' "$install8b" | tail -n 1)
+if [ "$install8b_code" -eq 0 ] &&
+    printf '%s' "$install8b" | grep -q "stopping the serve running version .* (pid $p8b," &&
+    kill -0 "$bystander" 2>/dev/null &&
+    ! kill -0 "$p8b" 2>/dev/null &&
+    [ "$(cat "$h8b/tokens/serve.lock/script" 2>/dev/null)" = "$target8b" ]; then
+    check ok 'install replaces the serve its record names and leaves a process whose text mentions one alone'
+else
+    check fail 'install replaces the serve its record names and leaves a process whose text mentions one alone' "exit=$install8b_code bystander_alive=$(kill -0 "$bystander" 2>/dev/null && echo yes || echo no) recorded_alive=$(kill -0 "$p8b" 2>/dev/null && echo yes || echo no) lock_script=$(cat "$h8b/tokens/serve.lock/script" 2>/dev/null) out=$(printf '%s' "$install8b" | tr '\n' '|')"
+fi
+kill "$bystander" 2>/dev/null
+[ -n "${new8b:-}" ] && kill "$new8b" 2>/dev/null
 sleep 0.3
 
 # 9. A lease starts while the broker is running: the broker holds the pool's lock, and the lease takes
