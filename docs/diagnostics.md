@@ -11275,9 +11275,10 @@ The operator was given an argument it cannot take; the message names the argumen
 
 ```camel
 // The step of a stepped range is not always a constant: when it is not, the step is the run's and
-// a step of 0 is the fault the array form raises there (RuntimeDiag::InvalidArgument), because the
-// refusal of a constant step cannot see it (design principles 4.2). A step that is not 0 is the
-// sequence it names.
+// a step of 0 is the fault building the range raises there (RuntimeDiag::InvalidArgument), because
+// the refusal of a constant step cannot see it (design principles 4.2). A step that is not 0 is the
+// sequence it names; `counted` answers that sequence as an array, so the conversion from the range
+// to the array is what shows the integers.
 
 func counted(k: int) => int[] {
     return range(0, 10, k)
