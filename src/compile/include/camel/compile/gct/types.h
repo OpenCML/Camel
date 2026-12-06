@@ -128,7 +128,10 @@ enum class BranchKind : uint8_t { Cond, NullThen, ErrorThen, LogicalAnd, Logical
 ///  - True / Else: the arms of an `if`. One child, the body.
 ///  - Bind: `case v` over a tagged scrutinee (design principles 3.8): the value taken out of
 ///    a `T?` / `T!` under the name binding(). One child, the body.
-///  - Error: `case error e`: the error of a failed `T!` under that name. One child, the body.
+///  - Error: `case error` / `case error e` (design principles 3.8): the error of a failed `T!`.
+///    `error` is the keyword that starts the pattern, and the name is what the pattern wrote after
+///    it: `case error` binds nothing (binding() is empty) and `case error e` binds the error under
+///    `e`. One child, the body.
 ///  - Enum: `case Shape::Rect { w, h }`: a variant of an enum. One child, the body; the
 ///    variant and the fields the pattern binds are in the node's EnumCase (design principles
 ///    5.3). Which variant that is, and what its fields are, the graph builder decides from

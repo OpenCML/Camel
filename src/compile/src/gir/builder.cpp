@@ -1193,6 +1193,13 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
     rejectOperatorConflict(name, funcType, gct);
     staticGrantsOf(gct); // its decorators are resolved here, where they are written
     compile_graph_ptr_t graph = enterScope(funcType, name, parameterPortOrigins(context_, gct));
+    // A `try` block's body is its own fault boundary (design principles 3.9): what its graph does
+    // with a fault that reaches its exit is written on the graph itself -- the faults that arise in
+    // it become error values -- so a reader of the graph (a scheduler, a pass that must not weld
+    // across the boundary) asks the graph and not the name of the call that made it.
+    if (gct != nullptr && GCT::Tree::of(gct) != nullptr && GCT::Tree::of(gct)->isTryBlock(gct)) {
+        graph->edit().setExitBehavior(camel::runtime::GraphExitBehavior::FaultsBecomeErrors);
+    }
     // The construction node this graph is written as, so that a capture made inside the body can
     // ask whether the program wrote this block or the compiler made it for a body of its own (3.5).
     graphGctOf_[graph.get()] = gct;

@@ -235,6 +235,18 @@ uint64_t graphRevision(const camel::graph::Graph &graph);
 /// rule; 0 for a graph the runtime does not hold.
 uint64_t graphNodeVersion(const camel::graph::Graph &graph, gc_node_ref_t node);
 
+/// What a graph does with a fault that reaches its exit (design principles 3.9): one of three
+/// closed values. An ordinary function and an ordinary block hand the fault to what called them;
+/// the root function ends the program at the position the fault carries; a `try` block's graph
+/// turns the faults that arose in it into error values. The value is kept in the graph's flags
+/// (kGraphFlagExitBehaviorMask), so it travels with the graph through encoding, decoding and
+/// comparison like every other graph-wide property.
+enum class GraphExitBehavior : uint8_t {
+    PassOn             = 0,
+    Terminate          = 1,
+    FaultsBecomeErrors = 2,
+};
+
 /// Properties a graph has besides its nodes (GCGraph::flags).
 enum GCGraphFlag : uint8_t {
     /// Bit 0 is retired.
@@ -250,6 +262,11 @@ enum GCGraphFlag : uint8_t {
     /// see inside (autodiff, fusion, export, a rule) reads this graph. `Program::implBodies`
     /// lists the graphs that carry it.
     kGraphFlagImplBody = 1 << 3,
+    /// The graph's exit behaviour (GraphExitBehavior), in two bits. A graph that passes faults on
+    /// writes nothing, so the two bits are 0 for every ordinary graph and the value costs nothing
+    /// on the graphs that do not write them.
+    kGraphFlagExitBehaviorShift = 4,
+    kGraphFlagExitBehaviorMask  = 3 << kGraphFlagExitBehaviorShift,
 };
 
 /// kWritingDerived: congruence closure found the equivalence, it need not be stored.
@@ -818,6 +835,12 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     GraphId typeSpecializationRoot() const { return typeSpecializationRoot_; }
     /// GCGraphFlag bits.
     uint8_t flags() const { return flags_; }
+    /// What the graph does with a fault that reaches its exit (design principles 3.9,
+    /// GraphExitBehavior): the two bits of the graph's flags, no second field.
+    GraphExitBehavior exitBehavior() const {
+        return static_cast<GraphExitBehavior>(
+            (flags_ & kGraphFlagExitBehaviorMask) >> kGraphFlagExitBehaviorShift);
+    }
     /// The executable state (graph store design 3.7): every value has exactly one writing.
     bool executable() const { return (flags_ & kGraphFlagHasWritings) == 0; }
     /// The equivalences between the nodes of the graph: empty in the executable state.

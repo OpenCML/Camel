@@ -1,0 +1,45 @@
+/**
+ * `try { ... }` is a block expression (design principles 3.9): the block is its own graph, and the
+ * faults that arise in it become error values at its exit. So the value of the expression is the
+ * block's value with `!` appended, and a block whose value already is `U!` keeps `U!` -- a boundary
+ * adds no second `!`. The block is applied where it is written, so the names it uses from outside
+ * are captured the way any block captures them, and the value it gives stands in every position an
+ * `int!` stands in: a declaration, and an argument.
+ */
+
+func maybe(x: int) => int! {
+    if x > 0 then {
+        return x
+    } else {
+        return error('Negative', 'not positive')
+    }
+}
+
+func show(r: int!) => string {
+    return match r {
+        case error e => e.kind
+        case v => format<v>('{}')
+    }
+}
+
+func main() sync {
+    // The block's own value is `int`; the fault raised by `!` becomes the error of the `int!` the
+    // expression gives, and the program goes on.
+    let failed = try {
+        let n = maybe(-1)!
+        n + 1
+    }
+    println(show(failed))
+    // The block's value is `int` again, and nothing failed.
+    let kept = try {
+        let n = maybe(3)!
+        n + 1
+    }
+    println(show(kept))
+    // A block whose value is already `int!` gives `int!`, not `int!!`: the same declaration takes
+    // what the expression gives.
+    let already: int! = try { maybe(7) }
+    println(show(already))
+    // The expression is a value like any other, so it is passed where an `int!` is expected.
+    println(show(try { maybe(9) }))
+}

@@ -780,6 +780,8 @@ class Formatter {
     std::any visitEditExpr(cst::EditExpr context);
     std::any visitViewExpr(cst::ViewExpr context);
     std::string formatBlockHeaded(syn::Node context, const char *word);
+    /// `try { … }`: the word and the block, and nothing else -- the keyword takes no second word.
+    std::any visitTryExpr(cst::TryExpr context);
 
     std::any visitAssignExpr(cst::AssignExpr context);
 
