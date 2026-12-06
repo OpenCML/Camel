@@ -3605,3 +3605,116 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
 - **`C-1204-255` 主线 3：`#recompute` 标签取代 `remat(f)`，split 不存残差、反向重算，删 `remat_operator`（12-06 13:24 派工，`D-1206-70` ③，负责人 12-05 裁定）**：现状 `stdlib/transforms/remat_operator.cpp:1–14` 复制函数体置 `kGraphFlagRecomputeBackward`（`graph.h:252–260`）、`split.cpp:1446–1460` 读该位；`prelude.cml:64–75` 无 `#recompute` 标签。审计还指出**标志位本身违反原则 2.3**（图上存用户看不见的标记），所以不是改名而是把**事实/标签**做出来。车道 `lane-recompute-tag`（复用 `lane-ssa-residue`，树 `recompute-tag`）。判据：① `#recompute` 是标签、成为图上可见事实，`remat_operator`/`kGraphFlagRecomputeBackward` 不再有注册点；② 带该事实的调用不存残差（残差数改前/改后 + 反向值相同）；③ `remat(f)` 与签名删除、两处注释改到 `#recompute`；④ 点名跑求导/split 计划逐名比；⑤ `guards.mjs` 净增 0。
 - **`C-1204-256` 主线 11 / 原则 3.6：`reduce`/`scan` 改 `loop` 逐层 + `each` 层内各对 + 上一层数组原地复用（12-06 13:24 派工，`D-1206-70` ④，repetition 组欠账）**：12-05 裁定"`reduce`/`scan` 用 `loop` 套 `each` 写；后端不改分组，改分组要 `reassociate`"（`audit-principles.cn.md:102` 第 5 条）；逐位相同只在**不授予 `reassociate`** 时成立，两条关系要写进注释。车道 `lane-reduce-scan-loop`（复用 `lane-arrangeable`，树 `reduce-scan-loop`）。判据：① 点名跑 reduce/scan 计划逐名比、结果逐位相同；② 一条读数证明层内走 `each`、先后不定（不是降级成有序循环）；③ 上一层数组原地复用前后的分配读数；④ `guards.mjs` 净增 0。
 - **`C-1204-257` 显式 `each` 降级那件：按决策者指示暂不派**（等负责人定"乙-A"即 `EACH` 的不定先后位）。现状：轮次写资源就悄悄降成有序 `LOOP`、提交检查一律拒绝 `EACH` 体里的写（`builder_control.cpp:2740–2795`、`resources.cpp:2771–2800`；`audit-principles.cn.md` 违背表 3.3/3.6 行）。**不派工，记在这里以防被当成"没人经手的活"。**
+
+### 12-06 14:20 清账：在做块里 10 条超过 2 小时未更新（逐条判定）
+
+判定口径：**"在做"只留手上真有活的**；卡住的写卡住与原因，已有读数的收掉，证据卡转成待办或收掉。
+
+| 卡 | 判定 | 依据 / 原因 |
+| --- | --- | --- |
+| `C-1204-174`（`--layer` 模板丢 `-Build release`） | **已收** | 缺陷由 `1655b912e0` 修好；只读诊断确认模板在 `scripts/promote.mjs`（`DEFAULT_LAYER:145`、`fill():485-487`、`start` 起子进程 `:1289`），并入 `C-1204-194` |
+| `C-1204-168`（`-Clean` 清掉读数目録） | **已做** | `-Clean` 现在 `rm -rf` 前把每个 run 目録存档到 `.readings/<run>/late/`，真机 `READING-GONE → READING-SAVED`，救出 58 个 run 目録 |
+| `C-1204-167`（回传按"最后一个 run"取） | **卡住** | 落点在 `camel-remote` 的清理与回传，属元层；决策者未认领，等 `lane-misc` 手头两笔换底交回后接（不是"在做"） |
+| `C-1204-169`（层输出被后置阶段 `.out` 顶掉） | **卡住** | 与 `C-1204-167` 同族同落点，等同一条车道；失败证据目录随 `-Clean` 消失这一半已由 `C-1204-168` 的存档解决，剩"`.out` 顶掉"待量 |
+| `C-1204-183`（宿主删树写固定 `cleanup.log`） | **卡住（等决策者定字段）** | `~/camel-work/.records/cleanup.log` 根本不存在 ⇒ 不是"等字段设计"，是日志文件与写入路径都还没有；字段归决策者定 |
+| `C-1204-201`（`std::macro` 求值现场拿裸 `Function *` 过安全点） | **卡住（等车道唤醒）** | 处方已在卡里（`eval.cpp:1051/1066/1094` 与 `rewrite.cpp:96-108` 两处一起改）；`lane-backend-speed` 现在 inactive，唤醒时机在下次瘦身排车 |
+| `C-1204-176`（尾调用判定 4 份里 2 份重复） | **证据卡，收掉** | 只读取证结论已在行内（`exec_plan.cpp:2059-2143` 出两个位）；要改的是代码形状，转 `C-1204-213` 那一族排车时一起做 |
+| `C-1204-213`（`-Wswitch-enum` 5230 条原始 / 528 个不同站点） | **证据卡，待排车** | 复量已完成；作为"缩窄枚举告警"的输入保留，等瘦身排到该文件时取用，不占"在做" |
+| `C-1204-214`（`std::cxx::inline` 违反分支臂不变量） | **卡住（等归属）** | 三条 `attempt.library.inline_opt.{jit,nvm,prl}` 同一句 `Pass 'std::cxx::inline' fail…`；要先判是 inline 的实现问题还是 pass 声明问题，归 `graph-editing`/通行证那一族，等排车 |
+| `C-1204-236`–`C-1204-257` 各条 | **无变化** | 属本日派工与读数记录，按各条自身状态处理（派工中的卡由车道交回时更新） |
+
+一句留档：**"在做"只放手上真有活的——等车、等决策者、等归属的都写卡住并写原因。**
+
+### 12-06 14:20 枝：`lane/release-0-3-0-legacy-syntax` 落后 101 笔、无经手人 ⇒ 存档后删
+
+- 内容：3 笔（`4ce305af53` 切片写法、`cc13b65f5a` 诊断形状一个名字、`7ab221948b` 退休的 `const [` 最后两处），**51 文件 127+/128−**（`docs/**` 与 `test/plans/**` 的改名/措辞）。
+- 动作：`wip/release-0-3-0-legacy-syntax = 7ab221948b` 存档，本地 `lane/` 枝已删（`lane/` 未合数 20 → 19）。
+- **未作废**：尖上仍有 `const [` 的说法（`docs/design-principles-log.cn.md:3`、`docs/design/arrays-memory/plan.cn.md:12` 等）⇒ 要回补时从 `wip/` 枝换底、按生成表重算再交回，不从零重写。
+
+### 12-06 14:25 新卡：`host-tokens.sh install` 缺 `CAMEL_INSTALL_HOST` 时的拒绝不说明缺什么
+
+- 读数（合并位 12-06 14:1x）：`host-tokens.sh install` 报 `refusing to install: this host is 'tangshan88', and no expected host is known`，**不告诉你缺的变量名是 `CAMEL_INSTALL_HOST`**；补上后同一条命令即可安装。
+- 属元层（令牌池工具），按铁律 18 归决策者；已当轮告知。要的不是新参数，是拒绝句里点出缺的那个变量（或给一行用法）。
+- 另记：**install 成功 ≠ broker 换新**——`camel-run` 会打印 `the serve is still version <old_sha> and N token(s) are held: the pool is not restarted under them`；文件层面已装与进程层面已换是两件事，读数时必须分开说。
+
+### 12-06 14:55 `C-1204-214` 追加：void 分支臂是同一缺陷的又一个触发例子（不是新卡）
+
+- 决策者口径（`D-1206-77` ②）：`std::cxx::inline` 产出的图违反"分支臂不变量"（`GATE … reads GATE … in the body of EACH …`）**与上午 `attempt.library.inline_opt` 是同一个既有缺陷**；`println` 交回 void 之后出现的 `narrowing.behaviour.passes`、`attempt.library.inline_opt.fvm` 两条，只是**又一个触发它的例子**。
+- **不改不变量的表述**，也不因为 void 臂去放松判据；仍按本卡"区域归属那条线"处理。
+- 另一条独立欠账已另派：`FastVM runtime compile requires a value return node`（implementation debt，原则 9.8 说 void 返回合法）⇒ 单独一笔，枝 `lane/release-0-3-0-fvm-void-return`；判据含"声明 `int` 却没值返回节点仍必须报错"的反例。
+
+### 12-06 15:40 两张待判卡（`println` 交回 void 的连带）
+
+- **`observed` 写是否算 inplace 提交的一对有序写**：`println` 不再交值后，`commit_tier_inplace` 的 `carries` 半失去前提（用例已缩成 `twice` 半、不改 pass）。**未判**：`debug::print` 的 observed 写要不要被 inplace 提交算作一对有序写——若要，改 pass；若不要，保持"只有 console 写算"。本用例不判。
+- **函数值不再算 `DEFUNCTIONALIZE` 家族成员**：`defun.family_shape.by_structure` 改前 `types=2 values=2 calls=1 refused=0`、改后 `types=1 values=1 calls=1 refused=0`（`notice` 这个 `() => void` 函数值不再计入）。这是语义副作用，不是期望漂移 —— **归 defun 那条线判**。
+
+### 12-06 15:45 卡：autodiff 的 library 反传把张量读成 ~1e-309 denormal（两尖同红，老毛病）
+
+- 读数（`lane-witness`，两个尖各一次）：`autodiff.scalar_weight_in_tensor_loop.fvm`/`.nvm` 在**改动前尖 `0160c66356`** 与**晋级尖 `82c46512c4`** 上都红，且同一条腿：`library (2.187…, 2.055e-309 / 1.997e-309 / 1.928e-309)`、`engine (2.187…, -7.290000000000001)`，`fd_agrees false`。
+- 每次运行那个 denormal **都不一样**，正对该用例 `desc` 里写的 "denormal about 1e-309 that changed from run to run"；`engine` 腿与 `rank-1` 腿都对 ⇒ **锅在 library/macro 反传的累加器，不在引擎**。
+- 归属：**不是本窗回归**，两尖同红 ⇒ 不进二分。记卡待排（autodiff 那条线）；晋级按"已知红（卡）"认，不挡发布。
+
+### 12-06 15:50 卡 `C-1206-491`（高优先级）：library 反传把张量读成 ~1e-309 denormal，每次跑都不同
+
+- 读数（`lane-witness` 两尖各一次；晋级 145 与本趟同现）：`autodiff.scalar_weight_in_tensor_loop.fvm`/`.nvm` 在**改动前尖 `0160c66356`** 与**晋级尖 `82c46512c4`** 上都红，同一句：`scalar weight  library (2.1870000000000003, 2.055483387634307e-309) engine (2.1870000000000003, -7.290000000000001) fd_agrees false`。
+- **每次运行的 denormal 都不同**（`2.055e-309` / `1.997e-309` / `1.928e-309`）⇒ 读到**未初始化或越界的内存**，属**静默错结果**（不是算术误差）。`engine` 腿与 `rank-1` 腿都对（`-7.290000000000001`）⇒ 锅在 **library/macro 反传的累加器**，不在引擎。
+- 处置：派给标准库求导那条线（`lane-stdlib-reds`），判据=该用例 `fd_agrees` 为 true、`library` 与 `engine` 同值、**同读数连跑 3 次一致**；晋级 146 已把这两条按"已知红（本卡）"登记，不挡发布。
+
+### 12-06 16:50 `C-1206-491` 归因更正：不是"老毛病两尖同红"，是 `775876f7d0` 的 `range` 返回类型变化（回归）
+
+- 二分结论（`lane-stdlib-reds`）：拆树那笔 `e5c6ea15e3` **无罪**（`fbe638fcdb` = `775876f7d0^`、拆树已落地 = 绿：`[PASS] autodiff.scalar_weight_in_tensor_loop.fvm 379.83 ms`、`total 60 pass 1 fail 0`）；`775876f7d0` 之后一笔 `dcb417fed9` 三次红。
+- 机理：`range(a,b,s)` 返回 `Range` 记录而非 `int[]` ⇒ `for i in range(0,n,1)` 的**控制序列**从 `int[]` 变成 `Range` 记录；`transpose/members/loop.cpp:128` 把 payload 字节 `iterableForm==Array` 当类型事实、`:149` 取 `:struct/len_arr(sequence)`、`:435-439` 取 `:op/idx_arr(sequence,round)`，而 kernel 侧 `__len_arr__` 用 `norm.arrayValue(0)`、`operator.h:64` 直接 `fromSlot<Array*>`（**无检查**）⇒ Record 头被当 Array 头读 ⇒ denormal。
+- 只读扫描（28 处点名、9 处无覆盖）：同机理另两处 `std/prl/taskflow.cpp:2214`、`std/cpp/function_emitter.cpp:1285/1348/1328`；库里 18 处 `range(...)->map` 靠 Range 重载与自动 `to_array` 站住（理论项、不动）。
+- 处置（`D-1206-90`）：① 规则层 `sum_to`/`jvp_sum_to` 收缩（不 `cast`）；② 累加器按实参类型选算子、不一致报内部错误带两类型名、不交出值；③ `iterableForm==Array` 入口加值类型对账 + `:struct/len_arr`/`:op/idx_arr` kernel 加 `argsValueIsArray` 断言；④ prl、cpp 两处另派。判据=三次一致 + `fd_agrees true` + `library == engine`。
+
+### 12-06 16:50 `C-1206-492`：票账——一趟 run 的持票数不超过租约宽度（`D-1206-92`）
+
+- 读数：票池 `free=10 held=20 peak=30` 与 19 个等待者同屏；19 张全部 `class=effective`（无错位），最老 `waited=47s` 是 test 类。**19 张来自 `-Jobs 4` 那趟的构建侧**：`HOST_BUILD_JOBS=30`、ccache 启动器各自取票；用例侧合规（`lease held 4.0 of 4`、`tokenWaitSeconds=0.1`）。
+- 规则：租约是**唯一**取票者；用例票数 = 声明线程数（`cores`，缺省从 `args` 的 `-t N` 推，再缺省 1），超宽在租约内排队；**构建侧也计入**；读数头写租约宽度与峰值同时持票数，逐用例记 `token_wait_ms`。
+- 三处缺口：`host-case.sh:43` 每用例向池子自取 1 张（只在 `CAMEL_TOKENS_COVERED=1` 时短路）、`-t N` 在 `args` 里 77 处而 runner 只认 `cores`（14 处）、读数头只有池峰值。owner=缓冲位（`lane-witness` 已交 8 处取票点清单与改法）。
+
+### 12-06 16:50 `C-1206-493`：一棵树只归一条车道（`range-value` 被两条车道同时用，换线抹掉已跟踪改动）
+
+- 事实：`D:\Projects\Camel-wt\range-value` 被 `not-judgeable-twice` 与 `fvm-void-return` 同时使用；后者做 A/B 时 `git checkout --detach` + `-f` + `clean -fdq`，把前者的**已跟踪改动**抹掉（无副本、无法还原），未跟踪探针已原样还回。两次宿主红都是"树被换线"造成，不是代码错。
+- 规矩（进 lanes 文档）：① 换线前先 `git status` 看有没有**别人**的改动；② 不替任何人 `clean -fd`；③ 做 A/B 只在自己的枝内换文件字节，**不换 checkout 的枝**；④ 一棵工作树一条车道，宿主镜像随目录名。
+- 协调者的责任：派工时写的树名要与车道独占一致；本次一半在我（先前让另一车道用同一棵树读数）。
+
+### 12-06 16:50 `C-1206-494`：记录有三份格式，`.lane` 是死格式（两个写者、零读者）
+
+- 树里三份：**A hook 记录**（`scripts/read-record.mjs` → `camel-read/<sha>`，只有 red 计数）、**B `.lane` 记录**（`own-reading.mjs` → `camel-read/<sha>.lane`，**两个入口写**：`run-tests.mjs:7285` 与 pump `camel-remote.ps1:6448`；`readLaneRecord`/`laneReadingCovers` **零调用**）、**C 晋级记录**（`promote.mjs` 从 summary 产出，比较用的就是它）。
+- 处置（`D-1206-88`/`D-1206-89`）：A 与 B 合一、**`.lane` 全版退役**（runner 不再写、`lib/own-reading.mjs` 的 format/parse/write 删、`own-reading.mjs` CLI 内部改调 `buildReadRecord`、pump 改调 `read-record`、三个夹具改形状）；C 不动。**gpu 聚合回退删掉**：行上没有用例表就**报错并说清缺什么**，不退成一行 `gpu-plans`。
+
+### 12-06 16:50 `C-1206-495`：`check-moved-entries` 缺"删除"记法（`D-1206-91`）
+
+- 读数：`recompute-tag` 删掉 `remat` 后，`modules.graph_values/cloned_graph_is_read_in_its_own_program` 的唯一写入者随之消失，检查器报 `entry count: 8086 before, 8085 after; expected 8086` / `1 problem(s)`；它只有 `split`/`merged`，`merged` 与"删了一条"不是一回事（不在 `guards.mjs`、不挡合并）。
+- 处置：加 `removed` 记法——每条写被删条目名 + 一句为什么删；检查器**核对删掉的条目确实不再有写入者**（还有写入者就报错）；随 `recompute-tag` 那车落；判据 `--before/--after` 0 problem + 反向夹具（改回"仍有写入者"必须报错）。
+
+### 12-06 17:20 `C-1206-496`：147 的 42 条新红归 `module-root-writes`，撤回那一笔后复读（`D-1206-97`）
+
+- 读数（147，尖 `70455175e381`，`fast` 层 7996）：`pass 7859 / fail 71 / skip 61 / known 4 / not comparable 1 / killed 2`，`RUN_EXIT=1`；**不 publish**（`newReds=42`）。
+- 归因：`82c46512c4..70455175e381` 里动 `src/` 的只有 `3afe0ffd68`（prl 撤回）、`e2f83e6f80`（`debug::print`）、`d62127e631 Merge lane/release-0-3-0-module-root-writes`（父 `0493670b84` + `dcb417fed9`）。42 条整簇是 effect/写值族（`callback.write_through_parameter{,_opt}.*` 8、`effect.through_parameter`、`err.closure_capture_pure`、`autodiff.{captured_var_written,…}.{fvm,nvm}` 12、`grad_{captured_var_written,module_var_sync*}` 9、`linear.var_in_sync/partial_application_written_var.*`、`defun.widened_parameter.merged`）。
+- 判词：那 42 条**不在**该车声明的范围（顶层外部写拒、导出函数写返回类型）里 ⇒ **改宽了**；按原则 10.1 只拒**顶层的外部写**。交回须逐条说明为何碰到这些。
+- 处置：新尖上 `revert -m 1 d62127e631` → 整枝合 `fsh-dev`（docs-only）→ 整层复读 `newReds=0` 才 publish；撤回生效的读数已收档（`independent_pair_fork.prl_four_threads` 102.2 ms 等 6 项 PASS）。
+
+### 12-06 17:20 `C-1206-497`：gpu 观测行并入已知红、`gpu-plans.exceptions.txt` 删除（`D-1206-97` 元层）
+
+- 读数：`gpu-plans` 的 11 条观测红**没有记录**，于是每一趟（含 `lease-width` 的探针趟、`void-return` 的 30 条趟）都被整趟记红；`lease-width` 的 `phase=fail` 即由此而来（它自己 7/7 绿）。
+- 判词：`exceptions.txt` 是与已知红并存的**第二份“哪些红可以不算”**，不记。gpu 观测行**就是读数里的行**，与其它行同一套比较：**资源被拒**标**未运行**，其余**真红各立卡**，按“**用例 + 卡**”进已知红；一趟 run 的判定是“**对底的新红**”而不是“有没有红”。
+- 处置：`exceptions.txt` 并进已知红名单后**删掉**，下一趟读数验证 gpu 行不再把整趟判红。
+
+### 12-06 17:20 `C-1206-498`：`ordered_operators_inline` 的断言改“比含义不比数字”（`D-1206-98`）
+
+- 读数：同一提交上，基（`70455175e3`）`[PASS] ordered_operators_inline.prl 51.13 ms`，车道树上 `[FAIL] … 2 task graph(s) ran`；断言的是“**恰好 0 个 task graph**”这个实现细节，`history` 12-05 也记过同条 `4 task graph(s) ran` ⇒ **调度时序敏感**。
+- 处置：用例每步打印 `ORDER begin i`/`ORDER end i`（整行写出、不加锁、不动 prl），计划条目删 `task_graphs=0`、改为断言**各步起止按序交替、任一交错即失败**（`step X was still open when step Y began` / `step X ended while step Y was open`），保留 `taken=0`/`in_place=asked`/`forced=0`，`task_graphs` 只展示。
+- 判据：新枝跑该条目 1 次必 PASS；把 `21695ab3e8` `--no-ff` 合临时树跑 3 次——**重叠 ⇒ 车道真缺陷退修**，不重叠 ⇒ 原断言过严。
+
+### 12-06 17:20 `C-1206-499`：负责人看到的“快速闪退”是 `Start-Process` 没设可见性
+
+- 根因：DSH 起命令是 `windowsHide: true`；**我们自己**的 `Start-Process` 有 `-NoNewWindow`（父进程无控制台时新分配控制台 ⇒ 一闪）或没带 `-WindowStyle Hidden`（直接开窗）。
+- 处置（`lane/release-0-3-0-silent-spawn @ 5895a770c7`，7 文件 10 行，只改可见性）：`camel-remote.ps1`、`w6-bucket-count.ps1` 四处、`benchmarks/cc/**` 五处；`prl-timing.ps1`/`prl-window.ps1` 本来已带，`scripts/**`/`test/**` 零处。
+- 判据：新旧参数集同命令返回码一致（7/9/5）、真取 `Start-HostProcess` 实跑 `exit=13` 两路输出对、12 条自测 0 failed、`rev-list=1`、trace 0 痕。
+
+### 12-06 17:20 `C-1206-500`：任务板 256 满，派工暂无板 id
+
+- 读数：`team_task_create` 返回 **`Team task limit 256 reached`**；`status=completed` 过滤为空、`pending` 仍可读。
+- 处置：`D-1206-98` 那张卡的规格留在派单消息与 `internal/work/release-0-3-0/history.md`，**板子腾出后补号**；派工不因板满而阻塞。
