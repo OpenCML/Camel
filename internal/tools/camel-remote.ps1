@@ -4108,16 +4108,16 @@ orphan_dir="`$HOME/$($cfg.hostWorkRoot)/.remote-runs"
 $orphanGuard
 # Where this run's output lives on this host, said before anything else runs. If the workstation side
 # is killed, the ssh pipe and this script's own session go with it -- but the guard's copy keeps
-# writing to `~/<workroot>/.remote-runs/<stamp>.out` and nothing else does: the run's scratch
+# writing to ``~/<workroot>/.remote-runs/<stamp>.out`` and nothing else does: the run's scratch
 # directory is removed when the run ends, that directory is not. Printing the path here means the
-# last line a person saw names the file that still holds the whole run (`[SUMMARY]`, stack, exit
+# last line a person saw names the file that still holds the whole run (``[SUMMARY]``, stack, exit
 # code), rather than leaving a person to find out what happened by running it again. The script that
-# was executed is kept under the same stamp (`<stamp>.sh`): a failure on one of its own lines can be
+# was executed is kept under the same stamp (``<stamp>.sh``): a failure on one of its own lines can be
 # read afterwards instead of being guessed at from the log's order.
 [ -n "`${orphan_copy:-}" ] && echo "[camel-remote] this run's output is kept on the host at `$orphan_copy (the .err and the script itself beside it), also after this connection is gone`${orphan_script:+ -- the script: `$orphan_script}"
 # The host's half of -TracePhases: one monotonic mark per segment of "get this checkout to the run's
 # commit". Nothing is printed unless the caller asked, and the mark is taken at the line *after* the
-# work it names -- so a segment's duration is the distance between two marks. `date +%s%N` is
+# work it names -- so a segment's duration is the distance between two marks. ``date +%s%N`` is
 # wall-clock, not monotonic, so a clock step between two marks shows up as a negative segment; that
 # reads as "not measured" in the summary rather than as a fast segment.
 phase_start_ns=`$(date +%s%N)
@@ -4128,7 +4128,7 @@ phase_mark() {
 phase_mark script-start
 R=`$HOME/camel-work/$name
 # The host has one pool script, and a run loads the installed copy of it -- 'bin/host-tokens.sh', put there
-# by `camel-run.sh install` -- not the copy in whichever tree it was told to run. A lane tree carries the
+# by ``camel-run.sh install`` -- not the copy in whichever tree it was told to run. A lane tree carries the
 # bytes its branch changed, and a pool served by two versions of its own taker breaks its own queue: the
 # tickets one version writes are not the tickets the other reads, so free seats sit unused while a ticket
 # waits. The tree's copy is the fallback, for a host where nothing has been installed yet.
@@ -4152,7 +4152,7 @@ tree_lock="/tmp/camel-tree-`$tree_key.lock"
 # belongs to and the command line that started it: "held by pid 1234" does not name the machine, the
 # person, the lane or the command, and a run that waits an hour without a name in its output is a
 # queue nobody can act on. The host leads because the question "who holds this checkout" is asked
-# from another machine as often as from this one -- a lock lives in one host's `/tmp`, and a lane
+# from another machine as often as from this one -- a lock lives in one host's ``/tmp``, and a lane
 # reading its own output has no other way to tell which machine is holding the tree it wants.
 tree_holder() {
     local rec host pid since run cmd
@@ -4191,7 +4191,7 @@ tree_lock_holders() {
     local d l pid list="" out="" mine
     # The run that asks is not an answer to its own question: this shell has the lock file open (for
     # the attempt that just failed) and so does every subshell of the scan itself, so its own tree is
-    # left out. The pids of that tree are the guard's `orphan_descendants`, which is sourced above.
+    # left out. The pids of that tree are the guard's ``orphan_descendants``, which is sourced above.
     mine=" `$(orphan_descendants "`$`$" "") `$`$ "
     for d in /proc/[0-9]*/fd; do
         pid=`${d#/proc/}; pid=`${pid%/fd}
@@ -4277,7 +4277,7 @@ phase_mark cleanup
 # end of the run (see the 'rm -rf' beside 'exit'), and its name carries its own run id.
 # One 'find' for the whole sweep. The per-entry 'find' this replaces forked once per old scratch
 # directory -- several hundred on this host, every run, for a list that is only printed -- and the
-# batch form reads the same field (`-mmin +1440` on the directory itself) in one process. `-print0`
+# batch form reads the same field (``-mmin +1440`` on the directory itself) in one process. ``-print0``
 # and a read with an empty delimiter keep a worktree name with a space in it one name, which the glob did not.
 while IFS= read -r -d '' old; do
     echo "[camel-remote] leaving old scratch `$old: not created by this run (remove it yourself when you know it is done)"
@@ -4292,7 +4292,7 @@ if [ "`$reclaimed" = 1 ] || [ ! -s "`$sizecache" ] || [ "`$sizeage" -gt 3600 ]; 
     du -sm "`$HOME/$($cfg.hostWorkRoot)" 2>/dev/null | cut -f1 > "`$sizecache"
 fi
 size_mb=`$(cat "`$sizecache" 2>/dev/null)
-# `[ "" -lt 5242880 ]` is an error, not a small number: bash takes the else branch and the disk
+# ``[ "" -lt 5242880 ]`` is an error, not a small number: bash takes the else branch and the disk
 # guard silently does not run, which is a broken reading that looks like "there is room". Say so
 # instead, and never print the empty answer as '0 GB free'.
 case "`$freekb" in
@@ -4313,12 +4313,12 @@ mkdir -p "`$R"
 mkdir -p "`$HOME/$($cfg.hostWorkRoot)/.records"
 printf '%s\t%s\t%s\n' '$($run.runId)' "`$(date -Is)" "`$R" > "`$HOME/$($cfg.hostWorkRoot)/.records/`$(basename "`$R")"
 phase_mark records
-# `git clone` refuses a non-empty destination, and a half-removed checkout (a leftover tmp/ or
+# ``git clone`` refuses a non-empty destination, and a half-removed checkout (a leftover tmp/ or
 # test/results/) leaves exactly that: on 2026-10-24 a lane's run died with exit 2 because the
-# destination existed without a `.git`. Clear the path first; the branch's content comes from the
+# destination existed without a ``.git``. Clear the path first; the branch's content comes from the
 # bare repository and the patch below, so nothing of value is in the way.
 # What must not be cleared is the shared staging bare itself: on 2026-11-23 a lane cleared
-# `~/camel-work/Camel.git` while clearing a temporary checkout, and every lane pushes through it.
+# ``~/camel-work/Camel.git`` while clearing a temporary checkout, and every lane pushes through it.
 if [ -f "`$R/HEAD" ] && [ -d "`$R/objects" ]; then
     echo "[camel-remote] refusing to clear `$R: it is a bare repository (the shared staging remote is $bare)"; exit 2
 fi
@@ -4331,7 +4331,7 @@ cur=`$(git rev-parse HEAD 2>/dev/null || true)
 # a later run from a clean local tree then skipped the checkout, skipped the (empty) patch, and
 # measured the previous run's sources. On 2026-10-23 that produced one false green and one false
 # red in the same afternoon -- "SIGFPE is not mine, I reverted and rebuilt" rebuilt the host's
-# patch. Tracked modifications are what matter, so `git status --porcelain` (which also sees the
+# patch. Tracked modifications are what matter, so ``git status --porcelain`` (which also sees the
 # untracked leftovers of a previous tar) decides.
 dirty=`$(git status --porcelain 2>/dev/null | head -c 1)
 phase_mark fastpath
@@ -4372,7 +4372,7 @@ else
     git clean -qfd -e build -e out || true
     phase_mark clean
     if [ -s '$remoteScratch/changes.patch' ]; then git apply --whitespace=nowarn '$remoteScratch/changes.patch' || { echo '[camel-remote] patch did not apply'; exit 2; }; fi
-    # `-m`: an unpacked file gets this host's time, not the one it had on the sending machine. With
+    # ``-m``: an unpacked file gets this host's time, not the one it had on the sending machine. With
     # that time a file could be older than the object built from its previous content, and the
     # build would keep the stale object (the build also compares content: scripts/common.js
     # touchChangedSources).
@@ -4389,10 +4389,10 @@ tree_handover='$remoteScratch/tree-handover'
 git -C "`$R" status --porcelain --untracked-files=no > "`$tree_handover" 2>/dev/null ||
     echo '[camel-remote] the hand-over listing could not be read; the tree probe below will say so'
 phase_mark handover
-# `--untracked-files=no` is the discrimination the whole probe rests on: build outputs are ignored or
+# ``--untracked-files=no`` is the discrimination the whole probe rests on: build outputs are ignored or
 # untracked by construction, so they never appear here, while the tracked generated files
 # ('registry.tsv', 'semantic.cpp') are exactly what a generator that runs inside the build must not
-# touch. Dropping the flag would turn the probe into noise about `out/`, and a wall that reds on
+# touch. Dropping the flag would turn the probe into noise about ``out/``, and a wall that reds on
 # build outputs is one readers learn to skip.
 tree_probe() {
     probe_stage=`$1
@@ -4422,20 +4422,20 @@ tree_probe() {
     return 1
 }
 export PATH="`$HOME/$($cfg.hostLocalBin):`$B:`$V:`$C/bin:`$HOME/$($cfg.hostWorkRoot)/bin:`$PATH"
-# Until 26888783c the tree's `camel` binary needed a libstdc++ newer than the host's system one
+# The tree's ``camel`` binary needed a libstdc++ newer than the host's system one
 # (GLIBCXX_3.4.31/32/35/36 not found), and only two things ever provided it: the plan step, through
-# CAMEL_TEST_EXTRA_LIB_DIRS (the runner's own mechanism), and the -Check entries marked `compiler`.
+# CAMEL_TEST_EXTRA_LIB_DIRS (the runner's own mechanism), and the -Check entries marked ``compiler``.
 # Everything else in this script ran without it -- and so did every command a person typed over ssh
 # by hand, which is the case that cost a lane half a night on 2026-11-03: the self-test's sweep
-# fixture starts the binary itself, so all thirteen of its copies came back FAIL with `pass: 0`,
+# fixture starts the binary itself, so all thirteen of its copies came back FAIL with ``pass: 0``,
 # a shape that reads exactly like "the width followed its neighbours". It was not the width; the
 # binary could not start. The root fix is in the install now -- a build from 26888783c on copies
-# the toolchain's libstdc++.so.6 into its `libs/` and names it with a `$ORIGIN` rpath -- and the
+# the toolchain's libstdc++.so.6 into its ``libs/`` and names it with a ```$ORIGIN`` rpath -- and the
 # 15:35 the rule deleted those two per-stage exports. This one global export stays for
-# the older installs still sitting in host checkouts; `$C/lib` stays after it, where it always was.
+# the older installs still sitting in host checkouts; ```$C/lib`` stays after it, where it always was.
 export CC=clang CXX=clang++
 export LD_LIBRARY_PATH='$($cfg.hostLibStdCxxDir)'":`$C/lib:`${LD_LIBRARY_PATH:-}"
-# (the generated shell runs under `set -u`: an rpath written as a bare dollar-variable here would
+# (the generated shell runs under ``set -u``: an rpath written as a bare dollar-variable here would
 #  abort the run, so this line names the thing and not the syntax).
 echo "[camel-remote] libstdc++: a current build carries libs/libstdc++.so.6 and finds it by its own rpath; this export is for older builds only"
 # CMAKE_BUILD_PARALLEL_LEVEL is not set here. It is the width the build got from the pool, and that is
@@ -4505,7 +4505,7 @@ echo "HOST_OVERLAP_START=`$(others_now)"
 # 153 processes with load 88 on this 32-core host, because a slot said how many runs may be present
 # and nothing about how many processes each one starts.
 #
-# Two numbers are left, and neither is a lock. `PLAN_JOBS` is the width a plan run asks for, narrowed
+# Two numbers are left, and neither is a lock. ``PLAN_JOBS`` is the width a plan run asks for, narrowed
 # by the caller's -Jobs; its cases then take tokens one at a time, so the pool is what actually
 # decides. A build takes its tokens the same way, one per compile (see the build stage).
 PLAN_JOBS=8
@@ -4514,7 +4514,7 @@ budget_jobs() {
     if [ "`$requested_jobs" -lt "`$1" ]; then printf '%s' "`$requested_jobs"; else printf '%s' "`$1"; fi
 }
 # Every stage below overwrites this before anything reads it; the initial value is the request only so
-# that a missed branch cannot abort a run under `set -u`.
+# that a missed branch cannot abort a run under ``set -u``.
 CAMEL_JOBS=`$requested_jobs
 echo "HOST_JOBS_REQUESTED=`$requested_jobs"
 # The host's shared budget, handed out per worker process rather than per run (internal/tools/
@@ -4523,8 +4523,8 @@ echo "HOST_JOBS_REQUESTED=`$requested_jobs"
 # exactly: the per-case wrapper execs the case unchanged when CAMEL_TOKEN_DIR is unset, so this is the
 # switch, and it is one line to see in the generated script.
 export CAMEL_TOKEN_DIR="`${CAMEL_TOKEN_DIR:-/tmp/camel-tokens}"
-# The pool is a count of cores: the host's `nproc` less two, which are left to git, ssh and the system.
-# The same rule is the script's own default (`pool_cores` in host-tokens.sh); this line only puts the
+# The pool is a count of cores: the host's ``nproc`` less two, which are left to git, ssh and the system.
+# The same rule is the script's own default (``pool_cores`` in host-tokens.sh); this line only puts the
 # number into the run's environment, so a case and the pool it draws from read one number. A caller that
 # names CAMEL_TOKENS still decides -- a number written down here would be a number for one host.
 export CAMEL_TOKENS="`${CAMEL_TOKENS:-`$(( `$(nproc 2>/dev/null || echo 32) - 2 ))}"
@@ -4534,7 +4534,7 @@ export CAMEL_LANE='$name'
 export CAMEL_RUN_ID='$($run.runId)'
 export CAMEL_BRANCH='$branch'
 # The patch this run carries, by content (empty for a clean tree): the run's record writes it as
-# `patch=<sha256>` beside `dirty=<n>`, so a reading of HEAD plus a change says which change.
+# ``patch=<sha256>`` beside ``dirty=<n>``, so a reading of HEAD plus a change says which change.
 export CAMEL_PATCH_SHA256='$patchHash'
 # How long a build waits for its tokens, and a test case for its one token, before giving up
 # (-SlotWaitSeconds); the checkout's lock above is waited for the same number of seconds.
@@ -4547,13 +4547,13 @@ export CAMEL_TOKEN_CLASS='$TokenClass'
 # is often the run in front of it, which then never finishes. Every stage below (build, checkers,
 # plan) inherits this. A caller that wants the gate back names a number in its own environment.
 export CAMEL_TOKEN_LOAD_MAX="`${CAMEL_TOKEN_LOAD_MAX:-0}"
-# The plan step's runner names its run directory this (it is set on that one command, see `$runPlan`),
+# The plan step's runner names its run directory this (it is set on that one command, see ```$runPlan``),
 # so the fetch after the plan (-FromThisRun) reads exactly this run's directory.
 echo "[camel-remote] run name: $runName"
-# The plan is a child of `camel-run` now, in a process of its own, and a shell variable of this
-# script is not that process's environment. `R` names the checkout the plan must run in, so it
-# crosses the boundary like the lane and the branch do: without it the plan's own `cd `$R/` empties
-# to `cd /`, and every plan dies with `Cannot find module '/scripts/test.js'` -- a reading that looks
+# The plan is a child of ``camel-run`` now, in a process of its own, and a shell variable of this
+# script is not that process's environment. ``R`` names the checkout the plan must run in, so it
+# crosses the boundary like the lane and the branch do: without it the plan's own ``cd ```$R/`` empties
+# to ``cd /``, and every plan dies with ``Cannot find module '/scripts/test.js'`` -- a reading that looks
 # like a broken tree rather than a variable that did not travel (measured, 2026-11-24).
 export R
 echo "HOST_TOKEN_POOL=`$CAMEL_TOKEN_DIR size=`$CAMEL_TOKENS"
@@ -4568,8 +4568,8 @@ echo '__CAMEL_REMOTE_SYNCED__'
 # the checkout, a bare alive line when it is not (the tool arrives with the pool; before that there
 # is no number to report, and "no number" must not be printed as zero).
 #
-# `show` is the pool's verifiable reading, and the lane in each holder record is how a token is
-# attributed to this run: `mine` counts the tokens whose holder record names this change. The record
+# ``show`` is the pool's verifiable reading, and the lane in each holder record is how a token is
+# attributed to this run: ``mine`` counts the tokens whose holder record names this change. The record
 # is only believed for a token that is actually held (show prints only held tokens), so a stale
 # record cannot inflate the count. One printf per line: a short line reaches the stream whole, so a
 # concurrent line from the run cannot be spliced into the middle of it.
@@ -4596,7 +4596,7 @@ echo '__CAMEL_REMOTE_SYNCED__'
 tokens_reporter=`$!
 if [ '$NoBuild' = 'True' ]; then
     # --- which install this run reads ---------------------------------------
-    # A `-NoBuild` run reads a build of *these sources*, and this tree's own out/<tag> is the first
+    # A ``-NoBuild`` run reads a build of *these sources*, and this tree's own out/<tag> is the first
     # place to look. It is not the only place: a checkout that was renamed, or removed and cloned
     # again, leaves the install of the same sources under its old name, and a run that refuses there
     # is refusing an install it already has. What makes an install this tree's is the stamp inside it
@@ -4784,8 +4784,8 @@ if [ '$NoBuild' = 'True' ]; then
     fi
 fi
 if [ '$NoBuild' != 'True' ]; then
-    # A `-NoBuild` run that read an install from another checkout leaves out/<tag> as a symlink to it,
-    # and this run must build nowhere near that: `collect-out` writes into out/<tag>, which through a
+    # A ``-NoBuild`` run that read an install from another checkout leaves out/<tag> as a symlink to it,
+    # and this run must build nowhere near that: ``collect-out`` writes into out/<tag>, which through a
     # link is the other checkout's install. A link left behind by a run that died before its cleanup
     # is removed here, before anything writes below it.
     if [ -L "out/$verifyTag" ]; then
@@ -4802,7 +4802,7 @@ if [ '$NoBuild' != 'True' ]; then
     # hands a build the width that is free, and every unit rebuilt at a width of one or two is slow,
     # not hung: a bound on the total stopped such a build halfway and left the run with no reading
     # at all. What says a build is stuck is that the generator's step number has stopped changing --
-    # it writes one line per finished step, `[k/n]` -- so the bound is the time since the last step
+    # it writes one line per finished step, ``[k/n]`` -- so the bound is the time since the last step
     # that finished, and a build that keeps finishing steps runs to its end whatever it takes. The
     # build runs in a session of its own so that stopping it stops every compiler under it.
     # Where the build's time goes, so a slow build arrives with its cause: ccache writes this run's
@@ -4843,18 +4843,18 @@ if [ '$NoBuild' != 'True' ]; then
     # A build is ended when it stops working, and for no other reason: on a host other work has filled,
     # every unit rebuilt at a width of one or two is slow, not hung, so a bound on the total ends a build
     # that is still working. Working is two facts, and either one keeps the build alive: the generator
-    # writes a line per finished step (`[k/n]`), and the tree's compilers spend CPU. The step line alone
+    # writes a line per finished step (``[k/n]``), and the tree's compilers spend CPU. The step line alone
     # is not enough -- the whole width can be inside one long compile line, printing nothing for twenty
     # minutes while every core is busy -- so the bound is that neither has moved for twenty minutes. A
     # build that keeps working runs to its end however long that takes.
     build_stall_limit=1200
     build_progress=`$(mktemp)
     # The CPU seconds of every process in the build's session, read the same way the kill names it: the
-    # build runs under `setsid`, so its session is its own and no other run's CPU is counted in.
+    # build runs under ``setsid``, so its session is its own and no other run's CPU is counted in.
     build_group_cpu() {
         ps -o cputimes= -g "`$build_pid" 2>/dev/null | awk '{s += `$1} END {printf "%.2f\n", s + 0}'
     }
-# `6>&-` for the reason beside the reporter above: the token wrappers under this build are the
+# ``6>&-`` for the reason beside the reporter above: the token wrappers under this build are the
     # processes that were still holding the checkout lock a day after their run died.
     CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_COMPILE_TOKENS="`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" CMAKE_BUILD_PARALLEL_LEVEL="`$build_width" setsid bash -c '$buildCmd 2>&1 | tee "`$1"; exit "`${PIPESTATUS[0]}"' _ "`$build_progress" 6>&- &
     build_pid=`$!
@@ -4981,7 +4981,7 @@ fi
 # record this stage writes.
 $astStage
 $vscodeDeps
-# The plan draws from the same pool the build does, one token per test case: `camel-run plan` only
+# The plan draws from the same pool the build does, one token per test case: ``camel-run plan`` only
 # says the width the plan is opened at, and the runner takes one token per case from a single helper
 # process (internal/tools/host-tokens.sh serve) that holds the locks, so no case starts a shell of its
 # own and the tokens go back with the helper if the run dies. A case waiting for a token is waiting, not
@@ -4996,7 +4996,7 @@ if [ ! -x "`$CAMEL_RUN" ]; then
 fi
 echo "CAMEL_RUN_AT=`$CAMEL_RUN"
 run_note plan
-# The plan's request: 16, narrowed by -Jobs. `camel-run plan` takes up to that many tokens and the plan
+# The plan's request: 16, narrowed by -Jobs. ``camel-run plan`` takes up to that many tokens and the plan
 # runs at the number it got. -UpdateGolden rewrites files and the runner drops to one test at a time
 # whatever --jobs says (run-tests.mjs), so that run asks for 1.
 $jobsBudget
@@ -5007,9 +5007,9 @@ echo "HOST_TEST_PROCS_AT_START=`$(pgrep -fc 'run-tests\.mjs' 2>/dev/null || echo
 $planMarker
 # The plan's stderr is folded into its own stdout here, on the host, before it leaves this script.
 # The runner writes a red run's reason to stderr ("this run selected no test at all", the ENOENT
-# stack of a mistyped plan path), so without this the caller gets `RUN_EXIT=1` and not one word of
+# stack of a mistyped plan path), so without this the caller gets ``RUN_EXIT=1`` and not one word of
 # why -- a red that says nothing, indistinguishable from a run that measured nothing. Do not remove
-# the `2>&1`: it is what puts the reason on the same stream as RUN_EXIT, in the order it happened.
+# the ``2>&1``: it is what puts the reason on the same stream as RUN_EXIT, in the order it happened.
 $goldenMark
 # The tree under test is the tree the reading names. The reading names a commit (a merge reading
 # names the merge commit, whose tree is not the branch tip's) and the selection the plan stage makes
@@ -5029,7 +5029,7 @@ $planRunStage
 echo "RUN_EXIT=`$code"
 # After the plan, because a test can write a tracked file too -- a golden re-recorded from the wrong
 # parser, a case that touches a source file. Only the two record modes write tracked files on purpose
-# (`-UpdateGolden` rewrites goldens, `-UpdateAstHashes` the AST record), and those runs say they stood
+# (``-UpdateGolden`` rewrites goldens, ``-UpdateAstHashes`` the AST record), and those runs say they stood
 # the probe down instead of reporting the recording as this defect.
 if [ '$($treeProbeAfterPlan.ToString())' = 'True' ]; then
     if ! tree_probe after-plan; then
@@ -5044,15 +5044,15 @@ fi
 $goldenStage
 $fetchStage
 # --- this run's own reading, copied out of the checkout it was taken in ---------------------
-# `test/results/log/<run id>` lives inside the checkout, and the checkout is reused: the next run's
-# `git clean` and a `-Clean` both remove what is under it. A reading that only exists there lasts
-# until somebody needs the disk -- which is how a run that printed `fail=136` was left with a set
+# ``test/results/log/<run id>`` lives inside the checkout, and the checkout is reused: the next run's
+# ``git clean`` and a ``-Clean`` both remove what is under it. A reading that only exists there lasts
+# until somebody needs the disk -- which is how a run that printed ``fail=136`` was left with a set
 # difference and no stderr. So every run copies what it wrote into a directory named by its own run
-# id, beside the checkouts (`~/<workroot>/.readings/`): the checkout sweep walks `"$root"/*/` and
-# never matches a dot-name, and `-Clean` removes one checkout and its record, so the readings outlive
-# both. `plan/` is taken here, right after the plan and before the checkers and the gpu observation,
-# so the plan's own `.out` files are what lands there; everything the later stages write is taken
-# into `late/` before the scratch goes. Nothing is overwritten: `cp -n` leaves an earlier copy alone,
+# id, beside the checkouts (``~/<workroot>/.readings/``): the checkout sweep walks ``"`$root"/*/`` and
+# never matches a dot-name, and ``-Clean`` removes one checkout and its record, so the readings outlive
+# both. ``plan/`` is taken here, right after the plan and before the checkers and the gpu observation,
+# so the plan's own ``.out`` files are what lands there; everything the later stages write is taken
+# into ``late/`` before the scratch goes. Nothing is overwritten: ``cp -n`` leaves an earlier copy alone,
 # because the earlier copy is the one that was read.
 readings="`$HOME/$($cfg.hostWorkRoot)/.readings/$runName"
 mkdir -p "`$readings/plan"
@@ -5063,10 +5063,10 @@ else
     echo "[camel-remote] readings: this run wrote no test/results/log/$runName in `$R; the kept directory is empty and says so rather than staying absent"
 fi
 # --- the reading goes back before anything else can touch it -------------------------------
-# The order is the fix, not the care taken later: the plan's `summary.json` is sent back here, in
+# The order is the fix, not the care taken later: the plan's ``summary.json`` is sent back here, in
 # band, before the checkers, the gpu observation and the generated-file step run. Those stages write
-# into the same run directory and can rewrite a name the plan already used -- a plan's `.out` being
-# replaced by a later stage's `.out` is what left one run with a set difference and no stderr. Sent
+# into the same run directory and can rewrite a name the plan already used -- a plan's ``.out`` being
+# replaced by a later stage's ``.out`` is what left one run with a set difference and no stderr. Sent
 # back first, the plan's own bytes are on the workstation before the later stages have a chance to
 # touch them, and the log's order shows that they were.
 if [ -f "`$R/test/results/log/$runName/summary.json" ]; then
@@ -5098,15 +5098,15 @@ fi
 # --- the generated-file step (only with -Generate) ---------------------------
 # After the checkers and before the exit code: a file whose own check still fails after being
 # regenerated makes this run fail, and the caller's 'rc=0' is then its exit condition. It touches
-# `code` and not `checkfail`: it is not one of the -Check rows and must not be counted as one.
+# ``code`` and not ``checkfail``: it is not one of the -Check rows and must not be counted as one.
 $generateStage
 # --- the gpu observation ----------------------------------------------------
-# After the checkers and outside their `if`: it is not one of the checks, so it does not need -Check
-# to be asked for, and it is not counted by `N run`. Its own block explains what it reads; the one
-# thing it does not do is touch `code` -- `checkfail` is untouched by it, so no reading it prints can
+# After the checkers and outside their ``if``: it is not one of the checks, so it does not need -Check
+# to be asked for, and it is not counted by ``N run``. Its own block explains what it reads; the one
+# thing it does not do is touch ``code`` -- ``checkfail`` is untouched by it, so no reading it prints can
 # decide this run.
 $gpuBlock
-# A `-NoBuild` run that read an install found in another checkout pointed out/<tag> at it for the
+# A ``-NoBuild`` run that read an install found in another checkout pointed out/<tag> at it for the
 # length of the reading (the plan command and the checkers name that path). The link goes with the
 # run: a checkout left holding it would answer the next run's out/<tag> with another tree's install,
 # which is exactly the "a reading of a tree that is not this run's" the guard exists to refuse.
@@ -5116,11 +5116,11 @@ if [ -n "`${symlinked_install:-}" ]; then
 fi
 # --- everything the later stages wrote, taken before the scratch goes -------------------------
 # The checkers, the gpu observation and the generated-file step all write into the same run
-# directory, and each of them can rewrite a name the plan already used (a case's `.out` is the one a
-# `fail=136` run lost). `late/` is copied here so the plan's copy in `plan/` and the later stages'
-# copy in `late/` are both readable, and neither is the last writer's alone. The run's stream and the
+# directory, and each of them can rewrite a name the plan already used (a case's ``.out`` is the one a
+# ``fail=136`` run lost). ``late/`` is copied here so the plan's copy in ``plan/`` and the later stages'
+# copy in ``late/`` are both readable, and neither is the last writer's alone. The run's stream and the
 # line naming where it came from go beside them, so a person given a run id can find that run's
-# `[FAIL]` lines rather than whichever run wrote last.
+# ``[FAIL]`` lines rather than whichever run wrote last.
 mkdir -p "`$readings/late"
 if [ -d "`$R/test/results/log/$runName" ]; then
     cp -a -n "`$R/test/results/log/$runName/." "`$readings/late/" 2>/dev/null || true
@@ -5135,13 +5135,13 @@ for f in '$remoteScratch'/*.out; do
 done
 printf '%s\t%s\t%s\t%s\n' '$($run.runId)' '$name' "`$(uname -n)" "`$(date -Is)" > "`$readings/where.txt"
 # The scratch directory goes with the run: doing it here saves a connection. The path carries this
-# run's id (`/tmp/camel-remote-<name>-<stamp>`, made above by `scp -r`), so this is the one
+# run's id (``/tmp/camel-remote-<name>-<stamp>``, made above by ``scp -r``), so this is the one
 # 'rm -rf' here that removes a directory this run created -- a run that dies before this line
 # leaves its own directory behind, and a later run names it instead of deleting it.
 cd /tmp && rm -rf '$remoteScratch'
 # The exit code travels in-band, on its own line, as the run's last output.
 #
-# Why: the caller reads `$LASTEXITCODE` on the line after the ssh pipeline, so a session that never
+# Why: the caller reads ```$LASTEXITCODE`` on the line after the ssh pipeline, so a session that never
 # closes takes the code with it -- and 'exit' closes the shell, not the fd that every process the
 # run started inherited. On 2026-11-25 four runs printed every reading and hung there, and the record
 # that has to name the run's exit could not be written. This line is written after the scratch
