@@ -2411,10 +2411,10 @@ node scripts/perf-run.mjs --camel <install>/bin/camel   # the ratio gate: measur
 (a repetition that costs minutes, a measurement that only means anything inside its own run, or the
 policy `agents/test.md` quotes), and the classification is checked against the directory itself: a
 plan added under `test/plans/perf/` cannot go unclassified or be classified twice without `--list`
-saying so. It says so before it prints anything and exits 2 -- on 2026-11-29 it named eight
-unclassified plans (`gc_tools`, `instruction_counts`, `instruction_counts_load`, `merge_sort_pure`,
-`reduce_layout_counts`, `showcase_c3`, `showcase_d4`, `step_counts`), so the table is what you get
-once each of them is classified as gateable or refused by name.
+saying so. It says so before it prints anything and exits 2. The ten plans that were unclassified for
+a while (`docs_links`, `gc_tools`, `gemm_library_status`, `instruction_counts`,
+`instruction_counts_load`, `merge_sort_pure`, `reduce_layout_counts`, `rq2_c1`, `showcase_c3`,
+`showcase_d4`) are now refused by name, so `--list` names all 25 plans of the directory and exits 0.
 
 `node scripts/perf-gate.mjs` measures only the plans whose commands can be repeated often enough:
 today `perf.startup` (a few seconds per repetition) and `perf.fib` (about 11 s); every other plan is

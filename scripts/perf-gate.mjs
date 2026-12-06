@@ -308,6 +308,168 @@ const PLANS = [
         cost: 'seconds to a minute; needs numpy, torch and psutil (skip_unless)',
         own: "the comparison's numeric tolerances, not a time budget",
     },
+    {
+        id: 'perf.docs_links',
+        file: 'test/plans/perf/docs_links.plan.toml',
+        gateable: false,
+        refusal: 'expensive',
+        measures:
+            ' the documentation guards moved here from `test/plans/feat/docs_links.plan.toml`: every ' +
+            ' Camel fence in a reader-facing page compiled, and every fence that carries a command run ' +
+            ' and checked against the text beside it ',
+        cost:
+            ' one entry over the whole page set, its own `timeout_ms` 180 s and CPU-time budget 120 s; ' +
+            ' a repetition is the doc set, not one program ',
+        own:
+            ' yes: the guard\'s own CPU-time budget and its "no stale snippet" assertion; the ' +
+            ' functional plan keeps the same entry without the budget ',
+    },
+    {
+        id: 'perf.gc_tools',
+        file: 'test/plans/perf/gc_tools.plan.toml',
+        gateable: false,
+        refusal: 'expensive',
+        measures:
+            ' the two instruments: `gcbench.py` comparing both collectors over five workloads on the ' +
+            ' four schedulers it knows, and `perfbaseline/baseline.py` reporting the compile, optimize ' +
+            ' and execute time and the peak working set of three of them ',
+        cost:
+            ' `--rounds 1` on purpose; both entries carry `timeout_ms` 1800 s, and the five workloads ' +
+            ' run minutes per round ',
+        own:
+            ' nothing is judged: the numbers are the machine\'s while it runs, so the entry exists to ' +
+            ' keep the instruments and their workloads reachable; a baseline is taken by hand on a ' +
+            ' quiet machine ',
+    },
+    {
+        id: 'perf.gemm_library_status',
+        file: 'test/plans/perf/gemm_library_status.plan.toml',
+        gateable: false,
+        refusal: 'in-run',
+        measures:
+            ' the `GEMM gemm=` reading line of the matrix-multiplication path -- the implementation, ' +
+            ' the version, the digest of the file the loader opened and both thread counts -- and ' +
+            ' which of its two shapes the line has (a library opened, or `builtin` with the tried ' +
+            ' paths) ',
+        cost:
+            ' one process printing one line; `timeout_ms` 120 s ',
+        own:
+            ' no timing at all: the plan says no part of the case\'s output is a duration, and whether ' +
+            ' a library is installed is the machine\'s property, so the shape of the line is the whole ' +
+            ' assertion ',
+    },
+    {
+        id: 'perf.instruction_counts',
+        file: 'test/plans/perf/instruction_counts.plan.toml',
+        gateable: false,
+        refusal: 'in-run',
+        measures:
+            ' retired user-space instructions per step of the naive training step, as the slope over ' +
+            ' 64/256/512-step runs, read by `/usr/bin/perf stat -e instructions:u`, with the d=256 ' +
+            ' control beside the d=64 measurement ',
+        cost:
+            ' three repeats of three run lengths plus the control, `timeout_ms` 2400 s; the counter is ' +
+            ' the currency, so the wall clock and the load average are recorded beside it ',
+        own:
+            ' structural only: every run produced a count, the program ran the cell it was generated ' +
+            ' for, every slope is positive; the absolute counts are recorded, not asserted ',
+    },
+    {
+        id: 'perf.instruction_counts_load',
+        file: 'test/plans/perf/instruction_counts_load.plan.toml',
+        gateable: false,
+        refusal: 'expensive',
+        measures:
+            ' the same d=64 instruction count while 96 spinners hold the 32 hardware threads for ten ' +
+            ' minutes, so instructions and task-clock can be read at two visibly different load ' +
+            ' averages ',
+        cost:
+            ' `--load-seconds 600 --load-settle 75 --repeats 2` per repetition, `timeout_ms` 900 s ',
+        own:
+            ' the same structural assertions as `perf.instruction_counts`; the point of the pair is ' +
+            ' what moves -- instructions stay, task-clock and wall time do not ',
+    },
+    {
+        id: 'perf.merge_sort_pure',
+        file: 'test/plans/perf/merge_sort_pure.plan.toml',
+        gateable: false,
+        refusal: 'expensive',
+        measures:
+            ' the pure-Camel merge sort at the case\'s own size (8,000,000 values, leaves of 16 by an ' +
+            ' insertion sort written in the language) on the two linear back ends, with the sorted ' +
+            ' prefix and the byte-for-byte agreement with `merge_sort.cml` ',
+        cost:
+            ' about five minutes on the node VM and six on the bytecode VM per repetition; ' +
+            ' `timeout_ms` 1800 s ',
+        own:
+            ' no budget: the two printed lines are the whole assertion, and a checker that only asked ' +
+            ' for exit 0 would call a wrong sort a pass ',
+    },
+    {
+        id: 'perf.reduce_layout_counts',
+        file: 'test/plans/perf/reduce_layout_counts.plan.toml',
+        gateable: false,
+        refusal: 'expensive',
+        measures:
+            ' the CPU cost of the `reduce_layout.count` guard over the d=256 step\'s shapes (sum_to ' +
+            ' leading, trailing and identity, expand_axis, permute/permute_inverse, transpose, ' +
+            ' sum_axis), one expression\'s forward and backward each ',
+        cost:
+            ' `timeout_ms` 600 s and a 15 s CPU-time budget; each shape is a generated program ',
+        own:
+            ' yes: the counts, the one block per call and the pinned checksum are the assertion the ' +
+            ' functional plan keeps, and this plan adds the CPU-time bound the workstation measurement ' +
+            ' line reads ',
+    },
+    {
+        id: 'perf.rq2_c1_jit_invoke',
+        file: 'test/plans/perf/rq2_c1.plan.toml',
+        gateable: false,
+        refusal: 'in-run',
+        measures:
+            ' the four sections of `four_stage.cml` under the cumulative RQ2 configurations C0 ' +
+            ' (`std::macro std::fvm`) and C1 (`jit::compile` over `section_scalar`), alternating in ' +
+            ' one process so the two bars are read against each other and against nothing else ',
+        cost:
+            ' one entry, four rounds of C0/C1, `timeout_ms` 1800 s; needs numpy (skip_unless) ',
+        own:
+            ' yes, and only inside its own window: the script samples `/proc/loadavg` at the start, ' +
+            ' around every section and at the end, and a window that moved is `verdict=void` with a ' +
+            ' non-zero exit ',
+    },
+    {
+        id: 'perf.showcase_c3_char_transformer',
+        file: 'test/plans/perf/showcase_c3.plan.toml',
+        gateable: false,
+        refusal: 'policy',
+        measures:
+            ' the character-level Transformer (two layers, multi-head attention, softmax, layer_norm, ' +
+            ' residuals, embedding lookup, causal mask) trained through `vjp`/`grad` written in Camel, ' +
+            ' with the per-construct probes pinned as the walls that either answer a gradient or ' +
+            ' refuse it ',
+        cost:
+            ' the training program plus the probes and a parity run; the entries carry 120-300 s ' +
+            ' `timeout_ms`, and the training is the minutes-long part ',
+        own:
+            ' the probes\' verdicts (a probe that starts answering a gradient is a wall that fell) and ' +
+            ' `WALLS.cn.md` as the list; no time budget ',
+    },
+    {
+        id: 'perf.showcase_d4_mcts',
+        file: 'test/plans/perf/showcase_d4.plan.toml',
+        gateable: false,
+        refusal: 'in-run',
+        measures:
+            ' the Camel Monte-Carlo tree search and its Python counterpart on seven cases -- four ' +
+            ' positions and the three guards -- at 2000 playouts, 5000 on the empty board, compared ' +
+            ' line for line, with the four back ends required to build the same tree ',
+        cost:
+            ' `timeout_ms` 120 s and a 6 s CPU-time bound per case; needs only the standard-library ' +
+            ' Python (skip_unless) ',
+        own:
+            ' exact agreement with the counterpart line for line, the four back ends\' identical tree, ' +
+            ' and the small configuration\'s own CPU-time bound; a single differing line fails it ',
+    },
 ]
 
 const GATEABLE = PLANS.filter((plan) => plan.gateable).map((plan) => plan.id)
