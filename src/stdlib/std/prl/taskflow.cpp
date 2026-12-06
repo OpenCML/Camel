@@ -2228,36 +2228,11 @@ void TaskflowExecSchedPass::runItems(
 
 namespace {
 
-/// The array a non-interval repetition iterates, checked to be one before it is read as one.
-///
-/// The plan states which form the iterable has (`ExecLoop::intervalIterates` false says the slot
-/// holds an array), and that is a fact about the plan, not about the value in the slot: a graph a
-/// pass built by hand, or a slot whose type is not the one the plan was made for, can hold
-/// something else there. `requireFirstDimension` reads `rank()` out of an `::Array` head the value
-/// does not have, and a rank that happens to read as non-zero turns the length taken from it into
-/// garbage instead of a fault. The slot's value type is therefore checked first; a value that is
-/// not an array is refused, and the refusal names the type it has against the array the repetition
-/// needs.
-::Array *
-eachIteratedArray(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
-    const camel::core::type::Type *iterableType =
-        camel::core::type::valueTypeOf(frame.typeAt<camel::core::type::Type>(loop.iterableSlot));
-    if (iterableType != nullptr && iterableType->code() == camel::core::type::TypeCode::Array) {
-        return frame.get<::Array *>(loop.iterableSlot);
-    }
-    throw camel::core::error::RuntimeFault(
-        camel::core::error::RuntimeDiag::RuntimeError,
-        {"a repetition iterates an array, and the value it was given is " +
-         (iterableType == nullptr ? std::string("of no type") : iterableType->toString())},
-        "",
-        nullptr,
-        camel::core::error::ExecutionSiteHint{
-            .cachedOrigin = static_cast<camel::source::origin_id_t>(loop.origin)});
-}
-
 /// The rounds `frame` says the repetition `loop` has: the length of its array, or the difference of
 /// the two bounds of its range (taken the way the round loop takes them, so no array of a range is
-/// ever built).
+/// ever built). The array is read through `eachIterableArray`, the one place that checks the value
+/// in the slot is the array the plan says it is, so this back end refuses the same value as the
+/// three that walk the plan.
 size_t eachRoundCount(Frame &frame, const camel::runtime::ExecLoop &loop) {
     if (loop.intervalIterates) {
         const int64_t from = camel::execute::detail::intervalBoundValue(frame, loop.intervalFrom);
@@ -2266,7 +2241,7 @@ size_t eachRoundCount(Frame &frame, const camel::runtime::ExecLoop &loop) {
                    ? static_cast<size_t>(static_cast<uint64_t>(to) - static_cast<uint64_t>(from))
                    : size_t{0};
     }
-    ::Array *iterated = eachIteratedArray(frame, loop);
+    ::Array *iterated = camel::execute::eachIterableArray(frame, loop);
     camel::execute::requireFirstDimension(iterated, loop.origin);
     iterated->requireHostElements("each");
     return iterated->size();
