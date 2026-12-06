@@ -1,0 +1,73 @@
+id = "probe.lease_width"
+order = 99
+tier = "fast"
+tags = ["probe", "tokens"]
+# A probe of the run's token accounting, not of anything the language does. Six cases that each
+# declare two threads and one that declares eight, all in a run of `--jobs 4`: the six may run two at
+# a time (2 + 2 = 4), and the eight-thread case waits for the whole width inside the same lease
+# instead of taking eight tokens from the pool beside it. The case they all run is a measured call
+# whose answer and positive span are already pinned by `runtime.timed`; what is read here is the
+# `[TOKEN]` line's lease width and peak-held, and each row's `token_wait_ms`.
+
+[[tests]]
+name = "lease.p1"
+desc = "two declared threads, six of them in a run of four"
+kind = "behavior"
+case = "../../../cases/runtime/timed/measured_call.cml"
+args = ["-t", "2", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "75025\ntrue\n0\n"
+
+[[tests]]
+name = "lease.p2"
+desc = "two declared threads, six of them in a run of four"
+kind = "behavior"
+case = "../../../cases/runtime/timed/measured_call.cml"
+args = ["-t", "2", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "75025\ntrue\n0\n"
+
+[[tests]]
+name = "lease.p3"
+desc = "two declared threads, six of them in a run of four"
+kind = "behavior"
+case = "../../../cases/runtime/timed/measured_call.cml"
+args = ["-t", "2", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "75025\ntrue\n0\n"
+
+[[tests]]
+name = "lease.p4"
+desc = "two declared threads, six of them in a run of four"
+kind = "behavior"
+case = "../../../cases/runtime/timed/measured_call.cml"
+args = ["-t", "2", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "75025\ntrue\n0\n"
+
+[[tests]]
+name = "lease.p5"
+desc = "two declared threads, six of them in a run of four"
+kind = "behavior"
+case = "../../../cases/runtime/timed/measured_call.cml"
+args = ["-t", "2", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "75025\ntrue\n0\n"
+
+[[tests]]
+name = "lease.p6"
+desc = "two declared threads, six of them in a run of four"
+kind = "behavior"
+case = "../../../cases/runtime/timed/measured_call.cml"
+args = ["-t", "2", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "75025\ntrue\n0\n"
+
+[[tests]]
+name = "lease.wide"
+desc = "eight declared threads in a run of four: it takes four and queues inside the lease"
+kind = "behavior"
+case = "../../../cases/runtime/timed/measured_call.cml"
+args = ["-t", "8", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "75025\ntrue\n0\n"
