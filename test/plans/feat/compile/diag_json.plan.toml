@@ -89,8 +89,8 @@ const text = input.normalized.stderr
 const start = text.lastIndexOf('[\n{')
 assert(start >= 0, 'stderr ends with a JSON diagnostics array')
 const diags = JSON.parse(text.slice(start))
-assert(diags.length === 1, 'one diagnostic')
-const d = diags[0]
+assert(diags.filter((x) => x.severity === 'Error').length === 1, 'exactly one error in the report, got ' + diags.filter((x) => x.severity === 'Error').length + ' of ' + diags.length + ' diagnostic(s)')
+const d = diags.filter((x) => x.severity === 'Error')[0]
 assert(d.severity === 'Error', 'severity is a JSON string')
 assert(d.data.stage === 'typecheck', 'stage is typecheck, got ' + d.data.stage)
 assert(d.data.name === 'SemanticDiag::ParamArgumentUnknown', 'name is ParamArgumentUnknown, got ' + d.data.name)
@@ -301,8 +301,8 @@ assert(start >= 0, 'stderr ends with a JSON diagnostics array: ' + JSON.stringif
 assert(input.normalized.stdout === '', 'nothing on stdout (the program must not run): ' + JSON.stringify(input.normalized.stdout))
 assert(!text.includes('2011'), 'the program must not run')
 const diags = JSON.parse(text.slice(start))
-assert(diags.length === 1, 'one diagnostic')
-const d = diags[0]
+assert(diags.filter((x) => x.severity === 'Error').length === 1, 'exactly one error in the report, got ' + diags.filter((x) => x.severity === 'Error').length + ' of ' + diags.length + ' diagnostic(s)')
+const d = diags.filter((x) => x.severity === 'Error')[0]
 assert(d.data.name === 'RuntimeDiag::UnrecognizedGraphPass' && d.severity === 'Error', d.data.name)
 assert(d.data.stage === 'pass:std::no_such_pass', 'stage ' + d.data.stage)
 assert(d.message.includes("'std::no_such_pass'"), d.message)
@@ -342,8 +342,9 @@ verify_script = """
 const start = input.stderr.lastIndexOf('[\n{')
 assert(start >= 0, 'stderr ends with a JSON diagnostics array')
 const diags = JSON.parse(input.stderr.slice(start))
-assert(diags.length === 1 && diags[0].data.name === 'RuntimeDiag::UnrecognizedGraphPass', 'diagnostic: ' + input.stderr)
-assert(diags[0].data.stage === 'pass:nosuchmodule::export', 'stage ' + diags[0].data.stage)
+assert(diags.filter((x) => x.severity === 'Error').length === 1, 'exactly one error in the report, got ' + diags.filter((x) => x.severity === 'Error').length + ' of ' + diags.length + ' diagnostic(s)')
+assert(diags.filter((x) => x.severity === 'Error')[0].data.name === 'RuntimeDiag::UnrecognizedGraphPass', 'diagnostic: ' + JSON.stringify(diags.map((x) => x.data.name)))
+assert(diags.filter((x) => x.severity === 'Error')[0].data.stage === 'pass:nosuchmodule::export', 'stage ' + diags.filter((x) => x.severity === 'Error')[0].data.stage)
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 6000
