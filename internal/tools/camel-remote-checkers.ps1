@@ -79,3 +79,60 @@ if [ `$c -ne 0 ] && [ `$checkfail -eq 0 ]; then checkfail=`$c; fi
 echo "[camel-remote] --- ${Name}: exit `$c ---"
 "@
 }
+
+# The checkers' and the gpu observation's readings, written into the run's own `summary.json`: one entry
+# per name, with the status its exit code says, what it printed, and its reds in `reading_record.reds`
+# beside the plan's. A console line is a view of this list, never a second count of its own.
+#
+# `Entries` are objects with `name`, `exit`, `status` (`pass`/`fail`), `severity` (`red`/`green`),
+# `plan` (`check`/`gpu`), `decides` (false for a report-only row) and `excerpt` (the checker's own last
+# lines). The function returns one sentence: what it wrote, or why it wrote nothing.
+function Add-CamelCheckEntries {
+    param([string]$SummaryPath, [object[]]$Entries)
+    if ([string]::IsNullOrWhiteSpace($SummaryPath)) {
+        return 'no summary.json came back from this run, so the check readings are on the console only'
+    }
+    if (-not (Test-Path -LiteralPath $SummaryPath)) {
+        return "no summary.json at $SummaryPath, so the check readings are on the console only"
+    }
+    $doc = $null
+    try {
+        $doc = Get-Content -LiteralPath $SummaryPath -Raw | ConvertFrom-Json
+    } catch {
+        return "the summary.json at $SummaryPath could not be read ($($_.Exception.Message)); the check readings are on the console only"
+    }
+    if ($null -eq $doc -or -not ($doc.PSObject.Properties.Name -contains 'reading_record')) {
+        return "the summary.json at $SummaryPath carries no reading_record, so the check readings were not written into it"
+    }
+    $rows = @()
+    foreach ($entry in @($Entries)) {
+        $rows += [pscustomobject]@{
+            name     = [string]$entry.name
+            status   = [string]$entry.status
+            severity = [string]$entry.severity
+            exit     = [int]$entry.exit
+            plan     = [string]$entry.plan
+            decides  = [bool]$entry.decides
+            excerpt  = @($entry.excerpt)
+            lines    = [int]$entry.lines
+            truncated = [bool]$entry.truncated
+        }
+    }
+    $doc | Add-Member -NotePropertyName checks -NotePropertyValue $rows -Force
+    # The reds go to the same list the plan's reds are in: a reader that compares a run with a red
+    # table must not have to know that one kind of red lives in another field.
+    $reds = @()
+    if ($doc.reading_record.PSObject.Properties.Name -contains 'reds') {
+        $reds = @($doc.reading_record.reds)
+    }
+    foreach ($row in $rows) {
+        if ($row.severity -eq 'red') {
+            $reds += [pscustomobject]@{ plan = $row.plan; test = $row.name; plan_path = $null }
+        }
+    }
+    $doc.reading_record | Add-Member -NotePropertyName reds -NotePropertyValue $reds -Force
+    $text = $doc | ConvertTo-Json -Depth 40
+    [System.IO.File]::WriteAllText($SummaryPath, $text, (New-Object System.Text.UTF8Encoding($false)))
+    $red = @($rows | Where-Object { $_.severity -eq 'red' }).Count
+    return ("wrote {0} check reading(s) ({1} red) into {2}" -f $rows.Count, $red, $SummaryPath)
+}

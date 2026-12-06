@@ -1227,3 +1227,15 @@ expect_exit = 0
 expect_stdout_contains = ["known-reds: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
+
+# Fast: 0.3 s. A summary.json is written here and read back: no host, no plan run.
+[[tests]]
+name = "selfchecks.camel_remote_check_entries"
+tier = "slow"
+desc = "`internal/tools/camel-remote-check-entries.test.ps1`: a checker's result becomes an entry of the run's `summary.json` -- found by its name, with its status, its severity, its exit code and the tail of what it printed -- and a red one lands in `reading_record.reds` beside the plan's reds, while a report-only row keeps that it does not decide the run and the plan's own counts and timings stay untouched."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-remote-check-entries.test.ps1"
+args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
+expect_stdout_contains = [" checks, 0 failed"]
+skip_unless = ["node", "test/tools/have-windows.mjs"]
