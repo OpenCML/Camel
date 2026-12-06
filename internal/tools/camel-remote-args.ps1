@@ -575,3 +575,21 @@ function Get-CamelBinaryBuildRefusal {
     return ("binaryBuild refused: the reading's header line `"{0}`" and out/{1}/build-info.json's `"config={2}`" name two different builds. The plan would run the install that is there, so every count below would answer the {2} build and not the {3} one the reading claims. Drop -NoBuild (it builds this tree with the configuration the run is about), or say the build the install actually is." -f `
         $line, $Tag, $Installed, $Claimed)
 }
+
+# The width the build asks the host's token pool for: the number `-BuildJobs` names when it names one,
+# and otherwise the pool's own width (`-PoolWidth`, which is `CAMEL_TOKENS` or the host's cores less
+# two). The plan's width is not an argument, and that is the point of the function: a build capped by
+# the `-Jobs` of the run it belongs to compiled one file at a time on a host whose pool was empty --
+# a bisect step reads a few cases at `-Jobs 1` and had every token free, and still built at 1.
+#
+# `-PoolWidth` is 0 when the host named no width of its own; the build then runs at 1 rather than at a
+# number nobody chose, and the printed line says the pool named no width.
+function Get-CamelBuildJobs {
+    param(
+        [int]$BuildJobs = 0,
+        [int]$PoolWidth = 0
+    )
+    if ($BuildJobs -gt 0) { return $BuildJobs }
+    if ($PoolWidth -gt 0) { return $PoolWidth }
+    return 1
+}

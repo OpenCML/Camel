@@ -446,6 +446,8 @@
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree>
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> `
 #        -Plan test/plans/feat/modules/graph.plan.toml -Jobs 16
+#   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> `
+#        -Plan test/plans/smoke/core.plan.toml -Jobs 1 -BuildJobs 6
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Plan smoke -NoBuild
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Config Debug -Plan smoke -Tier debug
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Plan feat/opt -Check plan-debt
@@ -481,6 +483,11 @@ param(
     # One plan file or plan directory per element; empty means "build only".
     [string[]]$Plan = @(),
     [int]$Jobs = 8,
+    # The width the build runs at. `0` (the default) asks the host's token pool and builds at what it
+    # hands this build; a lane that knows its work is low priority may name a smaller number. It is a
+    # number of its own and not the plan's: `-Jobs` is how many cases run at once, and a build capped
+    # by it compiled one file at a time on a host whose pool was empty (see "the build's width").
+    [int]$BuildJobs = 0,
     # 'debug' selects the runner's debug tier (Debug build required).
     [string]$Tier = '',
     # What the reading is, for the monitor: `merge` (the merge seat's reading of a branch or a batch),
@@ -5053,6 +5060,10 @@ echo "HOST_OVERLAP_START=`$(others_now)"
 # decides. A build takes its tokens the same way, one per compile (see the build stage).
 PLAN_JOBS=8
 requested_jobs=$Jobs
+# The build's own width: 0 means "ask the pool", which is what the build stage below does. It is not
+# derived from ``requested_jobs`` -- the plan's width is how many cases run at once, and the two were
+# the same number only while a build was capped by the run it belongs to.
+requested_build_jobs=$BuildJobs
 budget_jobs() {
     if [ "`$requested_jobs" -lt "`$1" ]; then printf '%s' "`$requested_jobs"; else printf '%s' "`$1"; fi
 }
@@ -5363,14 +5374,15 @@ if [ '$NoBuild' != 'True' ]; then
     # only wait; asking first is what keeps the seat's runs ahead of a build nobody is waiting on. A
     # machine with no token pool keeps the width this script has always used.
     build_ask="`${CAMEL_TOKENS:-`$(( `$(nproc 2>/dev/null || echo 32) - 2 ))}"
-    # A build is a stage of one run, and one run's whole width is the `-Jobs` its caller asked for. A
-    # build that ran at the pool's size held the host's budget while the run it belongs to had not
-    # reached its plan stage yet, so the tokens that run held were the build's width and not the width
-    # that was asked for -- a run of four seen holding nineteen. The cap is that run's own number,
-    # printed with the pool's so a reader can tell which of the two decided.
-    if [ "`$requested_jobs" -gt 0 ] 2>/dev/null && [ "`$build_ask" -gt "`$requested_jobs" ]; then
-        echo "[camel-remote] the build is a stage of a run of `$requested_jobs; it runs at that width, not the pool's `$build_ask"
-        build_ask="`$requested_jobs"
+    # The width is the build's own number, and the run's `-Jobs` is not it. Capping the build by the
+    # width its run asked for read as "a run of four cannot hold nineteen tokens", but a build is not
+    # the plan: `-Jobs 1` is one *case* at a time, and a bisect step that reads that way compiled the
+    # whole tree one file at a time while every token on the host was free. So `-BuildJobs` names the
+    # build's width (a lane with low-priority work may ask for less) and 0, the default, leaves the
+    # build to the pool below, which is what actually decides.
+    if [ "`$requested_build_jobs" -gt 0 ] 2>/dev/null; then
+        echo "[camel-remote] the build runs at the width -BuildJobs names: `$requested_build_jobs"
+        build_ask="`$requested_build_jobs"
     fi
     build_width="`$build_ask"
     if [ -f "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" ]; then
