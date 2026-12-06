@@ -84,7 +84,7 @@ census() {
 # run was served: the probe takes its times there rather than from when the wrapper was started.
 served_at() {
     local name="$1" seconds="$2"
-    CAMEL_LANE="probe-$name" CAMEL_TOKEN_QUIET=1 CAMEL_TOKEN_WAIT_S="${CAMEL_TOKEN_WAIT_S:-600}" \
+    CAMEL_LANE="probe-$name" CAMEL_TOKEN_QUIET=1 CAMEL_TOKEN_WAIT_S="${CAMEL_TOKEN_WAIT_S:-300}" \
         bash "$tokens" run "$cores" -- sh -c 'printf "%s %s served\n" "$(date +%H:%M:%S.%3N)" "$1" >> "$2"; sleep "$3"' _ "$name" "$log" "$seconds" \
         > /dev/null
     printf '%s %s ended\n' "$(now)" "$name" >> "$log"

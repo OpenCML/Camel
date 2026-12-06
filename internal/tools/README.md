@@ -341,7 +341,7 @@ Who takes one:
 | the clang syntax sweep | `scripts/check-clang-syntax.mjs` -> `host-tokens.sh run N -- docker ...` | `min(--jobs, pool)` for the container's life, which is also its `-P` |
 
 Queuing is not failing. A taker that finds the pool empty waits, printing who holds what; when the wait
-runs out (the one number a run is given, `-SlotWaitSeconds` of `camel-remote.ps1`, default 1800) it exits **6** -- nothing was measured -- which is
+runs out (the one number a run is given, `-SlotWaitSeconds` of `camel-remote.ps1`, default 300) it exits **6** -- nothing was measured -- which is
 neither `2` (this tool was asked something it cannot do) nor `1` (a reading came back red). A test case
 queues for its token and the queue is not part of its timeout: `host-case.sh` writes one byte to the descriptor the runner named in `CAMEL_CASE_READY_FD` once the token is held, and the runner starts the case's clock there; the wait is reported as `tokenWaitSeconds` and, per case, as `token_wait_ms`. A case whose wait runs out never starts: it is `notoken` (`[NOTOKEN]` is not a result line; the summary says `no token: <n>`, the row has `red: false`, and the run exits `2` because its reading is incomplete).
 

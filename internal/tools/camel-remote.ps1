@@ -626,12 +626,16 @@ param(
     # then ends incomplete (exit 2). The lock of the
     # run's own checkout -- which two runs on one worktree cannot share -- is waited for with it only
     # when the caller asks to wait (`-QueueOnTreeLock`); otherwise a held checkout stops the run at
-    # once. A wait that runs out on the lock is `state=noslot` and names the run that holds it. 1800 s
-    # is the shape every wait here has had: a queue behind other lanes' builds is
-    # waiting, not a failure, and a reading that was never taken is not a red. It is a parameter
-    # because the one case worth measuring on purpose is the refusal -- a lane that wants to see
-    # 'noslot' or 'notoken' should not have to book half an hour of a shared host to read it.
-    [int]$SlotWaitSeconds = 1800,
+    # once. A wait that runs out on the lock is `state=noslot` and names the run that holds it. 300 s
+    # is the shape every wait here has: a queue behind other lanes' builds is
+    # waiting, not a failure, and a reading that was never taken is not a red. It is a number, not a
+    # switch, because the one case worth measuring on purpose is the refusal -- a lane that wants to see
+    # 'noslot' or 'notoken' should not have to book a shared host for the length of a real build.
+    # The default is this number and not zero on purpose: a wait that defaults to nothing is not a
+    # default, and a caller that does not name the number must still be waiting when the pool is busy.
+    # 300 s is long enough for a queue behind a build and short enough that a wrong guess costs minutes
+    # rather than a lane's whole evening.
+    [int]$SlotWaitSeconds = 300,
 # How important this run is to everyone else waiting for the host's token pool. The pool serves
     # waiters by class, then by arrival (internal/tools/host-tokens.sh): `funnel` is the run every lane
     # waits on (the merge seat's build, a promotion), `build` a lane's own build, `test` an ordinary
