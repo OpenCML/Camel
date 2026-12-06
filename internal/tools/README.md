@@ -320,9 +320,20 @@ Who takes one:
 | the clang syntax sweep | `scripts/check-clang-syntax.mjs` -> `host-tokens.sh run N -- docker ...` | `min(--jobs, pool)` for the container's life, which is also its `-P` |
 
 Queuing is not failing. A taker that finds the pool empty waits, printing who holds what; when the wait
-runs out (`CAMEL_TOKEN_WAIT_S`, default 1800) it exits **6** -- nothing was measured -- which is
+runs out (the one number a run is given, `-SlotWaitSeconds` of `camel-remote.ps1`, default 1800) it exits **6** -- nothing was measured -- which is
 neither `2` (this tool was asked something it cannot do) nor `1` (a reading came back red). A test case
 queues for its token and the queue is not part of its timeout: `host-case.sh` writes one byte to the descriptor the runner named in `CAMEL_CASE_READY_FD` once the token is held, and the runner starts the case's clock there; the wait is reported as `tokenWaitSeconds` and, per case, as `token_wait_ms`. A case whose wait runs out never starts: it is `notoken` (`[NOTOKEN]` is not a result line; the summary says `no token: <n>`, the row has `red: false`, and the run exits `2` because its reading is incomplete).
+
+`-SlotWaitSeconds` is the only wait a run has, and every admission that waits reads it: the run's checkout
+lock, each case's queue for its token, and the plan's own admission before its first case. A build does not
+wait -- it asks for the width the pool has at that moment (`take-up-to`) and runs at what it got -- so the
+number bounds what can wait rather than what asks. A plan
+run's head reports the wait it measured as `tokenWaitSeconds: <n>` -- the seconds actually spent, so 0 when
+the pool had room at once -- and a plan that gets no token for the whole wait says
+`未运行：等待 <n> 秒未得票 -- pool size=… inUse=… free=…, load …, cores …` and exits **9**: it did not run,
+so there is no summary to read and no verdict to give. The plan's admission is not the lease below it: the
+lease's own `tokenWaitSeconds` counts the wait for the lease's first token, which is why the admission has
+a number of its own -- a run that waited at admission and then leased at once is not a run that never queued.
 
 Waiters are served from an ordered queue, not by whoever polls first. A taker with nobody waiting ahead of
 it that finds its tokens free takes them at once; any other registers a ticket in `$TOKEN_DIR/queue` and
