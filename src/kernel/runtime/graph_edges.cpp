@@ -179,6 +179,13 @@ class EdgeChecker {
      * as an entry of the function type a call site, a translation and the entry-argument reader go
      * by -- so a graph that publishes both is a graph that publishes two answers to one question.
      *
+     * "The parameters its signature declares" is the parameters that take a port, and which those
+     * are is itself a rule of the signature: a parameter typed `()` is a place the graph answers,
+     * not an argument it takes, so it holds no port (the rule's one statement is
+     * `portParametersOf`, src/stdlib/transforms/transpose/signature.h; the walk below restates it).
+     * Reading the port list as one port per declared parameter refused a graph the transform wrote
+     * by that rule -- a backward half declaring `((), float)` and holding the tangent's one port.
+     *
      * Which of the two a reader believes today is not one answer. A call site is checked against
      * the port node (`EdgeChecker::checkCall`, which reads `callee->node(ports[i])->dataType()`),
      * the value a graph hands on is checked against the signature (`checkReturnValueType` below,
@@ -202,8 +209,8 @@ class EdgeChecker {
      * carries its type argument as a `with` port the signature of the instance does not declare
      * (`math::is_inf<float>` publishes one `with` port and declares no capture, which is what a
      * call to it passes and what the call edge counts), so the two counts are two questions and not
-     * one. The one direction that is judged is a *norm* port past the last declared parameter,
-     * below: no shape of a program has one, and it is where an edit that adds a port owes the
+     * one. The one direction that is judged is a *norm* port past the last parameter that takes
+     * one, below: no shape of a program has one, and it is where an edit that adds a port owes the
      * declaration that names it.
      *
      * This is asked of every graph a commit encodes, in every build (see
@@ -227,35 +234,77 @@ class EdgeChecker {
         }
         const std::span<const gc_node_ref_t> norm = graph_.normPorts();
         const std::span<const gc_node_ref_t> with = graph_.withPorts();
-        for (size_t i = 0; i < norm.size() && i < funcType->normTypesCount(); ++i) {
-            judgePort(norm[i], funcType->normTypeAt(i), "parameter", i);
+        // How the port list lines up with the parameters is a statement of the builder, and the two
+        // shapes a walked graph has are told apart by the two counts:
+        //
+        // * one port per parameter -- the counts are equal -- so position `i` is parameter `i`;
+        // * a port per parameter that takes one -- fewer ports than parameters -- where a parameter
+        //   typed `()` is one the graph **answers** rather than takes (the empty member a lifted
+        //   half answers for a parameter with no tangent space, `Tangent<int>` being `()`), so it
+        //   holds no port and the ports run over the parameters that take one, in their order.
+        //
+        // The second rule has one statement in this code base, `portParametersOf`
+        // (src/stdlib/transforms/transpose/signature.h: "`normPorts()` position `i` belongs to the
+        // parameter `portParametersOf(...)[i]`; a `()` place is an answer the half gives and never
+        // an argument it takes, so it takes none"), which is what the halved graphs of a transform
+        // are written by. The kernel holds the signature and not that layer's reading of it, so the
+        // rule is restated here as the one fact it can ask -- whether a declared type is the empty
+        // tuple
+        // -- and only in the count shape that rule describes: a lifted graph (`jvp_of_*`) writes a
+        // port for its `()` slots too, and reading its ports by the halved rule refused it (its
+        // third port was a `()` the rule had already passed over).
+        // Judge the two shapes: one port per parameter, or one fewer port per `()` parameter.
+        size_t taken = 0;
+        if (norm.size() == funcType->normTypesCount()) {
+            for (size_t i = 0; i < norm.size(); ++i) {
+                judgePort(norm[i], funcType->normTypeAt(i), "parameter", i);
+            }
+            taken = norm.size();
+        } else {
+            for (size_t i = 0; i < funcType->normTypesCount() && taken < norm.size(); ++i) {
+                if (declaresNoPort(funcType->normTypeAt(i))) {
+                    continue;
+                }
+                judgePort(norm[taken], funcType->normTypeAt(i), "parameter", i);
+                ++taken;
+            }
         }
         for (size_t i = 0; i < with.size() && i < funcType->withTypesCount(); ++i) {
             judgePort(with[i], funcType->withTypeAt(i), "capture", i);
         }
         // One direction of the two lengths *is* judged, and it is the one the walk above cannot
-        // reach: a port node past the last declared parameter. The other direction is the `with`
-        // exemption above (an instance's type argument is a `with` port its signature does not
-        // declare) and stays unjudged, but an ordinary parameter has no such shape: a graph that
-        // holds one more port node than it declares parameters hands a caller's argument to a
+        // reach: a port node past the last parameter that takes one. The other direction is the
+        // `with` exemption above (an instance's type argument is a `with` port its signature does
+        // not declare) and stays unjudged, but an ordinary parameter has no such shape: a graph
+        // that holds one more port node than it declares parameters hands a caller's argument to a
         // parameter the caller was never told about (`add_param` adds the port, and the declaration
         // that would name it -- the block head -- is a write of its own). Refusing it names the
         // port node and the count, so the message says which one is the one the signature does not
         // declare rather than "the graph is inconsistent".
-        if (norm.size() > funcType->normTypesCount()) {
-            for (size_t i = funcType->normTypesCount(); i < norm.size(); ++i) {
+        if (norm.size() > taken) {
+            for (size_t i = taken; i < norm.size(); ++i) {
                 violations_.push_back(
                     std::format(
-                        "graph '{}' declares {} parameter(s) and holds {} port node(s): port node "
-                        "{} "
-                        "(parameter {}) is a parameter its signature does not declare",
+                        "graph '{}' declares {} parameter(s) the graph takes and holds {} port "
+                        "node(s): port node {} (port {}) is one its signature does not declare",
                         graph_.name(),
-                        funcType->normTypesCount(),
+                        taken,
                         norm.size(),
                         norm[i],
                         i));
             }
         }
+    }
+
+    /// Whether a declared parameter takes no port: it is typed `()`, the empty tuple -- the place a
+    /// halved graph answers and never an argument it takes. See `checkPortTypes` for where the rule
+    /// comes from.
+    static bool declaresNoPort(const Type *type) {
+        if (type == nullptr || type->code() != TypeCode::Tuple) {
+            return false;
+        }
+        const auto *tuple = static_cast<const camel::core::type::TupleType *>(type);
+        return tuple->size() == 0;
     }
 
     /// One parameter: the type the signature declares it as, and the type the port node a graph

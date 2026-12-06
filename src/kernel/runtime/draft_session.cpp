@@ -2815,6 +2815,18 @@ void GraphDraftGroup::encode() {
     for (GraphId id : order_) {
         validateRuntimeGraphCalls(*program_, graphs.at(id));
     }
+    // The third promise, asked of every graph a commit encodes (the session commit asks it beside
+    // the two above, and the two above are asked here for the same reason): a graph's ports are
+    // the parameters its own signature declares. A graph a transform builds is published by this
+    // encode and by no session commit, so a specialization the transform made with a port list
+    // one entry short of the signature it publishes would reach a caller with nothing having
+    // asked. The state is the one the calls check two lines up asks it in (`graph_build.h`'s
+    // default), which is also the state this question is independent of: `checkPortTypes` reads
+    // the port nodes against the signature, and only the writing and cycle checks of the same
+    // walk read the state.
+    for (GraphId id : order_) {
+        validateRuntimeGraphPortTypes(*program_, graphs.at(id));
+    }
     // The commit checks of a session commit (effect and order, `commitViolation`), asked of a group
     // the same way: every graph of a group is one the program has never held, so every node in it
     // is one this edit made and the whole graph is what the two questions answer for. A graph a
