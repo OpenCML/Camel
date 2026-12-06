@@ -56,7 +56,7 @@
 | 资源纳入类型（区③） | lane-oper-shape-guard | 在做 | — | 枝 `lane/release-0-3-0-resource-in-type`，计划已交 |
 | 计时改库函数（接资源纳入类型） | lane-oper-shape-guard | 未开 | — | 周末接上 |
 | 被动的调试观察 | lane-misc | 未开 | — | 先交三五行计划 |
-| 块修饰符与 `atomic` 的位置检查 | lane-enter-shape | 在做 | — | 解析器位置检查已可编（`BUILD_EXIT=0`、87 steps/18.5 s）；9 个用例按“每轮语境”`each … do atomic` 重写 + 18 条计划条目 + AST 重录，一次提交；**实现为“`EachBody` 区内套 `Atomic` 区”，与设计页 EACH 负载形态有偏差（已记账、转决策者）** |
+| 块修饰符与 `atomic` 的位置检查 | lane-enter-shape | 在做 | — | 解析器位置检查已可编（`BUILD_EXIT=0`、87 steps/18.5 s）；9 个用例按“每轮语境”`each … do atomic` 重写 + 18 条计划条目 + AST 重录，一次提交；**形态已定稿为“`EachBody` 区内套 `Atomic` 区”，与设计页一致（`model.cn.md` 第 4 节、`concurrency.cn.md:67`）；另加“`Atomic` 区域只出现在 EACH 体里”的提交检查 + 反面用例** |
 
 ## 三条大线
 
