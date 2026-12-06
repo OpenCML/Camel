@@ -1,5 +1,0 @@
-import lib_dec
-
-func main() sync {
-    println(lib_dec::bump(3))
-}

@@ -61,7 +61,7 @@ const IMPORTS_NOTHING = path.join(REPO_ROOT, 'test', 'cases', 'perf', 'startup',
 // The modules of the table, in the order the standard-library registry imports them: the 30
 // `.cmo` modules this tree builds plus `array` and `statistics`, two Camel modules with no `.cmo`.
 // `registry_all.cml` imports all of them, so its list is the table's list (32 rows); the two
-// debug-only builtin modules (`test_attrs`, `profiler`) are not `.cmo` modules and are not
+// debug-only builtin module (`profiler`) is not a `.cmo` module and is not
 // imported by name here. A module the probe starts importing is one more row here: the count the
 // plan expects moves with it, in the same commit that adds the import.
 function moduleNames() {

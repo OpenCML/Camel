@@ -172,21 +172,6 @@ golden = "./golden/grammar/real_snake.scopes"
 timeout_ms = 30000
 
 [[tests]]
-name = "grammar.scopes.real_decorators"
-desc = "Scopes of a real program: test/cases/linear/nvm/decorator_multi.cml."
-kind = "snapshot"
-tool = "node"
-case = "../../../cases/linear/nvm/decorator_multi.cml"
-args = ["editors/vscode/scripts/tokenize.mjs", "${case}"]
-skip_unless = ["node", "test/tools/have-editors-tree.mjs"]
-expect_exit = 0
-normalizers = ["normalize_newlines"]
-snapshot_stream = "stdout"
-snapshot_compare = "text_exact"
-golden = "./golden/grammar/real_decorators.scopes"
-timeout_ms = 30000
-
-[[tests]]
 name = "grammar.scopes.real_var"
 desc = "Scopes of a real program: test/cases/linear/nvm/var.cml (var parameters and sync functions)."
 kind = "snapshot"
