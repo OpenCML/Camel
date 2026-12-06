@@ -3216,22 +3216,16 @@ void TaskflowExecSchedPass::joinPendingCall(
     Frame *callee  = pending.callee;
     pending.callee = nullptr;
     --region.thread().callDepth;
-    // The reservation is given back when the piece is *done*, not when the wait starts. The rule
-    // promises that a handed-out piece has a worker for it, and that promise is what the next
-    // thread reads (`reserveFreeWorker`): a thread that gave its slot back and then parked would be
-    // counted as a free worker while it is not one, and a pool of N threads would end up with N
-    // parked waiters and a queue nothing runs.
+    taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
     slot_t value = NullSlot;
     try {
         value = pending.value.get();
     } catch (...) {
-        taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
         if (callee != nullptr) {
             framePool_.release(callee);
         }
         throw;
     }
-    taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
     // The value is copied into the caller frame inside the region and the activation's frame is
     // given back after it: until then the activation's return slot is the root that keeps the value
     // alive while the caller walks on (a collection may run between the worker's last write and
@@ -3256,9 +3250,7 @@ void TaskflowExecSchedPass::abandonPendingCall(TaskflowGcRegion &region, Pending
     Frame *callee  = pending.callee;
     pending.callee = nullptr;
     --region.thread().callDepth;
-    // The slot is held across the wait, the same way the join holds it: a parked thread is not a
-    // free worker, and giving the slot back before the wait would let the next piece be handed out
-    // to a pool that has none left.
+    taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
     // The wait still happens: the child of a handed-out call is running on a frame this pool owns,
     // and giving that frame back before the child is done would hand a frame another thread is
     // still writing to the next activation. Only the outcome is dropped -- a fault of the child is
@@ -3267,7 +3259,6 @@ void TaskflowExecSchedPass::abandonPendingCall(TaskflowGcRegion &region, Pending
         (void)pending.value.get();
     } catch (...) {
     }
-    taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
     if (callee != nullptr) {
         framePool_.release(callee);
     }
