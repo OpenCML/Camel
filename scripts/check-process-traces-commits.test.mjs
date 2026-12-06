@@ -123,3 +123,49 @@ test('a window that cannot be read is a refusal, not an empty one', () => {
     assert.equal(walked.status, 2, walked.out);
     fs.rmSync(dir, { recursive: true, force: true });
 });
+// ---------------------------------------------------------------------------------------------
+// The published ledger: a message that is already public is the one thing a lane cannot repair, so a
+// named commit's message is exempt -- and its added lines are asked exactly as before. The third case
+// is the one that keeps the ledger from becoming a place to write anything: a name that is not a commit
+// of this repository is a refusal.
+const DATED = 'name the record (D-1123-78)';
+
+test('a published message is exempt, and its added lines are still read', () => {
+    const { dir, base } = fixture();
+    write(dir, 'src/kernel/ops/note.h', '// The note the record is read from.\n');
+    const published = commit(dir, DATED);
+    const ledger = path.join(dir, 'published.txt');
+    fs.writeFileSync(ledger, `# a message published before the rule\n${published}  published before the rule\n`, 'utf8');
+    // The message would be refused on its own; the ledger is why the walk passes it.
+    const withoutLedger = run(walker, ['--root', dir, '--base', base, '--ledger', path.join(dir, 'nothing.txt')]);
+    assert.equal(withoutLedger.status, 1, withoutLedger.out);
+    const withLedger = run(walker, ['--root', dir, '--base', base, '--ledger', ledger]);
+    assert.equal(withLedger.status, 0, withLedger.out);
+    assert.match(withLedger.out, /1 message\(s\) exempt as published/);
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the exemption is the message only: a traced line of that same commit is still refused', () => {
+    const { dir, base } = fixture();
+    write(dir, 'src/kernel/ops/note.h', TRACE);
+    const published = commit(dir, DATED);
+    const ledger = path.join(dir, 'published.txt');
+    fs.writeFileSync(ledger, `${published}  published before the rule\n`, 'utf8');
+    const walked = run(walker, ['--root', dir, '--base', base, '--ledger', ledger]);
+    assert.equal(walked.status, 1, walked.out);
+    assert.match(walked.out, /src[\\/]kernel[\\/]ops[\\/]note\.h/);
+    assert.match(walked.out, /1 message\(s\) exempt as published/);
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a ledger that names a commit this repository does not have is a refusal', () => {
+    const { dir, base } = fixture();
+    write(dir, 'src/kernel/ops/note.h', '// The note the record is read from.\n');
+    commit(dir, 'add the note header');
+    const ledger = path.join(dir, 'published.txt');
+    fs.writeFileSync(ledger, `0123456789abcdef0123456789abcdef01234567  a commit that never existed\n`, 'utf8');
+    const walked = run(walker, ['--root', dir, '--base', base, '--ledger', ledger]);
+    assert.equal(walked.status, 2, walked.out);
+    assert.match(walked.out, /is not a commit of this repository/);
+    fs.rmSync(dir, { recursive: true, force: true });
+});
