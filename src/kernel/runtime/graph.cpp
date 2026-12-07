@@ -579,10 +579,6 @@ void validateRuntimeRegions(const GCGraph *graph) {
     }
 }
 
-/// The operator a `yield` is (streams note 1.2): `std:op/yield`, whose first input is the producing
-/// construction's local resource. The operator arrives with the front end that builds a producer,
-/// so until then no graph has one, and the two rules below that read it hold vacuously.
-inline constexpr std::string_view kYieldOperatorUri = "std:op/yield";
 
 /// The checks a commit owes about a construction's local resource port (streams note 1.6): where it
 /// may be, who may read it, and what a `yield`'s first input may point at.
