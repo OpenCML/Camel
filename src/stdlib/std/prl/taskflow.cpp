@@ -2530,6 +2530,19 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     using camel::runtime::ExecLoop;
     auto *graph = plan.graph;
 
+    // A graph with an atomic block is evaluated node by node -- `buildStructuredPlan` refuses it
+    // with "it has an atomic block", and the block's locks are taken by that walk (runLinearBody's
+    // `atomicLast` and `AtomicGuard`, around the nodes of the region). A round run in a block
+    // executes its nodes in `runNodesInRange`, which has no such step: the locks of a region the
+    // round's body stands in would not be taken at all, and a round would then run beside another
+    // with nothing keeping them apart -- the one answer the block exists to prevent. So the rounds
+    // of a repetition in such a graph run the linear way, in the frame the walk is in: that is the
+    // decision the structured plan already made for the graph, and the count of the rounds stays
+    // exact (a read-modify-write round no other round can come between).
+    if (graphHasAtomicRegion(graph)) {
+        return false;
+    }
+
     // How many rounds run at once is the pool's answer, not a multiple of it: one block per worker
     // that is free right now, the caller's own among them (it waits for the rest and helps with
     // it). Nothing is measured and nothing is multiplied: a repetition that would get one block
