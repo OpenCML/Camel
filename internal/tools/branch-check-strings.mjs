@@ -151,7 +151,7 @@
  *   --repo <dir>      read another checkout (default: the current directory)
  */
 
-import { execFileSync } from 'node:child_process'
+import { execFileSync } from '../../scripts/lib/child-process.mjs'
 import process from 'node:process'
 
 const TOOL = 'branch-check-strings'

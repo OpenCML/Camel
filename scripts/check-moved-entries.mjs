@@ -43,7 +43,7 @@
 // It is run by hand for each batch and is in no gate. Exit 0 when the batch holds, 1 when it does
 // not (every problem is printed), 2 on a usage error.
 
-import { execFileSync } from 'node:child_process'
+import { execFileSync } from './lib/child-process.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cutPlanText } from './lib/plan-entry-text.mjs'

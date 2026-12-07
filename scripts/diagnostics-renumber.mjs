@@ -60,7 +60,7 @@
 
 import fs from 'fs'
 import path from 'path'
-import { spawnSync } from 'child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'url'
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')

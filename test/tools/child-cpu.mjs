@@ -37,7 +37,7 @@
 // against this process too, so the test's record keeps the command's own `signal` and not this
 // wrapper's.
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 
 // /proc/<pid>/stat reports in USER_HZ ticks, 100 on every Linux architecture, the same number

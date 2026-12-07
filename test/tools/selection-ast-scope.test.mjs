@@ -18,7 +18,7 @@ import './git-env.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from '../../scripts/lib/child-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { everywherePlans, plansForChanges } from '../runner.mjs';
 import { inAstScope } from '../../scripts/lib/reading-scope.mjs';

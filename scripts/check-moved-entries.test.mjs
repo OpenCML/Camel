@@ -16,7 +16,7 @@ import '../test/tools/git-env.mjs';
  * base tree, then a commit that removes an entry, then the tree the scenario is about, and reads the
  * checker's own lines with `--before <base> --after <scenario>`.
  */
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

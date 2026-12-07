@@ -11,7 +11,7 @@
 // never part of a test.
 
 import './git-env.mjs';
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -73,6 +73,30 @@ fs.writeFileSync(path.join(work, 'tool.mjs'), 'const merged = 2\nexport default 
 commit('one copy kept')
 const fixed = push()
 check('the same push goes through once the file parses', fixed.status === 0, (fixed.stderr || '').trim())
+
+// A push that creates a ref (a staging push to the build host) is read from the newest commit it
+// shares with a published line (`integration` or `develop` of a remote), which this hook read when it
+// was pushed: a file only that line carries is not this push's, a file the new ref adds is. With no
+// published line known, the new ref is read whole.
+fs.writeFileSync(path.join(work, 'old.mjs'), 'const a = 1\nconst a = 2\n')
+commit('a file that does not parse, already on the published line')
+git(work, ['update-ref', 'refs/remotes/origin/integration', git(work, ['rev-parse', 'HEAD'])])
+fs.writeFileSync(path.join(work, 'new.mjs'), 'export const b = 1\n')
+commit('a file the new ref adds')
+const toNewRef = (ref) => spawnSync('git', ['-C', work, 'push', remote, `HEAD:${ref}`], { encoding: 'utf8', env })
+const newRef = toNewRef('refs/camel-scratch/one')
+check('a new ref is read from the published line it shares, so only what it adds is read', newRef.status === 0, (newRef.stderr || '').trim())
+fs.writeFileSync(path.join(work, 'new.mjs'), 'export const b = 1\nexport const b = 2\n')
+commit('the new ref adds a file that does not parse')
+const newRefBroken = toNewRef('refs/camel-scratch/two')
+check(
+    'a new ref that adds a file that does not parse is refused, naming only that file',
+    newRefBroken.status !== 0 && /JavaScript that does not parse: new\.mjs\s*$/m.test(newRefBroken.stderr || ''),
+    (newRefBroken.stderr || '').trim(),
+)
+git(work, ['update-ref', '-d', 'refs/remotes/origin/integration'])
+const noLine = toNewRef('refs/camel-scratch/three')
+check('with no published line known, a new ref is read whole', noLine.status !== 0 && /does not parse:.*old\.mjs/.test(noLine.stderr || ''), (noLine.stderr || '').trim())
 
 fs.rmSync(sandbox, { recursive: true, force: true })
 process.stdout.write(`${checks - failed}/${checks} checks passed\n`)

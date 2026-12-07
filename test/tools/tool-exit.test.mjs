@@ -11,7 +11,7 @@
 //
 // The plans are written into `test/results/` (gitignored): a plan whose cases are red on purpose
 // must not be part of the tree a gate reads.
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

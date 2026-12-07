@@ -15,7 +15,7 @@
  *
  * `spawn(command, args, { ...options, detached: DETACH_TREE })` is the matching start.
  */
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 
 const IS_WINDOWS = process.platform === 'win32'
 

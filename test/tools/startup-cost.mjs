@@ -79,7 +79,7 @@
 // module has no phase in the report or no declaration in its `.cml`: those would price a subset and
 // call it the whole.
 
-import { spawnSync } from 'child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'

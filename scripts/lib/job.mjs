@@ -21,7 +21,7 @@
  * finds the worker dead or cancels the job, for the case where the worker never got the chance.
  */
 
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from './child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

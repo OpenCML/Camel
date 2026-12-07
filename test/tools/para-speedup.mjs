@@ -86,7 +86,7 @@
 // switch that silently measured the machine's whole width would be worse than none; the red this
 // guard is trusted against was planted by running both sides serially instead.
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

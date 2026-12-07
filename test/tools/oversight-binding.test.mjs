@@ -99,14 +99,14 @@ const verdict = (devRunning, bufferRunning, items = unattended) => {
     const lanes = { running: members.length, total: members.length, slots: placed.slots, lanes: placed.members }
     return rule.check({ m: {}, lanes, items, limits: DEFAULT_LIMITS })
 }
-check('the limit is eight development slots and the old names are gone', DEFAULT_LIMITS.devSlots === 8 && !('minLanes' in DEFAULT_LIMITS) && !('maxLanes' in DEFAULT_LIMITS))
-check('7 dev slots running with buffer children: fires', verdict(7, 4) !== null)
-check('8 dev slots running: does not fire', verdict(8, 0) === null)
-check('8 dev slots running with buffer children: does not fire', verdict(8, 3) === null)
+check('the limit is fifteen development slots and the old names are gone', DEFAULT_LIMITS.devSlots === 15 && !('minLanes' in DEFAULT_LIMITS) && !('maxLanes' in DEFAULT_LIMITS))
+check('14 dev slots running with buffer children: fires', verdict(14, 4) !== null)
+check('15 dev slots running: does not fire', verdict(15, 0) === null)
+check('15 dev slots running with buffer children: does not fire', verdict(15, 3) === null)
 check('buffer children do not make up for empty dev slots', verdict(3, 9) !== null)
 {
-    const v = verdict(7, 4)
-    check('the text names the dev count and that the buffer is not counted', v && v.text.includes('7/8') && v.text.includes('缓冲') && v.text.includes('不计入'), v && v.text)
+    const v = verdict(14, 4)
+    check('the text names the dev count and that the buffer is not counted', v && v.text.includes('14/15') && v.text.includes('缓冲') && v.text.includes('不计入'), v && v.text)
     check('the text names the empty slots', v && v.text.includes('空槽 1 个'), v && v.text)
 }
 {
@@ -115,7 +115,7 @@ check('buffer children do not make up for empty dev slots', verdict(3, 9) !== nu
     bind(table, 'd1', 'dev', 'lane/b')
     const placed = classify([child('d0'), child('d1', 'idle')], table)
     const v = rule.check({ m: {}, lanes: { running: 1, total: 2, slots: placed.slots, lanes: placed.members }, items: unattended, limits: DEFAULT_LIMITS })
-    check('the text names idle dev lanes and the empty count', v && v.text.includes('lane/b') && v.text.includes('空槽 6 个'), v && v.text)
+    check('the text names idle dev lanes and the empty count', v && v.text.includes('lane/b') && v.text.includes('空槽 13 个'), v && v.text)
 }
 
 check('empty slots with every open item attended: does not fire', verdict(3, 0, { rows: [{ id: 'x', stage: '开发', hands: ['a'], overrun: [] }], orphans: [] }) === null)

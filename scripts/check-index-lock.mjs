@@ -11,7 +11,7 @@
 
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { execFileSync } from './lib/child-process.mjs'
 
 const LIMIT_SECONDS = 120
 

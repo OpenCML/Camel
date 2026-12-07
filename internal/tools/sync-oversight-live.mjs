@@ -61,7 +61,7 @@
  * self-test check failed.
  */
 
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from '../../scripts/lib/child-process.mjs'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'

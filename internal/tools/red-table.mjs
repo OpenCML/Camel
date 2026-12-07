@@ -26,7 +26,7 @@
 
 import { readFileSync, readdirSync, statSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname, relative, basename, sep } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../../scripts/lib/child-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { excludedFromWholeTree } from '../../test/tools/plan-kinds.mjs';
 import { writeRedTable, compareRedTables, formatComparison, provenanceFrom } from './red-table-context.mjs';

@@ -11,7 +11,7 @@
 // `filters:<a,b>`, `pause`, `wait` (for the next stop or the end).
 // Every answer is printed. The worker is killed at the end.
 
-import { spawn } from 'node:child_process'
+import { spawn } from '../../../scripts/lib/child-process.mjs'
 import path from 'node:path'
 import { debuggerPath, http, until } from './client.mjs'
 

@@ -16,7 +16,7 @@ import '../test/tools/git-env.mjs';
  * needing a parser; a whole-record run goes on to read the golden, which the repository lacks, and
  * stops there -- after the line that says which of the two it is.
  */
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

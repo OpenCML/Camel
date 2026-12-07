@@ -42,7 +42,7 @@
  * without running anything.
  */
 
-import { spawn } from 'node:child_process'
+import { spawn } from '../../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import url from 'node:url'

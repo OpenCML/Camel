@@ -39,7 +39,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { applyNormalizers } from '../test/tools/normalizers.mjs'
 import { takeCamel } from '../test/tools/camel-arg.mjs'

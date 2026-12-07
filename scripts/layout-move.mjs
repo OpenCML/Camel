@@ -34,7 +34,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { execFileSync } from './lib/child-process.mjs'
 
 const MAP_REL = 'docs/design/architecture/layout-map.cn.md'
 const GENERATED = 'cmake/layout-blocks.cmake'

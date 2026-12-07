@@ -38,7 +38,7 @@
 // Exit codes: 0 counted; 2 a path, revision or argument is not usable (nothing was counted);
 // 3 `git` itself failed in a way this script does not know how to read (this is not a zero).
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 

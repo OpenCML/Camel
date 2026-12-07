@@ -27,7 +27,7 @@
  * what a build without the CUDA back end can see.
  */
 
-import { spawn } from 'node:child_process'
+import { spawn } from '../../scripts/lib/child-process.mjs'
 import { pathToFileURL } from 'node:url'
 
 /** A card with less than this much memory in use is idle enough to take a context of ours. */

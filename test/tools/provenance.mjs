@@ -65,6 +65,7 @@ export function slotLeaseOf(tree) {
         const { basename, isAbsolute, join } = require('node:path')
         const common = execFileSync('git', ['-C', tree, 'rev-parse', '--git-common-dir'], {
             encoding: 'utf8',
+            windowsHide: true,
             stdio: ['ignore', 'pipe', 'ignore'],
             // The tree this asks about is the one it names: a `GIT_DIR` inherited from a hook would
             // answer for the checkout the hook runs in instead (test/tools/git-env.mjs).

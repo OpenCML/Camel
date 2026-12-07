@@ -30,7 +30,7 @@
 // pairing and baseline, the spread of the ratio idle and loaded, the median ratio in each and the
 // shift between them, in cpu time and in wall time, beside the spread of the target's own time.
 
-import { spawn } from 'node:child_process'
+import { spawn } from '../../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

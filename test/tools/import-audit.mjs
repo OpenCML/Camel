@@ -47,7 +47,7 @@
 //   node test/tools/import-audit.mjs --no-scan       probes only
 //   node test/tools/import-audit.mjs --scan-only     the source scan, no `camel` and no build
 
-import { spawnSync } from 'child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'

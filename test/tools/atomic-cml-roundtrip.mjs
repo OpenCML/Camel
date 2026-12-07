@@ -9,7 +9,7 @@
  * Usage: node atomic-cml-roundtrip.mjs <camel> <case.cml>
  */
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'

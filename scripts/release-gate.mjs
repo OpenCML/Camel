@@ -69,7 +69,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 // The layers and the check that every plan file has one live in `scripts/plan-inventory.mjs`,
 // because the merge gate's fast layer runs the same check as a plan entry

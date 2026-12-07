@@ -30,7 +30,7 @@
 // The three numbers are programs, not cells: `wrong` counts the programs whose output differs from
 // the generator's own evaluator under at least one cell, and likewise `refused` / `crashed`.
 
-import { spawn } from 'node:child_process'
+import { spawn } from './lib/child-process.mjs'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'

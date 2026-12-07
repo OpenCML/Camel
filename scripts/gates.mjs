@@ -71,7 +71,7 @@
  * tree killed and counts as a failed gate that did not finish -- the same line as a gate a signal
  * ended.
  */
-import { spawn } from 'node:child_process'
+import { spawn } from './lib/child-process.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DETACH_TREE, killProcessTree } from '../test/tools/kill-tree.mjs'

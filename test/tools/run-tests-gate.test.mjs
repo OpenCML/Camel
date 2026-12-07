@@ -17,7 +17,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { approvalNeeds, approvalRefusal, capReached, capRosterLines, testCapMs, TEST_CAP_MINUTES } from './run-tests.mjs'
 

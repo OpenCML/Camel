@@ -28,7 +28,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { isRedStatus } from './run-tests.mjs'
-import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from '../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 
 import { acquireLock, killJobProcesses, startTimeOf } from '../../scripts/lib/job.mjs'
@@ -1136,6 +1136,43 @@ if (want('publish')) {
         const unmoved = git(repo, ['ls-remote', 'up', 'refs/heads/develop']).split(/\s+/)[0]
         check('a develop that is not an ancestor of the measured commit is refused, and the remote is left alone', refusedWith(refused, /not an ancestor/) && unmoved === side && lockFree(t), `${refused.err} remote=${unmoved}`)
     }
+}
+
+}
+// ---- 10b. a tag push that hangs after develop has moved does not undo the publish
+if (want('publish-tag')) {
+{
+    const publishJob = (s, job, extra = []) => promote('publish', ['--repo', repo, '--state-dir', s.state, '--job', job.id, ...extra])
+    const real = (s) => s.args.filter((arg, i, all) => !['--no-fetch', '--no-verify-publish', '--publish-command'].includes(arg) && all[i - 1] !== '--publish-command')
+    // A remote that hangs on the tag push, as one that closes the connection mid-push does: develop
+    // has already moved, so the job reads published, says the tag did not arrive, and the steps
+    // after the tag still run.
+    const slow = path.join(root, 'slow.git')
+    git(root, ['init', '--quiet', '--bare', '-b', 'develop', slow])
+    fs.writeFileSync(path.join(slow, 'hooks', 'pre-receive'), '#!/bin/sh\nwhile read old new ref; do case "$ref" in refs/tags/*) sleep 30 ;; esac; done\nexit 0\n')
+    fs.chmodSync(path.join(slow, 'hooks', 'pre-receive'), 0o755)
+    git(repo, ['remote', 'add', 'slow', slow])
+    git(repo, ['push', '--quiet', 'slow', `${first}:refs/heads/develop`])
+    const h = scenario({})
+    promote('start', [...real(h), '--remote', 'slow', '--short-timeout', '4'])
+    const hung = await until(h, ended)
+    const tagRun = publishJob(h, hung.job)
+    const afterTag = status(h)
+    const slowTip = git(repo, ['ls-remote', 'slow', 'refs/heads/develop']).split(/\s+/)[0]
+    const slowTag = git(repo, ['ls-remote', 'slow', 'refs/tags/*']).trim()
+    const tagLog = fs.readFileSync(path.join(h.state, 'promotion', hung.job.id, 'worker.log'), 'utf8')
+    check(
+        'a tag push that hangs past its limit leaves the job published, without the tag, and says so',
+        tagRun.code === 0 &&
+            slowTip === tip &&
+            slowTag === '' &&
+            afterTag.published?.sha === tip &&
+            afterTag.published?.promotionTag === null &&
+            (tagLog.match(/the tag push, try \d of 3/g) || []).length === 3 &&
+            /but the tag promotion\/\d+ did not reach/.test(tagLog) &&
+            /record branch .* pushed/.test(tagLog),
+        `${hung.job.phase} ${hung.job.error ?? ""} ${tagRun.code} ${tagRun.err} remote=${slowTip} tags=[${slowTag}] published=${JSON.stringify(afterTag.published)}`,
+    )
 }
 
 }

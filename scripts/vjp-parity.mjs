@@ -119,7 +119,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import url from 'node:url'
-import { spawn } from 'node:child_process'
+import { spawn } from './lib/child-process.mjs'
 import { scanDirs, ENGINE_PARTS } from './lib/source-roots.mjs'
 
 const SELF = url.fileURLToPath(import.meta.url)

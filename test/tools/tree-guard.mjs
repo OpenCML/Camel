@@ -65,7 +65,7 @@
 import './git-env.mjs';
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from '../../scripts/lib/child-process.mjs'
 import { RUNNER_OUTPUT_DIRS, isRunnerOutput } from './runner-output.mjs'
 
 /**

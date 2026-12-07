@@ -177,7 +177,7 @@ window.__ModuleLoader__.load({
             const worst = alerts.some((a) => a.level === 'urgent') ? 'urgent' : alerts.some((a) => a.level === 'wake') ? 'wake' : alerts.length ? 'quiet' : 'ok'
             const slots = lanes.slots || null
             const items = s.items || null
-            const devSlots = lanes.devSlots || 8
+            const devSlots = lanes.devSlots || 15
             const lanesTone = slots ? (slots.dev.running < devSlots ? 'wake' : 'ok') : undefined
             // Children that run with no binding row: the slots above do not count them as development, so a
             // table gone stale reads as an idle coordinator unless this is said beside it.

@@ -32,7 +32,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from '../../scripts/lib/child-process.mjs';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -97,6 +97,10 @@ git(maker, ['remote', 'add', 'origin', remote]);
 // batch refuses an uncommitted seat, so a fixture that dropped the file in would not be the shape.
 fs.mkdirSync(path.join(maker, 'scripts'), { recursive: true });
 fs.copyFileSync(checkerFile, path.join(maker, 'scripts', 'check-process-traces.mjs'));
+// The checker reads the published ledger and starts its children through the shared helper: both come with it.
+fs.copyFileSync(path.join(repo, 'scripts', 'process-traces-published.mjs'), path.join(maker, 'scripts', 'process-traces-published.mjs'));
+fs.mkdirSync(path.join(maker, 'scripts', 'lib'), { recursive: true });
+fs.copyFileSync(path.join(repo, 'scripts', 'lib', 'child-process.mjs'), path.join(maker, 'scripts', 'lib', 'child-process.mjs'));
 write(maker, 'src/base.cpp', '// what the tip holds\nint base() { return 0; }\n');
 const root0 = commit(maker, 'the integration tip the lanes branch from');
 git(maker, ['push', '--quiet', 'origin', 'integration']);

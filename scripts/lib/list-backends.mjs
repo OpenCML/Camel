@@ -18,7 +18,7 @@
 // error because a reading's "why these back ends" belongs beside the answer, not inside it. A runner
 // too old to print the line gives `why: null`, and the caller says so rather than inventing a reason.
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './child-process.mjs'
 import path from 'node:path'
 
 /**

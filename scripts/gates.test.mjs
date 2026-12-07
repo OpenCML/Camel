@@ -9,7 +9,7 @@
  * Run with a 2 s limit, the run has to come back well before 30 s, exit non-zero, say on the gate's
  * line that it was killed, and leave neither pid alive.
  */
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

@@ -42,7 +42,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { execFileSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { isRunnerOutput } from '../test/tools/runner-output.mjs'
 

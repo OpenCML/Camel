@@ -10,7 +10,7 @@ import './git-env.mjs';
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -213,7 +213,7 @@ const rule = (id) => RULES.find((r) => r.id === id)
     const lanes = { slots, lanes: [] }
     const found = rule('lanes-below').check({ m: {}, lanes, items: table, limits: DEFAULT_LIMITS })
     check('lanes-below lists the design and development items nobody is on', found && found.text.includes('design') && !found.text.includes('、work') && found.text.includes('没人经手的设计、开发事项 3 件') && found.text.includes('unstarted'), found && found.text)
-    const full = rule('lanes-below').check({ m: {}, lanes: { slots: { dev: { running: 8, total: 8 } }, lanes: [] }, items: table, limits: DEFAULT_LIMITS })
+    const full = rule('lanes-below').check({ m: {}, lanes: { slots: { dev: { running: 15, total: 15 } }, lanes: [] }, items: table, limits: DEFAULT_LIMITS })
     check('lanes-below is silent when the development slots are full', full === null)
 }
 

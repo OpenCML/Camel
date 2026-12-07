@@ -75,7 +75,7 @@
  *     was asked of a red baseline; 7: a step got no reading twice, so the series stops without
  *     calling that step anything.
  */
-import { spawnSync } from 'child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 

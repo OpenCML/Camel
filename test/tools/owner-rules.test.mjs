@@ -16,7 +16,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import { DEFAULT_LIMITS, RULES } from '../../internal/tools/camel-oversight/rules.js'
 import { releaseRefusal } from '../../scripts/lib/promotion-build.mjs'
 
@@ -271,6 +271,39 @@ function fixture(name) {
         'a change with no marker at all is refused and the ids are listed back',
         silent.made.status !== 0 && silent.made.out.includes('without naming the rule it changes') && silent.made.out.includes('lane-reads-own-tip'),
         `${silent.made.out}\nremote integration tip: ${silent.landed}`,
+    )
+    // What the rules say is the page and the test's assertions. A commit that only changes where the
+    // rules test takes a helper from is not asked to name a rule; one that also changes a line beside
+    // the import is.
+    const testEdit = (tag, edited) => {
+        const f = fixture(tag)
+        const file = (dir) => path.join(dir, 'test', 'tools', 'owner-rules.test.mjs')
+        fs.mkdirSync(path.dirname(file(f.seed)), { recursive: true })
+        fs.writeFileSync(file(f.seed), "import { spawnSync } from 'node:child_process'\n\ncheck('a rule', true)\n")
+        git(f.seed, ['add', '-A'])
+        git(f.seed, ['commit', '--quiet', '-m', 'the rules test is already there'])
+        git(f.seed, ['push', '--quiet', 'origin', 'integration'])
+        git(f.seat, ['fetch', '--quiet', 'origin', '+refs/heads/*:refs/remotes/origin/*'])
+        git(f.seat, ['checkout', '--quiet', '-B', 'integration', 'origin/integration'])
+        git(f.seat, ['checkout', '--quiet', '-b', 'lane/helper'])
+        fs.writeFileSync(file(f.seat), edited)
+        git(f.seat, ['add', '-A'])
+        git(f.seat, ['commit', '--quiet', '-m', 'the rules test takes its helper from elsewhere'])
+        git(f.seat, ['checkout', '--quiet', 'integration'])
+        git(f.seat, ['merge', '--quiet', '--no-ff', '-m', 'Merge the helper change\n\nLane-Reading: docs-only', 'lane/helper'])
+        return run('git', ['-C', f.seat, 'push', '--quiet', 'origin', 'HEAD:refs/heads/integration'])
+    }
+    const importOnly = testEdit('rule-import-only', "import { spawnSync } from '../../scripts/lib/child-process.mjs'\n\ncheck('a rule', true)\n")
+    check(
+        'a commit that changes only an import line of the rules test is not asked to name a rule',
+        !importOnly.out.includes("changes the owner's rules") && !importOnly.out.includes('Owner-Rule-Change'),
+        importOnly.out,
+    )
+    const importAndRule = testEdit('rule-import-and-line', "import { spawnSync } from '../../scripts/lib/child-process.mjs'\n\ncheck('a rule', false)\n")
+    check(
+        'a commit that changes an import and a line beside it is still asked to name the rule',
+        importAndRule.status !== 0 && importAndRule.out.includes('without naming the rule it changes'),
+        importAndRule.out,
     )
 }
 

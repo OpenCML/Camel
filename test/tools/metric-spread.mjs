@@ -29,7 +29,7 @@
 // half (default: one per CPU; 0 skips the loaded half). It runs nothing else and writes only the
 // JSON it is asked for. Run it on a machine you may load.
 
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from '../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

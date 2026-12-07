@@ -20,7 +20,7 @@
 
 import fs from 'fs'
 import path from 'path'
-import { spawnSync } from 'child_process'
+import { spawnSync } from './lib/child-process.mjs'
 
 /** The runtime `collect-out` bundles into `libs/`; the verdict names it. */
 export const CXX_RUNTIME_LIBRARY = 'libstdc++.so.6'

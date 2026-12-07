@@ -38,7 +38,7 @@
  * baseline are the tree's), so a batch that changes the guard tooling is measured by the tooling it
  * brings.
  */
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

@@ -70,7 +70,7 @@
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { spawn, spawnSync } from 'child_process'
+import { spawn, spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'url'
 import { refuseInstallNotOfThisTree } from './install-stamp.mjs'
 // The one default for the install a tool measures with no `--camel`: this tree's `out/latest`.

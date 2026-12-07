@@ -36,7 +36,7 @@
 // gate. `--list` prints the whole classification, and docs/test-plans.md "Performance measurement"
 // states the rule.
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

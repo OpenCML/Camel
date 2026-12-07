@@ -35,7 +35,7 @@
  * otherwise `pwsh` from `PATH`, then on Windows `powershell` (Windows PowerShell 5.1). One resolution
  * for both modes, so the probe and the run cannot disagree about which binary they mean.
  */
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
