@@ -338,14 +338,21 @@ timeout_ms = 30000
 
 # A range counted by a LOOP, and read by an EACH. `for i in 0 .. 4` counts instead of building the
 # array; an effectful each over a range keeps its EACH and takes a round's element from the two bounds
-# and the round's number, so it never builds the array and no round is refused for being a Range. Both
-# shapes give the integers the range spells, on all three back ends.
+# and the round's number, so it never builds the array and no round is refused for being a Range.
+#
+# `backends_agree` is stated here because the rounds print. `[defaults]` compares `stdout_normalized`
+# on every entry that does not say otherwise, and that comparison is the normalized stdout as one
+# string: it reads the prints as a sequence, the one thing an EACH does not promise. An entry whose
+# rounds print and that leaves the field out is compared on print order by default and fails on a
+# parallel back end sooner or later, so it states `["exit_code"]` and its script reads the prints as a
+# set and the values by position.
 [[tests]]
 name = "each.range_rounds_are_walked"
-desc = "A loop over a Range value and over an interval both count the integers they name; an effectful each over either keeps its `EACH` -- a round's element comes from the two bounds and the round's number, never from an array it builds -- so the rounds' prints interleave while the collected value keeps round order; a pure find over an interval answers the lowest round whose condition holds. Every shape is accepted -- no round is refused with it iterates over a Range -- and the three back ends agree on the value lines."
+desc = "A loop over a Range value and over an interval both count the integers they name; an effectful each over either keeps its `EACH` -- a round's element comes from the two bounds and the round's number, never from an array it builds -- so the rounds' prints interleave while the collected value keeps round order; a pure find over an interval answers the lowest round whose condition holds. Every shape is accepted -- no round is refused with it iterates over a Range -- and each back end's lines are read by the script below: the prints as a set, the six values in order."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/range_rounds.cml"
 backends = ["nvm", "fvm", "prl"]
+backends_agree = ["exit_code"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
