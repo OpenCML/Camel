@@ -181,6 +181,15 @@ const camel::runtime::Program *run(
     for (const auto &[name, id] : done) {
         size_t adds = 0, muls = 0, divs = 0;
         const auto *graph    = next_program->graph(id);
+        // A commit gives up the graph a rewrite walked the last reader out of, and a graph this
+        // pass rewrote can be one of them: the program does not hold it any more, so
+        // `Program::graph` answers nullptr (`program.h`). Reading its node count is a crash, and
+        // reporting no operators for it would be a different claim -- this says the graph is not
+        // there.
+        if (graph == nullptr) {
+            os << "RULES " << name << " gone\n";
+            continue;
+        }
         for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
             if (graph->node(ref)->kind != GCNodeKind::Oper) {
                 continue;
