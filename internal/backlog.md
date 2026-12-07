@@ -4027,4 +4027,35 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
 | `C-1204-270`（补充） | `atomic.cml_prints_the_block` 的红**在打印器、不在期望**：①块被拆成“每语句一个 `atomic (…) { }`”；②块**之后**的语句整条丢（原用例丢 `println(3)`、`p1` 丢 `println(2)`、`p3` 丢 `println(3)`）；期望只断言“含 `atomic (console) {` 且两轮输出相同” | 图是对的：`region g1r1 atomic parent g1r0 locks ['console']`、恰好罩两条 println，`println(3)` 在根区 |
 
 - **三条既有红的归属**：`stream.nullable_null_cml` → `std::cml` 的 nullable/tag 打印线；`trans.cpp/named_struct_types`、`tensor_half` → `std::cpp` 发射器的记录打印与 tensor 构造线。**期望不动。**
-- **`map_result_order.tf` 不是新红**：底尖对照（把我四笔取下、同窗口 load 27）同样红、`cpu 8580 ms`；同一程序四窗 CPU 4158/3641（pass）对 7786/9169/8580（fail），`verification.ok: true`、stdout 逐字对 ⇒ 32 个 prl worker 的 CPU 记账落在高负载窗口上，按“负载窗口”记账，不归任何车道。
+- **`map_result_order.tf` 不是新红**：底尖对照（把我四笔取下、同窗口 load 27）同样红、`cpu 8580 ms`；同一程序四窗 CPU 4158/3641（pass）对 7786/9169/8580（fail）、`verification.ok: true`、stdout 逐字对 ⇒ 32 个 prl worker 的 CPU 记账落在高负载窗口上，按“负载窗口”记账，不归任何车道。
+
+### 09:05 CST 晋级出账、卡表机制与十张认领卡
+
+- **晋级出账**：`develop` 由 `4f8a560252` 前进到 `8b58decd5f`，判词 `no new red`；`callees` 四后端 PASS（撤回落尖生效），仍被杀信号的只有 `mm.writings/rules.{from_functions,greedy}` 两条既有红。`autodiff.scalar_weight_in_tensor_loop.{fvm,nvm}` 已消失；`attempt.library.inline_opt.{jit,nvm,prl}` 仍在 `C-1204-214` 名下。
+- **卡表的机制（今天才撞上，记一处）**：晋级认“红已认领”的**唯一入口是尖上那张三列卡表** `internal/reports/<date>-promotion-reds-cards.tsv`（`plan / entry / item`，按**用例**收、不管后端拷贝），**不读 backlog**。所以“认领”= 卡 + 卡表行，缺一处等于没认领。这是唯一一处“卡不在 backlog 也算数”的地方。
+- **那 60 条新红与上一次晋级表的交集为 0** ⇒ 确实是新红；卡表只写归谁，不写“为什么可以不管”。负轴 3 条是修、不是认领。
+- **十张认领卡**（每族一张，认领即算）：`C-1204-280` `modules.definitions`(4)、`-281` `modules.naive_in_expert_out`(3)、`-282` `modules.rules_libraries`(2)、`-283` `modules.tensor`(1)、`-284` `rules_angle_args`(1)、`-285` `stated_extents`(1)、`-286` `trans.cml`(1)、`-288` `each.race_with_a_function_value_arm_stays_an_each`(1)、`-289` `para.core.ordered_operators_inline`(1)；`-287` 是**修**：把调用方传的 `-1` 改写成显式 `rank-1`、删掉 `normalizeAxis` 对负数的换算，**不恢复负轴**。
+- **`-287` 的来源**：一条提交让算子拒收负轴，而调用方仍把 `-1` 当“最后一维”传下去；库内部 `normalizeAxis` 还在换算负轴。修法是让两边都用显式 `rank-1`。
+- **`C-1204-269` 的现状**：填 pair 那版（只改 builder）读数 `pass 48 / fail 4`，只剩 `comprehension.values` 四后端；差的是“造的 `fill` 节点不是 `fillPayloadOf` 能读的那种”。交给第二任经手人，第一步读 `fillPayloadOf`（`node_operator.h:381`）与 `fillKindForType`（`builder_helpers.h:100-126`），弄清可读 fill 要带什么，再照它造。
+- **合并顺序的一条约束**：先合 `each-order` 的有序 LOOP，再以“EACH 只说各轮无序、去掉来源标志”把那笔撤下的语义重新合回，验收 = `callees` 四后端全绿。
+- **`week1.cn.md` 的状态列已按尖刷新**（45 条项行：已落尖 9 / 在做 19 / 未开 16 / 交回待合 1），每行判据是 `is-ancestor <sha> origin/integration` 或活枝尖；以后**每次合批后同轮更新**。
+- **本地分支清理**：已合进 `develop` 却未删的本地枝从 56 条降到 0（删 59、2 条因被工作树占用保留）；保留 `develop`、`docs/notes6`、`seat/*`、`codex/*` 几条长命枝。
+
+### 09:50 CST 收卡：十条“在做超两小时”的只读定性
+
+只读定性（一条车道做的，证据在交回里；本页只记结论）：
+
+| 卡 | 判词 | 证据 |
+|---|---|---|
+| `C-1204-201` | 已完成 | `6bd5027597`（宏里的值指针不活过可能到安全点的调用）在尖，改动正是卡里两处 |
+| `C-1204-174` | 已完成 | 已并入 `C-1204-194`，缺陷由 `1655b912e0` 修好 |
+| `C-1204-183` | 已完成（字段形状待认） | `c56299f7ba` 在尖，`camel-remote.ps1` 三处 `cleanup.log` 写入、字段含 class/age/size |
+| `C-1204-167` | 已完成 | `a5a188b17a`：读数取 job 点名的 run，取不到就点名“未回传”，不拿别的顶 |
+| `C-1204-168` | 已完成 | `c294139fa0` + `a5a188b17a`：`-Clean` 前把 run 目录存进 `.readings/<run>/late/` |
+| `C-1204-169` | 已完成 | 每趟输出按 run 各一文件，读头打印该路径，后起的 run 不顶掉 |
+| `C-1204-212` | 已完成 | 补 case 的 `3ca1363f16` 与 `-Werror=switch` 的 `2fb7781e84` 都在尖 |
+| `C-1204-215` | 已完成（待一次点名绿） | `636df8b708` 在尖，`captured_writes.plan.toml` 按三条边读、含反面断言 |
+| `C-1204-216` | 已完成（待一次点名绿） | 同一笔 `636df8b708`：new_values 表行号与 verdict 追上现实 |
+| `C-1204-210` | **无人在做** | 最后痕迹是 12-06 08:00 那条；尖上无对应提交；原 owner 已转 `C-1204-225` |
+
+- **教训**：其中三条（`167`/`168`/`169`）在昨晚 triage 里被写成“卡住（等元层）”，而落点其实早随 `a5a188b17a`/`c294139fa0` 落尖 ⇒ **triage 写“卡住”前先核 `is-ancestor`**，否则一张已落尖的卡会以“卡住”的名义挂一整天。
