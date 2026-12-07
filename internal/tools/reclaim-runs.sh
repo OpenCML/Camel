@@ -24,6 +24,13 @@ set -u
 retention_days=2
 runs_dir=${CAMEL_RUNS_DIR:-$HOME/camel-work/.remote-runs}
 work_root=${CAMEL_WORK_ROOT:-$HOME/camel-work}
+# --dry-run prints every judgement and every removal line that a real pass would act on, and
+# removes nothing. It is how a pass is inspected before anybody lets it delete anything.
+self_test=0; dry_run=0
+case "${1:-}" in
+    --self-test) self_test=1 ;;
+    --dry-run) dry_run=1 ;;
+esac
 
 pids_of() {   # $1 = stem; prints the pids its .pids file records, one per line
     [ -f "$1.pids" ] || return 1
@@ -75,25 +82,33 @@ judged_ended() {   # $1 = stem; 0 = ended, 1 = alive; prints the judgement line
 }
 
 reclaim_pairs() {   # $1 = directory holding the pairs
-    local dir="$1" stem
+    local dir="$1" stem nopids=0
     for f in "$dir"/*.pids "$dir"/*.out "$dir"/*.err "$dir"/*.sh; do
         [ -f "$f" ] || continue
         stem="${f%.*}"
         case "$stem" in *.pids|*.out|*.err|*.sh) continue ;; esac
         [ "$(( ($(date +%s) - $(stat -c %Y "$f")) / 86400 ))" -lt "$retention_days" ] && continue
         if judged_ended "$stem" > /dev/null; then
-            echo "remove $stem.{out,err,sh,pids} size=$(du -sm "${stem}".* 2>/dev/null | awk '{s+=$1} END {print s+0}')MB modified=$(date -d "@$(stat -c %Y "$f")" '+%Y-%m-%d %H:%M')"
-            echo "  judgement: $(judged_ended "$stem")"
-            rm -f "${stem}.out" "${stem}.err" "${stem}.sh" "${stem}.pids"
+            if [ "$dry_run" = 1 ]; then
+                echo "would remove $stem.{out,err,sh,pids} size=$(du -sm "${stem}".* 2>/dev/null | awk '{s+=$1} END {print s+0}')MB modified=$(date -d "@$(stat -c %Y "$f")" '+%Y-%m-%d %H:%M')"
+                echo "  judgement: $(judged_ended "$stem")"
+            else
+                echo "remove $stem.{out,err,sh,pids} size=$(du -sm "${stem}".* 2>/dev/null | awk '{s+=$1} END {print s+0}')MB modified=$(date -d "@$(stat -c %Y "$f")" '+%Y-%m-%d %H:%M')"
+                echo "  judgement: $(judged_ended "$stem")"
+                rm -f "${stem}.out" "${stem}.err" "${stem}.sh" "${stem}.pids"
+            fi
         else
-            echo "keep $stem: $(judged_ended "$stem")"
+            # A pair with no .pids has no record to judge by; rule 3 keeps it, and it is counted
+            # rather than printed one line at a time so the listing stays readable.
+            if [ -f "$stem.pids" ]; then echo "keep $stem: $(judged_ended "$stem")"; else nopids=$((nopids + 1)); fi
         fi
     done
+    echo "kept $nopids pair(s) with no .pids record (judged alive by rule 3, nothing removed)"
 }
 
-unclaimed() {   # $1 = root of run directories, $2 = function mapping a path to its lock
-    local base="$1" lockof="$2" d lock
-    for d in "$base"/*/; do
+unclaimed() {   # $1 = root, $2 = lock function, $3 = name pattern (default *)
+    local base="$1" lockof="$2" pattern="${3:-*}" d lock
+    for d in "$base"/$pattern/; do
         [ -d "$d" ] || continue
         d="${d%/}"
         [ "$(( ($(date +%s) - $(stat -c %Y "$d")) / 86400 ))" -lt "$retention_days" ] && continue
@@ -151,6 +166,6 @@ echo "=== df before ==="; df -P -k "$HOME" | tail -1
 echo "=== finished run records ==="
 reclaim_pairs "$runs_dir"
 echo "=== unclaimed directories: listed, never removed ==="
-unclaimed /tmp scratch_lock_of
-unclaimed "$work_root" tree_lock_of
+unclaimed /tmp scratch_lock_of 'camel-remote-*'
+unclaimed "$work_root" tree_lock_of '*'
 echo "=== df after ==="; df -P -k "$HOME" | tail -1
