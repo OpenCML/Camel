@@ -1,0 +1,101 @@
+# 90 failed in this layer; 4 taken in as known; 86 left in this table; 13 red in the gpu observation
+# plan	test	class	evidence
+compile.atomic	atomic.cml_prints_the_block	exit	status=fail
+compile.atomic	atomic.exclusive_in_each_body_outside_atomic_is_refused	exit	status=fail
+compile.function_values	operator_name_has_a_graph	exit	status=fail
+compile.native_declarations	native.graph_declaration_import	exit	status=fail
+compile.region_roots	region_roots.branch_value_dropped	assertion	verify_ms=86.9, status=fail
+compile.stream	stream.nullable_null_cml	exit	status=fail
+compile.tagged	match_missing_case	exit	status=fail
+consistency.attempt	attempt.library.inline_opt.fvm	exit	status=fail
+consistency.attempt	attempt.library.inline_opt.jit	exit	status=fail
+consistency.attempt	attempt.library.inline_opt.nvm	exit	status=fail
+consistency.attempt	attempt.library.inline_opt.prl	exit	status=fail
+consistency.comprehension	each.race_with_a_function_value_arm_stays_an_each.nvm	exit	status=fail
+consistency.entering	entering.fallback_chain.fvm	exit	status=fail
+consistency.entering	entering.fallback_chain.jit	exit	status=fail
+consistency.entering	entering.fallback_chain.nvm	exit	status=fail
+consistency.entering	entering.fallback_chain.prl	exit	status=fail
+consistency.entering	entering.positions.opt.nvm	exit	status=fail
+consistency.entering	entering.positions.plan_regions.nvm	exit	status=fail
+consistency.entry	entry.error_json.fvm	assertion	verify_ms=64.4, status=fail
+consistency.entry	entry.error_json.jit	assertion	verify_ms=83, status=fail
+consistency.entry	entry.error_json.nvm	assertion	verify_ms=64.1, status=fail
+consistency.entry	entry.error_json.prl	assertion	verify_ms=79.9, status=fail
+consistency.narrowing	narrowing.behaviour.passes	exit	status=fail
+defun	defun.family_shape.by_structure	assertion	verify_ms=61.9, status=fail
+each_find_value_slot	find.value_slot.graph_side.keyword_form_simulated_by_a_draft	exit	status=fail
+feat.bindings.python	python_binding.boundary	exit	status=fail
+feat.tools.selftest	selftest.hook_checker_contract	exit	status=fail
+gpu.tiles	resident_loop_declares_its_blocks	exit	status=fail
+mm.writings	rules.from_functions	exit	status=fail
+mm.writings	rules.greedy	exit	status=fail
+modules.autodiff	tensor_grad_check.macro.fvm	assertion	verify_ms=65.8, status=fail
+modules.autodiff	tensor_grad_check.macro.nvm	assertion	verify_ms=39.1, status=fail
+modules.autodiff_library_forward	autodiff.library_forward_rules_group_a.fvm	exit	status=fail
+modules.autodiff_library_forward	autodiff.library_forward_rules_group_a.nvm	exit	status=fail
+modules.definitions	kernels_expanded.fvm	exit	status=fail
+modules.definitions	kernels_expanded.jit	exit	status=fail
+modules.definitions	kernels_expanded.nvm	exit	status=fail
+modules.definitions	kernels_expanded.prl	exit	status=fail
+modules.graph	node_kinds_match_the_graph	assertion	verify_ms=86.4, status=fail
+modules.graph_inline	inline_at_a_statement_takes_over_its_place	exit	status=fail
+modules.import_audit	import.dependent_module_let_runs	exit	status=fail
+modules.import_audit	import.unused_import_runs_nothing	exit	status=fail
+modules.index_semantics	declaration_evaluator	assertion	verify_ms=89.4, status=fail
+modules.naive_in_expert_out	train_step.loss.fvm	assertion	verify_ms=47.1, status=fail
+modules.naive_in_expert_out	train_step.loss.jit	assertion	verify_ms=60.3, status=fail
+modules.naive_in_expert_out	train_step.loss.nvm	assertion	verify_ms=63, status=fail
+modules.onnx	inspect_attribute_fates	assertion	verify_ms=45, status=fail
+modules.op_record	op_record.uses_reach_the_record	exit	status=fail
+modules.operator_semantics	declared_math_numeric_semantics	assertion	verify_ms=60.8, status=fail
+modules.rules_differential	rules.differential_every_law_keeps_its_value	assertion	verify_ms=72.6, status=fail
+modules.rules_libraries	rules.accuracy_guards_hold	exit	status=fail
+modules.rules_libraries	rules.accuracy_guards_unchanged	exit	status=fail
+modules.stdlib_registry	registry.verify_ops	exit	status=fail
+modules.stdlib_values	stdlib.array_large.inline_opt	exit	status=fail
+modules.tensor	reductions	assertion	verify_ms=50.3, status=fail
+modules.tiles	placement.shared_dynamic_closure	exit	status=fail
+modules.tiles	regions.fvm	assertion	verify_ms=55.2, status=fail
+modules.tiles	regions.jit	assertion	verify_ms=46.8, status=fail
+modules.tiles	regions.nvm	assertion	verify_ms=42.9, status=fail
+opt.each_node	node_body_and_documents	exit	status=fail
+opt.jit_compile	run.exec.under.node.vm.refuses	exit	status=fail
+opt.rounds_warning	rounds.opt	assertion	verify_ms=40.5, status=fail
+opt.screens	generic.unread_gate	exit	status=fail
+opt.unread_gate	unread_gate.before	assertion	verify_ms=57.2, status=fail
+opt.unread_gate	unread_gate.graph.inline_dce	assertion	verify_ms=56.3, status=fail
+para.core	concurrent_recursion.prl	assertion	verify_ms=45.7, status=fail
+para.core	console_file_whole_writes.prl	assertion	verify_ms=189.7, status=fail
+para.core	merge_sort_small.prl	assertion	verify_ms=45.1, status=fail
+para.core	ordered_operators_inline.prl	assertion	verify_ms=42.4, status=fail
+prl_handoff_functional	prl.gc_stress_generational	assertion	verify_ms=40.5, status=fail
+prl_handoff_functional	prl.gc_stress_major	assertion	verify_ms=39.8, status=fail
+rules_angle_args	rules_angle_args.softmax_without_its_axis.nvm	exit	status=fail
+runtime.add_param	runtime.add_param.the_declaration_is_the_other_half	exit	status=fail
+runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	exit	status=fail
+runtime.timed	timed.prl	exit	status=fail
+stated_extents	stated_min_axis_gradient_negative_axis.nvm	exit	status=fail
+trans.annotated_dump	boundaries.agir	exit	status=fail
+trans.annotated_dump	boundaries.argir	exit	status=fail
+trans.cml	comprehension_prints_as_the_call_it_expands_to	exit	status=fail
+trans.cpp	named_struct_types	exit	status=fail
+trans.cpp	tensor_half	exit	status=fail
+transforms	jvp_laws.a_gradient_reaches_three_that_were_missing.fvm	exit	status=fail
+transforms	jvp_laws.a_gradient_reaches_three_that_were_missing.nvm	exit	status=fail
+transforms	reading_refusal_is_one_cause_in_one_table	exit	status=fail
+transforms	transformer_step_gradient.nvm	exit	status=fail
+transforms	transformer_step_gradient_through_the_library.nvm	exit	status=fail
+gpu	boundaries.fvm	gpu	gpu observation
+gpu	boundaries.jit	gpu	gpu observation
+gpu	boundaries.nvm	gpu	gpu observation
+gpu	core_view_maps	gpu	gpu observation
+gpu	extrema_canonical_bits	gpu	gpu observation
+gpu	gelu_operators	gpu	gpu observation
+gpu	layer_norm_operators	gpu	gpu observation
+gpu	loop_boundaries_faults_permissions	gpu	gpu observation
+gpu	max_grid_stride	gpu	gpu observation
+gpu	max_special_values	gpu	gpu observation
+gpu	one_sgd_update	gpu	gpu observation
+gpu	resident_loop_declares_its_blocks	gpu	gpu observation
+gpu	softmax_operators	gpu	gpu observation
