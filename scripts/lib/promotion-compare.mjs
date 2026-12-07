@@ -68,28 +68,18 @@ export function layerChange(previous, readTier) {
  * case it cannot place is not called a first reading: a red this cannot be placed in a layer the
  * earlier reading held is judged as new, because a defect must be named rather than excused.
  *
- * `firstReadPlan` names a plan whose rows the earlier record could not carry at all, and it is the one
- * exception to that rule. The gpu observation is such a plan: its reds are the cases of a second plan
- * run, and until the tooling wrote one row per case, the only row it wrote was named after the layer
- * itself -- so every case of it is absent from the earlier record, and comparing them as they stand
- * would call a whole layer new on the first promotion after they became nameable. A red of that plan is
- * therefore a first reading when the earlier record holds none of it: nothing was measured to make it
- * red, the record simply could not say its name. Once a record carries them, they compare by name like
- * everything else, and the first case that is not in it is new.
+ * The gpu observation is not read here. Its reds are the cases of a second plan run, judged by the run's
+ * own gate (`camel-remote.ps1`) against `internal/tools/gpu-plans.exceptions.txt`, which is where a gpu
+ * red is known or news. Judging them here as well would be a second place where one red is decided.
  */
-export function judgeReading(rows, { known, added, tierOfCase, firstReadPlan = null }) {
+export function judgeReading(rows, { known, added, tierOfCase }) {
     const red = new Set()
     for (const row of rows) if (row.red !== false) red.add(`${String(row.plan)}\t${String(row.test)}`)
     const addedLayers = layersOf([...added].join(','))
-    const firstReadWhen = firstReadPlan ? String(firstReadPlan) : null
     const firstRead = []
     const newReds = []
     for (const key of [...red].sort()) {
         if (known.has(key)) continue
-        if (firstReadWhen && key.split('\t')[0] === firstReadWhen) {
-            firstRead.push(key)
-            continue
-        }
         const tier = addedLayers.size > 0 ? tierOfCase(key) : null
         if (tier && addedLayers.has(String(tier).toLowerCase())) firstRead.push(key)
         else newReds.push(key)
@@ -97,27 +87,4 @@ export function judgeReading(rows, { known, added, tierOfCase, firstReadPlan = n
     return { red, newReds, firstRead }
 }
 
-/**
- * The gpu observation's reds, read from a summary's own record as red rows: one per case, keyed by
- * case name, exactly as the writer put them in `reading_record.reds`. The gpu observation is a second
- * plan run and its reds are not in `test_timings`, so a reader that compares reds with a table has to
- * take them from the record; the row shape is `{ plan: 'gpu', test: <case>, plan_path: null }`, and a
- * record written by an older tooling has none of them.
- */
-export function gpuRedsOf(readingRecord) {
-    const reds = Array.isArray(readingRecord?.reds) ? readingRecord.reds : []
-    return reds
-        .filter((row) => row && String(row.plan) === 'gpu' && row.test)
-        .map((row) => ({ plan: 'gpu', test: String(row.test), red: true }))
-}
 
-/**
- * Whether an earlier red table held any row of a plan. A table that holds none of them could not have
- * named them (the tooling wrote one row for the whole layer), which is what makes the first appearance
- * of a name a first reading rather than news.
- */
-export function tableHasPlan(names, plan) {
-    const prefix = `${String(plan)}\t`
-    for (const key of names || []) if (String(key).startsWith(prefix)) return true
-    return false
-}

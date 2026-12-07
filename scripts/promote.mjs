@@ -106,7 +106,7 @@ import { fetchedSince, runNameOfLog, summaryOfRun } from './lib/fetched.mjs'
 import { movedTarget } from './lib/case-name-parts.mjs'
 import { CARD_TABLE_NAME, cardsByCase, knownByCardOf, parseCardTable } from './lib/promotion-cards.mjs'
 import { listBackends } from './lib/list-backends.mjs'
-import { gpuRedsOf, judgeReading, layerChange, tableHasPlan } from './lib/promotion-compare.mjs'
+import { judgeReading, layerChange } from './lib/promotion-compare.mjs'
 import { releaseRefusal } from './lib/promotion-build.mjs'
 import { readingProblems } from './lib/promotion-reading.mjs'
 import { nextPromotionNumber } from './lib/promotion-number.mjs'
@@ -1027,12 +1027,17 @@ function recordStep(dir, name, patch) {
 }
 
 function parseRedTable(text) {
+    // A row whose class is `gpu` is a case of the gpu observation, not of the layer this comparison
+    // reads: the observation is judged by the run's own gate and its exceptions file, so its rows are
+    // neither known reds here nor names this reading can be said to have lost. A table written before
+    // this rule existed holds them, and they are skipped rather than read as layer reds.
     const names = new Set()
     for (const raw of text.split(/\r?\n/)) {
         const line = raw.trimEnd()
         if (!line || line.startsWith('#')) continue
         const cells = line.split('\t')
         if (cells.length < 2) continue
+        if (cells[2] === 'gpu') continue
         names.add(KEY(cells[0], cells[1]))
     }
     return names
@@ -1059,7 +1064,7 @@ function redClass(row) {
  * how many of those a known-failure mark took in, and how many the table keeps.
  * Readers take the first two cells of a line and skip the lines that start with `#`.
  */
-function redTableText(rows, red, gpuRed = new Set()) {
+function redTableText(rows, red) {
     const count = (status) => rows.filter((row) => row.status === status).length
     const known = count('xfail')
     const byKey = new Map(rows.map((row) => [KEY(row.plan, row.test), row]))
@@ -1067,16 +1072,11 @@ function redTableText(rows, red, gpuRed = new Set()) {
         const { cls, evidence } = redClass(byKey.get(key))
         return `${key}\t${cls}\t${evidence}`
     })
-    // The gpu observation's reds are cases of a second plan run: they are listed in the table that
-    // holds them (a reader takes the first two cells of every line) and counted apart from the layer's,
-    // because they are not cases this layer holds.
-    const gpuLines = [...gpuRed].sort().map((key) => `${key}\tgpu\tgpu observation`)
     const header = [
-        `# ${red.size + known} failed in this layer; ${known} taken in as known; ${red.size} left in this table` +
-            (gpuLines.length > 0 ? `; ${gpuLines.length} red in the gpu observation` : ''),
+        `# ${red.size + known} failed in this layer; ${known} taken in as known; ${red.size} left in this table`,
         '# plan\ttest\tclass\tevidence',
     ]
-    return [...header, ...lines, ...gpuLines].join('\n') + '\n'
+    return [...header, ...lines].join('\n') + '\n'
 }
 
 /** The name the per-case times of one promotion take, wherever they are read from. */
@@ -1208,12 +1208,8 @@ function readSummary(file) {
     }
     // The layer the runner was asked for, as it wrote it: the record names what was measured, not
     // what this tool's default command asks for, since --layer may ask for another tier.
-    // The gpu observation is a second plan run and its reds are not in `test_timings`: they are rows
-    // of the record the run wrote (`reading_record.reds`, one per case). They are read here for the
-    // same reason the plan's own reds are: a red nobody compares is a red nobody sees.
     return {
         rows: doc.test_timings,
-        gpuRows: gpuRedsOf(doc.reading_record),
         tier: typeof doc.tier === 'string' && doc.tier ? doc.tier : null,
         // The build the runner actually measured with, as it wrote it (`release`, or the profile name
         // it fell back to). A promotion takes release readings only: another configuration answers
@@ -1462,13 +1458,11 @@ async function runWorker(flags) {
             problems.push(`the layer command exited ${layer.code ?? `by signal ${layer.signal}`}; a finished run exits 0 or 1, so this run was cut short or never ran`)
         }
         let rows = null
-        let gpuRows = []
         let readTier = null
         let readBuild = null
         try {
             const read = readSummary(summaryFile)
             rows = read.rows
-            gpuRows = read.gpuRows
             readTier = read.tier
             readBuild = read.build
         } catch (error) {
@@ -1591,34 +1585,18 @@ async function runWorker(flags) {
         // reading of the tree. A row that does not say (an old summary) places nothing, and a red that
         // cannot be placed is judged as new: a defect is named, not excused.
         const tierOfRow = new Map(rows.map((row) => [KEY(row.plan, row.test), row.tier]))
-        // A gpu row's tier is not in the record (its row is `plan`/`test`/`plan_path`); when the plan
-        // tree still holds the case, its layer is the plan's own, and otherwise nothing is placed --
-        // which never turns a gpu verdict: a name the earlier table holds is known before the tier is
-        // asked, and a name it does not hold while the table holds other gpu rows is new.
-        for (const row of gpuRows) tierOfRow.set(KEY(row.plan, row.test), inTree.get(row.test) ?? null)
         const tierOfCase = (key) => tierOfRow.get(key) ?? null
-        // The gpu observation's rows are compared with the same table as the plan's, and the first
-        // appearance of them is a first reading: the records written before the tooling named them
-        // could not carry a gpu case at all, so "not in the table" there means "not nameable", not
-        // "not measured". Once a table holds one of them, they compare by name like every other red.
-        const gpuFirstRead = !tableHasPlan(previous?.names, 'gpu')
-        const judged = judgeReading([...rows, ...gpuRows], {
+        // Only the layer's own rows are judged. The gpu observation is a second plan run, and its reds
+        // are compared by the run's own gate with `internal/tools/gpu-plans.exceptions.txt`; a red it
+        // names is known or news there, and it is neither here. Reading them here as well is what made
+        // one red arrive as two -- a case the layer measured counted once as a layer red and once as an
+        // observation -- and made the observation's list follow this host's cards rather than the code.
+        const judged = judgeReading(rows, {
             known: previous.names,
             added: layers.added,
             tierOfCase,
-            firstReadPlan: gpuFirstRead ? 'gpu' : null,
         })
-        // The layer's own reds and the gpu observation's are both judged, but they are two lists: the
-        // row tables, the durations and the counts of this layer hold layer cases, and a gpu red has no
-        // row among them (its reading is a second plan run). The gpu reds are kept apart here and put
-        // into the table on their own line, so the next promotion reads them by name instead of
-        // meeting a name the table could not carry and calling it a first reading for ever.
-        if (gpuRows.length > 0) {
-            appendLog(dir, `[gpu] ${gpuRows.length} red row(s) of the gpu observation in this reading: ${[...judged.firstRead].filter((key) => key.startsWith('gpu\t')).length} first reading, ${[...judged.newReds].filter((key) => key.startsWith('gpu\t')).length} new, the rest known`)
-        }
-        const gpuKeys = new Set(gpuRows.map((row) => KEY(row.plan, row.test)))
-        const gpuRed = new Set([...judged.red].filter((key) => gpuKeys.has(key)))
-        const red = new Set([...judged.red].filter((key) => !gpuKeys.has(key)))
+        const red = judged.red
         const green = []
         const stillRed = []
         for (const row of rows.filter((one) => one.rerun)) {
@@ -1666,9 +1644,9 @@ async function runWorker(flags) {
         for (const row of knownByCard) appendLog(dir, `[card] ${row.case}: known by the card ${row.card} -- a copy of this case is registered with it, and one defect makes every back end of the case red`)
         for (const row of acceptedAtStart) appendLog(dir, `[accepted] ${row.plan}/${row.test}: known on this tip (${first.tipReds.reason}); owned by ${row.item}`)
         const firstRead = judged.firstRead.slice().sort()
-        // A red of the previous table this reading did not find gone: measured against every red it did,
-        // the gpu observation's rows included -- a table that carries them has not lost them, and a plan
-        // whose reds are counted apart (`readings.fail` is the layer's) is still a plan that was read.
+        // A red of the previous table this reading did not find gone: measured against every red it
+        // did. The gpu observation's rows are not in that table any more (they are its own gate's), and
+        // a table written before this rule held them without `parseRedTable` reading them as reds.
         const vanished = [...previous.names].filter((key) => !judged.red.has(key)).sort()
         const count = (status) => rows.filter((row) => row.status === status).length
         // A case excused as "not comparable" by this promotion and by the one before it is a red
@@ -1793,7 +1771,7 @@ async function runWorker(flags) {
         const redsName = `${prefix}-reds.tsv`
         const durationsName = `${prefix}-durations.tsv`
         const recordName = `${prefix}.record.json`
-        fs.writeFileSync(path.join(out, redsName), redTableText(rows, red, gpuRed))
+        fs.writeFileSync(path.join(out, redsName), redTableText(rows, red))
         const numeric = (value) => (typeof value === 'number' ? value : '')
         fs.writeFileSync(
             path.join(out, durationsName),
@@ -1875,10 +1853,9 @@ async function runWorker(flags) {
                           layers_added: layers.added,
                       }
                     : {}),
-                // The first readings themselves are written whenever there are any: a plan the earlier
-                // table could not name (the gpu observation, before the tooling wrote a row per case) is
-                // a first reading too, and a red of it that appears in neither count would be a red the
-                // record silently dropped.
+                // The first readings themselves are written whenever there are any: a red of a layer
+                // this reading adds appears in neither count, and a red the record silently dropped is
+                // what the next comparison would read as known.
                 ...(firstRead.length > 0 ? { first_read_reds: firstRead.length, first_read_names: firstRead.map(display) } : {}),
             },
             // Read from the plan runner's rows. The promotion itself re-ran nothing.
@@ -1945,9 +1922,7 @@ async function runWorker(flags) {
                 : `[records] ${prefix}: ${readings.total} cases, ${red.size} red, ${newReds.length} new` +
                       `${
                           firstRead.length > 0
-                              ? `, ${firstRead.length} first read of ${
-                                    layers.added.length > 0 ? `the ${layers.added.join(', ')} layer` : 'a plan the earlier table could not name'
-                                }`
+                              ? `, ${firstRead.length} first read of ${layers.added.join(', ')} layer`
                               : ''
                       }` +
                       `, ${green.length}/${green.length + stillRed.length} re-run timeouts green`,

@@ -27,15 +27,15 @@
  * The identity is not the only check. The summary has to be a whole run of the tree the record is
  * for -- clean at the start, every case of its plans, the same tree -- and its reds are compared
  * with the same tables a merge reads: the fast entries with the newest promotion's, the slow ones
- * with the newest comparable all-layer daily table, and the gpu observation's with the promotion's
- * when that table has ever held a row of the plan (a table that holds no row of it could not have
- * named its cases, so the layer's first appearance is a first reading, not news). A summary that
- * fails any of that is refused with the reason, and no record is written.
+ * with the newest comparable all-layer daily table. The gpu observation's reds are not compared here:
+ * the run's own gate judges them with `internal/tools/gpu-plans.exceptions.txt`, and a second reader
+ * would be a second place where one red is known or news. A summary that fails any of that is refused
+ * with the reason, and no record is written.
  *
- *   summary.json fields read: `generated_at`, `tier`, `summary`, `test_timings`, `reading_record`.
+ *   summary.json fields read: `generated_at`, `tier`, `summary`, `test_timings`.
  *   record fields written:   `scope=whole`, `plans=`, `backends=`, `reds=`, `baseline=`, `tier=`,
  *                            `run=`, `summary=`, `summary_path=`, `started=`, `new=0`.
- *                            `reds=` counts the layer's red rows and the gpu observation's.
+ *                            `reds=` counts the layer's red rows.
  */
 
 import fs from 'node:fs'
@@ -43,7 +43,6 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { execFileSync } from './child-process.mjs'
 import { isKnownRed, newestPromotionTable, parseRedTable, slowRedTable } from './known-reds.mjs'
-import { gpuRedsOf, tableHasPlan } from './promotion-compare.mjs'
 
 const toSlashes = (text) => String(text).replace(/\\/g, '/')
 
@@ -195,11 +194,6 @@ export function buildReadRecord({ root, summaryFile, tip, layers = ['fast', 'slo
 
     const rows = doc.test_timings
     const layerReds = rows.filter((row) => row.red !== false)
-    // The gpu observation is a second plan run. Its reds are not rows of `test_timings` -- the pump
-    // writes one reading per case into the summary's own record after the run -- so a record that
-    // judged only what a plan reported would call a reading with six gpu reds `reds=0`, which is the
-    // shape this file was taught to read (`gpuRedsOf` is the same reader the promotion uses).
-    const gpuReds = gpuRedsOf(record)
     const fast = layerReds.filter((row) => row.tier !== 'slow')
     const slow = layerReds.filter((row) => row.tier === 'slow')
     const promotion = newestPromotionTable(root)
@@ -224,26 +218,12 @@ export function buildReadRecord({ root, summaryFile, tip, layers = ['fast', 'slo
     // summary written now carries nothing, so this filter reads none of a new run's rows.
     const flaky = outside.filter((row) => typeof row.flaky === 'string' && row.flaky.length > 0)
     const newReds = outside.filter((row) => !flaky.includes(row))
-    // A gpu row the table never held: the tooling of that promotion wrote one row for the layer, so
-    // neither the case nor its absence was ever named, and the layer's first appearance says nothing
-    // about news. Once a table carries a row of the plan, its cases are compared by name like any
-    // other red.
-    const gpuCompared = tableHasPlan(fastKnown, 'gpu')
-    const gpuNew = gpuCompared ? gpuReds.filter((row) => !isKnownRed(row, fastKnown)) : []
     if (newReds.length > 0) {
         return {
             ok: false,
             newReds: newReds.map((row) => `${row.plan}/${row.test}`),
             why: `the run ${run} is red outside the reds the newest promotion ${promotion.n} lists`,
             hint: 'this reading is not news-free: run the plans on a tree whose reds the table already names, or write the reds down and compare again',
-        }
-    }
-    if (gpuNew.length > 0) {
-        return {
-            ok: false,
-            newReds: gpuNew.map((row) => `gpu/${row.test}`),
-            why: `the run ${run} is red in ${gpuNew.length} case(s) of the gpu observation that the newest promotion ${promotion.n} does not list`,
-            hint: 'the gpu observation is read as a second plan run: a case it is red for is a red this reading found, and a record says new=0 only when the table names every one of them',
         }
     }
 
@@ -257,7 +237,7 @@ export function buildReadRecord({ root, summaryFile, tip, layers = ['fast', 'slo
     const text = formatReadRecord({
         plans,
         backends: Array.isArray(record.backends) && record.backends.length > 0 ? record.backends : null,
-        reds: layerReds.length + gpuReds.length,
+        reds: layerReds.length,
         baseline: [promotion.name, slowTable.keys ? slowTable.name : null].filter(Boolean).join(','),
         tier: record.tier,
         identity,
@@ -268,10 +248,8 @@ export function buildReadRecord({ root, summaryFile, tip, layers = ['fast', 'slo
         identity,
         commit,
         tree,
-        reds: layerReds.length + gpuReds.length,
+        reds: layerReds.length,
         layerReds: layerReds.length,
-        gpuReds: gpuReds.length,
-        gpuCompared,
         summaryCopy: summaryFile,
     }
 }
