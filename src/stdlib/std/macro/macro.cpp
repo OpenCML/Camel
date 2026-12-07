@@ -164,15 +164,10 @@ MacroRewritePass::apply(const camel::runtime::Program *program, std::ostream &os
     return program;
 }
 
-namespace {
-
-using camel::execute::PassKernel;
-
 /// `report` is declared in stdlib/std.cml with a default of false: the reading line is for a run
 /// that has to explain where it is, and a program keeps its stderr unless it asks for the line.
-const PassKernel macroKernel(
-    "std:macro", [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
+CAMEL_PASS_KERNEL(
+    macroKernel, "std:macro",
+    [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         return std::make_unique<MacroRewritePass>(ctx, args.getBool("report"));
     });
-
-} // namespace

@@ -25,18 +25,13 @@ DevirtualizeRewritePass::apply(const camel::runtime::Program *program, std::ostr
     return applyOptimizeRewritePass(context_, program, config);
 }
 
-namespace {
-
 using camel::execute::growthBudgetOf;
-using camel::execute::PassKernel;
 
-const PassKernel devirtualizeKernel(
-    "std:cxx::devirtualize",
+CAMEL_PASS_KERNEL(
+    devirtualizeKernel, "std:cxx::devirtualize",
     [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         return std::make_unique<DevirtualizeRewritePass>(
             ctx,
             growthBudgetOf(args, "std::cxx::devirtualize"));
     },
     true);
-
-} // namespace

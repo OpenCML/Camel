@@ -22,6 +22,7 @@
 #include "camel/core/error/diagnostics/render.h"
 #include "camel/init.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/install.h"
 #include "camel/utils/log.h"
 #include "command/commands.h"
 #include "command/dispatcher.h"
@@ -184,6 +185,9 @@ int runWorkerMode(int argc, char *argv[]) {
         return 1;
     }
     camel::ScopedRuntime camelRuntime;
+    // A worker compiles and runs a program in this process, so it is a host: the runtime's entry is
+    // called here, in the process that builds the context.
+    camel::runtime::install();
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     std::setvbuf(stderr, nullptr, _IONBF, 0);
 

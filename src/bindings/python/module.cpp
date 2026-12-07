@@ -67,6 +67,7 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/definitions.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/install.h"
 #include "camel/utils/dll_path.h"
 #include "camel/utils/install_layout.h"
 #include "camel/utils/path.h"
@@ -197,6 +198,9 @@ void raiseReport(const Report &r) {
 static context_ptr_t ensureHost(const std::string &entryDir, const std::vector<std::string> &dirs) {
     static context_ptr_t shared = [&] {
         camel::utils::setupLibrarySearchPathForApp();
+        // The interpreter is the host here: the runtime's install entry runs before the context is
+        // built, so the builtin modules and the kernels are there for the first `load`.
+        camel::runtime::install();
         std::string dir = entryDir;
         if (dir.empty()) {
             dir = camel::utils::pathToUtf8(std::filesystem::current_path());

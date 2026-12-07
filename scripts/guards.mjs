@@ -88,6 +88,14 @@ export const GUARDS = [
     ['check-effect-facts', 'statements assembling an effect answer outside the fact layer'],
     ['check-operator-uri-literals', 'operator URI literals outside a definition or a registry'],
     ['check-layer-includes', 'includes that point to a layer above'],
+    // The kernels' registration: a pass declared in `src/stdlib/std.cml` is registered by a
+    // `CAMEL_PASS_KERNEL` macro and by no object constructed while the library loads (split design,
+    // S2). The number is the count of objects still doing the latter, so zero is the whole
+    // invariant; a baseline of 0 makes any arrival a new finding.
+    [
+        'check-pass-kernel-registrations',
+        'pass kernels registered by an object constructed while the library loads',
+    ],
     // The two counts of the internal tree, from one measurement (`check-internal-size`): the third
     // element names the script when it is not the guard's own name. These two are caps, not
     // baselines: `_caps` in the numbers file names them (see the doc above).

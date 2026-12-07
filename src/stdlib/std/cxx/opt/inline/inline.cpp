@@ -32,7 +32,6 @@ InlineRewritePass::apply(const camel::runtime::Program *program, std::ostream &)
 namespace {
 
 using camel::execute::growthBudgetOf;
-using camel::execute::PassKernel;
 
 /// The four inline strategies the core names: `std::cxx::inline` (the hybrid one, no strategy of
 /// its own) and the three explicit ones.
@@ -49,13 +48,16 @@ PassMaker inlineKernelFor(std::optional<InlineTargetStrategy> strategy, std::str
         };
 }
 
-const PassKernel
-    inlineKernel("std:cxx::inline", inlineKernelFor(std::nullopt, "std::cxx::inline"), true);
-const PassKernel smallInlineKernel(
-    "std:cxx::small", inlineKernelFor(InlineTargetStrategy::Small, "std::cxx::small"), true);
-const PassKernel armInlineKernel(
-    "std:cxx::arm", inlineKernelFor(InlineTargetStrategy::Arm, "std::cxx::arm"), true);
-const PassKernel hybridInlineKernel(
-    "std:cxx::hybrid", inlineKernelFor(InlineTargetStrategy::Hybrid, "std::cxx::hybrid"), true);
-
 } // namespace
+
+CAMEL_PASS_KERNEL(
+    inlineKernel, "std:cxx::inline", inlineKernelFor(std::nullopt, "std::cxx::inline"), true);
+CAMEL_PASS_KERNEL(
+    smallInlineKernel, "std:cxx::small",
+    inlineKernelFor(InlineTargetStrategy::Small, "std::cxx::small"), true);
+CAMEL_PASS_KERNEL(
+    armInlineKernel, "std:cxx::arm", inlineKernelFor(InlineTargetStrategy::Arm, "std::cxx::arm"),
+    true);
+CAMEL_PASS_KERNEL(
+    hybridInlineKernel, "std:cxx::hybrid",
+    inlineKernelFor(InlineTargetStrategy::Hybrid, "std::cxx::hybrid"), true);

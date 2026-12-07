@@ -181,11 +181,6 @@ JitBinaryDumpPass::apply(const camel::runtime::Program *program, std::ostream &o
 #endif
 }
 
-namespace {
-
 using camel::execute::makePass;
-using camel::execute::PassKernel;
 
-const PassKernel jitBinaryDumpKernel("std:fvm::jit_bin", makePass<JitBinaryDumpPass>());
-
-} // namespace
+CAMEL_PASS_KERNEL(jitBinaryDumpKernel, "std:fvm::jit_bin", makePass<JitBinaryDumpPass>());

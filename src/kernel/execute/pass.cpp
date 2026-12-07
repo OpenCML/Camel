@@ -2615,15 +2615,18 @@ std::unique_ptr<GraphIRPass> makeRunPass(const context_ptr_t &ctx, const PassArg
     return pass;
 }
 
+} // namespace
+
 /// One kernel, written where the pass is: a `PassKernel` names `std::run` and builds the step, the
 /// same shape every other pass's kernel has, so the declaration and the kernel are one pair the
 /// declaration check reads (`test/tools/check-pass-declarations.mjs`) rather than a registry entry
 /// beside it. The name is the literal the declaration writes; `kRunPassName` is the same string and
 /// names the setting's subject in diagnostics.
-const camel::execute::PassKernel
-    runPassKernel("std:run", [](const context_ptr_t &ctx, const PassArgs &args) {
-        return makeRunPass(ctx, args);
-    });
+CAMEL_PASS_KERNEL(runPassKernel, "std:run", [](const context_ptr_t &ctx, const PassArgs &args) {
+    return makeRunPass(ctx, args);
+});
+
+namespace {
 
 /// `std::run` runs the program, so the pass it names has to be a scheduling pass. The value is
 /// the run configuration's (`passes.run`), not the pipeline's, so a wrong one is refused before

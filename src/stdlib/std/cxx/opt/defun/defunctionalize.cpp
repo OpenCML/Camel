@@ -1914,21 +1914,15 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
     }
 }
 
-namespace {
-
-using camel::execute::PassKernel;
-
 /// The lowering step itself. `report` is declared in stdlib/std.cml with a default of true: a
 /// program that names the pass is asking what it did, and `std::opt` -- which runs this step first,
 /// as part of its own definition -- runs it with the parameter off, so the optimizer's own run
 /// writes nothing on the program's own output.
-const PassKernel defunctionalizeKernel(
-    "std:defunctionalize",
+CAMEL_PASS_KERNEL(
+    defunctionalizeKernel, "std:defunctionalize",
     [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         return std::make_unique<DefunctionalizeRewritePass>(
             ctx,
             args.getBool("report"),
             args.getBool("debug"));
     });
-
-} // namespace

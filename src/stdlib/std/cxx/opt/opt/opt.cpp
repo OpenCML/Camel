@@ -50,7 +50,6 @@ namespace {
 
 using camel::execute::constantBudgetOf;
 using camel::execute::growthBudgetOf;
-using camel::execute::PassKernel;
 using camel::execute::settleRunsOf;
 
 /// `settle_runs` is how many settle rounds the engine may take before it reports where values
@@ -73,9 +72,11 @@ std::optional<ParamRefusal> settleRunsRefusal(const PassArgs &args) {
         .reason = std::format("settle_runs must be at least 1, got {}", args.text("settle_runs"))};
 }
 
+} // namespace
+
 /// `std::opt`, the C++ implementation the default pipeline's name `std::opt` selects.
-const PassKernel optimizeKernel(
-    "std:opt",
+CAMEL_PASS_KERNEL(
+    optimizeKernel, "std:opt",
     [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         OptimizeRewriteConfig config;
         config.safeFloatingPoint   = args.getBool("safe_fp");
@@ -90,8 +91,8 @@ const PassKernel optimizeKernel(
 /// The saturation of the rules library, under the core's name. Like `std::cxx::algebra`, the laws
 /// are the library's (`opt::saturate`); unlike it, the extraction is not made, so the program stops
 /// in the state where a value has several writings.
-const PassKernel saturateKernel(
-    "std:cxx::saturate",
+CAMEL_PASS_KERNEL(
+    saturateKernel, "std:cxx::saturate",
     [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         return std::make_unique<OptimizeSaturatePass>(
             ctx,
@@ -99,5 +100,3 @@ const PassKernel saturateKernel(
             args.getBool("strict"));
     },
     true);
-
-} // namespace

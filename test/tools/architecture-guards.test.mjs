@@ -183,6 +183,7 @@ test('guards: the tool runs every guard, prints each count, and --enforce fails 
         'check-effect-facts': 0,
         'check-operator-uri-literals': 0,
         'check-layer-includes': 1000000,
+        'check-pass-kernel-registrations': 0,
         'check-internal-files': 1000000,
         'check-internal-lines': 100000000,
     }) })
@@ -191,6 +192,7 @@ test('guards: the tool runs every guard, prints each count, and --enforce fails 
     assert.equal(out.status, 0, out.stdout + out.stderr)
     assert.match(out.stdout, /check-edge-kind-layer: \d+ .*NEW FINDING/)
     assert.match(out.stdout, /check-layer-includes: \d+ .*below the baseline/)
+    assert.match(out.stdout, /check-pass-kernel-registrations: \d+ .*at the baseline/)
     assert.match(out.stdout, /check-internal-files: \d+ .*below the baseline/)
     assert.match(out.stdout, /check-internal-lines: \d+ .*below the baseline/)
     assert.equal(run('guards.mjs', ['--baseline', file, '--enforce']).status, 1)

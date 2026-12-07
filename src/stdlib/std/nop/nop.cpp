@@ -18,14 +18,9 @@ NopPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     return nullptr;
 }
 
-namespace {
-
 using camel::execute::makePass;
-using camel::execute::PassKernel;
 
 // The pass states its own name and URI (`NopPass::kName`, `NopPass::kUri`): the question "does the
 // pipeline end in the pass that executes nothing" is answered for a pipeline before any pass is
 // built and reads the name, and the kernel is filed under the URI the operator table holds.
-const PassKernel nopKernel(NopPass::kUri, makePass<NopPass>());
-
-} // namespace
+CAMEL_PASS_KERNEL(nopKernel, NopPass::kUri, makePass<NopPass>());

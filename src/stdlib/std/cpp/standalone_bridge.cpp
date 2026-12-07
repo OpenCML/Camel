@@ -24,6 +24,7 @@
 #include "camel/core/rtdata/string.h"
 #include "camel/core/type.h"
 #include "camel/execute/executor.h"
+#include "camel/runtime/install.h"
 #include "camel/utils/dll_path.h"
 #include "camel/utils/install_layout.h"
 
@@ -146,6 +147,10 @@ struct Runtime {
 Runtime &runtime() {
     static Runtime rt = [] {
         camel::utils::setupLibrarySearchPathForApp();
+        // The program this bridge is linked into is the host here: it calls the runtime's install
+        // entry before the context is built, so the builtin module factories and the kernels are
+        // there without a constructor of the library having run.
+        camel::runtime::install();
         auto dir = camel::utils::getExecutableDirectory();
         if (dir.empty()) {
             dir = std::filesystem::current_path();

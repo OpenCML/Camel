@@ -214,10 +214,10 @@ class InvokeTwiceTestPass final : public GraphIRPass {
     bool reported_ = false;
 };
 
-using camel::execute::PassKernel;
+} // namespace
 
-const PassKernel paramsTestKernel(
-    "test:params",
+CAMEL_PASS_KERNEL(
+    paramsTestKernel, "test:params",
     [](const context_ptr_t &ctx, const PassArgs &args) -> std::unique_ptr<GraphIRPass> {
         return std::make_unique<PassParamsTestPass>(ctx, args, paramsTestList());
     },
@@ -226,18 +226,16 @@ const PassKernel paramsTestKernel(
 /// `test::declared` is in no default pipeline, so naming it is the whole switch, and the
 /// declaration it reads is the one its `.cml` writes (there is no parameter list here to fall back
 /// to, which is the point).
-const PassKernel declaredParamsTestKernel(
-    "test:declared",
+CAMEL_PASS_KERNEL(
+    declaredParamsTestKernel, "test:declared",
     [](const context_ptr_t &ctx, const PassArgs &args) -> std::unique_ptr<GraphIRPass> {
         return std::make_unique<DeclaredParamsTestPass>(ctx, args);
     });
 
 /// The pass that reads `invoke` back: two calls of one function, and the count of the calls that
 /// found the version prepared. It has no parameters, so a case names it alone.
-const PassKernel invokeTwiceKernel(
-    "test:invoke_twice",
+CAMEL_PASS_KERNEL(
+    invokeTwiceKernel, "test:invoke_twice",
     [](const context_ptr_t &ctx, const PassArgs &) -> std::unique_ptr<GraphIRPass> {
         return std::make_unique<InvokeTwiceTestPass>(ctx);
     });
-
-} // namespace

@@ -1982,7 +1982,6 @@ slot_t FastVMSchedPass::invokeCallOrJit(
 
 namespace {
 
-using camel::execute::PassKernel;
 using camel::execute::pathArgument;
 
 FastVMConfig makeDefaultFastVmJitConfig() {
@@ -2006,10 +2005,13 @@ FastVMConfig makeDefaultFastVmJitConfig() {
     return config;
 }
 
+} // namespace
+
 /// `std::fvm` is the bytecode VM, and `std::jit` is the same VM with the JIT switched on;
 /// `std::jit` is the alias its declaration gives it.
-const PassKernel fastVmKernel(
-    "std:fvm", [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
+CAMEL_PASS_KERNEL(
+    fastVmKernel, "std:fvm",
+    [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         FastVMConfig config{};
         config.statsPath    = pathArgument(args, "stats");
         config.reportConfig = args.getBool("config");
@@ -2019,8 +2021,9 @@ const PassKernel fastVmKernel(
         return std::make_unique<FastVMSchedPass>(ctx, config);
     });
 
-const PassKernel fastVmJitKernel(
-    "std:jit", [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
+CAMEL_PASS_KERNEL(
+    fastVmJitKernel, "std:jit",
+    [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         FastVMConfig config     = makeDefaultFastVmJitConfig();
         config.statsPath        = pathArgument(args, "stats");
         config.reportConfig     = args.getBool("config");
@@ -2030,5 +2033,3 @@ const PassKernel fastVmJitKernel(
         camel::execute::askExecPlanCounts(args.getBool("counts"));
         return std::make_unique<FastVMSchedPass>(ctx, config);
     });
-
-} // namespace

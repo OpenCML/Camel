@@ -29,6 +29,7 @@
 #include "camel/profile/profile.h"
 #include "camel/runtime/canonical.h"
 #include "camel/runtime/facts.h"
+#include "camel/runtime/install.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/operator_reuse.h"
 #include "camel/runtime/reachable.h"
@@ -1219,6 +1220,10 @@ int main(int argc, char *argv[]) {
         return 1;
     }
     camel::initialize();
+    // The runtime library installs what it contributes here, at startup, and not while it
+    // loads: a pass registers from this entry (`camel/runtime/install.h`, S2 of the split
+    // design), so a static library contributes every kernel it was compiled with.
+    camel::runtime::install();
     phase::enableFromEnvironment();
     installCpuReport();
     // The command line is UTF-8 from here on: on Windows `wmain` is what receives it as UTF-16,

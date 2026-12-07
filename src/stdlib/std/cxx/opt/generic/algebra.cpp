@@ -289,8 +289,6 @@ AlgebraPass::apply(const camel::runtime::Program *program, std::ostream &) {
 
 namespace {
 
-using camel::execute::PassKernel;
-
 /// The algebraic simplification under the core's name: the rules library's pass
 /// (`rules::simplify`, or `rules::simplify strict=true` for `safe_fp=true`), so the laws live once,
 /// in stdlib/rules.cml. `neutral_only` has no library equivalent; it keeps the C++ reference mode
@@ -319,8 +317,10 @@ class RulesAlgebraPass final : public GraphIRPass {
     bool safeFp_;
 };
 
-const PassKernel algebraKernel(
-    "std:cxx::algebra",
+} // namespace
+
+CAMEL_PASS_KERNEL(
+    algebraKernel, "std:cxx::algebra",
     [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         if (args.getBool("neutral_only")) {
             return std::unique_ptr<GraphIRPass>(std::make_unique<AlgebraPass>(ctx, true));
@@ -329,5 +329,3 @@ const PassKernel algebraKernel(
             std::make_unique<RulesAlgebraPass>(ctx, args.getBool("safe_fp")));
     },
     true);
-
-} // namespace

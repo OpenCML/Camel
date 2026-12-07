@@ -43,6 +43,30 @@
             "from": "the diagnostic registry (kernel/diagnostics/registry.tsv), as regenerated above"
         },
         {
+            "file": "src/kernel/include/camel/execute/pass_kernels.kernel.generated.h",
+            "regenerate": "node scripts/generate-pass-kernel-registry.mjs",
+            "check": "node scripts/generate-pass-kernel-registry.mjs --check",
+            "from": "the CAMEL_PASS_KERNEL macros under src/kernel"
+        },
+        {
+            "file": "src/kernel/execute/pass_kernels.kernel.generated.cpp",
+            "regenerate": "node scripts/generate-pass-kernel-registry.mjs",
+            "check": "node scripts/generate-pass-kernel-registry.mjs --check",
+            "from": "the CAMEL_PASS_KERNEL macros under src/kernel"
+        },
+        {
+            "file": "src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.h",
+            "regenerate": "node scripts/generate-pass-kernel-registry.mjs",
+            "check": "node scripts/generate-pass-kernel-registry.mjs --check",
+            "from": "the CAMEL_PASS_KERNEL macros under src/stdlib/std"
+        },
+        {
+            "file": "src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.cpp",
+            "regenerate": "node scripts/generate-pass-kernel-registry.mjs",
+            "check": "node scripts/generate-pass-kernel-registry.mjs --check",
+            "from": "the CAMEL_PASS_KERNEL macros under src/stdlib/std"
+        },
+        {
             "file": "internal/reports/README.md",
             "regenerate": "node scripts/reports-index.mjs --write",
             "check": "node scripts/reports-index.mjs --check"
