@@ -2337,6 +2337,20 @@
             "new": "feat.consistency.comprehension_ordered/comprehension.atomic_update.values",
             "plan": "test/plans/feat/consistency/comprehension_ordered.plan.toml",
             "derived": true
-        }
+        },
+      {
+        "old": "opt.each_node/callee_write_is_refused",
+        "new": "opt.each_node/callee_write_is_taken",
+        "plan": "test/plans/feat/opt/each_node.plan.toml",
+        "split": false,
+        "derived": true
+      },
+      {
+        "old": "trans.cml/comprehension_prints_as_the_call_it_expands_to",
+        "new": "trans.cml/comprehension_prints_as_the_each_it_is",
+        "plan": "test/plans/feat/trans/cml.plan.toml",
+        "split": false,
+        "derived": true
+      }
       ]
 }
