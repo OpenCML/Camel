@@ -127,14 +127,19 @@ consistency.comprehension	each.race_with_a_function_value_arm_gives_the_first_ro
 consistency.comprehension	each.range_rounds_are_walked.prl	C-1207-525
 opt.each_node	callee_write_is_taken	C-1207-525
 runtime.range_function_value	range_function_value.element	C-1207-525
-# The two mm.writings cases that die of a signal before they print. The reading on 343c3d3a9f saw
-# `expected exit 0, got signal SIGSEGV (rc=139, 121.82 ms / 134.05 ms)`; the whole `RULES …` column
-# the case asserts on is missing, so the run produced no explanation (`output both empty`). The same
-# two read the same way on promotion 148's reading (run 20261207_140446_29048_owjh, rc=139 at 202.13
-# and 130.35 ms) and on promotion 150's (run 20261207_172610_42164_dy2o, rc=139 at 235.33 and
-# 153.16 ms), and both readings' own summary line counts `killed by a signal: 2` -- so the crash is
-# older than this batch and is not the rule-set default change (fa100a6b2a): it was already there
-# before that commit, and the case has been red since promotion 147.
+# The two mm.writings cases that die of a signal: rc=139. The output is empty because the pipe
+# buffer is lost with the signal -- that is not a crash before printing. The crash is at
+# test/passes/test/rules.cpp:183-184: `next_program->graph(id)` returns nullptr after
+# `session.commit()`, and the next line calls `nodeCount()` on it. A commit may retract only the
+# graphs the rewrite took the reader of; a declaration that had no reader before the commit (the
+# `fault_case` of these cases, say) is part of the program and is not taken away because it was
+# rewritten. The reading on 343c3d3a9f saw `expected exit 0, got signal SIGSEGV (rc=139, 121.82 ms /
+# 134.05 ms)`. The same two read the same way on promotion 148's reading (run
+# 20261207_140446_29048_owjh, rc=139 at 202.13 and 130.35 ms) and on promotion 150's (run
+# 20261207_172610_42164_dy2o, rc=139 at 235.33 and 153.16 ms), and both readings' own summary line
+# counts `killed by a signal: 2` -- so the crash is older than this batch and is not the rule-set
+# default change (fa100a6b2a): it was already there before that commit, and the case has been red
+# since promotion 147.
 mm.writings	rules.from_functions	C-1207-527
 mm.writings	rules.greedy	C-1207-527
 # An environment entry, not a card: `env-load-1207` is the host's load on the evening of 2026-12-07,
