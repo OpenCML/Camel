@@ -1,8 +1,8 @@
 /**
  * `node:child_process` with its window hidden on Windows.
  *
- * A script that starts git, node or a shell from a process without a console of its own -- the
- * coordinator's session, a merge seat, a monitor -- opens a console window for every child on
+ * A script that starts git, node or a shell from a process without a console of its own -- an
+ * agent's session, a merge seat, a monitor -- opens a console window for every child on
  * Windows unless the child is started with `windowsHide: true`. Those windows flash on the desktop
  * of whoever is using the workstation. Every script in this repository takes its child-process
  * functions from here, so the default is the hidden window and no call site has to remember it.
