@@ -122,7 +122,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "export_each_map"
-desc = "A comprehension lowered to one EACH node exports: the round of `[x * 2.0 for x in xs]` is a region of the EACH node rather than the `filter`-then-`map` call pair the default lowering writes, and the export emits every round once -- a `Gather` of the element and the round's own nodes -- and joins the results into the array the node's value is. The array states its length, so the model is a static subgraph and no `Loop` is emitted."
+desc = "A comprehension is the LOOP that collects its rounds, and the export keeps that shape: the round of `[x * 2.0 for x in xs]` is the LOOP's body -- the multiply of the element and the append of the round's value into the collection slot -- so the model is one `Loop` and the rounds are not unrolled into a per-round static subgraph (`Mul`, `Gather`, `Unsqueeze`, `Concat` at the top level are the unrolled shape and none is written), no array kernel (`Map`, `ReduceSum`) is left, and the model records the mark the comprehension wrote (`repetition.ordered=comprehension`) in the node's metadata. The values are the round's `2 * x`, compared by `ort_each_map`."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_each_map.cml"
 args = ["${case}"]
@@ -138,11 +138,12 @@ const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs'
 const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
 const model = readOnnxModel(path.join(input.test_tmp, 'export_each_map.onnx'))
 const count = (op) => model.ops.filter((o) => o === op).length
-assert(count('Loop') === 0, `the array states its length: no loop, got ${model.ops}`)
-assert(count('Mul') === 4, `one multiply per round, got ${model.ops}`)
-assert(count('Gather') === 4, `one element per round, got ${model.ops}`)
-assert(count('Unsqueeze') === 4 && count('Concat') === 1, `the rounds joined into the array, got ${model.ops}`)
+assert(count('Loop') === 1, `the rounds are one loop, got ${model.ops}`)
+assert(count('Mul') === 0 && count('Gather') === 0, `the rounds are not unrolled, got ${model.ops}`)
+assert(count('Unsqueeze') === 0 && count('Concat') === 0, `no per-round join is written, got ${model.ops}`)
 assert(count('Map') === 0 && count('ReduceSum') === 0, `no array kernel is left, got ${model.ops}`)
+const marks = Object.values(model.metadata).filter((v) => String(v).includes('repetition.ordered=comprehension'))
+assert(marks.length === 1, `the loop carries the mark the comprehension wrote, got ${JSON.stringify(model.metadata)}`)
 }
 """
 timeout_ms = 10000

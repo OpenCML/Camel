@@ -3970,8 +3970,12 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // the state the program sees (design principles 3.10; the tape autodiff and the exporter
     // read). The state stays the program's value and its gradient channel; the slot is
     // internal, and the FILL below hides it from the loop's users.
-    const std::vector<Type *> collected =
-        collectLoopAppends(bodyPart, gct, stateTypes, emptyInitial);
+    const std::vector<Type *> collected = collectLoopAppends(
+        bodyPart,
+        camel::core::loopHasIterable(gct->loopKind()),
+        gct->loopBody(),
+        stateTypes,
+        emptyInitial);
     Type *loopValueType = splitApplied ? splitValueType : stateType;
     if (!collected.empty()) {
         std::vector<Type *> components = stateTypes;
@@ -4773,6 +4777,19 @@ node_handle_t Builder::buildCollectedLoop(
             node_handle_t appended = currGraph_->addOperNode(loopType, appendArrayOper());
             linkNodes(LinkType::Norm, state, appended);
             linkNodes(LinkType::With, round, appended);
+            // The node is `append` by the id it was made with, and the collection recogniser reads
+            // a round's next state from the operator its record names -- the record a `->append<v>`
+            // call writes. Writing it here is the same step `inferLoopStateFromAppend` takes for a
+            // state whose type the append gives: one shape for the sentence the program wrote and
+            // the one the repetition stands for.
+            if (const oper_group_ptr_t group = importedOperatorGroupNamed("append");
+                group != nullptr) {
+                const std::vector<StaticArg> statics(1);
+                if (const auto resolved = group->resolve({resultType}, {loopType}, statics);
+                    resolved.has_value()) {
+                    currGraph_->retargetOperNode(appended, group, *resolved);
+                }
+            }
             return appended;
         };
         loopBody = buildArm(
@@ -4861,12 +4878,35 @@ node_handle_t Builder::buildCollectedLoop(
                 part.graph->edit().setRegionParams(part.region, params.build());
             });
     }
+    // The state the rounds hand on is the array they are collected in, and an array that starts
+    // empty and is only appended to is the collection slot the exporter and the tape autodiff read
+    // (design principles 3.10). The recogniser is the hand-written `loop … append` one, so a
+    // repetition and the loop it stands for are one shape and not two: the slot is internal, and
+    // the access after the LOOP gives the program the array of the rounds' results, which is the
+    // value the repetition is. A one-round join (`find`/`race`) collects nothing -- its state is
+    // the `T?` -- and keeps its own shape.
+    const std::vector<Type *> collected =
+        oneRound ? std::vector<Type *>{}
+                 : collectLoopAppends(loopBody, true, gct->eachBody(), {loopType}, {true});
+    Type *loopValueType = loopType;
+    if (!collected.empty()) {
+        std::vector<Type *> components{loopType};
+        for (Type *element : collected) {
+            components.push_back(ArrayType::create(element));
+        }
+        loopValueType = TupleType::create(components);
+    }
     // The LOOP: the sequence it walks is the repetition's space, and its one state starts empty or
     // `null`. A one-round join's loop asks its condition before each round -- the `while` that
     // stops it at the hit.
     node_handle_t loopNode = currGraph_->addRegionLoopNode(
         oneRound ? camel::core::LoopKind::ForWhile : camel::core::LoopKind::For,
-        loopType);
+        loopValueType);
+    if (!collected.empty()) {
+        currGraph_->edit().setLoopCollectionCount(
+            nodeIdOf(loopNode),
+            static_cast<uint32_t>(collected.size()));
+    }
     registerNodeOrigin(context_, loopNode, gct, "gir.loop");
     stampPermissions(loopNode);
     if (intervalIterable) {
@@ -4896,9 +4936,13 @@ node_handle_t Builder::buildCollectedLoop(
     linkNodes(LinkType::Norm, sequence, loopNode);
     linkNodes(LinkType::Norm, initial, loopNode);
     attachLoopParts(loopNode, loopBody, loopCond, gct);
-    // One state is its own value, so the loop node is what the repetition evaluates to.
+    // One state is its own value, so the state is what the repetition evaluates to: the LOOP's own
+    // value when there is no slot, and the state read out of a collecting LOOP's value when there
+    // is one. The slot beside it is the driver's business, not the program's.
+    node_handle_t loopValue =
+        collected.empty() ? loopNode : attachVisibleLoopState(loopNode, {loopType}, 0, gct);
     LEAVE("LOOP");
-    return loopNode;
+    return loopValue;
 }
 
 bool Builder::inferLoopStateFromAppend(
@@ -4957,8 +5001,8 @@ bool Builder::inferLoopStateFromAppend(
 }
 
 std::vector<Type *> Builder::collectLoopAppends(
-    const arm_ptr_t &body, const GCT::node_ptr_t &loop, const std::vector<Type *> &stateTypes,
-    const std::vector<bool> &emptyInitial) {
+    const arm_ptr_t &body, bool hasIterable, const GCT::node_ptr_t &stateOrigin,
+    const std::vector<Type *> &stateTypes, const std::vector<bool> &emptyInitial) {
     const size_t stateCount = stateTypes.size();
     if (stateCount == 0 || emptyInitial.size() != stateCount || body->returned) {
         return {};
@@ -4968,7 +5012,7 @@ std::vector<Type *> Builder::collectLoopAppends(
     if (returned == nullptr) {
         return {};
     }
-    const size_t portBase = camel::core::loopHasIterable(loop->loopKind()) ? 1 : 0;
+    const size_t portBase = hasIterable ? 1 : 0;
     std::vector<node_handle_t> next(stateCount, nullptr);
     if (stateCount == 1) {
         next[0] = returned;
@@ -4999,6 +5043,9 @@ std::vector<Type *> Builder::collectLoopAppends(
             !nodeIsKind(next[j], runtime::GCNodeKind::Oper)) {
             continue;
         }
+        // The operator is read the way a draft node holds it: as the record of the call the builder
+        // resolved, which is what a `->append<v>` writes and what the repetition's own append now
+        // writes too. A name is not what a shape is read from.
         const oper_idx_ptr_t *op = nodeGraphOf(next[j])->operTarget(next[j]);
         if (op == nullptr) {
             continue;
@@ -5063,7 +5110,7 @@ std::vector<Type *> Builder::collectLoopAppends(
     body->output = result;
     body->value  = result;
     body->type   = resultType;
-    registerNodeOrigin(context_, result, loop->loopBody(), "gir.loop.collect");
+    registerNodeOrigin(context_, result, stateOrigin, "gir.loop.collect");
     return collected;
 }
 
