@@ -647,18 +647,7 @@ class Builder {
         }
         ~AttrScope() { current = outer; }
     };
-    /// What the decorators of the function `func` (a FUNC with ANNO children) grant as the
-    /// program is built, and how many of them do. The attribute-decorator mechanism is removed
-    /// (release 0.3.0), so no decorator grants anything: this is always `kNoAttrs` and zero, and
-    /// a decorator is applied when the decorated function is made, as any call is.
-    std::pair<camel::core::attr::AttrSetId, size_t> staticGrantsOf(const GCT::node_ptr_t &func);
-    /// The attributes one decorator grants as the program is built; nullopt when it is not
-    /// such a decorator (see staticGrantsOf). Remembered per ANNO node.
-    std::optional<camel::core::attr::AttrSetId> staticGrantOf(const GCT::node_ptr_t &anno);
-    std::unordered_map<const GCT::Node *, std::optional<camel::core::attr::AttrSetId>>
-        staticGrants_;
-    /// The decorators of `func` that are applied to its function value (the ones
-    /// staticGrantsOf does not take), outermost first.
+    /// The decorators of `func` that are applied to its function value, outermost first.
     std::vector<GCT::node_ptr_t> appliedDecoratorsOf(const GCT::node_ptr_t &func);
     /// A call of a decorated block (`@d { ... }`: a LINK of a FUNC with decoratedBlock()).
     node_handle_t visitDecoratedBlock(const GCT::node_ptr_t &link, bool unused);

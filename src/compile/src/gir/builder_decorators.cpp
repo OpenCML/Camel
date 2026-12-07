@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Decorators and tags: the attributes a decorator grants to a function and the graph a
- * decorated block becomes.
+ * Decorators and tags: the graph a decorated block becomes and the value a decorator makes of a
+ * function.
  */
 
 #include "builder.h"
@@ -12,7 +12,6 @@
 
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/numeric_convert.h"
-#include "camel/core/operator_names.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/execute/entry_args.h"
 #include "camel/runtime/control.h"
@@ -21,7 +20,6 @@
 #include "camel/utils/scope.h"
 #include "camel/utils/str.h"
 #include "camel/utils/type.h"
-#include "core/module/entity_internal.h"
 
 #include "camel/core/operator_traits.h"
 #include "camel/core/type/collection.h"
@@ -145,136 +143,7 @@ compile_graph_ptr_t Builder::buildDecoratedGraph(
     return decoratedGraph;
 }
 
-// ---- Decorators that grant attributes, decorated blocks (language reference 7.6) ------------
-
-std::optional<camel::core::attr::AttrSetId> Builder::staticGrantOf(const GCT::node_ptr_t &anno) {
-    if (auto it = staticGrants_.find(anno); it != staticGrants_.end()) {
-        return it->second;
-    }
-    // Asked first where the decorator is written (visitFuncNode before it enters the
-    // function, registerGenericTemplates): the names of the decorator and of its arguments are
-    // resolved there.
-    const auto compute = [&]() -> std::optional<camel::core::attr::AttrSetId> {
-        const GCT::node_ptr_t expr = anno->at(0);
-        GCT::node_ptr_t callee     = expr;
-        if (expr->type() == GCT::NodeKind::WITH) {
-            callee = expr->at(0);
-        }
-        // A name the program binds itself (a value, a function, a generic function) is not
-        // the operator: the decorator is applied as any other.
-        const auto programName = [&](const std::string &written) {
-            const std::string name = moduleLevelName(written);
-            return nodeAt(name).has_value() || templateScope_->get(name).has_value() ||
-                   graphsAt(name).has_value() || decoratedGraphAt(name).has_value() ||
-                   (unit_ != nullptr && unit_->values.contains(name));
-        };
-        // The entity an imported name stands for, read from the rows `name_layers.h` lists, in that
-        // order: this probe wants an entity, not a value or a type, so each row reads the import
-        // bindings, and a row it has no reading of answers "not this row's".
-        using EntityAnswer = RowAnswer<camel::core::module::entity>;
-        const auto imported =
-            [&](const GCT::node_ptr_t &ref) -> std::optional<camel::core::module::entity> {
-            const std::string written = ref->name();
-            if (programName(written) || isOperatorName(written)) {
-                return std::nullopt;
-            }
-            const auto answer = firstRowHolding<camel::core::module::entity>(
-                rowsFrom(NameRow::ImportedByName), [&](NameRow row) -> EntityAnswer {
-                    switch (row) {
-                    case NameRow::ImportedByName: {
-                        if (!module_->hasImportedRef(written, ImportLayer::Named)) {
-                            return EntityAnswer::absent();
-                        }
-                        if (auto named = importedEntity(written, ImportLayer::Named);
-                            named.has_value()) {
-                            return EntityAnswer::has(*named);
-                        }
-                        return EntityAnswer::nothing();
-                    }
-                    case NameRow::UsingNamespace: {
-                        auto match = throughUsing(written, ref);
-                        if (!match.has_value()) {
-                            return EntityAnswer::absent();
-                        }
-                        if (!match->ownName.empty()) {
-                            // A name of this module a `using` opened: no entity of another
-                            // module stands behind it.
-                            return EntityAnswer::nothing();
-                        }
-                        if (!match->entity.has_value()) {
-                            return EntityAnswer::nothing();
-                        }
-                        return EntityAnswer::has(*match->entity);
-                    }
-                    case NameRow::AmbientImport: {
-                        if (!module_->hasImportedRef(written, ImportLayer::Ambient)) {
-                            return EntityAnswer::absent();
-                        }
-                        if (auto ambient = importedEntity(written, ImportLayer::Ambient);
-                            ambient.has_value()) {
-                            return EntityAnswer::has(*ambient);
-                        }
-                        return EntityAnswer::nothing();
-                    }
-                    case NameRow::Local:
-                    case NameRow::Module:
-                    case NameRow::BlockHead:
-                    case NameRow::EveryImport:
-                    case NameRow::Prelude:
-                        // The scopes, a headed block's module and the module's own names are not
-                        // what this probe reads, and the walk starts at the named imports: the
-                        // rows above that one are named here so the switch writes every row out,
-                        // and they are never asked.
-                        return EntityAnswer::absent();
-                    }
-                    return EntityAnswer::absent();
-                });
-            return answer.found;
-        };
-        if (callee->type() != GCT::NodeKind::DREF) {
-            return std::nullopt;
-        }
-        const auto entity = imported(callee);
-        if (!entity.has_value() || !entity->isOperGroup() ||
-            entity->operGroup()->resolvers().size() != 1) {
-            return std::nullopt;
-        }
-        // The attribute-decorator mechanism is removed (release 0.3.0): no operator grants an
-        // attribute when it is used as a decorator, so the graph builder applies none.
-        return std::nullopt;
-    };
-    std::optional<camel::core::attr::AttrSetId> result;
-    try {
-        result = compute();
-    } catch (const BuildAbortException &) {
-        result = std::nullopt; // reported, if at all, when the decorator is applied
-    }
-    staticGrants_.emplace(anno, result);
-    return result;
-}
-
-std::pair<camel::core::attr::AttrSetId, size_t>
-Builder::staticGrantsOf(const GCT::node_ptr_t &func) {
-    std::vector<GCT::node_ptr_t> annos;
-    for (size_t i = 2; i < func->size(); ++i) {
-        if (func->at(i) && func->at(i)->type() == GCT::NodeKind::ANNO) {
-            annos.push_back(func->at(i));
-        }
-    }
-    camel::core::attr::AttrSetId granted = camel::core::attr::kNoAttrs;
-    size_t count                         = 0;
-    // The decorator written last applies first: a run of granting ones from there is applied
-    // to the function as written, before any other decorator sees it.
-    for (auto it = annos.rbegin(); it != annos.rend(); ++it) {
-        const auto grant = staticGrantOf(*it);
-        if (!grant.has_value()) {
-            break;
-        }
-        granted = camel::core::attr::unite(granted, *grant);
-        ++count;
-    }
-    return {granted, count};
-}
+// ---- Decorated blocks (language reference 7.6) ---------------------------------------------
 
 std::vector<GCT::node_ptr_t> Builder::appliedDecoratorsOf(const GCT::node_ptr_t &func) {
     std::vector<GCT::node_ptr_t> annos;
@@ -283,7 +152,6 @@ std::vector<GCT::node_ptr_t> Builder::appliedDecoratorsOf(const GCT::node_ptr_t 
             annos.push_back(func->at(i));
         }
     }
-    annos.resize(annos.size() - staticGrantsOf(func).second);
     return annos;
 }
 
@@ -295,15 +163,9 @@ node_handle_t Builder::visitDecoratedBlock(const GCT::node_ptr_t &link, bool unu
     // block's, and is dropped when nothing takes the block's value.
     const GCT::node_ptr_t func = link->at(0);
     const GCT::node_ptr_t body = func->at(1);
-    staticGrantsOf(func); // resolved here, where the decorators are written
     const std::vector<GCT::node_ptr_t> decorators = appliedDecoratorsOf(func);
     if (decorators.empty()) {
-        // Every decorator grants attributes as the program is built: what they make is the
-        // block's own function with the attributes, called here, which is the block itself
-        // with the attributes. Built in place, as the same block without decorators is.
-        AttrScope attrs(
-            currentAttrs_,
-            camel::core::attr::unite(currentAttrs_, staticGrantsOf(func).first));
+        // A block with no decorators is the block itself, built in place as a plain block is.
         unusedStatement_     = unused ? body : nullptr;
         node_handle_t result = visitExecNode(body);
         LEAVE("DECORATED_BLOCK");
