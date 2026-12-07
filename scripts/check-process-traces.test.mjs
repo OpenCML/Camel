@@ -108,6 +108,12 @@ const cases = [
     // A page's line is prose in full: a page has no comment syntax, so a dated sentence in it is
     // read the way a comment is.
     ['docs', 'language/03_program_model.md', 'This was measured on the pool at D:\\Projects\\Camel-wt in November.\n'],
+    // The English phrase for a state the code has left, where that phrase was found.
+    ['src', 'autodiff/tape.cpp', "// The read used to be the record's `kind` field; the view answers instead.\n"],
+    // A document's section named as the authority for a rule.
+    ['src', 'kernel/runtime/stream.h', '/// A paused producer outlives the frames opened after it (streams-core-spec 180).\n'],
+    // A decision of a design document, cited without its year.
+    ['src', 'kernel/runtime/pull.h', '/// The activation belongs to the place that pulls it (the notes 7, D6).\n'],
 ];
 
 const clean = [
@@ -154,6 +160,11 @@ const clean = [
     // `\/` inside a regex is an escaped slash, not the start of a comment: reading it as `//` turned
     // the rest of the line into prose once already.
     ['internal/tools/anon', 'paths.mjs', "const scrub = (text) => text.replace(/\\binternal\\//g, 'notes/')\n"],
+    // The other side of each word added above: a phrase that only looks like the narration, a name
+    // that only looks like a section, and a label with no citation around it.
+    ['src', 'kernel/core/pool.cpp', '// The buffer is used to hold the pair between two pushes.\n'],
+    ['scripts', 'doc-links.mjs', '// The tool reads `camel-spec.md` and stops at its first heading.\n'],
+    ['src', 'kernel/core/grid.cpp', '// Every node is a D6 cell of the grid, and the walk visits them in order.\n'],
 ];
 
 function tree(files) {
