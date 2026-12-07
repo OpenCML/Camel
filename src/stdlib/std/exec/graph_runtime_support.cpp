@@ -370,6 +370,34 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         return brch;
     };
 
+    // The repetition a node belongs to: the node is a LOOP or an EACH, or a member of one of its
+    // regions. Anything else belongs to no repetition and gets kInvalidNodeRef. `Annotate` kinds
+    // are looked through by `regions.controlOf`, so a member of a loop that sits in an annotate
+    // region answers with the loop, not with the annotate region.
+    const auto repetitionPieceOf = [&](gc_node_ref_t index) -> gc_node_ref_t {
+        const auto *node = graph->node(index);
+        if (node == nullptr) {
+            return camel::runtime::kInvalidNodeRef;
+        }
+        if (node->kind == camel::runtime::GCNodeKind::Loop ||
+            node->kind == camel::runtime::GCNodeKind::Each) {
+            return index;
+        }
+        const uint32_t control = regions.controlOf(index);
+        if (control == 0) {
+            return camel::runtime::kInvalidNodeRef;
+        }
+        const camel::runtime::GCRegion *region = graph->region(control);
+        if (region == nullptr) {
+            return camel::runtime::kInvalidNodeRef;
+        }
+        const bool inRepetition = region->kind == camel::runtime::GCRegionKind::LoopBody ||
+                                  region->kind == camel::runtime::GCRegionKind::LoopCond ||
+                                  region->kind == camel::runtime::GCRegionKind::EachBody ||
+                                  region->kind == camel::runtime::GCRegionKind::EachCond;
+        return inRepetition ? region->owner : camel::runtime::kInvalidNodeRef;
+    };
+
     // The owner of a region (a BRCH or a LOOP) takes the wait an order edge brings into it, so its
     // live order predecessors outside the region are laid out before it. One rule for both owners;
     // `inside` says which nodes are the region's own.
@@ -397,6 +425,34 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         // asks for the BRCH, for its merge or for a member of one of its arms gets all of it.
         if (const gc_node_ref_t piece = branchPieceOf(index);
             piece != camel::runtime::kInvalidNodeRef && piece != index && state[piece] == 0) {
+            visit(piece);
+            if (state[index] == 2) {
+                return;
+            }
+        }
+        // A repetition is one piece for a reason the branch rule above does not cover: no edge
+        // orders a node of a loop against the other nodes of the same loop, so one member can be
+        // reached from outside the repetition -- by the write a statement after the loop owes its
+        // region, by the value the exit takes from what a round made, by an order edge from the
+        // statement written next. Laid out there, that member stood alone where its reader was, and
+        // the loop's own inputs followed it: its sequence and its first state, and the port its
+        // rounds are counted in, which is a with input of the node and no node of a region. The
+        // port then stood between the loop's nodes and the loop, and the plan refused a loop whose
+        // nodes are not one contiguous range in the execution order (ExecPlan's loop tables): a
+        // round begins at the first of the loop's nodes and the node ends it, so anything else in
+        // between runs as part of every round.
+        //
+        // So whoever asks for a member gets the whole repetition, the way a branch hands out its
+        // arms: the owner is laid out first, the member asked for is laid out inside it, and what
+        // the owner lays out is the one range the plan is about. The owner reads what its regions
+        // read from outside first (the LOOP and EACH cases below), so nothing of another piece
+        // lands between the range and the node that ends a round. The owner is laid out only where
+        // the execution holds it: a member a rewrite left with a reader outside its region does not
+        // make the repetition run, and `live` is what the walk holds -- the owner is in it whenever
+        // something reads what the repetition answers.
+        if (const gc_node_ref_t piece = repetitionPieceOf(index);
+            piece != camel::runtime::kInvalidNodeRef && piece != index && state[piece] == 0 &&
+            piece < live.size() && live[piece] != 0) {
             visit(piece);
             if (state[index] == 2) {
                 return;

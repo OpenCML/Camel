@@ -66,15 +66,16 @@ class RegionEffectsPrinter : public RuntimeGraphRewritePass {
                     os << " overlap=" << (camel::runtime::roundsOverlap(*program, *graph, ref) ? "yes" : "no");
                     os << " conflict=" << (camel::runtime::roundsConflict(*program, *graph, ref) ? "yes" : "no");
                 }
-                // A LOOP that a comprehension fell back to says why it is a LOOP; a loop the
-                // program wrote carries nothing and prints nothing here. The attribute is the
-                // graph's own answer, so the pass asks the graph rather than recomputing it.
-                const auto reasonKey = camel::core::attr::findKey("fallback.reason");
-                if (reasonKey.has_value()) {
-                    const camel::core::attr::AttrValueId reason =
-                        camel::core::attr::valueOf(graph->nodeAttrs(ref), *reasonKey);
-                    if (reason != camel::core::attr::kNoValue) {
-                        os << " fallback.reason=" << camel::core::attr::valueText(reason);
+                // A LOOP that collects a repetition's rounds says which word it was written as
+                // (`comprehension`); a loop the program wrote carries nothing and prints nothing
+                // here. The attribute is the graph's own answer, so the pass asks the graph rather
+                // than recomputing it.
+                const auto markKey = camel::core::attr::findKey("repetition.ordered");
+                if (markKey.has_value()) {
+                    const camel::core::attr::AttrValueId ordered =
+                        camel::core::attr::valueOf(graph->nodeAttrs(ref), *markKey);
+                    if (ordered != camel::core::attr::kNoValue) {
+                        os << " repetition.ordered=" << camel::core::attr::valueText(ordered);
                     }
                 }
                 os << "\n";

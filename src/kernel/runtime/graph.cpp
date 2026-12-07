@@ -418,6 +418,7 @@ struct GraphArenaLayout {
     size_t normPortBytes    = 0;
     size_t withPortBytes    = 0;
     size_t closureBytes     = 0;
+    size_t localPortBytes   = 0;
     size_t frameLayoutBytes = 0;
     size_t totalBytes       = 0;
 };
@@ -470,11 +471,14 @@ GraphArenaLayout planGraphArenaLayout(
         .closureBytes = camel::core::mm::alignUp(
             bytesForArray<gc_node_ref_t>(payload.closureCount),
             alignof(gc_node_ref_t)),
+        .localPortBytes = camel::core::mm::alignUp(
+            bytesForArray<gc_node_ref_t>(payload.localPortCount),
+            alignof(gc_node_ref_t)),
     };
     const size_t beforeFrameLayout =
         layout.graphBytes + layout.refBytes + layout.refRoleBytes + layout.tupleBytes +
         layout.chunkDirBytes + layout.regionBytes + layout.regionPortBytes + layout.writingBytes +
-        layout.normPortBytes + layout.withPortBytes + layout.closureBytes;
+        layout.normPortBytes + layout.withPortBytes + layout.closureBytes + layout.localPortBytes;
     // The frame layout comes last. The arrays before it may end at any 4-byte boundary, so the
     // padding up to the layout's alignment is part of its share.
     if (frameSlots) {
@@ -575,6 +579,141 @@ void validateRuntimeRegions(const GCGraph *graph) {
     }
 }
 
+/// The operator a `yield` is (streams note 1.2): `std:op/yield`, whose first input is the producing
+/// construction's local resource. The operator arrives with the front end that builds a producer,
+/// so until then no graph has one, and the two rules below that read it hold vacuously.
+inline constexpr std::string_view kYieldOperatorUri = "std:op/yield";
+
+/// The checks a commit owes about a construction's local resource port (streams note 1.6): where it
+/// may be, who may read it, and what a `yield`'s first input may point at.
+///
+/// "Exactly one" is asked as "at most one, and it is a port of the function body". The storage
+/// holds one reference -- a graph's exit is one stream or none -- so a second one is not a state
+/// the encoding can be in; and "a place that must have one has none" is not askable here, because a
+/// graph's exit being a stream *is* its local port's presence (streams note 1.1: the region's port
+/// says so, and no flag beside it does). The two halves that remain are what a graph read back can
+/// still be wrong about, and they are what this asks.
+void validateRuntimeLocalPorts(const GCGraph *graph) {
+    const auto localPorts = graph->localPorts();
+    if (localPorts.size() > 1) {
+        throw std::runtime_error(
+            std::format(
+                "Runtime graph '{}' has {} local resource ports; a graph's exit is one stream or "
+                "none.",
+                graph->name(),
+                localPorts.size()));
+    }
+    if (localPorts.empty()) {
+        return;
+    }
+    const gc_node_ref_t port = localPorts.front();
+    if (port == kInvalidNodeRef || !graph->containsNodeRef(port)) {
+        throw std::runtime_error(
+            std::format(
+                "Runtime graph '{}' names {} as its local resource port, which is not a node of "
+                "it.",
+                graph->name(),
+                port));
+    }
+    const GCNode *node = graph->node(port);
+    if (node == nullptr || node->kind != GCNodeKind::Port) {
+        throw std::runtime_error(
+            std::format(
+                "Runtime graph '{}' names node {} as its local resource port, and that node is not "
+                "a PORT: the local resource is a port of the region it belongs to, not a value a "
+                "node computes.",
+                graph->name(),
+                port));
+    }
+    if (graph->nodeRegion(port) != 0) {
+        throw std::runtime_error(
+            std::format(
+                "Runtime graph '{}' has its local resource port at node {}, in region {}: the port "
+                "of a graph's own stream is a port of the function body, so that it is read "
+                "whenever the body runs.",
+                graph->name(),
+                port,
+                graph->nodeRegion(port)));
+    }
+    // Who may read it: the first input of a `yield`, and the exit gate's data input. A reader that
+    // is neither would carry the resource out of the construction, which is the one thing the port
+    // is not for (it is not a parameter, so nothing at a call site may name it).
+    for (gc_node_ref_t reader : graph->normUsersOf(port)) {
+        const GCNode *readerNode = graph->node(reader);
+        if (readerNode == nullptr) {
+            continue;
+        }
+        if (readerNode->kind == GCNodeKind::Gate) {
+            continue;
+        }
+        if (readerNode->kind == GCNodeKind::Oper &&
+            graph->nodeBodyAs<GCOperBody>(reader)->uri() == kYieldOperatorUri) {
+            continue;
+        }
+        throw std::runtime_error(
+            std::format(
+                "Runtime graph '{}' has its local resource port at node {} read by node {} (kind "
+                "{}): the only readers of a local resource are a `yield` and the exit gate that "
+                "hands the stream on.",
+                graph->name(),
+                port,
+                reader,
+                static_cast<int>(readerNode->kind)));
+    }
+    // A `yield` writes the local resource of its own construction: its first input is a port of the
+    // region the `yield` sits in, or of one of that region's ancestors -- the innermost
+    // construction whose exit is a stream (streams note 1.2). A port outside that chain belongs to
+    // a construction the `yield` cannot see.
+    for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
+        const GCNode *candidate = graph->node(ref);
+        if (candidate == nullptr || candidate->kind != GCNodeKind::Oper) {
+            continue;
+        }
+        if (graph->nodeBodyAs<GCOperBody>(ref)->uri() != kYieldOperatorUri) {
+            continue;
+        }
+        const auto inputs = graph->normInputsOf(ref);
+        const gc_node_ref_t target =
+            inputs.empty() ? kInvalidNodeRef : static_cast<gc_node_ref_t>(inputs.front());
+        const GCNode *targetNode = target == kInvalidNodeRef ? nullptr : graph->node(target);
+        if (targetNode == nullptr || targetNode->kind != GCNodeKind::Port) {
+            throw std::runtime_error(
+                std::format(
+                    "Runtime graph '{}' has a `yield` at node {} whose first input is {}, not a "
+                    "port of the construction it writes.",
+                    graph->name(),
+                    ref,
+                    target));
+        }
+        const uint32_t writes = graph->nodeRegion(target);
+        bool onTheChain       = false;
+        uint32_t region       = graph->nodeRegion(ref);
+        for (;;) {
+            if (region == writes) {
+                onTheChain = true;
+                break;
+            }
+            if (region == 0) {
+                break;
+            }
+            region = graph->region(region)->parent;
+        }
+        if (!onTheChain) {
+            throw std::runtime_error(
+                std::format(
+                    "Runtime graph '{}' has a `yield` at node {} (region {}) writing the port at "
+                    "node {}, which is in region {}: a `yield` writes the local resource of its "
+                    "own "
+                    "construction or of one it is nested in.",
+                    graph->name(),
+                    ref,
+                    graph->nodeRegion(ref),
+                    target,
+                    writes));
+        }
+    }
+}
+
 void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
     if (!graph) {
         return;
@@ -658,6 +797,13 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
     for (gc_node_ref_t ref : graph->closureNodes()) {
         validateRef(ref, "closure-node");
     }
+    for (gc_node_ref_t ref : graph->localPorts()) {
+        validateRef(ref, "local-port");
+    }
+    // The local resource port: where it may be, who may read it, and what a `yield` writes. Nothing
+    // builds one yet, so this answers "nothing to check" for every graph in the tree, and will
+    // answer for the graphs the front end starts producing.
+    validateRuntimeLocalPorts(graph);
     const size_t runtimeSlotCount = graph->runtimeDataType() ? graph->runtimeDataType()->size() : 0;
     const size_t staticSlotCount  = graph->staticSlots().size();
 
@@ -1077,7 +1223,10 @@ GCGraphPayloadShape describeDraftPayload(const GraphDraft &draft, const DraftPay
         .normPortCount    = static_cast<gc_cnt_t>(draft.normPorts().size()),
         .withPortCount    = static_cast<gc_cnt_t>(draft.withPorts().size()),
         .closureCount     = static_cast<gc_cnt_t>(draft.closureNodes().size()),
-        .permissions      = std::any_of(
+        // One or none: the graph's local resource port is a single port of region 0 when its exit
+        // is a stream (PortGroup::Local), and no graph has one until the front end builds one.
+        .localPortCount = static_cast<gc_cnt_t>(draft.localPort() == kInvalidNodeRef ? 0 : 1),
+        .permissions    = std::any_of(
             plan.nodes.begin(),
             plan.nodes.end(),
             [&](const auto &planned) { return draft.nodePermissions(planned.draftId) != 0; }),
@@ -1349,6 +1498,14 @@ void emitDraftPayload(
     }
     for (size_t i = 0; i < draft.closureNodes().size(); ++i) {
         payload.closure[i] = plan.runtimeRefsByDraftId[draft.closureNodes()[i]];
+    }
+    // The graph's local resource port, when the draft has one (PortGroup::Local): a single port, so
+    // it follows the same numbering as the other ports -- a port the encoding does not keep is
+    // "none", as one to a node a rewrite erased is.
+    if (draft.localPort() != kInvalidNodeRef) {
+        payload.localPorts[0] = draft.localPort() < plan.runtimeRefsByDraftId.size()
+                                    ? plan.runtimeRefsByDraftId[draft.localPort()]
+                                    : kInvalidNodeRef;
     }
 
     // The regions: the node references in them follow the numbering of the nodes; one to a node
@@ -2192,12 +2349,14 @@ allocPayloadInArena(FixedBufferAllocator &arena, const GCGraphPayloadShape &shap
     payload.normPorts        = arenaAllocArray<gc_node_ref_t>(arena, shape.normPortCount);
     payload.withPorts        = arenaAllocArray<gc_node_ref_t>(arena, shape.withPortCount);
     payload.closure          = arenaAllocArray<gc_node_ref_t>(arena, shape.closureCount);
+    payload.localPorts       = arenaAllocArray<gc_node_ref_t>(arena, shape.localPortCount);
     payload.nodeCount        = shape.nodeCount;
     payload.edgeCount        = shape.edgeCount;
     payload.payloadWordCount = shape.payloadWordCount;
     payload.normPortCount    = shape.normPortCount;
     payload.withPortCount    = shape.withPortCount;
     payload.closureCount     = shape.closureCount;
+    payload.localPortCount   = shape.localPortCount;
     return payload;
 }
 
@@ -2233,12 +2392,14 @@ GCGraphPayloadArena makePayloadArenaView(GCGraphNativePayload &payload, PayloadS
         .normPorts        = payload.normPorts,
         .withPorts        = payload.withPorts,
         .closure          = payload.closure,
+        .localPorts       = payload.localPorts,
         .nodeCount        = payload.nodeCount,
         .edgeCount        = payload.edgeCount,
         .payloadWordCount = payload.payloadWordCount,
         .normPortCount    = payload.normPortCount,
         .withPortCount    = payload.withPortCount,
         .closureCount     = payload.closureCount,
+        .localPortCount   = payload.localPortCount,
         .entryNode        = payload.entryNode,
         .exitNode         = payload.exitNode,
         .outputNode       = payload.outputNode,
@@ -3681,6 +3842,14 @@ std::span<const gc_node_ref_t> GCGraph::closureNodes() const {
         return {};
     }
     return {payload.closure, payload.closureCount};
+}
+
+std::span<const gc_node_ref_t> GCGraph::localPorts() const {
+    const auto &payload = nativePayload_;
+    if (!payload.localPorts || payload.localPortCount == 0) {
+        return {};
+    }
+    return {payload.localPorts, payload.localPortCount};
 }
 
 gc_cnt_t GCGraph::armCountOf(gc_node_ref_t brchRef) const {

@@ -1582,6 +1582,9 @@ const PINNED_COVERAGE_EXCEPTIONS = [
 // which puts the reading at "325 of 344 (3 named exception(s), 16 with no assertion)". The record
 // did not move, and it is not raised to 19 to admit the gap: a code that arrives without a case
 // that asserts it is a case to write, not a floor to lower.
+//
+// `SemanticDiag::EachFallbackToOrderedLoop` was later deleted along with the front-end lowering it
+// reported, so the night's three are two.
 const PINNED_COVERAGE_RECORDED = 16
 
 if (mode === '--pinned-coverage' || mode === '--pinned-coverage-check') {

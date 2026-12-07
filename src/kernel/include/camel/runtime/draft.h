@@ -677,6 +677,18 @@ class GraphDraft : public camel::graph::Graph {
     std::span<const gc_node_ref_t> normPorts() const { return normPorts_; }
     std::span<const gc_node_ref_t> withPorts() const { return withPorts_; }
     std::span<const gc_node_ref_t> closureNodes() const { return closureNodes_; }
+    /// The graph's local resource port, when its exit is a stream (`PortGroup::Local`): the one
+    /// `PORT` of region 0 that the body's `yield`s write and that the exit hands on.
+    /// `kInvalidNodeRef` when the graph has none, which is every graph whose exit is not a stream.
+    gc_node_ref_t localPort() const { return localPort_; }
+    /// Sets it; `kInvalidNodeRef` clears it, which is what erasing the port node does. This is an
+    /// edit like any other the draft counts (`mutations_`, which every setter here bumps): a commit
+    /// encodes a graph whose draft was edited, so a port set here and not counted would be a change
+    /// the graph it publishes does not have.
+    void setLocalPort(gc_node_ref_t port) {
+        ++mutations_;
+        localPort_ = port;
+    }
 
     std::span<const slot_t> staticSlots() const { return staticSlots_; }
     std::span<camel::core::type::Type *const> staticSlotTypes() const { return staticSlotTypes_; }
@@ -1747,6 +1759,10 @@ class GraphDraft : public camel::graph::Graph {
     std::vector<gc_node_ref_t> normPorts_;
     std::vector<gc_node_ref_t> withPorts_;
     std::vector<gc_node_ref_t> closureNodes_;
+    /// The graph's local resource port (`PortGroup::Local`), or `kInvalidNodeRef`. One port and not
+    /// a list: a graph's exit is one stream or none, and "exactly one" is what the commit checks
+    /// ask of it, so a list would only be a place for a second one to hide.
+    gc_node_ref_t localPort_ = kInvalidNodeRef;
     std::vector<slot_t> staticSlots_;
     std::vector<camel::core::type::Type *> staticSlotTypes_;
     std::vector<GraphId> dependencies_;

@@ -64,6 +64,9 @@ class Walker {
         h.str(graph->funcType() != nullptr ? graph->funcType()->mangle() : std::string_view{});
         h.u64(graph->normPorts().size());
         h.u64(graph->withPorts().size());
+        // The local resource port, when the exit is a stream: a graph that has one is not the graph
+        // without it, and the port node itself is hashed by the walk like any other node.
+        h.u64(graph->localPorts().size());
         h.u64(static_cast<uint64_t>(graph->returnKind()));
         stack_.push_back(graph);
         regions_.push_back(regionsOf(*graph));

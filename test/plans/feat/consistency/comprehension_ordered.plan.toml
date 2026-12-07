@@ -1,0 +1,63 @@
+id = "feat.consistency.comprehension_ordered"
+order = 507
+tier = "fast"
+tags = ["feat", "consistency", "comprehension", "each"]
+
+# A comprehension's rounds are ordered: the front end builds the LOOP that collects them, whatever
+# the rounds touch, and the unordered shape is a pass's answer for the rounds it can show do not
+# meet (design principles 3.6). The LOOP carries the word it was written as
+# (`repetition.ordered="comprehension"`), which `test::region_effects` prints beside the node's
+# kind; a loop the program wrote carries no mark. The values are the ordered lowering's either way,
+# so the shape is what these entries read.
+[defaults]
+kind = "behavior"
+backends = ["nvm"]
+timeout_ms = 30000
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "comprehension.ordered.unnamed"
+desc = "A round that calls a function value the graph knows only by its type still runs in the rounds' order: the comprehension is the LOOP that collects them, and the calls run once each, in the order written."
+case = "../../../cases/consistency/comprehension/fallback_reason_unnamed.cml"
+args = ["${case}", "std::nvm"]
+expect_stdout_exact = "round 1\nround 2\nround 3\n[2, 3, 4]\n"
+
+# Rounds that write a resource -- one whose declaration lets two writes cross each other, and one
+# that does not -- are the same shape: two LOOPs that collect in the rounds' order, each saying with
+# `repetition.ordered="comprehension"` which word made it. Whether the rounds may overlap is the
+# pass's question, and it asks it of this LOOP; the front end declares nothing.
+[[tests]]
+name = "comprehension.writes_a_resource.stays_a_loop"
+desc = "Both comprehensions of the case are LOOPs that collect in the rounds' order and carry `repetition.ordered=\"comprehension\"`; neither is an EACH before `std::opt` has run. The values are the rounds' in both."
+case = "../../../cases/consistency/comprehension/unordered_writes_overlap.cml"
+args = ["${case}", "test::region_effects", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["kg=LOOP", "repetition.ordered=\"comprehension\"", "REGION-FX done"]
+expect_output_not_contains = ["kg=EACH"]
+
+[[tests]]
+name = "comprehension.writes_a_resource.values"
+desc = "The values of the two comprehensions are the rounds' values in the rounds' order."
+case = "../../../cases/consistency/comprehension/unordered_writes_overlap.cml"
+args = ["${case}", "std::nvm"]
+expect_stdout_exact = "[2, 3, 4]\n[2, 4, 6]\n"
+
+# An atomic update (`fetch_add`) is one indivisible access that takes only values; `set(get() + 1)`
+# is two accesses. Both are rounds of a comprehension, so both are the ordered LOOP: the difference
+# between them is what the pass may rewrite, not what the front end decides.
+[[tests]]
+name = "comprehension.atomic_update.stays_a_loop"
+desc = "Both comprehensions of the case are LOOPs that collect in the rounds' order, whatever the accesses of a round are."
+case = "../../../cases/consistency/comprehension/atomic_update_overlap.cml"
+args = ["${case}", "test::region_effects", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["kg=LOOP", "repetition.ordered=\"comprehension\"", "REGION-FX done"]
+expect_output_not_contains = ["kg=EACH"]
+
+[[tests]]
+name = "comprehension.atomic_update.values"
+desc = "The counter holds the sum of what the rounds added, and the ordered LOOP gives the running values."
+case = "../../../cases/consistency/comprehension/atomic_update_overlap.cml"
+args = ["${case}", "std::nvm"]
+expect_stdout_exact = "[true, true, true, true]\n10\n[1, 3, 6, 10]\n"
