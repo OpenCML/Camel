@@ -45,8 +45,9 @@
 // What it refuses, and never repairs:
 //
 //   - a declaration the baseline has whose value the tree changed (a published number moved);
-//   - two declarations of one name in the tree (the catalog's check owns that rule; which of the
-//     two lines is the mistake is not for this script to guess);
+//   - two declarations of one name in one section (a name in two sections is the catalog's own
+//     shape and not a defect; which of two lines in one section is the mistake is not for this
+//     script to guess);
 //   - a line that is not seven tab-separated fields (same reason);
 //   - a collision between two declarations the baseline already published: the baseline itself is
 //     the defect, and the repair is not a renumbering of the tree.
@@ -171,27 +172,32 @@ function readBaseline(root, base, baseFile) {
  */
 function plan(tree, baseline) {
     const refusals = [...tree.problems]
-    const baselineValue = new Map(baseline.records.map((r) => [r.name, r.number]))
+    // One declaration a section already published, looked up by section *and* name: a name may be
+    // declared by more than one section (the catalog's own rule, and the recorded decision behind
+    // DimensionMismatch: the name is the concept and the section is the moment the compiler can
+    // say it), so a name on its own does not name one baseline declaration.
+    const baselineValue = new Map(baseline.records.map((r) => [`${r.section}\t${r.name}`, r.number]))
     const seenName = new Map()
     for (const record of tree.records) {
-        if (seenName.has(record.name)) {
+        const nameKey = `${record.section}\t${record.name}`
+        if (seenName.has(nameKey)) {
             refusals.push(
-                `${record.section}: the name '${record.name}' is declared twice in the tree ` +
-                    `(${REGISTRY_REL}:${seenName.get(record.name)} and ${REGISTRY_REL}:${record.line}); ` +
+                `${record.section}: the name '${record.name}' is declared twice in that section ` +
+                    `(${REGISTRY_REL}:${seenName.get(nameKey)} and ${REGISTRY_REL}:${record.line}); ` +
                     `one of the two lines is the mistake, and which one is not for this script to guess`
             )
         } else {
-            seenName.set(record.name, record.line)
+            seenName.set(nameKey, record.line)
         }
     }
 
     // A published number that the tree moved. This is the one thing the tool must never repair
     // quietly: the value left the tree and reached a released binary, a test or a page.
     const movedPublished = []
-    const isNew = (record) => !baselineValue.has(record.name)
+    const isNew = (record) => !baselineValue.has(`${record.section}\t${record.name}`)
     for (const record of tree.records) {
         if (isNew(record) || record.number === null) continue
-        const published = baselineValue.get(record.name)
+        const published = baselineValue.get(`${record.section}\t${record.name}`)
         if (published !== null && published !== undefined && published !== record.number) {
             movedPublished.push({ record, published })
         }
