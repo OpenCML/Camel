@@ -198,7 +198,7 @@ class ParserImpl {
     void parseStmt();
     void parseStmtList();
     void parseStmtBlock();
-    void parseAtomicBlock();
+    void parseEachAtomicBody();
     void parseBlockBody();
     void parseBlockExpr();
     void parseModuleName();
