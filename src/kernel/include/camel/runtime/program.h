@@ -150,18 +150,21 @@ class Program final : public camel::core::rtdata::Object {
             }
         }
     }
-    /// Every graph `root` reaches through its reference table, nested entries included.
-    /// `traceGraphs` is the walk an ordinary pass takes and it skips the nested entry that leads to
-    /// the body of an
-    /// `#impl` function; a program that holds such a body holds what the body refers to (design
-    /// principles 10.4), so the question "what does this program hold" is asked with this walk.
-    std::vector<GCGraph *> heldGraphs(GCGraph *root) const {
+    /// Every graph these roots reach: the reference table of a graph (every role of it -- a
+    /// function value a node holds, a nested body's entry, a declaration tag), the graphs a
+    /// declaration tag of it names (a rule body), and the callee of each FUNC node (a call names
+    /// its callee outside the reference table, so a walk that stops at the references leaves a
+    /// callee behind and a program that binds the caller without it has a call nothing can run).
+    ///
+    /// The root set is the parameter, and there is one walk, because two questions are asked of it
+    /// and they have to be the same walk: `collectEffects` asks what the program *runs* (the entry
+    /// alone, src/kernel/execute/pass.cpp), a commit asks what the program *keeps* (`keptGraphs`,
+    /// the entry and the program's declarations). Two implementations would make "kept but not run"
+    /// a difference between two walks instead of a fact about the program.
+    std::vector<GCGraph *> reachableFrom(std::span<GCGraph *> roots) const {
         std::vector<GCGraph *> graphs;
-        if (root == nullptr) {
-            return graphs;
-        }
         std::unordered_set<const GCGraph *> seen;
-        std::vector<GCGraph *> worklist{root};
+        std::vector<GCGraph *> worklist(roots.begin(), roots.end());
         while (!worklist.empty()) {
             GCGraph *graph = worklist.back();
             worklist.pop_back();
@@ -174,9 +177,9 @@ class Program final : public camel::core::rtdata::Object {
                     worklist.push_back(next);
                 }
             }
-            // A FUNC node names its callee statically, outside the reference table: the callee is
-            // part of what the graph holds, so a walk that stops at the references leaves a callee
-            // behind and a program that binds the caller without it has a call nothing can run.
+            for (GCGraph *rule : ruleGraphs(*graph)) {
+                worklist.push_back(rule);
+            }
             if (graph->hasNodePayload()) {
                 for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
                     if (GCGraph *callee = calleeOf(*graph, it.ref())) {
@@ -186,6 +189,25 @@ class Program final : public camel::core::rtdata::Object {
             }
         }
         return graphs;
+    }
+    /// Every graph `root` reaches through the walk above. `traceGraphs` is the walk an ordinary
+    /// pass takes and it skips the nested entry that leads to the body of an `#impl` function; a
+    /// program that holds such a body holds what the body refers to (design principles 10.4), so
+    /// the question "what does this graph hold" is asked with this walk.
+    std::vector<GCGraph *> heldGraphs(GCGraph *root) const {
+        if (root == nullptr) {
+            return {};
+        }
+        const std::span<GCGraph *> roots(&root, 1);
+        return reachableFrom(roots);
+    }
+    /// Every graph the program keeps: what its entry and its declarations reach (`holders`).
+    /// A declaration is a root -- the module declares the function, so the graph is part of the
+    /// program whether or not anything calls it, and a rewrite that walks the last caller out of it
+    /// leaves it in the program. Only deleting the declaration takes it away.
+    std::vector<GCGraph *> keptGraphs() const {
+        std::vector<GCGraph *> roots = holders();
+        return reachableFrom(roots);
     }
     /// True when `graph` is the version this program holds of its graph.
     bool contains(const GCGraph *graph) const {

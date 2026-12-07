@@ -102,7 +102,9 @@ stmt               : dataDecl | funcDecl | typeDecl | dataExpr | usingNamespaceD
                      | blockStmt | staticForExpr
 blockStmt          : stmtBlock | funcAnno+ stmtBlock
 stmtList           : stmt (SEP? stmt)* SEP?
-stmtBlock          : ('sync' | 'atomic' ('(' dataList ')')?)? '{' stmtList? '}'
+stmtBlock          : 'sync'? blockBody
+eachAtomicBody     : 'atomic' ('(' dataList ')')? blockBody
+blockBody          : '{' stmtList? '}'
 blockExpr          : stmtBlock | dataExpr
 moduleName         : ('.' | '..' | '...')? IDENTIFIER ('.' IDENTIFIER)* ('::' IDENTIFIER)*
 importDecl         : 'import' (moduleName ('as' identDef)? | (importItem | bracedImports) 'from'
@@ -224,7 +226,8 @@ loopExpr           : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' 
 loopState          : identDef '=' logicalOrExpr
 loopFor            : 'for' identDef 'in' logicalOrExpr
 loopWhile          : 'while' logicalOrExpr
-eachExpr           : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' blockExpr)?
+eachExpr           : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf?
+                     ('do' ('atomic' ('(' dataList ')')? blockBody | blockExpr))?
 eachFor            : 'for'? identDef 'in' logicalOrExpr
 eachIf             : 'if' logicalOrExpr
 editExpr           : 'edit' identDef '=' logicalOrExpr stmtBlock

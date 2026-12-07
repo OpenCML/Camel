@@ -1720,7 +1720,7 @@ void ParserImpl::parseEachExpr() {
         // `do atomic` is the one place the word is written (design concurrency, layer 4): the
         // round of an `each` family body is indivisible, and the block after it is that body.
         if (cur_ == TK::KwAtomic) {
-            parseAtomicBlock();
+            parseEachAtomicBody();
         } else {
             parseBlockExpr();
         }
