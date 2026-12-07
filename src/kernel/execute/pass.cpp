@@ -19,7 +19,6 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/execute/entry_args.h"
 #include "camel/execute/observer.h"
-#include "camel/execute/pass/detail/graph_caller.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/definitions.h"
@@ -682,92 +681,6 @@ std::optional<camel::execute::detail::ParamProblem> bindFunctionValues(
     return std::nullopt;
 }
 
-/// Resolves the rule-set parameters of one call: the declaration's default names a function of a
-/// library module (`rules::optimizer_rules()`, written as the call it is), and the value the pass
-/// reads is what that function returns. A rule set is a value and not a constant, so there is no
-/// word that could write one: the pipeline calls the function once, while it reads the pipeline,
-/// roots the array for as long as the arguments live, and hands it to the pass as the `with`
-/// argument (`Rule[]`). A call that fails is a problem of the declaration, with the declaration's
-/// position.
-std::optional<camel::execute::detail::ParamProblem> bindRuleSetValues(
-    const std::vector<PassParam> &declared, PassArgs &args, const context_ptr_t &ctx) {
-    using camel::execute::detail::ParamProblem;
-    using camel::execute::detail::ParamProblemKind;
-    for (const PassParam &param : declared) {
-        if (param.type != PassParamType::RuleArray) {
-            continue;
-        }
-        const std::string written = args.getString(param.name);
-        const auto refuse         = [&](std::string text) {
-            ParamProblem problem;
-            problem.kind = ParamProblemKind::Syntax;
-            problem.name = param.name;
-            problem.text = std::move(text);
-            return problem;
-        };
-        std::string call = written;
-        if (call.size() > 2 && call.compare(call.size() - 2, 2, "()") == 0) {
-            call.resize(call.size() - 2);
-        }
-        Reference named;
-        try {
-            named = Reference(call);
-        } catch (const std::exception &) {
-            return refuse(
-                std::format("the rule set of '{}' names no function: '{}'", param.name, written));
-        }
-        if (named.plain() || named.ident().empty()) {
-            return refuse(
-                std::format("the rule set of '{}' names no function: '{}'", param.name, written));
-        }
-        std::string module;
-        for (const std::string &segment : named.paths()) {
-            module += segment;
-            module += '.';
-        }
-        module.pop_back();
-        const std::string function = named.ident();
-        std::string problem;
-        std::optional<DiagLabel> where;
-        camel::runtime::DefinitionStore::LibraryLookup lookup;
-        const auto found =
-            ctx->definitions().libraryFunction(module, function, problem, &where, &lookup);
-        if (!found) {
-            return refuse(
-                std::format(
-                    "the rule set of '{}' is the value of '{}', which cannot be had: {}",
-                    param.name,
-                    written,
-                    problem.empty() ? std::string("no function of that name") : problem));
-        }
-        const auto caller = camel::execute::detail::graphCaller();
-        if (caller == nullptr) {
-            return refuse(
-                std::format(
-                    "the rule set of '{}' is the value of '{}', and the call can only be made by "
-                    "the "
-                    "reference executor, which is not installed",
-                    param.name,
-                    written));
-        }
-        // The function is a constant of its module: no ordinary argument, no `with` argument.
-        camel::runtime::ProgramRunScope runScope(*ctx, found->program);
-        const slot_t value = caller(ctx, found->program, found->graph, {}, {}, {});
-        auto root          = std::make_shared<camel::core::mm::RootHandle>(
-            camel::core::mm::autoSpace(),
-            "pass.rules." + param.name);
-        root->reset(
-            camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value),
-            found->graph->funcType()->exitType());
-        PassRuleSet rules;
-        rules.name  = written;
-        rules.value = value;
-        rules.root  = std::move(root);
-        args.setRuleSet(param.name, std::move(rules));
-    }
-    return std::nullopt;
-}
-
 ResolvedPass resolvePass(const std::string &spec, const context_ptr_t &ctx) {
     ResolvedPass result;
     camel::execute::detail::ParsedSpec parsed;
@@ -861,12 +774,9 @@ ResolvedPass resolvePass(const std::string &spec, const context_ptr_t &ctx) {
         result.paramProblem = std::move(problem);
         return result;
     }
-    // A rule-set parameter is resolved here too: the declaration's default names the function
-    // that answers the value, and the pass reads the value (`Rule[]`), never the call.
-    if (auto problem = bindRuleSetValues(descriptor->params, args, ctx)) {
-        result.paramProblem = std::move(problem);
-        return result;
-    }
+    // A rule-set parameter needs no step of its own: a rule set is a constant, and `bindArgs`
+    // has already bound the list the declaration wrote (`[]`, the empty set). No function is
+    // called while the pipeline is read (design principles 9.11).
     // A value the declaration's type accepted but the pass itself refuses: the rule is the pass's
     // (`checkParams`, beside its implementation), and the position is the pipeline's -- the word
     // that carried the value, the way a wrongly typed parameter is pointed at. Reported here, so

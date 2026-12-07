@@ -69,6 +69,14 @@ std::string passParamValueText(const PassParamValue &value) {
         }
         return text + "]";
     }
+    if (const auto *names = std::get_if<std::vector<std::string>>(&value)) {
+        // A rule set: the names the constant lists, as the declaration writes them.
+        std::string text = "[";
+        for (size_t i = 0; i < names->size(); ++i) {
+            text += (i == 0 ? "" : ", ") + (*names)[i];
+        }
+        return text + "]";
+    }
     return "\"" + std::get<std::string>(value) + "\"";
 }
 
@@ -79,25 +87,6 @@ void PassArgs::set(const std::string &name, PassParamValue value, bool written) 
 
 void PassArgs::setFunction(const std::string &name, PassFunction function) {
     functions_[name] = std::move(function);
-}
-
-void PassArgs::setRuleSet(const std::string &name, PassRuleSet rules) {
-    ruleSets_[name] = std::move(rules);
-}
-
-bool PassArgs::isRuleSet(const std::string &name) const {
-    return ruleSets_.find(name) != ruleSets_.end();
-}
-
-const PassRuleSet &PassArgs::getRuleSet(const std::string &name) const {
-    const auto it = ruleSets_.find(name);
-    if (it == ruleSets_.end()) {
-        throw std::logic_error(
-            "pass parameter '" + name +
-            "' is a rule set and the pipeline did not resolve it; a pass reads the value, never "
-            "the call");
-    }
-    return it->second;
 }
 
 bool PassArgs::isFunction(const std::string &name) const {
@@ -139,6 +128,9 @@ const std::string &PassArgs::getString(const std::string &name) const {
 const std::vector<int64_t> &PassArgs::getIntArray(const std::string &name) const {
     return getAs<std::vector<int64_t>>(at(name), name);
 }
+const std::vector<std::string> &PassArgs::getRuleNames(const std::string &name) const {
+    return getAs<std::vector<std::string>>(at(name), name);
+}
 bool PassArgs::isNull(const std::string &name) const {
     return std::holds_alternative<std::monostate>(at(name));
 }
@@ -152,8 +144,8 @@ std::vector<std::string> PassArgs::names() const {
 }
 std::string PassArgs::text(const std::string &name) const {
     // A function parameter was resolved to a value; the text a report shows is the qualified name
-    // the call wrote, not a quoted string. A rule set's is the qualified call the default wrote.
-    if (functions_.find(name) != functions_.end() || ruleSets_.find(name) != ruleSets_.end()) {
+    // the call wrote, not a quoted string.
+    if (functions_.find(name) != functions_.end()) {
         const auto *text = std::get_if<std::string>(&at(name));
         return text != nullptr ? *text : std::string("null");
     }
@@ -250,6 +242,9 @@ const char *camel::execute::detail::passValueKind(const PassParamValue &v) {
     if (std::holds_alternative<std::vector<int64_t>>(v)) {
         return "int[]";
     }
+    if (std::holds_alternative<std::vector<std::string>>(v)) {
+        return "Rule[]";
+    }
     if (std::holds_alternative<std::monostate>(v)) {
         return "null";
     }
@@ -274,9 +269,9 @@ bool camel::execute::detail::passValueFits(
     case PassParamType::IntArray:
         return std::holds_alternative<std::vector<int64_t>>(value);
     case PassParamType::RuleArray:
-        // A rule set is a value and not a constant: before the pipeline resolves it, the value is
-        // the qualified call the default wrote, and after that a value in `PassArgs`.
-        return std::holds_alternative<std::string>(value);
+        // A rule set is a constant: the names the declaration (or the word) lists, empty for `[]`.
+        // Nothing is called to answer it, so the value is here and not resolved later.
+        return std::holds_alternative<std::vector<std::string>>(value);
     case PassParamType::Function:
         // Until the pipeline resolves it, a function parameter's value is the qualified name the
         // call wrote; after that it is a value in `PassArgs`, and `null` where the type says so.
@@ -298,14 +293,6 @@ std::string camel::execute::detail::describeParams(const std::vector<PassParam> 
         if (p.required) {
             text += " (required)";
             continue;
-        }
-        // A rule set's default is the call the declaration wrote (`rules::optimizer_rules()`), and
-        // it reads as the call it is, not as a quoted string.
-        if (p.type == PassParamType::RuleArray) {
-            if (const auto *name = std::get_if<std::string>(&p.defaultValue)) {
-                text += " = " + *name;
-                continue;
-            }
         }
         text += " = " + passParamValueText(p.defaultValue);
     }
@@ -372,6 +359,18 @@ std::optional<ParamProblem> camel::execute::detail::bindArgs(
         value = w.value;
         if (it->type == PassParamType::Float && std::holds_alternative<int64_t>(value)) {
             value = static_cast<double>(std::get<int64_t>(value));
+        }
+        if (it->type == PassParamType::RuleArray) {
+            // The written form of the empty set is the empty array constant `[]`, which the
+            // language reads as an array of no elements; the declared type says which array, so
+            // here it is the rule set it names and not an `int[]`. A set with rules in it would
+            // name rule values, which no constant expression writes (a declaration cannot write
+            // one either): leaving the array empty is the same value the declaration's default
+            // gives, and a list of names stays "not a constant", the refusal it has always been.
+            if (const auto *elements = std::get_if<std::vector<int64_t>>(&value);
+                elements != nullptr && elements->empty()) {
+                value = std::vector<std::string>{};
+            }
         }
         if (!passValueFits(it->type, it->nullable, value)) {
             ParamProblem problem;

@@ -95,9 +95,9 @@ class PassParamsTestPass final : public GraphIRPass {
                 os << callFunctionArgument(context_, vm_, args_.getFunction(p.name), 5);
                 break;
             case PassParamType::RuleArray:
-                // A rule-set parameter is the value the declaration's call answered, not its text;
-                // this pass declares none (its list is the registration's own), so the case only
-                // makes the switch cover every type a parameter may have.
+                // A rule-set parameter is a constant: the names it lists, which prints as `[]` for
+                // the empty set. This pass declares none (its list is the registration's own), so
+                // the case only makes the switch cover every type a parameter may have.
                 os << args_.text(p.name);
                 break;
             }

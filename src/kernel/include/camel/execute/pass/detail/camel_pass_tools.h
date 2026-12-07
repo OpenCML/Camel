@@ -85,8 +85,9 @@ passParamsOf(const camel::core::type::FunctionType &type, std::vector<CamelParam
             break;
         case TypeCode::Array: {
             // `Rule[]`: the rule set the engine takes. Its element is a value type and not a
-            // scalar, so it is the one array besides `int[]` a pass parameter holds; the pipeline
-            // resolves the default's call to the value and the `with` argument is that value.
+            // scalar, so it is the one array besides `int[]` a pass parameter holds. The value is
+            // the constant the declaration wrote (`[]`, the empty set); nothing is called to
+            // answer it, and the applier makes the array from this declared type.
             const auto *array =
                 static_cast<const camel::core::type::ArrayType *>(type.withTypeAt(i));
             if (array->elemType() == nullptr || array->elemType()->toString() != "Rule") {
@@ -202,9 +203,11 @@ inline PassParamValue zeroOf(PassParamType type) {
         // value is here only so the switch covers every type a parameter may have.
         return std::monostate{};
     case PassParamType::RuleArray:
-        // The registration's depth of a rule-set parameter's value: the declaration's default is
-        // what the pipeline binds, and the registration only says how the value is carried.
-        return std::string();
+        // A rule set is a constant and a pass's own `with` list cannot write one: a `Rule[]`
+        // parameter belongs to a declaration in the module's `.cml`, where the declaration holds
+        // the type and the default (`[]`) together. This is the registration's depth of the
+        // value, not a rule set.
+        return std::vector<std::string>();
     }
     return false;
 }

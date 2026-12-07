@@ -125,3 +125,61 @@ case = "../../../cases/opt/camel_optimize/rules_extra.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["extra"]
+
+# A rule set is a constant (design principles 9.11): the declaration's default `[]` is read as the
+# value it is and nothing is called to answer it -- the function `rules::no_rules()` the pipeline
+# used to call once per pipeline is gone, and `opt::optimize` as a pass word still runs. The two
+# readings below are the same call in the same program, printed one after the other, so the text is
+# the one the pipeline ran and not a comparison of two runs.
+[[tests]]
+name = "camel_optimize.rules_pair_identical"
+desc = "`rules: []` and the parameter left out are one value: the same call of `opt::optimize`, twice, prints the same graph twice, byte for byte, and the two texts compare equal."
+kind = "behavior"
+case = "../../../cases/opt/camel_optimize/rules_pair.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["true"]
+
+# The pass word takes the declaration's default without calling anything: `rules` has no function
+# to call any more (`rules::no_rules()` is deleted with the rule engine's foundation), so this entry
+# is green only if the default is the constant the declaration writes.
+[[tests]]
+name = "camel_optimize.pass_word_rules_empty"
+desc = "The same pass word with `rules=[]` written: the empty array constant of the declared type, the same value the default gives, so the same reading byte for byte."
+kind = "behavior"
+case = "../../../cases/opt/camel_optimize/word.cml"
+args = ["${case}", "opt::optimize rules=[]", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "subject\n\n\n:op/mul_l\n\n:op/mul_l\n:op/add_l\n"
+
+# A declaration whose `Rule[]` default is not a constant of the type is refused while the pipeline
+# is read, with the sentence the reader has always carried; `[]` is the one set it can write. The
+# declaration is `test.cml` beside the case, put on the module search path with `-I .`.
+[[tests]]
+name = "camel_optimize.rules_default_empty_accepted"
+desc = "A pass declared with `rules: Rule[] = []` runs: the default is a constant, so the pipeline binds it and nothing is called."
+kind = "behavior"
+case = "../../../cases/opt/camel_optimize/pass_rules_empty/plain.cml"
+args = ["-I", ".", "${case}", "test::quiet", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["camel-ran-marker"]
+
+[[tests]]
+name = "camel_optimize.rules_default_rule_value_refused"
+desc = "A pass declared with `rules: Rule[] = [int_distribute]` is refused: a rule value is not a compile-time constant (the design writes `[negate]`; `int_distribute` is the standard library's rule of that shape), and the refusal is the reader's own sentence, unchanged."
+kind = "negative"
+case = "../../../cases/opt/camel_optimize/pass_rules_rule_value/plain.cml"
+args = ["-I", ".", "${case}", "test::quiet", "std::nvm"]
+expect_exit = 1
+expect_output_contains = ["the default of 'rules' is not a call of a function; a rule set's default is `rules::<function>()`"]
+expect_output_not_contains = ["camel-ran-marker"]
+
+[[tests]]
+name = "camel_optimize.rules_default_call_refused"
+desc = "A pass declared with `rules: Rule[] = rules::optimizer_rules()` is refused with the same sentence: a call is not a constant either, and no such path remains."
+kind = "negative"
+case = "../../../cases/opt/camel_optimize/pass_rules_call/plain.cml"
+args = ["-I", ".", "${case}", "test::quiet", "std::nvm"]
+expect_exit = 1
+expect_output_contains = ["the default of 'rules' is not a call of a function; a rule set's default is `rules::<function>()`"]
+expect_output_not_contains = ["camel-ran-marker"]

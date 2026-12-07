@@ -1,0 +1,7 @@
+// A program for the case about a pass declaration's `Rule[]` default, which is refused before
+// anything runs: the marker must not appear.
+import std
+
+func main() {
+    println('camel-ran-marker')
+}

@@ -13,10 +13,12 @@
 #include "camel/core/module/module.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/node_attrs.h"
+#include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/tags.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/typevar.h"
@@ -144,12 +146,24 @@ class CamelPassApplier final : public GraphIRPass {
                 // function value. The PassArgs keeps it rooted across the call.
                 withArgs.push_back(args_.getFunction(param.name).value);
                 break;
-            case TypeCode::Array:
-                // `Rule[]`: the value the pipeline called the default's function for, not a name.
-                // The PassArgs keeps the array rooted across the call, and the frame that takes
-                // the value is the tool graph's root frame, as for a string.
-                withArgs.push_back(args_.getRuleSet(param.name).value);
+            case TypeCode::Array: {
+                // `Rule[]`: the rule set is a constant -- the names the declaration lists, which
+                // `[]` leaves empty -- so the pass takes the array of those rules, made of the
+                // declared element type. Nothing was called to answer it (design principles
+                // 9.11); the frame that takes the value is the tool graph's root frame, as for a
+                // string.
+                const std::vector<std::string> &rules = args_.getRuleNames(param.name);
+                ASSERT(
+                    rules.empty(),
+                    "the pipeline has no word that writes a rule set naming rules: a set is "
+                    "handed to a pass in source, where the compiler makes its value");
+                withArgs.push_back(toSlot(
+                    ::Array::create(
+                        camel::core::mm::autoSpace(),
+                        static_cast<const camel::core::type::ArrayType *>(param.type),
+                        rules.size())));
                 break;
+            }
             default:
                 ASSERT(false, "A pass parameter was checked when the pass was registered.");
             }
