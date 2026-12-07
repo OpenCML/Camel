@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 145,
-  "tip": "4f8a56025236ef6cfea24951f077addb28d91507",
+  "promotion": 148,
+  "tip": "bd932b849f1aab75bd99114a8386a13963cd0505",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/cpp/include/camel/standalone/array.h (cpp), src/stdlib/std/cpp/include/camel/standalone/record.h (cpp), src/stdlib/std/cpp/operator_rules.cpp (cpp), src/stdlib/std/cxx/opt/defun/defunctionalize.cpp (cxx), src/stdlib/std/cxx/opt/defun/defunctionalize.h (cxx) and 4 more changed)",
-    "note": "1095 entries of the fast layer declare more than one back end (3698 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1095,
-    "copies": 3698,
+    "why": "all (because src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/cpp/include/camel/standalone/array.h (cpp), src/stdlib/std/cpp/include/camel/standalone/record.h (cpp), src/stdlib/std/cml/cml.cpp (cml), src/stdlib/std/exec/include/camel/execute/loop_frame.h (exec) changed)",
+    "note": "1092 entries of the fast layer declare more than one back end (3682 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1092,
+    "copies": 3682,
     "names": [
       "fvm",
       "inline_fvm",
@@ -169,7 +169,6 @@
       "test/plans/feat/consistency/comprehension.plan.toml",
       "test/plans/feat/consistency/comprehension_fallback_reason.plan.toml",
       "test/plans/feat/consistency/declared_type.plan.toml",
-      "test/plans/feat/consistency/decorated_overloads_export.plan.toml",
       "test/plans/feat/consistency/entering.plan.toml",
       "test/plans/feat/consistency/entry.plan.toml",
       "test/plans/feat/consistency/fail_never.plan.toml",
@@ -470,26 +469,27 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 442,
-    "hash": "783b572d93f76b20473aa2864d9be439897eaefab13baee6045a925f10045833"
+    "count": 441,
+    "hash": "eb47b5d2f0c71b545f0df70716c972c8261defff86dfab2be8cca4422830532d"
   },
   "jobs": 8,
-  "measured_at": "2026-12-06T10:04:39.562Z",
+  "measured_at": "2026-12-07T05:42:43.722Z",
   "readings": {
-    "total": 7999,
-    "pass": 7899,
-    "fail": 34,
-    "skip": 61,
-    "known": 4
+    "total": 8001,
+    "pass": 7849,
+    "fail": 77,
+    "skip": 69,
+    "known": 5
   },
   "comparison": {
-    "against": "2026-12-06-promotion-144-reds.tsv",
+    "against": "2026-12-07-promotion-147-reds.tsv",
     "new_reds": 0,
-    "not_judged_twice": 1,
+    "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
     "vanished_reds": 1,
-    "red_names_file": "internal/reports/2026-12-06-promotion-145-reds.tsv"
+    "known_by_card": [],
+    "red_names_file": "internal/reports/2026-12-07-promotion-148-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -500,86 +500,12 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "not_judgeable_twice": {
-    "count": 1,
-    "names": [
-      "runtime.timed timed.prl"
-    ],
-    "excused_in": [
-      143,
-      144
-    ],
-    "reread": {
-      "reread_by": "a named re-read of these cases",
-      "exit": 0,
-      "run": "20261206_175409_44064_ugyz",
-      "comparable": false,
-      "statuses": [
-        {
-          "plan": "runtime.timed",
-          "test": "timed.prl",
-          "status": "notcomparable",
-          "comparable": false
-        }
-      ]
-    },
-    "sentence": "[not-judgeable-twice] 1 case(s) excused as not comparable in promotions 143 and 144, and no comparable window could read them here: runtime.timed/timed.prl -- listed in the record, and not exempt a third time."
-  },
-  "accepted_tip_reds": [
-    {
-      "plan": "consistency.attempt",
-      "test": "attempt.library.inline_opt.jit",
-      "run": "20261206_143517_41600_0hv0",
-      "load": "64.69",
-      "baseline_same_red": "false",
-      "item": "C-1204-214",
-      "fixed_by": ""
-    },
-    {
-      "plan": "consistency.attempt",
-      "test": "attempt.library.inline_opt.nvm",
-      "run": "20261206_143517_41600_0hv0",
-      "load": "64.69",
-      "baseline_same_red": "false",
-      "item": "C-1204-214",
-      "fixed_by": ""
-    },
-    {
-      "plan": "consistency.attempt",
-      "test": "attempt.library.inline_opt.prl",
-      "run": "20261206_143517_41600_0hv0",
-      "load": "64.69",
-      "baseline_same_red": "false",
-      "item": "C-1204-214",
-      "fixed_by": ""
-    },
-    {
-      "plan": "modules.autodiff_library_reverse",
-      "test": "autodiff.scalar_weight_in_tensor_loop.fvm",
-      "run": "20261206_143517_41600_0hv0",
-      "load": "64.69",
-      "baseline_same_red": "false",
-      "item": "C-1206-491",
-      "fixed_by": ""
-    },
-    {
-      "plan": "modules.autodiff_library_reverse",
-      "test": "autodiff.scalar_weight_in_tensor_loop.nvm",
-      "run": "20261206_143517_41600_0hv0",
-      "load": "64.69",
-      "baseline_same_red": "false",
-      "item": "C-1206-491",
-      "fixed_by": ""
-    }
-  ],
-  "accepted_tip_reds_reason": "the three inline_opt back-end copies are one case, owned by the branch-arm invariant card C-1204-214; the two scalar_weight_in_tensor_loop back-ends are the same pre-existing denormal red, present on the tip before this window and measured on both tips (owned by C-1206-491)",
-  "accepted_tip_reds_registered_at": "2026-12-06T09:43:50.276Z",
-  "red_table": "internal/reports/2026-12-06-promotion-145-reds.tsv",
-  "red_table_rows": 34,
-  "durations_file": "internal/reports/2026-12-06-promotion-145-durations.tsv",
-  "durations_on": "record/promotion-145-4f8a56025236",
-  "next_promotion_compares_against": "internal/reports/2026-12-06-promotion-145-reds.tsv",
+  "red_table": "internal/reports/2026-12-07-promotion-148-reds.tsv",
+  "red_table_rows": 77,
+  "durations_file": "internal/reports/2026-12-07-promotion-148-durations.tsv",
+  "durations_on": "record/promotion-148-bd932b849f1a",
+  "next_promotion_compares_against": "internal/reports/2026-12-07-promotion-148-reds.tsv",
   "pushed_as": "develop",
-  "develop_before": "a6d590450b7cd8f9f21f367511ae511bd11dac25",
-  "pushed_develop_sha": "4f8a56025236ef6cfea24951f077addb28d91507"
+  "develop_before": "04fd49efe4d96e5bf6ca4d58b6890a27a5e99127",
+  "pushed_develop_sha": "bd932b849f1aab75bd99114a8386a13963cd0505"
 }
