@@ -72,7 +72,9 @@
 
 **为什么不变结果（可证，不靠读数）**：一条规则的左式只在根上写一个算子，而"匹配的根就是这个节点本身"（`writings_match.cpp` 的 `Pattern::Kind::Op` 分支：`at == 0` 时候选只有该节点，且要求它的算子等于模式写的算子）。所以今天"对每条规则试一遍、根算子对不上就失败"的那批规则里，能匹配的恰好是桶里的那些；桶内下标按集合顺序，与原来遍历整个集合的顺序一致，所以**第一条匹配的仍是原来那条**，`when` 也是原来那次。非算子节点（数据节点）今天也从不匹配任何规则（同一处检查要求 `GCNodeKind::Oper`）——现在提前跳过。
 
-**判据（待读数）**：`std::opt` 那条链与 `rewrite`/`saturate`/`extract`/`run` 的现有用例，图文本逐字不变（含 `explain_all` 的记录顺序）。引擎自己的计数（`RewriteStats` 的 `visited`/`rounds`）会变小，而它不是对外读数——标准库没有把它印给 Camel 程序的出口——这一条要写进提交信息，免得后来的人拿它当回归。
+**判据（待读数）**：`std::opt` 那条链与 `rewrite`/`saturate`/`extract`/`run` 的现有用例，图文本逐字不变（含 `explain_all` 的记录顺序）。**五项计数也一字不变**：`run<rules>` 交回的 `Run<F>` 是 `result`/`rewrites`/`rounds`/`visited`/`erased`/`fixpoint`/`seconds`/`proof`（`src/stdlib/rewrite.cml` 的类型，`rules.cml` 的 `plus` 逐项相加），所以 `visited` **是**对外读数；而这次 `visited` 的 `++` 在任何新跳过之前，`takesPart` 的判定集合也没动——五项是**不变**，不是"变小"。
+
+**多根不是这条索引的一个情形**：应用路径对 `collectReachableRuntimeGraphs()` 的每张图各开一个 `DraftWritings`（`src/stdlib/rewrite/module.cpp`，统计跨图累加），一次调用只含一个根；多根只出现在外层。
 
 **没做的**：工作表（只查改动过的节点及其规则深度内的祖先）。它的入口在图原语层（设计原则 9.12「写图有两层入口」条写明会通知重写的工作队列），那一层不在本车道手上；判据与索引不同——它会改轮的结构，所以判据就是上面那条"图文本逐字不变"，文本变了是要报的发现。
 
