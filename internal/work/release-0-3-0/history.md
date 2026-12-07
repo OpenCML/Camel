@@ -588,3 +588,75 @@ enamed = 0、真缺 0。
 - **一个读数读法的纠正**：那两条 `stdout 0 B`/`stderr 0 B` 曾被读成「崩在任何输出之前」；实际是**管道缓冲随信号丢掉**，同一条命令把输出落盘后崩前的行都在。崩溃是测试进程里 `next_program->graph(id)` 为空后仍去数结点，与「提交把无人调的声明收走」是**两个**缺陷。
 - **集成前进两格（文档批，不占构建）**：`2384767672 → 3035c5d681 → ab8895c775`（`Lane-Reading: docs-only`）。
 - **`lane/guard-home-table` 收尾**：`b63c864049` 早已打 `archive/lane-guard-home-table`，工作树 `guard-ratchet` `porcelain` 0、无活 run ⇒ 删工作树与本地分支，标签保留。
+
+### 12-08 02:40 口径反转一处：内核侧「表示」与「读者」分界
+
+- **旧口径（①的原始裁定）**：`src/kernel/runtime/*.cpp` 属「表示本身」，本轮不动。
+- **新口径（本轮回合起）**：**表示 = `src/kernel/graph/**`（`draft_view.*`、`gc_graph_view.*`、`graph_view.h`、`node_kind_table.h`、`stored_kinds.h`）+ `node_kind.h`（`D-1207-166` 已判 home，11 处不算 debt）+ `node_operator.h`（9 处，同样 home）；读者 = `src/kernel/runtime/*.cpp` 的 `case GCNodeKind`，共 **60 处 / 12 文件**，全部属本轮迁移范围。**
+- **依据（不是口味）**：迁移的终点是「存储列在 home 之外 = 0」，而 `case GCNodeKind` 就是直接读存储列的那种写法；`core_facts.cpp` 的 3 处已经迁到 `view().kindOf`，是既有先例。
+- **例外（逐处判，不算漏）**：`fact_persist.cpp` 的 8 处写的是**存储记录**，其中「按列读写存储」的那几条本来就该读存储列——这一片单独看，只有「用 `case` 去决定种类语义」的才是读者。
+- **切片顺序**：① `draft.cpp`(3) + `graph.cpp`(1)；② `canonical.cpp`(4) → `draft_types.cpp`(5) → `draft_writes.cpp`(4)；③ `block_form.cpp`(7)、`rules.cpp`(6)、`graph_edges.cpp`(4)、`writings.cpp`(4)；④ `fact_persist.cpp`(8) 单独一片。每片一笔，写清替换了什么、旧机制是否仍在写侧、`git grep -c 'case GCNodeKind'` 的下降数。
+
+### 12-08 03:05 派工判断四则（都写进对应的卡，不另开新页）
+
+- **`task-102`/`task-103` 暂缓**：`f35e344f09`（读不全就不计数）与 `0d4e70cdf3`（改用构建自己的 clang 读 AST）**暂不进合并批**——决策者 `D-1207-208` ② 要把这条检查改成**按 TU 并行 + 流式 JSON**、时限从 `camel-remote` 写死改成**按名册按项取**（`D-1207-181` 口径），而那两笔改的正是同一段；先合再改要多占一次构建。重写时**“读不全就不计数”不许回退**，两笔一起进。→ `task-113`，`misc`。
+- **`slimming` 的删减范围：只做 (a)、不做 (b)**。(a) = 零引用导出符号扫描，每行给“符号/声明处/引用计数证据/判定/依据”，判据在协调者；(b) = 去重到 GraphView，`docs/design/release/graph-model/` 只写目标形态、不点删除对象 ⇒ 没有判据，等于按口味动别人的区，**等页面点名再开**。另：它核出我给的清单是 12-07 复核前的状态——**四件已落尖**（S0 的 `tee`/线性检查、`attempt`/`:mark`/`isolate`、装饰器登记 `declareAttributeGrant`、`cancellable`），**`FaultIsolationScope` 不能删**（它就是“故障是值”的实现，落在 `TaskflowFaultDomain` 里读 `faultIsolationDepth()`，四个后端各一处；设计页全文未提它、没有取代者）。
+- **`prl-each-race` 的“块 = 一轮”收口**：逐处判完 17 处，结论是**今天没有能复现的错**——`shared.winner` 记的是**块**（`taskflow.cpp:2598`），轮这个事实靠块记录回读（`2573-2575` 只有一个坑位、`2805-2810` 块→轮换算），使它们自洽的是两处：命中后 `break`（`:2743`）与赢家下一轮被 `shared.won` 拦住（`:2693-2699`）。**最小守卫形状（两行）**：块记录只留第一次命中（`if (!block.foundRound)` 才写 `found/foundRound/foundAt`），`publishHit(b, r)` 照发。**现在不加**——`prl-single-path-spec.cn.md:350/432` 把 `runEachInBlocks` 整体列进 **P5** 并要删（换成惰性二分），按 `agents/refactor.md:8` 该做替换而不是修将被替换的机制。**P5 的卡要带上这两行**，否则块内真继续跑时 `hitAt` 会取后一轮，`:2831` 的“最小故障 vs 命中”规则会读错。
+- **两条待记账的疑点（不是现在的缺陷）**：① `Block::round` 初值 `0`（`:2577`）、只在每轮开头赋值（`:2692`），块若在进第一轮前抛（帧池/数组分配失败），`:2751` 的 `faultAt` 会记成第 0 轮而不是 `block.begin`（异常自带 origin，今天没波及读数；可达性未核）；② **不对称**：`First` 与故障停止线走**轮**（`hitRound`），只有 `Fastest` 的赢家走**块**——这本身不错，但它是读代码的人最容易当成“块=轮”的地方，P5 换轮帧后自然消失。
+- **车道的跑计划形状**：`prl-each` 提的四个目标里 `feat/modules`（96 份 plan）与 `consistency` 整目录被压回**五份具体计划文件**（`mm/writings`、`opt/each_node`、`modules/rules`、`consistency/entering`、`consistency/comprehension`）——铁律 24 要的是“点名自己改动涉及的用例”，不是整份选中计划；盘也只有 4.7 GB。
+
+### 12-08 03:20 合并队列第一次有依据（41 条未合，快照 `916f2c1bfe` @01:53）
+
+- **分布**：**可合 9 / 需换底 24 / 被取代 3 / 无交回 4 / 只含记录或生成物笔 1 = 41**（比今晚早些的 38 多三条：`prl-each-race`、`hook-fixture`、`build-tree-per-slot`，都是这半小时新落的）。**24 条落后 20–282 笔、23 条与尖冲突**；最狠的是 `dm/review-multi-resource`、`dm/review-sup1-fs-read` **落后 1869 笔**（12-04 的枝）⇒ 建议判废，不占合并位。
+- **“触构建面”全表只用 `reachesBuild`**（自检挑三条手工对路径：`streams-s0` 是 `src/`、`host-tooling` 否在 `internal/tools/`、`node-kind-switch-readout` 否在 `scripts/`+`test/`）——这正是今晚错两次的那条分界：`reachesMachinery` 含 `internal/tools/`，`reachesBuild` 不含。
+- **队列顺序（已给 1 号位）**：① 读数绿且落后 ≤2 **不触构建面**（`prl-each-race` 41/0/33）；② 读数绿且落后 ≤2 **触构建面**（`streams-s0` 134/0、`execution-order-524` 27/0，后者要先等它的 `-UpdateAstHashes` 行）；③ 落后 20–30 先换底再读；④ **读数含红的先判红账再合**（`s1-profile-headers` 29、`frontend-small-b` 4、`rules-engine-worklist` 2、`prl-each-no-fallback` 2）；⑤ 无交回的先要读数；⑥ 需换底从落后最小的起。
+- **“可合”不等于“能合”**：红账逐条要落到卡号（29 红里 3 条是宿主负载超时、其余已认领；4 红是 constas 用例写法；两处 2 红都是 `C-1207-527` 旧崩、已认领、不挡发布）。
+- **零引用导出符号扫描（只读）**：`src/{kernel,compile,parse}/include` 1825 个公开声明、按词边界反向查全仓、模板/内联/虚函数/头内 `constexpr` 先剔除（38 行）⇒ **18 个“0 引用”**（只有声明与定义两处命中），`docs/` 全篇对其 15 个名字零命中。**判定：18 行全须留、一行不删**——它们是**正在拆库的 libcamel 公开头**，仓内 0 引用不等于没有外部使用者；且先例 `5cec79c659`（“删定义没人命名的”）删的是**连声明都没有的内部定义**，与“声明在公开头里”不是一类。**三行无论如何不动**：`*.generated.h` 的登记、`readersOfTag`（归「删 `#reads`」那张卡）、`resetCountedCreationAnchorForTests`（`ForTests` 钩子）。**报决策者一句话**：叶子读数（`.cpp` 定义、非机制、非生成物、无页面点名）能否按先例删；默认不删。
+- **车道下一件（设计点名的）**：`week1.cn.md:42` 的「删 `#reads`」（枝 `lane/release-0-3-0-tags-one-language` 领先 1、落后 128，尖上 `read_by` 仍在）——能换底复用就换底，不能就在尖上重做；判据：`git grep -n 'read_by'` 前后计数、`#reads` 解析的正负例、`guards` 不高于基线。
+
+### 12-08 03:35 发布阻塞的那条崩溃：根因不是类型，是“必须互斥的区域没取锁”
+
+- **撤回我先前的判断**：`atomic.block_runs_the_same.prl` 的 `boxOf` 崩溃一度被读成“prl 侧句柄类型”（我按这个报过决策者）。**错的**：同程序同参数、**只因 `diag` 不同的入口就一崩一过**，类型规则是同一套 ⇒ 崩溃点是**操作数为空**（invariant 原文 `Reading a state: operand the type says is a Ref is not a reference value at run time`），`boxOf` 无罪、未动。
+- **根因形状**：含 atomic 区的图已被 `buildStructuredPlan` 判为逐节点求值（`exec_plan.cpp:1092`），但 `each` 的轮仍被 `runEachInBlocks` 丢进 `framePool_` 的子 Frame 里跑，而那条路的 `runNodesInRange`（`:2942`）**没有** `runLinearBody`（`:2313-2349`）取原子锁那一段 ⇒ 轮体进了“必须互斥却没取锁”的区域，同时在子帧携带/复用里把 `account` 的槽弄空。
+- **修法**：一行收口——`runEachInBlocks` 开头 `if (graphHasAtomicRegion(graph)) return false;`（调判逐节点求值用的同一个函数）+ 新用例 `atomic_each_rounds_counted`（八轮争用一个计数器，期望恰好 `8`）+ 一条 plan entry。枝 `lane/prl-atomic-rows-linear @ 7b99b8d7f1`。
+- **读数**（它自己树、host `check-fifteen`、sha256 `bc5deb340664`）：`atomic` 全表 `--tier fast -Backends all` ⇒ **`total 29 / pass 29 / fail 0`、`crashed 0`**；`[PASS] atomic.block_runs_the_same.prl 96.60 ms`；新用例四后端 `nvm 126.68 / fvm 48.70 / jit 57.47 / prl 62.06 ms`；重跑 `--jobs 1` 50.62 ms、`--jobs 8` 36.16 ms。
+- **口径**：这是**收口不是根因修**——底层“子帧丢槽”在非 atomic 图上**未证明**，`task-92` 记“路径不再复现、底层未证”，`task-94②` 留卡跟。发布前提：换底后插队进合并队列最前 → 落尖 → 晋级那一趟在 integration 新尖上复核 **`crashed 0`** → 才发布、`develop` 才快进。
+- **一条会被反复问的区分（写进来）**：`-Jobs` 是**测试运行器并行度**，不是 prl 的块宽；块宽 = taskflow workers = 硬件线程，所以 `--jobs 1` **不关**块并行，不能用来分“确定性/竞态”，真正的分界是这笔 patch 本身。
+- **一处“注释先于代码”的缺陷（12-08 03:50 记）**：`src/parse/src/syntax/parser.cpp:830-831` 已经写着 “there is no `#reads`, no `read_by`, and no warning about a tag nothing reads”，但实测 `#reads` **今天仍是一个被声明的标签**（裸写报 `TagArgumentCount`“takes 1 or more parameter(s)”，带参报 `TagUndeclared` 且报的是**实参**，说明 `reads` 本身通过了声明检查），`tags.h:111 readBy` 仍在、`#jit`/`#gpu`/`#cpu` 仍在赋值（`tags.cpp:189/253/265`，`#gpu` 的读者是 `tiles::compile`，`:247`）。⇒ 那条注释描述的是**改完之后的世界**，代码只落了一半：删 `readBy` 之前必须先找到并删掉 `reads` 这个标签的**声明本身**（它从 C++ 登记表注册，`.cml` 里 `git grep 'tag reads'` 为 0）；只删 `readBy`/`readersOfTag` 会停在“声明还在、参数还检查、没有效果”的半落地态。同一类缺陷：文档描述了一个尚未发生的状态，而所有人按文档排查。
+- **`#reads` 那件：基上已成立，我派错了活（12-08 04:05 更正）**。在 `origin/integration` 上核：`git merge-base --is-ancestor 2c97ed4fe7 origin/integration` **exit 0**；`tags.cpp` 里**没有 `Decl reads`**；`prelude.cml` 里**没有 `tag reads`**；`test/cases/compile/tags/{reads,err_reads_empty,err_reads_undeclared}.cml` **`cat-file -e` 全部不存在**。⇒ 标签本身、声明、用例在尖上都已经没了（`2c97ed4fe7`「Tags declare no readers」正是 integration 的祖先，而那条“领先 1、落后 494”的枝只是它的别的笔没合）。
+- **由此暴露一个读数陷阱（以后写进纪律）**：车道用 `merge-seat-1` 树 `3035c5d681` 的二进制量到 `#reads` **仍被声明**（`TagArgumentCount: The tag 'reads' takes 1 or more parameter(s)`），据此判“半落地”。实测是**二进制在 A 树、`CAMEL_HOME`/`CAMEL_STD_LIB` 指着另一份 stdlib**——标签从那份旧 prelude 来。**凡贴解析类正负例，同一行必须写明二进制 sha、`CAMEL_HOME`、`CAMEL_STD_LIB` 三项**；否则读的是“程序 + 它自带的那份标准库”，不是那棵树。
+- **尖上真正剩下的半条链**：`git grep -c 'read_by' origin/integration -- src` = **14 处**，含 `tags.cpp:865` 的打印器 `os << " read_by "`、`tags.h:170` 的 `readersOfTag`、`isReader`、`declareTagReader`、`operator_table.h:611` 的注释。⇒ 并入零引用删除那张卡当**第一组**（`readersOfTag` 外部引用为 0，正合 `D-1207-209` 的判据）；`parser.cpp:830-831` 那句注释现在与尖一致，撤销“注释先于代码”的判定，但 `read_by` 连字符串都删净之后才算真正对齐。
+
+### 12-08 04:20 老枝判了两轮：三条判废、三条换底、一条等方向
+
+- **判废三条（本地存档标签已打，远端本无枝，本地留一份）**：`chain-plan-cases`（两笔 comprehension 已在尖 `e9713fd4eb`/`b79d43d33e`，第三笔的内容在 `-no-fallback` 里，只剩 2 行 `${case}`）；`comprehension-ordered-loop`（同题提交已在尖）；`notes-and-comment`（尖上同文件第 14 行已写 `#kernel` 是声明上的标签，只剩措辞差）。标签：`archive/lane-chain-plan-cases-f6f76dc27c`、`archive/lane-comprehension-ordered-loop-c8499b4ac1`、`archive/lane-notes-and-comment-4bac153e20`。
+- **判法（这一轮把方法钉住了）**：先查同题提交在不在尖（`git log --all --grep` + `merge-base --is-ancestor`），再查**内容**在不在尖（`git grep -F` 具名行），patch-id 只当代理——它这轮给了反例（`8e64b4b3b9` 与 `c8499b4ac1` patch-id 相同，`36a379a4ff` 不同 = 同题不同变体），所以结论一律落到 `git grep`。
+- **换底三条（派已有车道，不新建）**：`ruleset-pass-param`（1 笔、2 个测试文件，用例与 plan 条目尖上都不存在）；`axis-position`（规则集半已随 `9f71055933` 在尖，C++ 半未落：尖上 `reduce.cpp:142` 仍写 "`normalizeAxis` still resolves a negative axis"、拒绝用例尖上不存在）；`-no-fallback`（前两笔已在尖，只有第三笔“节点不再记 repetition 用哪个词”未落，且它删的那份计划要同笔删索引行）。
+- **等方向一条**：`value-repr-v1 @ 189f565f4630`——3 笔全未落、95 文件、落后 274、与尖冲突、自身读数红（70/23/24）。它是 V1 的唯一载体，所以“换底”只说明没被取代、不说明值得；默认压着，等决策者判（压着 / 判废 / 现在换底重读）。
+- **晋级事实更正（12-08 04:35）**：上一次晋级不是 149 而是 **151**——`2026-12-07-promotion-151.record.json` 的 `comparison.against = 2026-12-07-promotion-150-reds.tsv`、`new_reds 0`、`vanished 4`、`not_judged_twice 1`、`pushed_develop_sha = c82df5fd34…`，`next_promotion_compares_against = internal/reports/2026-12-07-promotion-151-reds.tsv` ⇒ **下一趟比 151**。149 的 record 已被保留策略撤出当前树（树上只剩 148/150/151），要看得 `git show a66d568b73:internal/reports/2026-12-07-promotion-149.record.json`。
+- **`develop` 与发布**：`develop = c82df5fd34…`，落后 integration **94 笔**（`git log --oneline origin/develop..origin/integration | wc -l`，02:5x 读数）。发布那一趟落定时 `develop` 快进到**发布时**的 integration 尖，不拿当时的 94 当交付数。
+- **盘（12-08 04:30 前后）**：`fsh-dev` 批落尖后宿主 `df` **≈23.1 GB**，`load 35.97 22.03 30.56`——这趟的 reclaim 真收到了一片；`builds 1, 43.8 s`（增量）说明判的是“盘够、正常编”，比 `host: N GB free after the reclaim` 那一行更硬（后者被 reclaim 扫描淹了）。
+
+### 12-08 04:50 两条设计口径定了：`facts.readers` 整链删；`value-repr-v1` 不判废
+
+- **`facts.readers` 取（甲）、整条链删**（决策者 `D-1207-211` ①）。依据是负责人 12-06 的裁定原文（`docs/design-principles-log.cn.md:930`）：“**标签不声明读它的遍，遍不声明读哪些标签**”。`jit::compile`（`src/stdlib/jit/src/module.cpp:64`）与 `tiles::compile`（`src/stdlib/tiles/src/region_pass.cpp:203`）调 `declareReader` 正是后者，GIR 的 `facts.readers`（`tags.cpp:595 facts.readers = readersOf(tags)`，`readersOf` 在 `:353`）是它的产物 ⇒ `Decl::readBy`、`declareReader`、`readersOf`、`facts.readers` 与打印器**同删**，GIR 少这个属性，golden 一次重生成（生成物三拍，带改前/改后读数）。落法：先落四个零引用的一笔，本条另起一笔——`task-116`，同一车道不换手。
+- **顺带补一条判据缺口**（决策者点名）：“**删机制的提交没跑生成物链**” ⇒ 判据写成“删机制/改登记表的提交，就算走 `merge-compile-only`（不编整树），也必须跑一遍生成文件核对并贴前后读数”，记进 `task-108`。
+- **`value-repr-v1` 不判废**：它在计划里（`standing-rulings:51`：**固定槽位合上之后合 V1，ABI 3→4、全队全量重编，4 条疑似回归修好前不合**）。现在压着，但起点写死：**按槽构建目录落地 + 宿主盘稳定之后**，挑一条车道换底 → 先给 23 红出一份能看的红账 → 修那 4 条疑似回归 → 单独成批合。在此之前不占合并位、不动它的枝。
+- **`context_keywords.scopes` 漏改那处单独一笔修**（已批）：`2c97ed4fe7` 落地时漏更新这份 golden，而 `test/cases/parse/constructs/tags.cml:21` 早已没有 `read_by` 子句。
+
+### 12-08 05:10 `read_by` 那条链删完了（两笔），并挖出尖上一条既有红
+
+- **两笔**：`9cfb6fa857`（4 文件 `+7/−91`：`isReader`/`declareTagReader`/`readersOfTag`/`ofTag` 集合 + 打印器 ` read_by ` 分支 + 注释）+ `34a7bbcbc0`（6 文件 `+2/−82`：`Decl::readBy` + 三处赋值 + `readersOf` + `Facts::readers` 字段与写入 + `declareReader` 及其两处模块调用 + `Readers`/`ReaderCache` 两仓 + 整个 `TagUse`/`tagUses_`/`noteTagUse` + `builder_tags.cpp` 两处调用）。四个符号命中全部归 0；`read_by` 只剩 22 处注释/文档；GCT 的同名 `TagUse` 一行未动。
+- **判据改过一次（我提错、车道纠正）**：我原要求“改前/改后 `std::gir` 片段、写明少了 `readers` 这一项”。实测 `\.readers\b` 全仓只剩 `core_facts.cpp` 的 `ShapeReader` 两处，**`Facts::readers` 只有写入点、零读者** ⇒ 它**不是可观察输出**，正确结论是“**输出无变化、golden 不需重生成**”。**不许为凑判据编造“少了这一项”的片段。**
+- **又一次“哪棵树”的教训**：我给的行号取自**主检出**（`develop` 内容），车道量的是**自己枝上删掉 45 行之后**的 ⇒ `facts.readers` 两处都“对”。给我的指针一律标注取自哪棵树，车道以自己枝上实测为准。
+- **尖上既有红（新记，开卡）**：`node scripts/check-grammar.mjs --check` 在尖上 `exit=1`，三条：`production 'eachAtomicBody' has no function parseEachAtomicBody in the parser`；`docs/language/08_top_level_and_grammar.md` 与 `docs/language/en/08_top_level_and_grammar.md` 的 grammar block 过期（提示 `--write`）。输入都不在删链那两笔的 diff 内 ⇒ 与本次删除无关。**`eachAtomicBody` 那条尤其可疑：一个 production 没有对应的解析函数，可能是 atomic 体解析缺了一节，也可能是 `editview` 那笔 atomic 收口带出来的**——要核来源再定归属。
+- **`context_keywords.scopes` 那份过期 golden**：`test/cases/tools/grammar/context_keywords.cml:14` 无子句，golden `:58` 仍带 `read_by std::opt`，且后面紧跟按列打点的 caret 行 ⇒ **不能手改、必须 `--update-golden` 重生成**，压到构建那一趟，单独一笔。
+
+### 12-08 05:40 宿主救回来了：盘 4.6 GB → 69.3 GB；gpu 扫描收成只属于晋级
+
+- **`.readings` 人工回收两遍（`misc`，`host=tangshan88`）**：目录 **1238 → 439**（收掉 799 个两天以前的 run 目录）、总量 **411,625 MB → 301,322 MB**（收掉 110,303 MB），`df` **4,831,200 KB → 69.3 GB 空闲**。另清 `perf-rq1` 3.1 GB、`escape-shape` 0.78 GB 的 `build/`；`shape-guard` 有活 run 跳过。**面板说那条 0 条 run，宿主显示有活 run —— 以宿主为准**。晋级目录按口径保留到下次发布，判不出名字的另列、不凑数删。
+- **`eefdcfcac`（= `eeefdcfcac9f3630c0dc431d4a511aec05d7e4cb`）：gpu 扫描只属于晋级那一趟**。`$gpuWanted = (-not $UpdateGolden) -and $gpuReadingWanted -and ($readingKind -eq 'promote')` ⇒ `-Kind lane`/`-Kind merge` **0 次** `test/plans/gpu` 扫描，`-Kind promote` 保留。8 行、单文件。**这是宿主负载（load 57、164 个测试进程而测试槽空着）的直接止血点**。
+- **判据口径的一次改判**：“没有读数不提交”是给**交付**用的，不是给**止血**用的。收窄型改动先提交、读数在合并前补齐、反证就**再提一笔收窄回去**（作新提交撤，不 amend）。这一笔按此办。
+- **未合车道枝 41 → 37**：`constas-any-parameter`（先摘掉占着它的工作树 `Camel-wt\constas-any-parameter`，porcelain 0）、`chain-plan-cases`、`comprehension-ordered-loop` 三条已删（本地标签各留一份）；`notes-and-comment` 仍被 `Camel-wt\println-void` 那棵树占着，先留。
+- **合并队列插入**：`1207w` 落尖后，下一批第一位 = `host-tooling @ eeefdcfcac`（父已在尖上，只带这 1 笔）+ `fsh-dev`（merge 提交 + `internal/backlog.md` 两行）；`prl-atomic-rows-linear` 仍等 `editview` 门那一例。
+- **判法更正（12-08 05:50）：晋级红有两张表**。`2026-12-07-promotion-151-reds.tsv`（79 行，留在表里的）之外，`2026-12-07-promotion-151.record.json` 的 `comparison.known_by_card`（19 条）是被卡认领、从表里清掉的红。**只比 tsv 会把已认领的红误判成“无人认领”**。实例：`opt.each_node callee_write_is_taken` 与 `consistency.comprehension each.race_with_a_function_value_arm_gives_the_first_round.prl` 都在 `known_by_card`、卡号 `C-1207-525`；`entering.fallback_chain` 的 `.jit/.nvm/.prl` 是 `C-1204-259`（只有 `.fvm` 留在 tsv）。由此再得一条：**“不在两张表”也有两种解释**——不在晋级读的那一层，或只在该枝上红；只能用 `-Entry` 在尖上点名跑分辨。
