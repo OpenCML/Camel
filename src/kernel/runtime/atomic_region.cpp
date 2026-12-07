@@ -7,6 +7,7 @@
 #include "camel/runtime/atomic_region.h"
 
 #include "camel/core/type/composite/func.h"
+#include "camel/runtime/resources.h"
 
 namespace camel::runtime {
 
@@ -101,25 +102,11 @@ std::optional<AtomicPlacement> atomicRegionOutsideEachBody(const GCGraph &graph)
         if (record == nullptr || record->kind != GCRegionKind::Atomic) {
             continue;
         }
-        // The place a region that only says where code came from (`Block`, `Inline`) does not
-        // decide: the first control region around the block does.
-        uint32_t around = record->parent;
-        bool inEachBody = false;
-        for (uint32_t steps = 0; around != 0 && steps <= graph.regionCount(); ++steps) {
-            const GCRegion *one = graph.region(around);
-            if (one == nullptr) {
-                break;
-            }
-            if (one->kind == GCRegionKind::EachBody) {
-                inEachBody = true;
-                break;
-            }
-            if (isControlRegionKind(one->kind)) {
-                break;
-            }
-            around = one->parent;
-        }
-        if (!inEachBody) {
+        // `do atomic` is a property of an EACH and is written after its `do`, which puts the block
+        // in the EACH's body region. Asking of the place keeps that rule one reading: a block found
+        // beside a body -- in the condition, or outside the EACH -- is a rewrite that moved it,
+        // since no source writes one there, and is refused as misplaced.
+        if (eachFamilyPlacement(graph, record->parent).part != EachFamilyPart::Body) {
             return AtomicPlacement{.region = region, .around = record->parent};
         }
     }
