@@ -104,14 +104,15 @@ inline void setupLibrarySearchPathForHost() {
     }
 }
 
-/// App-side setup: use CAMEL_HOME as the base directory for library search paths.
-/// This is intended for camel-cpp-built executables that may be deployed
-/// anywhere and locate the SDK via the CAMEL_HOME environment variable.
-/// CAMEL_HOME should point to the SDK root (for example, out/latest), which
-/// should contain bin/ and libs/ subdirectories.
-/// If CAMEL_HOME is not set, fall back to current_path().
-/// Search order: executable directory first, then CAMEL_HOME/libs,
-/// CAMEL_HOME/bin, and CAMEL_HOME itself.
+/// App-side setup: put the installation's own library directories where the loader looks, for
+/// camel-cpp-built executables that may be deployed anywhere.
+///
+/// The directories, and their order, are the ones `buildAppLibrarySearchDirs` derives
+/// (install_layout.h): the running executable's directory first, then the installation root and its
+/// `libs` and `bin`. The root is `CAMEL_HOME` when it is set and names an installation; otherwise
+/// it is derived from where `libcamel` or the executable sits, and the call throws when neither
+/// directory can be read. It is never the current directory: the root is a property of the
+/// installation, not of where the shell happened to stand (see `resolveInstallRoot`).
 inline void setupLibrarySearchPathForApp() {
 #ifdef _WIN32
     if (!SetDefaultDllDirectories(
