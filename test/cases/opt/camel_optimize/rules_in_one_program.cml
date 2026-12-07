@@ -1,0 +1,38 @@
+// The three readings of `rules` in one program: the parameter left out, `rules: []`, and a rule set
+// with `[int_distribute]`. Kept as one program on purpose -- three rewrites of one named function
+// from one `main`, each unwrapped with `!!`, is a shape the runtime must accept, and today it does
+// not (`src/kernel/runtime/graph_edges.cpp`, `Runtime graph … breaks its edge invariants`). The
+// three cases beside this one are the same readings taken one program at a time, so the red here
+// names the shape and not the values.
+import std
+import opt
+import { Node, nodes, op, op_name } from graph
+import { int_distribute } from rules
+
+func subject(x: int, y: int) => int {
+    return x * (y + 2) + 0
+}
+
+func opText(n: Node) => string spelling {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+func describe(f: (x: int, y: int) => int) => string spelling {
+    return view d = f {
+        nodes(d)->map<func (n: Node) => string {
+        return opText(n)
+    }>->join<'\n'>
+    }
+}
+
+func main() spelling sync {
+    let standard = (subject->opt::optimize) !! subject
+    let by_empty = (subject->opt::optimize<rules: []>) !! subject
+    let extra    = (subject->opt::optimize<rules: [int_distribute]>) !! subject
+    println('omitted' + describe(standard))
+    println('empty' + describe(by_empty))
+    println('extra' + describe(extra))
+}

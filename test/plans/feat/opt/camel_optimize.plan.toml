@@ -183,3 +183,16 @@ args = ["-I", ".", "${case}", "test::quiet", "std::nvm"]
 expect_exit = 1
 expect_output_contains = ["the default of 'rules' is not a call of a function; a rule set's default is `rules::<function>()`"]
 expect_output_not_contains = ["camel-ran-marker"]
+
+
+# One program, three rewrites of one named function, each unwrapped with `!!`: the shape the runtime
+# accepts, and the reading it prints. The three cases above take the same readings one program at a
+# time, so a red there names the call; this one says the three calls can stand together.
+[[tests]]
+name = "camel_optimize.rules_in_one_program"
+desc = "Three `opt::optimize` runs over one named function in one `main`, each unwrapped with `!!`: the runtime accepts the shape and prints the three readings."
+kind = "behavior"
+case = "../../../cases/opt/camel_optimize/rules_in_one_program.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["omitted", "empty", "extra"]
