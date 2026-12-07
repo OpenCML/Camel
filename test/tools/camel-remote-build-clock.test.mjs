@@ -58,7 +58,7 @@ function buildSection(script) {
  * watcher's own logic in play (it reads `[k/n]` and the process's CPU) without a compiler.
  */
 function stubLaunch(section) {
-    return section.replace(/CAMEL_TOKEN_CLASS=.*?\n\s*build_pid=\$!/s, () => {
+    return section.replace(/CMAKE_BUILD_PARALLEL_LEVEL=.*?\n\s*build_pid=\$!/s, () => {
         return [
             'build_ask=1',
             'build_width=1',
@@ -76,7 +76,6 @@ function runUnderStrictShell(section, name) {
         'name=clock-test',
         'verifyTag=latest',
         'buildTokenClass=funnel',
-        'TOKENS_SH=/nonexistent/host-tokens.sh',
         'code=0',
     ].join('\n')
     // On stdin: a Windows path handed to bash arrives as `D:Temp...`, and the section has no file

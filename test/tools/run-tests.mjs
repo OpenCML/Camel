@@ -11,7 +11,7 @@ import { spawn, spawnSync } from '../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'url'
 import { killProcessTree } from './kill-tree.mjs'
 import { excludedFromWholeTree, planKindOf } from './plan-kinds.mjs'
-import { Helper, Lease, Slots, coresPerJob } from './lease.mjs'
+import { Slots } from './slots.mjs'
 import { parseTomlFile } from './toml-lite.mjs'
 import { compareGirDotIsomorphic } from './gir-dot.mjs'
 import { applyNormalizers } from './normalizers.mjs'
@@ -69,39 +69,27 @@ const LOG_ROOT = path.join(RESULTS_ROOT, 'log')
 const REPO_ROOT = path.dirname(TEST_ROOT)
 const IS_WINDOWS = process.platform === 'win32'
 
-// The host's token pool. A run holds one lease on it for its whole length (`test/tools/lease.mjs`): it
-// asks for its width -- `--jobs` in cores -- in one request and waits its turn in the pool's queue; at its
-// turn it is issued the width or as much of it as there is room for, and grows toward the rest only while
-// nobody waits (internal/tools/token-pool/SPEC.cn.md). The tail of its own cases gives tokens back. The
-// runner's parallel slots are the tokens in hand; a case takes no token of its own. The helper
-// `internal/tools/host-tokens.sh lease` is the holder, so the pool takes every token back when it or this
-// runner dies -- a case that hangs and is killed cannot carry a token away. A run that waited out
-// `CAMEL_TOKEN_WAIT_S` for its width ran nothing: each of its cases is `notoken`, not a red reading. The
-// cases start directly, under `CAMEL_TOKENS_COVERED=1`, so whatever they start takes nothing more. When no
-// pool is configured (`CAMEL_TOKEN_DIR` unset) nothing here changes: the slots are `--jobs` and a lane
-// runs as it always did.
-// The pool's taker is the *installed* copy, not this checkout's: the pool is one per host and every lane
-// advances it, so the rules it is advanced by have to be the host's one installed version, the one
-// `camel-run.sh install` put there. This name never points at the checkout, and a host with no install is
-// told so (`noInstalledTaker`) instead of the checkout becoming the taker.
-const INSTALL_DIR = process.env.CAMEL_RUN_HOME || path.join(os.homedir(), 'camel-work', 'bin')
-const HOST_TOKENS = path.join(INSTALL_DIR, 'host-tokens.sh')
-const CHECKOUT_HOST_TOKENS = path.join(REPO_ROOT, 'internal', 'tools', 'host-tokens.sh')
-const POOL_ASKED = !IS_WINDOWS && !!process.env.CAMEL_TOKEN_DIR
-const TOKEN_POOL = POOL_ASKED && fs.existsSync(HOST_TOKENS)
-
-// A pool was configured and there is no installed taker to serve it: that is a build host to install on,
-// not a run to do. Said before anything starts, with the sentence the decision names, because the run
-// this replaces reported every case `notoken` and called it a reading.
-function noInstalledTaker() {
-    console.error(`${COLORS.red}[FAIL]${COLORS.reset} the token pool at ${process.env.CAMEL_TOKEN_DIR} has no installed taker at ${HOST_TOKENS}`)
-    console.error(`    The pool is advanced by the host's installed taker only. 请在构建机执行 \`camel-run.sh install\``)
-    console.error(`    (this checkout's copy at ${CHECKOUT_HOST_TOKENS} is not used for the pool: one pool advanced by two versions of its rules is two pools)`)
+// A plan of one of our trees on the build host runs only inside a slot (`camel-remote` takes it). The
+// guard decides for itself whether it has anything to say -- it judges only trees under
+// `~/camel-work`, so a developer machine and another user's work are left alone -- and this call is
+// the whole of the runner's part: a refusal is the guard's own sentence, with its exit 3.
+if (!IS_WINDOWS) {
+    const guard = spawnSync('bash', [path.join(REPO_ROOT, 'scripts', 'host-slots-guard.sh'), 'test', '--quiet'], {
+        encoding: 'utf8',
+    })
+    if (guard.status === 3) {
+        process.stderr.write(guard.stderr || '')
+        process.exit(3)
+    }
 }
 
-// The run's lease on the pool (`test/tools/lease.mjs`): set by `executePlans` when a pool is configured,
-// read by the case that starts a child (the priority it runs at, whether it got a token at all) and by
-// the summary.
+// How many cases run at once is `--jobs`, and nothing queues this run in front of another: the host token
+// pool -- one lease for a whole run, its width handed out a case at a time -- is gone. What bounds how many
+// runs are on the host is a file lock `camel-remote` takes for its length (`internal/tools/host-slots.sh`),
+// so a runner given a slot has that whole share and one that was not is answered by the guard, not a pool.
+
+// Kept at null: the cases and the summary ask whether a run is under a lease, and the answer is now always
+// no. The numbers it used to carry (width granted, wait, peak) are the slot's reading now.
 let leaseOfRun = null
 
 // The build a run addresses. A Release build lands in out/latest; a Debug build has its own tree
@@ -950,11 +938,11 @@ const RERUN_SECOND_DIR = 'rerun/second'
 // kills the child at it either way, so a test that really runs too long still fails.
 export const NO_CPU_TIME_SKIP = 'skipped: this host reports no CPU time'
 
-// The verdicts that are not red: a pass, a skip, an
-// expected failure and a case that never got a token (`notoken`: it ran nothing, so it measured
-// nothing, which is neither a pass nor a red -- the run says so and exits 2). Every other verdict is
-// red, including any the runner adds later. The summary
-// row states the answer (`red`) so that a reader of the summary does not keep its own list.
+// The verdicts that are not red: a pass, a skip, an expected failure, a case the test-time cap cut
+// short and one whose reading the host's load made incomparable. A case that ran nothing is not in
+// this list -- every case now starts (the run's permits are `--jobs`), so "did not run" is a failure
+// to start rather than a verdict. Every other verdict is red, including any the runner adds later. The
+// summary row states the answer (`red`) so that a reader of the summary does not keep its own list.
 //
 // `capped` is the case the test-time cap (`TEST_CAP_MINUTES`) kept from starting or cut short: it
 // measured nothing, so it is neither red nor a pass; the run lists it apart and decides from the cases
@@ -965,7 +953,7 @@ export const NO_CPU_TIME_SKIP = 'skipped: this host reports no CPU time'
 // (`loadClassOf`). The figure states the scheduling the case got, not the work it did, so
 // it is not red -- nothing was seen going wrong -- and it is not a pass either: nothing was seen going
 // right. Its own summary field, its own roster, and the next quiet reading judges the case.
-const NOT_RED_STATUSES = new Set(['pass', 'skip', 'xfail', 'notoken', 'capped', 'notcomparable'])
+const NOT_RED_STATUSES = new Set(['pass', 'skip', 'xfail', 'capped', 'notcomparable'])
 
 // The most pure test time one run may use. The clock starts when the first case holds a slot -- the
 // build, the merge and the queue before it do not count -- and at the cap the runner starts no new
@@ -2041,10 +2029,6 @@ function printStatusLine(status, name, metric = '') {
                         // under what load (`printDetailLines`), and the tag is in `transcript.mjs`'s
                         // `CASE_LINE` so the transcript's own count holds it.
                         ? `${COLORS.yellow}[NOTCOMPARABLE]${COLORS.reset}`
-                    : status === 'notoken'
-                        // Red text and a tag of its own: the case did not run, so it is not a pass, and
-                        // it is not counted as a red either (`isRedStatus`).
-                        ? `${COLORS.red}[NOTOKEN]${COLORS.reset}`
                         : `${COLORS.red}[FAIL]${COLORS.reset}`
     const left = `${label} ${name}`
     if (!metric) {
@@ -2475,7 +2459,6 @@ function summaryTotal(summary) {
         summary.fail +
         summary.skip +
         summary.xfail +
-        summary.notoken +
         (summary.capped || 0) +
         (summary.notcomparable || 0)
     )
@@ -2570,7 +2553,6 @@ function printRunSummary(summary, transcript, knownCounts = null) {
         summary.ranAsWrittenOutsideAsked > 0
             ? `, ran as written, outside the back ends asked for: ${summary.ranAsWrittenOutsideAsked}${summary.ranAsWrittenOutsideAskedNames?.length ? ` (${summary.ranAsWrittenOutsideAskedNames.join(',')})` : ''}`
             : ''
-    const noToken = summary.notoken > 0 ? `, no token: ${summary.notoken}` : ''
     const known = summary.xfail > 0 ? `, known failures: ${summary.xfail}` : ''
     // The third answer, and its own field: a case whose reading the host's scheduling made unreadable
     // (a margin below four times the work while the host carried more work than it has cores,
@@ -2603,7 +2585,7 @@ function printRunSummary(summary, transcript, knownCounts = null) {
         : ''
     const line =
         `${COLORS.cyan}[SUMMARY]${COLORS.reset} total: ${total}, pass: ${summary.pass}, fail: ${summary.fail}${against}` +
-        `${skipped}${skippedByBuild}${capped}${notSelected}${ranAsWritten}${known}${notComparable}${noToken}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
+        `${skipped}${skippedByBuild}${capped}${notSelected}${ranAsWritten}${known}${notComparable}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
     console.log(line)
     // The same line, without its colour, closes the transcript: the file then states the total its
     // own lines were counted under, so a reader of the file alone -- `transcript.mjs --check` -- can
@@ -2670,15 +2652,6 @@ export function capRosterLines(summary) {
 
 function printCapRoster(summary) {
     for (const line of capRosterLines(summary)) console.log(line)
-}
-
-function printNoTokenRoster(summary) {
-    for (const name of summary.noTokenRows || []) {
-        console.log(
-            `${COLORS.cyan}[INFO]${COLORS.reset} no token: ${name} did not run within CAMEL_TOKEN_WAIT_S, ` +
-                'so this case has no reading (not a pass, not a red)'
-        )
-    }
 }
 
 /**
@@ -3937,28 +3910,12 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     const launch = wrapForCpu
         ? { command: process.execPath, args: [CHILD_CPU_TOOL, '--', toolExe, ...args] }
         : { command: toolExe, args }
-    // The case's token is taken before the case starts and given back when its process has ended; it
-    // covers whatever the case starts, which is what `CAMEL_TOKENS_COVERED` tells it. The clock of the
-    // case starts after the helper's answer, so a case that queued is not charged for the queue.
+    // The case's slot is one of the run's own permits, taken before it starts and given back when its
+    // process has ended; nothing of the case's takes a permit of its own.
     let niceValue = 0
     const spawned = launch
-    // The run holds the token (`leaseOfRun`); this case only has to say so to whatever it starts. A run
-    // that never got its first token has no case that ran.
-    //
-    // Every case of a leased run says it, and not only the cases of a run that took its own lease: a
-    // run started inside another run's case (`answer.covered`) is inside a token it did not take, and
-    // its cases are inside that same token. Leaving the claim unset there made each case take a token
-    // of its own from the pool while the run's lease was being read as the run's whole width -- two
-    // accounts of the same tokens, and the pool's was the one nobody had capped.
-    const noToken = leaseOfRun !== null && leaseOfRun.failed
-    if (leaseOfRun !== null && !noToken) {
-        env.CAMEL_TOKENS_COVERED = '1'
-        env.CAMEL_TOKENS_HELD = '1'
-        if (!leaseOfRun.covered) niceValue = leaseOfRun.nice
-    }
-    const proc = noToken
-        ? { status: 6, signal: null, error: null, timedOut: false, wallMs: leaseOfRun.firstWaitMs, stdout: '', stderr: '', cpuReport: '' }
-        : await runProcess(spawned.command, spawned.args, {
+    const noToken = false
+    const proc = await runProcess(spawned.command, spawned.args, {
         // The checkout root, and not the test's scratch directory, because `${test_tmp}` is a
         // *repository-relative* path (docs/test-plans.md, "Test Scratch"): a plan writes
         // `ONNX_OUT=${test_tmp}/m.onnx`, and a program started anywhere but here resolves that one
@@ -3996,8 +3953,6 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         : { cpuMs: null, reason: `no reading was taken: ${NO_CPU_TIME_SKIP}` }
     const raw = {
         command: `${toolExe} ${args.join(' ')}`.trim(),
-        tokenWaitMs: noToken ? Math.round(proc.wallMs) : null,
-        noToken,
         exitCode: proc.status,
         signal: proc.signal,
         timedOut: proc.timedOut,
@@ -4069,17 +4024,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // compile is the question, and everything the entry would have judged besides compiling is
     // "not this question" -- never a failure, and never silently dropped either, because a red
     // nobody explains gets read as a defect.
-    const failures = noToken
-        ? [
-              leaseOfRun?.failure === 'gone'
-                  ? `no token: the pool's helper exited (${leaseOfRun.failureWhy}) before it answered, ` +
-                        'so no token was ever asked for and this case did not run. Nothing was measured; the ' +
-                        'pool was not asked and this case was not refused by it'
-                  : `no token: the pool gave this case none within CAMEL_TOKEN_WAIT_S (${process.env.CAMEL_TOKEN_WAIT_S || 300} s), ` +
-                        'so it did not run and nothing was measured. The reading of this case is missing, not red',
-              ...String(proc.stderr).split('\n').filter((line) => line.startsWith('host-tokens: no ')).slice(0, 1),
-          ]
-        : logContext.options.compileOnly
+    const failures = logContext.options.compileOnly
         ? test.__notJudged || result.exitCode === 0 || expectsRefusal
             ? []
             : [
@@ -4133,7 +4078,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // `notcomparable` is a third answer, not a shade of `pass`: the case went neither wrong nor
     // right, its own field counts it, and `isRedStatus` does not. A real failure still wins -- the
     // margin verdict only reaches here when nothing else failed.
-    const status = noToken ? 'notoken' : failures.length === 0 ? (notComparable ? 'notcomparable' : 'pass') : 'fail'
+    const status = failures.length === 0 ? (notComparable ? 'notcomparable' : 'pass') : 'fail'
     return { ...result, failures, status, notComparable, load: loadRecord }
 }
 
@@ -5733,14 +5678,11 @@ function slotTiming(entry, clock, marks, windows) {
         tier: testTier(entry.plan, entry.test),
         status: entry.outcome ? entry.outcome.status : 'fail',
         red: isRedStatus(entry.outcome ? entry.outcome.status : 'fail'),
-        // How long the case queued for its token, apart from its duration: `child_ms` and the
-        // timeout start when the token was held. null where no pool is configured; for a `notoken`
-        // case it is the whole time it waited. A case that waited inside its run's lease (for a share
-        // of a width smaller than the threads it declared) is charged that wait here too: the lease is
-        // the accounting of the run, and the queue inside it is the case's own.
-        token_wait_ms: result && typeof result.tokenWaitMs === 'number'
-            ? roundMs(result.tokenWaitMs)
-            : hasSlot && leaseOfRun !== null
+        // How long the case waited for a permit before it started, apart from its duration: `child_ms` and
+        // the timeout start when the case had its slot. The wait is the run's own semaphore -- a case that
+        // declares more threads than the run's width waits for that many permits -- and nothing waits for
+        // a ticket from outside the run.
+        token_wait_ms: hasSlot
             ? roundMs(acquiredAt - (clock.dependenciesDoneAt ?? clock.enqueuedAt ?? acquiredAt))
             : null,
         // The child was ended at its limit: what separates a case that is slow from one that is wrong.
@@ -6132,12 +6074,6 @@ function leaveInFlight(id) {
  * waits for it; a test marked serial (`isSerial`) holds every slot while it runs.
  */
 async function executePlans(plans, options, sharedVars, logDir) {
-    // A pool was asked for and there is no installed taker to serve it: nothing here starts one,
-    // so the run stops with that sentence instead of reporting every case `notoken`.
-    if (POOL_ASKED && !TOKEN_POOL) {
-        noInstalledTaker()
-        process.exit(2)
-    }
     const entries = []
     for (const plan of plans) {
         for (const test of plan.tests) {
@@ -6161,7 +6097,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
 
     // With a pool the slots are the tokens the run holds, and start empty: the lease fills them. Without
     // one they are `--jobs`.
-    const slots = new Slots(TOKEN_POOL ? 0 : options.jobs)
+    const slots = new Slots(options.jobs)
     // Two things around a test are processes of their own but are not the test program, and neither
     // needs the test slot: a `skip_unless` precondition is the runner asking the host a question,
     // and a verification script reads the result after the child is gone. Each gets its own width,
@@ -6181,9 +6117,6 @@ async function executePlans(plans, options, sharedVars, logDir) {
         // `build = [...]` and is read on another build is skipped with its reason and counted here as
         // well, so the number is a part of `skip` and is printed beside it (`skipped by build: N`).
         skippedByBuild: 0,
-        // The cases that got no token within the wait: they ran nothing, so they are neither a pass
-        // nor a red, and their names are listed under the summary (`printNoTokenRoster`).
-        notoken: 0, noTokenRows: [],
         // The cases the test-time cap did not run or cut short, one row per case: neither a pass nor a red.
         capped: 0, cappedRows: [], capReached: false, capLimitMs: testCapMs(),
         // How many cases were given a second attempt because their first attempt timed out, and
@@ -6297,7 +6230,6 @@ async function executePlans(plans, options, sharedVars, logDir) {
             return
         }
         summary[outcome.status]++
-        if (outcome.status === 'notoken') summary.noTokenRows.push(listedName(plan, test))
         // The third answer's own row, with the figures that decided it: the count says how many
         // cases the host left unread, and the roster has to say which, in which window.
         if (outcome.status === 'notcomparable') {
@@ -6385,19 +6317,6 @@ async function executePlans(plans, options, sharedVars, logDir) {
     const permitsOf = (entry) => (isSerial(entry.plan, entry.test) ? options.jobs : Math.min(options.jobs, declaredThreads(entry.test)))
     let remainingPermits = 0
     for (const entry of entries) remainingPermits += permitsOf(entry)
-    if (TOKEN_POOL) {
-        leaseOfRun = new Lease({
-            helper: new Helper(HOST_TOKENS),
-            slots,
-            jobs: options.jobs,
-            cores: coresPerJob(),
-            demand: () => remainingPermits,
-        })
-        slots.onRelease = () => leaseOfRun.kick()
-        process.once('exit', () => leaseOfRun?.helper.child.kill())
-        // Not awaited: the cases queue for permits until the first token arrives.
-        leaseOfRun.start().catch(() => {})
-    }
 
     for (const entry of entries) {
         // When the slot was taken, when the child existed and when the slot went back: the
@@ -6560,7 +6479,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
                 }
                 completed.set(`${entry.plan.id}/${entry.test.name}`, result)
                 completed.set(entry.test.name, result)
-                if (entry.test.__knownFail && result.status !== 'notoken') {
+                if (entry.test.__knownFail) {
                     // A known failure that fails is reported and counted apart, and does not fail
                     // the run. One that passes fails the run: the mark is out of date.
                     if (result.status === 'fail') {
@@ -7398,7 +7317,6 @@ async function main() {
     printTreeVerdict(treeVerdict)
     printKnownRoster(outcome.summary)
     printNotComparableRoster(outcome.summary)
-    printNoTokenRoster(outcome.summary)
     printCapRoster(outcome.summary)
     if (marginSkippedTests > 0) {
         // The rule's own reading, so a run on a host without a CPU figure says what it did not judge
@@ -7431,20 +7349,13 @@ async function main() {
     )
     // The same slot time, one phase to a figure and the cases it counts, for whoever asks where the time
     // before a child went: the part of the pre-spawn window spent on the scratch directory, the runner's own
-    // preparation and the spawn; then the validation, the probes and the serial cases. A case takes no token
-    // of its own any more (the run holds a lease), so the token has no phase of a case's: what the lease
-    // cost is in the next segment, as the time the run spent talking to the helper.
+    // preparation and the spawn; then the validation, the probes and the serial cases. A case takes no permit
+    // of its own (the run's semaphore hands them out), so no phase of the line is a case's wait for one.
     {
-        const lease = leaseOfRun !== null ? leaseOfRun.summary() : null
         console.log(
             `${COLORS.cyan}[PHASES]${COLORS.reset} pre-spawn ${(slotTiming.pre_spawn_ms.total / 1000).toFixed(1)} s over ${slotTiming.slot_cases}`
             + ` (scratch ${(slotTiming.scratch_ms_total / 1000).toFixed(1)} s, prep ${(slotTiming.prep_ms_total / 1000).toFixed(1)} s, spawn ${(slotTiming.spawn_ms_total / 1000).toFixed(1)} s)`
             + `, token take 0 per case`
-            + (lease !== null
-                ? lease.failure === 'gone'
-                    ? ` (lease: the helper exited (${lease.failureWhy}) after ${lease.calls} call(s) -- no token was asked for, so there is no wait to report)`
-                    : ` (lease: ${(lease.firstWaitMs / 1000).toFixed(1)} s for the first token, ${(lease.helperMs / 1000).toFixed(1)} s in ${lease.calls} helper calls)`
-                : '')
             + `, validation ${(slotTiming.validate_ms_total / 1000).toFixed(1)} s over ${slotTiming.validated_cases}`
             + `, probes ${(slotTiming.probe_ms_total / 1000).toFixed(1)} s over ${slotTiming.probed_cases}`
             + `, serial ${slotTiming.serial_tests} tests locking ${(slotTiming.serial_exclusive_ms_total / 1000).toFixed(1)} s`
@@ -7464,43 +7375,6 @@ async function main() {
     console.log(
         `${COLORS.cyan}[INFO]${COLORS.reset} wall: ${(outcome.wallMs / 1000).toFixed(1)} s, jobs: ${options.jobs}, tier: ${options.tier}`
     )
-    // The pool's own reading, beside the wall clock it is paid out of: how many cases took a token, the
-    // high-water mark the pool recorded for itself, and the time the run spent queuing rather than
-    // running. `peak` is the number a person checks against "two runs and a build must stay under 24".
-    leaseOfRun?.close()
-    if (TOKEN_POOL) {
-        let peak = 0
-        try {
-            for (const name of fs.readdirSync(process.env.CAMEL_TOKEN_DIR)) {
-                const match = /^peak-(\d+)$/.exec(name)
-                if (match) peak = Math.max(peak, Number(match[1]))
-            }
-        } catch {
-            // The pool directory can be gone by now (a caller that cleans up after itself). The rest of
-            // the line is still the run's own reading, so it is printed without the peak.
-        }
-        console.log(
-            `${COLORS.cyan}[TOKEN]${COLORS.reset} pool ${process.env.CAMEL_TOKEN_DIR} peak=${peak}`
-            // The run's two numbers, printed whether or not this run holds a lease of its own: the
-            // width the caller asked for (`--jobs`) and the most permits the run ever had in hand.
-            // "A run holds at most its own width" is read from these two, not from the pool's peak.
-            // The peak comes from the lease's own semaphore: a run with no pool has no permits to
-            // count, and the semaphore of a leased run is the one its cases queue on.
-            + `, lease width=${options.jobs} peak-held=${leaseOfRun !== null ? leaseOfRun.slots.peak : 0}`
-            + (leaseOfRun !== null && !leaseOfRun.covered
-                ? `, lease held ${leaseOfRun.summary().avgHeld.toFixed(1)} of ${options.jobs} on average (most ${leaseOfRun.stats.heldMax})`
-                  + `, grew ${leaseOfRun.stats.grows}x (+${leaseOfRun.stats.grown}) toward its width`
-                  + `, gave back at the tail ${leaseOfRun.stats.tail}x (-${leaseOfRun.stats.tailTokens})`
-                  + `, queued ticks ${leaseOfRun.stats.queuedTicks}/${leaseOfRun.stats.ticks}`
-                  + (leaseOfRun.failed
-                      ? leaseOfRun.failure === 'gone'
-                          ? `, the helper exited (${leaseOfRun.failureWhy}) before it answered, so this run took no token`
-                          : ', no token within the wait'
-                      : '')
-                  + (leaseOfRun.failure === 'gone' ? '' : `, tokenWaitSeconds=${(leaseOfRun.firstWaitMs / 1000).toFixed(1)}`)
-                : '')
-        )
-    }
     console.log(formatGateSplit(split))
 
     // Two ways to fail, and both are red: a test that failed, and a run that left a path behind in
@@ -7514,13 +7388,6 @@ async function main() {
     // A case that got no token is a reading that is missing, and a gate that reads exit 0 or 1 as
     // "the run finished" must not take it for either: the run is incomplete, exit 2, whatever else it
     // found (the cases that did run keep their own verdicts above).
-    if (outcome.summary.notoken > 0) {
-        console.log(
-            `${COLORS.cyan}[INFO]${COLORS.reset} ${outcome.summary.notoken} case(s) got no token within the wait ` +
-                'and were not run, so this run is incomplete: exit 2, which is not a green run and not a red one'
-        )
-        exitCode = 2
-    }
     // A third answer, and not a variant of the two above: whether this run's record holds the
     // cases it counted. The count is the summary's own total and is not adjusted; the transcript is
     // the file the run wrote, read back from disk (test/tools/transcript.mjs). A run whose record

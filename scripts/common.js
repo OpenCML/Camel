@@ -90,29 +90,15 @@ export function getCmakeCcacheFlags() {
 }
 
 /**
- * The configure flags that make every compile and every link take one token of the host's pool
- * while it runs:
- * `CAMEL_COMPILE_TOKENS` names internal/tools/host-tokens.sh (camel-remote.ps1 sets it on the build
- * host), and its `run-quiet` is the same one-token path a test case takes. A build's width then
- * follows what the pool can give from moment to moment. ccache, when it is on, runs inside the
- * token. The wrapper is not part of the footprint: it decides when a unit compiles, not what it
- * compiles to.
+ * The configure flags that put every compile and every link through ccache, when ccache is on: the
+ * launchers below are the whole of the wrapper. A build no longer wraps each unit in a ticket of its
+ * own -- its width is fixed and the slot it holds is what bounds how many builds are on the host -- so
+ * nothing here decides when a unit compiles from what else the machine is doing.
  * @param {string} ccacheFlags what getCmakeCcacheFlags returned
  * @returns {string} the launcher flags to configure with
  */
 export function getCmakeLauncherFlags(ccacheFlags) {
-    const tokens = process.env.CAMEL_COMPILE_TOKENS
-    if (!tokens || !fs.existsSync(tokens)) {
-        return ccacheFlags
-    }
-    const ccache = /CMAKE_CXX_COMPILER_LAUNCHER=(\S+)/.exec(ccacheFlags)
-    const token = ['bash', tokens, 'run-quiet', '--']
-    const compile = [...token, ...(ccache ? [ccache[1]] : [])].join(';')
-    const link = token.join(';')
-    return (
-        `-DCMAKE_C_COMPILER_LAUNCHER="${compile}" -DCMAKE_CXX_COMPILER_LAUNCHER="${compile}" ` +
-        `-DCMAKE_C_LINKER_LAUNCHER="${link}" -DCMAKE_CXX_LINKER_LAUNCHER="${link}"`
-    )
+    return ccacheFlags
 }
 
 /**

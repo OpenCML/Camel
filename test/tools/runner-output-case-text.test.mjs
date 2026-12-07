@@ -107,5 +107,5 @@ test('the rule is one list: three text files for a red case, two more when it ve
         'verify_stdout.txt',
         'verify_stderr.txt',
     ]);
-    assert.deepEqual(caseTextFiles('notoken', {}), ['stdout.txt', 'stderr.txt', 'output.txt']);
+    assert.deepEqual(caseTextFiles('notcomparable', {}), ['stdout.txt', 'stderr.txt', 'output.txt']);
 });

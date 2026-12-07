@@ -79,20 +79,18 @@ let lastProgress = null
 let lastProgressAt = started
 const STEP = /\[(\d+)\/(\d+)\]/g
 
-// Waiting for a token of the host's pool is not work, and it is not evidence of a stall either: the
-// run's own words say it is queued (`HOST_TOKENS mine=0 …`, `host-tokens: waiting for a token`), and
-// a stall timer that counted that wait ended runs that were only waiting their turn. So a token-wait
-// line restarts the stall clock; a `[k/n]` line (or CPU the tree spends) says a token was obtained.
-// `tokenWaitMs`, when given, is the one limit the wait has: past it the run is ended for the wait
-// itself, with a code and a sentence of its own, and never as a stall or a timeout.
-const TOKEN_WAIT = /^HOST_TOKENS\b|^host-tokens: (?:still )?waiting for a token/m
+// A run no longer queues for a token: it holds a slot before it starts, and every stage inside it
+// runs at a fixed width, so nothing it prints means "waiting my turn". The wait accounting below stays
+// for the callers that already pass `tokenWaitMs`, and it now counts nothing -- there is no line that
+// starts a wait.
+const TOKEN_WAIT = null
 let tokenWaiting = false
 let tokenWaitStartedAt = null
 let tokenWaitedMs = 0
 let tokenObtained = false
 
 function noteTokenWait(line) {
-    if (!TOKEN_WAIT.test(line)) return false
+    if (!TOKEN_WAIT) return false
     // `mine=0` is the pool saying this run holds nothing; a line with a count above zero is a token it
     // has, and then it is not waiting.
     const mine = /(?:^|\s)mine=(\d+)/.exec(line)

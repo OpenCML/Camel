@@ -576,20 +576,12 @@ function Get-CamelBinaryBuildRefusal {
         $line, $Tag, $Installed, $Claimed)
 }
 
-# The width the build asks the host's token pool for: the number `-BuildJobs` names when it names one,
-# and otherwise the pool's own width (`-PoolWidth`, which is `CAMEL_TOKENS` or the host's cores less
-# two). The plan's width is not an argument, and that is the point of the function: a build capped by
-# the `-Jobs` of the run it belongs to compiled one file at a time on a host whose pool was empty --
-# a bisect step reads a few cases at `-Jobs 1` and had every token free, and still built at 1.
-#
-# `-PoolWidth` is 0 when the host named no width of its own; the build then runs at 1 rather than at a
-# number nobody chose, and the printed line says the pool named no width.
+# The width the build runs at: `-BuildJobs` when it names one (never below four -- the tool refuses
+# that before anything is transferred), and ten otherwise. The plan's width is not an argument, and
+# that is the point: a build capped by the `-Jobs` of the run it belongs to compiled one file at a
+# time -- a bisect step reads a few cases at `-Jobs 1` and had every core free, and still built at 1.
 function Get-CamelBuildJobs {
-    param(
-        [int]$BuildJobs = 0,
-        [int]$PoolWidth = 0
-    )
+    param([int]$BuildJobs = 0)
     if ($BuildJobs -gt 0) { return $BuildJobs }
-    if ($PoolWidth -gt 0) { return $PoolWidth }
-    return 1
+    return 10
 }
