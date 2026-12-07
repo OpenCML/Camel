@@ -70,3 +70,24 @@ gpu	layer_norm_operators	C-1207-523
 gpu	max_grid_stride	C-1207-523
 gpu	max_special_values	C-1207-523
 gpu	softmax_operators	C-1207-523
+# The two gpu cases the reading on c6649265c8 found red and no row above named. Both were recorded
+# first on f43a28acac and kept red in every reading after it, under D-1206-106 (the reading was not
+# comparable: other users' jobs held the cards); the card that holds them is C-1206-513, which also
+# says why this table is written by hand rather than into gpu-plans.exceptions.txt.
+#   loop_boundaries_faults_permissions: the case's 'neighboring GPU regions preserved PASS' line is
+#     not printed; the assertion it reaches is `AssertionError: ('effect', [...])` -- the effect
+#     record carries fewer exec_block labels than the case counts. Most likely the effect/blocks
+#     column, not the case: a loop region's boundaries stopped naming their block.
+#   resident_loop_declares_its_blocks: "twice is not one resident call" -- the same block is counted
+#     twice instead of once, so the resident-call count reads 2 where the case expects 1. Most likely
+#     the same exec_block label source as the case above; the two are read together.
+gpu	loop_boundaries_faults_permissions	C-1206-513
+gpu	resident_loop_declares_its_blocks	C-1206-513
+# Two findings of the static layer the same reading carried, written here because they are debts and
+# not case-level reds: no promotion row can own them, and a reader of the red tables should meet them.
+#   ast-hashes: 5460 files read, 15 stale (2 mismatch, 13 missing) -- the parse golden is out of date
+#     with the tree; it is to be registered in scripts/generated-files.json and regenerated on the
+#     merged tree (task-47, lane-misc), not fixed by hand.
+#   gate-static: the inventory has 13 problems -- slow tests that no SLOW_PLANS row reaches and a
+#     case file no plan reads; the list is the checker's own, and it is an inventory debt of the plan
+#     tree, not a failing case.
