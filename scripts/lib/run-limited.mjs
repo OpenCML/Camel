@@ -17,13 +17,14 @@
  * There is no total limit in that mode.
  *
  * Usage: node run-limited.mjs --timeout-ms <n> --result <file> [--shell] [--cwd <dir>] -- <command line>
- *        node run-limited.mjs --stall-ms <n> [--token-wait-ms <n>] --result <file> [--shell] [--cwd <dir>] -- <command line>
+ *        node run-limited.mjs --stall-ms <n> --result <file> [--shell] [--cwd <dir>] -- <command line>
  *
  * The command's output goes to this process's own stdio. `<file>` receives
  * `{"code": <exit code or null>, "signal": <or null>, "timedOut": <bool>, "stalled": <bool>,
- * "seconds": <n>, "lastProgress": {"step", "atSeconds"} | null, "tokenTimedOut": <bool>,
- * "tokenWaitSeconds": <n>, "tokenObtained": <bool>}`; the exit code of this process is the
- * command's, 124 when a limit ended it, or 125 when the wait for a token ran out.
+ * "seconds": <n>, "lastProgress": {"step", "atSeconds"} | null, "tokenTimedOut": false,
+ * "tokenWaitSeconds": 0, "tokenObtained": false}`; the exit code of this process is the
+ * command's, or 124 when a limit ended it. The token fields are read by `scripts/lib/job.mjs` and are
+ * constant: a run holds a slot before it starts and never waits for a token, so exit 125 is gone with it.
  */
 
 import { spawn, spawnSync } from './child-process.mjs'
@@ -38,9 +39,6 @@ const line = argv.slice(split + 1).join(' ')
 const valueOf = (name) => options[options.indexOf(name) + 1]
 const timeoutMs = options.includes('--timeout-ms') ? Number(valueOf('--timeout-ms')) : 0
 const stallMs = options.includes('--stall-ms') ? Number(valueOf('--stall-ms')) : 0
-// How long a run may wait for a token of the host's pool before it is ended for that reason alone:
-// the wait is not work, and it is not a stall either. 0 keeps the old behaviour (no such limit).
-const tokenWaitMs = options.includes('--token-wait-ms') ? Number(valueOf('--token-wait-ms')) : 0
 const resultFile = valueOf('--result')
 const shell = options.includes('--shell')
 const cwd = options.includes('--cwd') ? valueOf('--cwd') : undefined
@@ -79,58 +77,20 @@ let lastProgress = null
 let lastProgressAt = started
 const STEP = /\[(\d+)\/(\d+)\]/g
 
-// A run no longer queues for a token: it holds a slot before it starts, and every stage inside it
-// runs at a fixed width, so nothing it prints means "waiting my turn". The wait accounting below stays
-// for the callers that already pass `tokenWaitMs`, and it now counts nothing -- there is no line that
-// starts a wait.
-const TOKEN_WAIT = null
-let tokenWaiting = false
-let tokenWaitStartedAt = null
-let tokenWaitedMs = 0
-let tokenObtained = false
-
-function noteTokenWait(line) {
-    if (!TOKEN_WAIT) return false
-    // `mine=0` is the pool saying this run holds nothing; a line with a count above zero is a token it
-    // has, and then it is not waiting.
-    const mine = /(?:^|\s)mine=(\d+)/.exec(line)
-    if (mine && Number(mine[1]) > 0) {
-        if (tokenWaiting) {
-            tokenWaitedMs += Date.now() - tokenWaitStartedAt
-            tokenWaiting = false
-            tokenWaitStartedAt = null
-        }
-        tokenObtained = true
-        return true
-    }
-    if (!tokenWaiting) {
-        tokenWaiting = true
-        tokenWaitStartedAt = Date.now()
-    }
-    lastProgressAt = Date.now()
-    return true
-}
+// A run no longer queues for a token: it holds a slot before it starts, and every stage inside it runs
+// at a fixed width, so nothing it prints means "waiting my turn". The result's token fields stay for
+// the callers that read them (`scripts/lib/job.mjs`) and now say the one thing that is true: no wait,
+// no token, no token timeout. `--token-wait-ms` is accepted and not read, so a caller that still
+// passes it keeps working.
+const tokenWaitSeconds = () => 0
 
 function note(line) {
-    if (noteTokenWait(line)) return
     for (const match of line.matchAll(STEP)) {
         const step = `[${match[1]}/${match[2]}]`
         if (lastProgress && lastProgress.step === step) continue
         lastProgress = { step, atSeconds: seconds() }
         lastProgressAt = Date.now()
-        if (tokenWaiting) {
-            tokenWaitedMs += Date.now() - tokenWaitStartedAt
-            tokenWaiting = false
-            tokenWaitStartedAt = null
-        }
-        tokenObtained = true
     }
-}
-
-/** The wait so far, in seconds, counting one that has not ended yet. */
-function tokenWaitSeconds() {
-    const running = tokenWaiting ? Date.now() - tokenWaitStartedAt : 0
-    return Math.round((tokenWaitedMs + running) / 100) / 10
 }
 
 /**
@@ -227,22 +187,11 @@ function sampleCpu() {
 const watcher = watching
     ? setInterval(() => {
           sampleCpu()
-          // A wait for a token has its own limit, and its own ending: it is neither a stall nor a
-          // timeout, and a run ended for it measured nothing because it never started.
-          if (tokenWaiting && tokenWaitMs > 0 && Date.now() - tokenWaitStartedAt >= tokenWaitMs) {
-              ended = true
-              process.stderr.write(
-                  `[run-limited] the token wait timed out: waited ${tokenWaitSeconds()} s for a token of the host's pool and never got one, so nothing ran. ` +
-                      `This is not a stall and not a red: the run never started (raise --token-wait-ms, or wait for the pool to have room).\n`,
-              )
-              killProcessTree(child)
-              finish({ code: null, signal: null, timedOut: false, stalled: false, tokenTimedOut: true, tokenWaitSeconds: tokenWaitSeconds(), tokenObtained: false, lastProgress }, 125)
-              return
-          }
+
           if (Date.now() - lastProgressAt < stallMs) return
           ended = true
           killProcessTree(child)
-          finish({ code: null, signal: null, timedOut: true, stalled: true, tokenTimedOut: false, tokenWaitSeconds: tokenWaitSeconds(), tokenObtained, lastProgress }, 124)
+          finish({ code: null, signal: null, timedOut: true, stalled: true, tokenTimedOut: false, tokenWaitSeconds: 0, tokenObtained: false, lastProgress }, 124)
       }, Math.min(15000, Math.max(1000, Math.floor(stallMs / 4))))
     : null
 child.on('error', () => {
@@ -254,12 +203,6 @@ child.on('close', (code, signal) => {
     if (timer) clearTimeout(timer)
     if (watcher) clearInterval(watcher)
     if (!ended) {
-        // The two facts the summary has to keep apart: how long the run waited for a token, and whether
-        // it ever got one. A run that waited and got one is slow; a run that waited and never got one
-        // measured nothing.
-        if (tokenWaitedMs > 0 || tokenWaiting) {
-            process.stderr.write(`[run-limited] token wait: ${tokenWaitSeconds()} s, obtained=${tokenObtained ? 'yes' : 'no'}\n`)
-        }
-        finish({ code, signal, timedOut: false, stalled: false, tokenTimedOut: false, tokenWaitSeconds: tokenWaitSeconds(), tokenObtained, lastProgress }, code ?? 1)
+        finish({ code, signal, timedOut: false, stalled: false, tokenTimedOut: false, tokenWaitSeconds: 0, tokenObtained: false, lastProgress }, code ?? 1)
     }
 })

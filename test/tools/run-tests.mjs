@@ -2627,12 +2627,6 @@ function printKnownRoster(summary) {
 }
 
 /**
- * The cases that got no token within the wait, one line each, printed under the run's numbers.
- *
- * Such a case ran nothing, so its row is `red: false` and it is in no pass or fail count; this roster
- * is what keeps it from being read as a pass. The run exits 2 while there is one (see `main`).
- */
-/**
  * What the test-time cap kept from running, under its own heading: counts per plan, then every case
  * name. These cases are listed apart and never counted as passed; the run's verdict comes from the
  * cases that ran.
@@ -3914,7 +3908,6 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // process has ended; nothing of the case's takes a permit of its own.
     let niceValue = 0
     const spawned = launch
-    const noToken = false
     const proc = await runProcess(spawned.command, spawned.args, {
         // The checkout root, and not the test's scratch directory, because `${test_tmp}` is a
         // *repository-relative* path (docs/test-plans.md, "Test Scratch"): a plan writes
