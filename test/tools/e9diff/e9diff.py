@@ -59,7 +59,7 @@ and a `FRONTEND` after the first cell are findings too and are reported beside t
 A program counts once in every class it reaches.
 
 **The gate is per program, over the programs both runs had in their matrix.** A population that
-moved used to end the comparison and with it the gate: on 2026-11-17 `programs_in_matrix` went
+moved used to end the comparison and with it the gate: on a later pass `programs_in_matrix` went
 `227->225` (two seeds stopped crashing and started being legally rejected) and `-Check e9-full`
 exited 0 while the wrong class went from 7 programs to 12. So the population is not a reason to stop
 comparing -- the programs that are still measurable are compared one by one, each against its own
@@ -174,7 +174,7 @@ def program_state(rec: dict) -> list:
     The three numbers are three of them. The rest are the outcomes that are findings of their own
     (`RUN_ERROR`, and a `FRONTEND` after the first cell): a program that exchanges one finding for
     another has not improved, and a comparison that knew only the three numbers would read that
-    exchange as a fix -- seed 453 did exactly that on 2026-11-17, leaving the wrong class by turning
+    exchange as a fix -- seed 453 did exactly that on a later pass, leaving the wrong class by turning
     all forty-eight of its wrong cells into `RUN_ERROR`."""
     if not rec["cells"]:
         # A record with no cell at all is a program the run did not measure, and it must not read as
@@ -544,7 +544,7 @@ def member_lines(in_matrix: list) -> list:
 
     A count says a class moved; a list says which programs moved it, and a seed is where the next
     step starts (`progen.py show --seed N` draws the program, `--out/failures/` holds it). The counts
-    alone are why every attribution of the 2026-11-17 reading had to be made on the host, by hand,
+    alone are why every attribution of the later reading had to be made on the host, by hand,
     from a directory the gate does not bring back."""
     lines = []
     for name, names in CLASS_TOKENS:
@@ -576,7 +576,7 @@ def compare_states(states: dict, summary: dict) -> dict:
       better   in both matrices and a class it had is gone;
       left     in the baseline's matrix and not in this one *because the generator rejects it now*:
                the compiler declining a program it used to accept is a legal reduction -- printed,
-               counted, and not a regression. It is the author's rule of 2026-11-17 (165 and 202
+               counted, and not a regression. It is the author's rule of a later pass (165 and 202
                stopped crashing and started being legally rejected; 273/227 became 275/225);
       lost     in the baseline's matrix and absent from this run's records: the run did not reach
                it. Not run is not passed, so this is a failure, and it is a different sentence from
@@ -613,7 +613,7 @@ def new_baseline(summary: dict, matrix: str, seeds: str, note: str = "") -> dict
     and *every program's classes* (`programs_by_class`), so that the next run can be compared with
     this one program by program even if the population moves again. Without that map the intersection
     a moved population must be judged on cannot be computed at all, which is the state this file was
-    in on 2026-11-17: numbers and a population, no programs."""
+    in on a later pass: numbers and a population, no programs."""
     numbers = {k: summary[k] for k in RATCHET}
     numbers.update(
         what="the E9 three numbers a merge is compared with (only down, never up)",
@@ -640,7 +640,7 @@ def judge(baseline, summary: dict, matrix: str, seeds: str, name: str,
     The comparison is per program over the programs both runs had in their matrix (`compare_states`),
     and it is the only one that survives a moved population. Everything that is not a comparison is
     said out loud and is a failure rather than a pass, for the reason `test/tools/e9diff/README.md`
-    gives: on 2026-11-17 the population moved by two legal rejects, the comparison stopped, the run
+    gives: on a later pass the population moved by two legal rejects, the comparison stopped, the run
     exited 0 and the wrong class went from 7 programs to 12 while nobody was told. `final=False` is a
     recording run (`--update-baseline`): the same reading, and no verdict line, because the file that
     is about to be written is the point the ratchet moves from and not a judgement of this one."""
@@ -703,7 +703,7 @@ def judge(baseline, summary: dict, matrix: str, seeds: str, name: str,
             if final:
                 print("[E9] the comparison cannot be made: this run is a red over a baseline that "
                       "says nothing program by program, which is the state the gate was in on "
-                      "2026-11-17 when 12 wrong programs exited 0")
+                      "a later pass when 12 wrong programs exited 0")
             return 1, found
         return _aggregate_verdict(found, final)
     cmp = compare_states(states, summary)

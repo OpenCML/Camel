@@ -2752,12 +2752,11 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // range's element is computed from its bounds and the round's number, and no array of it is
     // built. Anything else is resolved by the one lookup a loop's `for` makes
     // (`iterableElements`), and the rounds are the elements of the array it answers.
-    // A value that answers with a stream is refused today: that is a gap, not a shape. A stream is
-    // one of the spaces an EACH walks, as it is one a `for` walks (the owners' ruling, in
-    // `docs/design-principles-log.cn.md`'s undecided list, item 27 -- `each`, `find` and `race`
-    // take every space a `for` takes, the stream included), and this branch goes with the stream
-    // core. Until then the refusal is the report a source without elements gets, which is also the
-    // report a value with nothing to take gets.
+    // A value that answers with a stream is refused: that is a gap, not a shape. A stream is one of
+    // the spaces an EACH walks, as it is one a `for` walks -- `each`, `find` and `race` take every
+    // space a `for` takes, the stream included -- and this branch goes with the stream core. The
+    // refusal is the report a source without elements gets, which is also the report a value with
+    // nothing to take gets.
     node_handle_t streamed = nullptr;
     node_handle_t space    = sequence;
     Type *spaceElements    = nullptr;

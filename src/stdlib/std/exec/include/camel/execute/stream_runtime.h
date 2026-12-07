@@ -17,7 +17,7 @@ namespace camel::execute {
 ///
 /// An activity owns what its run holds: the frames a suspended walk stopped in are not the frame
 /// pool's to take back (a pool is last in, first out, and a paused producer outlives the frames
-/// opened after it -- streams-core-spec 180), so letting the activity go is what frees them, and
+/// opened after it), so letting the activity go is what frees them, and
 /// that one destructor is the only exit, whether the run ended or was abandoned.
 class StreamActivity {
   public:
@@ -30,11 +30,11 @@ class StreamActivity {
 };
 
 /// The activities one run holds. A value is a recipe and an activation belongs to the place that
-/// pulls it (streams-core-spec 7, D6), so the run keeps them here rather than in the value: a copy
-/// of a value starts nothing, and two consumers driving one value drive two activities.
+/// pulls it, so the run keeps them here rather than in the value: a copy of a value starts nothing,
+/// and two consumers driving one value drive two activities.
 ///
-/// Nothing opens an activity yet: no front end builds a producer, so this holds nothing in any
-/// program this tree can run today, and no scheduler reads it.
+/// No front end builds a producer, so this holds nothing in a program this tree compiles and no
+/// scheduler reads it.
 class StreamRuntime {
   public:
     /// Takes an activity the run now holds, and answers it so the caller can drive it.

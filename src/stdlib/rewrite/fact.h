@@ -38,9 +38,8 @@ class Context;
 
 namespace camel::rewritemod {
 
-/// The kernel of the operator `__fact` (rewrite module). The symbol keeps the name a design page
-/// cites (`docs/design/rewrite/README.cn.md`, outside this change's pen); the operator,
-/// its URI and the fact kind it registers are all `fact` now.
+/// The kernel of the operator `__fact` (rewrite module). The symbol keeps the name the rewrite
+/// design page cites; the operator, its URI and the fact kind it registers are all `fact`.
 slot_t factKernel(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 
 } // namespace camel::rewritemod
