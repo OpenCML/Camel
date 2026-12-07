@@ -70,3 +70,59 @@ gpu	layer_norm_operators	C-1207-523
 gpu	max_grid_stride	C-1207-523
 gpu	max_special_values	C-1207-523
 gpu	softmax_operators	C-1207-523
+# The two gpu cases the reading on c6649265c8 found red and no row above named. Both were recorded
+# first on f43a28acac and kept red in every reading after it, under D-1206-106 (the reading was not
+# comparable: other users' jobs held the cards); the card that holds them is C-1206-513, which also
+# says why this table is written by hand rather than into gpu-plans.exceptions.txt.
+#   loop_boundaries_faults_permissions: the case's 'neighboring GPU regions preserved PASS' line is
+#     not printed; the assertion it reaches is `AssertionError: ('effect', [...])` -- the effect
+#     record carries fewer exec_block labels than the case counts. Most likely the effect/blocks
+#     column, not the case: a loop region's boundaries stopped naming their block.
+#   resident_loop_declares_its_blocks: "twice is not one resident call" -- the same block is counted
+#     twice instead of once, so the resident-call count reads 2 where the case expects 1. Most likely
+#     the same exec_block label source as the case above; the two are read together.
+gpu	loop_boundaries_faults_permissions	C-1206-513
+gpu	resident_loop_declares_its_blocks	C-1206-513
+# Two findings of the static layer the same reading carried, written here because they are debts and
+# not case-level reds: no promotion row can own them, and a reader of the red tables should meet them.
+#   ast-hashes: 5460 files read, 15 stale (2 mismatch, 13 missing) -- the parse golden is out of date
+#     with the tree; it is to be registered in scripts/generated-files.json and regenerated on the
+#     merged tree (task-47, lane-misc), not fixed by hand.
+#   gate-static: the inventory has 13 problems -- slow tests that no SLOW_PLANS row reaches and a
+#     case file no plan reads; the list is the checker's own, and it is an inventory debt of the plan
+#     tree, not a failing case.
+# The eight reds promotion 151 found that promotion 150's table does not hold, with the commit each
+# most likely came in on. C-1207-524 answers the three that read a rule set's default: the default is
+# now the constant the declaration writes (fa100a6b2a), and the cases still expect the old
+# "not a compile-time constant" diagnostic -- two now stop earlier, at an unresolved `Rule` type,
+# and the third's pass library no longer compiles.
+#   compile.with_defaults/with_defaults.rule_call: expected SemanticDiag::WithDefaultNotConstant,
+#     read SemanticDiag::UnresolvedTypeReference for 'Rule' -- the type the case uses is no longer in
+#     scope where the default is written.
+#   compile.with_defaults/with_defaults.rule_value: the same reading, one line further in.
+#   opt.camel_optimize/camel_optimize.rules_default_empty_accepted: expected exit 0, read exit 1 --
+#     PassNotApplicable: its library 'test' does not compile, from the same default-constant change.
+compile.with_defaults	with_defaults.rule_call	C-1207-524
+compile.with_defaults	with_defaults.rule_value	C-1207-524
+opt.camel_optimize	camel_optimize.rules_default_empty_accepted	C-1207-524
+# C-1207-525 answers the four the EACH change left behind (33bc5fdc5a, "An EACH says its rounds have
+# no order, so the words decide no shape and the record keeps no byte for it"): the prl back end now
+# walks the rounds in another order, and these cases pin the order the words write.
+#   consistency.comprehension/each.effect_joins_follow_the_word.prl: the printed order of hits and
+#     notes differs from the nvm copy at offset 4 (expected 110 chars, read 123).
+#   consistency.comprehension/each.range_rounds_are_walked.prl: same shape at offset 16 -- the notes
+#     come back 0, 2, 3, 1 where the case pins 0, 1, 2, 3.
+#   consistency.comprehension/each.race_with_a_function_value_arm_gives_the_first_round.prl: the
+#     winner is the last round instead of the first (read 986 five times, expected 1124999250000) --
+#     the arm is a function value, which the new EACH no longer orders.
+#   opt.each_node/callee_write_is_taken: the renamed case (was callee_write_is_refused) reads
+#     EACH_CALLEE_REFUSED where it now expects EACH_CALLEE_ACCEPTED: the write a callee makes is
+#     still refused, so the rename named a behavior the tree does not have.
+#   runtime.range_function_value/range_function_value.element: the prl reading of a range over a
+#     function value exits 1 where 0 is expected; most likely the same EACH order change, but the
+#     commit is not pinned (no plan or case change in the range names it).
+consistency.comprehension	each.effect_joins_follow_the_word.prl	C-1207-525
+consistency.comprehension	each.race_with_a_function_value_arm_gives_the_first_round.prl	C-1207-525
+consistency.comprehension	each.range_rounds_are_walked.prl	C-1207-525
+opt.each_node	callee_write_is_taken	C-1207-525
+runtime.range_function_value	range_function_value.element	C-1207-525
