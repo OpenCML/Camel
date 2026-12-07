@@ -52,4 +52,5 @@
 - 推导式合回链：前两笔已进批；第三笔等 C-1207-524（task-785）。
 - prl 一条路径：P0 现在可开，P1、P2 第 2 周，P3 起第 3 周；P3 之前不动 prl 的执行路径。
 - 拆库：S2 的登记表按\"谁装载\"分（库的表由安装入口调、模块的表由模块的 `load()` 调），55 处全转成宏；S3 起等负责人审设计稿第 6.2 节两条。
+- `internal/` 超了行数上限（守卫读数 90,644 行，上限 85,000）：按 `internal/collab/dead-tree-criteria.md` 清理（完成的待办行留 7 天、按日期的报告留 14 天、晋级记录留最近 3 次），不抬上限。
 - 规格：`streams-core-spec.cn.md`、`value-repr-spec.cn.md`、`prl-single-path-spec.cn.md`、`libcamel-split-design.cn.md`，都在本目录。
