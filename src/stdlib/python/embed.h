@@ -94,13 +94,13 @@ struct PyMajorMinor {
 inline PyMajorMinor compiledPythonVersion() { return PyMajorMinor{PY_MAJOR_VERSION, PY_MINOR_VERSION}; }
 
 inline std::optional<std::string> activeVenvPath() {
-    std::string venv = getEnv("VIRTUAL_ENV");
-    if (!venv.empty())
-        return venv;
-    std::string conda = getEnv("CONDA_PREFIX");
-    if (!conda.empty())
-        return conda;
-    return std::nullopt;
+    // Which environment is active is decided in one place (`activePythonEnvironment`):
+    // this is the environment whose packages are read and whose version the run reports.
+    const std::optional<ActivePythonEnvironment> env = activePythonEnvironment();
+    if (!env.has_value()) {
+        return std::nullopt;
+    }
+    return env->path;
 }
 
 inline std::optional<std::string> readPyVenvCfgValue(const std::string &venvPath, const std::string &key) {
@@ -163,10 +163,11 @@ inline bool isVenvVersionCompatible(const std::string &venvPath) {
 // environment built for another minor version is left out, as its packages would not load.
 inline std::vector<std::string> activeEnvSitePackagePaths() {
     std::vector<std::string> out;
-    for (const char *variable : {"VIRTUAL_ENV", "CONDA_PREFIX"}) {
-        const std::string env = getEnv(variable);
-        if (env.empty() || !isVenvVersionCompatible(env))
-            continue;
+    // One environment, the one `activeVenvPath` names: the packages a run reads belong to the
+    // environment it says it is in.
+    const std::optional<std::string> active = activeVenvPath();
+    if (active.has_value() && isVenvVersionCompatible(*active)) {
+        const std::string &env = *active;
 #ifdef _WIN32
         out.push_back(env + "\\Lib\\site-packages");
 #else

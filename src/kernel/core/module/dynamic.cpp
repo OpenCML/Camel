@@ -110,9 +110,12 @@ std::vector<fs::path> collectPythonCandidateDirs() {
     auto installRoot = camel::utils::resolveInstallRoot();
     dirs.push_back(installRoot / "modules" / "python" / "dlls");
 
-    std::string venv = getEnv("VIRTUAL_ENV");
-    if (venv.empty()) {
-        venv = getEnv("CONDA_PREFIX");
+    // The active environment, chosen once (`activePythonEnvironment`), is where the
+    // interpreter and its DLLs are looked for after the installation's own copies.
+    std::string venv;
+    if (const std::optional<ActivePythonEnvironment> active = activePythonEnvironment();
+        active.has_value()) {
+        venv = active->path;
     }
     if (!venv.empty()) {
         fs::path root = camel::utils::pathFromUtf8(venv);
@@ -202,33 +205,35 @@ std::optional<std::string> detectPythonVersionFromDllName(const fs::path &dir) {
 }
 
 std::optional<std::string> detectActivePythonVersionTag() {
-    std::string venv = getEnv("VIRTUAL_ENV");
-    if (!venv.empty()) {
-        auto fromCfg = detectPythonVersionFromVenvCfg(camel::utils::pathFromUtf8(venv));
+    const std::optional<ActivePythonEnvironment> active = activePythonEnvironment();
+    if (!active.has_value()) {
+        return std::nullopt;
+    }
+    const fs::path root = camel::utils::pathFromUtf8(active->path);
+    // A `virtualenv` writes its version into `pyvenv.cfg` and keeps its DLLs beside that file; a
+    // conda environment has no `pyvenv.cfg` and keeps its interpreter under `Library/bin`.
+    if (!active->conda) {
+        auto fromCfg = detectPythonVersionFromVenvCfg(root);
         if (fromCfg.has_value()) {
             return fromCfg;
         }
-        auto fromDll = detectPythonVersionFromDllName(camel::utils::pathFromUtf8(venv));
+        auto fromDll = detectPythonVersionFromDllName(root);
         if (fromDll.has_value()) {
             return fromDll;
         }
-        auto fromScripts =
-            detectPythonVersionFromDllName(camel::utils::pathFromUtf8(venv) / "Scripts");
+        auto fromScripts = detectPythonVersionFromDllName(root / "Scripts");
         if (fromScripts.has_value()) {
             return fromScripts;
         }
+        return std::nullopt;
     }
-    std::string conda = getEnv("CONDA_PREFIX");
-    if (!conda.empty()) {
-        auto fromRoot = detectPythonVersionFromDllName(camel::utils::pathFromUtf8(conda));
-        if (fromRoot.has_value()) {
-            return fromRoot;
-        }
-        auto fromBin =
-            detectPythonVersionFromDllName(camel::utils::pathFromUtf8(conda) / "Library" / "bin");
-        if (fromBin.has_value()) {
-            return fromBin;
-        }
+    auto fromRoot = detectPythonVersionFromDllName(root);
+    if (fromRoot.has_value()) {
+        return fromRoot;
+    }
+    auto fromBin = detectPythonVersionFromDllName(root / "Library" / "bin");
+    if (fromBin.has_value()) {
+        return fromBin;
     }
     return std::nullopt;
 }
