@@ -309,7 +309,7 @@ function stripAnsi(text) {
     return text.replace(ANSI, '')
 }
 
-// Tee a child's stdout/stderr to the console while keeping the text, so the phase can report the
+// Forward a child's stdout/stderr to the console while keeping the text, so the phase can report the
 // runner's own `[SUMMARY]` line instead of the gate re-counting tests. A gate that paraphrases a
 // summary can be wrong about its own numbers; this one only quotes them.
 function runStreamed(argv) {
@@ -317,15 +317,15 @@ function runStreamed(argv) {
         const started = Date.now()
         let text = ''
         const child = spawn(argv[0], argv.slice(1), { cwd: ROOT, env: process.env })
-        const tee = (stream, sink) => {
+        const forward = (stream, sink) => {
             stream.on('data', (chunk) => {
                 const value = chunk.toString()
                 text += value
                 sink.write(value)
             })
         }
-        tee(child.stdout, process.stdout)
-        tee(child.stderr, process.stderr)
+        forward(child.stdout, process.stdout)
+        forward(child.stderr, process.stderr)
         child.on('error', (error) => {
             text += `\n${error.message}\n`
             resolve({ code: 127, text, seconds: (Date.now() - started) / 1000 })

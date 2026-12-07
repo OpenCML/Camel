@@ -1,0 +1,28 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// The three shapes `test::local_port` reads, one function each: a parameter the body does not read
+// (`lp_ok`), a parameter it does read (`lp_read`), and no parameter at all (`lp_none`). All three are
+// called from `main` so that all three graphs are in the program, and the program still runs after
+// the two commits the seal refuses.
+//
+// `lp_ok` pins that the pass reaches the graph and nothing more: whether the front end keeps a
+// parameter the body does not read as a port of the graph is the front end's answer and not this
+// case's, so whether the commit publishes or refuses it is what the first reading on a build
+// decides. Reached is not green.
+
+func lp_ok(a: int) => int {
+    42
+}
+
+func lp_read(a: int) => int {
+    a + 1
+}
+
+func lp_none() => int {
+    7
+}
+
+func main() => int {
+    lp_ok(1) + lp_read(2) + lp_none()
+}

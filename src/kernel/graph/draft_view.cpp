@@ -151,6 +151,16 @@ std::vector<NodeRef> DraftGraphAdapter::ports(PortGroup group) const {
         return viewIdsOf(draft.withPorts());
     case PortGroup::Capture:
         return viewIdsOf(draft.closureNodes());
+    case PortGroup::Local: {
+        // One port or none, and the one port is not a list: an empty answer is the graph's exit
+        // not being a stream, which is every draft whose front end has not built a producer.
+        const camel::runtime::gc_node_ref_t local = draft.localPort();
+        if (local == camel::runtime::kInvalidNodeRef) {
+            return {};
+        }
+        const NodeRef port = viewIdOf(local);
+        return port == kNoNode ? std::vector<NodeRef>{} : std::vector<NodeRef>{port};
+    }
     default:
         return {};
     }

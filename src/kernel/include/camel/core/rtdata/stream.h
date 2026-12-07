@@ -1,0 +1,136 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "tuple.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <new>
+
+namespace camel::runtime {
+class Program;
+/// GraphId is the kernel's identity of a graph, and this file names one without knowing how it
+/// is defined: an opaque declaration of an enum with a fixed underlying type is complete, so a
+/// member of that type is a member like any other, and the runtime layer stays the layer that
+/// owns the identity. 	oValue and 	oText need the definition, so only a source that prints
+/// one includes the header.
+enum class GraphId : uint32_t;
+} // namespace camel::runtime
+
+namespace rtdata = camel::core::rtdata;
+namespace type   = camel::core::type;
+
+/**
+ * The runtime value of `T..`: a *recipe*, an unexecuted computation, the way a function value is
+ * (design principles 5.4, "effect belongs to a computation not yet executed"). Defining a stream
+ * executes nothing; it copies the values the recipe holds.
+ *
+ * Two forms are the value's own (release note, runtime streams 2.1), and the difference is what the
+ * recipe holds, not what a consumer does with it:
+ *
+ *   * `Sequence` -- the value an array or a range has where a stream is expected (note 1.4): the
+ *     recipe is the sequence itself, and one pull is a position that moves past one element.
+ * Nothing else is kept: the elements already exist.
+ *   * `Region` -- a producer's recipe: the graph and its version, which construct of the plan
+ *     produces it (the whole graph, or one `LOOP`/`EACH` whose exit is a stream), the program, and
+ *     the values captured out of the construct's body. A pull resumes the producer (note 2.3),
+ * which is the backend's work; this form is declared here so the value has one shape and the region
+ *     producer does not need a second object when the backends can suspend.
+ *
+ * A native source (a clock, a file read line by line) is not a third form: it is written as a
+ * generator and is a `Region`, so a consumer reads the same thing from every producer.
+ *
+ * One stream value is consumed once (a stream is linear), which is why it cannot be an element of
+ * an array, a map or a set: the type system refuses that (StreamType,
+ * `SemanticDiag::StreamInContainer`) and this object never has to answer what a second consumer
+ * would see -- two consumers are two `Region` recipes with their own activities (note 2.6).
+ */
+class Stream : public rtdata::Object {
+  public:
+    Stream(const Stream &)            = delete;
+    Stream &operator=(const Stream &) = delete;
+
+    enum class Form : uint8_t {
+        /// An array or a range in a stream position: the elements already exist, and a pull moves
+        /// the position.
+        Sequence = 0,
+        /// A producer's recipe: a graph and a construct in its plan, with the values captured from
+        /// outside the construct.
+        Region = 1,
+    };
+
+    /// A stream over the sequence `source`, which is an array or a range of `count` elements laid
+    /// out as `sourceType` and whose elements are `elemType`. The stream holds `source`; it does
+    /// not copy it.
+    static Stream *createSequence(
+        rtdata::Object *source, const type::Type *sourceType, const type::Type *elemType,
+        size_t count, camel::core::mm::IAllocator &allocator);
+
+    /// A recipe for the producer `construct` of the graph `graph` in its version `program`, holding
+    /// the values captured out of the construct's body as the tuple `captures` of the layout
+    /// `captureType`. The values were already computed; nothing here executes `graph`.
+    static Stream *createRegion(
+        const camel::runtime::Program *program, camel::runtime::GraphId graph, uint32_t construct,
+        Tuple *captures, const type::TupleType *captureType,
+        camel::core::mm::IAllocator &allocator);
+
+    Form form() const { return form_; }
+    bool isSequence() const { return form_ == Form::Sequence; }
+    bool isRegion() const { return form_ == Form::Region; }
+
+    /// The sequence a `Sequence` recipe holds, and its layout. Null on a `Region` recipe, which
+    /// holds a graph instead of data.
+    rtdata::Object *sequence() const { return sequence_; }
+    const type::Type *sequenceType() const { return sequenceType_; }
+    /// The type of one element of the stream.
+    const type::Type *elemType() const { return elemType_; }
+
+    /// How many elements the sequence has, and how many pulls have been answered. A `Region` recipe
+    /// answers 0 and is not counted: its end is the producer's, not a length.
+    size_t count() const { return count_; }
+    size_t position() const { return position_; }
+    /// One pull of a `Sequence` recipe: the position this pull is for, and the move past it. False
+    /// when there is nothing left to pull, which is a consumer's `End`. Reading the element at
+    /// `index` is the consumer's work: the array or range knows how to hand one out, and this value
+    /// only keeps the position, so a stream over a sequence allocates nothing per element.
+    bool nextPosition(size_t &index);
+
+    /// The graph a `Region` recipe produces from, its version, the construct in its plan, and the
+    /// values it captured. All empty on a `Sequence` recipe.
+    const camel::runtime::Program *program() const { return program_; }
+    camel::runtime::GraphId graphId() const { return graphId_; }
+    uint32_t construct() const { return construct_; }
+    Tuple *captures() { return captures_; }
+    const Tuple *captures() const { return captures_; }
+    const type::TupleType *captureType() const { return captureType_; }
+
+    virtual bool
+    equals(const rtdata::Object *other, const type::Type *type, bool deep = false) const override;
+    virtual rtdata::Object *clone(
+        camel::core::mm::IAllocator &allocator, const type::Type *type,
+        bool deep = false) const override;
+    virtual void print(std::ostream &os, const type::Type *type) const override;
+    virtual void onMoved() override {}
+    virtual void
+    updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
+
+  private:
+    explicit Stream(Form form) : form_(form) {}
+
+    Form form_;
+    // `Sequence`: the sequence and its layout. The stream does not own a copy of it; it holds it.
+    rtdata::Object *sequence_       = nullptr;
+    const type::Type *sequenceType_ = nullptr;
+    const type::Type *elemType_     = nullptr;
+    size_t count_                   = 0;
+    size_t position_                = 0;
+    // `Region`: the recipe. The program outlives the stream (the stream is a value of a running
+    // program), the captures are traced.
+    const camel::runtime::Program *program_ = nullptr;
+    camel::runtime::GraphId graphId_;
+    uint32_t construct_                 = 0;
+    Tuple *captures_                    = nullptr;
+    const type::TupleType *captureType_ = nullptr;
+};

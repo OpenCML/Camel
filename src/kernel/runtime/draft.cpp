@@ -1009,6 +1009,11 @@ std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCG
     translateVector(graph->normPorts(), draft->normPorts_);
     translateVector(graph->withPorts(), draft->withPorts_);
     translateVector(graph->closureNodes(), draft->closureNodes_);
+    // One port or none: the graph's local resource port is a single one (`PortGroup::Local`), and
+    // it follows the same numbering as the other ports.
+    draft->localPort_ = translateNodeRef(
+        graph->localPorts().empty() ? kInvalidNodeRef : graph->localPorts().front(),
+        sourceToDraft);
 
     draft->entry_      = translateNodeRef(graph->entryNodeRef(), sourceToDraft);
     draft->exit_       = translateNodeRef(graph->exitNodeRef(), sourceToDraft);
@@ -2063,6 +2068,12 @@ void GraphDraft::eraseNode(gc_node_ref_t id) {
     std::erase(normPorts_, id);
     std::erase(withPorts_, id);
     std::erase(closureNodes_, id);
+    if (localPort_ == id) {
+        // The local resource port is a single reference and not a list, so erasing its node drops
+        // it the way erasing a node of a list drops it from there: a graph left with a local port
+        // that names nothing is not a state the encoding keeps.
+        localPort_ = kInvalidNodeRef;
+    }
     // The graph's own scalars go through the setters that record them. The journal already has
     // this segment's record (`noteOriginalScalars` above), so these calls record nothing further;
     // they are here because a node is dropped by exactly the writes a segment makes, and a write

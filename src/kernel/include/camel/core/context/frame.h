@@ -10,6 +10,10 @@
 #include "camel/utils/log.h"
 #include "camel/utils/type.h"
 
+#include <algorithm>
+#include <cstdlib>
+#include <new>
+
 namespace camel::core::context {
 
 namespace rtdata = camel::core::rtdata;
@@ -19,6 +23,7 @@ namespace mm     = camel::core::mm;
 class FramePool;
 class TaskflowFramePool;
 class FrameView;
+class ActiveFrameStore;
 
 /// The frame log prints at most this many elements of an array; above the limit the line
 /// carries the array's type, address and length. Arrays a diagnostic deals with are small (the
@@ -315,6 +320,9 @@ class Frame : public rtdata::Object {
     friend class FramePool;
     friend class TaskflowFramePool;
     friend class FrameView;
+    // The store of the frames of activations that can be suspended: it allocates one the way the
+    // pool allocates its own (`ActiveFrameStore` below).
+    friend class ActiveFrameStore;
 
     // Only frame pools construct frames directly.
     Frame(
@@ -590,6 +598,49 @@ class FramePool {
 
     void *topAddr() { return &top_; }
 
+    // A frame's own facts, read by every store that holds frames: what it keeps alive, whether its
+    // dynamic area holds a managed reference, and the clearing of those slots when a frame starts.
+    // The pool was the first store and `ActiveFrameStore` below is the second; a second copy of
+    // these three would be a second answer to "what does a frame hold".
+    //
+    // Frame reuse must clear stale managed references, but scalar-only frames dominate FVM hot
+    // paths such as recursive fib. Test the precomputed ref count before entering the clearing
+    // loop so GC safety stays tied to the layout while pure-scalar frames stay cheap.
+    static bool hasGcSlots(const Frame *frame) {
+        const type::TupleType *layout = frame->dynamicAreaType_;
+        return layout && layout->refCount() != 0;
+    }
+
+    static void clearGcSlots(Frame *frame) {
+        GUARD(frame != nullptr, "Cannot clear a null frame.");
+        const type::TupleType *layout = frame->dynamicAreaType_;
+        if (!layout || layout->refCount() == 0) {
+            return;
+        }
+        const size_t *refs = layout->refs();
+        for (size_t i = 0; i < layout->refCount(); ++i) {
+            frame->dynamicArea_[refs[i]] = NullSlot;
+        }
+    }
+
+    static void traceFrame(
+        Frame *frame, const camel::core::mm::GenerationalAllocatorWithGC::RefRelocator &relocate) {
+        // The graph being run stays: its version may be held by no program any more. The frame
+        // reaches it through its record and marks it as it goes (frame.cpp, `markFrameGraph`,
+        // the one place that needs the graph's definition for the cast to its object base). The
+        // record's own pointer back to the graph is `GCGraph::onMoved`'s to rewrite when the
+        // collector moves it, so nothing here writes to the record.
+        if (frame->layout_ != nullptr) {
+            markFrameGraph(frame, relocate);
+        }
+        if (frame->staticArea_ && frame->staticDataLayout()) {
+            frame->staticArea_->updateRefs(relocate, frame->staticDataLayout());
+        }
+        if (frame->dynamicAreaType_) {
+            frame->updateRefs(relocate, nullptr);
+        }
+    }
+
     inline bool isActive(Frame *frame) const {
         if (!frame)
             return false;
@@ -649,44 +700,9 @@ class FramePool {
         }
     }
 
-    // Frame reuse must clear stale managed references, but scalar-only frames dominate FVM hot
-    // paths such as recursive fib. Test the precomputed ref count before entering the clearing
-    // loop so GC safety stays tied to the layout while pure-scalar frames stay cheap.
-    static bool hasGcSlots(const Frame *frame) {
-        const type::TupleType *layout = frame->dynamicAreaType_;
-        return layout && layout->refCount() != 0;
-    }
-
-    void clearGcSlots(Frame *frame) {
-        GUARD(frame != nullptr, "Cannot clear a null frame.");
-        const type::TupleType *layout = frame->dynamicAreaType_;
-        if (!layout || layout->refCount() == 0) {
-            return;
-        }
-        const size_t *refs = layout->refs();
-        for (size_t i = 0; i < layout->refCount(); ++i) {
-            frame->dynamicArea_[refs[i]] = NullSlot;
-        }
-    }
-
     void traceActiveFrames(
         const camel::core::mm::GenerationalAllocatorWithGC::RefRelocator &relocate) const {
-        forEachActiveFrame([&](Frame *frame) {
-            // The graph being run stays: its version may be held by no program any more. The frame
-            // reaches it through its record and marks it as it goes (frame.cpp, `markFrameGraph`,
-            // the one place that needs the graph's definition for the cast to its object base). The
-            // record's own pointer back to the graph is `GCGraph::onMoved`'s to rewrite when the
-            // collector moves it, so nothing here writes to the record.
-            if (frame->layout_ != nullptr) {
-                markFrameGraph(frame, relocate);
-            }
-            if (frame->staticArea_ && frame->staticDataLayout()) {
-                frame->staticArea_->updateRefs(relocate, frame->staticDataLayout());
-            }
-            if (frame->dynamicAreaType_) {
-                frame->updateRefs(relocate, nullptr);
-            }
-        });
+        forEachActiveFrame([&](Frame *frame) { traceFrame(frame, relocate); });
     }
 
     /// Marks the graph an active frame runs, so a collection keeps it. Out of line in frame.cpp:
@@ -702,6 +718,114 @@ class FramePool {
 #ifndef NDEBUG
     std::vector<Frame *> frames_;
 #endif
+};
+
+/// The frames of activations that can be suspended and resumed -- a producer that stops where it
+/// hands an element out and goes on at the next pull.
+///
+/// `FramePool` cannot hold these: it is a stack allocator, a frame is released in the reverse of
+/// the order it was acquired, every live frame sits below the pool's top, and the collector reads
+/// the arena between those two ends. A suspended producer is not like that -- the frames opened
+/// after it are released before it runs again -- so it gets a frame of its own here: allocated one
+/// at a time, freed one at a time, and it holds the values the suspended walk computed before it
+/// stopped.
+///
+/// The collector finds those values because this store is an external root: registered, its tracer
+/// reads every frame it holds, and a frame's own roots are `FramePool::traceFrame` -- the same
+/// statement the pool's frames are read by, so the two cannot drift apart. What the store belongs
+/// to is the suspended activation (a `Stream`, or the activation object the stream runtime keeps),
+/// not the call that started it: the frame goes with the walk that stopped.
+///
+/// Nothing creates one yet: every walk in this tree runs to its end before it returns. The
+/// allocation and the tracing are here together and nothing else is, so that the suspended walk of
+/// the stream runtime is the first user and needs no second frame kind.
+class ActiveFrameStore {
+  public:
+    ActiveFrameStore()                                    = default;
+    ActiveFrameStore(const ActiveFrameStore &)            = delete;
+    ActiveFrameStore &operator=(const ActiveFrameStore &) = delete;
+    ~ActiveFrameStore() {
+        unregisterGcTracer();
+        // A frame still here when the store goes belongs to an activation that was never resumed.
+        // It is not in any arena, so the store is the only thing that can free it.
+        for (Frame *frame : frames_) {
+            frame->~Frame();
+            std::free(frame);
+        }
+        frames_.clear();
+    }
+
+    /// Registers this store as a root of the collector. A store that holds frames without being
+    /// registered holds them where the collector cannot see them, so the two are always done
+    /// together.
+    void registerGcTracer() {
+        if (gcTracerRegistered_) {
+            return;
+        }
+        camel::core::mm::autoSpace().registerExternalRootTracer(
+            this,
+            "ActiveFrameStore.suspendedFrames",
+            [this](const camel::core::mm::GenerationalAllocatorWithGC::RefRelocator &relocate) {
+                traceActiveFrames(relocate);
+            });
+        gcTracerRegistered_ = true;
+    }
+
+    void unregisterGcTracer() {
+        if (!gcTracerRegistered_) {
+            return;
+        }
+        camel::core::mm::autoSpace().unregisterExternalRootTracer(this);
+        gcTracerRegistered_ = false;
+    }
+
+    /// A frame for an activation that may suspend, laid out by the graph it runs: the layout is the
+    /// graph's record (camel/runtime/frame_layout.h), as it is for the pool's frames.
+    inline Frame *acquire(const camel::runtime::FrameLayout *layout) {
+        GUARD(
+            layout != nullptr && layout->finalized,
+            std::format(
+                "A suspended activation asked for a frame of a runtime graph whose layout is not "
+                "finalized: '{}'",
+                layout != nullptr ? layout->name : "(null)"));
+        auto *storage = static_cast<std::byte *>(std::malloc(layout->frameSize));
+        if (storage == nullptr) {
+            throw std::bad_alloc();
+        }
+        Frame *frame = new (storage) Frame(layout, layout->staticArea, layout->runtimeDataType);
+        if (UNLIKELY(FramePool::hasGcSlots(frame))) {
+            FramePool::clearGcSlots(frame);
+        }
+        frames_.push_back(frame);
+        return frame;
+    }
+
+    /// Gives back a frame `acquire` made, and whatever it held. One frame at a time: the pool's
+    /// order is not this store's.
+    inline void release(Frame *frame) {
+        const auto found = std::find(frames_.begin(), frames_.end(), frame);
+        GUARD(
+            found != frames_.end(),
+            "Releasing a suspended-activation frame this store does not hold.");
+        frames_.erase(found);
+        frame->~Frame();
+        std::free(frame);
+    }
+
+    size_t size() const { return frames_.size(); }
+
+    bool empty() const { return frames_.empty(); }
+
+  private:
+    void traceActiveFrames(
+        const camel::core::mm::GenerationalAllocatorWithGC::RefRelocator &relocate) const {
+        for (Frame *frame : frames_) {
+            FramePool::traceFrame(frame, relocate);
+        }
+    }
+
+    std::vector<Frame *> frames_;
+    bool gcTracerRegistered_ = false;
 };
 
 class FrameArgsView : public ArgsView {

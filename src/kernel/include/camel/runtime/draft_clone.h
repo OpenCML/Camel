@@ -26,6 +26,10 @@ struct DraftGraphCloneResult {
     std::vector<gc_node_ref_t> normPorts;
     std::vector<gc_node_ref_t> withPorts;
     std::vector<gc_node_ref_t> closureNodes;
+    /// The graph's local resource port (`PortGroup::Local`), when its exit is a stream: one port,
+    /// or `kInvalidNodeRef`. Cloned like the other ports -- a copy of a producer that lost it would
+    /// be a copy whose `yield`s write nowhere.
+    gc_node_ref_t localPort  = kInvalidNodeRef;
     gc_node_ref_t entryNode  = kInvalidNodeRef;
     gc_node_ref_t exitNode   = kInvalidNodeRef;
     gc_node_ref_t outputNode = kInvalidNodeRef;

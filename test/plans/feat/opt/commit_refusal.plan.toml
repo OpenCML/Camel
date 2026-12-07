@@ -447,3 +447,26 @@ case = "../../../cases/opt/inline/var_array_loop_then_write.cml"
 args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 0
 expect_stdout_matches = ["^8$"]
+
+# The local resource port (streams note 1.1, 1.6): the seal's three questions about one, read on
+# graphs rather than argued. `test::local_port` names a graph's port and commits, so the commit is
+# the reader: `lp_ok` (a parameter the body does not read) is the shape that must be published,
+# `lp_read` (a body that reads it) has a reader that is neither a `yield` nor the exit gate and must
+# be refused, and `lp_none` (no parameter at all) has no port to name, so naming the node the graph
+# hands on must be refused as not a PORT.
+#
+# The two refusals are asserted; the `lp_ok` line is asserted only as reached, and its outcome is the
+# reading the first build settles -- whether the front end keeps an unread parameter as a port of
+# the graph is the front end's answer and not this check's, and when it is kept the line says the
+# commit published it. Negative halves this entry does not have yet, and why: an exit that is a
+# stream with no local port cannot be built before the front end builds a producer, and a `yield`
+# whose first input points outside its region chain cannot be built before `std:op/yield` exists
+# (the streams release's front end stage).
+[[tests]]
+name = "commit_refusal.local_port"
+desc = "A commit asked to make a function's parameter its local resource port: published when nothing reads the port, refused with the names of the port and the reader when something does, and refused as not a PORT when the graph has no port and the node it hands on is named."
+kind = "behavior"
+case = "../../../cases/opt/commit_checks/local_port.cml"
+args = ["${case}", "test::local_port", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["local_port: the seal asks it", "local_port: lp_ok", "local_port: lp_read", "local_port: lp_none", "the only readers of a local resource are a `yield` and the exit gate", "local_port: lp_none: refused at the commit:", "is not a PORT", "local_port: lp_ok read back ports=1"]

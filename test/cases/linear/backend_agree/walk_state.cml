@@ -1,0 +1,60 @@
+/**
+ * One program that makes the node VM walk all of the state it carries in one run: a frame a tail
+ * call replaces and a graph a tail call switches to, an arm of a branch it is inside while the arm
+ * runs, a call it makes through a function value, and the rounds of a loop, both the rounds a fused
+ * interval gives and the rounds a stream's step function gives.
+ *
+ * Each of the four is a way the walk's own state is written between two nodes, and the program reads
+ * every one of them back: the answer of the self tail call, of the two functions that call each other
+ * in an arm, of the value handed to `twice`, of the loop's last state, and of the sum a stream's steps
+ * add up to. The bytes are pinned, so a walk that loses one of them prints another line.
+ *
+ * The two interpreters answer it the same, byte for byte (`backends_agree`): what the walk carries is
+ * the program's state and nothing else.
+ */
+
+// A self tail call: the walk rebinds the frame and keeps the graph.
+func down(n: int) => int {
+    return if n <= 0 then 0 else down(n - 1)
+}
+
+// Two functions that call each other from an arm of an `if` written in an arm of another: the walk
+// switches the graph it is walking and rebinds the frame, and the branch it is inside is not lost.
+func ping(n: int) => int {
+    return if n <= 0 then 7 else if n % 2 == 0 then pong(n - 1) else ping(n - 1)
+}
+
+func pong(n: int) => int {
+    return if n <= 0 then 11 else if n % 2 == 0 then pong(n - 1) else ping(n - 1)
+}
+
+func twice(f: (x: int) => int, x: int) => int {
+    return f(f(x))
+}
+
+func count(n: int) => int.. {
+    return step(n)
+}
+
+func step(n: int) => () => (int, int..)? {
+    return func () {
+        if n > 0 then (n, step(n - 1)) else null
+    }
+}
+
+func total(s: int..) => int {
+    return loop acc = 0 for x in s do acc + x
+}
+
+func main() sync {
+    println(down(4))
+    println(ping(9))
+    let triple = func (x: int) => int {
+        return x * 3
+    }
+    println(twice(triple, 2))
+    println(loop acc = 0 for i in 0 .. 3 do acc + i)
+    let pair = loop n = 0, acc = 0 for x in count(3) do (n + 1, acc + x)
+    println(pair.0, pair.1)
+    println(total(count(4)))
+}

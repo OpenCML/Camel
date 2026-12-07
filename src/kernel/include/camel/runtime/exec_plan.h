@@ -119,6 +119,17 @@ struct ExecLoop {
     /// On a repetition that has one: the index of its guard record, which stands after every
     /// repetition in the plan's records so the repetitions keep the indices they had.
     uint32_t guardIndex = UINT32_MAX;
+    /// The iteration space's own state, for a space the round index cannot stand in for. An array,
+    /// a range, a string or a map is counted: the round index is the element's position, so the
+    /// space needs no slot and this is UINT32_MAX. A stream is *pulled* -- its elements do not
+    /// exist until they are asked for -- so a consumption keeps what it has read so far in one
+    /// activation, which `loopBegin` opens where the loop starts and closes where it ends (a loop
+    /// abandoned on the way out closes it too). The plan holds the index of that activation in the
+    /// frame's table of open iterations, never a pointer: the collector follows the frame, and the
+    /// activation is the frame's, not the value's (a `Stream` is an unexecuted computation and
+    /// holds no state of a consumption, camel/core/rtdata/stream.h). Two kinds of space, one slot:
+    /// the kind is read from the node's input type, so the slot does not say it.
+    uint32_t cursorSlot = UINT32_MAX;
     /// How the rounds join the node's value.
     /// `Loop` is a LOOP: nothing joins, and every member of this record keeps the meaning it always
     /// had -- nothing below asks `join` unless it is not `Loop`. `Position` and `Keep` are the two
