@@ -20,10 +20,10 @@ expect_output_not_contains = ["EACH_COMMIT refused"]
 
 [[tests]]
 name = "find.value_slot.graph_side.keyword_form_simulated_by_a_draft"
-desc = "On the graph the value slot is the EACH node's own type text: `first` gives `i32?` where `collect`/`keep` give `i32[]`, and a draft standing for a keyword form writes `unordered=1` (W5). The rounds may interleave; the result order is not what this bit is about."
+desc = "On the graph the value slot is the EACH node's own type text: `first` gives `i32?` where `collect`/`keep` give `i32[]`. An EACH says its rounds may interleave, so the graph keeps no bit about the order; the result order is not what the join is about."
 kind = "behavior"
 case = "../../../cases/smoke/core/prl_scheduler.cml"
 args = ["${case}", "test::each_node", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["EACH[collect]", "EACH[keep]", "EACH[first]", "value_type=\"i32[]\"", "value_type=\"i32?\"", "\"unordered\": true"]
+expect_stdout_contains = ["EACH[collect]", "EACH[keep]", "EACH[first]", "value_type=\"i32[]\"", "value_type=\"i32?\""]
 expect_output_not_contains = ["EACH_COMMIT refused"]

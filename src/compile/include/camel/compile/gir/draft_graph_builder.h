@@ -215,11 +215,10 @@ class DraftGraphBuilder {
     /// this graph; its value has type `type`.
     runtime::DraftNodeRef addRegionLoopNode(camel::core::LoopKind kind, camel::core::type::Type *type);
     /// An EACH node whose body (and condition, when `join` is Keep) are regions of this graph, and
-    /// whose rounds join the way `join` says and are declared unordered when `unordered` is 1; its
-    /// value has type `type`.
-    runtime::DraftNodeRef addRegionEachNode(
-        runtime::EachJoin join, uint8_t spaceForm, uint8_t unordered,
-        camel::core::type::Type *type);
+    /// whose rounds join the way `join` says; its value has type `type`. The rounds an EACH runs
+    /// have no order among them, so there is no second fact about the spelling to pass here.
+    runtime::DraftNodeRef
+    addRegionEachNode(runtime::EachJoin join, uint8_t spaceForm, camel::core::type::Type *type);
     /// A Port node that is a port of a region (the state of a loop), not a parameter of the graph.
     runtime::DraftNodeRef addRegionPortNode(camel::core::type::Type *type, std::string name);
     /// Makes the OPER node `node` call `op` instead, an overload with the same parameters and

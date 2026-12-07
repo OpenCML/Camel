@@ -522,8 +522,7 @@ enum class SemanticDiag : uint32_t {
     // 0x90 and up, clear of the warnings above.
     ExitInUnusedBranch = 0x100090,
     // Design principles log 2.11: 0xC0 and up.
-    EachFallbackToOrderedLoop = 0x1000C1,
-    UnusedFallibleValue       = 0x1000C0,
+    UnusedFallibleValue = 0x1000C0,
     // Design principles log 2.13: 0x110 and up.
     NullTestNeverNull = 0x100110,
     KnownNotNull      = 0x100111,

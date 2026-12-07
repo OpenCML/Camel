@@ -2,13 +2,14 @@ id = "opt.each_node"
 order = 324
 tier = "fast"
 tags = ["feat", "opt", "validation", "each"]
-desc = "The EACH node's first three steps (the each-node cut): the node kind, its body region and its condition region, the payload of the join mode and its place in the three documents a reader compares; the commit refusing a write to a shared resource in its body because the rounds have no order against each other; and, on the node VM, both ways the rounds join -- a Position join that collects the rounds' results by position and a Keep join that keeps the results of the rounds whose condition holds."
+desc = "The EACH node's first three steps (the each-node cut): the node kind, its body region and its condition region, the payload of the join mode and its place in the three documents a reader compares; the commit taking a write to a shared resource in its body because the rounds have no order against each other; and, on the node VM, both ways the rounds join -- a Position join that collects the rounds' results by position and a Keep join that keeps the results of the rounds whose condition holds."
 
 # No front end builds an EACH yet -- the comprehensions that will are step 3 and the library is step 5
 # -- so the test is the one producer: `test::each_node` drafts the node on a graph of the case through
 # the draft API, commits it, prints the node as `std::jgir`, the same writer with `canonical=true` and
-# the DOT form, and then commits a second draft whose body writes the shared console: the commit must
-# refuse it, in the order reading's words, with the write's position. The statements it adds print the
+# the DOT form, and then commits a second draft whose body writes the shared console: the commit
+# takes it, because the rounds of an EACH have no order against each other, and the line carries the
+# position of the write in the draft. The statements it adds print the
 # values the two repetitions produce, so the last test runs the same program on `std::nvm`: the
 # collected array and the kept one are the whole reading of steps 2 and 3. The two repetitions are
 # `[x * 2 for x in [1, 2, 3, 4]]`, which collects 2, 4, 6, 8, and the same with an `if x > 2`, which
@@ -22,10 +23,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "node_body_and_documents"
-desc = "The EACH node commits, survives into the published graph, and the three documents name it: the JSON forms by its kind and by its two regions' kinds (the condition of the repetition with an `if`, the body of both), the DOT form by its type. The DOT label carries the payload's join word and, when the rounds are declared unordered, a `!`; a `first` EACH whose rounds are unordered survives a second commit's encode and read back with both bits. The same run also holds the refusal of a write to the shared console inside the body: a write to the shared console inside the body is refused by the order reading: the rounds of an EACH have no order against each other, so no edge could make one round wait for another. The refusal carries the position of the write."
+desc = "The EACH node commits, survives into the published graph, and the three documents name it: the JSON forms by its kind and by its two regions' kinds (the condition of the repetition with an `if`, the body of both), the DOT form by its type. The DOT label carries the payload's join word and nothing else -- `EACH[collect]`, `EACH[keep]` -- and the canonical form carries the join and the space: which words the repetition was written with is not a fact the node keeps. A `first` EACH survives a second commit's encode and read back with its join. The same run commits a draft whose body writes the shared console, and the commit takes it: the rounds of an EACH have no order against each other, so the same access in every round is the program's own statement, and the line carries the position of the write."
 args = ["${case}", "test::each_node", "std::nop"]
-expect_stdout_contains = ["EACH_COMMIT accepted", "EACH_JGIR", "EACH_CANONICAL", "EACH_DOT", "each_body", "each_cond", "EACH[collect]", "EACH[keep]", "EACH_FIELDS", "\"join\": \"keep\"", "\"unordered\": true", "EACH_ROUNDTRIP join=2 unordered=1 space=0 ok=yes", "the rounds of an EACH have no order against each other", "EACH_REFUSED", "position=1", "EACH_RESULT documents=ok refused=yes position=yes"]
-expect_output_not_contains = ["EACH_ACCEPTED", "documents=missing"]
+expect_stdout_contains = ["EACH_COMMIT accepted", "EACH_JGIR", "EACH_CANONICAL", "EACH_DOT", "each_body", "each_cond", "EACH[collect]", "EACH[keep]", "EACH_FIELDS", "\"join\": \"keep\"", "EACH_ROUNDTRIP join=2 space=0 ok=yes", "EACH_ACCEPTED", "EACH_CALLEE_ACCEPTED", "EACH_RESULT documents=ok refused=no position=no"]
+expect_output_not_contains = ["EACH_REFUSED", "EACH_CALLEE_REFUSED", "documents=missing"]
 
 [[tests]]
 name = "both_joins_run_on_nvm"
@@ -36,9 +37,9 @@ expect_output_not_contains = ["EACH_COMMIT refused"]
 
 
 [[tests]]
-name = "callee_write_is_refused"
-desc = "A round that calls a function whose body writes is refused too: the call node's own access list is empty -- the callee publishes its accesses on its own graph -- so the commit reads the callee's footprint, and both entries of the judgment answer the same."
+name = "callee_write_is_taken"
+desc = "A round that calls a function whose body writes is taken too: the call node's own access list is empty -- the callee publishes its accesses on its own graph -- so a table read node by node cannot see the write, and the commit has no order to ask for: the rounds of an EACH have no order against each other, so every round runs the call."
 case = "../../../cases/compile/each_callee_write.cml"
 args = ["${case}", "test::each_node", "std::nop"]
-expect_stdout_contains = ["EACH_CALLEE_REFUSED", "the rounds of an EACH have no order against each other"]
-expect_output_not_contains = ["EACH_CALLEE_ACCEPTED"]
+expect_stdout_contains = ["EACH_CALLEE_ACCEPTED"]
+expect_output_not_contains = ["EACH_CALLEE_REFUSED"]

@@ -30,17 +30,17 @@
  *
  *   EACH_PLAN <index> join=<1|2> cond=<0|1> iterates=<0|1> round=<slot> body=[<begin>,<position>)
  *
- * A third draft then writes to the shared console inside a body and commits. That commit must be
- * refused, and the refusal is the order reading's own rule rather than a second one: within one
- * region any two accesses to one resource with a write among them must have a path between them,
- * and an EACH body is one region whose rounds have no order against each other -- there is no edge
- * from round i to round j to have, because which round is first is not written down. The refusal
- * names that reason and carries the position of the write, and this pass prints it as it is:
+ * A third draft then writes to the shared console inside a body and commits. An EACH says its rounds
+ * have no order against each other, so there is no order the commit could ask for between rounds:
+ * the same access in every round is the program's own statement, and the commit takes it. The pass
+ * prints whichever answer the commit gave, with the position of the write, so the reading says what
+ * the graph did rather than assuming it:
  *
+ *   EACH_ACCEPTED the commit took a graph whose EACH body writes a shared resource
  *   EACH_REFUSED <the commit's message> position=<1|0> code=<diagnostic code>
  *
- * `EACH_REFUSED` with position=0, or an accepted commit, is the test failing: the message must be
- * the order check's, and the draft's record must have given the write a place to point at.
+ * `EACH_REFUSED` here is the test failing: the draft's record gives the write a place, and the
+ * judgment no longer refuses a write inside an EACH body.
  */
 
 #include "camel/passes/test/anchor.h"
@@ -198,9 +198,8 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         draft.setInsertRegion(around);
 
         // A draft here stands in for a program written with the keyword forms
-        // (`each`/`find`/`race`), and W5 says an EACH built from those words is unordered: the
-        // rounds may interleave. Only a comprehension (a derived form) is ordered, and its EACH is
-        // the one written with 0.
+        // (`each`/`find`/`race`): an EACH says its rounds have no order among them, so the draft
+        // says nothing about order -- the payload is the join alone.
         const auto build = [&](EachJoin join, bool withCond, int32_t keepAbove, Built &out) {
             // The constant the condition compares the element with: `element > keepAbove`.
             const gc_node_ref_t limit =
@@ -359,18 +358,16 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
     os << "EACH_JGIR " << inJgir << "\n";
     os << "EACH_CANONICAL " << inCanonical << "\n";
     os << "EACH_DOT " << inDot << "\n";
-    // The payload's own fields, which name no "each": the join word and whether the rounds are
-    // declared unordered. Printed apart so the reading of the canonical form is about the payload,
-    // not about the lines that happen to contain the kind's name.
-    os << "EACH_FIELDS " << linesNaming(canonical, "join") << " ; "
-       << linesNaming(canonical, "unordered") << "\n";
+    // The payload's own fields, which name no "each": the join word. Printed apart so the reading
+    // of the canonical form is about the payload, not about the lines that happen to contain the
+    // kind's name.
+    os << "EACH_FIELDS " << linesNaming(canonical, "join") << "\n";
     const bool documents = !inJgir.empty() && !inCanonical.empty() && !inDot.empty();
 
-    // Phase one and a half: the payload is one word, and the two things it now says beside the join
-    // -- a join only a later step runs (`first`) and the declaration that its rounds have no order
-    // (`unordered`) -- are written into that word and read back out of a graph a commit published.
-    // The splice path decodes and re-encodes every payload, so a bit the record keeps but
-    // `GraphDraft::addEachNode` does not write would be a bit a splice drops without a word.
+    // Phase one and a half: the payload is one word, and the join it says -- including one only a
+    // later step runs (`first`) -- is written into that word and read back out of a graph a commit
+    // published. The splice path decodes and re-encodes every payload, so a field the record keeps
+    // but `GraphDraft::addEachNode` does not write would be one a splice drops without a word.
     {
         RuntimeGraphDraftSession session(context_, published);
         auto &draft = session.edit(published->root()).edit();
@@ -465,8 +462,10 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         }
     }
 
-    // Phase two: the same body, with a round that writes the shared console. The commit is refused,
-    // in the order reading's words, with the write's position.
+    // Phase two: the same body, with a round that writes the shared console. An EACH says its rounds
+    // have no order among them, so the commit takes the write: every round makes it, and there is
+    // no order between rounds to ask for. The lines below print whichever answer the commit gives,
+    // so a reading that assumed a refusal can see what the graph answered instead.
     {
         RuntimeGraphDraftSession session(context_, published);
         auto &draft             = session.edit(published->root()).edit();
@@ -527,7 +526,8 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
 
     // Phase three: a round that calls a function whose body writes. The call's own access list is
     // empty -- a callee publishes its accesses on its own graph -- so a table read node by node
-    // cannot refuse this one; the commit reads the callee's footprint for the same judgment.
+    // cannot see the write; the commit takes the call for the same reason it takes a write in the
+    // body: the rounds have no order, so every round runs it.
     {
         const GCGraph *callee = nullptr;
         for (const GCGraph *candidate : program->graphs()) {

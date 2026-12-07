@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-353 diagnostics: 331 errors, 22 warnings. 15 carry a machine-applicable edit, 338 say why they carry none.
+352 diagnostics: 331 errors, 21 warnings. 15 carry a machine-applicable edit, 337 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -303,7 +303,6 @@ prints one entry.
 | `0x03000234` | [SemanticDiag::BodyGivesNoValue](#bodygivesnovalue) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
-| `0x031000C1` | [SemanticDiag::EachFallbackToOrderedLoop](#eachfallbacktoorderedloop) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
 | `0x03100111` | [SemanticDiag::KnownNotNull](#knownnotnull) | Warn | no |
 | `0x03100130` | [SemanticDiag::EnumVariantCaseRepeated](#enumvariantcaserepeated) | Warn | no |
@@ -9889,51 +9888,6 @@ func check_same(a: int, b: int) => bool! {
 func main() sync {
     check_same(1, 2)
     println('done')
-}
-```
-
-### EachFallbackToOrderedLoop
-
-`0x031000C1` · Warn · `SemanticDiag::EachFallbackToOrderedLoop`
-
-**Fix**
-
-None: context: the arm's footprint is a fact about the call it makes; naming it is a change of the program's text, and where belongs to the design
-
-**Message**
-
-```text
-'{0}' runs its rounds in the program's order: the resources its arms reach cannot be named, so no round can be shown to be safe to run before another.
-```
-
-**Help**
-
-```text
-The reach of a round is measured from the calls its arm makes. A call through a function value names no resource, so the repetition is lowered as an ordered loop (fallback.reason='{1}'). Call a function the program writes by name, or accept the order the loop runs in.
-```
-
-**Example** (`test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml`, run as `camel test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml std::gir std::nop`)
-
-```camel
-// A recursive arm is not an unnameable one: `fib` is a pure recursive function, so the reach of its
-// body is the least fixed point of the cycle `fib` closes -- the empty set -- and the `race` that
-// calls it keeps its `EACH[fastest]`. (Before the fixed point was read through the cycle, this same
-// program was lowered to an ordered `LOOP` with `fallback.reason="unnamed"` and warned about it.)
-//
-// The case reads the shape and, at eight threads, the winner: an `EACH[fastest]` is a repetition
-// whose rounds may run at once, so the graph is one the scheduler keeps (it is not a single
-// sequential run) and the rounds are given blocks -- `each 'main' ... 8 block(s), fastest`. With
-// workers the arm that answers at once (`fib(16)` = 987) wins; at `-t 1` no round can finish before
-// one started earlier is done, `fastest` falls back to `first`, and the arm written first
-// (`fib(26)` = 121393) answers. No `LOOP for-while`, no `fallback.reason`, and no
-// EachFallbackToOrderedLoop warning is printed either way.
-
-func fib(n: int) => int {
-    return if n < 2 then n else fib(n - 1) + fib(n - 2)
-}
-
-func main() sync {
-    println(race for x in [0, 1, 2, 3, 4, 5, 6, 7] do if x == 0 then fib(26) else fib(16))
 }
 ```
 
