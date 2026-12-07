@@ -1338,3 +1338,15 @@ expect_exit = 0
 expect_stdout_contains = ["check-moved-entries.test: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+[[tests]]
+name = "selfchecks.child_process_window"
+tier = "fast"
+desc = "`test/tools/child-process-window.test.mjs`: the shared wrapper is the one door a console window is hidden at, so the test pins that door and not a call site -- every child started through `scripts/lib/child-process.mjs` carries `windowsHide: true`, a caller that names `windowsHide` itself still wins, and the shell form a build runs through starts from the same options. A call site that reaches past the wrapper, or a wrapper that drops the option while reshuffling its arguments, opens a window on the workstation and is read here first."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/child-process-window.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000

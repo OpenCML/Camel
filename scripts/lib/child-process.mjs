@@ -11,12 +11,17 @@
 
 import * as childProcess from 'node:child_process'
 
-const hidden = (options) => ({ windowsHide: true, ...(options ?? {}) })
+/**
+ * The options a child is started with: the window hidden, and whatever the caller asked for over it.
+ * This is the one place the guarantee lives, named and exported so a test can read the door itself
+ * rather than one call site, and so the wrappers below cannot each decide the shape of it.
+ */
+export const hiddenOptions = (options) => ({ windowsHide: true, ...(options ?? {}) })
 
 // The functions that take (command, args?, options?) read an array in the second place as the
 // arguments and anything else as the options.
 const withArgs = (start) => (command, args, options) =>
-    Array.isArray(args) ? start(command, args, hidden(options)) : start(command, hidden(args))
+    Array.isArray(args) ? start(command, args, hiddenOptions(options)) : start(command, hiddenOptions(args))
 
 export const spawn = withArgs(childProcess.spawn)
 export const spawnSync = withArgs(childProcess.spawnSync)
@@ -32,16 +37,16 @@ export function execFile(file, ...rest) {
         else if (typeof value === 'function') callback = value
         else if (value !== undefined && value !== null) options = value
     }
-    return childProcess.execFile(file, args, hidden(options), callback)
+    return childProcess.execFile(file, args, hiddenOptions(options), callback)
 }
 
 export function execSync(command, options) {
-    return childProcess.execSync(command, hidden(options))
+    return childProcess.execSync(command, hiddenOptions(options))
 }
 
 export function exec(command, options, callback) {
-    if (typeof options === 'function') return childProcess.exec(command, hidden(), options)
-    return childProcess.exec(command, hidden(options), callback)
+    if (typeof options === 'function') return childProcess.exec(command, hiddenOptions(), options)
+    return childProcess.exec(command, hiddenOptions(options), callback)
 }
 
 export const fork = withArgs(childProcess.fork)
