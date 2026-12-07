@@ -4813,6 +4813,7 @@ c04ae1905256101b ok test/cases/opt/camel_inline/two_level_call.cml
 cf2ebf8624e82b39 ok test/cases/opt/camel_optimize/rounds.cml
 abdad785d0fbe750 ok test/cases/opt/camel_optimize/rules_empty.cml
 4043744fa534c88a ok test/cases/opt/camel_optimize/rules_extra.cml
+dcca473b443e2826 ok test/cases/opt/camel_optimize/rules_in_one_program.cml
 ecbbba1f8e260f92 ok test/cases/opt/camel_optimize/rules_omitted.cml
 ef6e29a99c032e0f ok test/cases/opt/camel_optimize/rules_pair.cml
 381941c3d2590bea ok test/cases/opt/camel_optimize/stages.cml
