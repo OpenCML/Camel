@@ -23,11 +23,18 @@ namespace rtdata = camel::core::rtdata;
 namespace type   = camel::core::type;
 
 /**
+ * The value is the recipe and nothing else (internal/work/release-0-3-0/streams-core-spec.cn.md,
+ * line 7): one consumption of it is an *activation*, a run of that recipe, and an activation
+ * belongs to the place that pulls it (same spec, D6) and is opened and closed where a back end
+ * keeps one (stream_runtime, std/exec). So nothing of a run in progress is kept in this value:
+ * copying a value copies the recipe and nothing that has started, and each consumer that drives the
+ * same value drives its own activation (design/release/streams, section 3).
+ *
  * The runtime value of `T..`: a *recipe*, an unexecuted computation, the way a function value is
  * (design principles 5.4, "effect belongs to a computation not yet executed"). Defining a stream
  * executes nothing; it copies the values the recipe holds.
  *
- * Two forms are the value's own (release note, runtime streams 2.1), and the difference is what the
+ * Two forms are the value's own (design/release/streams, section 2), and the difference is what the
  * recipe holds, not what a consumer does with it:
  *
  *   * `Sequence` -- the value an array or a range has where a stream is expected (note 1.4): the
@@ -35,9 +42,10 @@ namespace type   = camel::core::type;
  * Nothing else is kept: the elements already exist.
  *   * `Region` -- a producer's recipe: the graph and its version, which construct of the plan
  *     produces it (the whole graph, or one `LOOP`/`EACH` whose exit is a stream), the program, and
- *     the values captured out of the construct's body. A pull resumes the producer (note 2.3),
- * which is the backend's work; this form is declared here so the value has one shape and the region
- *     producer does not need a second object when the backends can suspend.
+ *     the values captured out of the construct's body. A pull resumes the producer
+ * (design/release/streams, section 6), which is the backend's work; this form is declared here so
+ * the value has one shape and the region producer does not need a second object when the backends
+ * can suspend.
  *
  * A native source (a clock, a file read line by line) is not a third form: it is written as a
  * generator and is a `Region`, so a consumer reads the same thing from every producer.
@@ -45,7 +53,8 @@ namespace type   = camel::core::type;
  * One stream value is consumed once (a stream is linear), which is why it cannot be an element of
  * an array, a map or a set: the type system refuses that (StreamType,
  * `SemanticDiag::StreamInContainer`) and this object never has to answer what a second consumer
- * would see -- two consumers are two `Region` recipes with their own activities (note 2.6).
+ * would see -- two consumers are two `Region` recipes with their own activities
+ * (design/release/streams, section 3).
  */
 class Stream : public rtdata::Object {
   public:
