@@ -1,0 +1,14 @@
+/**
+ * A pass whose `Rule[]` default lists a rule value: `[int_distribute]` is not a compile-time
+ * constant of the type (a rule is a value, not a constant), so the default is refused where the
+ * pipeline reads the declaration, with the sentence this reader has always carried for it.
+ *
+ * `Rule` is the rewrite module's type; the rule value comes from the rules module.
+ */
+import { Rule } from rewrite
+import { int_distribute } from rules
+
+with <rules: Rule[] = [int_distribute]>
+export func quiet::<F>(f: F) => F! when is_function::<F>() {
+    return f
+}

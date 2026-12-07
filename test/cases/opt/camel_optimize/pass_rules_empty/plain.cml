@@ -1,0 +1,7 @@
+// A program for the cases about a pass declaration's `Rule[]` default: nothing here is the
+// subject, so what the reading shows is the marker and whatever the pipeline did around it.
+import std
+
+func main() {
+    println('camel-ran-marker')
+}

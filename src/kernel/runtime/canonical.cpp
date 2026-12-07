@@ -11,6 +11,7 @@
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/runtime/reachable.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <functional>
@@ -204,10 +205,12 @@ class CanonicalWalk {
             for (gc_node_ref_t input : graph_.withInputsOf(ref)) {
                 note(input);
             }
-            for (const gc_node_ref_t pred : graph_.syncInputsOf(ref)) {
+            for (const gc_node_ref_t pred :
+                 graph_.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
                 note(pred);
             }
-            for (const gc_node_ref_t pred : graph_.orderInputsOf(ref)) {
+            for (const gc_node_ref_t pred :
+                 graph_.view().predecessors(ref, camel::graph::EdgeKind::Order)) {
                 note(pred);
             }
         }
@@ -293,7 +296,8 @@ class CanonicalWalk {
         // without this the list decides the numbering, and two writings that swap `println(x)` and
         // a write to a file number the two in the order they were written, and read as two
         // documents instead of one (`test/cases/trans/same_graph_writings.py`).
-        const std::span<const gc_node_ref_t> syncs = graph_.syncInputsOf(ref);
+        const std::vector<gc_node_ref_t> syncs =
+            graph_.view().predecessors(ref, camel::graph::EdgeKind::Sync);
         const GCNode *numbered                     = graph_.node(ref);
         if (numbered != nullptr && numbered->kind == GCNodeKind::Gate && syncs.size() > 1) {
             arrange(std::vector<gc_node_ref_t>(syncs.begin(), syncs.end()));
@@ -302,7 +306,8 @@ class CanonicalWalk {
                 number(pred);
             }
         }
-        for (const gc_node_ref_t pred : graph_.orderInputsOf(ref)) {
+        for (const gc_node_ref_t pred :
+             graph_.view().predecessors(ref, camel::graph::EdgeKind::Order)) {
             number(pred);
         }
         active_[ref] = false;
@@ -842,11 +847,13 @@ class CanonicalWalk {
             // their own, so the text does not say which one was written first.
             const GCNode *described = graph_.node(ref);
             const bool tieGroup     = described != nullptr && described->kind == GCNodeKind::Gate;
-            for (const gc_node_ref_t pred : graph_.syncInputsOf(ref)) {
+            for (const gc_node_ref_t pred :
+                 graph_.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
                 note('s', tieGroup ? 0 : port++, pred);
             }
             port = 0;
-            for (const gc_node_ref_t pred : graph_.orderInputsOf(ref)) {
+            for (const gc_node_ref_t pred :
+                 graph_.view().predecessors(ref, camel::graph::EdgeKind::Order)) {
                 note('o', port++, pred);
             }
         } else {

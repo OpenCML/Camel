@@ -95,7 +95,6 @@ class MacroExecutionError : public std::runtime_error {
 using camel::runtime::gc_data_idx_t;
 using camel::runtime::gc_node_ref_t;
 using camel::runtime::GCGraph;
-using camel::runtime::GCNodeKind;
 using camel::runtime::GCOperBody;
 
 inline gc_data_idx_t dataIndexOf(const GCGraph *graph, gc_node_ref_t nodeRef) {
@@ -108,7 +107,7 @@ inline gc_data_idx_t dataIndexOf(const GCGraph *graph, gc_node_ref_t nodeRef) {
 gc_node_ref_t valueBehindGates(const GCGraph &graph, gc_node_ref_t ref) {
     for (size_t hops = 0; hops < graph.nodeCount(); ++hops) {
         const auto *node = graph.node(ref);
-        if (!node || node->kind != GCNodeKind::Gate)
+        if (!node || graph.view().kindOf(ref) != camel::graph::NodeKind::Gate)
             break;
         const auto inputs = graph.normInputsOf(ref);
         if (inputs.size() != 1)
@@ -122,23 +121,29 @@ gc_node_ref_t valueBehindGates(const GCGraph &graph, gc_node_ref_t ref) {
 // declared with-arguments. Ordinary parameters have no such constant-capture proof.
 struct CapturePort {
     const GCGraph *graph;
-    GCNodeKind supplier;
+    camel::graph::NodeKind supplier;
     size_t index;
 };
 
 std::optional<CapturePort> capturePortOf(const GCGraph *graph, gc_node_ref_t ref) {
     const auto *node = graph->node(ref);
-    if (!node || node->kind != GCNodeKind::Port)
+    if (!node || graph->view().kindOf(ref) != camel::graph::NodeKind::Port)
         return std::nullopt;
     const auto closure = graph->closureNodes();
     if (const auto pos = std::ranges::find(closure, ref); pos != closure.end())
-        return CapturePort{graph, GCNodeKind::Bind, static_cast<size_t>(pos - closure.begin())};
+        return CapturePort{
+            graph,
+            camel::graph::NodeKind::Bind,
+            static_cast<size_t>(pos - closure.begin())};
 
     const auto placement = camel::runtime::portPlacement(*graph, ref);
     if (placement && placement->group == camel::graph::PortGroup::Capture) {
         const auto ports = graph->withPorts();
         if (const auto pos = std::ranges::find(ports, ref); pos != ports.end())
-            return CapturePort{graph, GCNodeKind::Func, static_cast<size_t>(pos - ports.begin())};
+            return CapturePort{
+                graph,
+                camel::graph::NodeKind::Func,
+                static_cast<size_t>(pos - ports.begin())};
     }
     return std::nullopt;
 }
@@ -192,13 +197,13 @@ std::optional<slot_t> constantSlotOf(
     if (node == nullptr) {
         return std::nullopt;
     }
-    if (node->kind == GCNodeKind::Data) {
+    if (graph->view().kindOf(nodeRef) == camel::graph::NodeKind::Data) {
         if (node->dataIndex >= 0) {
             return std::nullopt;
         }
         return graph->staticArea()->get<slot_t>(static_cast<size_t>(-node->dataIndex));
     }
-    if (node->kind == GCNodeKind::Oper) {
+    if (graph->view().kindOf(nodeRef) == camel::graph::NodeKind::Oper) {
         // The tagged forms are read apart by one-input pure operators before anything uses the
         // value: `:op/tag_error_value` takes the T out of a `T!` in its ok state, and
         // `:op/tag_null_value` / `:op/tag_unwrap` do the same for a `T?`. An arrow whose left side
@@ -252,8 +257,13 @@ constantCaptureSlot(const camel::runtime::Program &program, CapturePort capture,
     for (const GCGraph *owner : program.graphs()) {
         for (auto it = owner->nodes().begin(); it != owner->nodes().end(); ++it) {
             const auto *node = *it;
-            if (node && (node->kind == GCNodeKind::Bind || node->kind == GCNodeKind::Func))
+            if (!node) {
+                continue;
+            }
+            const camel::graph::NodeKind kind = owner->view().kindOf(it.ref());
+            if (kind == camel::graph::NodeKind::Bind || kind == camel::graph::NodeKind::Func) {
                 callers[owner->calleeIdOf(it.ref())].push_back({owner, it.ref()});
+            }
         }
     }
 
@@ -263,7 +273,7 @@ constantCaptureSlot(const camel::runtime::Program &program, CapturePort capture,
         bool anchored = false;
     };
     std::vector<PortSources> ports;
-    std::map<std::tuple<camel::runtime::GraphId, GCNodeKind, size_t>, size_t> indices;
+    std::map<std::tuple<camel::runtime::GraphId, camel::graph::NodeKind, size_t>, size_t> indices;
     auto indexOf = [&](CapturePort port) {
         const auto [it, inserted] =
             indices.try_emplace({port.graph->id(), port.supplier, port.index}, ports.size());
@@ -281,7 +291,7 @@ constantCaptureSlot(const camel::runtime::Program &program, CapturePort capture,
             return std::nullopt;
         for (const auto &[owner, ref] : sites->second) {
             const auto inputs = owner->withInputsOf(ref);
-            if (owner->node(ref)->kind != port.supplier || port.index >= inputs.size())
+            if (owner->view().kindOf(ref) != port.supplier || port.index >= inputs.size())
                 return std::nullopt;
             const auto input = valueBehindGates(*owner, inputs[port.index]);
             if (const auto forwarded = capturePortOf(owner, input)) {
@@ -773,7 +783,7 @@ bool MacroEvaluator::macroCallsFunctionParam(GCGraph *graph) const {
     for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
         const gc_node_ref_t nodeRef = it.ref();
         const auto *node            = *it;
-        if (!node || node->kind != GCNodeKind::Call) {
+        if (!node || graph->view().kindOf(nodeRef) != camel::graph::NodeKind::Call) {
             continue;
         }
         const auto withInputs = graph->withInputsOf(nodeRef);
@@ -787,7 +797,8 @@ bool MacroEvaluator::macroCallsFunctionParam(GCGraph *graph) const {
 std::optional<MacroEvalResult>
 MacroEvaluator::tryExecuteDirectFunc(GCGraph *ownerGraph, gc_node_ref_t nodeRef, std::ostream &os) {
     const auto *node = ownerGraph ? ownerGraph->node(nodeRef) : nullptr;
-    if (!node || node->kind != GCNodeKind::Func || !node->isMacro()) {
+    if (!node || ownerGraph->view().kindOf(nodeRef) != camel::graph::NodeKind::Func ||
+        !node->isMacro()) {
         return std::nullopt;
     }
     auto *calleeGraph = program_->calleeOf(*ownerGraph, nodeRef);
@@ -828,7 +839,7 @@ MacroEvaluator::tryExecuteDirectFunc(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
 std::optional<MacroEvalResult> MacroEvaluator::tryExecuteIndirectCall(
     GCGraph *ownerGraph, gc_node_ref_t nodeRef, std::ostream &os) {
     const auto *node = ownerGraph ? ownerGraph->node(nodeRef) : nullptr;
-    if (!node || node->kind != GCNodeKind::Call) {
+    if (!node || ownerGraph->view().kindOf(nodeRef) != camel::graph::NodeKind::Call) {
         return std::nullopt;
     }
     const auto withInputs = ownerGraph->withInputsOf(nodeRef);
@@ -836,7 +847,9 @@ std::optional<MacroEvalResult> MacroEvaluator::tryExecuteIndirectCall(
         return std::nullopt;
     }
     const auto *calleeNode = ownerGraph->node(withInputs.front());
-    if (!calleeNode || calleeNode->kind != GCNodeKind::Data || calleeNode->dataIndex >= 0) {
+    if (!calleeNode ||
+        ownerGraph->view().kindOf(withInputs.front()) != camel::graph::NodeKind::Data ||
+        calleeNode->dataIndex >= 0) {
         return std::nullopt;
     }
     auto *funcObj =
@@ -896,7 +909,7 @@ closureCodeOf(const camel::runtime::Program &program, const GCGraph *graph, gc_n
 std::optional<MacroEvalResult>
 MacroEvaluator::tryExecuteStaticOper(GCGraph *ownerGraph, gc_node_ref_t nodeRef, std::ostream &os) {
     const auto *node = ownerGraph ? ownerGraph->node(nodeRef) : nullptr;
-    if (!node || node->kind != GCNodeKind::Oper) {
+    if (!node || ownerGraph->view().kindOf(nodeRef) != camel::graph::NodeKind::Oper) {
         return std::nullopt;
     }
     const auto *body = ownerGraph->nodeBodyAs<GCOperBody>(nodeRef);
@@ -1261,7 +1274,7 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
         GUARD(node != nullptr, "Macro execution encountered a null runtime node.");
         // The shaped operators run through their own fast path; this evaluator reads no node
         // kind for them (camel/execute/shaped_operators.h).
-        if (node->kind == GCNodeKind::Bind) {
+        if (runtimeGraph->view().kindOf(runtimeNodeIndex) == camel::graph::NodeKind::Bind) {
             camel::execute::runBind(*program_, *runtimeGraph, runtimeNodeIndex, *frame);
         } else if (
             const camel::execute::OperShape shape =
@@ -1285,9 +1298,9 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
             const camel::runtime::ExecBranch &branch = *runtimeGraph->execPlan().branchAtStep(at);
             (void)camel::execute::mergeRuntimeBranch(*runtimeGraph, branch, *node, *frame);
         } else
-            switch (node->kind) {
+            switch (runtimeGraph->view().kindOf(runtimeNodeIndex)) {
 
-            case GCNodeKind::Call: {
+            case camel::graph::NodeKind::Call: {
                 const auto withInputs = runtimeGraph->withInputsOf(runtimeNodeIndex);
                 GUARD(!withInputs.empty(), "Runtime CALL node must expose a callee input.");
                 const auto *calleeRecord = runtimeGraph->node(withInputs.front());
@@ -1325,7 +1338,7 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
                 frame->set(node->dataIndex, result);
             } break;
 
-            case GCNodeKind::Func: {
+            case camel::graph::NodeKind::Func: {
                 auto *calleeRuntimeGraph = program_->calleeOf(*runtimeGraph, runtimeNodeIndex);
                 GUARD(
                     calleeRuntimeGraph != nullptr,
@@ -1348,7 +1361,7 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
                 frame->set(node->dataIndex, result);
             } break;
 
-            case GCNodeKind::Oper: {
+            case camel::graph::NodeKind::Oper: {
                 const auto *body = runtimeGraph->nodeBodyAs<GCOperBody>(runtimeNodeIndex);
                 operator_t op    = body->op;
                 const std::string planned(plannedOperatorUri(*runtimeGraph, runtimeNodeIndex));
@@ -1400,22 +1413,27 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
                 frame->set(node->dataIndex, result);
             } break;
 
-            case GCNodeKind::Loop:
-            case GCNodeKind::Each:
+            case camel::graph::NodeKind::Loop:
+            case camel::graph::NodeKind::Each:
                 // The rounds ran at the events of the plan; the state is the value, and an EACH's
                 // value is what its rounds gave.
                 break;
 
-            case GCNodeKind::Data:
-            case GCNodeKind::Port:
-            case GCNodeKind::Gate:
+            case camel::graph::NodeKind::Data:
+            case camel::graph::NodeKind::Port:
+            case camel::graph::NodeKind::Gate:
                 break;
 
-            default:
+            case camel::graph::NodeKind::Bind:
+            case camel::graph::NodeKind::Brch:
+                // Both are taken above -- a BIND by `runBind`, a branch head or merge by the step
+                // of the plan -- so neither reaches this switch. Listed rather than left to a
+                // `default:`: `-Wswitch` is an error here, and a kind added to the view has to be
+                // answered in this file rather than swallowed.
                 throw MacroExecutionError(
                     std::format(
                         "Unsupported runtime node kind {} in macro execution.",
-                        static_cast<int>(node->kind)));
+                        static_cast<int>(runtimeGraph->view().kindOf(runtimeNodeIndex))));
             }
     };
 

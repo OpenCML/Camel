@@ -16,6 +16,7 @@
 #include "camel/runtime/draft_writes.h"
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/graph_txn.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <chrono>
@@ -175,12 +176,11 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     continue;
                 }
                 std::vector<gc_node_ref_t> inputs;
-                for (auto part :
-                     {draft_.normInputsOf(node),
-                      draft_.withInputsOf(node),
-                      draft_.syncInputsOf(node)}) {
+                for (auto part : {draft_.normInputsOf(node), draft_.withInputsOf(node)}) {
                     inputs.insert(inputs.end(), part.begin(), part.end());
                 }
+                const auto waits = draft_.view().predecessors(node, camel::graph::EdgeKind::Sync);
+                inputs.insert(inputs.end(), waits.begin(), waits.end());
                 if (node < ix.keyOf.size() && ix.keyOf[node].has_value()) {
                     auto found = ix.byKey.find(*ix.keyOf[node]);
                     if (found != ix.byKey.end() && found->second == node) {
@@ -198,6 +198,18 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             }
         };
 
+        // The rules by the operator their left side is rooted at, in the set's own order. A rule
+        // whose left side is not an operator term can never fire at a node (the driver skips such
+        // a rule below, as it always has), so it has no bucket: it named no operator to be found
+        // by.
+        ix.byRoot.clear();
+        for (size_t at = 0; at < rules.size(); ++at) {
+            const Pattern &lhs = rules[at].lhs;
+            if (lhs.kind == Pattern::Kind::Op) {
+                ix.byRoot[lhs.oper].push_back(static_cast<uint32_t>(at));
+            }
+        }
+
         for (; stats.rounds < maxRounds;) {
             ++stats.rounds;
             size_t appliedInRound = 0;
@@ -207,10 +219,24 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     continue;
                 }
                 ++stats.visited;
+                // The root of a match is the node itself, and a rule names one operator at that
+                // root, so a node that is not an operator term -- or whose operator no rule names
+                // -- has nothing to answer. The bucket keeps the set's order, so the first rule
+                // that matches here is the one that matched when every rule was tried.
+                const auto *head = draft_.header(node);
+                if (head->kind != GCNodeKind::Oper) {
+                    continue;
+                }
+                const auto bucket = ix.byRoot.find(
+                    reinterpret_cast<const GCOperBody *>(draft_.payloadOf(node).data())->oper);
+                if (bucket == ix.byRoot.end()) {
+                    continue;
+                }
                 const camel::core::sem::PermissionMask context = contextOf(node);
-                matchPerms_                                    = draft_.header(node)->permissions;
-                for (const Rule &rule : rules) {
-                    if ((rule.needs & ~context) != 0 || rule.lhs.kind != Pattern::Kind::Op) {
+                matchPerms_                                    = head->permissions;
+                for (uint32_t ruleAt : bucket->second) {
+                    const Rule &rule = rules[ruleAt];
+                    if ((rule.needs & ~context) != 0) {
                         continue;
                     }
                     // The first match of the rule whose condition holds.

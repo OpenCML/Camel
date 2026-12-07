@@ -5,8 +5,9 @@
 # hand-built and stand for programs written with those words (src/stdlib/test/each.cpp#build).
 # When `dm/each-syntax` lands, these two cases are to be rewritten against source.
 #
-# `unordered` says the rounds may interleave; it says nothing about the order of the result. A
-# `find` still answers with the smallest matching index, and `race` with the first to succeed.
+# An EACH's rounds may interleave -- the words say so, and the graph keeps no bit saying it -- and
+# that says nothing about the order of the result. A `find` still answers with the smallest matching
+# index, and `race` with the first to succeed.
 
 [[tests]]
 name = "find.value_slot.keyword_form_simulated_by_a_draft"
@@ -20,10 +21,10 @@ expect_output_not_contains = ["EACH_COMMIT refused"]
 
 [[tests]]
 name = "find.value_slot.graph_side.keyword_form_simulated_by_a_draft"
-desc = "On the graph the value slot is the EACH node's own type text: `first` gives `i32?` where `collect`/`keep` give `i32[]`, and a draft standing for a keyword form writes `unordered=1` (W5). The rounds may interleave; the result order is not what this bit is about."
+desc = "On the graph the value slot is the EACH node's own type text: `first` gives `i32?` where `collect`/`keep` give `i32[]`. An EACH says its rounds may interleave, so the graph keeps no bit about the order; the result order is not what the join is about."
 kind = "behavior"
 case = "../../../cases/smoke/core/prl_scheduler.cml"
 args = ["${case}", "test::each_node", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["EACH[collect]", "EACH[keep]", "EACH[first]", "value_type=\"i32[]\"", "value_type=\"i32?\"", "\"unordered\": true"]
+expect_stdout_contains = ["EACH[collect]", "EACH[keep]", "EACH[first]", "value_type=\"i32[]\"", "value_type=\"i32?\""]
 expect_output_not_contains = ["EACH_COMMIT refused"]

@@ -1,0 +1,23 @@
+/**
+ * A `with` parameter's default is a compile-time constant, evaluated where the declaration is
+ * (design principles 4.4). A rule is a value and not a constant, so a `Rule[]` default that lists
+ * one is refused: the pass parameter `rules` is the same kind of parameter as the others, and its
+ * default takes the same rule (design principles 9.11). The declaration is reported, at the default
+ * expression, whether or not anything calls it.
+ */
+
+import rules
+
+with <rules: Rule[] = [int_distribute]>
+func passit::<F>(f: F) => F! when is_function::<F>() {
+    return f
+}
+
+func subject(x: int) => int {
+    return x * (1 + 1)
+}
+
+func main() sync {
+    let g = (subject->passit) !! subject
+    println(g(1))
+}

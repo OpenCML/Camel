@@ -6,6 +6,7 @@
  */
 
 #include "camel/runtime/exec_plan.h"
+#include "camel/runtime/exec_plan_store.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator.h"
 
@@ -2231,84 +2232,15 @@ constexpr std::string_view kExecPlanKey = "std.execPlan";
             },
     });
 
+/// The id, installed where the kernel reads it back: the reader of a plan is the kernel's
+/// (camel/runtime/exec_plan_store.h), so this module states which kind it is to find. The key stays
+/// here: the kernel never asks for `std.execPlan` by name.
+[[maybe_unused]] const bool execPlanKindInstalled = [] {
+    camel::runtime::setExecPlanKind(kExecPlanKind);
+    return true;
+}();
+
 } // namespace
-
-facts::KindId execPlanKind() {
-    // The kind is registered once, by this module; a back end asks for its id on every call (the
-    // graph's slot is indexed by it), so the id is kept after the first successful lookup rather
-    // than hashing the key again on every read. Kinds are never unregistered, so a stored id
-    // stays right.
-    static std::atomic<facts::KindId> known{facts::kNoKind};
-    facts::KindId kind = known.load(std::memory_order_acquire);
-    if (kind == facts::kNoKind) {
-        kind = facts::findKind(kExecPlanKey);
-        if (kind != facts::kNoKind) {
-            known.store(kind, std::memory_order_release);
-        }
-    }
-    return kind;
-}
-
-std::shared_ptr<const ExecPlan> execPlanOf(const GCGraph &graph) {
-    const facts::KindId kind = execPlanKind();
-    if (kind == facts::kNoKind) {
-        throw std::logic_error(
-            "no such fact kind 'std.execPlan': the module that registers the execution plan "
-            "(std::exec) is not loaded, so there is no plan to read and none is computed here");
-    }
-    facts::Store *store = facts::storeHolding(graph);
-    if (store == nullptr) [[unlikely]] {
-        throw std::logic_error(
-            "no fact store holds graph '" + graph.name() +
-            "': nothing recorded its execution plan, and none is computed here");
-    }
-    const facts::Anchor anchor{&graph, facts::kWholeGraph};
-    std::shared_ptr<const void> plan =
-        store->obtainValue(kind, std::span<const facts::Anchor>(&anchor, 1));
-    if (!plan) [[unlikely]] {
-        throw std::logic_error("Graph '" + graph.name() + "' has no execution plan.");
-    }
-    return std::static_pointer_cast<const ExecPlan>(plan);
-}
-
-const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked) {
-    if (asked != nullptr) {
-        *asked = false;
-    }
-    // Two loads on the steady path: the record's borrow, already filled. The record belongs to one
-    // graph version (frame_layout.h), so nothing here has to compare graph identities or keep a
-    // thread-local slot: a frame of the version that holds a record borrows exactly that version's
-    // plan, and a call that runs another version reaches that version's own record.
-    const void *borrowed = layout.execPlan.load(std::memory_order_acquire);
-    if (borrowed == nullptr) [[unlikely]] {
-        static std::mutex filling;
-        std::lock_guard<std::mutex> guard(filling);
-        borrowed = layout.execPlan.load(std::memory_order_acquire);
-        if (borrowed == nullptr) {
-            GCGraph *graph = layout.graph;
-            if (graph == nullptr) [[unlikely]] {
-                throw std::logic_error(
-                    "a frame asked for its version's plan before the version named its graph");
-            }
-            std::shared_ptr<const ExecPlan> owner = execPlanOf(*graph);
-            // The share is taken under this lock and nobody reads it outside it: a call site asks
-            // this record whether its plan is there by reading `execPlan` below, which is published
-            // after this line with a release store and is only ever read. That is why the share
-            // needs no atomic of its own -- a `shared_ptr` copied here while another thread read it
-            // would be a race, and `std::prl` runs these calls on several threads.
-            layout.execPlanOwner                  = owner;
-            borrowed                              = owner.get();
-            layout.execPlan.store(borrowed, std::memory_order_release);
-            if (asked != nullptr) {
-                *asked = true;
-            }
-        }
-    }
-    // The cast the record's `const void` borrow is for: `execPlanAtVersion` is the only code that
-    // fills the field, it fills it with an `ExecPlan`, and it is the reason frame_layout.h can name
-    // the plan only as `const void` (that header cannot include this one).
-    return *static_cast<const ExecPlan *>(borrowed);
-}
 
 void rebuildLoopTablesForTests(const GCGraph &graph, ExecPlan &plan) {
     // What buildLoopTables appends to, given back first: the tables are a function of the order, so

@@ -172,4 +172,11 @@ class FrozenGraphAdapter final : public GraphView {
     mutable std::unordered_map<std::uint8_t, std::vector<Edge>> tables_;
 };
 
+/// The side array of one edge kind as the graph stores it: the answer `predecessors` gives for
+/// `Sync` and `Order`, and the rows `edges` walks. It has a name because the adapter must not
+/// spell the storage accessor: a reader that wants a node's sync or order neighbours asks the view,
+/// and only the view's own adapter comes here.
+std::span<const NodeRef> syncInputsStorage(const camel::runtime::GCGraph &graph, NodeRef ref);
+std::span<const NodeRef> orderInputsStorage(const camel::runtime::GCGraph &graph, NodeRef ref);
+
 } // namespace camel::graph

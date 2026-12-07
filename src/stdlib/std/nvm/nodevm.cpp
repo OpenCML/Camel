@@ -1180,13 +1180,10 @@ slot_t callOnReferenceExecutor(
     return vm.callGraph(program, graph, arguments, withArguments, closure);
 }
 
-camel::execute::detail::GraphCaller &installedGraphCaller() {
-    static camel::execute::detail::GraphCaller caller = nullptr;
-    return caller;
-}
-
 /// Installs the caller while the program loads, so the pipeline can run a pass written in Camel
-/// without naming the executor it runs on (src/execute/graph_caller.h).
+/// without naming the executor it runs on (camel/execute/pass/detail/graph_caller.h). What is here
+/// is the caller and the installation, which is what `std::nvm` owns; the slot the pipeline reads
+/// it back from is the kernel's (src/kernel/execute/graph_caller.cpp).
 struct GraphCallerInstalled {
     GraphCallerInstalled() { camel::execute::detail::setGraphCaller(&callOnReferenceExecutor); }
 };
@@ -1194,11 +1191,3 @@ struct GraphCallerInstalled {
 const GraphCallerInstalled graphCallerInstalled;
 
 } // namespace
-
-namespace camel::execute::detail {
-
-void setGraphCaller(GraphCaller caller) { installedGraphCaller() = caller; }
-
-GraphCaller graphCaller() { return installedGraphCaller(); }
-
-} // namespace camel::execute::detail

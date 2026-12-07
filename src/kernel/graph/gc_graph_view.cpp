@@ -258,12 +258,12 @@ std::vector<NodeRef> FrozenGraphAdapter::predecessors(NodeRef ref, EdgeKind kind
         break;
     }
     case EdgeKind::Sync:
-        for (const camel::runtime::gc_node_ref_t pred : graph_.syncInputsOf(node)) {
+        for (const camel::runtime::gc_node_ref_t pred : syncInputsStorage(graph_, node)) {
             preds.push_back(pred);
         }
         break;
     case EdgeKind::Order:
-        for (const camel::runtime::gc_node_ref_t pred : graph_.orderInputsOf(node)) {
+        for (const camel::runtime::gc_node_ref_t pred : orderInputsStorage(graph_, node)) {
             preds.push_back(pred);
         }
         break;
@@ -317,7 +317,8 @@ const std::vector<Edge> &FrozenGraphAdapter::tableOf(EdgeKind kind) const {
     case EdgeKind::Sync:
         for (camel::runtime::gc_node_ref_t edgeUser = 0; edgeUser < graph_.nodeCount();
              ++edgeUser) {
-            for (const camel::runtime::gc_node_ref_t edgePred : graph_.syncInputsOf(edgeUser)) {
+            for (const camel::runtime::gc_node_ref_t edgePred :
+                 syncInputsStorage(graph_, edgeUser)) {
                 table.push_back({static_cast<NodeRef>(edgePred), static_cast<NodeRef>(edgeUser)});
             }
         }
@@ -325,7 +326,8 @@ const std::vector<Edge> &FrozenGraphAdapter::tableOf(EdgeKind kind) const {
     case EdgeKind::Order:
         for (camel::runtime::gc_node_ref_t edgeUser = 0; edgeUser < graph_.nodeCount();
              ++edgeUser) {
-            for (const camel::runtime::gc_node_ref_t edgePred : graph_.orderInputsOf(edgeUser)) {
+            for (const camel::runtime::gc_node_ref_t edgePred :
+                 orderInputsStorage(graph_, edgeUser)) {
                 table.push_back({static_cast<NodeRef>(edgePred), static_cast<NodeRef>(edgeUser)});
             }
         }

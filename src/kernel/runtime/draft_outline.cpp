@@ -28,6 +28,7 @@
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
 #include "camel/utils/assert.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <format>
@@ -160,7 +161,8 @@ DraftOutlineBoundary draftOutlineBoundary(const GraphDraft &draft, std::span<con
                 nodeName(id),
                 body.uri()));
         }
-        for (const gc_node_ref_t pred : draft.orderInputsOf(id)) {
+        for (const gc_node_ref_t pred :
+             draft.view().predecessors(id, camel::graph::EdgeKind::Order)) {
             if (!inGroup(pred)) {
                 refuse(std::format(
                     "{} carries an order edge from {}: a group is outlined without one",

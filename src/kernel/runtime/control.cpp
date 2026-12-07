@@ -34,7 +34,9 @@ bool waitPath(
         if (!seen.insert(node).second || isBoundary(transaction, node)) {
             continue;
         }
-        for (auto group : {draft.syncInputsOf(node), draft.orderInputsOf(node)}) {
+        for (auto group :
+             {draft.view().predecessors(node, camel::graph::EdgeKind::Sync),
+              draft.view().predecessors(node, camel::graph::EdgeKind::Order)}) {
             for (auto input : group) {
                 if (!maxWork) {
                     return false;
@@ -98,10 +100,10 @@ bool appendWait(
         return false;
     }
     const auto waits = [&](gc_node_ref_t node) {
-        return std::ranges::find(draft.syncInputsOf(user), node) !=
-                   draft.syncInputsOf(user).end() ||
-               std::ranges::find(draft.orderInputsOf(user), node) !=
-                   draft.orderInputsOf(user).end();
+        const auto syncPreds  = draft.view().predecessors(user, camel::graph::EdgeKind::Sync);
+        const auto orderPreds = draft.view().predecessors(user, camel::graph::EdgeKind::Order);
+        return std::ranges::find(syncPreds, node) != syncPreds.end() ||
+               std::ranges::find(orderPreds, node) != orderPreds.end();
     };
     if (waits(predecessor)) {
         return false;
@@ -173,12 +175,11 @@ size_t reduceOrderingEdges(
     size_t removed = 0;
     size_t epoch   = 0;
     for (gc_node_ref_t user = 0; user < slots && maxWork; ++user) {
-        // Copied: dropping one list rebuilds the node, which moves the storage the other list
-        // is a view of.
-        const auto orderInputs = draft.orderInputsOf(user);
-        const auto syncInputs  = draft.syncInputsOf(user);
-        const std::vector<gc_node_ref_t> order(orderInputs.begin(), orderInputs.end());
-        const std::vector<gc_node_ref_t> sync(syncInputs.begin(), syncInputs.end());
+        // The view answers a fresh list, so the copy the storage form needed is not made here.
+        const std::vector<gc_node_ref_t> order =
+            draft.view().predecessors(user, camel::graph::EdgeKind::Order);
+        const std::vector<gc_node_ref_t> sync =
+            draft.view().predecessors(user, camel::graph::EdgeKind::Sync);
         const bool considerSync = readsEveryKind && !sync.empty();
         if (order.empty() && !considerSync) {
             continue;

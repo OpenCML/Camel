@@ -552,3 +552,72 @@ verify_script = '''
     JSON.stringify({ statement: statement.id, branch: branch.id, order: orders.map(e => [e.source, e.target]) }))
 }
 '''
+
+# A written `each` whose rounds print and whose array the program drops (`let _ =`). The words say
+# the rounds have no order among them, and that says nothing about whether the repetition runs: it
+# runs where the program wrote it, and the region it owns is a statement of its graph
+# (`CarriesOrder::WithRegion`, `nodeStandsForItsRegion`, `is_chain_statement`). The optimizer may
+# therefore drop the unread array and not the rounds that make it, and the prints are the check: a
+# repetition a pass dropped exits 0 and leaves no line to show. The written form is why an EACH is
+# kept at all (`each`/`find`/`race` never fall back to an ordered LOOP), so this is the shape in
+# which the question can be asked.
+[[tests]]
+name = "each_round_effect_kept.reference"
+desc = "No pass: the written `each` prints its three rounds; the array it collects is dropped by `let _`."
+case = "../../../cases/opt/effects/each_round_effect_kept.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "note 1\nnote 2\nnote 3\n"
+
+[[tests]]
+name = "each_round_effect_kept.opt"
+desc = "The whole optimizer: the EACH is a statement and its three prints stay -- a pass drops the unread array and not the rounds that make it."
+case = "../../../cases/opt/effects/each_round_effect_kept.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "note 1\nnote 2\nnote 3\n"
+
+# The shape the entry above needs: an EACH[collect] over a range or an array, not the ordered LOOP a
+# written repetition used to be lowered to. Drawn as DOT, so the label is the join word.
+[[tests]]
+name = "each_round_effect_kept.shape"
+desc = "The graph of the written repetition is an `EACH[collect]` -- the word's join and the rounds' body -- and not a `LOOP`."
+case = "../../../cases/opt/effects/each_round_effect_kept.cml"
+args = ["${case}", "std::gir", "std::nop"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["EACH[collect]"]
+expect_output_not_contains = ["LOOP for", "LOOP while"]
+
+# A fold beside a written repetition: the write before the folded block keeps its place. The fold
+# hands the place on as a `GATE` that waits on the write and that the statements after the block
+# wait on (`pruneBranch`'s handover runs before its erases), so the blank line prints -- with the
+# one pass that folds, with the whole optimizer, and with the graph read as the fold leaves it.
+[[tests]]
+name = "each_after_a_folded_block.reference"
+desc = "No pass: the blank line of the first write, then the repetition's two rounds."
+case = "../../../cases/opt/effects/each_after_a_folded_block.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "\nr 1\nr 2\n"
+
+[[tests]]
+name = "each_after_a_folded_block.opt"
+desc = "The whole optimizer: the folded block takes the first write's place in the chain and the place is handed on, so the blank line and both rounds stay."
+case = "../../../cases/opt/effects/each_after_a_folded_block.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "\nr 1\nr 2\n"
+
+[[tests]]
+name = "each_after_a_folded_block.fold_place"
+desc = "The graph the fold leaves: the repetition is an `EACH[collect]` with a body region, and nothing follows it but the gate that carries the block's place."
+case = "../../../cases/opt/effects/each_after_a_folded_block.cml"
+args = ["${case}", "std::cxx::fold", "std::jgir", "canonical=true", "std::nop"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["\"join\": \"collect\"", "\"kind\": \"EACH\"", "\"kind\": \"each_body\""]

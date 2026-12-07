@@ -38,6 +38,7 @@
 #include "camel/runtime/program.h"
 #include "camel/runtime/type_agreement.h"
 #include "camel/utils/assert.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <array>
@@ -71,13 +72,15 @@ class FrozenCycleEdges {
             return graph_.withInputsOf(ref);
         case CycleEdgeKind::Sync:
             sideEdges_.clear();
-            for (const gc_node_ref_t pred : graph_.syncInputsOf(ref)) {
+            for (const gc_node_ref_t pred :
+                 graph_.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
                 sideEdges_.push_back(pred);
             }
             return std::span<const gc_node_ref_t>(sideEdges_);
         case CycleEdgeKind::Order:
             sideEdges_.clear();
-            for (const gc_node_ref_t pred : graph_.orderInputsOf(ref)) {
+            for (const gc_node_ref_t pred :
+                 graph_.view().predecessors(ref, camel::graph::EdgeKind::Order)) {
                 sideEdges_.push_back(pred);
             }
             return std::span<const gc_node_ref_t>(sideEdges_);
@@ -429,9 +432,11 @@ class EdgeChecker {
         }
         const GCNode *node = graph.node(ref);
         if (node != nullptr && node->kind == GCNodeKind::Func) {
-            return !graph.syncUsersOf(ref).empty() || graph.syncInputsOf(ref).empty();
+            return !graph.syncUsersOf(ref).empty() ||
+                   graph.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty();
         }
-        return node != nullptr && graph.syncInputsOf(ref).empty();
+        return node != nullptr &&
+               graph.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty();
     }
 
     std::optional<uint32_t> ownBlockValueRegion(gc_node_ref_t ref) const {
@@ -516,7 +521,8 @@ class EdgeChecker {
             return;
         }
         for (gc_node_ref_t edgeUser = 0; edgeUser < graph_.nodeCount(); ++edgeUser) {
-            for (const gc_node_ref_t edgePred : graph_.syncInputsOf(edgeUser)) {
+            for (const gc_node_ref_t edgePred :
+                 graph_.view().predecessors(edgeUser, camel::graph::EdgeKind::Sync)) {
                 const auto bad = [&](const std::string &what) {
                     violations_.push_back(
                         std::format(
@@ -577,7 +583,8 @@ class EdgeChecker {
                 // A GATE is where a block or a region hands its value on, and it waits for as many
                 // nodes as the block or region owes, writes included; every other node of the
                 // chain follows one statement.
-                if (!toGate && graph_.syncInputsOf(edgeUser).size() > 1) {
+                if (!toGate &&
+                    graph_.view().predecessors(edgeUser, camel::graph::EdgeKind::Sync).size() > 1) {
                     bad("is the second predecessor of one statement");
                 }
             }
@@ -632,7 +639,8 @@ class EdgeChecker {
         }
         std::unordered_map<gc_node_ref_t, std::vector<gc_node_ref_t>> followers;
         for (gc_node_ref_t edgeUser = 0; edgeUser < graph_.nodeCount(); ++edgeUser) {
-            for (const gc_node_ref_t edgePred : graph_.syncInputsOf(edgeUser)) {
+            for (const gc_node_ref_t edgePred :
+                 graph_.view().predecessors(edgeUser, camel::graph::EdgeKind::Sync)) {
                 if (!graph_.containsNodeRef(edgeUser) || !graph_.containsNodeRef(edgePred)) {
                     continue; // reported by checkSyncEdges
                 }
@@ -680,7 +688,8 @@ class EdgeChecker {
             return;
         }
         for (gc_node_ref_t edgeUser = 0; edgeUser < graph_.nodeCount(); ++edgeUser) {
-            for (const gc_node_ref_t edgePred : graph_.orderInputsOf(edgeUser)) {
+            for (const gc_node_ref_t edgePred :
+                 graph_.view().predecessors(edgeUser, camel::graph::EdgeKind::Order)) {
                 const auto bad = [&](const std::string &what) {
                     violations_.push_back(
                         std::format(
@@ -1222,16 +1231,13 @@ bool nodeStandsForItsRegion(const GCGraph &graph, gc_node_ref_t ref) {
     if (node == nullptr) {
         return false;
     }
-    if (node->kind != GCNodeKind::Brch && node->kind != GCNodeKind::Loop) {
-        // An `Each` owns regions too (`EachBody`, and `EachCond` when a comprehension wrote an
-        // `if`), so "stands for its region" is the same question asked of it. It answers "no"
-        // here because the answer is unreachable rather than because it is right: a write in an
-        // each body is refused by the commit for lack of an order between rounds
-        // (`resources.cpp`, `orderIncomplete`), so no graph that reaches a reader carries an each
-        // whose body has something to stand for. When one can, this line adds `Each` together
-        // with the statement question (`src/kernel/runtime/graph.cpp`, `is_chain_statement`) and
-        // its compile-side twin (`src/compile/src/gir/builder_helpers.h`): three places, one
-        // answer.
+    // A branch, a loop and an each own regions of this graph, so each of them stands on the outside
+    // for what runs inside it: an order that would reach a node of the region is written on the
+    // owner instead. An each says its rounds have no order among them -- that is no order *between
+    // rounds*, and the region it stands for is still a statement of this graph, so it answers here
+    // as the loop it is shaped after does.
+    if (node->kind != GCNodeKind::Brch && node->kind != GCNodeKind::Loop &&
+        node->kind != GCNodeKind::Each) {
         return false;
     }
     for (uint32_t region = 1; region < graph.regionCount(); ++region) {

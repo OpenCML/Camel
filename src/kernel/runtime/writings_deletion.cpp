@@ -15,6 +15,7 @@
 #include "camel/runtime/draft_writes.h"
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/graph_txn.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <chrono>
@@ -73,7 +74,8 @@ bool DraftWritings::deletionAllowed(gc_node_ref_t node) {
         // `writtenInPlace` is the tree's answer to "some user writes this value" -- the cell a
         // variable lives in, or an argument an operator or a `var` parameter writes -- which is the
         // write that outlives the call when the variable is not this function's own. A call, a
-        // loop and a control region carry no local summary, so they are kept as if they had one.
+        // loop, a branch and an each carry no local summary, so they are kept as if they had one:
+        // an each is a repetition whose rounds may write, and nothing local says they do not.
         //
         // A write of the program's own state is its own case, and its judgement is
         // `camel::runtime::deadWriteOnceUnread` -- `deadWrite` with the reads set aside, because
@@ -91,19 +93,20 @@ bool DraftWritings::deletionAllowed(gc_node_ref_t node) {
             }
         } else if (
             h->kind == GCNodeKind::Call || h->kind == GCNodeKind::Func ||
-            h->kind == GCNodeKind::Loop || h->kind == GCNodeKind::Brch) {
+            h->kind == GCNodeKind::Loop || h->kind == GCNodeKind::Brch ||
+            h->kind == GCNodeKind::Each) {
             effect = true; // No local summary proves these computations effect-free.
         }
         if (effect) {
             return false;
         }
-        for (auto part :
-             {draft_.normInputsOf(at),
-              draft_.withInputsOf(at),
-              draft_.syncInputsOf(at)}) {
+        for (auto part : {draft_.normInputsOf(at), draft_.withInputsOf(at)}) {
             for (gc_node_ref_t in : part) {
                 work.push_back(in);
             }
+        }
+        for (gc_node_ref_t in : draft_.view().predecessors(at, camel::graph::EdgeKind::Sync)) {
+            work.push_back(in);
         }
     }
     return true;

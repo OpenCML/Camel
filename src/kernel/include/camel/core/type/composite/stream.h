@@ -13,12 +13,12 @@ class FunctionType;
  * Immutable StreamType: `T..` (design principles 5.4), the elements of `T` that arrive one
  * after another — a sequence produced on demand, possibly endless.
  *
- * `T..` is a type of its own, not the open-rank array `T[..]`: `T[..]` is an array whose extents are a prefix, and all
- * its elements exist at once; `T..` is a stream. The suffix is read left to right, without a
- * case for each combination: `T?..` is `(T?)..`, `T!..` is `(T!)..`, `T[3]..` is the stream of
- * `T[3]`, `T[..]..` is the stream of the open-rank array, and `T..?` is the possibly absent
- * stream. The one restriction comes from linearity: a stream is consumed once, so it cannot be
- * the element of an array, a map or a set (a container's elements can be read many times), and
+ * `T..` is a type of its own, not the open-rank array `T[..]`: `T[..]` is an array whose extents
+ * are a prefix, and all its elements exist at once; `T..` is a stream. The suffix is read left to
+ * right, without a case for each combination: `T?..` is `(T?)..`, `T!..` is `(T!)..`, `T[3]..` is
+ * the stream of `T[3]`, `T[..]..` is the stream of the open-rank array, and `T..?` is the possibly
+ * absent stream. The one restriction comes from linearity: a stream is consumed once, so it cannot
+ * be the element of an array, a map or a set (a container's elements can be read many times), and
  * the builder that builds the container says so (SemanticDiag::StreamInContainer).
  *
  * Interned: one element type gives one object, so `T..` is one type however it is reached —
@@ -28,8 +28,8 @@ class FunctionType;
  *
  * A stream is a value like any other: its value is its step function together with its state,
  * the closure that answers the next element (design principles 5.4: a stream is a value). So it
- * is written in a signature, passed, returned and `tee`d, and it needs no runtime
- * representation of its own for that, and no node kind of its own. What consumes it -- a `for`
+ * is written in a signature, passed and returned, and it needs no runtime representation of its
+ * own for that, and no node kind of its own. What consumes it -- a `for`
  * that calls the step function once per round and stops when it comes back empty -- reads the
  * same whether the producer is fused into the consumer's loop (an optimisation, taken where
  * producer and consumer are both visible) or reached through the value.

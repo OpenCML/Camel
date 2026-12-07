@@ -179,7 +179,11 @@ class EffectOrder {
         if (!camel::facts::nodeIsFreelyArrangeable(draft, id))
             return true;
         // A branch or a loop that owns a region stands for what runs inside it, so its order is
-        // the region's order and the encoder keeps it.
+        // the region's order and the encoder keeps it. An each is missing from this list only
+        // because `nodeIsFreelyArrangeable` has refused one already (`facts.cpp`, the walk's
+        // `default` arm names an EACH and answers "not freely arrangeable"): the day that arm gives
+        // an each the loop's answer, this list must name `Each` too, or the encoder drops the order
+        // of a node it then arranges freely.
         if (header->kind == runtime::GCNodeKind::Brch || header->kind == runtime::GCNodeKind::Loop)
             for (uint32_t region = 1; region < draft.regionCount(); ++region)
                 if (draft.region(region).owner == id)

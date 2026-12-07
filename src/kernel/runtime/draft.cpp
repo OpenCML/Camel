@@ -3013,7 +3013,7 @@ GCEachBody GraphDraft::eachBodyOf(gc_node_ref_t id) const {
             id,
             draftNode == nullptr ? -1 : static_cast<int>(draftNode->header.kind)));
     const auto *ref = DraftNodeView::payloadAs<GCEachRef>(draftNode);
-    return GCEachBody{.join = ref->join, .spaceForm = ref->spaceForm, .unordered = ref->unordered};
+    return GCEachBody{.join = ref->join, .spaceForm = ref->spaceForm};
 }
 
 GCGraph *GraphDraft::encode(const std::string &mangledName, const std::string &name) const {
@@ -3046,3 +3046,17 @@ GCGraph *GraphDraft::encode(const std::string &mangledName, const std::string &n
 }
 
 } // namespace camel::runtime
+
+namespace camel::graph {
+
+std::span<const camel::runtime::gc_node_ref_t>
+syncInputsStorage(const camel::runtime::GraphDraft &draft, camel::runtime::gc_node_ref_t ref) {
+    return draft.syncInputsOf(ref);
+}
+
+std::span<const camel::runtime::gc_node_ref_t>
+orderInputsStorage(const camel::runtime::GraphDraft &draft, camel::runtime::gc_node_ref_t ref) {
+    return draft.orderInputsOf(ref);
+}
+
+} // namespace camel::graph

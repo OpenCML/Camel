@@ -12,6 +12,7 @@
 #include "camel/core/rtdata/base.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/effect_liveness.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <chrono>
@@ -96,7 +97,8 @@ bool FusionGroupView::isPrivateTo(gc_node_ref_t node, std::span<const gc_node_re
     // one piece, so taking it in would move the observation with it.
     camel::runtime::EffectLivenessFacts facts;
     facts.hasDataUser     = !graph_->withOutputsOf(node).empty();
-    facts.isSyncStatement = !graph_->syncInputsOf(node).empty();
+    facts.isSyncStatement =
+        !graph_->view().predecessors(node, camel::graph::EdgeKind::Sync).empty();
     if (!facts.isSyncStatement) {
         facts.isSyncStatement = !graph_->syncUsersOf(node).empty();
     }

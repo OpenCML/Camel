@@ -97,7 +97,7 @@ const SOURCE = /\.(?:h|hpp|hh|hxx|cpp|cc|cxx)$/
  * The named symbols. `orderInputsOf` and `syncInputsOf` are the two section 7 writes down; a symbol
  * added here is a symbol whose declaring header becomes home (see the file comment).
  */
-const SYMBOLS = ['orderInputsOf', 'syncInputsOf']
+const SYMBOLS = ['orderInputsOf', 'syncInputsOf', 'orderInputsStorage', 'syncInputsStorage']
 
 /** Replaces comments and string/character literals with spaces, so offsets and lines survive. */
 function stripCommentsAndStrings(text) {

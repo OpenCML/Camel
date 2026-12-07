@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 #include "compile.h"
-#include "camel/compile/gir/types.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"

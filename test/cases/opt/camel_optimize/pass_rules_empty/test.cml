@@ -1,0 +1,17 @@
+/**
+ * The declaration of a pass with a `Rule[]` parameter whose default is the empty set, `[]`: the
+ * default is the compile-time constant the declaration writes (design principles 9.11), so the
+ * pipeline binds it and runs the pass without calling anything to answer it. The pass is a function
+ * with a body, so this file is read as the pass's declaration (what a `.cml` beside a module
+ * declares), and a default that is not a constant of the type is refused while the pipeline is
+ * read -- which is what the cases beside this one check.
+ *
+ * `Rule` is the rewrite module's type: the module has to compile, so the type must resolve here as
+ * it does in a program that writes `Rule[]`.
+ */
+import { Rule } from rewrite
+
+with <rules: Rule[] = []>
+export func quiet::<F>(f: F) => F! when is_function::<F>() {
+    return f
+}

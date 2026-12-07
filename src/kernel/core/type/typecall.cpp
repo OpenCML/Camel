@@ -31,18 +31,6 @@ TypeCode TypeCallType::typeCode() {
 
 namespace {
 
-constexpr std::string_view kTypeFunctions[] = {
-    "PayloadOf",
-    "KeyOf",
-    "ValueOf",
-    "HeadOf",
-    "RestOf",
-    "ParamsOf",
-    "WithOf",
-    "ResultOf",
-    "Tangent",
-    "AuxOf"};
-
 constexpr std::string_view kPackName      = "$pack";
 constexpr std::string_view kExpandName    = "$expand";
 constexpr std::string_view kLengthsTag    = "$lengths:";

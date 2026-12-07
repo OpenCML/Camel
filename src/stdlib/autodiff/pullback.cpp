@@ -84,7 +84,6 @@ using camel::core::sem::ResourceSignature;
 using camel::core::sem::ResultAlias;
 using rt::gc_node_ref_t;
 using rt::GCGraph;
-using rt::GCNodeKind;
 using rt::kInvalidNodeRef;
 using rt::LoopView;
 using type::ArrayType;
@@ -275,17 +274,27 @@ Type *typeOf(const rt::GraphTransaction &transaction, gc_node_ref_t node) {
     return header->dataType;
 }
 
-GCNodeKind kindOf(const rt::GraphTransaction &transaction, gc_node_ref_t node) {
-    const auto &draft  = transaction.graph();
-    const auto *header = draft.header(node);
-    if (header == nullptr) {
+/// A node's kind, asked of the graph's view: the one answer to "what kind is this node".
+///
+/// The read used to be the stored record's `kind` field. That field is the representation's answer,
+/// and its numbers are not the kind's: the stored enum keeps the numbers of the kinds it has
+/// dropped, so `static_cast<int>` of it is a number no reader outside the representation may
+/// compare or print. The view answers in `camel::graph::NodeKind` -- ten kinds, and the draft's
+/// four-kind spelling of an operator node folded into `Oper` (`graph_view.h`, `kindOf`). It answers
+/// `Data` for a place that holds a record but is not a node of the graph (`graph_view.h`,
+/// `contains`), and a reader must not take that for "this is a DATA node": so the question is asked
+/// only of a node, and a place that is not one keeps the loud diagnostic this helper has always
+/// given.
+camel::graph::NodeKind kindOf(const rt::GraphTransaction &transaction, gc_node_ref_t node) {
+    const auto &draft = transaction.graph();
+    if (!draft.view().contains(node)) {
         fail(
             std::format(
                 "internal error: the transformation reads a value the graph no longer has (node "
                 "{}); report this program with the 'grad' call it contains.",
                 static_cast<size_t>(node)));
     }
-    return header->kind;
+    return draft.view().kindOf(node);
 }
 
 std::vector<gc_node_ref_t> copyOf(std::span<const gc_node_ref_t> refs) {
@@ -498,7 +507,7 @@ std::vector<gc_node_ref_t> valueOrder(
         // dependencies of the node though not graph edges. Without them a read that the loop's
         // own inputs do not reach would not be visited, and its gradient would be lost at the
         // loop's site without a diagnostic.
-        if (kindOf(transaction, node) == GCNodeKind::Loop) {
+        if (kindOf(transaction, node) == camel::graph::NodeKind::Loop) {
             for (gc_node_ref_t read : rt::LoopView(draft, node).externalInputs(false)) {
                 if (!seen.contains(read) &&
                     regionMember(transaction, draft.nodeRegion(read), region)) {
@@ -549,7 +558,8 @@ externalInputsOf(const rt::GraphTransaction &transaction, uint32_t region) {
     for (gc_node_ref_t id : nodes) {
         for (auto inputs : {draft.normInputsOf(id), draft.withInputsOf(id)}) {
             for (gc_node_ref_t input : inputs) {
-                if (!seen.contains(input) && kindOf(transaction, input) != GCNodeKind::Data &&
+                if (!seen.contains(input) &&
+                    kindOf(transaction, input) != camel::graph::NodeKind::Data &&
                     found.insert(input).second) {
                     externals.push_back(input);
                 }
@@ -1580,14 +1590,14 @@ void ForwardRewrite::followFunctionValues() {
             if (!draft().alive(id) || !member(id) || left.contains(id) || arms.contains(id)) {
                 continue;
             }
-            const GCNodeKind kind = kindOf(transaction_, id);
-            if ((kind != GCNodeKind::Func && kind != GCNodeKind::Call) ||
+            const camel::graph::NodeKind kind = kindOf(transaction_, id);
+            if ((kind != camel::graph::NodeKind::Func && kind != camel::graph::NodeKind::Call) ||
                 !carriesFunctionValue(id)) {
                 continue;
             }
             // The function whose body would come in (for a closure, the function it closes).
             auto *const function =
-                kind == GCNodeKind::Func
+                kind == camel::graph::NodeKind::Func
                     ? calleeOf(transaction_, id)
                     : engine_.graphOf(evidentFunction(draft().withInputsOf(id).front()));
             if (scope_.enclosing.contains(function)) {
@@ -1603,7 +1613,7 @@ void ForwardRewrite::followFunctionValues() {
                 for (gc_node_ref_t join = 0; join < draft().nodeSlotCount(); ++join) {
                     if (draft().alive(join) && draft().view().isBranchValue(join)) {
                         for (gc_node_ref_t arm : draft().view().armResultsOf(join)) {
-                            if (kindOf(transaction_, arm) == GCNodeKind::Func) {
+                            if (kindOf(transaction_, arm) == camel::graph::NodeKind::Func) {
                                 graphs.insert(calleeOf(transaction_, arm));
                             }
                         }
@@ -1624,7 +1634,7 @@ void ForwardRewrite::followFunctionValues() {
                     draft().setInsertRegion(savedRegion);
                 }
             };
-            if (kind == GCNodeKind::Call &&
+            if (kind == camel::graph::NodeKind::Call &&
                 !rt::devirtualizeStaticCallInDraft(engine_.inlining(), transaction_, id, true)) {
                 restoreRegion();
                 left.insert(id);
@@ -1661,7 +1671,7 @@ bool ForwardRewrite::carriesFunctionValue(gc_node_ref_t call) const {
     };
     GCGraph *graph  = nullptr;
     auto withInputs = draft().withInputsOf(call);
-    if (kindOf(transaction_, call) == GCNodeKind::Func) {
+    if (kindOf(transaction_, call) == camel::graph::NodeKind::Func) {
         graph = calleeOf(transaction_, call);
         if (opaque(graph)) {
             return false;
@@ -1761,7 +1771,8 @@ void ForwardRewrite::expandKernelBodies() {
         return;
     }
     for (gc_node_ref_t id = 0; id < draft().nodeSlotCount(); ++id) {
-        if (!draft().alive(id) || !member(id) || kindOf(transaction_, id) != GCNodeKind::Oper) {
+        if (!draft().alive(id) || !member(id) ||
+            kindOf(transaction_, id) != camel::graph::NodeKind::Oper) {
             continue;
         }
         const auto payload = draft().payloadOf(id);
@@ -1864,19 +1875,19 @@ void ForwardRewrite::run() {
             continue;
         }
         switch (kindOf(transaction_, id)) {
-        case GCNodeKind::Brch:
+        case camel::graph::NodeKind::Brch:
             joins.push_back(id);
             for (gc_node_ref_t arm : draft().view().armResultsOf(id)) {
                 arms.insert(arm);
             }
             break;
-        case GCNodeKind::Func:
+        case camel::graph::NodeKind::Func:
             calls.push_back(id);
             break;
-        case GCNodeKind::Call:
+        case camel::graph::NodeKind::Call:
             indirect.push_back(id);
             break;
-        case GCNodeKind::Loop:
+        case camel::graph::NodeKind::Loop:
             // A LOOP, and only a LOOP: an EACH owns regions the way a loop does, but `rewriteLoop`
             // reads a node through `LoopView`, which takes a LOOP node and refuses anything else
             // (runtime/loop.cpp), so an EACH collected here would only be refused by the view it
@@ -1889,7 +1900,15 @@ void ForwardRewrite::run() {
             // choice is the one to revisit: it needs a rewrite of its own, not this call.
             loops.push_back(id);
             break;
-        default:
+        case camel::graph::NodeKind::Each:
+            // Collected with the nodes the scan has no work for, for the reason the LOOP arm
+            // states: `rewriteLoop` takes a LOOP node and refuses anything else.
+            break;
+        case camel::graph::NodeKind::Data:
+        case camel::graph::NodeKind::Port:
+        case camel::graph::NodeKind::Oper:
+        case camel::graph::NodeKind::Bind:
+        case camel::graph::NodeKind::Gate:
             break;
         }
     }
@@ -2438,7 +2457,7 @@ bool ForwardRewrite::dependsOnTangentPort(gc_node_ref_t node) {
     if (!reachComputed_) {
         std::vector<gc_node_ref_t> work;
         for (gc_node_ref_t id = 0; id < draft().nodeSlotCount(); ++id) {
-            if (draft().alive(id) && kindOf(transaction_, id) == GCNodeKind::Port &&
+            if (draft().alive(id) && kindOf(transaction_, id) == camel::graph::NodeKind::Port &&
                 hasTangentType(typeOf(transaction_, id))) {
                 reach_.insert(id);
                 work.push_back(id);
@@ -2904,7 +2923,7 @@ void ForwardRewrite::rewriteClosureCall(
 }
 
 ::Function *ForwardRewrite::macroCallee(gc_node_ref_t callee) {
-    if (kindOf(transaction_, callee) != GCNodeKind::Oper) {
+    if (kindOf(transaction_, callee) != camel::graph::NodeKind::Oper) {
         return nullptr;
     }
     const auto *body = reinterpret_cast<const rt::GCOperBody *>(draft().payloadOf(callee).data());
@@ -3415,7 +3434,7 @@ void Backward::checkGradientType(Type *primalType, gc_node_ref_t gradient, gc_no
 /// operator (the usual case), or the kind of value the rule handed over.
 std::string Backward::producerOf(gc_node_ref_t gradient) const {
     switch (kindOf(targetTransaction_, gradient)) {
-    case GCNodeKind::Oper: {
+    case camel::graph::NodeKind::Oper: {
         const auto payload = target().payloadOf(gradient);
         if (payload.size() >= sizeof(rt::GCOperBody)) {
             const auto *body = reinterpret_cast<const rt::GCOperBody *>(payload.data());
@@ -3423,15 +3442,19 @@ std::string Backward::producerOf(gc_node_ref_t gradient) const {
         }
         return "an operator of the derivative rule";
     }
-    case GCNodeKind::Data:
+    case camel::graph::NodeKind::Data:
         return "a constant of the derivative rule";
-    case GCNodeKind::Port:
+    case camel::graph::NodeKind::Port:
         return "an argument of the derivative rule";
-    case GCNodeKind::Call:
+    case camel::graph::NodeKind::Call:
         return "the derivative rule";
-    case GCNodeKind::Bind:
+    case camel::graph::NodeKind::Bind:
         return "a closure of the derivative rule";
-    default:
+    case camel::graph::NodeKind::Func:
+    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Loop:
+    case camel::graph::NodeKind::Gate:
+    case camel::graph::NodeKind::Each:
         return "the derivative rule";
     }
 }
@@ -3642,9 +3665,9 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
     // through the choice. Those inputs are exempt from the taint check; reading the condition
     // as data (a cast to float, arithmetic) is not.
     const auto controlInput = [&](gc_node_ref_t node, gc_node_ref_t input) {
-        const GCNodeKind kind = kindOf(forwardTransaction_, node);
-        const Type *inputType = typeOf(forwardTransaction_, input);
-        if (kind == GCNodeKind::Brch) {
+        const camel::graph::NodeKind kind = kindOf(forwardTransaction_, node);
+        const Type *inputType             = typeOf(forwardTransaction_, input);
+        if (kind == camel::graph::NodeKind::Brch) {
             // The selector and the values the cases compare with; the other inputs are the values
             // the arms hand on, which are data.
             const auto norm = forward.normInputsOf(node);
@@ -3652,7 +3675,7 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
             return (!norm.empty() && input == norm.front()) ||
                    std::find(with.begin(), with.end(), input) != with.end();
         }
-        if (kind == GCNodeKind::Oper) {
+        if (kind == camel::graph::NodeKind::Oper) {
             const auto payload = forward.payloadOf(node);
             if (payload.size() >= sizeof(rt::GCOperBody)) {
                 const std::string uri(
@@ -3672,7 +3695,7 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
     // flow: using it to reshape or index is control, and differentiating through it is not
     // defined. Such a value is not tainted even when its input is active.
     const auto metadataOper = [&](gc_node_ref_t node) {
-        if (kindOf(forwardTransaction_, node) != GCNodeKind::Oper) {
+        if (kindOf(forwardTransaction_, node) != camel::graph::NodeKind::Oper) {
             return false;
         }
         const auto payload = forward.payloadOf(node);
@@ -3715,7 +3738,7 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
             }
             return false;
         }
-        if (kindOf(forwardTransaction_, read) == GCNodeKind::Loop) {
+        if (kindOf(forwardTransaction_, read) == camel::graph::NodeKind::Loop) {
             for (gc_node_ref_t inner : rt::LoopView(forward, read).externalInputs(false)) {
                 if (self(inner, self)) {
                     return true;
@@ -3733,7 +3756,7 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
         // derivative is zero by definition). Every other iterable is materialized by the
         // iteration operator of its kind (`tensor:iter` and the like), which is refused by the
         // rule lookup when the value takes part in the gradient.
-        if (kindOf(forwardTransaction_, node) == GCNodeKind::Loop) {
+        if (kindOf(forwardTransaction_, node) == camel::graph::NodeKind::Loop) {
             const auto iterable = rt::LoopView(forward, node).iterable();
             if (iterable.has_value() &&
                 (active_.contains(*iterable) || tainted_.contains(*iterable))) {
@@ -3849,7 +3872,7 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
         // (Fill/Accs). The projection only passes its gradient on when the loop counts as
         // active, so the loop must see what its regions read: otherwise the gradient of a
         // composite state is dropped at the projection without a diagnostic.
-        if (kindOf(forwardTransaction_, node) == GCNodeKind::Loop && !inputActive) {
+        if (kindOf(forwardTransaction_, node) == camel::graph::NodeKind::Loop && !inputActive) {
             for (gc_node_ref_t read : rt::LoopView(forward, node).externalInputs(false)) {
                 if (readsActive(read, readsActive)) {
                     inputActive = true;
@@ -3860,7 +3883,8 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
         // A loop whose value has no gradient channel cannot be given a tape: no gradient can flow
         // through the value. It must not be skipped silently when it reads a differentiated
         // value, because that value's contribution would be dropped without a sign of it.
-        if (kindOf(forwardTransaction_, node) == GCNodeKind::Loop && untapedLoops_.contains(node)) {
+        if (kindOf(forwardTransaction_, node) == camel::graph::NodeKind::Loop &&
+            untapedLoops_.contains(node)) {
             // The condition and the body are regions: what the loop depends on is what they read
             // from around them, not only what the node itself is passed.
             std::vector<gc_node_ref_t> reads{
@@ -3975,7 +3999,7 @@ void Backward::reportRefusals(const std::vector<gc_node_ref_t> &order) {
     const std::unordered_set<gc_node_ref_t> met(refused_.begin(), refused_.end());
     for (gc_node_ref_t node : order) {
         const bool unreached = before.contains(node) && active_.contains(node) &&
-                               kindOf(forwardTransaction_, node) == GCNodeKind::Call &&
+                               kindOf(forwardTransaction_, node) == camel::graph::NodeKind::Call &&
                                !sites_.contains(node) &&
                                machineryTangentTypeOf(typeOf(forwardTransaction_, node)) != nullptr;
         if (met.contains(node) || unreached) {
@@ -3994,7 +4018,7 @@ gc_node_ref_t Backward::activeFunctionInput(gc_node_ref_t call) const {
         return holdsFunction(typeOf(forwardTransaction_, node)) && active_.contains(node);
     };
     auto withInputs = forward().withInputsOf(call);
-    if (kindOf(forwardTransaction_, call) == GCNodeKind::Call && !withInputs.empty()) {
+    if (kindOf(forwardTransaction_, call) == camel::graph::NodeKind::Call && !withInputs.empty()) {
         const gc_node_ref_t closure = ungated(forward(), withInputs.front());
         if (transforms::fillPayloadOf(forward(), closure).has_value()) {
             for (gc_node_ref_t captured : forward().withInputsOf(closure)) {
@@ -4036,7 +4060,7 @@ std::string Backward::refusalReason(gc_node_ref_t call) const {
         "passed: ";
     static constexpr std::string_view head =
         "cannot differentiate through this call of a function value: ";
-    if (kindOf(forwardTransaction_, call) == GCNodeKind::Func) {
+    if (kindOf(forwardTransaction_, call) == camel::graph::NodeKind::Func) {
         return std::format(
             "cannot differentiate through this call of '{}': {}{}",
             calleeOf(forwardTransaction_, call)->name(), // left alone, so its callee is a graph
@@ -4048,7 +4072,7 @@ std::string Backward::refusalReason(gc_node_ref_t call) const {
         return std::string(head) + "the call names no function";
     }
     const gc_node_ref_t callee = ungated(forward(), withInputs.front());
-    if (kindOf(forwardTransaction_, callee) == GCNodeKind::Data ||
+    if (kindOf(forwardTransaction_, callee) == camel::graph::NodeKind::Data ||
         transforms::fillPayloadOf(forward(), callee).has_value()) {
         // The function called is known; the call was left alone all the same.
         if (const gc_node_ref_t input = activeFunctionInput(call); input != kInvalidNodeRef) {
@@ -4074,7 +4098,7 @@ std::string Backward::whyNotEvident(gc_node_ref_t function) const {
         return "the function is read from a tuple, a struct or an array";
     }
     switch (kindOf(forwardTransaction_, function)) {
-    case GCNodeKind::Port:
+    case camel::graph::NodeKind::Port:
         if (!scope_.recursive.empty()) {
             return std::format(
                 "the function is a parameter of '{}', a recursive function that passes it on "
@@ -4099,9 +4123,9 @@ std::string Backward::whyNotEvident(gc_node_ref_t function) const {
                    "function that is named or built where it is passed";
         }
         break;
-    case GCNodeKind::Brch:
+    case camel::graph::NodeKind::Brch:
         return "the function is chosen by a branch at run time";
-    case GCNodeKind::Oper:
+    case camel::graph::NodeKind::Oper:
         // Nothing here names the operator. Which operator computed a function value is
         // *provenance*, and a verdict read off provenance is a verdict about where the value came
         // from rather than about what it is: a sentence such as "the function is the result of
@@ -4114,20 +4138,22 @@ std::string Backward::whyNotEvident(gc_node_ref_t function) const {
         // engine neither repeats that rule nor guesses at it. `break`, not a fallthrough: the cases
         // below read the node as the kind they name, and an operator node is not one of them.
         break;
-    case GCNodeKind::Func:
+    case camel::graph::NodeKind::Func:
         // A call that returns a function value is never retargeted: its callee is a graph.
         return std::format(
             "the function is the result of a call of '{}', and what that returns is not a "
             "function that is named or built in it",
             calleeOf(forwardTransaction_, function)->name());
-    case GCNodeKind::Call:
+    case camel::graph::NodeKind::Call:
         return "the function is the result of a call of another function value";
-    case GCNodeKind::Data:
-    case GCNodeKind::Bind:
+    case camel::graph::NodeKind::Data:
+    case camel::graph::NodeKind::Bind:
         return "the function is known where it is passed, but could not be followed into the "
                "function it is passed to (a macro, a function with a derivative rule of its "
                "own, or a recursion)";
-    default:
+    case camel::graph::NodeKind::Loop:
+    case camel::graph::NodeKind::Gate:
+    case camel::graph::NodeKind::Each:
         break;
     }
     return "the function is computed at run time";
@@ -4144,7 +4170,7 @@ void Backward::visit(gc_node_ref_t node) {
         return;
     }
     switch (kindOf(forwardTransaction_, node)) {
-    case GCNodeKind::Oper:
+    case camel::graph::NodeKind::Oper:
         // A conversion and a copy are calls of `:op/cast` / `:op/copy` now, and the gradient a
         // differentiated value passes through them is the one it had (the two kinds' answer): a
         // conversion converts it and a copy hands it on. Which of the two it is comes from the
@@ -4182,16 +4208,16 @@ void Backward::visit(gc_node_ref_t node) {
         }
         visitOper(node);
         return;
-    case GCNodeKind::Bind:
+    case camel::graph::NodeKind::Bind:
         fail("cannot differentiate through this kind of literal yet");
-    case GCNodeKind::Gate:
+    case camel::graph::NodeKind::Gate:
         visitForward(node, false);
         return;
-    case GCNodeKind::Data:
-    case GCNodeKind::Port:
-    case GCNodeKind::Brch:
+    case camel::graph::NodeKind::Data:
+    case camel::graph::NodeKind::Port:
+    case camel::graph::NodeKind::Brch:
         return;
-    case GCNodeKind::Func:
+    case camel::graph::NodeKind::Func:
         // Calls the forward rewrite left alone take no differentiable input: constants. Unless
         // one is passed a function value that carries an active value: its result then depends
         // on the differentiated parameter through a function that could not be followed into
@@ -4201,12 +4227,12 @@ void Backward::visit(gc_node_ref_t node) {
             refused_.push_back(node);
         }
         return;
-    case GCNodeKind::Call:
+    case camel::graph::NodeKind::Call:
         // Refused, by Engine::refuse once every graph has been looked at: the first such
         // call in source order is the one reported.
         refused_.push_back(node);
         return;
-    case GCNodeKind::Loop:
+    case camel::graph::NodeKind::Loop:
         // Every loop a gradient reaches was rewritten by ForwardRewrite::rewriteLoop: its value
         // is read through the site it recorded, and the tape it collects carries the backward
         // pass. A loop that was not rewritten has no tangent of its own (nothing can flow through
@@ -4219,7 +4245,12 @@ void Backward::visit(gc_node_ref_t node) {
                 "cannot differentiate through a 'loop' expression{}: the loop was not given a "
                 "tape although a gradient reached it (a defect)",
                 whereIs(forward().nodeOrigin(node))));
-    default:
+    case camel::graph::NodeKind::Each:
+        // An EACH is no more taped than a LOOP that was not rewritten, and the same reasoning says
+        // no gradient can reach it: reaching this arm is a defect in the rewrite, as for the LOOP
+        // arm above. It used to be the `default:` here, which is why its number was the stored
+        // enum's; this arm and the nine above are the view's ten kinds, and the number printed is
+        // the view's.
         fail(
             std::format(
                 "cannot differentiate through node kind {}",

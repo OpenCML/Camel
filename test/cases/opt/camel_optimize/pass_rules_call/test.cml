@@ -1,0 +1,13 @@
+/**
+ * A pass whose `Rule[]` default is a call, the spelling this reader used to take (`rules: Rule[] =
+ * rules::no_rules()` read as the call of a function that answered the value). A rule set is a
+ * constant, so a call is not one, and the default is refused where the pipeline reads the
+ * declaration -- the same sentence a list of rule values gets, unchanged.
+ */
+import { Rule } from rewrite
+import { optimizer_rules } from rules
+
+with <rules: Rule[] = rules::optimizer_rules()>
+export func quiet::<F>(f: F) => F! when is_function::<F>() {
+    return f
+}

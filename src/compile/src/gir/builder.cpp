@@ -1190,7 +1190,6 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
     }
     rejectRedeclaredFunction(name, funcType, gct, true);
     rejectOperatorConflict(name, funcType, gct);
-    staticGrantsOf(gct); // its decorators are resolved here, where they are written
     compile_graph_ptr_t graph = enterScope(funcType, name, parameterPortOrigins(context_, gct));
     // A `try` block's body is its own fault boundary (design principles 3.9): what its graph does
     // with a fault that reaches its exit is written on the graph itself -- the faults that arise in
@@ -1259,9 +1258,8 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
     }
     leaveScope();
 
-    // The decorators that grant attributes as the program is built were applied to the body
-    // (buildFuncBody); the others make the decorated function. A decorated block applies its
-    // own where it is called (visitDecoratedBlock).
+    // The decorators make the decorated function; a decorated block applies its own where it is
+    // called (visitDecoratedBlock).
     const std::vector<GCT::node_ptr_t> annoNodes =
         gct->decoratedBlock() ? std::vector<GCT::node_ptr_t>{} : appliedDecoratorsOf(gct);
     if (!annoNodes.empty()) {
@@ -1615,14 +1613,9 @@ void Builder::buildFuncBody(
         std::vector<HandleScope> &stack;
         ~HandleScopePop() { stack.pop_back(); }
     } handleScopePop{handleScopeStack_};
-    // The attributes its decorators grant join those in force where it is written (each key's
-    // combine rule, camel/core/node_attrs.h), for everything written in it; so do the facts of
-    // the tags written before it, which hold for the nodes of its body (`on nodes`).
-    AttrScope attrs(
-        currentAttrs_,
-        camel::core::attr::unite(
-            camel::core::attr::unite(currentAttrs_, staticGrantsOf(gct).first),
-            bodyTags.nodes));
+    // The facts of the tags written before the function hold for the nodes of its body
+    // (`on nodes`), for everything written in it.
+    AttrScope attrs(currentAttrs_, camel::core::attr::unite(currentAttrs_, bodyTags.nodes));
     // A function (or a lambda) written inside a `match type` arm has returns of its own.
     StaticBodyScope *outerStaticBody = std::exchange(activeStaticBody_, nullptr);
     const size_t outerStaticDepth    = std::exchange(staticDepth_, 0);

@@ -408,8 +408,8 @@ std::string debugRunTypeIdentitySelfTest() {
     // expansion in typevar.cpp). This is the shape a declaration with a pack parameter needs for
     // its result type: `(..KeyOf<A>)[]` over three map types is the array of a three-member tuple,
     // which is the type `zip` has over maps. The type function is one the compiler still answers
-    // (`KeyOf`, typecall.cpp `kTypeFunctions`): the ones a library writes take their members apart
-    // in the type layer, and this test is about the expansion over a pack.
+    // (`KeyOf`, one of the names typecall.cpp answers): the ones a library writes take their
+    // members apart in the type layer, and this test is about the expansion over a pack.
     {
         Type *packVar   = TypeVarType::create("A", false);
         Type *keyOfA    = TypeCallType::create("KeyOf", std::span<Type *const>(&packVar, 1));

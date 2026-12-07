@@ -1454,79 +1454,6 @@ bool foldStaticFill(
     return true;
 }
 
-/**
- * Replaces a conversion (`e as T`, a CAST node) of a constant by the converted constant: a
- * constant under `as` is still a constant. The conversion is the one the schedulers run
- * (Type::castSlotFrom of the target type), under the rule the graph builder admits a CAST by:
- * a Safe conversion between primitive types, or a conversion into a module type, which checks
- * the value (a tensor's element type and shape). A checked conversion that fails is left in the
- * graph, to fail with its own located error when the program runs.
- */
-bool foldStaticCast(
-    camel::runtime::GraphTransaction &transaction, gc_node_ref_t id,
-    std::deque<camel::core::mm::RootHandle> &roots, size_t constantBudget) {
-    auto &draft        = transaction.edit();
-    const auto sources = draft.normInputsOf(id);
-    type::Type *target = draft.header(id)->dataType;
-    if (sources.size() != 1 || !target || !draft.withInputsOf(id).empty()) {
-        return false;
-    }
-    const auto source = staticValueOf(transaction, sources[0]);
-    if (!source || !source->second) {
-        return false;
-    }
-    // A conversion of a value above the budget is not made: the conversion of a large array copies
-    // it, and the copy is a constant as large as the source.
-    if (!fitsConstantBudget(source->first, source->second, constantBudget)) {
-        return false;
-    }
-    const type::CastSafety safety = target->castSafetyFrom(source->second);
-    // A module type checks a value of its own kind (the constant's type says it is one).
-    const bool checkedByTarget = target->isOtherType() && safety != type::CastSafety::Forbidden &&
-                                 source->second->code() == target->code() &&
-                                 source->first != NullSlot;
-    const bool safePrimitive   = safety == type::CastSafety::Safe &&
-                                 type::isPrimitive(target->code()) &&
-                                 type::isPrimitive(source->second->code());
-    // An unnamed struct literal entering the named type it is written at: the conversion names the
-    // type the value is used as, and moves nothing (design principles 5.1, 5.2).
-    const bool safeStruct = safety == type::CastSafety::Safe &&
-                            target->code() == type::TypeCode::Struct &&
-                            source->second->code() == type::TypeCode::Struct;
-    // A tensor is an array (`f32[2, 3]`), and its conversion to another array type is the same
-    // kind of pure retyping: a Safe conversion checks the element type and the shape and moves
-    // nothing, so a constant under it is still that constant. An Unsafe one is a conversion the
-    // program means to be checked (a shape that does not fit) and is left in the graph, as the
-    // module-type conversion above is.
-    const bool safeArray = safety == type::CastSafety::Safe &&
-                           target->code() == type::TypeCode::Array &&
-                           source->second->code() == type::TypeCode::Array;
-    if (!checkedByTarget && !safePrimitive && !safeStruct && !safeArray) {
-        return false;
-    }
-    slot_t result = NullSlot;
-    try {
-        result = target->castSlotFrom(source->first, source->second);
-    } catch (...) {
-        return false; // the conversion fails: left to be reported when the program runs
-    }
-    if (type::isGCTraced(target->code()) && result != NullSlot && result != source->first &&
-        !fitsConstantBudget(result, target, constantBudget)) {
-        return false; // the conversion succeeded but its value is too large to hold
-    }
-    if (type::isGCTraced(target->code()) && result != NullSlot && result != source->first) {
-        // Keep a value the conversion made alive until commit moves it into the static area.
-        roots.emplace_back(
-            camel::core::mm::autoSpace(),
-            camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(result),
-            target,
-            "std::cxx::fold");
-    }
-    const gc_node_ref_t data = draft.materializeStaticValue(result, target);
-    replaceFoldResult(transaction, id, data);
-    return true;
-}
-
 /// A statement that lost its place in a chain, given one back.
 ///
 /// A statement of a chain holds its place from both sides (`holdsChainPlace`, rewrite.h): the
@@ -1564,21 +1491,29 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
             continue; // a value, not a statement: it needs no place
         }
         const auto *idHeader = view.header(id);
-        if (idHeader->kind == GCNodeKind::Loop) {
-            continue; // what waits on a loop is inside one of its regions, not written after it
+        if (idHeader->kind == GCNodeKind::Loop || idHeader->kind == GCNodeKind::Each) {
+            // What waits on a loop is inside one of its regions, not written after it. An each owns
+            // regions the same way and gets the same answer for the same reason: this repair pairs
+            // a statement with the statement written after it, and one of those successors of an
+            // each is a statement of its body -- the place that link states is the region's, not
+            // this function's to write.
+            continue;
         }
         for (gc_node_ref_t next : view.orderUsersOf(id)) {
             if (next == id || !view.alive(next) || view.hasWaits(next)) {
                 continue; // it already follows something in the chain
             }
             const auto *nextHeader = view.header(next);
-            // Only a statement waits. A branch, a loop and a plain GATE are not statements of the
-            // chain: a sync edge that ended on one of them is what the edge invariants refuse
-            // (`sync edge ... ends on a node that is not a statement, a chain GATE, or the block's
-            // value`), and one that ended on what waits inside an arm is what the branch-arm
-            // invariant refuses.
+            // Only a statement waits. A branch, a loop and an each stand for what runs inside them,
+            // so the place they hold is the region's, and a sync edge this repair ended on one of
+            // them would state a link between a statement and a region owner rather than between
+            // two statements of one block; a plain GATE takes its wait from the block or the region
+            // it hands on. The kinds are spelled out because `carriesOrdering` answers "yes" for
+            // all four, while whether a sync edge may *end* on one is `canEndSyncEdge`'s answer
+            // (`is_chain_statement` of a node that still owns a region), and a rewrite that spliced
+            // a region away takes that answer with it: this repair is not the writer that decides.
             if (nextHeader->kind == GCNodeKind::Brch || nextHeader->kind == GCNodeKind::Loop ||
-                nextHeader->kind == GCNodeKind::Gate ||
+                nextHeader->kind == GCNodeKind::Each || nextHeader->kind == GCNodeKind::Gate ||
                 !camel::runtime::carriesOrdering(view, next)) {
                 continue;
             }

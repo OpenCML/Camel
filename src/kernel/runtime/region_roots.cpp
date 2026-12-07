@@ -10,6 +10,7 @@
  */
 
 #include "camel/runtime/region_roots.h"
+#include "graph/graph_view.h"
 
 #include "graph/draft_view.h"
 
@@ -121,11 +122,17 @@ layRegionGate(GraphDraft &draft, uint32_t region, std::span<const gc_node_ref_t>
                 return true;
             }
             for (std::span<const gc_node_ref_t> inputs :
-                 {draft.normInputsOf(at), draft.withInputsOf(at), draft.syncInputsOf(at)}) {
+                 {draft.normInputsOf(at), draft.withInputsOf(at)}) {
                 for (gc_node_ref_t input : inputs) {
                     if (seen.insert(input).second) {
                         work.push_back(input);
                     }
+                }
+            }
+            for (const gc_node_ref_t input :
+                 draft.view().predecessors(at, camel::graph::EdgeKind::Sync)) {
+                if (seen.insert(input).second) {
+                    work.push_back(input);
                 }
             }
         }
@@ -156,7 +163,7 @@ layRegionGate(GraphDraft &draft, uint32_t region, std::span<const gc_node_ref_t>
             join = owner;
         }
         reader           = join != kInvalidNodeRef ? join : owner;
-        const auto reads = [&draft](std::span<const gc_node_ref_t> inputs, gc_node_ref_t target) {
+        const auto reads = [](std::span<const gc_node_ref_t> inputs, gc_node_ref_t target) {
             return std::ranges::find(inputs, target) != inputs.end();
         };
         readerReadsGiven =
@@ -244,7 +251,7 @@ layRegionGate(GraphDraft &draft, uint32_t region, std::span<const gc_node_ref_t>
         if (join == kInvalidNodeRef) {
             return kInvalidNodeRef; // nothing would read the GATE
         }
-        joinSync.assign(draft.syncInputsOf(join).begin(), draft.syncInputsOf(join).end());
+        joinSync = draft.view().predecessors(join, camel::graph::EdgeKind::Sync);
     }
     const gc_node_ref_t gate = draft.addGateNode(type);
     draft.setNodeRegion(gate, region);

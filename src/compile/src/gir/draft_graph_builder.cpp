@@ -293,11 +293,9 @@ DraftGraphBuilder::addRegionLoopNode(camel::core::LoopKind kind, camel::core::ty
 }
 
 runtime::DraftNodeRef DraftGraphBuilder::addRegionEachNode(
-    runtime::EachJoin join, uint8_t spaceForm, uint8_t unordered, camel::core::type::Type *type) {
+    runtime::EachJoin join, uint8_t spaceForm, camel::core::type::Type *type) {
     return ref(
-        draft().addEachNode(
-            runtime::GCEachBody{.join = join, .spaceForm = spaceForm, .unordered = unordered},
-            type));
+        draft().addEachNode(runtime::GCEachBody{.join = join, .spaceForm = spaceForm}, type));
 }
 
 runtime::DraftNodeRef
