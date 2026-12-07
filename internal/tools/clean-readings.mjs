@@ -15,7 +15,7 @@
 //
 // This is a standalone tool: it knows nothing about the build host, and `camel-remote.ps1` does not call
 // it. Point `--root` at a readings directory on this machine.
-import { readdirSync, readFileSync, statSync, rmSync, mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, rmSync, mkdtempSync, mkdirSync, utimesSync, writeFileSync, existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -164,8 +164,7 @@ function makePlan(root, o, now = Date.now()) {
     const record = readRecord(dir);
     const start = startOf(name, record);
     const branch = branchOf(record);
-    let mtime = 0;
-    try { mtime = statSync(dir).mtimeMs; } catch { /* vanished */ }
+    const mtime = newestMtime(dir);
     return { name, dir, record, start, branch, mtime, why: [] };
   });
   const dayMs = 24 * 60 * 60 * 1000;
@@ -237,9 +236,45 @@ function printPlan(plan, root, o, now = Date.now()) {
 // --- deleting ---------------------------------------------------------------------------------
 // The second look: a run that moved between the plan and now is writing, and it is skipped rather than
 // deleted. The record's presence and the directory's mtime are the two things the plan was made from.
+// The newest write anywhere under the run's directory, subdirectories included: a run being written
+// into `late/` or `plan/` leaves the directory's own mtime alone, so that alone says nothing.
+function newestMtime(dir, depth = 0) {
+  let newest = 0;
+  try { newest = statSync(dir).mtimeMs; } catch { return 0; }
+  if (depth >= 4) return newest;
+  let names = [];
+  try { names = readdirSync(dir, { withFileTypes: true }); } catch { return newest; }
+  for (const one of names) {
+    const full = join(dir, one.name);
+    if (one.isDirectory()) newest = Math.max(newest, newestMtime(full, depth + 1));
+    else {
+      try { newest = Math.max(newest, statSync(full).mtimeMs); } catch { /* vanished */ }
+    }
+  }
+  return newest;
+}
+
+// A run whose pid file still names a live process is writing, whatever its files say: that is the
+// liveness rule the host runs follow, and it does not read "how long has it been quiet".
+function stillRunning(dir) {
+  let names = [];
+  try { names = readdirSync(dir); } catch { return false; }
+  for (const one of names.filter((name) => name.endsWith('.pids'))) {
+    let text = '';
+    try { text = readFileSync(join(dir, one), 'utf8'); } catch { continue; }
+    for (const line of text.split('\n')) {
+      const pid = Number((line.trim().split(/\s+/)[0] || '').trim());
+      if (!Number.isInteger(pid) || pid <= 0) continue;
+      try { process.kill(pid, 0); return true; } catch { /* not this pid's process */ }
+    }
+  }
+  return false;
+}
+
 function verifyUnchanged(entry) {
-  let mtime = 0;
-  try { mtime = statSync(entry.dir).mtimeMs; } catch { return 'the directory is gone'; }
+  if (stillRunning(entry.dir)) return 'the run is still writing (a pid file names a live process)';
+  const mtime = newestMtime(entry.dir);
+  if (mtime === 0) return 'the directory is gone';
   if (Math.abs(mtime - entry.mtime) > 1000) return 'the directory changed';
   const again = readRecord(entry.dir);
   const before = entry.record === null ? null : entry.record.at;
@@ -321,7 +356,7 @@ function check() {
     add('the two oldest b runs are the ones that go',
       delNames.length === 2 && delNames.every((n) => /_b$/.test(n) || /_d$/.test(n)),
       delNames.join(','));
-    add('the run without a record is kept', plan.keep ? plan.kept.some((e) => e.name.endsWith('_d')) : true,
+    add('the run without a record is kept', plan.kept.some((e) => e.name.endsWith('_d')),
       plan.kept.map((e) => e.name).join(','));
     // A dry run deletes nothing: the plan is printed, the disk is untouched.
     const planOut = printPlan(plan, root, { ...o, dryRun: true });
@@ -348,6 +383,32 @@ function check() {
         `skipped ${second.skipped}`);
     } else {
       add('a directory that moved since the plan is skipped', true, 'nothing left to delete');
+    }
+    // A run being written into a subdirectory leaves the directory's own mtime alone, so a plan and a
+    // second look that read only that mtime delete it while it is still being written. The write is
+    // made under `plan/` and the run is read again from a plan made before it.
+    const stamp = new Date(Date.now() - 5 * 86400000).toISOString().slice(0, 10).replace(/-/g, '');
+    const nested = join(root, `${stamp}_090000_e`);
+    mkdirSync(join(nested, 'plan'), { recursive: true });
+    writeFileSync(join(nested, 'run.json'), JSON.stringify({ started_at: new Date(Date.now() - 10 * 86400000).toISOString(), results_root: '/w/branch-b/test/results' }) + '\n');
+    // The run and its subdirectory are made old before the plan, so the write below is the only thing
+    // that moves after it: the directory's own mtime cannot see a file written inside `plan/`.
+    const old = new Date(Date.now() - 5000);
+    for (const path of [join(nested, 'plan'), join(nested, 'run.json'), nested]) utimesSync(path, old, old);
+    const nestedPlan = makePlan(root, { ...o, dryRun: false });
+    const nestedVictim = nestedPlan.del.find((e) => e.name.endsWith('_e'));
+    if (nestedVictim) {
+      writeFileSync(join(nestedVictim.dir, 'plan', 'progress.json'), '{}\n');
+      const read = verifyUnchanged(nestedVictim);
+      add('a write inside a subdirectory counts as the run still moving', read !== null, String(read));
+      // A pid file naming a live process is the run saying it is still writing, whatever its files'
+      // times say: liveness is read from the process table, not from how long a file has been quiet.
+      writeFileSync(join(nestedVictim.dir, 'late.pids'), `${process.pid}
+`);
+      const live = verifyUnchanged(nestedVictim);
+      add('a pid file naming a live process counts as the run still writing', live !== null && /still writing/.test(String(live)), String(live));
+    } else {
+      add('a write inside a subdirectory counts as the run still moving', false, 'the nested run was not planned for deletion');
     }
   } finally {
     try { rmSync(root, { recursive: true, force: true }); } catch { /* the fixture lives in tmp */ }
