@@ -519,15 +519,10 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
         // answer for it.
         newReds: await remote(async () => {
             const dir = 'internal/reports'
-            // The tables reach integration with the record that names them, so a reader that looked
-            // before fetching would call a table that is there absent. The remote is asked first, and a
-            // fetch that fails is reported as a failed fetch, not as a table that is missing.
-            try {
-                await git(['fetch', 'origin', '--quiet'])
-            } catch (error) {
-                const why = String(error && error.message ? error.message : error).split('\n')[0]
-                return { unreadable: `git fetch origin failed, so nothing was read (${why})` }
-            }
+            // The tables reach integration with the record that names them, so they are read from the
+            // references this beat refreshed once, above (`fetched`, or the caller's `refsRefreshed`):
+            // a failed refresh makes this reading the stale answer `remote` gives, not a missing table,
+            // and nothing here fetches a second time.
             const read = (await git(['rev-parse', '--short=10', 'origin/integration'])).trim()
             const listing = (await git(['ls-tree', '--name-only', 'origin/integration', `${dir}/`])).split('\n').filter(Boolean)
             // A promotion is one number with both its files: the record, and the red table the record
