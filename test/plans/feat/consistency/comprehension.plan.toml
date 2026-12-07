@@ -559,3 +559,15 @@ expect_stdout_exact = "€\nnull\n€\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
+[[tests]]
+name = "each.imported_stream_for_walks"
+desc = "`for` over a type imported from another module: the import brings the module's `operator for` into this program's overloads (design principles 10.1), the space is the stream it answers, and the rounds are 2, 3, 4 -- printed as 234 -- with a second loop starting the generator over and counting 3. The same reading the single-module case records, now across an import: what is new here is that the resolution crosses a module boundary. The EACH over the same space is not asserted yet -- it walks a stream too, and that form lands with the stream core."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/imported_stream/for_over_an_imported_stream.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "234\n3\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
