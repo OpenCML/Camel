@@ -41,6 +41,30 @@ expect_stdout_contains = ["32\n10"]
 expect_output_not_contains = ["error", "warning"]
 
 [[tests]]
+name = "atomic.each_rounds_count_deterministically"
+desc = "Eight rounds of `each for round in 0 .. 8 do atomic { ... }` each read the counter, add one and write it back. The rounds of a repetition in a graph that holds an Atomic region run the linear way -- the block's locks are taken by the walk over the nodes, not by a round handed to a block on the pool -- so no round comes between another's read and write and the count is exactly 8 on every back end."
+kind = "behavior"
+case = "../../../cases/effects/atomic_each_rounds_counted.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["8"]
+expect_output_not_contains = ["error", "warning"]
+
+[[tests]]
+name = "atomic.block_in_a_called_function_counts"
+desc = "The block stands in the function an `each` body calls, not in the body itself: eight rounds of `main`'s repetition each call `withdraw`, which holds the counter under `do atomic`, so the count is exactly 8. The repetition's own graph holds no Atomic region -- the one it calls does -- and the answer still has to be exact on every back end."
+kind = "behavior"
+case = "../../../cases/effects/atomic_called_by_each_round.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["8"]
+expect_output_not_contains = ["error", "warning"]
+
+[[tests]]
 name = "atomic.gir_shows_the_footprint_lock"
 desc = "A body without a list locks its footprint, and `std::gir` shows it on the Atomic region of the block: the one reference `withdraw` is handed, named by the resource it is (`state::Ref`), on a region whose parent is the body region the `do` opened. The region numbers in that line are the graph's own bookkeeping: the parent this entry names follows the shape the front end builds, and the numbers moved with the withdrawal of the derived-form `each` lowering, then again with the front end's later reshaping of the each-family body (`region #2`, `parent=1`)."
 kind = "behavior"

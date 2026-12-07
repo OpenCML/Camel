@@ -1,0 +1,16 @@
+/**
+ * An `each` whose body is one `do atomic` block counts exactly. Every round reads the counter, adds
+ * one and writes it back, so two rounds that ran beside each other would lose a write and the count
+ * would come out below the number of rounds. The block keeps them apart: eight rounds leave the
+ * counter at 8, and the parallel back end answers the same number the sequential ones do.
+ */
+
+import state
+
+func main() sync {
+    let counter = state::ref(0)
+    each for round in 0 .. 8 do atomic {
+        state::set(counter, state::get(counter) + 1)
+    }
+    println(state::get(counter))
+}
