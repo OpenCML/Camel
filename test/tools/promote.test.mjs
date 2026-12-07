@@ -124,29 +124,14 @@ git(repo, ['checkout', '--quiet', 'main'])
 git(repo, ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'merge', '--quiet', '--no-ff', '-m', 'merge feature', 'feature'])
 const tip = git(repo, ['rev-parse', 'HEAD'])
 
-// A second repository whose previous promotion recorded a card for a red (`accepted_tip_reds`): the
-// card of a known red is read from the record, not only from this job's own `--reds`.
-const cardRepo = path.join(root, 'repo-card')
-fs.cpSync(repo, cardRepo, { recursive: true })
-write(path.join(cardRepo, 'internal/reports/2026-11-25-promotion-5-reds.tsv'), '# 1 failed in this layer; 0 taken in as known; 1 left in this table\n# plan\ttest\tclass\tevidence\np\told_red\texit\tstatus=fail\n')
-write(
-    path.join(cardRepo, 'internal/reports/2026-11-25-promotion-5.record.json'),
-    JSON.stringify({
-        kind: 'promotion',
-        promotion: 5,
-        tip: first,
-        accepted_tip_reds: [{ plan: 'p', test: 'old_red', run: 'the layer', load: 'load', baseline_same_red: 'same red', item: 'C-1204-214' }],
-    }),
-)
-const cardTip = commitAll(cardRepo, 'reports of promotion 5, which recorded a card')
-
-// A third repository that holds the explicit card table and nothing else: a case no registration
-// covers, with the item that owns it.
+// A second repository that holds the card table: a card is written there, and it is the one place a
+// statement about which item owns a case is read from. The second row names a case whose entry has
+// copies over several back ends, without naming a copy: it is the case's card.
 const tableRepo = path.join(root, 'repo-card-table')
 fs.cpSync(repo, tableRepo, { recursive: true })
 write(
     path.join(tableRepo, 'internal/reports/2026-11-26-promotion-reds-cards.tsv'),
-    '# plan\tentry\titem\np\told_red\tC-1204-214\n',
+    '# plan\tentry\titem\np\told_red\tC-1204-214\nmodules.autodiff_library_reverse\tautodiff.scalar_weight_in_tensor_loop\tC-1206-491\n',
 )
 const tableTip = commitAll(tableRepo, 'the explicit card table')
 
@@ -281,8 +266,6 @@ function scenario(overrides) {
         // A scenario may name another repository (one whose reports say more than the shared one):
         // its tip is the commit that repository's reports are read at.
         '--repo', doc.repo ?? repo,
-
-        '--repo', doc.repo ?? repo,
         '--state-dir', path.join(dir, 'state'),
         '--tip', doc.tip ?? tip,
         // The layer the stub reads is the fast layer, and it says so: `promote.mjs` refuses a layer
@@ -292,8 +275,6 @@ function scenario(overrides) {
         '--cleanup', `node ${q(path.join(stubs, 'cleanup.mjs'))} ${q(path.join(dir, 'cleanup.log'))}`,
         '--publish-command', `node ${q(path.join(stubs, 'publish.mjs'))} {sha} "{worktree}" ${q(path.join(dir, 'published.json'))}`,
         '--list-cases-command', `node ${q(path.join(stubs, 'listcases.mjs'))} ${q(path.join(dir, 'scenario.json'))}`,
-        // A registered red carries the item (the card) that owns it: `--reds` needs its reason too.
-        ...(doc.reds ? ['--reds', doc.reds, '--reason', doc.redsReason ?? 'registered for the fixture'] : []),
         '--no-fetch',
         '--no-verify-publish',
         '--heartbeat-interval', '1',
@@ -513,26 +494,47 @@ if (want('compare')) {
 
 // ---- a red is known by the case it belongs to and the card that owns it, not by the back end
 // An entry measured over several back ends is one case per back end, and one defect makes all of them
-// red. The cards come from the job's own `--reds` registration, the previous promotion's record and
-// the explicit table; the rule never widens past the case, and never without a card.
+// red. A card is written in one place -- the card table in the reports directory, read from the measured
+// tip -- and a claim cannot be handed to a run: there is no argument that passes one. The rule never
+// widens past the case, and never without a card.
 const CARD_READING_ROWS = [...BASE_ROWS, row('p', 'old_red.jit', 'fail'), row('p', 'other_case.jit', 'fail')]
 const byCard = (job, files) => {
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : { comparison: {} }
     return { record, known: record.comparison?.known_by_card || [] }
 }
 {
-    // The job's registration names the case with the item that owns it: the copy the table holds
-    // (`.fvm`) is registered, the copies it does not hold (`.jit`) follow the same card.
+    // A run cannot be handed a claim: the card table is the one place a claim is written, so the old
+    // argument is not an argument at all and the start refuses it before anything is measured.
+    const s = scenario({})
+    const refused = promote('start', [...s.args, '--reds', 'p\told_red\tC-1204-214', '--reason', 'fixture'])
+    check(
+        'a claim cannot be passed to a run',
+        refused.code === 2 && /unknown argument '--reds'/.test(refused.err),
+        `exit ${refused.code} ${refused.err.trim()}`,
+    )
+}
+{
+    // One row for a case whose entry is measured over two back ends: the row names the case, not the
+    // copies, and both copies are known by it. A card that covered one back end only would leave the
+    // other counted as a new red, which is one defect counted twice.
     const s = scenario({
-        rows: [...BASE_ROWS, row('p', 'old_red.jit', 'fail')],
-        reds: 'p\told_red.fvm\tthe layer\tload\tsame red\tC-1204-214',
+        repo: tableRepo,
+        tip: tableTip,
+        rows: [
+            ...BASE_ROWS,
+            row('modules.autodiff_library_reverse', 'autodiff.scalar_weight_in_tensor_loop.fvm', 'fail'),
+            row('modules.autodiff_library_reverse', 'autodiff.scalar_weight_in_tensor_loop.nvm', 'fail'),
+        ],
     })
     promote('start', s.args)
     const { job } = await until(s, ended)
     const { known } = byCard(job, reportsOf(job))
     check(
-        'a registered card answers for every back end copy of its case',
-        job.verdict === 'no new red' && known.length === 1 && known[0].case === 'p old_red.jit' && known[0].card === 'C-1204-214',
+        'one card row, without a back end, answers for every copy of its case',
+        job.verdict === 'no new red' &&
+            (job.newReds || []).length === 0 &&
+            known.length === 2 &&
+            known.every((one) => one.card === 'C-1206-491'),
         `${job.verdict} ${JSON.stringify(job.newReds)} ${JSON.stringify(known)} ${job.error ?? ''}`,
     )
 }
@@ -552,21 +554,7 @@ const byCard = (job, files) => {
     )
 }
 {
-    // The previous promotion recorded the registration: its record is where the card is read from.
-    const s = scenario({ repo: cardRepo, tip: cardTip, rows: CARD_READING_ROWS })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
-    const files = reportsOf(job)
-    const record = files['promotion-6.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-6.record.json'], 'utf8')) : { comparison: {} }
-    const known = record.comparison?.known_by_card || []
-    check(
-        'the card of the previous promotion\'s record answers for the case too',
-        job.verdict === 'new red' && (job.newReds || []).join() === 'p other_case.jit' && known.length === 1 && known[0].card === 'C-1204-214',
-        `${job.verdict} ${JSON.stringify(job.newReds)} ${JSON.stringify(known)} ${job.error ?? ''}`,
-    )
-}
-{
-    // The explicit table names a card for a case no registration covers.
+    // The card table names a card for a case no other statement covers.
     const s = scenario({ repo: tableRepo, tip: tableTip, rows: CARD_READING_ROWS })
     promote('start', s.args)
     const { job } = await until(s, ended)
@@ -574,7 +562,7 @@ const byCard = (job, files) => {
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : { comparison: {} }
     const known = record.comparison?.known_by_card || []
     check(
-        'the explicit card table answers for a case no registration names',
+        'the card table answers for a case no other statement names',
         job.verdict === 'new red' && (job.newReds || []).join() === 'p other_case.jit' && known.length === 1 && known[0].case === 'p old_red.jit',
         `${job.verdict} ${JSON.stringify(job.newReds)} ${JSON.stringify(known)} ${job.error ?? ''}`,
     )
@@ -622,6 +610,24 @@ const byCard = (job, files) => {
 // observation's, judged by its own gate; read here they would make the layer's reading say it lost
 // six reds that were never the layer's. A table written before this rule holds them, and they are
 // skipped: the six are neither known nor vanished, and the seventh case the record names is not news.
+{
+    // A gpu red beside a layer red in one reading: the observation's row is skipped and the layer's red
+    // is still refused -- skipping one is not a wider door for the other.
+    const s = scenario({ rows: [...BASE_ROWS, row('p', 'brand_new', 'fail')], record: gpuReadingRecord(GPU_CASE_NAMES) })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    const files = reportsOf(job)
+    const reds = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8') : ''
+    check(
+        'a gpu red beside a layer red: the observation is skipped and the layer red is still refused',
+        job.verdict === 'new red' &&
+            (job.newReds || []).join() === 'p brand_new' &&
+            reds.split('\n').some((line) => line === 'p\tbrand_new\texit\tstatus=fail') &&
+            !reds.split('\n').some((line) => line.startsWith('gpu\t')) &&
+            !/gpu observation/.test(reds),
+        `${job.verdict} ${JSON.stringify(job.newReds)} ${JSON.stringify(reds)} ${job.error ?? ''}`,
+    )
+}
 {
     const s = scenario({
         repo: gpuRepo,
