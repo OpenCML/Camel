@@ -9,11 +9,10 @@
 #include "camel/core/operator.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/log.h"
-#include "src/tools/profiler/core/trace.h"
+#include "src/kernel/profile/core/trace.h"
 
 #ifndef NDEBUG
-#include "src/tools/profiler/advanced/advanced_tracer.h"
-#include "src/tools/profiler/core/trace.h"
+#include "src/kernel/profile/advanced/advanced_tracer.h"
 #endif
 
 #include <iostream>

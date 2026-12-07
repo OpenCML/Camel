@@ -50,10 +50,6 @@ class Module;
 class ProgramExports;
 } // namespace camel::core::module
 
-namespace camel::compile {
-class SemanticRecorder;
-}
-
 namespace camel::core::type {
 class FuncTypeResolver;
 class FunctionType;
@@ -170,8 +166,8 @@ class Context : public std::enable_shared_from_this<Context> {
     mutable std::string lastCmoLoadError_;
     /// See setPassFact.
     std::unordered_map<std::string, std::shared_ptr<const void>> passFacts_;
-    /// See setSemanticRecorder.
-    camel::compile::SemanticRecorder *semanticRecorder_ = nullptr;
+    /// See setSemanticRecorder. Opaque: the semantic recorder's type is the compiler's.
+    void *semanticRecorder_ = nullptr;
     /// The exported entities of the program this context is building (see programExports).
     /// Declared before the builder session so that the builder, which refers to it, is
     /// destroyed first.
@@ -557,19 +553,19 @@ class Context : public std::enable_shared_from_this<Context> {
 
     /**
      * Who is told what the builders learn about the names and types of the modules compiled on
-     * this context (camel/compile/semantic_recorder.h). Null, the default, for a compilation
-     * that only wants the graph. Not owned: it must outlive the compilations.
+     * this context. Opaque here: the interface is the semantic recorder's and the compilers that
+     * install one own it, so the runtime side carries the handle without naming its type (the
+     * reader that has it casts it back). Null, the default, for a compilation that only wants the
+     * graph. Not owned: it must outlive the compilations.
      */
-    void setSemanticRecorder(camel::compile::SemanticRecorder *recorder) {
-        semanticRecorder_ = recorder;
-    }
-    camel::compile::SemanticRecorder *semanticRecorder() const { return semanticRecorder_; }
+    void setSemanticRecorder(void *recorder) { semanticRecorder_ = recorder; }
+    void *semanticRecorder() const { return semanticRecorder_; }
 
     /**
      * The graph builder of the program compiled on this context: one for all of its modules,
      * which build their functions and their top-level values into one `__root__` graph
-     * (design principles 10.1). Opaque here: it belongs to camel/compile/gir, which creates
-     * it on first use (camel::compile::gir::Builder::of).
+     * (design principles 10.1). Opaque here: the compiler's GIR builder owns it and creates it
+     * on first use; the runtime side only carries the handle.
      */
     std::shared_ptr<void> &graphBuildSession() { return graphBuildSession_; }
 

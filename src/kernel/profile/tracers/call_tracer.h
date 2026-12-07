@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "src/tools/profiler/core/trace.h"
+#include "../core/trace.h"
 #include <cstdint>
 #include <limits>
 #include <mutex>
@@ -49,8 +49,8 @@ class CallTracer {
         std::string function_name;
         uint64_t call_count = 0;
         uint64_t total_time = 0;
-        uint64_t min_time = std::numeric_limits<uint64_t>::max();
-        uint64_t max_time = 0;
+        uint64_t min_time   = std::numeric_limits<uint64_t>::max();
+        uint64_t max_time   = 0;
         std::vector<std::string> callers;
         std::vector<std::string> callees;
     };
@@ -58,24 +58,24 @@ class CallTracer {
     const std::unordered_map<std::string, CallStats> &getFunctionStats() const;
 
   private:
-    CallTracer() = default;
+    CallTracer()  = default;
     ~CallTracer() = default;
 
     struct CallFrame {
         std::string function_name;
         std::string file;
-        int line = 0;
+        int line            = 0;
         uint64_t start_time = 0;
-        int depth = 0;
+        int depth           = 0;
     };
 
 #ifndef NDEBUG
-    bool function_tracing_enabled_ = false;
-    bool memory_tracing_enabled_ = false;
-    bool io_tracing_enabled_ = false;
+    bool function_tracing_enabled_  = false;
+    bool memory_tracing_enabled_    = false;
+    bool io_tracing_enabled_        = false;
     bool exception_tracing_enabled_ = false;
-    int max_depth_ = 100;
-    uint64_t min_duration_ = 0;
+    int max_depth_                  = 100;
+    uint64_t min_duration_          = 0;
 #endif
     std::string output_file_ = "profiler_reports/call_trace.json";
 

@@ -18,6 +18,7 @@
  */
 
 #include "builder.h"
+#include "builder_helpers.h"
 #include "builder_support.h"
 
 #include "core/module/entity_internal.h"
@@ -169,18 +170,19 @@ Builder::throughUsing(const std::string &written, const GCT::node_ptr_t &at) {
     // Several: functions of different parameter types from each form one set of overloads;
     // anything else (values, generic functions, operators, the same parameter types twice)
     // cannot be told apart.
-    auto merged    = std::make_shared<EntityAccess::graph_set_t>();
+    auto merged    = std::make_shared<graph_set_t>();
     bool mergeable = true;
     for (const UsingMatch &match : matches) {
-        std::shared_ptr<EntityAccess::graph_set_t> graphs;
+        graph_set_ptr_t graphs;
         if (!match.ownName.empty()) {
             if (auto own = unit->graphScope->get(match.ownName, false);
                 own.has_value() && !unit->decoratedScope->has(match.ownName, false)) {
-                graphs =
-                    std::make_shared<EntityAccess::graph_set_t>((*own)->begin(), (*own)->end());
+                graphs = std::make_shared<graph_set_t>((*own)->begin(), (*own)->end());
             }
         } else if (EntityAccess::isGraphSet(*match.entity)) {
-            graphs = EntityAccess::graphSet(*match.entity);
+            // The entity carries the set as the opaque handle the module layer keeps; the copy
+            // this merge reads is the compile side's own view of it.
+            graphs = asCompileGraphSet(EntityAccess::graphSet(*match.entity));
         }
         if (graphs == nullptr) {
             mergeable = false;
@@ -210,7 +212,7 @@ Builder::throughUsing(const std::string &written, const GCT::node_ptr_t &at) {
     }
     UsingMatch overloads;
     overloads.shown  = written;
-    overloads.entity = EntityAccess::makeGraphSet(std::move(merged));
+    overloads.entity = EntityAccess::makeGraphSet(eraseCompileGraphSet(merged));
     return overloads;
 }
 

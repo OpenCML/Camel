@@ -1098,7 +1098,8 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         const bool implBody =
             !camel::core::module::detail::EntityAccess::isDecoratedGraph(e) &&
             camel::core::module::detail::EntityAccess::isGraphSet(e) &&
-            implKernelOf(camel::core::module::detail::EntityAccess::graphSet(e)).has_value();
+            implKernelOf(asCompileGraphSet(camel::core::module::detail::EntityAccess::graphSet(e)))
+                .has_value();
         if (!oneLayer.has_value() && !implBody) {
             // This layer's name carries a body and the built-in layer holds a group under the same
             // spelling: the two halves of one name, so the set is the built-in layer's own
@@ -1201,7 +1202,8 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             LEAVE("DREF");
             return drefNode;
         } else if (camel::core::module::detail::EntityAccess::isDecoratedGraph(e)) {
-            auto decorated = camel::core::module::detail::EntityAccess::decoratedGraph(e);
+            auto decorated =
+                asCompileGraph(camel::core::module::detail::EntityAccess::decoratedGraph(e));
             node_handle_t drefNode{graph->addDrefNode(
                 std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{decorated})};
             registerNodeOrigin(context_, drefNode, gct, "gir.dref.decorated");

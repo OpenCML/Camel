@@ -93,10 +93,6 @@ class Program;
 
 } // namespace camel::runtime
 
-namespace camel::compile::gir {
-class Graph;
-}
-
 namespace camel::runtime {
 
 /// What a validator may assume of a graph and what it must check (docs/design/graph-store 3.7,

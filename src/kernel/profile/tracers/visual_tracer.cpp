@@ -54,7 +54,7 @@ void VisualTracer::startTracing(const std::string &output_file) {
     if (!tracing_enabled_) {
         impl_ = std::make_unique<VisualTracerImpl>();
         impl_->start(output_file);
-        output_file_ = output_file;
+        output_file_     = output_file;
         tracing_enabled_ = true;
     }
 }

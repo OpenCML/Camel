@@ -6,11 +6,11 @@
 nlohmann::json TraceEvent::to_json() const {
     nlohmann::json j;
     j["name"] = name;
-    j["cat"] = cat;
-    j["ph"] = ph;
-    j["ts"] = ts;
-    j["pid"] = pid;
-    j["tid"] = tid;
+    j["cat"]  = cat;
+    j["ph"]   = ph;
+    j["ts"]   = ts;
+    j["pid"]  = pid;
+    j["tid"]  = tid;
 
     if (!args.empty()) {
         j["args"] = args;

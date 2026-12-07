@@ -22,10 +22,10 @@ void trace_event_begin(const char *name, const char *category) {
 
     TraceEvent e;
     e.name = name ? name : "unnamed";
-    e.ph = "B";
-    e.ts = std::chrono::duration_cast<std::chrono::microseconds>(
-               std::chrono::high_resolution_clock::now().time_since_epoch())
-               .count();
+    e.ph   = "B";
+    e.ts   = std::chrono::duration_cast<std::chrono::microseconds>(
+                 std::chrono::high_resolution_clock::now().time_since_epoch())
+                 .count();
 
     g_events.push_back(e);
 }
@@ -48,10 +48,10 @@ void trace_event_instant(const char *name, const char *category) {
 
     TraceEvent e;
     e.name = name ? name : "unnamed";
-    e.ph = "i";
-    e.ts = std::chrono::duration_cast<std::chrono::microseconds>(
-               std::chrono::high_resolution_clock::now().time_since_epoch())
-               .count();
+    e.ph   = "i";
+    e.ts   = std::chrono::duration_cast<std::chrono::microseconds>(
+                 std::chrono::high_resolution_clock::now().time_since_epoch())
+                 .count();
 
     g_events.push_back(e);
 }
@@ -62,9 +62,9 @@ void trace_event_complete(
 
     TraceEvent e;
     e.name = name ? name : "unnamed";
-    e.ph = "X";
-    e.ts = timestamp;
-    e.dur = duration;
+    e.ph   = "X";
+    e.ts   = timestamp;
+    e.dur  = duration;
 
     g_events.push_back(e);
 }
@@ -74,10 +74,10 @@ void trace_event_counter(const char *name, int value, const char *category) {
 
     TraceEvent e;
     e.name = name ? name : "unnamed";
-    e.ph = "C";
-    e.ts = std::chrono::duration_cast<std::chrono::microseconds>(
-               std::chrono::high_resolution_clock::now().time_since_epoch())
-               .count();
+    e.ph   = "C";
+    e.ts   = std::chrono::duration_cast<std::chrono::microseconds>(
+                 std::chrono::high_resolution_clock::now().time_since_epoch())
+                 .count();
     e.args = "{\"value\": " + std::to_string(value) + "}";
 
     g_events.push_back(e);
@@ -92,10 +92,10 @@ void trace_event_flush(const std::string &filename) {
     for (const auto &event : g_events) {
         nlohmann::json json_event;
         json_event["name"] = event.name;
-        json_event["ph"] = event.ph;
-        json_event["ts"] = event.ts;
-        json_event["pid"] = event.pid;
-        json_event["tid"] = event.tid;
+        json_event["ph"]   = event.ph;
+        json_event["ts"]   = event.ts;
+        json_event["pid"]  = event.pid;
+        json_event["tid"]  = event.tid;
 
         if (event.ph == "X" && event.dur > 0) {
             json_event["dur"] = event.dur;

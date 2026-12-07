@@ -21,26 +21,26 @@ class AdvancedTracer {
 
     // Configuration options
     struct Config {
-        bool enableFunctionTracing = true;
-        bool enableMemoryTracing = true;
-        bool enableIoTracing = true;
-        bool enableExceptionTracing = true;
-        bool enableStatistics = true;
+        bool enableFunctionTracing     = true;
+        bool enableMemoryTracing       = true;
+        bool enableIoTracing           = true;
+        bool enableExceptionTracing    = true;
+        bool enableStatistics          = true;
         bool enablePerfettoIntegration = true;
 
-        int maxCallDepth = 100;
+        int maxCallDepth       = 100;
         uint64_t minDurationUs = 0;
-        double samplingRate = 1.0;
-        size_t maxSamples = 1000;
+        double samplingRate    = 1.0;
+        size_t maxSamples      = 1000;
 
-        std::string outputFile = "profile_reports/camel_trace.json";
+        std::string outputFile     = "profile_reports/camel_trace.json";
         std::string perfettoOutput = "profile_reports/camel_trace.perfetto-trace";
 
         std::unordered_set<std::string> includeFunctions;
         std::unordered_set<std::string> excludeFunctions;
 
-        bool realTimeAnalysis = false;
-        bool generateCallGraph = true;
+        bool realTimeAnalysis      = false;
+        bool generateCallGraph     = true;
         bool generateSummaryReport = true;
         // Full mode (--profile-mode full): open the Perfetto UI when the report is written.
         bool openPerfettoUI = false;
@@ -102,7 +102,7 @@ class AdvancedTracer {
     size_t getMemoryUsage() const;
 
   private:
-    AdvancedTracer() = default;
+    AdvancedTracer()  = default;
     ~AdvancedTracer() = default;
 
     bool shouldTraceFunction(const std::string &func_name) const;
@@ -112,11 +112,11 @@ class AdvancedTracer {
 
     Config config_;
     bool tracingEnabled_ = false;
-    bool tracingPaused_ = false;
+    bool tracingPaused_  = false;
 
     uint64_t traceStartTime_ = 0;
-    uint64_t traceEndTime_ = 0;
-    size_t traceEventCount_ = 0;
+    uint64_t traceEndTime_   = 0;
+    size_t traceEventCount_  = 0;
 
     std::unique_ptr<PerfettoIntegration> perfettoIntegration_;
 };

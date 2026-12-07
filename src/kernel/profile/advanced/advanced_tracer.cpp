@@ -42,7 +42,7 @@ void AdvancedTracer::initialize(const Config &config) {
     config_ = config;
 
     if (config_.enablePerfettoIntegration) {
-        perfettoIntegration_ = std::make_unique<PerfettoIntegration>();
+        perfettoIntegration_            = std::make_unique<PerfettoIntegration>();
         perfettoIntegration_->autoOpen_ = config_.openPerfettoUI;
         perfettoIntegration_->startTracing(config_.perfettoOutput);
     }

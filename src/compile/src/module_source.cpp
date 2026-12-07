@@ -492,9 +492,11 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // The signature (design 9.2) says which overload the definition is: its operands are the
         // function's ordinary parameters, and a definition has no `with` parameter.
         for (const auto &candidate : *graphs) {
-            const auto *type = candidate ? candidate->funcType() : nullptr;
+            const auto graph =
+                std::static_pointer_cast<camel::compile::gir::DraftGraphBuilder>(candidate);
+            const auto *type = graph ? graph->funcType() : nullptr;
             if (type != nullptr && type->normTypesCount() == params && type->withTypesCount() == 0) {
-                return candidate;
+                return graph;
             }
         }
         return nullptr;

@@ -18,7 +18,7 @@ class ScopeGuard {
     }
 
     // Disable copy
-    ScopeGuard(const ScopeGuard &) = delete;
+    ScopeGuard(const ScopeGuard &)            = delete;
     ScopeGuard &operator=(const ScopeGuard &) = delete;
 
     // Enable move
@@ -28,7 +28,7 @@ class ScopeGuard {
 
     ScopeGuard &operator=(ScopeGuard &&other) noexcept {
         if (this != &other) {
-            onExit_ = std::move(other.onExit_);
+            onExit_       = std::move(other.onExit_);
             other.onExit_ = nullptr;
         }
         return *this;

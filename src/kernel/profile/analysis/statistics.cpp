@@ -24,7 +24,7 @@ Statistics &Statistics::getInstance() {
 void Statistics::recordFunctionCall(const std::string &func_name, uint64_t duration_us) {
     std::lock_guard<std::mutex> lock(mutex_);
 
-    auto &stats = functionStats_[func_name];
+    auto &stats         = functionStats_[func_name];
     stats.function_name = func_name;
     stats.callCount++;
     stats.totalTimeUs += duration_us;
@@ -92,7 +92,7 @@ void Statistics::recordFileOperation(
     const std::string &operation, const std::string &filename, size_t bytes, uint64_t duration_us) {
     std::lock_guard<std::mutex> lock(mutex_);
 
-    auto &stats = io_stats_[filename];
+    auto &stats    = io_stats_[filename];
     stats.filename = filename;
     stats.operations[operation]++;
     stats.totalBytes += bytes;
@@ -112,7 +112,7 @@ void Statistics::recordNetworkOperation(
     const std::string &operation, const std::string &endpoint, size_t bytes, uint64_t duration_us) {
     std::lock_guard<std::mutex> lock(mutex_);
 
-    auto &stats = networkStats_[endpoint];
+    auto &stats    = networkStats_[endpoint];
     stats.endpoint = endpoint;
     stats.operations[operation]++;
     stats.totalBytes += bytes;
@@ -145,7 +145,7 @@ void Statistics::recordPerformanceMetric(const std::string &metric_name, double 
     std::lock_guard<std::mutex> lock(mutex_);
 
     auto &metric = performanceMetrics_[metric_name];
-    metric.name = metric_name;
+    metric.name  = metric_name;
     metric.values.push_back(value);
     if (metric.values.size() == 1) {
         metric.minValue = value;
@@ -175,36 +175,36 @@ void Statistics::generateSummaryReport(const std::string &output_file) {
     if (file.is_open()) {
         nlohmann::json report;
 
-        report["total_function_calls"] = totalFunctionCalls_;
-        report["total_function_time_us"] = totalFunctionTime_;
-        report["total_io_operations"] = totalIoOperations_;
-        report["total_io_bytes"] = totalIoBytes_;
-        report["total_io_time_us"] = totalIoTimeUs_;
+        report["total_function_calls"]     = totalFunctionCalls_;
+        report["total_function_time_us"]   = totalFunctionTime_;
+        report["total_io_operations"]      = totalIoOperations_;
+        report["total_io_bytes"]           = totalIoBytes_;
+        report["total_io_time_us"]         = totalIoTimeUs_;
         report["total_network_operations"] = totalNetworkOperations_;
-        report["total_network_bytes"] = totalNetworkBytes_;
-        report["total_network_time_us"] = totalNetworkTimeUs_;
-        report["total_exceptions"] = totalExceptions_;
-        report["current_memory_usage"] = currentMemoryUsage_;
-        report["peak_memory_usage"] = peakMemoryUsage_;
+        report["total_network_bytes"]      = totalNetworkBytes_;
+        report["total_network_time_us"]    = totalNetworkTimeUs_;
+        report["total_exceptions"]         = totalExceptions_;
+        report["current_memory_usage"]     = currentMemoryUsage_;
+        report["peak_memory_usage"]        = peakMemoryUsage_;
 
         nlohmann::json memory_data;
-        memory_data["allocations"] = memory_stats_.allocations;
-        memory_data["deallocations"] = memory_stats_.deallocations;
-        memory_data["total_allocated"] = memory_stats_.totalAllocated;
+        memory_data["allocations"]       = memory_stats_.allocations;
+        memory_data["deallocations"]     = memory_stats_.deallocations;
+        memory_data["total_allocated"]   = memory_stats_.totalAllocated;
         memory_data["total_deallocated"] = memory_stats_.totalDeallocated;
-        memory_data["max_allocation"] = memory_stats_.maxAllocation;
-        memory_data["current_usage"] = memory_stats_.currentUsage;
-        memory_data["peak_usage"] = memory_stats_.peakUsage;
-        report["memory_stats"] = memory_data;
+        memory_data["max_allocation"]    = memory_stats_.maxAllocation;
+        memory_data["current_usage"]     = memory_stats_.currentUsage;
+        memory_data["peak_usage"]        = memory_stats_.peakUsage;
+        report["memory_stats"]           = memory_data;
 
         nlohmann::json memory_type_data = nlohmann::json::object();
         for (const auto &pair : memoryTypeStats_) {
-            const auto &type = pair.first;
+            const auto &type  = pair.first;
             const auto &stats = pair.second;
             nlohmann::json type_data;
-            type_data["count"] = stats.count;
+            type_data["count"]      = stats.count;
             type_data["total_size"] = stats.totalSize;
-            memory_type_data[type] = type_data;
+            memory_type_data[type]  = type_data;
         }
         report["memory_type_stats"] = memory_type_data;
 
@@ -222,13 +222,13 @@ void Statistics::generateSummaryReport(const std::string &output_file) {
 
         nlohmann::json metrics_data = nlohmann::json::object();
         for (const auto &pair : performanceMetrics_) {
-            const auto &name = pair.first;
+            const auto &name   = pair.first;
             const auto &metric = pair.second;
             nlohmann::json metric_data;
             metric_data["min_value"] = metric.minValue;
             metric_data["max_value"] = metric.maxValue;
-            metric_data["values"] = metric.values;
-            metrics_data[name] = metric_data;
+            metric_data["values"]    = metric.values;
+            metrics_data[name]       = metric_data;
         }
         report["performance_metrics"] = metrics_data;
 
@@ -253,14 +253,14 @@ void Statistics::generateDetailedReport(const std::string &output_file) {
 
         nlohmann::json function_stats = nlohmann::json::object();
         for (const auto &pair : functionStats_) {
-            const auto &name = pair.first;
+            const auto &name  = pair.first;
             const auto &stats = pair.second;
 
             nlohmann::json func_data;
-            func_data["call_count"] = stats.callCount;
+            func_data["call_count"]    = stats.callCount;
             func_data["total_time_us"] = stats.totalTimeUs;
-            func_data["min_time_us"] = stats.minTime;
-            func_data["max_time_us"] = stats.maxTime;
+            func_data["min_time_us"]   = stats.minTime;
+            func_data["max_time_us"]   = stats.maxTime;
             func_data["avg_time_us"] =
                 stats.callCount > 0 ? stats.totalTimeUs / stats.callCount : 0;
 
@@ -271,13 +271,13 @@ void Statistics::generateDetailedReport(const std::string &output_file) {
         nlohmann::json io_stats = nlohmann::json::object();
         for (const auto &pair : io_stats_) {
             const auto &filename = pair.first;
-            const auto &stats = pair.second;
+            const auto &stats    = pair.second;
 
             nlohmann::json file_data;
-            file_data["total_bytes"] = stats.totalBytes;
+            file_data["total_bytes"]   = stats.totalBytes;
             file_data["total_time_us"] = stats.totalTimeUs;
-            file_data["min_time_us"] = stats.minTime;
-            file_data["max_time_us"] = stats.maxTime;
+            file_data["min_time_us"]   = stats.minTime;
+            file_data["max_time_us"]   = stats.maxTime;
 
             nlohmann::json operations = nlohmann::json::object();
             for (const auto &op_pair : stats.operations) {
@@ -292,13 +292,13 @@ void Statistics::generateDetailedReport(const std::string &output_file) {
         nlohmann::json network_stats = nlohmann::json::object();
         for (const auto &pair : networkStats_) {
             const auto &endpoint = pair.first;
-            const auto &stats = pair.second;
+            const auto &stats    = pair.second;
 
             nlohmann::json endpoint_data;
-            endpoint_data["total_bytes"] = stats.totalBytes;
+            endpoint_data["total_bytes"]   = stats.totalBytes;
             endpoint_data["total_time_us"] = stats.totalTimeUs;
-            endpoint_data["min_time_us"] = stats.minTime;
-            endpoint_data["max_time_us"] = stats.maxTime;
+            endpoint_data["min_time_us"]   = stats.minTime;
+            endpoint_data["max_time_us"]   = stats.maxTime;
 
             nlohmann::json operations = nlohmann::json::object();
             for (const auto &op_pair : stats.operations) {
@@ -311,21 +311,21 @@ void Statistics::generateDetailedReport(const std::string &output_file) {
         report["network_stats"] = network_stats;
 
         nlohmann::json memory_stats;
-        memory_stats["allocations"] = memory_stats_.allocations;
-        memory_stats["deallocations"] = memory_stats_.deallocations;
-        memory_stats["total_allocated"] = memory_stats_.totalAllocated;
+        memory_stats["allocations"]       = memory_stats_.allocations;
+        memory_stats["deallocations"]     = memory_stats_.deallocations;
+        memory_stats["total_allocated"]   = memory_stats_.totalAllocated;
         memory_stats["total_deallocated"] = memory_stats_.totalDeallocated;
-        memory_stats["max_allocation"] = memory_stats_.maxAllocation;
-        memory_stats["current_usage"] = memory_stats_.currentUsage;
-        memory_stats["peak_usage"] = memory_stats_.peakUsage;
-        report["memory_stats"] = memory_stats;
+        memory_stats["max_allocation"]    = memory_stats_.maxAllocation;
+        memory_stats["current_usage"]     = memory_stats_.currentUsage;
+        memory_stats["peak_usage"]        = memory_stats_.peakUsage;
+        report["memory_stats"]            = memory_stats;
 
         nlohmann::json memory_type_stats = nlohmann::json::object();
         for (const auto &pair : memoryTypeStats_) {
-            const auto &type = pair.first;
+            const auto &type  = pair.first;
             const auto &stats = pair.second;
             nlohmann::json type_data;
-            type_data["count"] = stats.count;
+            type_data["count"]      = stats.count;
             type_data["total_size"] = stats.totalSize;
             memory_type_stats[type] = type_data;
         }
@@ -345,12 +345,12 @@ void Statistics::generateDetailedReport(const std::string &output_file) {
 
         nlohmann::json performance_metrics = nlohmann::json::object();
         for (const auto &pair : performanceMetrics_) {
-            const auto &name = pair.first;
+            const auto &name   = pair.first;
             const auto &metric = pair.second;
             nlohmann::json metric_data;
-            metric_data["min_value"] = metric.minValue;
-            metric_data["max_value"] = metric.maxValue;
-            metric_data["values"] = metric.values;
+            metric_data["min_value"]  = metric.minValue;
+            metric_data["max_value"]  = metric.maxValue;
+            metric_data["values"]     = metric.values;
             performance_metrics[name] = metric_data;
         }
         report["performance_metrics"] = performance_metrics;
@@ -376,11 +376,11 @@ void Statistics::generateCallGraph(const std::string &output_file) {
         const auto &stats = pair.second;
 
         nlohmann::json node;
-        node["call_count"] = stats.callCount;
+        node["call_count"]    = stats.callCount;
         node["total_time_us"] = stats.totalTimeUs;
-        node["min_time_us"] = stats.minTime;
-        node["max_time_us"] = stats.maxTime;
-        node["avg_time_us"] = stats.callCount > 0 ? stats.totalTimeUs / stats.callCount : 0;
+        node["min_time_us"]   = stats.minTime;
+        node["max_time_us"]   = stats.maxTime;
+        node["avg_time_us"]   = stats.callCount > 0 ? stats.totalTimeUs / stats.callCount : 0;
 
         /*if (!stats.callees.empty()) {
             nlohmann::json callees = nlohmann::json::array();

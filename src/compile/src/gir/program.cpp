@@ -620,7 +620,8 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
     // (resource_conflict.h).
     ResourceConflictScope conflictScope(*this);
     ensureRootGraph();
-    recorder_  = context_ ? context_->semanticRecorder() : nullptr;
+    recorder_ = static_cast<camel::compile::SemanticRecorder *>(
+        context_ ? context_->semanticRecorder() : nullptr);
     auto &slot = units_[module.get()];
     if (!slot) {
         slot = std::make_unique<ModuleUnit>();
