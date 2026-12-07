@@ -75,7 +75,6 @@ function runUnderStrictShell(section, name) {
         'R=' + JSON.stringify(root.replace(/\\/g, '/')),
         'name=clock-test',
         'verifyTag=latest',
-        'buildTokenClass=funnel',
         'code=0',
     ].join('\n')
     // On stdin: a Windows path handed to bash arrives as `D:Temp...`, and the section has no file

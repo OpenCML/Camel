@@ -66,9 +66,9 @@
  *   * every step prints the plan's own `[SUMMARY]` line and its exit code, so the log says what was
  *     measured and not only what was concluded.
  *   * `--jobs` is the width the plan runs at; `--build-jobs` is the width the build runs at, `0` (the
- *     default) meaning "what the host's token pool hands this build". The two are separate numbers
- *     because a bisect step reads a handful of cases at `--jobs 1` while its build has the whole host
- *     to itself: a build capped by the plan's width compiled one file at a time on an empty machine.
+ *     default) meaning the build slot's fixed ten. The two are separate numbers because a bisect step
+ *     reads a handful of cases at `--jobs 1` while its build has the whole host to itself: a build
+ *     capped by the plan's width compiled one file at a time on an empty machine.
  *   * exit 0: a culprit was found (or the tree answered "already green" / "already red, forward
  *     asks no question"); 3: a revert or merge conflicted and the series stops there; 4: the series
  *     finished without an answer; 5: a reading came from a tree that is not this one; 6: forward

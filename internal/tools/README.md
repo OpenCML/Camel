@@ -448,37 +448,38 @@ baseline (the remote was unreachable when it started) is exit 2. `-Repo` or the 
   local one;
 - `run-registry.jsonl` is one compact JSON line per run snapshot, keyed by `runId`, so several
   concurrent host runs are a list instead of one overwritten slot;
-- a host run's line carries the width it actually ran at: `jobs` (the plan), `buildJobs` (what the
-  token pool handed the build, printed by the taker that held them) and `jobsRequested` (what `-Jobs`
-  said on the command line). They are separate because they are separate facts: the plan asks for 16
-  at most and its cases then take tokens one at a time, and the build takes what is free up to 8. So
-  a `buildJobs` that disagrees with `jobsRequested` is the pool working, not a typo. A convention
-  ("load is high, lower `-Jobs` by hand") is not a mechanism: it is forgotten exactly when it matters.
+- a host run's line carries the width it actually ran at: `jobs` (the plan, printed by the host as
+  `HOST_JOBS=`, the request capped at 16), `buildJobs` (`HOST_BUILD_JOBS=`, the width the build slot
+  handed the build) and `jobsRequested` (what `-Jobs` said on the command line). They are separate
+  because they are separate facts: the plan runs at its width from the first case to the last, and the
+  build runs at its own fixed width. A `buildJobs` that disagrees with `jobsRequested` is a lane that
+  named `-BuildJobs`, not a typo. A convention ("load is high, lower `-Jobs` by hand") is not a
+  mechanism: it is forgotten exactly when it matters.
 - all three are advisory: a locked or unwritable file never fails a build or a plan. The write is
   `camel-gate-state.ps1#Publish-CamelGateState`: one atomic rename over the old document, a short
   retry while a reader has the file open, and then a warning and a dropped update — never an
   exception, and never the run's exit code. `camel-build.ps1` and `camel-test.ps1` used to write
   through `Move-Item -Force`, which on 2026-11-25 threw ERROR_ALREADY_EXISTS from a progress line
   after `cmake --build` had finished and reported a completed build as exit 1.
-- a run's line carries the token pool as the run read it on the host: `tokens` (how many tokens that
-  run held), `tokensPeak` (the highest share seen while it ran — a sampled peak, resolution one
-  heartbeat), and `pool` (`{ size, inUse }`, what the pool itself said at that reading). The host
-  reports the pool every 10 s whether or not the work prints anything, and a row written for that
-  report also carries `stageSeconds`, the time the current stage has been running: a heartbeat whose
-  only new value is `updatedAt` says the writer is alive, not that the run is doing anything. A row
-  from before the pool, or from a local run that draws nothing from it, has **no** `tokens` key at
-  all — absent means "not reported", and is never written as `0`, because zero reads as an empty
-  pool and would invite a run that the pool cannot support.
+- a run's line carries the slots as the run read them on the host: `slots` (`<build>/<test>`, the
+  indexes it holds, `none` for a kind it does not — printed by the host as `HOST_SLOTS_HELD=`) and
+  `slotsInUse` (how many runs of its kind held a slot at the last report, `HOST_SLOTS held=N`). The
+  host reports the slots every 10 s whether or not the work prints anything, and a row written for
+  that report also carries `stageSeconds`, the time the current stage has been running: a heartbeat
+  whose only new value is `updatedAt` says the writer is alive, not that the run is doing anything. A
+  row whose host never reported them, or a local run that holds no host slot, has **no** `slots` key
+  at all — absent means "not reported", and is never written as `0`, because zero reads as "no slot
+  is held" and would invite a run the host cannot admit.
 - `queuedAt` is the moment the run started waiting for admission, and `queuedAtKind` names the gate
-  it waited on (`token` for the build host's pool, `local` for a local helper's machine-wide mutex).
-  **A row without `queuedAtKind` is a transition-period row and may only be read as `slot`; every row
-  written from now on says which gate it was.** That sentence is the reading rule, not a remark: the
-  default is right for the old rows by accident (they were all slot waits), and a default that
-  happens to be right is the kind of inference a reader stops checking. One field is not asked to
-  mean two things across one file.
+  it waited on: `slot` for a host run (one wait, the slot of its kind) and `local` for a local
+  helper's machine-wide mutex. **A row without `queuedAtKind` is a transition-period row and may only
+  be read as `slot`; every row written from now on says which gate it was.** That sentence is the
+  reading rule, not a remark: the default is right for the old rows by accident (they were all slot
+  waits), and a default that happens to be right is the kind of inference a reader stops checking.
+  One field is not asked to mean two things across one file.
 - the local helpers (`camel-build.ps1`, `camel-test.ps1`) write the registry too, so a local run is
-  not a run the panel cannot see. Their rows have no `tokens`: the pool is the build host's, and a
-  local run draws nothing from it.
+  not a run the panel cannot see. Their rows have no `slots`: the slots are the build host's, and a
+  local run holds none of them.
 - `run-registry.ps1` is the one writer of that file; all three callers use it, because a second copy
   of the append-and-compact rule is how two writers end up disagreeing about one file.
 ## The two DSH plugins

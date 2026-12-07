@@ -291,8 +291,8 @@
 # one more row would have changed a number every lane compares. The number it prints is the
 # runner's own [SUMMARY] reduced to one line, never a second count kept here, and it is `unknown` --
 # not zero -- when the runner printed no summary at all. It runs on the caller's -Jobs, after the
-# checkers, and through the host's token pool like any plan run: it *is* a plan run and not a reader
-# of one, so it takes its own tokens.
+# checkers, and under the test slot like any plan run: it *is* a plan run and not a reader of one,
+# so it runs under the plan's own slot.
 #
 # Its reading never reaches the run's exit code. The exit code says one thing -- the reading came back
 # -- and a red of the gpu layer is not that fact: it is a red, written into the run's own reading and
@@ -302,8 +302,8 @@
 #
 # What it prints is `check=gpu-plans total=<n> pass=<n> fail=<n> skip=<n> red=[<names>]
 # red_more=<n> seconds=<n> state=<read|noslot|nosummary|not-applicable> mode=report`. `state` says
-# whether the layer was read at all: 'noslot' is a layer some of whose cases got no token within the
-# wait (the runner exits 2 for that; no reading, and no red invented from it), 'nosummary' is an
+# whether the layer was read at all: 'noslot' is a layer that never started -- the runner exited 2
+# having taken no reading (no reading, and no red invented from it); 'nosummary' is an
 # observation that could not read its own runner, and 'not-applicable' is a host with no CUDA device
 # (see below).
 #
@@ -315,7 +315,7 @@
 # none, the run prints one line naming the probe's own sentence (no driver, no visible device, or a
 # device held by another process are three different answers and are kept apart), emits
 # `state=not-applicable` with nothing in it, and does not sweep. A probe that never started at all --
-# the pool gave it no token -- is not that answer: it reads `state=noslot`, a reading that was not
+# the runner took no reading -- is not that answer: it reads `state=noslot`, a reading that was not
 # taken, and decides nothing either. Nothing is compared with the baseline,
 # nothing reaches the exit code, and the reading carries a row with `status: skipped`, `severity:
 # none` -- the shape of "asked, and the answer is about the machine". The row still decides: what it
@@ -483,17 +483,17 @@ param(
     # One plan file or plan directory per element; empty means "build only".
     [string[]]$Plan = @(),
     [int]$Jobs = 8,
-    # The width the build runs at. `0` (the default) asks the host's token pool and builds at what it
-    # hands this build; a lane that knows its work is low priority may name a smaller number. It is a
-    # number of its own and not the plan's: `-Jobs` is how many cases run at once, and a build capped
-    # by it compiled one file at a time on a host whose pool was empty (see "the build's width").
+    # The width the build runs at. `0` (the default) builds at the fixed width of ten; a lane that
+    # knows its work is low priority may name a smaller number. It is a number of its own and not the
+    # plan's: `-Jobs` is how many cases run at once, and a build capped by it compiled one file at a
+    # time (see "the build's width").
     [int]$BuildJobs = 0,
     # 'debug' selects the runner's debug tier (Debug build required).
     [string]$Tier = '',
     # What the reading is, for the monitor: `merge` (the merge seat's reading of a branch or a batch),
     # `promote` (integration -> develop) or `lane` (anything else). Empty means `merge` under -AsMerge
     # and `lane` otherwise. The monitor judges the test phase of a merge and of a promotion against
-    # different limits, and the token class alone cannot tell them apart (both are `funnel`).
+    # different limits, and the slot alone cannot tell them apart (both hold the reserved one).
     [ValidateSet('', 'lane', 'merge', 'promote')][string]$Kind = '',
     # The dispatch id that carries the owner's approval of a full-tier or stress run
     # (`-Tier all`, a stress plan): forwarded to the runner as `--approved-by`, which enforces it.
@@ -717,13 +717,6 @@ param(
     # a lane slot. A run that does not pass it may never hold slot 0, which is also what keeps a
     # lane run from sitting in front of the work everyone else waits on.
     [switch]$ReservedSlot,
-# Accepted and no longer read: what used to be a queue class and a "take the width whole" request
-    # are both decisions the slot makes now. A run either holds a lane slot or the reserved one
-    # (-ReservedSlot), and its width is `-Jobs` from the first case to the last -- there is no partial
-    # width to grow from, so there is nothing for this switch to ask for. Kept so the callers that
-    # still pass them keep working; a caller adding a new one is adding nothing.
-    [ValidateSet('funnel', 'build', 'test', 'batch')][string]$TokenClass = 'test',
-    [switch]$WholeWidth,
     # Wait for this run's checkout when another run holds it, instead of stopping at once.
     #
     # Two runs on one worktree cannot share it: the second one's build replaces `out/latest`
@@ -954,9 +947,6 @@ $readingKind = if ($Kind) { $Kind } elseif ($AsMerge) { 'merge' } else { 'lane' 
 $runName = New-CamelRunName
 # 1 for a run the caller declared may not queue behind a lane (see -ReservedSlot).
 $reservedSlotFlag = if ($ReservedSlot) { 1 } else { 0 }
-# `-WholeWidth` reaches the plan step alone, as a prefix assignment on its command: the build's width
-# probe, the checkers and the per-compile tokens take what there is room for, as always.
-$wholeWidthText = ''
 # Where a `-FromThisRun` fetch lands in this tree: under a directory named after this run, keeping the
 # run's relative path as its tail, so two cases of one run cannot overwrite each other and the path
 # says which run the file came from. A path without the run in it was the same for every run, and a
@@ -1292,9 +1282,10 @@ $checkers = [ordered]@{
     # cannot answer for widens it to every unit rather than narrowing it to "fast but leaky". Not in
     # `all`: it takes minutes over the whole tree, and the reading a merge needs is the change's.
     # `compiles`: this checker starts compilers on the host, so it is a build with another name and
-    # takes tokens like one, in its own process (`scripts/check-clang-syntax.mjs`). Without that it
-    # ran after the build had ended: the panel showed no build holder while the box ran at load 192,
-    # and the reading was taken with nothing bounding it.
+    # runs in its own process under this run's slot (`scripts/check-clang-syntax.mjs`), which is what
+    # bounds it to the host's admission. Without that it ran after the build had ended: the panel
+    # showed no build holder while the box ran at load 192, and the reading was taken with nothing
+    # bounding it.
     'clang-syntax'        = @{ script = 'scripts/check-clang-syntax.mjs'; args = @('--changed'); compiler = $false; changed = $true; compiles = $true }
     # The front end's AST snapshot against the tree, before the plan that is red on it: every `.cml`
     # the tree holds, and the probes `probes.py` makes, hashed by `camel-parsecheck hashes` -- the
@@ -1666,10 +1657,10 @@ function Stop-HostProcess {
 # checkers, the gpu observation and the run's own `RUN_EXIT` all arrive after `[SPLIT]`, and cutting
 # one of those short would throw away a reading that was about to arrive.
 #
-# A heartbeat is not one of those. `HOST_TOKENS mine=0 inuse=0 size=24` -- and `HOST_ALIVE` beside
-# it -- is the seat's token reporter saying the host is still there, once per tick, for as long as
-# the host lives. It says nothing about what the run found, and it is printed by a process the run
-# owns: when the plan stage ends or the plan stage hangs, that reporter keeps ticking either way.
+# A heartbeat is not one of those. `HOST_SLOTS held=N` -- and `HOST_ALIVE` beside it -- is the
+# seat's reporter saying the host is still there, once per tick, for as long as the host lives. It
+# says nothing about what the run found, and it is printed by a process the run owns: when the plan
+# stage ends or the plan stage hangs, that reporter keeps ticking either way.
 # A deadline a heartbeat can postpone is not a deadline -- the pre-fix run sat
 # behind exactly this and its 600 s cutoff never fired, because every tick reset the clock.
 #
@@ -1678,7 +1669,7 @@ function Stop-HostProcess {
 # while a new kind of keep-alive must state its prefix and be added deliberately.
 function Test-CamelRemoteReadingLine {
     param([string]$Line)
-    return -not ($Line -match '^HOST_(TOKENS|ALIVE)\b')
+    return -not ($Line -match '^HOST_(SLOTS|ALIVE)\b')
 }
 
 # The lines a growing file has gained since the last call.
@@ -1901,9 +1892,9 @@ if ($astProblems.Count -gt 0) {
 # `-Plan` branch only refines them. `$null.ToString()` on the host-script path was what turned a
 # `-Clean` into "You cannot call a method on a null-valued expression".
 $planTargetsText = ''
-# This run's kind, for the reading's [budget] line: a funnel-class run (the merge seat, a promotion)
-# is not narrowed by this tool, and the line has to say which kind it was.
-$budgetKind = if ($ReservedSlot) { 'funnel' } else { 'lane' }
+# This run's slot class, for the reading's [budget] line: a run in the reserved slot (the merge
+# seat, a promotion) is not narrowed by this tool, and the line has to say which class it was.
+$budgetKind = if ($ReservedSlot) { 'reserved' } else { 'lane' }
 $planIsGpuPlan = $false
 if ($Changed -and $Plan.Count -gt 0) {    # `-Changed` selects the plans the change touches and the plan stage runs that selection, not the
     # `-Plan` list (`$runPlan` below). Saying which of the two is being read is the whole point here.
@@ -1911,9 +1902,9 @@ if ($Changed -and $Plan.Count -gt 0) {    # `-Changed` selects the plans the cha
         $Plan.Count, ($Plan -join ', '))
 } elseif (-not $Clean -and $Plan.Count -gt 0) {
     $planTargets = @(Resolve-CamelPlanTarget -Values $Plan -Root $Path)
-# `--jobs` and the token pool are two rulers, and this is the first one: how wide one run works. A
-# `gpu` target starts a worker pair per case (a cpu worker and the device side), so its width is
-# counted at two cores a job and is half the plan width; a funnel-class run (the merge seat, a
+# `--jobs` is the width one run works at, and this is the only place it is narrowed. A `gpu`
+# target starts a worker pair per case (a cpu worker and the device side), so its width is counted
+# at two cores a job and is half the plan width; a run in the reserved slot (the merge seat, a
 # promotion) is not narrowed here -- its width is the caller's, and the reading says so.
 # Only a path segment counts: a directory named `gpu` or a file `gpu.plan.toml`. A case or plan whose
 # *name* happens to contain `gpu` (a `gpu_fusion` case that runs on the CPU) is not a gpu plan, and
@@ -1941,7 +1932,7 @@ $planIsGpuPlan = Test-CamelGpuPlanTarget -Targets $planTargets
 # This script is started by sshd's session process and has no terminal, so when the workstation side
 # dies (the ssh client is killed, the session is stopped, the machine sleeps) nothing sends it a
 # hangup: the session process exits, this script is reparented, and everything under it keeps running,
-# queued for a slot or a token nobody will ever read the result of. The watchdog below is what ends it.
+# queued for a slot nobody will ever read the result of. The watchdog below is what ends it.
 orphan_ppid() {
     local s
     s=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
@@ -2040,8 +2031,8 @@ orphan_watch() {
     orphan_remember
     orphan_end_pids KILL
     kill -KILL "$run" 2>/dev/null
-    # Ending the processes closes their descriptors, and that is how the tokens this run held or
-    # was queued for (`flock`s) are given back: nothing here releases them by name.
+    # Ending the processes closes their descriptors, and that is how the slots this run held
+    # (`flock`s) are given back: nothing here releases them by name.
     #
     # The record in the lock file is not a descriptor, and closing the fd does not clear it: a
     # record naming this run's own pid is what the next job reads as "this checkout is busy", so
@@ -2393,9 +2384,9 @@ $testStateMutex = New-Object System.Threading.Mutex($false, 'Global\CamelTestSta
 # here is read back by this script, and every write is best-effort: a locked or unwritable file
 # must never fail a build or a plan.
 #
-# The registry is also where the token pool is read: `tokens`, `tokensPeak` and `pool` in these rows
-# are the run's own reading of `/tmp/camel-tokens` (see the `HOST_TOKENS` handler below), and a row
-# that has no `tokens` field says the pool was never read -- it does not say the pool was empty.
+# The registry is also where the slots are read: `slots` and `slotsInUse` in these rows are the run's
+# own reading of the host's slots (see the `HOST_SLOTS` handlers below), and a row that has no
+# `slots` field says the host never reported them -- it does not say no slot was held.
 $runRegistryPath = Join-Path $cfg.stateDir 'run-registry.jsonl'
 $runRegistryMutex = New-Object System.Threading.Mutex($false, 'Global\CamelRunRegistry')
 
@@ -2651,16 +2642,13 @@ function Publish-Run {
         }
         $run.updatedAt = $now.ToString('o')
         # A field that was never read is *absent*, not null: the reader of this file is told
-        # "nobody reported" by the key not being there, and by nothing else. Tokens and the pool are
-        # the fields this happens to; every other field is written from the run's first row.
+        # "nobody reported" by the key not being there, and by nothing else. The slot fields are
+        # the ones this happens to; every other field is written from the run's first row.
         $row = @{}
         foreach ($key in $run.Keys) { $row[$key] = $run[$key] }
-        if ($null -eq $run.tokens) {
-            $row.Remove('tokens')
-            $row.Remove('tokensPeak')
-        }
-        if ($null -eq $run.pool.size -and $null -eq $run.pool.inUse) { $row.Remove('pool') }
-        if ($row.ContainsKey('tokens')) { $script:publishedTokens = $row['tokens'] }
+        if ($null -eq $run.slots) { $row.Remove('slots') }
+        if ($null -eq $run.slotsInUse) { $row.Remove('slotsInUse') }
+        if ($row.ContainsKey('slotsInUse')) { $script:publishedSlotsInUse = $row['slotsInUse'] }
         [void](Add-RunRegistryRow -Path $runRegistryPath -Mutex $runRegistryMutex -Row $row)
         # Script scope: a plain assignment here would create a local and leave the throttle outside
         # reading the old value, which would publish on every line.
@@ -2850,8 +2838,8 @@ $publishClock = @{ at = [datetime]::MinValue }
 # alive, not that the run is doing anything.
 $stageStartedAt = $startedAt
 $publishedPhase = $null
-# The last `tokens` value actually written, so a heartbeat can say whether the pool reading moved.
-$publishedTokens = $null
+# The last `slotsInUse` value actually written, so a heartbeat can say whether that reading moved.
+$publishedSlotsInUse = $null
 
 # One line per run for the panel's run registry. The fields that say *how* this run was scheduled
 # are reported by the host itself and not guessed here: `overlapping` names the other runs that were
@@ -2891,12 +2879,11 @@ $run = @{
     loadAtStart     = if ($null -ne $loadStart) { "$([math]::Round($loadStart[0], 2))" } else { $null }
     loadAtEnd       = $null
     queuedAt        = $null
-    # Which gate `queuedAt` measured. Old rows have no such field and were all slot waits; a row that
-    # says `token` waited for the token pool. One field cannot mean two things across one file, so the
-    # gate is named beside the time instead of being inferred by whoever reads it -- and the reading
-    # rule is written down in `README.md`: a row *without* this field is a transition-period row and
-    # may only be read as `slot`, because every row written from now on says which gate it was. A
-    # default that happens to be right for the old rows is not a field that answers the question.
+    # Which gate `queuedAt` measured. There is one gate now -- the slot of the run's kind -- so every
+    # row written from here on says `slot`; the field stays because a row *without* it is a
+    # transition-period row and may only be read as `slot`, and that reading rule is written down in
+    # `README.md`. A default that happens to be right for the old rows is not a field that answers the
+    # question.
     queuedAtKind    = $null
     queueSeconds    = $null
     buildStartedAt  = $null
@@ -2907,11 +2894,11 @@ $run = @{
     buildExit       = $null
     done            = 0
     total           = 0
-    # `jobs` is the ceiling the host opened the plan run at (`HOST_JOBS`: the request, capped at 16);
+    # `jobs` is the width the host opened the plan run at (`HOST_JOBS`: the request, capped at 16);
     # `jobsRequested` is what the caller wrote on the command line. They are two fields because they
-    # are two facts. Neither says how many cases ran at once: every case takes a token when it starts,
-    # so that number is whatever the pool could spare from one moment to the next, and the run's own
-    # `[TOKEN]` line carries the peak. `buildJobs` is what the token pool handed the build.
+    # are two facts. Neither says how many cases ran at once -- the plan runs at that width from its
+    # first case to its last, and nothing narrows it mid-run. `buildJobs` is the width the build slot
+    # ran at (`HOST_BUILD_JOBS`).
     jobs            = $null
     jobsRequested   = $Jobs
     buildJobs       = $null
@@ -2931,15 +2918,13 @@ $run = @{
     plan            = @($Plan)
     target          = if ($Plan.Count -gt 0) { $Plan[0] } else { '' }
     lastLine        = "[camel-remote] pushing $branch to $sshHost"
-    # The token pool, as this run reads it on the host (`HOST_TOKENS` below). `tokens` is this run's
-    # own share, `tokensPeak` the highest share seen while it ran -- a sampled peak, resolution one
-    # heartbeat, which is stated rather than dressed up as an exact maximum. `pool` is what the pool
-    # itself said at that reading. Until the first reading these three keys are *absent* from the
-    # row, not null and never zero: "no row said anything" and "the pool was empty" must not look
-    # alike on a panel, because zero reads as permission to start another run.
-    tokens          = $null
-    tokensPeak      = $null
-    pool            = @{ size = $null; inUse = $null }
+    # The slots this run holds, as the host names them (`HOST_SLOTS_HELD=<build>/<test>`, `none`
+    # for a kind it does not hold), and how many runs of its kind held a slot at the last report
+    # (`HOST_SLOTS held=N`). Until the host says either, the key is *absent* from the row, not null
+    # and never zero: "no row said anything" and "nothing else was running" must not look alike on a
+    # panel, because zero reads as permission to start another run.
+    slots           = $null
+    slotsInUse      = $null
     # Set when the build ran and made no step: the tree is already the latest and the install below it
     # is this tree's own, so a run that ends without its plan is not a build that failed to happen.
     buildUptodate   = $false
@@ -3544,7 +3529,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
     # must be the runner (after any other assignments), or the runner names its own directory and the
     # fetch after the plan finds nothing. A plan command shaped otherwise is refused here, not there.
     if ($runPlan -ne ':') {
-        $runPlan = $runPlan.Replace('cd $R/ && ', "cd `$R/ && CAMEL_TEST_RUN_NAME='$runName' $wholeWidthText$hostEnvText")
+        $runPlan = $runPlan.Replace('cd $R/ && ', "cd `$R/ && CAMEL_TEST_RUN_NAME='$runName' $hostEnvText")
         if ($runPlan -notmatch "CAMEL_TEST_RUN_NAME='[^']*' (\w+='[^']*' )*node ") {
             throw "camel-remote: the plan command does not hand its run name to the runner: $runPlan"
         }
@@ -3587,8 +3572,8 @@ trap 'echo "[camel-remote] test slot returned"; exec 9>&-' EXIT
         $runPlan = $testSlotHead + $runPlan
     }
 
-    # The plan runs as a child of `camel-run`, which takes tokens for it and holds them until that
-    # command exits. The command travels as a file, byte for byte: quoting it into `bash -c` would rewrite it,
+    # The plan runs as a child of `camel-run`, which holds the test slot for it until that command
+    # exits. The command travels as a file, byte for byte: quoting it into `bash -c` would rewrite it,
     # and a rewritten command is exactly how a run ends up looking normal while running less.
     #
     # NOT `exec`, and that is not style. This script's last lines are the run's own report of its
@@ -3596,7 +3581,7 @@ trap 'echo "[camel-remote] test slot returned"; exec 9>&-' EXIT
     # and `exec` replaces the shell that would print them, so a plan started that way finishes and
     # the marker is never written; the caller then has every reading and no exit, which is the
     # defect the marker exists to end. The two halves cannot both hold. It takes the EXIT trap with
-    # it as well (`trap finish_probe EXIT`, which takes the end load and stops the token reporter),
+    # it as well (`trap finish_probe EXIT`, which takes the end load and stops the slot reporter),
     # because a replaced shell has no exit to trap.
     #
     # Measured on the merged tree 2026-11-25 (`-Plan smoke`): with `exec` the stream carried
@@ -3645,7 +3630,7 @@ trap 'echo "[camel-remote] test slot returned"; exec 9>&-' EXIT
     $rowsChannel = [bool]($ListKnown -and ($planArgs -or $Changed))
     # `( ... ) 6>&-`: the plan is the one child that runs for hours with compilers under it, so it is
     # the one whose inheritance of the checkout lock's fd 6 matters most -- a plan left behind by a
-    # dead run kept a whole checkout unavailable (see the note beside the token reporter below). A
+    # dead run kept a whole checkout unavailable (see the note beside the slot reporter below). A
     # subshell changes nothing else: `code=${PIPESTATUS[0]}` is the subshell's status, which is the
     # plan's, because it is the subshell's last command.
     # The plan's output is kept on the host as it streams, so the check after it can ask whether the
@@ -3677,10 +3662,9 @@ SUMMARYCHECK
 '@.Replace('RUNPLAN', $runPlanExec).Replace('SUMMARYCHECK', $summaryCheck).Replace('TEETMP', "$remoteScratch/plan.out")
     }
 
-    # The width the plan asks for: 8 processes, narrowed by -Jobs and never widened. It is a ceiling,
-    # not a promise: `camel-run plan` runs the plan with that many workers and says it as `HOST_JOBS=`
-    # (the number the registry records), and each case takes a token from the pool when it starts, so
-    # how many of the workers are running is the pool's decision from one moment to the next.
+    # The width the plan asks for: 8 processes, narrowed by -Jobs and never widened. `camel-run plan`
+    # runs the plan at that width from its first case to its last and says it as `HOST_JOBS=` (the
+    # number the registry records); nothing narrows it mid-run.
     # `-UpdateGolden` rewrites files and runs one test at a time whatever --jobs says (run-tests.mjs),
     # so its width is 1.
     $jobsBudget = if (-not ($planArgs -or $Changed)) {
@@ -3715,7 +3699,8 @@ fi
     # The two marks are PowerShell-side facts and have to be written into the host text: a
     # single-quoted here-string interpolates nothing, so `GPUCLASSMARK` and `KINDMARK` are placed
     # after construction. `GPUCLASSMARK` is decided by the target paths this invocation resolved
-    # (`-Plan` naming a `gpu` directory or file); `KINDMARK` is this run's token class.
+    # (`-Plan` naming a `gpu` directory or file); `KINDMARK` is this run's slot class (`reserved` or
+    # `lane`).
     $jobsBudget = $jobsBudget.Replace('GPUCLASSMARK', $planIsGpuPlan.ToString()).Replace('KINDMARK', $budgetKind)
     # The editor grammar's snapshot tests skip without their dev dependencies, and this helper runs
     # `npm run build`, which is not the repo's install step. A fresh checkout would therefore skip
@@ -3797,9 +3782,9 @@ echo '[camel-remote] the host checkout is clean again: its copy of the AST recor
     # own exit condition. The files travel back on this stream (base64 between two markers), never
     # a second connection, and the caller writes them after the run.
     #
-    # `run-quiet` hands each command a token: `stdlib-reference --write` compiles the examples it
-    # documents, and a generation that skipped the pool would quietly be the heaviest thing on the
-    # host. Standard input is /dev/null for the same reason the checkers use it.
+    # The generators run under this run's own slot, like the checkers do: `stdlib-reference --write`
+    # compiles the examples it documents, and the width it does that at is the run's, not a second
+    # admission of its own. Standard input is /dev/null for the same reason the checkers use it.
     $generateStage = if ($Generate) {
         $generatedBlocks = New-Object System.Collections.Generic.List[string]
         $generatedBlocks.Add('genfail=0')
@@ -3961,12 +3946,10 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
         }
         # The install is named rather than left to the default (this tree's out/latest): a Debug run
         # builds out/debug, and this check must measure the tag the run built and -NoBuild guarded.
-        # A checker that compiles is handed the width the caller asked for and narrows it to the
-        # tokens it can get: the pool is the only thing that knows how many workers the host can
-        # carry right now, and this side is not.
-        # Every checker runs under a token (see the generator), because a check that skipped the pool
-        # would be the one path where the count of our processes went above it, every run, silently.
-        # Waiting for a token here is the price of that and not a cost to be optimised away.
+        # A checker that compiles is handed the width the caller asked for, and it runs under this
+        # run's own slot: the count of our processes on the host is the slots' business and not each
+        # checker's. A checker that started outside a slot would be the one path where that count went
+        # above it, every run, silently -- which is what `scripts/host-slots-guard.sh` refuses.
         $checkBlocks += Get-CamelCheckerBlock -Name $checkName -Spec $checkerSpec `
             -VerifyTag $verifyTag -Jobs $Jobs -RemoteScratch $remoteScratch
     }
@@ -3975,9 +3958,9 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
     # The shape of a `reportOnly` entry, for a thing that is not a checker: the plan run's output is
     # captured, one machine-readable line is printed, and the exit code never reaches `checkfail`.
     # Three differences are the reading's own, and each is why the line can be trusted:
-    #   * it is a plan run (`scripts/test.js`, on the caller's -Jobs), and it takes its own tokens
-    #     from the pool -- it is a second plan run and not a reader of the first one, and a number
-    #     taken while five other lanes are running plans is a different number;
+    #   * it is a plan run (`scripts/test.js`, on the caller's -Jobs) under this run's test slot --
+    #     it is a second plan run and not a reader of the first one, and a number taken while five
+    #     other lanes are running plans is a different number;
     #   * `--tier all` rather than the caller's `-Tier`: `test/plans/gpu` is a directory, so it is read
     #     at a tier, and the default `fast` layer would leave out the slow cases this observation
     #     exists for (the header states this trap);
@@ -3990,11 +3973,10 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
     if ($gpuWanted) {
         $gpuReadingFile = "$remoteScratch/$gpuObservationName.out"
         $gpuCompareFile = "$remoteScratch/$gpuObservationName-comparability.json"
-        # A second plan run, after the first one's tokens were given back: it takes tokens again
-        # through `camel-run plan`, asking for 16 at most (-Jobs can only narrow it) and running at
-        # what the pool gives. The width asked for is computed here because the command is also
-        # printed in the header, and two different asks in those two places is how a reading starts
-        # lying about itself.
+        # A second plan run, under the same test slot the first one holds: it asks for 16 at most
+        # (-Jobs can only narrow it) and runs at that width. The width asked for is computed here
+        # because the command is also printed in the header, and two different asks in those two
+        # places is how a reading starts lying about itself.
         $gpuJobs = [Math]::Min($Jobs, 16)
         $shownGpu = "node scripts/test.js test/plans/gpu --jobs $gpuJobs --tier fast,slow"
         $gpuBlock = @"
@@ -4004,7 +3986,7 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
 # question (`test/tools/have-cuda-device.mjs`, the same probe the gpu plans' own `skip_unless`
 # asks), and it is asked before the sweep: on a host without one the sweep names a different red
 # set every run, and comparing that with a recorded set would put a machine's noise in front of the
-# code. The probe starts the compiler, so it takes a token like every other process this run starts.
+# code. The probe runs under this run's slot, like every other process this run starts.
 echo '[camel-remote] --- $($gpuObservationName): node test/tools/have-cuda-device.mjs 0 ---'
 gpu_probe_file='$remoteScratch/$gpuObservationName-device.out'
 CAMEL_JOBS=1 "`$CAMEL_RUN" plan --lane "`${CAMEL_LANE:-}" --branch "`${CAMEL_BRANCH:-}" -- bash -c 'node test/tools/have-cuda-device.mjs 0' > "`$gpu_probe_file" 2>&1
@@ -4030,19 +4012,19 @@ else
     # unread window like a missing figure rather than as an excuse for every red the sweep reports.
     echo "check=$($gpuObservationName)-comparability {\"comparable\":true,\"reason\":null,\"sentence\":\"the comparability of this window was not read (load-comparable.mjs exit `$gpu_compare_code)\",\"device\":{\"asked\":false,\"cards\":[],\"busy\":[],\"readError\":\"\"}} ordinals=`$gpu_ordinals"
 fi
-# The observation is a plan run like any other: `camel-run plan` opens it at the width asked for and each
-# case takes one token from the pool. A case that gets no token within the wait is 'no token' in the
-# runner's summary, which is a reading that was not taken and not a red.
+# The observation is a plan run like any other: `camel-run plan` opens it at the width asked for, and
+# the cases run at that width from the first to the last. A run that took no reading exits 2, which
+# is a reading that was not taken and not a red.
 # The sweep's own clock starts here, because the checks stage's seconds carry it: a lane
 # comparing that number with an earlier run's has to be able to see what the extra time was.
 gpu_started_ns=`$(date +%s%N)
 CAMEL_JOBS=$gpuJobs "`$CAMEL_RUN" plan --lane "`${CAMEL_LANE:-}" --branch "`${CAMEL_BRANCH:-}" -- bash -c 'node scripts/test.js test/plans/gpu --jobs "`$CAMEL_JOBS" --tier fast,slow' > '$gpuReadingFile' 2>&1
 gpu_code=`$?
 if [ "`$gpu_code" -eq 2 ]; then
-    # The runner exits 2 when it took no reading: some case got no token within the wait, nothing
-    # started, or the transcript fell short of the count. None of these is a red; this observation
-    # decides nothing, so it says it did not read and goes.
-    echo '[camel-remote] $($gpuObservationName): the runner took no reading (exit 2: a case got no host token, nothing started, or the transcript fell short), so the gpu layer was not read'
+    # The runner exits 2 when it took no reading: nothing started, or the transcript fell short of
+    # the count. Neither is a red; this observation decides nothing, so it says it did not read and
+    # goes.
+    echo '[camel-remote] $($gpuObservationName): the runner took no reading (exit 2: nothing started, or the transcript fell short), so the gpu layer was not read'
     echo "check=$($gpuObservationName) total=unknown pass=unknown fail=unknown skip=unknown refused=unknown red=[unknown] red_more=0 seconds=0 state=noslot mode=report"
 else
     gpu_ms=`$(( (`$(date +%s%N) - gpu_started_ns) / 1000000 ))
@@ -4240,7 +4222,7 @@ fi
 else
     # Two different things can make the probe exit non-zero, and they must not read the same: the
     # probe answering "no usable device here" is a fact about the machine, while a probe that never
-    # started (the pool gave it no token) is a reading that was not taken. The probe's own sentence
+    # started (the runner took no reading) is a reading that was not taken. The probe's own sentence
     # is what tells them apart -- and it is also what keeps "no driver", "no visible device" and
     # "the device is held by another process" apart, because a single sentence written here would
     # flatten those three into one.
@@ -5128,8 +5110,8 @@ others_now() {
     awk -v me='$($run.runId)' -v now="`$(date +%s)" 'NF >= 4 { if (`$1 == me) next; if (now - `$4 > 21600) next; printf "%s%s:%s", sep, `$1, `$3; sep = "," }' "`$RUN_NOTE_DIR"/* 2>/dev/null
 }
 finish_probe() {
-    # The pool reporter is a background loop; it must not outlive the run that started it.
-    [ -n "`${tokens_reporter:-}" ] && kill "`$tokens_reporter" 2>/dev/null
+    # The slot reporter is a background loop; it must not outlive the run that started it.
+    [ -n "`${slots_reporter:-}" ] && kill "`$slots_reporter" 2>/dev/null
     echo "HOST_LOAD_END=`$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo unknown)"
     echo "HOST_OVERLAP_END=`$(others_now)"
     rm -f "`$RUN_NOTE_DIR/'$($run.runId)'"
@@ -5269,7 +5251,7 @@ echo '__CAMEL_REMOTE_SYNCED__'
 # that can outlive one step -- this reporter, the build, the plan, the two installers -- is started
 # with fd 6 closed, and the lock is held by this shell alone.
 ) 6>&- &
-tokens_reporter=`$!
+slots_reporter=`$!
 if [ '$NoBuild' = 'True' ]; then
     # --- which install this run reads ---------------------------------------
     # A ``-NoBuild`` run reads a build of *these sources*, and this tree's own out/<tag> is the first
@@ -5468,15 +5450,13 @@ if [ '$NoBuild' != 'True' ]; then
         echo "[camel-remote] out/$verifyTag is a symlink left by an earlier -NoBuild run (it points at `$(readlink "out/$verifyTag")); removing the link, so this build writes its own install"
         rm -f "out/$verifyTag"
     fi
-    # --- the build, on the token pool ----------------------------------------
-    # A build is a set of worker processes like anything else this host runs, so it takes tokens
-    # instead of one of two fixed slots: one token per compile, held while that compile runs. Its
-    # width is therefore whatever the pool can give from moment to moment, the same way a plan run's
-    # cases take theirs one at a time.
+    # --- the build, at the width its slot hands it ---------------------------
+    # A build is a set of worker processes, and its width is fixed before the first compiler starts:
+    # the build slot hands it ten, and nothing narrows or widens it while it runs.
     #
-    # The build is bounded on progress, not on its total. On a host other work has filled, the pool
-    # hands a build the width that is free, and every unit rebuilt at a width of one or two is slow,
-    # not hung: a bound on the total stopped such a build halfway and left the run with no reading
+    # The build is bounded on progress, not on its total. On a host other work has filled, a build
+    # runs slower rather than narrower, and a bound on the total stopped such a build halfway and left
+    # the run with no reading
     # at all. What says a build is stuck is that the generator's step number has stopped changing --
     # it writes one line per finished step, ``[k/n]`` -- so the bound is the time since the last step
     # that finished, and a build that keeps finishing steps runs to its end whatever it takes. The
@@ -5488,13 +5468,11 @@ if [ '$NoBuild' != 'True' ]; then
     rm -f "`$CCACHE_STATSLOG"
     ninja_log="`$R/build/.ninja_log"
     ninja_before=`$( [ -f "`$ninja_log" ] && wc -l < "`$ninja_log" || echo 0 )
-    # The width is fixed at ten, and the machine's load does not change it. A build that runs
-    # beside other work takes longer; it does not shrink, and it never runs at one. The width used
-    # to be handed to the build by a token pool, which on a busy host gave it two or three workers
-    # and turned a corner of the tree into a queue of single-file compiles -- a build at
-    # width one is what made a whole-tree build take an hour and a half. A host whose other users
-    # fill the cores answers a build of ten by running each compile slower, which is the slower
-    # answer we accept; asking the pool first was the slower answer we stopped accepting.
+    # The width is fixed at ten, and the machine's load does not change it. A build that runs beside
+    # other work takes longer; it does not shrink, and it never runs at one. A host whose other users
+    # fill the cores answers a build of ten by running each compile slower, which is the slower answer
+    # we accept; a build that re-derived its width from the load was the slower answer we stopped
+    # accepting -- a whole-tree build at width one took an hour and a half.
     build_width=10
     # `-BuildJobs` names a smaller width for a lane with low-priority work, and the tool refuses a
     # width below four before anything is transferred; 0, the default, leaves the build at ten. The
@@ -5558,7 +5536,7 @@ build_started_s=`$(date +%s)
     build_group_cpu() {
         ps -o cputimes= -g "`$build_pid" 2>/dev/null | awk '{s += `$1} END {printf "%.2f\n", s + 0}'
     }
-# ``6>&-`` for the reason beside the reporter above: the token wrappers under this build are the
+# ``6>&-`` for the reason beside the reporter above: the compilers under this build are the
     # processes that were still holding the checkout lock a day after their run died.
     CMAKE_BUILD_PARALLEL_LEVEL="`$build_width" setsid bash -c '$buildCmd 2>&1 | tee "`$1"; exit "`${PIPESTATUS[0]}"' _ "`$build_progress" 6>&- &
     build_pid=`$!
@@ -5572,7 +5550,7 @@ build_started_s=`$(date +%s)
         build_now=`$(date +%s)
         build_total=`$(( build_now - build_started_s ))
         # The step number is read from the build's own log, not from the log's mtime: a compiler warning
-        # or a token line moves the mtime without a step finishing, and reading that as progress is how
+        # or a warning line moves the mtime without a step finishing, and reading that as progress is how
         # a stuck build stays alive.
         build_step=`$(tail -c 400000 "`$build_progress" 2>/dev/null | grep -oE '\[[0-9]+/[0-9]+\]' | tail -1)
         build_cpu=`$(build_group_cpu)
@@ -5706,7 +5684,7 @@ run_note plan
 # asks for 1.
 $jobsBudget
 # Taken before this run's own runner starts: every process this counts is a plan running BESIDE this
-# one. A run started by hand over ssh holds no tokens, so this is the number that says whether the
+# one. A run started by hand over ssh holds no slot, so this is the number that says whether the
 # reading about to be taken was taken in company. One line, and the caller carries it into 'busy'.
 echo "HOST_TEST_PROCS_AT_START=`$(pgrep -fc 'run-tests\.mjs' 2>/dev/null || echo 0)"
 $planMarker
@@ -5863,8 +5841,9 @@ exit `$code
 
     # The script travels as a file: a string piped into `ssh bash -s` arrives with the pipe's
     # encoding, and a CR before a newline makes `exit 0` fail with "numeric argument required".
-    # The plan command, byte for byte. `camel-run plan` executes this file and holds its tokens for as long
-    # as it runs, so the command the gate meant to run and the command that ran are the same characters.
+    # The plan command, byte for byte. `camel-run plan` executes this file and holds the test slot for
+    # as long as it runs, so the command the gate meant to run and the command that ran are the same
+    # characters.
     $planFile = Join-Path $scratch 'plan.sh'
     [System.IO.File]::WriteAllText($planFile, ($runPlan -replace "`r`n", "`n") + "`n",
         (New-Object System.Text.UTF8Encoding($false)))
@@ -5902,22 +5881,26 @@ exit `$code
             $script:remoteMarks.Add([pscustomobject]@{ name = $Matches[1]; ms = [int]$Matches[2] })
             return
         }
-            # The registry's heartbeat and its token reading. The host reports the pool every 10 s
-            # whether or not the work prints anything, and a row written here carries `stageSeconds`
-            # -- a number that changes because the stage is still running -- so "alive and quiet"
-            # stays a different reading from "dead". Neither line is printed: ten a minute would
-            # drown the run they measure, and the registry is where a reader looks.
-            if ($cleanLine -match '^HOST_TOKENS mine=(\d+) inuse=(\d+) size=(\d+)\s*$') {
-                $mine = [int]$Matches[1]
-                $run.tokens = $mine
-                if ($null -eq $run.tokensPeak -or $mine -gt $run.tokensPeak) { $run.tokensPeak = $mine }
-                $run.pool = @{ size = [int]$Matches[3]; inUse = [int]$Matches[2] }
+            # The registry's heartbeat and its slot reading. The host reports how many runs of this
+            # run's kind hold a slot every 10 s whether or not the work prints anything, and a row
+            # written here carries `stageSeconds` -- a number that changes because the stage is still
+            # running -- so "alive and quiet" stays a different reading from "dead". Neither line is
+            # printed: ten a minute would drown the run they measure, and the registry is where a
+            # reader looks.
+            if ($cleanLine -match '^HOST_SLOTS\s+held=(\d+)\s*$') {
+                $run.slotsInUse = [int]$Matches[1]
                 $sincePublish = ((Get-Date) - $publishClock.at).TotalSeconds
                 # A reading that moved is worth a row, at most one every 10 s; when nothing moved, a
                 # heartbeat row at most one every 60 s (the panel treats five silent minutes as dead).
-                if (($run.tokens -ne $publishedTokens -and $sincePublish -ge 10) -or $sincePublish -ge 60) {
+                if (($run.slotsInUse -ne $publishedSlotsInUse -and $sincePublish -ge 10) -or $sincePublish -ge 60) {
                     Publish-Run
                 }
+                return
+            }
+            # The slots this run holds, printed once by the host when it has taken them.
+            if ($cleanLine -match '^HOST_SLOTS_HELD=(\S+)$') {
+                $run.slots = $Matches[1]
+                Publish-Run
                 return
             }
             if ($cleanLine -match '^HOST_ALIVE\s*$') {
@@ -6499,7 +6482,7 @@ exit `$code
             }
             # A queue is a wait for a slot now, and the wait is this side's own: a run that finds every
             # slot it may take held prints its waiting line and blocks there, so the only queue a run
-            # records is the one before it started. Nothing here waits for a token, so no line on the
+            # records is the one before it started. Nothing here waits for a token any more, so no line on
             # host's stream starts a queue.
             if ($cleanLine -match '^\[camel-remote\] waiting for a free (build|test) slot') {
                 if ($null -eq $queueStartedAt) { $queueStartedAt = Get-Date }
@@ -6508,7 +6491,7 @@ exit `$code
                 # Which gate this wait was for. `queuedAt` keeps one meaning ("waiting for admission
                 # began here") and this field says which gate it was, rather than the same key meaning
                 # two things across one file.
-                $run.queuedAtKind = 'token'
+                $run.queuedAtKind = 'slot'
                 $run.queueSeconds = [int]((Get-Date) - $queueStartedAt).TotalSeconds
                 $run.lastLine = $cleanLine
                 Set-BuildPhase 'queued' $cleanLine
@@ -7317,7 +7300,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
             Write-Host "[camel-remote] gpu-plans: nothing was compared with $gpuBaselineRel, and this run's exit code does not come from the gpu layer"
         } elseif ($gpuReading.state -ne 'read') {
             $why = if ($gpuReading.state -eq 'noslot') {
-                'the host gave it no token, so the gpu layer was not read'
+                'the runner took no reading, so the gpu layer was not read'
             } else {
                 'the sweep printed no summary, so the gpu layer was not read'
             }
