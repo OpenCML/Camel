@@ -297,9 +297,18 @@ function selfCheck() {
 
     if (!compareSets(new Set(checkSaid.words.keys()), checkFound.keys, '--gc-check words', report)) failed = true
     if (!compareSets(new Set(stressSaid.words.keys()), stressFound.keys, '--gc-stress keys', report)) failed = true
-    if (!compareSets(new Set(checkSaid.words.get('verify') || []), checkFound.values.get('verify') || new Set(), '--gc-check verify=', report)) {
-        failed = true
+    // Every key whose value is a list of words, not only `verify`: a value that drifts is the same
+    // defect as a key that drifts and harder to see -- a table still listing `minor` while the parser
+    // refuses it would let a plan write a word the CLI has stopped taking. `--gc kind` is not compared
+    // here: its words are read by `mm::parseCollectorMode`, not by this file's `splitSpec` blocks.
+    const compareValues = (said, found, what) => {
+        for (const [key, values] of said.words) {
+            if (!Array.isArray(values)) continue
+            if (!compareSets(new Set(values), found.values.get(key) ?? new Set(), `${what} ${key}=`, report)) failed = true
+        }
     }
+    compareValues(checkSaid, checkFound, '--gc-check')
+    compareValues(stressSaid, stressFound, '--gc-stress')
     if (!compareSets(new Set(gcSaid.words.keys()), gcFound, '--gc keys', report)) failed = true
 
     // A block whose words this table does not mention at all would pass every comparison above by
