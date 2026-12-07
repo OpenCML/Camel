@@ -159,6 +159,13 @@ class GCGraph;
 /// graph.
 bool isUnreadClosure(const GCGraph &graph, gc_node_ref_t ref);
 
+/// Whether a static slot of this type has to be walked when the graph references a static area
+/// holds are collected: the type is traced by the graph and its shape is known. A `Ref` holds a
+/// reference to a value and not to a graph, and a composite whose shape is not resolved yet does
+/// not say what it holds. Both the encoder and the two readers of a frozen graph's static area
+/// ask this one question, so it is answered here once.
+bool shouldTraverseStaticSlotType(camel::core::type::Type *type);
+
 /// The live set of a frozen graph, the same walk `liveNodesOf(const GraphDraft &)` runs (one
 /// kernel, two faces): the nodes backward reachable from entry, exit, output, return, the norm and
 /// `with` ports and the closure nodes the graph exports, over the norm, `with`, control and sync

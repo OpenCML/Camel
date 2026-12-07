@@ -320,6 +320,16 @@ using camel::core::type::TupleType;
 using camel::core::type::Type;
 using camel::core::type::TypeCode;
 
+bool shouldTraverseStaticSlotType(Type *type) {
+    if (type == nullptr || !type->isGCTraced() || type->code() == TypeCode::Ref) {
+        return false;
+    }
+    if (type->isComposite() && !static_cast<camel::core::type::CompositeType *>(type)->resolved()) {
+        return false;
+    }
+    return true;
+}
+
 namespace {
 
 struct FixedBufferAllocator final : camel::core::mm::IAllocator {
@@ -494,16 +504,6 @@ template <typename T> void pushUnique(std::vector<T> &items, T value) {
     if (std::find(items.begin(), items.end(), value) == items.end()) {
         items.push_back(value);
     }
-}
-
-bool shouldTraverseStaticSlotType(Type *type) {
-    if (type == nullptr || !type->isGCTraced() || type->code() == TypeCode::Ref) {
-        return false;
-    }
-    if (type->isComposite() && !static_cast<camel::core::type::CompositeType *>(type)->resolved()) {
-        return false;
-    }
-    return true;
 }
 
 /// The regions of a graph are a tree rooted at the body, every node is in one of them, and the
@@ -3064,7 +3064,7 @@ uint64_t GCGraph::nodeContentHash(gc_node_ref_t ref) const {
         }
     };
     const auto mixValue  = [&mix](const auto &value) { mix(&value, sizeof(value)); };
-    const auto mixInputs = [&mix, &mixValue](std::span<const gc_node_ref_t> inputs) {
+    const auto mixInputs = [&mixValue](std::span<const gc_node_ref_t> inputs) {
         mixValue(static_cast<uint64_t>(inputs.size()));
         for (gc_node_ref_t input : inputs) {
             mixValue(input);

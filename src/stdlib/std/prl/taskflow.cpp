@@ -76,11 +76,6 @@ using camel::runtime::kInvalidNodeRef;
 /// builder left unordered -- an effect on an `unordered` resource, or two nodes of different
 /// resources in a body that is no `sync` block -- and never a pair it ordered.
 
-struct TaskflowHigherOrderCallSite {
-    GCGraph *runtimeGraph = nullptr;
-    Tuple *closure        = nullptr;
-};
-
 inline runtime_data_idx_t dataIndexOf(const GCGraph *graph, gc_node_ref_t nodeRef) {
     const auto *node = graph ? graph->node(nodeRef) : nullptr;
     GUARD(node != nullptr, "Taskflow runtime node lookup resolved to null.");
@@ -107,23 +102,9 @@ slot_t readForwardedRuntimeValue(GCGraph *graph, gc_node_ref_t nodeRef, Frame *f
 }
 
 // The collector moves objects. A task of a higher-order operator therefore does not keep the
-// array, the function value or a scratch array by address: it reads them, inside its region,
-// from where the collector updates them (the frame of the operator's node, a root handle).
+// array by address: it reads it, inside its region, from where the collector updates it (the
+// frame of the operator's node, a root handle).
 inline Array *arrayAt(Frame *frame, runtime_data_idx_t idx) { return frame->get<Array *>(idx); }
-inline Tuple *closureAt(Frame *frame, runtime_data_idx_t idx) {
-    Function *func = frame->get<Function *>(idx);
-    return func ? func->tuple() : nullptr;
-}
-
-TaskflowHigherOrderCallSite
-makeHigherOrderCallSite(camel::execute::RunPrograms &programs, Function *func) {
-    auto *runtimeGraph = func ? programs.graphOf(func) : nullptr;
-    GUARD(runtimeGraph != nullptr, "Taskflow higher-order call requires a runtime graph target.");
-    return {
-        .runtimeGraph = runtimeGraph,
-        .closure      = func ? func->tuple() : nullptr,
-    };
-}
 
 } // namespace
 

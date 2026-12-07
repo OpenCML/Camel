@@ -572,10 +572,6 @@ std::optional<FoundPass> findDescriptor(const context_ptr_t &ctx, const std::str
 }
 
 
-/// Resolves one specification: the pass name and its `key=value` words. Prints nothing.
-std::optional<camel::execute::detail::ParamProblem>
-valueProblem(const std::string &name, const PassArgs &args);
-
 /// Resolves the function-valued parameters of one call: the word names a function of a library
 /// module (`<module>::<function>`, the module being the path the name lies on, as
 /// camel/common/ref.h states it), and the value the pass reads is that function. The function is

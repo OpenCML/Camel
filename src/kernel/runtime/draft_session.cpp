@@ -70,16 +70,6 @@ template <typename T> void hashCombine(size_t &seed, const T &value) {
     seed ^= h + 0x9e3779b97f4a7c15ull + (seed << 6) + (seed >> 2);
 }
 
-bool shouldTraverseStaticSlotType(Type *type) {
-    if (type == nullptr || !type->isGCTraced() || type->code() == TypeCode::Ref) {
-        return false;
-    }
-    if (type->isComposite() && !static_cast<camel::core::type::CompositeType *>(type)->resolved()) {
-        return false;
-    }
-    return true;
-}
-
 RuntimeDraftIdentity makeRuntimeDraftIdentity(GCGraph *graph) {
     ASSERT(graph != nullptr, "Runtime draft identity requires a non-null source graph.");
     return RuntimeDraftIdentity{
@@ -793,7 +783,7 @@ bool sameContent(const GCGraph &before, const GCGraph &after) {
     // under `equals` (the names in a type's key erased) are the same content, which is the whole
     // point of a type having no identity but its structure.
     const auto &table    = camel::core::type::TypeTable::instance();
-    const auto sameNodes = [&sameArray, &table](const GCNode *x, const GCNode *y, size_t n) {
+    const auto sameNodes = [&table](const GCNode *x, const GCNode *y, size_t n) {
         if (n == 0) {
             return true;
         }

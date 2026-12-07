@@ -397,59 +397,8 @@ bool writesOwnYield(const AST::node_ptr_t &node) {
     return false;
 }
 
-/// Whether `node` reads the name `name` of its own: a function or a lambda written in it has a
-/// body and locals of its own (language reference 7.3.1), and a declaration of the same name hides
-/// this one from there on, so neither is read of it. Used for the one question the generator's
-/// machine asks of a name: whether a `yield` cuts a local in two.
-bool readsOwnName(const AST::node_ptr_t &node, const std::string &name) {
-    if (node == nullptr) {
-        return false;
-    }
-    if (node->type() == AST::LoadType::Stmt) {
-        const auto &load = node->loadAs<AST::StmtLoad>();
-        if (load->stmtType() == AST::StmtType::Func) {
-            return false;
-        }
-        if (load->stmtType() == AST::StmtType::Data) {
-            bool declares = false;
-            for (const Reference &ref : node->loadAs<AST::DataDeclLoad>()->refs()) {
-                if (ref.toString() == name) {
-                    declares = true;
-                }
-            }
-            if (declares) {
-                // The initializer is read where this declaration stands, so it sees the name the
-                // outer binding gave it; from the declaration on, the name is this one.
-                for (size_t i = 1; i < node->size(); ++i) {
-                    if (readsOwnName(node->at(i), name)) {
-                        return true;
-                    }
-                }
-                return false;
-            }
-        }
-    }
-    if (node->type() == AST::LoadType::Data) {
-        const auto &load = node->loadAs<AST::DataLoad>();
-        if (load->dataType() == AST::DataType::Ref &&
-            node->loadAs<AST::RefDataLoad>()->ref().toString() == name) {
-            return true;
-        }
-        if (load->dataType() == AST::DataType::Func) {
-            return false;
-        }
-    }
-    for (size_t i = 0; i < node->size(); ++i) {
-        if (readsOwnName(node->at(i), name)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-/// The reference `node` makes to the name `name`, or null where it makes none: `readsOwnName`
-/// in the form the report needs, so that the error stands on the name and not on the statement
-/// around it.
+/// The reference `node` makes to the name `name`, or null where it makes none, reported on the
+/// name itself: the error stands on the name and not on the statement around it.
 AST::node_ptr_t nameUseIn(const AST::node_ptr_t &node, const std::string &name) {
     if (node == nullptr) {
         return nullptr;

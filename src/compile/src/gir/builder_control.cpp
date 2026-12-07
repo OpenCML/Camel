@@ -1329,7 +1329,7 @@ Builder::visitTaggedMatch(const GCT::node_ptr_t &gct, node_handle_t scrutinee, T
                 node_handle_t tag  = tagOf(caseNode);
                 caseStep.condition = onTagged ? tag : negateCondition(tag, caseNode);
             }
-            caseStep.bind = [&, caseNode, onTagged, isNull, caseType] {
+            caseStep.bind = [&, caseNode, onTagged, caseType] {
                 if (onTagged) {
                     // `case error` matches the error and binds nothing; the name is bound only
                     // where the pattern wrote one (`case error e`).
@@ -2263,7 +2263,7 @@ node_handle_t Builder::buildBranch(
         for (const arm_ptr_t &arm : armList) {
             writes.push_back(&arm->writes);
         }
-        const auto typeOf = [this](node_handle_t value) {
+        const auto typeOf = [](node_handle_t value) {
             return value != nullptr ? valueTypeOf(nodeTypeOf(value)) : nullptr;
         };
         const auto carry = ssa_.branchCarry(writes, nodeScope_, typeOf);
