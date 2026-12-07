@@ -203,8 +203,22 @@ check_no_force_push
 # character, so a comment quoting one inside a line is a sentence and not a defect, and no pattern
 # of this hook's own decides which lines those are.
 #
-# A push that creates a ref has no base to read a range from; the tree it publishes is read against
-# the empty tree, so the first push of a branch is asked the same question as its last.
+# A push that creates a ref is read from `new_ref_base` below, so the first push of a branch is asked
+# about everything it adds, as its later pushes are.
+#
+# The base a push that creates a ref is read from: the newest commit it shares with the published
+# lines this repository knows (`integration` and `develop` of any remote). Those lines were read by
+# this hook when they were pushed, so what the new ref adds is everything past that commit. A
+# repository that knows no published line has no such commit, and the new ref is read against the
+# empty tree. (Read whole every time, a staging push of a lane to the build host checked every
+# JavaScript file of the repository, one node process each.)
+new_ref_base() {
+    nrb_known=$(git for-each-ref --format='%(objectname)' 'refs/remotes/*/integration' 'refs/remotes/*/develop' 2>/dev/null)
+    nrb_shared=''
+    [ -z "$nrb_known" ] || nrb_shared=$(git merge-base "$1" $nrb_known 2>/dev/null)
+    printf '%s\n' "${nrb_shared:-4b825dc642cb6eb9a060e54bf8d69288fbee4904}"
+}
+
 check_conflict_markers() {
     empty_tree='4b825dc642cb6eb9a060e54bf8d69288fbee4904'
     while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
@@ -217,7 +231,7 @@ check_conflict_markers() {
         esac
         case "$remote_sha" in
             '' | *[!0]*) base="$remote_sha" ;;
-            *) base="$empty_tree" ;;
+            *) base=$(new_ref_base "$local_sha") ;;
         esac
         [ -n "$base" ] || base="$empty_tree"
         # A commit this repository does not hold cannot be sent either -- git refuses that push
@@ -266,7 +280,7 @@ check_js_syntax() {
         [ -n "${local_ref:-}" ] || continue
         [ "$local_ref" != '(delete)' ] || continue
         case "${local_sha:-0}" in *[!0]*) : ;; *) continue ;; esac
-        case "$remote_sha" in '' | *[!0]*) base="$remote_sha" ;; *) base="$empty_tree" ;; esac
+        case "$remote_sha" in '' | *[!0]*) base="$remote_sha" ;; *) base=$(new_ref_base "$local_sha") ;; esac
         [ -n "$base" ] || base="$empty_tree"
         git cat-file -e "$local_sha^{commit}" 2>/dev/null || continue
         git cat-file -e "$base" 2>/dev/null || base="$empty_tree"
