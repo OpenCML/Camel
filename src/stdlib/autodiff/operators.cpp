@@ -36,12 +36,14 @@ using type::type_vec_t;
 using type::TypeCode;
 
 /// grad and with_grad: (f) => the gradient function of f, and (f, has_aux) => the same for a
-/// function whose result is the pair `(value, aux)` (see stdlib/signatures/autodiff.cml).
+/// function whose result is the pair `(value, aux)` when `has_aux` is `true`, or the plain
+/// transform written out when it is `false` (see stdlib/signatures/autodiff.cml).
 /// `argnums` is not a parameter: what is differentiated is the first `with` parameter (design
 /// principles 9.9), and that stays the one way to choose it.
 class GradResolver final : public type::FuncTypeResolver {
   public:
-    explicit GradResolver(bool withValue, bool hasAux) : withValue_(withValue), hasAux_(hasAux) {}
+    explicit GradResolver(bool withValue, bool hasAux, bool requiresNoAux = false)
+        : withValue_(withValue), hasAux_(hasAux), requiresNoAux_(requiresNoAux) {}
 
     std::optional<FunctionType *>
     resolve(const type_vec_t &with, const type_vec_t &norm) const override {
@@ -52,15 +54,24 @@ class GradResolver final : public type::FuncTypeResolver {
         return FunctionType::create({}, {{norm[0], false}}, gradient->functionType);
     }
 
-    /// `has_aux` is a constant and its value has to be `true`: the pair is split, or it is not
-    /// and the plain form is what the writer means (design principles: a rule is one signature,
-    /// so the shape of the result may not follow a value that is only known when the program
-    /// runs). A value the compiler cannot read, and a `false`, are refused with the reason.
+    /// The value names the implementation the call reaches, and the three writings are three rules
+    /// of the name: the plain one (one parameter, `autodiff:grad`), the split one (`has_aux` is
+    /// `true`, `autodiff:grad_aux`) and the plain one written out (`has_aux` is `false`,
+    /// `autodiff:grad_noaux`, whose kernel is the plain kernel). A name may stand for more than one
+    /// implementation and each has its own URI (design principles 5.1); the value choosing between
+    /// them is a compile-time value (`constas`), read where the call is compiled -- so a value the
+    /// program computes names no implementation and is refused with the reason below.
     std::optional<FunctionType *> resolveWith(
         const type_vec_t &with, const type_vec_t &norm,
         type::static_args_t statics) const override {
-        if (hasAux_ && staticBool(statics) != std::optional<bool>(true)) {
-            return std::nullopt;
+        if (hasAux_) {
+            if (staticBool(statics) != std::optional<bool>(true)) {
+                return std::nullopt;
+            }
+        } else if (requiresNoAux_) {
+            if (staticBool(statics) != std::optional<bool>(false)) {
+                return std::nullopt;
+            }
         }
         return resolve(with, norm);
     }
@@ -71,20 +82,38 @@ class GradResolver final : public type::FuncTypeResolver {
         if (!with.empty() || norm.empty() || norm[0]->code() != TypeCode::Function) {
             return std::nullopt;
         }
-        if (norm.size() != expectedNormCount() || (hasAux_ && norm[1]->code() != TypeCode::Bool)) {
+        if (norm.size() != expectedNormCount() ||
+            ((hasAux_ || requiresNoAux_) && norm[1]->code() != TypeCode::Bool)) {
             return std::nullopt;
+        }
+        if (requiresNoAux_) {
+            const std::optional<bool> constant = staticBool(normStatics);
+            if (!constant) {
+                return std::string(
+                    "`has_aux` must be a compile-time value: it names which implementation of the "
+                    "name the call reaches, so it is read where the call is compiled, and a value "
+                    "the program computes names none");
+            }
+            if (*constant) {
+                return std::string(
+                    "`has_aux` is `true`: this rule is the plain implementation, and `true` is the "
+                    "split one");
+            }
+            return differentiationRefusal(tt::as_ptr<FunctionType>(norm[0]), false);
         }
         if (hasAux_) {
             const std::optional<bool> constant = staticBool(normStatics);
             if (!constant) {
                 return std::string(
-                    "`has_aux` must be a constant `true`: the pair the function returns is split, "
-                    "and whether it is cannot follow a value the program computes");
+                    "`has_aux` must be a compile-time value: it names which implementation of the "
+                    "name the call reaches, so it is read where the call is compiled, and a value "
+                    "the program computes names none");
             }
             if (!*constant) {
                 return std::string(
-                    "`has_aux` is false, which is the plain transform: write `grad(f)` (or "
-                    "`with_grad(f)`) without the argument instead");
+                    "`has_aux` is false: this rule is the split implementation, so its value has "
+                    "to be `true` -- `false` is the plain implementation, which the call writes as "
+                    "`grad(f)` (or `with_grad(f)`) with no value at all");
             }
             return differentiationRefusal(tt::as_ptr<FunctionType>(norm[0]), true);
         }
@@ -103,11 +132,19 @@ class GradResolver final : public type::FuncTypeResolver {
     bool
     parameterNames(std::vector<std::string> &with, std::vector<std::string> &norm) const override {
         with.clear();
-        norm = hasAux_ ? std::vector<std::string>{"f", "has_aux"} : std::vector<std::string>{"f"};
+        norm = (hasAux_ || requiresNoAux_) ? std::vector<std::string>{"f", "has_aux"}
+                                           : std::vector<std::string>{"f"};
         return true;
     }
 
     std::string signature() const override {
+        if (requiresNoAux_) {
+            return withValue_
+                       ? "(f: <W...>(N...) => float, has_aux: false) => <W...>(N...) => (float, "
+                         "gradient of W0)"
+                       : "(f: <W...>(N...) => float, has_aux: false) => <W...>(N...) => gradient "
+                         "of W0";
+        }
         if (!hasAux_) {
             return withValue_
                        ? "(f: <W...>(N...) => float) => <W...>(N...) => (float, gradient of W0)"
@@ -121,10 +158,11 @@ class GradResolver final : public type::FuncTypeResolver {
     }
 
   private:
-    size_t expectedNormCount() const { return hasAux_ ? 2 : 1; }
+    size_t expectedNormCount() const { return (hasAux_ || requiresNoAux_) ? 2 : 1; }
 
     /// Whether the `has_aux` argument of the call is a constant the compiler can read, and which
-    /// one. It is the second parameter's value, and it is what picks the shape of the result.
+    /// one. It is the second parameter's value, and it is what picks the implementation the call
+    /// reaches.
     static std::optional<bool> staticBool(type::static_args_t statics) {
         if (statics.size() < 2 || !statics[1].value.has_value()) {
             return std::nullopt;
@@ -134,21 +172,23 @@ class GradResolver final : public type::FuncTypeResolver {
 
     std::optional<GradientSignature>
     signatureOf(const type_vec_t &with, const type_vec_t &norm, bool split) const {
+        const bool twoParameters = hasAux_ || requiresNoAux_;
         if (!with.empty() || norm.size() != expectedNormCount() ||
             norm[0]->code() != TypeCode::Function) {
             return std::nullopt;
         }
-        if (!hasAux_) {
-            return gradientSignature(tt::as_ptr<FunctionType>(norm[0]), withValue_, false);
-        }
-        if (norm[1]->code() != TypeCode::Bool) {
+        if (twoParameters && norm[1]->code() != TypeCode::Bool) {
             return std::nullopt;
         }
-        return gradientSignature(tt::as_ptr<FunctionType>(norm[0]), withValue_, split);
+        return gradientSignature(
+            tt::as_ptr<FunctionType>(norm[0]),
+            withValue_,
+            twoParameters ? split : false);
     }
 
     bool withValue_;
     bool hasAux_;
+    bool requiresNoAux_;
 };
 
 /// The four transforms share one body: `grad(f)` is `gradFunction` with no value and no aux, and
@@ -204,20 +244,23 @@ slot_t valueAndGradAuxKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 
 const std::vector<oper_group_ptr_t> &operatorGroups() {
     static const std::vector<oper_group_ptr_t> groups = {
-        // `grad` and `with_grad` take one parameter, and a second form of each takes `has_aux`
-        // as well: the transform of a function whose result is the pair `(value, aux)`. The two
-        // are two rules of one name, so a call is resolved by its arguments -- `grad(f)` and
-        // `grad(f, has_aux: true)` -- and neither form can be reached by accident. `argnums` is
-        // deliberately absent: the differentiated value is the first `with` parameter (design
-        // principles 9.9), and a call that names `argnums` is refused as the unknown parameter it
-        // is.
+        // `grad` and `with_grad` name more than one implementation, and each has its own URI:
+        // `grad(f)` is the plain transform (one parameter), `grad(f, has_aux: true)` is the
+        // transform of a function whose result is the pair `(value, aux)`, and
+        // `grad(f, has_aux: false)` is the plain transform written out -- the value names which
+        // implementation the call reaches, and each rule reads it where the call is compiled.
+        // `argnums` is deliberately absent: the differentiated value is the first `with` parameter
+        // (design principles 9.9), and a call that names `argnums` is refused as the unknown
+        // parameter it is.
         OperatorGroup::create(
             "grad",
             {{"autodiff:grad", std::make_shared<GradResolver>(false, false)},
+             {"autodiff:grad_noaux", std::make_shared<GradResolver>(false, false, true)},
              {"autodiff:grad_aux", std::make_shared<GradResolver>(false, true)}}),
         OperatorGroup::create(
             "with_grad",
             {{"autodiff:with_grad", std::make_shared<GradResolver>(true, false)},
+             {"autodiff:with_grad_noaux", std::make_shared<GradResolver>(true, false, true)},
              {"autodiff:with_grad_aux", std::make_shared<GradResolver>(true, true)}}),
         // `stop_gradient` is not here either, and no longer in this module: its declaration, its
         // kernel and its rule are the `laws` module's (`stdlib/laws.cml`), which is where a
@@ -229,8 +272,10 @@ const std::vector<oper_group_ptr_t> &operatorGroups() {
 std::unordered_map<std::string, operator_t> operatorKernels() {
     return {
         {"grad", &gradKernel},
+        {"grad_noaux", &gradKernel},
         {"grad_aux", &gradAuxKernel},
         {"with_grad", &valueAndGradKernel},
+        {"with_grad_noaux", &valueAndGradKernel},
         {"with_grad_aux", &valueAndGradAuxKernel},
     };
 }
@@ -252,13 +297,23 @@ void registerOperatorMetadata() {
     // -- in the graph the front end wrote, not only in the one the optimizer made.
     camel::core::OperatorTable::instance().declare(
         "autodiff",
-        {{"grad", true}, {"grad_aux", true}, {"with_grad", true}, {"with_grad_aux", true}});
+        {{"grad", true},
+         {"grad_noaux", true},
+         {"grad_aux", true},
+         {"with_grad", true},
+         {"with_grad_noaux", true},
+         {"with_grad_aux", true}});
     // grad and with_grad differentiate the graph of the function value they receive: on a
     // back end that lowered loops in a private copy they are handed the program's own graph, so
     // they refuse a loop there as everywhere else (OperatorTraits::readsGraphs; op-semantics
     // 11.4). A custom rule is a declaration tag (`#vjp(rule)`), not an operator of this module.
     for (const char *name :
-         {"autodiff:grad", "autodiff:grad_aux", "autodiff:with_grad", "autodiff:with_grad_aux"}) {
+         {"autodiff:grad",
+          "autodiff:grad_noaux",
+          "autodiff:grad_aux",
+          "autodiff:with_grad",
+          "autodiff:with_grad_noaux",
+          "autodiff:with_grad_aux"}) {
         camel::core::OperatorTable::instance().set(
             name,
             {.pure = true, .readsGraphs = true, .macro = true, .operandAsCompiled = true});
@@ -268,14 +323,16 @@ void registerOperatorMetadata() {
     // `laws` module's now (`stdlib/laws.cml`, `laws:stop_gradient`); what is left in this engine is
     // the four transforms.
     //
-    // The four transforms say it the same way, because the table refuses any other answer: an
+    // The transforms say it the same way, because the table refuses any other answer: an
     // operator that is not pure must touch, allocate or affect something ("declare it pure
     // instead"), and these touch nothing -- returning a function value is not a touch.
     camel::core::OperatorTable::instance().declareResources(
         "autodiff",
         {{"grad", camel::core::sem::ResourceSpec{}},
+         {"grad_noaux", camel::core::sem::ResourceSpec{}},
          {"grad_aux", camel::core::sem::ResourceSpec{}},
          {"with_grad", camel::core::sem::ResourceSpec{}},
+         {"with_grad_noaux", camel::core::sem::ResourceSpec{}},
          {"with_grad_aux", camel::core::sem::ResourceSpec{}}});
 }
 

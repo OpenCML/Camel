@@ -96,15 +96,43 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 10000
 
 [[tests]]
-name = "refused.has_aux_false"
-desc = "`has_aux: false` is refused with the call to write instead: the pair is split or it is not, and that cannot follow a value a call computes, so `false` means the plain form (`grad(f)`), not a second behaviour of the same name."
-kind = "negative"
+name = "has_aux.false_is_the_plain_transform"
+desc = "`has_aux: false` is the plain transform written out: the value names which implementation the call reaches, and `false` reaches the one `grad(f)` reaches, so the positional, named and one-parameter writings answer the same numbers (each has its own URI; `true` is the split implementation)."
+kind = "behavior"
 case = "../../../cases/modules/autodiff/jax_names/has_aux_false.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "has_aux_false\nplain=2.0\npositional=2.0\nnamed=2.0\nwritten_is_the_plain_answer=true\nstep value=6.0 grad=2.0\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "has_aux.true_by_position"
+desc = "`grad(f, true)` is `grad(f, has_aux: true)`: the value is the second parameter's, so a positional and a named argument write the same call, and both reach the split implementation (`(gradient, aux)` for `grad`, `((value, aux), gradient)` for `with_grad`)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/jax_names/has_aux_true_positional.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "has_aux_true_positional\npositional grad=6.0 aux=5.0\nnamed grad=6.0 aux=5.0\nsame=true\nstep value=9.0 aux=5.0 grad=6.0\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "refused.has_aux_not_constant"
+desc = "`has_aux` has to be a compile-time value: the value decides which implementation the call reaches, so a value the program computes names neither the split one nor the plain one, and the call is refused with that reason."
+kind = "negative"
+case = "../../../cases/modules/autodiff/jax_names/has_aux_not_constant.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NotDifferentiable"
 expect_diagnostic_code = "0x03000150"
-expect_output_contains = ["`has_aux` is false", "write `grad(f)`"]
+expect_output_contains = ["`has_aux` must be a compile-time value", "a value the program computes names none"]
 expect_output_not_contains = ["UnknownInternalError", "never printed"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000

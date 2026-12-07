@@ -1,23 +1,34 @@
 /**
- * `has_aux: false` is refused, and the refusal says what to write.
+ * `has_aux: false` is the plain transform written out.
  *
- * The `has_aux` form exists for a function whose result is the pair `(value, aux)`, and it splits
- * that pair. Whether the pair is split cannot follow a value the program computes -- a call has one
- * result type -- so the argument has to be the constant `true`; `false` asks for the plain form,
- * which is written `grad(f)` without the argument. Accepting `false` silently would make the
- * argument a switch whose two positions are spelled the same, which is what this case pins against.
+ * The argument names which implementation of the name the call reaches: `true` splits the pair a
+ * function returns, and `false` reaches the plain transform -- the same one `grad(f)` gives. Each
+ * implementation has its own identity (its own URI), so the two writings are two calls, not one
+ * call with a switch: this case pins that they answer the same numbers. A wrong answer is easy to
+ * see here, because the split implementation would answer `(gradient, aux)` instead of a gradient
+ * and the program would not compile.
  *
- * The wording is part of the pin: it names the argument and the call to write instead.
+ * The value is the declaration's to read, not the instance's: it is a compile-time value, and a
+ * call that computes it names no implementation at all (test/cases/modules/autodiff/jax_names/
+ * has_aux_not_constant.cml pins that refusal).
  */
+import { grad, with_grad } from autodiff
 
-import { grad } from autodiff
-
-with <x: float>
-func loss() => (float, float) {
-    return (x * x, x * 3.0)
+with <w: float>
+func loss(x: float) => float {
+    return w * x
 }
 
 func main() sync {
-    let d = grad(loss, has_aux: false)<2.0>()
-    println(d)
+    let plain = grad(loss)<3.0>(2.0)
+    let positional = grad(loss, false)<3.0>(2.0)
+    let named = grad(loss, has_aux: false)<3.0>(2.0)
+    let stepped = with_grad(loss, has_aux: false)<3.0>(2.0)
+    let same = positional == plain && named == plain
+    println('has_aux_false')
+    println('plain={}'->format<plain>)
+    println('positional={}'->format<positional>)
+    println('named={}'->format<named>)
+    println('written_is_the_plain_answer={}'->format<same>)
+    println('step value={} grad={}'->format<stepped.0, stepped.1>)
 }

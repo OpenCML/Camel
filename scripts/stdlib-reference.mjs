@@ -3159,6 +3159,8 @@ const EXCEPTIONS = {
                 'the rule answers `(float, gradient of W0)`; the declaration writes `ValueAndGradient<F>`',
             'with_grad (autodiff:with_grad_aux)#result':
                 'the rule answers `((float, aux), gradient of W0)`, a nested pair; the declaration writes `ValueAndGradientAndAux<F>`',
+            'with_grad (autodiff:with_grad_noaux)#result':
+                'the rule answers `(float, gradient of W0)`; the declaration writes `ValueAndGradient<F>`',
         },
         'rule states a record': {
             'effects (graph:effects)#result':
@@ -3168,6 +3170,8 @@ const EXCEPTIONS = {
             'reinterp (transforms:reinterp)#result':
                 'the rule answers the function the rule set `h` makes of `f`, a phrase; the declaration writes `Lifted<F>`',
             'grad (autodiff:grad)#result':
+                'the rule answers `gradient of W0`, a phrase about a derivative; the declaration writes `Gradient<F>`',
+            'grad (autodiff:grad_noaux)#result':
                 'the rule answers `gradient of W0`, a phrase about a derivative; the declaration writes `Gradient<F>`',
         },
         'rule states a generic application': {
@@ -3285,6 +3289,8 @@ const EXCEPTIONS = {
                 'parameter 1 is `<W...>(N...) => float`, a function type with a `with` pack',
             'grad (autodiff:grad_aux)#parameter':
                 'parameter 1 is `<W...>(N...) => (float, aux)`, a function type with a `with` pack',
+            'grad (autodiff:grad_noaux)#parameter':
+                'parameter 1 is `<W...>(N...) => float`, a function type with a `with` pack',
             'reinterp (transforms:reinterp)#parameter':
                 'parameter 1 is `(...) => any`, a function type whose positions are not spelled',
             'first_with_as_param (transforms:first_with_as_param)#parameter':
@@ -3301,6 +3307,8 @@ const EXCEPTIONS = {
                 'parameter 1 is `<W...>(N...) => float`, a function type with a `with` pack',
             'with_grad (autodiff:with_grad_aux)#parameter':
                 'parameter 1 is `<W...>(N...) => (float, aux)`, a function type with a `with` pack',
+            'with_grad (autodiff:with_grad_noaux)#parameter':
+                'parameter 1 is `<W...>(N...) => float`, a function type with a `with` pack',
         },
         'grad of P': {
             'adam (nn:adam)#parameter':

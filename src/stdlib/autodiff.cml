@@ -20,8 +20,9 @@
  * a norm). The pair is split, the first element is differentiated and the second is handed back
  * unchanged: `grad(f, has_aux: true)` gives `(gradient, aux)` and
  * `with_grad(f, has_aux: true)` gives `((value, aux), gradient)`, which are JAX's orders.
- * The argument has to be the constant `true` -- a call has one result type, so whether the pair is
- * split cannot follow a value -- and `has_aux: false` is refused with the plain call to write.
+ * The argument names which implementation the call reaches: `true` splits the pair, and `false` is
+ * the plain transform written out -- the same one `grad(f)` gives. It has to be a compile-time
+ * value, because which implementation a call reaches is settled where the call is compiled.
  *
  * The gradient has the type of the parameter it is the gradient of: a struct gives a struct of
  * gradients, a tuple a tuple, an array of floats an array of the same element type and shape, a

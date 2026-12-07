@@ -62,6 +62,15 @@ export func grad::<F>(f: F) => Gradient<F> when is_function::<F>()
 #op('autodiff:grad_aux')
 export func grad::<F>(f: F, has_aux: bool) => GradientAndAux<F> when is_function::<F>()
 
+/// The plain transform written with its value: `has_aux: false` is the same transform `grad(f)`
+/// gives -- the pair is not split -- and `true` is the split form above. The value names which
+/// implementation of the name the call reaches, and each one has its own URI; it is read where the
+/// call is compiled, so a value the program computes names neither.
+/// @example let loss_grad = grad(func <w: float>(x: float) { w * x }, has_aux: false)
+///     loss_grad<3.0>(2.0)    // 2.0: the same gradient the one-parameter call gives
+#op('autodiff:grad_noaux')
+export func grad::<F>(f: F, has_aux: bool) => Gradient<F> when is_function::<F>()
+
 /// The value and the gradient together: the function it gives returns `(result of f, gradient)`,
 /// the pair a training step needs from one evaluation. The same compile-time refusals as `grad`.
 /// @example let step = with_grad(func <w: float>(x: float) { w * x })
@@ -76,3 +85,10 @@ export func with_grad::<F>(f: F) => ValueAndGradient<F> when is_function::<F>()
 #op('autodiff:with_grad_aux')
 export func with_grad::<F>(f: F, has_aux: bool) => ValueAndGradientAndAux<F>
     when is_function::<F>()
+
+/// The plain transform of the pair above, written with its value: `has_aux: false` is the same
+/// transform `with_grad(f)` gives -- a pair result is not split -- and `true` is the pair form.
+/// @example let step = with_grad(func <w: float>(x: float) { w * x }, has_aux: false)
+///     step<3.0>(2.0)    // (6.0, 2.0): the value, then the derivative, as the one-parameter call
+#op('autodiff:with_grad_noaux')
+export func with_grad::<F>(f: F, has_aux: bool) => ValueAndGradient<F> when is_function::<F>()

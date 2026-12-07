@@ -712,7 +712,7 @@ fbe3cc322f6d79e8 ok showcase/i2-diffusion-step/step_gpu.cml
 6cf449c16768f1ef ok showcase/s1-stream-fib/fib.cml
 09bfc532e4e8dfe7 ok src/stdlib/analysis.cml
 aa9d1a58259d4dc5 ok src/stdlib/array.cml
-ba420f61022e3510 ok src/stdlib/autodiff.cml
+c19567558a98bee2 ok src/stdlib/autodiff.cml
 ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 b8cf2b7865b234b5 ok src/stdlib/ckpt.cml
 44b3710030a5c190 ok src/stdlib/debug.cml
@@ -756,7 +756,7 @@ a3ac49ac09dcaed1 ok src/stdlib/this.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
 c40e10cb33d0378a ok src/stdlib/types.cml
 b8be8f955e2d7f2e ok src/stdlib/vjp.cml
-7919f40268079c2b ok src/stdlib/autodiff/signatures/autodiff.cml
+6c9ba88075a1107e ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 cf0a8be6c6447d08 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
@@ -3726,8 +3726,10 @@ ed54f2d66bafe6cb ok test/cases/modules/autodiff/with_grad_old_name.cml
 980c3f578256b099 ok test/cases/modules/autodiff/with_value_gradient_library_matches_engine.cml
 09c6bca0adaa7e59 ok test/cases/modules/autodiff/jax_names/argnums.cml
 288356040c621cfa ok test/cases/modules/autodiff/jax_names/checkpoint.cml
-aa437c2a2fdeb742 ok test/cases/modules/autodiff/jax_names/has_aux_false.cml
+9699349249d94f31 ok test/cases/modules/autodiff/jax_names/has_aux_false.cml
+8c7bf5c4fb81759e ok test/cases/modules/autodiff/jax_names/has_aux_not_constant.cml
 b386f0e10dea8dd0 ok test/cases/modules/autodiff/jax_names/has_aux_plain.cml
+b0ae09ff6c0950d6 ok test/cases/modules/autodiff/jax_names/has_aux_true_positional.cml
 345a372f74c90b04 ok test/cases/modules/autodiff/jax_names/jvp.cml
 3c75409833e82b14 ok test/cases/modules/autodiff/jax_names/remat.cml
 379f5ae94244e01a ok test/cases/modules/autodiff/jax_names/vjp.cml
