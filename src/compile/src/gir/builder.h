@@ -3310,6 +3310,17 @@ class Builder {
     /// An EACH node: one region for the rounds' body and, when the rounds are told apart, one for
     /// the condition that keeps a round.
     node_handle_t visitEachNode(const GCT::node_ptr_t &gct);
+    /// The elements a repetition takes from `iterable`, whose type is `type`: an array's own
+    /// elements along its first dimension, or the array a `__iter__` overload answers for a string,
+    /// a map, a tensor or a value of a named type (design principles 3.10, 5.4, 5.7, 11.1, 11.3).
+    /// `iterable` is rewritten to the operator's answer where one is called, and `streamed` is set,
+    /// with the element type returned, when the overload answers with a stream instead of an array.
+    /// nullptr means nothing answers for this type (or the type is nullptr): the caller reports it,
+    /// because a `for` and an `each` name the source differently. This is the one place both
+    /// repetitions take their iteration space from, so the spaces they walk cannot drift apart.
+    Type *iterableElements(
+        node_handle_t &iterable, Type *type, const GCT::node_ptr_t &expr, node_handle_t &streamed,
+        const char *originLabel);
     /// Whether the rounds of an EACH may conflict, read the way the ordering walk reads a body: the
     /// reach of every node the comprehension's arms made, from `first` on. `made` collects their
     /// ids so a lowering that gives the EACH up can erase them. The criterion is the kernel's
