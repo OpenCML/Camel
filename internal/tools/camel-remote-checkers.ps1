@@ -47,10 +47,11 @@ function Get-CamelCheckerCommand {
 function Get-CamelCheckerBlock {
     param([string]$Name, $Spec, [string]$VerifyTag, [int]$Jobs, [string]$RemoteScratch)
     $shownCommand = Get-CamelCheckerCommand -Name $Name -Spec $Spec -VerifyTag $VerifyTag -Jobs $Jobs
-    # Every checker runs under a token, and `run-quiet` hands it back the moment the checker is gone.
+    # Every checker runs as a plain command: the run's slot already says the host is not being asked for
+    # more work than it has seats, and a checker takes no ticket of its own.
     # Standard input is /dev/null: a checker has nothing to read from the caller, and one that tried
     # would otherwise wait for a terminal nobody is at.
-    $runUnderToken = "timeout 2400 bash `"`$R/internal/tools/host-tokens.sh`" run-quiet -- $shownCommand < /dev/null"
+    $runUnder = "timeout 2400 $shownCommand < /dev/null"
     if ($Spec.reportOnly) {
         # The output is captured so the reading can be reduced out of the checker's own summary, and
         # its exit code is kept out of `checkfail`, so a report that finds something does not turn the
@@ -61,7 +62,7 @@ function Get-CamelCheckerBlock {
 
 echo '[camel-remote] --- check ${Name}: $shownCommand ---'
 out='$readingFile'
-$runUnderToken > "`$out" 2>&1
+$runUnder > "`$out" 2>&1
 c=`$?
 cat "`$out"
 n=`$(sed -nE '$($Spec.findings)' "`$out" | head -n 1)
@@ -73,7 +74,7 @@ echo "[camel-remote] --- ${Name}: exit `$c ---"
     return @"
 
 echo '[camel-remote] --- check ${Name}: $shownCommand ---'
-$runUnderToken 2>&1
+$runUnder 2>&1
 c=`$?
 if [ `$c -ne 0 ] && [ `$checkfail -eq 0 ]; then checkfail=`$c; fi
 echo "[camel-remote] --- ${Name}: exit `$c ---"

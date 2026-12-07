@@ -72,7 +72,7 @@ assert.deepEqual(bad, [], `the run script here-string carries PowerShell escapes
 const commentLines = bodyLines.filter(isComment).map((line, i) => ({ line, at: firstLine + bodyLines.indexOf(line, i) }))
 // The four shapes this bug is about, as a comment would have to write them to arrive whole.
 const syntheticLiteral =
-    '# the pool is $(nproc) and ${CAMEL_TOKENS:-x} and $(( 1 + 2 )) -- `run the command` here'
+    '# the width is $(nproc) and ${CAMEL_JOBS:-x} and $(( 1 + 2 )) -- `run the command` here'
 const escapeForHereString = (line) => line.replaceAll('`', '``').replaceAll('$', '`$')
 // the inverse of the escaping, left to right: a doubled backtick is one backtick, an escaped dollar
 // is a dollar, and every other character stands for itself

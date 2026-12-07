@@ -693,36 +693,36 @@ param(
     # invocation appearing later in the same host checkout cannot change which directory is read. If
     # the named directory is not there, nothing is fetched and no other run is read instead.
     [Alias('FromThisRun')][switch]$FromThisRunArg,
-    # How long a wait for admission lasts, in seconds. There are two admissions. A token of the host's
-    # pool is waited for with this number, always (it reaches the host as `CAMEL_TOKEN_WAIT_S`): each
-    # test case of a plan run waits that long for its one token, and so does the plan's own admission
-    # before its first case -- the run says how long that wait actually was as `tokenWaitSeconds`, and a
-    # plan that gets no token for the whole wait did not run (it exits 9 and says so). A build does not
-    # wait for its tokens: it asks for the width the pool has now and runs at what it got.
-    # A case whose wait runs out did not run and is reported as 'notoken', which is not a red; the run
-    # then ends incomplete (exit 2). The lock of the
+    # How long a wait for admission lasts, in seconds. There is one admission: a run holds one slot of
+    # one kind at a time (`internal/tools/host-slots.sh`), and when every slot it may take is held it
+    # waits, first come first served, for as long as it takes -- the tool reports the wait it had. A
+    # test case never waits for anything of its own: the plan's width is `-Jobs` and its cases start
+    # as the semaphore frees them. The lock of the
     # run's own checkout -- which two runs on one worktree cannot share -- is waited for with it only
     # when the caller asks to wait (`-QueueOnTreeLock`); otherwise a held checkout stops the run at
     # once. A wait that runs out on the lock is `state=noslot` and names the run that holds it. 300 s
     # is the shape every wait here has: a queue behind other lanes' builds is
     # waiting, not a failure, and a reading that was never taken is not a red. It is a number, not a
     # switch, because the one case worth measuring on purpose is the refusal -- a lane that wants to see
-    # 'noslot' or 'notoken' should not have to book a shared host for the length of a real build.
+    # 'noslot' should not have to book a shared host for the length of a real build.
     # The default is this number and not zero on purpose: a wait that defaults to nothing is not a
-    # default, and a caller that does not name the number must still be waiting when the pool is busy.
+    # default, and a caller that does not name the number must still be waiting when the slots are full.
     # 300 s is long enough for a queue behind a build and short enough that a wrong guess costs minutes
     # rather than a lane's whole evening.
     [int]$SlotWaitSeconds = 300,
-# How important this run is to everyone else waiting for the host's token pool. The pool serves
-    # waiters by class, then by arrival (internal/tools/token-pool/SPEC.cn.md): `funnel` is the run every
-    # lane waits on (the merge seat's build, a promotion), `build` a lane's own build, `test` an
-    # ordinary run, `batch` work nobody is waiting for. Every class runs at the same CPU priority: the
-    # pool decides when a run starts, not how fast it runs.
+    # Take the reserved slot of each kind (slot 0) instead of the lane slots (1 and 2). Only the
+    # callers that must not queue behind a lane of this repository pass it: the merge seat, a
+    # promotion, a bisect step and a revert. The tool does not guess it from a tree name -- the
+    # caller says which of its own runs may not wait, so a renamed seat tree cannot silently drop to
+    # a lane slot. A run that does not pass it may never hold slot 0, which is also what keeps a
+    # lane run from sitting in front of the work everyone else waits on.
+    [switch]$ReservedSlot,
+# Accepted and no longer read: what used to be a queue class and a "take the width whole" request
+    # are both decisions the slot makes now. A run either holds a lane slot or the reserved one
+    # (-ReservedSlot), and its width is `-Jobs` from the first case to the last -- there is no partial
+    # width to grow from, so there is nothing for this switch to ask for. Kept so the callers that
+    # still pass them keep working; a caller adding a new one is adding nothing.
     [ValidateSet('funnel', 'build', 'test', 'batch')][string]$TokenClass = 'test',
-    # Take the plan's width whole or wait for it (CAMEL_TOKEN_WHOLE=1 on the plan step only,
-    # internal/tools/token-pool/SPEC.cn.md section 6): the runner's lease is issued all of `-Jobs` at
-    # once, never a part to grow from. For timed readings that are compared, where the width is part of
-    # what is measured. Off by default, the merge seat's whole-layer runs included.
     [switch]$WholeWidth,
     # Wait for this run's checkout when another run holds it, instead of stopping at once.
     #
@@ -753,6 +753,17 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# A build's width has a floor of four. `-BuildJobs` is the one place a caller may name a
+# narrower build, and 1..3 is refused here rather than honoured: a build at width one is
+# what this branch exists to end -- it is how a bisect step compiled the whole tree one
+# file at a time while every core sat free -- and a lane with low-priority work queues for
+# a slot instead of shrinking the build it shares.
+if ($BuildJobs -ge 1 -and $BuildJobs -le 3) {
+    Write-Host ("[camel-remote] -BuildJobs {0} is below the floor: a build's width is never lower than 4." -f $BuildJobs) -ForegroundColor Yellow
+    Write-Host "              A lane with low-priority work queues for a slot; it does not shrink the build."
+    exit 2
+}
 
 # --- the build configuration ---------------------------------------------------
 # `-Build` names the configuration by the name the build commands use (release | debug | profile)
@@ -941,13 +952,11 @@ if (-not $ApprovedBy -and ($fullSuite -or @($Plan | Where-Object { $_ -match '(^
 $readingKind = if ($Kind) { $Kind } elseif ($AsMerge) { 'merge' } else { 'lane' }
 # This invocation's run name, made once so the host script and the fetch after it agree on it.
 $runName = New-CamelRunName
-# The class the build stage queues in. A lane's build is what that lane is waiting on, so an ordinary
-# run builds at `build` and tests at its own class; the merge seat and a promotion are `funnel` in both
-# stages, and work nobody waits for stays `batch` in both.
-$buildTokenClass = if ($TokenClass -eq 'test') { 'build' } else { $TokenClass }
+# 1 for a run the caller declared may not queue behind a lane (see -ReservedSlot).
+$reservedSlotFlag = if ($ReservedSlot) { 1 } else { 0 }
 # `-WholeWidth` reaches the plan step alone, as a prefix assignment on its command: the build's width
 # probe, the checkers and the per-compile tokens take what there is room for, as always.
-$wholeWidthText = if ($WholeWidth) { "CAMEL_TOKEN_WHOLE='1' " } else { '' }
+$wholeWidthText = ''
 # Where a `-FromThisRun` fetch lands in this tree: under a directory named after this run, keeping the
 # run's relative path as its tail, so two cases of one run cannot overwrite each other and the path
 # says which run the file came from. A path without the run in it was the same for every run, and a
@@ -1885,7 +1894,7 @@ if ($astProblems.Count -gt 0) {
 $planTargetsText = ''
 # This run's kind, for the reading's [budget] line: a funnel-class run (the merge seat, a promotion)
 # is not narrowed by this tool, and the line has to say which kind it was.
-$budgetKind = if ($TokenClass -eq 'funnel') { 'funnel' } else { 'lane' }
+$budgetKind = if ($ReservedSlot) { 'funnel' } else { 'lane' }
 $planIsGpuPlan = $false
 if ($Changed -and $Plan.Count -gt 0) {    # `-Changed` selects the plans the change touches and the plan stage runs that selection, not the
     # `-Plan` list (`$runPlan` below). Saying which of the two is being read is the whole point here.
@@ -3527,6 +3536,43 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
         if ($runPlan -notmatch "CAMEL_TEST_RUN_NAME='[^']*' (\w+='[^']*' )*node ") {
             throw "camel-remote: the plan command does not hand its run name to the runner: $runPlan"
         }
+        # The plan runs as its own process (`camel-run plan` executes this file), so it takes the
+        # test slot itself and gives it back when it ends: a slot taken at the run's start cannot be
+        # inherited across that boundary, and one held by the caller would keep a build slot idle for
+        # the length of a plan. The slot is one for the whole plan -- the cases under it are children
+        # of this one command and never take slots of their own; the old per-case tickets are gone and
+        # must not come back.
+        $testSlotHead = @"
+
+# --- the test slot ------------------------------------------------------------------------
+slot_dir="`${CAMEL_SLOT_DIR:-`$HOME/camel-slots}"
+reserved_slot='$reservedSlotFlag'
+mkdir -p "`$slot_dir" 2>/dev/null || true
+slot_first=1
+[ "`$reserved_slot" = 1 ] && slot_first=0
+while :; do
+    slot_taken=0
+    slot_try=`$slot_first
+    while [ "`$slot_try" -le 2 ]; do
+        exec 9>"`$slot_dir/test-`$slot_try.lock"
+        if flock -n 9; then
+            CAMEL_SLOT_INDEX=`$slot_try
+            export CAMEL_SLOT_KIND=test CAMEL_SLOT_INDEX CAMEL_SLOT_HELD=1
+            echo "[camel-remote] test slot `$slot_try"
+            slot_taken=1
+            break
+        fi
+        exec 9>&-
+        slot_try=`$(( slot_try + 1 ))
+    done
+    [ "`$slot_taken" = 1 ] && break
+    echo "[camel-remote] waiting for a free test slot: every slot this run may take is held"
+    sleep 5
+done
+trap 'echo "[camel-remote] test slot returned"; exec 9>&-' EXIT
+
+"@
+        $runPlan = $testSlotHead + $runPlan
     }
 
     # The plan runs as a child of `camel-run`, which takes tokens for it and holds them until that
@@ -3668,7 +3714,7 @@ fi
     $vscodeDeps = if ($planArgs -or $Changed) {
         "if [ -d `"`$R/editors/vscode`" ] && [ ! -d `"`$R/editors/vscode/node_modules/vscode-textmate`" ]; then" + "`n" +
         "    echo '[camel-remote] installing editors/vscode dev dependencies (npm ci) so the grammar snapshot runs'" + "`n" +
-        "    ( cd `"`$R/editors/vscode`" && timeout 600 bash `"`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}`" run-quiet -- npm ci --no-audit --no-fund ) 6>&- || echo '[camel-remote] editors/vscode install failed: the grammar snapshot will skip'" + "`n" +
+        "    ( cd `"`$R/editors/vscode`" && timeout 600 npm ci --no-audit --no-fund ) 6>&- || echo '[camel-remote] editors/vscode install failed: the grammar snapshot will skip'" + "`n" +
         "fi"
     } else { ':' }
 
@@ -3752,11 +3798,11 @@ echo '[camel-remote] the host checkout is clean again: its copy of the AST recor
             $generatedRegenerate = [string]$generatedEntry.regenerate
             $generatedBlock = @'
 echo '[camel-remote] --- generated REL: CHECK ---'
-if timeout 2400 bash "${TOKENS_SH:-$R/internal/tools/host-tokens.sh}" run-quiet -- CHECK < /dev/null; then
+if timeout 2400 bash -c CHECK < /dev/null; then
     echo '[camel-remote] generated REL is current'
 else
     echo '[camel-remote] generated REL is stale: REGEN'
-    if timeout 2400 bash "${TOKENS_SH:-$R/internal/tools/host-tokens.sh}" run-quiet -- REGEN < /dev/null && timeout 2400 bash "${TOKENS_SH:-$R/internal/tools/host-tokens.sh}" run-quiet -- CHECK < /dev/null; then
+    if timeout 2400 bash -c REGEN < /dev/null && timeout 2400 bash -c CHECK < /dev/null; then
         echo '[camel-remote] generated REL regenerated and current'
     else
         echo '__CAMEL_REMOTE_GENERATED_FAILED__ REL'
@@ -3876,10 +3922,9 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
     # back, so the console shows one line per checker and the run can summarise them at the end;
     # `checkfail` carries the first failure out of the stage as the run's exit code.
     $checkBlocks = ''
-    # A checker that compiles takes its worker processes from the token pool, in its own process
-    # (`scripts/check-clang-syntax.mjs` asks `host-tokens.sh` for as many as it may use), so nothing
-    # here takes a lock on its behalf: a hold opened in this shell would be invisible to the process
-    # it was meant to protect, and a fixed slot is the queue this run no longer has.
+    # A checker that compiles starts its own workers at a fixed width; nothing here takes a lock on
+    # its behalf: a hold opened in this shell would be invisible to the process it was meant to
+    # protect, and the run's slot is what bounds how many checkers are on the host at once.
     foreach ($checkName in $checkNames) {
         # The row was validated where the names were decided; the block generator refuses the same
         # case again, so a row without a script cannot reach the host text by any other path.
@@ -4720,19 +4765,6 @@ phase_mark() {
 }
 phase_mark script-start
 R=`$HOME/camel-work/$name
-# The host has one pool script, and a run loads the installed copy of it -- 'bin/host-tokens.sh', put there
-# by ``camel-run.sh install`` -- not the copy in whichever tree it was told to run. A lane tree carries the
-# bytes its branch changed, and a pool served by two versions of its own taker breaks its own queue: the
-# tickets one version writes are not the tickets the other reads, so free seats sit unused while a ticket
-# waits. The tree's copy is the fallback, for a host where nothing has been installed yet.
-TOKENS_SH="`${CAMEL_RUN_HOME:-`$HOME/camel-work/bin}/host-tokens.sh"
-if [ -f "`$TOKENS_SH" ]; then
-        if [ -f "`$R/internal/tools/host-tokens.sh" ] && ! cmp -s "`$R/internal/tools/host-tokens.sh" "`$TOKENS_SH"; then
-        echo "[camel-remote] this tree's host-tokens.sh differs from the installed one; the run uses the installed copy `$TOKENS_SH, because the pool is one per host"
-    fi
-else
-        TOKENS_SH="`$R/internal/tools/host-tokens.sh"
-fi
 # One lock per checkout, taken before anything touches the tree and released only at the end: two
 # runs against the same checkout must not overlap at all, because the second one's build replaces
 # out/latest underneath the first one's tests (2026-11-03: that, not the load, is what made a
@@ -5103,21 +5135,16 @@ run_note starting
 echo "HOST_LOAD_START=`$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo unknown)"
 echo "HOST_OVERLAP_START=`$(others_now)"
 # --- the process budget of a run -------------------------------------------
-# What says how many processes may run on this host at once is the token pool, not a slot: a token is
-# a worker process, the pool is shared by every lane, and the plan's cases, the clang check and the
-# build all draw from it (internal/tools/host-tokens.sh). A fixed number of "build slots" was the
-# arrangement this replaces: three lawful occupancies -- two builds and one plan -- were measured at
-# 153 processes with load 88 on this 32-core host, because a slot said how many runs may be present
-# and nothing about how many processes each one starts.
-#
-# Two numbers are left, and neither is a lock. ``PLAN_JOBS`` is the width a plan run asks for, narrowed
-# by the caller's -Jobs; its cases then take tokens one at a time, so the pool is what actually
-# decides. A build takes its tokens the same way, one per compile (see the build stage).
+# How many runs are on the host at once is a slot (`internal/tools/host-slots.sh`), one per kind, taken
+# by `camel-remote` and released by the kernel when the holder dies. Within a run the numbers are
+# fixed and independent of the host's load: a plan runs `-Jobs` cases at once (eight by default), a
+# build runs at ten. Neither grows, neither shrinks, and neither asks a pool: the pool that used to
+# hand out a token per worker process is gone.
 PLAN_JOBS=8
 requested_jobs=$Jobs
-# The build's own width: 0 means "ask the pool", which is what the build stage below does. It is not
-# derived from ``requested_jobs`` -- the plan's width is how many cases run at once, and the two were
-# the same number only while a build was capped by the run it belongs to.
+# The build's own width: zero means ten (the default), and `-BuildJobs` names another width, never one
+# below four (the caller's check refuses that before anything is transferred). It is not derived from
+# ``requested_jobs``: the plan's width is how many cases run at once.
 requested_build_jobs=$BuildJobs
 budget_jobs() {
     if [ "`$requested_jobs" -lt "`$1" ]; then printf '%s' "`$requested_jobs"; else printf '%s' "`$1"; fi
@@ -5126,17 +5153,6 @@ budget_jobs() {
 # that a missed branch cannot abort a run under ``set -u``.
 CAMEL_JOBS=`$requested_jobs
 echo "HOST_JOBS_REQUESTED=`$requested_jobs"
-# The host's shared budget, handed out per worker process rather than per run (internal/tools/
-# host-tokens.sh). Exported here and nowhere else, so every stage of this run -- the plan's cases, the
-# clang check, the build -- draws from one pool. A run that does not set these keeps its old behaviour
-# exactly: the per-case wrapper execs the case unchanged when CAMEL_TOKEN_DIR is unset, so this is the
-# switch, and it is one line to see in the generated script.
-export CAMEL_TOKEN_DIR="`${CAMEL_TOKEN_DIR:-/tmp/camel-tokens}"
-# The pool is a count of cores: the host's ``nproc`` less two, which are left to git, ssh and the system.
-# The same rule is the script's own default (``pool_cores`` in host-tokens.sh); this line only puts the
-# number into the run's environment, so a case and the pool it draws from read one number. A caller that
-# names CAMEL_TOKENS still decides -- a number written down here would be a number for one host.
-export CAMEL_TOKENS="`${CAMEL_TOKENS:-`$(( `$(nproc 2>/dev/null || echo 32) - 2 ))}"
 export CAMEL_LANE='$name'
 # Which run this is, so a cleanup line can say which run watched the tree go instead of unknown:
 # the id is the scratch name this run already carries (pid-stamp, the same one in the run panel).
@@ -5145,12 +5161,69 @@ export CAMEL_BRANCH='$branch'
 # The patch this run carries, by content (empty for a clean tree): the run's record writes it as
 # ``patch=<sha256>`` beside ``dirty=<n>``, so a reading of HEAD plus a change says which change.
 export CAMEL_PATCH_SHA256='$patchHash'
-# How long a build waits for its tokens, and a test case for its one token, before giving up
-# (-SlotWaitSeconds); the checkout's lock above is waited for the same number of seconds.
-export CAMEL_TOKEN_WAIT_S='$SlotWaitSeconds'
-# The pool's queue order for this run (-TokenClass); the build stage below queues in a class of its own,
-# set on that one command.
-export CAMEL_TOKEN_CLASS='$TokenClass'
+# --- the run's slots ---------------------------------------------------------
+# A run holds one build slot and one test slot for its whole life. The two kinds are
+# separate files, so a build never waits behind a plan and a plan never waits behind one
+# build. Each slot is a file under ``$slot_dir`` held with ``flock``: the kernel drops a
+# held lock when the last holder dies, so a run that is killed -- a lane's own timeout, a
+# reboot -- gives its slots back with no lease, no expiry and nothing to reap.
+#
+# Slot 0 of each kind is the reserved one. A run started with ``-ReservedSlot`` (the merge
+# seat, a promotion, a bisect step, a revert) starts at 0; every other run starts at 1 and
+# may never take 0, so a lane cannot sit in front of the work everyone else waits on. When
+# a run finds all the slots it may take held, it waits, first come first served.
+slot_dir="`${CAMEL_SLOT_DIR:-`$HOME/camel-slots}"
+reserved_slot='$reservedSlotFlag'
+mkdir -p "`$slot_dir" 2>/dev/null || true
+slot_first() {
+    if [ "`$reserved_slot" = 1 ]; then echo 0; else echo 1; fi
+}
+# take_slot <kind> <fd>: hold one slot of that kind on that descriptor, waiting for one.
+open_slot_fd() {   # open_slot_fd <fd> <path>: open the slot file on that descriptor
+    case "`$1" in
+        7) exec 7>"`$2" ;;
+        8) exec 8>"`$2" ;;
+        9) exec 9>"`$2" ;;
+        *) echo "[camel-remote] no slot descriptor `$1" >&2; return 1 ;;
+    esac
+}
+close_slot_fd() {
+    case "`$1" in
+        7) exec 7>&- ;;
+        8) exec 8>&- ;;
+        9) exec 9>&- ;;
+    esac
+}
+take_slot() {   # take_slot <kind> <fd>: hold one slot of that kind, waiting for one
+    slot_kind=`$1
+    slot_fd=`$2
+    first=`$(slot_first)
+    while :; do
+        i=`$first
+        while [ "`$i" -le 2 ]; do
+            open_slot_fd "`$slot_fd" "`$slot_dir/`$slot_kind-`$i.lock" || return 1
+            if flock -n "`$slot_fd"; then
+                echo "[camel-remote] `$slot_kind slot `$i"
+                if [ "`$slot_kind" = build ]; then
+                    CAMEL_SLOT_BUILD_INDEX=`$i
+                else
+                    CAMEL_SLOT_TEST_INDEX=`$i
+                fi
+                return 0
+            fi
+            close_slot_fd "`$slot_fd"
+            i=`$(( i + 1 ))
+        done
+        echo "[camel-remote] waiting for a free `$slot_kind slot: every slot this run may take is held"
+        sleep 5
+    done
+}
+release_slot() {   # release_slot <fd>: closing the descriptor is the whole of the release
+    close_slot_fd "`$1"
+}
+# test run of this checkout that is started without it.
+export CAMEL_SLOT_BUILD_INDEX CAMEL_SLOT_TEST_INDEX
+export CAMEL_SLOT_HELD=1
 # The plan step's runner names its run directory this (it is set on that one command, see ```$runPlan``),
 # so the fetch after the plan (-FromThisRun) reads exactly this run's directory.
 echo "[camel-remote] run name: $runName"
@@ -5160,36 +5233,28 @@ echo "[camel-remote] run name: $runName"
 # to ``cd /``, and every plan dies with ``Cannot find module '/scripts/test.js'`` -- a reading that looks
 # like a broken tree rather than a variable that did not travel (measured, 2026-11-24).
 export R
-echo "HOST_TOKEN_POOL=`$CAMEL_TOKEN_DIR size=`$CAMEL_TOKENS"
+echo "HOST_SLOTS_HELD=`${CAMEL_SLOT_BUILD_INDEX:-none}/`${CAMEL_SLOT_TEST_INDEX:-none}"
 phase_mark synced
 echo '__CAMEL_REMOTE_SYNCED__'
-# --- the token pool, read while the run goes --------------------------------
+# --- the run is alive, and which slots it holds -----------------------------
 # The registry used to be written only when a stage changed, so a run sitting in one long case -- or
 # in a build that prints no progress lines -- wrote nothing for half an hour, and the panel's own
 # rule ("no new snapshot for five minutes means dead") drew a live run as dead (11-24: opertarget's
-# registry stood still for 35 minutes while its process kept starting cases). So this reporter
-# speaks every 10 s whether or not the work does: the pool's own reading when the token tool is in
-# the checkout, a bare alive line when it is not (the tool arrives with the pool; before that there
-# is no number to report, and "no number" must not be printed as zero).
+# registry stood still for 35 minutes while its process kept starting cases). So this reporter speaks
+# every 10 s whether or not the work does.
 #
-# ``show`` is the pool's verifiable reading, and the lane in each holder record is how a token is
-# attributed to this run: ``mine`` counts the tokens whose holder record names this change. The record
-# is only believed for a token that is actually held (show prints only held tokens), so a stale
-# record cannot inflate the count. One printf per line: a short line reaches the stream whole, so a
-# concurrent line from the run cannot be spliced into the middle of it.
+# What it says is the run's own slots: `host-slots.sh status` prints, for each slot of each kind, the
+# pid that holds it and that process's command line, and the slot this run holds is the one whose
+# record names this run. There is no pool to read any more, and "no number" is printed as no number
+# rather than as zero.
 (
     while :; do
         sleep 10
-        if [ -f "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" ]; then
-            pool_line=`$(CAMEL_LANE='$name' bash "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" show 2>/dev/null |
-                awk -v lane='$name' '
-                    /^free=/ { seen = 1; for (i = 1; i <= NF; i++) { if (`$i ~ /^free=/) free = substr(`$i, 6); if (`$i ~ /^held=/) held = substr(`$i, 6) } }
-                    /held by pid/ { flat = `$0; gsub(/ +/, " ", flat); if (index(flat, " " lane " ") > 0) mine++ }
-                    END { if (seen) printf "mine=%d inuse=%d size=%d", mine + 0, held + 0, free + held }')
-            if [ -n "`$pool_line" ]; then printf 'HOST_TOKENS %s\n' "`$pool_line"; else printf 'HOST_ALIVE\n'; fi
-        else
-            printf 'HOST_ALIVE\n'
-        fi
+        slot_line=`$(bash "`$R/internal/tools/host-slots.sh" status 2>/dev/null |
+            awk -v run='$($run.runId)' '
+                /^build-|^test-/ { if (`$0 ~ ("run " run)) held++ }
+                END { if (held) printf "held=%d", held; }')
+        if [ -n "`$slot_line" ]; then printf 'HOST_SLOTS %s\n' "`$slot_line"; else printf 'HOST_ALIVE\n'; fi
     done
 # 6>&-: the checkout lock lives on fd 6 of this shell, and the kernel gives it back when the last
 # process holding that file description exits. A child that inherits fd 6 therefore holds the lock
@@ -5416,41 +5481,32 @@ if [ '$NoBuild' != 'True' ]; then
     rm -f "`$CCACHE_STATSLOG"
     ninja_log="`$R/build/.ninja_log"
     ninja_before=`$( [ -f "`$ninja_log" ] && wc -l < "`$ninja_log" || echo 0 )
-    # The width is not decided when the build starts. Each compile takes one token of the pool
-    # before it runs and gives it back when it ends (the compiler launcher, scripts/common.js
-    # getCmakeLauncherFlags), and the generator may start as many jobs as the pool has tokens; a job
-    # waiting for its token holds no CPU. A build that starts while plan runs hold most tokens widens
-    # as soon as they are given back, and a full rebuild uses every token nobody else is using.
-    #
-    # What the generator is told to start at a time is the width the pool hands this build now, not the
-    # pool's size: the build asks for the pool's width ('take-up-to', which reports what it got and
-    # gives it straight back) and runs the generator at that number. On a host where the merge seat is
-    # running, a build that started at the size of the pool would fill the machine with jobs that can
-    # only wait; asking first is what keeps the seat's runs ahead of a build nobody is waiting on. A
-    # machine with no token pool keeps the width this script has always used.
-    build_ask="`${CAMEL_TOKENS:-`$(( `$(nproc 2>/dev/null || echo 32) - 2 ))}"
-    # The width is the build's own number, and the run's `-Jobs` is not it. Capping the build by the
-    # width its run asked for read as "a run of four cannot hold nineteen tokens", but a build is not
-    # the plan: `-Jobs 1` is one *case* at a time, and a bisect step that reads that way compiled the
-    # whole tree one file at a time while every token on the host was free. So `-BuildJobs` names the
-    # build's width (a lane with low-priority work may ask for less) and 0, the default, leaves the
-    # build to the pool below, which is what actually decides.
+    # The width is fixed at ten, and the machine's load does not change it. A build that runs
+    # beside other work takes longer; it does not shrink, and it never runs at one. The width used
+    # to be handed to the build by a token pool, which on a busy host gave it two or three workers
+    # and turned a corner of the tree into a queue of single-file compiles -- a build at
+    # width one is what made a whole-tree build take an hour and a half. A host whose other users
+    # fill the cores answers a build of ten by running each compile slower, which is the slower
+    # answer we accept; asking the pool first was the slower answer we stopped accepting.
+    build_width=10
+    # `-BuildJobs` names a smaller width for a lane with low-priority work, and the tool refuses a
+    # width below four before anything is transferred; 0, the default, leaves the build at ten. The
+    # run's `-Jobs` is not the build's width: it is one *case* at a time, and reading it as the
+    # build's width compiled the whole tree one file at a time.
     if [ "`$requested_build_jobs" -gt 0 ] 2>/dev/null; then
         echo "[camel-remote] the build runs at the width -BuildJobs names: `$requested_build_jobs"
-        build_ask="`$requested_build_jobs"
-    fi
-    build_width="`$build_ask"
-    if [ -f "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" ]; then
-        build_got=`$(CAMEL_LANE='$name' CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_TOKEN_QUIET=1 \
-            bash "`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" take-up-to "`$build_ask" -- true 2>/dev/null \
-            | sed -n 's/^HOST_BUILD_JOBS=//p' | tail -1)
-        case "`$build_got" in
-            ''|*[!0-9]*) echo "[camel-remote] the token pool named no width; the build runs at `$build_width" ;;
-            *) build_width="`$build_got" ;;
-        esac
+        build_width="`$requested_build_jobs"
     fi
     echo "HOST_BUILD_JOBS=`$build_width"
-    build_started_s=`$(date +%s)
+    take_slot build 7
+    # The guard, called from inside the slot it was just given: this is the reading that says a stage
+    # started through the pump is allowed, and the same call from a bare shell on the host is refused
+    # (`scripts/host-slots-guard.sh`).
+    if ! bash "`$R/scripts/host-slots-guard.sh" build; then
+        echo "[camel-remote] the build was refused by the guard: it is not running in a slot" >&2
+        exit 3
+    fi
+build_started_s=`$(date +%s)
     # The build's clock, in nanoseconds, so the total this run reports carries the build's own span
     # and not the wrapper's. Set here, before the build starts: the total is read after it ends.
     build_started_ns=`$(date +%s%N)
@@ -5470,7 +5526,7 @@ if [ '$NoBuild' != 'True' ]; then
     }
 # ``6>&-`` for the reason beside the reporter above: the token wrappers under this build are the
     # processes that were still holding the checkout lock a day after their run died.
-    CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_COMPILE_TOKENS="`${TOKENS_SH:-`$R/internal/tools/host-tokens.sh}" CMAKE_BUILD_PARALLEL_LEVEL="`$build_width" setsid bash -c '$buildCmd 2>&1 | tee "`$1"; exit "`${PIPESTATUS[0]}"' _ "`$build_progress" 6>&- &
+    CMAKE_BUILD_PARALLEL_LEVEL="`$build_width" setsid bash -c '$buildCmd 2>&1 | tee "`$1"; exit "`${PIPESTATUS[0]}"' _ "`$build_progress" 6>&- &
     build_pid=`$!
     build_stopped=''
     build_last_step=''
@@ -5538,6 +5594,8 @@ if [ '$NoBuild' != 'True' ]; then
     export CAMEL_GATE_BUILD_SECONDS=`$(awk "BEGIN{printf \"%.1f\", `$build_ms/1000}")
     echo "BUILD_SECONDS=`$CAMEL_GATE_BUILD_SECONDS"
     echo "BUILD_EXIT=`$code"
+release_slot 7
+echo "[camel-remote] build slot returned"
     # Whether the cache carried this build: its hit rate, size and evictions, on one line.
     if [ "`${CAMEL_USE_CCACHE:-}" = 1 ]; then
         echo "[camel-remote] ccache after build: `$(ccache -s 2>/dev/null | grep -iE 'hits|cache size|cleanups' | tr -s ' ' | paste -sd ';' -)"
@@ -5595,11 +5653,10 @@ fi
 # record this stage writes.
 $astStage
 $vscodeDeps
-# The plan draws from the same pool the build does: ``camel-run plan`` only says the width the plan is
-# opened at, and the runner holds one lease on the pool for all its cases (internal/tools/host-tokens.sh
-# lease), so no case takes a token of its own and the tokens go back with the lease if the run dies. A case waiting for a token is waiting, not
-# failing; one whose wait runs out did not run and is 'notoken' in the runner's summary (not red, and
-# the run exits 2). The shell that starts the runner turns core dumps off (ulimit -c 0), which every
+# The plan runs `-Jobs` cases at once and nothing else decides how many: the runner's permits are the
+# width it was given, and the test slot this run already holds is what says the host is not being asked
+# for more runs than it has seats. A case never waits for a ticket, so no case can be "waiting" rather
+# than running. The shell that starts the runner turns core dumps off (ulimit -c 0), which every
 # case inherits: a crashing case is still red, and does not spend time writing a core.
 CAMEL_RUN="`${CAMEL_RUN:-`$HOME/camel-work/bin/camel-run}"
 if [ ! -x "`$CAMEL_RUN" ]; then
@@ -5609,9 +5666,10 @@ if [ ! -x "`$CAMEL_RUN" ]; then
 fi
 echo "CAMEL_RUN_AT=`$CAMEL_RUN"
 run_note plan
-# The plan's request: 16, narrowed by -Jobs. ``camel-run plan`` takes up to that many tokens and the plan
-# runs at the number it got. -UpdateGolden rewrites files and the runner drops to one test at a time
-# whatever --jobs says (run-tests.mjs), so that run asks for 1.
+# The plan's request: 16, narrowed by -Jobs. ``camel-run plan`` hands the width straight to the runner
+# and takes nothing of its own; the test slot this run holds is what admits it. -UpdateGolden rewrites
+# files and the runner drops to one test at a time whatever --jobs says (run-tests.mjs), so that run
+# asks for 1.
 $jobsBudget
 # Taken before this run's own runner starts: every process this counts is a plan running BESIDE this
 # one. A run started by hand over ssh holds no tokens, so this is the number that says whether the
@@ -6405,10 +6463,11 @@ exit `$code
                 Write-Host $line
                 return
             }
-            # The build's wait, which is now a wait for tokens: the taker prints its own waiting line
-            # and the pool's record names who holds them, so this side only records that a queue
-            # began here. Nothing waits for a build slot, so there is no line to match for one.
-            if ($cleanLine -match '^host-tokens: (?:still )?waiting for a token') {
+            # A queue is a wait for a slot now, and the wait is this side's own: a run that finds every
+            # slot it may take held prints its waiting line and blocks there, so the only queue a run
+            # records is the one before it started. Nothing here waits for a token, so no line on the
+            # host's stream starts a queue.
+            if ($cleanLine -match '^\[camel-remote\] waiting for a free (build|test) slot') {
                 if ($null -eq $queueStartedAt) { $queueStartedAt = Get-Date }
                 $run.phase = 'queued'
                 $run.queuedAt = $queueStartedAt.ToString('o')

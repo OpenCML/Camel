@@ -278,7 +278,7 @@ const DROP_FILE_PATTERNS = [
     /^benchmarks\/cc\/paper-data\/merge-sort-[^/]*\.ps1$/,
     /^scripts\/backlog-[^/]*\.mjs$/,
     /^test\/tools\/(diff-gate|module-cache-units)\//,
-    /^test\/tools\/(host-tokens-[^/]*|promotion-record\.test\.mjs|run-tests-gate\.test\.mjs)$/,
+    /^test\/tools\/(promotion-record\.test\.mjs|run-tests-gate\.test\.mjs)$/,
     /^docs\/tutorial\/tools\/render-graphs\.mjs$/,
     /^test\/cases\/tools\//,
 ]
