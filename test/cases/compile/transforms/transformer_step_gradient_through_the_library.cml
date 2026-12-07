@@ -2,7 +2,7 @@
 // loss with the parameters on the ordinary list.
 //
 // The model is `transformer_step_gradient.cml`'s, digit for digit -- two heads of self attention
-// (sequence 2, hidden 4), softmax over the keys, a layer norm written from `mean<-1, true>`, a
+// (sequence 2, hidden 4), softmax over the keys, a layer norm written from `mean<1, true>`, a
 // residual and one FFN. The cotangent of `w2` (the twelfth parameter) is the engine's
 // `dL/dw2` that file pins, every element equal to the last digit, and the loss is its `165.23036383453388`.
 // The cut used to refuse this body (`a node whose input was not copied`) because it copied a node's
@@ -36,9 +36,9 @@ func loss_plain(
     let o1 = a1 @ (x @ wv1)
     let o2 = a2 @ (x @ wv2)
     let z = x + o1 @ wo1 + o2 @ wo2
-    let mu = mean<-1, true>(z)
+    let mu = mean<1, true>(z)
     let c = z - mu
-    let n = c / sqrt(mean<-1, true>(c * c))
+    let n = c / sqrt(mean<1, true>(c * c))
     let ln = n * g
     let h = relu(ln @ w1 + b1)
     return sum((ln + (h @ w2 + b2)) * [[1.0, 2.0, 4.0, 8.0], [1.0, 3.0, 5.0, 7.0]] as float[2, 4])

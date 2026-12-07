@@ -760,7 +760,7 @@ b8be8f955e2d7f2e ok src/stdlib/vjp.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 cf0a8be6c6447d08 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-7d75901474a60d5b ok src/stdlib/rulesets/jvp.cml
+df96918b5b8f6712 ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
 782a4a2d7e661d26 ok src/stdlib/rulesets/transpose.cml
@@ -1354,6 +1354,8 @@ e47df02a3b765d28 ok test/cases/compile/match_type_guard/guard_cache.cml
 0b439f5903c00cdf ok test/cases/compile/match_type_guard/guard_dispatch.cml
 4bc0ca366c19e1a7 ok test/cases/compile/match_type_guard/guard_same_text.cml
 10dc998303450578 ok test/cases/compile/match_type_guard/shape_of_before.cml
+11dde9908a372d66 ok test/cases/compile/module_cache_readback/lib.cml
+4bfd658a44d16a99 ok test/cases/compile/module_cache_readback/main.cml
 57425f3a4acefac4 ok test/cases/compile/module_imports/conf_b.cml
 042ee245437b4f37 ok test/cases/compile/module_imports/conf_c.cml
 ec54e48653a7d2e1 ok test/cases/compile/module_imports/conf_s.cml
@@ -2418,7 +2420,7 @@ e6bd10bf1a3516cb ok test/cases/compile/transforms/sigmoid_gradient_through_the_e
 23f47d78be276da7 ok test/cases/compile/transforms/softmax_axis_jvp.cml
 b76fca4cd607be26 ok test/cases/compile/transforms/softmax_gradient_open_shape.cml
 e8290275be4c5390 ok test/cases/compile/transforms/softmax_gradient_through_the_engine.cml
-6cd1aaa324986dbb ok test/cases/compile/transforms/softmax_without_its_axis.cml
+4b719d1f26adcf1d ok test/cases/compile/transforms/softmax_without_its_axis.cml
 bd17239ce93f6030 ok test/cases/compile/transforms/split_identity_pipeline.cml
 31292cc9474cb8ae ok test/cases/compile/transforms/split_node_reads_tangent_then_computed_value.cml
 b9d00ed8b7896b4f ok test/cases/compile/transforms/split_of_a_call_through_a_value.cml
@@ -2433,11 +2435,12 @@ ca3922caf7e2f301 ok test/cases/compile/transforms/staged_pullback_captures.cml
 73a64d279b8e4797 ok test/cases/compile/transforms/stated_mean_axis_gradient_nonsquare_axis.cml
 db48ff93660a030f ok test/cases/compile/transforms/stated_mean_axis_gradient_square_axis.cml
 070a24e15257fc03 ok test/cases/compile/transforms/stated_mean_gradient.cml
-abe781623cb7efb7 ok test/cases/compile/transforms/stated_min_axis_gradient_negative_axis.cml
+735114366ab8adda ok test/cases/compile/transforms/stated_min_axis_gradient_negative_axis.cml
+3d343d62bfeb240b ok test/cases/compile/transforms/stated_min_axis_gradient_tie.cml
 8aee7f1f791d0f0b ok test/cases/compile/transforms/stated_shape_loop_gradient.cml
 ec7a2d8c59b672bb ok test/cases/compile/transforms/stated_sum_answered_by_the_engine.cml
 acc75cbf8aabc0c3 ok test/cases/compile/transforms/stated_sum_axis_gradient.cml
-50e40c90be02d8c6 ok test/cases/compile/transforms/stated_sum_axis_gradient_negative_axis.cml
+df66b11fc34c922a ok test/cases/compile/transforms/stated_sum_axis_gradient_negative_axis.cml
 2ce110be50eefe6a ok test/cases/compile/transforms/stated_sum_extents_refused.cml
 fc787aa0c1e52a40 ok test/cases/compile/transforms/stated_sum_gradient.cml
 d916d73b1ccc721b ok test/cases/compile/transforms/stated_take_answered_by_the_engine.cml
@@ -2455,8 +2458,8 @@ f13b0e60486460b9 ok test/cases/compile/transforms/tail_recursion_tensor_gradient
 e6ffc4a430b14c1f ok test/cases/compile/transforms/tanh_gradient_of_a_stated_shape.cml
 d9eef72056a49f4d ok test/cases/compile/transforms/tanh_gradient_through_the_engine.cml
 baccb3c6e09c0cea ok test/cases/compile/transforms/tanh_gradient_through_the_library.cml
-bca2b60af70739d7 ok test/cases/compile/transforms/transformer_step_gradient.cml
-71de51d528e6b8f4 ok test/cases/compile/transforms/transformer_step_gradient_through_the_library.cml
+9642a8eb58b9f1ad ok test/cases/compile/transforms/transformer_step_gradient.cml
+fb562fff581864dd ok test/cases/compile/transforms/transformer_step_gradient_through_the_library.cml
 51a686a06dbff808 ok test/cases/compile/transforms/transpose_after_algebra.cml
 6c77c736344b5439 ok test/cases/compile/transforms/transpose_array_literal_member_projection.cml
 e3db00ad66e83a61 ok test/cases/compile/transforms/transpose_array_literal_open_extent_projects.cml
@@ -2717,6 +2720,8 @@ cf0890cd5ff28666 ok test/cases/compile/with_defaults/one_constant.cml
 fe19e78eded311e0 ok test/cases/compile/with_defaults/overload_default_hole.cml
 d8c1561435b1cf25 ok test/cases/compile/with_defaults/overload_names.cml
 b024b47148f83735 ok test/cases/compile/with_defaults/overloads.cml
+2d6811080988e068 ok test/cases/compile/with_defaults/rule_call.cml
+3d621fb066d5a6dd ok test/cases/compile/with_defaults/rule_value.cml
 0717c36af290f041 ok test/cases/compile/with_defaults/type_parameter.cml
 65cd87944a404c3b ok test/cases/compile/with_defaults/unknown_name.cml
 5dd7d23ec5c44c44 ok test/cases/compile/with_overloads/by_count.cml
@@ -4604,8 +4609,8 @@ c95de589e8617e20 ok test/cases/modules/tiles/arithmetic_bits.cml
 4a1c3e7ea61b9562 ok test/cases/modules/tiles/async_execution.cml
 be70eda6f975a680 ok test/cases/modules/tiles/async_execution_fault.cml
 db5978fbb3ef35a4 ok test/cases/modules/tiles/batch_matmul.cml
-4a6cba4348383a27 ok test/cases/modules/tiles/benchmark.cml
-252336879848feb2 ok test/cases/modules/tiles/boundaries.cml
+f7bc1fc4c8e1db0a ok test/cases/modules/tiles/benchmark.cml
+8e3e2d20f54b6661 ok test/cases/modules/tiles/boundaries.cml
 80326238ccc0fa1d ok test/cases/modules/tiles/branch_effect.cml
 3abb621abd69e4a3 ok test/cases/modules/tiles/branches.cml
 2a64abeb093891fd ok test/cases/modules/tiles/cast_dtype.cml
@@ -4615,7 +4620,7 @@ db5978fbb3ef35a4 ok test/cases/modules/tiles/batch_matmul.cml
 318da858356f36e0 ok test/cases/modules/tiles/comparison_literal.cml
 5b5c6ff046d2e0af ok test/cases/modules/tiles/compiled_region.cml
 7f13134022d0ec0d ok test/cases/modules/tiles/consistency.cml
-33444a9a476e8b98 ok test/cases/modules/tiles/core_views.cml
+6c7852c2554096ca ok test/cases/modules/tiles/core_views.cml
 fe59f6c641305a5a ok test/cases/modules/tiles/counted_while_device.cml
 0742d2ec95cba1f4 ok test/cases/modules/tiles/device_startup.cml
 4f453214eeeefdae ok test/cases/modules/tiles/device_tree.cml
@@ -4628,7 +4633,7 @@ ba9c74fa88009c9e ok test/cases/modules/tiles/empty_axis_mean_runtime.cml
 893b2ab47a91ee4c ok test/cases/modules/tiles/empty_mean.cml
 dcdaf088a58b41f8 ok test/cases/modules/tiles/escaped_capture_write.cml
 9c34e15b1e5bd529 ok test/cases/modules/tiles/extent_only_product.cml
-7eba8e4803c6d905 ok test/cases/modules/tiles/extrema_bits.cml
+24e65a65ae026af4 ok test/cases/modules/tiles/extrema_bits.cml
 2d5624882b14e1b7 ok test/cases/modules/tiles/f32_gemm_batched.cml
 73c4d8f9a3e7edfd ok test/cases/modules/tiles/f32_gemm_dispatch.cml
 ba2eb059314f3218 ok test/cases/modules/tiles/forward_input_exports.cml
@@ -4679,8 +4684,8 @@ a534d6a320733f49 ok test/cases/modules/tiles/math_ulp.cml
 5509feac476ac012 ok test/cases/modules/tiles/matmul_edges.cml
 5ec4b44706332242 ok test/cases/modules/tiles/matmul_relu_gradient.cml
 97d2148fa65b7e7c ok test/cases/modules/tiles/matmul_rounding.cml
-d129a9d2413ebb3a ok test/cases/modules/tiles/max_grid.cml
-63e6ef090e7d286c ok test/cases/modules/tiles/max_special.cml
+159b5f7a1002f1e2 ok test/cases/modules/tiles/max_grid.cml
+656f654812a59783 ok test/cases/modules/tiles/max_special.cml
 7f7703bb57750316 ok test/cases/modules/tiles/mean_grad.cml
 849897c5f3f70e74 ok test/cases/modules/tiles/mixed_matmul.cml
 4d35f51e12ada2c4 ok test/cases/modules/tiles/native_parallel.cml
@@ -4743,7 +4748,7 @@ d4b45403f17bff9f ok test/cases/modules/tiles/shared_callee_placement.cml
 7e0c820ce9dde1a2 ok test/cases/modules/tiles/shared_closure_placement.cml
 d7866311d3cdf2a0 ok test/cases/modules/tiles/slice_bounds.cml
 2ceccb7bf55dc23f ok test/cases/modules/tiles/softmax.cml
-3e6d9cc1d54de8d6 ok test/cases/modules/tiles/softmax_operators.cml
+b7f6080298b27ce4 ok test/cases/modules/tiles/softmax_operators.cml
 af330cf952c07787 ok test/cases/modules/tiles/source.cml
 4f13df6402d89125 ok test/cases/modules/tiles/stated_extents.cml
 b853243ee3986bac ok test/cases/modules/tiles/take_rows.cml
@@ -4790,8 +4795,15 @@ cf2ebf8624e82b39 ok test/cases/opt/camel_optimize/rounds.cml
 abdad785d0fbe750 ok test/cases/opt/camel_optimize/rules_empty.cml
 4043744fa534c88a ok test/cases/opt/camel_optimize/rules_extra.cml
 ecbbba1f8e260f92 ok test/cases/opt/camel_optimize/rules_omitted.cml
+ef6e29a99c032e0f ok test/cases/opt/camel_optimize/rules_pair.cml
 381941c3d2590bea ok test/cases/opt/camel_optimize/stages.cml
 8873f301931fc186 ok test/cases/opt/camel_optimize/word.cml
+08e30e1aa81eb8a5 ok test/cases/opt/camel_optimize/pass_rules_call/plain.cml
+89ff86d3466765b6 ok test/cases/opt/camel_optimize/pass_rules_call/test.cml
+50f956f94991e67d ok test/cases/opt/camel_optimize/pass_rules_empty/plain.cml
+eee0458011214811 ok test/cases/opt/camel_optimize/pass_rules_empty/test.cml
+08e30e1aa81eb8a5 ok test/cases/opt/camel_optimize/pass_rules_rule_value/plain.cml
+fe17b79ebfed89e0 ok test/cases/opt/camel_optimize/pass_rules_rule_value/test.cml
 dd336349713ffca6 ok test/cases/opt/camel_passes/cse_after_inline.cml
 626c544582501447 ok test/cases/opt/camel_passes/cse_exit_node.cml
 4d6489169c385a4d ok test/cases/opt/camel_passes/cse_subject.cml
@@ -4877,6 +4889,8 @@ ac3a911298cc8327 ok test/cases/opt/e9/x2_no_lambda_seed27.cml
 41faae6eb030c38e ok test/cases/opt/effects/dce_effect_under_pure_arithmetic.cml
 1a827c65f0f80781 ok test/cases/opt/effects/dead_write_dropped_closure.cml
 12abe36fc9b3be03 ok test/cases/opt/effects/dead_write_rooted_closure.cml
+c0cd07460bc7c0ad ok test/cases/opt/effects/each_after_a_folded_block.cml
+7246d6914dbe0525 ok test/cases/opt/effects/each_round_effect_kept.cml
 e6806a4634c0fe65 ok test/cases/opt/effects/fold_keeps_arm_effect.cml
 d425fa9184e87613 ok test/cases/opt/effects/fold_keeps_arm_effect_chain.cml
 345580e8004ac67a ok test/cases/opt/effects/fold_keeps_inner_fault.cml

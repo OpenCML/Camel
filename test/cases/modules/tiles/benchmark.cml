@@ -14,7 +14,7 @@ func product(x: f32[...], y: f32[...]) => f32[...] {
     return x @ y
 }
 func maximum(x: f32[...]) => f32[...] {
-    return max<-1>(x)
+    return max<1>(x)
 }
 func main() sync {
     seed(61)
