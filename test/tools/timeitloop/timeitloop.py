@@ -22,17 +22,18 @@ number of iterations that were run is printed too, so a rate can be given for ei
 
     python3 test/tools/timeitloop/timeitloop.py                    # until the first failure
     python3 test/tools/timeitloop/timeitloop.py --runs 500 --count # the rate over 500 processes
-    python3 test/tools/timeitloop/timeitloop.py --runs 100 --gc kind=both --jobs 8
+    python3 test/tools/timeitloop/timeitloop.py --runs 100 --jobs 8
 
 The command is run the way `test/tools/perfbaseline/baseline.py` runs it: with stdout and stderr
 as pipes, from the repository root, with the binary at `out/latest/bin/camel`. Nothing about the
-process or its environment is special; `--gc` passes `--gc` to the child, as `gcbench.py` does,
-and with `--gc kind=both` the two collectors alternate from one process to the next (mark-sweep,
-generational, ...) so that both see the same drift of a machine that is busy with other work.
+process or its environment is special, and nothing names a collector: the collected heap is one
+non-moving mark-sweep space (V1 of internal/work/release-0-3-0/value-repr-spec.cn.md), so the run
+this script repeats has one shape and the drift of a busy machine is the only difference between
+one process and the next.
 
 The `perf.gc.timeit_cycles` tests of `test/plans/perf/gc.plan.toml` run the same loop inside the
-test plans, once per collector; this script is for the longer hunt (thousands of processes) and
-for the frequency that is written down in the report.
+test plans; this script is for the longer hunt (thousands of processes) and for the frequency that
+is written down in the report.
 """
 
 import argparse
@@ -44,7 +45,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 CAMEL = os.path.join(ROOT, "out", "latest", "bin", "camel" + (".exe" if sys.platform == "win32" else ""))
-COLLECTORS = ("mark-sweep", "generational")
+
 
 
 def describe(code):
@@ -81,8 +82,7 @@ def main():
                         help="the timed pass, without the /n (default: std::nvm; --iterations is the n)")
     parser.add_argument("--case", default=os.path.join("test", "cases", "perf", "gc", "alloc_small.cml"))
     parser.add_argument("--arg", dest="arg", default="reps=200000", help="an --arg of the program")
-    parser.add_argument("--gc", default="", choices=("", "mark-sweep", "generational", "both"),
-                        help="the collector of the child (--gc); both alternates the collectors")
+
     parser.add_argument("--camel", default="",
                         help="the binary to run (default: out/latest/bin/camel), for a build with assertions or symbols")
     parser.add_argument("--jobs", type=int, default=1, help="processes in parallel")
@@ -108,13 +108,8 @@ def main():
         "json",
     ]
     command = os.path.basename(binary) + " " + " ".join(args)
-    collectors = COLLECTORS if options.gc == "both" else ((options.gc,) if options.gc else ("",))
     print(f"# {command}", flush=True)
-    print(f"# jobs={options.jobs} runs={options.runs} collectors={','.join(c or 'default' for c in collectors)}",
-          flush=True)
-
-    def collector_of(index):
-        return collectors[(index - 1) % len(collectors)]
+    print(f"# jobs={options.jobs} runs={options.runs} heap=non-moving", flush=True)
 
     failures = []
     completed = 0
@@ -125,9 +120,7 @@ def main():
             next_index = 1
             while completed < options.runs:
                 while len(futures) < options.jobs and next_index <= options.runs:
-                    chosen = collector_of(next_index)
-                    run_args = (["--gc", chosen] if chosen else []) + args
-                    futures.append(pool.submit(run_once, next_index, binary, run_args,
+                    futures.append(pool.submit(run_once, next_index, binary, args,
                                                dict(os.environ)))
                     next_index += 1
                 index, code, seconds, out, err = futures.pop(0).result()

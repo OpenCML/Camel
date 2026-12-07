@@ -90,8 +90,8 @@ function programs(root, scratch) {
             counters: () => executed(),
         },
         gc: {
-            what: 'collector-bound: a 2^10-leaf tree built 200 times under the generational collector',
-            argv: ['--gc', 'kind=generational', path.join(cases, 'gc', 'build_tree.cml'), 'std::profile gc_stats=1 report=false hints=false', '--arg', 'depth=10', '--arg', 'reps=200', `std::fvm stats=${statsFile}`],
+            what: 'collector-bound: a 2^10-leaf tree built 200 times, collected by the one mark-sweep heap',
+            argv: [path.join(cases, 'gc', 'build_tree.cml'), 'std::profile gc_stats=1 report=false hints=false', '--arg', 'depth=10', '--arg', 'reps=200', `std::fvm stats=${statsFile}`],
             before: () => fs.rmSync(statsFile, { force: true }),
             counters: (text) => ({ ...gcCounters(text), ...executed() }),
         },
