@@ -807,6 +807,12 @@ node_ptr_t Builder::visitDataDecl(const AST::node_ptr_t &ast) {
             // namespace block is named with its namespaces (`Config::limit`).
             node_ptr_t nRefNode = tree_->makeNRef(ref.toString());
             *nRefNode << dataNode;
+            // The declaration wrote the name's type, so that type is the bound its later values
+            // fit (design principles 3.5): the graph builder keeps an array's shape on a `var`
+            // that was written this way, and widens the type of one that was not.
+            if (i < typeNodes->size()) {
+                nRefNode->setDeclaresType();
+            }
             setOriginFromOrigin(
                 context_,
                 nRefNode,

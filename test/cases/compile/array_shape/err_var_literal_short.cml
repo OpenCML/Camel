@@ -1,0 +1,5 @@
+// The same, on the other side: two elements where the annotation states three.
+func main() {
+    var v: f32[3] = [1.0, 2.0]
+    println(len(v))
+}

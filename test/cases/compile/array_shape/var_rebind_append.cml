@@ -1,0 +1,8 @@
+// A `var`'s declared shape is the bound its writes fit: the append of a declared-length array hands
+// back `f32[]`, whose length is not the three the annotation states, so the write is refused where
+// it is written.
+func main() {
+    var v: f32[3] = [1.0, 2.0, 3.0]
+    v = v->append<4.0>
+    println(len(v))
+}
