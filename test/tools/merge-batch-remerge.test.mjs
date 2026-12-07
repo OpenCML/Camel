@@ -103,6 +103,7 @@ function scenario(tag, arrivalFile, withHook = false) {
         `import fs from 'node:fs';import { execFileSync } from 'node:child_process';\n` +
             `const flag = ${JSON.stringify(path.join(root, 'arrived'))};\nif (!fs.existsSync(flag)) {\n  fs.writeFileSync(flag, '1');\n` +
             `  const g = (a) => execFileSync('git', ['-C', ${JSON.stringify(maker)}, ...a]);\n` +
+            `  fs.mkdirSync(${JSON.stringify(path.dirname(path.join(maker, arrivalFile)))}, { recursive: true });\n` +
             `  fs.writeFileSync(${JSON.stringify(path.join(maker, arrivalFile))}, 'x\\n');\n` +
             `  g(['add', '-A']); g(['commit', '--quiet', '-m', 'another lane adds a page']); g(['push', '--quiet', 'origin', 'integration']);\n}\n`,
     )
@@ -141,6 +142,21 @@ check('the process-trace checker finds no trace in those messages', !/process tr
 const red = scenario('red', 'docs/arrival-bad.md')
 check('a red arrival: nothing is pushed', red.status !== 0 && git(red.remote, ['rev-parse', 'integration']) === red.arrived, red.out)
 check('the seat is left on a commit that holds the arrival', isAncestor(red.seat, red.arrived, 'HEAD'), `${git(red.seat, ['status', '-sb']).split('\n')[0]}\n${red.out}`)
+
+// A merge reads no plan, so a tool that arrives does not undo the batch's build: the batch is merged
+// over it and pushed. A change the build reads does: nothing is pushed.
+const tools = scenario('tools', 'internal/tools/arrival.mjs')
+check(
+    'a tool arrival: the batch is merged over it and pushed',
+    tools.status === 0 && isAncestor(tools.remote, tools.arrived, 'integration') && git(tools.remote, ['rev-parse', 'integration']) !== tools.arrived && tools.out.includes('touch no build input'),
+    tools.out,
+)
+const built = scenario('built', 'src/arrival.cpp')
+check(
+    'an arrival the build reads: nothing is pushed, and the batch is to be run again',
+    built.status !== 0 && git(built.remote, ['rev-parse', 'integration']) === built.arrived && built.out.includes('change the build reads'),
+    built.out,
+)
 
 const hooked = scenario('hooked', 'docs/arrival.md', true)
 const remoteTip = git(hooked.remote, ['rev-parse', 'integration'])
