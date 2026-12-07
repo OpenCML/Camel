@@ -64,8 +64,15 @@ std::string factText(attr::AttrValueId value) {
     return decoded.kind == attr::ValueKind::Symbol ? decoded.text : attr::valueText(value);
 }
 
+/// Whether the placement fact names the device -- the one place that answers the question. The
+/// answer is read from the fact's own spelling (`factText`), not by comparing the value with one
+/// interned symbol, so the reader that decides what a scope needs and the report that prints the
+/// fact beside it cannot answer differently. `cpu` and every other place Tiles does not claim are
+/// the host's: a place this library does not own is code that runs here.
+bool namesDevice(attr::AttrValueId value) { return factText(value) == "gpu"; }
+
 Placement classify(attr::AttrValueId value, bool bodyGpu) {
-    if (value == attr::symbol("gpu")) {
+    if (namesDevice(value)) {
         return bodyGpu ? Placement::GpuRequired : Placement::Gpu;
     }
     // `cpu` is the explicit host fact; a value that is neither label cannot name a device Tiles
@@ -187,7 +194,7 @@ PlacementDecision placementOf(const GraphView &view, NodeRef node) {
     }
     const attr::AttrSetId body        = bodyAttrs(view);
     const attr::AttrValueId bodyValue = attr::valueOf(body, key);
-    const bool bodyGpu                = bodyValue == attr::symbol("gpu");
+    const bool bodyGpu                = namesDevice(bodyValue);
 
     const auto decide = [&](attr::AttrValueId value, PlacementScope scope, uint32_t region) {
         decision.placement = classify(value, bodyGpu);
@@ -277,7 +284,7 @@ std::string placementReport(const runtime::Program &program) {
     for (const auto *graph : program.graphs()) {
         const attr::AttrSetId body        = bodyAttrs(graph->view());
         const attr::AttrValueId bodyValue = attr::valueOf(body, key);
-        const bool bodyGpu                = bodyValue == attr::symbol("gpu");
+        const bool bodyGpu                = namesDevice(bodyValue);
 
         Counts total;
         std::unordered_map<uint32_t, Counts> perRegion;
