@@ -977,9 +977,9 @@ bool packsItsInputs(const GCGraph &graph, gc_node_ref_t at) {
 /// closure that captures the `step` it was handed -- and a field access reads the tuple one of its
 /// fields at a time, so the value the reference was packed into is still the holder after the
 /// access. Read either way, this plan called the read the packing value's death: a box a closure
-/// held came back at the second `unfold` call of a `tee` (and, with `std::opt`, at the field access
-/// that unpacked the closure tuple), and the first `state::get` through the closure answered "the
-/// value is not a reference".
+/// held came back when a stream value was consumed a second time (and, with `std::opt`, at the
+/// field access that unpacked the closure tuple), and the first `state::get` through the closure
+/// answered "the value is not a reference".
 ///
 /// The one value a call *does* end is the callee it runs: `bump()` on a closure that captured the
 /// box reads the closure and nothing keeps it past that call, so the capture's reference still

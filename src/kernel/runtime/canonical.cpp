@@ -25,7 +25,7 @@ namespace {
 
 /// The role a port plays, as a number: the ports of one graph are told apart by their role and
 /// their position, never by the name the source gave them.
-enum class CanonicalPortRole : uint8_t { None, Normal, Context, Capture };
+enum class CanonicalPortRole : uint8_t { None, Normal, Context, Capture, Local };
 
 /// The type of the value a node makes, which is what tells two nodes apart when the operator says
 /// nothing: two captures of different types are two different things, and the numbering may read
@@ -232,6 +232,14 @@ class CanonicalWalk {
         for (gc_node_ref_t port : graph_.closureNodes()) {
             if (isLive(port)) {
                 role_[port] = CanonicalPortRole::Capture;
+            }
+        }
+        // The graph's local resource port, when it has one: a port of region 0 that the body's
+        // `yield`s write. It is a role of the port and not a place in the document, so it is told
+        // apart from the arguments here, with the other three.
+        for (gc_node_ref_t port : graph_.localPorts()) {
+            if (isLive(port)) {
+                role_[port] = CanonicalPortRole::Local;
             }
         }
     }

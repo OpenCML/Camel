@@ -46,6 +46,7 @@
  *   LOOP payload                             loopFormOf
  *   entryNode / exitNode                     exit
  *   closureNodes                             ports(Capture)
+ *   localPort                                ports(Local)
  *   closureType                              nothing: the captures' types are ports(Capture)
  *   staticSlots                              constantOf and staticIndexOf, per DATA node, and
  *                                            staticSlotCount for how many there are

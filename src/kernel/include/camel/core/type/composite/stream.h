@@ -26,19 +26,22 @@ class FunctionType;
  * back from a graph. Equality, overload selection, `#impl` signature agreement and every
  * printed form follow from that one object.
  *
- * A stream is a value like any other: its value is its step function together with its state,
- * the closure that answers the next element (design principles 5.4: a stream is a value). So it
- * is written in a signature, passed and returned, and it needs no runtime representation of its
- * own for that, and no node kind of its own. What consumes it -- a `for`
- * that calls the step function once per round and stops when it comes back empty -- reads the
+ * A stream is a value like any other (design principles 5.4: a stream is a value). At the type
+ * level its value is of `T..` and its step signature `() => (T, T..)?` is a function value
+ * (StreamType::stepType); at run time the value is a `Stream` object (camel/core/rtdata/stream.h,
+ * the release's runtime streams note 2.1) that a consumer pulls its elements through. So it is
+ * written in a signature, passed and returned, and it needs no node kind of its own. What consumes
+ * it -- a `for` that pulls once per round and stops when the stream comes back empty -- reads the
  * same whether the producer is fused into the consumer's loop (an optimisation, taken where
  * producer and consumer are both visible) or reached through the value.
  *
- * The value of `T..` is a function value of the step signature `() => (T, T..)?`
- * (StreamType::stepType): called, it answers the next element together with the rest of the
- * stream, or `null` when the stream is over. A stream and that function value are one value --
- * the state a stream is at lives in the function value's captures -- so a stream is converted
- * to its step signature and back by a cast that moves nothing.
+ * The value of `T..` is, at the type level, a function value of the step signature
+ * `() => (T, T..)?` (StreamType::stepType): called, it answers the next element together with the
+ * rest of the stream, or `null` when the stream is over. At run time the two readings are one value
+ * with one state, and that state lives in the `Stream` object above and not in a function value's
+ * captures, so going from a stream to its step signature and back moves no state. What that step is
+ * spelled as -- a wrapper that pulls, or nothing at all where a consumer pulls the object itself --
+ * is settled together with the backends' resume (note 2.3).
  */
 class StreamType : public CompositeType {
   public:

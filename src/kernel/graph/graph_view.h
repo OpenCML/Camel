@@ -207,6 +207,15 @@ enum class PortGroup : std::uint8_t {
     /// three times instead of two plus a list of its own. The tuple those ports are read out of is
     /// their types.
     Capture = 2,
+    /// The one port of a construction whose exit is a stream -- a generator function, a `loop` or
+    /// an `each` whose value is used as a stream: the region's own local resource, which is what
+    /// the construction's `yield`s write and what the exit hands on (design principles 2.2, and
+    /// `docs/design/release/streams` 1.1). Like `Capture` it is a port of the graph and not an
+    /// argument: nothing at a call site names it, and a function that produces a stream takes no
+    /// extra parameter for it. The group holds one `PORT` in the region of the construction --
+    /// region 0 of the graph for a generator function, the body region for a `loop` or an `each` --
+    /// and no other construction has it.
+    Local = 3,
 };
 
 /// What a region is, as far as a reader of the view cares. Replaces `GCRegionKind`: the kinds

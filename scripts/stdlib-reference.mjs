@@ -3343,8 +3343,8 @@ const EXCEPTIONS = {
 // with every edit above it.
 const EXAMPLE_STOPS = {
     // What stops here needs a value no example program can write, and the marker on each says which:
-    // a `Bytes` built with `bytes`'s `encode`, a node or a transaction or a rule set of a pass, the
-    // stream a tee reads, a Python callable, a function the gradient needs a `with` parameter on. The
+    // a `Bytes` built with `bytes`'s `encode`, a node or a transaction or a rule set of a pass, a
+    // Python callable, a function the gradient needs a `with` parameter on. The
     // member is the example -- `<file>#<name>#<k>` -- and the sentence beside it names what the example
     // is missing, so a member that enters this list says which example stopped and why, and one that
     // leaves says which example the marker no longer excuses.

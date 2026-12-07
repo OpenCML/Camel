@@ -10,10 +10,12 @@ tags = ["feat", "linear", "fvm", "nvm", "differential"]
 # its standard output -- byte for byte, which is what `backends_agree` compares. A case is red if
 # either side leaves the pinned bytes or if the two disagree.
 #
-# Three classes, because they are the ones a back end is easiest to get wrong in: comparisons and
+# Four classes, because they are the ones a back end is easiest to get wrong in: comparisons and
 # branch selection (two sorting programs with different comparison orders), the order effects run in
-# (the console is one resource, so the lines are the program's), and where a fault stops the program
-# and which position it reports.
+# (the console is one resource, so the lines are the program's), the state a back end carries between
+# the nodes of one run (the frame and the graph a tail call replaces, the arm of a branch it is inside,
+# a call through a function value, and a loop's rounds -- one program that takes all four), and where a
+# fault stops the program and which position it reports.
 #
 # The last case reads what the bytecode interpreter runs with. Two back ends that agree on a
 # program's output cannot catch a setting of one of them that changes nothing that output shows, so
@@ -104,4 +106,20 @@ expect_diagnostic_column = 14
 expect_stdout_starts_with = "round 0\n-5\nround 1\n-10\nround 2\n"
 expect_output_not_contains = ["round 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "walk_state"
+desc = "One program that takes every step a back end carries state across between two of its nodes: a self tail call that rebinds the frame, two functions that call each other from an arm of an `if` inside an arm so the walk switches both the graph and the frame, a call through a function value, and two loops -- one over a fused interval and one over a stream's step function, the second with a pair as its state. The six lines are pinned, and the bytecode interpreter prints the same six: what the walk carries is the program's state, so a walk that loses one part of it prints a different line rather than the same line another way."
+kind = "behavior"
+case = "../../../cases/linear/backend_agree/walk_state.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+# Both copies are read only when both back ends are selected (`--backends nvm,fvm`, or `-Backends`
+# on the build host): a run that reads the tree's default back end starts the `fvm` copy alone and
+# leaves the `nvm` half skipped, which is a reading of half the case.
+expect_exit = 0
+expect_stdout_exact = "0\n7\n18\n3\n3 6\n10\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000

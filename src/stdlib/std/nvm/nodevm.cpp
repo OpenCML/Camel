@@ -330,540 +330,38 @@ slot_t NodeVMSchedPass::call(
     // (camel/execute/observer.h). One load of a pointer otherwise.
     camel::execute::ActivationScope observedActivation;
     currRecursionDepth_++;
-    slot_t result = NullSlot;
     GUARD(
         rootRuntimeGraph != nullptr,
         std::format(
             "running this program: its root graph was never materialized, so node 0 has no "
             "frame to run in"));
 
-    Frame *currFrame       = rootFrame;
-    Frame *tailLow         = nullptr; // tail-call frames above rootFrame, in stack order
-    Frame *tailHigh        = nullptr;
-    auto *currRuntimeGraph = rootRuntimeGraph;
-    auto gcSafepoint       = [&](std::string_view reason) {
-        // NVM keeps safepoints at graph boundaries only. Each boundary checks the global
-        // slow-path flag (one atomic load), so collections requested during execution, such as
-        // the large-object budget, run at the next graph boundary instead of never.
-        mm::safepoint(reason);
-    };
-    // The node being executed, so a fault points at its source expression.
-    gc_node_ref_t faultNodeRef = kInvalidNodeRef;
+    // The walk this activation runs. What a walk is made of is its own struct (nodevm.h): it holds
+    // the graph it enters, the frame it reads and writes, and the program its call ids are read in,
+    // and `run` resolves the plan and the tables from the graph, so a walk that stops short leaves
+    // every one of them where a resume reads it. The frames a tail call may take over are the
+    // walk's too, and `call` takes them back when the walk ends.
+    NodeWalk walk;
+    walk.runtimeGraph = rootRuntimeGraph;
+    walk.frame        = rootFrame;
+    walk.rootFrame    = rootFrame;
+    walk.program      = rootProgram;
+
     try {
-        const camel::runtime::ExecPlan *currPlan = &currRuntimeGraph->execPlan();
-        std::span<const gc_node_ref_t> currNodes = currPlan->topo;
-        // The nodes of the version being walked. The plan hands them over by value -- it keeps no
-        // table a reader fills in -- so the run holds the one it walks.
-        std::vector<camel::runtime::ExecNode> currRecordsOf = currPlan->nodesOfTopo();
-        const camel::runtime::ExecNode *currRecords         = currRecordsOf.data();
-        std::atomic<operator_t> *currOpers                  = resolvedOpersOf(*currPlan);
-        // The program the running graph belongs to: its direct callees are in it. A root graph
-        // runs in the program the back end was given; a graph reached through a function value
-        // runs in the program that value names (every call below passes `->program()` of the
-        // value it came from), which is not the same question as which program holds the
-        // version: a version a closure makes at run time, or a rewrite commits, is held by more
-        // than one program, and only the value says whose table its ids are read in.
-        const camel::runtime::Program *currProgram =
-            rootProgram != nullptr ? rootProgram : &programs_.of(currRuntimeGraph);
-
-        // Branch execution is implemented by skipping until the selected arm's
-        // entry, executing through the arm tail, and then resuming at the merge. The three are
-        // positions of the plan; kNoPosition is "not skipping".
-        constexpr size_t kNoPosition = std::numeric_limits<size_t>::max();
-        size_t tillPos               = kNoPosition;
-        size_t skipPos               = kNoPosition;
-        size_t mergePos              = kNoPosition;
-        // A branch met while an arm is still running (a branch nested in an arm of the same graph,
-        // e.g. after inlining) must not lose that arm's end: the enclosing (tail, merge) pairs
-        // wait here and are restored when the nested merge is reached.
-        std::vector<std::pair<size_t, size_t>> enclosingArms;
-        // The loops of the graph that are running, the innermost last.
-        uint32_t resumedLoop = camel::execute::kNoLoop;
-        // Members of a fusion group this round defers to the group's tail (see
-        // camel/execute/fusion_group.h). Only a round-local fact: the tail follows the head in
-        // the plan, so the list is dropped when a round starts, a loop goes back, or a tail call
-        // rebinds the graph.
-        std::vector<gc_node_ref_t> groupDeferred;
-        // Two buffers the walk refills many times in one run: the members of the fusion group a
-        // node is the tail of, and the captured values a call hands back. Kept across the nodes
-        // they are filled for -- a group per round and a writing call per call are the same size
-        // again and again -- so the run allocates each of them once instead of once per use. What
-        // a reader of either sees is the contents of this use: both are cleared before they are
-        // filled, and neither outlives the node it was filled for.
-        std::vector<gc_node_ref_t> groupMembersOf;
-        std::vector<slot_t> withValuesOf;
-
-        // Tail-call loop. Rebind currRuntimeGraph/currFrame instead of growing the C++ stack.
-    loop_start: {
-        gcSafepoint("nodevm graph boundary");
-        groupDeferred.clear();
-        const size_t nodesSize = currNodes.size();
-        const bool hasLoops    = !currPlan->loops.empty();
-        resumedLoop            = camel::execute::kNoLoop;
-
-        size_t i = 0;
-        for (; i < nodesSize; ++i) {
-            const camel::runtime::ExecNode &en = currRecords[i];
-            const gc_node_ref_t nodeRef        = en.ref;
-            faultNodeRef                       = nodeRef;
-            const GCNode *n                    = en.node;
-
-            if (tillPos != kNoPosition) {
-                if (tillPos == i) {
-                    EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
-                        "NodeVM",
-                        "Reached tillPos [{}/{}] graph={}: ref={}",
-                        i + 1,
-                        currNodes.size(),
-                        currRuntimeGraph->name(),
-                        nodeRef));
-                    tillPos = kNoPosition;
-                } else {
-                    EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
-                        "NodeVM",
-                        "Skipping node [{}/{}] graph={}: ref={}",
-                        i + 1,
-                        currNodes.size(),
-                        currRuntimeGraph->name(),
-                        nodeRef));
-                    continue;
-                }
-            }
-            // A loop of the graph starts, tests its round, or ends one here. These come before the
-            // end of an arm is looked for: going back to the start of a round does not pass it.
-            if (hasLoops) [[unlikely]] {
-                const size_t resume = camel::execute::stepLoops(
-                    *currPlan,
-                    i,
-                    *currFrame,
-                    resumedLoop,
-                    camel::execute::loopRoundSafepoint([&] { gcSafepoint("nodevm loop round"); }));
-                if (resume != camel::execute::kNoLoopJump) {
-                    groupDeferred.clear();
-                    i = resume - 1;
-                    continue;
-                }
-            }
-            if (skipPos == kNoPosition && !enclosingArms.empty() && i == mergePos) {
-                // The nested branch is over; the enclosing arm continues (its tail may be
-                // this very merge, which the next check handles).
-                skipPos  = enclosingArms.back().first;
-                mergePos = enclosingArms.back().second;
-                enclosingArms.pop_back();
-            }
-            if (skipPos != kNoPosition && skipPos == i) {
-                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
-                    "NodeVM",
-                    "Reached skipPos [{}/{}] graph={}: ref={}",
-                    i + 1,
-                    currNodes.size(),
-                    currRuntimeGraph->name(),
-                    nodeRef));
-                skipPos = kNoPosition;
-                tillPos = mergePos;
-            }
-            // The body's tuple FILL of a loop whose state is kept as its components: nothing
-            // reads the tuple, and the loop takes the components themselves (ExecPlan::elidedAt).
-            if (hasLoops && !currPlan->elidedAt.empty() && currPlan->elidedAt[i]) [[unlikely]] {
-                continue;
-            }
-
-            // A fusion group a module registered (camel/execute/fusion_group.h): the members
-            // before the group's tail are computed by the tail, so they are skipped, and the
-            // tail runs the group in place of its operator. A node no kernel owns runs as the
-            // program says: that is the fallback of a group a backend cannot run.
-            //
-            // A skipped member is not reported to the observer: it does not run, and a stop at a
-            // node that does not run would claim an execution the profile says never happened
-            // (docs/technical/35_debugger.md, 2). The tail is reported with the group, before
-            // its kernel runs, so a breakpoint or a step still stops where the work happens.
-            if (n->kind == GCNodeKind::Oper &&
-                (currRuntimeGraph->nodeAttrs(nodeRef) != camel::core::attr::kNoAttrs ||
-                 !groupDeferred.empty())) {
-                if (std::find(groupDeferred.begin(), groupDeferred.end(), nodeRef) !=
-                    groupDeferred.end()) {
-                    // Kept until the round ends: the group's tail checks that its earlier
-                    // members were deferred to it.
-                    continue;
-                }
-                groupMembersOf.clear();
-                camel::execute::FusionGroupRef group;
-                const camel::execute::FusionGroupAction groupAction =
-                    camel::execute::runFusionGroup(
-                        *currRuntimeGraph,
-                        *currFrame,
-                        *currPlan,
-                        nodeRef,
-                        groupDeferred,
-                        groupMembersOf,
-                        group);
-                if (groupAction == camel::execute::FusionGroupAction::Deferred) {
-                    groupDeferred.insert(
-                        groupDeferred.end(),
-                        groupMembersOf.begin(),
-                        groupMembersOf.end());
-                    continue;
-                }
-                if (groupAction == camel::execute::FusionGroupAction::Ran) {
-                    // The tail is the node the group ran at; the members the kernel reported
-                    // precede it in execution order.
-                    groupMembersOf.push_back(nodeRef);
-                    const camel::execute::FusionGroupSite site{group.name, groupMembersOf};
-                    if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
-                        observer->beforeNode(&currRuntimeGraph->view(), currFrame, nodeRef, &site);
-                    }
-                    // The group's members are done for this round; a later round defers them
-                    // again from the head.
-                    for (const gc_node_ref_t member : groupMembersOf) {
-                        if (member != nodeRef) {
-                            std::erase(groupDeferred, member);
-                        }
-                    }
-                    goto node_done;
-                }
-            }
-
-            // Debugger hook: live in release builds, one load of a pointer when no observer
-            // is installed. It fires after branch-skip resolution and before the node
-            // executes, so breakpoints and steps stop at the node that is about to run.
-            if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
-                // The head of a branch writes no value of the branch: it is read and written once,
-                // at its merge, and a debugger that took it as made here would show the arm's
-                // result before the arm ran (ExecStep::BranchMerge below writes it).
-                camel::execute::NodeSite position;
-                position.branchHead = currPlan->step[i] == camel::runtime::ExecStep::BranchHead;
-                observer
-                    ->beforeNode(&currRuntimeGraph->view(), currFrame, nodeRef, nullptr, &position);
-            }
-
-            EXEC_WHEN_DEBUG({
-                CAMEL_LOG_DEBUG_S(
-                    "NodeVM",
-                    "Executing node [{}/{}] graph={}: ref={} kind={} slot={}",
-                    i + 1,
-                    currNodes.size(),
-                    currRuntimeGraph->name(),
-                    nodeRef,
-                    static_cast<int>(n->kind),
-                    n->dataIndex);
-            });
-            // A construction and a member read in their declared layout run through their own fast
-            // path (camel/execute/shaped_operators.h, decided once when the plan is built:
-            // `ExecNode::shape`), which writes the node's slot itself; a BIND makes its function.
-            // Every other OPER node runs below as the operator it names.
-            if (n->kind == GCNodeKind::Bind) {
-                camel::execute::runBind(*currProgram, *currRuntimeGraph, en, *currFrame);
-            } else if (en.shape != camel::execute::OperShape::None) {
-                // The shaped fast path writes the node's slot itself, so it has to hand its value
-                // to the count's rows the way every other operator does: a member read is a
-                // further holder of what it read, and the plan holds it at this node's position
-                // (`takesTheReferenceForItsValue`). Run outside the hook, the hold never ran and
-                // the give-back at the reader released a box a second read still named.
-                (void)camel::execute::callOperator({*currPlan, *currFrame, nodeRef}, [&] {
-                    return camel::execute::runShapedOperator(*currRuntimeGraph, en, *currFrame);
-                });
-            } else if (currPlan->step[i] == camel::runtime::ExecStep::BranchHead) {
-                const camel::runtime::ExecBranch &branch = *currPlan->branchAtStep(i);
-                const size_t jumpIdx =
-                    camel::execute::selectRuntimeBranchArm(*currPlan, en, currFrame);
-                currFrame->set(branch.choiceSlot, fromSlot<Int32>(static_cast<Int32>(jumpIdx)));
-
-                GUARD(jumpIdx < branch.armCount, "Branch arm index out of range in NodeVM.");
-                // The arm runs from its first executable node in the linear order (not from
-                // its recorded head: after inlining, nodes of the arm can precede the head)
-                // through its tail. An arm with nothing to execute resumes at the merge.
-                if (skipPos != kNoPosition) {
-                    enclosingArms.emplace_back(skipPos, mergePos);
-                }
-                mergePos = branch.merge;
-                tillPos  = currPlan->armEntriesOf(branch)[jumpIdx];
-                skipPos = tillPos == mergePos ? kNoPosition : currPlan->armTailsOf(branch)[jumpIdx];
-                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
-                    "NodeVM",
-                    "BRCH ref {}: jumpIdx={}, branches={}, tillPos={}, skipPos={}, mergePos={}",
-                    nodeRef,
-                    jumpIdx,
-                    branch.armCount,
-                    tillPos,
-                    skipPos,
-                    mergePos));
-            } else if (currPlan->step[i] == camel::runtime::ExecStep::BranchMerge) {
-                const camel::runtime::ExecBranch &branch = *currPlan->branchAtStep(i);
-                const auto wargs                         = en.withInputs();
-                int32_t brIndex = currFrame->get<int32_t>(branch.choiceSlot);
-                GUARD(
-                    brIndex >= 0 && static_cast<size_t>(brIndex) < wargs.size(),
-                    "JOIN branch index out of range in NodeVM.");
-                if (n->dataIndex == 0) {
-                    // The branch has no value to carry.
-                } else if (n->dataType() == Type::Void()) {
-                    currFrame->set(n->dataIndex, NullSlot);
-                } else {
-                    // The selected arm has already executed sequentially. Its tail
-                    // slot now holds the branch result the merge takes.
-                    slot_t branchResult = currFrame->get<slot_t>(
-                        planDataIndex(*currPlan, wargs[static_cast<size_t>(brIndex)]));
-                    currFrame->set(n->dataIndex, branchResult);
-                }
-            } else
-                switch (n->kind) {
-                case GCNodeKind::Call: {
-                    const auto withInputs = en.withInputs();
-                    GUARD(!withInputs.empty(), "CALL node must have exactly one callee input");
-                    Function *func =
-                        currFrame->get<Function *>(planDataIndex(*currPlan, withInputs.front()));
-                    GUARD(func != nullptr, "NodeVM CALL resolved a null Function callee.");
-                    auto *funcRuntimeGraph = programs_.graphOf(func);
-                    GUARD(
-                        funcRuntimeGraph != nullptr,
-                        std::format(
-                            "an indirect call reaches a graph whose runtime form was never "
-                            "materialized, so "
-                            "the call has no code to enter"));
-
-                    requireRecursionRoom(currRuntimeGraph);
-                    Frame *funcFrame = framePool_.acquire(funcRuntimeGraph->frameLayout());
-                    camel::execute::fillFrameForIndirectCall(
-                        currFrame,
-                        funcFrame,
-                        currRuntimeGraph,
-                        nodeRef);
-
-                    slot_t callResult = call(funcRuntimeGraph, funcFrame, func->program());
-                    if (n->dataIndex != 0) {
-                        currFrame->set(n->dataIndex, callResult);
-                    }
-                } break;
-
-                case GCNodeKind::Func: {
-                    auto *runtimeTarget = currProgram->graph(currPlan->directCallTargetIds[i]);
-                    GUARD(
-                        runtimeTarget != nullptr,
-                        std::format(
-                            "a direct call names a function whose graph is not in the program's "
-                            "graph "
-                            "table"));
-                    const bool isTailCall = currPlan->isTailCallAt(i);
-                    // The entry graph's own activation is not a call of the program, and its call
-                    // of `main` is the one call kEntryCalls excuses (camel/execute/limits.h): the
-                    // room check below subtracts both by name. A tail call reuses its caller's
-                    // activation, so the entry's call of `main` asked whether it may reuse the
-                    // entry's activation would leave one activation fewer on the stack and lift the
-                    // limit by one -- which is what a graph whose entry call is a direct call
-                    // (`FUNC main`) rather than a call through a function value does, after
-                    // std::cxx::devirtualize. The count of open calls must not depend on how a call
-                    // is spelled, so the entry's callee always gets an activation of its own, the
-                    // way the value-call spelling gives it one. Every other tail call reuses its
-                    // caller's activation as before.
-                    if (isTailCall && currRecursionDepth_ > 1) {
-                        EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
-                            "NodeVM",
-                            "Optimizing tail-call for node [{}/{}] graph={}: ref={}",
-                            i + 1,
-                            currNodes.size(),
-                            currRuntimeGraph->name(),
-                            nodeRef));
-                        // Reuse the current C++ stack frame by rebinding graph/frame state.
-                        if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
-                            observer->tailCall();
-                        }
-                        Frame *lastFrame = currFrame;
-                        tillPos          = kNoPosition;
-                        skipPos          = kNoPosition;
-                        enclosingArms.clear();
-
-                        const auto argSlots = currPlan->directCallArgSlotsOf(i);
-                        if (runtimeTarget != currRuntimeGraph) {
-                            // Switch to the callee graph and its topo sequence.
-                            currRuntimeGraph = runtimeTarget;
-                            currPlan         = &currRuntimeGraph->execPlan();
-                            currRecordsOf    = currPlan->nodesOfTopo();
-                            currRecords      = currRecordsOf.data();
-                            currOpers        = resolvedOpersOf(*currPlan);
-                            currNodes        = currPlan->topo;
-                        }
-                        const auto *layout = &runtimeTarget->execPlan();
-                        currFrame          = tailCallFrame(
-                            runtimeTarget,
-                            rootFrame,
-                            lastFrame,
-                            tailLow,
-                            tailHigh,
-                            layout,
-                            argSlots);
-                        goto loop_start;
-                    }
-
-                    requireRecursionRoom(currRuntimeGraph);
-                    Frame *funcFrame    = framePool_.acquire(runtimeTarget->frameLayout());
-                    const auto argSlots = currPlan->directCallArgSlotsOf(i);
-                    const auto *layout  = &runtimeTarget->execPlan();
-                    bindDirectCallFrameSlots(
-                        currFrame,
-                        funcFrame,
-                        layout,
-                        argSlots,
-                        callArgScratch_);
-                    slot_t callResult = call(runtimeTarget, funcFrame, currProgram);
-
-                    if (n->dataIndex != 0) {
-                        currFrame->set(n->dataIndex, callResult);
-                    }
-                } break;
-
-                case GCNodeKind::Oper: {
-                    const auto *body  = en.bodyAs<GCOperBody>();
-                    operator_t opFunc = currOpers[nodeRef].load(std::memory_order_relaxed);
-                    if (!opFunc) {
-                        // The plan names the operator: an update node whose storage must not be
-                        // reused runs the plain form of the operator it names, and the copying form
-                        // of an operator that has an in-place one runs it where the plan handed
-                        // over the value it was given (4.3.1).
-                        const std::string uri = currPlan->operatorUriFor(nodeRef);
-                        auto found            = context_->execMgr().find(uri);
-                        if (found) {
-                            opFunc = camel::profile::profiledOperator(uri, *found);
-                            currOpers[nodeRef].store(opFunc, std::memory_order_relaxed);
-                        } else {
-                            if (camel::core::OperatorTable::instance().isMarked(body->oper)) {
-                                // The marked evaluator writes this node's output itself, so the
-                                // value the count's rows get is the slot it left. The rows are the
-                                // hook's (camel/execute/operator_call.h), like every other operator
-                                // call's.
-                                camel::execute::callOperator({*currPlan, *currFrame, nodeRef}, [&] {
-                                    evalMarkedOperator(
-                                        body->oper,
-                                        currRuntimeGraph,
-                                        nodeRef,
-                                        *currFrame);
-                                    return n->dataIndex == 0 ? slot_t{0}
-                                                             : currFrame->get<slot_t>(n->dataIndex);
-                                });
-                                break;
-                            }
-                            throwRuntimeFault(
-                                RuntimeDiag::PassInternalError,
-                                "std::nvm",
-                                "the operator '" + uri + "' has no implementation");
-                        }
-                    }
-
-                    // The anchor's site, in the node form: a `Ref` box made while this operator ran
-                    // has to be a value the plan names this very node as producing. Asked only
-                    // while
-                    // --gc-check wants the counted blocks -- the flag that already pays for the
-                    // counters, so a program that does not pass it reads nothing here and takes the
-                    // same path as before -- and the answer is only reported: it cannot refuse the
-                    // value, change the frame, or move this node to another order.
-                    const bool anchorWanted =
-                        camel::core::mm::allocatorChecks().printForeignResources;
-                    camel::runtime::CountedBoxesBracket boxes;
-                    if (anchorWanted) {
-                        boxes.begin();
-                    }
-                    // The count's rows at this position are the hook's
-                    // (camel/execute/operator_call.h): the holds this node's output takes and the
-                    // references that come back once it has run, run whether or not the anchor
-                    // above was asked for -- counting is what releases a box (design
-                    // principles 10.5) and the flag only says whether the process reports what it
-                    // released.
-                    const slot_t result =
-                        camel::execute::callOperator({*currPlan, *currFrame, nodeRef}, [&] {
-                            return evalNativeOperator(
-                                currRuntimeGraph,
-                                en,
-                                *currPlan,
-                                *currFrame,
-                                opFunc);
-                        });
-                    if (anchorWanted) {
-                        camel::runtime::noteCountedCreationForNode(
-                            currRuntimeGraph,
-                            nodeRef,
-                            boxes.sinceBegin());
-                    }
-
-                    currFrame->set(n->dataIndex, result);
-                } break;
-
-                case GCNodeKind::Loop:
-                    // Every loop the builders make is a region of its graph: its rounds ran at the
-                    // events of the plan and the state is its value. A loop of the old graph form
-                    // (a condition graph and a body graph, run a call per round) is not executed;
-                    // the plans above prove no such loop reaches this point.
-                    GUARD(
-                        hasLoopRegions(currRuntimeGraph->view(), nodeRef),
-                        "NodeVM: a LOOP node is not a region of its graph (the graph form of a "
-                        "loop "
-                        "must not remain): the step that lowers loop regions did not run");
-                    break;
-
-                case GCNodeKind::Each:
-                    // An EACH of regions runs the way a LOOP does, one plan event a round: its
-                    // rounds have run before this position, and the value they fill -- the array
-                    // the results are collected into, or the elements their verdicts kept -- is in
-                    // the node's own slot, which the plan's record of the repetition holds as its
-                    // state slot (camel/execute/loop_frame.h, `startEachValue` and
-                    // `joinEachRound`). The node itself executes nothing.
-                    GUARD(
-                        hasLoopRegions(currRuntimeGraph->view(), nodeRef),
-                        "NodeVM: an EACH node is not a region of its graph (the rounds of a "
-                        "repetition are the nodes of its body region, so a node without one has "
-                        "no rounds to run)");
-                    break;
-
-                case GCNodeKind::Port:
-                    [[fallthrough]];
-                case GCNodeKind::Data:
-                    [[fallthrough]];
-                case GCNodeKind::Gate:
-                    break;
-
-                default: {
-                    GUARD(
-                        false,
-                        std::format(
-                            "Node type {} should not appear in NodeVM execution: it belongs to "
-                            "another "
-                            "scheduler.",
-                            static_cast<int>(n->kind)));
-                } break;
-                }
-
-            // A group's tail computed this node's value in one pass (the switch above is the
-            // operator's own execution, which the group replaced).
-        node_done:;
-            // The rows the plan has at this node's position, for every kind whose rows are its own.
-            // Three kinds keep theirs elsewhere: an operator's run inside `callOperator` above, and
-            // a LOOP's and an EACH's at the position of the node that ends a round
-            // (`applyRefEntriesForLoopExit`, reached from `stepLoops`; the reader is never inside
-            // the repetition, so the rows at the node's own position are not the ones a round
-            // means). A CALL and a FILL are nodes of this loop too, so a value a call made is born
-            // with its count where the call ran -- before every reader, because the edge the plan
-            // has from the call to each reader is also what runs this node first
-            // (camel/execute/operator_call.h, `runNode`).
-            if (!camel::runtime::rowsRunAtRegionExit(n->kind)) {
-                (void)camel::execute::runNode({*currPlan, *currFrame, nodeRef}, [&] {
-                    return n->dataIndex == 0 ? NullSlot : currFrame->get<slot_t>(n->dataIndex);
-                });
-            }
-            EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
-                "NodeVM",
-                "Executed node [{}/{}]: ref={}",
-                i + 1,
-                currNodes.size(),
-                nodeRef));
-        }
-    }
+        const WalkOutcome outcome = run(walk);
 
         currRecursionDepth_--;
 
-        result = camel::execute::readRuntimeGraphReturn(currRuntimeGraph, currFrame);
+        // `Done` is the only answer `run` gives in this tree: the graph ran to its end, the value
+        // it answered is the call's, and the activation is over, so its frames come back here. A
+        // walk that stopped short (`Yielded`, `Blocked`) would keep the frame it stopped in and
+        // answer nothing to this call; who holds that frame, and when the walk goes on, is what the
+        // stream runtime that drives such a walk decides (spec 2.3), so until it exists there is no
+        // other answer to write here.
+        releaseTailFrames(walk.tailLow, walk.tailHigh);
+        framePool_.release(walk.rootFrame);
 
-        releaseTailFrames(tailLow, tailHigh);
-        framePool_.release(rootFrame);
-
-        return result;
+        return outcome.value;
     } catch (const camel::core::mm::MemoryExhausted &exhausted) {
         // A space reached its limit while this activation was running. The place the program asked
         // for the memory is the node that was being executed, and a limit reported without it has
@@ -873,13 +371,13 @@ slot_t NodeVMSchedPass::call(
         // way out of an activation.
         camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
         currRecursionDepth_--;
-        releaseTailFrames(tailLow, tailHigh);
-        if (rootFrame) {
-            framePool_.release(rootFrame);
+        releaseTailFrames(walk.tailLow, walk.tailHigh);
+        if (walk.rootFrame) {
+            framePool_.release(walk.rootFrame);
         }
         uint64_t origin = camel::source::kInvalidOriginId;
-        if (currRuntimeGraph != nullptr && faultNodeRef != kInvalidNodeRef) {
-            origin = currRuntimeGraph->nodeOrigin(faultNodeRef);
+        if (walk.runtimeGraph != nullptr && walk.faultNodeRef != kInvalidNodeRef) {
+            origin = walk.runtimeGraph->nodeOrigin(walk.faultNodeRef);
         }
         // The activity stays empty: what the diagnostic says is the space's own sentence, and it
         // does not change with the place the report is made at.
@@ -896,18 +394,18 @@ slot_t NodeVMSchedPass::call(
                 faultIsolationDepth() != 0 && isIsolatableFault(fault.diag()));
         }
         currRecursionDepth_--;
-        releaseTailFrames(tailLow, tailHigh);
-        if (rootFrame) {
-            framePool_.release(rootFrame);
+        releaseTailFrames(walk.tailLow, walk.tailHigh);
+        if (walk.rootFrame) {
+            framePool_.release(walk.rootFrame);
         }
         auto sourceContext      = context_ ? context_->sourceContext() : nullptr;
-        auto *faultRuntimeGraph = currFrame ? currFrame->runtimeGraph() : currRuntimeGraph;
+        auto *faultRuntimeGraph = walk.frame ? walk.frame->runtimeGraph() : walk.runtimeGraph;
         auto site               = makeGraphExecutionSite(
             sourceContext,
             faultRuntimeGraph ? faultRuntimeGraph : static_cast<camel::runtime::GCGraph *>(nullptr),
             currRecursionDepth_);
-        if (currRuntimeGraph && faultNodeRef != kInvalidNodeRef) {
-            if (const uint64_t origin = currRuntimeGraph->nodeOrigin(faultNodeRef)) {
+        if (walk.runtimeGraph && walk.faultNodeRef != kInvalidNodeRef) {
+            if (const uint64_t origin = walk.runtimeGraph->nodeOrigin(walk.faultNodeRef)) {
                 site.cachedOrigin = origin;
             }
         }
@@ -915,9 +413,9 @@ slot_t NodeVMSchedPass::call(
     } catch (Diagnostic &) {
         camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
         currRecursionDepth_--;
-        releaseTailFrames(tailLow, tailHigh);
-        if (rootFrame) {
-            framePool_.release(rootFrame);
+        releaseTailFrames(walk.tailLow, walk.tailHigh);
+        if (walk.rootFrame) {
+            framePool_.release(walk.rootFrame);
         }
         throw;
     } catch (...) {
@@ -935,12 +433,546 @@ slot_t NodeVMSchedPass::call(
         // slots of the two activations then overwrite each other.
         camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
         currRecursionDepth_--;
-        releaseTailFrames(tailLow, tailHigh);
-        if (rootFrame) {
-            framePool_.release(rootFrame);
+        releaseTailFrames(walk.tailLow, walk.tailHigh);
+        if (walk.rootFrame) {
+            framePool_.release(walk.rootFrame);
         }
         throw;
     }
+}
+
+NodeVMSchedPass::WalkOutcome NodeVMSchedPass::run(NodeWalk &walk) {
+    // The walk's own state, under the names the loop below is written with. Each name is a
+    // reference into the walk, not a copy: what a node writes here is in the walk, which is where a
+    // resume after a suspension reads it. What this round derives from that state -- the count of
+    // nodes, whether a graph has loops, the position as this round's index -- stays a local below.
+    Frame *&currFrame = walk.frame;
+    // The two frames a tail call may take over, and the frame the activation reads.
+    Frame *&tailLow                            = walk.tailLow;
+    Frame *&tailHigh                           = walk.tailHigh;
+    Frame *&rootFrame                          = walk.rootFrame;
+    camel::runtime::GCGraph *&currRuntimeGraph = walk.runtimeGraph;
+    auto gcSafepoint                           = [](std::string_view reason) {
+        // NVM keeps safepoints at graph boundaries only. Each boundary checks the global
+        // slow-path flag (one atomic load), so collections requested during execution, such as
+        // the large-object budget, run at the next graph boundary instead of never.
+        mm::safepoint(reason);
+    };
+    // The node being executed, so a fault points at its source expression.
+    gc_node_ref_t &faultNodeRef = walk.faultNodeRef;
+
+    const camel::runtime::ExecPlan *&currPlan            = walk.plan;
+    std::span<const gc_node_ref_t> &currNodes            = walk.nodes;
+    std::vector<camel::runtime::ExecNode> &currRecordsOf = walk.recordsOf;
+    const camel::runtime::ExecNode *&currRecords         = walk.records;
+    std::atomic<operator_t> *&currOpers                  = walk.opers;
+    // The program the running graph belongs to: its direct callees are in it. A root graph
+    // runs in the program the back end was given; a graph reached through a function value
+    // runs in the program that value names (every call below passes `->program()` of the
+    // value it came from), which is not the same question as which program holds the
+    // version: a version a closure makes at run time, or a rewrite commits, is held by more
+    // than one program, and only the value says whose table its ids are read in.
+    const camel::runtime::Program *&currProgram = walk.program;
+
+    currPlan      = &currRuntimeGraph->execPlan();
+    currNodes     = currPlan->topo;
+    currRecordsOf = currPlan->nodesOfTopo();
+    currRecords   = currRecordsOf.data();
+    currOpers     = resolvedOpersOf(*currPlan);
+    if (currProgram == nullptr) {
+        currProgram = &programs_.of(currRuntimeGraph);
+    }
+
+    // Branch execution is implemented by skipping until the selected arm's
+    // entry, executing through the arm tail, and then resuming at the merge. The three are
+    // positions of the plan; kNoPosition is "not skipping".
+    constexpr size_t kNoPosition = NodeWalk::kNoPosition;
+    size_t &tillPos              = walk.tillPos;
+    size_t &skipPos              = walk.skipPos;
+    size_t &mergePos             = walk.mergePos;
+    // A branch met while an arm is still running (a branch nested in an arm of the same graph,
+    // e.g. after inlining) must not lose that arm's end: the enclosing (tail, merge) pairs
+    // wait here and are restored when the nested merge is reached.
+    std::vector<std::pair<size_t, size_t>> &enclosingArms = walk.enclosingArms;
+    // The loops of the graph that are running, the innermost last.
+    uint32_t &resumedLoop = walk.resumedLoop;
+    // Members of a fusion group this round defers to the group's tail (see
+    // camel/execute/fusion_group.h). Only a round-local fact: the tail follows the head in
+    // the plan, so the list is dropped when a round starts, a loop goes back, or a tail call
+    // rebinds the graph.
+    std::vector<gc_node_ref_t> &groupDeferred = walk.groupDeferred;
+    // Two buffers the walk refills many times in one run: the members of the fusion group a
+    // node is the tail of, and the captured values a call hands back. Kept across the nodes
+    // they are filled for -- a group per round and a writing call per call are the same size
+    // again and again -- so the run allocates each of them once instead of once per use. What
+    // a reader of either sees is the contents of this use: both are cleared before they are
+    // filled, and neither outlives the node it was filled for.
+    std::vector<gc_node_ref_t> &groupMembersOf = walk.groupMembersOf;
+    std::vector<slot_t> &withValuesOf          = walk.withValuesOf;
+
+// Tail-call loop. Rebind currRuntimeGraph/currFrame instead of growing the C++ stack.
+loop_start: {
+    gcSafepoint("nodevm graph boundary");
+    groupDeferred.clear();
+    const size_t nodesSize = currNodes.size();
+    const bool hasLoops    = !currPlan->loops.empty();
+    resumedLoop            = camel::execute::kNoLoop;
+
+    // The position is the walk's, not this round's: a walk that stops after a node leaves it where
+    // it stopped, and the round it runs next starts there.
+    for (walk.position = 0; walk.position < nodesSize; ++walk.position) {
+        const size_t i                     = walk.position;
+        const camel::runtime::ExecNode &en = currRecords[i];
+        const gc_node_ref_t nodeRef        = en.ref;
+        faultNodeRef                       = nodeRef;
+        const GCNode *n                    = en.node;
+
+        if (tillPos != kNoPosition) {
+            if (tillPos == i) {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "NodeVM",
+                    "Reached tillPos [{}/{}] graph={}: ref={}",
+                    i + 1,
+                    currNodes.size(),
+                    currRuntimeGraph->name(),
+                    nodeRef));
+                tillPos = kNoPosition;
+            } else {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "NodeVM",
+                    "Skipping node [{}/{}] graph={}: ref={}",
+                    i + 1,
+                    currNodes.size(),
+                    currRuntimeGraph->name(),
+                    nodeRef));
+                continue;
+            }
+        }
+        // A loop of the graph starts, tests its round, or ends one here. These come before the
+        // end of an arm is looked for: going back to the start of a round does not pass it.
+        if (hasLoops) [[unlikely]] {
+            const size_t resume = camel::execute::stepLoops(
+                *currPlan,
+                i,
+                *currFrame,
+                resumedLoop,
+                camel::execute::loopRoundSafepoint([&] { gcSafepoint("nodevm loop round"); }));
+            if (resume != camel::execute::kNoLoopJump) {
+                groupDeferred.clear();
+                // The round it goes back to is a position of the walk: `continue` steps off the
+                // one before `resume`.
+                walk.position = resume - 1;
+                continue;
+            }
+        }
+        if (skipPos == kNoPosition && !enclosingArms.empty() && i == mergePos) {
+            // The nested branch is over; the enclosing arm continues (its tail may be
+            // this very merge, which the next check handles).
+            skipPos  = enclosingArms.back().first;
+            mergePos = enclosingArms.back().second;
+            enclosingArms.pop_back();
+        }
+        if (skipPos != kNoPosition && skipPos == i) {
+            EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                "NodeVM",
+                "Reached skipPos [{}/{}] graph={}: ref={}",
+                i + 1,
+                currNodes.size(),
+                currRuntimeGraph->name(),
+                nodeRef));
+            skipPos = kNoPosition;
+            tillPos = mergePos;
+        }
+        // The body's tuple FILL of a loop whose state is kept as its components: nothing
+        // reads the tuple, and the loop takes the components themselves (ExecPlan::elidedAt).
+        if (hasLoops && !currPlan->elidedAt.empty() && currPlan->elidedAt[i]) [[unlikely]] {
+            continue;
+        }
+
+        // A fusion group a module registered (camel/execute/fusion_group.h): the members
+        // before the group's tail are computed by the tail, so they are skipped, and the
+        // tail runs the group in place of its operator. A node no kernel owns runs as the
+        // program says: that is the fallback of a group a backend cannot run.
+        //
+        // A skipped member is not reported to the observer: it does not run, and a stop at a
+        // node that does not run would claim an execution the profile says never happened
+        // (docs/technical/35_debugger.md, 2). The tail is reported with the group, before
+        // its kernel runs, so a breakpoint or a step still stops where the work happens.
+        if (n->kind == GCNodeKind::Oper &&
+            (currRuntimeGraph->nodeAttrs(nodeRef) != camel::core::attr::kNoAttrs ||
+             !groupDeferred.empty())) {
+            if (std::find(groupDeferred.begin(), groupDeferred.end(), nodeRef) !=
+                groupDeferred.end()) {
+                // Kept until the round ends: the group's tail checks that its earlier
+                // members were deferred to it.
+                continue;
+            }
+            groupMembersOf.clear();
+            camel::execute::FusionGroupRef group;
+            const camel::execute::FusionGroupAction groupAction = camel::execute::runFusionGroup(
+                *currRuntimeGraph,
+                *currFrame,
+                *currPlan,
+                nodeRef,
+                groupDeferred,
+                groupMembersOf,
+                group);
+            if (groupAction == camel::execute::FusionGroupAction::Deferred) {
+                groupDeferred.insert(
+                    groupDeferred.end(),
+                    groupMembersOf.begin(),
+                    groupMembersOf.end());
+                continue;
+            }
+            if (groupAction == camel::execute::FusionGroupAction::Ran) {
+                // The tail is the node the group ran at; the members the kernel reported
+                // precede it in execution order.
+                groupMembersOf.push_back(nodeRef);
+                const camel::execute::FusionGroupSite site{group.name, groupMembersOf};
+                if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
+                    observer->beforeNode(&currRuntimeGraph->view(), currFrame, nodeRef, &site);
+                }
+                // The group's members are done for this round; a later round defers them
+                // again from the head.
+                for (const gc_node_ref_t member : groupMembersOf) {
+                    if (member != nodeRef) {
+                        std::erase(groupDeferred, member);
+                    }
+                }
+                goto node_done;
+            }
+        }
+
+        // Debugger hook: live in release builds, one load of a pointer when no observer
+        // is installed. It fires after branch-skip resolution and before the node
+        // executes, so breakpoints and steps stop at the node that is about to run.
+        if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
+            // The head of a branch writes no value of the branch: it is read and written once,
+            // at its merge, and a debugger that took it as made here would show the arm's
+            // result before the arm ran (ExecStep::BranchMerge below writes it).
+            camel::execute::NodeSite position;
+            position.branchHead = currPlan->step[i] == camel::runtime::ExecStep::BranchHead;
+            observer->beforeNode(&currRuntimeGraph->view(), currFrame, nodeRef, nullptr, &position);
+        }
+
+        EXEC_WHEN_DEBUG({
+            CAMEL_LOG_DEBUG_S(
+                "NodeVM",
+                "Executing node [{}/{}] graph={}: ref={} kind={} slot={}",
+                i + 1,
+                currNodes.size(),
+                currRuntimeGraph->name(),
+                nodeRef,
+                static_cast<int>(n->kind),
+                n->dataIndex);
+        });
+        // A construction and a member read in their declared layout run through their own fast
+        // path (camel/execute/shaped_operators.h, decided once when the plan is built:
+        // `ExecNode::shape`), which writes the node's slot itself; a BIND makes its function.
+        // Every other OPER node runs below as the operator it names.
+        if (n->kind == GCNodeKind::Bind) {
+            camel::execute::runBind(*currProgram, *currRuntimeGraph, en, *currFrame);
+        } else if (en.shape != camel::execute::OperShape::None) {
+            // The shaped fast path writes the node's slot itself, so it has to hand its value
+            // to the count's rows the way every other operator does: a member read is a
+            // further holder of what it read, and the plan holds it at this node's position
+            // (`takesTheReferenceForItsValue`). Run outside the hook, the hold never ran and
+            // the give-back at the reader released a box a second read still named.
+            (void)camel::execute::callOperator({*currPlan, *currFrame, nodeRef}, [&] {
+                return camel::execute::runShapedOperator(*currRuntimeGraph, en, *currFrame);
+            });
+        } else if (currPlan->step[i] == camel::runtime::ExecStep::BranchHead) {
+            const camel::runtime::ExecBranch &branch = *currPlan->branchAtStep(i);
+            const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(*currPlan, en, currFrame);
+            currFrame->set(branch.choiceSlot, fromSlot<Int32>(static_cast<Int32>(jumpIdx)));
+
+            GUARD(jumpIdx < branch.armCount, "Branch arm index out of range in NodeVM.");
+            // The arm runs from its first executable node in the linear order (not from
+            // its recorded head: after inlining, nodes of the arm can precede the head)
+            // through its tail. An arm with nothing to execute resumes at the merge.
+            if (skipPos != kNoPosition) {
+                enclosingArms.emplace_back(skipPos, mergePos);
+            }
+            mergePos = branch.merge;
+            tillPos  = currPlan->armEntriesOf(branch)[jumpIdx];
+            skipPos  = tillPos == mergePos ? kNoPosition : currPlan->armTailsOf(branch)[jumpIdx];
+            EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                "NodeVM",
+                "BRCH ref {}: jumpIdx={}, branches={}, tillPos={}, skipPos={}, mergePos={}",
+                nodeRef,
+                jumpIdx,
+                branch.armCount,
+                tillPos,
+                skipPos,
+                mergePos));
+        } else if (currPlan->step[i] == camel::runtime::ExecStep::BranchMerge) {
+            const camel::runtime::ExecBranch &branch = *currPlan->branchAtStep(i);
+            const auto wargs                         = en.withInputs();
+            int32_t brIndex                          = currFrame->get<int32_t>(branch.choiceSlot);
+            GUARD(
+                brIndex >= 0 && static_cast<size_t>(brIndex) < wargs.size(),
+                "JOIN branch index out of range in NodeVM.");
+            if (n->dataIndex == 0) {
+                // The branch has no value to carry.
+            } else if (n->dataType() == Type::Void()) {
+                currFrame->set(n->dataIndex, NullSlot);
+            } else {
+                // The selected arm has already executed sequentially. Its tail
+                // slot now holds the branch result the merge takes.
+                slot_t branchResult = currFrame->get<slot_t>(
+                    planDataIndex(*currPlan, wargs[static_cast<size_t>(brIndex)]));
+                currFrame->set(n->dataIndex, branchResult);
+            }
+        } else
+            switch (n->kind) {
+            case GCNodeKind::Call: {
+                const auto withInputs = en.withInputs();
+                GUARD(!withInputs.empty(), "CALL node must have exactly one callee input");
+                Function *func =
+                    currFrame->get<Function *>(planDataIndex(*currPlan, withInputs.front()));
+                GUARD(func != nullptr, "NodeVM CALL resolved a null Function callee.");
+                auto *funcRuntimeGraph = programs_.graphOf(func);
+                GUARD(
+                    funcRuntimeGraph != nullptr,
+                    std::format(
+                        "an indirect call reaches a graph whose runtime form was never "
+                        "materialized, so "
+                        "the call has no code to enter"));
+
+                requireRecursionRoom(currRuntimeGraph);
+                Frame *funcFrame = framePool_.acquire(funcRuntimeGraph->frameLayout());
+                camel::execute::fillFrameForIndirectCall(
+                    currFrame,
+                    funcFrame,
+                    currRuntimeGraph,
+                    nodeRef);
+
+                slot_t callResult = call(funcRuntimeGraph, funcFrame, func->program());
+                if (n->dataIndex != 0) {
+                    currFrame->set(n->dataIndex, callResult);
+                }
+            } break;
+
+            case GCNodeKind::Func: {
+                auto *runtimeTarget = currProgram->graph(currPlan->directCallTargetIds[i]);
+                GUARD(
+                    runtimeTarget != nullptr,
+                    std::format(
+                        "a direct call names a function whose graph is not in the program's "
+                        "graph "
+                        "table"));
+                const bool isTailCall = currPlan->isTailCallAt(i);
+                // The entry graph's own activation is not a call of the program, and its call
+                // of `main` is the one call kEntryCalls excuses (camel/execute/limits.h): the
+                // room check below subtracts both by name. A tail call reuses its caller's
+                // activation, so the entry's call of `main` asked whether it may reuse the
+                // entry's activation would leave one activation fewer on the stack and lift the
+                // limit by one -- which is what a graph whose entry call is a direct call
+                // (`FUNC main`) rather than a call through a function value does, after
+                // std::cxx::devirtualize. The count of open calls must not depend on how a call
+                // is spelled, so the entry's callee always gets an activation of its own, the
+                // way the value-call spelling gives it one. Every other tail call reuses its
+                // caller's activation as before.
+                if (isTailCall && currRecursionDepth_ > 1) {
+                    EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                        "NodeVM",
+                        "Optimizing tail-call for node [{}/{}] graph={}: ref={}",
+                        i + 1,
+                        currNodes.size(),
+                        currRuntimeGraph->name(),
+                        nodeRef));
+                    // Reuse the current C++ stack frame by rebinding graph/frame state.
+                    if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
+                        observer->tailCall();
+                    }
+                    Frame *lastFrame = currFrame;
+                    tillPos          = kNoPosition;
+                    skipPos          = kNoPosition;
+                    enclosingArms.clear();
+
+                    const auto argSlots = currPlan->directCallArgSlotsOf(i);
+                    if (runtimeTarget != currRuntimeGraph) {
+                        // Switch to the callee graph and its topo sequence.
+                        currRuntimeGraph = runtimeTarget;
+                        currPlan         = &currRuntimeGraph->execPlan();
+                        currRecordsOf    = currPlan->nodesOfTopo();
+                        currRecords      = currRecordsOf.data();
+                        currOpers        = resolvedOpersOf(*currPlan);
+                        currNodes        = currPlan->topo;
+                    }
+                    const auto *layout = &runtimeTarget->execPlan();
+                    currFrame          = tailCallFrame(
+                        runtimeTarget,
+                        rootFrame,
+                        lastFrame,
+                        tailLow,
+                        tailHigh,
+                        layout,
+                        argSlots);
+                    goto loop_start;
+                }
+
+                requireRecursionRoom(currRuntimeGraph);
+                Frame *funcFrame    = framePool_.acquire(runtimeTarget->frameLayout());
+                const auto argSlots = currPlan->directCallArgSlotsOf(i);
+                const auto *layout  = &runtimeTarget->execPlan();
+                bindDirectCallFrameSlots(currFrame, funcFrame, layout, argSlots, callArgScratch_);
+                slot_t callResult = call(runtimeTarget, funcFrame, currProgram);
+
+                if (n->dataIndex != 0) {
+                    currFrame->set(n->dataIndex, callResult);
+                }
+            } break;
+
+            case GCNodeKind::Oper: {
+                const auto *body  = en.bodyAs<GCOperBody>();
+                operator_t opFunc = currOpers[nodeRef].load(std::memory_order_relaxed);
+                if (!opFunc) {
+                    // The plan names the operator: an update node whose storage must not be
+                    // reused runs the plain form of the operator it names, and the copying form
+                    // of an operator that has an in-place one runs it where the plan handed
+                    // over the value it was given (4.3.1).
+                    const std::string uri = currPlan->operatorUriFor(nodeRef);
+                    auto found            = context_->execMgr().find(uri);
+                    if (found) {
+                        opFunc = camel::profile::profiledOperator(uri, *found);
+                        currOpers[nodeRef].store(opFunc, std::memory_order_relaxed);
+                    } else {
+                        if (camel::core::OperatorTable::instance().isMarked(body->oper)) {
+                            // The marked evaluator writes this node's output itself, so the
+                            // value the count's rows get is the slot it left. The rows are the
+                            // hook's (camel/execute/operator_call.h), like every other operator
+                            // call's.
+                            camel::execute::callOperator({*currPlan, *currFrame, nodeRef}, [&] {
+                                evalMarkedOperator(
+                                    body->oper,
+                                    currRuntimeGraph,
+                                    nodeRef,
+                                    *currFrame);
+                                return n->dataIndex == 0 ? slot_t{0}
+                                                         : currFrame->get<slot_t>(n->dataIndex);
+                            });
+                            break;
+                        }
+                        throwRuntimeFault(
+                            RuntimeDiag::PassInternalError,
+                            "std::nvm",
+                            "the operator '" + uri + "' has no implementation");
+                    }
+                }
+
+                // The anchor's site, in the node form: a `Ref` box made while this operator ran
+                // has to be a value the plan names this very node as producing. Asked only
+                // while
+                // --gc-check wants the counted blocks -- the flag that already pays for the
+                // counters, so a program that does not pass it reads nothing here and takes the
+                // same path as before -- and the answer is only reported: it cannot refuse the
+                // value, change the frame, or move this node to another order.
+                const bool anchorWanted = camel::core::mm::allocatorChecks().printForeignResources;
+                camel::runtime::CountedBoxesBracket boxes;
+                if (anchorWanted) {
+                    boxes.begin();
+                }
+                // The count's rows at this position are the hook's
+                // (camel/execute/operator_call.h): the holds this node's output takes and the
+                // references that come back once it has run, run whether or not the anchor
+                // above was asked for -- counting is what releases a box (design
+                // principles 10.5) and the flag only says whether the process reports what it
+                // released.
+                const slot_t result =
+                    camel::execute::callOperator({*currPlan, *currFrame, nodeRef}, [&] {
+                        return evalNativeOperator(
+                            currRuntimeGraph,
+                            en,
+                            *currPlan,
+                            *currFrame,
+                            opFunc);
+                    });
+                if (anchorWanted) {
+                    camel::runtime::noteCountedCreationForNode(
+                        currRuntimeGraph,
+                        nodeRef,
+                        boxes.sinceBegin());
+                }
+
+                currFrame->set(n->dataIndex, result);
+            } break;
+
+            case GCNodeKind::Loop:
+                // Every loop the builders make is a region of its graph: its rounds ran at the
+                // events of the plan and the state is its value. A loop of the old graph form
+                // (a condition graph and a body graph, run a call per round) is not executed;
+                // the plans above prove no such loop reaches this point.
+                GUARD(
+                    hasLoopRegions(currRuntimeGraph->view(), nodeRef),
+                    "NodeVM: a LOOP node is not a region of its graph (the graph form of a "
+                    "loop "
+                    "must not remain): the step that lowers loop regions did not run");
+                break;
+
+            case GCNodeKind::Each:
+                // An EACH of regions runs the way a LOOP does, one plan event a round: its
+                // rounds have run before this position, and the value they fill -- the array
+                // the results are collected into, or the elements their verdicts kept -- is in
+                // the node's own slot, which the plan's record of the repetition holds as its
+                // state slot (camel/execute/loop_frame.h, `startEachValue` and
+                // `joinEachRound`). The node itself executes nothing.
+                GUARD(
+                    hasLoopRegions(currRuntimeGraph->view(), nodeRef),
+                    "NodeVM: an EACH node is not a region of its graph (the rounds of a "
+                    "repetition are the nodes of its body region, so a node without one has "
+                    "no rounds to run)");
+                break;
+
+            case GCNodeKind::Port:
+                [[fallthrough]];
+            case GCNodeKind::Data:
+                [[fallthrough]];
+            case GCNodeKind::Gate:
+                break;
+
+            default: {
+                GUARD(
+                    false,
+                    std::format(
+                        "Node type {} should not appear in NodeVM execution: it belongs to "
+                        "another "
+                        "scheduler.",
+                        static_cast<int>(n->kind)));
+            } break;
+            }
+
+        // A group's tail computed this node's value in one pass (the switch above is the
+        // operator's own execution, which the group replaced).
+    node_done:;
+        // The rows the plan has at this node's position, for every kind whose rows are its own.
+        // Three kinds keep theirs elsewhere: an operator's run inside `callOperator` above, and
+        // a LOOP's and an EACH's at the position of the node that ends a round
+        // (`applyRefEntriesForLoopExit`, reached from `stepLoops`; the reader is never inside
+        // the repetition, so the rows at the node's own position are not the ones a round
+        // means). A CALL and a FILL are nodes of this loop too, so a value a call made is born
+        // with its count where the call ran -- before every reader, because the edge the plan
+        // has from the call to each reader is also what runs this node first
+        // (camel/execute/operator_call.h, `runNode`).
+        if (!camel::runtime::rowsRunAtRegionExit(n->kind)) {
+            (void)camel::execute::runNode({*currPlan, *currFrame, nodeRef}, [&] {
+                return n->dataIndex == 0 ? NullSlot : currFrame->get<slot_t>(n->dataIndex);
+            });
+        }
+        EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+            "NodeVM",
+            "Executed node [{}/{}]: ref={}",
+            i + 1,
+            currNodes.size(),
+            nodeRef));
+    }
+}
+
+    // The graph ran out: its return is the walk's value, and `Done` is the answer this tree
+    // gives.
+    return WalkOutcome{
+        WalkAnswer::Done,
+        camel::execute::readRuntimeGraphReturn(currRuntimeGraph, currFrame)};
 }
 
 const camel::runtime::Program *NodeVMSchedPass::applyFrom(

@@ -2134,7 +2134,7 @@ f3c7a82a89e0e7c0 ok test/cases/compile/stream/range_step_zero.cml
 a1dde63a90e2846f ok test/cases/compile/stream/range_value_map_no_instance.cml
 6cb5a4c6702d3de3 ok test/cases/compile/stream/step_value.cml
 1134b6783d2c77b4 ok test/cases/compile/stream/step_value_signature.cml
-9ed886ace686b8d2 ok test/cases/compile/stream/tuple_stream.cml
+721a1f1d8eb26583 ok test/cases/compile/stream/tuple_stream.cml
 13207dc3a7e9d749 ok test/cases/compile/stream/two_loops_consume.cml
 d8818305d15e3196 ok test/cases/compile/stream/type_alias.cml
 585e45a42f39d169 ok test/cases/compile/stream/type_alias_identity.cml
@@ -3193,6 +3193,7 @@ e7e62d5a7e158bdd ok test/cases/linear/hof_calls.cml
 f8fdaf9cfbfa20b8 ok test/cases/linear/backend_agree/ordered_effects.cml
 4d06414222b3640b ok test/cases/linear/backend_agree/sort4.cml
 383b2b105414e346 ok test/cases/linear/backend_agree/sort5.cml
+8d1ba2b0c4ce5068 ok test/cases/linear/backend_agree/walk_state.cml
 c455beb10d6ce0af ok test/cases/linear/byref/element_assigned.cml
 10923a71b93ecff7 ok test/cases/linear/byref/element_assigned_append.cml
 79c59a313ac186aa ok test/cases/linear/byref/element_assigned_copy.cml
@@ -4804,6 +4805,7 @@ fbb1396dc7f0b6d7 ok test/cases/opt/commit_checks/branch_and_print.cml
 c49f7c6d3ff8c36b ok test/cases/opt/commit_checks/identity_at_exit.cml
 fff71cfafcd2ae61 ok test/cases/opt/commit_checks/inline_two_reads.cml
 c029128e6dd4ab6e ok test/cases/opt/commit_checks/inplace_edit.cml
+9374c9555c91d60f ok test/cases/opt/commit_checks/local_port.cml
 3c2aaf979a89286b ok test/cases/opt/commit_checks/loop_body_read.cml
 b70183465aeb1378 ok test/cases/opt/commit_checks/port_type.cml
 04e06cb129f0948f ok test/cases/opt/commit_checks/sibling_arm.cml

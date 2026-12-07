@@ -12,18 +12,79 @@
 #include "camel/core/operator.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/limits.h"
+#include "camel/execute/loop_frame.h"
 #include "camel/execute/pass/runtime_sched.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
 
 #include <atomic>
+#include <limits>
 #include <memory>
 #include <unordered_map>
+#include <utility>
 
 namespace ctx            = camel::core::context;
 using runtime_data_idx_t = camel::runtime::gc_data_idx_t;
+using gc_node_ref_t      = camel::runtime::gc_node_ref_t;
 
 class NodeVMSchedPass : public RuntimeGraphSchedulePass {
+    /// What a walk answers when `run` stops. `Done` is a walk that reached the end of its graph and
+    /// has that graph's value. `Yielded` is a producer that stopped where it hands an element out
+    /// and holds the element; `Blocked` is a walk waiting for a stream it reads to have one. Only
+    /// `Done` is answered in this tree -- no walk suspends yet -- and the code that drives a walk
+    /// which answers either of the others is the stream runtime's to write.
+    enum class WalkAnswer { Done, Yielded, Blocked };
+
+    struct WalkOutcome {
+        WalkAnswer answer = WalkAnswer::Done;
+        /// The graph's value for `Done`, the element handed out for `Yielded`.
+        slot_t value = NullSlot;
+    };
+
+    /// One walk over one graph: what `run` reads and writes while it runs the graph's nodes in the
+    /// plan's order. Everything it needs to stop in the middle of the graph and to go on from the
+    /// same place is here -- the graph and the program its call ids are read in, the plan and the
+    /// tables taken from it, the frame, the position in `topo`, and the state of the branches and
+    /// loops the walk is inside. `call` fills one and runs it to its end; a producer that suspends
+    /// keeps its walk, so a field that is the walk's own may not be replaced by a local of `run`.
+    struct NodeWalk {
+        static constexpr size_t kNoPosition = std::numeric_limits<size_t>::max();
+
+        camel::runtime::GCGraph *runtimeGraph  = nullptr;
+        ctx::Frame *frame                      = nullptr;
+        const camel::runtime::Program *program = nullptr;
+        const camel::runtime::ExecPlan *plan   = nullptr;
+        std::span<const gc_node_ref_t> nodes;
+        std::vector<camel::runtime::ExecNode> recordsOf;
+        const camel::runtime::ExecNode *records = nullptr;
+        std::atomic<operator_t> *opers          = nullptr;
+
+        /// The position in `nodes` the walk runs next: where a suspended walk goes on.
+        size_t position = 0;
+        /// The innermost branch the walk is inside: where its arms start and end, and where a taken
+        /// arm's end skips to. `kNoPosition` when the walk is in none.
+        size_t tillPos = kNoPosition, skipPos = kNoPosition, mergePos = kNoPosition;
+        /// Every branch the walk is inside, outermost first: (start, end) in `topo`, which is what
+        /// a skip from an arm has to respect.
+        std::vector<std::pair<size_t, size_t>> enclosingArms;
+        /// The loop the walk is in the middle of: the `kNoLoop` a round's guard test is skipped
+        /// for.
+        uint32_t resumedLoop = camel::execute::kNoLoop;
+        /// A fusion group whose rounds were deferred, and the buffers one round needs (the group's
+        /// members in `topo` order and the `with` values the operator is called with).
+        std::vector<gc_node_ref_t> groupDeferred;
+        std::vector<gc_node_ref_t> groupMembersOf;
+        std::vector<slot_t> withValuesOf;
+
+        /// The frames of this call: the one the graph was entered with, and the two a tail call may
+        /// take over (see the comment above call() in nodevm.cpp).
+        ctx::Frame *rootFrame = nullptr;
+        ctx::Frame *tailLow   = nullptr;
+        ctx::Frame *tailHigh  = nullptr;
+        /// The node whose operator faulted, for the location a fault is reported at.
+        gc_node_ref_t faultNodeRef = camel::runtime::kInvalidNodeRef;
+    };
+
     // Calls that may be open at once without being tail calls (camel/execute/limits.h).
     size_t maxRecursionDepth_;
 
@@ -64,6 +125,10 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     slot_t call(
         camel::runtime::GCGraph *runtimeGraph, ctx::Frame *rootFrame,
         const camel::runtime::Program *program = nullptr);
+    // Runs `walk`'s graph from the position the walk is at and answers how it stopped. It reads and
+    // writes only the walk: the frame comes from `call`, which also takes it back, so a walk that
+    // stops short leaves the frame to whoever holds the walk.
+    WalkOutcome run(NodeWalk &walk);
     // Raises MaxRecursionDepthExceeded when one more non-tail call would exceed the limit, or
     // would not fit the native stack (every call() nests on it). It is checked in the caller,
     // before the call, so the diagnostic points at the call expression (as FastVM's does) and

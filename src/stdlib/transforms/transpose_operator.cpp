@@ -229,8 +229,8 @@ slot_t transposeFunction(::Function *function, Context &ctx) {
             }
         }
     }
-    // The reading log is what a reader greps and what the plan's cases assert, so it is captured
-    // and then forwarded: a tee, not a replacement. *Why* the build refused is not read back out of
+    // The reading log is what a reader greps and what the plan's cases assert, so it is copied out
+    // and then forwarded, not replaced. *Why* the build refused is not read back out of
     // it -- `built.refusal` is what the walk recorded, and the sentence below is its reading.
     std::ostringstream why;
     TransposeGraph built = buildTransposeGraph(

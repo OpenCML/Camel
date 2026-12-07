@@ -1198,11 +1198,6 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
     // only: a family is left as written when a family its signature holds is left as written,
     // because then there is no inner enum to write in its place. It is not an allowance for
     // lowering half a nesting -- that state is the one the rule exists to prevent.
-    //
-    // `tee_result_is_tuple.cml` does not reach this rule today: its inner family is refused first,
-    // because a stream operator reads the function value inside the operator rather than calling it
-    // where this pass can see the call. That belongs to the operator-dispatch side (`map` is the
-    // same shape), not to this pass.
     for (bool changed = true; changed;) {
         changed = false;
         for (Family &family : families) {
