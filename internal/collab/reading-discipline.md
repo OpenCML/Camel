@@ -59,7 +59,7 @@ git -C D:\Projects\Camel merge-base --is-ancestor <sha> <tip>  # exit 0=祖先, 
 ```
 
 ⇒ **`76dc4b9c4d` 是悬挂对象**：`git switch`/`reset --hard` 一过就会进 `gc`，枝一格没动，
-“交了”在形式上不成立（同一形状的旧账见 `internal/collab/coordinator.md:553` 的游离头记录）。
+“交了”在形式上不成立（交回的判据见 `internal/collab/coordinator.md` 第 3 节：`git branch --contains <sha>` 有输出）。
 
 **规矩**：说“某笔在枝上”，先数它的 ref；`0 refs` 的只能叫“悬空对象”，不能当“枝上已有”。
 
@@ -69,7 +69,7 @@ git -C D:\Projects\Camel for-each-ref --contains <sha> --format='%(refname)'
 (git -C D:\Projects\Camel for-each-ref --contains <sha> | Measure-Object).Count
 ```
 
-**出处**：本页命令读数（2026-11-29 13:0x）；悬空链的旧账 `internal/collab/coordinator.md:553`。
+**出处**：本页命令读数（2026-11-29 13:0x）。
 
 ---
 
