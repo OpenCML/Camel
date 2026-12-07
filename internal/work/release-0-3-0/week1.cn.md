@@ -8,44 +8,44 @@
 
 | 项 | 车道 | 状态 | 交回 sha | 验收读数 |
 |---|---|---|---|---|
-| develop 前进（崩溃族清零） | seat-merge-2 | 在做 | — | 147：`new red` 51，崩溃 10 条；revert 落尖后点名 10→8 待出 |
+| develop 前进（崩溃族清零） | seat-merge-2 | 在做 | — | 147：`new red` 51，崩溃 10 条；revert 落尖后点名 10→8 待出。12-07 复核：`origin/develop` = `8b58decd5f`，落后 `origin/integration` 5 笔 |
 | 令牌池切重写版 | seat-merge-1 | 在做 | — | 尖已含重写版，install 与 `show` 首两行待报 |
-| 过时卡清账（常驻） | lane-misc | 在做 | — | AST 重录 `0 stale`（`dc9eee2ba4` 待合）；小残留三项待开 |
-| `Data::equals` 四类恒真（数组/元组/函数/null） | 待派（区①） | 在做 | — | 按“编译期值是否同一个值”改对：类型相同才可能相等、标量按位、数组/元组逐个、函数同一图同版本且实参与捕获逐个、null 只等于 null；哈希必须一致；改前改后差异逐条列出 |
+| 过时卡清账（常驻） | lane-misc | 在做 | — | AST 重录 `0 stale`（`dc9eee2ba4` 已落尖）；小残留三项待开 |
+| `Data::equals` 四类恒真（数组/元组/函数/null） | 待派（区①） | 在做 | `f4b86bbeb8` | 按“编译期值是否同一个值”改对：类型相同才可能相等、标量按位、数组/元组逐个、函数同一图同版本且实参与捕获逐个、null 只等于 null；哈希必须一致；改前改后差异逐条列出。12-07 复核：枝 `lane/release-0-3-0-value-equality`（领先 2、落后 139）未合 |
 
 ## 落地
 
 | 项 | 车道 | 状态 | 交回 sha | 验收读数 |
 |---|---|---|---|---|
-| `try` 语法 | — | 已落尖 | — | 随 `try-syntax` 车进尖 |
-| 故障是值 | lane-witness | 在做 | — | `attempt.kinds/nested` 2/2；`lowest_index` 四后端 4/4；换底重跑六条待出 |
-| 时钟到达 | lane-kinds-oper | 在做 | — | 只落了第一步（`now() => float uses var clock`，随 `clock-arrival@f1413af728` 进 `8b633677007f`）；`until` 原语与运行时定时表未做 |
+| `try` 语法 | — | 已落尖 | `f6b5e2f546` | 随 `try-syntax` 车进尖 |
+| 故障是值 | lane-witness | 已落尖 | `10505116a3` | `attempt.kinds/nested` 2/2；`lowest_index` 四后端 4/4；交回 `9a62a9f4b8` 已在尖 |
+| 时钟到达 | lane-kinds-oper | 在做 | `dfa7404584` | 只落了第一步（`now() => float uses var clock`，随 `clock-arrival@f1413af728` 进 `8b633677007f`，合并 `dfa7404584` 已在尖）；`until` 原语与运行时定时表未做 |
 
 ## 小项成批
 
 | 项 | 车道 | 状态 | 交回 sha | 验收读数 |
 |---|---|---|---|---|
-| 块修饰符与 `atomic` 的位置检查 | lane-enter-shape（**中项，见下**） | 在做 | — | 解析器位置检查已可编（`BUILD_EXIT=0`）；9 个用例与 18 条条目要按“每轮语境”重写，非小项 |
+| 块修饰符与 `atomic` 的位置检查 | lane-enter-shape（**中项，见下**） | 在做 | `1cf6374d84` | 解析器位置检查已可编（`BUILD_EXIT=0`）；9 个用例与 18 条条目要按“每轮语境”重写，非小项。12-07 复核：枝 `lane/release-0-3-0-front-end-small-items`（领先 1、落后 13）`atomic` 写在 each 族的 `do` 之后 |
 | `constas` 写在任何参数上与 `has_aux` | lane-enter-shape | 未开 | — | — |
 | 编译期值的封闭集合 | lane-enter-shape | 未开 | — | — |
-| 循环状态的类型与标注 | lane-kinds-oper（改派） | 在做 | — | 见 small-items-b 四项之一 |
-| 整数细则与 `floor_div`/`floor_mod` | lane-kinds-oper（改派） | 在做 | — | 同上 |
-| 广播的编译期错误 | lane-kinds-oper（改派） | 在做 | — | 同上 |
-| 轴不收负数 | lane-kinds-oper（改派） | 在做 | — | 同上 |
+| 循环状态的类型与标注 | lane-kinds-oper（改派） | 已落尖 | `229a2c6946` | 小项 b 批（`small-items-b`）四项之一，随该批进尖 |
+| 整数细则与 `floor_div`/`floor_mod` | lane-kinds-oper（改派） | 已落尖 | `229a2c6946` | 同上；`f2ff95f020` 整对与负整数指数是故障 |
+| 广播的编译期错误 | lane-kinds-oper（改派） | 已落尖 | `229a2c6946` | 同上 |
+| 轴不收负数 | lane-kinds-oper（改派） | 已落尖 | `229a2c6946` | 同上；`1ceae3db8a` 负数轴在写它的程序处被拒 |
 | `race` 按 `null` 不算赢 | lane-editview-a | 在做 | — | — |
 | `each` 遍历字符串与映射 | lane-editview-a | 未开 | — | — |
 | 定长数组 `append` | lane-editview-a | 未开 | — | — |
 | `fold`/`scan`/`pairwise_*` 改名 | lane-editview-a | 未开 | — | — |
 | `#leaf` 改标签模式 | lane-block-hash | 在做 | — | 按 `D-144`：通用标签模式 + `tree.cml` 三臂 |
-| `#impl` 重叠检查 | lane-block-hash | 已实现 | — | `builder_modules.cpp:775-817` + 三条用例，读数待出 |
+| `#impl` 重叠检查 | lane-block-hash | 在做 | — | `builder_modules.cpp:775-817` + 三条用例，读数待出 |
 | `#nondeterministic` 标签 | lane-block-hash | 在做 | — | 按 `D-144`：登表 + 按授予选实现 + 无确定版即诊断 |
-| 删 `#reads` | lane-block-hash | 在做 | — | 按 L930 一笔做全三样（形态 + `read_by` + 警告） |
+| 删 `#reads` | lane-block-hash | 在做 | `2c97ed4fe7` | 按 L930 一笔做全三样（形态 + `read_by` + 警告）。12-07 复核：枝 `lane/release-0-3-0-tags-one-language`（领先 1、落后 128）三样已在枝上，尖上 `read_by` 仍在 |
 | 只留 `#kernel` | lane-block-hash | 未开 | — | — |
 | 核心算子 URI 改 `std:op/` | lane-block-hash | 未开 | — | 最宽，动手前报字面面 |
 | 规则判决“已抽样” | lane-parked-rebase | 未开 | — | — |
 | 环境变量台账 | lane-parked-rebase | 未开 | — | — |
-| 秩零规则收进一处 | lane-stdlib-reds | 在做 | — | 判据按 `D-142`：`T[...]` 进 `T` 一律真取元素 + 端口类型检查 |
-| 遍形参认 `Rule[]` 与 `opt::optimize` 的 `rules` 参数 | lane-witness | 在做 | — | 排在规则引擎地基之前 |
+| 秩零规则收进一处 | lane-stdlib-reds | 已落尖 | `d6ff4bc73f` | 判据按 `D-142`：`T[...]` 进 `T` 一律真取元素 + 端口类型检查 |
+| 遍形参认 `Rule[]` 与 `opt::optimize` 的 `rules` 参数 | lane-witness | 已落尖 | `da9a233457` | 排在规则引擎地基之前；随 `ruleset-pass-param` 合（`a880746733`），`[]` 即空集 |
 | 小残留（`collect()`、内部编号、`std::macro` 常量按性质） | lane-misc | 未开 | — | 排在 AST 收尾之后；`collect()` 记“已接上、不删” |
 | `fastvm_stats.cpp:228-229` 写统计文件失败仍静默退 0 | lane-misc | 未开 | — | 照 `phase_timer` 的形改成一行 stderr、保留程序退出码；配一个写到不可写路径的用例 |
 
@@ -53,23 +53,23 @@
 
 | 项 | 车道 | 状态 | 交回 sha | 验收读数 |
 |---|---|---|---|---|
-| 资源纳入类型（区③） | lane-oper-shape-guard | 在做 | — | 枝 `lane/release-0-3-0-resource-in-type`，计划已交 |
+| 资源纳入类型（区③） | lane-oper-shape-guard | 已落尖 | `341ed95217` | 枝 `lane/release-0-3-0-resource-in-type` 已合 |
 | 计时改库函数（接资源纳入类型） | lane-oper-shape-guard | 未开 | — | 周末接上 |
 | 被动的调试观察 | lane-misc | 未开 | — | 先交三五行计划 |
-| 块修饰符与 `atomic` 的位置检查 | lane-enter-shape | 在做 | — | 解析器位置检查已可编（`BUILD_EXIT=0`、87 steps/18.5 s）；9 个用例按“每轮语境”`each … do atomic` 重写 + 18 条计划条目 + AST 重录，一次提交；**形态已定稿为“`EachBody` 区内套 `Atomic` 区”，与设计页一致（`model.cn.md` 第 4 节、`concurrency.cn.md:67`）；另加“`Atomic` 区域只出现在 EACH 体里”的提交检查 + 反面用例** |
+| 块修饰符与 `atomic` 的位置检查 | lane-enter-shape | 在做 | `1cf6374d84` | 解析器位置检查已可编（`BUILD_EXIT=0`、87 steps/18.5 s）；9 个用例按“每轮语境”`each … do atomic` 重写 + 18 条计划条目 + AST 重录，一次提交；**形态已定稿为“`EachBody` 区内套 `Atomic` 区”，与设计页一致（`model.cn.md` 第 4 节、`concurrency.cn.md:67`）；另加“`Atomic` 区域只出现在 EACH 体里”的提交检查 + 反面用例**。12-07 复核：枝 `lane/release-0-3-0-front-end-small-items`（领先 1、落后 13） |
 
 ## 三条大线
 
 | 项 | 车道 | 状态 | 交回 sha | 验收读数 |
 |---|---|---|---|---|
 | 核心层：旧枝摘取 | lane-editview-commit | 在做 | — | 先报摘取清单（不动 `no-publish-2`/`program-tables`） |
-| 核心层：SSA 尾巴 | lane-ssa-residue | 在做 | — | 清单四块已报；先跑点名取今日真红集 |
+| 核心层：SSA 尾巴 | lane-ssa-residue | 在做 | `180221231d` | 清单四块已报；先跑点名取今日真红集。12-07 复核：枝 `lane/core-ssa-tail`（领先 6、落后 94） |
 | 核心层：图视图读者迁移（内核区） | lane-ssa-residue | 未开 | — | SSA 尾巴之后；终点：`check-node-kind-switch` 的**存储栏“在家之外为 0”**（第 3 周末），届时把棘轮换回“必须在家里”的硬门槛 |
 | 规则引擎地基 | lane-witness | 未开 | — | 索引→收齐匹配→`matches`→选参→`apply`→`rewrite` |
-| 流的核心 S0（删线性检查与 tee，"消费几次执行几次"） | lane-backend-speed | 在做 | — | 施工规格第 7 节 S0 步；不依赖别的车道 |
-| 流的核心 S1（nvm 走法成为可暂停对象） | lane-backend-speed | 未开 | — | **排在故障是值在 nvm 上合并之后**，同在区② |
-| `.cmc` 读回与两处链接层上行依赖 | lane-editview-commit | 未开 | — | 摘取之后 |
-| 重构瘦身：删已被设计取代的 | lane-parked-rebase | 在做 | — | `Device`/旧流编码本周不动（结论进风险清单）；做死代码与去重 |
+| 流的核心 S0（删线性检查与 tee，"消费几次执行几次"） | lane-backend-speed | 在做 | `0cf0730995` | 施工规格第 7 节 S0 步；不依赖别的车道。12-07 复核：枝 `lane/release-0-3-0-streams-s0`（领先 1、落后 152）删掉线性检查与 tee |
+| 流的核心 S1（nvm 走法成为可暂停对象） | lane-backend-speed | 未开 | — | **排在故障是值在 nvm 上合并之后**，同在区②。12-07 复核：故障是值已落尖（`10505116a3`），这条的排期条件已满足 |
+| `.cmc` 读回与两处链接层上行依赖 | lane-editview-commit | 在做 | `189cdfb5fe` | 摘取之后。12-07 复核：枝 `lane/release-0-3-0-cmc-readback`（领先 3、落后 156），层方向只读检查 |
+| 重构瘦身：删已被设计取代的 | lane-parked-rebase | 在做 | `5cec79c659` | `Device`/旧流编码本周不动（结论进风险清单）；做死代码与去重。12-07 复核：删无用定义那一笔已落尖，其余在做 |
 | `C-1206-518`（stream 元组判据） | lane-backend-speed | 交回待合 | — | 9/9 绿（含 `k+carried=2` 加测）；待交回 |
 | `C-1206-520`（秩零，walk 半） | lane-stdlib-reds | 在做 | — | `sum_stated` 插桩 + 类型织入 |
 | `C-1206-520`（前端半 + 端口检查） | lane-enter-shape | 在做 | — | 先开关后拦截 |
@@ -139,7 +139,7 @@ S2 的区①部分（`Local` 端口组、`localPort`、良构三条、编码与�
 
 | 步 | 做什么 | 窗口 | 区 / 文件组 | 状态 |
 |---|---|---|---|---|
-| P0 | 量具：合并 `prl_bench.py`、`run.sh`、`prl-timing.ps1`、`prl-window.ps1` 的重复部分，出 `T_S`/`T_1`/`T_P` 与三个比；用它在同一构建上重读五个程序作规格基线 | 现在 | ⑩（`benchmarks/parallel/`） | **已开（读数线）** |
+| P0 | 量具：合并 `prl_bench.py`、`run.sh`、`prl-timing.ps1`、`prl-window.ps1` 的重复部分，出 `T_S`/`T_1`/`T_P` 与三个比；用它在同一构建上重读五个程序作规格基线 | 现在 | ⑩（`benchmarks/parallel/`） | 在做（读数线） |
 | P1 | 分叉点进执行计划 | 第 2 周后半 | ②（`std/exec`） | 未开 |
 | P2 | 工作窃取池（只加新文件） | 第 2 周 | ②（`std/exec`） | 未开 |
 | P3 | 一份镜像、分叉指令、单线程走字节码 | 第 2 周末—第 3 周初 | ②（`std/fvm`，少量 `std/prl`） | 未开 |
