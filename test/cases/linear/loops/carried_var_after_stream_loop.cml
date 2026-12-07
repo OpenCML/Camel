@@ -1,0 +1,39 @@
+// A loop over an interval carries a `var` the program reads after it (design principles 3.10, 4.2).
+//
+// `range(0, 2, 1)` is a value whose `__iter__` is a stream, so this loop is the machine that polls
+// it: the stream, the flag that says the stream is over, and the states the program wrote behind
+// them. What the loop hands out is that tuple, and the value a carried `var` takes is the component
+// of it the state stands at -- reading the tuple itself into the `var` leaves a stream and a flag
+// where an `int` or an array belongs, and the program prints the machine instead of its state. The
+// second function is the same shape with two `var`s: whether the loop's value wraps the states is a
+// question about that value, not about how many states the program wrote, and neither count may
+// decide it. The third is the array a loop over an interval writes in place -- the shape a captured
+// array had when the type of the value it was handed disagreed with the value.
+
+func one_carried() => int {
+    var total = 0
+    loop for i in range(0, 2, 1) do total = total + 1
+    return total
+}
+
+func two_carried() => int {
+    var a = 0
+    var b = 0
+    loop for i in range(0, 2, 1) do {
+        a = a + 1
+        b = b + 10
+    }
+    return a * 100 + b
+}
+
+func array_carried() => int[] {
+    var buffer = [1, 2, 3, 4]
+    loop for i in range(0, 2, 1) do buffer[i] = 7
+    return buffer
+}
+
+func main() {
+    println(one_carried())
+    println(two_carried())
+    println(array_carried())
+}
