@@ -201,6 +201,29 @@ const camel::runtime::Program *run(
         }
         os << "RULES " << name << " add=" << adds << " mul=" << muls << " div=" << divs << "\n";
     }
+    // Two commits in a row, the second made on what the first handed on. The program declares
+    // `fault_case` and nothing calls it: the first commit publishes it because a declaration is a
+    // root of what the program keeps, and the second commit -- a session over the program the first
+    // one returned, a draft, a commit -- has to publish it too. A table rebuilt from "what the entry
+    // reaches" instead loses it here, and the loss is not this pass's business to hide: the line
+    // says whether it is there, and the plan asserts it is (`test/plans/feat/mm/writings.plan.toml`).
+    bool declared = false;
+    {
+        RuntimeGraphDraftSession again(context_, next_program);
+        for (auto *graph : next_program->graphs()) {
+            if (graph->name() != "doubled") {
+                continue;
+            }
+            again.edit(graph); // a draft, so the commit has a closure of its own; nothing rewritten
+            break;
+        }
+        const Program *rebuilt = again.commit();
+        for (const auto *graph : rebuilt->graphs()) {
+            declared = declared || graph->name() == "fault_case";
+        }
+        next_program = rebuilt;
+    }
+    os << "RULES again fault_case present=" << (declared ? 1 : 0) << "\n";
     return next_program;
 }
 

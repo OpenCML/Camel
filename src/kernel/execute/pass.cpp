@@ -1417,14 +1417,21 @@ bool effectStandsOnSomething(const GCGraph &graph, camel::runtime::gc_node_ref_t
 ProgramEffects collectEffects(camel::runtime::fact::FactStore &facts, const camel::runtime::Program &program) {
     using camel::runtime::gc_node_ref_t;
     ProgramEffects effects;
-    // What the program would do if it ran: the graphs reachable from the entry, every reference
-    // followed -- the body of an `#impl` function included when something actually names it. A
-    // program also holds graphs no reference leads to (a body nobody lifted in, an entry table
-    // nothing looks up); those are read on demand and are not effects this program produces, so a
-    // pass that hands on a program without them has not removed an effect. Judging a pass by the
-    // whole table answered the other question, and a body carried by a commit made `std::opt`
-    // answer "before env (read), fs (rmw), after nothing" for resources no pass had touched.
-    for (GCGraph *graph : program.heldGraphs(program.root())) {
+    // What the program would do if it ran: the graphs the entry reaches, every reference followed
+    // -- the body of an `#impl` function included when something actually names it. A program also
+    // holds graphs no reference leads to (a body nobody lifted in, an entry table nothing looks
+    // up); those are read on demand and are not effects this program produces, so a pass that hands
+    // on a program without them has not removed an effect. Judging a pass by the whole table
+    // answered the other question, and a body carried by a commit made `std::opt` answer "before
+    // env (read), fs (rmw), after nothing" for resources no pass had touched.
+    //
+    // The walk is `Program::reachableFrom`, the one a commit asks what the program keeps with
+    // (`Program::keptGraphs`); the root set is the difference and nothing else. A declaration the
+    // module declares is a root there and not here, so a function nothing calls is kept by the
+    // program and has no effect in it -- which is the point of two root sets over one walk.
+    GCGraph *entry = program.root();
+    const std::span<GCGraph *> roots(&entry, entry == nullptr ? 0 : 1);
+    for (GCGraph *graph : program.reachableFrom(roots)) {
         effects.graphAt[static_cast<size_t>(camel::runtime::toValue(graph->id()))] =
             effects.graphs.size();
         effects.graphs.push_back(orderOfGraph(*graph));
