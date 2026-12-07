@@ -826,6 +826,21 @@ loop_start: {
             } break;
 
             case GCNodeKind::Oper: {
+                // `std:op/yield` is the operator the interpreter answers itself
+                // (streams-core-spec 1.2, 3.5): the element handed out is the value its first
+                // input -- the construction's local resource port -- holds, the walk stops just
+                // past this node, and the answer says so. No front end builds one yet, so this arm
+                // answers nothing today; when one does, the walk keeps its frame and `call` leaves
+                // it to whoever drives the walk (a suspended walk's frame is not the pool's).
+                if (currRuntimeGraph->nodeBodyAs<GCOperBody>(nodeRef)->uri() ==
+                    camel::runtime::kYieldOperatorUri) {
+                    const auto yieldInputs = currRuntimeGraph->normInputsOf(nodeRef);
+                    GUARD(!yieldInputs.empty(), "A `yield` node has no input to hand out.");
+                    const slot_t element =
+                        currFrame->get<slot_t>(currRuntimeGraph->node(yieldInputs[0])->dataIndex);
+                    ++walk.position;
+                    return WalkOutcome{WalkAnswer::Yielded, element};
+                }
                 const auto *body  = en.bodyAs<GCOperBody>();
                 operator_t opFunc = currOpers[nodeRef].load(std::memory_order_relaxed);
                 if (!opFunc) {
