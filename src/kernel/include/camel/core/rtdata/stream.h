@@ -23,6 +23,13 @@ namespace rtdata = camel::core::rtdata;
 namespace type   = camel::core::type;
 
 /**
+ * The value is the recipe and nothing else (internal/work/release-0-3-0/streams-core-spec.cn.md,
+ * line 7): one consumption of it is an *activation*, a run of that recipe, and an activation
+ * belongs to the place that pulls it (same spec, D6) and is opened and closed where a back end
+ * keeps one (stream_runtime, std/exec). So nothing of a run in progress is kept in this value:
+ * copying a value copies the recipe and nothing that has started, and each consumer that drives the
+ * same value drives its own activation (design/release/streams, section 3).
+ *
  * The runtime value of `T..`: a *recipe*, an unexecuted computation, the way a function value is
  * (design principles 5.4, "effect belongs to a computation not yet executed"). Defining a stream
  * executes nothing; it copies the values the recipe holds.
