@@ -407,7 +407,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     # Every `camel` this run starts is the one `--camel` names (one rule, in one place:
     # test/tools/camel_arg.py); a run that measured another install is what the rule of
-    # 2026-10-25 refuses, so the switch is an argument and never an environment variable.
+    # that rule refuses, so the switch is an argument and never an environment variable.
     runner.CAMEL = args.camel
     return args.fn(args)
 

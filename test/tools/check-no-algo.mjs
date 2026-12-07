@@ -58,7 +58,7 @@ const REPO_ROOT = path.resolve(HERE, '..', '..')
 
 // The roots that carry code in this layout, and the names the older ones gave them. `docs/` and
 // `out/` are deliberately absent from both: `docs/` is a record and `out/` is what a build wrote.
-// The 2026-11-22 move put every block under `src/`: the compiler is `src/kernel/`, `src/parse/` and
+// The move put every block under `src/`: the compiler is `src/kernel/`, `src/parse/` and
 // `src/compile/`, the library `src/stdlib/` (which took `stdlib/` and `modules/`), the tools
 // `src/tools/` and the host binding `src/bindings/` -- that last one was named by no root before, so
 // the scan covered every C++ directory of the tree but one. The old names stay listed so a checkout of

@@ -2121,7 +2121,7 @@ function printMatchDiagnostics(diagnostics) {
  * **and where the uncut text is** (`pointer`, the same line the caller printed above the tail). A
  * printer that cuts evidence in silence is worse than one that prints nothing: the second sends the
  * reader to the log, and the first lets them believe they have already read it. Measured on
- * 2026-11-04: `runner.backend_matrix` was red because the two lines naming the defect were 75 lines
+ * `runner.backend_matrix` was red because the two lines naming the defect were 75 lines
  * above a tail that looked complete, and the elision line said `... 75 line(s) before` -- a count
  * with no destination.
  */
@@ -2168,7 +2168,7 @@ function printFailedOutput(result, pointer) {
 /**
  * Where a failed test's whole output is. The log keeps twelve lines of it (`printFailedOutput`,
  * and only under CI), which is enough to see the shape of a failure and not enough to read the
- * cause: twice on 2026-11-02 a conclusion was drawn from a truncated fragment whose first line --
+ * cause: twice a conclusion was drawn from a truncated fragment whose first line --
  * the one that said what happened -- was above the cut. The runner already writes every test's
  * stdout, stderr, merged output and meta.json into its run directory; this line is the pointer to
  * it, relative to the checkout so it reads the same on a build machine as here.

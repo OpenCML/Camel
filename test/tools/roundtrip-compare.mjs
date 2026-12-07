@@ -98,7 +98,7 @@ const env = { ...process.env, CAMEL_HOME: process.env.CAMEL_HOME || path.join(RO
 ///
 /// Nine readings were recorded when this list was made, now eight. The ninth,
 /// `effects/writer_table_through_callee`,
-/// measured "a call writes state and the read after it takes that version", and the 2026-11-16
+/// measured "a call writes state and the read after it takes that version", and the
 /// closure-capture ruling (design principles 3.5) took its subject away: a closure may
 /// not assign a captured `var`, so that state is a `state::ref` handle -- and `std::cml` has no
 /// spelling for a `Ref` value (`SemanticDiag::CmlUnsupportedConstruct`). The two other ways to write

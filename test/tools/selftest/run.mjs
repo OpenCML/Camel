@@ -66,7 +66,7 @@ const IS_WINDOWS = process.platform === 'win32'
 const stripAnsi = (text) => text.replace(/\x1b\[[0-9;]*m/g, '')
 // The width every child run of this self-test is taken at. A runner that is not told takes
 // `availableParallelism` -- 32 on the gate host -- and then its readings move with its neighbours:
-// on 2026-11-03 the sweep fixture's 13 cases came back all FAIL with `pass: 0` while the same
+// the sweep fixture's 13 cases came back all FAIL with `pass: 0` while the same
 // fixture, run at 32 on a quieter host, was 13/13. All thirteen failing, none
 // passing, is the shape of "squeezed out", not the shape of "one assertion chose wrongly"; and a
 // judgement that moves with the load is neither a red nor a green.

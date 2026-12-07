@@ -22,7 +22,7 @@
 //               read out of it, and the gradient. The point is
 //               `x = 2`, where the value (8.0) and the gradient (12.0) differ: a run that answered
 //               the value for the derivative could not print those four lines (P2-22 of the
-//               2026-11-01 review -- the old point was `x = 3`, where all three numbers were 27.0
+//               review -- the old point was `x = 3`, where all three numbers were 27.0
 //               and a single `27.0` reading could not tell them apart).
 //
 // So this is a case per import line, and it goes red when the line it guards is gone from the

@@ -5,8 +5,8 @@
 // Looks for the leftovers of an unfinished merge in every tracked text file: the hunk head, the
 // diff3 base block, the separator and the tail.
 //
-// Why this exists beside the one-liner we used to type: on 2026-11-02 a merge that had been aborted
-// was committed as 407a7ee9f, and test/plans/feat/trans/cml.plan.toml went into the tree carrying
+// Why this exists beside the one-liner we used to type: a merge that had been aborted
+// was committed, and test/plans/feat/trans/cml.plan.toml went into the tree carrying
 // the diff3 base block `||||||| bbc9b2b65`. The gate we ran was `git grep -n '^<<<<<<< '`, which
 // cannot see that marker, nor a trailing separator or tail: the half of a conflict below the base is
 // the half nobody looks at, and a plan file with a base block in it still parses far enough to be
@@ -17,7 +17,7 @@
 // The check reads the tree's own files, and the tree is not still while it is read: the runner gives
 // every test a directory under `tmp/test/run-<pid>/` and removes it as the test ends (that is
 // `test/tools/runner-output.mjs`'s scratch root, git-ignored, so nothing under it can be committed).
-// On 2026-11-22 the `linux-x64-nojit` leg of CI 44978093664 failed here with `ENOENT: no such file
+// The `linux-x64-nojit` leg of CI 44978093664 failed here with `ENOENT: no such file
 // or directory, scandir '.../tmp/test/run-5046/tools.plan_refs_sweep/...'`: another plan's test had
 // just removed its own directory between this walk listing the parent and entering the child, and
 // the throw left stdout empty -- a gate that said "a merge was left unfinished" about a tree with no

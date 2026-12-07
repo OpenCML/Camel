@@ -34,7 +34,7 @@
 // The failure this class produces was measured: 8 of 8 runs died in
 // `numelKernel`. That reading has two halves and this check owns the first of them:
 //
-//   * a port that disagrees with its own body. This check reports that. On 2026-11-04 the port was
+//   * a port that disagrees with its own body. This check reports that. The port was
 //     narrowed to `T` to make the crash go away instead, and this check was taught to allow the pair;
 //     the rule withdrew both: the port says `T[...]` and the conversion happens in the
 //     compiler, at the one place a value's type goes from `T` to `T[...]`.
@@ -1011,7 +1011,7 @@ const args = process.argv.slice(2)
 const targets = args.filter((argument) => !argument.startsWith('--'))
 // The code is *set*, not forced. `process.exit()` ends the process before the writes still queued
 // on the pipe have left it, and this check is the one that prints more than a pipe holds:
-// `--explain` is ~72 KB of table. On 2026-11-22 the macOS leg received 37 431 characters of it --
+// `--explain` is ~72 KB of table. The macOS leg received 37 431 characters of it --
 // the rows stopped at `mul_stated_t`, the summary line never arrived, the exit code was 0 and
 // stderr was empty, so the failure read as "the law is not in the table" when the law was there and
 // the table was cut (`docs.the_stated_lane_means_port_is_its_own_open_rank`). `process.exitCode`

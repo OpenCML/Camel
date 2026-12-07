@@ -48,7 +48,7 @@
 // it always carried). The four ceilings above are tens of milliseconds wide and cannot resolve it;
 // the phase report can, and it reads some 28 us of CPU per declaration on this tree at load 68-93,
 // which is what the per-declaration ceiling is built on. Its two remaining readings are the two the
-// author chose on 2026-10-23 ("declaration-cost-gate" (b)):
+// author chose ("declaration-cost-gate" (b)):
 //
 //   "选 3 + 2：结构断言"每个（阶段, 模块）每轮恰好出现一次"管重复编译；绝对的 CPU 总量管整体变慢；
 //    30% 共享率这条线退休。"
@@ -289,7 +289,7 @@ function pinnedPairs(report) {
 // Milliseconds of parse + GCT + declare per declaration and in total, from `rounds` runs of
 // `inspect --ops`: the compiler's own CPU accounting of the declaration modules, which the process
 // clock cannot resolve. The same rounds carry the structural assertion of the
-//  2026-10-23 rule, so a duplicate compilation is named by the round that reported it.
+//  rule, so a duplicate compilation is named by the round that reported it.
 function declarationCost(rounds) {
     const argv = [camelExe(), 'inspect', '--ops', REGISTRY_ALL]
     const env = { ...process.env, CAMEL_TIME_PHASES: '-' }

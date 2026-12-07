@@ -474,7 +474,7 @@ CLASSES = [("wrong", "programs_wrong", "cells_wrong"),
            ("crashed", "programs_crashed", "cells_crashed")]
 
 # What decides whether two runs are the same measurement at all. The seed range is not enough: the
-# generator decides which seeds are rejects, and it changes -- on 2026-11-16 the same `seeds 1..500`
+# generator decides which seeds are rejects, and it changes -- the same `seeds 1..500`
 # held 320 programs in the matrix under the 11-14 generator and 227 under the current one -- so a
 # comparison that only checked `matrix` and `seeds` compared two different populations and reported
 # the result as a trend. A moved population is *not* a reason to stop comparing any more: it is the

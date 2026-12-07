@@ -12,7 +12,7 @@
 //                             the two tables have is written down with an owner and a reason, and
 //                             no row in the list has outlived the difference it holds. This is the
 //                             reading the plan pins, and `stale=0` is what makes it bite: before
-//                             2026-11-14 the gate was silent about a row with no difference, and
+//                             the gate was silent about a row with no difference, and
 //                             the list had grown to 80 rows for 56 differences -- a dead row reads
 //                             exactly like a live one, so nothing named the difference.
 //   a law with no rule     -- a copy of the rulesets with **one** rule added (`fake_parity_op_t`,

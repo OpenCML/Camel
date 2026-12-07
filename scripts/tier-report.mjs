@@ -7,7 +7,7 @@
 //
 // A layer's size is quoted as one number, and one number cannot say whether a layer grew by 3000
 // things somebody wrote or by 3000 copies of one thing a sweep repeats. The milestone layer is the
-// case that matters: on 2026-11-05 at 946b6f4d4 it read 3539 entries, of which 246 are written in
+// case that matters: it read 3539 entries, of which 246 are written in
 // plan files and 3293 are copies one `[[sweeps]]` entry generates. Both are real entries of the
 // layer -- a copy runs, and it can fail -- but "3539 entries" and "246 decisions plus one sweep"
 // are different facts about the layer, and the run that prints 3539 calls all of them *declared*:

@@ -80,7 +80,7 @@ IN_PLACE = re.compile(r"^\s*[\w.\[\]]+->(append|extend)<.*>\s*$", re.M)
 # out again ("move: the tree is laid out as the map says"): the one include/ root that held every
 # camel/ header was split into one include directory per component, so camel/standalone/ (a header
 # set of the standard library) is under src/stdlib/std/cpp/include and camel/utils/, which those
-# headers include, under src/kernel/include. The 2026-11-22 move put every block under src/, which is
+# headers include, under src/kernel/include. The move put every block under src/, which is
 # why those two carry the prefix now; the spellings from before it stay readable, because a checkout of
 # that layout is a tree this harness can still compile against, and include/ is the root of the layout
 # before both. One written-down path is what went stale here before, so every spelling is tried and

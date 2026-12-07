@@ -6,7 +6,7 @@
 // fixtures live in a directory of the plan's own name. The short name still works -- the runner
 // tries `${base}.plan.toml` before the directory -- but the full path `test/plans/<dir>/D` resolves
 // to the directory, which holds no plan file at any depth, so the run selects nothing. On
-// 2026-11-03 `-Plan test/plans/feat/docs_links` was reported as "0 plans" for exactly this reason.
+// `-Plan test/plans/feat/docs_links` was reported as "0 plans" for exactly this reason.
 //
 // The runner now refuses a target that reaches no plan file, so the hole is loud when it is hit.
 // This check keeps the pairing documented before anyone hits it: a directory that has a plan file

@@ -10,7 +10,7 @@
  * must equal that one"; the runner compares on `compare_to` only under `kind = "differential"`
  * (run-tests.mjs, the `if (test.kind === 'differential')` block), so the entry checks its exit code
  * and never compares a byte. The instance reported against `test/plans/gpu/tiles.plan.toml` on
- * 2026-11-14 was already `differential` in that baseline, and no entry in the tree writes
+ * was already `differential` in that baseline, and no entry in the tree writes
  * `compare_to` outside one -- so this guard proves itself on a probe plan (the readings are in the
  * commit that added it) rather than on a live entry, and it stays because the class is one field
  * away from coming back.
