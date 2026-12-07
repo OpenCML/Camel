@@ -4965,6 +4965,8 @@ d7a14b7fa1162705 ok test/cases/opt/generic/unread_gate.cml
 59e0671b5323a102 ok test/cases/opt/generic/unused_effect_chain_param.cml
 063939ff26c3436d ok test/cases/opt/generic/unused_pure_chain.cml
 5ee78f33802fdd48 ok test/cases/opt/generic/written_variable.cml
+0216a96aec0e36f9 ok test/cases/opt/inline/answer_from_repetition.cml
+48dcb4cb3ecca7ed ok test/cases/opt/inline/arm_answer_from_repetition.cml
 6496a4ef32257e27 ok test/cases/opt/inline/arm_call_then_effect.cml
 690c98c6a765a583 ok test/cases/opt/inline/arm_entry_after_inline.cml
 30c73a4352116c5d ok test/cases/opt/inline/arm_entry_after_inline_macro.cml
