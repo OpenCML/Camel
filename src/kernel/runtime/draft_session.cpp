@@ -70,16 +70,6 @@ template <typename T> void hashCombine(size_t &seed, const T &value) {
     seed ^= h + 0x9e3779b97f4a7c15ull + (seed << 6) + (seed >> 2);
 }
 
-bool shouldTraverseStaticSlotType(Type *type) {
-    if (type == nullptr || !type->isGCTraced() || type->code() == TypeCode::Ref) {
-        return false;
-    }
-    if (type->isComposite() && !static_cast<camel::core::type::CompositeType *>(type)->resolved()) {
-        return false;
-    }
-    return true;
-}
-
 RuntimeDraftIdentity makeRuntimeDraftIdentity(GCGraph *graph) {
     ASSERT(graph != nullptr, "Runtime draft identity requires a non-null source graph.");
     return RuntimeDraftIdentity{

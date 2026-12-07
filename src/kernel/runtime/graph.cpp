@@ -335,6 +335,16 @@ using camel::core::type::TupleType;
 using camel::core::type::Type;
 using camel::core::type::TypeCode;
 
+bool shouldTraverseStaticSlotType(Type *type) {
+    if (type == nullptr || !type->isGCTraced() || type->code() == TypeCode::Ref) {
+        return false;
+    }
+    if (type->isComposite() && !static_cast<camel::core::type::CompositeType *>(type)->resolved()) {
+        return false;
+    }
+    return true;
+}
+
 namespace {
 
 struct FixedBufferAllocator final : camel::core::mm::IAllocator {
@@ -509,16 +519,6 @@ template <typename T> void pushUnique(std::vector<T> &items, T value) {
     if (std::find(items.begin(), items.end(), value) == items.end()) {
         items.push_back(value);
     }
-}
-
-bool shouldTraverseStaticSlotType(Type *type) {
-    if (type == nullptr || !type->isGCTraced() || type->code() == TypeCode::Ref) {
-        return false;
-    }
-    if (type->isComposite() && !static_cast<camel::core::type::CompositeType *>(type)->resolved()) {
-        return false;
-    }
-    return true;
 }
 
 /// The regions of a graph are a tree rooted at the body, every node is in one of them, and the

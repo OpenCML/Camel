@@ -76,20 +76,11 @@ using camel::runtime::GCGraphBuildAccess;
 using camel::runtime::GCGraphPayloadShape;
 using camel::runtime::GCNodeKind;
 using camel::runtime::GCOperBody;
+using camel::runtime::shouldTraverseStaticSlotType;
 using camel::runtime::validateRuntimeGraphPayload;
 
 bool canEncodeRuntimeStaticSlotType(Type *type) {
     if (type == nullptr || type->code() == TypeCode::Ref) {
-        return false;
-    }
-    if (type->isComposite() && !static_cast<camel::core::type::CompositeType *>(type)->resolved()) {
-        return false;
-    }
-    return true;
-}
-
-bool shouldTraverseStaticSlotType(Type *type) {
-    if (type == nullptr || !type->isGCTraced() || type->code() == TypeCode::Ref) {
         return false;
     }
     if (type->isComposite() && !static_cast<camel::core::type::CompositeType *>(type)->resolved()) {
