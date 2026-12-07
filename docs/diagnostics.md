@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-352 diagnostics: 331 errors, 21 warnings. 15 carry a machine-applicable edit, 337 say why they carry none.
+353 diagnostics: 332 errors, 21 warnings. 15 carry a machine-applicable edit, 338 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -301,6 +301,7 @@ prints one entry.
 | `0x03000232` | [SemanticDiag::EditNeedsEditBlock](#editneedseditblock) | Error | no |
 | `0x03000233` | [SemanticDiag::ExportedFunctionNeedsResultType](#exportedfunctionneedsresulttype) | Error | no |
 | `0x03000234` | [SemanticDiag::BodyGivesNoValue](#bodygivesnovalue) | Error | no |
+| `0x03000235` | [SemanticDiag::RuntimeNotInstalled](#runtimenotinstalled) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -9819,6 +9820,28 @@ A function that declares a value hands one on: end its body with an expression o
 func main() => int sync {
 }
 ```
+
+### RuntimeNotInstalled
+
+`0x03000235` · Error · `SemanticDiag::RuntimeNotInstalled`
+
+**Fix**
+
+None: context: the repair is a call in the host's own entry point, which the report cannot rewrite
+
+**Message**
+
+```text
+The runtime of this process was not installed: a host calls camel::runtime::install() at startup, before the first context and before any module is loaded.
+```
+
+**Help**
+
+```text
+The install entry is what makes the runtime usable: it registers the executor's pass store and lookup, the built-in module factories (including the one the empty name stands for), the graph call slot and the pass-call operator. A host calls it once, after its own setup and before the first context; a process that skips it has no built-in modules, so there is no globals module for a program's names to be imported from.
+```
+
+*No example: no test small enough to show raises it.*
 
 ### ExitInUnusedBranch
 

@@ -481,6 +481,16 @@ std::optional<module_ptr_t> Context::getBuiltinModule(const std::string &name) {
 }
 
 context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &diagConf) {
+    // A context starts by importing the builtin module the empty name stands for, and the factory
+    // that makes it is one the install entry registers (`camel::runtime::install()`): nothing
+    // registers the built-in modules while the library loads, so a process that skipped the entry
+    // has none. Say that here, once, in the catalogue's words -- the alternative is a context whose
+    // first module read imports every name from a null module (`importAllRefsFromMod`).
+    if (!camel::core::module::builtinModuleFactories().contains("")) {
+        throw camel::core::error::DiagnosticBuilder::of(
+            camel::core::error::SemanticDiag::RuntimeNotInstalled)
+            .commit();
+    }
     context_ptr_t ctx     = std::shared_ptr<Context>(new Context(entryConf, diagConf));
     // A process makes a context per program it reads; the count and the address let a reader of
     // the log tell which context a later line is about, and this is the only place one is made.
