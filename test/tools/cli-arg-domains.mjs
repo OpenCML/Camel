@@ -74,12 +74,14 @@ export const ARG_DOMAINS = [
         option: '--gc-check',
         kind: 'words',
         words: new Map([
+            ['moves', null],
+            ['poison', null],
             ['config', null],
             ['foreign', null],
             ['mark', null],
             ['verify', ['before', 'pre', 'after', 'post', 'both']],
         ]),
-        summary: 'foreign, config, mark or verify=before|after|both (also pre, post)',
+        summary: 'moves, poison, foreign, config, mark or verify=before|after|both (also pre, post)',
     },
     {
         option: '--gc-stress',
@@ -96,6 +98,8 @@ export const ARG_DOMAINS = [
         kind: 'words',
         words: new Map([
             ['kind', ['generational', 'gen', '1', 'mark-sweep', 'marksweep', '0']],
+            ['nursery_mb', 'number'],
+            ['promotion_age', 'number'],
             ['large_threshold_kb', 'number'],
             ['large_budget_mb', 'number'],
             ['growth_percent', 'number'],
@@ -106,7 +110,7 @@ export const ARG_DOMAINS = [
         // keyless word and the runner must not turn it into a plan error.
         bareValues: ['generational', 'gen', '1', 'mark-sweep', 'marksweep', '0'],
         summary: 'generational|gen|1|mark-sweep|marksweep|0, or kind=generational|gen|1|mark-sweep|marksweep|0, ' +
-            'large_threshold_kb=<n>, large_budget_mb=<n>, growth_percent=<n>, heap_limit_mb=<n>, graph_mb=<n>',
+            'nursery_mb=<n>, promotion_age=<n>, large_threshold_kb=<n>, large_budget_mb=<n>, growth_percent=<n>, heap_limit_mb=<n>, graph_mb=<n>',
     },
 ]
 
