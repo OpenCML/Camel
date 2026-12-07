@@ -1,0 +1,15 @@
+/// A value parameter that takes a bool may write a default: `Store<f32>` takes `wide = true`, so it
+/// is `Store<f32, const true>` and is not `Store<f32, const false>` (design principles 4.4, 5.6).
+import { is_same } from types
+
+type Store<T, constas wide: bool = true> = match type T {
+    case f32 when wide => f32[8]
+    case f32 => f32[2]
+    case _ => T
+}
+
+func main() sync {
+    println(is_same::<Store<f32>, Store<f32, const true>>())
+    println(is_same::<Store<f32>, Store<f32, const false>>())
+    println(is_same::<Store<f32, const false>, f32[2]>())
+}

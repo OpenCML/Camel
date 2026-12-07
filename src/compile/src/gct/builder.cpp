@@ -1677,6 +1677,45 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
             : self(b), outer(std::exchange(b.fieldTagOwner_, owner)) {}
         ~FieldTagOwner() { self.fieldTagOwner_ = outer; }
     } fieldTagOwner(*this, declNode);
+    // A parameter of a type function may take a compile-time value rather than a type
+    // (`type Buf<T, constas n: int> = T[n]`, design principles 5.6). Which parameters those are
+    // is read from the declaration's parameter list, in the order it writes it.
+    std::vector<bool> valueParams(typeLoad->params().size(), false);
+    std::vector<AST::node_ptr_t> valueParamNodes;
+    for (size_t i = 1; i < ast->size(); ++i) {
+        const AST::node_ptr_t &child = ast->at(i);
+        if (child == nullptr || child->type() != AST::LoadType::NamedPair) {
+            continue;
+        }
+        if (!child->loadAs<AST::NamedPairLoad>()->isConstas()) {
+            continue;
+        }
+        valueParamNodes.push_back(child);
+        const std::string &valueName = child->loadAs<AST::NamedPairLoad>()->getRef().ident();
+        const auto position =
+            std::find(typeLoad->params().begin(), typeLoad->params().end(), valueName);
+        if (position != typeLoad->params().end()) {
+            valueParams[static_cast<size_t>(position - typeLoad->params().begin())] = true;
+        }
+    }
+    const std::shared_ptr<AST::TypeLoad> declaredType =
+        typeNode ? typeNode->loadAs<AST::TypeLoad>() : nullptr;
+    const bool declaresTypeExpression = declaredType != nullptr &&
+                                        declaredType->typeType() != AST::TypeType::Enum &&
+                                        declaredType->typeType() != AST::TypeType::Struct;
+    if (!valueParamNodes.empty() && !declaresTypeExpression) {
+        // A value shapes the type the declaration computes, so it needs a right-hand side that is
+        // a type expression: a struct writes fields, an enum its variants, a native type is
+        // provided elsewhere, and a type function without a body is answered by a module
+        // (design principles 5.6).
+        diags_->of(SemanticDiag::TypeFunctionArguments)
+            .at(valueParamNodes.front()->load()->tokenRange())
+            .commit(
+                typeLoad->ref().toString(),
+                "a 'constas' parameter needs a declaration whose right-hand side is a type "
+                "expression");
+        throw BuildAbortException();
+    }
     if (!typeNode && !typeLoad->params().empty() &&
         camel::core::type::findNativeType(module_->name(), typeLoad->ref().toString()) == nullptr) {
         // `export type PayloadOf<T>`: a type function (design principles 5.6) -- any parameterised
@@ -1768,18 +1807,56 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
         }
         type = visitType(typeNode);
     } else {
-        // A type function (`type Pair<T> = (T, T)`): the right-hand side is an ordinary type
-        // expression in which the parameters are type variables. A use `Pair<int>` replaces
-        // them (visitSpecType); nothing of the declaration reaches a graph.
+        // A type function (`type Pair<T> = (T, T)`, `type Buf<T, constas n: int> = T[n]`): the
+        // right-hand side is an ordinary type expression in which the type parameters are type
+        // variables and a value parameter's name is an extent (design principles 5.4, 5.6). A use
+        // gives the values its own way -- `Buf<f32, const 4>` -- and the body computes the type it
+        // means (visitSpecType); nothing of the declaration reaches a graph.
         const string typeName = typeLoad->ref().toString();
-        struct TypeScopeGuard {
+        struct TypeFunctionGuard {
             Builder &self;
-            scope_ptr_t<Reference, Type *> outer;
-            ~TypeScopeGuard() { self.typeScope_ = outer; }
-        } typeScopeGuard{*this, typeScope_};
+            scope_ptr_t<Reference, Type *> types;
+            std::shared_ptr<std::set<std::string>> names;
+            std::shared_ptr<std::set<std::string>> bound;
+            std::shared_ptr<std::set<std::string>> packs;
+            std::shared_ptr<std::map<std::string, size_t>> uses;
+            bool bind;
+            explicit TypeFunctionGuard(Builder &builder)
+                : self(builder), types(builder.typeScope_), names(builder.dimNames_),
+                  bound(builder.boundDims_), packs(builder.dimPacks_), uses(builder.dimUses_),
+                  bind(builder.dimBindAllowed_) {}
+            ~TypeFunctionGuard() {
+                self.typeScope_      = types;
+                self.dimNames_       = names;
+                self.boundDims_      = bound;
+                self.dimPacks_       = packs;
+                self.dimUses_        = uses;
+                self.dimBindAllowed_ = bind;
+            }
+        } typeFunctionGuard(*this);
         pushScope();
-        bindTypeParameters(typeLoad.get(), ast, typeName);
-        type = TypeFunctionType::create(typeName, typeLoad->params(), visitType(typeNode));
+        bindTypeParameters(typeLoad.get(), ast, typeName, &valueParams);
+        // The names of the value parameters are what the right-hand side reads where an extent is
+        // written, and a name that stands for a value is not a type: both come from here
+        // (dimNames_, design principles 5.4).
+        dimNames_  = std::make_shared<std::set<std::string>>();
+        boundDims_ = std::make_shared<std::set<std::string>>();
+        dimPacks_  = std::make_shared<std::set<std::string>>();
+        dimUses_   = std::make_shared<std::map<std::string, size_t>>();
+        std::vector<TypeValueParam> values =
+            bindTypeValueParameters(ast, typeLoad.get(), valueParams);
+        TypeFunctionType *function = TypeFunctionType::create(
+            typeName,
+            typeLoad->params(),
+            visitType(typeNode),
+            valueParams);
+        if (!values.empty()) {
+            // What a use is checked and completed against: the type of each value and the default
+            // the declaration writes. Kept on the declaration, which the modules importing it use
+            // (design principles 4.4, 5.6).
+            function->setValueParamDefs(std::move(values));
+        }
+        type = function;
     }
     // A program's own `Map` or `Set` takes the place of the built-in collection type of that
     // name: programs written before those existed keep their meaning.
@@ -1857,10 +1934,18 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
 }
 
 std::vector<Type *> Builder::bindTypeParameters(
-    const AST::TypeDeclLoad *decl, const AST::node_ptr_t &ast, const std::string &name) {
+    const AST::TypeDeclLoad *decl, const AST::node_ptr_t &ast, const std::string &name,
+    const std::vector<bool> *valueParams) {
     std::vector<Type *> parameters;
     parameters.reserve(decl->params().size());
-    for (const string &param : decl->params()) {
+    for (size_t index = 0; index < decl->params().size(); ++index) {
+        const string &param = decl->params()[index];
+        if (valueParams != nullptr && index < valueParams->size() && (*valueParams)[index]) {
+            // A value parameter is no type variable: its name is what a use gives a value to, and
+            // the right-hand side reads it where an extent is written (design principles 5.4,
+            // 5.6), so it binds nothing here.
+            continue;
+        }
         const Reference paramRef(param);
         if (typeScope_->has(paramRef, false)) {
             diags_->of(SemanticDiag::DuplicateParameter)
@@ -1880,6 +1965,87 @@ std::vector<Type *> Builder::bindTypeParameters(
         parameters.push_back(variable);
     }
     return parameters;
+}
+
+std::vector<TypeValueParam> Builder::bindTypeValueParameters(
+    const AST::node_ptr_t &ast, const AST::TypeDeclLoad *decl,
+    const std::vector<bool> &valueParams) {
+    std::vector<TypeValueParam> valueArguments;
+    std::string lastDefaultName;
+    // The declaration's children after its right-hand side are its value parameters, in the order
+    // it writes them; the type parameters are not among them.
+    size_t nextParamNode = 1;
+    for (size_t index = 0; index < decl->params().size(); ++index) {
+        const string &name = decl->params()[index];
+        if (!valueParams[index]) {
+            // A type parameter writes no default, so a type parameter after one that does could
+            // never be left out by a use (design principles 4.4).
+            if (!lastDefaultName.empty()) {
+                diags_->of(SemanticDiag::ParamAfterDefault)
+                    .at(ast->load()->tokenRange())
+                    .commit(name, lastDefaultName);
+                throw BuildAbortException();
+            }
+            continue;
+        }
+        while (nextParamNode < ast->size() &&
+               (ast->at(nextParamNode) == nullptr ||
+                ast->at(nextParamNode)->type() != AST::LoadType::NamedPair ||
+                !ast->at(nextParamNode)->loadAs<AST::NamedPairLoad>()->isConstas())) {
+            ++nextParamNode;
+        }
+        if (nextParamNode >= ast->size()) {
+            // The declaration writes a value parameter but the tree does not carry its type, and a
+            // use's value is read as that type (design principles 5.4).
+            diags_->of(SemanticDiag::ConstasTypeRequired)
+                .at(ast->load()->tokenRange())
+                .commit(name);
+            throw BuildAbortException();
+        }
+        const AST::node_ptr_t &paramNode = ast->at(nextParamNode++);
+        const auto paramLoad             = paramNode->loadAs<AST::NamedPairLoad>();
+        if (!dimNames_->insert(name).second) {
+            diags_->of(SemanticDiag::DuplicateParameter).at(paramLoad->tokenRange()).commit(name);
+            throw BuildAbortException();
+        }
+        if (paramNode->size() == 0) {
+            diags_->of(SemanticDiag::ConstasTypeRequired).at(paramLoad->tokenRange()).commit(name);
+            throw BuildAbortException();
+        }
+        // The declared type of the value: what a use's value is read as, and what says so when it
+        // is not a number a type can count with (design principles 5.4).
+        Type *type = visitType(paramNode->at(0));
+        const auto &defaultNode =
+            paramNode->size() > 1 ? paramNode->optAtAs<AST::DataLoad>(1) : nullptr;
+        TypeValueParam value{name, type};
+        if (defaultNode) {
+            // The default is a value the declaration writes once, so it must be readable here: a
+            // use that leaves the parameter out computes the type with it (design principles 4.4).
+            // A default is of the type the parameter declares: a number for `int`, a bool for
+            // `bool`, and a value of another kind is no default a use could take.
+            const std::optional<TypeValue> folded = foldTypeValue(defaultNode);
+            const bool fits =
+                folded.has_value() &&
+                ((folded->isBool() && type != nullptr && type->code() == TypeCode::Bool) ||
+                 (folded->isInt() && type != nullptr && type->code() != TypeCode::Bool));
+            if (!fits) {
+                diags_->of(SemanticDiag::ConstasValueNotConstant)
+                    .at(defaultNode->load()->tokenRange())
+                    .commit(name, type->toString());
+                throw BuildAbortException();
+            }
+            value.hasDefault   = true;
+            value.defaultValue = *folded;
+            lastDefaultName    = name;
+        } else if (!lastDefaultName.empty()) {
+            diags_->of(SemanticDiag::ParamAfterDefault)
+                .at(paramLoad->tokenRange())
+                .commit(name, lastDefaultName);
+            throw BuildAbortException();
+        }
+        valueArguments.push_back(value);
+    }
+    return valueArguments;
 }
 
 Type *Builder::declareEnumType(const AST::node_ptr_t &ast, const AST::TypeDeclLoad *decl) {

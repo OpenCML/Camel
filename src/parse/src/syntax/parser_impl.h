@@ -260,6 +260,11 @@ class ParserImpl {
     void parseTypeDecl();
     /// typeDecl after the tags and decorators that may precede it; `m` marks where it began.
     void parseTypeDeclRest(size_t m);
+    /// typeParam : identDef | 'constas' identDef ':' typeExpr ('=' dataExpr)?
+    ///
+    /// A parameter of a type function (design principles 5.6), a type name or a compile-time value
+    /// the right-hand side reads, which may write a default (design principles 4.4).
+    void parseTypeParam();
     /// At `resource` naming a resource declaration (offset `n`).
     bool atResourceDecl(uint32_t n) const;
     void parseResourceDecl();
@@ -282,8 +287,7 @@ class ParserImpl {
     void parseIdentRef(NK kind);
     void parseIdentList();
     void parseBracketedIdents(TK closer, NK kind, bool wildcards = false);
-    void parseKeyParamPair(
-        bool allowRest, bool allowConstas, bool angled = false, bool allowConst = false);
+    void parseKeyParamPair(bool allowRest, bool allowConstas, bool allowConst = false);
     bool parenClosesBeforeArrow() const;
     void parsePairedParams(TK closer, bool allowRest, bool allowConstas, bool allowConst = false);
     void

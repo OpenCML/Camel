@@ -91,42 +91,103 @@ Type *findTypeBinding(const type_bindings_t &bindings, const std::string &name) 
 // ---- TypeFunctionType ----
 
 TypeFunctionType::TypeFunctionType(
-    const std::string &name, std::vector<std::string> params, Type *body)
-    : Type(TypeCode::TypeFunc), name_(name), params_(std::move(params)), body_(body) {}
+    const std::string &name, std::vector<std::string> params, std::vector<bool> valueParams,
+    Type *body)
+    : Type(TypeCode::TypeFunc), name_(name), params_(std::move(params)),
+      valueParams_(std::move(valueParams)), body_(body) {}
 
-TypeFunctionType *
-TypeFunctionType::create(const std::string &name, std::vector<std::string> params, Type *body) {
+TypeFunctionType *TypeFunctionType::create(
+    const std::string &name, std::vector<std::string> params, Type *body,
+    std::vector<bool> valueParams) {
     // One object per declaration of a parameterised type (see intern.h): its name, its parameter
-    // names and its body. Two of them are equal when they are the same object (see below), so a
-    // type function is its own canonical form: nothing compares it by structure.
+    // names, which of them take a value, and its body. Two of them are equal when they are the
+    // same object (see below), so a type function is its own canonical form: nothing compares it
+    // by structure.
+    valueParams.resize(params.size(), false);
     std::vector<uintptr_t> words;
-    words.reserve(2 + params.size());
+    words.reserve(2 + params.size() * 2);
     words.push_back(reinterpret_cast<uintptr_t>(TypeTable::instance().internText(name)));
     words.push_back(typeKeyWord(body));
-    for (const std::string &param : params) {
-        words.push_back(reinterpret_cast<uintptr_t>(TypeTable::instance().internText(param)));
+    for (size_t i = 0; i < params.size(); ++i) {
+        words.push_back(reinterpret_cast<uintptr_t>(TypeTable::instance().internText(params[i])));
+        words.push_back(valueParams[i] ? 1 : 0);
     }
     return static_cast<TypeFunctionType *>(
         TypeTable::instance().intern(TypeTable::Shape::TypeFunc, words, [&]() -> Type * {
             void *mem = allocTypeStorage<TypeFunctionType>(TypeStorageKind::TypeVar);
-            return new (mem) TypeFunctionType(name, std::move(params), body);
+            return new (mem)
+                TypeFunctionType(name, std::move(params), std::move(valueParams), body);
         }));
 }
 
-Type *TypeFunctionType::apply(const type_vec_t &arguments) const {
-    GUARD(arguments.size() == params_.size(), "Type function applied to a wrong argument count.");
-    type_bindings_t bindings;
-    bindings.reserve(params_.size());
-    for (size_t i = 0; i < params_.size(); ++i) {
-        bindings.emplace_back(params_[i], arguments[i]);
+size_t TypeFunctionType::typeParamsCount() const {
+    return static_cast<size_t>(std::count(valueParams_.begin(), valueParams_.end(), false));
+}
+
+const TypeValueParam *TypeFunctionType::valueParam(const std::string &name) const {
+    for (const TypeValueParam &param : valueParamDefs_) {
+        if (param.name == name) {
+            return &param;
+        }
     }
-    return substituteTypeVars(body_, bindings);
+    return nullptr;
+}
+
+Type *TypeFunctionType::apply(
+    const type_vec_t &typeArguments, const ExtentFormValues &valueArguments) const {
+    GUARD(
+        typeArguments.size() == typeParamsCount(),
+        "Type function applied to a wrong number of type arguments.");
+    // A value parameter is what the body reads where an extent stands. A value the use resolves
+    // to a number is substituted as that number; a value the use writes as the name an enclosing
+    // declaration binds is renamed, so `Buf<T, const m>` inside a declaration that takes `m` is
+    // `T[m]` and the instance resolves it (`T[4]`) (design principles 5.4, 5.6). Both happen
+    // before the type variables are bound, so `T` binds to `f32` and leaves `f32[4]` or `f32[m]`.
+    ExtentValues constants;
+    ExtentFormValues forms;
+    for (const auto &[name, form] : valueArguments) {
+        if (form.isConstant()) {
+            constants[name] = form.constant();
+        } else {
+            forms[name] = form;
+        }
+    }
+    Type *applied = substituteExtentValues(body_, constants);
+    if (!forms.empty()) {
+        Type *renamed = substituteExtentForms(applied, forms);
+        if (renamed == nullptr) {
+            // The body writes the value where the extent layer cannot hold the form, so this use
+            // says nothing the type can be made of.
+            return nullptr;
+        }
+        applied = renamed;
+    }
+    if (typeArguments.empty()) {
+        return applied;
+    }
+    type_bindings_t bindings;
+    bindings.reserve(typeArguments.size());
+    size_t argument = 0;
+    for (size_t i = 0; i < params_.size(); ++i) {
+        if (isValueParam(i)) {
+            continue;
+        }
+        bindings.emplace_back(params_[i], typeArguments[argument++]);
+    }
+    return substituteTypeVars(applied, bindings);
+}
+
+Type *TypeFunctionType::apply(const type_vec_t &arguments) const {
+    return apply(arguments, ExtentFormValues{});
 }
 
 std::string TypeFunctionType::toString() const {
     std::string result = name_ + "<";
     for (size_t i = 0; i < params_.size(); ++i) {
-        result += (i > 0 ? ", " : "") + params_[i];
+        result += (i > 0 ? ", " : "");
+        // A parameter that takes a value is written the way the declaration writes it, so that a
+        // report about the use of a type function says which parameters take what.
+        result += isValueParam(i) ? "constas " + params_[i] : params_[i];
     }
     return result + ">";
 }
@@ -135,7 +196,7 @@ std::string TypeFunctionType::mangle() const {
     return "Y" + std::to_string(name_.size()) + name_ + std::to_string(params_.size());
 }
 
-Type *TypeFunctionType::clone(bool) const { return create(name_, params_, body_); }
+Type *TypeFunctionType::clone(bool) const { return create(name_, params_, body_, valueParams_); }
 
 bool TypeFunctionType::equals(Type *type) const { return this == type; }
 
@@ -1019,6 +1080,99 @@ Type *substituteExtentValues(Type *type, const ExtentValues &values, const Exten
             return const_cast<Type *>(replaced);
         }
     }
+    return type;
+}
+
+Type *substituteExtentForms(Type *type, const ExtentFormValues &forms) {
+    if (type == nullptr || forms.empty()) {
+        return type;
+    }
+    // An array's extents are where a shape lives, and the containers recurse so that a type
+    // written inside another one is renamed too (design principles 5.4).
+    switch (type->code()) {
+    case TypeCode::Array: {
+        auto *array = static_cast<ArrayType *>(type);
+        Type *elem  = substituteExtentForms(array->elemType(), forms);
+        if (elem == nullptr) {
+            return nullptr;
+        }
+        // An array's own extents are where the name a body writes lives (`T[n]`), and the element
+        // type is renamed by the recursion above.
+        const Type *renamed = array->withExtentForms(forms);
+        if (renamed == nullptr) {
+            return nullptr;
+        }
+        if (elem == array->elemType()) {
+            return const_cast<Type *>(renamed);
+        }
+        // An array whose shape came out empty is its element type.
+        const ArrayType *renamedArray = asArrayType(renamed);
+        return renamedArray != nullptr ? renamedArray->withElementType(elem) : elem;
+    }
+    case TypeCode::Stream: {
+        auto *stream = static_cast<StreamType *>(type);
+        Type *elem   = substituteExtentForms(stream->elemType(), forms);
+        if (elem == nullptr) {
+            return nullptr;
+        }
+        return elem == stream->elemType() ? type : StreamType::create(elem);
+    }
+    case TypeCode::Tuple: {
+        auto *tuple  = static_cast<TupleType *>(type);
+        bool changed = false;
+        std::vector<Type *> types;
+        types.reserve(tuple->size());
+        for (Type *elem : tuple->types()) {
+            Type *replaced = substituteExtentForms(elem, forms);
+            if (replaced == nullptr) {
+                return nullptr;
+            }
+            types.push_back(replaced);
+            changed |= replaced != elem;
+        }
+        if (!changed) {
+            return type;
+        }
+        if (tuple->isNullable()) {
+            return TupleType::nullable(types.front());
+        }
+        if (tuple->isFallible()) {
+            return TupleType::fallible(types.front());
+        }
+        return tuple->isCell() ? TupleType::cell(types.front()) : TupleType::create(types);
+    }
+    case TypeCode::Struct: {
+        auto *record = static_cast<StructType *>(type);
+        bool changed = false;
+        if (record->named()) {
+            std::vector<Type *> args;
+            args.reserve(record->typeArgCount());
+            for (Type *arg : record->typeArgs()) {
+                Type *replaced = substituteExtentForms(arg, forms);
+                if (replaced == nullptr) {
+                    return nullptr;
+                }
+                args.push_back(replaced);
+                changed |= replaced != arg;
+            }
+            return changed ? StructType::get(record->decl(), args) : type;
+        }
+        StructTypeFactory factory;
+        for (size_t i = 0; i < record->size(); ++i) {
+            Type *field = substituteExtentForms(record->typeAt(i), forms);
+            if (field == nullptr) {
+                return nullptr;
+            }
+            changed |= field != record->typeAt(i);
+            factory.add(std::string(record->fieldName(i)), field);
+        }
+        return changed ? factory.build() : type;
+    }
+    default:
+        break;
+    }
+    // A function type, a module type and any other kind that keeps its extents its own way: it is
+    // left as it is, and the name stays for the instance to resolve.
     return type;
 }
 

@@ -1,0 +1,6 @@
+/// A parameter that writes no default may not follow one that does: a use could leave the first
+/// value out and there would be no way to say which value the next one is (design principles 4.4).
+type Bad<T, constas n: int = 2, constas m: int> = T[n]
+
+func main() sync {
+}

@@ -1,0 +1,7 @@
+/// A value parameter is a value, not a type: the right-hand side of a type declaration is a type
+/// expression, so writing the parameter there says nothing a type can be made of (design
+/// principles 5.4, 5.6).
+type Bad<T, constas n: int> = n
+
+func main() sync {
+}

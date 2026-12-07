@@ -1,0 +1,10 @@
+/// A value parameter that writes no default has to be given by every use: `Buf<f32>` leaves out
+/// the value `n` and there is nothing to take its place (design principles 4.4, 5.6).
+type Buf<T, constas n: int> = T[n]
+
+func f(x: Buf<f32>) => int {
+    return 0
+}
+
+func main() sync {
+}

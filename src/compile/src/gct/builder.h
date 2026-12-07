@@ -18,12 +18,14 @@
 #include "camel/core/module/module.h"
 #include "camel/core/resource_semantics.h"
 #include "camel/core/type/enum.h"
+#include "camel/core/type/typecall.h"
 #include "camel/parse/ast.h"
 
 namespace camel::compile::gct {
 
-using FunctionType = camel::core::type::FunctionType;
-using void_ptr_t   = void *;
+using FunctionType   = camel::core::type::FunctionType;
+using void_ptr_t     = void *;
+using TypeValueParam = camel::core::type::TypeValueParam;
 // The resource model a function type publishes (design effects plan 2.2).
 namespace sem = camel::core::sem;
 
@@ -292,9 +294,32 @@ class Builder {
     node_ptr_t visitTypeDecl(const AST::node_ptr_t &ast);
     /// The parameters of a type declaration, as type variables in the scope pushed around its
     /// right-hand side, in parameter order. Reports a parameter that is repeated or that
-    /// denotes a type already.
+    /// denotes a type already. A parameter that takes a value (`constas`, see `valueParams` at
+    /// its position) binds no type: its name is a name the right-hand side reads as an extent.
     std::vector<camel::core::type::Type *> bindTypeParameters(
-        const AST::TypeDeclLoad *decl, const AST::node_ptr_t &ast, const std::string &name);
+        const AST::TypeDeclLoad *decl, const AST::node_ptr_t &ast, const std::string &name,
+        const std::vector<bool> *valueParams = nullptr);
+    /// The value parameters of a type declaration, in the order it writes them: the type each one
+    /// declares and the default it may write (design principles 4.4, 5.6). Their names are extents
+    /// the right-hand side reads, so they are put where a dimension name goes; one that writes no
+    /// type, repeats a name, or leaves a later parameter without a default is reported here.
+    /// They are then kept on the type function the declaration creates.
+    std::vector<camel::core::type::TypeValueParam> bindTypeValueParameters(
+        const AST::node_ptr_t &ast, const AST::TypeDeclLoad *decl,
+        const std::vector<bool> &valueParams);
+    /// The answer a guard of a `match type` case states, read from the declaration's own source
+    /// with the values a use gives: `when wide` is the bool a use gives for `wide`, `when n > 2`
+    /// compares the number it gives, `when !wide && n == 2` folds both. Nothing else is decided
+    /// here -- a predicate that calls a function reads no value this build can fold, so the guard
+    /// is left to the build that runs Camel (`typeCaseGuardEvaluator`).
+    std::optional<bool> foldGuard(
+        const AST::node_ptr_t &guard,
+        const std::map<std::string, camel::core::type::TypeValue> &values) const;
+    /// The source of each guard a `match type` in this module lowered, by the guard the type layer
+    /// holds. `TypeCaseGuard::condition` is the lowered condition, which the build that runs Camel
+    /// reads; a guard this build can decide itself folds from the source, and the source is here
+    /// because the type layer keeps no AST (typevar.h, `TypeCaseGuard`).
+    std::map<const camel::core::type::TypeCaseGuard *, AST::node_ptr_t> guardAsts_;
     /// `type Name<params> = enum { ... }`: the declaration is created and its name is in scope
     /// before the variants are read, so that a field can hold the enum being declared.
     camel::core::type::Type *

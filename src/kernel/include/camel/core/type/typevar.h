@@ -11,9 +11,10 @@
  *   parameterised type declaration (`type Pair<T> = (T, T)`) names its parameters the same
  *   way. A generic function is a subgraph template: every call binds the variables from the
  *   argument types and builds a subgraph in which each variable is replaced by its binding.
- * - TypeFunctionType is what a parameterised type declaration declares: parameter names and a
- *   body, an ordinary type expression over them. Applying it (`Pair<int>`) substitutes the
- *   arguments into the body, so a use site only ever holds the resulting type.
+ * - TypeFunctionType is what a parameterised type declaration declares: parameter names, which of
+ *   them take a compile-time value rather than a type (`type Buf<T, constas n: int> = T[n]`), and
+ *   a body, an ordinary type expression over them. Applying it (`Pair<int>`, `Buf<f32, const 4>`)
+ *   substitutes the arguments into the body, so a use site only ever holds the resulting type.
  *
  * The free functions are the whole algebra over them: test, substitute, bind.
  */
@@ -25,7 +26,9 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/extent.h"
 #include "camel/core/type/typecall.h"
+#include "camel/core/type/typevalue.h"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -87,17 +90,66 @@ inline TypeCaseGuardEvaluator &typeCaseGuardEvaluator() {
     return evaluator;
 }
 
+/// A parameter of a type function that takes a compile-time value rather than a type (design
+/// principles 5.4, 5.6): the name the body reads where an extent stands, the type the declaration
+/// gives it, and the value a use takes when it leaves the position out (design principles 4.4).
+/// The value itself is a `TypeValue` (`typevalue.h`): a number, or a bool a `match type` case's
+/// guard reads. It is not an `ExtentForm` -- a bool is not a length.
+struct TypeValueParam {
+    std::string name;
+    /// What a use's value is read as; null when the declaration did not write the type (reported
+    /// where the declaration is lowered).
+    Type *type      = nullptr;
+    bool hasDefault = false;
+    TypeValue defaultValue;
+};
+
 class TypeFunctionType : public Type {
   public:
-    static TypeFunctionType *
-    create(const std::string &name, std::vector<std::string> params, Type *body);
+    /// `valueParams` is one flag per parameter of `params`, true where that parameter is a
+    /// compile-time value the body reads rather than a type (design principles 5.6): the
+    /// parameters of `type Buf<T, constas n: int> = T[n]` are `T` and `n`, and `n` is a value.
+    /// Empty means every parameter is a type, which is what a declaration without `constas`
+    /// writes. The flags are part of the intern key, so two declarations that differ only in which
+    /// parameter takes a value are two declarations.
+    static TypeFunctionType *create(
+        const std::string &name, std::vector<std::string> params, Type *body,
+        std::vector<bool> valueParams = {});
 
     const std::string &name() const { return name_; }
     const std::vector<std::string> &params() const { return params_; }
     Type *body() const { return body_; }
 
-    /// The body with each parameter replaced by the argument at its position. The number of
-    /// arguments must equal the number of parameters.
+    /// Whether the parameter at `index` takes a compile-time value rather than a type.
+    bool isValueParam(size_t index) const {
+        return index < valueParams_.size() && valueParams_[index];
+    }
+    /// The number of parameters that take a type, which is the number of type arguments a use of
+    /// the declaration gives it.
+    size_t typeParamsCount() const;
+
+    /// The value parameters, in the order the declaration writes them; empty for a declaration
+    /// whose parameters are all types. They are what a use is checked and completed against, and
+    /// they are part of the declaration wherever it is used -- a type function a module exports is
+    /// used in the modules importing it, with the defaults its own declaration writes.
+    const std::vector<TypeValueParam> &valueParamDefs() const { return valueParamDefs_; }
+    /// Set once, when the declaration is lowered.
+    void setValueParamDefs(std::vector<TypeValueParam> params) {
+        valueParamDefs_ = std::move(params);
+    }
+    /// The value parameter with this name, or null when no parameter has it.
+    const TypeValueParam *valueParam(const std::string &name) const;
+
+    /// The body with each parameter replaced by the argument at its position: a type parameter by
+    /// its type, a value parameter by the form `valueArguments` gives its name -- so
+    /// `Buf<T, constas n: int> = T[n]` applied to the type `f32` and to `n = 4` is `f32[4]`, and
+    /// applied to `n` being the extent a declaration around the use binds is `f32[m]`, which the
+    /// instance then resolves (design principles 5.4, 5.6). The number of type arguments must
+    /// equal `typeParamsCount()`; a value parameter the arguments do not bind stays a name in the
+    /// body, so a use that leaves out a defaulted parameter is completed before it gets here.
+    /// Null when a form the body would have to take cannot be written into it.
+    Type *apply(const type_vec_t &typeArguments, const ExtentFormValues &valueArguments) const;
+    /// `apply` for a declaration whose parameters are all types.
     Type *apply(const type_vec_t &arguments) const;
 
     std::string toString() const override;
@@ -107,10 +159,14 @@ class TypeFunctionType : public Type {
     CastSafety castSafetyFrom(Type *sourceType) const override;
 
   private:
-    TypeFunctionType(const std::string &name, std::vector<std::string> params, Type *body);
+    TypeFunctionType(
+        const std::string &name, std::vector<std::string> params, std::vector<bool> valueParams,
+        Type *body);
 
     std::string name_;
     std::vector<std::string> params_;
+    std::vector<bool> valueParams_;
+    std::vector<TypeValueParam> valueParamDefs_;
     Type *body_;
 };
 
@@ -137,6 +193,15 @@ Type *expandTypePacks(Type *type);
  * parameter, not an extent. Returns `type` itself when nothing in it was replaced.
  */
 Type *substituteExtentValues(Type *type, const ExtentValues &values, const ExtentPacks &packs = {});
+
+/**
+ * `type` with every named extent that `forms` binds replaced by the form it gives (`f32[n]` with
+ * `n = m` is `f32[m]`, and with `n = 3` it is `f32[3]`). A name the map does not bind stays, and
+ * a form the extent layer cannot hold where the name stood (`n = m + k` inside a computed
+ * extent) answers null: the caller reports that the value cannot be written into the type.
+ * Returns `type` itself when nothing in it was replaced.
+ */
+Type *substituteExtentForms(Type *type, const ExtentFormValues &forms);
 
 /**
  * A new open function type (camel/core/type/composite/func.h): `type` with the variables

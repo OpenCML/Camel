@@ -772,6 +772,31 @@ ArrayType::withExtentValues(const ExtentValues &values, const ExtentPacks &packs
     return make(elemType_, std::move(forms), anyRank, anyRank ? packName() : std::string_view());
 }
 
+const Type *ArrayType::withExtentForms(const ExtentFormValues &forms) const {
+    std::vector<ExtentForm> replaced;
+    replaced.reserve(extents_.size());
+    bool changed = false;
+    for (const ExtentForm &form : extents_) {
+        const std::optional<ExtentForm> renamed = form.substituteNames(forms);
+        if (!renamed.has_value()) {
+            return nullptr;
+        }
+        changed |= *renamed != form;
+        replaced.push_back(*renamed);
+    }
+    if (!changed) {
+        return this;
+    }
+    if (!anyRank_ && replaced.empty()) {
+        return elemType_;
+    }
+    return make(
+        elemType_,
+        std::move(replaced),
+        anyRank_,
+        anyRank_ ? packName() : std::string_view());
+}
+
 namespace camel::core::type {
 
 const ArrayType *asArrayType(const Type *type) {

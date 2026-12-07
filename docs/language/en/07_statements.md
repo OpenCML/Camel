@@ -411,6 +411,7 @@ func main() sync {
 
 - **The value enters the instance key.** Every distinct constant instantiates a subgraph (`total<3>`, `total<5>`); the same types and value instantiate once. Types and values together are the key: two calls that differ only in a string are two instances (`label<"w">`, `label<"h">`).
 - **Any number, any position.** A declaration may take several `constas` parameters, at any position among the ordinary ones; the call writes each value at its parameter's position (`place(1, 2)` binds `x = 1`, `n = 2`). Each value is its own part of the instance key.
+- **It may write a default.** A `constas` parameter takes a default like any other parameter (`func f(x: int, constas n: int = 1)`, `with <constas k: int = 2>`): a call that does not write the position takes the declaration's constant, the same rule as an ordinary parameter's default (design principles 4.4). The default is itself a compile-time constant, so it is part of the instance key as well.
 - **The type is not limited to `int`.** `string`, `int`, `float`, `bool` and any other type with compile-time constants work; the value must be compatible with the parameter's type. The type must be written (`SemanticDiag::ConstasTypeRequired`). An `enum` member cannot be passed as a compile-time value yet (`SemanticDiag::ConstasValueNotConstant`) until `enum` values have a compile-time representation.
 - **The body reads the value.** Inside an instance `n` is a compile-time constant: it can be a named dimension in a type (`f32[n]`), a field name (`t.[n]`), or an ordinary value in arithmetic, conditions and printing. No type has to read it: a body that is the only reader is legal.
 - **It is not a runtime parameter.** The call gives the constant, but it does not enter the call node: the instance's parameter list has no `n`, and the call passes only the other arguments (`total(3, xs)` has one argument, `xs`).
@@ -684,10 +685,28 @@ func main() sync {
 id
 ```
 
-- Arguments can only be types, and their number must equal the number of parameters; using it without arguments is an error.
+- An argument is read by its position: where the parameter is a type, the argument can only be a type; where the parameter is written `constas n: int`, the argument is a compile-time value, written `const data` (`Buf<f32, const 4>`). A bare name in a `constas` position (`Buf<f32, n>`) is `SemanticDiag::ValueWhereTypeRequired`, and the report says to write `const n`; a `const` argument in a type position is `SemanticDiag::TypeFunctionArguments`.
 - The right-hand side can only refer to types already declared, so a type function cannot refer to itself.
 - It can be `export`ed, and is used in another module as `module::Pair<int>`.
 - The angle brackets of a module type are interpreted by the type itself, and the arguments can be types or `const data`; the angle brackets of `f32[2, 3]`, another spelling of a numeric array, are interpreted by the array type itself (a shape argument is written without `const`: `f32[2, 3]` is `SemanticDiag::InvalidTypeArgument`).
+
+**A type function with a `constas` parameter** reads its value in the right-hand side wherever an extent stands, and the call writes the value at that one position, which may stand between type parameters:
+
+```cml
+type Buf<T, constas n: int = 2> = T[n]
+type Win<T, constas n: int, U> = (T[n], U)
+
+func main() sync {
+    let a: Buf<f32, const 4> = [1.0, 2.0, 3.0, 4.0]   // f32[4]
+    let b: Buf<f32> = [1.0, 2.0]                       // the default: f32[2]
+    let c: Win<int, const 2, f64> = ([1, 2], 0.5)      // (int[2], f64)
+}
+```
+
+- The value is part of the type's identity and compares by the constant it states: `Buf<f32, const 1 + 1>` and `Buf<f32, const 2>` are one type, and `Buf<f32, const 3>` is another.
+- A value parameter may write a default (the rule of any parameter, design principles 4.4), which a call that leaves the position out takes; one with no default must be given (`SemanticDiag::TypeFunctionNotApplicable`), and a parameter with no default may not follow one that has one (`SemanticDiag::ParamAfterDefault`).
+- A value is a value, not a type: `type Bad<T, constas n: int> = n` is `SemanticDiag::ValueWhereTypeRequired`.
+- A value argument may be the name of an enclosing `constas` parameter (`Buf<T, const m>`, with `m` a value parameter of the declaration around the use): the extent the name stands for is substituted into the type, and the instance then makes it the shape it states. Today a value argument is a literal, the `+ - * / %` of literals (a constant expression, folded at compile time), or such a name; and value parameters are only written in a declaration whose right-hand side is a type expression -- an `enum`, a `struct` and a type a C++ module provides (declared without a right side) have none to shape, and a value parameter there is `SemanticDiag::TypeFunctionArguments`.
 
 **A type a C++ module provides is declared without a right side**, as a function it provides is declared without a body (design principles 6.4, 10.4):
 

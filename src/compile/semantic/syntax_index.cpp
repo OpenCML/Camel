@@ -655,12 +655,19 @@ class Walker {
             decl.header   = flatTextOf(whole);
             decl.doc      = docAbove(ctx.firstToken());
         }
-        // `type Pair<T> = (T, T)`: the parameters are type names inside the declaration.
+        // `type Pair<T> = (T, T)`: the parameters are type names inside the declaration, and a
+        // parameter written `constas n: int` names a compile-time value the body reads.
         pushScope(ScopeKind::Type, whole);
-        for (const auto ident : ctx.all<cst::IdentDef>()) {
-            if (nameOf(ident)) {
-                declare(DeclKind::TypeParameter, nameOf(ident), whole, rangeOf(ident));
+        for (const auto param : ctx.all<cst::TypeParam>()) {
+            const auto ident = param.get<cst::IdentDef>();
+            if (!ident || !nameOf(ident)) {
+                continue;
             }
+            declare(
+                param.has(TK::KwConstas) ? DeclKind::Parameter : DeclKind::TypeParameter,
+                nameOf(ident),
+                whole,
+                rangeOf(ident));
         }
         walk(ctx.type());
         popScope();

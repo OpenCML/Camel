@@ -1215,11 +1215,12 @@ void ParserImpl::parseDataDecl(bool exported) {
 }
 
 /// typeDecl : frontMatter? 'type' identRef
-///            ('<' identDef (',' identDef)* ','? ('>' | '>='))?
+///            ('<' typeParam (',' typeParam)* ','? ('>' | '>='))?
 ///            ('=' typeExpr)?
 ///
 /// A declaration without the right side names a type a C++ module provides (design principles
 /// 10.4): `export type Graph`, `export type Txn<F>`. `>=` closes the parameters and is the `=`.
+/// A parameter is a type name or a compile-time value (see typeParam).
 void ParserImpl::parseTypeDecl() {
     const size_t m = mark();
     parseFrontMatter();
@@ -1234,12 +1235,16 @@ void ParserImpl::parseTypeDeclRest(size_t m) {
     parseIdentRef(NK::IdentRef);
     bool rightSide = false;
     if (cur_ == TK::LAngle || cur_ == TK::Lt) {
+        const uint32_t open = pos_;
         bump();
-        Scope scope(*this, false);
-        parseIdentDef();
+        // The list is an angle-bracket one, so a `>` that touches the token before it closes it
+        // instead of standing for the comparison: a value parameter may write a default, and
+        // `= 2>` ends the list rather than reading `2 > ...` as a comparison.
+        Scope scope(*this, false, open);
+        parseTypeParam();
         while (cur_ == TK::Comma && peek(1) != TK::Gt && peek(1) != TK::GtEq) {
             bump();
-            parseIdentDef();
+            parseTypeParam();
         }
         eat(TK::Comma);
         if (eat(TK::GtEq)) {
@@ -1260,6 +1265,33 @@ void ParserImpl::parseTypeDeclRest(size_t m) {
         parseType();
     }
     close(m, NK::TypeDecl);
+}
+
+/// typeParam : identDef | 'constas' identDef ':' typeExpr ('=' dataExpr)?
+///
+/// A parameter of a type function (design principles 5.6), as a type name or as a compile-time
+/// value the right-hand side reads -- `type Buf<T, constas n: int> = T[n]` is `f32[4]` where a use
+/// writes `Buf<f32, const 4>`. The kind is written here, so a use gives a value where the
+/// declaration says the position takes one, and it writes that value as `const <expression>`. A
+/// value may write a default, the same rule as any other parameter (design principles 4.4), and a
+/// parameter without a default may not follow one that has one. The type of a value parameter is
+/// required; leaving it out is parsed so that the semantic stage reports it rather than the parser
+/// refusing the text.
+void ParserImpl::parseTypeParam() {
+    const size_t m = mark();
+    if (cur_ == TK::KwConstas) {
+        bump();
+        parseIdentDef();
+        if (eat(TK::Colon)) {
+            parseType();
+            if (eat(TK::Assign)) {
+                parseExpr();
+            }
+        }
+    } else {
+        parseIdentDef();
+    }
+    close(m, NK::TypeParam);
 }
 
 /// resourceDecl : 'export'? 'resource' identDef ('=' bracketIdents
@@ -1431,17 +1463,19 @@ void ParserImpl::parseBracketedIdents(TK closer, NK kind, bool wildcards) {
 ///              | 'var'? identDef (':' typeExpr ('=' dataExpr)?)?
 ///              | '...' identDef (':' typeExpr)?
 ///              | '...' typeExpr
-///              | 'constas' identDef (':' typeExpr)?
+///              | 'constas' identDef (':' typeExpr ('=' dataExpr)?)?
 /// The first alternative is a rule's or a fact's parameter, where `const` says the left side
 /// matches a constant there (design principles 9.11); everywhere else a parameter writes `var`,
 /// `constas` or nothing, and `const` is not a word a parameter takes.
 /// A rest parameter is written untyped and last in a function declaration's parameter list
-/// (design principles 5.5). A `constas` parameter is written first in that list and is a
-/// compile-time value, not a runtime parameter (design principles 5.4). A type written after a
+/// (design principles 5.5). A `constas` parameter may stand at any position in that list -- the
+/// ordinary one or the `with` one, which are an ordinary parameter and a context parameter of
+/// the same declaration -- and is a compile-time value, not a runtime parameter (design
+/// principles 4.4, 5.4); it may write a default there, as either kind of parameter may
+/// (`with <constas stride: int = 1>`, `f(x: int, constas n: int = 1)`). A type written after a
 /// rest parameter, or left out of a `constas` one, is parsed so that the semantic stage can
 /// report it; the parameter lists of a lambda, a function type and a rule take neither.
-void ParserImpl::parseKeyParamPair(
-    bool allowRest, bool allowConstas, bool angled, bool allowConst) {
+void ParserImpl::parseKeyParamPair(bool allowRest, bool allowConstas, bool allowConst) {
     const size_t m = mark();
     if (lambdaParams_ && cur_ == TK::LParen) {
         // A lambda parameter destructured as a tuple: `((a, b)) => ...`. The rule is the one of
@@ -1491,8 +1525,10 @@ void ParserImpl::parseKeyParamPair(
         parseIdentDef();
         if (eat(TK::Colon)) {
             parseType();
-            // A `constas` parameter of the `with` list may default (`constas stride: int = 1`).
-            if (angled && eat(TK::Assign)) {
+            // A `constas` parameter may write a default (`with <constas stride: int = 1>`,
+            // `f(x: int, constas n: int = 1)`): the value a call leaves out is the
+            // declaration's constant, as it is for any other parameter (design principles 4.4).
+            if (eat(TK::Assign)) {
                 parseExpr();
             }
         }
@@ -1516,12 +1552,11 @@ void ParserImpl::parseKeyParamPair(
 
 /// pairedParams : keyParamPair (',' keyParamPair)*
 void ParserImpl::parsePairedParams(TK closer, bool allowRest, bool allowConstas, bool allowConst) {
-    const size_t m    = mark();
-    const bool angled = closer == TK::Gt;
-    parseKeyParamPair(allowRest, allowConstas, angled, allowConst);
+    const size_t m = mark();
+    parseKeyParamPair(allowRest, allowConstas, allowConst);
     while (cur_ == TK::Comma && peek(1) != closer && !panic_) {
         bump();
-        parseKeyParamPair(allowRest, allowConstas, angled, allowConst);
+        parseKeyParamPair(allowRest, allowConstas, allowConst);
     }
     close(m, NK::PairedParams);
 }

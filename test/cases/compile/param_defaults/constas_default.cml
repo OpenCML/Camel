@@ -1,0 +1,23 @@
+/**
+ * An ordinary parameter may be `constas` and write a default (design principles 4.4, 5.4): a
+ * call that leaves it out takes the declaration's constant, and a call that writes a value at
+ * its position takes that one. Both values are compile-time values of one declaration, so the
+ * calls are two instances, and neither has a runtime port for the parameter.
+ */
+func scale(x: int, constas n: int = 3) => int {
+    return x * n
+}
+
+func offset(x: int, constas n: int = 2) => int {
+    return x + n
+}
+
+func main() sync {
+    // The parameter is left out: the declaration's default.
+    println(scale(4))
+    // The value is written at the parameter's position, and the instance takes it.
+    println(scale(4, 5))
+    // The default of a `constas` parameter is a constant of the declaration, not a value a
+    // call computes.
+    println(offset(10))
+}

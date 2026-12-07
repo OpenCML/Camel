@@ -48,7 +48,8 @@ CAMEL_NODE(FactCase, Other)            // 'case' factPattern '=>' dataExpr
 CAMEL_NODE(FactPattern, Other)         // 'const' identDef (':' typeExpr)? | dataExpr
 CAMEL_NODE(FactClause, Other)          // IDENTIFIER dataExpr
 CAMEL_NODE(DataDecl, Other)            // ('let' | 'var') carrier (':' typeList)? '=' dataList
-CAMEL_NODE(TypeDecl, Other)            // 'type' identRef ('=' | '<' identDef (',' identDef)* ','? ('>' '=' | '>=')) (typeExpr | STRING), with the tag uses before it
+CAMEL_NODE(TypeDecl, Other)            // 'type' identRef ('=' | '<' typeParam (',' typeParam)* ','? ('>' '=' | '>=')) (typeExpr | STRING), with the tag uses before it
+CAMEL_NODE(TypeParam, Other)           // identDef | 'constas' identDef ':' typeExpr ('=' dataExpr)?
 CAMEL_NODE(RetStmt, Other)             // ('return' | 'yield') dataList
 CAMEL_NODE(Modifiers, Other)           // 'sync'+
 CAMEL_NODE(ParentIdents, Other)        // '(' identList? ','? ')'

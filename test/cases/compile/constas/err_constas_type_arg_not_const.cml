@@ -1,0 +1,9 @@
+/// A position that takes a value is written `const <expression>`: a bare name there is read as a
+/// type, and a value is not a type (design principles 5.4, 5.6). Writing `const n` is the spelling
+/// that reads the value, and the value it names is substituted into the type.
+type Buf<T, constas n: int> = T[n]
+
+type W<T, constas n: int> = Buf<T, n>
+
+func main() sync {
+}

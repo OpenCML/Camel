@@ -411,6 +411,7 @@ func main() sync {
 
 - **值进入实例键。** 每个不同的常量值实例化出一张子图（`total<3>`、`total<5>`），同一组类型和值只实例化一次；值与类型合起来才是键，只差一个字符串也是两个实例（`label<"w">`、`label<"h">`）。
 - **任意个、任意位置。** 一个声明可以有多个 `constas` 形参，位置在普通形参之间任意；调用把值写在它所在的位置（`place(1, 2)` 给 `x = 1`、`n = 2`）。每个值各自进入实例键。
+- **可以写默认值。** `constas` 形参和其他形参一样可以写默认值（`func f(x: int, constas n: int = 1)`、`with <constas k: int = 2>`）：调用不写这个位置，值就是声明里的那个常量，与普通形参的默认值同一条规则（设计原则 4.4）。默认值本身是编译期常量，所以它同样进入实例键。
 - **类型不止 `int`。** `string`、`int`、`float`、`bool` 等有编译期常量的类型都可以；值必须与形参类型相容。类型要写出来（`SemanticDiag::ConstasTypeRequired`）。`enum` 成员目前还不能作为编译期值传递（`SemanticDiag::ConstasValueNotConstant`），要等 `enum` 值有了编译期表示。
 - **值由函数体读取。** `n` 在实例体里是一个编译期常量：可以当类型里的具名维度（`f32[n]`），可以当字段名（`t.[n]`），也可以当普通值用于算术、条件、打印。它不需要被任何类型读到：只有函数体读它也是合法的。
 - **不是运行时参数。** 调用点要给出常量，但它不进入调用结点：实例的形参表里没有 `n`，调用只传其余的实参（`total(3, xs)` 的调用只有一个实参 `xs`）。
@@ -687,10 +688,28 @@ func main() sync {
 id
 ```
 
-- 实参只能是类型，个数必须与参数一致；不带实参使用是错误。
+- 实参按位置读：参数是类型的，实参只能是类型；参数写成 `constas n: int` 的，实参是一个编译期值，写 `const 数据`（`Buf<f32, const 4>`）。`constas` 位写成裸名字（`Buf<f32, n>`）报 `SemanticDiag::ValueWhereTypeRequired`，提示写 `const n`；类型位收到 `const` 实参报 `SemanticDiag::TypeFunctionArguments`。
 - 右侧只能引用已经声明的类型，所以类型函数不能引用自身。
 - 可以 `export`，在别的模块里以 `模块::Pair<int>` 使用。
 - 模块类型的尖括号由该类型自己解释，实参可以是类型或 `const 数据`；数值数组的另一种拼写 `f32[2, 3]` 的尖括号由数组类型自己解释（形状实参不写 `const`：`f32[2, 3]` 报 `SemanticDiag::InvalidTypeArgument`）。
+
+**带 `constas` 参数的类型函数**：值参数的名字在右侧出现在需要 extent 的位置，调用把值写在那一个位置上，可以写在类型参数之间的任何位置：
+
+```cml
+type Buf<T, constas n: int = 2> = T[n]
+type Win<T, constas n: int, U> = (T[n], U)
+
+func main() sync {
+    let a: Buf<f32, const 4> = [1.0, 2.0, 3.0, 4.0]   // f32[4]
+    let b: Buf<f32> = [1.0, 2.0]                       // 默认值：f32[2]
+    let c: Win<int, const 2, f64> = ([1, 2], 0.5)      // (int[2], f64)
+}
+```
+
+- 值进入类型身份，按常量相等比：`Buf<f32, const 1 + 1>` 与 `Buf<f32, const 2>` 是同一个类型，`Buf<f32, const 3>` 不是。
+- 值参数可以写默认值（与普通形参同一条规则，设计原则 4.4），调用不写这个位置就用它；没有默认值的必须给（`SemanticDiag::TypeFunctionNotApplicable`），有默认值的后面不能再跟没默认值的（`SemanticDiag::ParamAfterDefault`）。
+- 值是值，不是类型：`type Bad<T, constas n: int> = n` 报 `SemanticDiag::ValueWhereTypeRequired`。
+- 值实参可以是外层 `constas` 参数的名字（`Buf<T, const m>`，外层声明里 `m` 是值参数）：这个名字代表的 extent 被代入类型，实例化时成为具体形状。目前值实参收字面量、它们的 `+ - * / %` 常量表达式，以及外层 `constas` 名字；值参数也只出现在右侧是类型表达式的声明里——`enum`、`struct` 与 C++ 提供的类型（声明时不写右边）没有可代入的右侧，写上值参数报 `SemanticDiag::TypeFunctionArguments`。
 
 **C++ 模块提供的类型，声明时不写右边**，与 C++ 提供的函数不写函数体是同一条规则（设计原则 6.4、10.4）：
 

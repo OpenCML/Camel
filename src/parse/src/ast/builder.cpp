@@ -827,13 +827,39 @@ Value Builder::visitTypeDecl(cst::TypeDecl context) {
     node_ptr_t typeDeclNode = createNodeAs<TypeDeclLoad>(ref);
     setNodeTokenRangeByContext(typeDeclNode, context);
     unwrapNodeAs<TypeDeclLoad>(typeDeclNode)->setDoc(docOf(context));
-    if (!context->all<cst::IdentDef>().empty()) {
-        // `type Pair<T> = (T, T)`: a type function, its parameters are type names in the
-        // right-hand side.
-        std::vector<std::string> params;
-        for (const auto param : context->all<cst::IdentDef>()) {
-            params.push_back(param->text());
+    // A parameter of a type function is a type name or a compile-time value (design principles
+    // 5.6): `type Pair<T> = (T, T)` names types, `type Buf<T, constas n: int> = T[n]` also takes
+    // the value a use writes at that position. The names are kept in the order written, which is
+    // the order a use gives its arguments in; a value is kept beside them, with the type it is
+    // declared at and the default it may write, in the node a parameter of a function is
+    // (`NamedPairLoad`), so that the two lists of parameters are read alike.
+    std::vector<std::string> params;
+    std::vector<node_ptr_t> valueParams;
+    for (const auto param : context->all<cst::TypeParam>()) {
+        const auto ident       = param->get<cst::IdentDef>();
+        const std::string name = ident ? ident->text() : std::string("_");
+        params.push_back(name);
+        if (!param->has(TK::KwConstas)) {
+            continue;
         }
+        node_ptr_t valueNode =
+            createNodeAs<NamedPairLoad>(Reference(name), false, false, false, true);
+        setNodeTokenRangeByContext(valueNode, param);
+        // A value parameter writes its type; one that does not keeps a pair with no type child, as
+        // a `constas` parameter of a function does, so that the semantic stage reports the type it
+        // needs instead of the parser refusing the text (design principles 5.4).
+        if (param->type()) {
+            *valueNode << any2node(visitType(param->type()));
+            node_ptr_t dataExprOptNode = createNodeAs<OptionalLoad>("DataExpr");
+            if (param->expr()) {
+                setNodeTokenRangeByContext(dataExprOptNode, param->expr());
+                *dataExprOptNode << any2node(visitExpr(param->expr()));
+            }
+            *valueNode << dataExprOptNode;
+        }
+        valueParams.push_back(valueNode);
+    }
+    if (!params.empty()) {
         unwrapNodeAs<TypeDeclLoad>(typeDeclNode)->setParams(std::move(params));
     }
 
@@ -844,6 +870,9 @@ Value Builder::visitTypeDecl(cst::TypeDecl context) {
     }
 
     *typeDeclNode << typeOptNode;
+    for (const node_ptr_t &valueNode : valueParams) {
+        *typeDeclNode << valueNode;
+    }
     // The tag uses written before the type declaration (design principles 6.2): read when the
     // type is compiled, `on type` for the declaration and `on field` for its fields.
     addTagUses(typeDeclNode, context);

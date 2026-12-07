@@ -655,6 +655,26 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
                 throw BuildAbortException();
             }
             Type *const type = visitType(paramPair->at(0));
+            // The default of a `constas` parameter (design principles 4.4): the same rule as
+            // the parameters of the `with` list, whose compile-time values are the same kind of
+            // parameter (design principles 5.4). The expression is lowered here, in the scope of
+            // the signature; GIR evaluates it where the declaration is, once, and fills the
+            // value into each call that leaves the parameter out.
+            node_ptr_t defaultExpr = nullptr;
+            const auto &dataNode =
+                paramPair->size() > 1 ? paramPair->optAtAs<AST::DataLoad>(1) : nullptr;
+            if (dataNode) {
+                defaultExpr         = visitData(dataNode);
+                lastNormDefaultName = name;
+            } else if (!lastNormDefaultName.empty()) {
+                diags_->of(SemanticDiag::ParamAfterDefault)
+                    .at(paramLoad->tokenRange())
+                    .commit(name, lastNormDefaultName);
+                throw BuildAbortException();
+            }
+            defaults.norm.back() = {
+                defaultExpr,
+                dataNode ? dataNode->load()->origin() : camel::source::kInvalidOriginId};
             if (!paramNames.insert(name).second) {
                 diags_->of(SemanticDiag::DuplicateParameter)
                     .at(paramLoad->tokenRange())
@@ -1080,11 +1100,46 @@ Type *Builder::visitMatchTypeType(const AST::node_ptr_t &ast) {
             // (`typeCaseGuardKey`). The two handles above are the build's, not the case's.
             guard->module = module_ != nullptr ? module_->name() : std::string();
             arm.guard     = std::move(guard);
+            // The source of the guard, so that a use whose value parameters are known can decide it
+            // here (`foldGuard`): the type layer keeps the lowered condition and no source.
+            guardAsts_.emplace(arm.guard.get(), guardAst);
         }
         arms.push_back(std::move(arm));
     }
     LEAVE("MatchTypeType");
     return MatchTypeType::create(subject, arms);
+}
+
+std::optional<bool> Builder::foldGuard(
+    const AST::node_ptr_t &guard, const std::map<std::string, TypeValue> &values) const {
+    if (guard == nullptr) {
+        return std::nullopt;
+    }
+    // A name the guard reads is a value parameter: the use gives it, so the fold has it. Any other
+    // name (a function, a constant of the module) is not a value this build holds, and the guard
+    // stays for the build that runs Camel to answer.
+    const ValueNameFold foldName =
+        [&values](const AST::node_ptr_t &node) -> std::optional<TypeValue> {
+        if (node == nullptr || node->type() != AST::LoadType::Data) {
+            return std::nullopt;
+        }
+        const auto ref = node->loadAs<AST::RefDataLoad>();
+        if (ref == nullptr || !ref->ref().plain()) {
+            return std::nullopt;
+        }
+        const auto found = values.find(ref->ref().ident());
+        if (found == values.end()) {
+            return std::nullopt;
+        }
+        return found->second;
+    };
+    const std::optional<TypeValue> folded = foldTypeValue(guard, foldName);
+    if (!folded || !folded->isBool()) {
+        // A guard states a condition, so a value that is not a bool decides nothing: a number read
+        // where a condition belongs is reported by the build that answers the guard.
+        return std::nullopt;
+    }
+    return folded->truth;
 }
 
 /*
@@ -1104,8 +1159,84 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
     // argument means is the type's business (`Type::applyArguments`); an argument the type does
     // not accept is an error here, never dropped.
     std::vector<TypeArgument> arguments;
+    // What a position takes decides how its argument is read (design principles 5.6): a parameter
+    // the declaration wrote `constas` takes a compile-time value, written `const <expression>`, and
+    // every other parameter takes a type. The kinds are the declaration's, so an argument is read
+    // as what its position says, never guessed from what the argument denotes.
+    const auto *typeFunc =
+        base->code() == TypeCode::TypeFunc ? static_cast<const TypeFunctionType *>(base) : nullptr;
+    const auto declaredValue = [&](size_t position) -> const TypeValueParam * {
+        return typeFunc != nullptr ? typeFunc->valueParam(typeFunc->params()[position]) : nullptr;
+    };
+    // What a position takes is one of two things: a form the extent layer substitutes (a number,
+    // or a name the instance resolves), and a value a guard of the body reads (a number or a bool).
+    // A bool has no form -- an extent is a length -- so it is kept only as the value a guard reads.
+    struct ValueArgument {
+        std::optional<ExtentForm> form;
+        std::optional<TypeValue> value;
+    };
+    std::vector<std::optional<ValueArgument>> values;
+    std::map<std::string, TypeValue> guardValues;
     const auto &argsNode = ast->atAs<AST::RepeatedLoad>(1);
     for (const auto &child : *argsNode) {
+        const size_t position = arguments.size();
+        if (typeFunc != nullptr && position < typeFunc->params().size() &&
+            typeFunc->isValueParam(position)) {
+            if (child->type() == AST::LoadType::Type) {
+                // `Buf<f32, n>`: the position takes a value, so the name written there is read as a
+                // type -- and a value is not one. The value is written `const n`.
+                std::string written = typeFunc->params()[position];
+                if (child->loadAs<AST::TypeLoad>()->typeType() == AST::TypeType::Ref) {
+                    written = child->loadAs<AST::RefTypeLoad>()->ref().toString();
+                }
+                diags_->of(SemanticDiag::ValueWhereTypeRequired)
+                    .at(child->load()->tokenRange())
+                    .commit(
+                        written,
+                        "the position takes a compile-time value, so write 'const " + written +
+                            "'");
+                throw BuildAbortException();
+            }
+            ValueArgument value;
+            if (const std::optional<TypeValue> folded = foldTypeValue(child)) {
+                if (folded->isBool()) {
+                    // A bool is not a length: only a guard of the body can read it.
+                    value.value = folded;
+                } else {
+                    value.form  = ExtentForm::constant(folded->number);
+                    value.value = folded;
+                }
+            } else if (
+                child->type() == AST::LoadType::Data &&
+                child->loadAs<AST::DataLoad>()->dataType() == AST::DataType::Ref) {
+                // The value may be the name of a declaration around the use binds: `Buf<T, const
+                // m>` inside a declaration that takes `m` is `T[m]`, and the instance resolves what
+                // the name stands for (design principles 5.4, 5.6).
+                const Reference &ref   = child->loadAs<AST::RefDataLoad>()->ref();
+                const std::string name = ref.plain() ? ref.ident() : std::string();
+                const bool bound =
+                    !name.empty() && ((dimNames_ != nullptr && dimNames_->contains(name)) ||
+                                      (dimPacks_ != nullptr && dimPacks_->contains(name)));
+                if (bound) {
+                    value.form = visitExtent(child);
+                }
+            }
+            if (!value.form && !value.value) {
+                const TypeValueParam *declared = declaredValue(position);
+                diags_->of(SemanticDiag::ConstasValueNotConstant)
+                    .at(child->load()->tokenRange())
+                    .commit(
+                        typeFunc->params()[position],
+                        declared != nullptr && declared->type != nullptr
+                            ? declared->type->toString()
+                            : std::string());
+                throw BuildAbortException();
+            }
+            arguments.push_back(TypeArgument{.type = nullptr, .data = nullptr});
+            values.push_back(value);
+            continue;
+        }
+        values.push_back(std::nullopt);
         if (child->type() == AST::LoadType::Type &&
             child->loadAs<AST::TypeLoad>()->typeType() == AST::TypeType::ArrayDim) {
             // A shape argument: the extents stay compile-time forms over the names the
@@ -1142,11 +1273,35 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
         arguments.push_back(TypeArgument{.type = nullptr, .data = data});
     }
     if (base->code() == TypeCode::TypeFunc) {
-        // A type declared with parameters: the arguments replace them in its body.
-        const auto *typeFunc = static_cast<TypeFunctionType *>(base);
+        // A type declared with parameters: the arguments replace them in its body, in the order
+        // written (design principles 5.6). A parameter the use leaves out takes the default the
+        // declaration writes; one that writes no default must be given (design principles 4.4).
+        const size_t paramCount = typeFunc->params().size();
+        if (arguments.size() > paramCount) {
+            diags_->of(SemanticDiag::TypeFunctionArguments)
+                .at(ast->load()->tokenRange())
+                .commit(
+                    typeFunc->toString(),
+                    std::format(
+                        "it takes {} type argument(s) and {} were given",
+                        paramCount,
+                        arguments.size()));
+            throw BuildAbortException();
+        }
         type_vec_t types;
-        for (const TypeArgument &argument : arguments) {
-            if (argument.type == nullptr) {
+        ExtentFormValues valueArguments;
+        for (size_t i = 0; i < arguments.size(); ++i) {
+            if (typeFunc->isValueParam(i)) {
+                const ValueArgument &argument = *values[i];
+                if (argument.form) {
+                    valueArguments[typeFunc->params()[i]] = *argument.form;
+                }
+                if (argument.value) {
+                    guardValues[typeFunc->params()[i]] = *argument.value;
+                }
+                continue;
+            }
+            if (arguments[i].type == nullptr) {
                 diags_->of(SemanticDiag::TypeFunctionArguments)
                     .at(ast->load()->tokenRange())
                     .commit(
@@ -1154,31 +1309,94 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
                         "its parameters are types, and a constant ('const ...') was given");
                 throw BuildAbortException();
             }
-            types.push_back(argument.type);
+            types.push_back(arguments[i].type);
         }
-        if (types.size() != typeFunc->params().size()) {
-            diags_->of(SemanticDiag::TypeFunctionArguments)
-                .at(ast->load()->tokenRange())
-                .commit(
-                    typeFunc->toString(),
-                    std::format(
-                        "it takes {} type argument(s) and {} were given",
-                        typeFunc->params().size(),
-                        types.size()));
-            throw BuildAbortException();
+        for (size_t i = arguments.size(); i < paramCount; ++i) {
+            const std::string &name = typeFunc->params()[i];
+            if (!typeFunc->isValueParam(i)) {
+                // A type parameter is written by every use: the declaration writes no default for
+                // one, so a use that leaves it out gives fewer arguments than it takes.
+                diags_->of(SemanticDiag::TypeFunctionArguments)
+                    .at(ast->load()->tokenRange())
+                    .commit(
+                        typeFunc->toString(),
+                        std::format(
+                            "it takes {} type argument(s) and {} were given",
+                            paramCount,
+                            arguments.size()));
+                throw BuildAbortException();
+            }
+            const TypeValueParam *declared = declaredValue(i);
+            if (declared == nullptr || !declared->hasDefault) {
+                // A value parameter with no default is a value only the use can give.
+                diags_->of(SemanticDiag::TypeFunctionNotApplicable)
+                    .at(ast->load()->tokenRange())
+                    .commit(
+                        typeFunc->toString(),
+                        "the 'constas' parameter '" + name +
+                            "' is given no value and writes no default");
+                throw BuildAbortException();
+            }
+            if (!declared->defaultValue.isBool()) {
+                // A number is also what an extent in the body stands for; a bool is not a length.
+                valueArguments[name] = ExtentForm::constant(declared->defaultValue.number);
+            }
+            guardValues[name] = declared->defaultValue;
         }
         Type *applied = nullptr;
-        if (std::any_of(types.begin(), types.end(), hasTypeOfPlaceholder)) {
+        if (valueArguments.empty() &&
+            std::any_of(types.begin(), types.end(), hasTypeOfPlaceholder)) {
             // Applying the declaration now would put an unresolved `typeof` inside an ordinary
             // value type (a named struct, an array, a tuple, ...). Consumers of such a type quite
             // correctly use it before the graph builder's type-expression resolution: a struct
             // literal would check its fields against the placeholder. Keep the declaration and
             // its arguments as a type application instead; `resolveTypeNode` evaluates it after
-            // each `typeof` has become the expression's actual type.
+            // each `typeof` has become the expression's actual type. A type application holds
+            // types only, so a use that also gives values computes its type here.
             applied =
                 TypeCallType::makeTypeFunctionCall(const_cast<TypeFunctionType *>(typeFunc), types);
         } else {
-            applied = typeFunc->apply(types);
+            // A `match type` case may choose on a value the use gives (`case f32 when wide =>
+            // ...`), and the choice is decided here, where the values are known: the guard of a
+            // case this module wrote is folded from its source with those values (`foldGuard`), and
+            // a guard that reads anything else answers nothing, so the match waits for the build
+            // that runs Camel. Choosing here and not later is what keeps the case and the
+            // instance's type settled in one place (design principles 5.5).
+            struct GuardAnswers {
+                TypeCaseGuardEvaluator saved;
+                explicit GuardAnswers(TypeCaseGuardEvaluator installed)
+                    : saved(std::move(typeCaseGuardEvaluator())) {
+                    typeCaseGuardEvaluator() = std::move(installed);
+                }
+                ~GuardAnswers() { typeCaseGuardEvaluator() = std::move(saved); }
+                GuardAnswers(const GuardAnswers &)            = delete;
+                GuardAnswers &operator=(const GuardAnswers &) = delete;
+            };
+            const GuardAnswers answers(
+                [this, guardValues](
+                    const std::shared_ptr<const TypeCaseGuard> &guard,
+                    Type *,
+                    const type_bindings_t &) -> std::optional<bool> {
+                    if (guard == nullptr) {
+                        return std::nullopt;
+                    }
+                    const auto source = guardAsts_.find(guard.get());
+                    if (source == guardAsts_.end()) {
+                        return std::nullopt;
+                    }
+                    return foldGuard(source->second, guardValues);
+                });
+            applied = typeFunc->apply(types, valueArguments);
+            if (applied == nullptr) {
+                // The body writes the value where no extent can stand for it (a computed extent
+                // that would have to be rewritten, say), so the type cannot be computed.
+                diags_->of(SemanticDiag::TypeFunctionNotApplicable)
+                    .at(ast->load()->tokenRange())
+                    .commit(
+                        typeFunc->toString(),
+                        "a value it is given cannot stand where its body writes it");
+                throw BuildAbortException();
+            }
         }
         // An argument that is still a `typeof` is not concrete yet -- to the type layer it is a
         // type variable -- and `typeof e` is a type expression that the
@@ -1826,9 +2044,17 @@ Type *Builder::lookupType(const Reference &ref, const AST::node_ptr_t &ast) {
     if (wholeImportFailed_ || poisonedTypes_.contains(written)) {
         throw BuildAbortException();
     }
-    // A plain name that answers no type is an unknown type. A declaration's type variables are
-    // declared at its head, never inferred from a parameter type (design principles 5.5); a
-    // dimension name still binds where a shape first writes it (5.4), which is a separate pass.
+    // A plain name that answers no type is an unknown type -- unless the name stands for a value:
+    // a dimension name, and the name of a `constas` parameter, denote compile-time numbers the
+    // types count with, so where a type is written such a name is a value and no type can be made
+    // of it (design principles 5.4, 5.6). A declaration's type variables are declared at its head,
+    // never inferred from a parameter type (design principles 5.5).
+    if (dimNames_ != nullptr && dimNames_->contains(written)) {
+        diags_->of(SemanticDiag::ValueWhereTypeRequired)
+            .at(ast->load()->tokenRange())
+            .commit(written, "a type is required here");
+        throw BuildAbortException();
+    }
     diags_->of(SemanticDiag::UnresolvedTypeReference).at(ast->load()->tokenRange()).commit(written);
     throw BuildAbortException();
 }

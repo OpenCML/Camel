@@ -1,0 +1,10 @@
+/// A value parameter stands in any position among the type parameters, and a use writes its value
+/// at that position: `Win<f32, const 2, int>` is `(f32[2], int)` (design principles 5.4, 5.6).
+import { is_same } from types
+
+type Win<T, constas n: int, U> = (T[n], U)
+
+func main() sync {
+    println(is_same::<Win<f32, const 2, int>, (f32[2], int)>())
+    println(is_same::<Win<int, const 1 + 1, f64>, (int[2], f64)>())
+}

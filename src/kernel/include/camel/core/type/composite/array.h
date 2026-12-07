@@ -214,6 +214,10 @@ class ArrayType : public CompositeType {
     bool openRank() const override { return anyRank_; }
     const Type *
     withExtentValues(const ExtentValues &values, const ExtentPacks &packs) const override;
+    /// This type with every extent name replaced by the form `forms` gives it (`f32[n]` with
+    /// `n = m` is `f32[m]`). Null when an extent cannot be written as the form (a computed extent
+    /// whose names are bound, say), so a use that cannot be made of this type says so.
+    const Type *withExtentForms(const ExtentFormValues &forms) const;
 
   private:
     // Private constructor: called by the factory or create.

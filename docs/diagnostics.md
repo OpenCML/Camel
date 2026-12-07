@@ -302,6 +302,7 @@ prints one entry.
 | `0x03000233` | [SemanticDiag::ExportedFunctionNeedsResultType](#exportedfunctionneedsresulttype) | Error | no |
 | `0x03000234` | [SemanticDiag::BodyGivesNoValue](#bodygivesnovalue) | Error | no |
 | `0x03000235` | [SemanticDiag::RuntimeNotInstalled](#runtimenotinstalled) | Error | no |
+| `0x03000236` | [SemanticDiag::ValueWhereTypeRequired](#valuewheretyperequired) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -9843,6 +9844,38 @@ The install entry is what makes the runtime usable: it registers the executor's 
 ```
 
 *No example: no test small enough to show raises it.*
+
+### ValueWhereTypeRequired
+
+`0x03000236` · Error · `SemanticDiag::ValueWhereTypeRequired`
+
+**Fix**
+
+None: choice: which type to write, or to write the value as 'const n', is the writer's
+
+**Message**
+
+```text
+The name '{0}' is a value, not a type: {1}.
+```
+
+**Help**
+
+```text
+A `constas` parameter is a compile-time value and a dimension name is one too, so neither is a type and neither can stand where a type is written: the right-hand side of a type declaration, or an annotation. The declaration says which parameters take a value (`type Buf<T, constas n: int> = T[n]`), and a use writes such a value as `const n` (`Buf<f32, const 4>`), which is the position that reads a value (design principles 5.4, 5.6).
+```
+
+**Example** (`test/cases/compile/constas/err_constas_type_value_as_type.cml`, run as `camel test/cases/compile/constas/err_constas_type_value_as_type.cml`)
+
+```camel
+/// A value parameter is a value, not a type: the right-hand side of a type declaration is a type
+/// expression, so writing the parameter there says nothing a type can be made of (design
+/// principles 5.4, 5.6).
+type Bad<T, constas n: int> = n
+
+func main() sync {
+}
+```
 
 ### ExitInUnusedBranch
 

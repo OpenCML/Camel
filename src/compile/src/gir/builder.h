@@ -1030,6 +1030,22 @@ class Builder {
     bool completeWithFor(
         const void *owner, const std::string &uri, FunctionType *signature,
         std::vector<Argument> &inputs, camel::core::type::type_vec_t &types);
+    /// The argument a declaration's default gives a call that leaves the parameter at `index`
+    /// out: one static node holding the constant the declaration evaluated, shared by the calls
+    /// of a graph that leave the same parameter out (design principles 4.4). False when the
+    /// declaration writes no default there.
+    bool defaultArgumentAt(
+        const std::vector<std::optional<ParameterDefaultValue>> *defaults, size_t index,
+        Argument &out);
+    /// The arguments of a call completed up to the first ordinary parameter the call did not
+    /// write, for a `constas` parameter whose declaration writes a default: a compile-time value
+    /// is read from the argument at its position, and a call may leave a defaulted parameter out
+    /// (design principles 4.4, 5.4). The read of the values by name then sees one on every
+    /// declared `constas` parameter. A runtime parameter's default is completed where the call's
+    /// arguments are bound (`bindArguments`), so only a `constas` one is filled here.
+    void completeConstasDefaults(
+        FunctionType *signature, const std::vector<std::optional<ParameterDefaultValue>> *defaults,
+        std::vector<Argument> &normInputs, camel::core::type::type_vec_t *normTypes);
     /// Binds the named arguments of a call whose callee is several declarations, where no single
     /// signature answers for which parameter a name is (design principles 4.4). The parameter at a
     /// position carries the same name in every declaration of the set, so a name the call writes

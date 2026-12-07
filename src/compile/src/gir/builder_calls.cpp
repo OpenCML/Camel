@@ -1500,6 +1500,47 @@ bool Builder::completeWithFor(
     return true;
 }
 
+bool Builder::defaultArgumentAt(
+    const std::vector<std::optional<ParameterDefaultValue>> *defaults, size_t index,
+    Argument &out) {
+    if (defaults == nullptr || index >= defaults->size() || !(*defaults)[index].has_value()) {
+        return false;
+    }
+    // The default is one constant of the declaration: a static node holding it, shared by the
+    // calls of one graph that leave the parameter out (as bindArguments makes it).
+    const ParameterDefaultValue &value = *(*defaults)[index];
+    node_handle_t dataNode             = recordedDefaultNode(value.expr);
+    if (dataNode == nullptr) {
+        dataNode = currGraph_->addStaticDataNode(value.data);
+        rememberConstant(dataNode, value.data);
+        registerNodeOrigin(context_, dataNode, value.expr, "gir.data.static.paramdefault");
+        recordDefaultNode(value.expr, dataNode);
+    }
+    out = Argument{dataNode, value.expr, std::nullopt, false};
+    return true;
+}
+
+void Builder::completeConstasDefaults(
+    FunctionType *signature, const std::vector<std::optional<ParameterDefaultValue>> *defaults,
+    std::vector<Argument> &normInputs, camel::core::type::type_vec_t *normTypes) {
+    // The ordinary parameters are read in the declaration's order, `constas` values at their own
+    // positions: what the call did not write is what the declaration's defaults give, up to the
+    // first position that is not a defaulted `constas` parameter. Past that the call is short of
+    // arguments, which the call reports.
+    const size_t declared = signature->normTypesCount();
+    while (normInputs.size() < declared) {
+        const size_t index = normInputs.size();
+        Argument filled;
+        if (!signature->normIsConstasAt(index) || !defaultArgumentAt(defaults, index, filled)) {
+            return;
+        }
+        normInputs.push_back(std::move(filled));
+        if (normTypes != nullptr) {
+            normTypes->push_back(valueTypeOf(nodeTypeOf(normInputs.back().node)));
+        }
+    }
+}
+
 void Builder::bindArguments(
     std::vector<Argument> &inputs, node_handle_t callee, const GCT::node_ptr_t &call,
     FunctionType *signature, bool isWith) {

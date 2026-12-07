@@ -1,0 +1,13 @@
+/**
+ * A `constas` parameter with a default is a parameter of the ordinary list like any other
+ * (design principles 4.4): one without a default may not follow it, since a call that leaves
+ * the earlier one out could then only give the later one by name.
+ */
+
+func f(constas n: int = 1, x: int) => int {
+    return n + x
+}
+
+func main() sync {
+    f(2)
+}

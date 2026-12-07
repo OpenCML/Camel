@@ -1113,10 +1113,11 @@ void Builder::takeConstasValues(
         }
     };
     // The `with` arguments are complete when they get here (a default fills the ones a call
-    // leaves out), written one per parameter; the ordinary arguments are written one per
-    // parameter too, `constas` values included, so the parameter of argument `i` is parameter
-    // `i` of its list. A rest call has more ordinary arguments than that: the ones after the
-    // fixed parameters are the rest parameter's and are kept.
+    // leaves out), written one per parameter; the ordinary arguments are one per parameter too,
+    // `constas` values included -- written by the call, or the declaration's default where the
+    // call leaves it out (completeConstasDefaults) -- so the parameter of argument `i` is
+    // parameter `i` of its list. A rest call has more ordinary arguments than that: the ones
+    // after the fixed parameters are the rest parameter's and are kept.
     if (withTypes != nullptr || withCount > 0) {
         std::vector<Argument> runtimeWith;
         type_vec_t runtimeWithTypes;
@@ -1735,6 +1736,15 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                 declaredWithCount,
                 withTypes.size()));
     }
+    // A call may leave a `constas` parameter out that the declaration writes a default for: the
+    // value is the declaration's constant, as it is for any parameter a call leaves out (design
+    // principles 4.4), and it is completed here so that the arity below is the one the
+    // declaration has.
+    const std::vector<std::optional<ParameterDefaultValue>> *normDefaults = nullptr;
+    if (const auto registered = defaults_.find(tmpl.get()); registered != defaults_.end()) {
+        normDefaults = &registered->second.norm;
+    }
+    completeConstasDefaults(signature, normDefaults, normInputs, &normTypes);
     if (declaredNormCount != normTypes.size()) {
         // A call that stops before a `constas` parameter is missing its value, not only an
         // argument: say so, since the value is not a runtime one.

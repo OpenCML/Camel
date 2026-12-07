@@ -2,7 +2,7 @@ id = "compile.constas"
 order = 341
 tier = "fast"
 tags = ["feat", "compile", "generics", "constas"]
-desc = "'constas' value parameters (design principles 5.4): a value of any compile-time type, any number of them in any position; the value is part of the instance key, is read by the body as a static value (extents, `t.[n]`, conditions), may be handed on to another such parameter, and is not a runtime parameter. Refusals cover only the value being absent or not a constant, a body-less declaration, and a declaration used as a value."
+desc = "'constas' value parameters (design principles 5.4): a value of any compile-time type, any number of them in any position, among the ordinary parameters or the `with` ones; the value is part of the instance key, is read by the body as a static value (extents, `t.[n]`, conditions), may be handed on to another such parameter, and is not a runtime parameter. Refusals cover only the value being absent or not a constant, a body-less declaration, and a declaration used as a value."
 
 [[tests]]
 name = "constas_instances"
@@ -144,6 +144,22 @@ verify_script = """
 ({ input, assert }) => {
 const want = "132 231"
 assert(input.normalized.stdout.trim() === want, `two constas values changed: ${input.normalized.stdout}`)
+}
+"""
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_with_param"
+desc = "A `with` parameter may be `constas`: `scaled<3>(4)` and `scaled<5>(4)` write the value in the angle brackets, the body reads it as a compile-time value, and each is an instance of its own with no port for it."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_with_param.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const want = ["12", "20"].join(String.fromCharCode(10))
+assert(input.normalized.stdout.trim() === want, `constas on a with parameter changed: ${input.normalized.stdout}`)
 }
 """
 timeout_ms = 8000
@@ -387,5 +403,204 @@ expect_diagnostic_code = "0x03000140"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 21
 expect_output_contains = ["The dimension name 'n' is bound here, but only a parameter type can bind one."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+[[tests]]
+name = "constas_type_visible"
+desc = "A value parameter of a type function is visible in its body where an extent stands: `Buf<f32, const 4>` is `f32[4]`, and the value is written as a constant type argument already was."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_type_visible.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const want = ["true", "true"].join(String.fromCharCode(10))
+assert(input.normalized.stdout.trim() === want, `constas type function changed: ${input.normalized.stdout}`)
+}
+"""
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_type_values"
+desc = "The values are part of the type a use computes and compare by the constant they state: `Buf<f32, const 2>` is `Buf<f32, const 1 + 1>`, and `Buf<f32, const 3>` is another type."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_type_values.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const want = ["true", "false", "true"].join(String.fromCharCode(10))
+assert(input.normalized.stdout.trim() === want, `constas type values changed: ${input.normalized.stdout}`)
+}
+"""
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_type_position"
+desc = "A value parameter stands in any position among the type parameters, and the use writes its value there: `Win<f32, const 2, int>` is `(f32[2], int)`."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_type_position.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const want = ["true", "true"].join(String.fromCharCode(10))
+assert(input.normalized.stdout.trim() === want, `constas type position changed: ${input.normalized.stdout}`)
+}
+"""
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_type_default"
+desc = "A value parameter may write a default and a use that leaves it out takes it: `Buf<f32>` is `Buf<f32, const 2>`."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_type_default.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const want = ["true", "true", "true"].join(String.fromCharCode(10))
+assert(input.normalized.stdout.trim() === want, `constas type default changed: ${input.normalized.stdout}`)
+}
+"""
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_type_value_missing"
+desc = "A value parameter with no default must be given by the use: `Buf<f32>` leaves out a value only the use can write."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_type_value_missing.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TypeFunctionNotApplicable"
+expect_output_contains = ["is given no value and writes no default"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_type_value_not_constant"
+desc = "The value a use gives a `constas` parameter is a compile-time number; a name the program computes at run time is refused."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_type_value_not_constant.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_type_default_after"
+desc = "A parameter that writes no default may not follow one that does: a use could leave the first value out and the next one would have no position."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_type_default_after.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ParamAfterDefault"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_type_value_as_type"
+desc = "A value parameter is a value, not a type: the right-hand side of a type declaration reads a type, so the name of the value there is reported instead of an unknown type."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_type_value_as_type.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ValueWhereTypeRequired"
+expect_output_contains = ["is a value, not a type: a type is required here"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_type_arg_not_const"
+desc = "A position that takes a value is written `const <expression>`: a bare name there is read as a type, and the report says which spelling writes the value."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_type_arg_not_const.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ValueWhereTypeRequired"
+expect_output_contains = ["is a value, not a type: the position takes a compile-time value, so write 'const n'"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+[[tests]]
+name = "constas_type_value_name"
+desc = "A value argument may be the name an enclosing declaration binds: `Buf<int, const m>` is `int[m]`, and each instance takes the shape its own value states."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_type_value_name.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const want = ["3", "2"].join(String.fromCharCode(10))
+assert(input.normalized.stdout.trim() === want, `a value named by a parameter changed: ${input.normalized.stdout}`)
+}
+"""
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_type_no_body"
+desc = "A value parameter shapes a type the declaration computes: a declaration with no right-hand side (a type the C++ side provides) has none to shape, so it writes no value parameter."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_type_no_body.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TypeFunctionArguments"
+expect_output_contains = ["needs a declaration whose right-hand side is a type expression"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_with_any_position"
+desc = "A `constas` parameter stands in any position of the `with` list, not only the first: a plain `with` parameter sits between two `constas` ones, and the two values are the result's lengths. The defaults read `f32[3, 2]` and the call `grid<4, 1, 5>` reads `f32[5, 4]`, each assigned to a position that states it."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_with_any_position.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "7\n1\n[3, 2] [5, 4]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "constas_bool_value"
+desc = "A value parameter takes a bool, and an arm of `match type` chooses on it: `Store<f32, const true>` is `f32[8]`, `Store<f32, const false>` is `f32[2]`, and a type the guarded arm does not name falls to the last arm."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_bool_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "true\ntrue\ntrue\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "constas_bool_default"
+desc = "A value parameter that takes a bool may write a default: `Store<f32>` takes `wide = true`, so it is `Store<f32, const true>` and is not `Store<f32, const false>`."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_bool_default.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "true\nfalse\ntrue\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "constas_bool_not_constant"
+desc = "The value a use gives a `constas` parameter is a compile-time value; a bool the program computes at run time is refused, and the report names the value and the type the parameter declares."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_bool_not_constant.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
+expect_output_contains = ["is not a compile-time constant of its parameter's type ('bool')"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000

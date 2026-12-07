@@ -703,6 +703,8 @@ class Formatter {
 
     std::any visitTypeDecl(cst::TypeDecl context);
 
+    std::any visitTypeParam(cst::TypeParam context);
+
     std::any visitRetStmt(cst::RetStmt context);
 
     std::any visitModifiers(cst::Modifiers context);
