@@ -1,8 +1,9 @@
 /**
  * A comprehension whose round calls a function value the graph only knows by its type: the round may
- * reach whatever that value's clause says, and the walk cannot name the resource, so the rounds
- * cannot be shown to be independent -- the comprehension is a LOOP, and it says so with its own
- * reason ("unnamed"), which is a different one from a round that writes a resource it can see.
+ * reach whatever that value's clause says, and no walk can name the resource. The rounds of a
+ * comprehension are ordered whatever they touch, so the comprehension is the LOOP that collects them
+ * and carries the word it was written as (`repetition.ordered="comprehension"`); whether its rounds
+ * may meet is the pass's question, not the front end's.
  */
 
 func shout(x: int) => int sync {

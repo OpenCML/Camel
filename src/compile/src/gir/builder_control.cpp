@@ -2544,7 +2544,9 @@ void Builder::handCarriedStatesOut(
 Builder::EachCombiner Builder::eachJoinOf(const GCT::node_ptr_t &gct) {
     // The join is the word's, and nothing else in the form decides it: an EACH says the rounds have
     // no order among them whoever wrote it, so where the repetition came from is no part of what
-    // this builder decides.
+    // this builder decides. A comprehension is the one form whose rounds are ordered, and its join
+    // is the one `each` names: it collects its rounds' values in the rounds' order, which is the
+    // LOOP `visitEachNode` builds for it.
     const camel::core::RepetitionForm form = gct->eachForm();
     EachCombiner combiner{runtime::EachJoin::Collect};
     switch (form) {
@@ -2791,6 +2793,20 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         sequence  = intervalValue(zeroNode, count, gct->eachSpace());
         spaceNode = sequence;
     }
+    // An interval written `a .. b` is the one the builder made a `:range/to_range` call for with
+    // the step `1` -- the mark `intervalValue` leaves (builder_composition.cpp) -- and its two
+    // bounds are that call's normal inputs: read from the graph rather than from the shape of the
+    // source, so the same fact has one source here and in the EACH below. A comprehension that
+    // collects its rounds hands them to the LOOP it is built as, which walks the interval itself
+    // rather than an array of it. A range that is a value is not that: its step is its own, its
+    // rounds are counted and its element read by `range_nth`, and it keeps the array form.
+    node_handle_t intervalFrom = nullptr;
+    node_handle_t intervalTo   = nullptr;
+    if (intervalSpace && intervalLiteralNodes_.contains(
+                             {currGraph_.get(), static_cast<uint32_t>(nodeIdOf(spaceNode))})) {
+        intervalFrom = currGraph_->normInputNodeOf(spaceNode, 0);
+        intervalTo   = currGraph_->normInputNodeOf(spaceNode, 1);
+    }
     // A round of a range is given the integer the bounds count: the element type of the array the
     // range stands for (the prelude's `to_array` gives `int[]`), so `x` in `[x for x in 0 .. 4]` is
     // an `int`, exactly as it is when the range is turned into an array. A space of any other kind
@@ -2896,36 +2912,40 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         throw BuildAbortException();
     }
 
-    // A comprehension is the sugar for "the value of each round, by position": it is an EACH when
-    // its rounds can be shown not to meet, and an ordered LOOP otherwise. A round that writes a
-    // resource has no order against its other rounds, so a comprehension whose rounds write is
-    // lowered as a LOOP; the condition's accesses are read too, since a condition that writes runs
-    // in every round as the body does. The values are the ones the ordered lowering gives, in the
-    // rounds' order.
-    //
-    // The words `each`, `find` and `race` say the rounds have no order against each other, so a
-    // repetition the program wrote them with keeps its EACH however its rounds write: there is no
-    // order for a write to break, and the join stays the one the word names.
+    // A comprehension is the sugar for "the value of each round, by position", and its rounds are
+    // ordered: it is built as the LOOP that collects them, and the unordered shape is a pass's
+    // answer for the rounds it can show do not meet (design principles 3.6). Nothing is reported:
+    // the shape is the meaning the program wrote, not a lowering it was talked out of, and a round
+    // that writes is no reason to demote it either -- the LOOP it is built as already has the order
+    // a write would need. The arms are built once, as the regions the ports and the reports need;
+    // the ordered lowering takes the nodes they made and builds the LOOP's own regions from them,
+    // because a region's kind cannot change once it is made.
     if (gct->eachForm() == camel::core::RepetitionForm::Comprehension) {
-        std::vector<draft_node_ref_t> made;
         const draft_node_ref_t first = condPart != nullptr
                                            ? std::min(bodyPart->firstNode, condPart->firstNode)
                                            : bodyPart->firstNode;
-        std::string reason;
-        if (eachRoundsConflict(currGraph_.get(), first, made, &reason)) {
-            return buildCollectedLoop(
-                gct,
-                combiner.join,
-                sequence,
-                runtimeRange ? rangeValue : nullptr,
-                elementType,
-                resultType,
-                bodyPart,
-                condPart,
-                made,
-                reason);
+        const auto &draft            = currGraph_->transaction().graph();
+        std::vector<draft_node_ref_t> made;
+        for (draft_node_ref_t id = first; id < draft.nodeSlotCount(); ++id) {
+            if (draft.alive(id)) {
+                made.push_back(id);
+            }
         }
+        return buildCollectedLoop(
+            gct,
+            combiner.join,
+            sequence,
+            runtimeRange ? rangeValue : nullptr,
+            intervalFrom,
+            intervalTo,
+            elementType,
+            resultType,
+            bodyPart,
+            condPart,
+            made,
+            std::string("comprehension"));
     }
+
     // The value is the rounds' results: one per round (by position), or one per round whose
     // condition holds, in the rounds' order (keep). The join comes from the combiner, the one place
     // this builder decides it; nothing below names a second source for the same fact.
@@ -4664,13 +4684,14 @@ camel::core::OperId appendArrayOper() {
 
 node_handle_t Builder::buildCollectedLoop(
     const GCT::node_ptr_t &gct, runtime::EachJoin join, node_handle_t sequence,
-    node_handle_t rangeValue, Type *elementType, Type *resultType, const arm_ptr_t &bodyPart,
-    const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made, const std::string &reason) {
+    node_handle_t rangeValue, node_handle_t intervalFrom, node_handle_t intervalTo,
+    Type *elementType, Type *resultType, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
+    std::vector<draft_node_ref_t> &made, const std::string &orderedAs) {
     {
-        // The EACH draft is given up before the LOOP is made. The nodes go first (they still name
+        // The arms' regions are given up before the LOOP is made. The nodes go first (they still
         // the regions), then the regions end: a region's kind cannot change once it is made, so the
         // body region of the LOOP is a new one and this one is Dead -- what it held goes to the
-        // region around it, which is where the EACH node would have stood.
+        // region around it, which is where the repetition stands.
         auto &draft = currGraph_->transaction().edit();
         for (draft_node_ref_t id : made) {
             if (draft.containsNode(id)) {
@@ -4682,14 +4703,26 @@ node_handle_t Builder::buildCollectedLoop(
         }
         draft.retireRegion(bodyPart->region);
     }
-    // The space is the repetition's own, and a range is walked as the array it stands for: the
-    // EACH computes a round's element from the two bounds and the round's number (design
-    // principles 4.2), and a LOOP has no such round -- it walks the elements, so it takes the
-    // array the prelude's `to_array` gives, the way a sequence read in the rounds' order may.
+    // The space is the repetition's own, and a range is walked as the interval it is: the LOOP's
+    // first input is then the pair of its two bounds and a round takes `from + round`, so no array
+    // of the range is ever built (design principles 4.2). The pair is a construction -- a FILL of
+    // the two integers -- because that is what a reader of the graph asks for the bounds
+    // (`GCGraph::intervalBoundsOf`), and the kind is the type it makes. A range whose bounds are
+    // not two inputs of the space has none to read: that one is walked as the array the prelude's
+    // `to_array` gives, the way it was before this form existed.
+    bool intervalIterable = false;
     if (Type *spaceType = valueTypeOf(nodeTypeOf(sequence)); spaceType != nullptr &&
                                                              rangeValueType() != nullptr &&
                                                              spaceType->equals(rangeValueType())) {
-        if (node_handle_t asArray = rangeArrayNode(sequence, gct); asArray != nullptr) {
+        if (intervalFrom != nullptr && intervalTo != nullptr) {
+            Type *boundsType = TupleType::create({Type::Int64(), Type::Int64()});
+            const slot_t shape =
+                camel::core::rtdata::toSlot(::Tuple::create(2, camel::core::mm::autoSpace()));
+            auto &draft        = currGraph_->transaction().edit();
+            node_handle_t tmpl = draft.ref(draft.materializeStaticValue(shape, boundsType));
+            sequence           = fillNodeOf(tmpl, boundsType, {intervalFrom, intervalTo});
+            intervalIterable   = true;
+        } else if (node_handle_t asArray = rangeArrayNode(sequence, gct); asArray != nullptr) {
             sequence = asArray;
         }
     }
@@ -4836,20 +4869,26 @@ node_handle_t Builder::buildCollectedLoop(
         loopType);
     registerNodeOrigin(context_, loopNode, gct, "gir.loop");
     stampPermissions(loopNode);
-    // The shape changed and nothing reported it, so the graph says why: the LOOP carries the
-    // criterion that stopped the EACH as `fallback.reason`. A symbol value, one per node, equal
-    // values only when two such LOOPs are merged -- a fallback is not something to be granted to
-    // code that did not have it, and two fallbacks of different criteria are two facts, not one.
+    if (intervalIterable) {
+        // The LOOP takes its elements from the interval the pair of bounds is, not from an array
+        // of them (camel::core::LoopIterableForm): the kernel reads the two bounds and gives a
+        // round `from + round`, and no array of the range is written, read or counted.
+        currGraph_->edit().setLoopIterableInterval(nodeIdOf(loopNode));
+    }
+    // The LOOP is a repetition's ordered shape, and the graph says what was written: it carries the
+    // word (`comprehension`) as `repetition.ordered`, which is what a pass reads to know that these
+    // rounds are the ones it may show to be independent. A symbol value, one per node, equal values
+    // only when two such LOOPs are merged -- the mark is not something to be granted to code that
+    // did not have it.
     {
-        const auto reasonKey = camel::core::attr::registerKey(
-            "fallback.reason",
+        const auto markKey = camel::core::attr::registerKey(
+            "repetition.ordered",
             camel::core::attr::KeySpec{
                 .kind    = camel::core::attr::ValueKind::Symbol,
                 .combine = camel::core::attr::rules::inner(),
                 .merge   = camel::core::attr::rules::equalOnly()});
-        const camel::core::attr::AttrSetId attrs = camel::core::attr::single(
-            reasonKey,
-            camel::core::attr::symbol(reason.empty() ? "unplaced" : reason));
+        const camel::core::attr::AttrSetId attrs =
+            camel::core::attr::single(markKey, camel::core::attr::symbol(orderedAs));
         currGraph_->transaction().edit().setNodeAttrs(
             static_cast<runtime::gc_node_ref_t>(nodeIdOf(loopNode)),
             attrs);

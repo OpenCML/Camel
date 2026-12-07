@@ -1095,8 +1095,8 @@ bool Builder::reachOfFunc(
     // and grows with what the body itself writes, not the unknown a call with no measurement reads
     // (design principles 3.3: the reach of the bodies of one strongly connected component is the
     // least fixed point of the component's walk). Reading it as unknown made a pure recursive
-    // function's footprint unnameable -- `anyOf`, which `eachRoundsConflict` names `unnamed` -- and
-    // that is a fact about the cycle, not about a resource.
+    // function's footprint unnameable -- `anyOf` -- and that is a fact about the cycle, not about a
+    // resource.
     if (const auto inProgress = inProgressReach_.find(callee.get());
         inProgress != inProgressReach_.end()) {
         measuredThroughOpenCallee_ = true;
@@ -1566,60 +1566,6 @@ void Builder::orderEffectsOnOneResource() {
             blockTailEffects_.clear();
         }
     }
-}
-
-bool Builder::eachRoundsConflict(
-    DraftGraphBuilder *graph, draft_node_ref_t first, std::vector<draft_node_ref_t> &made,
-    std::string *reason) const {
-    const auto &draft = graph->transaction().graph();
-    bool conflict     = false;
-    // The first criterion that stopped the EACH is the one the LOOP names: a later node could
-    // answer with a criterion of its own, and the reason is one word, not a list.
-    const auto nameReason = [reason](const char *code) {
-        if (reason != nullptr && reason->empty()) {
-            *reason = code;
-        }
-    };
-    for (draft_node_ref_t id = first; id < draft.nodeSlotCount(); ++id) {
-        if (!draft.alive(id)) {
-            continue;
-        }
-        made.push_back(id);
-        std::vector<std::string> valueKeys;
-        std::vector<camel::core::sem::AccessMode> valueModes;
-        const auto reach = footprintOf(graph, id, &valueKeys, &valueModes);
-        // A reach the walk cannot place is read conservatively, as the ordering walk reads it: the
-        // round may touch anything, so it may write. What the walk can name but not tell apart
-        // (`anyOf`) is the same answer, for the reason the commit's refusal takes it: an unnamed
-        // resource cannot be shown to be a read.
-        if (!reach.has_value()) {
-            conflict = true;
-            nameReason("unplaced");
-            continue;
-        }
-        const ResourceKeys named = resourceKeysOf(*reach);
-        if (named.unnamed) {
-            conflict = true;
-            nameReason("unnamed");
-        }
-        // A box the rounds reach by a handle (a `Ref`) is one value, whichever round names it: a
-        // write to it that is not one atomic update is the same access in another round, and
-        // conflicts with itself. The box is not asked for its modifiers -- a handle names a box,
-        // not a declaration.
-        for (size_t i = 0; i < valueModes.size(); ++i) {
-            if (camel::runtime::roundConflictsWithItself({}, valueModes[i])) {
-                conflict = true;
-                nameReason("writes");
-            }
-        }
-        for (const ResourceKey &key : named.keys) {
-            if (camel::runtime::roundConflictsWithItself(key.modifiers, key.mode)) {
-                conflict = true;
-                nameReason("writes");
-            }
-        }
-    }
-    return conflict;
 }
 
 void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
