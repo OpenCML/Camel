@@ -1,6 +1,11 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+
 #include "nodevm.h"
 #include "camel/core/global_config.h"
 #include "camel/core/module/module.h"
@@ -324,6 +329,29 @@ std::atomic<operator_t> *NodeVMSchedPass::resolvedOpersOf(const camel::runtime::
     return found->second.table.get();
 }
 
+void NodeVMSchedPass::releaseFrames(NodeWalk &walk) {
+    releaseTailFrames(walk.tailLow, walk.tailHigh);
+    framePool_.release(walk.rootFrame);
+}
+
+namespace {
+
+/// The operator `std:op/yield` is, resolved once from its one spelling in the kernel's graph header
+/// (camel/runtime/graph.h). The branch that hands an element out asks every operator it meets who
+/// it is, so it asks this table once and then compares identifiers: a URI is an identity, and an
+/// identity compared as text would pay a table lookup and a string comparison per node, and would
+/// stop matching if the spelling or an alias ever changed.
+std::optional<camel::core::OperId> yieldOperatorId() {
+    // Once per process: the table is built before any graph runs, so an answer it does not have now
+    // it will not have later. No answer is an answer here -- a table without the operator has no
+    // node carrying it, so nothing to compare against and nothing to hand out; that is the state of
+    // every program this tree can run today, where the operator is not registered yet.
+    static const std::optional<camel::core::OperId> id =
+        camel::core::OperatorTable::instance().lookup(camel::runtime::kYieldOperatorUri);
+    return id;
+}
+
+} // namespace
 slot_t NodeVMSchedPass::call(
     camel::runtime::GCGraph *rootRuntimeGraph, Frame *rootFrame,
     const camel::runtime::Program *rootProgram) {
@@ -352,15 +380,34 @@ slot_t NodeVMSchedPass::call(
         const WalkOutcome outcome = run(walk);
 
         currRecursionDepth_--;
+        // A walk that stopped with work left is an activity: `Yielded` handed an element out and
+        // has more when next pulled. It keeps the frames a paused producer stopped in -- a pool is
+        // last in, first out, and a paused producer outlives the frames opened after it, so they
+        // cannot come from the pool (streams-core-spec 180) -- and this run holds it. Letting the
+        // activity go is what frees them: one destructor, one exit, whether the run ended or the
+        // activity was abandoned.
+        if (outcome.answer != WalkAnswer::Done) {
+            class WalkActivity final : public camel::execute::StreamActivity {
+              public:
+                WalkActivity(NodeVMSchedPass *pass, const NodeWalk &walk)
+                    : pass_(pass), walk_(walk), outcome_{WalkAnswer::Done, slot_t{}} {}
+                ~WalkActivity() override { pass_->releaseFrames(walk_); }
+                void resume() override { outcome_ = pass_->run(walk_); }
+                bool done() const override { return outcome_.answer == WalkAnswer::Done; }
 
-        // `Done` is the only answer `run` gives in this tree: the graph ran to its end, the value
-        // it answered is the call's, and the activation is over, so its frames come back here. A
-        // walk that stopped short (`Yielded`, `Blocked`) would keep the frame it stopped in and
-        // answer nothing to this call; who holds that frame, and when the walk goes on, is what the
-        // stream runtime that drives such a walk decides (spec 2.3), so until it exists there is no
-        // other answer to write here.
-        releaseTailFrames(walk.tailLow, walk.tailHigh);
-        framePool_.release(walk.rootFrame);
+              private:
+                NodeVMSchedPass *pass_;
+                NodeWalk walk_;
+                WalkOutcome outcome_;
+            };
+            streamRuntime_.open(std::make_unique<WalkActivity>(this, walk));
+            return outcome.value;
+        }
+
+        // `Done`: the graph ran to its end, the value it answered is the call's, and the activation
+        // is over, so its frames come back here. The other answers returned above, where a walk
+        // that stopped short hands its frames to the activity that holds it.
+        releaseFrames(walk);
 
         return outcome.value;
     } catch (const camel::core::mm::MemoryExhausted &exhausted) {
@@ -832,8 +879,9 @@ loop_start: {
                 // past this node, and the answer says so. No front end builds one yet, so this arm
                 // answers nothing today; when one does, the walk keeps its frame and `call` leaves
                 // it to whoever drives the walk (a suspended walk's frame is not the pool's).
-                if (currRuntimeGraph->nodeBodyAs<GCOperBody>(nodeRef)->uri() ==
-                    camel::runtime::kYieldOperatorUri) {
+                if (const std::optional<camel::core::OperId> yield = yieldOperatorId();
+                    yield.has_value() &&
+                    currRuntimeGraph->nodeBodyAs<GCOperBody>(nodeRef)->oper == *yield) {
                     const auto yieldInputs = currRuntimeGraph->normInputsOf(nodeRef);
                     GUARD(!yieldInputs.empty(), "A `yield` node has no input to hand out.");
                     const slot_t element =
