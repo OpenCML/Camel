@@ -210,11 +210,30 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             }
         }
 
+        // The nodes a rule can be rooted at, ascending, kept instead of walking every slot each
+        // round: an operator whose operator some rule names at its root. Nothing an application
+        // does changes a slot's own kind or operator -- a rule hands its place to a node it built
+        // and the node it replaced is erased rather than rewritten in place -- and an erased id is
+        // never handed out again, so a node an application makes is appended at the end of its
+        // round (below) and the list holds what walking every slot would give, in that order.
+        std::vector<gc_node_ref_t> candidates;
+        const auto answersARule = [&](gc_node_ref_t node) {
+            const auto *h = draft_.header(node);
+            return draft_.alive(node) && h != nullptr && h->kind == GCNodeKind::Oper &&
+                   ix.byRoot.contains(
+                       reinterpret_cast<const GCOperBody *>(draft_.payloadOf(node).data())->oper);
+        };
+        for (gc_node_ref_t node = 0; node < draft_.nodeSlotCount(); ++node) {
+            if (answersARule(node)) {
+                candidates.push_back(node);
+            }
+        }
+
         for (; stats.rounds < maxRounds;) {
             ++stats.rounds;
             size_t appliedInRound = 0;
             const size_t slots    = draft_.nodeSlotCount();
-            for (gc_node_ref_t node = 0; node < slots; ++node) {
+            for (const gc_node_ref_t node : candidates) {
                 if (!draft_.alive(node) || !takesPart(node)) {
                     continue;
                 }
@@ -441,6 +460,14 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                         log->push_back(std::move(*step));
                     }
                     break;
+                }
+            }
+            // The nodes this round made answered no rule before they existed. Their ids are larger
+            // than every id the walk has, so appending them keeps the list ascending, and the next
+            // round visits them where walking every slot would have reached them.
+            for (gc_node_ref_t node = slots; node < draft_.nodeSlotCount(); ++node) {
+                if (answersARule(node)) {
+                    candidates.push_back(node);
                 }
             }
             if (appliedInRound == 0) {
