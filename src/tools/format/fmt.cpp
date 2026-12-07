@@ -485,10 +485,7 @@ any Formatter::visitTagDecl(cst::TagDecl context) {
                 std::vector<string>{});
         }
         head += " on " + any_cast<string>(visitTagPositions(context->get<cst::TagPositions>()));
-        if (context->get<cst::TagReaders>()) {
-            head +=
-                " read_by " + any_cast<string>(visitTagReaders(context->get<cst::TagReaders>()));
-        }
+
         std::vector<string> clauses;
         if (context->get<cst::WhenClause>()) {
             clauses.push_back(any_cast<string>(visitWhenClause(context->get<cst::WhenClause>())));
@@ -516,19 +513,6 @@ any Formatter::visitTagPositions(cst::TagPositions context) {
     return result;
 }
 
-/*
-tagReaders : identRef (',' identRef)* ','?
-*/
-any Formatter::visitTagReaders(cst::TagReaders context) {
-    string result;
-    for (const auto reader : context->all<cst::IdentRef>()) {
-        if (!result.empty()) {
-            result += ", ";
-        }
-        result += any_cast<string>(visitIdentRef(reader));
-    }
-    return result;
-}
 
 /*
 tagUse     : '#' (tagRef | '[' (tagRef (',' tagRef)* ','?)? ']')
@@ -2332,7 +2316,6 @@ any Formatter::dispatch(syn::Node context) {
         CAMEL_FORMAT(FuncAnno)
         CAMEL_FORMAT(TagDecl)
         CAMEL_FORMAT(TagPositions)
-        CAMEL_FORMAT(TagReaders)
         CAMEL_FORMAT(TagUse)
         CAMEL_FORMAT(TagRef)
         CAMEL_FORMAT(FuncDecl)

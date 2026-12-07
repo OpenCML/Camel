@@ -130,16 +130,6 @@ void declareStandardTags() {
         strict.ident = "strict";
         strict.on    = static_cast<Positions>(Func | Nodes);
         declare(std::move(strict));
-        // `reads`, written on a Camel pass function: the tags the pass reads. Its arguments are
-        // tag names, not values, and there may be any number of them (`#reads(reassociate,
-        // contract)`); `registerCamelPass` records the pass as a reader of each.
-        Decl reads;
-        reads.name     = "reads";
-        reads.ident    = "reads";
-        reads.on       = Func;
-        reads.names    = true;
-        reads.variadic = true;
-        declare(std::move(reads));
         // `op`, written before a body-less declaration: the URI of the operator the declaration
         // is, when the operator's name is not the declaration's. A name that follows the
         // convention (`bytes:size` for `size` of `bytes`) needs no tag (design principles 6.4;

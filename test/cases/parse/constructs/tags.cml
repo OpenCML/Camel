@@ -10,7 +10,7 @@
 
 export tag kernel on nodes
 export tag fast on func, nodes
-export tag readable on func read_by std::opt
+export tag readable on func
 tag pure = [kernel, fast]
 tag width(w: int) on type, field
 tag shaped(w: int) on type

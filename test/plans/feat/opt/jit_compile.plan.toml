@@ -2,7 +2,7 @@ id = "opt.jit_compile"
 order = 1016
 tier = "fast"
 tags = ["feat", "opt", "jit", "tags"]
-desc = "The tag `#jit` is a standard tag of `on func` and its `read_by` names `jit::compile`; a pipeline that does not hold that pass warns that the label has no reader (design principles 9.4) at the place the tag is written, and the program runs anyway -- the warning is the finding, not a failure. The plan also holds the reading `jit::compile` leaves in the graph: the call of a `#jit` function is replaced by the operator, with the function as its `with` value and the call's arguments as its ordinary ones -- and, for a call that binds its callee's `with` parameter, the bound value follows the function on the operator's `with` list, so a tagged function that takes weights is compiled like one that does not. Running the machine code is not asserted here."
+desc = "The tag `#jit` is a standard tag of `on func`; which pass reads it is the pass's fact, not the declaration's (a tag declares no readers), so a pipeline that does not hold `jit::compile` runs the program as it is and says nothing about the tag. The plan also holds the reading `jit::compile` leaves in the graph: the call of a `#jit` function is replaced by the operator, with the function as its `with` value and the call's arguments as its ordinary ones -- and, for a call that binds its callee's `with` parameter, the bound value follows the function on the operator's `with` list, so a tagged function that takes weights is compiled like one that does not. Running the machine code is not asserted here."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -10,14 +10,13 @@ timeout_ms = 10000
 
 [[tests]]
 name = "tag_without_reader"
-desc = "A program writes `#jit` on a function and the pipeline holds no `jit::compile`: the run succeeds and warns once at the tag, so a tag that changed nothing is never silent. The value the program prints is unchanged (the tag is a declaration fact; nothing here claims the code was compiled). The message names the pass the declaration writes in `read_by` -- `pass.cpp` prints the declared names unfiltered, because they answer \"which pass should I add\", and only the passes a module registers as readers decide whether the tag was read -- and while no module in the build registers itself the reader it adds a note saying so."
+desc = "A program writes `#jit` on a function and the pipeline holds no `jit::compile`: the run succeeds, prints the value the program prints, and reports nothing about the tag -- a tag that declares no reader has nothing to be warned about."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["49"]
-expect_diagnostic_name = "SemanticDiag::TagHasNoReader"
-expect_output_contains = ["SemanticDiag::TagHasNoReader", "The tag 'jit' is written, but none of the passes it names (jit::compile) is in the pipeline."]
+expect_output_not_contains = ["TagHasNoReader", "none of the passes it names"]
 
 [[tests]]
 name = "rewrite.jgir"

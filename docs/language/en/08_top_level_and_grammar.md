@@ -118,12 +118,10 @@ frontMatter        : (funcAnno | tagUse)*
 funcDecl           : frontMatter ('with' angledParams)? 'export'?
                      'func' (identRef | operatorName) typeParams? parentParams ('=>' typeExpr)?
                      resourceClause? whenClause? stmtBlock?
-tagDecl            : 'export'? 'tag' identDef typeParams? parentParams? 'on' tagPositions
-                     ('read_by' tagReaders)? whenClause?
+tagDecl            : 'export'? 'tag' identDef typeParams? parentParams? 'on' tagPositions whenClause?
                      | 'export'? 'tag' identDef '=' bracketIdents
 tagPositions       : tagPositionName (',' tagPositionName)* ','?
 tagPositionName    : IDENTIFIER
-tagReaders         : identRef (',' identRef)* ','?
 tagUse             : '#' (tagRef | '[' (tagRef (',' tagRef)* ','?)? ']')
 tagRef             : identRef parentArgues?
 whenClause         : 'when' ('...' dataExpr | logicalOrExpr)

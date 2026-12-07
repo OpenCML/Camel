@@ -11,7 +11,7 @@ export tag leaf on type
 export tag fixed on field
 export tag reassociate on nodes
 export tag width(w: int) on param
-export tag vjp::<F>(rule: F) on func read_by std::opt when is_function::<F>()
+export tag vjp::<F>(rule: F) on func when is_function::<F>()
 
 fact range::<T>(v: T): Interval match v {
     case const n => n

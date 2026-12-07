@@ -70,7 +70,6 @@ The other way round, `func` and `type` among the position names are reserved wor
 | Declaration heads | `fact` | a fact declaration: `fact` followed by a name and then `(`, `:` or `::` |
 | Declaration heads | `resource` | a resource declaration: `resource` followed by a name (`export resource fs`) |
 | Clauses of a declaration | `on` | the `on` of a tag declaration, before its list of positions (a position name follows) |
-| Clauses of a declaration | `read_by` | the `read_by` of a tag declaration, after its list of positions (the passes that read the tag follow) |
 | Clauses of a declaration | `when` | a condition: after the signature of a function or a rule and before its body, and at the end of a tag declaration (`func f(x: T) => T when is_integer::<T>()`) |
 | Clauses of a declaration | `uses` | the `uses` of a resource clause: the effects a function's signature or a function type declares (`uses s` reads, `uses var fs` writes, written the way a `var` parameter is) |
 | Clauses of a declaration | `spelling` | the leading word of a resource clause: it declares that the body may read the spelling of the program (a graph's or a function's name, a node's source position, creation order and creation numbers, the text a node shows). It is the mechanism an effect uses, written before `pure`/`uses` in that clause (design principles 9.5) |

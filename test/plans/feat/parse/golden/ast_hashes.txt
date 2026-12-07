@@ -12,7 +12,7 @@ f964b8e140f0ca31 ok test/cases/parse/constructs/operator_name.cml
 c2e0ceaf84831b7b ok test/cases/parse/constructs/resource_modifiers.cml
 c150b22751bab888 ok test/cases/parse/constructs/rest_signature.cml
 667c100bfe21c2be ok test/cases/parse/constructs/static_loop.cml
-f6d814200ea5b9f6 ok test/cases/parse/constructs/tags.cml
+b181f224e5570fdc ok test/cases/parse/constructs/tags.cml
 4aa1f739083e204c ok test/cases/parse/constructs/type_arguments.cml
 e18870591c281bd8 no test/cases/parse/numbers/bad_octal_digit.cml
 e18870591c281bd8 no test/cases/parse/numbers/leading_zero.cml
@@ -2220,7 +2220,7 @@ d9ea45a3009c6b11 ok test/cases/compile/tagged/two_layer.cml
 373120ad66936384 ok test/cases/compile/tagged/unwrap_null_attempt.cml
 2448d98f73743fdd ok test/cases/compile/tagged/unwrap_value.cml
 eae169390d6618c6 ok test/cases/compile/tagged/user_cast_is_a_conversion.cml
-bdde648291049784 ok test/cases/compile/tags/decl.cml
+e57be7d0d2c8937b ok test/cases/compile/tags/decl.cml
 a0625ccdd522793c ok test/cases/compile/tags/err_arity.cml
 2e93767a80cb1d3a ok test/cases/compile/tags/err_const.cml
 d95736bf8114e875 ok test/cases/compile/tags/err_float.cml
@@ -2229,8 +2229,6 @@ d95736bf8114e875 ok test/cases/compile/tags/err_float.cml
 e88bf6220abf6c8e no test/cases/compile/tags/err_old_annotation.cml
 b967606722e28d84 ok test/cases/compile/tags/err_param_type.cml
 e2fad70045a4cc0c ok test/cases/compile/tags/err_position.cml
-879b3e3327d1ab88 ok test/cases/compile/tags/err_reads_empty.cml
-cf03d1526a45d579 ok test/cases/compile/tags/err_reads_undeclared.cml
 0bcbf52d922df24c ok test/cases/compile/tags/err_rule_nothing_argument.cml
 670fcaa948e11236 ok test/cases/compile/tags/err_rule_value_argument.cml
 b55e59fea29d4d1f ok test/cases/compile/tags/err_tag_argument.cml
@@ -2249,7 +2247,6 @@ b9a34149dddbd0cb ok test/cases/compile/tags/independent.cml
 7d53682c446df9f8 ok test/cases/compile/tags/permissions.cml
 6b74f4f4a634519a ok test/cases/compile/tags/placement.cml
 45f1c21492b84b21 ok test/cases/compile/tags/placement_conflict.cml
-710f7f764dfcea6a ok test/cases/compile/tags/reads.cml
 09abf996053573d8 ok test/cases/compile/tags/rule_argument.cml
 ad2efa0c6e1ac86d ok test/cases/compile/tags/rule_binding_argument.cml
 50f372a1751c43f3 ok test/cases/compile/tags/same_name.cml
@@ -4233,8 +4230,6 @@ a8c51c21cc9f80cd ok test/cases/modules/rules/pair_target.cml
 aed3478aa76769b3 ok test/cases/modules/rules/quant_int8.cml
 71a971c264383176 ok test/cases/modules/rules/quant_int8_bound_weight.cml
 dfbf731726b30769 ok test/cases/modules/rules/quant_int8_without_change_precision.cml
-213f6c1c1736013c ok test/cases/modules/rules/reads_pass.cml
-42c59fd35b1f75ab ok test/cases/modules/rules/reads_target.cml
 6ff13f40bdaececa ok test/cases/modules/rules/requires.cml
 5e020838f158b85b ok test/cases/modules/rules/requires_group.cml
 b6c8f484c074b31c ok test/cases/modules/rules/requires_group_target.cml

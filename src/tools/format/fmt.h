@@ -663,7 +663,6 @@ class Formatter {
 
     std::any visitTagDecl(cst::TagDecl context);
     std::any visitTagPositions(cst::TagPositions context);
-    std::any visitTagReaders(cst::TagReaders context);
     std::any visitTagUse(cst::TagUse context);
     std::any visitTagRef(cst::TagRef context);
 

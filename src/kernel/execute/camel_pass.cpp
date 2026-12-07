@@ -47,20 +47,6 @@ using camel::execute::detail::zeroOf;
 
 namespace camel::execute {
 
-namespace {
-
-
-/// A Camel pass says which tags it reads with `#reads(...)` on its function. The rule and its
-/// record are `detail::declareReads` (camel_pass_tools.h), where the standard library can reach
-/// them too: this file only names the pass.
-void declareReads(
-    const camel::core::module::module_ptr_t &owner, const std::string &module,
-    const std::string &function) {
-    camel::execute::detail::declareReads(owner, module, function);
-}
-
-} // namespace
-
 void registerCamelPass(
     const context_ptr_t &ctx, const std::string &module, const std::string &function,
     std::string &problem, std::optional<camel::core::error::DiagLabel> *errorLocation,
@@ -107,15 +93,6 @@ void registerCamelPass(
                                 genericParams](const context_ptr_t &ctx, const PassArgs &args) {
                     return makeCamelPassApplier(ctx, module, function, genericParams, args);
                 };
-                // The `#reads(...)` tags are read from the declaration the lookup above made: the
-                // module was compiled as a program of its own (`compileAsProgram`), and its
-                // declaration -- every declaration-level fact with it -- is that program's, made
-                // into its own builder. So it is not declared a second time here: declaring it
-                // into the context's own program (`compileForLoad` with `Done`, which for a
-                // module that is not the entry declares and does not build) would put the pass
-                // library's declaration graphs in the entry program, whose composition is
-                // whatever its own build linked.
-                declareReads(lookup.module, module, function);
                 // The URI the operator table files it under: a pass written in Camel declares its
                 // `with` list in its own signature and no `#op`, so its operator is its own
                 // `module:name`

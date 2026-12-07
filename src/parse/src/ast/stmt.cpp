@@ -209,12 +209,7 @@ const std::string TagDeclLoad::toString() const {
             result += (first ? "" : ", ") + std::string(name);
             first = false;
         }
-        if (!readBy_.empty()) {
-            result += " read_by ";
-            for (size_t i = 0; i < readBy_.size(); ++i) {
-                result += (i > 0 ? ", " : "") + readBy_[i].toString();
-            }
-        }
+
         if (!when_.empty()) {
             result += " when " + when_;
         }
@@ -259,12 +254,7 @@ const std::string TagDeclLoad::geneCode() const {
         result += (first ? "" : ", ") + std::string(name);
         first = false;
     }
-    if (!readBy_.empty()) {
-        result += " read_by ";
-        for (size_t i = 0; i < readBy_.size(); ++i) {
-            result += (i > 0 ? ", " : "") + readBy_[i].toString();
-        }
-    }
+
     if (!when_.empty()) {
         result += " when " + when_;
     }

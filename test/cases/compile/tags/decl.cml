@@ -1,7 +1,7 @@
 /// The declarations of a tag and the `#` forms (design principles 6.2).
 export tag kernel on nodes
 export tag fast on func, nodes
-export tag readable on func read_by std::opt
+export tag readable on func
 export tag shape on type, field
 export tag width(w: int) on type, field
 tag pure = [fast, readable]

@@ -314,7 +314,6 @@ void setPassKernelRegistry(const PassKernelRegistry *registry) {
 }
 
 void registerModulePass(const std::string &path, PassDescriptor descriptor) {
-    const bool readsTags = descriptor.readsTags;
     // The name is resolved to the operator here, at the boundary, and nowhere else: the operator
     // table holds one entry per operator, not one per spelling, and the kernel is filed with the
     // executor layer under that operator's URI -- the store of implementations lives there.
@@ -338,12 +337,6 @@ void registerModulePass(const std::string &path, PassDescriptor descriptor) {
             path.c_str());
 #endif
         return;
-    }
-    if (readsTags) {
-        // The pass is a reader of tag facts, and it says so where the operator is registered: one
-        // fact, in the entry the operator's record is published from, which the tag registry's
-        // `isReader` reads. No list of readers beside the table names the same passes again.
-        table.declareReadsTags(path);
     }
 }
 
@@ -833,9 +826,6 @@ ResolvedPass resolvePass(const std::string &spec, const context_ptr_t &ctx) {
                 // resolved: the library names the pass, the kernel keeps the reader registry, and
                 // this is the only place the callback runs. A repeated resolution records the same
                 // reader again -- `declareTagReader` writes a set -- so nobody counts the calls.
-                if (camel->declareTagReads) {
-                    camel->declareTagReads();
-                }
                 FoundPass fromLibrary;
                 fromLibrary.params     = std::move(camel->params);
                 fromLibrary.descriptor = std::move(camel->descriptor);
@@ -2860,170 +2850,6 @@ passesNeverRunWarning(const std::vector<std::string> &passes, const context_ptr_
         DiagnosticBuilder::of(RuntimeDiag::PassesNeverRun).commit(passes[*consumer], rest);
     warning.stage = "pass:" + specName(passes[*consumer]);
     return warning;
-}
-
-namespace {
-
-/// The Camel passes of the pipeline that declare `#reads(...)` on their function, by the tag
-/// they name: a pass written in Camel reads tags by saying so, the counterpart of a C++
-/// module's `read_by` (design principles 6.2). The module is loaded here because the warning
-/// is computed before the pipeline builds the passes.
-std::map<std::string, std::vector<std::string>>
-declaredReadersOf(const std::vector<std::string> &passes, const context_ptr_t &ctx) {
-    std::map<std::string, std::vector<std::string>> readers;
-    for (const auto &spec : passes) {
-        const std::string pass = specName(spec);
-        const size_t sep       = pass.rfind("::");
-        if (sep == std::string::npos) {
-            continue;
-        }
-        const std::string moduleName = pass.substr(0, sep);
-        const std::string function   = pass.substr(sep + 2);
-        // `std::` passes are the core's (C++), not a module: loading "std" would be an error.
-        if (moduleName == "std" || moduleName.starts_with("std::")) {
-            continue;
-        }
-        try {
-            const auto module = ctx->importModule(moduleName);
-            if (!module || !module->loaded()) {
-                continue;
-            }
-            const auto facts = camel::core::tag::ofDeclaration(*module, Reference(function));
-            if (facts == camel::core::attr::kNoAttrs) {
-                continue;
-            }
-            const auto value = camel::core::attr::valueOf(facts, camel::core::attr::key("reads"));
-            if (value == camel::core::attr::kNoValue) {
-                continue;
-            }
-            const auto add = [&](const std::string &tag) {
-                // The fact stores the name as the pass wrote it; the use of the tag in a
-                // program names it qualified. Resolve it in the pass's module, then in the core.
-                std::string key = tag;
-                if (const auto id = camel::core::tag::find(moduleName, tag)) {
-                    key = camel::core::tag::get(*id)->name;
-                } else if (const auto core = camel::core::tag::find(tag)) {
-                    key = camel::core::tag::get(*core)->name;
-                }
-                readers[key].push_back(pass);
-            };
-            const camel::core::attr::Value decoded = camel::core::attr::value(value);
-            if (decoded.kind == camel::core::attr::ValueKind::Symbol) {
-                add(decoded.text);
-            } else if (decoded.kind == camel::core::attr::ValueKind::Tuple) {
-                for (const auto item : decoded.items) {
-                    const camel::core::attr::Value tag = camel::core::attr::value(item);
-                    if (tag.kind == camel::core::attr::ValueKind::Symbol) {
-                        add(tag.text);
-                    }
-                }
-            }
-        } catch (...) {
-            // A module that cannot be read here names no readers; the pass itself reports why
-            // when the pipeline builds it.
-        }
-    }
-    return readers;
-}
-
-} // namespace
-
-
-std::vector<Diagnostic>
-tagsNeverReadWarnings(const std::vector<std::string> &passes, const context_ptr_t &ctx) {
-    std::vector<Diagnostic> warnings;
-    if (!ctx) {
-        return warnings;
-    }
-    // No tag is written, so there is nothing to warn about: returning here also keeps the
-    // pipeline from loading pass modules it would not otherwise load.
-    if (ctx->tagUses().empty()) {
-        return warnings;
-    }
-    // The names in the pipeline, as written: a tag's `read_by` may name one of them. A name
-    // resolves to itself, so the spelling and its resolution are the same string, and both lists
-    // the check reads are filled with it.
-    std::vector<std::string> inPipeline;
-    inPipeline.reserve(passes.size() * 2);
-    for (const auto &spec : passes) {
-        const std::string name = specName(spec);
-        inPipeline.push_back(name);
-        inPipeline.push_back(name);
-    }
-    const auto camelReaders = declaredReadersOf(passes, ctx);
-    for (const auto &use : ctx->tagUses()) {
-        // Two lists, because they answer two questions. `declared` is what the tag's declaration
-        // writes in `read_by`, in the order it writes it, unfiltered: it is the answer to "which
-        // pass should I add", and the message must print it even when no module in this build
-        // registers that name (a tag of a module whose pass is not loaded is the ordinary case,
-        // and dropping the name printed the message's only useful word as `()`).
-        // `readers` is the subset that *are* statements of readership -- a pass registered itself
-        // a reader of tag facts (`core::tag::declareReader`) or a Camel pass says `#reads(...)`
-        // -- and only these decide whether the tag was actually read: a name that happens to be
-        // in the pipeline but reads no facts leaves the tag with no effect, which is what the
-        // warning says.
-        std::vector<std::string> declared;
-        std::vector<std::string> readers;
-        for (const std::string &reader : use.readBy) {
-            if (std::find(declared.begin(), declared.end(), reader) == declared.end()) {
-                declared.push_back(reader);
-            }
-            if (camel::core::tag::isReader(reader)) {
-                readers.push_back(reader);
-            }
-        }
-        if (const auto named = camelReaders.find(use.name); named != camelReaders.end()) {
-            for (const std::string &reader : named->second) {
-                if (std::find(declared.begin(), declared.end(), reader) == declared.end()) {
-                    declared.push_back(reader);
-                }
-                if (std::find(readers.begin(), readers.end(), reader) == readers.end()) {
-                    readers.push_back(reader);
-                }
-            }
-        }
-        bool read = false;
-        for (const std::string &reader : readers) {
-            for (const std::string &name : inPipeline) {
-                if (name == reader || name.starts_with(reader + "::")) {
-                    read = true;
-                    break;
-                }
-            }
-            if (read) {
-                break;
-            }
-        }
-        if (read) {
-            continue;
-        }
-        std::string readersText;
-        for (const std::string &reader : declared) {
-            readersText += (readersText.empty() ? "" : ", ") + reader;
-        }
-        auto builder = DiagnosticBuilder::of(SemanticDiag::TagHasNoReader).atOrigin(use.origin);
-        // The second half of the answer, and only when the two lists differ: which of the names
-        // above a build can actually read. A tag whose reader module is loaded keeps the message
-        // it always had (`#gpu` names `tiles::compile`, and the tiles module registers itself), so
-        // an unchanged program's output is unchanged.
-        if (readers.size() != declared.size()) {
-            std::string registeredText;
-            for (const std::string &reader : readers) {
-                registeredText += (registeredText.empty() ? "" : ", ") + reader;
-            }
-            builder.note(
-                registeredText.empty()
-                    ? "No module in this build registers itself a reader of tag facts under "
-                      "these names, so adding one of them to the pipeline would not read the "
-                      "tag either."
-                    : "Of these, the passes registered as readers of tag facts are: " +
-                          registeredText + ".");
-        }
-        auto warning  = builder.commit(use.name, readersText);
-        warning.stage = "tag:" + use.name;
-        warnings.push_back(std::move(warning));
-    }
-    return warnings;
 }
 
 PassApplyResult applyPassesDetailed(

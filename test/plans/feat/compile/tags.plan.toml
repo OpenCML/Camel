@@ -2,7 +2,7 @@ id = "compile.tags"
 order = 226
 tier = "fast"
 tags = ["feat", "compile", "tags", "attributes", "semantics"]
-desc = "The tag mechanism of design principles 6.2: `tag name(params) on positions` declares a name of the module's entity namespace, `tag group = [a, b]` a group of tags, and `#name`, `#name(args)` and `#[a, b(v)]` write a tag before a function, a type declaration, a struct field or a block. A declaration declares type parameters and a condition the way a function does (`tag vjp::<F>(rule: F) on func when is_function::<F>()`). Tags of `on nodes` become node attributes of the region they precede (an inner same-name tag with a parameter wins); tags of `on func`, `on type` and `on field` belong to the declaration and are printed by `camel inspect --tags` (the C++ query is tag::ofDeclaration / tag::ofField). A tag says through `read_by` which passes read it, and the pipeline warns when none of them is in it. Writing a tag where its declaration does not list it, an undeclared tag, a wrong number of arguments, a non-constant argument, an argument that is not of the kind its parameter declares, and a parameter of a kind a tag cannot carry yet are located errors at the tag."
+desc = "The tag mechanism of design principles 6.2: `tag name(params) on positions` declares a name of the module's entity namespace, `tag group = [a, b]` a group of tags, and `#name`, `#name(args)` and `#[a, b(v)]` write a tag before a function, a type declaration, a struct field or a block. A declaration declares type parameters and a condition the way a function does (`tag vjp::<F>(rule: F) on func when is_function::<F>()`). Tags of `on nodes` become node attributes of the region they precede (an inner same-name tag with a parameter wins); tags of `on func`, `on type` and `on field` belong to the declaration and are printed by `camel inspect --tags` (the C++ query is tag::ofDeclaration / tag::ofField). Writing a tag where its declaration does not list it, an undeclared tag, a wrong number of arguments, a non-constant argument, an argument that is not of the kind its parameter declares, and a parameter of a kind a tag cannot carry yet are located errors at the tag."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -36,7 +36,7 @@ const out = input.normalized.stdout
 for (const line of [
   'decl::kernel on nodes',
   'decl::fast on func, nodes',
-  'decl::readable on func read_by std::opt',
+  'decl::readable on func',
   'decl::shape on type, field',
   'decl::width on type, field<w: int>',
   'decl::pure on  = [fast, readable]',
@@ -102,27 +102,6 @@ verify_script = """
 const text = fs.readFileSync(input.test_tmp + '/graph_run.txt', 'utf8').trim()
 assert(text === '121', JSON.stringify(text))
 """
-
-[[tests]]
-name = "read_by.absent"
-tier = "slow"
-desc = "A tag whose `read_by` names a pass that is not in the pipeline is reported where it is written: at the use, and the message names the tag and the pass."
-kind = "behavior"
-case = "../../../cases/compile/tags/decl.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_diagnostic_name = "SemanticDiag::TagHasNoReader"
-expect_output_contains = ["SemanticDiag::TagHasNoReader", "The tag 'decl::readable' is written, but none of the passes it names (std::opt) is in the pipeline."]
-
-[[tests]]
-name = "read_by.present"
-tier = "slow"
-desc = "With the pass `std::opt` named by `read_by` in the pipeline the warning is gone."
-kind = "behavior"
-case = "../../../cases/compile/tags/decl.cml"
-args = ["${case}", "std::opt"]
-expect_exit = 0
-expect_output_not_contains = ["TagHasNoReader", "none of the passes it names"]
 
 [[tests]]
 name = "position"
@@ -269,58 +248,6 @@ expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
 expect_diagnostic_line = 2
 expect_diagnostic_column = 1
 expect_output_contains = ["an annotation takes '<...>' arguments, not '(...)'", "'#name', '#name(args)' or '#[a, b(v)]'"]
-[[tests]]
-name = "reads"
-desc = "`#reads(...)` names the tags a pass reads: the arguments are tag names, not values, any number of them are accepted, and the fact is the declaration's tuple, printed by `camel inspect --tags`."
-kind = "behavior"
-case = "../../../cases/compile/tags/reads.cml"
-args = ["inspect", "--tags", "${case}"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-for (const line of [
-  'reads::cost on func',
-  'first : reads=("reassociate", "contract")',
-  'second : reads=("cost")',
-]) {
-  assert(out.includes(line), `missing '${line}' in:\n${out}`)
-}
-}
-"""
-
-[[tests]]
-name = "reads_empty"
-desc = "`#reads()` names no tag: the form takes at least one, and the diagnostic says how many are written."
-kind = "negative"
-case = "../../../cases/compile/tags/err_reads_empty.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::TagArgumentCount"
-expect_diagnostic_line = 6
-expect_diagnostic_column = 2
-expect_output_contains = ["The tag 'reads' takes 1 or more parameter(s), but 0 argument(s) are written."]
-
-[[tests]]
-name = "reads_undeclared"
-desc = "A name written in `#reads(...)` must be a declared tag: a typo is reported where it is written, not silently carried."
-kind = "negative"
-case = "../../../cases/compile/tags/err_reads_undeclared.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::TagUndeclared"
-expect_diagnostic_line = 6
-expect_diagnostic_column = 2
-expect_output_contains = ["No tag 'nowhere' is declared."]
-
-[[tests]]
-name = "reads_camel_pass_is_a_reader"
-desc = "A Camel pass that writes `#reads(marked)` is recorded as a reader of `marked`: a program whose tag names that pass reads the tag, so no `TagHasNoReader` warning is emitted."
-kind = "behavior"
-case = "../../../cases/modules/rules/reads_target.cml"
-args = ["${case}", "reads_pass::apply", "std::nvm"]
-expect_exit = 0
-expect_output_not_contains = ["TagHasNoReader"]
 
 [[tests]]
 name = "shadows_permission"

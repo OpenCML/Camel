@@ -2110,14 +2110,6 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
-            SemanticDiag::TagHasNoReader,
-            {
-                "TagHasNoReader",
-                "The tag '{0}' is written, but none of the passes it names ({1}) is in the pipeline.",
-                "A tag only allows a pass to do something; with no such pass in the pipeline the tag has no effect. Add the pass it names ('read_by'), or remove the tag.",
-            },
-        },
-        {
             SemanticDiag::DimensionNameUsedOnce,
             {
                 "DimensionNameUsedOnce",
