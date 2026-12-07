@@ -131,8 +131,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stated_sum_axis_gradient_negative_axis"
-tier = "slow"
-desc = "A negative axis inside a differentiated body is a fault of kind InvalidArgument: `sum<-1, false>(x)` over a `[2, 3]` operand used to sum each row, and an axis is a position counted from 0 now, so the run refuses the axis and names it. The reading is taken where the tangent path runs, because the axis is written in the body `grad` differentiates; the row sum the old spelling meant is `sum<1, false>` and is not what this case reads."
+desc = "A negative axis inside a differentiated body is a fault of kind InvalidArgument: `sum<-1, false>(x)` over a `[2, 3]` operand used to sum each row, and an axis is a position counted from 0 now, so the run refuses the axis and names it. The reading is taken where the tangent path runs, because the axis is written in the body `grad` differentiates; the row sum the old spelling meant is `sum<1, false>` and is not what this case reads. It runs in the fast layer: the run stops at the refusal, so it costs one refusal and not the two gradient legs the reading it replaced cost."
 kind = "negative"
 case = "../../../cases/compile/transforms/stated_sum_axis_gradient_negative_axis.cml"
 args = ["${case}", "${backend}"]
