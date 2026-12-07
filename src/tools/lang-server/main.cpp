@@ -15,6 +15,7 @@
 
 #include "camel/core/mm.h"
 #include "camel/init.h"
+#include "camel/utils/install_layout.h"
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -42,7 +43,17 @@ static bool readFile(const std::string &path, std::string &text) {
 }
 
 int main(int argc, char *argv[]) {
-    camel::ScopedRuntime camelRuntime;
+    // The runtime's construction is where the installation root is resolved, and a `CAMEL_HOME`
+    // that names no installation is refused there (install_layout.h). A setting that is wrong is a
+    // message about that setting; left uncaught it is an exception the program dies of, with the
+    // reader left to work out which of them did it.
+    std::unique_ptr<camel::ScopedRuntime> camelRuntime;
+    try {
+        camelRuntime = std::make_unique<camel::ScopedRuntime>();
+    } catch (const std::exception &error) {
+        std::cerr << "camel-ls: " << error.what() << "\n";
+        return 1;
+    }
 
 #ifdef _WIN32
     // LSP framing requires exact CRLF bytes; Windows text mode would translate
@@ -94,18 +105,17 @@ int main(int argc, char *argv[]) {
         std::cerr << "camel-ls: ignoring unknown argument: " << arg << "\n";
     }
 
-    std::error_code ec;
+    // Where the compiler this server drives lives: the `bin` of the installation root, and the root
+    // is decided by the one function that decides it (`camelHomeProblem` / `resolveInstallRoot` in
+    // install_layout.h) -- `CAMEL_HOME` when it is set and names an installation, else the
+    // installation the running program was loaded from. A `CAMEL_HOME` that names nothing is
+    // reported here; taking it as given would make this server drive a path that does not exist.
     std::string executableDir;
-    if (argc > 0) {
-        auto self = std::filesystem::weakly_canonical(std::filesystem::path(argv[0]), ec);
-        if (!ec && self.has_parent_path() && std::filesystem::exists(self, ec)) {
-            executableDir = self.parent_path().string();
-        }
-    }
-    if (executableDir.empty()) {
-        if (const char *home = std::getenv("CAMEL_HOME")) {
-            executableDir = (std::filesystem::path(home) / "bin").string();
-        }
+    try {
+        executableDir = (camel::utils::resolveInstallRoot() / "bin").string();
+    } catch (const std::exception &error) {
+        std::cerr << "camel-ls: " << error.what() << "\n";
+        return 1;
     }
 
     camel::ls::Transport transport(std::cin, std::cout);
