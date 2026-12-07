@@ -9,7 +9,7 @@ func main() sync {
     let rows = sum<1>(t)
     let cols = sum<0, true>(t)
     let colMax = max<0>(t)
-    let best = argmax<-1>(t)
+    let best = argmax<1>(t)
     'reduce rows={} cols_shape={} mean={}'->format<sum(rows), shape(cols), mean(t)>->println
     'reduce colmax_sum={} argmax_sum={} mean_axis_sum={}'->format<sum(colMax), sum(best), sum(mean<1>(t))>->println
     let p = softmax<0>(t)

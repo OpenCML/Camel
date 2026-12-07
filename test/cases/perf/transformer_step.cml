@@ -31,9 +31,11 @@ type Block = {
     b2: f32[8]
 }
 
-// RMSNorm over the last axis, the gain applied after the normalization.
+// RMSNorm over the last axis, the gain applied after the normalization. The axis is written as the
+// position it is (axis 1 of the rank-2 activations), because an axis is counted from 0 and the
+// operator refuses to read `-1` as the last one (design principles 5.4).
 func rmsnorm(x: f32[...], g: f32[...]) => f32[...] {
-    let scale = mean<-1, true>(x * x)
+    let scale = mean<1, true>(x * x)
     return x / sqrt(scale + 1e-6) * g
 }
 
@@ -45,7 +47,9 @@ func attention(x: f32[...]) => f32[...] {
     let v = h @ block.wv
     // The scores of every position against every position, scaled by the square root of d.
     let scores = (q @ transpose(k)) / 2.8284271247461903
-    let weights = softmax<-1>(scores)
+    // The last axis of the rank-2 scores as the position it is: an axis counted from 0 (design
+    // principles 5.4), which the operator refuses to read as `-1`.
+    let weights = softmax<1>(scores)
     return (weights @ v) @ block.wo + x
 }
 
