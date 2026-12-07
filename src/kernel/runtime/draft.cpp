@@ -1374,8 +1374,11 @@ uint32_t controlRegionOf(const GraphDraft &draft, gc_node_ref_t id) {
     uint32_t region = draft.nodeRegion(id);
     while (region != 0) {
         const GCRegion &enclosing = draft.region(region);
-        if (enclosing.kind == GCRegionKind::Arm || enclosing.kind == GCRegionKind::LoopCond ||
-            enclosing.kind == GCRegionKind::LoopBody) {
+        // The kinds are the payload side's one reading (`isControlRegionKind`), not a list kept
+        // here: a draft that named fewer kinds answered "the block around an EACH's body" for code
+        // the body holds, and the code moved out of one body was placed in the block the graph
+        // validator does not allow to read it.
+        if (isControlRegionKind(enclosing.kind)) {
             return region;
         }
         region = enclosing.parent;

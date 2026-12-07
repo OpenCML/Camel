@@ -1,0 +1,17 @@
+// A helper whose answer is computed inside a repetition (`map`), called from the arm of a branch.
+// Inlining splices the repetition into the arm: the value the repetition yields leaves through the
+// EACH that owns it, so the arm's reader reads the repetition's value and not a node that runs only
+// while the repetition does (the branch-arm invariant, docs/technical/17_graph_rewrite_api_contracts.md
+// 4.1). Before that rule the splice handed the node inside the EACH to a reader in the region around
+// it and `std::cxx::inline` refused its own graph: "GATE … runs in the body (region 0) and reads
+// FUNC …, which lies in the body of EACH …".
+// Expected output (one value per line): 6, 0.
+func doubled(xs: int[], i: int) => int {
+    let ys = (0 .. 8)->map<func (k: int) => int { k * 2 }>
+    return ys[i]
+}
+
+func main() sync {
+    println(if 3 > 2 then doubled([1, 2, 3, 4], 3) else 0)
+    println(if 1 > 2 then doubled([1, 2, 3, 4], 3) else 0)
+}
