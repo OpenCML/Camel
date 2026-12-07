@@ -44,7 +44,27 @@ if ($flock -notmatch 'yes') {
 
 $syntax = (& $bashExe -n $scriptUnix 2>&1 | Out-String).Trim()
 Check 'host-slots.sh parses' ($LASTEXITCODE -eq 0) $syntax
-if (-not ($flock -match 'yes')) { Write-Host '1 checks, 0 failed'; exit 0 }
+
+# `status` must find the slot script where an install puts it: both files in the install directory,
+# with the record beside them. A checkout's own `camel-run.sh` and `host-slots.sh` are copied into a
+# directory of their own and asked there; the record names their bytes, which is what an install's
+# record names, so no host and no build are needed to read the line a host would read.
+$installDir = (Join-Path ([System.IO.Path]::GetTempPath()) ('camel-install-' + [guid]::NewGuid().ToString('n').Substring(0, 8))).Replace('\', '/')
+New-Item -ItemType Directory -Path $installDir -Force | Out-Null
+Copy-Item (Join-Path $PSScriptRoot 'host/camel-run.sh') (Join-Path $installDir 'camel-run')
+Copy-Item $script (Join-Path $installDir 'host-slots.sh')
+$digestRun = (Get-FileHash (Join-Path $installDir 'camel-run') -Algorithm SHA256).Hash.ToLower()
+$digestSlots = (Get-FileHash (Join-Path $installDir 'host-slots.sh') -Algorithm SHA256).Hash.ToLower()
+Set-Content -LiteralPath (Join-Path $installDir 'camel-run.sha') -Value "0123456789abcdef $digestRun $digestSlots" -Encoding ascii
+$statusOut = ((& $bashExe -c "CAMEL_RUN_HOME='$installDir' bash '$installDir/camel-run' status" 2>&1 | Out-String)).Trim()
+Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
+Check "status looks for the slot script where the install puts it" ($statusOut -notmatch 'no host-slots\.sh beside' -and ($statusOut -match 'build:' -or $statusOut -match 'flock is not on this host')) $statusOut
+if ($flock -match 'yes') {
+    Check 'status prints the holders of the installed slots' ($statusOut -match 'build:') $statusOut
+} else {
+    Write-Host '[SKIP] the holder line: this bash has no flock; the status line was asked for its path only.'
+}
+if (-not ($flock -match 'yes')) { Write-Host "$checks checks, $failed failed"; exit ([int]([bool]$failed)) }
 
 $slotDir = (Join-Path ([System.IO.Path]::GetTempPath()) ('camel-slots-' + [guid]::NewGuid().ToString('n').Substring(0, 8))).Replace('\', '/')
 New-Item -ItemType Directory -Path $slotDir -Force | Out-Null

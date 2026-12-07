@@ -224,8 +224,12 @@ cmd_status() {
     version_check
     say "CAMEL_RUN $VERSION"
     [ -n "$SOURCE" ] && echo "installedFrom: $SOURCE"
-    # The slots are the whole of what says who is on the host: three of each kind, one reserved.
-    slots_script="$(dirname "$INSTALL_DIR")/host-slots.sh"
+    # The slots are the whole of what says who is on the host: three of each kind, one reserved. An
+    # install puts both files in the install directory (`camel-run.sh install`); a status asked of a
+    # checkout reads the slot script beside itself. The slots the install would hand out are the ones
+    # this prints, so the install directory is asked first.
+    slots_script="$INSTALL_DIR/host-slots.sh"
+    [ -x "$slots_script" ] || slots_script="$(dirname "$SELF")/host-slots.sh"
     if [ -x "$slots_script" ]; then
         bash "$slots_script" status
     else
