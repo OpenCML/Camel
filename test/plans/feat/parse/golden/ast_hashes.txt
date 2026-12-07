@@ -2773,6 +2773,7 @@ b833a8cfaa842e1e ok test/cases/consistency/comprehension/err_each_over_number.cm
 31df614adbdf4810 ok test/cases/consistency/comprehension/err_not_an_array.cml
 7d8e169505149d0c ok test/cases/consistency/comprehension/fallback_reason_unnamed.cml
 c5ffa859fd038293 ok test/cases/consistency/comprehension/find_for_one_or_none.cml
+470295540defc8ef ok test/cases/consistency/comprehension/find_over_string.cml
 32e8644d98cd79fd ok test/cases/consistency/comprehension/find_zero_is_a_value.cml
 82863dd37459b972 ok test/cases/consistency/comprehension/graph_comprehension.cml
 f6fcf21f7aecb45e ok test/cases/consistency/comprehension/graph_written_out.cml
@@ -2785,6 +2786,8 @@ a16dccad7d2393ac ok test/cases/consistency/comprehension/race_with_a_recursive_a
 b1aa8b3516151f19 ok test/cases/consistency/comprehension/shadowed.cml
 3785a9eb5c3124ff ok test/cases/consistency/comprehension/unordered_writes_overlap.cml
 2bb9a8f16cac233a ok test/cases/consistency/comprehension/values.cml
+8e997b9ec383c8eb ok test/cases/consistency/comprehension/imported_stream/for_over_an_imported_stream.cml
+12117ec4c75909c1 ok test/cases/consistency/comprehension/imported_stream/lib.cml
 ecf4f461fb28fa14 ok test/cases/consistency/declared_type/mismatch.cml
 0a95f4362763b9b4 ok test/cases/consistency/declared_type/same_type.cml
 061afc7f5f452367 ok test/cases/consistency/entering/arm_cell.cml
