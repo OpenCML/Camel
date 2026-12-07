@@ -17,7 +17,7 @@
 # Usage:
 #   host-slots.sh take build|test [--reserved] [--print-fd]   hold a slot, print its index
 #   host-slots.sh status                                      what is held, by pid
-#   host-slots.sh wait-for-free build|test [seconds]           one line, for a check
+#   host-slots.sh self-test                                   the promises, on a scratch directory
 #
 # The holder keeps the descriptor open for the life of its shell: `take` is meant to
 # be used as `eval "$(host-slots.sh take build --print-fd)"`, which exports
