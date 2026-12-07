@@ -105,7 +105,91 @@ take() {
     done
 }
 
+# --- self-test ---------------------------------------------------------------------------------
+# What the slots promise, read with this tool and nothing else: a scratch directory (the host's
+# slots are not touched), no lease, no clock in the answer. Every check prints one line and the
+# last line counts them; the exit code says whether every one held.
+st_dir=""
+st_checks=0
+st_failed=0
+
+st_check() {   # st_check <what> <command...>
+    local what="$1"; shift
+    st_checks=$((st_checks + 1))
+    if "$@" >/dev/null 2>&1; then
+        echo "ok   $what"
+    else
+        st_failed=$((st_failed + 1))
+        echo "FAIL $what"
+    fi
+}
+
+# st_index <kind> [--reserved]: run `take` and print the index it was given.
+st_index() {
+    local out
+    out=$(CAMEL_SLOT_DIR="$st_dir" bash "$0" take "$@" 2>/dev/null) || return 1
+    printf '%s\n' "$out" | sed -n 's/^CAMEL_SLOT_INDEX=//p'
+}
+
+# st_hold <seconds> <slot-file>: hold one slot file in a child, and print the child's pid. Its
+# output is closed so a caller capturing the pid is not kept waiting for the hold to end.
+st_hold() {
+    ( exec 9>"$st_dir/$2.lock"
+      flock -n 9
+      sleep "$1" ) >/dev/null 2>&1 &
+    echo $!
+    sleep 0.2
+}
+
+# A run whose build has just ended is the case this check is for: the run that comes next takes
+# slot 0 as the build's process exits -- no lease, no poll of the loop, no clock-based pause. The
+# first run writes the time just before it exits, so the gap between the release and the take is
+# measurable. A reserved caller also takes slots 1 and 2 when 0 is held (that is how the seat is
+# never blocked by a lane), so the take that is timed is the one made with 0 free.
+st_returns_at_once() {
+    local holder exited index acquired
+    ( exec 9>"$st_dir/build-0.lock"
+      flock -n 9
+      sleep 1
+      date +%s%N > "$st_dir/exited" ) >/dev/null 2>&1 &
+    holder=$!
+    wait "$holder"
+    exited=$(cat "$st_dir/exited" 2>/dev/null) || return 1
+    index=$(st_index build --reserved) || return 1
+    acquired=$(date +%s%N)
+    [ "$index" = 0 ] && [ $(( acquired - exited )) -lt 300000000 ]
+}
+
+# A lane caller is offered slots 1 and 2 only: with both held and slot 0 free, it keeps waiting
+# instead of falling back to the reserved slot.
+st_lane_waits_for_zero() {
+    local one two rc zero
+    one=$(st_hold 20 build-1)
+    two=$(st_hold 20 build-2)
+    timeout 3 env CAMEL_SLOT_DIR="$st_dir" bash "$0" take build >/dev/null 2>&1
+    rc=$?
+    zero=$(st_index build --reserved 2>/dev/null)
+    kill "$one" "$two" 2>/dev/null
+    wait 2>/dev/null
+    [ "$rc" = 124 ] && [ "$zero" = 0 ]
+}
+
+self_test() {
+    st_dir=$(mktemp -d "${TMPDIR:-/tmp}/host-slots-selftest.XXXXXX") || die "cannot make a scratch slot directory"
+    trap 'rm -rf "$st_dir"' EXIT
+    st_check "a lane caller is given slot 1, never the reserved slot 0" [ "$(st_index build)" = 1 ]
+    st_check "a reserved caller is given slot 0" [ "$(st_index build --reserved)" = 0 ]
+    st_check "slot 0 goes to the next run as the build's process exits, not on a poll" st_returns_at_once
+    st_check "a lane caller does not take slot 0 while the seat holds it" st_lane_waits_for_zero
+    echo "selftest: $st_checks checks, $st_failed failed"
+    [ "$st_failed" = 0 ]
+}
+
 case "${1:-}" in
+    self-test)
+        self_test
+        exit $?
+        ;;
     take)
         shift
         kind="${1:-}"; [ -n "$kind" ] && shift
