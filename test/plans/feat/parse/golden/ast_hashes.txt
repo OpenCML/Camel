@@ -113,8 +113,8 @@ f4de49be2b0fe9c9 ok probes/probe_d013.cml
 5e54279652926a8e no probes/probe_d015.cml
 198356dc5550f642 no probes/probe_d016.cml
 6a3e3884fc73d315 ok probes/probe_d017.cml
-142b697311de3c53 ok probes/probe_d018.cml
-372e4a55e4dce770 ok probes/probe_d019.cml
+2d69155f03b7eebc no probes/probe_d018.cml
+061bc4fd70b4d4a1 no probes/probe_d019.cml
 aaada363d4da2dd7 no probes/probe_d020.cml
 5e54279652926a8e no probes/probe_d021.cml
 5e54279652926a8e no probes/probe_d022.cml
@@ -908,6 +908,8 @@ d3f4f6b6bc8ef89c ok test/cases/compile/chain/effect_call_first.cml
 4d872270944fe463 ok test/cases/compile/chain/effect_call_second.cml
 4e805da3e89505b3 ok test/cases/compile/chain/fault_call_first.cml
 84d8b3df0943b77e ok test/cases/compile/chain/fault_call_second.cml
+8c011cf8ef9238cc ok test/cases/compile/chain/inline_sync_first.cml
+61391080520e8c12 ok test/cases/compile/chain/inline_sync_second.cml
 d4289659aa6cd1b1 ok test/cases/compile/chain/pure_call_first.cml
 c2453bcd7060d6ba ok test/cases/compile/chain/pure_call_second.cml
 f10183962ffb8648 ok test/cases/compile/check/clean.cml
@@ -975,7 +977,7 @@ b2b17de5eecc1a9b ok test/cases/compile/contextual_empty_array/still_refused.cml
 22a53ddac51719de ok test/cases/compile/conversions/type_variable.cml
 d5e818c2eca46e88 ok test/cases/compile/copy_identity/plain.cml
 225f13c336a8001f ok test/cases/compile/copy_identity/shadowed.cml
-a8c53e1aea2bceaa ok test/cases/compile/decorators/block_mismatch.cml
+3ab991ab4bc246b1 no test/cases/compile/decorators/block_mismatch.cml
 80e0a5fc46469505 no test/cases/compile/diag_fixes/leading_zero_09.cml
 64c106a8b1db6b93 ok test/cases/compile/diag_json/div_zero.cml
 bd359d7b09c30e47 ok test/cases/compile/diag_json/dropped_effects.cml
@@ -1180,7 +1182,7 @@ a9e4e7588dcbd1dd ok test/cases/compile/generic_join/named_anonymous.cml
 3d6b74d542a341a5 ok test/cases/compile/generics/err_body.cml
 9cd61697e269d8f8 ok test/cases/compile/generics/err_count.cml
 34b29da3066fa951 ok test/cases/compile/generics/err_decl_name.cml
-fa116b13a39fa1c2 ok test/cases/compile/generics/err_decorated.cml
+be501588a6fbca47 no test/cases/compile/generics/err_decorated.cml
 f3c2116852d6c138 ok test/cases/compile/generics/err_deep.cml
 dbaf386878238320 ok test/cases/compile/generics/err_deep_types.cml
 ceacf8595504d754 ok test/cases/compile/generics/err_export_body.cml
@@ -1931,7 +1933,7 @@ ccbf8203941d39af ok test/cases/compile/semantic/body_gives_no_value.cml
 733bd9ec1ded4ce6 ok test/cases/compile/semantic/body_gives_no_value_void_tail.cml
 8de963b81f0366e6 ok test/cases/compile/semantic/branch_element_type_mismatch.cml
 c74661fe0eceb49e ok test/cases/compile/semantic/branch_return_mismatch.cml
-bbad8b887b06e75d ok test/cases/compile/semantic/decorator_nonfunc_return.cml
+3b577992d7299734 no test/cases/compile/semantic/decorator_nonfunc_return.cml
 58550f9812a59cd9 ok test/cases/compile/semantic/duplicate_struct_field.cml
 ad2df6df7de458d7 ok test/cases/compile/semantic/enum_where_type_expected.cml
 03ce476584a4ed32 ok test/cases/compile/semantic/field_type_forward_reference.cml
@@ -3283,6 +3285,7 @@ bbf996dee787eccf ok test/cases/linear/loops/arm_loops.cml
 41af9ad54a49151b ok test/cases/linear/loops/arm_loops_edges.cml
 0b67a8a67b3b2998 ok test/cases/linear/loops/captures.cml
 dc267e3f74c06d34 ok test/cases/linear/loops/captures_constants.cml
+a247405fd0048d57 ok test/cases/linear/loops/carried_var_after_stream_loop.cml
 cc70c9e07769ef04 ok test/cases/linear/loops/collection.cml
 77f450f79ad00446 ok test/cases/linear/loops/collection_in_place.cml
 93c2fcb408665c34 ok test/cases/linear/loops/collection_large.cml
@@ -3440,6 +3443,7 @@ ee407bffb3363d2a ok test/cases/modules/graph_handles_compare.cml
 e4b8add8ff8f56a9 ok test/cases/modules/graph_kinds.cml
 582e1f7ec90cf0ee ok test/cases/modules/graph_read.cml
 6a1cc1e619ff48ed ok test/cases/modules/graph_types.cml
+11f6ec77a17e89d2 ok test/cases/modules/graph_view_node_count.cml
 1586bc554ecef2aa ok test/cases/modules/host_array_access.cml
 5e3212f50f16964e ok test/cases/modules/operator_faults.cml
 0869c6a75d9aa6e9 ok test/cases/modules/struct_predicates.cml
@@ -3576,6 +3580,7 @@ c91b9cf37b507192 ok test/cases/modules/autodiff/library_reshape_both_legs.cml
 bc2b306bd92ea982 ok test/cases/modules/autodiff/library_reverse_softmax_layer_norm_pow.cml
 2d5b56fe5e32d899 ok test/cases/modules/autodiff/library_reverse_sum_to.cml
 5222d7f18541479c ok test/cases/modules/autodiff/library_row_take_cast_index.cml
+e486f2059d58f287 ok test/cases/modules/autodiff/library_scalar_weight_f16_in_tensor_loop.cml
 4cde478601c400da ok test/cases/modules/autodiff/library_scalar_weight_in_tensor_loop.cml
 e418c09aaae96f33 ok test/cases/modules/autodiff/library_scalar_width.cml
 35dd0508ebfcb5be ok test/cases/modules/autodiff/library_slice_both_legs.cml
@@ -5166,7 +5171,7 @@ b4f87dc8815fbd31 ok test/cases/tools/facts/a_gradient_value.cml
 71e70ae6bd435db7 ok test/cases/tools/facts/two_functions.cml
 3d745e647211d229 ok test/cases/tools/grammar/comments.cml
 37fcc88b5bb3b3c2 no test/cases/tools/grammar/context_keywords.cml
-6024145b1d660aa6 ok test/cases/tools/grammar/functions.cml
+194b9a1b8816d3ec no test/cases/tools/grammar/functions.cml
 909b245118d0752a ok test/cases/tools/grammar/keywords.cml
 6506b80e4d556aab no test/cases/tools/grammar/literals.cml
 d815d2e33168dc60 ok test/cases/tools/grammar/modules.cml
