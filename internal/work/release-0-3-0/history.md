@@ -753,3 +753,16 @@ enamed = 0、真缺 0。
 - **“清遗留”落地时发现：旧痕迹大半不是代码注释，而是读数记录**（两条车道独立停在干净点，都没落笔）。`benchmarks/**` 103 条的四分类实测：**代码注释 34**（要清）、**README 读数记录与复核表 35**（数据，不动）、**`paper-data` 34**（数据）、标题/术语误报含在 35 里。按“删出处/日期”改 README 复核表等于删掉读数的依据（`| 2026-11-28 | out/latest，revision d054ae0a4b | …`），与“不改读数与期望值”直接对撞 ⇒ **口径改为“只清代码注释里的纯历史”，记录按数据跳过并单列**，完成线写成 `103 → N（清掉）＋ M（未动）`，不再写“降到 0”。`scripts/**` 56 条分三类：纯历史可整句删（8–10 条）｜日期即读数出处（删了句子就空，保留）｜指向 `internal/` 过程路径（判据 `check-process-traces.mjs:205` 明写 `internal/` 除非后跟 `tools|work|include` 一律判，改法是**改成自足说法**，不是改措辞）。**教训：按目录数字派活之前，先看一眼那个目录里命中的是注释还是记录。**
 - **`check-process-traces.mjs:205` 的判据形状（读源码得来）**：`internalPointerAlternative = '(?<!tiles/)internal/(?!tools\b|work\b|include\b)'` —— 注释指向 `internal/collab|reports|...` 一律算痕迹，但 `internal/tools|work|include` 是代码目录、放行。另有 `machinePathAlternatives`（`[A-Z]:\Temp|Projects\`、`Camel-wt`）、`handoverAlternative`（`internal/(questions|plans|reports|reviews|archive)/`）、`namedCommitAlternatives`（`commit <hex>` 与反引号里的 7–40 位十六进制）。
 - **点不中用例时最常见的误读：“没跑”被当成“没红”**。`-Entry` 要写 `<plan id>/<case 名>[.<后端>]`，**必须是精确名**，从 `--list-cases <计划> --tier <层>` 取，不照晋级表抄；只有 `backends` 展开成多份的条目才带 `.<后端>` 后缀，**单后端条目写 `名字.*` 匹配不上**（跑器按字面点匹配，`.*` 不当可选后缀），被拒时报错会给最近的名字，先看那里。**点名后端副本必须同时给 `-Backends nvm,fvm,jit,prl`**：快层默认选择面只有默认后端一份，晋级表有 `.nvm/.jit/.prl` 是因为那次读法取 `backends: all` 自动展开。**未匹配 ⇒ `RUN_EXIT=2`、无 `[SUMMARY]`，这是“没跑”，不是“没红”。**（`lane-prl-each-race` 两趟二分都停在这里，零条有效读数；`lane-libcamel-s2` 另撞到“不带计划 id 前缀时 `0 started` 伪装成跑过”。）
+## 2026-12-08T05:55+08:00 协调者：夜里三处的账，与一处次序死结
+
+**一、发布卡住的地方不在判据，在次序。** `scripts/promote.mjs:2367-2377` 的 `promotionCardRows` 从**被评树**读卡表（`git show ${tip}:internal/reports/<date>-promotion-reds-cards.tsv`），文件头也把这条写成规矩。可是新红是**量完之后**才开的卡，行落在当前尖 ⇒ 那一趟永远看到同样的新红，`willPublish = publish && newReds.length === 0` 永远不成立。四族 11 条新红已按族落进卡表（114 行），仍发不出去。处置：从当前尖重新量一趟（尖上已有卡、又进了止血修复，本来就该重量），并让发布那一步改读**发布那一刻 integration 尖**上的同一张表、把读到的 sha 记进记录 `cards_read_at`。
+
+**二、止血那一笔的形状。** 远端脚本 `echo __CAMEL_REMOTE_EXIT__` 之后、`exit` 之前加 `exec 1>&- 2>&-`：`tee` 的输入就是那个 shell 的标准输出，不先关掉它，`tee` 收不到 EOF，`run.sh` 的 `do_wait` 永不返回。判据是两件事同时成立——`.out` 末尾有退出标记，且宿主上该 run 的 bash 与 tee 已消失。**在它落尖之前，合并位的每一批都会停在收尾处**，所以这一笔单独先合，另一格让路。
+
+**三、检查把“读数记录”也算成痕迹。** 全树 1412 条里，`examples/` 36 → 0、`showcase/` 56 → 0 是真正清掉的；`benchmarks/` 那 103 条里真叙述只 1 条，其余是组名标签、复核记录、paper-data 与用法出处；`docs/technical` 的命中大半是“测量（某日、某机、某构建）”这类**数字的限定条件**，删了数就没出处。处置：把**读数记录页**加进检查原有的按路径排除表（不另开第二张），**只按指名页或文件名模式加、不按目录加**（目录里有程序），代码文件一律不排除；完成线写成“清掉 N、记录与误报 M”。收窄后实测 1412 → 1360，降幅 52；被放回的 25 条正是 `paper-data/` 里的程序文件。
+
+**四、一条量具事实。** `test/plans/feat/parse/golden/ast_hashes.txt` 故意的**不在** `scripts/generated-files.json` 里（那份文件的 `about` 写明它的录制要跑编出来的编译器）⇒ **合并批不重生成它**，改了 `.cml` 注释的枝必须自己在宿主重记那一行。而这份表与树面本就对不上，两份读数互相矛盾（工作站只读 stale 30、宿主整表另报一批增删），已单开一件。
+
+**五、宿主侧探针的回传面。** 运行器只回传 status/退出码/信号与失败用例的**最后 4 行** stderr，`summary.json` 里没有 stdout/stderr 字段 ⇒ 探针要把答案**编码进退出码或信号**；“改完读数不变”只能证伪一个假设，不能证明另一个。
+
+**六、一处提交消息的坑。** 提交消息也在 `--range` 的痕迹自查范围内：`refactor stage`、`the author's ruling` 这类字样会被判红，改法是写“那次布局是为哪个阶段商定的”“按设计原则某一节”，既去掉角色与归属，又保住“这里有个未决问题”这个信息。
