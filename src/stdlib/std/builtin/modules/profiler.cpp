@@ -8,10 +8,10 @@ using namespace camel::core::module;
 using namespace camel::core::type;
 
 #ifndef NDEBUG
-#include "../../../../tools/profiler/advanced/advanced_tracer.h"
-#include "../../../../tools/profiler/analysis/statistics.h"
-#include "../../../../tools/profiler/core/trace.h"
-#include "../../../../tools/profiler/tracers/call_tracer.h"
+#include "src/kernel/profile/advanced/advanced_tracer.h"
+#include "src/kernel/profile/analysis/statistics.h"
+#include "src/kernel/profile/core/trace.h"
+#include "src/kernel/profile/tracers/call_tracer.h"
 #include <fstream>
 #include <iostream>
 

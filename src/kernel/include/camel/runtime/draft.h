@@ -1853,7 +1853,7 @@ bool isUnreadClosure(const GraphDraft &draft, gc_node_ref_t node);
 /// return, the norm and `with` ports, the closure nodes it exports -- over the norm, `with`,
 /// control and sync inputs, with a loop's region ports. A node outside it can
 /// never be run or read by the program, so a value it reads is read by nobody. Sorted by ref.
-/// One implementation: `camel::compile::gir::liveDraftNodes` is this function, and every caller
+/// One implementation: the compiler's own `liveDraftNodes` is this function, and every caller
 /// that needs the set asks it here rather than walking the graph again.
 std::vector<gc_node_ref_t> liveNodesOf(const GraphDraft &draft);
 

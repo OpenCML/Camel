@@ -18,9 +18,9 @@ namespace profiler {
 struct PerfettoTraceEvent {
     std::string name;
     std::string category;
-    char phase = 0; // 'B'=Begin, 'E'=End, 'I'=Instant
+    char phase         = 0; // 'B'=Begin, 'E'=End, 'I'=Instant
     uint64_t timestamp = 0;
-    uint32_t threadId = 0;
+    uint32_t threadId  = 0;
     uint32_t processId = 1;
 
     std::string args;
@@ -43,7 +43,7 @@ class PerfettoIntegration {
 
     void openPerfettoInBrowser(bool auto_open = true);
 
-    PerfettoIntegration() = default;
+    PerfettoIntegration()  = default;
     ~PerfettoIntegration() = default;
 
     friend class AdvancedTracer;

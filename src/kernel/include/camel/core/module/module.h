@@ -23,10 +23,6 @@
 #include "camel/core/operator_semantics.h"
 #include "camel/core/resource_semantics.h"
 
-namespace camel::compile::gir {
-class DraftGraphBuilder;
-}
-
 namespace camel::core::module {
 
 namespace detail {
@@ -73,7 +69,10 @@ class Entity {
     /// depend on camel/core/tags.h (which depends on this one).
     using tag_payload_t       = uint32_t;
     using node_payload_t      = void *;
-    using graph_payload_t     = std::shared_ptr<camel::compile::gir::DraftGraphBuilder>;
+    /// A graph a module exports, and a set of them: opaque here for the same reason as the
+    /// generic templates below. The representation is the GIR builder's, and the compiler casts
+    /// the handle back where it uses one; the runtime side carries it and never looks inside.
+    using graph_payload_t     = std::shared_ptr<void>;
     using graph_set_payload_t = std::vector<graph_payload_t>;
     using graph_set_ptr_t     = std::shared_ptr<graph_set_payload_t>;
     /// The generic functions exported by a module written in Camel under one name: the list of the

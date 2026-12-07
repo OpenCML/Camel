@@ -32,11 +32,11 @@
 #include "camel/utils/path.h"
 #include "config.h"
 #include "module_failures.h"
+#include "src/kernel/profile/advanced/advanced_tracer.h"
+#include "src/kernel/profile/core/trace.h"
 #include "src/stdlib/std/gir/dot/graphviz.h"
 #include "src/stdlib/std/tns/topo_node_seq.h"
 #include "src/tools/codegen/source/generator.h"
-#include "src/tools/profiler/advanced/advanced_tracer.h"
-#include "src/tools/profiler/core/trace.h"
 
 #include <algorithm>
 #include <chrono>

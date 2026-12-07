@@ -18,7 +18,7 @@ TraceSender::~TraceSender() { stop(); }
 
 void TraceSender::start() {
     running_ = true;
-    thread_ = std::thread(&TraceSender::run, this);
+    thread_  = std::thread(&TraceSender::run, this);
 }
 
 void TraceSender::stop() {
@@ -46,11 +46,11 @@ void TraceSender::run() {
 
                 nlohmann::json json_event;
                 json_event["name"] = e.name;
-                json_event["cat"] = e.cat;
-                json_event["ph"] = e.ph;
-                json_event["ts"] = e.ts;
-                json_event["pid"] = e.pid;
-                json_event["tid"] = e.tid;
+                json_event["cat"]  = e.cat;
+                json_event["ph"]   = e.ph;
+                json_event["ts"]   = e.ts;
+                json_event["pid"]  = e.pid;
+                json_event["tid"]  = e.tid;
 
                 if (!e.args.empty()) {
                     try {

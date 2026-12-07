@@ -137,7 +137,8 @@ Type *Builder::visitType(const AST::node_ptr_t &ast) {
         throw BuildAbortException();
     }
 
-    if (auto *recorder = context_ ? context_->semanticRecorder() : nullptr) {
+    if (auto *recorder = static_cast<camel::compile::SemanticRecorder *>(
+            context_ ? context_->semanticRecorder() : nullptr)) {
         recorder->typeExpression(ast->load()->origin(), res);
     }
     LEAVE("Type");
@@ -1832,7 +1833,8 @@ Type *Builder::lookupType(const Reference &ref, const AST::node_ptr_t &ast) {
     // type is declared, when the declaration is in the sources (not for a built-in name or a
     // type variable). The language server reads this instead of resolving type names itself.
     const auto report = [&](Type *type, origin_id_t decl) -> Type * {
-        if (auto *recorder = context_ ? context_->semanticRecorder() : nullptr) {
+        if (auto *recorder = static_cast<camel::compile::SemanticRecorder *>(
+                context_ ? context_->semanticRecorder() : nullptr)) {
             recorder->typeReferenced(ast->load()->origin(), ref.ident(), decl, type);
         }
         return type;

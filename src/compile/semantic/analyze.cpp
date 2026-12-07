@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <memory>
 #include <set>
 #include <sstream>
 #include <unordered_map>
@@ -898,9 +899,13 @@ class ModelBuilder {
                 }
             }
         } else if (EntityAccess::isGraphSet(entity)) {
-            const auto &graphs = EntityAccess::graphSet(entity);
-            if (graphs) {
-                for (const auto &graph : *graphs) {
+            // What the entity carries is the module layer's opaque handle, and this reader is one
+            // that knows what it points at (camel/compile/gir/draft_graph_builder.h).
+            const auto &handles = EntityAccess::graphSet(entity);
+            if (handles) {
+                for (const auto &handle : *handles) {
+                    const auto graph =
+                        std::static_pointer_cast<camel::compile::gir::DraftGraphBuilder>(handle);
                     if (!graph) {
                         continue;
                     }
@@ -920,7 +925,8 @@ class ModelBuilder {
                 ext.signatures.push_back(sourceSpelling(signature));
             }
         } else if (EntityAccess::isDecoratedGraph(entity)) {
-            const auto &graph = EntityAccess::decoratedGraph(entity);
+            const auto graph = std::static_pointer_cast<camel::compile::gir::DraftGraphBuilder>(
+                EntityAccess::decoratedGraph(entity));
             if (graph && graph->funcType()) {
                 ext.signatures.push_back(sourceSpelling(graph->funcType()->toString()));
             }

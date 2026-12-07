@@ -44,14 +44,14 @@ void CallTracer::functionEnter(const std::string &func_name, const std::string &
 
         CallFrame frame;
         frame.function_name = func_name;
-        frame.file = file;
-        frame.line = line;
-        frame.start_time = timestamp;
-        frame.depth = call_stack_.size();
+        frame.file          = file;
+        frame.line          = line;
+        frame.start_time    = timestamp;
+        frame.depth         = call_stack_.size();
 
         call_stack_.push_back(frame);
 
-        auto &stats = function_stats_[func_name];
+        auto &stats         = function_stats_[func_name];
         stats.function_name = func_name;
         stats.call_count++;
     }
@@ -214,16 +214,16 @@ void CallTracer::setMinDuration(uint64_t microseconds) { min_duration_ = microse
 void CallTracer::setOutputFile(const std::string &filename) { output_file_ = filename; }
 
 void CallTracer::startTracing() {
-    function_tracing_enabled_ = true;
-    memory_tracing_enabled_ = true;
-    io_tracing_enabled_ = true;
+    function_tracing_enabled_  = true;
+    memory_tracing_enabled_    = true;
+    io_tracing_enabled_        = true;
     exception_tracing_enabled_ = true;
 }
 
 void CallTracer::stopTracing() {
-    function_tracing_enabled_ = false;
-    memory_tracing_enabled_ = false;
-    io_tracing_enabled_ = false;
+    function_tracing_enabled_  = false;
+    memory_tracing_enabled_    = false;
+    io_tracing_enabled_        = false;
     exception_tracing_enabled_ = false;
 }
 
@@ -248,7 +248,7 @@ void CallTracer::generateReport() {
     size_t index = 0;
     for (const auto &pair : function_stats_) {
         const std::string &func_name = pair.first;
-        const CallStats &stats = pair.second;
+        const CallStats &stats       = pair.second;
 
         if (index > 0) {
             file << ",\n";

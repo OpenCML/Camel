@@ -189,10 +189,6 @@ set(CAMEL_LAYOUT_BLOCK_tools_ROOTS
     ${PROJECT_SOURCE_DIR}/src/tools
     ${PROJECT_SOURCE_DIR}/src/tools/codegen/source
     ${PROJECT_SOURCE_DIR}/src/tools/debugger/src
-    ${PROJECT_SOURCE_DIR}/src/tools/profiler/advanced
-    ${PROJECT_SOURCE_DIR}/src/tools/profiler/analysis
-    ${PROJECT_SOURCE_DIR}/src/tools/profiler/core
-    ${PROJECT_SOURCE_DIR}/src/tools/profiler/tracers
 )
 
 set(CAMEL_LAYOUT_CATCHALL_ROOTS
@@ -305,10 +301,6 @@ set(CAMEL_LAYOUT_CATCHALL_ROOTS
     ${PROJECT_SOURCE_DIR}/src/tools
     ${PROJECT_SOURCE_DIR}/src/tools/codegen/source
     ${PROJECT_SOURCE_DIR}/src/tools/debugger/src
-    ${PROJECT_SOURCE_DIR}/src/tools/profiler/advanced
-    ${PROJECT_SOURCE_DIR}/src/tools/profiler/analysis
-    ${PROJECT_SOURCE_DIR}/src/tools/profiler/core
-    ${PROJECT_SOURCE_DIR}/src/tools/profiler/tracers
 )
 
 if(CAMEL_LAYOUT_TRANSITIONAL)
@@ -447,12 +439,13 @@ function(camel_layout_add_blocks)
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
         endif()
         if(_block STREQUAL "tools")
+            # The profiler is not here: the built-in operators and `fvm` call it at run time, so its
+            # four directories moved to `src/kernel/profile/` and the `kernel_core` glob walks them
+            # (`docs/design/...`/`libcamel-split-design` 5.1 item 4). What is left of
+            # `src/tools/profiler` is `main.cpp`, the source of the `camel-pr` executable, which no
+            # block owns.
             file(GLOB_RECURSE _sources
                 "${PROJECT_SOURCE_DIR}/src/tools/codegen/source/*.cpp"
-                "${PROJECT_SOURCE_DIR}/src/tools/profiler/advanced/*.cpp"
-                "${PROJECT_SOURCE_DIR}/src/tools/profiler/analysis/*.cpp"
-                "${PROJECT_SOURCE_DIR}/src/tools/profiler/core/*.cpp"
-                "${PROJECT_SOURCE_DIR}/src/tools/profiler/tracers/*.cpp"
             )
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
         endif()

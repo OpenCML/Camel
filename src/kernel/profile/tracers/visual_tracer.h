@@ -30,7 +30,7 @@ class VisualTracer {
     void recordCounter(const std::string &name, int value, const std::string &cat = "default");
 
   private:
-    VisualTracer() = default;
+    VisualTracer()  = default;
     ~VisualTracer() = default;
 
     bool tracing_enabled_ = false;
