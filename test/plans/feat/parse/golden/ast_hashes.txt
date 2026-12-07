@@ -2459,6 +2459,7 @@ db48ff93660a030f ok test/cases/compile/transforms/stated_mean_axis_gradient_squa
 ec7a2d8c59b672bb ok test/cases/compile/transforms/stated_sum_answered_by_the_engine.cml
 acc75cbf8aabc0c3 ok test/cases/compile/transforms/stated_sum_axis_gradient.cml
 df66b11fc34c922a ok test/cases/compile/transforms/stated_sum_axis_gradient_negative_axis.cml
+6cd5352ca91f6aeb ok test/cases/compile/transforms/stated_sum_axis_negative_axis_refused.cml
 2ce110be50eefe6a ok test/cases/compile/transforms/stated_sum_extents_refused.cml
 fc787aa0c1e52a40 ok test/cases/compile/transforms/stated_sum_gradient.cml
 d916d73b1ccc721b ok test/cases/compile/transforms/stated_take_answered_by_the_engine.cml
