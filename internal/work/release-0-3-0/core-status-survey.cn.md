@@ -33,7 +33,7 @@
 - **dm/core-no-publish-2**：behind 3172 / 5 / 9 / 12-02 / 32 文件 +202 −519。内容："函数值就是它的图、提交返回新程序不发布"（`3f78d16c71`）、"pass 产出的程序一出手就被持有"（`9046bbc27f`）。**可复用，是语义层半边的现成答案**，重放而非合并。
 - **dm/core-program-tables**：behind 2931 / 9 / 9 / 12-02 / 39 文件 +519 −609。含 `no-publish-2` 的三笔，另加稀疏程序表、原生内存图计数。**可复用**，与上一条同批重放。
 - **dm/core-transforms**：behind 3010 / 56 / 41 / 12-02 / 128 文件 +8775 −6484。已被 `review-transforms-loop-cuts` 等分头取代大半；**当作取料库，不整枝合**。
-- **dm/core-transforms-2**：behind 2881 / 4 / 18 / 12-03 / 63 文件。jvp 经事务取草稿、var 参数具名拒绝、split 闭包调用切法。不在尖上的 3 笔（`jvp.cpp`、`split*.cpp`）归区⑥的 jvp 摘取，单独派。
+- **dm/core-transforms-2**：behind 2881 / 4 / 18 / 12-03 / 63 文件。jvp 经事务取草稿、var 参数具名拒绝、split 闭包调用切法。这几笔都已在尖上（尖上有同题重做的提交，源码与用例逐字相同）。
 - **dm/core-split-arms**：behind 3357 / 31 / 32。内容已在 core-transforms 线上。**过时，删**（留标签）。
 - **dm/core-branch-library**：behind 3357 / 42 / 34 / 82 文件。并入 core-transforms 的取料枝。**过时**。
 - **dm/core-edges-storage**（6 笔）、**-s3**（12 笔）、**-autodiff-cycle**（61 笔）：behind 2688–3164，冲突 54/42/46 个文件。内容是"退休控制边、同步/顺序边成输入表的组"与随之而来的位置、门、链修复；integration 上该机制已以另一种形态落地（`graph.h:322-332` 的 `withOff/syncOff/orderOff`，`draft_view.h:28`）。**过时**；但 `edges-s3` 与 `autodiff-cycle` 里是按提交写的缺陷修复（"一个闸门替它的语句交出值""fold screen 合并事实"），要逐笔判是否仍成立，**不要合**。
@@ -92,7 +92,7 @@
 规模按"小≈1–3 天一个代理、中≈一周一个代理、大≈两周或两个代理分区"。同时改代码要编译的至多 5 个。
 
 **第 1 周（12-07–13）**
-1. 旧枝摘取：已核，`core-repetition-fixes`、`core-macro-transforms-2`、`core-jit-classb`、`review-multi-resource` 要摘的都已在尖上，这一项没有活。
+1. 旧枝摘取：已核，`core-repetition-fixes`、`core-macro-transforms-2`、`core-jit-classb`、`core-transforms-2`、`review-multi-resource` 要摘的都已在尖上，这一项没有活。
 2. SSA 尾巴（中，1 代理）：`TupleType::cell_` 与 `isCell` 50 处、`rt::Cell` 导出器、18 条尖侧存量红（先对照真实 `std::jgir`）。理由：判据"cell 计数为 0"是三件事项共用的收口条件。
 3. 视图读者迁移第一半（大，2 代理分区）：A 管 `kernel/runtime` 与 `exec`（`graph.cpp`、`resources.cpp`、`exec_plan.cpp`、`taskflow.cpp`），B 管 `stdlib` 的遍与导出（`pullback.cpp`、`onnx`、`macro/eval.cpp`、`opt/*`）。目标：`node-kinds-baseline` 与 `check-edge-kind-layer` 降到可当硬门槛。**这是流的核心开工前必须过的一关**，所以放最前。
 4. 覆盖层草稿的施工规格（设计，我这边，0 编译代理）：把 `abstractions.cn.md` 第 2 节写成可施工页，列出 12 处 decode 调用点各自改法。
@@ -102,7 +102,7 @@
 1. 语义层半边（中，1 代理）：重放 `core-no-publish-2` 与 `core-program-tables` 的 14 笔（各 9 个冲突文件），删 `installRuntimeProgramIfCurrent`、`currentRuntimeProgram`、`retargetFunctions`、比较并交换、合并。理由：它是 `libcamel` 拆分（也在本周）与环境表的前置，而且已有现成答案。
 2. 视图读者迁移第二半 + 边尾巴（中，1 代理）：`LastCtrlInput` 更名、注释、`LinkType`、守护改硬门槛。
 3. 覆盖层草稿施工（大，2 代理分区）：内核的覆盖层与索引补丁 ∥ 调用点逐个切换（12 处）。**只在流的核心的内核改动落地之后接**，否则两边抢 `draft*.cpp` 与 `graph.h`；若流的核心要先落，把本条挪到第 3 周头。
-4. `core-transforms` 摘取（中，协调者车道配合）：`core-transforms-2` 不在尖上的 3 笔、`import-transforms-refusals` 取料、`jvp` 用 Camel 写之前先完成第 4 步。理由：这条在排期第 2 周里已是协调者的活，我这边只给取料清单。
+4. `core-transforms` 摘取（中，协调者车道配合）：`import-transforms-refusals` 取料、`jvp` 用 Camel 写之前先完成第 4 步。理由：这条在排期第 2 周里已是协调者的活，我这边只给取料清单。
 
 **第 3 周（12-21–26）**
 1. `Program` / `GraphId` 退场与环境表（大，2 代理分区）：a) 函数值直接持有图，`Function` 去掉 `Program*`/`GraphId`（kernel 392 处）；b) stdlib 与 compile 的 `GraphId` 迁走（226+56 处）。依据 `environment-table.cn.md`。要在 `libcamel` 拆分稳定后做。
