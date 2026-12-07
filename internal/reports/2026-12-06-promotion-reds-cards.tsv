@@ -137,3 +137,10 @@ runtime.range_function_value	range_function_value.element	C-1207-525
 # before that commit, and the case has been red since promotion 147.
 mm.writings	rules.from_functions	C-1207-527
 mm.writings	rules.greedy	C-1207-527
+# An environment entry, not a card: `env-load-1207` is the host's load on the evening of 2026-12-07,
+# and it owns the cases that went red only because the host was carrying more work than it has cores.
+#   compile.native_declarations/native.tiles_declaration_import: timed out on the first pass (killed
+#     after 12312 ms) and passed in 4.09 s on re-run, at load 105.36 of 32 cores (1m/5m/15m 105.36
+#     81.39 69.81). A load timeout is not a red: the case holds the same reading it held on 150, and
+#     the entry is named here so a later promotion that meets it again says which load it met.
+compile.native_declarations	native.tiles_declaration_import	env-load-1207
