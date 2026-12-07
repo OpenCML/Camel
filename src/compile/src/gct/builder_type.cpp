@@ -655,6 +655,26 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
                 throw BuildAbortException();
             }
             Type *const type = visitType(paramPair->at(0));
+            // The default of a `constas` parameter (design principles 4.4): the same rule as
+            // the parameters of the `with` list, whose compile-time values are the same kind of
+            // parameter (design principles 5.4). The expression is lowered here, in the scope of
+            // the signature; GIR evaluates it where the declaration is, once, and fills the
+            // value into each call that leaves the parameter out.
+            node_ptr_t defaultExpr = nullptr;
+            const auto &dataNode =
+                paramPair->size() > 1 ? paramPair->optAtAs<AST::DataLoad>(1) : nullptr;
+            if (dataNode) {
+                defaultExpr         = visitData(dataNode);
+                lastNormDefaultName = name;
+            } else if (!lastNormDefaultName.empty()) {
+                diags_->of(SemanticDiag::ParamAfterDefault)
+                    .at(paramLoad->tokenRange())
+                    .commit(name, lastNormDefaultName);
+                throw BuildAbortException();
+            }
+            defaults.norm.back() = {
+                defaultExpr,
+                dataNode ? dataNode->load()->origin() : camel::source::kInvalidOriginId};
             if (!paramNames.insert(name).second) {
                 diags_->of(SemanticDiag::DuplicateParameter)
                     .at(paramLoad->tokenRange())

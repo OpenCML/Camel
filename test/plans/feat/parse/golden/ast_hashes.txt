@@ -969,6 +969,7 @@ bfc34c7fdcaab3b6 ok test/cases/compile/constas/constas_twice.cml
 018aff77f9488c7e ok test/cases/compile/constas/constas_type_not_int.cml
 9a5be06eff80a92a ok test/cases/compile/constas/constas_unused.cml
 061f3e26f298fbe7 ok test/cases/compile/constas/constas_value_not_constant.cml
+a6a02c47f2a38986 ok test/cases/compile/constas/constas_with_param.cml
 9734e4841f851e56 ok test/cases/compile/constas/constas_with_rest.cml
 974a855eea2f230e ok test/cases/compile/contextual_empty_array/all_literal.cml
 3703dcf15d767e2f ok test/cases/compile/contextual_empty_array/named_sibling.cml
@@ -1769,6 +1770,8 @@ d652f16bd631fda8 ok test/cases/compile/overloads/range_map.cml
 ff2fbbb9a304fad1 ok test/cases/compile/overloads/single_entering.cml
 9b8a52aca591d6e0 ok test/cases/compile/overloads/when_ordinary_disjoint.cml
 fdb23defc4b04eb0 ok test/cases/compile/param_defaults/after_default.cml
+e5dfe82ea10024a3 ok test/cases/compile/param_defaults/constas_default.cml
+f4764fd68afd87d0 ok test/cases/compile/param_defaults/constas_default_after.cml
 93654268ed1b115d ok test/cases/compile/param_defaults/default_not_constant.cml
 becd766ab50073c5 ok test/cases/compile/param_defaults/default_null_not_nullable.cml
 33e968ab7d7c870d ok test/cases/compile/param_defaults/default_nullable.cml

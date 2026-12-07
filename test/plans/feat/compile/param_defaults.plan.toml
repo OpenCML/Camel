@@ -23,6 +23,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
+name = "param_defaults.constas_default"
+desc = "A `constas` parameter of the ordinary list may write a default like any parameter (design principles 4.4, 5.4): `scale(4)` takes the declaration's constant `n = 3`, `scale(4, 5)` writes the value at the parameter's position, and both are instances of the one declaration with no runtime port for `n`."
+kind = "behavior"
+case = "../../../cases/compile/param_defaults/constas_default.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "12\n20\n12\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
 name = "param_defaults.positional_after_name"
 desc = "A positional argument may not follow a named one: `f(a: 1, 2)` is ParamArgumentPositionalAfterNamed, at the argument out of place, and the report names the call."
 kind = "negative"
@@ -84,6 +97,19 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamAfterDefault"
 expect_diagnostic_line = 6
 expect_output_contains = ["The parameter 'b' has no default and follows 'a'"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "param_defaults.constas_default_after"
+desc = "A `constas` parameter with a default is a parameter of the ordinary list like any other: one without a default may not follow it, and the declaration is ParamAfterDefault at the later parameter."
+kind = "negative"
+case = "../../../cases/compile/param_defaults/constas_default_after.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ParamAfterDefault"
+expect_diagnostic_line = 7
+expect_output_contains = ["The parameter 'x' has no default and follows 'n'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 

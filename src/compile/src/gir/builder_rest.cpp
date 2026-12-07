@@ -178,6 +178,15 @@ node_handle_t Builder::inlineRestCall(
             .commit(signature->toString(), "a rest function takes no 'constas' among its with parameters");
         throw BuildAbortException();
     }
+    // A rest call is expanded instead of bound, so a `constas` parameter the call leaves out is
+    // completed here from the declaration's default: the value is the declaration's constant
+    // (design principles 4.4, 5.4), and it is read from the argument at its position like one
+    // the call wrote.
+    const std::vector<std::optional<ParameterDefaultValue>> *normDefaults = nullptr;
+    if (const auto registered = defaults_.find(tmpl.get()); registered != defaults_.end()) {
+        normDefaults = &registered->second.norm;
+    }
+    completeConstasDefaults(signature, normDefaults, normInputs, nullptr);
     ConstasValues constas;
     ExtentValues extents;
     takeConstasValues(signature, withInputs, nullptr, normInputs, nullptr, call, constas, extents);

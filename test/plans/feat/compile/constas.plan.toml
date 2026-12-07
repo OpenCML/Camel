@@ -2,7 +2,7 @@ id = "compile.constas"
 order = 341
 tier = "fast"
 tags = ["feat", "compile", "generics", "constas"]
-desc = "'constas' value parameters (design principles 5.4): a value of any compile-time type, any number of them in any position; the value is part of the instance key, is read by the body as a static value (extents, `t.[n]`, conditions), may be handed on to another such parameter, and is not a runtime parameter. Refusals cover only the value being absent or not a constant, a body-less declaration, and a declaration used as a value."
+desc = "'constas' value parameters (design principles 5.4): a value of any compile-time type, any number of them in any position, among the ordinary parameters or the `with` ones; the value is part of the instance key, is read by the body as a static value (extents, `t.[n]`, conditions), may be handed on to another such parameter, and is not a runtime parameter. Refusals cover only the value being absent or not a constant, a body-less declaration, and a declaration used as a value."
 
 [[tests]]
 name = "constas_instances"
@@ -144,6 +144,22 @@ verify_script = """
 ({ input, assert }) => {
 const want = "132 231"
 assert(input.normalized.stdout.trim() === want, `two constas values changed: ${input.normalized.stdout}`)
+}
+"""
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_with_param"
+desc = "A `with` parameter may be `constas`: `scaled<3>(4)` and `scaled<5>(4)` write the value in the angle brackets, the body reads it as a compile-time value, and each is an instance of its own with no port for it."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_with_param.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const want = ["12", "20"].join(String.fromCharCode(10))
+assert(input.normalized.stdout.trim() === want, `constas on a with parameter changed: ${input.normalized.stdout}`)
 }
 """
 timeout_ms = 8000

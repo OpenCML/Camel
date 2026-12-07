@@ -1419,17 +1419,19 @@ void ParserImpl::parseBracketedIdents(TK closer, NK kind, bool wildcards) {
 ///              | 'var'? identDef (':' typeExpr ('=' dataExpr)?)?
 ///              | '...' identDef (':' typeExpr)?
 ///              | '...' typeExpr
-///              | 'constas' identDef (':' typeExpr)?
+///              | 'constas' identDef (':' typeExpr ('=' dataExpr)?)?
 /// The first alternative is a rule's or a fact's parameter, where `const` says the left side
 /// matches a constant there (design principles 9.11); everywhere else a parameter writes `var`,
 /// `constas` or nothing, and `const` is not a word a parameter takes.
 /// A rest parameter is written untyped and last in a function declaration's parameter list
-/// (design principles 5.5). A `constas` parameter is written first in that list and is a
-/// compile-time value, not a runtime parameter (design principles 5.4). A type written after a
+/// (design principles 5.5). A `constas` parameter may stand at any position in that list -- the
+/// ordinary one or the `with` one, which are an ordinary parameter and a context parameter of
+/// the same declaration -- and is a compile-time value, not a runtime parameter (design
+/// principles 4.4, 5.4); it may write a default there, as either kind of parameter may
+/// (`with <constas stride: int = 1>`, `f(x: int, constas n: int = 1)`). A type written after a
 /// rest parameter, or left out of a `constas` one, is parsed so that the semantic stage can
 /// report it; the parameter lists of a lambda, a function type and a rule take neither.
-void ParserImpl::parseKeyParamPair(
-    bool allowRest, bool allowConstas, bool angled, bool allowConst) {
+void ParserImpl::parseKeyParamPair(bool allowRest, bool allowConstas, bool allowConst) {
     const size_t m = mark();
     if (lambdaParams_ && cur_ == TK::LParen) {
         // A lambda parameter destructured as a tuple: `((a, b)) => ...`. The rule is the one of
@@ -1479,8 +1481,10 @@ void ParserImpl::parseKeyParamPair(
         parseIdentDef();
         if (eat(TK::Colon)) {
             parseType();
-            // A `constas` parameter of the `with` list may default (`constas stride: int = 1`).
-            if (angled && eat(TK::Assign)) {
+            // A `constas` parameter may write a default (`with <constas stride: int = 1>`,
+            // `f(x: int, constas n: int = 1)`): the value a call leaves out is the
+            // declaration's constant, as it is for any other parameter (design principles 4.4).
+            if (eat(TK::Assign)) {
                 parseExpr();
             }
         }
@@ -1504,12 +1508,11 @@ void ParserImpl::parseKeyParamPair(
 
 /// pairedParams : keyParamPair (',' keyParamPair)*
 void ParserImpl::parsePairedParams(TK closer, bool allowRest, bool allowConstas, bool allowConst) {
-    const size_t m    = mark();
-    const bool angled = closer == TK::Gt;
-    parseKeyParamPair(allowRest, allowConstas, angled, allowConst);
+    const size_t m = mark();
+    parseKeyParamPair(allowRest, allowConstas, allowConst);
     while (cur_ == TK::Comma && peek(1) != closer && !panic_) {
         bump();
-        parseKeyParamPair(allowRest, allowConstas, angled, allowConst);
+        parseKeyParamPair(allowRest, allowConstas, allowConst);
     }
     close(m, NK::PairedParams);
 }
