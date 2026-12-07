@@ -1,0 +1,35 @@
+/// `constas` may be written on any parameter of the `with` list, not only the first.
+///
+/// Why it holds anywhere: whether a parameter enters the type depends on one thing only -- whether
+/// it is written `constas` -- and not on where it is written, `with` being only the spelling of the
+/// call (design principles, `docs/design/release/principles.cn.md:357`: a `constas` parameter may be
+/// written on any parameter, ordinary or `with`; 4.4 and 5.4 are the clauses it rests on). A
+/// declaration therefore keeps a `constas` value in the same place whether another parameter of the
+/// list is ordinary, and the position carries no meaning the reader has to remember.
+///
+/// This case: a plain `with` parameter stands between two `constas` ones, and the two values are the
+/// first and the second length of the result. The call gives the values in angle brackets in the
+/// order the list writes them, and leaving them out reads their defaults, so `grid(a)` is
+/// `f32[3, 2]` and `grid<4, 1, 5>(b)` is `f32[5, 4]`.
+
+import { shape } from array
+import { zeros } from tensor
+
+with <constas rows: int = 2, tag: int = 7, constas cols: int = 3>
+func grid(input: f32[rows, cols]) => f32[cols, rows] {
+    println(tag)
+    return zeros([cols, rows])
+}
+
+func run() => int sync {
+    let a = zeros::<f32>([2, 3])
+    let plain: f32[3, 2] = grid(a as f32[2, 3])
+    let b = zeros::<f32>([4, 5])
+    let given: f32[5, 4] = grid<4, 1, 5>(b as f32[4, 5])
+    println(shape(plain), shape(given))
+    return 0
+}
+
+func main() sync {
+    run()
+}

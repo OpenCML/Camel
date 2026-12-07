@@ -969,6 +969,7 @@ bfc34c7fdcaab3b6 ok test/cases/compile/constas/constas_twice.cml
 018aff77f9488c7e ok test/cases/compile/constas/constas_type_not_int.cml
 9a5be06eff80a92a ok test/cases/compile/constas/constas_unused.cml
 061f3e26f298fbe7 ok test/cases/compile/constas/constas_value_not_constant.cml
+7399c5ef8edd99cf ok test/cases/compile/constas/constas_with_any_position.cml
 a6a02c47f2a38986 ok test/cases/compile/constas/constas_with_param.cml
 9734e4841f851e56 ok test/cases/compile/constas/constas_with_rest.cml
 974a855eea2f230e ok test/cases/compile/contextual_empty_array/all_literal.cml

@@ -553,3 +553,16 @@ expect_diagnostic_name = "SemanticDiag::TypeFunctionArguments"
 expect_output_contains = ["needs a declaration whose right-hand side is a type expression"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "constas_with_any_position"
+desc = "A `constas` parameter stands in any position of the `with` list, not only the first: a plain `with` parameter sits between two `constas` ones, and the two values are the result's lengths. The defaults read `f32[3, 2]` and the call `grid<4, 1, 5>` reads `f32[5, 4]`, each assigned to a position that states it."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_with_any_position.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "7\n1\n[3, 2] [5, 4]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
