@@ -545,3 +545,17 @@ expect_output_not_contains = ["Segmentation fault", "dumped core", "internal err
 expect_output_contains = ["name=SemanticDiag::ComprehensionSourceRefused", "has no elements to take"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "find.over_string"
+desc = "`find for c in s` walks the space `each` and `for` walk -- a string's code points in order -- and answers the element of the first round whose condition holds, null when none does. The rounds are the ones `each.over_string` walks, stopped at the first that holds; the three answers run on the four back ends with one output."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_over_string.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "€\nnull\n€\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
