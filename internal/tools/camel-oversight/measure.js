@@ -376,62 +376,27 @@ async function buildHostOf(host, probe) {
     return { load: [one, five, fifteen], cores: Number(cores), testProcesses: Number(jobs) }
 }
 
-/// The token pool as the host's installed `host-tokens.sh` reports it. Whether something is wrong is the
-/// pool's own judgement, made against its effective capacity (its `alarm:` line): a reading made here
-/// from the census -- free tokens of the pool's size against a waiting ticket -- is the one that called
-/// a capacity held at its floor by outside load "a pool with room it is not giving out". The census,
-/// the capacity, the status sentence and the queue are carried for the message.
-async function tokenPoolOf(host) {
-    const out = await run(
-        'ssh',
-        ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', host, 'bash ~/camel-work/bin/host-tokens.sh show 2>/dev/null'],
-        { timeout: 20_000 },
-    )
-    const census = /^free=(\d+) held=(\d+) peak=(\d+)$/m.exec(out)
-    if (!census) return { unreadable: 'the pool printed no census line' }
-    const capacity = /^capacity: (\d+) of (\d+) cores/m.exec(out)
-    const alarm = /^alarm: (.*)$/m.exec(out)
-    const status = /^status: (.*)$/m.exec(out)
-    const tickets = [...out.matchAll(/^\s*ticket \S+ class=(\S+) effective=(\S+) waited=(\d+)s/gm)].map((one) => ({
-        cls: one[1],
-        effective: one[2],
-        waited: Number(one[3]),
-    }))
-    return {
-        // null: a pool that prints no judgement of its own (one installed before it did); nothing is
-        // concluded from it.
-        alarm: alarm ? alarm[1].trim() : null,
-        status: status ? status[1].trim() : null,
-        capacity: capacity ? Number(capacity[1]) : null,
-        size: capacity ? Number(capacity[2]) : null,
-        free: Number(census[1]),
-        held: Number(census[2]),
-        oldestWaitSeconds: tickets.length ? Math.max(...tickets.map((t) => t.waited)) : 0,
-        tickets,
-    }
-}
-
-/// Whether the tip's taker is the one the host installs. The taker is two files, `host-tokens.sh` and
-/// the `token-pool/pool.mjs` beside it, and its digest is the sha256 of the first's bytes followed by the
-/// second's -- the number `camel-run.sh install` records. A tree whose taker differs from the installed
-/// one is advancing the host's one pool by other rules: the digests are the criterion, and installing
-/// from the tip is what reconciles them.
+/// Whether the tip's slot script is the one the host installs. The host's admission is one file,
+/// `internal/tools/host-slots.sh`; `camel-run.sh install` puts it and `camel-run` in place from one
+/// commit, and the digest here is the sha256 of that file in the tree and on the host. Two digests that
+/// differ mean the host admits runs by another version of the script than the tip's: installing from the
+/// tip is what reconciles them.
 async function toolVersionOf(host, git, repo) {
     const installed = await run(
         'ssh',
-        ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', host, 'cat ~/camel-work/bin/host-tokens.sh ~/camel-work/bin/token-pool/pool.mjs 2>/dev/null | sha256sum'],
+        ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', host, 'sha256sum ~/camel-work/bin/host-slots.sh 2>/dev/null'],
         { timeout: 20_000 },
     )
     const match = /^([0-9a-f]{64})/m.exec(installed)
-    if (!match) return { unreadable: 'the host printed no digest for the installed taker' }
+    if (!match) return { unreadable: 'the host printed no digest for the installed slot script' }
     // Bytes, not a decoded string: hashing a re-encoded string would agree with the host for the wrong
     // reason (or disagree for one).
     const hash = createHash('sha256')
-    for (const file of ['internal/tools/host-tokens.sh', 'internal/tools/token-pool/pool.mjs']) {
+    for (const file of ['internal/tools/host-slots.sh']) {
         const blob = (await git(['rev-parse', `origin/integration:${file}`])).trim()
         hash.update(await run('git', ['-C', repo, 'cat-file', 'blob', blob], { encoding: 'buffer' }))
     }
-    return { file: 'internal/tools/host-tokens.sh + token-pool/pool.mjs', installed: match[1], tree: hash.digest('hex') }
+    return { file: 'internal/tools/host-slots.sh', installed: match[1], tree: hash.digest('hex') }
 }
 
 /// One full reading. `fetch` refreshes origin first; its outcome is part of the reading, because
@@ -619,7 +584,6 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
         // The pool and the tool digest: two readings whose mismatch made the pool look idle
         // while every build waited. Both come from the host and neither decides anything -- the
         // plugin only tells the coordinator what it sees.
-        tokenPool: buildHost ? await attempt(() => tokenPoolOf(buildHost)) : { unconfigured: true },
-        toolVersion: buildHost ? await attempt(() => toolVersionOf(buildHost, git, repo)) : { unconfigured: true },
+            toolVersion: buildHost ? await attempt(() => toolVersionOf(buildHost, git, repo)) : { unconfigured: true },
     }
 }

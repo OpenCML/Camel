@@ -697,31 +697,6 @@ export const RULES = [
             }
         },
     },
-{
-        // Two things the coordinator cannot see for itself: the token pool on the build host, and whether
-        // a lane's tool copy matches the installed one. The plugin only reports them -- it does not decide
-        // what a run does. Whether the pool is wrong is the pool's own judgement (its `alarm:` line,
-        // internal/tools/token-pool/SPEC.cn.md section 10), made against the capacity it is issuing into:
-        // the arithmetic this rule used to make from the pool's size called a capacity held at its floor
-        // by outside load "free tokens while tickets wait". A capacity that is all held is the `status:`
-        // line's business, not an alarm. The line also names a live process that has held tokens past the
-        // time its class is expected to take; ending it is the runner's or the coordinator's call.
-        id: 'token-pool-idle',
-        level: 'wake',
-        hold: 0,
-        cooldown: 120,
-        check: ({ m }) => {
-            const p = readable(m.tokenPool) && m.tokenPool
-            if (!p || typeof p.alarm !== 'string' || p.alarm === 'none' || p.alarm === '') return null
-            // Keyed by what the alarm is about: a stuck ticket first, else the longest holder.
-            const ticket = /\bticket (t-\d+)/.exec(p.alarm)
-            const holder = /\bALARM pid (\d+) \(lane /.exec(p.alarm)
-            return {
-                key: ticket ? ticket[1] : holder ? `held-${holder[1]}` : 'alarm',
-                text: `令牌池自报告警：${p.alarm}。当时的状态：${p.status ?? '（没读到 status 行）'}。贴 \`host-tokens.sh show\` 原文。`,
-            }
-        },
-    },
     {
         id: 'tool-version-skew',
         level: 'wake',
@@ -732,7 +707,7 @@ export const RULES = [
             if (!v || !v.tree || !v.installed || v.tree === v.installed) return null
             return {
                 key: String(v.tree).slice(0, 12),
-                text: `树里的 ${v.file || 'host-tokens.sh'} 与已装版本不同：树 ${String(v.tree).slice(0, 12)}、已装 ${String(v.installed).slice(0, 12)}（\`D-1202-579\`）。run 会照样用已装那份并打一行说明；让合并位按尖 install，或让车道合到安装那一尖。`,
+                text: `树里的 ${v.file || 'host-slots.sh'} 与已装版本不同：树 ${String(v.tree).slice(0, 12)}、已装 ${String(v.installed).slice(0, 12)}（\`D-1202-579\`）。run 会照样用已装那份并打一行说明；让合并位按尖 install，或让车道合到安装那一尖。`,
             }
         },
     },
