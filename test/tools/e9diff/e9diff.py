@@ -2,7 +2,7 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
 
-"""The E9 differential: programs from a seed x pipelines x back ends x collectors, against model.py.
+"""The E9 differential: programs from a seed x pipelines x back ends, against model.py.
 
     e9diff.py run     --matrix slow [--n 50]  [--start 1] --out DIR [--jobs 4]
     e9diff.py run     --matrix full [--n 500] [--start 1] --out DIR [--jobs 4] [--update-baseline]
@@ -19,13 +19,12 @@ The campaign runs in three tiers, and only the last one is a ratchet:
              on four back ends), seconds, on every merge. It is a plan and not this script; what
              this script adds is `collect`, which takes the programs a `reduce` run produced,
              proves them green, installs them and says which ones are not collectable yet.
-    slow     `--matrix slow`: 50 seeds, the 11 pipelines on `std::nvm` (generational) and
-             `std::prl` (mark-sweep) -- 22 cells per program, 1,100 cells, a minute or two at
-             `--jobs 4`. For a run that is worth a few minutes, and for a first reading of a
-             branch.
-    full     `--matrix full`: 500 seeds, all 99 cells (11 pipelines x 4 back ends x 2 collectors
-             + `std::cpp`), about an hour at `--jobs 4`. Deliberate: before a release, after a
-             change to an optimization pass or to a back end, or on an idle machine overnight.
+    slow     `--matrix slow`: 50 seeds, the 11 pipelines on `std::nvm` and `std::prl` -- 22 cells
+             per program, 1,100 cells, a minute or two at `--jobs 4`. For a run that is worth a
+             few minutes, and for a first reading of a branch.
+    full     `--matrix full`: 500 seeds, all 55 cells (11 pipelines x 4 back ends + `std::cpp`),
+             about half an hour at `--jobs 4`. Deliberate: before a release, after a change to an
+             optimization pass or to a back end, or on an idle machine overnight.
              **The ratchet is this one.** No automatic gate starts it.
 
 `run` prints the three numbers a merge is judged by -- **wrong values**, **refusals**, **crashes**
@@ -41,8 +40,11 @@ campaign); `reduce` shrinks one representative of each group.
 The matrix: `p00` no pass; `p01` `std::macro`; `p02`..`p09` `std::macro` plus the first k of
 `devirtualize specialize inline fold cse algebra dce order`, each as its own `std::cxx::<name>`
 pass (one round of `simplifyGraph`, `order` last); `p10` `std::macro std::opt`. Back ends
-`std::nvm`, `std::fvm`, `std::jit`, `std::prl` under both collectors in the full matrix, plus
-`std::cpp` translated, built and run with no collector. Every cell is compared with the output the
+`std::nvm`, `std::fvm`, `std::jit`, `std::prl` in the full matrix, plus `std::cpp` translated, built
+and run with no collector. The collected heap is one non-moving mark-sweep space (V1 of
+internal/work/release-0-3-0/value-repr-spec.cn.md), so there is no collector dimension left: a cell
+names the pipeline and the back end, and the `-` that used to say "no collector" says it for all of
+them. Every cell is compared with the output the
 generator's independent evaluator computed. The judgment:
 
     wrong value  MISMATCH                     the run printed something else
@@ -135,15 +137,18 @@ BACKENDS = list(R.BACKENDS)                    # std::nvm, std::fvm, std::jit, s
 CPP_BACKEND = "std::cpp"
 FAST_BACKENDS = ["nvm", "fvm", "jit", "prl"]
 
-# The three tiers, the two of them this script runs. `collectors` is the list per back end: the
-# slow matrix gives each of its two back ends one collector and covers both that way, which is the
-# half of the collector matrix a merge can afford; the full matrix gives every back end both.
+# The three tiers, the two of them this script runs. There is one collected heap, so a cell is
+# (pipeline, back end) and `collectors` is a list of one `-` -- the word that used to mean "no
+# collector to name", which is now every interpreting cell. The dimension is kept as a one-item list
+# rather than deleted so that cell ids, the analysis that splits them and the baseline's shape stay
+# what they were; only the values changed.
+NO_COLLECTOR = ["-"]
 MATRICES = {
     "slow": dict(n=50, backends=["std::nvm", "std::prl"],
-                 collectors={"std::nvm": ["generational"], "std::prl": ["mark-sweep"]},
+                 collectors={b: NO_COLLECTOR for b in ["std::nvm", "std::prl"]},
                  cpp=False),
     "full": dict(n=500, backends=BACKENDS,
-                 collectors={b: ["generational", "mark-sweep"] for b in BACKENDS}, cpp=True),
+                 collectors={b: NO_COLLECTOR for b in BACKENDS}, cpp=True),
 }
 
 WRONG = {"MISMATCH"}
@@ -202,8 +207,9 @@ CELLS: list = []                               # the cells of the matrix in forc
 
 
 def cells_of(matrix: str) -> list:
-    """The cells of one program: (pipeline, back end, collector). 22 in the slow matrix, 99 in the
-    full one (the `std::cpp` cell of a pipeline has no collector and is spelled `-`)."""
+    """The cells of one program: (pipeline, back end, collector). 22 in the slow matrix, 55 in the
+    full one. The third field is `-` -- no collector -- for the `std::cpp` cell of a pipeline, and
+    for every interpreting cell now that there is one collected heap."""
     spec = MATRICES[matrix]
     out = []
     for pid, _ in PIPES:
@@ -353,7 +359,10 @@ def one(seed: int) -> dict:
         if backend == CPP_BACKEND:
             info = run_cpp(path, PASSES[pid], env_values, expected, cache)
         else:
-            info = R.run_cell(path, ["--gc", collector, *PASSES[pid], backend], env_values,
+            # `-` is "no collector to name", which is every cell now: `--gc` sizes the heap and a
+            # bare collector word after it is refused, so a cell writes no `--gc` at all.
+            collection = [] if collector == "-" else ["--gc", collector]
+            info = R.run_cell(path, [*collection, *PASSES[pid], backend], env_values,
                               expected, CELL_TIMEOUT)
         if first:
             first = False
@@ -447,6 +456,11 @@ def read_baseline(path=None):
     except (OSError, ValueError):
         return None
 
+
+# What a baseline must say about the heap it measured. A file without it was recorded under the
+# two-collector heap (V1 of internal/work/release-0-3-0/value-repr-spec.cn.md replaced it), and its
+# numbers are not a reading of this tree's: `judge` says so and judges nothing.
+HEAP = "non-moving mark-sweep"
 
 RATCHET = ["programs_wrong", "programs_refused", "programs_crashed",
            "cells_wrong", "cells_refused", "cells_crashed"]
@@ -603,6 +617,10 @@ def new_baseline(summary: dict, matrix: str, seeds: str, note: str = "") -> dict
     numbers = {k: summary[k] for k in RATCHET}
     numbers.update(
         what="the E9 three numbers a merge is compared with (only down, never up)",
+        # Which heap the numbers are a reading of. `judge` refuses a baseline without it: the file
+        # this replaced measured a heap with two collectors, and a ratchet recorded there says
+        # nothing about this one (not read（无 V0 基线）).
+        heap=HEAP,
         matrix=matrix, pin=summary["pin"], seeds=seeds,
         recorded_on=datetime.date.today().isoformat(),
         programs=summary["programs"], generator_rejects=summary["generator_rejects"],
@@ -628,6 +646,20 @@ def judge(baseline, summary: dict, matrix: str, seeds: str, name: str,
     is about to be written is the point the ratchet moves from and not a judgement of this one."""
     found = dict(worse=[], better=[], left=[], lost=[], entered=[], both=[], rose={}, fell={},
                  cannot_compare="")
+    if baseline and baseline.get("heap") != HEAP:
+        # A baseline recorded before the collected heap became one non-moving mark-sweep space
+        # measured two collectors per back end and wrote no `heap` field. Its numbers are not a
+        # reading of this heap: the cells under `generational` are cells this tree cannot run, and
+        # comparing the two populations would report a rewrite as a trend in both directions. It is
+        # not compared -- and not compared is said out loud, with the sentence the release uses for
+        # a reading that has no V0 behind it -- and the ratchet stays where it is until a baseline is
+        # recorded on this heap.
+        found["cannot_compare"] = "not read（无 V0 基线）"
+        if final:
+            print(f"[E9] baseline {name}: not read（无 V0 基线）-- the recorded baseline has no "
+                  f"`heap` field, so it is a reading of the two-collector heap this tree replaced. "
+                  f"Record a baseline with --update-baseline on this one before the ratchet is read.")
+        return 0, found
     if not baseline:
         found["cannot_compare"] = "no baseline recorded"
         if final:
@@ -857,7 +889,7 @@ def stage_of(pid: str) -> str:
 def localize(rec: dict):
     """The first pipeline whose node VM result is bad; None when the node VM is clean on every
     prefix -- then the fault is in a back end or a collector, not in a pass."""
-    col = column(rec, "std::nvm", "generational")
+    col = column(rec, "std::nvm", "-")
     for pid, _ in PIPES:
         if col.get(pid) in BAD:
             return pid
@@ -875,7 +907,7 @@ def signature(rec: dict) -> dict:
     backends = sorted({cid.split("|")[1] for cid in bad})
     if loc:
         pid = loc
-        info = bad[cell_id(pid, "std::nvm", "generational")]
+        info = bad[cell_id(pid, "std::nvm", "-")]
         where = "pipeline:" + stage_of(pid)
     else:
         first = backends[0]
@@ -1056,7 +1088,7 @@ def cmd_reduce(a) -> int:
         # The failing cell: the localizing column when the pipeline localizes, else the first bad
         # cell of the first bad back end.
         if sig["where"].startswith("pipeline:"):
-            cid = cell_id(sig["first_pipeline"], "std::nvm", "generational")
+            cid = cell_id(sig["first_pipeline"], "std::nvm", "-")
         else:
             cid = next(c for c in sorted(bad)
                        if c.startswith(sig["first_pipeline"] + "|" + sig["backends"][0] + "|"))

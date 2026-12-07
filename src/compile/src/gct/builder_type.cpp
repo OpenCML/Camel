@@ -399,16 +399,23 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
         std::shared_ptr<std::set<std::string>> bound;
         std::shared_ptr<std::set<std::string>> packs;
         std::shared_ptr<std::map<std::string, size_t>> uses;
+        // The `constas` parameters of the signature this visit is the signature of, beside the
+        // dimension names they are recorded with: a value argument written as one of them is a
+        // value the signature does not have until a call binds it, so a type function applied to
+        // it waits for the call instead of being computed here (visitSpecType).
+        std::set<std::string> constas;
         bool bind;
         explicit DimGuard(Builder &builder)
             : self(builder), names(builder.dimNames_), bound(builder.boundDims_),
-              packs(builder.dimPacks_), uses(builder.dimUses_), bind(builder.dimBindAllowed_) {}
+              packs(builder.dimPacks_), uses(builder.dimUses_),
+              constas(builder.signatureConstasNames_), bind(builder.dimBindAllowed_) {}
         ~DimGuard() {
-            self.dimNames_       = names;
-            self.boundDims_      = bound;
-            self.dimPacks_       = packs;
-            self.dimUses_        = uses;
-            self.dimBindAllowed_ = bind;
+            self.dimNames_              = names;
+            self.boundDims_             = bound;
+            self.dimPacks_              = packs;
+            self.dimUses_               = uses;
+            self.signatureConstasNames_ = constas;
+            self.dimBindAllowed_        = bind;
         }
     } dimGuard(*this);
     if (signature) {
@@ -453,8 +460,10 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
             for (const auto &paramPair : *ast->atAs<AST::RepeatedLoad>(list)) {
                 const auto &paramLoad = paramPair->loadAs<AST::NamedPairLoad>();
                 if (paramLoad->isConstas()) {
-                    dimNames_->insert(paramLoad->getRef().ident());
-                    (*dimUses_)[paramLoad->getRef().ident()] = 2;
+                    const std::string &name = paramLoad->getRef().ident();
+                    dimNames_->insert(name);
+                    signatureConstasNames_.insert(name);
+                    (*dimUses_)[name] = 2;
                 }
             }
         }
@@ -1175,6 +1184,10 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
     struct ValueArgument {
         std::optional<ExtentForm> form;
         std::optional<TypeValue> value;
+        // The name of a `constas` parameter the application waits for: a use in a signature's
+        // own result type (`ShapeOf<F, const has_aux>`) names the value the call binds, so the
+        // application is kept whole and the call's value enters it (design principles 5.4).
+        bool waitsForParameter = false;
     };
     std::vector<std::optional<ValueArgument>> values;
     std::map<std::string, TypeValue> guardValues;
@@ -1212,14 +1225,27 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
                 child->loadAs<AST::DataLoad>()->dataType() == AST::DataType::Ref) {
                 // The value may be the name of a declaration around the use binds: `Buf<T, const
                 // m>` inside a declaration that takes `m` is `T[m]`, and the instance resolves what
-                // the name stands for (design principles 5.4, 5.6).
-                const Reference &ref   = child->loadAs<AST::RefDataLoad>()->ref();
-                const std::string name = ref.plain() ? ref.ident() : std::string();
-                const bool bound =
-                    !name.empty() && ((dimNames_ != nullptr && dimNames_->contains(name)) ||
-                                      (dimPacks_ != nullptr && dimPacks_->contains(name)));
-                if (bound) {
-                    value.form = visitExtent(child);
+                // the name stands for (design principles 5.4, 5.6). A bool a `constas` parameter of
+                // the signature being written takes cannot be resolved that way at all: no extent
+                // stands for a bool, and only the call knows the value, so the application waits
+                // for it with the name in place of the value (`TypeValue::ofParam`), and the
+                // instance the call asks for computes the type (GIR, `substituteTypeValues`). A
+                // number is substituted here as an extent, which is what the extent layer is for.
+                const Reference &ref           = child->loadAs<AST::RefDataLoad>()->ref();
+                const std::string name         = ref.plain() ? ref.ident() : std::string();
+                const TypeValueParam *declared = declaredValue(position);
+                const bool boolValueParam      = declared != nullptr && declared->type != nullptr &&
+                                                 declared->type->code() == TypeCode::Bool;
+                if (!name.empty() && boolValueParam && signatureConstasNames_.contains(name)) {
+                    value.value             = TypeValue::ofParam(name);
+                    value.waitsForParameter = true;
+                } else {
+                    const bool bound =
+                        !name.empty() && ((dimNames_ != nullptr && dimNames_->contains(name)) ||
+                                          (dimPacks_ != nullptr && dimPacks_->contains(name)));
+                    if (bound) {
+                        value.form = visitExtent(child);
+                    }
                 }
             }
             if (!value.form && !value.value) {
@@ -1345,7 +1371,40 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
             guardValues[name] = declared->defaultValue;
         }
         Type *applied = nullptr;
-        if (valueArguments.empty() &&
+        // A value the use does not give, because the signature it is a result type of takes it as
+        // a `constas` parameter (`ShapeOf<F, const has_aux>`): the value is the call's, so the
+        // application is kept with the parameter's name where the value stands
+        // (`TypeValue::ofParam`) and the call computes it (GIR, `substituteTypeValues`). The other
+        // values it is given are kept beside it, and a value the declaration defaults is kept as
+        // the value it defaults to.
+        bool waitsForParameter = false;
+        for (const auto &value : values) {
+            waitsForParameter = waitsForParameter || (value && value->waitsForParameter);
+        }
+        if (waitsForParameter) {
+            std::vector<TypeValue> held;
+            held.reserve(typeFunc->valueParamDefs().size());
+            for (size_t i = 0; i < paramCount; ++i) {
+                if (!typeFunc->isValueParam(i)) {
+                    continue;
+                }
+                const std::optional<ValueArgument> given =
+                    i < values.size() ? values[i] : std::nullopt;
+                if (given && given->value) {
+                    held.push_back(*given->value);
+                    continue;
+                }
+                const auto fallback = guardValues.find(typeFunc->params()[i]);
+                held.push_back(
+                    fallback != guardValues.end() ? fallback->second
+                                                  : TypeValue::ofParam(typeFunc->params()[i]));
+            }
+            applied = TypeCallType::makeTypeFunctionCall(
+                const_cast<TypeFunctionType *>(typeFunc),
+                types,
+                held);
+        } else if (
+            valueArguments.empty() &&
             std::any_of(types.begin(), types.end(), hasTypeOfPlaceholder)) {
             // Applying the declaration now would put an unresolved `typeof` inside an ordinary
             // value type (a named struct, an array, a tuple, ...). Consumers of such a type quite
@@ -1413,8 +1472,8 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
         // Camel function, and this phase runs none (it has no build behind it), so the match waits
         // and the graph builder settles it once the instance's type arguments are bound
         // (typevar.h `typeCaseGuardEvaluator`).
-        if (concrete && containsTypeCall(applied) && !TypeCallType::isPack(applied) &&
-            !containsGuardedTypeMatch(applied)) {
+        if (!waitsForParameter && concrete && containsTypeCall(applied) &&
+            !TypeCallType::isPack(applied) && !containsGuardedTypeMatch(applied)) {
             // The arguments are concrete and the type function does not accept them.
             std::string what = applied->toString();
             std::string why  = "it is not defined for the type it is given";

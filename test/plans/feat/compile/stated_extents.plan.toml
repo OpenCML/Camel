@@ -429,3 +429,21 @@ expect_output_contains = ["The transpose of 'read_open' needs the shape of the p
 expect_output_not_contains = ["open answered", "compiler defect"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+# The refusal the samples above pin from inside a differentiated body, taken directly: a `sum` call
+# whose axis is written `-1` is a fault of the operator itself, so the reading does not need `jvp`
+# to see it. The design (5.4) makes an axis a position counted from 0; the last dimension is written
+# `len(shape(x)) - 1` and nothing converts a negative axis on the way in.
+[[tests]]
+name = "stated_sum_axis_negative_axis_refused"
+tier = "slow"
+desc = "A negative axis is refused at the operator, not resolved to one counted from the last: `sum<-1, false>(x)` on a `[2, 3]` value raises `InvalidArgument` and names the operator, and the run stops instead of summing the last row. An axis is a position counted from 0 (design principles 5.4), so a call that means the last dimension writes the position -- `len(shape(x)) - 1` -- and nothing converts a negative one on the way in."
+kind = "negative"
+case = "../../../cases/compile/transforms/stated_sum_axis_negative_axis_refused.cml"
+args = ["${case}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_contains = ["the axis -1 is negative: an axis is a position counted from 0"]
+expect_output_not_contains = ["skip="]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

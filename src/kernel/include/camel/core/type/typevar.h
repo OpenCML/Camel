@@ -30,6 +30,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -254,5 +255,17 @@ TupleType *findRepeatedMark(Type *type);
 
 /// `T = int, U = string`, for diagnostics and instance names.
 std::string typeBindingsToString(const type_bindings_t &bindings);
+
+/**
+ * `type` with every deferred application whose value is the *name* of a `constas` parameter
+ * replaced by the value `values` binds, and with the application computed then: a declaration
+ * whose result type is written `ShapeOf<F, const has_aux>` (`TypeValue::ofParam`, the value a
+ * declaration writes before a call binds the parameter) becomes the type the call's value selects.
+ * A name `values` does not bind stays, and the application stays with it. A number enters the body
+ * as the extent its name stands for; a bool enters it as the answer of a case's guard, which the
+ * build gives while the case is selected (`typeCaseGuardEvaluator`). Returns `type` itself when
+ * nothing in it was replaced, like `substituteTypeVars`.
+ */
+Type *substituteTypeValues(Type *type, const std::map<std::string, TypeValue> &values);
 
 } // namespace camel::core::type

@@ -1,0 +1,18 @@
+/**
+ * A negative axis is refused at the operator rather than resolved to a position counted from the
+ * last one. An axis is a position counted from 0 (design principles 5.4), so a call that means the
+ * last dimension writes that position -- `len(shape(x)) - 1` -- and nothing converts a negative
+ * axis on the way in; the library used to spell "the last dimension" as `-1`, which is why this
+ * case pins the refusal on the very call that used to work.
+ *
+ * The refusal names the operator (`tensor:sum_axis`) so the reader learns which of a program's
+ * several reductions was refused, and the run stops: the value is never summed.
+ *
+ *     camel test/cases/compile/transforms/stated_sum_axis_negative_axis_refused.cml
+ */
+import { reshape, sum } from tensor
+
+func main() sync {
+    let x = reshape<[2, 3]>([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    println(x->sum<-1, false>)
+}

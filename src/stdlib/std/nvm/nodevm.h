@@ -27,6 +27,8 @@ namespace ctx            = camel::core::context;
 using runtime_data_idx_t = camel::runtime::gc_data_idx_t;
 using gc_node_ref_t      = camel::runtime::gc_node_ref_t;
 
+#include "camel/execute/stream_runtime.h"
+
 class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     /// What a walk answers when `run` stops. `Done` is a walk that reached the end of its graph and
     /// has that graph's value. `Yielded` is a producer that stopped where it hands an element out
@@ -182,6 +184,16 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
         std::span<const slot_t> closure = {});
 
   private:
+    /// The activities this pass has opened and still holds: one per walk that stopped with work
+    /// left. They belong to a run, so they die with it, and letting one go is what frees the
+    /// frames it kept.
+    camel::execute::StreamRuntime streamRuntime_;
+
+    /// Frees what a finished or abandoned walk of this pass holds: the tail frames and the frame,
+    /// in that order. One text, because the two callers -- a walk that reached its end and an
+    /// activity that is going away -- must never come to free different things.
+    void releaseFrames(NodeWalk &walk);
+
     __attribute__((noinline)) slot_t evalNativeOperator(
         camel::runtime::GCGraph *graph, const camel::runtime::ExecNode &node,
         const camel::runtime::ExecPlan &plan, ctx::Frame &frame, operator_t op);

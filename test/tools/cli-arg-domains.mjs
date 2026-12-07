@@ -23,17 +23,19 @@
  *     mirrors a parser has to be pinned to the parser, or it becomes a second truth.
  *
  * The words below were read out of `src/tools/camel-cli/config.cpp`: the `--gc-stress` and
- * `--gc-check` blocks of the run options, and `parseCollectorMode` for `--gc`. Written as the
- * parser reads them: `splitSpec` splits on commas into `key=value` words, and a key with no `=`
- * is a bare word whose value is "". `moves`, `poison` and `config` are matched by key alone, so
- * `moves=1` is accepted by the CLI and must not be refused here.
+ * `--gc-check` blocks of the run options, and `applyMachineSpecs`'s `gcKeys` table for `--gc`.
+ * Written as the parser reads them: `splitSpec` splits on commas into `key=value` words, and a key
+ * with no `=` is a bare word whose value is "". `config`, `foreign` and `mark` are matched by key
+ * alone, so `mark=1` is accepted by the CLI and must not be refused here.
  *
- * `--gc` takes its words the same way -- one spelling, `kind=generational`, not a bare
- * `generational` -- because the option parser's `gcKeys` table maps each key to a field. Its
- * collector values are recorded under `kind=`, which is the spelling a plan must write; the
- * self-check still compares those values with `parseCollectorMode`, whose argument is the word
- * after the key. The bare word is listed as a `bareValue` as well: plans of this tree still write
- * `--gc gen`, and a keyless word there must not become a plan error.
+ * `--gc` takes its words the same way, and every one of them is a key: the `gcKeys` table maps each
+ * key to a field and a key it does not name is refused (`Invalid --gc key: ... Expected ...`). The
+ * collected heap is one non-moving mark-sweep space (V1 of
+ * internal/work/release-0-3-0/value-repr-spec.cn.md), so the young generation's words -- a
+ * collector selector under `kind=`, `nursery_mb=`, `promotion_age=`, and the bare `gen` /
+ * `generational` / `mark-sweep` -- are gone; `--gc` sizes the heap and nothing else. A keyless
+ * word after `--gc` is a plan error now, and `bareValues` is empty for that reason: an empty list
+ * would accept every bare word, so the table has none and `argProblems` refuses them.
  *
  *   node test/tools/cli-arg-domains.mjs      check this table against src/tools/camel-cli/config.cpp
  */
@@ -73,44 +75,36 @@ export const ARG_DOMAINS = [
         option: '--gc-check',
         kind: 'words',
         words: new Map([
-            ['moves', null],
-            ['poison', null],
             ['config', null],
             ['foreign', null],
             ['mark', null],
             ['verify', ['before', 'pre', 'after', 'post', 'both']],
         ]),
-        summary: 'moves, poison, foreign, config, mark or verify=before|after|both (also pre, post)',
+        summary: 'foreign, config, mark or verify=before|after|both (also pre, post)',
     },
     {
         option: '--gc-stress',
         kind: 'words',
         words: new Map([
-            ['kind', ['minor', 'major', 'both']],
             ['alloc', 'number'],
             ['safepoint', 'number'],
         ]),
-        summary: 'kind=minor|major|both, alloc=<n>, safepoint=<n>',
+        summary: 'alloc=<n>, safepoint=<n>',
     },
     {
         option: '--gc',
         kind: 'words',
         words: new Map([
-            ['kind', ['generational', 'gen', '1', 'mark-sweep', 'marksweep', '0']],
-            ['nursery_mb', 'number'],
-            ['promotion_age', 'number'],
             ['large_threshold_kb', 'number'],
             ['large_budget_mb', 'number'],
             ['growth_percent', 'number'],
             ['heap_limit_mb', 'number'],
             ['graph_mb', 'number'],
         ]),
-        // `--gc gen` is the spelling the tree's plans still carry: the option parser reads it as a
-        // keyless word and the runner must not turn it into a plan error.
-        bareValues: ['generational', 'gen', '1', 'mark-sweep', 'marksweep', '0'],
-        summary: 'generational|gen|1|mark-sweep|marksweep|0, or kind=generational|gen|1|mark-sweep|marksweep|0, ' +
-            'nursery_mb=<n>, promotion_age=<n>, large_threshold_kb=<n>, large_budget_mb=<n>, growth_percent=<n>, ' +
-            'heap_limit_mb=<n>, graph_mb=<n>',
+        // No bare word: `--gc` names every setting by its key. A bare word here is a plan error, and
+        // `bareValues` is left out rather than set empty, because an empty list would accept them.
+        summary: 'large_threshold_kb=<n>, large_budget_mb=<n>, growth_percent=<n>, heap_limit_mb=<n>, ' +
+            'graph_mb=<n>',
     },
 ]
 
@@ -236,12 +230,14 @@ function parseWordBlocks(block) {
     return { keys, values }
 }
 
-function parseCollectorMode(block) {
-    const values = new Set()
+// `const Key gcKeys[] = { {"large_threshold_kb", &Run::gcLargeThresholdOpt}, ... }`: the names
+// `--gc` accepts, in the order the refusal sentence prints them.
+function parseGcKeys(block) {
+    const keys = new Set()
     for (const line of block) {
-        for (const match of line.matchAll(/text\s*==\s*"([^"]+)"/g)) values.add(match[1])
+        for (const match of line.matchAll(/\{\s*"([^"]+)"\s*,/g)) keys.add(match[1])
     }
-    return values
+    return keys
 }
 
 function compareSets(said, found, what, report) {
@@ -276,38 +272,33 @@ function selfCheck() {
 
     const checks = region(lines, 'splitSpec(Run::gcCheckOpt)', 'selectAllocatorChecks')
     const stress = region(lines, 'splitSpec(Run::gcStressOpt)', 'splitSpec(Run::gcCheckOpt)')
-    const collector = region(mm.lines, 'parseCollectorMode(std::string_view text)', 'return std::nullopt;')
-    if (!checks || !stress || !collector) {
-        report('FAIL', `${path.relative(REPO_ROOT, CLI_SOURCE)} or ${path.relative(REPO_ROOT, MM_SOURCE)} no ` +
-            `longer has the blocks this table mirrors (--gc-stress, --gc-check, parseCollectorMode)` +
+    const gcKeys = region(lines, 'const Key gcKeys[] = {', '};')
+    if (!checks || !stress || !gcKeys) {
+        report('FAIL', `${path.relative(REPO_ROOT, CLI_SOURCE)} no longer has the blocks this table ` +
+            `mirrors (--gc-stress, --gc-check, gcKeys)` +
             (!checks ? ' [--gc-check block missing]' : '') +
             (!stress ? ' [--gc-stress block missing]' : '') +
-            (!collector ? ' [parseCollectorMode missing]' : ''))
+            (!gcKeys ? ' [gcKeys missing]' : ''))
         return false
     }
 
     const checkSaid = DOMAIN_BY_OPTION.get('--gc-check')
     const stressSaid = DOMAIN_BY_OPTION.get('--gc-stress')
-    const collectorSaid = DOMAIN_BY_OPTION.get('--gc')
+    const gcSaid = DOMAIN_BY_OPTION.get('--gc')
     const checkFound = parseWordBlocks(checks)
     const stressFound = parseWordBlocks(stress)
-    const collectorFound = parseCollectorMode(collector)
+    const gcFound = parseGcKeys(gcKeys)
 
     if (!compareSets(new Set(checkSaid.words.keys()), checkFound.keys, '--gc-check words', report)) failed = true
     if (!compareSets(new Set(stressSaid.words.keys()), stressFound.keys, '--gc-stress keys', report)) failed = true
-    for (const [option, said, found] of [
-        ['--gc-check', checkSaid.words.get('verify'), checkFound.values.get('verify')],
-        ['--gc-stress', stressSaid.words.get('kind'), stressFound.values.get('kind')],
-    ]) {
-        if (!compareSets(new Set(said || []), found || new Set(), `${option} ${option === '--gc-check' ? 'verify=' : 'kind='}`, report)) {
-            failed = true
-        }
+    if (!compareSets(new Set(checkSaid.words.get('verify') || []), checkFound.values.get('verify') || new Set(), '--gc-check verify=', report)) {
+        failed = true
     }
-    if (!compareSets(new Set(collectorSaid.words.get('kind') || []), collectorFound, '--gc kind=collectors', report)) failed = true
+    if (!compareSets(new Set(gcSaid.words.keys()), gcFound, '--gc keys', report)) failed = true
 
     // A block whose words this table does not mention at all would pass every comparison above by
     // being empty; both sides must have been read.
-    if (checkFound.keys.size === 0 || stressFound.keys.size === 0 || collectorFound.size === 0) {
+    if (checkFound.keys.size === 0 || stressFound.keys.size === 0 || gcFound.size === 0) {
         report('FAIL', 'a block of the CLI source was read as empty: the selection above is wrong, not the CLI')
         failed = true
     }

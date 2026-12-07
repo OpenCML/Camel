@@ -99,9 +99,6 @@ template <typename T> T logOf(T value) {
 
 size_t normalizeAxis(int64_t axis, size_t rank) {
     const auto signedRank = static_cast<int64_t>(rank);
-    if (axis < 0) {
-        axis += signedRank;
-    }
     if (axis < 0 || axis >= signedRank) {
         throw std::invalid_argument(
             "axis " + std::to_string(axis) + " is out of range for a rank-" + std::to_string(rank) +
@@ -139,8 +136,9 @@ Array *reduceAxis(
     const int64_t signedRank = static_cast<int64_t>(input->rank());
     // A negative axis is refused at the operator rather than resolved to one counted from the
     // last: the library used to spell "the last dimension" as `axis = -1`, and a call that means
-    // a dimension has to say which one (design principles 5.4). `normalizeAxis` still resolves a
-    // negative axis for the callers inside the library that hand one down.
+    // a dimension has to say which one (design principles 5.4). A caller that means the last
+    // dimension writes `rank - 1`, and `normalizeAxis` converts nothing: an axis reaches it as the
+    // position it names.
     if (axisArg < 0) {
         core::error::throwRuntimeFault(
             core::error::RuntimeDiag::InvalidArgument,

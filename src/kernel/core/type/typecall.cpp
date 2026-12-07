@@ -297,10 +297,15 @@ TypeCallType *TypeCallType::create(
         parts.push_back(typeKeyWord(TypeTable::instance().canonical(argument)));
     }
     for (const TypeValue &value : values) {
-        parts.push_back(value.isBool() ? 1 : 0);
+        // Three kinds of value: a number, a bool, and the name of a `constas` parameter a
+        // deferred application waits for. The kind is a word of the key, and a name is interned
+        // like the name of the application: two applications that wait for two parameters differ.
+        parts.push_back(value.isParam() ? 2 : (value.isBool() ? 1 : 0));
         parts.push_back(
-            value.isBool() ? static_cast<uintptr_t>(value.truth)
-                           : static_cast<uintptr_t>(value.number));
+            value.isParam()
+                ? reinterpret_cast<uintptr_t>(TypeTable::instance().internText(value.parameter))
+                : (value.isBool() ? static_cast<uintptr_t>(value.truth)
+                                  : static_cast<uintptr_t>(value.number)));
     }
     return static_cast<TypeCallType *>(
         TypeTable::instance().internOther(typeCode(), parts, [&]() -> Type * {
@@ -321,6 +326,32 @@ TypeCallType *TypeCallType::makeTypeFunctionCall(
     deferred.push_back(function);
     deferred.insert(deferred.end(), arguments.begin(), arguments.end());
     return create(kTypeApplyName, deferred, values);
+}
+
+Type *TypeCallType::evaluateWithValues(std::span<const TypeValue> values) const {
+    if (*name_ != kTypeApplyName || paramCount_ == 0 || params_[0] == nullptr ||
+        params_[0]->code() != TypeCode::TypeFunc) {
+        return nullptr;
+    }
+    const auto *function = static_cast<const TypeFunctionType *>(params_[0]);
+    // The body reads a value where an extent stands, so a number becomes the form the name of its
+    // parameter stands for; a bool has no form (it is not a length) and reaches the body as the
+    // answer a `match type` case's guard asks for, which the build gives while `apply` selects the
+    // case (`typeCaseGuardEvaluator`). The values are in the order the declaration writes its value
+    // parameters, which is the order `valueParamDefs` holds them.
+    ExtentFormValues forms;
+    const auto &defs = function->valueParamDefs();
+    for (size_t i = 0; i < values.size() && i < defs.size(); ++i) {
+        if (values[i].isInt()) {
+            forms[defs[i].name] = ExtentForm::constant(values[i].number);
+        }
+    }
+    type_vec_t typeArguments;
+    typeArguments.reserve(paramCount_ > 1 ? paramCount_ - 1 : 0);
+    for (size_t i = 1; i < paramCount_; ++i) {
+        typeArguments.push_back(params_[i]);
+    }
+    return function->apply(typeArguments, forms);
 }
 
 std::string TypeCallType::toString() const {
@@ -354,8 +385,15 @@ std::string TypeCallType::mangle() const {
         text += "_" + (params_[i] != nullptr ? params_[i]->mangle() : std::string("X"));
     }
     // A value the application keeps is part of what it says, so two applications that differ only
-    // in one get two manglings: `TC..._V1_1` is the one that keeps `true`.
+    // in one get two manglings: `TC..._V1_1` is the one that keeps `true`. A parameter the
+    // application waits for is spelled with its name, and with the length in front of it so that
+    // two names can never run into each other or into the words of a mangled parameter type.
     for (size_t i = 0; i < valueCount_; ++i) {
+        if (values_[i].isParam()) {
+            text += std::string("_Vp") + std::to_string(values_[i].parameter.size()) + "_" +
+                    values_[i].parameter;
+            continue;
+        }
         text += std::string("_V") + (values_[i].isBool() ? "b" : "i") + values_[i].toString();
     }
     return text;

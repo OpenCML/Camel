@@ -1,0 +1,20 @@
+/// A call that writes no value takes the declaration's default, and the default is the value the
+/// result type is computed with: `make(f)` is the fallible type because `pair` defaults to `true`.
+/// A default that never reached the type would leave the guarded arm unselected, so this is the
+/// reading that says the default arrived (design principles 4.4, 5.4).
+import { is_same } from types
+
+type ShapeOf<T, constas pair: bool = true> = match type T {
+    case _ when pair => T!
+    case _ => T
+}
+
+func make::<T>(value: T, constas pair: bool = true) => ShapeOf<T, const pair> {
+    return value
+}
+
+func main() sync {
+    let f: f32 = 1.0
+    println(is_same::<typeof make(f), f32!>())
+    println(is_same::<typeof make(f), f32>())
+}

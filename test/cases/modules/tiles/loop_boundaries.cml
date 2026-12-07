@@ -1,5 +1,8 @@
 import { reshape, sum } from tensor
 
+// Two of these are device units (`#gpu`), so the pass has real regions to classify the loop
+// boundaries against; `conditional` is left the host's, for the reason written at its loop.
+#gpu
 func effect(x: f32[3]) => f32[3] {
     let pre = x + x
     let y = loop s = pre for k in [1, 2] do sync {
@@ -8,11 +11,17 @@ func effect(x: f32[3]) => f32[3] {
     }
     return y * y
 }
+#gpu
 func crosslane(x: f32[3]) => f32[3] {
     let pre = x + x
     let y = loop s = pre for k in [1, 2] do s + f32(sum(s))
     return y * y
 }
+// Not marked: a `#gpu` scope is checked against the device operator set before anything runs, and
+// that set has no floating-point comparison (the run refuses this function with
+// `GpuScopeUnsupported: ':op/lt_d' cannot run on the device (no device implementation)`), so a
+// `while` whose condition compares f32 values cannot be a device unit in this build. The case keeps
+// it as the host's loop, which is what the graph check beside this program asserts.
 func conditional(x: f32[3]) => f32[3] {
     let pre = x + x
     let n = loop s = 0.0 while s < 3.0 do s + 1.0

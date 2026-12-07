@@ -2214,6 +2214,34 @@ class Builder {
     /// reaches on the way are the build's, not the guard's.
     mutable int predicateCallDepth_ = 0;
     mutable int guardAskDepth_      = 0;
+    /// The `constas` values of the instance being built, by parameter name, while the type of a
+    /// declaration that waits for one of them is computed: a case guard reads one as a name
+    /// (`case _ when has_aux => ...`) exactly as a `when` condition reads a `with` value, and the
+    /// answers are the values the call bound (design principles 5.4, 5.5). Empty away from such a
+    /// computation, and each resolution puts back what was there before it.
+    std::unordered_map<std::string, data_ptr_t> guardValueBindings_;
+    /// Sets `guardValueBindings_` for as long as it lives (see `resolveConstasValueApplications`).
+    class GuardValueScope {
+      public:
+        GuardValueScope(Builder &self, std::unordered_map<std::string, data_ptr_t> values)
+            : self_(self), saved_(std::move(self.guardValueBindings_)) {
+            self_.guardValueBindings_ = std::move(values);
+        }
+        ~GuardValueScope() { self_.guardValueBindings_ = std::move(saved_); }
+        GuardValueScope(const GuardValueScope &)            = delete;
+        GuardValueScope &operator=(const GuardValueScope &) = delete;
+
+      private:
+        Builder &self_;
+        std::unordered_map<std::string, data_ptr_t> saved_;
+    };
+    /// The type a declaration's result waits for a call to compute: `type` with the `constas`
+    /// parameters `constas` binds put in place of their names, and the applications computed then
+    /// (`substituteTypeValues`). A case guard the application reads answers from the bound values
+    /// while it runs (GuardValueScope), because that is the build that can read a Camel predicate.
+    /// Returns `type` itself when nothing in it waited for a value.
+    Type *resolveConstasValueApplications(
+        Type *type, const ConstasValues &constas, const GCT::node_ptr_t &at);
     /// The graphs whose declaration has a `when` condition, with its source text.
     std::unordered_map<const DraftGraphBuilder *, GCT::Tree::WhenClause> whenClauses_;
 

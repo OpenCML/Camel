@@ -3,8 +3,10 @@
 // `TILES_RESIDENCY` is the conclusion the transfer-inserting half of the step reads, and the
 // outlines the same run prints are what today's pass does with it. The relation pinned here is the
 // one the plan names: a call between two graphs of one class moves no value (its parameters follow
-// their arguments), while the outline still leaves a transfer at the callee's entry -- the number
-// the insertion changes. The loop's state stays on the device, so a round adds no transfer.
+// their arguments), and the callee's body is one region of its own, reached through that graph's
+// single exec block. Its entry moves nothing -- the transfer an earlier outline left at the
+// callee's entry is not there any more, and the residency numbers above say the same thing
+// (`transfers: 0`); the loop's state stays on the device, so a round adds no transfer.
 //
 // The driver is a node script rather than a Python one so that it is not a Python test of a plan
 // tagged `gpu`: it starts camel with `--devices cpu`, so there is no device to declare and nothing
@@ -94,15 +96,40 @@ function girDocument(text) {
     throw new Error(`the GIR document at ${opening.index} does not close: ${text.slice(opening.index, opening.index + 400)}`)
 }
 
-// What today's outline does with that conclusion: the callee's entry still carries a transfer of
-// its own, because each outlined region moves its inputs instead of following the argument's block.
+// What today's outline does with that conclusion: the callee's body is one region of its own, and
+// the call reaches it through the callee graph's one exec block, which retains the argument instead
+// of moving it. The wrapper an earlier outline wrote as a `tiles:run_preferred_resident` node is
+// that block pair now, so the node is not looked for; what is looked for is the shape that carries
+// the same conclusion, and the entry that moves nothing, which the residency numbers above pin too.
 const document = JSON.parse(girDocument(stdout))
-const graphs = Object.fromEntries(document.graphs.map((graph) => [graph.name, graph]))
-const labels = graphs.twice.nodes.map((node) => node.label)
-if (labels.filter((label) => label === 'tiles:run_preferred_resident').length !== 1) {
-    throw new Error(`twice is not one resident call: ${JSON.stringify(labels)}`)
+const graphs = new Map(document.graphs.map((graph) => [graph.id, graph]))
+const named = (name) => document.graphs.filter((graph) => graph.name === name)
+const twice = named('twice')
+if (twice.length !== 1) {
+    throw new Error(`the document names ${twice.length} graph(s) twice: ${JSON.stringify([...graphs.keys()])}`)
 }
-const transfers = labels.filter((label) => label === 'tiles:download' || label === 'tiles:upload')
-if (transfers.length !== 1) throw new Error(`twice's entry carries ${transfers.length} transfer(s)`)
+const regions = document.graphs.filter((graph) => graph.name.startsWith('twice/tiles.region/'))
+if (regions.length !== 1) {
+    throw new Error(`twice is not one region: ${JSON.stringify(document.graphs.map((graph) => graph.name))}`)
+}
+const labels = twice[0].nodes.map((node) => node.label)
+for (const block of ['tiles:exec_block', 'tiles:retain_block']) {
+    const written = labels.filter((label) => label === block).length
+    if (written !== 1) throw new Error(`twice writes ${written} ${block} node(s): ${JSON.stringify(labels)}`)
+}
+// The region belongs to that graph and is reached from it alone, so the call is the block's callee
+// rather than a second copy of the body under another name.
+const callers = document.graphs.filter((graph) =>
+    graph.nodes.some((node) => node.callee === regions[0].id),
+)
+if (callers.length !== 1 || callers[0].id !== twice[0].id) {
+    throw new Error(`twice's region is called from ${JSON.stringify(callers.map((graph) => graph.name))}`)
+}
+// The entry moves nothing: `transfers: 0` above is that conclusion, and a document that disagreed
+// would have to carry a transfer node in the callee or in its region.
+const moved = [...twice[0].nodes, ...regions[0].nodes].filter(
+    (node) => node.label === 'tiles:download' || node.label === 'tiles:upload',
+)
+if (moved.length !== 0) throw new Error(`twice's entry carries ${moved.length} transfer(s)`)
 
 console.log('Resident loop: PASS')

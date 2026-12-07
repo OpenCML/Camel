@@ -1,0 +1,20 @@
+/// A value parameter is a parameter like any other where a call names its arguments: `pair: false`
+/// reaches the position `pair` stands at, and the value is what the result type is computed with
+/// (design principles 4.4, 5.4). The call's own list leaves the value out of the instance, which
+/// is a fact about the instance's runtime arguments, not about which name reaches which position.
+import { is_same } from types
+
+type ShapeOf<T, constas pair: bool = true> = match type T {
+    case _ when pair => T!
+    case _ => T
+}
+
+func make::<T>(value: T, constas pair: bool = true) => ShapeOf<T, const pair> {
+    return value
+}
+
+func main() sync {
+    let f: f32 = 1.0
+    println(is_same::<typeof make(f, pair: false), f32>())
+    println(is_same::<typeof make(f, pair: true), f32!>())
+}

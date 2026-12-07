@@ -975,7 +975,11 @@ c42f9cfae320eaf8 ok test/cases/compile/constas/constas_type_position.cml
 afd1b26805765c98 ok test/cases/compile/constas/constas_type_values.cml
 900eef1d89ac71fd ok test/cases/compile/constas/constas_type_visible.cml
 9a5be06eff80a92a ok test/cases/compile/constas/constas_unused.cml
+e9c32663e2914717 ok test/cases/compile/constas/constas_value_named.cml
 061f3e26f298fbe7 ok test/cases/compile/constas/constas_value_not_constant.cml
+01bcf2f3debd407e ok test/cases/compile/constas/constas_value_result_default.cml
+59f472b4791a199e ok test/cases/compile/constas/constas_value_result_false.cml
+dce734fd38dc09af ok test/cases/compile/constas/constas_value_result_true.cml
 7399c5ef8edd99cf ok test/cases/compile/constas/constas_with_any_position.cml
 a6a02c47f2a38986 ok test/cases/compile/constas/constas_with_param.cml
 9734e4841f851e56 ok test/cases/compile/constas/constas_with_rest.cml
@@ -2459,6 +2463,7 @@ db48ff93660a030f ok test/cases/compile/transforms/stated_mean_axis_gradient_squa
 ec7a2d8c59b672bb ok test/cases/compile/transforms/stated_sum_answered_by_the_engine.cml
 acc75cbf8aabc0c3 ok test/cases/compile/transforms/stated_sum_axis_gradient.cml
 df66b11fc34c922a ok test/cases/compile/transforms/stated_sum_axis_gradient_negative_axis.cml
+6cd5352ca91f6aeb ok test/cases/compile/transforms/stated_sum_axis_negative_axis_refused.cml
 2ce110be50eefe6a ok test/cases/compile/transforms/stated_sum_extents_refused.cml
 fc787aa0c1e52a40 ok test/cases/compile/transforms/stated_sum_gradient.cml
 d916d73b1ccc721b ok test/cases/compile/transforms/stated_take_answered_by_the_engine.cml
@@ -4689,7 +4694,7 @@ b82a606b718f26a8 ok test/cases/modules/tiles/label_loss.cml
 61375144e85d878b ok test/cases/modules/tiles/layout_grad.cml
 92a8ea8ffdf284e9 ok test/cases/modules/tiles/loop_benchmark.cml
 68a2bf6a48e0704e ok test/cases/modules/tiles/loop_benchmark_fault.cml
-551cd8e4e12be03a ok test/cases/modules/tiles/loop_boundaries.cml
+54d7b752a0643a6d ok test/cases/modules/tiles/loop_boundaries.cml
 634ff0651a44d75e ok test/cases/modules/tiles/loop_device.cml
 9c2cd83840724fad ok test/cases/modules/tiles/loop_fault.cml
 2896f0088f179f0f ok test/cases/modules/tiles/loop_inspect_closure.cml
