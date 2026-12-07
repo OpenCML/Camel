@@ -149,3 +149,58 @@ mm.writings	rules.greedy	C-1207-527
 #     81.39 69.81). A load timeout is not a red: the case holds the same reading it held on 150, and
 #     the entry is named here so a later promotion that meets it again says which load it met.
 compile.native_declarations	native.tiles_declaration_import	env-load-1207
+# The 23 reds the reading on 001e6e7836 found that promotion/151 does not hold, each written against
+# the work item that owns the line the red came in on. These are attributions, not expirations: the
+# cards' own criteria are "the case prints [PASS] again, one by one", so a row here is checked off
+# only when its case turns green.
+#   task-83 -- the EACH build: execution order for a LOOP inside an EACH body, in
+#     src/compile/src/gir/builder_control.cpp and builder_resources.cpp (merge 8d39632262); the repair
+#     is the one C-1207-524/task-3 is doing. The reading: the stderr no longer names
+#     `Host operator 'each'`, the map/tensor `each` exports and refusals lose their lines, the
+#     `REGION-FX kg=EACH` line is absent, the graph grows 36 nodes where the case counts 33, and the
+#     renamed printing case exits 1.
+mm.host_array_access	bytecode_map.fvm	task-83
+mm.host_array_access	bytecode_map.jit	task-83
+mm.host_array_access	marked_map.nvm	task-83
+mm.host_array_access	marked_map.prl	task-83
+modules.onnx	export_each_map	task-83
+modules.onnx	export_each_map_dynamic	task-83
+modules.onnx	refuse_each_if	task-83
+modules.onnx	refuse_each_range	task-83
+modules.onnx	refuse_each_string_element	task-83
+region.effects.each	region.effects.each_body_and_cond	task-83
+consistency.generic_values	generic_values.graph.nvm	task-83
+trans.cml	comprehension_prints_as_the_each_it_is	task-83
+#   task-84 -- the placement fact's reading of a compact element view (merge 76f7e60f26); the count
+#     that reads as the whole width (`10000 10000 5000 5000`) where the case pins the one element.
+linear.loops	loops.hof_compact_element_view.fvm	task-84
+linear.loops	loops.hof_compact_element_view.jit	task-84
+linear.loops	loops.hof_compact_element_view.nvm	task-84
+#   task-85 -- streams S0 (merge cda0bb3c2e: src/kernel/runtime/draft.cpp, draft_session.cpp,
+#     graph.h, graph/gc_graph_view.cpp, core/rtdata/stream.cpp, stdlib/std/exec/exec_plan.cpp); the
+#     held-graph listing loses its `IMPL graph ... nodes=10 edges=10` line, the new-values copies fail
+#     their verification, and the parallel core/handoff cases exit 1 where they exit 0.
+para.core	bootstrap_medians.prl	task-85
+para.core	map_chunks.prl	task-85
+para.handoff	grain.four_threads	task-85
+para.handoff	grain.eight_threads	task-85
+consistency.new_values	new_values.container_held.copies	task-85
+consistency.new_values	new_values.value_used.copies	task-85
+runtime.held_graphs	runtime.held_graphs.the_commit_retracts_no_body_the_program_holds	task-85
+runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	task-85
+# An environment entry, not a card: `env-load-1208` is the host's load on the night of 2026-12-07/08
+# (1m/5m/15m 26.09 45.38 68.76 on a 32-core host), which owns the cases that went red by timing out
+# under it. Twelve cases timed out on the first pass and four of them passed on re-run; the eleven
+# below are the ones that timed out again on the re-run, so they say what the load held, not what the
+# code does -- and a still-idle window has to read them once before anyone calls them green.
+benchmarks.smoke	benchmarks.rq3.rnn_residual	env-load-1208
+gpu.profile	explicit_device_synchronization	env-load-1208
+modules.ddpm_primitives	tiles.mixed_matmul.source.fvm	env-load-1208
+modules.ddpm_primitives	tiles.mixed_matmul.source.jit	env-load-1208
+modules.ddpm_primitives	tiles.mixed_matmul.source.nvm	env-load-1208
+modules.json_value	json.gc.default.prl	env-load-1208
+modules.std	array.sort_reference	env-load-1208
+modules.tiles	device_startup.available	env-load-1208
+modules.tiles	gpu_probe.once_per_process	env-load-1208
+para.core	bootstrap_medians.fvm	env-load-1208
+para.core	bootstrap_medians.nvm	env-load-1208
