@@ -2,7 +2,7 @@
     "version": 1,
     "tool": "scripts/coverage-table.mjs",
     "tier": "fast",
-    "inputs": {"selection":"sha256:457947daddec6e3e3af7474acd005b3f0d4671f70295fe357b20f3cb2e6c5503","files":"sha256:0b6891182e247477dbb1823db7d63dffc941c665c2071d02624ea12231198e19","filesScope":"every tracked or untracked file that is not ignored, except a page under internal/ that no selection rule matches and the records under internal/reports/ and internal/work/","plans":"sha256:f317496160847bc6e30e4e606de1106bd123ce415f005e73e4fd905b407004b7"},
+    "inputs": {"selection":"sha256:457947daddec6e3e3af7474acd005b3f0d4671f70295fe357b20f3cb2e6c5503","files":"sha256:584dee70a70a0f6b5333adbc080512ed0d4f6da12f363331cf495af0c73f8eb1","filesScope":"every tracked or untracked file that is not ignored, except a page under internal/ that no selection rule matches and the records under internal/reports/ and internal/work/","plans":"sha256:e09b28da08ebb90f2bc3f0cfbde0dafd540f6913709c96cee7807978c2f6e665"},
     "totals": {"files":9457,"rows":2390,"dirRows":915,"fileRows":1011,"noneRows":464,"uncoveredRows":408,"excludedRows":56,"uncoveredNotAllowlisted":22,"planFiles":557,"casesInLayer":8041},
     "groups": [
         {"group":"benchmark","files":235,"excludedByRule":0,"allowlisted":true},
@@ -1241,7 +1241,7 @@
         {"kind":"file","pattern":"test/plans/feat/compile/with_overloads.plan.toml","scope":"test/plans/feat/compile","files":1,"plans":["test/plans/feat/compile/with_overloads.plan.toml"],"cases":4},
         {"kind":"file","pattern":"test/plans/feat/consistency/attempt.plan.toml","scope":"test/plans/feat/consistency","files":1,"plans":["test/plans/feat/consistency/attempt.plan.toml"],"cases":38},
         {"kind":"file","pattern":"test/plans/feat/consistency/cleanup.plan.toml","scope":"test/plans/feat/consistency","files":1,"plans":["test/plans/feat/consistency/cleanup.plan.toml"],"cases":36},
-        {"kind":"file","pattern":"test/plans/feat/consistency/comprehension_fallback_reason.plan.toml","scope":"test/plans/feat/consistency","files":1,"plans":["test/plans/feat/consistency/comprehension_fallback_reason.plan.toml"],"cases":5},
+        {"kind":"file","pattern":"test/plans/feat/consistency/comprehension_ordered.plan.toml","scope":"test/plans/feat/consistency","files":1,"plans":["test/plans/feat/consistency/comprehension_ordered.plan.toml"],"cases":5},
         {"kind":"file","pattern":"test/plans/feat/consistency/comprehension.plan.toml","scope":"test/plans/feat/consistency","files":1,"plans":["test/plans/feat/consistency/comprehension.plan.toml"],"cases":69},
         {"kind":"file","pattern":"test/plans/feat/consistency/declared_type.plan.toml","scope":"test/plans/feat/consistency","files":1,"plans":["test/plans/feat/consistency/declared_type.plan.toml"],"cases":5},
         {"kind":"file","pattern":"test/plans/feat/consistency/entering.plan.toml","scope":"test/plans/feat/consistency","files":1,"plans":["test/plans/feat/consistency/entering.plan.toml"],"cases":66},

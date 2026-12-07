@@ -2307,5 +2307,36 @@
           "split": false,
           "derived": true
         }
+      ,
+        {
+            "old": "feat.consistency.comprehension_fallback_reason/comprehension.fallback_reason.unnamed",
+            "new": "feat.consistency.comprehension_ordered/comprehension.ordered.unnamed",
+            "plan": "test/plans/feat/consistency/comprehension_ordered.plan.toml",
+            "derived": true
+        },
+        {
+            "old": "feat.consistency.comprehension_fallback_reason/comprehension.unordered_writes.stay_an_each",
+            "new": "feat.consistency.comprehension_ordered/comprehension.writes_a_resource.stays_a_loop",
+            "plan": "test/plans/feat/consistency/comprehension_ordered.plan.toml",
+            "derived": true
+        },
+        {
+            "old": "feat.consistency.comprehension_fallback_reason/comprehension.unordered_writes.values",
+            "new": "feat.consistency.comprehension_ordered/comprehension.writes_a_resource.values",
+            "plan": "test/plans/feat/consistency/comprehension_ordered.plan.toml",
+            "derived": true
+        },
+        {
+            "old": "feat.consistency.comprehension_fallback_reason/comprehension.atomic_update.stays_an_each",
+            "new": "feat.consistency.comprehension_ordered/comprehension.atomic_update.stays_a_loop",
+            "plan": "test/plans/feat/consistency/comprehension_ordered.plan.toml",
+            "derived": true
+        },
+        {
+            "old": "feat.consistency.comprehension_fallback_reason/comprehension.atomic_update.values",
+            "new": "feat.consistency.comprehension_ordered/comprehension.atomic_update.values",
+            "plan": "test/plans/feat/consistency/comprehension_ordered.plan.toml",
+            "derived": true
+        }
       ]
 }

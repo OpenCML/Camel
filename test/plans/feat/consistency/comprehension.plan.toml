@@ -23,12 +23,12 @@ golden = "golden/comprehension_values.txt"
 
 [[tests]]
 name = "comprehension.each.labels"
-desc = "The DOT label of every EACH names its join in brackets: the comprehension `[x * x for x in xs if x % 2 == 0]` keeps and `[x + k for x in xs]` collects. The graph is unread afterwards (std::nop), so this entry is only the label."
+desc = "A comprehension is a loop that runs its rounds in index order: `[x * x for x in xs if x % 2 == 0]` and `[x + k for x in xs]` are both a `LOOP for` in the graph, whatever their rounds collect. The graph is unread afterwards (std::nop), so this entry is only the label."
 case = "../../../cases/consistency/comprehension/values.cml"
 kind = "behavior"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
-expect_stdout_contains = ["EACH[collect]", "EACH[keep]"]
+expect_stdout_contains = ["LOOP for"]
 
 [[tests]]
 name = "comprehension.values.opt"
@@ -388,14 +388,14 @@ timeout_ms = 120000
 # sequential run, so the rounds are given blocks and the winner answers to the thread count.
 [[tests]]
 name = "each.race_with_a_recursive_arm_is_an_each"
-desc = "A `race` whose arm calls a recursive function keeps its `EACH[fastest]`: the reach of a recursive body is the least fixed point of the cycle it closes, and `fib` being pure that point is the empty set, so no resource is unnameable. The graph says so -- an `EACH[fastest]`, no `LOOP for-while`, no `fallback.reason` -- and no EachFallbackToOrderedLoop warning is printed."
+desc = "A `race` whose arm calls a recursive function keeps its `EACH[fastest]`: the reach of a recursive body is the least fixed point of the cycle it closes, and `fib` being pure that point is the empty set, so no resource is unnameable. The graph says so -- an `EACH[fastest]`, no `LOOP for-while`, no `repetition.ordered` mark -- and no warning is printed."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
 expect_exit = 0
 expect_output_contains = ["EACH[fastest]"]
-expect_output_not_contains = ["LOOP for-while", "fallback.reason", "EachFallbackToOrderedLoop", "[Error]", "error[", "Segmentation fault", "dumped core"]
+expect_output_not_contains = ["LOOP for-while", "repetition.ordered", "EachFallbackToOrderedLoop", "[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -458,7 +458,7 @@ args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
 expect_exit = 0
 expect_output_contains = ['EACH[fastest]']
-expect_output_not_contains = ["LOOP for-while", "fallback.reason", "[Error]", "error[", "Segmentation fault", "dumped core"]
+expect_output_not_contains = ["LOOP for-while", "repetition.ordered", "[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
