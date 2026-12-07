@@ -1546,7 +1546,11 @@ function main() {
     // is one the build reads in a shape nobody committed to, and a formatting commit written after the
     // build would arrive after the build that certified the tree. It runs here, before the build, on this
     // batch's own paths only.
-    const formatted = merged.length > 0 && !pagesOnly ? formatBatch(baseSha) : []
+    let formatted = merged.length > 0 && !pagesOnly ? formatBatch(baseSha) : []
+    // Set when the build named a lane and the chain was rebuilt without it. The formatting above ran on
+    // the batch as it stood then, so its list can name a path only the dropped lane had; the landing
+    // commit stages the list, and a pathspec no tree carries stops `git add` and the batch with it.
+    let dropped = false
     if (merged.length > 0 && !pagesOnly) {
         for (;;) {
             git(['checkout', '--quiet', '--detach', merged[merged.length - 1].sha])
@@ -1594,8 +1598,17 @@ function main() {
             merged.push(...keep)
             git(['checkout', '--quiet', '--detach', keep.length ? keep[keep.length - 1].sha : baseSha])
             mergeAll(rest, `after dropping ${culprit.lane.branch}`)
+            dropped = true
             if (merged.length === 0) break
         }
+    }
+    // The paths the batch changed are read again from the chain that is left, and the formatter is run
+    // over that reading: it is not the old list with the missing paths cut out (a path that is merely
+    // absent from this tree is not the same as a lane that left the batch), and the files the remaining
+    // merges brought are formatted like the ones that were formatted before the drop.
+    if (dropped && merged.length > 0) {
+        git(['checkout', '--quiet', '--force', '--detach', merged[merged.length - 1].sha])
+        formatted = formatBatch(baseSha)
     }
 
     let tip = merged.length ? merged[merged.length - 1].sha : baseSha
