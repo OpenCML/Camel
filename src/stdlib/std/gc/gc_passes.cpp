@@ -248,29 +248,29 @@ class GcViewsEscapePass final : public GraphIRPass {
     }
 };
 
+} // namespace
+
 // --------------------------------------------------------------------------------------------
 // The kernels. A pass is a function (design principles 9.3): the name each line registers is the
 // name its declaration in stdlib/std.cml gives it, and what follows it is the implementation.
 // --------------------------------------------------------------------------------------------
 
 using camel::execute::makePass;
-using camel::execute::PassKernel;
 
-const PassKernel gcSnapshotKernel("std:gc::snapshot", makePass<GcSnapshotPass>());
-const PassKernel gcVerifyKernel("std:gc::verify", makePass<GcVerifyPass>());
-const PassKernel gcMinorKernel("std:gc::minor", makePass<GcMinorPass>());
-const PassKernel gcMajorKernel("std:gc::major", makePass<GcMajorPass>());
-const PassKernel gcConfigKernel("std:gc::config", makePass<GcConfigPass>());
-const PassKernel gcSummaryKernel("std:gc::summary", makePass<GcSummaryPass>());
-const PassKernel gcBlocksKernel("std:gc::blocks", makePass<GcBlocksPass>());
-const PassKernel gcViewsKernel("std:gc::views", makePass<GcViewsPass>());
-const PassKernel gcViewsEscapeKernel("std:gc::views_escape", makePass<GcViewsEscapePass>());
-const PassKernel gcRememberedSetKernel("std:gc::remembered_set", makePass<GcRememberedSetPass>());
-const PassKernel
-    gcForeignResourceKernel("std:gc::foreign_resource", makePass<GcForeignResourcePass>());
-const PassKernel gcPoisonKernel("std:gc::poison", makePass<GcPoisonPass>());
-const PassKernel gcTupleMembersKernel("std:gc::tuple_members", makePass<GcTupleMembersPass>(true));
-const PassKernel
-    gcTupleMembersAgreeKernel("std:gc::tuple_members_agree", makePass<GcTupleMembersPass>(false));
-
-} // namespace
+CAMEL_PASS_KERNEL(gcSnapshotKernel, "std:gc::snapshot", makePass<GcSnapshotPass>());
+CAMEL_PASS_KERNEL(gcVerifyKernel, "std:gc::verify", makePass<GcVerifyPass>());
+CAMEL_PASS_KERNEL(gcMinorKernel, "std:gc::minor", makePass<GcMinorPass>());
+CAMEL_PASS_KERNEL(gcMajorKernel, "std:gc::major", makePass<GcMajorPass>());
+CAMEL_PASS_KERNEL(gcConfigKernel, "std:gc::config", makePass<GcConfigPass>());
+CAMEL_PASS_KERNEL(gcSummaryKernel, "std:gc::summary", makePass<GcSummaryPass>());
+CAMEL_PASS_KERNEL(gcBlocksKernel, "std:gc::blocks", makePass<GcBlocksPass>());
+CAMEL_PASS_KERNEL(gcViewsKernel, "std:gc::views", makePass<GcViewsPass>());
+CAMEL_PASS_KERNEL(gcViewsEscapeKernel, "std:gc::views_escape", makePass<GcViewsEscapePass>());
+CAMEL_PASS_KERNEL(gcRememberedSetKernel, "std:gc::remembered_set", makePass<GcRememberedSetPass>());
+CAMEL_PASS_KERNEL(
+    gcForeignResourceKernel, "std:gc::foreign_resource", makePass<GcForeignResourcePass>());
+CAMEL_PASS_KERNEL(gcPoisonKernel, "std:gc::poison", makePass<GcPoisonPass>());
+CAMEL_PASS_KERNEL(
+    gcTupleMembersKernel, "std:gc::tuple_members", makePass<GcTupleMembersPass>(true));
+CAMEL_PASS_KERNEL(
+    gcTupleMembersAgreeKernel, "std:gc::tuple_members_agree", makePass<GcTupleMembersPass>(false));

@@ -28,9 +28,12 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/log.h"
 
-#include <mutex>
+#include "src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.h"
+
 #include <algorithm>
+#include <cstddef>
 #include <format>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -2223,6 +2226,17 @@ bool GlobalsBuiltinModule::load() {
     if (loaded_) {
         return true;
     }
+    // The standard module's own table of pass kernels: the passes whose C++ side is the standard
+    // library's, written as `CAMEL_PASS_KERNEL` macros in `src/stdlib/std` and collected by the
+    // build step into `pass_kernels.std_module.generated.h`, beside this entry. It is called here,
+    // by the entry that loads this module, and not by `camel::runtime::install()`: a kernel
+    // belongs to whoever loads it, and these are the standard module's (split design, S2). Once
+    // per process, not once per instance: `load()` runs for each context a host builds, and the
+    // kernel registry is the process's.
+    static std::once_flag kernelsOnce;
+    static std::size_t kernels = 0;
+    std::call_once(kernelsOnce, [] { kernels = ::camel::pass_kernels::std_module::installAll(); });
+    CAMEL_LOG_INFO_S("GlobalsBuiltinModule", "std module table: {} kernel(s)", kernels);
     context_->registerExecutorFactory("", [ctx = context_]() {
         return BasicBuiltinExecutor::create(ctx);
     });

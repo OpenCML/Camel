@@ -7,11 +7,16 @@
  * A pass is a function of the standard library (design principles 9.3): its name, its
  * documentation and its parameters are one body-less declaration in `stdlib/<module>.cml`, and
  * the pipeline resolves a name by module and function. What C++ contributes is the implementation
- * and nothing else, and it contributes it from the file that implements the pass:
+ * and nothing else, and it contributes it from the file that implements the pass, as a
+ * `CAMEL_PASS_KERNEL` invocation:
  *
- *     // src/passes/trans/stats/stats.cpp
- *     const camel::execute::PassKernel statsKernel(
- *         "std:stats", camel::execute::makePass<GraphStatsPass>());
+ *     // src/stdlib/std/stats/stats.cpp
+ *     CAMEL_PASS_KERNEL(statsKernel, "std:stats", camel::execute::makePass<GraphStatsPass>());
+ *
+ * Nothing registers while the library loads. The build step collects the macros into one table per
+ * loader -- `camel::runtime::install()` walks the kernel's, and the standard module's `load()`
+ * walks the ones under `src/stdlib/std` -- so a table is exactly the kernels of the library that
+ * carries it.
  *
  * The string is the operator's URI, not the source name a pipeline writes: `std::opt` is the name,
  * `std:opt` is the URI, and `std::cxx::cse` is the name of the URI `std:cxx::cse` (only the first
@@ -164,3 +169,31 @@ size_t constantBudgetOf(const PassArgs &args);
 size_t settleRunsOf(const PassArgs &args);
 
 } // namespace camel::execute
+
+/// A pass kernel, registered by the library's install entry and not while the library loads.
+///
+/// The object this replaces was a namespace-scope `const PassKernel`, whose constructor registered
+/// the kernel as the library was loaded. That made what a library contributes depend on the linker:
+/// a static library takes only the object files something references, so a pass nobody calls by
+/// name contributed nothing, and it contributed nothing silently -- no error, no entry, just a pass
+/// that was never there.
+///
+/// This macro defines a function instead, and nothing runs at load time. `scripts/generate-pass-
+/// kernel-registry.mjs` reads every use of it under `src/` and writes one table per loader
+/// (`pass_kernels.<table>.generated.h` / `.cpp`): the kernel's own table, which
+/// `camel::runtime::install()` walks, and the standard module's, which the module's load entry
+/// walks. The macro is the whole of the fact: there is no second list to keep in step, and a kernel
+/// whose macro the table does not carry is a check failure rather than a pass that quietly is not
+/// there.
+///
+///     CAMEL_PASS_KERNEL(gcSnapshotKernel, "std:gc::snapshot", makePass<GcSnapshotPass>());
+///
+/// The arguments after the URI are the ones `registerPassKernel` takes (`make`, `readsTags`,
+/// `PassParamCheck`), so a kernel that refuses parameters says so here, the way it did in the
+/// object.
+#define CAMEL_PASS_KERNEL(name, uri, ...)                                                          \
+    namespace camel::pass_kernels {                                                                \
+    void camelRegisterPass_##name() {                                                              \
+        ::camel::execute::registerPassKernel(uri __VA_OPT__(, ) __VA_ARGS__);                      \
+    }                                                                                              \
+    }

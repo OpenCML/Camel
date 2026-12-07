@@ -1,4 +1,0 @@
-# A registration without its evidence: nothing here is a record of a reading.
-# Line 1 has four columns; line 2 has the six but an empty load.
-consistency.attempt	attempt.depth.limit.prl	20261203-095208-d686a919	52.82
-consistency.cleanup	cleanup.exit_zero.prl	20261203-095208-d686a919		yes	prl-parallel

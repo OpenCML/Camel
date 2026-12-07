@@ -14,6 +14,7 @@
  */
 
 #include "camel/init.h"
+#include "camel/runtime/install.h"
 #include "camel/utils/install_layout.h"
 #include "camel/utils/log.h"
 #include "camel/utils/windows_parser_guard.h"
@@ -85,6 +86,9 @@ int main(int argc, char *argv[]) {
         std::cerr << "camel-debugger: " << problem << "\n";
         return 1;
     }
+    // What the runtime contributes is registered by a call, not by the library loading: the
+    // contexts this tool and its workers build come after this entry.
+    camel::runtime::install();
     // 行缓冲关闭，便于 pipe/日志实时输出到 Web UI 或控制台，避免输出延迟。
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     std::setvbuf(stderr, nullptr, _IONBF, 0);

@@ -71,13 +71,8 @@ LinkedBytecodeDumpPass::apply(const camel::runtime::Program *program, std::ostre
     return program;
 }
 
-namespace {
-
 using camel::execute::makePass;
-using camel::execute::PassKernel;
 
-const PassKernel bytecodeDumpKernel("std:fvm::bytecode", makePass<BytecodeDumpPass>());
-const PassKernel
-    linkedBytecodeDumpKernel("std:fvm::linked_bytecode", makePass<LinkedBytecodeDumpPass>());
-
-} // namespace
+CAMEL_PASS_KERNEL(bytecodeDumpKernel, "std:fvm::bytecode", makePass<BytecodeDumpPass>());
+CAMEL_PASS_KERNEL(
+    linkedBytecodeDumpKernel, "std:fvm::linked_bytecode", makePass<LinkedBytecodeDumpPass>());

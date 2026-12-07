@@ -5483,11 +5483,5 @@ CmlDumpPass::apply(const camel::runtime::Program *program, std::ostream &out) {
     return program;
 }
 
-namespace {
-
-using camel::execute::PassKernel;
-
-const PassKernel cmlDumpKernel("std:cml", cmlPass());
-
-} // namespace
+CAMEL_PASS_KERNEL(cmlDumpKernel, "std:cml", cmlPass());
 // probe B

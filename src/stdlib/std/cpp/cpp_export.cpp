@@ -55,14 +55,9 @@ CppDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     return program;
 }
 
-namespace {
-
 using camel::execute::makePass;
-using camel::execute::PassKernel;
 
 /// The C++ exporter and the two readings of the module it generated.
-const PassKernel cppDumpKernel("std:cpp", makePass<CppDumpPass>());
-const PassKernel cppModuleDumpKernel("std:cpp::module_file", makePass<CppModuleDumpPass>());
-const PassKernel cppInspectDumpKernel("std:cpp::inspect", makePass<CppInspectDumpPass>());
-
-} // namespace
+CAMEL_PASS_KERNEL(cppDumpKernel, "std:cpp", makePass<CppDumpPass>());
+CAMEL_PASS_KERNEL(cppModuleDumpKernel, "std:cpp::module_file", makePass<CppModuleDumpPass>());
+CAMEL_PASS_KERNEL(cppInspectDumpKernel, "std:cpp::inspect", makePass<CppInspectDumpPass>());

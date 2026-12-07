@@ -42,10 +42,9 @@ class TypeIdentitySelfTestPass final : public GraphIRPass {
     }
 };
 
-using camel::execute::makePass;
-using camel::execute::PassKernel;
-
-const PassKernel arrayTypeKernel("std:arraytype", makePass<ArrayTypeSelfTestPass>());
-const PassKernel typeIdentityKernel("std:identitytype", makePass<TypeIdentitySelfTestPass>());
-
 } // namespace
+
+using camel::execute::makePass;
+
+CAMEL_PASS_KERNEL(arrayTypeKernel, "std:arraytype", makePass<ArrayTypeSelfTestPass>());
+CAMEL_PASS_KERNEL(typeIdentityKernel, "std:identitytype", makePass<TypeIdentitySelfTestPass>());

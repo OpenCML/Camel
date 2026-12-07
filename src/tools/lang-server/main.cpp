@@ -15,6 +15,7 @@
 
 #include "camel/core/mm.h"
 #include "camel/init.h"
+#include "camel/runtime/install.h"
 #include "camel/utils/install_layout.h"
 
 #ifdef _WIN32
@@ -54,6 +55,9 @@ int main(int argc, char *argv[]) {
         std::cerr << "camel-ls: " << error.what() << "\n";
         return 1;
     }
+    // The analysis this server runs builds a context and compiles modules, so it is a host: the
+    // runtime's entry is called here, once, before the first analysis.
+    camel::runtime::install();
 
 #ifdef _WIN32
     // LSP framing requires exact CRLF bytes; Windows text mode would translate

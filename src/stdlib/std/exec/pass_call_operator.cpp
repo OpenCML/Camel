@@ -12,6 +12,7 @@
 #include "camel/execute/pass/base.h"
 #include "camel/execute/pass/detail/pass_declarations.h"
 #include "camel/execute/pass/params.h"
+#include "camel/runtime/install.h"
 #include "camel/runtime/program.h"
 
 #include <iostream>
@@ -226,16 +227,14 @@ slot_t passCallOperator(ArgsView &with, ArgsView &norm, camel::core::context::Co
     return applyPassToFunctionValue(with, norm, ctx);
 }
 
-namespace {
-
-/// Hands the operator to the executor layer, which answers it for every filed pass kernel
-/// (`camel/execute/executor.h`, setPassCallOperator).
-struct PassCallOperatorInstalled {
-    PassCallOperatorInstalled() { setPassCallOperator(&passCallOperator); }
-};
-
-const PassCallOperatorInstalled passCallOperatorInstalled;
-
-} // namespace
-
 } // namespace camel::execute
+
+namespace camel::runtime::detail {
+
+/// The runtime's install entry, not a constructor: the executor layer answers a pipeline's pass
+/// call with this operator (`camel/execute/executor.h`, `setPassCallOperator`), and it is handed
+/// over here, when a host says the runtime is installed. The setter is the kernel's, at the global
+/// scope that header declares it in -- not `camel::execute`, whose members are the executor's own.
+void installPassCallOperator() { ::setPassCallOperator(&camel::execute::passCallOperator); }
+
+} // namespace camel::runtime::detail

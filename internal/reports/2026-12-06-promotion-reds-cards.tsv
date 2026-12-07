@@ -1,4 +1,4 @@
-# The card that owns a red, for a case no `--reds` registration covers
+# The card that owns a red
 #
 # A red known because a card answers for its case is not new: the promotion compares a case with the
 # cards that own it, and the copies of an entry over several back ends
@@ -7,9 +7,9 @@
 #   plan	entry	item
 #
 # `item` is the work item that owns the fix -- the card -- not a decision number (`D-…` is the decision
-# that asked for the work; `C-…` is the card that holds it). A registration passed to `promote start
-# --reds` says the same thing and is the nearer statement, so it wins over a row here; this table is
-# for the cases no registration named.
+# that asked for the work; `C-…` is the card that holds it). This table is the one place a card is
+# written: `promote` and the review plugin read the newest one from the measured tip and nothing else,
+# so a red whose case is not here is new, and a claim that should outlive one reading is a row here.
 consistency.attempt	attempt.library.inline_opt	C-1204-214
 compile.atomic	atomic.cml_prints_the_block	C-1204-261
 compile.atomic	atomic.exclusive_in_each_body_outside_atomic_is_refused	C-1204-261
@@ -27,6 +27,7 @@ each_find_value_slot	find.value_slot.graph_side.keyword_form_simulated_by_a_draf
 feat.tools.selftest	selftest.hook_checker_contract	C-1204-262
 modules.autodiff	tensor_grad_check.macro	C-1204-263
 modules.autodiff_library_forward	autodiff.library_forward_rules_group_a	C-1204-263
+modules.autodiff_library_reverse	autodiff.scalar_weight_in_tensor_loop	C-1206-491
 modules.definitions	kernels_expanded	C-1204-280
 modules.graph_inline	inline_at_a_statement_takes_over_its_place	C-1204-263
 modules.import_audit	import.dependent_module_let_runs	C-1204-267
@@ -126,3 +127,20 @@ consistency.comprehension	each.race_with_a_function_value_arm_gives_the_first_ro
 consistency.comprehension	each.range_rounds_are_walked.prl	C-1207-525
 opt.each_node	callee_write_is_taken	C-1207-525
 runtime.range_function_value	range_function_value.element	C-1207-525
+# The two mm.writings cases that die of a signal before they print. The reading on 343c3d3a9f saw
+# `expected exit 0, got signal SIGSEGV (rc=139, 121.82 ms / 134.05 ms)`; the whole `RULES …` column
+# the case asserts on is missing, so the run produced no explanation (`output both empty`). The same
+# two read the same way on promotion 148's reading (run 20261207_140446_29048_owjh, rc=139 at 202.13
+# and 130.35 ms) and on promotion 150's (run 20261207_172610_42164_dy2o, rc=139 at 235.33 and
+# 153.16 ms), and both readings' own summary line counts `killed by a signal: 2` -- so the crash is
+# older than this batch and is not the rule-set default change (fa100a6b2a): it was already there
+# before that commit, and the case has been red since promotion 147.
+mm.writings	rules.from_functions	C-1207-527
+mm.writings	rules.greedy	C-1207-527
+# An environment entry, not a card: `env-load-1207` is the host's load on the evening of 2026-12-07,
+# and it owns the cases that went red only because the host was carrying more work than it has cores.
+#   compile.native_declarations/native.tiles_declaration_import: timed out on the first pass (killed
+#     after 12312 ms) and passed in 4.09 s on re-run, at load 105.36 of 32 cores (1m/5m/15m 105.36
+#     81.39 69.81). A load timeout is not a red: the case holds the same reading it held on 150, and
+#     the entry is named here so a later promotion that meets it again says which load it met.
+compile.native_declarations	native.tiles_declaration_import	env-load-1207

@@ -9,6 +9,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/execute/pass/params.h"
 #include "camel/profile/operators.h"
+#include "camel/runtime/install.h"
 #include "camel/utils/log.h"
 
 #include <cstdio>
@@ -72,15 +73,6 @@ const PassKernelRegistry kPassKernelRegistry = {
     &recordStoredPassKernel,
     &enumerateStoredPassKernels,
 };
-
-/// Hands the kernel module the store above: the kernel declares the question and never answers it,
-/// so the dependency runs exec -> kernel and not back. The registrations that arrived before this
-/// ran are handed over by `setPassKernelRegistry`.
-struct PassKernelRegistryInstaller {
-    PassKernelRegistryInstaller() { setPassKernelRegistry(&kPassKernelRegistry); }
-};
-
-const PassKernelRegistryInstaller installPassKernelRegistry;
 
 /// Files the kernels of `protocol` in its executor: a pass written in C++ is a native operator of
 /// that protocol, so its one implementation is filed in the executor of the module that owns it. A
@@ -323,16 +315,23 @@ ExecutorManager::passKernelOf(const std::string &uri) const {
 namespace {
 
 /// The answer the kernel module asks for: a pass kernel is the protocol executor's, so the lookup
-/// the kernel holds is this one, and the executor layer installs it (`installPassKernelLookup`).
+/// the kernel holds is this one, and the executor layer hands it over in the install entry below.
 std::shared_ptr<const ::PassDescriptor>
 answerPassKernel(const context_ptr_t &ctx, const std::string &uri) {
     return ctx ? ctx->execMgr().passKernelOf(uri) : nullptr;
 }
 
-struct PassKernelLookupInstaller {
-    PassKernelLookupInstaller() { setPassKernelLookup(&answerPassKernel); }
-};
-
-const PassKernelLookupInstaller installPassKernelLookup;
-
 } // namespace
+
+namespace camel::runtime::detail {
+
+/// The runtime's install entry, not a constructor: the kernel declares the questions and never
+/// answers them, so the store above (where a pass is filed) and the lookup below (who answers a
+/// protocol) are handed over here, in the one call that also walks the kernel's table. The store
+/// comes first, so the kernels that table carries land in it directly instead of waiting.
+void installExecutorLayer() {
+    setPassKernelRegistry(&kPassKernelRegistry);
+    setPassKernelLookup(&answerPassKernel);
+}
+
+} // namespace camel::runtime::detail

@@ -9,6 +9,7 @@
 #include "camel/core/module/userdef.h"
 #include "camel/init.h"
 #include "camel/parse/parse.h"
+#include "camel/runtime/install.h"
 #include "camel/utils/install_layout.h"
 #include "camel/utils/log.h"
 #include "camel/utils/path.h"
@@ -35,6 +36,9 @@ int main(int argc, char *argv[]) {
         return 1;
     }
     camel::ScopedRuntime camelRuntime;
+    // What the runtime contributes is registered by a call, here, and not by the library loading:
+    // this tool builds a context below, and the builtin modules it imports come from that entry.
+    camel::runtime::install();
     std::string inputPath;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];

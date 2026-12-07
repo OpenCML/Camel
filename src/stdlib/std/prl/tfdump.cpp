@@ -167,11 +167,6 @@ TfDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     return program;
 }
 
-namespace {
-
 using camel::execute::makePass;
-using camel::execute::PassKernel;
 
-const PassKernel tfDumpKernel("std:tfdump", makePass<TfDumpPass>());
-
-} // namespace
+CAMEL_PASS_KERNEL(tfDumpKernel, "std:tfdump", makePass<TfDumpPass>());

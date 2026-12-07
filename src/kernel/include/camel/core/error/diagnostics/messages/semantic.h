@@ -517,6 +517,7 @@ enum class SemanticDiag : uint32_t {
     TopLevelValueHasEffect          = 0x00022E,
     ExportedFunctionNeedsResultType = 0x000233,
     BodyGivesNoValue                = 0x000234,
+    RuntimeNotInstalled             = 0x000235,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.

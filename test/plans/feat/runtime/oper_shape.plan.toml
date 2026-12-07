@@ -3,14 +3,15 @@ order = 384
 tier = "fast"
 tags = ["feat", "runtime", "oper", "shape", "witness"]
 desc = "A construction answers one shape whether the program writes the operator's call (`fill`) or the form the front end still builds (FILL), because the classification asks the operator the node names and not its kind; a conversion, a copy and a member read have one form only, since the four node kinds that wrote them are gone (CAST, COPY and the ACCS that `t.0` used to build are `:op/cast`, `:op/copy` and `:op/access` now)."
-# `test::oper_shape` prints one line per form the program uses, so the reading compares the two
-# writings of one operation instead of counting nodes: no program can see the classification, and a
-# back end's answer for it is a decision about the operator, which is what this plan pins.
+# `test::oper_shape` prints one line per form the program uses and, after them, the count of nodes
+# that named each form: the shape line compares the two writings of one operation (one line however
+# many nodes made it), and the count is what holds both writings in place. No program can see the
+# classification, and a back end's answer for it is a decision about the operator, which is what
+# this plan pins.
 #
-# The red condition is the decision itself. With `shapeOfOperation` answering from the kind alone
-# (`camel/execute/shaped_operators.h`), every `oper=` line of this program stops matching -- the
-# operator-built nodes answer `shape=none` -- while the `kind=` lines keep matching, so the plan's
-# failure names the operator's half and not a program that stopped building the kind.
+# The red condition is the decision itself. A reader that answered from the node kind alone would
+# print `shape=none` on the operator-built nodes, so the plan's failure names the operator's half
+# and not a program that stopped building the kinds it used to.
 #
 # The case runs to completion (`expect_exit = 0`): the reading is one `[OPER_SHAPE]` line per form
 # the program writes, the construction among them twice (the `fill` call and the aggregate), and the
@@ -72,6 +73,58 @@ case = "../../../cases/runtime/oper_shape/cast_pair_conversion.cml"
 args = ["${case}", "test::oper_shape"]
 expect_exit = 0
 expect_stdout_contains = ["[OPER_SHAPE] oper=:op/cast shape=conversion", "[SHAPE_REGISTRY] unstated_is_none ok"]
+expect_stdout_not_contains = ["shape=none", "not ok", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+# The conversion the entry above reads is the call form; `as` is the other writing of the same
+# operator, and the plan read only one of them -- a builder that stopped naming `:op/cast` for a
+# program's own cast left the call's line matching. The case writes the operator once and the
+# reading counts two nodes of it, so the number pinned here is the reading and not the writing: the
+# second node is not named by this reading, and the case's own graph output (`std::gir`) is what
+# names it. Either way a count that moves is a red line -- a writing that is no longer built takes
+# one node away, and a node built twice is the answer this comment cannot give yet.
+[[tests]]
+name = "runtime.oper_shape.a_conversion_written_as_its_own_cast"
+desc = "`t as f32[2, 3]` -- an open rank converted to a shaped one by the program's own cast -- builds an OPER node naming `:op/cast`, so the reading carries `oper=:op/cast shape=conversion` from that writing too; the count it carries is two, this case's reading, and where the second node comes from is left to a graph reading rather than to this sentence. The call form `cast::<T, U>` is the other writing of the same operator, read by the entry above."
+kind = "behavior"
+case = "../../../cases/compile/array_alias/as_shape_check.cml"
+args = ["${case}", "test::oper_shape", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[OPER_SHAPE] oper=:op/cast shape=conversion", "[OPER_SHAPE_COUNT] oper=:op/cast nodes=2"]
+expect_stdout_not_contains = ["shape=none", "not ok", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+# The shape no entry carried: a refinement. A `T[...]` read as its element is the shape check the
+# compiler writes (`:op/refine_extent`, stated as `Refining` where the operator is registered), and
+# the same program writes the entering at the argument, so both rank-zero edges are read as shapes
+# and not only as operator names. One node of each, which is the count's half of the reading: a
+# program that writes the check twice, or not at all, changes `nodes=1`.
+[[tests]]
+name = "runtime.oper_shape.a_refinement_answers_its_own_shape"
+desc = "A `T[...]` read as a `T` is `:op/refine_extent` -- a check of the value's extents, which may stop the program, and not a conversion -- and a `T` handed to a `T[...]` position is `:op/enter`; the reading carries `refining` and `entering`, one node each, so a reader that folded a refinement into a conversion or an entering is red here."
+kind = "behavior"
+case = "../../../cases/consistency/entering/rank_zero_edges.cml"
+args = ["${case}", "test::oper_shape", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[OPER_SHAPE] oper=:op/refine_extent shape=refining", "[OPER_SHAPE] oper=:op/enter shape=entering", "[OPER_SHAPE_COUNT] oper=:op/refine_extent nodes=1", "[OPER_SHAPE_COUNT] oper=:op/enter nodes=1"]
+expect_stdout_not_contains = ["shape=none", "not ok", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+# The member read the third entry reads as a call of `access_key::<T, U><key>` has a writing the plan
+# never read: the field a program names (`s.x`), which the compiler lowers to the same operator. The
+# count is left out on purpose -- the read sits inside an expression whose other reads the builder
+# may compose, so how many nodes it makes is a reading to take before a count is pinned.
+[[tests]]
+name = "runtime.oper_shape.a_member_read_by_name_is_the_operator"
+desc = "`c[1].y` -- a field read by name on an element of a runtime array -- builds an OPER node naming `:op/access_key`, so the reading carries `access` for the member read the compiler spells, beside the call form of the same operator the third entry reads."
+kind = "behavior"
+case = "../../../cases/compile/binding_join/join.cml"
+args = ["${case}", "test::oper_shape", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["[OPER_SHAPE] oper=:op/access_key shape=access"]
 expect_stdout_not_contains = ["shape=none", "not ok", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000

@@ -4211,14 +4211,11 @@ TaskflowExecSchedPass::executeIsolateNode(GCGraph *graph, gc_node_ref_t nodeRef,
 template void TaskflowExecSchedPass::instantiate_graph_instance_generic<tf::Taskflow>(
     tf::Taskflow &flowLike, GCGraph *runtimeGraph, Frame *frame);
 
-namespace {
-
-using camel::execute::PassKernel;
-
 /// `std::prl`: the execution of `std::nvm` on a task graph, with the parameters the scheduler
 /// declares in stdlib/std.cml.
-const PassKernel taskflowKernel(
-    "std:prl", [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
+CAMEL_PASS_KERNEL(
+    taskflowKernel, "std:prl",
+    [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         TaskflowOptions options;
         options.linear         = args.getBool("linear");
         options.fanOutAll      = args.getBool("fanout_all");
@@ -4233,5 +4230,3 @@ const PassKernel taskflowKernel(
         pass->setOptions(options);
         return pass;
     });
-
-} // namespace
