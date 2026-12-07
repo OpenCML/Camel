@@ -648,10 +648,9 @@ class Builder {
         ~AttrScope() { current = outer; }
     };
     /// What the decorators of the function `func` (a FUNC with ANNO children) grant as the
-    /// program is built, and how many of them do: the innermost ones (written last) that
-    /// name an operator declared to grant an attribute, with constant with-arguments
-    /// (OperatorTable::grantOf), up to the first that does not. The others are applied when
-    /// the decorated function is made, as before.
+    /// program is built, and how many of them do. The attribute-decorator mechanism is removed
+    /// (release 0.3.0), so no decorator grants anything: this is always `kNoAttrs` and zero, and
+    /// a decorator is applied when the decorated function is made, as any call is.
     std::pair<camel::core::attr::AttrSetId, size_t> staticGrantsOf(const GCT::node_ptr_t &func);
     /// The attributes one decorator grants as the program is built; nullopt when it is not
     /// such a decorator (see staticGrantsOf). Remembered per ANNO node.

@@ -1,0 +1,17 @@
+// A view's node list taken through `count()` must leave a runtime graph that keeps its edge
+// invariants, even when the function that takes the count is never called: every function the
+// program declares is built, so a body that cannot be built is a defect of the compiler and not of
+// the program. Counting the same nodes through `join` builds, so the edge is the count's to keep.
+import std
+import { Node, nodes } from graph
+import { count } from array
+
+func probe(g: () => int) => int {
+    return view d = g {
+        nodes(d)->count()
+    }
+}
+
+func main() spelling sync {
+    println('view_count_ok')
+}

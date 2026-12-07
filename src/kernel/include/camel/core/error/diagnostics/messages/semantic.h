@@ -70,7 +70,6 @@ enum class SemanticDiag : uint32_t {
     GenericFunctionAsValue      = 0x000054,
     GenericInstantiationTooDeep = 0x000055,
     TypeFunctionArguments       = 0x000056,
-    GenericFunctionUnsupported  = 0x000057,
     PackExpansionNeedsOnePack   = 0x000058,
     // Functions as values.
     FunctionNameAsValue = 0x000060,

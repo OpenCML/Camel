@@ -4,36 +4,6 @@ tier = "fast"
 tags = ["feat", "linear", "closures", "state"]
 
 [[tests]]
-name = "decorator_single.nvm"
-desc = "Checks a single decorator can wrap a function and adjust its result through a captured value."
-kind = "behavior"
-case = "../../../cases/linear/nvm/decorator_single.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
-name = "decorator_multi.nvm"
-desc = "Checks stacked decorators compose in source order and preserve captured wrapper parameters."
-kind = "behavior"
-case = "../../../cases/linear/nvm/decorator_multi.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
-name = "decorator_value_pass.nvm"
-desc = "Checks decorated functions remain first-class values when passed as call arguments."
-kind = "behavior"
-case = "../../../cases/linear/nvm/decorator_value_pass.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
 name = "lambda_filter.nvm"
 desc = "Checks lambda capture and collection filtering inside a grid-render pipeline on NVM."
 kind = "behavior"
@@ -295,46 +265,4 @@ const out = input.normalized.stdout.trim().split('\n').join(' ')
 assert(out === '1 3 13 6 15 8 113 20001', `unexpected output: ${out}`)
 }
 """
-timeout_ms = 10000
-
-
-[[tests]]
-name = "decorator_bare.nvm"
-desc = "Checks a decorator applied without with-arguments (@name) wraps the function."
-kind = "behavior"
-case = "../../../cases/linear/nvm/decorator_bare.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
-name = "decorator_bare.macro"
-desc = "Checks a decorator applied without with-arguments (@name) wraps the function."
-kind = "behavior"
-case = "../../../cases/linear/nvm/decorator_bare.cml"
-args = ["${case}", "std::macro", "${run_nvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-
-[[tests]]
-name = "decorator_local"
-desc = "Local decorator factories preserve enclosing sync order and closure captures."
-kind = "behavior"
-case = "../../../cases/linear/nvm/decorator_local.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
-expect_stdout_exact = "before\n5.0\n16.0\nafter\n"
-timeout_ms = 10000
-
-[[tests]]
-name = "decorator_local.macro"
-kind = "behavior"
-case = "../../../cases/linear/nvm/decorator_local.cml"
-args = ["${case}", "std::macro", "std::nvm"]
-expect_exit = 0
-expect_stdout_exact = "before\n5.0\n16.0\nafter\n"
 timeout_ms = 10000

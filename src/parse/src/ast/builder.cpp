@@ -360,21 +360,12 @@ blockStmt  : stmtBlock ;
 Value Builder::visitBlockStmt(cst::BlockStmt context) {
     ENTER("BlockStmt");
     node_ptr_t res = any2node(visitStmtBlock(context->get<cst::StmtBlock>()));
-    // A decorator before a block decorates the block as a function of no parameters called where
-    // it is written (language reference 7.6): the decorators are the block's second child. The
-    // removed `@name(args)` spelling is reported here and grants nothing.
-    node_ptr_t decorators = nullptr;
+    // A decorator before a block used to decorate the block as a function of no parameters called
+    // where it is written (language reference 7.6). The attribute-decorator mechanism is removed in
+    // release 0.3.0: the `@name` spelling is still parsed, and every use is refused here -- a tag
+    // (`#name`) is how a program writes what a decorator used to grant.
     for (const auto &anno : context->all<cst::FuncAnno>()) {
-        if (rejectParenthesizedName(anno) || rejectVjpAnnotation(anno)) {
-            continue;
-        }
-        if (!decorators) {
-            decorators = createNodeAs<RepeatedLoad>("FuncAnno");
-        }
-        *decorators << any2node(visitFuncAnno(anno));
-    }
-    if (decorators) {
-        *res << decorators;
+        rejectDecorator(anno);
     }
     // The tag uses written before the block (`#tag { ... }`, design principles 6.2): a third
     // child, after the decorators.

@@ -96,31 +96,6 @@ timeout_ms = 30000
 # --- linear/nvm: 17 cases ---
 
 [[tests]]
-name = "linear.nvm.decorator_bare"
-desc = "Verifies a decorator applied without with-arguments ('@name'), with and without std::macro."
-case = "../../../cases/linear/nvm/decorator_bare.cml"
-
-[[tests]]
-name = "linear.nvm.decorator_local"
-desc = "A decorator factory must not leak its sync-chain node into the enclosing graph."
-case = "../../../cases/linear/nvm/decorator_local.cml"
-
-[[tests]]
-name = "linear.nvm.decorator_multi"
-desc = "Verifies stacked decorators compose in declaration order and preserve captured configuration values across nested wrappers."
-case = "../../../cases/linear/nvm/decorator_multi.cml"
-
-[[tests]]
-name = "linear.nvm.decorator_single"
-desc = "Verifies a single decorator can wrap a function, capture a constant, and adjust the returned value at runtime."
-case = "../../../cases/linear/nvm/decorator_single.cml"
-
-[[tests]]
-name = "linear.nvm.decorator_value_pass"
-desc = "Verifies decorated functions remain first-class values when passed through another call boundary."
-case = "../../../cases/linear/nvm/decorator_value_pass.cml"
-
-[[tests]]
 name = "linear.nvm.duplicate_inputs"
 desc = "Verifies repeated use of the same SSA value across tuples, arrays, and calls does not alias or drop inputs during scheduling."
 case = "../../../cases/linear/nvm/duplicate_inputs.cml"

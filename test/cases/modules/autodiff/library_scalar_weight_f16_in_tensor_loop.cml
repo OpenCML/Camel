@@ -1,0 +1,21 @@
+/**
+ * The library's boundary, pinned: the gradient kernels take `f32` and `f64` tensors only, so a loop
+ * whose state is an `f16` tensor is refused when the reverse walk reaches the kernels, and the
+ * refusal names the type. What this pins is the kernel boundary, not the rank-zero reduction
+ * (`elementOfArrayAnswer`, whose rule holds for any element type the place could be answered at):
+ * when the kernels learn `f16`, this case turns red, and the passing case that exercises the
+ * reduction at an `f16` place is the one to write then.
+ */
+import { with_grad } from vjp
+import { sum } from tensor
+
+with <lr: f16>
+func scalar_in_loop(w0: f16[...], n: int) => float {
+    let w = loop w = w0 for i in range(0, n, 1) do w - w * f16(lr)
+    return float(sum(w))
+}
+
+func main() sync {
+    let w0 = [1.0, 2.0] as f16[]
+    println(with_grad(scalar_in_loop)<f16(0.1)>(w0, 3))
+}

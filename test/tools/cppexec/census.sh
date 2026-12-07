@@ -210,7 +210,7 @@ for name, n in counts.most_common():
 # table (`json:`), and the operators of the test modules the cases declare for themselves.
 BOUNDARY = (
     "tensor:", "autodiff:", "tiles:", "nn:", "onnx:", "ckpt:", "json:", "pyplot:",
-    "test_attrs:", "test_support:", "device:",
+    "test_support:", "device:",
 )
 judged = "an operator that has no rule for its operand type"
 boundary = collections.Counter()

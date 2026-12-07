@@ -871,22 +871,6 @@ camel::ops::SubscriptForm OperatorTable::subscriptFormOf(OperId id) const {
     return facts == nullptr ? camel::ops::SubscriptForm::None : facts->subscript;
 }
 
-void OperatorTable::declareGrant(std::string_view uri, AttrGrant grant) {
-    (void)attr::key(grant.key); // validates the name
-    auto shared = std::make_shared<const AttrGrant>(std::move(grant));
-    std::unique_lock lock(mutex_);
-    entries_[internLocked(uri)].grant = std::move(shared);
-}
-
-std::shared_ptr<const AttrGrant> OperatorTable::grantOf(std::string_view uri) const {
-    const auto id = lookup(uri);
-    if (!id) {
-        return nullptr;
-    }
-    std::shared_lock lock(mutex_);
-    return entries_[*id].grant;
-}
-
 void OperatorTable::declareCallSpec(std::string_view uri, CallSpec spec) {
     std::unique_lock lock(mutex_);
     entries_[internLocked(uri)].callSpec = std::make_unique<CallSpec>(std::move(spec));

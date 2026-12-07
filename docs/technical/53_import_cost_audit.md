@@ -64,7 +64,7 @@ CPython，41 ms 的运行里 9.9 ms，见 [50](50_pyplot_cpython_init.md)）；3
 | 26 | `python` | **b** | **初始化 CPython**、读 `pyvenv.cfg` 查 venv 版本、写 `sys.path`、行缓冲、`atexit` | clean |
 | 27 | `pyplot` | **b** | **初始化 CPython**、加 site-packages、`CAMEL_PYTHONPATH` | clean |
 
-计数：**a=0，b=2，c=25**。27 = 26 个 `.cmo` 模块 + Camel 的 `array`；`test_attrs` 与 `profiler` 是测试/NDEBUG
+计数：**a=0，b=2，c=25**。27 = 26 个 `.cmo` 模块 + Camel 的 `array`；`profiler` 是测试/NDEBUG
 内置模块，不是这 27 行之一。
 
 两个 (b) 行的探针是 clean 的——它们不打印、不建文件、退出 0——这正是 53.1 说要两份证据的原因。
@@ -147,3 +147,4 @@ CPython，41 ms 的运行里 9.9 ms，见 [50](50_pyplot_cpython_init.md)）；3
   `static HANDLE hStdin = GetStdHandle(...)`。
 - 复核：`node test/tools/import-audit.mjs`（全量）或 `--scan-only`（不建编译），然后跑
   `feat/modules/import_cost`；表里每一行的类与理由都在工具顶部的 `IMPORT_TIME_WORK` 里，改一行就等于改账。
+

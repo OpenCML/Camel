@@ -171,14 +171,6 @@ CppRegistration &CppRegistration::conversion(ConversionTypes types) {
     return *this;
 }
 
-CppRegistration &CppRegistration::grant(AttrGrant grant) {
-    if (record_.grant != nullptr) {
-        refuseSecondStatement(record_.key.uri(), "grant");
-    }
-    record_.grant = std::make_shared<const AttrGrant>(std::move(grant));
-    return *this;
-}
-
 CppRegistration &CppRegistration::callSpec(CallSpec spec) {
     if (record_.callSpec.has_value()) {
         refuseSecondStatement(record_.key.uri(), "callSpec");

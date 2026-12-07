@@ -220,7 +220,36 @@ std::shared_ptr<ArrayData> ArrayData::from(Type *elemType, const data_vec_t &dat
 }
 
 bool ArrayData::equals(const data_ptr_t &other) const {
-    // TODO: implement equals for ArrayData
+    if (other == nullptr || other->type()->code() != TypeCode::Array) {
+        return false;
+    }
+    // The type of an array is its element type and its shape, so the same type plus the same
+    // elements in the same order is the same array value. A rank-zero value and a value with a
+    // dimension are different values even where the element types agree (`T[..]` takes both), which
+    // is why the flag is compared too (`rankZero`, design principles 5.4).
+    if (!type_->equals(other->type())) {
+        return false;
+    }
+    auto o = tt::as_shared<ArrayData>(other);
+    if (rankZero_ != o->rankZero_ || data_.size() != o->data_.size()) {
+        return false;
+    }
+    // An element that is a hole is a `RefData` and is not the same value as anything
+    // (composite/ref.cpp), so two unresolved arrays are never equal -- the answer
+    // `StructData::equals` gives.
+    for (size_t i = 0; i < data_.size(); ++i) {
+        const data_ptr_t &mine   = data_[i];
+        const data_ptr_t &theirs = o->data_[i];
+        if (mine == nullptr || theirs == nullptr) {
+            if (mine != theirs) {
+                return false;
+            }
+            continue;
+        }
+        if (!mine->equals(theirs)) {
+            return false;
+        }
+    }
     return true;
 }
 

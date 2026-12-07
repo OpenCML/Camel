@@ -805,6 +805,18 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "autodiff.gradient_kernels_refuse_f16_tensor"
+desc = "The library's boundary, pinned: a loop whose state is an `f16` tensor is refused when the reverse walk reaches the gradient kernels, which take `f32` and `f64` tensors only, and the refusal names the type. This pins the kernel boundary, not the rank-zero reduction (`elementOfArrayAnswer`, whose rule is asked of the types and holds for any element type the place could be answered at): when the kernels learn `f16` this case turns red, and the passing case that exercises the reduction at an `f16` place is the one to write then."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_scalar_weight_f16_in_tensor_loop.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 1
+expect_output_contains = ["does not support a value of type 'f16[...]'", "it takes f32 and f64 tensors"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+[[tests]]
 name = "autodiff.or_in_stop_condition"
 desc = "`||` in the stop condition of a recursion (`if x > 100.0 || i >= 3 then x else run(i + 1, x * w + 1.0)`) under the library against the engine and a central difference: three rounds at w = 0.9 read (3.439, 5.23), and a run that stops on the value (w = 2, stops at 127) reads (127.0, 321.0). The function the library lifts is the recursion's own copy with the weight as a parameter, so a call it makes of itself stays a recursion and is lifted as the loop it is; the condition is a branch of its own that yields a `bool`, built by the forward half as it builds any branch it meets. It was refused with `jvp has no forward transform for this function`."
 kind = "behavior"
