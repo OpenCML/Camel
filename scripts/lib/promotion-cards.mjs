@@ -12,12 +12,11 @@
  * case are answered by it (`caseOf` splits the name with the runner's own vocabulary, never at the
  * last dot).
  *
- * Where a card is written: a `--reds` registration names the red it registers with the item that owns
- * it (`item`), and the promotion record keeps those registrations (`accepted_tip_reds`), so a card can
- * be read back from the previous promotion. The card table the reports directory holds
- * (`<date>-promotion-reds-cards.tsv`) names a card for a case no registration covers: three columns,
- * `plan`, `entry` and `item`. A registration is the nearer statement -- it was checked when the job
- * started -- so it wins over the table.
+ * Where a card is written: one place, the card table the reports directory holds
+ * (`<date>-promotion-reds-cards.tsv`), three columns -- `plan`, `entry` and `item` -- read from the tip
+ * the reading measures. The promotion and the review plugin read that table and nothing else, so a card
+ * is one statement about one case, and a promotion cannot be excused by something only one of them can
+ * see: a claim that should outlive one reading is a row there.
  */
 
 import { caseOf } from './case-name-parts.mjs'
@@ -55,8 +54,8 @@ export function parseCardTable(text) {
 /**
  * `rows` of card statements (`plan`, `entry`, `item`) as the map the comparison asks: the case the
  * card owns (`plan/entry`, the entry itself -- a statement that names a copy is read as its case)
- * to the item. The first statement for a case wins, so a caller that puts the nearer statement first
- * (the job's own registration, then the previous record, then the table) is read that way.
+ * to the item. The first statement for a case wins, so the rows are read in the order the table
+ * lists them.
  */
 export function cardsByCase(rows, isBackEnd) {
     const map = new Map()

@@ -32,7 +32,6 @@ import { execFileSync, spawn, spawnSync } from '../../scripts/lib/child-process.
 import { fileURLToPath } from 'node:url'
 
 import { acquireLock, killJobProcesses, startTimeOf } from '../../scripts/lib/job.mjs'
-import { judgeReading } from '../../scripts/lib/promotion-compare.mjs'
 import { killProcessTree } from './kill-tree.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -125,39 +124,26 @@ git(repo, ['checkout', '--quiet', 'main'])
 git(repo, ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'merge', '--quiet', '--no-ff', '-m', 'merge feature', 'feature'])
 const tip = git(repo, ['rev-parse', 'HEAD'])
 
-// A second repository whose previous promotion recorded a card for a red (`accepted_tip_reds`): the
-// card of a known red is read from the record, not only from this job's own `--reds`.
-const cardRepo = path.join(root, 'repo-card')
-fs.cpSync(repo, cardRepo, { recursive: true })
-write(path.join(cardRepo, 'internal/reports/2026-11-25-promotion-5-reds.tsv'), '# 1 failed in this layer; 0 taken in as known; 1 left in this table\n# plan\ttest\tclass\tevidence\np\told_red\texit\tstatus=fail\n')
-write(
-    path.join(cardRepo, 'internal/reports/2026-11-25-promotion-5.record.json'),
-    JSON.stringify({
-        kind: 'promotion',
-        promotion: 5,
-        tip: first,
-        accepted_tip_reds: [{ plan: 'p', test: 'old_red', run: 'the layer', load: 'load', baseline_same_red: 'same red', item: 'C-1204-214' }],
-    }),
-)
-const cardTip = commitAll(cardRepo, 'reports of promotion 5, which recorded a card')
-
-// A third repository that holds the explicit card table and nothing else: a case no registration
-// covers, with the item that owns it.
+// A second repository that holds the card table: a card is written there, and it is the one place a
+// statement about which item owns a case is read from. The second row names a case whose entry has
+// copies over several back ends, without naming a copy: it is the case's card.
 const tableRepo = path.join(root, 'repo-card-table')
 fs.cpSync(repo, tableRepo, { recursive: true })
 write(
     path.join(tableRepo, 'internal/reports/2026-11-26-promotion-reds-cards.tsv'),
-    '# plan\tentry\titem\np\told_red\tC-1204-214\n',
+    '# plan\tentry\titem\np\told_red\tC-1204-214\nmodules.autodiff_library_reverse\tautodiff.scalar_weight_in_tensor_loop\tC-1206-491\n',
 )
 const tableTip = commitAll(tableRepo, 'the explicit card table')
 
-// The gpu observation's cases, as the record names them: one row per case, keyed by case name.
+// The gpu observation's cases, as the record names them: one row per case, keyed by case name. A
+// summary that carries them is what a run on a host with a device writes; the promotion does not read
+// them (the observation's own gate does).
 const GPU_CASE_NAMES = ['gpu_case_a', 'gpu_case_b', 'gpu_case_c', 'gpu_case_d', 'gpu_case_e', 'gpu_case_f']
 const gpuReadingRecord = (names) => ({ cases: 'whole', reds: names.map((test) => ({ plan: 'gpu', test, plan_path: null })) })
 
-// A second repository whose earlier promotion already carries gpu rows. The tooling of the time wrote
-// one row for the whole layer, so a table with them is what "the record can carry the names" looks
-// like: there a gpu red compares by name, and only one the table does not hold is news.
+// A second repository whose earlier promotion already carries gpu rows -- a table written before the
+// promotion stopped writing them. They are the observation's rows, not the layer's: skipped when the
+// table is read, so the six are neither known reds nor reds this reading lost.
 const gpuRepo = path.join(root, 'repo-gpu-table')
 fs.cpSync(repo, gpuRepo, { recursive: true })
 write(
@@ -212,7 +198,7 @@ const summary = (name, rows) => {
     fs.mkdirSync(fetched + '/' + name, { recursive: true })
     // \`reading_record\` is the run's own record of what it read: the plan's reds are in
     // \`test_timings\`, and the gpu observation's are rows of this field (\`plan\`, \`test\`,
-    // \`plan_path\`), one per case.
+    // \`plan_path\`), one per case. The promotion reads the first and not the second.
     fs.writeFileSync(
         fetched + '/' + name + '/summary.json',
         JSON.stringify({ tier: scenario.tier ?? 'fast', build: scenario.build ?? 'release', test_timings: rows, ...(scenario.record ? { reading_record: scenario.record } : {}) }),
@@ -280,8 +266,6 @@ function scenario(overrides) {
         // A scenario may name another repository (one whose reports say more than the shared one):
         // its tip is the commit that repository's reports are read at.
         '--repo', doc.repo ?? repo,
-
-        '--repo', doc.repo ?? repo,
         '--state-dir', path.join(dir, 'state'),
         '--tip', doc.tip ?? tip,
         // The layer the stub reads is the fast layer, and it says so: `promote.mjs` refuses a layer
@@ -291,8 +275,6 @@ function scenario(overrides) {
         '--cleanup', `node ${q(path.join(stubs, 'cleanup.mjs'))} ${q(path.join(dir, 'cleanup.log'))}`,
         '--publish-command', `node ${q(path.join(stubs, 'publish.mjs'))} {sha} "{worktree}" ${q(path.join(dir, 'published.json'))}`,
         '--list-cases-command', `node ${q(path.join(stubs, 'listcases.mjs'))} ${q(path.join(dir, 'scenario.json'))}`,
-        // A registered red carries the item (the card) that owns it: `--reds` needs its reason too.
-        ...(doc.reds ? ['--reds', doc.reds, '--reason', doc.redsReason ?? 'registered for the fixture'] : []),
         '--no-fetch',
         '--no-verify-publish',
         '--heartbeat-interval', '1',
@@ -512,26 +494,47 @@ if (want('compare')) {
 
 // ---- a red is known by the case it belongs to and the card that owns it, not by the back end
 // An entry measured over several back ends is one case per back end, and one defect makes all of them
-// red. The cards come from the job's own `--reds` registration, the previous promotion's record and
-// the explicit table; the rule never widens past the case, and never without a card.
+// red. A card is written in one place -- the card table in the reports directory, read from the measured
+// tip -- and a claim cannot be handed to a run: there is no argument that passes one. The rule never
+// widens past the case, and never without a card.
 const CARD_READING_ROWS = [...BASE_ROWS, row('p', 'old_red.jit', 'fail'), row('p', 'other_case.jit', 'fail')]
 const byCard = (job, files) => {
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : { comparison: {} }
     return { record, known: record.comparison?.known_by_card || [] }
 }
 {
-    // The job's registration names the case with the item that owns it: the copy the table holds
-    // (`.fvm`) is registered, the copies it does not hold (`.jit`) follow the same card.
+    // A run cannot be handed a claim: the card table is the one place a claim is written, so the old
+    // argument is not an argument at all and the start refuses it before anything is measured.
+    const s = scenario({})
+    const refused = promote('start', [...s.args, '--reds', 'p\told_red\tC-1204-214', '--reason', 'fixture'])
+    check(
+        'a claim cannot be passed to a run',
+        refused.code === 2 && /unknown argument '--reds'/.test(refused.err),
+        `exit ${refused.code} ${refused.err.trim()}`,
+    )
+}
+{
+    // One row for a case whose entry is measured over two back ends: the row names the case, not the
+    // copies, and both copies are known by it. A card that covered one back end only would leave the
+    // other counted as a new red, which is one defect counted twice.
     const s = scenario({
-        rows: [...BASE_ROWS, row('p', 'old_red.jit', 'fail')],
-        reds: 'p\told_red.fvm\tthe layer\tload\tsame red\tC-1204-214',
+        repo: tableRepo,
+        tip: tableTip,
+        rows: [
+            ...BASE_ROWS,
+            row('modules.autodiff_library_reverse', 'autodiff.scalar_weight_in_tensor_loop.fvm', 'fail'),
+            row('modules.autodiff_library_reverse', 'autodiff.scalar_weight_in_tensor_loop.nvm', 'fail'),
+        ],
     })
     promote('start', s.args)
     const { job } = await until(s, ended)
     const { known } = byCard(job, reportsOf(job))
     check(
-        'a registered card answers for every back end copy of its case',
-        job.verdict === 'no new red' && known.length === 1 && known[0].case === 'p old_red.jit' && known[0].card === 'C-1204-214',
+        'one card row, without a back end, answers for every copy of its case',
+        job.verdict === 'no new red' &&
+            (job.newReds || []).length === 0 &&
+            known.length === 2 &&
+            known.every((one) => one.card === 'C-1206-491'),
         `${job.verdict} ${JSON.stringify(job.newReds)} ${JSON.stringify(known)} ${job.error ?? ''}`,
     )
 }
@@ -551,21 +554,7 @@ const byCard = (job, files) => {
     )
 }
 {
-    // The previous promotion recorded the registration: its record is where the card is read from.
-    const s = scenario({ repo: cardRepo, tip: cardTip, rows: CARD_READING_ROWS })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
-    const files = reportsOf(job)
-    const record = files['promotion-6.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-6.record.json'], 'utf8')) : { comparison: {} }
-    const known = record.comparison?.known_by_card || []
-    check(
-        'the card of the previous promotion\'s record answers for the case too',
-        job.verdict === 'new red' && (job.newReds || []).join() === 'p other_case.jit' && known.length === 1 && known[0].card === 'C-1204-214',
-        `${job.verdict} ${JSON.stringify(job.newReds)} ${JSON.stringify(known)} ${job.error ?? ''}`,
-    )
-}
-{
-    // The explicit table names a card for a case no registration covers.
+    // The card table names a card for a case no other statement covers.
     const s = scenario({ repo: tableRepo, tip: tableTip, rows: CARD_READING_ROWS })
     promote('start', s.args)
     const { job } = await until(s, ended)
@@ -573,19 +562,26 @@ const byCard = (job, files) => {
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : { comparison: {} }
     const known = record.comparison?.known_by_card || []
     check(
-        'the explicit card table answers for a case no registration names',
+        'the card table answers for a case no other statement names',
         job.verdict === 'new red' && (job.newReds || []).join() === 'p other_case.jit' && known.length === 1 && known[0].case === 'p old_red.jit',
         `${job.verdict} ${JSON.stringify(job.newReds)} ${JSON.stringify(known)} ${job.error ?? ''}`,
     )
 }
 
-// ---- the gpu observation's reds are reds of the reading: compared, not invisible
+// ---- the gpu observation is not this comparison's: one red is judged in one place
 // The layer's reds are rows of `test_timings`; the gpu observation is a second plan run and its reds
-// are rows of the run's own record. A promotion that read only the first list would call a layer red
-// green: the same defect the run's console had, one tool further down. The earlier table here is
-// promotion 4's, which holds no gpu row at all (the tooling of the time wrote one row for the layer),
-// so the six names are a first reading of that plan -- not news, and not silently dropped.
+// are rows of the run's own record. The run's own gate compares those with
+// `internal/tools/gpu-plans.exceptions.txt` -- a gpu red is known or news there -- so a promotion that
+// judged them too would decide one red twice: a case the layer measured would arrive once as a layer
+// red and once as an observation, and a case the layer did not measure would be counted as new here
+// as well. So the record's gpu rows change nothing: not the verdict, not the counts, not a row of the
+// table.
 {
+    const plain = scenario({ rows: BASE_ROWS })
+    promote('start', plain.args)
+    const { job: plainJob } = await until(plain, ended)
+    const plainFiles = reportsOf(plainJob)
+    const plainReds = plainFiles['promotion-5-reds.tsv'] ? fs.readFileSync(plainFiles['promotion-5-reds.tsv'], 'utf8') : ''
     const s = scenario({ rows: BASE_ROWS, record: gpuReadingRecord(GPU_CASE_NAMES) })
     promote('start', s.args)
     const { job } = await until(s, ended)
@@ -593,47 +589,45 @@ const byCard = (job, files) => {
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : { comparison: {} }
     const reds = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8') : ''
     check(
-        'a gpu red whose plan the earlier table could not carry is a first reading, not a new red',
-        job.phase === 'done' && job.verdict === 'no new red' && record.comparison.new_reds === 0 && record.comparison.first_read_reds === 6,
-        `${job.phase} ${job.verdict} ${JSON.stringify(record.comparison)}`,
+        'a reading that carries six gpu reds is judged exactly as the same reading without them',
+        job.phase === 'done' && job.verdict === plainJob.verdict && reds === plainReds,
+        `${job.phase} ${job.verdict} / ${plainJob.verdict}\n${reds}\n---\n${plainReds}`,
     )
     check(
-        'the first readings are the six cases, named by case',
-        (record.comparison.first_read_names || []).join() === GPU_CASE_NAMES.map((name) => `gpu ${name}`).join(),
-        JSON.stringify(record.comparison.first_read_names),
+        'no gpu name is called a new red, and none is called a first reading',
+        (job.newReds || []).every((name) => !name.startsWith('gpu ')) &&
+            (record.comparison.first_read_reds ?? 0) === 0 &&
+            record.comparison.new_reds === 0,
+        `${JSON.stringify(job.newReds)} ${JSON.stringify(record.comparison)}`,
     )
     check(
-        'no gpu name is called a new red',
-        (job.newReds || []).every((name) => !name.startsWith('gpu ')),
-        JSON.stringify(job.newReds),
-    )
-    check(
-        'the table lists the gpu reds, counted apart from the layer reds',
-        GPU_CASE_NAMES.every((name) => reds.includes(`gpu\t${name}\tgpu\t`)) && /6 red in the gpu observation/.test(reds),
+        'the table holds no gpu row: the observation is not written into it',
+        !reds.split('\n').some((line) => line.startsWith('gpu\t')) && !/gpu observation/.test(reds),
         reds,
     )
-    // The other plans' verdicts are the ones the same reading gives without the record: the gpu rows
-    // add a first reading and change nothing else.
-    const plain = scenario({ rows: BASE_ROWS })
-    promote('start', plain.args)
-    const { job: plainJob } = await until(plain, ended)
-    const plainFiles = reportsOf(plainJob)
-    const plainReds = plainFiles['promotion-5-reds.tsv'] ? fs.readFileSync(plainFiles['promotion-5-reds.tsv'], 'utf8') : ''
-    // The layer's own rows: a gpu observation line is a row of the same table (counted apart), not one of
-// the layer's, so the comparison with the reading that has no record is made on these.
-const layerLines = (text) =>
-    text
-        .split('\n')
-        .filter((line) => line && !line.startsWith('#') && !line.startsWith('gpu\t'))
-        .join('\n')
+}
+// A table an earlier promotion wrote with gpu rows is not a table of layer reds. Those rows are the
+// observation's, judged by its own gate; read here they would make the layer's reading say it lost
+// six reds that were never the layer's. A table written before this rule holds them, and they are
+// skipped: the six are neither known nor vanished, and the seventh case the record names is not news.
+{
+    // A gpu red beside a layer red in one reading: the observation's row is skipped and the layer's red
+    // is still refused -- skipping one is not a wider door for the other.
+    const s = scenario({ rows: [...BASE_ROWS, row('p', 'brand_new', 'fail')], record: gpuReadingRecord(GPU_CASE_NAMES) })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    const files = reportsOf(job)
+    const reds = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8') : ''
     check(
-        'every other plan is judged as it was: the same verdict and the same layer reds',
-        plainJob.verdict === job.verdict && layerLines(plainReds) === layerLines(reds),
-        `${plainJob.verdict} / ${job.verdict}\n${layerLines(plainReds)}\n---\n${layerLines(reds)}`,
+        'a gpu red beside a layer red: the observation is skipped and the layer red is still refused',
+        job.verdict === 'new red' &&
+            (job.newReds || []).join() === 'p brand_new' &&
+            reds.split('\n').some((line) => line === 'p\tbrand_new\texit\tstatus=fail') &&
+            !reds.split('\n').some((line) => line.startsWith('gpu\t')) &&
+            !/gpu observation/.test(reds),
+        `${job.verdict} ${JSON.stringify(job.newReds)} ${JSON.stringify(reds)} ${job.error ?? ''}`,
     )
 }
-// A table that does carry the gpu names: they compare by name, so the six are known and the seventh,
-// which the table does not hold, is the new red -- and no gpu row is called a first reading.
 {
     const s = scenario({
         repo: gpuRepo,
@@ -646,53 +640,12 @@ const layerLines = (text) =>
     const files = reportsOf(job)
     const record = files['promotion-6.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-6.record.json'], 'utf8')) : { comparison: {} }
     check(
-        'a gpu red the table holds is known, and the seventh one is the new red',
-        job.verdict === 'new red' &&
-            (job.newReds || []).join() === 'gpu gpu_case_g' &&
-            (record.comparison.first_read_reds ?? 0) === 0,
+        'a gpu row of an older table is neither known nor vanished, and its cases are not news',
+        job.verdict === 'no new red' &&
+            (job.newReds || []).length === 0 &&
+            record.comparison.new_reds === 0 &&
+            (record.comparison.vanished_reds ?? 0) === 0,
         `${job.verdict} ${JSON.stringify(job.newReds)} ${JSON.stringify(record.comparison)}`,
-    )
-}
-
-// The gpu observation's reds are the cases of a second plan run, and until the tooling wrote one row
-// per case the only row it wrote was named after the layer itself: every case of the plan is absent
-// from the earlier record, and comparing them as they stand would call the whole layer new on the
-// first promotion after they became nameable. So a red of that plan is a first reading while the
-// earlier record holds none of it -- and once it does, they compare by name like everything else: the
-// six that are there are known, and the seventh is news.
-{
-    const gpuRows = ['gpu/case_a', 'gpu/case_b', 'gpu/case_c', 'gpu/case_d', 'gpu/case_e', 'gpu/case_f']
-        .map((key) => {
-            const [plan, test] = key.split('/')
-            return { plan, test, red: true }
-        })
-    const keyOf = (row) => `${row.plan}\t${row.test}`
-    const judgedFirst = judgeReading(gpuRows, {
-        known: new Set(),
-        added: new Set(),
-        tierOfCase: () => null,
-        firstReadPlan: 'gpu',
-    })
-    check(
-        'gpu reds whose plan the earlier record could not name are first readings, not new reds',
-        judgedFirst.newReds.length === 0 && judgedFirst.firstRead.length === 6,
-        JSON.stringify(judgedFirst),
-    )
-    const judgedKnown = judgeReading(gpuRows, { known: new Set(gpuRows.map(keyOf)), added: new Set(), tierOfCase: () => null })
-    check(
-        'once the record carries the gpu reds, they are known by name',
-        judgedKnown.newReds.length === 0 && judgedKnown.firstRead.length === 0,
-        JSON.stringify(judgedKnown),
-    )
-    const judgedSeventh = judgeReading([...gpuRows, { plan: 'gpu', test: 'case_g', red: true }], {
-        known: new Set(gpuRows.map(keyOf)),
-        added: new Set(),
-        tierOfCase: () => null,
-    })
-    check(
-        'and the seventh gpu red is news, because the record now says which cases it had',
-        judgedSeventh.newReds.join() === 'gpu\tcase_g' && judgedSeventh.firstRead.length === 0,
-        JSON.stringify(judgedSeventh),
     )
 }
 

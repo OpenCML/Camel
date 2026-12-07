@@ -1,4 +1,4 @@
-# The card that owns a red, for a case no `--reds` registration covers
+# The card that owns a red
 #
 # A red known because a card answers for its case is not new: the promotion compares a case with the
 # cards that own it, and the copies of an entry over several back ends
@@ -7,9 +7,9 @@
 #   plan	entry	item
 #
 # `item` is the work item that owns the fix -- the card -- not a decision number (`D-…` is the decision
-# that asked for the work; `C-…` is the card that holds it). A registration passed to `promote start
-# --reds` says the same thing and is the nearer statement, so it wins over a row here; this table is
-# for the cases no registration named.
+# that asked for the work; `C-…` is the card that holds it). This table is the one place a card is
+# written: `promote` and the review plugin read the newest one from the measured tip and nothing else,
+# so a red whose case is not here is new, and a claim that should outlive one reading is a row here.
 consistency.attempt	attempt.library.inline_opt	C-1204-214
 compile.atomic	atomic.cml_prints_the_block	C-1204-261
 compile.atomic	atomic.exclusive_in_each_body_outside_atomic_is_refused	C-1204-261
@@ -27,6 +27,7 @@ each_find_value_slot	find.value_slot.graph_side.keyword_form_simulated_by_a_draf
 feat.tools.selftest	selftest.hook_checker_contract	C-1204-262
 modules.autodiff	tensor_grad_check.macro	C-1204-263
 modules.autodiff_library_forward	autodiff.library_forward_rules_group_a	C-1204-263
+modules.autodiff_library_reverse	autodiff.scalar_weight_in_tensor_loop	C-1206-491
 modules.definitions	kernels_expanded	C-1204-280
 modules.graph_inline	inline_at_a_statement_takes_over_its_place	C-1204-263
 modules.import_audit	import.dependent_module_let_runs	C-1204-267

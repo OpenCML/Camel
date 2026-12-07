@@ -12,12 +12,11 @@
  * that the two paths make one record (field for field), that both name the fetched copy of the
  * summary and the run it came from, and that the summary is copied beside the record.
  *
- * The gpu observation is a second plan run whose reds are in the summary's own record rather than in
- * `test_timings`, so the record reads them too, by the rule the promotion compares them with: a
- * table that never held a row of the layer could not have named its cases, so the layer's first
- * appearance is a first reading (`new=0`, and `reds=` counts them); once a table carries the plan,
- * its cases are compared by name, and a case it does not list is news -- the record is refused with
- * the case named.
+ * The gpu observation is a second plan run, and its reds are judged by the run's own gate
+ * (`camel-remote.ps1`) against `internal/tools/gpu-plans.exceptions.txt`; this record reads the layer
+ * only. A summary whose own record carries gpu reds therefore makes the same record as one without
+ * them: the observation's reds are neither counted nor news here, and a table an earlier promotion
+ * wrote with gpu rows is not a table of layer reds either.
  *
  * Usage: node test/tools/read-record.test.mjs
  * Exit: 0 when every reading holds, 1 otherwise.
@@ -129,7 +128,7 @@ function runTool(tool, args) {
         fromLog.commit === tip && fromLog.tree === tree && fromLog.commit === fromFetched.commit,
         JSON.stringify({ commit: fromLog.commit, tree: fromLog.tree }),
     )
-    check('a reading with no gpu rows says zero reds', fromLog.reds === 0 && fromLog.gpuReds === 0, String(fromLog.reds))
+    check('a reading of one green case says zero reds', fromLog.reds === 0, String(fromLog.reds))
 }
 
 // 2. The two programs are the entry points: each writes the record, and the bytes agree.
@@ -149,42 +148,31 @@ function runTool(tool, args) {
     check('the record says it is a whole reading against the promotion it compared with', /^scope=whole$/m.test(fromLog) && /^baseline=2026-12-01-promotion-7-reds\.tsv$/m.test(fromLog) && /^new=0$/m.test(fromLog), fromLog)
 }
 
-// 3. The gpu observation's reds are read: six cases the table never named are a first reading, and
-// they are counted -- a record that looked only at `test_timings` would say zero.
+// 3. The gpu observation's reds are not this reader's: the run's own gate compares them with its
+// exceptions file, so they are neither counted in `reds=` nor news, and a reading that carries six of
+// them makes the same record as the reading without them.
 {
-    const { log, fetched } = runSummaries(GPU_CASES)
-    const built = buildReadRecord({ root: work, summaryFile: fetched, tip })
-    check('six gpu reds are read from the summary’s own record', built.ok && built.gpuReds === 6, `${built.why ?? ''} gpuReds=${built.gpuReds}`)
-    check('the record counts them in `reds=`', built.ok && /^reds=6$/m.test(built.text), built.text ?? '')
-    check('a table that never held the layer makes them a first reading, not news', built.ok && built.gpuCompared === false && /^new=0$/m.test(built.text), built.text ?? '')
-    check('and the text is the same from either path', built.ok && built.text === buildReadRecord({ root: work, summaryFile: log, tip }).text, 'the two texts differ')
+    const plain = runSummaries()
+    const withGpu = runSummaries(GPU_CASES)
+    const built = buildReadRecord({ root: work, summaryFile: withGpu.fetched, tip })
+    const plainBuilt = buildReadRecord({ root: work, summaryFile: plain.fetched, tip })
+    check('six gpu reds are not counted: the record names the layer’s reds', built.ok && built.reds === 0 && /^reds=0$/m.test(built.text), `${built.why ?? ''} reds=${built.reds}`)
+    check('and none of them is news', built.ok && /^new=0$/m.test(built.text), built.text ?? '')
+    check('the record is the same as the one without them', built.ok && plainBuilt.ok && built.text === plainBuilt.text, `${built.text ?? ''}\n---\n${plainBuilt.text ?? ''}`)
+    check('and the text is the same from either path', built.ok && built.text === buildReadRecord({ root: work, summaryFile: withGpu.log, tip }).text, 'the two texts differ')
 }
 
-// 4. Seven cases against a table that names six of them: the seventh is news, and the refusal names
-// it. Nothing is written.
+// 4. A table an earlier promotion wrote with gpu rows (the rule that stopped writing them is newer
+// than the table) is not a table of layer reds: its `gpu` rows are skipped, so they neither excuse a
+// layer red nor make one vanish.
 {
-    const gpuTable = ['# the reds the newest promotion lists', ...GPU_CASES.map((one) => `gpu\t${one}\tC-0000-000`), ''].join('\n')
+    const gpuTable = ['# the reds the newest promotion lists', ...GPU_CASES.map((one) => `gpu\t${one}\tgpu\tgpu observation`), ''].join('\n')
     fs.writeFileSync(path.join(reports, tableName), gpuTable)
-    const { log, fetched } = runSummaries([...GPU_CASES, 'gpu_case_g'])
-    const built = buildReadRecord({ root: work, summaryFile: fetched, tip })
-    check('a table that names the plan makes its cases comparable', built.ok === false || built.gpuCompared === true, JSON.stringify(built.gpuCompared))
-    check(
-        'a seventh case the table does not name is news, named in the refusal',
-        built.ok === false && Array.isArray(built.newReds) && built.newReds.includes('gpu/gpu_case_g') && built.newReds.length === 1,
-        JSON.stringify(built.newReds ?? built.why),
-    )
-    clearRecord()
-    const refused = runTool(ownReading, [log, '--repo', work])
-    check('the refusal writes no record', refused.status !== 0 && tooManyFacts() === '', `exit=${refused.status} text=${refused.text.trim()}`)
-    check('the refusal names the case and what the table is', /gpu\/gpu_case_g/.test(refused.text) && /promotion 7/.test(refused.text), refused.text.trim())
-}
-
-// 5. Seven cases against a table with no row of the layer: still a first reading.
-{
-    fs.writeFileSync(path.join(reports, tableName), '# the reds the newest promotion lists\n')
     const { fetched } = runSummaries([...GPU_CASES, 'gpu_case_g'])
     const built = buildReadRecord({ root: work, summaryFile: fetched, tip })
-    check('seven gpu reds are counted, and the layer is read first', built.ok && built.reds === 7 && built.gpuCompared === false, `${built.why ?? ''} reds=${built.reds}`)
+    check('a table of gpu rows leaves the layer’s reading judged as it was', built.ok && built.reds === 0 && /^new=0$/m.test(built.text), `${built.why ?? ''} ${built.text ?? ''}`)
+    check('and the baseline still names that table', built.ok && /^baseline=2026-12-01-promotion-7-reds\.tsv$/m.test(built.text), built.text ?? '')
+    fs.writeFileSync(path.join(reports, tableName), '# the reds the newest promotion lists\n')
 }
 
 // 6. A summary that is not where a run leaves one is not a run's summary.
