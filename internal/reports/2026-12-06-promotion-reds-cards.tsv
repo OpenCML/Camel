@@ -205,3 +205,15 @@ modules.tiles	device_startup.available	env-load-1208
 modules.tiles	gpu_probe.once_per_process	env-load-1208
 para.core	bootstrap_medians.fvm	env-load-1208
 para.core	bootstrap_medians.nvm	env-load-1208
+# Four families own the eleven cases they left behind, one card to a family: the four kernels
+# cases of modules.definitions, the two generational collector cases of modules.json_value, the
+# four accuracy cases of modules.rules and modules.rules_libraries, and the one para.core case
+# whose rounds are walked by a single worker. A case is claimed here by its own name; the back
+# end suffix is not part of what a card answers.
+modules.definitions	kernels	C-1208-299
+modules.json_value	json.gc.generational	C-1208-300
+modules.rules	rules.accuracy_check_compares_error	C-1208-301
+modules.rules	rules.accuracy_library_passes_the_check	C-1208-301
+modules.rules_libraries	rules.accuracy_log_of_softmax_rule	C-1208-301
+modules.rules_libraries	rules.accuracy_log_of_softmax_values	C-1208-301
+para.core	map_chunks.prl_one_worker	C-1208-302

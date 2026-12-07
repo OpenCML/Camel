@@ -1,0 +1,176 @@
+# 设计原则里的过程痕迹清单（只列不改）
+
+`docs/design-principles.cn.md` 是负责人自己写的原则正文，英文版是它的译文。这两份文件里的过程痕迹**不由车队改写**：删哪个字、换哪种说法，都是负责人的事。这份页只做一件事——把它们逐条列出来，供决策者读完报负责人。
+
+口径：一条 = `scripts/check-process-traces.mjs` 在这两份文件里判为痕迹的一行注释。判据抓的是日期、角色词、派工号与卡号、以及“当时／原来／曾经／今天／暂时／尚未／到那时”这类叙述历史与计划的话。**行号是这次读数时的行号**，文件改过就偏。
+
+## 中文版 `docs/design-principles.cn.md`（95 条）
+
+- `17` — - **图变换与图优化用 Camel 自己写。** 这是 Camel 的战略方向：局部的改写写成规则，数据流分析写成事实，全程序的变换写成作用在图上的 Camel 函数，求导、批处理一类的程序变换写成库里的组合。C++ 只保留一个尽量小的图内核，内核里放什么不靠一条固定判据，逐个具体讨论；语言暂时表达不了的，优先考虑拓
+- `25` — - **遍可以改语义**（负责人 2026-11-22）：遍是函数，变换、插桩、求导本来就改变程序的含义；提交只保证图良构、结果确定、承诺成立（下面的红线），不保证遍保持语义。"保持语义"是某些遍自己的契约（如 `std::opt`），由差分测试检验，不是对所有遍的约束。
+- `31` — 4. 结果确定（同样的输入、同样的配置，结果相同）—— 提交时校验同一区域里任意两个冲突的节点（访问同一资源、至少一个是写）之间有先后：遍可以颠倒它们（那是改语义），不能让它们变成无序（负责人 2026-11-23，与 ECOOP 稿的提交条件一致）；并行组合子的固定提交顺序；饱和与提取按规范编号（9.5）决定，预算只
+- `33` — 6. 承诺（`pure`、`uses`）不被违反 —— 编译器检查；提交时再校验一次：函数体里访问的、图没有绑定的资源，都写在签名的效应里（负责人 2026-11-23）。
+- `34` — - **写成"必须"的规则都要有检查机制，而且开销可控**（负责人 2026-11-14）：不只红线，凡是写成"必须""不能"的规则，都要说明靠什么查出违反、代价多大。按代价分三档：接口上没有那个口子（零开销，永远成立）；运行时检查（开销小，可常开或只在调试构建开）；测试时检查（代价付在测试里）。原理上查不了的，不写成
+- `83` — - **不应当出现跨图的节点引用。** 一张图里的节点不指向另一张图里的节点，图与图之间只有"图引用图"（调用）这一种关系：模块里声明的顶层函数及其泛型实例按名字引用，经函数值的环境表解析，其余（lambda、变换的产物、运行时造出的图）按值引用（2.3，负责人 2026-11-22）。任何设计都要先过这一条。
+- `84` — - **对外的节点种类**（负责人 2026-11-22，按图数据模型 3.4.1 收为九种）：`DATA PORT`（值）；`OPER FUNC CALL BIND`（计算：转换、构造、取成员都是算子）；`BRCH LOOP`（结构）；`GATE`（排序）。`map` 一类高阶算子是算子节点，由算子表声明“会调用子图
+- `94` — - **图与程序都是不可变的值，没有单独的"程序"层**（负责人 2026-11-22）：一个函数值 = 它的图 + 捕获的值 + 一张环境表，环境表把它按名字引用的顶层名字各绑到一张图，在函数值之间结构共享，通常一个模块一张。修改一张图得到新图；`edit d = f` 交出带新环境表的函数值，持有 `f` 的人不受
+- `103` — - **图不要求都能写回源码**（负责人 2026-11-22，取代"图与源码表达能力相同"）：源码编译成图是确定的；反过来，遍改出来的图不保证都能写成 Camel 源码——遍可以造出源码写不出的结构，要求"任何合法的图都能写回"既不合理也做不到。图的含义由图自己定义，不以能否写回源码为准。
+- `115` — - **效应不静默消失**（负责人 2026-11-13）：外界看得见的东西都不静默消失。按依赖求值仍是一等规则，"用到"按下面的读者认定：
+- `116` — - **给 `var` 赋值不是效应**（负责人 2026-11-15）：`var` 只是会被重新绑定的名字（3.5），赋值得到一个新值，之后的读接到它；没人读的赋值就是没人用的值，不计算。`var` 形参的最终值是函数多返回的一个值，由调用处写回（3.5），所以 `func f(var p: int) => int 
+- `117` — - **对外部资源与句柄的写由所在区域用到**（外部资源与句柄见 3.3；句柄自 决策者 2026-11-16 起同此规则：它的读者可能在调用方、在之后被调用的闭包里、在另一个同类型的名字后面，本图看不全，所以写一律算用到；代价是一次真没人读的句柄写也会执行一次，不可观察）。外部资源比任何函数、比程序都活得长，外界在每
+- `118` — - 因此不另设"没人用的效应"的编译错误：非同步函数体里的裸语句 `println(x)` 照样执行。这是负责人 2026-11-13 的改定，取代当天先定的"事件没人用是编译错误"；"事件"也不再单列一类，就是外部访问。
+- `120` — - **一个节点执行，当且仅当它所在区域里一个要执行的节点用到它**（负责人 2026-10-28 修订）。分支作为一个整体，用到它的各条臂从外面读的所有值；循环作为一个整体，用到它的循环体从外面读的所有值。所以写在分支外面、只被某条臂用到的效应，在分支被需要时执行，与走哪条臂无关；想让它只在那条臂里发生，就写进那条臂
+- `123` — - **程序输出与调试观察分开**（负责人 2026-11-26，取代"`println(x)` 返回 `x`"）：`print`、`println` 写 `console`，交回 `void`；在数据流里看中间值用 `debug::print(x)`，它交回 `x`，可以写成 `x->debug::print->f`
+- `152` — - **用词**：这整套机制叫**资源效应系统**。**资源**是可以被访问的可变状态：`Ref<T>` 句柄指向的盒子，或程序外的东西（控制台、文件……）；`var` 不是资源，只是名字（3.5，负责人 2026-11-15）。**读是依赖，不是效应**：读一个资源接到它最近一次写的产出，读到的版本就是一个输入。读值
+- `154` — - **资源分内部与外部**（负责人 2026-11-13）。判据是它的状态除了程序自己，还有没有别人看到或改动：
+- `155` — - **句柄**：`Ref<T>` 句柄指向的盒子（3.5）与其他 `#resource` 类型的值。`var` 不是资源（负责人 2026-11-15，取代"每个 `var` 是内部资源"），所以程序里不再有"内部资源"一类：句柄的盒子比创建它的函数活得长，可能经返回值、闭包、另一个同类型的名字在别处被读，与外部资源
+- `158` — - **握着什么，类型就提到什么**（负责人 2026-11-14；负责人 2026-11-15 起只涉及句柄，因为 `var` 不再是资源）：闭包的类型提到它每一个捕获物里握着的全部句柄（`Ref` 与 `#resource` 类型的值），一层层往里取：闭包 `k` 只捕获了闭包 `h2`、而 `h2` 握着 `r`
+- `160` — - **`uses` 只列外部资源与句柄形参，`var` 表示写**（负责人 2026-11-13、11-14）：`uses fs` 读文件，`uses var fs` 写文件，`uses var console` 打印。**`var` 不写进 `uses`**：`var` 不是资源，`var` 形参是多返回一个值（3
+- `162` — - **推断只看函数体，自下而上**（决策者 2026-11-15，ECOOP 证明方的反例）：按调用图的强连通分量，从被调者到调用者逐个求最小不动点；使用处的类型约束（例如把函数放进对函数类型不变的位置）不反过来决定被调函数的资源。约束不满足就是类型错误，诊断提示给被调函数写资源子句。这样推断总有唯一结果，删掉一个不
+- `164` — - **`pure`** 承诺函数没有写入：不写 `Ref`，不写外部资源；读什么都可以（读是依赖，负责人 2026-11-14）。不另设"只读"一档。带 `var` 形参的函数照样可以是纯的：形参的最终值只是一个返回值（负责人 2026-11-15）。纯函数的结果取决于参数与它读到的东西：读到的 `Ref` 版本、外
+- `171` — - **资源修饰词说明写满足哪些等式**（负责人 2026-11-26；框架见 [资源效应系统](design/effects/README.cn.md)）：遍能对一次访问做的变换——丢弃、复制、交换、擦除——由它满足的等式决定，修饰词就是这些等式：`unordered`（写与写可交换，读与写仍按顺序）、`idempo
+- `174` — - **竞争只会出现在程序声明的地方**（负责人 2026-11-29；设计见 `docs/design/concurrency/README.cn.md`）：普通代码里对同一资源的冲突访问由资源系统排好先后，没有数据竞争；只有 `each`、`find`、`race` 放弃了不同轮之间的先后。那里的一致性工具由弱到强
+- `178` — - **要执行的效应之间按书写顺序**：同一资源上，要执行的两个效应按书写的先后执行（顺序边）；一个效应要不要执行只由 3.1 的依赖决定，后面的效应不会改变前面的效应要不要执行，所以不会出现"后面决定前面"的环。外部访问与对句柄的写由所在区域用到（3.1，决策者 2026-11-16），所以不存在"没人用的效应"，只
+- `184` — - **为什么这样定：同步块是一条只在块内存在的时间线**（负责人 2026-11-14 认可这个讲法）：`sync` 等于声明了一个匿名的局部资源，块里直接写着的每个效应、每个可能出故障的运算、每个单独点名的值都写它一次，并且这些写是块的根（块执行，它们就执行）。于是下面几条都不是另立的规定，而是已有规则的推论：同一
+- `186` — - **块里按求值顺序排成一条线**（负责人 2026-11-14）：块里的效应与可能出故障的运算，按求值顺序（从左到右、内层先于外层）全部排序，同一条语句里不同资源上的两个效应也不例外；块外仍只按资源冲突排序。于是在块里把子表达式按求值顺序就地绑成名字（`add(println(1), 2)` 写成 `let a =
+- `190` — - **同步块可以当值，块里点名算用到**（负责人 2026-11-13）：`let b = sync { a; m }` 合法，块的值是最后一条语句的值；块里只写一个名字的语句（`a;`）算用到这个名字，它绑定的计算于是按同步链在这一位置之前算完。用途有两个：把可能出故障的计算钉在这一位置（遍保留它时生成的 `GAT
+- `194` — - **`var` 是会被重新绑定的名字，值本身不可变**（负责人 2026-11-15，取代"Camel 默认都是引用，闭包对变量的捕获也是引用"）：`var x = v` 绑定一个名字，`x = e` 让 `x` 改指新值，编译器把它化成值之间的连线（SSA）；语言里没有可变单元。值都是不可变的，没人共享时原地更新
+- `198` — - **`var` 形参是"传入值、传回新值"**（负责人 2026-11-15，取代 2026-11-13 的"可变实参的别名按调用处特化"）：`f(x)` 而形参是 `var y`，等于 `x = f'(x)`，`f'` 多返回 `y` 的最终值；函数体里 `y` 是函数自己的名字。实参必须是 `var` 名字，或
+- `199` — - **`var` 上下文参数**（`with <var t: T>`）同样是传入、传回，由调用处写回。部分应用得到的函数值没有可以写回的地方，所以不能部分应用 `var` 上下文参数（编译错误，负责人 2026-11-15）。
+- `201` — - **微分与变量**：被求导的函数里可以用 `var`，它化成 SSA，与 `let` 写成的数据流相同，梯度照常经过（负责人 2026-11-15）。梯度要经过 `Ref` 的读写时，直接拒绝并给出明确的诊断。
+- `202` — - **状态作为值流动**（负责人 2026-11-14，规则一）：需要跨调用累积的状态，作为值传递：循环携带（`loop state = init for batch in data do step(state, batch)`）、函数接收旧状态并返回新状态、`with` 上下文参数在调用处注入。这是首选写法；常见需
+- `203` — - **闭包捕获的是值**（负责人 2026-11-15，取代 2026-11-14 的规则二"可变单元活不过那次求值、不离开的闭包可按引用捕获"）：闭包提到外面的名字，拿到的是闭包创建时这个名字的值；闭包不能给外面的名字赋值（编译错误，诊断给三种改法：返回新值、写成循环状态或 `fold`、用 `Ref`）。
+- `207` — - 真正需要共享的可变状态（外部框架掌控事件循环时回调之间的状态、两个消费者共用的缓冲等），用显式的可变引用 `Ref<T>`（负责人 2026-11-14）：句柄类型（3.3），`ref(v)` 创建，`get` 读，`set`/`update` 写；句柄本身不可变，它指向的内容可变；显式作为参数或 `with` 传
+- `212` — - **`var` 一律化成 SSA**（负责人 2026-11-15）：分支里给外面的 `var` 赋值，是分支的一个结果（`if c then { x = 1 }` 即 `x = if c then 1 else x`）；循环体里给外面的 `var` 赋值，自动成为循环携带的状态。没有保留单元的情形。
+- `213` — - **`var` 的类型标注是上界**（负责人 2026-11-15 定案的推论）：`var f: T = e` 与循环状态上的标注规定这个名字以后绑定的每个值都必须符合 `T`；调用 `f` 时按它当前绑定的那个值的类型算（效应更少的函数绑上去，调用就只算更少的效应），因为 `var` 只是值的名字。循环状态在循环
+- `217` — - **`map`、`filter` 要求元素函数是 `pure`**（负责人 2026-11-13）：可以读变量，不能写变量，不能访问外部资源；声明是 `with <f: (item: T) => U pure>`，传入带效应的函数是编译错误，诊断点出它写了什么。所以各个元素之间互不影响，并行调度器可以并发执行，结果
+- `218` — - **重复有两种，图上各有一种节点，语言里各有一个表达式**（负责人 2026-11-28、2026-11-29；设计见 `docs/design/repetition/README.cn.md`）：每一轮用上一轮结果、或产生按顺序的效应的，是 `loop`，图上是 `LOOP`；不同轮之间不定先后的，是 `each
+- `219` — - **`each` 是程序对"不同轮之间不定先后"的声明**（负责人 2026-11-29）：一轮之内与普通的块一样，该怎么排序就怎么排序；不同轮之间不规定先后，对同一资源的访问可以交错，每一次访问本身是原子的；程序写下 `each`，就接受由此而来的不确定。体里给外面的 `var` 赋值仍是编译错误：`EACH` 
+- `220` — - **早停的两种形式 `find` 与 `race`**（负责人 2026-11-29）：与 `each` 同头，值都是 `T?`。`find for x in xs if p(x) do x` 是下标最小的命中，以及在它之前碰到的故障，体纯时结果确定；`race for m in models do ask(m, 
+- `222` — - **名字说结果，不说调度**（负责人 2026-11-28）：能否乱序、能否并行，由性质决定——元素函数纯、各轮效应不冲突、合并树固定——或由程序用 `each` 明写，不由库函数的名字决定，所以没有 `unordered_` 一类的名字。依据是列表同态：能在列表上并行计算的函数恰是"先 `map` 再用结合运算归
+- `223` — - **库里的重复全部用 Camel 写**（负责人 2026-11-28）：`each` 与推导式写 `EACH`，`loop` 写 `LOOP`，再加普通的递归，三样就够；没有内置的重复算子。用 Camel 自己实现的越多，语言越成熟，对优化的要求也越高，这是要走的方向。
+- `230` — - **并行调度的粒度**：不要细到原子级别。给每一次很小的函数调用都建一个任务没有意义，只会徒增负担。开不开任务按并行容量动态定（负责人 2026-12-05）：有空闲的工作线程时，独立的工作才交出去成为任务，否则就地执行。深度与宽度由这同一条规则管住，不按一次调用是从哪里进来的另开特例，也不靠时间阈值。
+- `254` — - **后缀 `x!` 取出值，失败就变成故障**（负责人 2026-11-27）：`x` 是 `T!` 时，有值就交出值；是错误就把这个错误原样变成故障——种类、消息用错误自己的，位置报在写 `!` 的地方，同时带上错误产生的位置。`x` 是 `T?` 时，`null` 变成故障 `NullValue`。它是"这里必
+- `258` — - **`fail('Kind', message)` 在函数体里产生故障**（相当于别的语言的 panic）：用于调用方违反了前提的情况，与内建算子的除零、越界是同一种故障。写法与 `error('Kind', message)` 相同（负责人 2026-11-27）：两者都是"种类加消息"，只差一个造可以处理的错误
+- `260` — - **故障沿依赖传播**（负责人 2026-11-13）：出故障的计算交出一个故障而不是值；依赖它的计算（经数据边或同步边）都不执行，故障接着往下传；不依赖它的计算照常执行，包括外部访问。故障到达出口时程序带位置终止，到达 `attempt` 的边界时变成错误值。所以执行了哪些效应是确定的：恰好是不依赖故障的那些，与
+- `266` — 终止之前保证清理：刷新输出，释放外部资源；已经释放的外部资源的终结也在程序退出之前做完（负责人 2026-11-26），什么时候回收不影响退出时有没有终结。
+- `268` — - **`panic` 声明一个原生算子可能故障**（负责人 2026-11-22）：写在没有函数体的声明上，位置与 `pure`、`uses` 相同，如 `export func div(a: int, b: int) => int pure panic`；不带种类列表（故障与错误一样以 Kind 区分）。不写即承诺
+- `282` — - **诊断一律写到标准错误**（负责人 2026-11-26）：编译错误、运行故障、警告都写到标准错误，标准输出只放程序自己的输出；每条诊断只写一次，知道位置就带位置。
+- `293` — - **循环是一个带状态的表达式。** 状态写在循环头上，循环体的值是下一轮的状态，整个循环的值是最终状态。不为"循环外的 `var` 当状态"另设语句形式。循环头的状态可以不写（负责人 2026-11-28）：只为效应而遍历，写 `loop for x in xs do println(x)`，值是 `void`。
+- `319` — - **空格表示绑定的松紧：紧贴的一律比留空格的绑得紧**（负责人 2026-11-23）。紧贴的有 `.`、`::`、`[ ]`、`( )`、`<实参>`、管道 `->`、一元 `-x` `!x` `~x`、类型后缀 `T?` `T!`；留空格的有算术、比较、逻辑运算、`??` `!!`、`..`、`<>`、赋值、`
+- `328` — - **字符串里的未知转义是编译错误**（负责人 2026-11-02）：合法的转义之外，反斜杠后跟任何字符都不编译；要写反斜杠本身写 `\\`。**原始字符串** `r"…"` 不处理任何转义，内容里要出现 `"` 时两边加同样数目的 `#`：`r#"a "b" c"#`。正则、路径、嵌入的代码文本用它。
+- `337` — - **函数组合 `f <> g`**（负责人 2026-11-23，取代 `f..g` 与 `?..`）：先 `f` 后 `g`，`(f <> g)(x)` 即 `g(f(x))`，与管道 `x->f->g` 同向；`<>` 两边留空格，空的尖括号实参表 `f<>` 不合法，所以 `<>` 只有这一个意思；优先级与区
+- `349` — - **lambda 写成 `func (参数) { … }`**（负责人 2026-11-23）：lambda 就是去掉名字的函数声明，`func (x) { x * x }`、`func (acc: int, x: int) => int { acc + x }`，与 `func 名字(…) { … }`、`rul
+- `350` — - **返回类型一律写 `=> 类型`，签名就是"名字 + 函数类型"**（负责人 2026-11-23）：`func scale(x: f32, by: f32) => f32 { … }` 的类型正好是 `(x: f32, by: f32) => f32`；lambda 写 `func (x: int) => in
+- `351` — - **`=>` 只在两种意思下出现**（负责人 2026-11-23）：后面跟类型时读作"交出"——函数类型 `(x: int) => int`、函数声明与 lambda 的返回类型、`view`/`edit` 块头的 `=> 类型`；后面跟值时读作"对应到"——`case` 分支、规则的单向箭头（双向写 `<=>`
+- `399` — - **函数值没有身份**：函数与区域的值只由它算什么决定，没有“是哪一个对象”之分——不能比较两个函数值是否相等，也不能取它的地址。所以只差参数名或输入的函数体、区域可以被编译器共用一份，程序观察不到。**一个函数值的文本就是它的签名**（负责人 2026-11-30）：`println` 一个函数值打出它的函数类型
+- `458` — - **泛型函数可以不实例化而作为值**（负责人 2026-12-02，把 5.6 的高阶类型延伸到值层）：泛型函数（可带已绑定的 `with` 实参）可以存进变量、放进容器、作为实参传递；它的类型是**泛型函数类型**，如 `type Pass = <F>(f: F) => F! when is_function::
+- `479` — - **原生声明也可以带编译期参数**（负责人 2026-11-25）：没有函数体的原生声明可以写 `constas`，让形状由参数在类型里算出（如卷积的 `stride`、`padding`、核大小决定输出边长），这些参数因此只能是编译期常量。不让原生声明带编译期参数，结果的形状就只能退成未知维，把已经知道的事丢掉。
+- `490` — - **`match type` 的臂可以带守卫**（负责人 2026-11-14）：`case 模式 when 谓词 => …`，与值层 `match` 的 `when` 同形。从上往下试，模式匹配上并且谓词为真的第一条臂生效；一条都不生效时在使用处报编译错误。谓词是编译期的类型谓词（`is_numeric`、`is
+- `535` — - 标签附在声明或节点上，不会被"调用"，在图上不产生节点。**源码里只能在声明处写；编译后它是图上的信息，遍可以读、加、改、删**（负责人 2026-11-22，与 2.3"节点属性属于对外的图数据模型"、9.4 一致）。**语言本身不赋予标签任何含义**：含义由声明它的库定义，由读取它的遍实现，后果由库负责（与第 
+- `545` — - 标签有自己的一套名字，与函数、类型和值不共用（语言作者 2026-10-30）：同名的函数与标签可以并存，`#名字` 只找标签，标签名写在值的位置上不是值（`SemanticDiag::TagNameAsValue`，名字与值的命名空间互不占用）；按同样方式导入与导出，可写限定名 `#[tiles::kernel]
+- `560` — - **算子的事实记在算子记录上**（负责人 2026-11-22）：纯度、资源、故障是基础属性，用关键字与类型表达（`pure`、`uses`、`panic`、`T!`，3.3、3.9），不用标签；数值分类、下标映射（输出的每个元素由输入的哪些元素算出）等其余事实同样记在这条记录上，含义写在本规范中。它们经 Came
+- `573` — - **NaN 的负载位与信号位不属于值**（负责人 2026-11-23）：NaN 就是 NaN；任何运算之后，包括拷贝与在设备之间搬运，负载位与信号/安静位都不保证原样。IEEE 754 对多数运算也不保证，各家硬件把信号 NaN 静默化的时机各不相同，保证它要让每条设备路径付出代价。要在值里带标签，用整数类型或显
+- `658` — - **编译期只有源码到图**（负责人 2026-11-22）：编译把源码里的信息全部编进图；`std::macro`、`std::opt` 不是编译期，是用户写进流水线的普通遍（第 8 节）。编译期要求值的只有决定"建什么图"的东西（类型函数、`when` 条件、静态循环界），它们用已经编好的函数图在参考执行器（节点
+- `659` — - **遍只看图**（负责人 2026-11-22）：遍——变换、重写、优化、导出、执行——只从图上取得需要的信息，不读语法树，不调用解析器或编译器；规则也一样，重写只认编译器编好的规则值（9.11）。这样遍与前端互不牵连，用 Camel 写的遍与 C++ 写的遍看到的是同一样东西。
+- `665` — - 写下的遍跑完、图还没变空时（一个遍都没写也是这样），交给 `std::run`。`std::run` 就是"运行这个程序"这一步，只在不关心哪个后端时写它：它默认指向字节码虚拟机 `std::fvm`，承担性能，指向哪个后端可以在 `.opencmlrc` 里改（负责人 2026-11-27）。节点虚拟机 `std
+- `678` — - **一个算子一条记录，两个平等的入口**（负责人 2026-11-22）：算子的签名、资源（`pure`、`uses`）、是否可能故障（`panic`，3.9）与数值语义挂在内核里同一条按算子编号索引的记录上。Camel 声明由编译器编进记录；C++ 有一套完整的登记接口，第三方作者可以完全用 C++ 实现一个算子
+- `679` — - **算子有两层名字，各管一件事**（负责人 2026-11-23）：Camel 名字（`std::add`、`array::min`）给写程序的人，可以重载、可以是泛型、可以带 `when`；URI 是每个具体实现的唯一身份，后端、导出器、模块边界都按它定位实现，只经 C++ 登记、没有 Camel 声明的算子也靠
+- `692` — - **图接口默认看不见拼写**（负责人 2026-11-13）：
+- `708` — - **效应不静默消失**（负责人 2026-11-13，与 3.1 同一条原则）：
+- `712` — - **规则没有删除保护的开关**（负责人 2026-11-18）：效应——规则只能删除自己点名的访问（9.11），区域出口的 `GATE` 保证效应不会被隐式丢掉；有意要执行的检查——写在同步块里或数据路径上（3.9），同步块里点名的语句写块的时间线，是一次访问，规则删不掉也挪不动；其余计算的故障与不终止——规则丢掉
+- `721` — - **`main` 是普通函数，程序本身没有结果，只产出效应**（负责人 2026-11-26，取代"显式声明返回类型的 `main` 的返回值算程序结果"）：`main` 的返回值就是这个函数的值，不论什么类型都是同一个意思，导出、求导、被调用时也是这个意思。运行程序时，把返回值写出去是驱动程序在边界上接在 `ma
+- `727` — - **求导由局部规则与三个通用的图算子组成**（负责人 2026-10-28）：每个原语只写局部规则，`#jvp`（前向）、`#transpose`（线性原语的转置）或 `#vjp`（直接给回传），规则是普通的 `rule`。调用、分支、循环、效应只在三个算子里各处理一次：`reinterp<H>(f)` 是顺向映射
+- `728` — - **转置要读的值有端口**（负责人 2026-11-25）：`transpose(f)` 造出的函数，除了余切，还为那些"规则右侧真的读了它的值"的参数留一个值端口（如 `x*y` 对 `x` 转置时读 `y`）；规则没读到值的参数不留，调用点的形状因此只在需要时变。不留端口就只能整次拒绝，让调用处把值写进闭包在这
+- `729` — - **线性与提升不进类型系统**（负责人 2026-11-22）：`transpose` 拒绝任何没有 `#transpose` 规则的算子（见下文"缺规则必须拒绝"），这已经保证只有线性的函数能被转置，所以没有表示线性的类型限定，也没有 `#linear` 标签；用户写线性算子时给它一条 `#transpose` 
+- `731` — - **带效应的函数照常求导与优化**（负责人 2026-11-18）：图分为纯计算部分与效应骨架（访问资源的节点、区域出口 `GATE` 对写的读、同一资源上的先后）。声明式规则与按规则集的整函数变换（`reinterp`、`split`、`transpose`，及建在它们上的 `grad`、`vjp`、`vmap`
+- `733` — - **穿过分支求导，残差的形状跟着控制结构走**（负责人 2026-11-30）：`split` 只有一条规则，后一半读到的值都作为值越过切口，分支与循环不分例外。顺序执行的残差是元组，循环的残差是数组（每轮一个元素），分支的残差是和类型的值：每条臂一个变体，变体带这条臂的残差；反向的分支 `match` 这个值，走
+- `734` — - **树形递归不求导，库里的归约带自己的规则**（负责人 2026-11-30）：一次调用里自调用两次以上的函数，调用关系是一棵树，而磁带是一条线，`jvp` 遇到它按名拒绝，诊断说明是树形递归；不以回传闭包作残差（与"残差是值"相抵）。`reduce`、`scan` 这类库里的归约不靠展开递归求导，各带一条导数规则
+- `746` — - **后端与导出器按算子编号登记自己的实现**（负责人 2026-11-22）：实现挂在算子记录上（9.3），不按名字另建表。我们自己的后端与导出器遇到没有登记实现的算子，报错拒绝，不静默跳过或改走别的路；第三方的遍遇到时怎么办是它自己的事。
+- `755` — - **规则可以提到访问，但不新造、不复制、不挪动它们**（负责人 2026-11-18，取代 11-14 的"规则两侧只用什么都不访问的算子"）：规则是图上的改写，模式描述值的输入；访问资源的节点的正确性还依赖同一资源上的先后，模式不能凭空造出它。所以：两侧可以写成语句块，块里的书写顺序就是同一资源上的先后，左侧的语
+- `758` — - **饱和**（负责人 2026-11-22）：一个值的多种写法放在图的写法附加表里，可以跨遍保留，执行或导出前再提取（红线第 2 条）。`saturate` 的契约是加进去的都是等价写法：声明式规则在定义处检验，动作规则采样检验（保持语义是某些遍自己的契约，第 1 节）。预算只计轮数与节点数，不计时间：按时间截断会
+- `759` — - **提取的代价**（负责人 2026-11-23）：代价是一个显式的函数值，由目标库提供（CPU、GPU、tiles 各给自己的）；它能读节点的算子、操作数的形状事实与算子记录上的性质，按共享计。内核只提供"按给定的代价提取"这个机制，不判断谁贵谁贱，也不内置按名字挑选的代价模型。提取必须写明用哪个代价，执行或导出
+- `762` — ### 9.12 图操作的三种写法（负责人 2026-11-17、11-18）
+- `764` — - **图操作只写在三处**：规则（由 `rewrite`、`run`、`saturate` 应用）、`view d = f { … }`（读）、`edit d = f { … }`（改）——块头与 `loop s = init …` 同形，等号是引入绑定。两种块都是表达式，也都只是作用域构造（负责人 2026-11-
+- `766` — - **`edit` 交出新函数，原函数不变**：块尾自动提交，任何一步失败整份放弃，块的值是错误值（全成或全不成）。块头可以用 `=> 类型` 写出块交出的类型（`edit g = f => Step { … }`、`view s = f => int { … }`，负责人 2026-11-23）；不写时由块外的期望
+- `794` — - **编译单位是模块**（负责人 2026-12-02）：语言里没有必须跨模块交叉依赖的东西，编一个模块只依赖它自己与它导入的模块，互相导入的一组算一个单位。单位的产出是它自己的顶层段、函数图、它请求的泛型实例与接口；对别的单位只按"模块 + 限定名"引用，编号在单位内有效，装载时换成全程序编号。
+- `795` — - **编译好的单位可以缓存**（`.cmc`，cached module object），冻结后做（负责人 2026-12-02，取代 11-18 的"暂缓"）。每个单位一份，内容是上一条的产出；**入口模块默认不缓存**（负责人 2026-12-02）：它改得最勤、重编代价小。设计见 [按模块编译与模块缓存](de
+- `796` — - 缓存放在源文件旁的 `__cmc__/` 目录里；**默认开**，一个命令行开关同时关掉读与写；**命中缓存时原样重放编译期警告**，警告存进缓存，用不用缓存输出一样（两条均为负责人 2026-12-02）。导入方的缓存在下列任一项变化时失效：导出函数的签名（含推断出的返回类型）、它间接用到的模块级值、它的效应、泛
+- `811` — - **内核是唯一公开的 C++ 接口**（负责人 2026-11-22）：遍即函数——C++ 写的遍、执行后端、导出器都是某个模块里用 C++ 实现的 Camel 函数，目录按入口的 Camel 名字组织；编译特指语法树到图，解析单独维护。内核接口按版本承诺兼容，其余头文件不公开；层次单向，由构建强制，越层引用编译不
+- `812` — - **算子的契约**（负责人 2026-11-14）：C++ 算子（仓库内与第三方）守下面七条；按上面"检查机制"一条分三档落实。
+- `821` — - **内存管理分三层，都是实现方式**：编译期规划（生命周期能从图上看出的数据）、**数据块**（带计数）、分代追踪回收的 GC 堆（其余的值）。图另放在一块不移动的图空间里，同样由追踪回收，标记清除、不压缩（负责人 2026-11-22）：地址一经分配就有效到回收为止，所以字节码、JIT 代码、C++ 导出可以直接
+- `822` — - **各层管什么**（负责人 2026-11-14；负责人 2026-11-15 起没有 `var` 单元，帧里不再放单元）：**对语言，各后端只守两条**（负责人 2026-11-22：调用在链接时解析一次，结果放进执行计划；执行计划是程序版本上的一个事实，带着直接地址，改绑一个名字只让用到它的执行计划与编译产物失
+- `936` — 1. 把按依赖求值读成"没被用到的效应可以悄悄不执行"。——外部访问与对句柄的写由所在区域用到；按需执行的是纯计算与对名字的赋值（3.1，负责人 2026-11-13）。
+
+## 英文版 `docs/design-principles.en.md`（66 条）
+
+- `28` — - **A pass may change meaning** (the author, 2026-11-22): a pass is a function, and transforms, instrumentation and differentiation change what a program means 
+- `37` — - **A rule stated as "must" has a mechanism that finds violations, at a cost kept in check** (the author, 2026-11-14): not only red lines; every rule written as
+- `86` — - **The node kinds visible outside** (the author, 2026-11-22, reduced to nine per graph model 3.4.1): `DATA PORT` (values); `OPER FUNC CALL BIND` (computation: 
+- `96` — - **Graphs and programs are immutable values; there is no separate "program" layer** (the author, 2026-11-22): a function value = its graph + its captured value
+- `105` — - **A graph is not required to be writable back as source** (the author, 2026-11-22, replacing "a graph and the source have the same expressive power"): compili
+- `117` — - **Effects do not vanish silently** (the author, 2026-11-13): nothing the outside can see vanishes silently. Evaluation by dependency remains the first rule, a
+- `118` — - **Assigning to a `var` is not an effect** (the author, 2026-11-15): a `var` is only a name that can be rebound (3.5); an assignment yields a new value, and la
+- `120` — - So there is no compile error for "an effect nobody uses": a bare `println(x)` in a non-sync body runs. This is the author's revision of 2026-11-13, replacing 
+- `123` — - **Program output and debug observation are apart** (the author, 2026-11-26, replacing "`println(x)` returns `x`"): `print` and `println` write `console` and r
+- `124` — - **A node runs if and only if a node of its own region that runs uses it** (owner, revised 2026-10-28). A branch, as a whole, uses every value its arms read fr
+- `156` — - **Resources are internal or external** (the author, 2026-11-13). The criterion is whether anyone besides the program sees or changes the resource's state:
+- `157` — - **Handles**: the box a `Ref<T>` handle points to (3.5) and the values of other `#resource` types. A `var` is not a resource (the author, 2026-11-15, replacing
+- `160` — - **A type names what its value holds** (the author, 2026-11-14; from 2026-11-15 only handles are involved, because a `var` is no longer a resource): a closure'
+- `162` — - **`uses` lists external resources and handle parameters only, and `var` marks a write** (the author, 2026-11-13 and 11-14): `uses fs` reads files, `uses var f
+- `164` — - **Inference reads only function bodies, bottom up** (the decision-maker, 2026-11-15, from a counterexample by the ECOOP prover): over the strongly connected c
+- `166` — - **`pure`** promises that the function writes nothing: no `Ref`, no external resource; it may read anything (a read is a dependency, the author, 2026-11-14). T
+- `173` — - **A resource's modifiers say which equations its writes satisfy** (the author, 2026-11-26; the framework is in [the resource effect system](design/effects/REA
+- `184` — - **Why: a sync block is a timeline that exists only inside the block** (the author, 2026-11-14, endorsed this account): `sync` declares an anonymous local reso
+- `186` — - **One line in evaluation order inside the block** (the author, 2026-11-14): the effects and possibly-faulting operations in the block are all ordered by evalu
+- `190` — - **A sync block can be a value, and naming in it counts as a use** (the author, 2026-11-13): `let b = sync { a; m }` is legal, and the block's value is that of
+- `193` — - **A `var` is a name that can be rebound; values themselves are immutable** (the author, 2026-11-15, replacing "Everything in Camel is a reference by default; 
+- `197` — - **A `var` parameter is "take a value in, give a new value back"** (the author, 2026-11-15, replacing 2026-11-13's "aliased mutable arguments are specialised a
+- `201` — - **State flows as values** (the author, 2026-11-14, rule one): state that accumulates across calls is passed as a value: carried by a loop (`loop state = init 
+- `202` — - **A closure captures values** (the author, 2026-11-15, replacing 2026-11-14's rule two, "a mutable cell does not outlive the evaluation, and a closure that do
+- `212` — - **A `var` always becomes SSA** (the author, 2026-11-15): assigning to an outer `var` inside a branch is a result of the branch (`if c then { x = 1 }` is `x = 
+- `213` — - **A type annotation on a `var` is an upper bound** (a consequence of the author's ruling of 2026-11-15): `var f: T = e` and an annotation on a loop state requ
+- `216` — - **`map` and `filter` require the element function to be `pure`** (the author, 2026-11-13): it may read variables, and may not write variables or access extern
+- `217` — - **Repetition comes in two kinds, and the graph has one node kind for each** (the author, 2026-11-28; the design is in `docs/design/repetition/README.cn.md`): 
+- `218` — - **A name says the result, not the schedule** (the author, 2026-11-28): whether rounds may run out of order, and whether they may run in parallel, is decided b
+- `219` — - **The repetition in the library is all written in Camel** (the author, 2026-11-28): a comprehension writes an `EACH`, a `loop` writes a `LOOP`, and ordinary r
+- `250` — - **The postfix `x!` takes the value out, and a failure becomes a fault** (the author, 2026-11-27): when `x` is a `T!`, a value is handed out, and an error is t
+- `256` — - **A fault propagates along dependencies** (the author, 2026-11-13): a computation that faults hands over a fault instead of a value; the computations that dep
+- `264` — - **`panic` declares that a native operator may fault** (the author, 2026-11-22): it is written on a declaration without a body, in the position of `pure` and `
+- `278` — - **Every diagnostic goes to standard error** (the author, 2026-11-26): a compile error, a run-time fault and a warning are all written to standard error, and s
+- `315` — - **Spacing shows how tightly things bind: whatever is written hugging binds tighter than whatever is written with spaces** (the author, 2026-11-23). Hugging: `
+- `324` — - **An unknown escape in a string is a compile error** (owner, 2026-11-02): outside the valid escapes, a backslash followed by any other character does not comp
+- `333` — - **Function composition `f <> g`** (the author, 2026-11-23, replacing `f..g` and `?..`): first `f`, then `g`; `(f <> g)(x)` is `g(f(x))`, in the direction of t
+- `345` — - **A lambda is written `func (params) { … }`** (the author, 2026-11-23): a lambda is a function declaration without its name — `func (x) { x * x }`, `func (acc
+- `346` — - **A return type is always written `=> type`, so a signature is a name and a function type** (the author, 2026-11-23): `func scale(x: f32, by: f32) => f32 { … 
+- `347` — - **`=>` appears in two senses only** (the author, 2026-11-23): before a type it reads "gives" — function types `(x: int) => int`, the return type of a declarat
+- `426` — - **A range is a value, not an array** (the author, 2026-11-23): the value of `a..b` and of `range(a, b, s)` is the standard library's named type `Range = { sta
+- `474` — - **A native declaration may carry compile-time parameters** (the author, 2026-11-25): a declaration without a body may write `constas`, so that a shape is comp
+- `485` — - **A `match type` case can carry a guard** (the author, 2026-11-14): `case pattern when predicate => …`, the same form as `when` in a value-level `match`. Case
+- `540` — - Tags have a space of their own, separate from functions, types and values (language author, 2026-10-30): a function and a tag of one name coexist, `#name` fin
+- `555` — - **The facts about an operator are kept on its operator record** (the author, 2026-11-22): purity, resources and faults are base properties, expressed by keywo
+- `568` — - **A NaN's payload and signalling bit are not part of the value** (the author, 2026-11-23): a NaN is a NaN; after any operation, copying and moving between dev
+- `654` — - **Compile time is only source to graph** (the author, 2026-11-22): compiling puts all of the source's information into the graph; `std::macro` and `std::opt` 
+- `655` — - **A pass sees only the graph** (the author, 2026-11-22): a pass -- transform, rewrite, optimization, export, execution -- takes everything it needs from the g
+- `674` — - **One record per operator, with two equal entries** (the author, 2026-11-22): an operator's signature, resources (`pure`, `uses`), whether it may fault (`pani
+- `675` — - **An operator has two layers of name, each for one job** (the author, 2026-11-23): the Camel name (`std::add`, `array::min`) is for the person writing program
+- `688` — - **The graph interface does not see spelling by default** (the author, 2026-11-13):
+- `704` — - **Effects do not vanish silently** (the author, 2026-11-13, the same principle as 3.1):
+- `708` — - **Rules have no deletion-protection switches** (the author, 2026-11-18): effects -- a rule deletes only the accesses it names (9.11), and a region's exit `GAT
+- `717` — - **`main` is an ordinary function; a program has no result of its own and only produces effects** (the author, 2026-11-26, replacing "the return value of a `ma
+- `723` — - **Differentiation is made of local rules and three general graph operators** (owner, 2026-10-28): each primitive has only local rules, `#jvp` (forward), `#tra
+- `724` — - **A value the transpose reads has a port** (the author, 2026-11-25): the function `transpose(f)` makes takes, besides the cotangent, a value port for each par
+- `725` — - **Linearity and lifting stay out of the type system** (the author, 2026-11-22): `transpose` refuses any operator without a `#transpose` rule (see "a missing r
+- `727` — - **Functions with effects are differentiated and optimised as usual** (the author, 2026-11-18): a graph is a pure part and an effect skeleton (the nodes that a
+- `740` — - **Back ends and exporters register their implementations by operator id** (the author, 2026-11-22): an implementation hangs on the operator record (9.3), with
+- `749` — - **A rule may mention accesses but never makes, copies or moves one** (the author, 2026-11-18, replacing the 2026-11-14 "both sides of a rule use only operator
+- `752` — - **Saturation** (the author, 2026-11-22): a value's several writings live in the graph's writings side table, may persist across passes, and are extracted befo
+- `753` — - **The cost of extraction** (the author, 2026-11-23): a cost is an explicit function value supplied by the target library (CPU, GPU and tiles each supply their
+- `756` — ### 9.12 Three ways to write a graph operation (the author, 2026-11-17 and 11-18)
+- `804` — - **The kernel is the only public C++ interface** (the author, 2026-11-22): passes are functions -- a pass, an execution back end or an exporter written in C++ 
+- `805` — - **The contract of an operator** (the author, 2026-11-14): C++ operators, in the repository or third-party, keep the seven points below, enforced in the three 
+- `815` — - **What each layer holds** (the author, 2026-11-14; from 2026-11-15 there is no `var` cell, and the frame no longer holds cells): **towards the language every 
+
+## 合计
+
+`161` 条（中文 95 ＋ 英文 66）。英文版里相当一部分是中文那几条的译文，改一处通常要同时改两处，这也是把它们留给人来做的一个原因。
