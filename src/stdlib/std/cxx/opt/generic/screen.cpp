@@ -307,7 +307,8 @@ bool mayRemoveDead(const GCGraph &graph) {
         // read in either kind: a gate the block's chain runs through waits through the sync edge.
         if (graph.view().kindOf(ref) == camel::graph::NodeKind::Gate &&
             graph.normInputsOf(ref).size() == 1 && graph.withInputsOf(ref).empty() &&
-            !graph.syncInputsOf(ref).empty() && valueUsers[ref] > 0 && !joinOrBrchUser[ref]) {
+            !graph.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty() &&
+            valueUsers[ref] > 0 && !joinOrBrchUser[ref]) {
             return true;
         }
 
@@ -360,7 +361,7 @@ bool mayReduceOrder(const GCGraph &graph) {
         const gc_node_ref_t ref = it.ref();
         // Several order edges meeting in one node: one of them may be implied by a path of order
         // and sync edges (docs/design/effects/edges.cn.md 5.4). The pass reads the same condition.
-        if (graph.orderInputsOf(ref).size() >= 2) {
+        if (graph.view().predecessors(ref, camel::graph::EdgeKind::Order).size() >= 2) {
             return true;
         }
     }

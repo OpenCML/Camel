@@ -16,6 +16,7 @@
 #include "camel/runtime/draft_writes.h"
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/graph_txn.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <chrono>
@@ -175,12 +176,11 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     continue;
                 }
                 std::vector<gc_node_ref_t> inputs;
-                for (auto part :
-                     {draft_.normInputsOf(node),
-                      draft_.withInputsOf(node),
-                      draft_.syncInputsOf(node)}) {
+                for (auto part : {draft_.normInputsOf(node), draft_.withInputsOf(node)}) {
                     inputs.insert(inputs.end(), part.begin(), part.end());
                 }
+                const auto waits = draft_.view().predecessors(node, camel::graph::EdgeKind::Sync);
+                inputs.insert(inputs.end(), waits.begin(), waits.end());
                 if (node < ix.keyOf.size() && ix.keyOf[node].has_value()) {
                     auto found = ix.byKey.find(*ix.keyOf[node]);
                     if (found != ix.byKey.end() && found->second == node) {

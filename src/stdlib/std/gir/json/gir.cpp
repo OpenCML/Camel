@@ -635,8 +635,8 @@ std::string dumpJsonRuntimeGraph(
                          {"kind", edgeKind}});
                 }
             };
-            chainEdges("order", g->orderInputsOf(ref));
-            chainEdges("sync", g->syncInputsOf(ref));
+            chainEdges("order", g->view().predecessors(ref, camel::graph::EdgeKind::Order));
+            chainEdges("sync", g->view().predecessors(ref, camel::graph::EdgeKind::Sync));
         }
         document["graphs"].push_back(std::move(graph));
     }

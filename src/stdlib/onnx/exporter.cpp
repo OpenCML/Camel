@@ -686,7 +686,8 @@ void refuseEffectsOf(
             // The statement written before this one in a `sync` block orders it and carries "used"
             // with that order (docs/design/effects/edges.cn.md 1.5), whether or not a control edge
             // still names the same pair: an effect no value reaches is found along it too.
-            for (const gc_node_ref_t pred : g->syncInputsOf(ref)) {
+            for (const gc_node_ref_t pred :
+                 g->view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
                 if (ref == ref && seen.insert(pred).second) {
                     work.push_back(pred);
                 }

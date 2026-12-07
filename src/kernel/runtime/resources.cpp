@@ -30,6 +30,7 @@
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <atomic>
@@ -1236,10 +1237,12 @@ bool reaches(const GCGraph &graph, gc_node_ref_t from, gc_node_ref_t to, bool ct
         if (ctrl) {
             // A sync edge carries the order of the statement written directly before it, and an
             // order edge only orders: both say "this runs after that", which is the question here.
-            for (const gc_node_ref_t pred : graph.syncInputsOf(ref)) {
+            for (const gc_node_ref_t pred :
+                 graph.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
                 visitOne(pred);
             }
-            for (const gc_node_ref_t pred : graph.orderInputsOf(ref)) {
+            for (const gc_node_ref_t pred :
+                 graph.view().predecessors(ref, camel::graph::EdgeKind::Order)) {
                 visitOne(pred);
             }
         }

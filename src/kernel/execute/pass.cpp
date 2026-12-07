@@ -54,6 +54,7 @@
 using namespace camel::core::error;
 using namespace camel::core::context;
 #include "camel/execute/pass/detail/resolve.h"
+#include "graph/graph_view.h"
 
 using ::camel::execute::ResolvedPass;
 
@@ -1426,10 +1427,12 @@ GraphOrder orderOfGraph(const GCGraph &graph) {
         for (gc_node_ref_t pred : graph.withInputsOf(user)) {
             visit(pred);
         }
-        for (const gc_node_ref_t pred : graph.syncInputsOf(user)) {
+        for (const gc_node_ref_t pred :
+             graph.view().predecessors(user, camel::graph::EdgeKind::Sync)) {
             visit(pred);
         }
-        for (const gc_node_ref_t pred : graph.orderInputsOf(user)) {
+        for (const gc_node_ref_t pred :
+             graph.view().predecessors(user, camel::graph::EdgeKind::Order)) {
             visit(pred);
         }
     }
@@ -1496,7 +1499,8 @@ bool effectStandsOnSomething(const GCGraph &graph, camel::runtime::gc_node_ref_t
         graph.returnNodeRef() == ref) {
         return true;
     }
-    if (!graph.syncInputsOf(ref).empty() || !graph.syncUsersOf(ref).empty()) {
+    if (!graph.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty() ||
+        !graph.syncUsersOf(ref).empty()) {
         return true;
     }
     return false;
