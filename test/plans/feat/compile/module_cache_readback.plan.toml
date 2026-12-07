@@ -1,0 +1,67 @@
+id = "compile.module_cache_readback"
+tier = "fast"
+tags = ["feat","compile","module-cache"]
+desc = "The module cache's read side, as a run shows it: a unit with no cache file is compiled from its source and the run prints what it printed before, the report says so once per unit, and `--no-cache` turns the read off without changing anything a reader sees."
+
+build = ["release"]
+
+# What the reader owns is the container (`src/compile/src/cache/unit_cache.cpp`), and there is no
+# writer yet: every one of the four keys can only be exercised with a file written by hand, which
+# `test/tools/unit-cache-readback.test.mjs` does -- the source key in both of its stages, the size
+# and the time first and the content only once one of them moved. The entries here are the two
+# things a plan can pin on a run of the compiler: the miss path prints what it printed before, and
+# the phase report names the fate of every unit without ever claiming a read-back.
+
+[[tests]]
+name = "plain.readback_miss"
+desc = "a program of two units with no cache file beside either prints its answer"
+kind = "behavior"
+case = "../../../cases/compile/module_cache_readback/main.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "42\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "switched_off.readback_miss"
+desc = "--no-cache turns the read off and the program prints the same answer: the switch is not something a reader of the program can notice"
+kind = "behavior"
+case = "../../../cases/compile/module_cache_readback/main.cml"
+args = ["--no-cache", "${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "42\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "phases.readback_miss"
+desc = "the `--time-phases` report carries one `cache.*` row per unit and every row says the unit was compiled from its source; no row claims a unit was read back, because nothing writes a cache file"
+kind = "behavior"
+case = "../../../cases/compile/module_cache_readback/main.cml"
+args = ["--time-phases", "${case}", "std::nvm"]
+expect_exit = 0
+normalizers = ["normalize_newlines"]
+timeout_ms = 20000
+verify_script = '''
+const rows = [...input.normalized.stderr.matchAll(/"name":"(cache\.[a-z]+)"/g)].map((found) => found[1])
+assert(rows.length >= 2, 'the run recorded no cache row at all')
+assert(
+    rows.every((name) => name === 'cache.miss'),
+    'a unit did not say it was compiled from its source: ' + rows.join(', ')
+)
+assert(
+    !rows.includes('cache.hit'),
+    'a row claimed a unit was read back, and nothing in this tree writes a cache file'
+)
+'''
+
+[[tests]]
+name = "reader.container_readback"
+desc = "the container's read side on its own: a missing file, a file that is not a container, a container of another version, a container whose source moved, one whose size moved but whose content did not, and one whose content moved are all misses that change nothing a run prints (the file writes each one by hand and reads the answer off `--time-phases`)"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/unit-cache-readback.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
