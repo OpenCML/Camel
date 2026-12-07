@@ -124,8 +124,9 @@ export function compareCap(count, cap) {
 }
 
 /** How `count` stands against the same guard's count on the tree it is compared with. */
-export function compareToTip(count, before) {
-    if (before === undefined) return 'not-at-the-tip'
+export function compareToTip(count, before, baseline) {
+    // A guard the tree brings: its own baseline row is the first number, as in the batch ratchet.
+    if (before === undefined) return typeof baseline === 'number' && count <= baseline ? 'introduced' : 'not-at-the-tip'
     if (count > before) return 'rose'
     return count < before ? 'fell' : 'same'
 }
@@ -210,8 +211,8 @@ function main(argv) {
             continue
         }
         if (mode === 'batch') {
-            const standing = compareToTip(count, tip[name])
-            if (standing === 'rose') rose.push(name)
+            const standing = compareToTip(count, tip[name], baseline[name])
+            if (standing === 'rose' || standing === 'not-at-the-tip') rose.push(name)
             const note =
                 standing === 'rose'
                     ? `NEW FINDING: ${count - tip[name]} above the tip it merged onto (${tip[name]})`
@@ -219,7 +220,9 @@ function main(argv) {
                       ? `below ${tip[name]}, the count of the tip it merged onto`
                       : standing === 'same'
                         ? `at ${tip[name]}, where the tip it merged onto was`
-                        : 'the tip it merged onto has no count for it: it cannot be compared, so it is a finding'
+                        : standing === 'introduced'
+                          ? `new on this tree, at or under ${baseline[name]}, the baseline row it brings`
+                          : 'the tip it merged onto has no count for it and the tree brings no baseline row at or above it: it cannot be compared, so it is a finding'
             rows.push(`  ${name}: ${count} ${measures} -- ${note}`)
             continue
         }

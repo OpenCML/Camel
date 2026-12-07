@@ -114,7 +114,14 @@ export function ratchet({ before, after }) {
             continue
         }
         if (was[name] === undefined) {
-            red.push({ name, count: now, phase: 'not-at-the-tip' })
+            // A guard the batch brings: the tip has no count to hold it to, so the tree it pushes
+            // states the first one -- its own baseline row -- and the count stands at or under it.
+            // Without that row, or above it, there is nothing the count is measured against.
+            if (typeof base === 'number' && now <= base) {
+                if (now < base) lower.push({ name, from: base, to: now })
+                continue
+            }
+            red.push({ name, count: now, baseline: base, phase: 'not-at-the-tip' })
             continue
         }
         if (now > was[name]) {
@@ -138,7 +145,9 @@ export function sentence({ red }) {
                   : one.phase === 'unreadable'
                   ? `${one.name} could not be read, and a guard that reads nothing proves nothing`
                   : one.phase === 'not-at-the-tip'
-                    ? `${one.name} is ${one.count} and the tip it merged onto has no count for it`
+                    ? one.baseline === undefined
+                      ? `${one.name} is ${one.count}, the tip it merged onto has no count for it, and the tree carries no baseline row for it`
+                      : `${one.name} is ${one.count}, above ${one.baseline}, the baseline row the tree brings for it (the tip it merged onto has no count)`
                     : `${one.name} cannot be compared: the batch did not read the counts it started with`,
         )
         .join('; ')
