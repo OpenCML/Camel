@@ -691,7 +691,7 @@ std::optional<compile_graph_ptr_t> Builder::functionGraphNamed(const std::string
             // A name that is a decorated function and other functions of the same name stands
             // for all of them, and the one function a tag reaches is what the decorators made
             // (overloadsOfDecorated refuses a decorated function that has overloads).
-            return EntityAccess::decoratedGraph(*entity);
+            return asCompileGraph(EntityAccess::decoratedGraph(*entity));
         }
     }
     return std::nullopt;

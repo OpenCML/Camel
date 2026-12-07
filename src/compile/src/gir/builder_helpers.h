@@ -191,9 +191,12 @@ inline camel::source::gir_draft_node_key_t draftDebugKey(node_handle_t node) {
     return node ? static_cast<camel::source::gir_draft_node_key_t>(node.id) : 0;
 }
 
+/// A graph a module entity carries, seen as the compile side's own: the module layer keeps it as an
+/// opaque handle (camel/core/module/module.h), so this is where the type comes back. The mirror of
+/// `eraseCompileGraph` below.
 inline compile_graph_ptr_t
 asCompileGraph(const camel::core::module::detail::EntityAccess::graph_handle_t &graph) {
-    return graph;
+    return std::static_pointer_cast<DraftGraphBuilder>(graph);
 }
 
 inline graph_set_ptr_t
@@ -216,6 +219,8 @@ inline graph_vec_ptr_t asCompileGraphVec(const DraftGraphBuilder::DrefTarget &ta
     return std::get<graph_vec_ptr_t>(target);
 }
 
+/// A graph, handed to the module layer as the opaque handle it carries: the erase side of
+/// `asCompileGraph`, and the set below is its list form.
 inline camel::core::module::detail::EntityAccess::graph_handle_t
 eraseCompileGraph(const compile_graph_ptr_t &graph) {
     return graph;

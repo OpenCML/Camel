@@ -1832,7 +1832,10 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
         }
     }
     typeScope_->insert(typeLoad->ref(), type);
-    if (auto *recorder = context_ ? context_->semanticRecorder() : nullptr) {
+    // The context carries the recorder as the opaque handle the runtime side keeps, so the type
+    // comes back here, where the recorder's interface is known.
+    if (auto *recorder = static_cast<camel::compile::SemanticRecorder *>(
+            context_ ? context_->semanticRecorder() : nullptr)) {
         recorder->typeDeclared(ast->load()->origin(), typeLoad->ref().toString(), type);
     }
     // Where a use of this name is to say it was declared: the language server answers
