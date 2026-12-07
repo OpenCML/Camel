@@ -113,9 +113,11 @@ opt.camel_optimize	camel_optimize.rules_default_empty_accepted	C-1207-524
 #     notes differs from the nvm copy at offset 4 (expected 110 chars, read 123).
 #   consistency.comprehension/each.range_rounds_are_walked.prl: same shape at offset 16 -- the notes
 #     come back 0, 2, 3, 1 where the case pins 0, 1, 2, 3.
-#   consistency.comprehension/each.race_with_a_function_value_arm_gives_the_first_round.prl: the
-#     winner is the last round instead of the first (read 986 five times, expected 1124999250000) --
-#     the arm is a function value, which the new EACH no longer orders.
+#   consistency.comprehension/each.race_with_a_function_value_arm_gives_the_first_round.prl: NOT a
+#     red of this card (D-1207-213). The case pins a mechanism that has been deleted -- EACH
+#     degrading to an ordered loop -- and the mechanism was deleted by 33bc5fdc5a, so the case is
+#     corrected and the product is not. Its row left C-1207-525 below; design says race is the round
+#     that yields the first non-null value (docs/language/06_expressions.md 6.8.7).
 #   opt.each_node/callee_write_is_taken: the renamed case (was callee_write_is_refused) reads
 #     EACH_CALLEE_REFUSED where it now expects EACH_CALLEE_ACCEPTED: the write a callee makes is
 #     still refused, so the rename named a behavior the tree does not have.
@@ -123,7 +125,6 @@ opt.camel_optimize	camel_optimize.rules_default_empty_accepted	C-1207-524
 #     function value exits 1 where 0 is expected; most likely the same EACH order change, but the
 #     commit is not pinned (no plan or case change in the range names it).
 consistency.comprehension	each.effect_joins_follow_the_word.prl	C-1207-525
-consistency.comprehension	each.race_with_a_function_value_arm_gives_the_first_round.prl	C-1207-525
 consistency.comprehension	each.range_rounds_are_walked.prl	C-1207-525
 opt.each_node	callee_write_is_taken	C-1207-525
 runtime.range_function_value	range_function_value.element	C-1207-525
