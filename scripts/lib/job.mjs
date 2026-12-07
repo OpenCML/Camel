@@ -131,13 +131,11 @@ export function runLimitedSync(commandLine, { timeoutMs, cwd, shell = false, std
  * width without being stuck, so its limit is progress: `timedOut` says the tree was ended, `stalled`
  * says it was ended for not moving, and `lastProgress` says where it last moved.
  */
-export function runWatchedSync(commandLine, { timeoutMs = 0, stallMs = 0, tokenWaitMs = 0, cwd, shell = false, stdio = 'inherit' }) {
+export function runWatchedSync(commandLine, { timeoutMs = 0, stallMs = 0, cwd, shell = false, stdio = 'inherit' }) {
     const resultFile = path.join(os.tmpdir(), `run-limited-${process.pid}-${Date.now()}.json`)
     const args = [RUN_LIMITED]
     if (stallMs > 0) args.push('--stall-ms', String(stallMs))
     else args.push('--timeout-ms', String(timeoutMs))
-    // Only meaningful with `stallMs`: a wait for a token is not a stall, and this is the one limit it has.
-    if (tokenWaitMs > 0) args.push('--token-wait-ms', String(tokenWaitMs))
     args.push('--result', resultFile)
     if (shell) args.push('--shell')
     if (cwd) args.push('--cwd', cwd)
@@ -165,12 +163,6 @@ export function runWatchedSync(commandLine, { timeoutMs = 0, stallMs = 0, tokenW
         stalled: result.stalled === true,
         seconds: result.seconds,
         lastProgress: result.lastProgress ?? null,
-        // The third ending: the run waited for a token past its limit and never got one. It is neither a
-        // stall nor a timeout -- nothing ran -- and a caller that reports it as either says the wrong
-        // thing about a reading that measured nothing.
-        tokenTimedOut: result.tokenTimedOut === true,
-        tokenWaitSeconds: result.tokenWaitSeconds ?? 0,
-        tokenObtained: result.tokenObtained === true,
     }
 }
 

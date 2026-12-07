@@ -21,10 +21,9 @@
  *
  * The command's output goes to this process's own stdio. `<file>` receives
  * `{"code": <exit code or null>, "signal": <or null>, "timedOut": <bool>, "stalled": <bool>,
- * "seconds": <n>, "lastProgress": {"step", "atSeconds"} | null, "tokenTimedOut": false,
- * "tokenWaitSeconds": 0, "tokenObtained": false}`; the exit code of this process is the
- * command's, or 124 when a limit ended it. The token fields are read by `scripts/lib/job.mjs` and are
- * constant: a run holds a slot before it starts and never waits for a token, so exit 125 is gone with it.
+ * "seconds": <n>, "lastProgress": {"step", "atSeconds"} | null}`; the exit code of this process is
+ * the command's, or 124 when a limit ended it. A run holds a slot before it starts and never waits
+ * for a token, so nothing here says anything about a token.
  */
 
 import { spawn, spawnSync } from './child-process.mjs'
@@ -78,11 +77,7 @@ let lastProgressAt = started
 const STEP = /\[(\d+)\/(\d+)\]/g
 
 // A run no longer queues for a token: it holds a slot before it starts, and every stage inside it runs
-// at a fixed width, so nothing it prints means "waiting my turn". The result's token fields stay for
-// the callers that read them (`scripts/lib/job.mjs`) and now say the one thing that is true: no wait,
-// no token, no token timeout. `--token-wait-ms` is accepted and not read, so a caller that still
-// passes it keeps working.
-const tokenWaitSeconds = () => 0
+// at a fixed width, so nothing it prints means "waiting my turn". Nothing is reported about a token.
 
 function note(line) {
     for (const match of line.matchAll(STEP)) {
@@ -191,7 +186,7 @@ const watcher = watching
           if (Date.now() - lastProgressAt < stallMs) return
           ended = true
           killProcessTree(child)
-          finish({ code: null, signal: null, timedOut: true, stalled: true, tokenTimedOut: false, tokenWaitSeconds: 0, tokenObtained: false, lastProgress }, 124)
+          finish({ code: null, signal: null, timedOut: true, stalled: true, lastProgress }, 124)
       }, Math.min(15000, Math.max(1000, Math.floor(stallMs / 4))))
     : null
 child.on('error', () => {
@@ -203,6 +198,6 @@ child.on('close', (code, signal) => {
     if (timer) clearTimeout(timer)
     if (watcher) clearInterval(watcher)
     if (!ended) {
-        finish({ code, signal, timedOut: false, stalled: false, tokenTimedOut: false, tokenWaitSeconds: 0, tokenObtained: false, lastProgress }, code ?? 1)
+        finish({ code, signal, timedOut: false, stalled: false, lastProgress }, code ?? 1)
     }
 })
