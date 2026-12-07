@@ -2,6 +2,13 @@
 
 写这一页的时刻：`origin/integration = 3a7c8cd67d`、`origin/develop = bd932b849f`、主检出 `D:\Projects\Camel` 停在 `develop` 上、`porcelain` 0。`develop` 今天从落后 40+ 笔追到只差 2 笔。
 
+**落笔后的补充（同一页不回改，只追加）**
+
+- 尖已从 `3a7c8cd67d` 走到 **`5d060f2038`**：`b83775af2a` 是本页第一次推送（交接页 + `fsh-dev` 的 `standing-rulings.cn.md`）；`5d060f2038` 是其后一次文档合并（槽位与固定宽度写进 `agents/dispatch.md:82-83`，池子的 `internal/tools/token-pool/SPEC.cn.md` 删除）。
+- **`task-783`（拆令牌池）已 `complete`**：`lane/release-0-3-0-build-slots @ da9313643d`，1 笔、`31 files, +879/−4650`（净 **−3771**）、`porcelain` 空、A/B/C 三段 `git grep` 全空；**排下一批最前位**，**合后立刻在构建机上 `camel-run.sh install`** 并贴输出原文。
+- `task-772`（图视图读数）已 `complete`，`graph-view-readers @ 4162c0c28a` 在批里第 2 位。
+- 本页所引的枝尖是落笔时的读数；**排批前一律重新 `rev-list` 一遍**，别按本页的 sha 直接合。
+
 ## 一、下一步的第一件事（决策者点名）
 
 **`scripts/merge-batch.mjs` 有 16 处起子进程没带 `windowsHide`，`test/tools` 下十几个也是** —— 负责人会看到终端窗口不停闪出来。新会话第一件工具活：
