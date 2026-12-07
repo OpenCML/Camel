@@ -8,6 +8,8 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/number_text.h"
 
+#include <array>
+#include <bit>
 #include <cmath>
 #include <iomanip>
 #include <limits>
@@ -55,7 +57,17 @@ template <typename T> class PrimaryData : public Data {
 
     virtual bool equals(const data_ptr_t &other) const override {
         if (auto o = std::dynamic_pointer_cast<PrimaryData<T>>(other)) {
-            return data_ == o->data_;
+            // A compile-time scalar is the same value when its bits are the same ones: the rule a
+            // slot comparison follows (kernel/runtime/writings.cpp, `sameConstantValue`, and
+            // stdlib/rewrite/fact.cpp, `sameConstant`). The two float cases that value comparison
+            // gets wrong are the ones the rule is about: a `NaN` is the same constant as the `NaN`
+            // of the same payload, and `+0` and `-0` are two values.
+            if constexpr (std::is_floating_point_v<T>) {
+                return std::bit_cast<std::array<std::byte, sizeof(T)>>(data_) ==
+                       std::bit_cast<std::array<std::byte, sizeof(T)>>(o->data_);
+            } else {
+                return data_ == o->data_;
+            }
         }
         return false;
     }
@@ -198,8 +210,19 @@ class ComplexData : public Data {
 
     virtual bool equals(const data_ptr_t &other) const override {
         const auto value = std::dynamic_pointer_cast<ComplexData>(other);
-        return value && type_->code() == value->type_->code() && real_ == value->real_ &&
-               imaginary_ == value->imaginary_;
+        if (!value || type_->code() != value->type_->code()) {
+            return false;
+        }
+        // Two parts, each the same bits: `c64` is two `f32` and `c128` two `f64`, so the payload
+        // comparison is the scalar rule twice (a `NaN` part is the same part, `+0` and `-0` are
+        // not), read at the width the type states.
+        const bool wide     = type_->code() == type::TypeCode::Complex128;
+        const auto samePart = [wide](double a, double b) {
+            return wide ? std::bit_cast<uint64_t>(a) == std::bit_cast<uint64_t>(b)
+                        : std::bit_cast<uint32_t>(static_cast<float>(a)) ==
+                              std::bit_cast<uint32_t>(static_cast<float>(b));
+        };
+        return samePart(real_, value->real_) && samePart(imaginary_, value->imaginary_);
     }
 
     virtual data_ptr_t clone(bool deep = false) const override {
