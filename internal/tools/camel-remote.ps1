@@ -790,6 +790,13 @@ Write-Host ("[camel-remote] build configuration: {0} (-Build {1})" -f $Config, $
 # The command-line lists and what a badly-given one means. Also its own file, for the same reason:
 # `camel-remote-args.test.ps1` measures the binding rule without a host.
 . (Join-Path $PSScriptRoot 'camel-remote-args.ps1')
+# The machine-wide gate on the one step every lane takes from its own workstation: the staging sync
+# and the push of the run's scratch ref. Also its own file, for the same reason: the gate is measured
+# by `camel-push-gate.test.ps1` with no host and no build.
+. (Join-Path $PSScriptRoot 'camel-push-gate.ps1')
+# The moments of the staging push, recorded while the push runs. Its own file for the same reason, and
+# the same self-check rule: `camel-staging-push-phases.test.ps1` reads it with no host and no build.
+. (Join-Path $PSScriptRoot 'camel-staging-push-phases.ps1')
 # The switches this reading stands on, printed beside the configuration for the same reason: a reading
 # is compared with another reading of the same command line, and a header that names only the build
 # leaves the tier, the back ends and the target to be remembered. A switch the caller did not name
@@ -1337,6 +1344,15 @@ $checkers = [ordered]@{
     # a reader has to be able to argue with.
     'edge-kind-layer'       = @{ script = 'scripts/check-edge-kind-layer.mjs'; args = @(); compiler = $false; reportOnly = $true; findings = 's/.*check-edge-kind-layer: ([0-9]+) edge-kind call.*/\1/p' }
     'effect-facts'          = @{ script = 'scripts/check-effect-facts.mjs'; args = @(); compiler = $false; reportOnly = $true; findings = 's/.*check-effect-facts: ([0-9]+) effect-atom call.*/\1/p' }
+    # Every switch over a stored node kind, read from the compiler's own AST instead of by a text
+    # pattern: a qualified spelling, an alias and a `using enum` are one arm, and a fenced code block
+    # in a page is not an arm. The flags are what decide that the enum in hand is the one being asked
+    # about, so it reads the build's own `build/compile_commands.json`, which exists only where a build
+    # ran; with no build directory the checker says it has no compile commands to read and exits 2, and
+    # this entry is `reportOnly`, so that is a row saying "not measured this time" rather than a red
+    # that decides a run -- while a green over nothing would need no line at all. `findings` is the
+    # checker's own `guard-count:` number, so the figure a lane pastes is the one it printed.
+    'node-kind-switch'      = @{ script = 'scripts/check-node-kind-switch.mjs'; args = @('--compile-commands', 'build/compile_commands.json'); compiler = $false; reportOnly = $true; findings = 's/.*guard-count: check-node-kind-switch ([0-9]+).*/\1/p' }
     'operator-uri-literals' = @{ script = 'scripts/check-operator-uri-literals.mjs'; args = @(); compiler = $false; reportOnly = $true; findings = 's/.*check-operator-uri-literals: ([0-9]+) operator URI literal.*/\1/p' }
     # The effect debt: the operators of `registry_all.cml`'s modules whose record carries no `uses`
     # clause, one line each -- nobody stated the effect at either entrance. It is a reading and not a
@@ -3090,35 +3106,74 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
     }
     # The staging is the mirror the repository's integration reaches the bench through, and this is the
     # step that already talks to it: the mirror is brought forward before anything is measured.
-    Sync-StagingIntegration -Path $Path -SshHost $sshHost -Bare $bare -Name $name
-    Add-PhaseMark 'push'
-    # The push is the one step that fails transiently on a busy bench: the staging repository's own
-    # housekeeping takes the lock a receive-pack needs, and a push that arrives inside that window dies
-    # with `failed to push some refs` while the same push seconds later succeeds. One retry is what
-    # tolerance looks like -- and it is here and nowhere else: a build or a test that failed once and
-    # passed on a second try is a red turned green, which no runner may do behind the reader's back.
-    $pushAttempts = @()
-    $pushExit = 0
-    for ($pushTry = 1; $pushTry -le 2; $pushTry++) {
-        $pushOutput = if ($TracePhases) {
-            @(git -C $Path push --quiet --force --progress "$sshHost`:$bare" $pushSource 2>&1)
-        } else {
-            @(git -C $Path push --quiet --force "$sshHost`:$bare" $pushSource 2>&1)
+    #
+    # The sync and the push below are the two steps a run takes from its own workstation; the build and
+    # the plan queue on the host and have their own slot there, and only these two do not. A dozen lanes
+    # starting together therefore arrive at this repository together, and the host spends its minutes
+    # taking trees instead of building them. Three permits machine-wide bound how many lanes are at this
+    # step at once; the permit covers the sync and both tries of the push and nothing else.
+    #
+    # The moments of the push are recorded as it runs (`camel-staging-push-phases.ps1`): which one a slow
+    # push never got past is the one thing that says where to look next, and it cannot be read after the
+    # run is gone. The record is written on this workstation, one line per moment, flushed as it is
+    # taken, so a push that hangs leaves the file stopped at the moment it reached; it is copied to the
+    # run's host directory after the push has returned, the gate already released.
+    $pushPhases = New-StagingPushPhases -Path (Join-Path $cfg.stateDir ("staging-push-{0}.phases" -f $run.runId)) -Run $run.runId
+    $pushGate = Enter-CamelPushGate
+    Add-StagingPushPhase -Record $pushPhases -Phase 'gate'
+    try {
+        Sync-StagingIntegration -Path $Path -SshHost $sshHost -Bare $bare -Name $name
+        Add-PhaseMark 'push'
+        # The push is the one step that fails transiently on a busy bench: the staging repository's own
+        # housekeeping takes the lock a receive-pack needs, and a push that arrives inside that window dies
+        # with `failed to push some refs` while the same push seconds later succeeds. One retry is what
+        # tolerance looks like -- and it is here and nowhere else: a build or a test that failed once and
+        # passed on a second try is a red turned green, which no runner may do behind the reader's back.
+        $pushAttempts = @()
+        $pushExit = 0
+        for ($pushTry = 1; $pushTry -le 2; $pushTry++) {
+            $pushArguments = @('push', '--quiet', '--force')
+            if ($TracePhases) { $pushArguments += '--progress' }
+            $pushArguments += "$sshHost`:$bare"
+            $pushArguments += $pushSource
+            # The trace variables reach this one git process and are put back below. They are what the
+            # phase record is read from, and the lines they add are taken out of the output the failure
+            # message keeps; the push itself is the same push, with the same arguments.
+            $savedTrace = $env:GIT_TRACE
+            $savedPacket = $env:GIT_TRACE_PACKET
+            try {
+                $env:GIT_TRACE = '1'
+                $env:GIT_TRACE_PACKET = '1'
+                $pushOutput = @(git -C $Path @pushArguments 2>&1 | ForEach-Object {
+                    $traceLine = "$_"
+                    Add-StagingPushTracePhase -Record $pushPhases -Line $traceLine
+                    $kept = Get-StagingPushOutputLine -Line $traceLine
+                    if ($kept -ne '') { $kept }
+                })
+            } finally {
+                $env:GIT_TRACE = $savedTrace
+                $env:GIT_TRACE_PACKET = $savedPacket
+            }
+            $pushExit = $LASTEXITCODE
+            $pushAttempts += [pscustomobject]@{ Try = $pushTry; Exit = $pushExit; Output = $pushOutput }
+            if ($pushExit -eq 0) { break }
+            if ($pushTry -eq 1) {
+                Add-StagingPushPhase -Record $pushPhases -Phase 'retry' -Detail "exit=$pushExit"
+                Write-Host "[camel-remote] the push to $sshHost`:$bare failed (git exit $pushExit); trying it once more after 5 s. A receive-pack and the repository's own housekeeping take turns, so a push that lands in the window fails with nothing wrong with this tree."
+                Start-Sleep -Seconds 5
+            }
         }
-        $pushExit = $LASTEXITCODE
-        $pushAttempts += [pscustomobject]@{ Try = $pushTry; Exit = $pushExit; Output = $pushOutput }
-        if ($pushExit -eq 0) { break }
-        if ($pushTry -eq 1) {
-            Write-Host "[camel-remote] the push to $sshHost`:$bare failed (git exit $pushExit); trying it once more after 5 s. A receive-pack and the repository's own housekeeping take turns, so a push that lands in the window fails with nothing wrong with this tree."
-            Start-Sleep -Seconds 5
+        $pushProgress = ''
+        if ($TracePhases -and $pushExit -eq 0) {
+            $pushProgressLine = @($pushAttempts[-1].Output | Where-Object { "$_" -match 'Writing objects' } | Select-Object -Last 1)
+            if ($pushProgressLine.Count -gt 0) { $pushProgress = "$($pushProgressLine[0])".Trim() }
+            Add-PhaseMark 'pushed'
         }
+    } finally {
+        Exit-CamelPushGate $pushGate
     }
-    $pushProgress = ''
-    if ($TracePhases -and $pushExit -eq 0) {
-        $pushProgressLine = @($pushAttempts[-1].Output | Where-Object { "$_" -match 'Writing objects' } | Select-Object -Last 1)
-        if ($pushProgressLine.Count -gt 0) { $pushProgress = "$($pushProgressLine[0])".Trim() }
-        Add-PhaseMark 'pushed'
-    }
+    Complete-StagingPushPhases -Record $pushPhases -ExitCode $pushExit
+    Send-StagingPushPhasesToHost -Record $pushPhases -SshExe $sshExe -SshHost $sshHost -ScpExe $scpExe -RemoteDir "/tmp/camel-remote-$name-$($run.runId)"
     if ($pushExit -ne 0) {
         # A push failure is not a reading: nothing was built, no plan ran, and the words the reader
         # gets must not be the ones a red build or a red test prints. Both tries are named with their
