@@ -794,6 +794,9 @@ Write-Host ("[camel-remote] build configuration: {0} (-Build {1})" -f $Config, $
 # and the push of the run's scratch ref. Also its own file, for the same reason: the gate is measured
 # by `camel-push-gate.test.ps1` with no host and no build.
 . (Join-Path $PSScriptRoot 'camel-push-gate.ps1')
+# The moments of the staging push, recorded while the push runs. Its own file for the same reason, and
+# the same self-check rule: `camel-staging-push-phases.test.ps1` reads it with no host and no build.
+. (Join-Path $PSScriptRoot 'camel-staging-push-phases.ps1')
 # The switches this reading stands on, printed beside the configuration for the same reason: a reading
 # is compared with another reading of the same command line, and a header that names only the build
 # leaves the tier, the back ends and the target to be remembered. A switch the caller did not name
@@ -3108,10 +3111,16 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
     # the plan queue on the host and have their own slot there, and only these two do not. A dozen lanes
     # starting together therefore arrive at this repository together, and the host spends its minutes
     # taking trees instead of building them. Three permits machine-wide bound how many lanes are at this
-    # step at once; the permit covers the sync and both tries of the push and nothing else. The size of
-    # the stall it removes is not attributed to one mechanism here: the four phase moments this block
-    # records are what will say which step a slow push sat in.
+    # step at once; the permit covers the sync and both tries of the push and nothing else.
+    #
+    # The moments of the push are recorded as it runs (`camel-staging-push-phases.ps1`): which one a slow
+    # push never got past is the one thing that says where to look next, and it cannot be read after the
+    # run is gone. The record is written on this workstation, one line per moment, flushed as it is
+    # taken, so a push that hangs leaves the file stopped at the moment it reached; it is copied to the
+    # run's host directory after the push has returned, the gate already released.
+    $pushPhases = New-StagingPushPhases -Path (Join-Path $cfg.stateDir ("staging-push-{0}.phases" -f $run.runId)) -Run $run.runId
     $pushGate = Enter-CamelPushGate
+    Add-StagingPushPhase -Record $pushPhases -Phase 'gate'
     try {
         Sync-StagingIntegration -Path $Path -SshHost $sshHost -Bare $bare -Name $name
         Add-PhaseMark 'push'
@@ -3123,15 +3132,33 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
         $pushAttempts = @()
         $pushExit = 0
         for ($pushTry = 1; $pushTry -le 2; $pushTry++) {
-            $pushOutput = if ($TracePhases) {
-                @(git -C $Path push --quiet --force --progress "$sshHost`:$bare" $pushSource 2>&1)
-            } else {
-                @(git -C $Path push --quiet --force "$sshHost`:$bare" $pushSource 2>&1)
+            $pushArguments = @('push', '--quiet', '--force')
+            if ($TracePhases) { $pushArguments += '--progress' }
+            $pushArguments += "$sshHost`:$bare"
+            $pushArguments += $pushSource
+            # The trace variables reach this one git process and are put back below. They are what the
+            # phase record is read from, and the lines they add are taken out of the output the failure
+            # message keeps; the push itself is the same push, with the same arguments.
+            $savedTrace = $env:GIT_TRACE
+            $savedPacket = $env:GIT_TRACE_PACKET
+            try {
+                $env:GIT_TRACE = '1'
+                $env:GIT_TRACE_PACKET = '1'
+                $pushOutput = @(git -C $Path @pushArguments 2>&1 | ForEach-Object {
+                    $traceLine = "$_"
+                    Add-StagingPushTracePhase -Record $pushPhases -Line $traceLine
+                    $kept = Get-StagingPushOutputLine -Line $traceLine
+                    if ($kept -ne '') { $kept }
+                })
+            } finally {
+                $env:GIT_TRACE = $savedTrace
+                $env:GIT_TRACE_PACKET = $savedPacket
             }
             $pushExit = $LASTEXITCODE
             $pushAttempts += [pscustomobject]@{ Try = $pushTry; Exit = $pushExit; Output = $pushOutput }
             if ($pushExit -eq 0) { break }
             if ($pushTry -eq 1) {
+                Add-StagingPushPhase -Record $pushPhases -Phase 'retry' -Detail "exit=$pushExit"
                 Write-Host "[camel-remote] the push to $sshHost`:$bare failed (git exit $pushExit); trying it once more after 5 s. A receive-pack and the repository's own housekeeping take turns, so a push that lands in the window fails with nothing wrong with this tree."
                 Start-Sleep -Seconds 5
             }
@@ -3145,6 +3172,8 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
     } finally {
         Exit-CamelPushGate $pushGate
     }
+    Complete-StagingPushPhases -Record $pushPhases -ExitCode $pushExit
+    Send-StagingPushPhasesToHost -Record $pushPhases -SshExe $sshExe -SshHost $sshHost -ScpExe $scpExe -RemoteDir "/tmp/camel-remote-$name-$($run.runId)"
     if ($pushExit -ne 0) {
         # A push failure is not a reading: nothing was built, no plan ran, and the words the reader
         # gets must not be the ones a red build or a red test prints. Both tries are named with their
