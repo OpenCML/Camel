@@ -167,11 +167,11 @@ executionPredecessorsOf(const camel::runtime::GCGraph &graph, gc_node_ref_t ref)
     }
     // A sync edge carries "used" and an order at once (edges.cn.md 1.5): the statement written
     // before this one runs before it, exactly as a control input does.
-    for (const gc_node_ref_t pred : graph.syncInputsOf(ref)) {
+    for (const gc_node_ref_t pred : graph.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
         append(pred, ExecutionPredecessor::Kind::Sync);
     }
     // An order edge only orders: neither end is made to run by it (edges.cn.md 2).
-    for (const gc_node_ref_t pred : graph.orderInputsOf(ref)) {
+    for (const gc_node_ref_t pred : graph.view().predecessors(ref, camel::graph::EdgeKind::Order)) {
         append(pred, ExecutionPredecessor::Kind::Order);
     }
     return predecessors;
@@ -225,7 +225,8 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             }
             // A sync edge carries "used" (docs/design/effects/edges.cn.md 1.5): the statement
             // written before this one in the same block is reachable exactly as a data port is.
-            for (const gc_node_ref_t pred : graph->syncInputsOf(n)) {
+            for (const gc_node_ref_t pred :
+                 graph->view().predecessors(n, camel::graph::EdgeKind::Sync)) {
                 work.push_back(pred);
             }
         }
@@ -374,7 +375,8 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
     // `inside` says which nodes are the region's own.
     const auto liveOrderPredsOutside = [&](gc_node_ref_t owner, const auto &inside) {
         std::vector<gc_node_ref_t> preds;
-        for (const gc_node_ref_t pred : graph->orderInputsOf(owner)) {
+        for (const gc_node_ref_t pred :
+             graph->view().predecessors(owner, camel::graph::EdgeKind::Order)) {
             if (pred < live.size() && live[pred] != 0 && !inside(pred)) {
                 preds.push_back(pred);
             }
@@ -463,7 +465,8 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             }
             // The statement written directly before the branch is a statement of the block too, so
             // it is laid out before the arms (docs/design/effects/edges.cn.md 5.3).
-            for (const gc_node_ref_t pred : graph->syncInputsOf(index)) {
+            for (const gc_node_ref_t pred :
+                 graph->view().predecessors(index, camel::graph::EdgeKind::Sync)) {
                 if (!regions.inBranch(pred, brch)) {
                     visit(pred);
                 }
@@ -560,7 +563,8 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             // What a part ends with (the last write it makes) is ordered by the region.
             // The statement written directly before the loop is one of the block's statements, and
             // the loop reads it from outside: it belongs before the first round, not after it.
-            for (const gc_node_ref_t pred : graph->syncInputsOf(index)) {
+            for (const gc_node_ref_t pred :
+                 graph->view().predecessors(index, camel::graph::EdgeKind::Sync)) {
                 if (!inLoop(pred)) {
                     visit(pred);
                 }
@@ -644,7 +648,8 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     }
                 }
             }
-            for (const gc_node_ref_t pred : graph->syncInputsOf(index)) {
+            for (const gc_node_ref_t pred :
+                 graph->view().predecessors(index, camel::graph::EdgeKind::Sync)) {
                 if (!inPart(pred)) {
                     visit(pred);
                 }

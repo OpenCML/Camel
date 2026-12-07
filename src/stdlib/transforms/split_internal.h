@@ -124,7 +124,8 @@ std::vector<gc_node_ref_t> callCarriesOf(const rt::GCGraph &graph, gc_node_ref_t
 
 /// Whether the node waits for a statement: an order or sync edge.
 inline bool waitsOnAStatement(const rt::GCGraph &graph, gc_node_ref_t ref) {
-    return !graph.orderInputsOf(ref).empty() || !graph.syncInputsOf(ref).empty();
+    return !graph.view().predecessors(ref, camel::graph::EdgeKind::Order).empty() ||
+           !graph.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty();
 }
 
 /// Whether the function holds a statement: a node with an effect of the program's own
@@ -174,10 +175,10 @@ struct StatementPreds {
 };
 inline StatementPreds statementPredsOf(const rt::GCGraph &graph, gc_node_ref_t ref) {
     StatementPreds preds;
-    for (const gc_node_ref_t pred : graph.orderInputsOf(ref)) {
+    for (const gc_node_ref_t pred : graph.view().predecessors(ref, camel::graph::EdgeKind::Order)) {
         preds.order.push_back(pred);
     }
-    for (const gc_node_ref_t pred : graph.syncInputsOf(ref)) {
+    for (const gc_node_ref_t pred : graph.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
         preds.sync.push_back(pred);
     }
     return preds;

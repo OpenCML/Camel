@@ -35,6 +35,7 @@
 #include "camel/runtime/draft_writes.h"
 #include "camel/runtime/oper_shape.h"
 #include "camel/utils/log.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <array>
@@ -222,7 +223,8 @@ std::vector<gc_node_ref_t> collectExecutableEntryRoots(
         for (gc_node_ref_t in : sourceGraph->withInputsOf(curr)) {
             stack.push_back(in);
         }
-        for (const gc_node_ref_t pred : sourceGraph->syncInputsOf(curr)) {
+        for (const gc_node_ref_t pred :
+             sourceGraph->view().predecessors(curr, camel::graph::EdgeKind::Sync)) {
             stack.push_back(pred);
         }
     }
@@ -253,7 +255,8 @@ std::vector<gc_node_ref_t> collectExecutableEntryRoots(
             scanInputs(sourceGraph->withInputsOf(sourceRef));
         }
         if (!hasNonDataPortInput) {
-            for (const gc_node_ref_t pred : sourceGraph->syncInputsOf(sourceRef)) {
+            for (const gc_node_ref_t pred :
+                 sourceGraph->view().predecessors(sourceRef, camel::graph::EdgeKind::Sync)) {
                 const GCNode *inputNode = sourceGraph->node(pred);
                 if (inputNode && inputNode->kind != GCNodeKind::Data &&
                     inputNode->kind != GCNodeKind::Port) {
@@ -318,7 +321,7 @@ std::vector<gc_node_ref_t> collectExecutableEntryRoots(
             scanInputs(sourceDraft.withInputsOf(sourceRef));
         }
         if (!hasNonDataPortInput) {
-            scanInputs(sourceDraft.syncInputsOf(sourceRef));
+            scanInputs(sourceDraft.view().predecessors(sourceRef, camel::graph::EdgeKind::Sync));
         }
         if (hasNonDataPortInput) {
             continue;
@@ -2180,11 +2183,12 @@ void resolvePlaceForks(GraphDraft &draft) {
     for (gc_node_ref_t gate = 0; gate < draft.nodeSlotCount(); ++gate) {
         const DraftNodeHeader *header = draft.header(gate);
         if (header == nullptr || header->kind != GCNodeKind::Gate ||
-            draft.syncInputsOf(gate).size() != 1 || !draft.syncUsersOf(gate).empty() ||
-            !draft.chainReachesBlockValue(gate)) {
+            draft.view().predecessors(gate, camel::graph::EdgeKind::Sync).size() != 1 ||
+            !draft.syncUsersOf(gate).empty() || !draft.chainReachesBlockValue(gate)) {
             continue;
         }
-        const gc_node_ref_t pred = draft.syncInputsOf(gate).front();
+        const gc_node_ref_t pred =
+            draft.view().predecessors(gate, camel::graph::EdgeKind::Sync).front();
         std::vector<gc_node_ref_t> statements;
         for (gc_node_ref_t user : draft.syncUsersOf(pred)) {
             if (user != gate && isStatement(user) && inBlock(user, pred)) {
@@ -2201,8 +2205,9 @@ void resolvePlaceForks(GraphDraft &draft) {
             // the other statements it waits for.
             const DraftNodeHeader *followerHeader = draft.header(statements.front());
             if (followerHeader != nullptr && followerHeader->kind == GCNodeKind::Gate) {
-                if (std::ranges::find(draft.syncInputsOf(statements.front()), gate) ==
-                    draft.syncInputsOf(statements.front()).end()) {
+                const auto gateWaits =
+                    draft.view().predecessors(statements.front(), camel::graph::EdgeKind::Sync);
+                if (std::ranges::find(gateWaits, gate) == gateWaits.end()) {
                     draft.appendInput(DraftEdgeKind::Sync, statements.front(), gate);
                 }
             } else {
@@ -2217,7 +2222,7 @@ void resolvePlaceForks(GraphDraft &draft) {
     // Every statement of a block that follows a statement a second statement of the block follows.
     std::vector<gc_node_ref_t> forked;
     for (gc_node_ref_t n = 0; n < draft.nodeSlotCount(); ++n) {
-        const auto inputs = draft.syncInputsOf(n);
+        const auto inputs = draft.view().predecessors(n, camel::graph::EdgeKind::Sync);
         if (inputs.size() != 1) {
             continue;
         }
@@ -2239,7 +2244,7 @@ void resolvePlaceForks(GraphDraft &draft) {
         }
     }
     for (gc_node_ref_t n : forked) {
-        const auto inputs = draft.syncInputsOf(n);
+        const auto inputs = draft.view().predecessors(n, camel::graph::EdgeKind::Sync);
         if (inputs.size() != 1 || !draft.alive(n)) {
             continue;
         }
@@ -2338,9 +2343,8 @@ DraftInlineResult inlineCallableInDraft(
     // docs/design/effects/edges.cn.md 1.5). The bodies of the statements in it are a chain of
     // another block, so the order crosses to them as control, exactly as it does for the other
     // ordering the call carried.
-    std::vector<gc_node_ref_t> ctrlPreds(
-        draft.syncInputsOf(funcNodeId).begin(),
-        draft.syncInputsOf(funcNodeId).end());
+    std::vector<gc_node_ref_t> ctrlPreds =
+        draft.view().predecessors(funcNodeId, camel::graph::EdgeKind::Sync);
     ctrlPreds = waitFrontier(transaction, ctrlPreds);
     // What this splice asks about the call's place: the predecessors are the wait the call carries
     // today, and whether the call sat on a block's chain is a fact of its own. A structural
@@ -2365,9 +2369,8 @@ DraftInlineResult inlineCallableInDraft(
 
     // The order edges the call stood in: a read written before it is ordered before the body's
     // writes, and the reads written after it after them, as they were before the call (5.7).
-    const std::vector<gc_node_ref_t> callOrderInputs(
-        draft.orderInputsOf(funcNodeId).begin(),
-        draft.orderInputsOf(funcNodeId).end());
+    const std::vector<gc_node_ref_t> callOrderInputs =
+        draft.view().predecessors(funcNodeId, camel::graph::EdgeKind::Order);
     const std::vector<gc_node_ref_t> callOrderUsers(
         draft.orderUsersOf(funcNodeId).begin(),
         draft.orderUsersOf(funcNodeId).end());
@@ -2751,9 +2754,9 @@ DraftInlineResult inlineCallableInDraft(
     // (docs/design/effects/edges.cn.md 2, 5.6). A body that carries no chain of its own keeps the
     // value gate `spliceChainAnchor` builds: the gate is what the block's value reads and what the
     // chain runs through.
-    const bool callHasChainPlace = draft.hasWaits(funcNodeId) ||
-                                   !draft.syncUsersOf(funcNodeId).empty() ||
-                                   !draft.orderInputsOf(funcNodeId).empty();
+    const bool callHasChainPlace =
+        draft.hasWaits(funcNodeId) || !draft.syncUsersOf(funcNodeId).empty() ||
+        !draft.view().predecessors(funcNodeId, camel::graph::EdgeKind::Order).empty();
     const bool callHasSyncPlace =
         draft.hasWaits(funcNodeId) || !draft.syncUsersOf(funcNodeId).empty();
     const auto inCallBlock = [&](gc_node_ref_t id) {
@@ -2888,9 +2891,8 @@ DraftInlineResult inlineCallableInDraft(
             bodyTail = next;
         }
     }
-    const std::vector<gc_node_ref_t> callSyncInputs(
-        draft.syncInputsOf(funcNodeId).begin(),
-        draft.syncInputsOf(funcNodeId).end());
+    const std::vector<gc_node_ref_t> callSyncInputs =
+        draft.view().predecessors(funcNodeId, camel::graph::EdgeKind::Sync);
     const std::vector<gc_node_ref_t> callSyncUsers(
         draft.syncUsersOf(funcNodeId).begin(),
         draft.syncUsersOf(funcNodeId).end());
@@ -2906,25 +2908,23 @@ DraftInlineResult inlineCallableInDraft(
         // to the place's predecessors after, which keeps every one of them waited for.
         std::vector<gc_node_ref_t> anchorWaits;
         if (draft.header(chainAnchor)->kind == GCNodeKind::Gate) {
-            anchorWaits.assign(
-                draft.syncInputsOf(chainAnchor).begin(),
-                draft.syncInputsOf(chainAnchor).end());
+            anchorWaits = draft.view().predecessors(chainAnchor, camel::graph::EdgeKind::Sync);
             if (!anchorWaits.empty()) {
                 draft.setSyncInputs(chainAnchor, {});
             }
         }
         draft.takeStatementPlace(funcNodeId, chainAnchor);
         if (!anchorWaits.empty()) {
-            std::vector<gc_node_ref_t> waits(
-                draft.syncInputsOf(chainAnchor).begin(),
-                draft.syncInputsOf(chainAnchor).end());
+            std::vector<gc_node_ref_t> waits =
+                draft.view().predecessors(chainAnchor, camel::graph::EdgeKind::Sync);
             for (gc_node_ref_t wait : anchorWaits) {
                 if (wait != chainAnchor && draft.alive(wait) &&
                     std::ranges::find(waits, wait) == waits.end()) {
                     waits.push_back(wait);
                 }
             }
-            if (waits.size() != draft.syncInputsOf(chainAnchor).size()) {
+            if (waits.size() !=
+                draft.view().predecessors(chainAnchor, camel::graph::EdgeKind::Sync).size()) {
                 draft.setSyncInputs(chainAnchor, waits);
             }
         }
@@ -3095,8 +3095,9 @@ DraftInlineResult inlineCallableInDraft(
             if (result.ctrlExit == result.valueExit &&
                 draft.header(user)->kind == GCNodeKind::Gate &&
                 draft.header(result.valueExit)->kind == GCNodeKind::Gate &&
-                draft.syncInputsOf(user).size() == 1 &&
-                draft.syncInputsOf(user).front() == funcNodeId &&
+                draft.view().predecessors(user, camel::graph::EdgeKind::Sync).size() == 1 &&
+                draft.view().predecessors(user, camel::graph::EdgeKind::Sync).front() ==
+                    funcNodeId &&
                 draft.hasWaits(result.valueExit) && sameSyncBlock(draft, user, result.valueExit)) {
                 const std::vector<gc_node_ref_t> successors(
                     draft.syncUsersOf(user).begin(),
@@ -3124,7 +3125,8 @@ DraftInlineResult inlineCallableInDraft(
             // predecessor a statement has -- and put back beside the body's completion.
             std::vector<gc_node_ref_t> besideWaits;
             if (draft.header(user)->kind == GCNodeKind::Gate) {
-                for (gc_node_ref_t wait : draft.syncInputsOf(user)) {
+                for (gc_node_ref_t wait :
+                     draft.view().predecessors(user, camel::graph::EdgeKind::Sync)) {
                     if (wait != funcNodeId && wait != afterBody && wait != user &&
                         draft.alive(wait)) {
                         besideWaits.push_back(wait);
@@ -3137,9 +3139,8 @@ DraftInlineResult inlineCallableInDraft(
                 break;
             }
             if (!besideWaits.empty()) {
-                std::vector<gc_node_ref_t> waits(
-                    draft.syncInputsOf(user).begin(),
-                    draft.syncInputsOf(user).end());
+                std::vector<gc_node_ref_t> waits =
+                    draft.view().predecessors(user, camel::graph::EdgeKind::Sync);
                 for (gc_node_ref_t wait : besideWaits) {
                     if (wait != afterBody && std::ranges::find(waits, wait) == waits.end()) {
                         waits.push_back(wait);

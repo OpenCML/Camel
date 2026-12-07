@@ -17,6 +17,7 @@
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/oper_shape.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <chrono>
@@ -69,12 +70,11 @@ DraftWritings::choiceByCost(const CostModel &model, camel::core::context::Contex
     std::vector<gc_node_ref_t> chosen(slots, kInvalidNodeRef);
     const auto inputsOf = [&](gc_node_ref_t node) {
         std::vector<gc_node_ref_t> all;
-        for (auto part :
-             {draft_.normInputsOf(node),
-              draft_.withInputsOf(node),
-              draft_.syncInputsOf(node)}) {
+        for (auto part : {draft_.normInputsOf(node), draft_.withInputsOf(node)}) {
             all.insert(all.end(), part.begin(), part.end());
         }
+        const auto waits = draft_.view().predecessors(node, camel::graph::EdgeKind::Sync);
+        all.insert(all.end(), waits.begin(), waits.end());
         return all;
     };
     bool changed = true;
@@ -130,12 +130,11 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
     }
     const auto inputsOf = [&](gc_node_ref_t node) {
         std::vector<gc_node_ref_t> all;
-        for (auto part :
-             {draft_.normInputsOf(node),
-              draft_.withInputsOf(node),
-              draft_.syncInputsOf(node)}) {
+        for (auto part : {draft_.normInputsOf(node), draft_.withInputsOf(node)}) {
             all.insert(all.end(), part.begin(), part.end());
         }
+        const auto waits = draft_.view().predecessors(node, camel::graph::EdgeKind::Sync);
+        all.insert(all.end(), waits.begin(), waits.end());
         return all;
     };
 
@@ -207,15 +206,13 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
         // (docs/design/effects/edges.cn.md 1.5 and 5.3).
         if (multi[work[at]]) {
             for (gc_node_ref_t member : store_.members(contextOf(work[at]), work[at])) {
-                for (auto waits : {draft_.syncInputsOf(member)}) {
-                    for (gc_node_ref_t wait : waits) {
-                        const gc_node_ref_t pick = chosen[classOf[wait]];
-                        if (pick == kInvalidNodeRef) {
-                            throw std::logic_error(
-                                "A wait has no writing that does not read itself.");
-                        }
-                        select(pick);
+                for (gc_node_ref_t wait :
+                     draft_.view().predecessors(member, camel::graph::EdgeKind::Sync)) {
+                    const gc_node_ref_t pick = chosen[classOf[wait]];
+                    if (pick == kInvalidNodeRef) {
+                        throw std::logic_error("A wait has no writing that does not read itself.");
                     }
+                    select(pick);
                 }
             }
         }

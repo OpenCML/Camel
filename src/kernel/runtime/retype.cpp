@@ -23,6 +23,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
+#include "graph/graph_view.h"
 
 #include <format>
 #include <stdexcept>
@@ -151,8 +152,9 @@ Type *applyTo(Type *type, const GraphTypeSubstitution &types) {
 
 size_t inputCountOf(const GraphTransaction &transaction, gc_node_ref_t ref) {
     const auto &draft = transaction.graph();
-    return draft.dataPortsOf(ref).size() + draft.orderInputsOf(ref).size() +
-           draft.syncInputsOf(ref).size();
+    return draft.dataPortsOf(ref).size() +
+           draft.view().predecessors(ref, camel::graph::EdgeKind::Order).size() +
+           draft.view().predecessors(ref, camel::graph::EdgeKind::Sync).size();
 }
 
 } // namespace

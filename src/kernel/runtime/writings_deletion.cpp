@@ -15,6 +15,7 @@
 #include "camel/runtime/draft_writes.h"
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/graph_txn.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <chrono>
@@ -97,13 +98,13 @@ bool DraftWritings::deletionAllowed(gc_node_ref_t node) {
         if (effect) {
             return false;
         }
-        for (auto part :
-             {draft_.normInputsOf(at),
-              draft_.withInputsOf(at),
-              draft_.syncInputsOf(at)}) {
+        for (auto part : {draft_.normInputsOf(at), draft_.withInputsOf(at)}) {
             for (gc_node_ref_t in : part) {
                 work.push_back(in);
             }
+        }
+        for (gc_node_ref_t in : draft_.view().predecessors(at, camel::graph::EdgeKind::Sync)) {
+            work.push_back(in);
         }
     }
     return true;

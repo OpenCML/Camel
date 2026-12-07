@@ -8,6 +8,7 @@
 #include "camel/core/error/runtime.h"
 #include "camel/core/operator.h"
 #include "camel/execute/executor.h"
+#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <format>
@@ -102,7 +103,8 @@ class SideReader {
             // the rule layer may not step over: the block's chain is that order, whether it is named
             // by a control edge or by the sync edge it is moving to
             // (docs/design/effects/edges.cn.md 1, 4.6).
-            return arguments.with.empty() && graph_.syncInputsOf(ref).empty();
+            return arguments.with.empty() &&
+                   graph_.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty();
         }
         default:
             return false;
@@ -138,7 +140,8 @@ class SideReader {
             // The arguments in kernel order: an operator that takes its with-arguments after the
             // ordinary ones (`softmax<axis>(x)`) is the pattern `softmax(x, axis)`.
             const KernelArguments arguments = kernelArgumentsOf(graph_, ref);
-            if (!arguments.with.empty() || !graph_.syncInputsOf(ref).empty()) {
+            if (!arguments.with.empty() ||
+                !graph_.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty()) {
                 fail("has an operator with a context argument or an order dependency");
             }
             const auto *body = graph_.nodeBodyAs<GCOperBody>(ref);

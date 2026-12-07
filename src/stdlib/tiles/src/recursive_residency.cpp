@@ -42,9 +42,10 @@ bool demands(const rt::GCGraph &graph, Node user, Node sought) {
         const auto kind = graph.node(node)->kind;
         if (kind == Kind::Brch || kind == Kind::Loop || kind == Kind::Each)
             continue;
-        for (const auto inputs :
-             {graph.normInputsOf(node), graph.withInputsOf(node), graph.syncInputsOf(node)})
+        for (const auto inputs : {graph.normInputsOf(node), graph.withInputsOf(node)})
             pending.insert(pending.end(), inputs.begin(), inputs.end());
+        const auto waits = graph.view().predecessors(node, camel::graph::EdgeKind::Sync);
+        pending.insert(pending.end(), waits.begin(), waits.end());
     }
     return false;
 }

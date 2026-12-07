@@ -1603,7 +1603,8 @@ class CmlPrinter {
             for (const gc_node_ref_t input : graph_->withInputsOf(ref)) {
                 depend(input);
             }
-            for (const gc_node_ref_t pred : graph_->syncInputsOf(ref)) {
+            for (const gc_node_ref_t pred :
+                 graph_->view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
                 depend(pred);
             }
         }
@@ -1698,7 +1699,9 @@ class CmlPrinter {
                         if (node == nullptr) {
                             continue;
                         }
-                        if (!candidate->syncInputsOf(ref).empty()) {
+                        if (!candidate->view()
+                                 .predecessors(ref, camel::graph::EdgeKind::Sync)
+                                 .empty()) {
                             effect = true;
                             break;
                         }
@@ -3237,7 +3240,8 @@ class CmlPrinter {
             if (graph_->node(ref) == nullptr || control_->controlOf(ref) != region) {
                 continue;
             }
-            for (const gc_node_ref_t pred : graph_->syncInputsOf(ref)) {
+            for (const gc_node_ref_t pred :
+                 graph_->view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
                 const gc_node_ref_t source = pred;
                 if (graph_->node(source) != nullptr && control_->controlOf(source) == region) {
                     return true;
