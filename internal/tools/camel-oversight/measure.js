@@ -373,6 +373,10 @@ async function buildHostOf(host, probe) {
     const out = await run('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', host, probe], { timeout: 15_000 })
     const [loadavg = '', cores = '', jobs = ''] = out.split('\n')
     const [one, five, fifteen] = loadavg.split(' ').map(Number)
+    // The third line is the number of runs holding a test slot (`host-slots.sh status`), or -1 when
+    // the host's table could not be read. It is not a count of test processes the machine happens to
+    // be running: a run's width is what its slot granted, and a sweep that took no slot looks busy
+    // without being one of these.
     return { load: [one, five, fifteen], cores: Number(cores), testProcesses: Number(jobs) }
 }
 
