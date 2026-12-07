@@ -124,7 +124,7 @@ OperId OperatorTable::internLocked(std::string_view uri) {
         return it->second;
     }
     uint8_t family = 0;
-    if (uri.starts_with(':')) {
+    if (isCoreOperatorUri(uri)) {
         family |= kFamilyBuiltin;
     }
     if (isAssignmentUri(uri)) {

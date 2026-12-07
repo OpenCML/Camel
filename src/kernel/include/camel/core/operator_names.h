@@ -51,11 +51,38 @@ std::optional<std::string_view> binaryOperatorGroup(std::string_view symbol);
 /// that name is stated: code that spells `"__assn__"` itself is a second copy of this table.
 inline constexpr std::string_view kAssignmentGroup = "__assn__";
 
+/// The protocol the core's own operators are registered under: the built-in module's name, and the
+/// one place the protocol of a core operator URI is written. Empty today -- the built-in module has
+/// no name, and a core URI reads `:op/add_i`, `:enum/make`, `:struct/copy_arr` -- and `std` once
+/// the core takes the name design principles 9.x gives it (`std:op/add`). Every rule that decides
+/// from the shape of a URI asks `isCoreOperatorUri` below, so that move is this constant rather
+/// than a sweep of prefix tests in the kernel, the compiler and the semantics.
+inline constexpr std::string_view kCoreOperatorProtocol = "";
+
+/// Whether `uri` names an operator of the core rather than one of a module: its protocol is
+/// `kCoreOperatorProtocol`, followed by the colon that starts the path (`:op/add_i`, `:enum/make`,
+/// `:coll/first` today). The table's `kFamilyBuiltin` bit, the refusal of a built-in operator that
+/// itemizes no access, and the compiler's reading of a declaration's owning module all ask this one
+/// answer rather than comparing `':'` themselves.
+inline bool isCoreOperatorUri(std::string_view uri) {
+    return uri.size() > kCoreOperatorProtocol.size() &&
+           uri.substr(0, kCoreOperatorProtocol.size()) == kCoreOperatorProtocol &&
+           uri[kCoreOperatorProtocol.size()] == ':';
+}
+
+/// The path of the core operator `uri`: what follows its protocol and colon (`op/add_i` for
+/// `:op/add_i`, `enum/make` for `:enum/make`). Only meaningful once `isCoreOperatorUri(uri)` holds.
+inline std::string_view coreOperatorPath(std::string_view uri) {
+    return uri.substr(kCoreOperatorProtocol.size() + 1);
+}
+
 /// Whether `uri` names an assignment operator: `:op/assn`, `:op/assn_i` and the compound
 /// families. The table's `kFamilyAssignment` bit is set from this one answer
 /// (`OperatorTable::internLocked`), so "is this operator a write" is asked one way, and the
 /// compiler layer asks it by calling this rather than comparing the prefix itself.
-inline bool isAssignmentUri(std::string_view uri) { return uri.starts_with(":op/assn"); }
+inline bool isAssignmentUri(std::string_view uri) {
+    return isCoreOperatorUri(uri) && coreOperatorPath(uri).starts_with("op/assn");
+}
 
 /// The prefix of a name the compiler writes for a built-in operator it means itself, when the name
 /// is not the program's: `$builtin::filter`, `$builtin::map`, `$builtin::range`. No program can
