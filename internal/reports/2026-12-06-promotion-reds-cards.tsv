@@ -61,3 +61,12 @@ compile.chain	sync.inlined_block_keeps_its_boundary	C-1204-269
 compile.chain	sync.inlined_block_keeps_its_boundary_second_writing	C-1204-269
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	C-1207-522
 gpu	one_sgd_update	C-1207-523
+gpu	boundaries.fvm	C-1207-523
+gpu	boundaries.jit	C-1207-523
+gpu	boundaries.nvm	C-1207-523
+gpu	devices.omitted_prefers_device_zero	C-1207-523
+gpu	gelu_operators	C-1207-523
+gpu	layer_norm_operators	C-1207-523
+gpu	max_grid_stride	C-1207-523
+gpu	max_special_values	C-1207-523
+gpu	softmax_operators	C-1207-523

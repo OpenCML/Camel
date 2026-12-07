@@ -36,10 +36,6 @@
 #
 # The readings the entries were recorded from, and the history of the reasons, are kept in the
 # internal reports, in the page about this exceptions file.
-outlined_execution.fvm :: exact-output-diff:TILES-OUTLINED-10->TILES-OUTLINED-12
-outlined_resident_execution.fvm :: exact-output-diff:TILES-OUTLINED-10->TILES-OUTLINED-5
-preferred_resident_execution.fvm :: exact-output-diff:TILES-OUTLINED-10->TILES-OUTLINED-5
-resident_graph_transfers :: TILES-OUTLINED-5
 # The three below read red on a host whose cards are held by other users' jobs, not on Camel: the eight RTX 3090s are held by other users' jobs (memory.used 10-19 GiB of 24576 MiB, several cards at 100% or 97%), and CUDA_VISIBLE_DEVICES is unset.
 softmax_operators :: TILES-PLACEMENT-body-host-body-fact-gpu-
 gelu_operators :: TILES-PLACEMENT-body-host-body-fact-gpu-
