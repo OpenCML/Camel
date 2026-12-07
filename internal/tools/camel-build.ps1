@@ -78,9 +78,9 @@ $script:stateUnpublished = 0
 # --- the run registry -------------------------------------------------------
 # The panel's one list of runs is `run-registry.jsonl`, and a local build that is missing there is a
 # build nobody can see. So this helper publishes the same row shape the host runner does. What it
-# cannot publish is the one thing a local build does not have: `tokens`. The token pool lives on the
-# build host; a build run here draws nothing from it, so the key is *absent* from these rows and a
-# reader is told "not reported" -- writing 0 would say the pool was empty, which is a different fact.
+# cannot publish is the one thing a local build does not have: `slots`. The slots live on the build
+# host; a build run here holds none of them, so the key is *absent* from these rows and a reader is
+# told "not reported" -- writing 0 would say no slot was held, which is a different fact.
 $runRegistryPath = Join-Path $cfg.stateDir 'run-registry.jsonl'
 $runRegistryMutex = New-Object System.Threading.Mutex($false, 'Global\CamelRunRegistry')
 $runStartedAt = Get-Date

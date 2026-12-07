@@ -74,9 +74,9 @@ $script:stateUnpublished = 0
 
 # --- the run registry -------------------------------------------------------
 # Same row shape as the host runner (`camel-remote.ps1`) and the local build helper: this run must be
-# visible in `run-registry.jsonl`, which is the panel's one list of runs. A local plan draws nothing
-# from the host's token pool, so the row carries no `tokens` key at all -- "not reported", which is a
-# different reading from "zero held" and must never be written as one.
+# visible in `run-registry.jsonl`, which is the panel's one list of runs. A local plan holds none of
+# the host's slots, so the row carries no `slots` key at all -- "not reported", which is a different
+# reading from "zero held" and must never be written as one.
 $runRegistryPath = Join-Path $cfg.stateDir 'run-registry.jsonl'
 $runRegistryMutex = New-Object System.Threading.Mutex($false, 'Global\CamelRunRegistry')
 $runStartedAt = Get-Date

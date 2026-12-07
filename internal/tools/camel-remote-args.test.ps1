@@ -497,8 +497,8 @@ Check 'no line writes a bare $remoteScratch into the run script' `
 # not throw, it substitutes the empty string, so a tool whose `$budgetKind` was removed still builds
 # and still prints, and the line reads `kind=`. The reading, not the absence of an exception, is the
 # assertion.
-Check 'the reading kind is computed, so the budget line can say kind=lane or kind=funnel' `
-    ($toolText.Contains('$budgetKind = if ($TokenClass -eq ''funnel'')')) ''
+Check 'the reading kind is computed, so the budget line can say kind=lane or kind=reserved' `
+    ($toolText.Contains('$budgetKind = if ($ReservedSlot) { ''reserved'' } else { ''lane'' }')) ''
 # --- the header's two lines: the switches the reading stands on, and the build it may read --------
 # A reading is compared with another reading of the same command line, and a header that names only the
 # build leaves the tier, the back ends and the target to be remembered -- so the switches are rendered
@@ -532,17 +532,16 @@ Check 'a run with no claim, or with no stamp to read, is not refused either' `
 
 # --- the build's width is not the plan's -------------------------------------
 # A build used to be capped by the width its run asked for, and a bisect step reads at `-Jobs 1`: the
-# whole tree then compiled one file at a time while every token on the host was free. The width is the
-# build's own number now -- `-BuildJobs` when named, the pool's width otherwise -- so the two things
-# this asserts are that `-Jobs` decides nothing here and that a named width is the width used.
-Check 'a build at -Jobs 1 still builds at the pool''s width, not at 1' `
-    ((Get-CamelBuildJobs -BuildJobs 0 -PoolWidth 24) -ne 1 -and (Get-CamelBuildJobs -BuildJobs 0 -PoolWidth 24) -eq 24) `
-    (Get-CamelBuildJobs -BuildJobs 0 -PoolWidth 24)
-Check '-BuildJobs names the width the build runs at' ((Get-CamelBuildJobs -BuildJobs 6 -PoolWidth 24) -eq 6) (Get-CamelBuildJobs -BuildJobs 6 -PoolWidth 24)
-Check '-BuildJobs 0 is the pool''s width, whatever the plan''s width is' `
-    ((Get-CamelBuildJobs -BuildJobs 0 -PoolWidth 18) -eq 18) (Get-CamelBuildJobs -BuildJobs 0 -PoolWidth 18)
-Check 'a host with no width of its own builds at 1, not at a number nobody chose' `
-    ((Get-CamelBuildJobs -BuildJobs 0 -PoolWidth 0) -eq 1) (Get-CamelBuildJobs -BuildJobs 0 -PoolWidth 0)
+# whole tree then compiled one file at a time. The width is the build's own number now -- `-BuildJobs`
+# when named, the fixed ten otherwise -- so the two things this asserts are that `-Jobs` decides
+# nothing here and that a named width is the width used.
+Check 'a build at -Jobs 1 builds at the fixed width, not at 1' `
+    ((Get-CamelBuildJobs -BuildJobs 0) -eq 10) (Get-CamelBuildJobs -BuildJobs 0)
+Check '-BuildJobs names the width the build runs at' ((Get-CamelBuildJobs -BuildJobs 6) -eq 6) (Get-CamelBuildJobs -BuildJobs 6)
+Check '-BuildJobs 0 is the fixed ten, whatever the plan''s width is' `
+    ((Get-CamelBuildJobs -BuildJobs 0) -eq (Get-CamelBuildJobs)) (Get-CamelBuildJobs -BuildJobs 0)
+Check 'a width below one is not a width: the fixed ten is used' `
+    ((Get-CamelBuildJobs -BuildJobs -4) -eq 10) (Get-CamelBuildJobs -BuildJobs -4)
 # The cap is gone, not merely bypassed: the line that printed "it runs at that width" is what a reader
 # of an old log looks for, and its presence would say the two numbers are one again.
 Check 'the tool no longer caps the build by the run''s -Jobs' `
