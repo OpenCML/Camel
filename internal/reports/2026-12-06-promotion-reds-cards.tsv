@@ -60,3 +60,4 @@ para.core	ordered_operators_inline	C-1204-289
 compile.chain	sync.inlined_block_keeps_its_boundary	C-1204-269
 compile.chain	sync.inlined_block_keeps_its_boundary_second_writing	C-1204-269
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	C-1207-522
+gpu	one_sgd_update	C-1207-523
