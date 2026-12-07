@@ -30,8 +30,8 @@ nothing while looking like a check.
 
 Every assertion is a relation between those sets. No count is pinned: adding a cause with its word,
 its sentence and its site is green here, and a count would ask for an edit to a number that measures
-nothing a reader cares about (measured 2026-11-03: splitting one word into two made the plan red on
-`17` before `18`, with both trees satisfying every relation).
+nothing a reader cares about: splitting one word into two moves such a number from `17` to `18`
+while both trees satisfy every relation.
 
 Two lists are written out here because they are decisions, not measurements:
 

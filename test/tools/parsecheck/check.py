@@ -39,11 +39,10 @@ snapshot  Every .cml case of the parse corpus (test/cases/parse), every probe (p
           is written (`drop_guard`): a dropped line whose .cml file this tree still has, or that
           the base branch still has, is refused, and so is every row a *bulk* re-record (one
           without `--only`) would drop -- because a bulk re-record taken on a tree that is missing
-          some files deletes their rows and the loss lands on a tree nobody touched. That is what
-          happened on 2026-11-17: `eaa3ecb8c` re-recorded with `-UpdateAstHashes -AstOnly` on a tree
-          that did not hold the seven `test/cases/compile/var/loop_*.cml` a parallel lane had just
-          added, the record went from 4400 lines to 4393, and `frontend.ast_snapshot` was the thing
-          that said so, a layer later (`agents/test.md`). `--drop PATH` names a line that really
+          some files deletes their rows and the loss lands on a tree nobody touched: a bulk re-record on a
+          tree that is missing the .cml files a parallel change added takes their rows with it, the
+          record shrinks by exactly those rows, and `frontend.ast_snapshot` is the thing that says
+          so, a layer later (`agents/test.md`). `--drop PATH` names a line that really
           should go (a deleted case), and is the only way a bulk re-record loses a row:
 
               --drop PATH   drop this recorded line on purpose (repeatable; with --update only)
@@ -260,14 +259,13 @@ def drop_guard(was, merged, drops, root, base, bulk, where):
     A row whose file is in neither place is a case that was deleted, and it leaves the record with a
     line that counts it.
 
-    Why the second and third kind are not enough on their own (`agents/test.md`): on 2026-11-17
-    `eaa3ecb8c` re-recorded with `-UpdateAstHashes -AstOnly` on a tree that did not hold the seven
-    `test/cases/compile/var/loop_*.cml` a parallel lane had just added. The re-record rewrote the
-    whole table, the seven rows went with the files the tree did not have, the record fell from 4400
-    lines to 4393, and `frontend.ast_snapshot` went red on a tree nobody had touched; `27de8a3df`
-    put the rows back by hand. Those files were in neither that tree nor its base branch at that
-    moment, so no check of where a file is could have seen the loss -- but a bulk re-record knew it
-    was rewriting the whole table. So the widest form (no `--only`) may not lose a row at all unless
+    Why the second and third kind are not enough on their own (`agents/test.md`): a bulk re-record on a
+    tree that is missing some of the cases a parallel change just added rewrites the
+    whole table, the rows of those cases go with the files the tree does not have, the record
+    shrinks by exactly those rows, and `frontend.ast_snapshot` goes red on a tree nobody touched.
+    Those files are in neither that tree nor its base branch at that
+    moment, so no check of where a file is can see the loss -- but a bulk re-record knows it
+    is rewriting the whole table. So the widest form (no `--only`) may not lose a row at all unless
     `--drop` names it. The narrow form re-hashes the cases it names and rewrites only their lines, so
     the only rows it can lose are those of files that are gone -- which is the deletion it is allowed
     to carry out, counted and printed.
@@ -533,14 +531,15 @@ def fuzz(iterations, seed, patterns, allow_empty):
 def _self_test():
     """The record guard on a miniature tree: three recorded lines, two `.cml` files on disk.
 
-    The shape is the one the rule is for, and it is the loss of 2026-11-17 in miniature: the tree
+    The shape is the one the rule is for, in miniature: the tree
     holds two of the record's three `.cml` files, and the merged list drops the line of the second
     one -- the probe line stays, because a probe is recorded under a name no file answers to. The
     guard must refuse, print that one path with the hash it recorded, and write nothing.
 
     What makes it red: a `drop_guard` that returns 0 for a merged list losing a line whose file is on
     disk, or that prints no path -- the record then loses the row quietly, which is the loss
-    `agents/test.md` describes (4400 lines to 4393, found a layer later by `frontend.ast_snapshot`).
+    `agents/test.md` describes (a record that shrank by the rows of cases a tree was missing, found a
+    layer later by `frontend.ast_snapshot`).
     The reader runs over the other three answers as well, so a guard that refuses everything fails
     here too: a deleted case (its file gone, narrow form) may leave the record and is counted; a bulk
     re-record may not drop that same row; and `--drop` naming it is the way through.

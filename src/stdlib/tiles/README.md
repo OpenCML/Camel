@@ -334,7 +334,7 @@ Pure `loop ... for ... do ...` expressions with one or more states support a sta
 domain and either f64 scalar states or statically shaped f32 tensor states with
 identical shapes and dtypes. Mixed scalar/tensor recurrent states remain a CPU
 boundary; read-only scalar captures are supported.
-The compiler owns one body program and emits one device loop with lane-local
+The compiler owns one body program and emits one device loop with per-lane
 state; the body is compiled once, independently of the trip count. Captured f64
 scalars and f32 tensors bind as body inputs. Tensor body values must be scalar
 or match the state shape, and their access maps must be canonical pointwise maps.

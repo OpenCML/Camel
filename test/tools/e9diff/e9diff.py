@@ -41,9 +41,9 @@ The matrix: `p00` no pass; `p01` `std::macro`; `p02`..`p09` `std::macro` plus th
 `devirtualize specialize inline fold cse algebra dce order`, each as its own `std::cxx::<name>`
 pass (one round of `simplifyGraph`, `order` last); `p10` `std::macro std::opt`. Back ends
 `std::nvm`, `std::fvm`, `std::jit`, `std::prl` in the full matrix, plus `std::cpp` translated, built
-and run with no collector. The collected heap is one non-moving mark-sweep space (V1 of
-internal/work/release-0-3-0/value-repr-spec.cn.md), so there is no collector dimension left: a cell
-names the pipeline and the back end, and the `-` that used to say "no collector" says it for all of
+and run with no collector. The collected heap is one non-moving mark-sweep space, so there is no
+collector dimension: a cell
+names the pipeline and the back end, and the `-` that says "no collector" says it for all of
 them. Every cell is compared with the output the
 generator's independent evaluator computed. The judgment:
 
@@ -65,8 +65,8 @@ exited 0 while the wrong class went from 7 programs to 12. So the population is 
 comparing -- the programs that are still measurable are compared one by one, each against its own
 outcome in `baseline.json`, and *any* one of them reaching a class it did not reach before fails the
 run. The two ways a program can leave the matrix are told apart, because they are not the same
-thing: a program the generator now **rejects** is a legal reduction (the compiler declining a
-program it used to accept -- printed, counted, not worse), while a program the run **did not reach**
+thing: a program the generator **rejects** is a legal reduction (the compiler declining a
+program it accepts elsewhere -- printed, counted, not worse), while a program the run **did not reach**
 (no record of it at all) is a measurement that went missing, and a cell nobody ran is not a cell
 that passed. An **empty intersection** is a failure too: "there is nothing to compare" is the
 strongest possible statement that this run says nothing about the baseline, and a gate that reads it
@@ -479,7 +479,8 @@ CLASSES = [("wrong", "programs_wrong", "cells_wrong"),
 # comparison that only checked `matrix` and `seeds` compared two different populations and reported
 # the result as a trend. A moved population is *not* a reason to stop comparing any more: it is the
 # reason to compare the programs both runs had in their matrix and nothing else (`judge`), because a
-# program that left the matrix is a program whose outcome there cannot be compared with today's.
+# program that left the matrix is a program whose outcome there cannot be compared with the one it
+# writes now.
 POPULATION = ["programs_in_matrix", "generator_rejects"]
 
 
@@ -571,8 +572,8 @@ def compare_states(states: dict, summary: dict) -> dict:
 
       worse    in both matrices and it reaches a class the baseline's record of it did not -- a
                program that went `ok -> wrong`, or `wrong -> wrong+run_error`, has got worse even
-               when another class came down (453 left the wrong class by turning its wrong cells
-               into `RUN_ERROR`, which is not a repair);
+               when another class came down (turning its wrong cells
+               into `RUN_ERROR` is not a repair);
       better   in both matrices and a class it had is gone;
       left     in the baseline's matrix and not in this one *because the generator rejects it now*:
                the compiler declining a program it used to accept is a legal reduction -- printed,

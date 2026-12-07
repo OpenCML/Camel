@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// What `import m` does today, for every module of the standard library.
+// What `import m` does, for every module of the standard library.
 //
 // The language author ruled that `import` executes no code (design principles
 // 3.1, and the row "模块顶层的 `let`": a module-level `let` is a node of the public root graph,

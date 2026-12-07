@@ -364,12 +364,11 @@ def class_difference(left, right, lcolors, rcolors):
 
     A class is a vertex's own label *and* its neighbours' colors, so one vertex that changed
     re-colours every class around it: on `test/cases/trans/cml/linear.cml` 123 classes differ and
-    exactly one of them says what is wrong with the printed program. Picking by the color hash --
-    which is what this did -- named the class of a `PORT` node that exists on *both* sides, and
-    `param: {"index": 0, "kind": "normal"}` in the report read as "the printed program lost a
-    normal parameter port". It had not: the port is declared in the printed text and is in the
-    recompiled document. Three lanes spent a night on that sentence before anyone counted the
-    ports (measured 2026-11-15: 3 before, 3 after).
+    exactly one of them says what is wrong with the printed program. Picking by the color hash -- which this must not do -- names the class of a `PORT` node that
+    exists on *both* sides, and
+    `param: {"index": 0, "kind": "normal"}` in the report reads as "the printed program lost a
+    normal parameter port". It has not: the port is declared in the printed text and is in the
+    recompiled document. Counting the ports settles it: 3 on each side.
 
     So a class whose own label is counted the same on both sides is reported last: it differs only
     in its neighbourhood, which makes it a consequence of another difference and not the thing to

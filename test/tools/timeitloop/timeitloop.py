@@ -27,7 +27,7 @@ number of iterations that were run is printed too, so a rate can be given for ei
 The command is run the way `test/tools/perfbaseline/baseline.py` runs it: with stdout and stderr
 as pipes, from the repository root, with the binary at `out/latest/bin/camel`. Nothing about the
 process or its environment is special, and nothing names a collector: the collected heap is one
-non-moving mark-sweep space (V1 of internal/work/release-0-3-0/value-repr-spec.cn.md), so the run
+non-moving mark-sweep space, so the run
 this script repeats has one shape and the drift of a busy machine is the only difference between
 one process and the next.
 

@@ -4669,12 +4669,12 @@ export function negativeSweepLine(counts) {
  * `milestone` is the fast layer" -- the old `smoke`/`feat`/`benchmark` labels included, so a plan
  * written before the split still runs by default).
  *
- * One function, because this question used to be answered in two places and the second answer was
- * different. Selection went through `testTier`, which normalises; the per-plan accounting read
- * `plan.tier ?? 'fast'` raw, so a plan labelled `feat` was filed under a layer no run covers
- * (`coveredTiers` never returns it) and its emptiness was excused as "another layer's plan" instead
- * of reported as a plan this layer started nothing in. Six plans in this tree carry `tier = "feat"`;
- * their 96 tests have always run fast, and the accounting is the only reading that said otherwise.
+ * One function, because selection and the per-plan accounting ask the same question and a second
+ * answer drifts from the first. The normalisation is `testTier`'s; a raw `plan.tier ?? 'fast'`
+ * files a plan labelled `feat` under a layer no run covers (`coveredTiers` never returns it) and
+ * excuses its emptiness as "another layer's plan" instead of reporting that this layer started
+ * nothing in it. Six plans in this tree carry `tier = "feat"`; their 96 tests run in the fast layer,
+ * and this answer is what makes the accounting say so.
  * `scripts/tier-report.mjs` prints how many entries reached a layer by which of these answers, so
  * "fast" no longer hides whether it was decided or defaulted.
  *

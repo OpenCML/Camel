@@ -49,7 +49,7 @@ node test/tools/learnability/run.mjs --solver cmd \
 node test/tools/learnability/run.mjs --solver replay --archive <archive-dir> --rounds 3
 ```
 
-The compiler's path is site-specific. `tasks.json` names the build this evaluation ran against on this
+The compiler's path is site-specific. `tasks.json` names the build this evaluation runs against on this
 host; if that worktree has been removed, pass `--camel-bin` with any build of the recorded revision
 and say so in the report: the runs made after 23:00 used
 `$HOME/camel-work/learnability/out/latest/bin/camel` (a revision whose

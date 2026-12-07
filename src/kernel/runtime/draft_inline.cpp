@@ -2214,7 +2214,7 @@ void resolvePlaceForks(GraphDraft &draft) {
     // Every kind of input is walked, the order ones included. An order edge is as real an ordering
     // as a sync one (docs/design/effects/edges.cn.md 1), and the check the frozen graph gets walks
     // it beside them (graph_edges.cpp, `findCycle`: "every edge kind takes part, the sync and order
-    // ones included"). Walking four of the five kinds was not a narrowing that stayed safe: a chain
+    // ones included"). Walking four of the five kinds is not a narrowing that stays safe: a chain
     // end whose only way back to the statement runs along an order edge -- the edge a write to a
     // `var` leaves on the read before it, the edge a spliced body leaves on the statement after the
     // call -- looked free when it was not. A case in the tree is the program

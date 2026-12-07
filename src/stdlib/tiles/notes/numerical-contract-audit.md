@@ -97,7 +97,7 @@ of 1 by 10, square root of 2, and the distinction between ordinary multiply/add
 and explicit FMA. It compares raw binary32 output words to exact expected values;
 these targeted cases do not establish exhaustive correct-rounding or ULP bounds.
 
-Today's implementation produces the canonical quiet NaN for extrema and relu,
+The implementation produces the canonical quiet NaN for extrema and relu,
 f32 `0x7fc00000` / f64 `0x7ff8000000000000`, whatever the input's sign or
 payload. Tiles implements the f32 case; the merged CPU extrema implementation
 answers the same way on the tested platforms. A NaN's payload and signalling bit

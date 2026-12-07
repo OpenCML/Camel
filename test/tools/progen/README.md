@@ -151,7 +151,7 @@ checks it on every generated and every reduced program:
    a closure used to leave -- as the result of the call whose cell it holds, and handed to a callee
    whose result can carry a function -- which is why the corpora carry no program of those shapes
    even though they compile. The
-   state it used to carry out is written two other ways: the counter is declared and called
+   state is written two other ways: the counter is declared and called
    inside the call that owns the cell, so the readings leave as values, and a chain of calls
    passes the state in as a value and takes the next value back.
 
@@ -251,10 +251,10 @@ the rewrite sequence it was found with and under `std::cxx::inline`, `std::opt`,
   reliable: `string(float)` (question J3), and `==` on arrays, tuples and structs (the type
   checker has no such overload). Ordering comparisons of strings, `+=` on a string, `%=` and
   `string(bool)` were left out for findings F27, F28, F29 and F26 and are generated since
-  those were fixed (`generate.VERSION` 2); an ordering comparison is no longer parenthesized
+  those were fixed (`generate.VERSION` 2); an ordering comparison is not parenthesized
   for F30. A statement-form `if` without `else` written with a block arm ends that arm in
-  `null` (it used to be `return null`, which the warning ExitInUnusedBranch now reports);
-  since the rule the arm may be one expression of any type, which the feature
+  `null` (a `return null` there is reported by the warning ExitInUnusedBranch);
+  the arm may be one expression of any type, which the feature
   `ifnoelse` writes (`generate.VERSION` 3, with `comprehension`, `nullable` and `partial`).
   `generate.VERSION` 5 adds `append` and `opover` (design principles 11.3).
   `generate.VERSION` 6 adds `loop` (design principles 3.10). Seeds 1-100 under `--matrix full`:

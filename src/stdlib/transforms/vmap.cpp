@@ -942,7 +942,7 @@ VmapGraph buildVmapGraph(
         noteRefusal(RefusalReading("vmap", function->name(), RefusalCause::Signature));
         return VmapGraph{};
     }
-    // A loop is not batched here yet, and the refusal is written before the walk so that it names
+    // A loop is not batched here, and the refusal is written before the walk so that it names
     // the loop. The walk copies node by node and the value a round carries is a port of the loop's
     // own regions, so it reaches those ports before the `LOOP` node that owns them (the node takes
     // the body's result): a refusal written where the walk stops names a port of the loop, which is
