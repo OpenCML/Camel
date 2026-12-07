@@ -214,9 +214,11 @@ bool is_chain_statement(
         // value (edges.cn.md 5.3): the chain orders it though the gate computes nothing.
         return true;
     case CarriesOrder::WithRegion:
-        // A branch or a loop is a statement when it carries something: it stands on the outside for
-        // what runs inside it (edges.cn.md 4.6). One that carries nothing is a value the model lets
-        // a pass arrange freely.
+        // A branch, a loop or an each is a statement when it carries something: it stands on the
+        // outside for what runs inside it (edges.cn.md 4.6). One that carries nothing is a value
+        // the model lets a pass arrange freely. An each says its rounds have no order among them,
+        // and that is no order *between rounds*: the repetition still runs where the program wrote
+        // it, so a round's write is a statement of the graph, not a value a pass may drop or move.
         return standsForRegion;
     case CarriesOrder::FactLayer: {
         // Two questions meet at an operator node, and the fact answers one of them: whether a pass
@@ -237,23 +239,6 @@ bool is_chain_statement(
     case CarriesOrder::Never:
         // A Data and a Port: computed from what it reads, with nothing to fail and nothing to
         // order.
-        //
-        // An `Each` lands here too, and that is *not* the answer it deserves: an each runs a body
-        // region the way a loop does, so the statement question is the loop's (does it carry
-        // something?). It is answered here, as "nothing to order", because the answer cannot be
-        // reached: a write inside an each body leaves two accesses with no order between rounds,
-        // and the commit refuses the graph before a pass reads this (`resources.cpp`,
-        // `orderIncomplete`). Measured: a comprehension whose body prints runs its three rounds
-        // under `std::nvm` and under `std::prl`, and `std::opt` is refused at the commit with
-        // "conflicting effects are not ordered ... in the body of an EACH" -- so no pipeline today
-        // drops or reorders that print.
-        //
-        // When an each with an ordered body becomes legal, this default and the two places below
-        // change together, or the answer moves in one place and stays in the others: the loop's
-        // `standsForRegion` arm here, `nodeStandsForItsRegion`
-        // (`src/kernel/runtime/graph_edges.cpp`, which names Brch and Loop by kind), and its
-        // compile-side twin (`src/compile/src/gir/builder_helpers.h`). The trigger is a pass that
-        // reads an each as a statement, or a commit that accepts an unordered write in a body.
         return false;
     }
 }
@@ -908,7 +893,8 @@ bool takesNoOrder(const GraphDraft &draft, gc_node_ref_t id) {
     if (!camel::facts::nodeIsFreelyArrangeable(draft, id)) {
         return false;
     }
-    if (header->kind == GCNodeKind::Brch || header->kind == GCNodeKind::Loop) {
+    if (header->kind == GCNodeKind::Brch || header->kind == GCNodeKind::Loop ||
+        header->kind == GCNodeKind::Each) {
         for (uint32_t region = 1; region < draft.regionCount(); ++region) {
             if (draft.region(region).owner == id) {
                 return false; // it stands for its region and carries its order

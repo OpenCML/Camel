@@ -1,0 +1,14 @@
+/**
+ * A written `each` whose rounds print, and whose array the program drops. The words say the rounds
+ * have no order among them, and that is all they say: the repetition still runs where the program
+ * wrote it, so what a round writes is a statement of the graph and no pass may drop it. `let _ =`
+ * names the value the program does not keep; the rounds are not that value.
+ */
+func note(x: int) => int sync {
+    println("note " + string(x))
+    return x
+}
+
+func main() sync {
+    let _ = each for x in [1, 2, 3] do note(x)
+}

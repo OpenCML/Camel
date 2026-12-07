@@ -193,8 +193,10 @@ namespace graph {
 } // namespace graph
 
 /// Whether a node owns a control region of this graph, and so stands on the outside for what runs
-/// inside it (`docs/design/effects/edges.cn.md` 4.6): a `BRCH` or a `LOOP` that carries an arm or a
-/// part of a loop. Such a node computes nothing itself and still carries an order edge.
+/// inside it (`docs/design/effects/edges.cn.md` 4.6): a `BRCH`, a `LOOP` or an `EACH` that carries
+/// an arm, a part of a loop, or the body (and condition) of a repetition. Such a node computes
+/// nothing itself and still carries an order edge -- an each's rounds have no order among them, and
+/// the region it stands for is still a statement of the graph.
 bool nodeStandsForItsRegion(const GCGraph &graph, gc_node_ref_t ref);
 
 /// Whether an order edge ending on this node says nothing: the node may be arranged freely and does
