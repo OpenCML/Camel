@@ -5513,6 +5513,33 @@ if [ '$NoBuild' != 'True' ]; then
         echo "[camel-remote] the build was refused by the guard: it is not running in a slot" >&2
         exit 3
     fi
+    # A cache remembers absolute paths, and this checkout can be one build older than the file such a
+    # path names: a launcher the tree no longer carries stays in `build/CMakeCache.txt`, configure reads
+    # the cached value instead of asking again, and nothing consults the wrapper until a unit is linked
+    # -- so the build compiles and then ends at 127. A path the cache names and this tree does not have
+    # is not this tree's cache: the directory is moved aside (the old configuration kept as evidence,
+    # the way `host-build-env.sh rebuild` keeps it) and the next configure writes a fresh one.
+    cache="`$R/build/CMakeCache.txt"
+    if [ -f "`$cache" ]; then
+        stale=''
+        for key in CMAKE_CXX_COMPILER_LAUNCHER CMAKE_CXX_COMPILER; do
+            seen=`$(grep -m1 "^`$key:" "`$cache" 2>/dev/null | sed 's/^[^=]*=//')
+            case "`$seen" in
+                /*) [ -e "`$seen" ] || stale="`$seen" ;;
+            esac
+            [ -n "`$stale" ] && break
+        done
+        if [ -n "`$stale" ]; then
+            echo "[camel-remote] the build cache names a path this tree no longer has (`$stale); moving build/ aside and configuring again"
+            moved="`${TMPDIR:-/tmp}/camel-build-stale-`$(date +%Y%m%d-%H%M%S)"
+            if mv "`$R/build" "`$moved" 2>/dev/null; then
+                echo "[camel-remote] the old configuration is kept at `$moved"
+            else
+                echo "[camel-remote] build/ could not be moved aside; removing it"
+                rm -rf "`$R/build"
+            fi
+        fi
+    fi
 build_started_s=`$(date +%s)
     # The build's clock, in nanoseconds, so the total this run reports carries the build's own span
     # and not the wrapper's. Set here, before the build starts: the total is read after it ends.
