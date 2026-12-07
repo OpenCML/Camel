@@ -11,7 +11,7 @@ func multiplied(x: f32[...]) => f32[...] {
 }
 
 func mismatched(a: f32[...], b: f32[...]) => f32[...] {
-    return log(exp(a) / sum<-1, true>(exp(b)))
+    return log(exp(a) / sum<1, true>(exp(b)))
 }
 
 func main() sync {

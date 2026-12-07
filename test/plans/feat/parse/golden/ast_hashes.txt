@@ -4171,9 +4171,9 @@ d9072638ca8c690a ok test/cases/modules/rewrite_function/ordered.cml
 51514d3d1a663755 ok test/cases/modules/rewrite_function/ordered_type_error.cml
 59bdb4c0025a56c1 ok test/cases/modules/rewrite_function/simp_target.cml
 49bfbddc40966437 ok test/cases/modules/rules/accuracy_counts.cml
-671502e267becf63 ok test/cases/modules/rules/accuracy_guard_target.cml
+fa4a7f04bc49bd16 ok test/cases/modules/rules/accuracy_guard_target.cml
 2968fd16bdf4ab6e ok test/cases/modules/rules/accuracy_licence_target.cml
-1df8b8b507f34b59 ok test/cases/modules/rules/accuracy_logsoftmax_target.cml
+948dcb0231087ca5 ok test/cases/modules/rules/accuracy_logsoftmax_target.cml
 deb3824e6aa74461 ok test/cases/modules/rules/accuracy_scalar_target.cml
 4295407302755084 ok test/cases/modules/rules/accuracy_schedule.cml
 d2baa873d96360a6 ok test/cases/modules/rules/bare_boundary.cml
@@ -4465,7 +4465,7 @@ eabd2556e3bf6ba5 ok test/cases/modules/tensor/generic_signature_element_type.cml
 dfb8e278874cb7d0 ok test/cases/modules/tensor/generic_signature_text_elements.cml
 89993ad1818bacb6 ok test/cases/modules/tensor/grad_f64_width.cml
 ff25f1a07fd1c87a ok test/cases/modules/tensor/gradient_broadcast.cml
-8ab65f59acc441b5 ok test/cases/modules/tensor/index_semantics.cml
+558b2fb4ad5e84a6 ok test/cases/modules/tensor/index_semantics.cml
 f8d65f153ac95c81 ok test/cases/modules/tensor/int64_sum.cml
 63ada1bdf2bb1440 ok test/cases/modules/tensor/int_division.cml
 bde8826fdb1fd3bd ok test/cases/modules/tensor/int_division_by_zero.cml
@@ -4481,7 +4481,7 @@ e48fe6b6fb7ccdc5 ok test/cases/modules/tensor/one_hot_rows_are_f32.cml
 142b8ea35feef4df ok test/cases/modules/tensor/op_stats.cml
 c7559981e87c2b85 ok test/cases/modules/tensor/print_value.cml
 5d74429072692e2b ok test/cases/modules/tensor/reduced_text_in_an_array.cml
-2603f3f96e98aa93 ok test/cases/modules/tensor/reductions.cml
+9c30508554beb309 ok test/cases/modules/tensor/reductions.cml
 b0bf8af2711d0eb7 ok test/cases/modules/tensor/reshape_view_gc.cml
 8781b0f9f0e3a586 ok test/cases/modules/tensor/runtime_shape_column.cml
 c20d3611314d982c ok test/cases/modules/tensor/shape_error.cml
@@ -5151,7 +5151,7 @@ d13c4f50c8a48d7a ok test/cases/perf/fusion_step.cml
 f71ccbd648199ccc ok test/cases/perf/gemm_library_status.cml
 9c25b0c577457bc8 ok test/cases/perf/gemm_threads_curve.cml
 6f4c4ad7676d0c68 ok test/cases/perf/mlp_step.cml
-75f21343238a81cd ok test/cases/perf/transformer_step.cml
+981e55b0cfde1e3b ok test/cases/perf/transformer_step.cml
 b70ed975fed5efb5 ok test/cases/perf/gc/alloc_small.cml
 07de707e7087f8c2 ok test/cases/perf/gc/build_tree.cml
 437603e0019d550f ok test/cases/perf/gc/fib.cml

@@ -132,7 +132,7 @@ PROBES = [
         "name": "expand_axis",
         "with": "w: f32[512, 256]",
         "args": "",
-        "body": "sum(mean<-1, true>(w))",
+        "body": "sum(mean<1, true>(w))",
         "lets": ["let w0: f32[512, 256] = next_key()->normal::<f32><shape: [512, 256]> "
                  "as f32[512, 256]"],
         "calls": {"tensor:expand_axis": 1, "tensor:mean_axis": 1},
@@ -168,7 +168,7 @@ PROBES = [
         "name": "sum_axis",
         "with": "w: f32[16, 16, 32, 32]",
         "args": "",
-        "body": "sum(sum<-1, true>(w))",
+        "body": "sum(sum<3, true>(w))",
         "lets": ["let w0: f32[16, 16, 32, 32] = next_key()->normal::<f32><shape: [16, 16, 32, 32]> "
                  "as f32[16, 16, 32, 32]"],
         "calls": {"tensor:sum_axis": 1},
