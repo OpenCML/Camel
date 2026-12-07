@@ -464,7 +464,7 @@
             "plans": ["smoke", "feat/linear", "feat/para"]
         },
         {
-            "comment": "The profiler: four directories that were a tool until the split moved them into the kernel (`libcamel-split-design` 5.1 item 4), because the built-in operators and `fvm` call it at run time. The general `src/kernel/` rule below names neither of the plans that read it, so without this rule a change to the tracer would reach no plan of its own; the two named here are the set a change under `src/tools/profiler/` selected before the move.",
+            "comment": "The profiler: four directories that were a tool until the split moved them into the kernel (`libcamel-split-design` 5.1 item 3), because the built-in operators and `fvm` call it at run time. The general `src/kernel/` rule below names neither of the plans that read it, so without this rule a change to the tracer would reach no plan of its own; the two named here are the set a change under `src/tools/profiler/` selected before the move.",
             "paths": ["src/kernel/profile/"],
             "plans": ["feat/tools", "feat/format"]
         },
