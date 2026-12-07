@@ -514,6 +514,28 @@ const std::vector<FateRow> &fateTable() {
             carried,
             "a scheduling permission: the executor, both dumps and the model's metadata record "
             "it, and Tiles schedules the elements independently.");
+        // The mark a comprehension's LOOP carries (`comprehension`, `builder_control.cpp`, where
+        // the LOOP is built): its rounds are the order the LOOP runs them in, and a pass may show
+        // them independent of one another. That is a permission about shape and changes no value.
+        // The four columns read: the executor runs the rounds as the plan's own instruction
+        // sequence, so their order is the mark's (`fvm/compile.cpp`, the LOOP node has no
+        // instruction of its own and its rounds are the plan's events); both dumps print it (the
+        // `std::gir` node line and `test::region_effects`, which names it beside the LOOP); the
+        // export writes it into the model's metadata and emits the same values (the metadata entry
+        // `recordFates` makes, `exporter.cpp`); Tiles compiles no collecting loop at all -- its
+        // `loop` requires `collectionCount() == 0` (`tiles/src/compiler.cpp`), and the rounds of a
+        // comprehension are the values it collects -- so it names the mark and stops rather than
+        // compiling an order it does not keep.
+        add("repetition.ordered",
+            "*",
+            "a comprehension (the LOOP that collects its rounds)",
+            carried,
+            carried,
+            carried,
+            refused,
+            "the rounds are the order the LOOP already runs them in, so it changes no value: the "
+            "export records it in the model's metadata, and Tiles, which compiles no collecting "
+            "loop, names it.");
         add("tiles.placement",
             "cpu",
             "#cpu (a function or block)",
