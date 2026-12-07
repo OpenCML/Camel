@@ -220,7 +220,7 @@ void declareStandardTags() {
         resource.key   = resourceKey;
         declare(std::move(resource));
 
-        // The one placement fact (design principles 13.4, docs/design/gpu/plan.cn.md 2.1): a
+        // The one placement fact (design principles 13.4, docs/design/gpu/README.cn.md 2.1): a
         // Symbol, `gpu` or `cpu`. Two labels write it, so a consumer reads one key whichever
         // label the program wrote. The inner value wins where scopes nest; two different
         // values on one node are refused (builder_tags.cpp).

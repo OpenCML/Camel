@@ -18,12 +18,12 @@ the parallel scheduler. The output of every example is the same on `std::nvm`, `
 The tables below list programs that stand on their own: each one can be run as it is, and
 `test/plans/feat/examples.plan.toml` runs every one of them. A file that only makes sense as one
 step of a longer build is not listed. The two programs the
-[tutorial](../docs/tutorial/tutorial.en.md) builds step by step are here as their finished
+[tutorial](../docs/tutorial/01_five_minutes.en.md) builds step by step are here as their finished
 versions -- [`text/word_frequency.cml`](text/word_frequency.cml) for the word-count line and
 [`ml/train_linear.cml`](ml/train_linear.cml) for the fitting line -- while the intermediate
 versions appear only in the tutorial, beside the chapter that uses them.
 
-To learn the language step by step, read the [tutorial](../docs/tutorial/tutorial.en.md); for the
+To learn the language step by step, read the [tutorial](../docs/tutorial/01_five_minutes.en.md); for the
 details of a construct, see the [language reference](../docs/language/en/README.md). The library
 functions the examples call (`str`, `array`, `math`, `statistics` and the others) are listed with
 signatures and examples in the [standard library reference](../docs/stdlib-reference.md).

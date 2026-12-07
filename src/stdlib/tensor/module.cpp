@@ -153,7 +153,7 @@ TensorModule::TensorModule(context_ptr_t ctx) : BuiltinModule("tensor", ctx) {
     // be derived from the operator's name, and it is named, with this reason, in
     // `camel/core/forward.h#ruleKeyExceptions()`.
     // `Tensor` is no type name: a tensor's type is the array spelling that states its element type
-    // (`f32[..]`, `f32[2, 3]`, docs/design/arrays-memory/plan.cn.md section 5.1), and a program
+    // (`f32[..]`, `f32[2, 3]`, docs/design/arrays-memory/README.cn.md section 5.1), and a program
     // that writes the old name writes an unknown name. The name qualifies nothing either: the
     // constructors and loaders this module exports stand under their own names (`ones`,
     // `from_bytes`), as every module's exports do.

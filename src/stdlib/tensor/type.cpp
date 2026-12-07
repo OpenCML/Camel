@@ -3,7 +3,7 @@
 
 /*
  * What a tensor's static type is, now that `Tensor` is an alias of the native array type
- * (docs/design/arrays-memory/plan.cn.md section 5): the predicate every entry point that takes a
+ * (docs/design/arrays-memory/README.cn.md section 5): the predicate every entry point that takes a
  * tensor reads, and the facts an operator sees through it.
  */
 

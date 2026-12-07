@@ -5,7 +5,7 @@
 
 /**
  * @file checkreport.h
- * @brief What `check` answers: the verdict table (docs/design/rewrite/plan-verification.cn.md).
+ * @brief What `check` answers: the verdict table (docs/design/rewrite/README.cn.md).
  *
  * The verdict vocabulary is closed and has three words -- `proved`, `refuted`, `sampled` -- and
  * every line of the report wears one of them as its first word. `unchecked` is not a verdict: a

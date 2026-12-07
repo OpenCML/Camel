@@ -11,7 +11,7 @@ what lets "the search is right" be an assertion instead of a look at the numbers
 
 ## Scope
 
-D4 in the showcase design (`docs/design/showcase/README.cn.md`) reads **a simplified AlphaZero: MCTS + a
+D4 in the showcase design reads **a simplified AlphaZero: MCTS + a
 policy/value network + self-play**. Both halves are here now, at the size a fast plan can carry:
 
 - the search (`search.cml`): UCT, playouts, the light policy (win if you can → block → otherwise a

@@ -108,7 +108,7 @@ class RegionPass final : public RuntimeGraphRewritePass {
         // (design principles 8), which the pipeline writes before this one. This pass is a
         // consumer of that work, never its author: a scope that still holds an unexpanded macro
         // operator is refused and the message names `std::macro`
-        // (docs/design/gpu/plan.cn.md 2.6).
+        // (docs/design/gpu/README.cn.md 2.6).
         //
         // The placement decision this step pins: the report is the query's answer for every
         // graph, printed before any rewrite of this pass. It does not choose an executor; it

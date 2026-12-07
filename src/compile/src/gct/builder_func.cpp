@@ -528,7 +528,7 @@ A function whose body writes `yield` hands out a stream (design principles 5.4, 
 reference 7.3.1). Its body is not run where the function is called: the call answers the stream
 value, and each pull runs the body on from where the pull before it stopped.
 
-The machine is the one docs/design/io-concurrency-streams/plan.cn.md slice E describes, with the
+The machine is the one docs/design/io-concurrency-streams/README.cn.md slice E describes, with the
 state kept the way this language can keep it:
   - the `pc` cell says which point of the body the next pull starts from. That is the whole of the
     state's own part: whether the pull in hand is done is the round's flag and not the generator's
@@ -1005,7 +1005,7 @@ Builder::visitGeneratorBody(const AST::node_ptr_t &funcAst, const FunctionType *
                     node_ptr_t elem = declaredValue(elementOf(values), elemType, stmt);
                     // The value of the round is the answer of the pull: a `return` is written
                     // only in the step function's own body
-                    // (docs/design/io-concurrency-streams/plan.cn.md, slice E), so the element
+                    // (docs/design/io-concurrency-streams/README.cn.md, slice E), so the element
                     // and the rest of the stream are the arm's value, and the round answers.
                     *exec << roundState(pairValue(elem, streamValue(stateNow())), intLiteral(1));
                     popScope();

@@ -3,8 +3,8 @@ order = 914
 tier = "slow"
 tags = ["feat", "showcase", "s1", "stream", "generator"]
 
-# The stream row of the showcase design (`docs/design/showcase/README.cn.md`, "流与驻留执行")
-# asks for a program whose batch and stream schedules agree. This is the smallest one that does:
+# The showcase's stream row asks for a program whose batch and stream schedules agree. This is the
+# smallest one that does:
 # a generator whose Fibonacci round carries two values across the pull, consumed twice.
 #
 # The whole standard output is pinned: the ten Fibonacci numbers below 50 and their sum (88). A

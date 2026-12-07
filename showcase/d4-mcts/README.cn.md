@@ -9,7 +9,7 @@
 
 ## 范围
 
-展示设计里的 D4（`docs/design/showcase/README.cn.md`）写的是 **AlphaZero 简化版：MCTS + policy/value
+展示设计里的 D4写的是 **AlphaZero 简化版：MCTS + policy/value
 网络 + self-play**。两半现在都在，都收在一条秒级计划装得下的规模里：
 
 - 搜索（`search.cml`）：UCT、试走、浅策略（能赢就赢 → 挡对方 → 否则按生成器选空位）、四个后端可复现；

@@ -268,7 +268,7 @@ semantic	TagValueConflict	0x00019D	error	The tag '{0}' gives the fact '{1}' the 
 #/ A dimension pack (`..rest`) is not the last item of its `[...]`, or is written twice.
 semantic	DimensionAfterAnyRank	0x00019E	error	A dimension pack ('..') must be the last item of its '[...]', and only one may be written.	A pack stands for the dimensions the type does not name, so nothing can follow it. Write it after the extents: 'f32[3, ...rest]', not 'f32[...rest, 3]'.	none: choice: the repair is a decision only the writer can make	gct
 #
-# The resource surface of a program (docs/design/effects/plan.cn.md step 3): the `resource`
+# The resource surface of a program (the effects design's step 3): the `resource`
 # declaration, `uses`/`pure` and the `#resource` tag. 0x1A0 and up.
 #/ A name in a `uses` clause is neither a parameter nor a declared resource.
 semantic	UnknownResource	0x0001A0	error	The name '{0}' in the resource clause of '{1}' is neither a parameter nor a resource.	A clause names a parameter of the function (the value a call touches), a resource the module declares (`resource {0}`), one of the resources every program has (console, clock, env, fs), or a resource imported from another module. Check the spelling, or declare the resource.	none: choice: the repair is a decision only the writer can make	gct

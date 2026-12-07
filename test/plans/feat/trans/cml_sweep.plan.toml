@@ -3,7 +3,7 @@
 
 # The `std::cml` corpus sweep, as a reading rather than a pin: how many of `test/cases/**` print,
 # how many are refused and for which reason, and how many of the printed programs come back as the
-# same graph (`docs/design/graph-store/plan-roundtrip.cn.md` §0 has the numbers and the argument).
+# same graph (`docs/design/graph-store/README.cn.md` §0 has the numbers and the argument).
 # Slow tier: it runs the printer over the whole corpus and recompiles everything it printed.
 #
 # The three numbers are reported apart on purpose -- printed is not round trips, and a printed

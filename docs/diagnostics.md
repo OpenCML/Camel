@@ -5401,7 +5401,7 @@ One node has one value for a fact. Write one of the tags here, or put the other 
 
 ```camel
 /// Two placement labels on one node give one attribute key two values: a conflict, not a
-/// choice left to declaration order (docs/design/gpu/plan.cn.md 2.1).
+/// choice left to declaration order (docs/design/gpu/README.cn.md 2.1).
 
 #[gpu, cpu]
 func both(x: int) => int {
@@ -11799,7 +11799,7 @@ Name a device this machine has (--devices <ordinal>), or drop the operator that 
 
 ```camel
 /// `tiles::benchmark` on a scope a pass has cut: what is left to measure is the plan of each
-/// segment (docs/design/gpu/plan.cn.md 2.1-2.3, 2.5). The values a segment's inputs take are
+/// segment (docs/design/gpu/README.cn.md 2.1-2.3, 2.5). The values a segment's inputs take are
 /// bound by the call that runs it, while the scope runs; a report made before that call has none,
 /// and samples taken from inputs nothing wrote would measure values that are not the program's.
 /// The report says so instead of taking them.

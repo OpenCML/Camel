@@ -255,8 +255,7 @@ time, not allocation. What this still cannot split is a `memcpy` inside a kernel
 library's own `malloc`-ed packing buffer, and the page faults of first touching a newly reserved
 segment; the file is
 `results/2026-10-23-d256-d1024-alloc-profile.json`
-and the instrument is described in
-[`docs/technical/54_profiler_allocations.md`](../../../docs/technical/54_profiler_allocations.md).
+and the instrument that produced it is the profiler's allocation column.
 
 **Where one d=256 step goes.** The paragraph above says the d=256 gap is not the allocator. This one
 says which rows it is, with each row measured rather than attributed by subtraction:

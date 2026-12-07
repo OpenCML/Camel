@@ -241,7 +241,7 @@ enum class SemanticDiag : uint32_t {
     /// A dimension pack (`..rest`) is not the last item of its `[...]`, or is written twice.
     DimensionAfterAnyRank = 0x00019E,
 
-    // The resource surface of a program (docs/design/effects/plan.cn.md step 3): the `resource`
+    // The resource surface of a program (the effects design's step 3): the `resource`
     // declaration, `uses`/`pure` and the `#resource` tag. 0x1A0 and up.
     /// A name in a `uses` clause is neither a parameter nor a declared resource.
     UnknownResource = 0x0001A0,

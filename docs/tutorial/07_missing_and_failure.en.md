@@ -1,6 +1,6 @@
 # Chapter 7 · Missing and failing
 
-[中文](07_missing_and_failure.cn.md) | English · [Back to the contents](tutorial.en.md)
+[中文](07_missing_and_failure.cn.md) | English · [Back to the contents](../../README.md)
 
 Looking a key up, parsing a piece of text, dividing one number by another — none of these has to succeed, and the
 easiest mistake in code like this is forgetting the time it does not. Camel writes "may be nothing" and "may fail"

@@ -171,7 +171,7 @@ func vjp::<F>(f: F) => Vjp<F> when is_function::<F>() {
 - 三个算子先用 C++ 在 `lib/transforms/` 下只经内核接口做对，再写成 Camel；C++ 版保留作对照，等 Camel 版在表达能力与执行效率上都能媲美它，再另行决定删除（设计原则第 1 节、9.9，负责人 2026-11-22），两份由差分测试对照。Camel 版在实例化时遍历函数的图并展开成代码，需要元层（`static for`、`match type`）能读图的结构，这一块随第 6 节第 6 步单独定写法。
 - 求导的验收对照三样：有限差分、现在的 `pullback.cpp`、ADBench 能表达的 GMM、BA、LSTM。三个调度器的值与解释器一致。新路线全过之后，`pullback.cpp` 删除，不留兼容层。
 - **宏算子读操作数的两种方式**：变换（`jvp`、`split`、`transpose`、`vmap`）读操作数现在的写法，所以展开前先内联、把操作数化成已知的闭包，正是让它能展开的那一步；保留作对照的 C++ 求导引擎（`autodiff:*`）从操作数编译时的样子建反向，展开前改写操作数会让它建错。后者在算子记录上声明 `operandAsCompiled`，任何改写遍在它展开之前不动它的操作数；前者不声明，内联照常进行。这条声明随 C++ 引擎不再需要它而删除。
-- M6 那三组组合（`grad(vmap(f))`、`vmap(grad(f))`、`jvp(vjp(f))`）的期望值、解析导数与有限差分的步长、误差界，先写在 `docs/design/program-transforms/m6-combination-numbers.cn.md`：代码还没写，数先钉死。
+- M6 那三组组合（`grad(vmap(f))`、`vmap(grad(f))`、`jvp(vjp(f))`）的期望值、解析导数与有限差分的步长、误差界，先定下来：代码还没写，数先钉死。
 
 ## 6. 施工顺序
 

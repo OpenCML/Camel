@@ -1,10 +1,10 @@
-/// A host effect inside a `#gpu` scope is the scope's boundary, not a refusal (docs/design/gpu/plan.cn.md
+/// A host effect inside a `#gpu` scope is the scope's boundary, not a refusal (docs/design/gpu/README.cn.md
 /// 2.4): `print` is not an operator the device must run, so it stays on the host and the value it
 /// observes is downloaded at the observation point. `std::profile` counts that synchronisation.
 ///
 /// The effect is not a root of the graph: it is a statement of the body's chain, and the pass cuts
 /// the body into segments beside it rather than around a list of observable nodes
-/// (docs/design/gpu/plan.cn.md 2.4). A statement a segment replaces hands its place, and everything
+/// (docs/design/gpu/README.cn.md 2.4). A statement a segment replaces hands its place, and everything
 /// that place carried, to the call that replaces it -- its inputs and those it ordered, in every
 /// kind the graph writes that ordering in (docs/design/effects/edges.cn.md 4) -- so the `println`
 /// stays in the executed graph between the two segments. The first segment is the two elementwise
