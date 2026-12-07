@@ -15,7 +15,7 @@ func fused(a: f32[...], b: f32[...]) => f32[...] {
     return relu(minimum(maximum(a, b), b))
 }
 func rows(a: f32[...]) => f32[...] {
-    return max<-1>(a)
+    return max<1>(a)
 }
 func main() sync {
     let folder = get_env('TILES_TEST_OUT') ?? ''
