@@ -21,10 +21,10 @@ namespace {
 using namespace camel::runtime;
 
 const char *kindName(GCNodeKind kind) {
-    // The kinds are named once (`camel/runtime/oper_shape.h#nodeKindName`); "?" is this dump's own word
+    // The kinds are named once (`camel/runtime/oper_shape.h#storedKindName`); "?" is this dump's own word
     // for a value that table does not name. Every name it answers points at a string literal, so
     // `data()` is the C string the callers print.
-    const std::string_view name = camel::runtime::nodeKindName(kind);
+    const std::string_view name = camel::runtime::storedKindName(kind);
     return name.empty() ? "?" : name.data();
 }
 

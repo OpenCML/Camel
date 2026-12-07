@@ -88,7 +88,7 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             const GCNode *tail = graph->node(plan.tailValueRef);
             os << " tail " << plan.tailValueRef << " tail-kind "
                << (tail == nullptr ? std::string_view("NONE")
-                                   : camel::runtime::nodeKindName(tail->kind));
+                                   : camel::runtime::storedKindName(tail->kind));
         }
         os << " balanced " << (balanced ? "yes" : "no") << "\n";
         // The uses of each value, counted from the rows themselves: a reference comes back once per
@@ -119,7 +119,7 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
                 const GCNode *node = graph->node(ref);
                 os << "PLAN_REFS " << name << " at " << i << " value " << ref << " kind "
                    << (node == nullptr ? std::string_view("NONE")
-                                       : camel::runtime::nodeKindName(node->kind))
+                                       : camel::runtime::storedKindName(node->kind))
                    << " copies "
                    << copiesOf[ref] << " kept " << static_cast<int>(plan.refKeptAt[i]) << " uses "
                    << usesOf[ref] << "\n";

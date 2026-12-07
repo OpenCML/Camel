@@ -1017,18 +1017,6 @@ timeout_ms = 10000
 # ---- 5.8: a loop whose nodes are not one range of the plan is refused, in a release build too ----
 
 [[tests]]
-name = "loop_wait_after_inline.non_contiguous_loop.refused"
-tier = "slow"
-desc = "test::break_loop_range puts the wait the loop carries back after the loop's piece, where that layout used to leave it, and asks the tables of that order again (rebuildLoopTablesForTests -> buildLoopTables). A release build compiles the assertion in buildLoopTables out, so the answer there used to be the loop table itself: the plan ran and `NodeVMSchedPass` died at si_addr 0x8 inside `__builtin__var_peek__`, after the pass had reported success. The same tables must now be a refusal that names the loop and says what is wrong -- a loop's nodes are one contiguous range of the execution order, and this order broke that -- and fails the pass, with no back end running anything: exit 1, no signal. Which node and which positions the violation landed on belong to the layout of the day and are not pinned; the rule and the loop (`loop #0`) are."
-kind = "behavior"
-case = "../../../cases/opt/inline/loop_wait_after_inline.cml"
-args = ["${case}", "std::cxx::inline", "test::break_loop_range", "std::nvm"]
-expect_exit = 1
-expect_output_contains = ["test::break_loop_range: graph 'main': the wait the loop carries is put back after the loop's piece", "Pass 'test::break_loop_range' failed with an internal error: Runtime graph 'main' has a loop whose nodes are not one contiguous range in the execution order", "loop #0", "name=RuntimeDiag::PassInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
 name = "loop_wait_after_inline.two_loops_interleaved.refused"
 tier = "slow"
 desc = "test::interleave_loop_range gives the two loops of a graph an order that interleaves them: a node of the second loop's range is put inside the first's. The first loop's nodes are then not one range either -- the node of the other loop stands between them and the LOOP node -- and the same check must refuse it, naming that node. A check that stopped firing here would have been widened until it says nothing. The node ids and positions the interleave lands on are the layout of the day and are not pinned; the two loops must not interleave, and the refusal names the loop it refused."

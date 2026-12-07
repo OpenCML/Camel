@@ -1,0 +1,27 @@
+/**
+ * The inlined body's own `sync` block, and where its statements sit on the caller's chain.
+ *
+ * `helper` has a `sync` block of its own: one pure computation and one `println`. When `main`'s
+ * block calls it, the callee's body is inlined into the caller, and its statements carry a region of
+ * kind `RegionKind::Inline` -- which `chain_place.h`'s `statementRegionOf` reads to decide that these
+ * statements are another function's code, so a chain boundary falls where that block begins and ends
+ * rather than the statements being pulled into the caller's chain.
+ *
+ * The defect this pair is written against: `region_kind_table.h` mapped `GCRegionKind::Inline` to
+ * `RegionKind::Root`, so that test was never true; the region a reader saw was the caller's, and the
+ * inlined block's statements were arranged as if they had been written in `main`'s block.
+ *
+ * Run: camel test/cases/compile/chain/inline_sync_first.cml
+ */
+func helper(x: int) => int {
+    sync {
+        let doubled = x * 2
+        println(doubled)
+    }
+    return x
+}
+
+func main() sync {
+    let a = helper(1)
+    println(2)
+}

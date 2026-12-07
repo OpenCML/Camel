@@ -156,13 +156,19 @@ size_t inlinedComputeNodeCount(const GCGraph *graph, const camel::source::Source
         if (!node) {
             continue;
         }
-        switch (node->kind) {
-        case GCNodeKind::Data: // a constant
-        case GCNodeKind::Port: // a parameter
-        case GCNodeKind::Gate: // orders a value after something; a splice adds one per argument
-        case GCNodeKind::Dead:
+        switch (graph->view().kindOf(it.ref())) {
+        case camel::graph::NodeKind::Data: // a constant
+        case camel::graph::NodeKind::Port: // a parameter
+        case camel::graph::NodeKind::Gate: // orders a value after something; a splice adds one per
+                                           // argument
             continue;
-        default:
+        case camel::graph::NodeKind::Oper:
+        case camel::graph::NodeKind::Func:
+        case camel::graph::NodeKind::Call:
+        case camel::graph::NodeKind::Bind:
+        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Loop:
+        case camel::graph::NodeKind::Each:
             break;
         }
         if (nodeCameFromInlineSplice(graph, graph->nodeRegion(it.ref()))) {
@@ -237,27 +243,31 @@ bool bodyNeedsOrder(
         if (!node) {
             continue;
         }
-        switch (node->kind) {
-        case GCNodeKind::Call:
+        switch (graph->view().kindOf(it.ref())) {
+        case camel::graph::NodeKind::Call:
             return true;
-        case GCNodeKind::Oper:
+        case camel::graph::NodeKind::Oper:
             if (!camel::facts::nodeIsFreelyArrangeable(*graph, it.ref())) {
                 return true;
             }
             break;
-        case GCNodeKind::Func:
+        case camel::graph::NodeKind::Func:
             if (bodyNeedsOrder(program, program.calleeOf(*graph, it.ref()), seen)) {
                 return true;
             }
             break;
-        case GCNodeKind::Loop:
-        case GCNodeKind::Each:
+        case camel::graph::NodeKind::Loop:
+        case camel::graph::NodeKind::Each:
             // A loop and an each are their regions (design principles 3.10):
             // neither names a graph, so there is nothing here to walk. The nodes written inside a
             // round are nodes of this graph, and this walk has visited them already; reading an
             // `Each` as "a node with a body to order" would order a body that is already in hand.
             break;
-        default:
+        case camel::graph::NodeKind::Data:
+        case camel::graph::NodeKind::Port:
+        case camel::graph::NodeKind::Bind:
+        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Gate:
             break;
         }
     }

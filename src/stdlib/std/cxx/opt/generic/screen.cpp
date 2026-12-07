@@ -172,13 +172,13 @@ bool mayFold(const GCGraph &graph) {
             }
             continue;
         }
-        switch ((*it)->kind) {
-        case GCNodeKind::Brch:
+        switch (graph.view().kindOf(ref)) {
+        case camel::graph::NodeKind::Brch:
             if (norm.size() == 1 && isConstantLike(graph, norm[0])) {
                 return true; // a static condition: the branch is replaced by its arm
             }
             break;
-        case GCNodeKind::Oper: {
+        case camel::graph::NodeKind::Oper: {
             if (!isPureOperNode(graph, ref)) {
                 break;
             }
@@ -192,7 +192,14 @@ bool mayFold(const GCGraph &graph) {
             }
             break;
         }
-        default:
+        case camel::graph::NodeKind::Data:
+        case camel::graph::NodeKind::Port:
+        case camel::graph::NodeKind::Func:
+        case camel::graph::NodeKind::Call:
+        case camel::graph::NodeKind::Bind:
+        case camel::graph::NodeKind::Loop:
+        case camel::graph::NodeKind::Each:
+        case camel::graph::NodeKind::Gate:
             break;
         }
     }
@@ -298,9 +305,9 @@ bool mayRemoveDead(const GCGraph &graph) {
         }
         // A gate that waits and forwards its value hands its waits to its consumers. The wait is
         // read in either kind: a gate the block's chain runs through waits through the sync edge.
-        if (node->kind == GCNodeKind::Gate && graph.normInputsOf(ref).size() == 1 &&
-            graph.withInputsOf(ref).empty() && !graph.syncInputsOf(ref).empty() &&
-            valueUsers[ref] > 0 && !joinOrBrchUser[ref]) {
+        if (graph.view().kindOf(ref) == camel::graph::NodeKind::Gate &&
+            graph.normInputsOf(ref).size() == 1 && graph.withInputsOf(ref).empty() &&
+            !graph.syncInputsOf(ref).empty() && valueUsers[ref] > 0 && !joinOrBrchUser[ref]) {
             return true;
         }
 
@@ -313,28 +320,32 @@ bool mayRemoveDead(const GCGraph &graph) {
         if (shapeAsked(graph, ref) != camel::execute::OperShape::None) {
             return true;
         }
-        switch (node->kind) {
-        case GCNodeKind::Gate:
+        switch (graph.view().kindOf(ref)) {
+        case camel::graph::NodeKind::Gate:
             return true;
-        case GCNodeKind::Data:
+        case camel::graph::NodeKind::Data:
             if (node->dataIndex < 0) {
                 return true;
             }
             break;
-        case GCNodeKind::Oper:
+        case camel::graph::NodeKind::Oper:
             if (isPureOperNode(graph, ref)) {
                 return true;
             }
             break;
-        case GCNodeKind::Func:
-        case GCNodeKind::Bind:
+        case camel::graph::NodeKind::Func:
+        case camel::graph::NodeKind::Bind:
             // A closure definition nothing can call: the sweep takes it too, so a graph whose only
             // dead thing is one must not be screened out (a screen says "there is something here").
             if (camel::runtime::isUnreadClosure(graph, ref)) {
                 return true;
             }
             break;
-        default:
+        case camel::graph::NodeKind::Port:
+        case camel::graph::NodeKind::Call:
+        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Loop:
+        case camel::graph::NodeKind::Each:
             break;
         }
     }
