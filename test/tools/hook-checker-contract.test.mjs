@@ -173,6 +173,20 @@ function buildFixture(hookSource, sh) {
             'exit 0\n',
     );
     write(dir, 'src/clean.c', '// The program reads nothing and answers zero.\nint main(void) { return 0; }\n');
+    // The checker answers with the names beside it: `./lib/child-process.mjs` for the one spawn it
+    // makes and `./process-traces-published.mjs` for the ledger it reads. Copied alone into
+    // `checker-real/`, those names point at a directory the fixture never made, and the run stops
+    // at module-not-found before the argument contract is reached. The scripts that a name refers
+    // to are copied at the position the name gives: `lib/` whole, and the ledger module beside the
+    // checker. The ledger file itself is not copied: it names commits of this tree, and the reader
+    // refuses a name its own repository does not have -- in a fixture with no such history that is
+    // the reader's other answer, not the contract this file measures.
+    const scripts = path.join(treeRoot, 'scripts');
+    fs.cpSync(path.join(scripts, 'lib'), path.join(dir, 'checker-real', 'lib'), { recursive: true });
+    fs.copyFileSync(
+        path.join(scripts, 'process-traces-published.mjs'),
+        path.join(dir, 'checker-real', 'process-traces-published.mjs'),
+    );
     write(dir, 'checker-real/check-process-traces.mjs', fs.readFileSync(checkerFile, 'utf8'));
     write(
         dir,
