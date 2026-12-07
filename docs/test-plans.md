@@ -593,7 +593,9 @@ are already asked of. The run prints one `[SLOT]` line with the ratio and the to
 Each of those records also carries the case's own cost in the currency the case spends: `cpu_ms`
 is the CPU time (user + system) the kernel charged this case's process tree, read by the wrapper
 the runner already starts for it (`test/tools/child-cpu.mjs`, fd 3), so no extra process exists to
-measure it. `cpu_reading` is the sentence that goes with the number: where it was read, or why this
+measure it. The descriptor the wrapper hands over is named `CAMEL_CPU_REPORT_FD`: the case reads it,
+reports its own figure on it and unsets the variable, so the number arrives with the case's own
+process rather than from a reader outside it. `cpu_reading` is the sentence that goes with the number: where it was read, or why this
 platform has none. Three readings, kept apart on purpose, because "cheap", "nobody measured it" and
 "this case did not run" are three different answers to "which cases are expensive":
 
@@ -1285,7 +1287,10 @@ Every `[[tests]]` entry may use these common fields:
   Optional string array applied to captured output before assertions.
 - `envs`
   Optional string array of `NAME=value` entries merged into the child process environment for this
-  test only. (`env` is not a field: a plan that writes it is rejected.)
+  test only. (`env` is not a field: a plan that writes it is rejected.) The tiles test pass is the
+  switch this field exists for: `CAMEL_TILES_TEST_INVALIDATION=1` makes it check the binding kinds
+  every round, and `CAMEL_TILES_TEST_I64=1` makes it report the i64 shapes. Neither has a command-line
+  form, because they instrument the test pass rather than decide what a run does.
 - `failure_note`
   Optional explanatory note printed only when the test fails.
 - `skip_unless`

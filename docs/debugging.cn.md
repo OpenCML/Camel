@@ -21,6 +21,8 @@ Camel 的程序是一张图，调试器不把它伪装成别的东西。"下一�
 构建 Camel（`npm run build`），按[编辑器支持](editor-support.cn.md)安装扩展。扩展启动的是
 `camel-db --dap`；查找 `camel-db` 的顺序是设置 `camel.debugger.path`、`$CAMEL_HOME/bin`、`PATH`。
 
+调试器与它启动的 worker 之间还有 `CAMEL_DB_WORKER_PORT`：**它由父进程自己写进子进程的环境**，worker 只读它、用来知道自己在哪个 HTTP 端口上应答（`src/tools/debugger/src/worker.cpp#main`；调试器一侧在 `src/tools/debugger/src/core/debug_core.cpp#DebugCore::pushEvent`）。**不是给用户设的旋钮**——手工设它只会让 worker 在一个没人听的端口上等。
+
 - **没有 `launch.json`**：打开一个 `.cml` 文件，按 F5。该文件在字节码虚拟机（`std::fvm`）上调试。
 - **有 `launch.json`**：*运行和调试 → 创建 launch.json 文件 → Camel*，或用代码片段
   *Camel: Debug current file*、*Camel: Debug with a pass sequence* 添加配置：

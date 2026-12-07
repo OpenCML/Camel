@@ -30,6 +30,7 @@ Camel 将可配置的 CMake 选项集中在 `cmake/Options.cmake`，并在配置
 - **含义**：是否构建 Python 嵌入相关产物：`python.cmo`、`pyplot.cmo`、`py_bridge*` 等（需要本机具备 Python **开发**布局：头文件与导入库；详见 `lib/python/` 的探测逻辑）。
 - **实现**：普通 `option()`，**不**通过 `add_bool_option` 注入全局 `CAMEL_ENABLE_PYTHON=0|1` 编译宏；仅控制是否 `add_subdirectory(lib/python/)` 与（在开发环境可用时）`lib/pyplot/`。
 - **环境覆盖**：若设置 **`CAMEL_SKIP_PYTHON`** 为 `1`、`ON`、`YES`、`TRUE`（不区分大小写匹配规则以 `Options.cmake` 为准），配置阶段会将 **`CAMEL_ENABLE_PYTHON` 强制为 `OFF`**（写入缓存，优先级高于此前缓存值）；用于 CI 或无需 Python 模块的构建。
+- **运行时的另一个开关**：`CAMEL_PYTHON_INHERIT_HOST_PYTHONPATH=1`（`1`/`true`/`yes`/`on`，不分大小写，判据在 `src/stdlib/python/embed.h` 的 `envFlagEnabled`）让内嵌解释器**保留并继承宿主的 `PYTHONPATH`**；不设时那个值不进入内嵌解释器。它与上面的构建选项无关，是运行时读的。
 
 ### `CAMEL_TARGET_ARCH`
 
