@@ -1,5 +1,0 @@
-import lib_plain
-
-func main() sync {
-    println(lib_plain::bump(2.0))
-}

@@ -120,10 +120,12 @@ class Builder {
     Value visitBlockStmt(syntax::cst::BlockStmt context);
     Value visitStmtBlock(syntax::cst::StmtBlock context);
     Value visitFuncData(syntax::cst::FuncData context);
-    Value visitFuncAnno(syntax::cst::FuncAnno context);
+    /// Refuses a decorator (`@name`, `@name<args>`): the attribute-decorator mechanism is gone in
+    /// release 0.3.0, and a tag (`#name`) is how a program writes what a decorator used to grant.
+    /// The two spellings removed earlier keep their own explanation.
+    bool rejectDecorator(syntax::cst::FuncAnno context);
     /// Rejects the removed `@name(args)` spelling at the annotation, naming the tag form that
-    /// replaced it (design principles 7.2: a numeric permission is a tag). Plain decorators
-    /// (`@name`, `@name<args>`) are not affected.
+    /// replaced it (design principles 7.2: a numeric permission is a tag).
     bool rejectParenthesizedName(syntax::cst::FuncAnno context);
     /// Rejects the removed `@vjp<rule>` decorator at the annotation, naming the declaration tag
     /// that replaced it (design principles 6.2, 8: a custom derivative rule is a tag).

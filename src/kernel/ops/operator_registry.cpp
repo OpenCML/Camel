@@ -34,8 +34,8 @@
  * spoke, so "nobody said" keeps its own answer.
  *
  * Items whose value carries a `std::function` cannot be compared (`TypeFolder`, `InstantiateFn`,
- * `AttrGrant::value`, `CallSpec::checkFormat`, `BinaryLaws::elementOf`, and the type rule is a
- * `shared_ptr` that compares by pointer, not by rule). For those the first statement stands and a
+ * `CallSpec::checkFormat`, `BinaryLaws::elementOf`, and the type rule is a `shared_ptr` that
+ * compares by pointer, not by rule). For those the first statement stands and a
  * second one is not refused: whether the record needs a comparable spelling of them (or
  * a `Stated`-style witness) is a question for the interface's review, and it is not decided here.
  *
@@ -439,22 +439,6 @@ void mergeRecord(Record &into, const Record &from) {
                                        static_cast<int>(v->source),
                                        static_cast<int>(v->target))
                                  : std::string("none");
-        });
-
-    mergeItem(
-        uri,
-        "grant",
-        into.grant,
-        from.grant,
-        std::shared_ptr<const AttrGrant>{},
-        [](const std::shared_ptr<const AttrGrant> &a, const std::shared_ptr<const AttrGrant> &b) {
-            if (a == nullptr || b == nullptr) {
-                return a == b;
-            }
-            return a->key == b->key; // the value function cannot be compared
-        },
-        [](const std::shared_ptr<const AttrGrant> &v) {
-            return v != nullptr ? v->key : std::string("none");
         });
 
     mergeItem(

@@ -1088,15 +1088,15 @@ timeout_ms = 10000
 
 [[tests]]
 name = "generic_decorated"
-desc = "Decorating a generic function is refused by name: a decorator takes the function as its value, and a function that declares type parameters is instantiated where a call fixes them (design principles 6.1, 5.5)."
+desc = "A decorator on a generic function is refused at the annotation: the attribute-decorator mechanism is gone (release 0.3.0), so the function is never decorated and the message names the tag form instead."
 kind = "negative"
 case = "../../../cases/compile/generics/err_decorated.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::GenericFunctionUnsupported"
+expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
 expect_diagnostic_line = 5
 expect_diagnostic_column = 1
-expect_output_contains = ["The generic function 'id' cannot be decorated"]
+expect_output_contains = ["InvalidAnnotation", "write the tag '#deco'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 

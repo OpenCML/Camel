@@ -32,15 +32,11 @@
  * The attributes of a node are one interned set (AttrSetId, 0 for none): a node costs one
  * 32-bit id, and a graph where no node has any stores nothing (GCGraph::nodeAttrs).
  *
- * The program grants attributes with a decorator whose operator is declared to grant them
- * (OperatorTable::declareGrant): to the nodes written in the function or block it decorates,
- * the arms, loop bodies and lambdas written there included, and not to the functions they
- * call (lexical, as design principles 7.5 says of numeric permissions).
- *
- * A tag (camel/core/tags.h, design principles 6.2) is the other way: `#tag` before a function,
- * type, field or block writes facts as attributes when the declaration says `on nodes`. A C++
- * module declares both at once with tag::declareNodeTag, which registers the key and the grant
- * of the decorator that is the tag's `@` form.
+ * The program grants attributes with a tag (camel/core/tags.h, design principles 6.2): `#tag`
+ * before a function, type, field or block writes facts as attributes when the declaration says
+ * `on nodes`; a C++ module declares the key with tag::declareNodeTag. The attribute-decorator
+ * mechanism (a decorator whose operator was declared to grant an attribute, `OperatorTable::
+ * declareGrant`) is removed in release 0.3.0.
  */
 
 #pragma once
