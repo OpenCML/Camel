@@ -18,7 +18,10 @@
 // the two runs' programs, a program the run did not reach, or an intersection and a per-program
 // record that cannot be computed at all (a comparison that cannot be made is not a pass); it exits 0
 // when the baseline held or when the run is one this ratchet does not cover (a slow run, or another
-// seed range, both of which say so). This script passes that code through, prints the tool's own
+// seed range, both of which say so); and it exits 3 when there was nothing to compare against -- no
+// baseline recorded, or one recorded on the heap this tree replaced. That last code is "not read" and
+// not "failed": the run was not judged either way, and the code this script adds below is 2 for a run
+// whose numbers could not be read at all. This script passes that code through, prints the tool's own
 // output verbatim, and adds one machine-readable line naming the three numbers so a lane can paste
 // them.
 //
