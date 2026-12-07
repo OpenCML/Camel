@@ -11,7 +11,7 @@ tensor programs. A block specifies a bounded logical domain, element type and
 validity information. It does not specify a CUDA block, warp, register layout or
 address space. Physical scheduling is a separate Tiles input.
 
-`@kernel` and `Tile<T, ...>` are provisional surface spellings only. An initial
+`Tile<T, ...>` is a provisional surface spelling only, and the kernel marker is written `#kernel`, a tag on the declaration. An initial
 prototype can be expressed using graph APIs once their contracts are stable;
 there is no need to introduce an independent kernel-language parser.
 
