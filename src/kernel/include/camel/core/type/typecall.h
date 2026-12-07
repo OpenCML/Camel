@@ -77,6 +77,14 @@ class TypeCallType final : public OtherType {
                                   : std::span<const TypeValue>();
     }
 
+    /// The type a deferred application computes once the values it waits for are known: the
+    /// declaration it holds (`makeTypeFunctionCall`) applied to the type arguments it keeps and to
+    /// `values`, in the order the declaration writes its value parameters. A number reaches the
+    /// body where an extent stands; a bool reaches it as the answer of a case's guard, which the
+    /// build gives while the case is selected (`typevar.h`, `typeCaseGuardEvaluator`). Null when
+    /// this is not a deferred application, or when the declaration does not accept the arguments.
+    Type *evaluateWithValues(std::span<const TypeValue> values) const;
+
     /// Type packs (design principles 5.6, program transforms): a pack is the application
     /// `$pack<T1, T2, ...>` of its members, what `ParamsOf<F>` and `WithOf<F>` compute and what a
     /// pack variable (`A` of `::<..A>`) is bound to; `..E` written in a type is the application

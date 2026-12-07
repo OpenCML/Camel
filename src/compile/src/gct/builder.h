@@ -197,6 +197,12 @@ class Builder {
     std::shared_ptr<std::set<std::string>> dimPacks_;
     std::shared_ptr<std::map<std::string, size_t>> dimUses_;
     bool dimBindAllowed_ = false;
+    // The `constas` parameters of the signature being visited, beside the dimension names they
+    // are recorded with: a value written as one of their names in the signature's own result type
+    // is a value only the call knows, so a type function applied to it waits for the call
+    // (visitSpecType, `TypeValue::ofParam`). Only a bool parameter is read this way, because a
+    // number can stand as an extent where the type writes it. Empty outside a signature.
+    std::set<std::string> signatureConstasNames_;
 
     // Where the value of what is being lowered goes, as far as the warning
     // ExitInUnusedBranch needs it. A `return` in a branch arm ends the arm and

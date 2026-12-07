@@ -975,7 +975,11 @@ c42f9cfae320eaf8 ok test/cases/compile/constas/constas_type_position.cml
 afd1b26805765c98 ok test/cases/compile/constas/constas_type_values.cml
 900eef1d89ac71fd ok test/cases/compile/constas/constas_type_visible.cml
 9a5be06eff80a92a ok test/cases/compile/constas/constas_unused.cml
+e9c32663e2914717 ok test/cases/compile/constas/constas_value_named.cml
 061f3e26f298fbe7 ok test/cases/compile/constas/constas_value_not_constant.cml
+01bcf2f3debd407e ok test/cases/compile/constas/constas_value_result_default.cml
+59f472b4791a199e ok test/cases/compile/constas/constas_value_result_false.cml
+dce734fd38dc09af ok test/cases/compile/constas/constas_value_result_true.cml
 7399c5ef8edd99cf ok test/cases/compile/constas/constas_with_any_position.cml
 a6a02c47f2a38986 ok test/cases/compile/constas/constas_with_param.cml
 9734e4841f851e56 ok test/cases/compile/constas/constas_with_rest.cml

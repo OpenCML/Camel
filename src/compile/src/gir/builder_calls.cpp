@@ -1189,9 +1189,14 @@ std::optional<Builder::CalleeSet> Builder::declarationsOfCallee(node_handle_t ca
         return std::nullopt;
     }
     // The names of a declaration, filled from the signature it is: one that records none for some
-    // position is not one a named argument can reach.
+    // position is not one a named argument can reach. A `constas` parameter has a position and a
+    // name like any other parameter -- the call names the value it gives, and what the signature
+    // leaves out of the instance's own call list is a fact about the instance, not about which
+    // name reaches which position (design principles 4.4, 5.4) -- so a declaration that takes one
+    // is readable by name; a rest parameter still is not, because it stands for however many
+    // arguments a call writes.
     const auto withNamesOf = [](FunctionType *funcType, CalleeDeclaration &declaration) {
-        if (funcType == nullptr || funcType->hasRest() || funcType->hasConstas()) {
+        if (funcType == nullptr || funcType->hasRest()) {
             return;
         }
         declaration.readable = camel::core::type::namesOfSignature(
