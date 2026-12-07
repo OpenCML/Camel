@@ -1,0 +1,40 @@
+{
+  "comment": [
+    "The home each file belongs to, written down once, for the guards and for the build.",
+    "A guard that pairs `graph.h` with `graph.cpp` by name is guessing: after `graph.cpp` was split",
+    "into `graph_edges.cpp` and `control.cpp` the pair stopped naming every file of the class, and",
+    "sixteen true readers of the class's own state were reported as crossings. The fix is not a list",
+    "of the sixteen -- a whitelist would swallow the next real crossing -- it is the pedigree those",
+    "files have: a split records that the fragments are the file they came from.",
+    "The split table and the directory table are one file because they answer one question ('which",
+    "files are the same home'), and two copies of that answer drift. Read by",
+    "`scripts/lib/home-ownership.mjs` (validated on load) and by the build's source collection."
+  ],
+  "schema": 1,
+  "scannedRoots": ["src"],
+  "extensions": [".cpp", ".h"],
+  "splits": {
+    "src/kernel/runtime/graph.cpp": {
+      "fragments": ["src/kernel/runtime/graph_edges.cpp", "src/kernel/runtime/control.cpp"],
+      "reason": "the class's edge bookkeeping and its control decisions were split out of graph.cpp; they read the same state the class declares"
+    }
+  },
+  "enumHomes": {
+    "GCNodeKind": {
+      "declaredIn": ["src/kernel/graph/include/camel/graph/stored_kinds.h"],
+      "reason": "the enum's numbers are declared here and its names are tabled in src/kernel/graph/node_kind_table.h; a switch over the stored kind belongs to that family, however the source spelled it"
+    }
+  },
+  "knownOutside": {
+    "src/stdlib/graph/nodekind.cpp": {
+      "reason": "the table that names the stored kinds lives in stdlib while the enum it names is declared in src/kernel/graph; a name table is a second truth beside the enum and should move with it",
+      "migration": "MIGRATION-PENDING"
+    }
+  },
+  "directoryHomes": {
+    "src/kernel/runtime": {
+      "home": "src/kernel/runtime",
+      "reason": "the graph runtime is one library: its files are split by topic and none of them owns another"
+    }
+  }
+}

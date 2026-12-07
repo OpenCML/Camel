@@ -36,7 +36,7 @@ inline constexpr RegionKindPair kRegionKinds[] = {
     {camel::runtime::GCRegionKind::LoopBody, RegionKind::LoopBody},
     {camel::runtime::GCRegionKind::EachBody, RegionKind::EachBody},
     {camel::runtime::GCRegionKind::EachCond, RegionKind::EachCond},
-    {camel::runtime::GCRegionKind::Inline, RegionKind::Root},
+    {camel::runtime::GCRegionKind::Inline, RegionKind::Inline},
     {camel::runtime::GCRegionKind::Block, RegionKind::Root},
     {camel::runtime::GCRegionKind::Atomic, RegionKind::Root},
     {camel::runtime::GCRegionKind::Dead, RegionKind::Root},
@@ -52,5 +52,18 @@ inline constexpr RegionKind regionKindOf(camel::runtime::GCRegionKind stored) {
     }
     return RegionKind::Root;
 }
+// Each row is asserted here, so a kind that is renamed or added cannot quietly answer "Root": the
+// table is the one place these two enums are related, and a relation with a hole is how a reader of
+// inlined code came to test a condition that was never true.
+static_assert(regionKindOf(camel::runtime::GCRegionKind::Root) == RegionKind::Root);
+static_assert(regionKindOf(camel::runtime::GCRegionKind::Arm) == RegionKind::Arm);
+static_assert(regionKindOf(camel::runtime::GCRegionKind::LoopCond) == RegionKind::LoopCond);
+static_assert(regionKindOf(camel::runtime::GCRegionKind::LoopBody) == RegionKind::LoopBody);
+static_assert(regionKindOf(camel::runtime::GCRegionKind::EachBody) == RegionKind::EachBody);
+static_assert(regionKindOf(camel::runtime::GCRegionKind::EachCond) == RegionKind::EachCond);
+static_assert(regionKindOf(camel::runtime::GCRegionKind::Inline) == RegionKind::Inline);
+static_assert(regionKindOf(camel::runtime::GCRegionKind::Block) == RegionKind::Root);
+static_assert(regionKindOf(camel::runtime::GCRegionKind::Atomic) == RegionKind::Root);
+static_assert(regionKindOf(camel::runtime::GCRegionKind::Dead) == RegionKind::Root);
 
 } // namespace camel::graph
