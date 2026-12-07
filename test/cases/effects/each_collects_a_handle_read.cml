@@ -1,0 +1,14 @@
+/**
+ * The probe without a call in the body: the round reads the reference `main` holds and its value is
+ * what the repetition collects. Nothing in the body is a tail call and nothing is an Atomic region,
+ * so the repetition is one the parallel scheduler may hand to blocks -- and the round then reads
+ * `counter` from a frame the block was given rather than from the one the walk is in. Prints `[7]`
+ * when the round got the reference.
+ */
+
+import state
+
+func main() sync {
+    let counter = state::ref(7)
+    println(each for round in [0] do state::get(counter))
+}
