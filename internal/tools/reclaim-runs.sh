@@ -52,6 +52,21 @@ lock_pid_for_tree() {   # $1 = checkout name; prints the pid the tree lock recor
     sed -n 's/.*pid=\([0-9][0-9]*\).*/\1/p' "$lock" | head -n 1
 }
 
+# Every checkout lock names the run that holds it as `run=<pid>-<yyyymmddHHMMSS>`. A pair's stem is
+# `<yyyymmdd>-<HHMMSS>-<pid>`, the same run under another spelling. A pair whose run still holds a
+# checkout lock is alive, whatever its own files say.
+live_lock_stems() {
+    local f pid run
+    for f in /tmp/camel-tree-*.lock; do
+        [ -s "$f" ] || continue
+        pid=$(sed -n 's/.*pid=\([0-9][0-9]*\).*/\1/p' "$f" | head -n 1)
+        run=$(sed -n 's/.*run=\([0-9][0-9]*-[0-9]\{14\}\).*/\1/p' "$f" | head -n 1)
+        [ -n "$pid" ] && [ -n "$run" ] || continue
+        ps -p "$pid" > /dev/null 2>&1 || continue
+        printf '%s-%s-%s\n' "$(printf %s "$run" | cut -c1-8)" "$(printf %s "$run" | cut -c9-14)" "$(printf %s "$run" | sed 's/^[0-9]*-//')"
+    done
+}
+
 tree_of_stem() {   # the run's checkout name is inside the record's `run=` line when present
     local f="$1.pids" self
     [ -f "$f" ] || return 1
@@ -59,25 +74,21 @@ tree_of_stem() {   # the run's checkout name is inside the record's `run=` line 
 }
 
 judged_ended() {   # $1 = stem; 0 = ended, 1 = alive; prints the judgement line
-    local stem="$1" live tree lp
-    if [ ! -f "$stem.pids" ]; then
-        echo "alive: $stem has no .pids -- nothing recorded, not removed"
-        return 1
-    fi
+    local stem="$1" live
     live=$(alive_pids "$stem" | tr '\n' ' ')
     if [ -n "$live" ]; then
         echo "alive: $stem still has running pid(s) $live"
         return 1
     fi
-    tree=$(tree_of_stem "$stem") || tree=''
-    if [ -n "$tree" ]; then
-        lp=$(lock_pid_for_tree "$tree") || lp=''
-        if [ -n "$lp" ] && ps -p "$lp" > /dev/null 2>&1; then
-            echo "alive: $stem has no running pid of its own, but its checkout lock names running pid $lp"
-            return 1
-        fi
+    if printf '%s\n' "${LIVE_LOCKS:-}" | grep -qxF "$stem"; then
+        echo "alive: $stem's run still holds a checkout lock"
+        return 1
     fi
-    echo "ended: $stem records no running pid and no running lock holder"
+    if [ ! -f "$stem.pids" ]; then
+        echo "ended: $stem has no .pids (its run deleted the record as it finished), no running pid, no lock held"
+        return 0
+    fi
+    echo "ended: $stem records no running pid, no checkout lock is held by its run"
     return 0
 }
 
@@ -163,6 +174,7 @@ if [ "${1:-}" = "--self-test" ]; then self_test; exit 0; fi
 
 echo "host=$(hostname)"
 echo "=== df before ==="; df -P -k "$HOME" | tail -1
+LIVE_LOCKS=$(live_lock_stems)   # read once: the locks are the same for every pair in a pass
 echo "=== finished run records ==="
 reclaim_pairs "$runs_dir"
 echo "=== unclaimed directories: listed, never removed ==="
