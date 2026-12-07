@@ -29,6 +29,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from '../../scripts/lib/child-process.mjs';
 import { fileURLToPath } from 'node:url';
+import { copyWithImports } from './fixture-modules.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(here, '..', '..');
@@ -59,24 +60,7 @@ fs.rmSync(WORK, { recursive: true, force: true });
 write('src/stdlib/std.cml', '// the fixture tree\'s library, here so the tool finds this root\n');
 // The tool and everything it imports, so that its own root is the fixture and not this repository: a
 // copy that dropped one import would fail as a module error, which says nothing about the selection.
-function copyWithImports(start) {
-    const seen = new Set();
-    const queue = [start];
-    const copy = (file) => {
-        const dest = path.join(WORK, path.relative(REPO_ROOT, file));
-        fs.mkdirSync(path.dirname(dest), { recursive: true });
-        fs.copyFileSync(file, dest);
-    };
-    while (queue.length) {
-        const from = queue.shift();
-        if (seen.has(from)) continue;
-        seen.add(from);
-        copy(from);
-        const text = fs.readFileSync(from, 'utf8');
-        for (const match of text.matchAll(/from\s+'(\.[^']+)'/g)) queue.push(path.resolve(path.dirname(from), match[1]));
-    }
-}
-copyWithImports(path.join(REPO_ROOT, 'test', 'tools', 'backend-differential.mjs'));
+copyWithImports(REPO_ROOT, WORK, ['test/tools/backend-differential.mjs']);
 
 write('test/cases/prog.cml', '// the program the block names as its first argument\nfn main() {}\n');
 write('test/cases/prog2.cml', '// a program named beside the plan\nfn main() {}\n');

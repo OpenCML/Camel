@@ -142,11 +142,11 @@ test('a behind branch carries its distance and no overrun', () => {
     assert.doesNotMatch(line, /!!/)
 })
 
-test('development with no commit for a day is flagged, the branch found by name', () => {
+test('development with no commit for two hours is flagged, the branch found by name', () => {
     const line = run(root, []).out.split('\n').find((l) => l.includes(' quiet '))
     assert.match(line, /^!/)
     assert.match(line, /dm\/quiet/)
-    assert.match(line, /开发一天无新提交/)
+    assert.match(line, /开发两小时无新提交/)
 })
 
 test('a remote-only branch matching the item name is found', () => {

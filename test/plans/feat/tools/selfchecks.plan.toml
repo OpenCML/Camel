@@ -1050,13 +1050,13 @@ timeout_ms = 120000
 [[tests]]
 name = "selfchecks.pre_push_js_syntax"
 tier = "slow"
-desc = "`test/tools/pre-push-js-syntax.test.mjs`: the pre-push hook refuses a push whose JavaScript does not parse (two copies of one declaration left by a merge), names the file with node's answer, and lets the same push through once it parses; a .js module and a .js script that parse are both pushed."
+desc = "`test/tools/pre-push-js-syntax.test.mjs`: the pre-push hook refuses a push whose JavaScript does not parse (two copies of one declaration left by a merge), names the file with node's answer, and lets the same push through once it parses; a .js module and a .js script that parse are both pushed. Seven checks: the four on a push to a ref the remote already has, and three on a ref it does not have yet -- what that ref adds is read from the published line it shares, a file it adds that does not parse is refused by name, and with no published line known the whole ref is read."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/pre-push-js-syntax.test.mjs"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["4/4 checks passed"]
+expect_stdout_contains = ["7/7 checks passed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
