@@ -2351,6 +2351,13 @@
         "plan": "test/plans/feat/trans/cml.plan.toml",
         "split": false,
         "derived": true
+      },
+      {
+        "old": "modules.onnx/refuse_each_range",
+        "new": "modules.onnx/export_each_range",
+        "plan": "test/plans/feat/modules/onnx.plan.toml",
+        "split": false,
+        "derived": true
       }
       ]
 }

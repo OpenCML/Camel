@@ -202,15 +202,31 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
-name = "refuse_each_range"
-desc = "A comprehension over a range is refused by name. `[i * 2 for i in 0..n]` has the positions of the interval as its rounds and no array of them ever exists (design principles 4.2), while the export lowers a comprehension whose rounds are the elements of an array. The bound comes from the model input, so the interval cannot be folded away before the export sees it."
+name = "export_each_range"
+desc = "A comprehension over a range exports as the LOOP it is. `[i * 2 for i in 0..n]` has the positions of the interval as its rounds and no array of them ever exists (design principles 4.2), and the collection slot the LOOP carries is what the rounds' values are collected in: the model is one `Loop` whose trip count the model computes (`Sub`, the `n - 0` the interval is) and whose body appends one value a round, with nothing unrolled, no array kernel, and the mark the comprehension wrote (`repetition.ordered=comprehension`) in the node's metadata. The bound comes from the model input, so the interval is not folded away and the model counts its own rounds; the values on the exported model for n = 0, 1 and 7 are `[]`, `[0]` and `[0, 2, 4, 6, 8, 10, 12]`, what the interpreter prints."
 kind = "behavior"
-case = "../../../cases/modules/onnx/refuse_each_range.cml"
+case = "../../../cases/modules/onnx/export_each_range.cml"
 backends = false
-args = ["${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/refuse_each_range.onnx", "std::nop"]
-expect_exit = 1
-expect_stderr_contains = ["a comprehension over a range is not translated"]
+args = ["${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/export_each_range.onnx", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_each_range.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const path = await import('path')
+const url = await import('url')
+const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
+const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
+const model = readOnnxModel(path.join(input.test_tmp, 'export_each_range.onnx'))
+const count = (op) => model.ops.filter((o) => o === op).length
+assert(count('Loop') === 1, `the rounds are one loop, got ${model.ops}`)
+assert(count('Sub') === 1, `the model counts its own rounds, got ${model.ops}`)
+assert(count('Mul') === 0 && count('Gather') === 0 && count('Concat') === 0, `the rounds are not unrolled, got ${model.ops}`)
+assert(count('Map') === 0 && count('ReduceSum') === 0, `no array kernel is left, got ${model.ops}`)
+const marks = Object.values(model.metadata).filter((v) => String(v).includes('repetition.ordered=comprehension'))
+assert(marks.length === 1, `the loop carries the mark the comprehension wrote, got ${JSON.stringify(model.metadata)}`)
+}
+"""
 timeout_ms = 30000
 
 [[tests]]
