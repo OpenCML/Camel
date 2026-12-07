@@ -1,0 +1,34 @@
+/**
+ * A comprehension with an `if`: the rounds the condition accepts are the rounds that append and the
+ * rounds it drops append nothing, so the array's length is the number of accepted rounds -- a value
+ * the model decides while it runs, not a length the program states.
+ *
+ * The three printed lines are the boundaries a filter can have and the ordinary case between them: a
+ * condition no round accepts (`[]`), one every round accepts (the whole space, doubled), and one that
+ * accepts the larger half. The export is of the same function with the condition's bound as an input,
+ * so one model runs all three.
+ */
+import { get_env } from env
+import { export_model } from onnx
+import { reshape } from tensor
+
+func filtered(xs: f32[4], keep: f32[1]) => f32[...] {
+    return [x * 2.0 for x in xs if x > keep[0]]
+}
+
+func main() => string! sync {
+    let xs = reshape<[4]>([1.0, 2.0, 3.0, 4.0] as f32[])
+    let nothing = reshape<[1]>([1000.0] as f32[])
+    let everything = reshape<[1]>([-1000.0] as f32[])
+    let half = reshape<[1]>([2.0] as f32[])
+    println(filtered(xs, nothing))
+    println(filtered(xs, everything))
+    println(filtered(xs, half))
+    return match export_model<out: get_env('ONNX_OUT') ?? ''>(
+        func (xs: f32[4], keep: f32[1]) => f32[...] { filtered(xs, keep) }, (xs, half)) {
+        case error e => {
+            return e
+        }
+        case v => 'exported'
+    }
+}

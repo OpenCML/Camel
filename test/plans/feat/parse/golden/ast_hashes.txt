@@ -3962,6 +3962,7 @@ ea755a540b576107 ok test/cases/modules/onnx/export_ctrl_effect.cml
 560a13ab5e82755b ok test/cases/modules/onnx/export_dynamic.cml
 c9656bb731ad5448 ok test/cases/modules/onnx/export_dynamic_recursion.cml
 9e14db3b00568d18 ok test/cases/modules/onnx/export_dynamic_recursion_save.cml
+67372c8401a3ad23 ok test/cases/modules/onnx/export_each_if.cml
 24a4c39dbaa346d9 ok test/cases/modules/onnx/export_each_map.cml
 0d1f35ed723c383a ok test/cases/modules/onnx/export_each_map_dynamic.cml
 bbff0b19e8e971ec ok test/cases/modules/onnx/export_each_range.cml
@@ -4059,7 +4060,6 @@ e11c76f0ec834ecd ok test/cases/modules/onnx/ort_struct_casts.cml
 1789a3bceeff0ef9 ok test/cases/modules/onnx/ort_time_axis.cml
 f9cd35def9e2d4f0 ok test/cases/modules/onnx/ort_train_dynamic.cml
 18fc33a46b7dcd0b ok test/cases/modules/onnx/pass_diagnostics.cml
-176899dcdd77e9f7 ok test/cases/modules/onnx/refuse_each_if.cml
 77e94273ec9b568d ok test/cases/modules/onnx/refuse_each_string_element.cml
 35b5399bbaa65ae7 ok test/cases/modules/onnx/cc/backward_collect.cml
 c2cb88d456da9840 ok test/cases/modules/onnx/cc/model_absent_runtime.cml

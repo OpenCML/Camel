@@ -2358,6 +2358,24 @@
         "plan": "test/plans/feat/modules/onnx.plan.toml",
         "split": false,
         "derived": true
+      },
+      {
+        "old": "modules.onnx/refuse_each_if",
+        "plan": "test/plans/feat/modules/onnx.plan.toml",
+        "removed": true,
+        "why": "The refusal it pinned is the one `evalEachNode` makes for a comprehension whose join is not `collect`, and the lowering no longer writes an EACH node for a comprehension at all (`e9713fd4eb`): the path is unreachable, so the case asks for a sentence no program can produce and would be red forever without saying anything about the tree. What it was trying to say is now said by `export_each_if` and `ort_each_if`, which measure the behaviour instead of the refusal."
+      },
+      {
+        "new": "modules.onnx/export_each_if",
+        "plan": "test/plans/feat/modules/onnx.plan.toml",
+        "added": true,
+        "why": "The reading the deleted refusal could not express: a comprehension with an `if` exports, and the model's rounds are the ones the condition accepts -- printed for both boundaries a filter has (no round appends, every round appends) and the accepting half. It is red until the collection slot can carry a round that appends nothing."
+      },
+      {
+        "new": "modules.onnx/ort_each_if",
+        "plan": "test/plans/feat/modules/onnx.plan.toml",
+        "added": true,
+        "why": "The values half of the same case: the exported model of a comprehension with an `if` runs on ONNX Runtime for the same three bounds and is compared, value by value, with the values the interpreter printed for the same program."
       }
       ]
 }
