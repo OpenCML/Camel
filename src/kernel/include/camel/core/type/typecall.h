@@ -25,6 +25,7 @@
 #pragma once
 
 #include "camel/core/type/other.h"
+#include "camel/core/type/typevalue.h"
 
 #include <cstdint>
 #include <functional>
@@ -42,10 +43,16 @@ class TypeFunctionType;
 class TypeCallType final : public OtherType {
   public:
     static TypeCode typeCode();
-    static TypeCallType *create(std::string_view name, std::span<Type *const> arguments);
-    /// A source type function kept with its arguments until they are concrete.
-    static TypeCallType *
-    makeTypeFunctionCall(TypeFunctionType *function, std::span<Type *const> arguments);
+    static TypeCallType *create(
+        std::string_view name, std::span<Type *const> arguments,
+        std::span<const TypeValue> values = {});
+    /// A source type function kept with its arguments until they are concrete, and with the
+    /// compile-time values the use gives (`Pair<typeof e, const true>`): a value a deferred
+    /// application keeps is part of what it says, so two applications that differ only in a value
+    /// are two types.
+    static TypeCallType *makeTypeFunctionCall(
+        TypeFunctionType *function, std::span<Type *const> arguments,
+        std::span<const TypeValue> values = {});
 
     /// A type function a module computes: given the concrete argument types it answers the type, or
     /// nullptr with `error` set when it does not accept them.
@@ -62,6 +69,13 @@ class TypeCallType final : public OtherType {
     evaluate(std::string_view name, std::span<Type *const> arguments, std::string &error);
 
     const std::string &name() const { return *name_; }
+
+    /// The compile-time values this application keeps, in the order the declaration writes them;
+    /// empty when it was applied to types only (`f32[3]` is an array, not an application).
+    std::span<const TypeValue> valuesSpan() const {
+        return values_ != nullptr ? std::span<const TypeValue>(values_, valueCount_)
+                                  : std::span<const TypeValue>();
+    }
 
     /// Type packs (design principles 5.6, program transforms): a pack is the application
     /// `$pack<T1, T2, ...>` of its members, what `ParamsOf<F>` and `WithOf<F>` compute and what a
@@ -87,10 +101,18 @@ class TypeCallType final : public OtherType {
     OtherType *cloneWithParams(std::span<Type *const> params) const override;
 
   private:
-    TypeCallType(const std::string *name, size_t paramCount, Type **params)
-        : OtherType(typeCode(), paramCount, params), name_(name) {}
+    TypeCallType(
+        const std::string *name, size_t paramCount, Type **params, size_t valueCount,
+        TypeValue *values)
+        : OtherType(typeCode(), paramCount, params), name_(name), valueCount_(valueCount),
+          values_(values) {}
+
+    /// A copy of `values` in the space a type lives in, like `OtherType::copyParams`.
+    static TypeValue *copyValues(std::span<const TypeValue> values);
 
     const std::string *name_;
+    size_t valueCount_ = 0;
+    TypeValue *values_ = nullptr;
 };
 
 /// The guard of a `match type` case (`case pattern when predicate => ...`), as the type layer

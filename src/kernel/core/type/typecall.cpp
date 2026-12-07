@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <vector>
 
@@ -273,31 +274,53 @@ std::span<Type *const> TypeCallType::packMembers(const Type *type) {
                         : std::span<Type *const>{};
 }
 
-TypeCallType *TypeCallType::create(std::string_view name, std::span<Type *const> arguments) {
+TypeValue *TypeCallType::copyValues(std::span<const TypeValue> values) {
+    if (values.empty()) {
+        return nullptr;
+    }
+    void *mem = mm::permSpace().alloc(values.size() * sizeof(TypeValue), alignof(TypeValue));
+    GUARD(mem != nullptr, "Failed to allocate the values of a TypeCallType from permSpace");
+    std::uninitialized_copy(values.begin(), values.end(), static_cast<TypeValue *>(mem));
+    return static_cast<TypeValue *>(mem);
+}
+
+TypeCallType *TypeCallType::create(
+    std::string_view name, std::span<Type *const> arguments, std::span<const TypeValue> values) {
     const std::string *text = TypeTable::instance().internText(name);
     std::vector<uintptr_t> parts;
-    parts.reserve(arguments.size() + 1);
+    parts.reserve(2 + arguments.size() + values.size() * 2);
     parts.push_back(reinterpret_cast<uintptr_t>(text));
+    // The word after the name says whether the application keeps values, so that one applied to
+    // types only and one that also states values can never intern as the same type.
+    parts.push_back(values.empty() ? 0 : 1);
     for (Type *argument : arguments) {
         parts.push_back(typeKeyWord(TypeTable::instance().canonical(argument)));
+    }
+    for (const TypeValue &value : values) {
+        parts.push_back(value.isBool() ? 1 : 0);
+        parts.push_back(
+            value.isBool() ? static_cast<uintptr_t>(value.truth)
+                           : static_cast<uintptr_t>(value.number));
     }
     return static_cast<TypeCallType *>(
         TypeTable::instance().internOther(typeCode(), parts, [&]() -> Type * {
             Type **params = OtherType::copyParams(arguments);
             void *mem     = mm::permSpace().alloc(sizeof(TypeCallType), alignof(TypeCallType));
             GUARD(mem != nullptr, "Failed to allocate TypeCallType from permSpace");
-            return new (mem) TypeCallType(text, arguments.size(), params);
+            return new (mem)
+                TypeCallType(text, arguments.size(), params, values.size(), copyValues(values));
         }));
 }
 
-TypeCallType *
-TypeCallType::makeTypeFunctionCall(TypeFunctionType *function, std::span<Type *const> arguments) {
+TypeCallType *TypeCallType::makeTypeFunctionCall(
+    TypeFunctionType *function, std::span<Type *const> arguments,
+    std::span<const TypeValue> values) {
     GUARD(function != nullptr, "A deferred type application needs its declaration.");
     type_vec_t deferred;
     deferred.reserve(arguments.size() + 1);
     deferred.push_back(function);
     deferred.insert(deferred.end(), arguments.begin(), arguments.end());
-    return create(kTypeApplyName, deferred);
+    return create(kTypeApplyName, deferred, values);
 }
 
 std::string TypeCallType::toString() const {
@@ -316,6 +339,12 @@ std::string TypeCallType::toString() const {
     for (size_t i = first; i < paramCount_; ++i) {
         text += (i > first ? ", " : "") + (params_[i] != nullptr ? params_[i]->toString() : "?");
     }
+    // The values the application keeps are written after the types, in the order the declaration
+    // writes them: a type that says `Buf<f32>` and one that says `Buf<f32, true>` are two types,
+    // and what a report or a graph prints says which one.
+    for (size_t i = 0; i < valueCount_; ++i) {
+        text += (paramCount_ > first || i > 0 ? ", " : "") + values_[i].toString();
+    }
     return text + ">";
 }
 
@@ -323,6 +352,11 @@ std::string TypeCallType::mangle() const {
     std::string text = "TC" + std::to_string(name_->size()) + *name_;
     for (size_t i = 0; i < paramCount_; ++i) {
         text += "_" + (params_[i] != nullptr ? params_[i]->mangle() : std::string("X"));
+    }
+    // A value the application keeps is part of what it says, so two applications that differ only
+    // in one get two manglings: `TC..._V1_1` is the one that keeps `true`.
+    for (size_t i = 0; i < valueCount_; ++i) {
+        text += std::string("_V") + (values_[i].isBool() ? "b" : "i") + values_[i].toString();
     }
     return text;
 }
@@ -337,7 +371,7 @@ bool TypeCallType::assignableFrom(Type *sourceType) const { return sourceType ==
 CastSafety TypeCallType::castSafetyFrom(Type *) const { return CastSafety::Forbidden; }
 
 OtherType *TypeCallType::cloneWithParams(std::span<Type *const> params) const {
-    return create(*name_, params);
+    return create(*name_, params, valuesSpan());
 }
 
 // ---- MatchTypeType ----

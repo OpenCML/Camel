@@ -598,12 +598,77 @@ std::string debugRunTypeIdentitySelfTest() {
         require(Type::create(TypeCode::Never)->mangle() == "n", "`never` does not mangle to \"n\"");
     }
 
+    // A type function application keeps the compile-time values a use gives, and a value is part of
+    // what the application says (design principles 5.4, 5.6). A value is not a length, so a bool
+    // enters a type's identity here and nowhere else: `Tag<f32, true>` and `Tag<f32, false>` apply
+    // one declaration to one type argument and differ only in the value, and they are two types.
+    // Both directions are read below, because "not equal" alone would also be true of an
+    // application that is a new object every time it is asked for.
+    size_t valueReadings = 0;
+    {
+        TypeFunctionType *tag =
+            TypeFunctionType::create("Tag", {"T", "on"}, Type::Int64(), {false, true});
+        Type *float32         = Type::Float32();
+        Type *arguments[]     = {float32};
+        const TypeValue truth = TypeValue::ofBool(true);
+        const TypeValue lie   = TypeValue::ofBool(false);
+        Type *statedTrue      = TypeCallType::makeTypeFunctionCall(tag, arguments, {&truth, 1});
+        Type *statedAgain     = TypeCallType::makeTypeFunctionCall(tag, arguments, {&truth, 1});
+        Type *statedFalse     = TypeCallType::makeTypeFunctionCall(tag, arguments, {&lie, 1});
+        Type *statedNoValue   = TypeCallType::makeTypeFunctionCall(tag, arguments);
+        // One declaration, one type argument, one value: one type, whatever the id it is asked by.
+        require(
+            statedTrue == statedAgain,
+            "one application asked twice is two types: " + show(statedTrue));
+        require(
+            statedTrue->equals(statedAgain) && sameCanonicalType(statedTrue, statedAgain),
+            "one application asked twice is two types: " + show(statedTrue));
+        // Only the value differs, and that is a difference: two types, two ids.
+        require(
+            !statedTrue->equals(statedFalse),
+            "two values of one parameter are one type: " + show(statedTrue) + " and " +
+                show(statedFalse));
+        require(
+            !sameCanonicalType(statedTrue, statedFalse),
+            "two values of one parameter share a canonical id: " + show(statedTrue) + " and " +
+                show(statedFalse));
+        // An application that states no value is not the one that states one.
+        require(
+            !statedTrue->equals(statedNoValue),
+            "a value the application keeps is not part of it: " + show(statedTrue) + " and " +
+                show(statedNoValue));
+        // The value is part of what the type prints and of what a graph hashes (`mangle`), and each
+        // application says the same thing each time it is asked.
+        require(
+            statedTrue->toString() == statedAgain->toString(),
+            "one application prints two ways: " + show(statedTrue) + " and " + show(statedAgain));
+        require(
+            statedTrue->toString() != statedFalse->toString(),
+            "two values print one way: " + show(statedTrue));
+        require(
+            statedTrue->toString().find("true") != std::string::npos,
+            "the value the application keeps is not printed: " + show(statedTrue));
+        require(
+            statedTrue->mangle() == statedAgain->mangle(),
+            "one application mangles two ways: " + statedTrue->mangle() + " and " +
+                statedAgain->mangle());
+        require(
+            statedTrue->mangle() != statedFalse->mangle(),
+            "two values mangle one way: " + statedTrue->mangle());
+        require(
+            statedNoValue->mangle() != statedTrue->mangle(),
+            "a value the application keeps does not mangle: " + statedTrue->mangle());
+        ++valueReadings;
+    }
+
     return std::format(
-        "{} types, {} pairs, {} guard readings, {} address readings, {} manglings",
+        "{} types, {} pairs, {} guard readings, {} address readings, {} value readings, {} "
+        "manglings",
         types.size(),
         pairs,
         guardReadings,
         addressReadings,
+        valueReadings,
         manglings);
 }
 
