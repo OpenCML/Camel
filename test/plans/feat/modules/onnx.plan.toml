@@ -122,7 +122,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "export_each_map"
-desc = "A comprehension lowered to one EACH node exports: the round of `[x * 2.0 for x in xs]` is a region of the EACH node rather than the `filter`-then-`map` call pair the default lowering writes, and the export emits every round once -- a `Gather` of the element and the round's own nodes -- and joins the results into the array the node's value is. The array states its length, so the model is a static subgraph and no `Loop` is emitted."
+desc = "A comprehension is the LOOP that collects its rounds, and the export keeps that shape: the round of `[x * 2.0 for x in xs]` is the LOOP's body -- the multiply of the element and the append of the round's value into the collection slot -- so the model is one `Loop` and the rounds are not unrolled into a per-round static subgraph (`Mul`, `Gather`, `Unsqueeze`, `Concat` at the top level are the unrolled shape and none is written), no array kernel (`Map`, `ReduceSum`) is left, and the model records the mark the comprehension wrote (`repetition.ordered=comprehension`) in the node's metadata. The values are the round's `2 * x`, compared by `ort_each_map`."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_each_map.cml"
 args = ["${case}"]
@@ -138,11 +138,12 @@ const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs'
 const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
 const model = readOnnxModel(path.join(input.test_tmp, 'export_each_map.onnx'))
 const count = (op) => model.ops.filter((o) => o === op).length
-assert(count('Loop') === 0, `the array states its length: no loop, got ${model.ops}`)
-assert(count('Mul') === 4, `one multiply per round, got ${model.ops}`)
-assert(count('Gather') === 4, `one element per round, got ${model.ops}`)
-assert(count('Unsqueeze') === 4 && count('Concat') === 1, `the rounds joined into the array, got ${model.ops}`)
+assert(count('Loop') === 1, `the rounds are one loop, got ${model.ops}`)
+assert(count('Mul') === 0 && count('Gather') === 0, `the rounds are not unrolled, got ${model.ops}`)
+assert(count('Unsqueeze') === 0 && count('Concat') === 0, `no per-round join is written, got ${model.ops}`)
 assert(count('Map') === 0 && count('ReduceSum') === 0, `no array kernel is left, got ${model.ops}`)
+const marks = Object.values(model.metadata).filter((v) => String(v).includes('repetition.ordered=comprehension'))
+assert(marks.length === 1, `the loop carries the mark the comprehension wrote, got ${JSON.stringify(model.metadata)}`)
 }
 """
 timeout_ms = 10000
@@ -189,27 +190,74 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
 [[tests]]
-name = "refuse_each_if"
-desc = "A comprehension with an `if` is refused by name. `[x for x in xs if x > 0.0]` keeps only the rounds its condition accepts, so its length is decided while the model runs, and an ONNX array is one value on one axis whose length the model states or a Loop decides. The front end writes it as an EACH node whose join is not `collect` (the condition's rounds contribute no element), and the refusal says so at the position of the comprehension."
+name = "export_each_if"
+desc = "A comprehension with an `if` exports as the LOOP it is, and the model keeps only the rounds its condition accepts: `[x * 2.0 for x in xs if x > keep[0]]` appends on the rounds the condition accepts and appends nothing on the rounds it drops, so the array's length is decided while the model runs. The two boundaries a filter can have are printed by the program itself, before the export: a condition no round accepts (`[]`) and one every round accepts (`[2.0, 4.0, 6.0, 8.0]`), with the accepting half in between (`[6.0, 8.0]`). The model is one `Loop` with the round's multiply inside it and no round unrolled, and the condition's bound is an input, so one model runs all three. The values the model gives for those three bounds are compared with the interpreter's in `ort_each_if`."
 kind = "behavior"
-case = "../../../cases/modules/onnx/refuse_each_if.cml"
-backends = false
-args = ["${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/refuse_each_if.onnx", "std::nop"]
-expect_exit = 1
-expect_stderr_contains = ["a comprehension whose join is not `collect` hands out one round's result"]
+case = "../../../cases/modules/onnx/export_each_if.cml"
+args = ["${case}"]
+envs = ["ONNX_OUT=${test_tmp}/export_each_if.onnx"]
+expect_exit = 0
+expect_stdout_contains = ["[]", "[2.0, 4.0, 6.0, 8.0]", "[6.0, 8.0]", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const path = await import('path')
+const url = await import('url')
+const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
+const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
+const model = readOnnxModel(path.join(input.test_tmp, 'export_each_if.onnx'))
+const count = (op) => model.ops.filter((o) => o === op).length
+assert(count('Loop') === 1, `the rounds are one loop, got ${model.ops}`)
+assert(count('Mul') === 0 && count('Gather') === 0 && count('Concat') === 0, `the rounds are not unrolled, got ${model.ops}`)
+assert(count('Map') === 0 && count('ReduceSum') === 0, `no array kernel is left, got ${model.ops}`)
+assert(model.inputs.length === 2, `the bound is an input beside the array, got ${JSON.stringify(model.inputs)}`)
+const marks = Object.values(model.metadata).filter((v) => String(v).includes('repetition.ordered=comprehension'))
+assert(marks.length === 1, `the loop carries the mark the comprehension wrote, got ${JSON.stringify(model.metadata)}`)
+}
+"""
 timeout_ms = 30000
 
 [[tests]]
-name = "refuse_each_range"
-desc = "A comprehension over a range is refused by name. `[i * 2 for i in 0..n]` has the positions of the interval as its rounds and no array of them ever exists (design principles 4.2), while the export lowers a comprehension whose rounds are the elements of an array. The bound comes from the model input, so the interval cannot be folded away before the export sees it."
+name = "ort_each_if"
+tier = "slow"
+desc = "A comprehension with an `if`, exported and run on ONNX Runtime: the model keeps the rounds its condition accepts, so its answer is the interpreter's for the same three bounds the program prints -- a condition no round accepts (the empty array), one every round accepts (the whole space, doubled), and the accepting half. The comparison is the exported model against the interpreter's own printed values, not an analytic expectation, and it is the reading `export_each_if` needs before its shape can be called the right shape."
 kind = "behavior"
-case = "../../../cases/modules/onnx/refuse_each_range.cml"
-backends = false
-args = ["${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/refuse_each_range.onnx", "std::nop"]
-expect_exit = 1
-expect_stderr_contains = ["a comprehension over a range is not translated"]
+tool = "python"
+case = "../../../cases/modules/onnx/ort_each_if.py"
+args = ["${case}"]
+skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
+expect_exit = 0
+expect_stdout_contains = ["ort each if: 0 failing", "PASS"]
+expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 180000
+
+[[tests]]
+name = "export_each_range"
+desc = "A comprehension over a range exports as the LOOP it is. `[i * 2 for i in 0..n]` has the positions of the interval as its rounds and no array of them ever exists (design principles 4.2), and the collection slot the LOOP carries is what the rounds' values are collected in: the model is one `Loop` whose trip count the model computes (`Sub`, the `n - 0` the interval is) and whose body appends one value a round, with nothing unrolled, no array kernel, and the mark the comprehension wrote (`repetition.ordered=comprehension`) in the node's metadata. The bound comes from the model input, so the interval is not folded away and the model counts its own rounds; the values on the exported model for n = 0, 1 and 7 are `[]`, `[0]` and `[0, 2, 4, 6, 8, 10, 12]`, what the interpreter prints."
+kind = "behavior"
+case = "../../../cases/modules/onnx/export_each_range.cml"
+backends = false
+args = ["${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/export_each_range.onnx", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_each_range.onnx"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const path = await import('path')
+const url = await import('url')
+const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
+const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
+const model = readOnnxModel(path.join(input.test_tmp, 'export_each_range.onnx'))
+const count = (op) => model.ops.filter((o) => o === op).length
+assert(count('Loop') === 1, `the rounds are one loop, got ${model.ops}`)
+assert(count('Sub') === 1, `the model counts its own rounds, got ${model.ops}`)
+assert(count('Mul') === 0 && count('Gather') === 0 && count('Concat') === 0, `the rounds are not unrolled, got ${model.ops}`)
+assert(count('Map') === 0 && count('ReduceSum') === 0, `no array kernel is left, got ${model.ops}`)
+const marks = Object.values(model.metadata).filter((v) => String(v).includes('repetition.ordered=comprehension'))
+assert(marks.length === 1, `the loop carries the mark the comprehension wrote, got ${JSON.stringify(model.metadata)}`)
+}
+"""
 timeout_ms = 30000
 
 [[tests]]
