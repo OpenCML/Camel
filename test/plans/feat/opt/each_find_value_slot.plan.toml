@@ -5,8 +5,9 @@
 # hand-built and stand for programs written with those words (src/stdlib/test/each.cpp#build).
 # When `dm/each-syntax` lands, these two cases are to be rewritten against source.
 #
-# `unordered` says the rounds may interleave; it says nothing about the order of the result. A
-# `find` still answers with the smallest matching index, and `race` with the first to succeed.
+# An EACH's rounds may interleave -- the words say so, and the graph keeps no bit saying it -- and
+# that says nothing about the order of the result. A `find` still answers with the smallest matching
+# index, and `race` with the first to succeed.
 
 [[tests]]
 name = "find.value_slot.keyword_form_simulated_by_a_draft"
