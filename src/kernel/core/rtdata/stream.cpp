@@ -124,7 +124,7 @@ void Stream::print(std::ostream &os, const type::Type *type) const {
         os << "stream over a sequence of " << count_ << " element(s), at " << position_;
         return;
     }
-    os << "stream recipe of graph " << camel::runtime::toValue(graphId_) << ", construct "
+    os << "stream recipe of graph " << static_cast<uint32_t>(graphId_) << ", construct "
        << construct_;
 }
 

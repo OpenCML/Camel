@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include "camel/runtime/graph_id.h"
 #include "tuple.h"
 
 #include <cstddef>
@@ -12,6 +11,12 @@
 
 namespace camel::runtime {
 class Program;
+/// GraphId is the kernel's identity of a graph, and this file names one without knowing how it
+/// is defined: an opaque declaration of an enum with a fixed underlying type is complete, so a
+/// member of that type is a member like any other, and the runtime layer stays the layer that
+/// owns the identity. 	oValue and 	oText need the definition, so only a source that prints
+/// one includes the header.
+enum class GraphId : uint32_t;
 } // namespace camel::runtime
 
 namespace rtdata = camel::core::rtdata;
