@@ -65,16 +65,14 @@ static void logInterpreterMetadata() {
         std::string version = py::str(sys.attr("version")).cast<std::string>();
         std::string exe     = py::str(sys.attr("executable")).cast<std::string>();
         std::string prefix  = py::str(sys.attr("prefix")).cast<std::string>();
-        std::string venv    = getEnv("VIRTUAL_ENV");
-        std::string conda   = getEnv("CONDA_PREFIX");
+        // Which environment this is comes from the one place that chooses it, so the tag below
+        // names the same environment whose packages the run reads.
+        const std::optional<ActivePythonEnvironment> active = activePythonEnvironment();
         std::string envTag  = "none";
         std::string envPath = "-";
-        if (!venv.empty()) {
-            envTag  = "venv";
-            envPath = venv;
-        } else if (!conda.empty()) {
-            envTag  = "conda";
-            envPath = conda;
+        if (active.has_value()) {
+            envTag  = active->conda ? "conda" : "venv";
+            envPath = active->path;
         }
         std::string verLine = version;
         if (const auto nl = verLine.find('\n'); nl != std::string::npos) {

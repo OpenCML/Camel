@@ -59,6 +59,30 @@ inline std::string getEnv(const std::string &key, const std::string &defaultVal 
     return getEnvIfSet(key).value_or(defaultVal);
 }
 
+/// The Python environment this process is in, when one is named. A virtual environment and a conda
+/// environment are each named by a variable, and the order one is chosen in is the fallback order
+/// the packaging document gives for them: the `virtualenv`'s, then conda's. The variable names are
+/// written here once, so the places that ask which environment is active and the places that read
+/// that environment's packages cannot answer with two different environments.
+struct ActivePythonEnvironment {
+    std::string path;
+    /// True when the environment came from conda, which keeps its interpreter in another directory
+    /// than a `virtualenv` does.
+    bool conda = false;
+};
+
+inline std::optional<ActivePythonEnvironment> activePythonEnvironment() {
+    if (const std::optional<std::string> venv = getEnvIfSet("VIRTUAL_ENV");
+        venv && !venv->empty()) {
+        return ActivePythonEnvironment{*venv, false};
+    }
+    if (const std::optional<std::string> conda = getEnvIfSet("CONDA_PREFIX");
+        conda && !conda->empty()) {
+        return ActivePythonEnvironment{*conda, true};
+    }
+    return std::nullopt;
+}
+
 inline void setEnv(const std::string &key, const std::string &value) {
 #ifdef _WIN32
     const std::wstring name = camel::utf8::toWide(key);
