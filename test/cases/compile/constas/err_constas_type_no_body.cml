@@ -1,0 +1,9 @@
+/// A value parameter shapes the type the declaration computes, so the declaration needs a
+/// right-hand side that is a type expression; a type the C++ side provides has none, and a value
+/// parameter has nothing to shape (design principles 5.6).
+type Provided<T, constas n: int>
+
+func main() sync {
+    let x: Provided<f32, const 4> = 0.0
+    println(x)
+}

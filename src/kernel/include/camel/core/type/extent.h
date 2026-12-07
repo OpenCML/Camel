@@ -189,6 +189,12 @@ struct ExtentExpr {
     }
 };
 
+class ExtentForm;
+
+/// The form an extent name takes (`n = 4`, `n = m`, `n = 2 * m + 1`): what a value argument the
+/// use does not resolve to a number stands for, and what a name the body writes becomes.
+using ExtentFormValues = std::map<std::string, ExtentForm>;
+
 /// One extent of a type: unknown, a constant, a linear form over dimension names, or an integer
 /// expression over names that is not linear (`Computed`). A computed extent asks nothing of a
 /// shape until the names it uses are bound, as an unknown one does not.
@@ -326,6 +332,14 @@ class ExtentForm {
     }
     bool operator!=(const ExtentForm &other) const { return !(*this == other); }
 
+    /**
+     * This form with every name it writes replaced by the form `forms` gives it: `2 * n` with
+     * `n = m` is `2 * m`, and `n` with `n = 3` is `3`. A name the map does not bind is kept. A
+     * computed extent whose names are bound would have to be rewritten as an expression, and a
+     * form that has no linear spelling the caller can hold answers nothing.
+     */
+    std::optional<ExtentForm> substituteNames(const ExtentFormValues &forms) const;
+
     /// How the extent is written in a type: `3`, `?`, `n`, `2 * n - 1`.
     std::string toString() const {
         if (kind_ == Kind::Unknown) {
@@ -371,5 +385,40 @@ class ExtentForm {
 /// pack of a fixed-rank argument is its dimensions after the parameter's prefix; an empty
 /// sequence means the pack stood for no dimensions at all (design principles 5.4).
 using ExtentPacks = std::map<std::string, std::vector<ExtentForm>>;
+
+inline std::optional<ExtentForm> ExtentForm::substituteNames(const ExtentFormValues &forms) const {
+    if (kind_ == Kind::Unknown) {
+        return *this;
+    }
+    if (kind_ == Kind::Computed) {
+        // Rewriting the expression would need an expression the extent layer cannot hold here, so
+        // a computed extent that would have to change is left to its caller.
+        for (const std::string &name : usedNames()) {
+            if (forms.find(name) != forms.end()) {
+                return std::nullopt;
+            }
+        }
+        return *this;
+    }
+    int64_t constant = constant_;
+    std::vector<std::pair<std::string, int64_t>> terms;
+    terms.reserve(terms_.size());
+    for (const auto &[name, coefficient] : terms_) {
+        const auto found = forms.find(name);
+        if (found == forms.end()) {
+            terms.emplace_back(name, coefficient);
+            continue;
+        }
+        const ExtentForm &form = found->second;
+        if (form.kind_ == Kind::Unknown || form.kind_ == Kind::Computed) {
+            return std::nullopt;
+        }
+        constant += coefficient * form.constant_;
+        for (const auto &[inner, innerCoefficient] : form.terms_) {
+            terms.emplace_back(inner, coefficient * innerCoefficient);
+        }
+    }
+    return ExtentForm::linear(constant, std::move(terms));
+}
 
 } // namespace camel::core::type

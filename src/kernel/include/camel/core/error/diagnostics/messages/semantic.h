@@ -508,6 +508,7 @@ enum class SemanticDiag : uint32_t {
     AtomicEntryNotAResource         = 0x00022D,
     TopLevelValueHasEffect          = 0x00022E,
     ExportedFunctionNeedsResultType = 0x000233,
+    ValueWhereTypeRequired          = 0x000236,
     BodyGivesNoValue                = 0x000234,
     RuntimeNotInstalled             = 0x000235,
 

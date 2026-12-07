@@ -296,6 +296,7 @@ SemanticDiag::UnusedAssignedValue	test/cases/compile/var/unused_assigned_value.c
 SemanticDiag::UnusedFallibleValue	test/cases/compile/unused_values/fallible_sync.cml
 SemanticDiag::UnusedPureResult	test/cases/compile/native/para_unordered_pure_result.cml
 SemanticDiag::UsesPromiseViolated	test/cases/effects/err_promise_through_parameter.cml
+SemanticDiag::ValueWhereTypeRequired	test/cases/compile/constas/err_constas_type_value_as_type.cml
 SemanticDiag::VarArgumentSameRoot	test/cases/compile/var_writeback/duplicate_root_refused.cml
 SemanticDiag::VarArgumentTypeMismatch	test/cases/linear/byref/var_argument_shape.cml
 SemanticDiag::VarContextParameterCannotBeBound	test/cases/consistency/partial_application/err_var_context_parameter.cml

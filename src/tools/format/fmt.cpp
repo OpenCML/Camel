@@ -987,7 +987,7 @@ any Formatter::visitResourceClause(cst::ResourceClause context) {
 
 /*
 typeDecl
-    : TYPE identRef ('<' identDef (',' identDef)* ','? ('>' | '>='))?
+    : TYPE identRef ('<' typeParam (',' typeParam)* ','? ('>' | '>='))?
       ('=' (typeExpr | STRING))?
     ;
 */
@@ -1000,10 +1000,10 @@ any Formatter::visitTypeDecl(cst::TypeDecl context) {
                   commentsInFrontMatter(tagUse->lastToken()->index());
     }
     result += "type " + any_cast<string>(visitIdentRef(context->get<cst::IdentRef>()));
-    if (const auto params = context->all<cst::IdentDef>(); !params.empty()) {
+    if (const auto params = context->all<cst::TypeParam>(); !params.empty()) {
         result += "<";
         for (size_t i = 0; i < params.size(); ++i) {
-            result += (i > 0 ? ", " : "") + any_cast<string>(visitIdentDef(params[i]));
+            result += (i > 0 ? ", " : "") + any_cast<string>(visitTypeParam(params[i]));
         }
         result += ">";
     }
@@ -1016,6 +1016,25 @@ any Formatter::visitTypeDecl(cst::TypeDecl context) {
         // A raw string's text is its value; re-quoting it or touching its delimiters would
         // change what the program means, so it is kept exactly as written.
         result += " = " + context->tok(TK::RawString)->text();
+    }
+    return result;
+}
+
+/*
+typeParam  : identDef | 'constas' identDef ':' typeExpr ('=' dataExpr)? ;
+*/
+any Formatter::visitTypeParam(cst::TypeParam context) {
+    // A parameter of a type function is a type name, or a value written `constas n: int` whose
+    // default the use may take (design principles 4.4, 5.6).
+    if (!context->tok(TK::KwConstas)) {
+        return visitIdentDef(context->get<cst::IdentDef>());
+    }
+    string result = "constas " + any_cast<string>(visitIdentDef(context->get<cst::IdentDef>()));
+    if (context->type()) {
+        result += ": " + any_cast<string>(visitType(context->type()));
+        if (context->expr()) {
+            result += " = " + any_cast<string>(visitExpr(context->expr()));
+        }
     }
     return result;
 }
@@ -2332,6 +2351,7 @@ any Formatter::dispatch(syn::Node context) {
         CAMEL_FORMAT(ResourceDecl)
         CAMEL_FORMAT(ResourceClause)
         CAMEL_FORMAT(TypeDecl)
+        CAMEL_FORMAT(TypeParam)
         CAMEL_FORMAT(RetStmt)
         CAMEL_FORMAT(Modifiers)
         CAMEL_FORMAT(ParentIdents)

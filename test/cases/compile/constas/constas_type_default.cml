@@ -1,0 +1,11 @@
+/// A value parameter may write a default, and a use that leaves it out takes it: `Buf<f32>` is
+/// `Buf<f32, const 2>`, the same rule as any other parameter (design principles 4.4, 5.6).
+import { is_same } from types
+
+type Buf<T, constas n: int = 2> = T[n]
+
+func main() sync {
+    println(is_same::<Buf<f32>, f32[2]>())
+    println(is_same::<Buf<f32>, Buf<f32, const 2>>())
+    println(is_same::<Buf<f32, const 3>, f32[3]>())
+}

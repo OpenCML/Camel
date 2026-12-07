@@ -1203,11 +1203,12 @@ void ParserImpl::parseDataDecl(bool exported) {
 }
 
 /// typeDecl : frontMatter? 'type' identRef
-///            ('<' identDef (',' identDef)* ','? ('>' | '>='))?
+///            ('<' typeParam (',' typeParam)* ','? ('>' | '>='))?
 ///            ('=' typeExpr)?
 ///
 /// A declaration without the right side names a type a C++ module provides (design principles
 /// 10.4): `export type Graph`, `export type Txn<F>`. `>=` closes the parameters and is the `=`.
+/// A parameter is a type name or a compile-time value (see typeParam).
 void ParserImpl::parseTypeDecl() {
     const size_t m = mark();
     parseFrontMatter();
@@ -1222,12 +1223,16 @@ void ParserImpl::parseTypeDeclRest(size_t m) {
     parseIdentRef(NK::IdentRef);
     bool rightSide = false;
     if (cur_ == TK::LAngle || cur_ == TK::Lt) {
+        const uint32_t open = pos_;
         bump();
-        Scope scope(*this, false);
-        parseIdentDef();
+        // The list is an angle-bracket one, so a `>` that touches the token before it closes it
+        // instead of standing for the comparison: a value parameter may write a default, and
+        // `= 2>` ends the list rather than reading `2 > ...` as a comparison.
+        Scope scope(*this, false, open);
+        parseTypeParam();
         while (cur_ == TK::Comma && peek(1) != TK::Gt && peek(1) != TK::GtEq) {
             bump();
-            parseIdentDef();
+            parseTypeParam();
         }
         eat(TK::Comma);
         if (eat(TK::GtEq)) {
@@ -1248,6 +1253,33 @@ void ParserImpl::parseTypeDeclRest(size_t m) {
         parseType();
     }
     close(m, NK::TypeDecl);
+}
+
+/// typeParam : identDef | 'constas' identDef ':' typeExpr ('=' dataExpr)?
+///
+/// A parameter of a type function (design principles 5.6), as a type name or as a compile-time
+/// value the right-hand side reads -- `type Buf<T, constas n: int> = T[n]` is `f32[4]` where a use
+/// writes `Buf<f32, const 4>`. The kind is written here, so a use gives a value where the
+/// declaration says the position takes one, and it writes that value as `const <expression>`. A
+/// value may write a default, the same rule as any other parameter (design principles 4.4), and a
+/// parameter without a default may not follow one that has one. The type of a value parameter is
+/// required; leaving it out is parsed so that the semantic stage reports it rather than the parser
+/// refusing the text.
+void ParserImpl::parseTypeParam() {
+    const size_t m = mark();
+    if (cur_ == TK::KwConstas) {
+        bump();
+        parseIdentDef();
+        if (eat(TK::Colon)) {
+            parseType();
+            if (eat(TK::Assign)) {
+                parseExpr();
+            }
+        }
+    } else {
+        parseIdentDef();
+    }
+    close(m, NK::TypeParam);
 }
 
 /// resourceDecl : 'export'? 'resource' identDef ('=' bracketIdents

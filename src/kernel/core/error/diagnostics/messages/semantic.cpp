@@ -2030,6 +2030,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::ValueWhereTypeRequired,
+            {
+                "ValueWhereTypeRequired",
+                "The name '{0}' is a value, not a type: {1}.",
+                "A `constas` parameter is a compile-time value and a dimension name is one too, so neither is a type and neither can stand where a type is written: the right-hand side of a type declaration, or an annotation. The declaration says which parameters take a value (`type Buf<T, constas n: int> = T[n]`), and a use writes such a value as `const n` (`Buf<f32, const 4>`), which is the position that reads a value (design principles 5.4, 5.6).",
+            },
+        },
+        {
             SemanticDiag::BodyGivesNoValue,
             {
                 "BodyGivesNoValue",

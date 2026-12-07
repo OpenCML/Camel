@@ -131,8 +131,9 @@ dataDecl           : ('let' | 'var') carrier (':' typeList)? '=' dataList
                      | 'let' '_' (':' typeList)? '=' dataList
 carrier            : identList | parentIdents
 typeDecl           : frontMatter? 'type' identRef
-                     ('<' identDef (',' identDef)* ','? ('>' | '>='))?
+                     ('<' typeParam (',' typeParam)* ','? ('>' | '>='))?
                      ('=' typeExpr)?
+typeParam          : identDef | 'constas' identDef ':' typeExpr ('=' dataExpr)?
 resourceDecl       : 'export'? 'resource' identDef ('=' bracketIdents
                      | ('unordered' | 'idempotent' | 'overwriting' | 'readonly' | 'observed' | 'exclusive')*)?
 retStmt            : ('return' | 'yield') dataList

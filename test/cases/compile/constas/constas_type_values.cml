@@ -1,0 +1,12 @@
+/// The values a use gives are part of the type it computes, and two uses are the same type when
+/// the constant they state is the same: `Buf<f32, const 2>` is `Buf<f32, const 1 + 1>`, and a
+/// different value is a different type (design principles 5.4, 5.6).
+import { is_same } from types
+
+type Buf<T, constas n: int> = T[n]
+
+func main() sync {
+    println(is_same::<Buf<f32, const 2>, Buf<f32, const 2>>())
+    println(is_same::<Buf<f32, const 2>, Buf<f32, const 3>>())
+    println(is_same::<Buf<f32, const 1 + 1>, Buf<f32, const 2>>())
+}

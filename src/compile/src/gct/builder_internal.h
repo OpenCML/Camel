@@ -279,6 +279,74 @@ inline data_ptr_t extractStaticDataFromNode(const node_ptr_t &node) {
     }
 }
 
+/// The integer a data expression states, when what it writes is a compile-time number: a literal,
+/// or the arithmetic of two of them (`const 1 + 1` is `const 2`). This is the value half of what a
+/// type function's argument and a value parameter's default may write -- a type that needs a
+/// value reads a number -- and nothing else is folded here: a name, a call and a value of a
+/// composite type are the graph builder's, and a caller that gets nothing reports that the value
+/// is not a constant it can use.
+inline std::optional<int64_t> foldTypeValue(const AST::node_ptr_t &node) {
+    if (node == nullptr || node->type() != AST::LoadType::Data) {
+        return std::nullopt;
+    }
+    switch (node->loadAs<AST::DataLoad>()->dataType()) {
+    case AST::DataType::Literal: {
+        const Literal &literal = node->loadAs<AST::LiteralLoad>()->value();
+        if (literal.type() != LiteralType::Integer) {
+            return std::nullopt;
+        }
+        try {
+            size_t used           = 0;
+            const long long value = std::stoll(literal.data(), &used);
+            if (used != literal.data().size()) {
+                return std::nullopt;
+            }
+            return static_cast<int64_t>(value);
+        } catch (const std::exception &) {
+            return std::nullopt;
+        }
+    }
+    case AST::DataType::UnaryExpr: {
+        const auto unary = node->loadAs<AST::UnaryExprLoad>();
+        if (unary->op() != AST::UnaryDataOp::Neg || node->size() != 1) {
+            return std::nullopt;
+        }
+        const std::optional<int64_t> operand = foldTypeValue(node->at(0));
+        if (!operand) {
+            return std::nullopt;
+        }
+        return -*operand;
+    }
+    case AST::DataType::BinaryExpr: {
+        const auto binary = node->loadAs<AST::BinaryExprLoad>();
+        if (node->size() != 2) {
+            return std::nullopt;
+        }
+        const std::optional<int64_t> left  = foldTypeValue(node->at(0));
+        const std::optional<int64_t> right = foldTypeValue(node->at(1));
+        if (!left || !right) {
+            return std::nullopt;
+        }
+        switch (binary->op()) {
+        case AST::BinaryDataOp::Add:
+            return *left + *right;
+        case AST::BinaryDataOp::Sub:
+            return *left - *right;
+        case AST::BinaryDataOp::Mul:
+            return *left * *right;
+        case AST::BinaryDataOp::Div:
+            return *right == 0 ? std::nullopt : std::make_optional(*left / *right);
+        case AST::BinaryDataOp::Mod:
+            return *right == 0 ? std::nullopt : std::make_optional(*left % *right);
+        default:
+            return std::nullopt;
+        }
+    }
+    default:
+        return std::nullopt;
+    }
+}
+
 /// A tuple, array or struct literal that still names values (`(h, k)`): it is built when the
 /// program runs, from what the names stand for, so it is not a constant element of a literal
 /// that encloses it.

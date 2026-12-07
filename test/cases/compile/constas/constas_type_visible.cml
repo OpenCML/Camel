@@ -1,0 +1,12 @@
+/// A value parameter of a type function is visible in its body where an extent stands, and a use
+/// writes its value at that position: `Buf<f32, const 4>` is `f32[4]` (design principles 5.4,
+/// 5.6). The value is written as `const <expression>`, the spelling a constant type argument
+/// already had.
+import { is_same } from types
+
+type Buf<T, constas n: int> = T[n]
+
+func main() sync {
+    println(is_same::<Buf<f32, const 4>, f32[4]>())
+    println(is_same::<Buf<int, const 1>, int[1]>())
+}
