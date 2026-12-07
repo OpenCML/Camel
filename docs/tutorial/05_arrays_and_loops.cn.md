@@ -1,6 +1,6 @@
 # 第 5 章 · 数组与循环
 
-[English](05_arrays_and_loops.en.md) | 中文 · [返回目录](tutorial.cn.md)
+[English](05_arrays_and_loops.en.md) | 中文 · [返回目录](../README.cn.md)
 
 同一件事要做很多遍时，Camel 有两种写法：**说清楚每一轮怎么算**（`loop`），或者**只说要对每个元素做什么**
 （`map`、`filter`、`reduce`、`foreach`）。这一章讲怎么选，以及这两种写法在图上是两件不同的东西。

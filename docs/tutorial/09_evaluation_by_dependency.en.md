@@ -1,6 +1,6 @@
 # Chapter 9 · Evaluation by dependency
 
-English | [中文](09_evaluation_by_dependency.cn.md) · [Back to the contents](tutorial.en.md)
+English | [中文](09_evaluation_by_dependency.cn.md) · [Back to the contents](../../README.md)
 
 Camel's execution model is one sentence long: **an expression is evaluated because someone needs its result**.
 This chapter shows what that sentence looks like on the graph, and how it differs from "one thing after another".

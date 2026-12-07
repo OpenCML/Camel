@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The residency conclusion (docs/design/gpu/plan.cn.md 3.2), as the boundary decision:
+// The residency conclusion (docs/design/gpu/README.cn.md 3.2), as the boundary decision:
 //
 //   * a value crosses a boundary only when its block changes: one `upload` for a host value a
 //     segment reads, one `download` for a device value the host observes;

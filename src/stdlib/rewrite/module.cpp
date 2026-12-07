@@ -4165,7 +4165,7 @@ uint64_t constMaskOf(const camel::runtime::RuleSource &source) {
 /// its place in the array.
 ///
 /// The rows this appends are the verdict table `check` answers
-/// (docs/design/rewrite/plan-verification.cn.md): the verdict, what it is about, and the
+/// (docs/design/rewrite/README.cn.md): the verdict, what it is about, and the
 /// evidence or the reason it is what it is. With no solver in the build a rule
 /// whose two sides agree on every sample is `sampled`, never `proved`: the check compared samples,
 /// and `proved` is reserved for a licence's proposition being established.
@@ -4185,7 +4185,7 @@ void checkOneRule(
     const bool conditional                       = source.when != nullptr;
     const camel::core::sem::PermissionMask needs = source.needs;
     // What the translation layer made of this rule's two sides
-    // (docs/design/rewrite/plan-verification.cn.md). The sides are read once, here: the same
+    // (docs/design/rewrite/README.cn.md). The sides are read once, here: the same
     // two sides are the rule's own graphs, whatever the instance. A rule the
     // layer cannot translate is `sampled` with the reason written in the coverage column.
     const std::string coverage = camel::verify::translate(source).column();
@@ -4913,7 +4913,7 @@ std::vector<CheckRow> rowsOfReport(const Struct *report) {
 /// A generic rule is checked once per instance its condition admits over the types the operator
 /// groups registered.
 ///
-/// It answers a `CheckReport` (docs/design/rewrite/plan-verification.cn.md): the verdict
+/// It answers a `CheckReport` (docs/design/rewrite/README.cn.md): the verdict
 /// table, one row per rule or per instance of a generic law, each row carrying the rule, the
 /// instance, the verdict, what the verdict is about and the evidence or the reason. The verdict is
 /// published by `check` and the text output is the fixed rendering of that table, which is what a

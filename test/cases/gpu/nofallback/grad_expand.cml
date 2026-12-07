@@ -6,7 +6,7 @@
  * expands the call into the derived graph while the program is compiled. With `tiles::compile`
  * and no `std::macro` before it, the scope still holds `autodiff:with_grad` — the operator whose
  * job is to build a graph, in a graph that is being compiled — so the pass reports the missing
- * prerequisite and names the pass that carries it (docs/design/gpu/plan.cn.md 2.6):
+ * prerequisite and names the pass that carries it (docs/design/gpu/README.cn.md 2.6):
  *
  *   `#gpu` scope 'step': operator 'autodiff:with_grad' is a macro operator no pass has
  *   expanded, ...; put the pass 'std::macro' before this one.

@@ -1,6 +1,6 @@
 # 第 7 章 · 缺失与失败
 
-[English](07_missing_and_failure.en.md) | 中文 · [返回目录](tutorial.cn.md)
+[English](07_missing_and_failure.en.md) | 中文 · [返回目录](../README.cn.md)
 
 查一个键、解析一段文本、除一个数——这些都可能不成功，而写这类代码最容易犯的错是忘掉那一次不成功。
 Camel 把"可能为空"和"可能出错"写进类型：`T?` 与 `T!`。这一章讲怎么造出它们、怎么拆开它们，以及为什么

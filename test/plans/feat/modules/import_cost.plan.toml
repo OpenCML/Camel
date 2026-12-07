@@ -9,8 +9,8 @@ desc = "`import` executes no code (design principles 3.1): every module's import
 # each module's `load()` and constructor for the shapes that make import execute code (an
 # environment read, a file or directory read, CPython initialisation, a thread, an exit hook) and
 # fails when one appears in a row the table calls declaration only. `python` and `pyplot` are the
-# two rows that do work at import; they are class b (docs/technical/50_pyplot_cpython_init.md,
-# docs/technical/53_import_cost_audit.md) and are named in the tool, not silenced here.
+# two rows that do work at import; they are class b (docs/technical/50_pyplot_cpython_init.md)
+# and are named in the tool, not silenced here.
 [[tests]]
 name = "import.audit"
 desc = "Every module imports cleanly (exit 0, no output, no file) and does no import-time work beyond name declaration, except the rows class b names with their reason and price."

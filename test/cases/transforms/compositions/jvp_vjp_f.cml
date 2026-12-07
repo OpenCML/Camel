@@ -2,7 +2,7 @@
  * M6, third combination: `jvp(vjp(f))` with `f(x) = x*x`, at `x = [1, 2, 3]`, cotangent `v = 1`
  * and direction `dx = [0.5, 1.0, 1.5]`.
  *
- * The convention (`docs/design/program-transforms/m6-combination-numbers.cn.md` 2.3): the pullback
+ * The convention (`docs/design/program-transforms/README.cn.md` 2.3): the pullback
  * is read with its cotangent held fixed (`vjp(f)(x).1(v) = v*f'(x) = 2vx`), and `jvp` differentiates
  * that with respect to the primal in the direction `dx`. Its derivative in `x` is `2v`, so the
  * directional derivative is `2*v*dx`; with `v = 1` that is `2*dx`, i.e. 1, 2, 3.

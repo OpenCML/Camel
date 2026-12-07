@@ -4,7 +4,7 @@
 /**
  * @file translate.h
  * @brief The translation layer of the rule verifier
- * (docs/design/rewrite/plan-verification.cn.md): a rule's two sides as logic terms, and the
+ * (docs/design/rewrite/README.cn.md): a rule's two sides as logic terms, and the
  * declaration of what it covers.
  *
  * Rewrite design 8.1 splits the field in two: what a translation covers, and what it does not. A
@@ -13,10 +13,11 @@
  * outside the coverage is `sampled` and the reason is written on its row).
  *
  * The layer translates the **integer scalar** fragment: the widths `int` and `i32`, the operators
- * `+ - * / %` and unary `-`, integer constants and the rule's own parameters. Everything else -- the
- * floating widths `f64`/`f32`/`f16`/`bf16` (the floating theory), a whole-tensor property, a region-carrying pattern,
- * a call outside the fragment -- is refused by name. `coverageTable()` is that declaration as a
- * value, so the boundary is something a reader and a test can check rather than a paragraph.
+ * `+ - * / %` and unary `-`, integer constants and the rule's own parameters. Everything else --
+ * the floating widths `f64`/`f32`/`f16`/`bf16` (the floating theory), a whole-tensor property, a
+ * region-carrying pattern, a call outside the fragment -- is refused by name. `coverageTable()` is
+ * that declaration as a value, so the boundary is something a reader and a test can check rather
+ * than a paragraph.
  *
  * A rule's `/` and `%` fault when the divisor is 0 and wrap at -1 (design 1.8): the language has no
  * undefined behaviour, so the term carries the operation as it is written and the fault is a

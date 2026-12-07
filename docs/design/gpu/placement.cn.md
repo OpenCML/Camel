@@ -1,6 +1,6 @@
 # 放置解析
 
-状态：已实现（`lib/tiles/src/placement.cpp`）。本文记录 `docs/design/gpu/plan.cn.md` §2.2 的查询，以及 S2 留给 S3 的三个决定。查询只回答放置；选择执行器是后续步骤。
+状态：已实现（`lib/tiles/src/placement.cpp`）。本文记录 `docs/design/gpu/README.cn.md` §2.2 的查询，以及 S2 留给 S3 的三个决定。查询只回答放置；选择执行器是后续步骤。
 
 ## 查询
 

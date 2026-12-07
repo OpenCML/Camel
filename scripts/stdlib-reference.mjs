@@ -2319,7 +2319,7 @@ function topLevelIndex(text, word) {
 }
 
 // The access list a declaration writes in its `uses` clause (design principles 3.3;
-// docs/design/effects/plan.cn.md 2.1, 4.3): one item per resource it touches, `uses var fs` for an
+// docs/design/effects/README.cn.md 2.1, 4.3): one item per resource it touches, `uses var fs` for an
 // access that writes `fs` and `uses fs` for one that only reads it. Null
 // when the declaration writes no clause at all, which states nothing about what the operator
 // touches -- an operator nobody itemized is read as writing the global resource, and a reading

@@ -868,10 +868,10 @@ NodeResources Resolver::call(const GCGraph &graph, gc_node_ref_t ref) const {
         // `declaredClauseAt` reads the same place, through the same reading. A type that writes a
         // clause is read as written, `pure` included: `pure` is the clause that names nothing, so
         // the call reaches nothing and is not an effect. A type that promises nothing (a `Generic`
-        // clause: no clause written, `docs/design/effects/plan.cn.md` 2.2) is not a reading at all,
-        // so the call keeps the conservative one: recording it as `unknown` is the honest answer
-        // about a value whose reach the program does not state. Reaching that fallback is a fact
-        // about the type, not about the call site; one type that lands there is the one
+        // clause: no clause written, `docs/design/effects/README.cn.md` 2.2) is not a reading at
+        // all, so the call keeps the conservative one: recording it as `unknown` is the honest
+        // answer about a value whose reach the program does not state. Reaching that fallback is a
+        // fact about the type, not about the call site; one type that lands there is the one
         // `autodiff`'s `grad` answers with.
         if (!with.empty()) {
             const core::FunctionValueClause site = clauseOfCall(graph, ref);

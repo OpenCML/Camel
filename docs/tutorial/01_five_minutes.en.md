@@ -1,6 +1,6 @@
 # Chapter 1 · Five minutes to see the graph
 
-English | [中文](01_five_minutes.cn.md) · [Back to the contents](tutorial.en.md)
+English | [中文](01_five_minutes.cn.md) · [Back to the contents](../../README.md)
 
 By the end of this chapter you will have run your first Camel program and seen two things other languages do not
 show you: **your function is a graph**, and **the compiler rewrites that graph without changing the result**.

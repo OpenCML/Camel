@@ -1,5 +1,5 @@
 /// `tiles::benchmark` on a scope a pass has cut: what is left to measure is the plan of each
-/// segment (docs/design/gpu/plan.cn.md 2.1-2.3, 2.5). The values a segment's inputs take are
+/// segment (docs/design/gpu/README.cn.md 2.1-2.3, 2.5). The values a segment's inputs take are
 /// bound by the call that runs it, while the scope runs; a report made before that call has none,
 /// and samples taken from inputs nothing wrote would measure values that are not the program's.
 /// The report says so instead of taking them.

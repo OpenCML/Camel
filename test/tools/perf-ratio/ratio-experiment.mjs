@@ -8,7 +8,7 @@
 // records the time of each, under three ways of pairing and in two conditions. A pair gives one
 // ratio (target time over baseline time); the spread of the ratios over the pairs says how steady
 // that way of taking the ratio is. The gate's limits are then about three times the steadiest
-// ratio's spread (docs/design/testing/ratio-gate-experiment.cn.md).
+// ratio's spread (docs/design/testing/README.cn.md).
 //
 //   pairing     alternate   baseline, target, baseline, target, ...: each pair is a baseline run
 //                           followed by a target run

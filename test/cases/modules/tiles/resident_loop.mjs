@@ -1,4 +1,4 @@
-// Check the residency conclusion (docs/design/gpu/plan.cn.md 3.2) against the compiled graph.
+// Check the residency conclusion (docs/design/gpu/README.cn.md 3.2) against the compiled graph.
 //
 // `TILES_RESIDENCY` is the conclusion the transfer-inserting half of the step reads, and the
 // outlines the same run prints are what today's pass does with it. The relation pinned here is the

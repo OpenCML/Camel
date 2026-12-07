@@ -1,6 +1,6 @@
 # S1 — a Fibonacci stream
 
-The showcase design's stream row (`docs/design/showcase/README.cn.md`, "流与驻留执行") asks for a
+The showcase design's stream row asks for a
 program that exercises `T..`/`yield` and gives the same result under a stream schedule as under a
 batch one. This is the smallest program that does: a generator whose round carries **two** values
 across the pull.

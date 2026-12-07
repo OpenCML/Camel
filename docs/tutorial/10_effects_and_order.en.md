@@ -1,6 +1,6 @@
 # Chapter 10 · Effects and order
 
-[中文](10_effects_and_order.cn.md) | English · [Back to the contents](tutorial.en.md)
+[中文](10_effects_and_order.cn.md) | English · [Back to the contents](../../README.md)
 
 Chapter 9's sentence has a price: **an expression is evaluated because somebody needs its result**. So why does
 "print a line" happen at all? And which of two prints goes first? This chapter is Camel's answer to both: effects and

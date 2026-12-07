@@ -1,7 +1,7 @@
 // I2 — one training step of a diffusion model, on a four-pixel-per-side image.
 //
 // The showcase design's I2 is "diffusion training: DDPM, a UNet, CIFAR-10 or 64x64 faces"
-// (docs/design/showcase/README.cn.md), and the GPU design makes a diffusion training step one of
+//, and the GPU design makes a diffusion training step one of
 // its acceptance benchmarks.  This program is the **CPU precursor** of that example: the same
 // training objective, on a model small enough that three steps run in well under a second, so
 // that the semantics can be pinned before anything is said about a device.
