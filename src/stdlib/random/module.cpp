@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 #include "module.h"
-#include "camel/compile/gir.h"
 #include "camel/core/context/context.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/operator_traits.h"
