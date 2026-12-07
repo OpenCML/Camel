@@ -220,6 +220,14 @@ bool selectAllocatorChecks(const AllocatorChecks &checks) {
 }
 
 const AllocatorChecks &allocatorChecks() { return selectedChecks; }
+
+MovementStats movementStats() {
+    // The heap is laid out once and carries the counters; asking it is the only way to know what
+    // the collector did, and it takes the heap's lock for the read (gc_debug.cpp).
+    const GenerationalAllocatorWithGC::RuntimeStats stats = autoSpace().stats();
+    return MovementStats{stats.movedObjects, stats.promotedObjects};
+}
+
 bool selectBlockSpaceLimit(size_t bytes) {
     if (blockSpaceCreated.load(std::memory_order_acquire)) {
         return false;
