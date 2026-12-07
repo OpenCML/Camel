@@ -422,6 +422,23 @@ list_owner_rule_ids() {
     done
 }
 
+# The lines a commit changes in one file, against its first parent; fails when the diff cannot be read.
+owner_rule_changed_lines() {
+    orc_diff=$(git diff --no-ext-diff --no-color -U0 "$1^" "$1" -- "$2" 2>/dev/null) || return 1
+    printf '%s\n' "$orc_diff" | awk '/^@@/ { body = 1; next } body && /^[+-]/ { print }'
+}
+
+# What the rules say is the page's text and the test's assertions. A commit whose change to the two
+# files is only import lines of the test (where a helper is taken from) changes no rule, so it is not
+# asked to name one. Any line of the page counts, and so does a diff that cannot be read.
+owner_rule_text_changed() {
+    orc_page=$(owner_rule_changed_lines "$1" internal/collab/owner-rules.md) || return 0
+    [ -z "$orc_page" ] || return 0
+    orc_test=$(owner_rule_changed_lines "$1" test/tools/owner-rules.test.mjs) || return 0
+    [ -n "$orc_test" ] || return 1
+    printf '%s\n' "$orc_test" | grep -qvE '^[+-][[:space:]]*import[[:space:]]'
+}
+
 check_owner_rule_change() {
     paths='internal/collab/owner-rules.md test/tools/owner-rules.test.mjs'
     while IFS=' ' read -r local_ref local_sha remote_sha; do
@@ -441,6 +458,7 @@ check_owner_rule_change() {
             exit 1
         fi
         for one in $commits; do
+            owner_rule_text_changed "$one" || continue
             # Every marker line is checked: a commit that changes two rules names both, and one name it
             # cannot stand behind is enough to refuse the push.
             values=$(git log -n 1 --format=%B "$one" | grep -E '^Owner-Rule-Change:' | sed 's/^Owner-Rule-Change:[[:space:]]*//; s/[[:space:]]*$//')

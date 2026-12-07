@@ -469,8 +469,8 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
                 developBehind: Number(await git(['rev-list', '--count', 'origin/develop..origin/integration'])),
             }
         }),
-        // The newest commit on integration that changed the owner's rules, and whether it says which
-        // order changed them: those two files are his constraints, and the line is where he says so.
+        // The newest commit on integration that changed the owner's rules, and whether it names the rule
+        // it changes: those two files are the owner's constraints, and the line is where that is said.
         ownerRuleChange: await remote(async () => {
             const paths = ['internal/collab/owner-rules.md', 'test/tools/owner-rules.test.mjs']
             const log = await git(['log', '-1', '--format=%H%x1f%ct%x1f%B', 'origin/integration', '--', ...paths])
@@ -480,8 +480,18 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
             const sha = parts[0].trim()
             const at = Number(parts[1])
             const body = parts.slice(2).join('\x1f')
+            // A change that is only import lines of the test (where a helper is taken from) changes no
+            // rule: the same judgement as the pre-push hook's `owner_rule_text_changed`.
+            const changed = async (file) => {
+                const lines = (await git(['diff', '--no-ext-diff', '--no-color', '-U0', `${sha}^`, sha, '--', file])).split('\n')
+                const first = lines.findIndex((line) => line.startsWith('@@'))
+                return first < 0 ? [] : lines.slice(first).filter((line) => /^[+-]/.test(line))
+            }
+            const page = await changed(paths[0])
+            const tested = await changed(paths[1])
             return {
                 sha,
+                importsOnly: page.length === 0 && tested.length > 0 && tested.every((line) => /^[+-]\s*import\s/.test(line)),
                 ageMinutes: Number.isFinite(at) ? Math.round((Date.now() / 1000 - at) / 60) : null,
                 marked: /^Owner-Rule-Change:[ \t]*\S/m.test(body),
                 subject: body.split('\n')[0],

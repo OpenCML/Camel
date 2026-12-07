@@ -370,8 +370,9 @@ export const RULES = [
         },
     },
     {
-        // The owner's rules change when he says so, and the commit that changes them names the order.
-        // A change without the line is a lane editing the constraints on itself, which nobody ordered.
+        // The owner's rules change when the owner says so, and the commit that changes them names the rule
+        // it changes (an id registered in owner-rules.md). A change without the line is a lane editing the
+        // constraints on itself, which nobody ordered; one that only moves an import changes no rule.
         id: 'owner-rule-change',
         level: 'urgent',
         hold: 0,
@@ -382,13 +383,13 @@ export const RULES = [
             if (read.unreadable) {
                 return { key: 'unreadable', text: `owner-rules 的最新改动读不出来（${read.unreadable}）：补一次读数。` }
             }
-            if (read.marked) return null
+            if (read.marked || read.importsOnly) return null
             if (read.ageMinutes === null || read.ageMinutes > limits.ownerRuleMinutes) return null
             return {
                 key: read.sha,
                 text:
                     `integration 上 ${read.sha.slice(0, 12)}（${read.ageMinutes} 分钟前，${read.subject}）改了 owner-rules，` +
-                    '提交里却没有 "Owner-Rule-Change: <派工号>" 行：这是主人的规矩，改它要在提交里写明是哪张派工单让改的。',
+                    '提交里却没有 "Owner-Rule-Change: <规则编号>" 行：这是负责人的规矩，改它要在提交里写明改的是 owner-rules.md 登记的哪一条（派工号不算）。',
             }
         },
     },

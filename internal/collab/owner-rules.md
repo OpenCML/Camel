@@ -37,6 +37,6 @@
 |---|---|---|---|
 | `no-force-push` | 不强推 | 长期 | 暂无。待补：pre-push 拒绝对 `integration`、`develop` 与各车道交接枝的非快进推送 |
 | `profile-only-diagnostics` | 附加的诊断开销只在 profile 构建里存在，同类需求只用 `CAMEL_PROFILE` 一个开关 | 12-01 | 暂无。待补 |
-| `owner-rules-registry` | 本页与 `owner-rules.test.mjs` 的改动都要带 `Owner-Rule-Change: <规则编号>` 行，编号必须是本页登记过的 | 随本页 | pre-push 的 `check_owner_rule_change`；插件的 `owner-rule-change` |
+| `owner-rules-registry` | 本页的改动与 `owner-rules.test.mjs` 的改动都要带 `Owner-Rule-Change: <规则编号>` 行，编号必须是本页登记过的；只换测试的导入行（从哪里取辅助函数）不算改规矩，不要求这一行 | 随本页；导入行一句：12-07"同意修改钩子" | pre-push 的 `check_owner_rule_change`；插件的 `owner-rule-change` |
 
 车道跑不了这些检查时，在交接里写明跑不了，不要去改检查。
