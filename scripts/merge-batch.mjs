@@ -72,6 +72,12 @@
  *                                   its branch grew to after it was queued; the commit must be on the
  *                                   branch. A `reading` key in an older file is ignored: a lane no
  *                                   longer hands one in.
+ *        [--records-branch <branch>]
+ *                                   a branch that delivers pages and records as its content (a
+ *                                   branch of design pages), not a lane: its commits that change
+ *                                   only records and reading pages are not skipped as a lane's
+ *                                   noise. Only that one check is relaxed, and
+ *                                   only for the branches named; repeat it for more than one.
  *        [--build <command>]        run in the seat; {seat} is replaced by the seat path
  *        [--build-config <profile|release>]
  *                                   the configuration the default build names (default `profile`,
@@ -283,7 +289,8 @@ function parseArgs(argv) {
         base: null,
         fetch: true,
         push: false,
-            allowRevert: false,
+        allowRevert: false,
+        recordsBranches: [],
         stackOn: null,
         stackFrom: null,
         stackWait: 3600,
@@ -304,6 +311,7 @@ function parseArgs(argv) {
             }
             out.lanes.push(laneSpec(spec))
         } else if (name === '--lanes') out.lanesFile = value()
+        else if (name === '--records-branch') out.recordsBranches.push(value())
         else if (name === '--build') out.build = value()
         else if (name === '--build-config') out.buildConfig = value()
         else if (name === '--red-exit') out.redExit = Number(value())
@@ -1501,7 +1509,9 @@ function main() {
                 skipped.push({ branch: lane.branch, reason: `the process-trace check could not read its added lines (${traces.reason}), and a push of it could not be checked either` })
                 continue
             }
-            const noise = noiseCommits(sha)
+            // A branch named by --records-branch delivers pages and records as its content; the
+            // lane rule that a branch does not commit them is not its rule.
+            const noise = args.recordsBranches.includes(lane.branch) ? null : noiseCommits(sha)
             if (noise) {
                 skipped.push({ branch: lane.branch, reason: `it carries commits that change only generated files or records (internal/reports/, internal/work/), which a lane does not commit: ${noise}` })
                 continue
