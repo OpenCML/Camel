@@ -1,0 +1,12 @@
+/**
+ * `each` over a map walks its `(key, value)` pairs in key order -- the iteration space `for`
+ * gives (design principles 3.10, 11.3). The rounds are the elements of the array the map's
+ * `__iter__` answers, so the value is an array by position, and the four back ends agree.
+ */
+func main() sync {
+    let m = [('b', 2), ('a', 1), ('c', 3)] as Map<string, int>
+    println(each for p in m do p.0)
+    println(each for p in m do p.1 * 10)
+    println(each for p in m if p.1 > 1 do p.0 + '=' + string(p.1))
+    println(len(each for p in m do p.1))
+}

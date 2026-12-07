@@ -1,0 +1,19 @@
+/**
+ * The type is declared in another module, and so is the operator that says how a loop walks it. The
+ * import brings that operator into this program's overloads (design principles 10.1), so a `for`
+ * reaches the type's own `operator for` exactly as it does when the type is written here: the rounds
+ * are 2, 3 and 4, and a second loop starts the generator over and counts all three again.
+ *
+ * An EACH over the same value is the other half of the space and is not asserted yet: it walks a
+ * stream too (docs/design-principles-log.cn.md, the undecided list's item 27), and that form lands
+ * with the stream core. What this program pins is the resolution across an import, which both
+ * repetitions read.
+ */
+
+import { Counter } from lib
+
+func main() sync {
+    let c: Counter = { lo: 2, hi: 5 }
+    println(loop acc = 0 for i in c do acc * 10 + i)
+    println(loop n = 0 for i in c do n + 1)
+}

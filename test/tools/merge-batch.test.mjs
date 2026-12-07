@@ -582,6 +582,40 @@ check(
     git(fmtClean.seatDir, ['log', '-1', '--format=%s']),
 );
 
+// --- a lane dropped for a red must not leave its own added file in the staged paths ---
+// The formatting step runs before the build, on the batch as it stands then; a lane dropped after it
+// takes its own new file out of the tree, and the list the landing commit stages still named that path
+// (`git add -A -- <list>` then dies on the pathspec and the batch never reaches its push). Read: the
+// batch still lands, the pushed tree is the remaining lane's, and the dropped lane's file is in no tree.
+const fmtDrop = addedScenario(
+    'format-drop',
+    (work) => {
+        laneOn(work, 'lane/good', 'integration', { 'good.txt': 'good\n' }, 'lane/good adds a file');
+        git(work, ['checkout', '--quiet', 'integration']);
+        laneOn(
+            work,
+            'lane/broken',
+            'integration',
+            { BROKEN: '', 'broken.cpp': 'int broken;\n' },
+            'lane/broken breaks the build and adds a file of its own',
+        );
+        git(work, ['checkout', '--quiet', 'integration']);
+        return ['lane/good', 'lane/broken'];
+    },
+    { 'base.txt': 'base\n', 'scripts/format.js': fmtScript },
+);
+const fmtDropTree = fs.existsSync(fmtDrop.seatDir) ? git(fmtDrop.seatDir, ['ls-tree', '-r', '--name-only', 'HEAD']).split('\n').filter(Boolean) : [];
+check(
+    'a lane dropped for a red leaves no path of its own in the staged list: the batch still lands',
+    fmtDrop.status === 0 && !fmtDrop.out.includes('did not match any files') && fmtDrop.out.includes('dropping lane/broken'),
+    fmtDrop.out,
+);
+check(
+    'the pushed tree is the remaining lanes, without the dropped lane’s added file',
+    fmtDropTree.includes('good.txt') && !fmtDropTree.includes('broken.cpp') && !fmtDropTree.includes('BROKEN'),
+    `tree: ${JSON.stringify(fmtDropTree)}`,
+);
+
 // --- generated files: the integration side on conflict, regenerated once at the end ---
 // The fake generator writes generated.txt as "files: <names of inputs/*>"; every lane regenerates it from
 // its own tree, so two lanes that both add a source conflict on it. The generator logs each call
