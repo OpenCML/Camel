@@ -518,8 +518,14 @@ template <k::ReduceOp Op> slot_t extremumAllKernel(ArgsView &, ArgsView &norm, c
     });
 }
 
+/// The axis the call names, or the last one when it names none: an axis is a position counted from
+/// 0 (design principles 5.4), so "the last dimension" is `rank - 1` read off the operand, not a
+/// negative position the operator would have to resolve.
 int64_t axisOrLast(ArgsView &norm, size_t index) {
-    return hasArg(norm, index) ? intArg(norm, index) : -1;
+    if (hasArg(norm, index)) {
+        return intArg(norm, index);
+    }
+    return static_cast<int64_t>(tensorArg(norm, 0)->rank()) - 1;
 }
 
 slot_t softmaxKernel(ArgsView &, ArgsView &norm, context::Context &) {
@@ -562,15 +568,17 @@ std::optional<Type *> floatLikeFirst(const InferContext &ctx) {
 std::optional<Type *> softmaxInfer(const InferContext &ctx) {
     const auto shape = ctx.facts(0).shape;
     const auto dtype = ctx.facts(0).dtype;
-    const auto axis  = ctx.has(1) ? ctx.constInt(1) : std::optional<int64_t>(-1);
-    if (shape && axis) {
-        const auto rank = static_cast<int64_t>(shape->size());
-        if (*axis < -rank || *axis >= rank) {
+    const auto rank  = shape ? std::optional<int64_t>(static_cast<int64_t>(shape->size()))
+                             : std::optional<int64_t>{};
+    const auto axis =
+        ctx.has(1) ? ctx.constInt(1) : rank.transform([](int64_t r) { return r - 1; });
+    if (rank && axis) {
+        if (*axis < 0 || *axis >= *rank) {
             throw ShapeError(
                 std::format(
                     "axis {} is out of range for the rank-{} input {}",
                     *axis,
-                    rank,
+                    *rank,
                     formatShape(*shape)));
         }
     }
