@@ -259,3 +259,31 @@ expect_diagnostic_name = "SemanticDiag::WithArgumentCallee"
 expect_diagnostic_line = 9
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+# A `Rule[]` parameter is a parameter like the others (design principles 9.11): a rule set is a
+# constant, so `[]` is a default and a rule value or a call is not. These are the two defaults the
+# reader used to take as "the call that answers the value"; both stay refused with the sentence they
+# had, and the reading is the compiler's, not the pipeline's.
+[[tests]]
+name = "with_defaults.rule_value"
+desc = "A `Rule[]` default that lists a rule value (`rules: Rule[] = [int_distribute]`) is not a compile-time constant: a rule is a value, and the declaration is reported as WithDefaultNotConstant at the default expression."
+kind = "negative"
+case = "../../../cases/compile/with_defaults/rule_value.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::WithDefaultNotConstant"
+expect_output_contains = ["default of the 'with' parameter 'rules' is not a compile-time constant"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "with_defaults.rule_call"
+desc = "A `Rule[]` default written as a call (`rules: Rule[] = rules::optimizer_rules()`) is not a compile-time constant either, and is refused the same way: no such default path remains; the empty set `[]` is the only set a declaration writes."
+kind = "negative"
+case = "../../../cases/compile/with_defaults/rule_call.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::WithDefaultNotConstant"
+expect_output_contains = ["default of the 'with' parameter 'rules' is not a compile-time constant"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

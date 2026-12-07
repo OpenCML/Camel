@@ -1,0 +1,22 @@
+/**
+ * A `with` parameter's default is a compile-time constant (design principles 4.4), and a call is
+ * not one: a `Rule[]` default written as the call it used to be read as
+ * (`rules: Rule[] = rules::optimizer_rules()`) is refused like any other default that is no
+ * constant. What the default may write is the empty set, `[]`.
+ */
+
+import rules
+
+with <rules: Rule[] = rules::optimizer_rules()>
+func passit::<F>(f: F) => F! when is_function::<F>() {
+    return f
+}
+
+func subject(x: int) => int {
+    return x * (1 + 1)
+}
+
+func main() sync {
+    let g = (subject->passit) !! subject
+    println(g(1))
+}

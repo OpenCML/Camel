@@ -25,6 +25,15 @@
  * name that is no function is a diagnostic of the call at the position of the word, and the pass
  * reads the value back with `getFunction`, which answers the value itself and never the text.
  * A function parameter has no default: every call writes it.
+ *
+ * A rule set (`rules: Rule[] = []`) is a constant like the others (design principles 9.11): its
+ * value is the list of rules it names, and `[]` is the empty set, "no extra rules". The
+ * declaration's default is read as that constant and nothing is called to answer it -- the one
+ * special path a `Rule[]` parameter used to travel, a function the pipeline called once while it
+ * read the pass's word, is gone. A non-empty set names rule values, which a declaration cannot
+ * write and the pipeline cannot read yet: a set is handed to a pass where the compiler makes its
+ * value (the source form `f->std::opt<rules: [negate]>`), and a `Rule[]` word on the command line
+ * is the empty array constant and nothing else.
  */
 
 #pragma once
@@ -50,11 +59,16 @@ std::string passParamTypeName(PassParamType type, bool nullable = false);
 
 /// `std::monostate` is `null`: the value of a parameter declared `T?` that no word gave and that
 /// the declaration's default does not fill either.
-using PassParamValue =
-    std::variant<bool, int64_t, double, std::string, std::vector<int64_t>, std::monostate>;
+///
+/// `std::vector<std::string>` is a rule set: the names of the rules it lists, in order, and the
+/// empty list for the empty set `[]`. It is a constant, so a `Rule[]` parameter carries it beside
+/// the scalars -- no call answers it, and the value a pass reads is made from it.
+using PassParamValue = std::variant<
+    bool, int64_t, double, std::string, std::vector<int64_t>, std::vector<std::string>,
+    std::monostate>;
 
-/// A value as the declaration's type writes it: `true`, `5`, `1.5`, `"x"`, `[0, 1]`, and `null`
-/// for the value a nullable parameter has when it is not there.
+/// A value as the declaration's type writes it: `true`, `5`, `1.5`, `"x"`, `[0, 1]`, `[negate]`,
+/// and `null` for the value a nullable parameter has when it is not there.
 std::string passParamValueText(const PassParamValue &value);
 
 struct PassParam {
@@ -87,20 +101,6 @@ struct PassFunction {
     std::shared_ptr<void> root;
 };
 
-/// A rule-set parameter, resolved: the qualified call the default wrote and the `Rule[]` value its
-/// function answered. A rule set is a value and not a constant, so the pipeline calls the function
-/// the default names once, while it reads the pipeline, and hands the pass the value: no word on
-/// the command line writes one, and a pass reads `value` (a rooted `Rule[]`).
-/// A default that names no callable function is refused while the pipeline is read (a
-/// `ParamProblem` with a diagnostic), never turned into an empty set: a pass that ran no laws
-/// because the pipeline could not resolve them would say nothing and pass as a green run.
-struct PassRuleSet {
-    std::string name; // `<module>::<function>()`, as the default wrote it
-    slot_t value = 0; // the `Rule[]` value
-    /// Keeps the value alive, and where it is after every safepoint, while this argument lives.
-    std::shared_ptr<void> root;
-};
-
 /// The parameters of one pass invocation, defaults filled in. Asking for a name the pass did
 /// not declare, or with the wrong type, is a defect of the pass and throws std::logic_error.
 class PassArgs {
@@ -110,6 +110,8 @@ class PassArgs {
     double getFloat(const std::string &name) const;
     const std::string &getString(const std::string &name) const;
     const std::vector<int64_t> &getIntArray(const std::string &name) const;
+    /// The rules a `Rule[]` parameter's constant names, in order: empty for the empty set.
+    const std::vector<std::string> &getRuleNames(const std::string &name) const;
     /// Whether the value is `null`: the parameter is declared `T?` and no word gave it, or the
     /// word `null` did. Every getter above refuses a `null` value, so a parameter that may be
     /// null is asked this first.
@@ -130,25 +132,16 @@ class PassArgs {
     /// parameters a declaration gave without knowing their types one by one.
     bool isFunction(const std::string &name) const;
 
-    /// The rule set a `Rule[]` parameter was resolved to: its value, and the qualified call the
-    /// default wrote. Throws std::logic_error when the parameter was never resolved.
-    const PassRuleSet &getRuleSet(const std::string &name) const;
-    /// Whether this parameter was resolved to a rule set.
-    bool isRuleSet(const std::string &name) const;
-
     /// Used by the pipeline parser and by tests.
     void set(const std::string &name, PassParamValue value, bool written);
     /// Used by the pipeline, when it resolves a function-valued parameter.
     void setFunction(const std::string &name, PassFunction function);
-    /// Used by the pipeline, when it resolves a rule-set parameter.
-    void setRuleSet(const std::string &name, PassRuleSet rules);
 
   private:
     const PassParamValue &at(const std::string &name) const;
     std::map<std::string, PassParamValue> values_;
     std::map<std::string, bool> written_;
     std::map<std::string, PassFunction> functions_;
-    std::map<std::string, PassRuleSet> ruleSets_;
 };
 
 using PassMaker = std::function<std::unique_ptr<GraphIRPass>(

@@ -60,6 +60,13 @@ struct NodeKeyHash {
 struct DraftWritings::Index {
     std::unordered_map<NodeKey, gc_node_ref_t, NodeKeyHash> byKey;
     std::vector<std::optional<NodeKey>> keyOf;
+    /// The greedy driver's rules by the operator their left side is rooted at. A rule's left side
+    /// names one operator at its root and a match's root is the node itself (writings_match.cpp:
+    /// "the root of a rule is the node itself"), so a node whose own operator no rule names at its
+    /// root can be passed over instead of trying every rule against it. These are indices into the
+    /// rule span the call was handed, in that span's order, so a bucket hands the driver the same
+    /// candidate sequence it had when it walked the whole set.
+    std::unordered_map<camel::core::OperId, std::vector<uint32_t>> byRoot;
     // 0 unknown, 1 takes part, 2 does not.
     std::vector<uint8_t> takes;
     // 0 unknown, 1 not written in place, 2 written.

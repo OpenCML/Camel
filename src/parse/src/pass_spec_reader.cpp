@@ -484,8 +484,9 @@ PassParamValue zeroValue(PassParamType type) {
     case PassParamType::IntArray:
         return std::vector<int64_t>();
     case PassParamType::RuleArray:
-        // A rule set is a value: the value is the call the default wrote (see readPassParams).
-        return std::string();
+        // A rule set is a constant: the names it lists, empty for the empty set (see
+        // readPassParams).
+        return std::vector<std::string>();
     case PassParamType::Function:
         // A function has no default: the parameter is required (see readPassParams).
         return std::string();
@@ -575,59 +576,31 @@ std::vector<PassParam> camel::execute::detail::readPassParams(
                 continue;
             }
             if (param.type == PassParamType::RuleArray) {
-                // A rule set is a value, and a value is not a constant: the default names the
-                // function that answers it, `rules::optimizer_rules()`, written as the call it is.
-                // The pipeline calls it once, while it reads the pipeline, and hands the pass the
-                // value (camel/execute/pass/params.h).
+                // A rule set is a constant, like the defaults of the other `with` parameters
+                // (design principles 9.11): its value is the rules it lists, and `[]` is the empty
+                // set, "no extra rules". The default is read as that value here -- nothing is
+                // called to answer it, and no function of the rules module runs while the pipeline
+                // is read (camel/execute/pass/params.h).
                 //
-                // `[]` is that same value written as a literal: an empty set, "no extra rules".
-                // It is read here, in this branch and nowhere else, as the call of the function
-                // that answers it (`rules::no_rules()`), so `[]` travels the one path a rule set
-                // travels -- no second way of making an empty value exists.
-                std::string qualified;
+                // A declaration can write only the empty set: the elements of a non-empty one are
+                // rule values, which are not compile-time constants, and a call (the spelling this
+                // reader used to take, `rules::no_rules()`) is a constant of nothing. The default
+                // is read as the language reads a constant -- `[]` is an array of no elements --
+                // and anything else is refused with the sentence a default that is not a constant
+                // of its type has always had, word for word.
+                bool emptySet = false;
                 if (pair->size() > 1 && pair->at(1)->size() > 0) {
-                    const auto &expr = pair->at(1)->at(0);
-                    // `[]` is read by the form it is written in: an array literal has the elements
-                    // it lists, and no others, so the empty one says "no extra rules".
-                    const auto *array =
-                        expr != nullptr && expr->type() == ast::LoadType::Data
-                            ? dynamic_cast<const ast::ArrayDataLoad *>(expr->load().get())
-                            : nullptr;
-                    if (array != nullptr && array->geneCode() == "[]") {
-                        qualified = "rules::no_rules";
+                    try {
+                        const PassParamValue value = evalNode(pair->at(1)->at(0));
+                        const auto *elements       = std::get_if<std::vector<int64_t>>(&value);
+                        emptySet                   = elements != nullptr && elements->empty();
+                    } catch (const EvalError &) {
+                        // Not a constant at all (a name, a call): refused below, as it always was.
+                    } catch (const std::out_of_range &) {
+                        // A default whose form this reader cannot read: refused below.
                     }
                 }
-                if (pair->size() > 1 && pair->at(1)->size() > 0 && qualified.empty()) {
-                    const auto &expr = pair->at(1)->at(0);
-                    // A call is a `Call` node whose children are the callee and the two argument
-                    // lists (camel/parse/ast/data.h, ReservedDataOp::Call); `f()` writes no
-                    // argument, so both lists are empty.
-                    const ast::ReservedExprLoad *call = nullptr;
-                    if (expr->type() == ast::LoadType::Data) {
-                        call = dynamic_cast<const ast::ReservedExprLoad *>(expr->load().get());
-                    }
-                    bool noArguments = call != nullptr && call->op() == ast::ReservedDataOp::Call &&
-                                       expr->size() >= 2;
-                    for (size_t i = 1; noArguments && i < expr->size(); ++i) {
-                        const auto &list = expr->at(i);
-                        if (list != nullptr && list->size() > 0) {
-                            noArguments = false;
-                        }
-                    }
-                    if (noArguments) {
-                        const auto &callee = expr->at(0);
-                        if (callee != nullptr && callee->type() == ast::LoadType::Data) {
-                            const auto *ref =
-                                dynamic_cast<const ast::RefDataLoad *>(callee->load().get());
-                            if (ref != nullptr) {
-                                qualified = ref->ref().toString();
-                            }
-                        }
-                    }
-                }
-                const size_t lastColon = qualified.rfind("::");
-                if (lastColon == std::string::npos || lastColon == 0 ||
-                    lastColon + 2 >= qualified.size()) {
+                if (!emptySet) {
                     throw std::runtime_error(
                         std::format(
                             "pass declaration '{}': the default of '{}' is not a call of a "
@@ -635,7 +608,7 @@ std::vector<PassParam> camel::execute::detail::readPassParams(
                             passName,
                             name));
                 }
-                param.defaultValue = qualified + "()";
+                param.defaultValue = std::vector<std::string>{};
                 param.required     = false;
                 declared.push_back(std::move(param));
                 continue;
