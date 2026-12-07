@@ -1,6 +1,6 @@
 /// The hash proof: this program and placement_hash_cpu.cml have the same nodes, graph names and
 /// edges; they differ only in the tags of the block region, `gpu` here and `cpu` there. The
-/// portable graph hash must differ (docs/design/gpu/plan.cn.md 4); it did not while the hash
+/// portable graph hash must differ (docs/design/gpu/README.cn.md 4); it did not while the hash
 /// ignored region facts.
 
 func other() => int {

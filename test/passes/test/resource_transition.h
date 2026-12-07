@@ -3,7 +3,7 @@
 
 /*
  * TEST-ONLY: `test::resource_transition` asks the two copies of the effect-masking rule the same
- * question about one program (docs/design/effects/plan.cn.md step 5; design principles 3.3). The
+ * question about one program (docs/design/effects/README.cn.md step 5; design principles 3.3). The
  * builder's walk (compile/gir/builder_resources.cpp#placeCapturedUse) and the runtime's walk
  * (runtime/resources.cpp#FootprintWalk) both drop the accesses a body makes to a cell it made
  * itself; R3 replaces them with one analysis, and until then this pass is what keeps them from

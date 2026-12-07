@@ -1,4 +1,4 @@
-/// Two labels, one fact (docs/design/gpu/plan.cn.md 2.1-2.2): `#gpu` and `#cpu` both write
+/// Two labels, one fact (docs/design/gpu/README.cn.md 2.1-2.2): `#gpu` and `#cpu` both write
 /// `tiles.placement`, a Symbol. The tag on a function is a fact of its body region (region 0);
 /// the tag on a block is a Block region with that fact; a node written in the scope carries it
 /// too, and the inner scope wins where scopes nest. Nothing reads the fact yet: the program

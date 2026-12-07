@@ -1153,7 +1153,7 @@ timeout_ms = 180000
 
 [[tests]]
 name = "public_region_graph"
-desc = "The public `tiles::compile` pass outlines the regions of the functions the program marks `#gpu`, and only those: `chain`, `detour` (split in two at its `#cpu` escape), `shared_values` and `constant_axis` are outlined -- five exec blocks, four keep blocks and six download blocks in all -- and the untagged `dynamic` and `ordered` carry none. An unmarked function is the host, so a program that writes no tag has nothing outlined; the counts here were re-pinned when the placement vocabulary became explicit (docs/design/gpu/plan.cn.md 2.3)."
+desc = "The public `tiles::compile` pass outlines the regions of the functions the program marks `#gpu`, and only those: `chain`, `detour` (split in two at its `#cpu` escape), `shared_values` and `constant_axis` are outlined -- five exec blocks, four keep blocks and six download blocks in all -- and the untagged `dynamic` and `ordered` carry none. An unmarked function is the host, so a program that writes no tag has nothing outlined; the counts here were re-pinned when the placement vocabulary became explicit (docs/design/gpu/README.cn.md 2.3)."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/tiles/public_pass_graph.py"
@@ -1173,7 +1173,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "placement.hash_covers_region_facts"
-desc = "Two programs whose nodes, names and edges are the same, whose block region says `gpu` in one and `cpu` in the other, hash differently: the portable graph hash includes the facts of a region (docs/design/gpu/plan.cn.md 4). test::tags prints the hash of every graph; the script runs both and compares them."
+desc = "Two programs whose nodes, names and edges are the same, whose block region says `gpu` in one and `cpu` in the other, hash differently: the portable graph hash includes the facts of a region (docs/design/gpu/README.cn.md 4). test::tags prints the hash of every graph; the script runs both and compares them."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/tiles/placement_hash.py"
@@ -1655,7 +1655,7 @@ assert(plan.values === 7 && plan.kernels === 1, JSON.stringify(plan))
 const analysis = JSON.parse(regions)
 // The number says when the report's meaning changed, not how many fields it has: a field that is
 // only added leaves it where it is, so the documented keys are all present and none of them had to
-// be paid for with a new number (docs/design/gpu/plan.cn.md, section on the residency conclusion).
+// be paid for with a new number (docs/design/gpu/README.cn.md, section on the residency conclusion).
 assert(analysis.schema === 1, `the regions report says schema ${analysis.schema}`)
 for (const key of ['segments', 'regions', 'transfers']) {
 assert(key in analysis, `the regions report has no ${key}`)
@@ -1724,7 +1724,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gpu_scope.regions_reads_the_segments_of_the_shared_cases"
-desc = "`tiles::regions` on the module's own region cases through `tiles::compile`: every exec call the pass wrote is reported as a segment of its own, with the region analysis of the graph it carries, and none of them is one of the wrapper's `excluded` entries any more (`context_arguments` was the reason it gave for a call with context arguments). `detour` is the reading that shows the split: the call of its `#cpu` function in the middle is the explicit host escape, so it makes two segments (`detour/tiles.region/1`, `/2`), and each is analysed on its own. The cases mark their device units `#gpu`: an unmarked function is the host, so a segment is only what a tag asks for (docs/design/gpu/plan.cn.md 2.3). Red when a cut scope's exec call is read as an exclusion, when the wrapper's own (empty) region analysis is all the report has, or when a split at a host call folds back into one segment."
+desc = "`tiles::regions` on the module's own region cases through `tiles::compile`: every exec call the pass wrote is reported as a segment of its own, with the region analysis of the graph it carries, and none of them is one of the wrapper's `excluded` entries any more (`context_arguments` was the reason it gave for a call with context arguments). `detour` is the reading that shows the split: the call of its `#cpu` function in the middle is the explicit host escape, so it makes two segments (`detour/tiles.region/1`, `/2`), and each is analysed on its own. The cases mark their device units `#gpu`: an unmarked function is the host, so a segment is only what a tag asks for (docs/design/gpu/README.cn.md 2.3). Red when a cut scope's exec call is read as an exclusion, when the wrapper's own (empty) region analysis is all the report has, or when a split at a host call folds back into one segment."
 kind = "behavior"
 case = "../../../cases/modules/tiles/regions.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]

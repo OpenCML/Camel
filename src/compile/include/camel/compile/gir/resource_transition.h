@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The bridge the effect-masking transition needs (docs/design/effects/plan.cn.md, step 5).
+ * The bridge the effect-masking transition needs (docs/design/effects/README.cn.md, step 5).
  *
  * Masking -- a function's own variable is not one of its caller's resources, and a closure that
  * stays inside the call is not either (design principles 3.3, "效应遮蔽") -- is implemented twice

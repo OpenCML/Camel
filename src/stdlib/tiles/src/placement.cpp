@@ -144,8 +144,8 @@ const runtime::GCGraph *calleeGraphOf(
         return program.calleeOf(graph, id);
     }
     // The call reads its callee as a value: `std::macro` replaces the grad operator at the call
-    // site with the function constant of the derived graph (docs/design/gpu/plan.cn.md 2.6), and a
-    // call through it is a call to that graph, exactly as a written call to a named function is.
+    // site with the function constant of the derived graph (docs/design/gpu/README.cn.md 2.6), and
+    // a call through it is a call to that graph, exactly as a written call to a named function is.
     // A value that is not a constant names no one graph: the run chooses the callee.
     const auto inputs = graph.withInputsOf(id);
     return inputs.empty() ? nullptr : staticFunctionGraphOf(program, graph, inputs.front());
@@ -400,7 +400,7 @@ static const runtime::Program *specializePlacementCalls(
         copies.emplace(call.callee, std::move(draft));
     }
     // A function no call from the host reaches is one unit, and that unit is the device
-    // (docs/design/gpu/plan.cn.md 2.3: an unmarked callee called from a `#gpu` scope runs on the
+    // (docs/design/gpu/README.cn.md 2.3: an unmarked callee called from a `#gpu` scope runs on the
     // device, in the same compilation unit; a function called at two placements is compiled
     // twice, which is what the copies above are). The pass answers the question itself, so it
     // writes the answer on the graph instead of leaving it to be inferred from the call sites:

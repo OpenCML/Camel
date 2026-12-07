@@ -5,7 +5,7 @@
 // The corpus sweep of `std::cml`: how much of `test/cases/**` it prints, why it refuses the rest,
 // and how many of the printed programs come back as the same graph.
 //
-// The three numbers are deliberately three numbers (`docs/design/graph-store/plan-roundtrip.cn.md`
+// The three numbers are deliberately three numbers (`docs/design/graph-store/README.cn.md`
 // §0): "printed" is not "round trips", and "the printed source compiles" is not "the graph is the
 // same". Every program falls in exactly one bucket:
 //

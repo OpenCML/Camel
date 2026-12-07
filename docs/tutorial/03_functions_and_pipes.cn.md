@@ -1,6 +1,6 @@
 # 第 3 章 · 函数与管道
 
-[English](03_functions_and_pipes.en.md) | 中文 · [返回目录](tutorial.cn.md)
+[English](03_functions_and_pipes.en.md) | 中文 · [返回目录](../README.cn.md)
 
 第 1 章你已经看到：函数是一张子图，调用是图上的一个节点。这一章把函数写全——名字、参数、返回类型、
 递归、没有名字的函数（lambda），以及给函数做配置的 `with` 参数。要带走的一句话是：**`a->f->g` 这样的

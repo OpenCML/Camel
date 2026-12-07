@@ -1,6 +1,6 @@
 # 第 4 章 · 分支与 `match`
 
-[English](04_branches_and_match.en.md) | 中文 · [返回目录](tutorial.cn.md)
+[English](04_branches_and_match.en.md) | 中文 · [返回目录](../README.cn.md)
 
 到这一章为止，程序还只会一直往下算。真实程序要按情况走不同的路，而 Camel 与别的语言有一处不一样：
 **分支是一个有值的表达式，不是一条语句**。这一章讲两件事：`if` 与 `match` 怎么写，以及为什么"提前返回"

@@ -1,6 +1,6 @@
 # 第 9 章 · 按依赖求值
 
-[English](09_evaluation_by_dependency.en.md) | 中文 · [返回目录](tutorial.cn.md)
+[English](09_evaluation_by_dependency.en.md) | 中文 · [返回目录](../README.cn.md)
 
 Camel 的执行模型只有一句话：**一个表达式会被求值，是因为有人需要它的结果**。这一章讲清楚这句话在图上
 是什么样子，以及它跟"一条接一条执行"的差别。

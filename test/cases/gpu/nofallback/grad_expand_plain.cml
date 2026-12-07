@@ -2,7 +2,7 @@
  * A gradient program with no tag: `tiles::compile` must leave it exactly as it is.
  *
  * A `#gpu` scope is what makes a macro call site the pass's business, because the pass is what
- * promises the device runs the whole scope (docs/design/gpu/plan.cn.md 2.6). Outside a scope the
+ * promises the device runs the whole scope (docs/design/gpu/README.cn.md 2.6). Outside a scope the
  * operator keeps building its gradient at run time, and the plan's requirement is that nothing
  * else moves: the graph a program without the tag compiles to keeps the runtime operator, and the
  * pass neither expands it nor refuses it.

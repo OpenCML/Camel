@@ -1,6 +1,6 @@
 # Chapter 18 · Teaching the compiler a law
 
-English | [中文](17_teaching_a_law.cn.md) · [Back to the contents](tutorial.en.md)
+English | [中文](17_teaching_a_law.cn.md) · [Back to the contents](../../README.md)
 
 In chapter 1 the compiler turned `x * 2 + x * 2` into `x * 4` without changing the result. How dare it? Because
 it holds a set of **laws**: "two multiplications by the same value are one multiplication". Those laws are

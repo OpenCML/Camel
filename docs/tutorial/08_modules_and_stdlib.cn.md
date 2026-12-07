@@ -1,6 +1,6 @@
 # 第 8 章 · 模块、标准库与一个小工具
 
-[English](08_modules_and_stdlib.en.md) | 中文 · [返回目录](tutorial.cn.md)
+[English](08_modules_and_stdlib.en.md) | 中文 · [返回目录](../README.cn.md)
 
 到第 7 章为止，所有代码都写在一个文件里。真实的程序要用别人写好的东西：读一个文件、切开一段文本、把结果
 写成 JSON。这一章讲怎么把代码分到多个文件、标准库里有什么，然后**把第一部分那个词频统计小工具写完**。

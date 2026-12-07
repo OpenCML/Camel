@@ -1,6 +1,6 @@
 # Chapter 3 · Functions and pipes
 
-[中文](03_functions_and_pipes.cn.md) | English · [Back to the contents](tutorial.en.md)
+[中文](03_functions_and_pipes.cn.md) | English · [Back to the contents](../../README.md)
 
 Chapter 1 already showed you that a function is a subgraph and a call is a node on the graph. This chapter writes
 functions out in full — name, parameters, return type, recursion, a function with no name (a lambda) — and the `with`

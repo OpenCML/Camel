@@ -5,7 +5,7 @@
  * (`ExitStmt: yield`). the rule that fixes what a generator means is
  * the rule: several `yield`s a round, the resume point
  * at the `yield`, any nesting, a `match` arm and a `sync` block as well. The author's sketch of
- * the slice is docs/design/io-concurrency-streams/plan.cn.md:290 (`pairs`), and the acceptance
+ * the slice is docs/design/io-concurrency-streams/README.cn.md:290 (`pairs`), and the acceptance
  * asks for one `yield` in a `loop` and one in an `if`.
  *
  * The bodies below are only read here (`camel check -s`, `camel inspect --ast`), so this file

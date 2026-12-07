@@ -95,7 +95,7 @@ logical-bound rejection.
 
 Keep ordinary test logs in local `tmp/` or CI artifacts. Include relevant commands,
 results and limitations in feature commit descriptions. Durable performance evidence
-and reproduction commands live in [measurements](../../../docs/performance/tiles/README.md).
+and reproduction commands live in the perf plans.
 Do not run builds and tests concurrently against the same output directory.
 
 ## Remaining work

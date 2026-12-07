@@ -102,7 +102,7 @@ using type::TypeCode;
 /// refusal that meets one is naming a missing pass rather than a missing rule. The design asks for
 /// exactly that ordering: a scope's transforms are expanded by `std::macro` before `tiles::compile`
 /// runs, and `tiles::compile` is that expansion's consumer, not its author
-/// (`docs/design/gpu/plan.cn.md` 2.6).
+/// (`docs/design/gpu/README.cn.md` 2.6).
 bool isDeviceBlockOfTilesCompile(std::string_view uri) {
     return uri == "tiles:upload_block" || uri == "tiles:download_block" ||
            uri == "tiles:exec_block" || uri == "tiles:retain_block" || uri == "tiles:upload" ||
@@ -4342,7 +4342,7 @@ void Backward::visitOper(gc_node_ref_t node) {
         // A device block is the lowering's node: no rule will ever answer for one, and the reader
         // needs the pass that was missing instead of the rule that was not registered. The design
         // says the transform is expanded by `std::macro` before `tiles::compile` lowers the body
-        // (`docs/design/gpu/plan.cn.md` 2.6), so a differentiated value that reaches one of these
+        // (`docs/design/gpu/README.cn.md` 2.6), so a differentiated value that reaches one of these
         // blocks came from a transform the pipeline had not expanded yet.
         if (isDeviceBlockOfTilesCompile(uri)) {
             failAt(

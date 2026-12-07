@@ -11,8 +11,8 @@
 // anchor runs before the cases and again after them; when the two readings differ by more than the
 // table's `anchorDrift` the load changed during the round, and the round is "incomparable": printed,
 // never red. The arithmetic is scripts/lib/perf-ratio.mjs; the design is
-// docs/design/testing/README.cn.md, "How performance is judged", and the experiment that sets the two
-// limits is docs/design/testing/ratio-gate-experiment.cn.md.
+// docs/design/testing/README.cn.md, "How performance is judged", which also describes the experiment
+// that set the two limits.
 //
 //   node scripts/perf-run.mjs --camel <install>/bin/camel [--plans test/plans/perf] [--metric cpu|wall]
 //        [--anchor <binary>] [--anchor-runs 5] [--baseline <table>] [--update-baseline]

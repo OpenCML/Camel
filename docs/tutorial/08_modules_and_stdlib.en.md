@@ -1,6 +1,6 @@
 # Chapter 8 · Modules, the standard library, and a small tool
 
-[中文](08_modules_and_stdlib.cn.md) | English · [Back to the contents](tutorial.en.md)
+[中文](08_modules_and_stdlib.cn.md) | English · [Back to the contents](../../README.md)
 
 Up to chapter 7 every line of code lived in one file. A real program uses what someone else wrote: it reads a file,
 cuts a piece of text up, writes the result as JSON. This chapter covers splitting code across files, what the

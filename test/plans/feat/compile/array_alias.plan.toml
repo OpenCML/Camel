@@ -1,4 +1,4 @@
-# The array types of a tensor, after the transitional name went (docs/design/arrays-memory/plan.cn.md
+# The array types of a tensor, after the transitional name went (docs/design/arrays-memory/README.cn.md
 # section 5): a tensor's type is the array spelling that states its element type, the shape a `var`
 # widens to keeps its rank, a bare numeric array enters a shaped position through the checked
 # conversion, and the printed text of a type is the array's.
@@ -12,7 +12,7 @@ id = "compile.array_alias"
 order = 343
 tier = "fast"
 tags = ["feat", "compile", "types", "array", "tensor", "alias"]
-desc = "A tensor's type is the native array type (docs/design/arrays-memory/plan.cn.md section 5): the array spelling states the element type and the shape, the shape a `var` widens to keeps its rank, a bare numeric array enters a shaped position through the checked conversion, the printed text of a type is the array's, and the removed `Tensor` name is an unknown name where it is written."
+desc = "A tensor's type is the native array type (docs/design/arrays-memory/README.cn.md section 5): the array spelling states the element type and the shape, the shape a `var` widens to keeps its rank, a bare numeric array enters a shaped position through the checked conversion, the printed text of a type is the array's, and the removed `Tensor` name is an unknown name where it is written."
 
 [[tests]]
 name = "alias.bare_tensor"

@@ -19,7 +19,7 @@
 //
 // and prints, per program and metric, the median, the relative spread (max - min over the median)
 // and how far the loaded median moved from the idle one. The design that reads the result is
-// docs/design/testing/stable-performance-metrics.cn.md.
+// docs/design/testing/README.cn.md.
 //
 //   node test/tools/metric-spread.mjs --camel out/latest/bin/camel [--root <tree>] [--runs 7]
 //        [--load <workers>] [--only fib,gc,alloc,compile] [--json <file>]

@@ -1,4 +1,4 @@
-/// The placement query (docs/design/gpu/plan.cn.md 2.2): a node's placement is its own fact,
+/// The placement query (docs/design/gpu/README.cn.md 2.2): a node's placement is its own fact,
 /// then the nearest tagged region, then the function body; an untagged graph is the host.
 /// `tiles::compile` prints the answer for every graph as `TILES_PLACEMENT`; the pass does not
 /// switch an executor on it yet, and these graphs need not run for the answer to be printed.

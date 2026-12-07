@@ -1845,7 +1845,7 @@ void Builder::buildFuncBody(
         setBodyResult(graph, dropped ? nullptr : bodyResult, dropped ? 0 : gct->at(1)->origin());
         // The tags written before the function are the placement of its body as a whole: a
         // consumer that asks the body region (region 0) finds them without walking the nodes
-        // (docs/design/gpu/plan.cn.md 2.2). Only the tags written on this declaration, not
+        // (docs/design/gpu/README.cn.md 2.2). Only the tags written on this declaration, not
         // those of the scope it is written in, which the nodes carry themselves.
         if (bodyTags.nodes != camel::core::attr::kNoAttrs) {
             graph->edit().setRegionAttrs(0, bodyTags.nodes);
