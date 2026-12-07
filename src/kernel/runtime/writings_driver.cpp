@@ -513,20 +513,34 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
         countVars(rule.lhs);
         countVars(rule.rhs);
     }
+    // The nodes a rule may be rooted at, by operator, ascending, kept across the rounds instead of
+    // rebuilt in each. The ids the draft hands out only grow and a slot's kind and operator never
+    // change in place -- a rule hands its place to a node it built, and the node it replaced is
+    // erased -- so a node a round makes is appended at the end of its round (below) and the buckets
+    // stay what rebuilding them from every slot would give, in that order.
+    std::unordered_map<camel::core::OperId, std::vector<gc_node_ref_t>> byOper;
+    // The one question both ends of this index ask: may this node be a rule's root at all. It is
+    // asked when the buckets are built and asked again for each node a round appends, and it holds
+    // no condition of its own about which rules exist -- a saturation looks its rules up by the
+    // operator at the node, so a node needs no bucket to be a candidate the way the greedy driver's
+    // `answersARule` does.
+    const auto mayBeRooted = [&](gc_node_ref_t node) {
+        const auto *h = draft_.header(node);
+        return draft_.alive(node) && h != nullptr && h->kind == GCNodeKind::Oper && takesPart(node);
+    };
+    for (gc_node_ref_t node = 0; node < draft_.nodeSlotCount(); ++node) {
+        if (mayBeRooted(node)) {
+            byOper[reinterpret_cast<const GCOperBody *>(draft_.payloadOf(node).data())->oper]
+                .push_back(node);
+        }
+    }
     for (; stats.rounds < budget.rounds; ++stats.rounds) {
         // All the matches of the round are found before any is applied.
         std::vector<Found> found;
         const auto findBegan = std::chrono::steady_clock::now();
+        // The slots this round starts with. Read-only for the rest of the round: the draft only
+        // appends, so `[slots, nodeSlotCount())` is exactly the ids this round made.
         const size_t slots   = draft_.nodeSlotCount();
-        // The nodes a rule may be rooted at, by operator, ascending.
-        std::unordered_map<camel::core::OperId, std::vector<gc_node_ref_t>> byOper;
-        for (gc_node_ref_t node = 0; node < slots; ++node) {
-            if (draft_.alive(node) && draft_.header(node)->kind == GCNodeKind::Oper &&
-                takesPart(node)) {
-                byOper[reinterpret_cast<const GCOperBody *>(draft_.payloadOf(node).data())->oper]
-                    .push_back(node);
-            }
-        }
         for (size_t r = 0; r < rules.size(); ++r) {
             const Rule &rule = rules[r];
             if (rule.lhs.kind != Pattern::Kind::Op) {
@@ -537,6 +551,17 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
                 continue;
             }
             for (gc_node_ref_t node : candidates->second) {
+                // A round that was taken back erased the nodes it made, and their ids were
+                // appended to these buckets as it went: a bucket may name a node the draft no
+                // longer has, which rebuilding from every slot would never have listed.
+                if (!draft_.alive(node)) {
+                    continue;
+                }
+                // `takesPart` is asked again, for the other direction: a node the round made took
+                // no part when it was appended and may take part now.
+                if (!takesPart(node)) {
+                    continue;
+                }
                 const camel::core::sem::PermissionMask context = contextOf(node);
                 if ((rule.needs & ~context) != 0) {
                     continue;
@@ -655,6 +680,15 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
         stats.newWritings      += roundWritings;
         stats.unions           += roundUnions;
         stats.appliedThisRound  = appliedThisRound;
+        // The nodes this round made were in no bucket while the round found its matches. They join
+        // now, at the end of their own operator's list -- their ids are larger than every id a
+        // bucket holds -- so the next round finds them where rebuilding would have put them.
+        for (gc_node_ref_t node = slots; node < draft_.nodeSlotCount(); ++node) {
+            if (mayBeRooted(node)) {
+                byOper[reinterpret_cast<const GCOperBody *>(draft_.payloadOf(node).data())->oper]
+                    .push_back(node);
+            }
+        }
         rebuild();
         stats.applySeconds +=
             std::chrono::duration<double>(std::chrono::steady_clock::now() - applyBegan).count();
