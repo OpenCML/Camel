@@ -28,7 +28,8 @@
 
 ## 2. 怎么合、怎么构建
 
-- **起批前**：`git fetch https://github.com/OpenCML/Camel.git '+refs/heads/*:refs/remotes/origin/*' --prune`（本机到 GitHub 的 SSH 不通，走 HTTPS）；座位树干净，`HEAD` 必须正是本批的基，不是就拒绝并复位——上次中断可能留下已提交未推的合并，不要把它当"车已在尖上"。
+- **起批前（三样并列）**：`git fetch https://github.com/OpenCML/Camel.git '+refs/heads/*:refs/remotes/origin/*' --prune`（本机到 GitHub 的 SSH 不通，走 HTTPS）；座位树干净，`HEAD` 必须正是本批的基，不是就拒绝并复位——上次中断可能留下已提交未推的合并，不要把它当"车已在尖上"；**宿主读数**：`df` 按槽的构建目录照做（盘快满时构建会以别人的名义失败），`load` 决定这批排不排得上（满槽负载远高于核数时，批会以"编得很慢"或"超时"的形状失败，不会以"编不过"的形状出现，但两者的日志都长得像）。
+- **`exit 1` 的构建失败先别信**：先在日志里找 `ending what this run started and did not collect:` 与 `-Cancel` 的记录——**我们自己收掉的 run 也叫 `exit 1`**，而前缀二分只会把它读成"带这条枝编不过"，于是 `merged: []`、`skipped[].reason` 写 `the build fails with it`、树复位到基，看起来像那条枝坏了。凡是 `-Cancel` 之后收到的 `skipped[].reason` 里有 `the build fails with it`，先按**单枝批**重跑那一枝再判，不要拿它当"编不过"的证据。
 - **一条命令**：
 
   ```
