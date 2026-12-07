@@ -604,3 +604,54 @@ expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 expect_output_contains = ["is not a compile-time constant of its parameter's type ('bool')"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+[[tests]]
+name = "constas_value_result_true"
+desc = "A declaration's result type may name one of its own `constas` parameters: the application waits for the call, and `make(1.0, true)` is the pair type the `when pair` arm selects."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_value_result_true.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "true\nfalse\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "constas_value_result_false"
+desc = "The same declaration called with `false`: the value selects the arm that writes no guard, so the result type is the argument type itself."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_value_result_false.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "true\nfalse\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "constas_value_result_default"
+desc = "A call that writes no value takes the declaration's default, and the default is the value the result type is computed with: `make(1.0)` is the pair type because `pair` defaults to `true`."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_value_result_default.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "true\nfalse\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "constas_value_named"
+desc = "A value parameter is a parameter like any other where a call names its arguments: `pair: false` reaches the position `pair` stands at, and its value computes the result type."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_value_named.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "true\ntrue\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

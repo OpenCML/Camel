@@ -1311,9 +1311,14 @@ WhenResult Builder::evaluateGuardNode(
     ConditionContext context(*this, nullptr, unit);
     // A case guard has no declaration of its own, so it reads no `with` value and no signature:
     // everything it may ask about is in the type arguments of the instance and in the names the
-    // case's pattern bound, and those are `bindings`.
+    // case's pattern bound, and those are `bindings`. The one value it does read is the `constas`
+    // value of the call whose result type is being computed (`resolveConstasValueApplications`):
+    // the name a case writes is that parameter, and what it stands for is what the call bound.
     static const std::unordered_map<std::string, data_ptr_t> kNoValues;
-    const WhenFrame frame{nullptr, bindings, kNoValues};
+    const WhenFrame frame{
+        nullptr,
+        bindings,
+        guardValueBindings_.empty() ? kNoValues : guardValueBindings_};
     // The tree the case was built in owns the node; reading it never writes through it.
     return whenOf(frame, const_cast<GCT::Node *>(condition));
 }
@@ -1870,6 +1875,19 @@ WhenResult Builder::whenOfParameter(const WhenFrame &frame, const GCT::node_ptr_
                 return whenFromBool(value);
             }
             return whenResultOf(WhenOutcome::NotBool, plain, "the 'with' parameter is not a bool");
+        }
+    }
+    // A name a declaration's result type waits for is not a `with` parameter of a declaration
+    // being read: it is a compile-time value the call bound, and the case guard of a `match type`
+    // that the result type writes reads it here (`evaluateGuardNode`, GuardValueScope).
+    if (frame.signature == nullptr) {
+        const auto found = frame.withValues.find(plain);
+        if (found != frame.withValues.end()) {
+            bool value = false;
+            if (found->second != nullptr && asBool(found->second, value)) {
+                return whenFromBool(value);
+            }
+            return whenResultOf(WhenOutcome::NotBool, plain, "the value is not a bool");
         }
     }
     return whenResultOf(

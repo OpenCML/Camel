@@ -1,0 +1,19 @@
+/// A declaration's result type may name one of its own `constas` parameters, and the call's value
+/// decides the type: `ShapeOf<T, const pair>` is the application that waits for the call, so
+/// `make(f, true)` is the fallible type the `when pair` arm selects (design principles 5.4, 5.6).
+import { is_same } from types
+
+type ShapeOf<T, constas pair: bool = true> = match type T {
+    case _ when pair => T!
+    case _ => T
+}
+
+func make::<T>(value: T, constas pair: bool = true) => ShapeOf<T, const pair> {
+    return value
+}
+
+func main() sync {
+    let f: f32 = 1.0
+    println(is_same::<typeof make(f, true), f32!>())
+    println(is_same::<typeof make(f, true), f32>())
+}

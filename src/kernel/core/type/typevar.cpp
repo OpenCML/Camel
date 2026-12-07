@@ -957,7 +957,20 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
             return type;
         }
         const std::span<Type *const> arguments(params.data(), params.size());
-        if (type->code() == TypeCallType::typeCode() &&
+        // An application whose value arguments still name the parameters of the declaration it
+        // stands in (`ShapeOf<F, const has_aux>`) is not evaluated here: `evaluate` reads types
+        // only, so it would compute the body with no value at all and drop the values the call has
+        // yet to give. It stays the application it is, values and all, and the build that binds
+        // them computes it (typevar.h, `substituteTypeValues`).
+        bool waitsForValues = false;
+        if (type->code() == TypeCallType::typeCode()) {
+            const std::span<const TypeValue> held =
+                static_cast<const TypeCallType *>(type)->valuesSpan();
+            waitsForValues = std::any_of(held.begin(), held.end(), [](const TypeValue &value) {
+                return value.isParam();
+            });
+        }
+        if (!waitsForValues && type->code() == TypeCallType::typeCode() &&
             std::none_of(params.begin(), params.end(), containsTypeVar)) {
             // A type function whose arguments are all concrete is the type it computes (one it
             // does not accept stays a call, and is reported where the type is used). The
@@ -1690,6 +1703,95 @@ std::string typeBindingsToString(const type_bindings_t &bindings) {
         result += (result.empty() ? "" : ", ") + name + " = " + (type ? type->toString() : "?");
     }
     return result;
+}
+
+Type *substituteTypeValues(Type *type, const std::map<std::string, TypeValue> &values) {
+    if (type == nullptr || values.empty()) {
+        return type;
+    }
+    // A deferred application (`$type_function`) is where a declaration's result type waits for the
+    // value a call binds: the name becomes the value, and the application is computed as soon as
+    // every value it waits for is known. A name `values` does not bind stays -- another call binds
+    // it -- and the application stays as the type it is (`TypeCallType::evaluateWithValues`).
+    if (type->code() == TypeCallType::typeCode()) {
+        auto *call                            = static_cast<TypeCallType *>(type);
+        const std::span<const TypeValue> held = call->valuesSpan();
+        if (held.empty()) {
+            return type;
+        }
+        std::vector<TypeValue> resolved;
+        resolved.reserve(held.size());
+        bool changed  = false;
+        bool complete = true;
+        for (const TypeValue &value : held) {
+            if (value.isParam()) {
+                const auto found = values.find(value.parameter);
+                if (found == values.end()) {
+                    resolved.push_back(value);
+                    complete = false;
+                } else {
+                    resolved.push_back(found->second);
+                    changed = true;
+                }
+                continue;
+            }
+            resolved.push_back(value);
+        }
+        if (!changed) {
+            return type;
+        }
+        if (complete) {
+            if (Type *computed = call->evaluateWithValues(resolved)) {
+                return computed;
+            }
+        }
+        return TypeCallType::create(call->name(), call->paramsSpan(), resolved);
+    }
+    switch (type->code()) {
+    case TypeCode::Array: {
+        auto *array = static_cast<ArrayType *>(type);
+        Type *elem  = substituteTypeValues(array->elemType(), values);
+        return elem == array->elemType() ? type : array->withElementType(elem);
+    }
+    case TypeCode::Stream: {
+        auto *stream = static_cast<StreamType *>(type);
+        Type *elem   = substituteTypeValues(stream->elemType(), values);
+        return elem == stream->elemType() ? type : StreamType::create(elem);
+    }
+    case TypeCode::Tuple: {
+        auto *tuple  = static_cast<TupleType *>(type);
+        bool changed = false;
+        std::vector<Type *> types;
+        types.reserve(tuple->size());
+        for (Type *elem : tuple->types()) {
+            types.push_back(substituteTypeValues(elem, values));
+            changed |= types.back() != elem;
+        }
+        if (!changed) {
+            return type;
+        }
+        if (tuple->isNullable()) {
+            return TupleType::nullable(types.front());
+        }
+        if (tuple->isFallible()) {
+            return TupleType::fallible(types.front());
+        }
+        return tuple->isCell() ? TupleType::cell(types.front()) : TupleType::create(types);
+    }
+    default:
+        break;
+    }
+    if (OtherType *applied = asTypeApplication(type)) {
+        bool changed = false;
+        std::vector<Type *> params;
+        params.reserve(applied->paramsSpan().size());
+        for (Type *param : applied->paramsSpan()) {
+            params.push_back(substituteTypeValues(param, values));
+            changed |= params.back() != param;
+        }
+        return changed ? applied->cloneWithParams(params) : type;
+    }
+    return type;
 }
 
 } // namespace camel::core::type

@@ -2504,6 +2504,39 @@ void Builder::rejectInvalidCollectionKey(Type *type, const GCT::node_ptr_t &at) 
     throw BuildAbortException();
 }
 
+Type *Builder::resolveConstasValueApplications(
+    Type *type, const ConstasValues &constas, const GCT::node_ptr_t &at) {
+    (void)at;
+    if (type == nullptr || constas.empty()) {
+        return type;
+    }
+    // What the call binds, as the value layer reads it: a number is the extent its name stands
+    // for and a bool is what a case's guard asks about. The same data are what the guard sees,
+    // because the predicate is read by this build while the application is computed
+    // (`GuardValueScope`): the value layer cannot run a Camel function, and this is the build that
+    // can (design principles 5.5).
+    std::map<std::string, TypeValue> bound;
+    std::unordered_map<std::string, data_ptr_t> forGuards;
+    for (const auto &[name, held] : constas) {
+        if (held.data == nullptr) {
+            continue;
+        }
+        if (auto flag = std::dynamic_pointer_cast<PrimaryData<bool>>(held.data)) {
+            bound[name]     = TypeValue::ofBool(flag->data());
+            forGuards[name] = held.data;
+            continue;
+        }
+        if (const auto extent = constasExtentOf(held.data); extent.has_value()) {
+            bound[name] = TypeValue::ofInt(*extent);
+        }
+    }
+    if (bound.empty()) {
+        return type;
+    }
+    GuardValueScope scope(*this, std::move(forGuards));
+    return substituteTypeValues(type, bound);
+}
+
 compile_graph_ptr_t Builder::instantiateGeneric(
     const generic_template_ptr_t &tmpl, const type_bindings_t &callBindings,
     const ExtentValues &extents, const ConstasValues &constas, const GCT::node_ptr_t &call) {
@@ -2795,6 +2828,17 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         lastSyncedNode_       = {};
 
         FunctionType *funcType = instantiateFunctionType(tmpl->funcType, bindings, &extents);
+        if (funcType->hasExitType()) {
+            // A result type the declaration writes with a `constas` value it does not have yet
+            // (`ShapeOf<F, const has_aux>`) is computed here, where the call's values are bound:
+            // the application waited for them with the parameter's name in the value's place
+            // (GCT, `TypeValue::ofParam`), and the type the call has is the one its values select.
+            if (Type *resolved =
+                    resolveConstasValueApplications(funcType->exitType(), constas, tmpl->func);
+                resolved != funcType->exitType()) {
+                static_cast<OpenFunctionType *>(funcType)->setExitType(resolved);
+            }
+        }
         funcType               = adoptCallbackClauses(funcType, bindings);
         const auto graphId     = context_->graphIds().allocate();
         graph = tmpl->name.empty()
