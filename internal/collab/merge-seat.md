@@ -112,3 +112,12 @@
 - **树锁被占**（退出 4、`state=noslot`）：读持锁的 `host= pid= run=`。`that pid is gone` 是残留，同一条命令加 `-QueueOnTreeLock` 重试；pid 活着就查是谁的运行——本机 kill 与会话中断都不停宿主运行，按记录的 PID 整棵结束（先确认不是 git 进程），不按名字杀。
 - **远端运行的死活**看远端运行目录（`transcript.txt` 的 mtime、`pass/`、`fail/` 下的目录数、子进程），不看本地镜像日志；构建阶段慢不是卡。
 - **在老提交的临时树里跑**：先把后来才有的钩子开关、被前置检查点名的新脚本与生成表从尖上补进去，否则是"钩子拒了、什么都没量"。
+
+- **在座位树里 install 宿主工具要带两个环境变量**（12-08 实测，两座位通用）：WSL 里的 git 读不了 worktree 的 `.git` 文件（里面写的是 Windows 路径 `D:/Projects/Camel/.git/worktrees/merge-seat-1`），于是 `camel-run.sh install` 报 `cannot take a commit from …: it is not inside a git checkout` 并退 3。解法不改文件、不建新树：
+  ```
+  export GIT_DIR=/mnt/d/Projects/Camel/.git/worktrees/merge-seat-1
+  export GIT_WORK_TREE=/mnt/d/Projects/Camel-wt/merge-seat-1
+  bash internal/tools/host/camel-run.sh install
+  ```
+- **本地杀干净不等于宿主干净**：座位树里提前停掉合并批之后，宿主那层 `run.sh` 可能还活着（只剩两个 `tee`），下一次运行会因此 `exit 4`（座位树被占）。停批要连宿主那一层的 PID 一起看（`host-slots.sh status` 两栏）。
+- **合并批的输出接到文件，不要接管道**（`| Tee-Object`）：接管道时后台任务一 abort，管道就销毁，之后再问"它当时在跑哪一步"就只剩推测。
