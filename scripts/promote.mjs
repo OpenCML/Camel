@@ -2270,7 +2270,37 @@ async function publishLater(flags) {
         } catch {
             record = null
         }
-        const unaccepted = job.newReds || []
+        const measuredNew = job.newReds || []
+        // The measurement judged its reds against the card table of the tip it measured, which cannot
+        // hold the card written after that reading. The publish reads the same table on the integration
+        // tip it is about to build on, so a card written since the reading counts here, and the sha it
+        // was read at is written into the record: whether a red had a card, and where that card was
+        // read, are both checkable afterwards.
+        let unaccepted = measuredNew
+        let cardsReadAt = null
+        let cardsError = null
+        if (measuredNew.length > 0) {
+            const read = cardsAtPublish(config, repo, dir)
+            if (read.error) cardsError = read.error
+            else {
+                cardsReadAt = read.sha
+                const caseRunner = await import('../test/tools/run-tests.mjs')
+                const cardOfCase = cardsByCase(read.rows, caseRunner.isBackEndName)
+                // The job names a red the way a record reads it (`plan test`), and the card functions
+                // take the key a table is written with (`plan<TAB>test`): one conversion, once, here.
+                const measured = measuredNew.map((one) => String(one).replace(' ', '\t'))
+                const sayKey = (key) => String(key).replace('\t', ' ')
+                const judged = knownByCardOf(measured.slice().sort(), cardOfCase, caseRunner.isBackEndName)
+                for (const row of judged.knownByCard) {
+                    appendLog(dir, `[card] publish: ${sayKey(row.case)}: known by the card ${row.card} read at ${read.sha.slice(0, 12)}`)
+                }
+                appendLog(
+                    dir,
+                    `[card] publish: ${measured.length - judged.newReds.length} of ${measured.length} new red(s) owned by a card read at ${read.sha.slice(0, 12)}; ${judged.newReds.length} unowned`,
+                )
+                unaccepted = judged.newReds.map(sayKey)
+            }
+        }
         let previous = null
         if (record) {
             try {
@@ -2307,7 +2337,8 @@ async function publishLater(flags) {
         const why =
             job.published ? `it already published ${job.published.sha.slice(0, 12)}`
             : notWhole ? 'its reading is not a complete reading of the whole fast layer (no usable promotion record)'
-            : unaccepted.length > 0 ? `it found ${unaccepted.length} new red(s)`
+            : cardsError ? cardsError
+            : unaccepted.length > 0 ? `it found ${unaccepted.length} new red(s), and no card on the integration tip it would build on owns ${unaccepted.join(', ')}`
             : previous.error ? previous.error
             : previous.n > 0 && layerChange(previous, record.tier).refusal ? layerChange(previous, record.tier).refusal
             : notFastForward(config, repo, developBefore, tip)
@@ -2319,7 +2350,7 @@ async function publishLater(flags) {
             // What `start --publish` writes into the record at the same point.
             fs.writeFileSync(
                 recordPath,
-                JSON.stringify({ ...record, pushed_as: config.develop, develop_before: developBefore, pushed_develop_sha: tip, published_by: 'promote.mjs publish, after the measurement' }, null, 2) + '\n',
+                JSON.stringify({ ...record, cards_read_at: cardsReadAt, pushed_as: config.develop, develop_before: developBefore, pushed_develop_sha: tip, published_by: 'promote.mjs publish, after the measurement' }, null, 2) + '\n',
             )
             const children = new Children(dir)
             const values = { worktree: job.paths.tree, tip, jobs: config.jobs, repo, remote: config.remote, develop: config.develop, sha: tip }
@@ -2372,14 +2403,52 @@ function promotionCardRows(repo, tip, dir, reports) {
         .map((line) => line.trim())
         .filter((line) => CARD_TABLE_NAME.test(line))
         .sort()
-    if (files.length === 0) return []
+    if (files.length === 0) {
+        appendLog(dir, `[card] the card table read at ${String(tip).slice(0, 12)}: ${reports} holds no card table`)
+        return []
+    }
     const file = files[files.length - 1]
     const text = git(repo, ['show', `${tip}:${reports}/${file}`], { allowFailure: true })
     if (!text) return []
     const { rows, refused } = parseCardTable(text)
     for (const why of refused) appendLog(dir, `[card] ${file} refused: ${why}`)
-    if (rows.length > 0) appendLog(dir, `[card] ${rows.length} card statement(s) from ${reports}/${file}`)
+    appendLog(dir, `[card] the card table read at ${String(tip).slice(0, 12)}: ${reports}/${file}, ${rows.length} statement(s)`)
     return rows
+}
+
+/**
+ * The card table at the integration tip a publish builds on, and the sha it was read at, or the
+ * reason it could not be read. A card is written after the reading that finds the red, so the table
+ * that answers "does anything own this red" on the publish is the one on the tip develop is about to
+ * be built on, not the one the measured tree carried. The same table and the same reading as the
+ * measurement uses: only the ref changes. A table that cannot be read is a refusal and not an empty
+ * table -- counting every red as new because the table was missing would look like a card that was
+ * never written.
+ */
+function cardsAtPublish(config, repo, dir) {
+    const remote = config.remote || 'origin'
+    const ref = `${remote}/integration`
+    if (config.fetch) {
+        const fetched = git(repo, ['fetch', '--quiet', remote, `integration:refs/remotes/${remote}/integration`], { allowFailure: true })
+        if (fetched === null) return { error: `the card table at ${ref} could not be read: fetching integration from ${remote} failed` }
+    }
+    const sha = git(repo, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { allowFailure: true })
+    if (!sha) return { error: `the card table at ${ref} could not be read: ${ref} names no commit here` }
+    const listing = git(repo, ['ls-tree', '--name-only', `${sha}:${config.reports}`], { allowFailure: true })
+    if (!listing) return { error: `the card table at ${ref} (${sha.slice(0, 12)}) could not be read: it has no ${config.reports} directory` }
+    const files = listing
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => CARD_TABLE_NAME.test(line))
+        .sort()
+    if (files.length === 0) return { error: `the card table at ${ref} (${sha.slice(0, 12)}) could not be read: ${config.reports} holds no card table` }
+    const file = files[files.length - 1]
+    const text = git(repo, ['show', `${sha}:${config.reports}/${file}`], { allowFailure: true })
+    if (!text) return { error: `the card table at ${ref} (${sha.slice(0, 12)}) could not be read: ${config.reports}/${file} did not come back` }
+    const { rows, refused } = parseCardTable(text)
+    for (const why of refused) appendLog(dir, `[card] ${file} refused: ${why}`)
+    appendLog(dir, `[card] the card table read on the publish at ${ref} ${sha.slice(0, 12)}: ${config.reports}/${file}, ${rows.length} statement(s)`)
+    return { sha, rows, file }
 }
 
 // ---------------------------------------------------------------- dispatch

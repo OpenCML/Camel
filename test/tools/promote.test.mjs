@@ -981,6 +981,17 @@ if (want('publish')) {
     const readRecord = (job) => JSON.parse(fs.readFileSync(reportsOf(job)['promotion-5.record.json'], 'utf8'))
     const refusedWith = (run, pattern) => run.code === 2 && pattern.test(run.err) && run.err.trim().split('\n').length === 1
     const lockFree = (s) => !fs.existsSync(path.join(s.state, 'promotion', 'lock'))
+    // The card table the publish reads: on the integration tip, as it is in this tree -- written after
+    // the reds it names were found, which is why the publish reads it there and not on the measured
+    // tree. The commit is made on this repository and the branch leaves the measured tip where it was.
+    const integrationCards = (() => {
+        const at = git(repo, ['rev-parse', 'HEAD'])
+        write(path.join(repo, 'internal/reports/2026-11-27-promotion-reds-cards.tsv'), '# plan\tentry\titem\np\told_red\tC-1204-214\n')
+        const sha = commitAll(repo, 'the card table of the reds that are known')
+        git(repo, ['reset', '--quiet', '--hard', at])
+        git(repo, ['update-ref', 'refs/remotes/origin/integration', sha])
+        return sha
+    })()
 
     {
         const { s, job } = await finished()
@@ -1397,6 +1408,76 @@ fs.writeFileSync(
         /\[not-judgeable\] re-read: p\/excused pass/.test(log2),
         log2.split('\n').filter((line) => line.includes('not-judgeable')).join(' / '),
     )
+}
+
+// ---- 11. the publish reads the card table at the integration tip it builds on
+if (want('publish')) {
+    // A card is written after the reading that finds the red, so the table the publish reads is the one
+    // on the integration tip, not the one the measured tree carried: the same table and the same
+    // reading as the measurement, on the ref develop is about to be built from. The reading here finds
+    // a red the previous table does not list, and the card for it lands on integration afterwards, the
+    // way a card is actually written.
+    const cardsRepo = path.join(root, 'repo-cards-at-publish')
+    fs.cpSync(repo, cardsRepo, { recursive: true })
+    const integrationWith = (rowsText, message) => {
+        write(path.join(cardsRepo, 'internal/reports/2026-12-01-promotion-reds-cards.tsv'), '# plan\tentry\titem\n' + rowsText)
+        const sha = commitAll(cardsRepo, message)
+        git(cardsRepo, ['update-ref', 'refs/remotes/origin/integration', sha])
+        return sha
+    }
+    const newRedRows = [...BASE_ROWS, row('p', 'brand_new', 'fail')]
+    const publishOf = async (overrides) => {
+        const s = scenario({ ...overrides, repo: cardsRepo })
+        promote('start', s.args)
+        const { job } = await until(s, ended)
+        const run = promote('publish', ['--repo', cardsRepo, '--state-dir', s.state, '--job', job.id])
+        const after = status(s)
+        const record = fs.existsSync(reportsOf(after)['promotion-5.record.json'])
+            ? JSON.parse(fs.readFileSync(reportsOf(after)['promotion-5.record.json'], 'utf8'))
+            : null
+        return { s, job, run, after, record }
+    }
+    {
+        const cardSha = integrationWith('p\tbrand_new\tC-1207-244\n', 'a card for the new red, written after the reading')
+        const { s, job, run, record } = await publishOf({ rows: newRedRows })
+        check('a red the measurement found new publishes once the integration tip carries its card', run.code === 0, run.err)
+        // Both reads in one log: the measurement's on the measured tip, the publish's on integration.
+        const jobLog = path.join(s.state, 'promotion', job.id, 'worker.log')
+        const log = fs.existsSync(jobLog) ? fs.readFileSync(jobLog, 'utf8') : ''
+        const logLines = log.split('\n')
+        const measureRead = logLines.find((line) => line.includes('[card] the card table read at ')) || ''
+        const publishRead = logLines.find((line) => line.includes('read on the publish at origin/integration')) || ''
+        check(
+            "the measurement read the measured tip's table and the publish read the integration tip's",
+            measureRead.includes(tip.slice(0, 12)) && publishRead.includes(cardSha.slice(0, 12)),
+            measureRead + ' / ' + publishRead,
+        )
+        check('the record names the sha the card table was read at', record?.cards_read_at === cardSha, `${record?.cards_read_at} / ${cardSha}`)
+    }
+    {
+        integrationWith('p\tother_red\tC-1207-245\n', 'a card for another red')
+        const { run } = await publishOf({ rows: newRedRows })
+        check(
+            'a new red no card owns is still refused, and the refusal names it',
+            run.code === 2 && /new red/.test(run.err) && /brand_new/.test(run.err),
+            run.err,
+        )
+    }
+    {
+        // A table that cannot be read is a refusal and not an empty table: counting every red as new
+        // because the table was missing looks like a card that was never written, which is the one
+        // thing this step must not say.
+        write(path.join(cardsRepo, 'README.md'), 'no reports here\n')
+        git(cardsRepo, ['rm', '--quiet', '-r', 'internal/reports'])
+        const noTable = commitAll(cardsRepo, 'an integration tip with no reports directory')
+        git(cardsRepo, ['update-ref', 'refs/remotes/origin/integration', noTable])
+        const { run } = await publishOf({ rows: newRedRows })
+        check(
+            'an integration tip with no card table refuses and says the table could not be read',
+            run.code === 2 && /card table/.test(run.err) && /could not be read/.test(run.err),
+            run.err,
+        )
+    }
 }
 
 const failed = checks.filter((c) => !c.holds)
