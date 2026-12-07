@@ -81,7 +81,7 @@ std::string sourceLocationOf(core::context::Context &context, camel::source::ori
 // `declareResources`). Two accesses to one resource in one region must have a path between them
 // (Analysis 4.1), and the statements a program writes get theirs from the chain the front end
 // wrote. A node this pass inserts has no such place unless the pass gives it one, and the resource
-// it writes is what orders it (`docs/design/gpu/plan.cn.md`: a transfer is an ordinary node and
+// it writes is what orders it (`docs/design/gpu/README.cn.md`: a transfer is an ordinary node and
 // the order comes from the resource edge). So the effects of one control region are chained here,
 // in the order this rewrite writes them: the uploads of a segment, the segment's exec call, and
 // the downloads of its outputs. Nothing else orders them -- they are siblings of one rewrite and
@@ -760,8 +760,8 @@ static const runtime::Program *outlineRegionsAttempt(
                 const auto *target = callTargets.at(*graph, id);
                 if (!target)
                     target = calleeGraphOf(*program, *graph, id);
-                // The refusal that survives is the design's own (docs/design/gpu/plan.cn.md 2.4: a
-                // node whose placement cannot be determined), and it is the call whose callee the
+                // The refusal that survives is the design's own (docs/design/gpu/README.cn.md 2.4:
+                // a node whose placement cannot be determined), and it is the call whose callee the
                 // flow could not name at all. A proven call is not that node: with one graph it is
                 // a unit -- a device one, or the boundary an explicitly host body is -- and a
                 // finite set of them is a call the run resolves, which the call-target report
@@ -789,7 +789,7 @@ static const runtime::Program *outlineRegionsAttempt(
                 // run: it should not be in the graph at all. The derived graph has to exist while
                 // the passes run, and the pass that builds it is `std::macro` (design principles
                 // 8), so a scope that still holds one is refused before anything is asked of the
-                // device (docs/design/gpu/plan.cn.md 2.6).
+                // device (docs/design/gpu/README.cn.md 2.6).
                 if (graph->node(id)->isMacro()) {
                     auto &group = groupOf(*graph);
                     // The function is the operator's ordinary operand; a call reads its callee as
@@ -826,7 +826,7 @@ static const runtime::Program *outlineRegionsAttempt(
                     continue;
                 // A host effect (`print`, `save_npy`, a file write) is the boundary of a device
                 // scope, not an operator the device must run: the pass leaves it on the host and
-                // the value it observes is downloaded there (docs/design/gpu/plan.cn.md 2.4).
+                // the value it observes is downloaded there (docs/design/gpu/README.cn.md 2.4).
                 if (!touchesNothing(oper))
                     continue;
                 // A conversion or a member read computes nothing the device would have to run: its
@@ -970,10 +970,10 @@ static const runtime::Program *outlineRegionsAttempt(
         // the declarations over those bodies have stopped growing.
         EffectOrder &effects = orders[graph];
         const rt::ControlRegions control(*graph);
-        // Where a segment runs: the control region of its members (docs/design/gpu/plan.cn.md 2.5).
-        // An operator written in an arm runs only when that arm is taken, so its call, its uploads
-        // and its downloads are written there too; writing them in the body would run the untaken
-        // arm.
+        // Where a segment runs: the control region of its members
+        // (docs/design/gpu/README.cn.md 2.5). An operator written in an arm runs only when that arm
+        // is taken, so its call, its uploads and its downloads are written there too; writing them
+        // in the body would run the untaken arm.
         const auto whereOf = [&](const Segment &region) {
             return region.members.empty()
                        ? 0u
@@ -1203,7 +1203,7 @@ static const runtime::Program *outlineRegionsAttempt(
             // That context argument is the segment's own function constant, so this call is the
             // segment's exec node and the template published above is its plan: a segment is an
             // exec call carrying its graph, and the report operators read the graph, not the
-            // wrapper (the target form of the GPU design, docs/design/gpu/plan.cn.md 2.1-2.3).
+            // wrapper (the target form of the GPU design, docs/design/gpu/README.cn.md 2.1-2.3).
             // The members were statements of a chain (an operator written in an arm, a loop
             // written in the body). The call takes their place in it, so the host statements
             // written around the segment keep their order against it; erasing the members then

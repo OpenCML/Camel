@@ -3,7 +3,7 @@
  *
  * `with_grad(body)` reads a function the caller passes in, so no pass can build the derived graph
  * while the program is compiled — not `std::macro`, which expands a macro operator only where its
- * operand is a function of the program (docs/design/gpu/plan.cn.md 2.6). The call site stays in
+ * operand is a function of the program (docs/design/gpu/README.cn.md 2.6). The call site stays in
  * the scope as the operator that builds graphs at run time, where nothing the device can run
  * exists. That is the scope's own defect and not a missing pass, so `tiles::compile` refuses it
  * as an operator the device cannot run and says which one and where:

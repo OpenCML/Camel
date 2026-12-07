@@ -17,7 +17,7 @@
 [Camel 之禅](#camel-之禅) ·
 [先睹为快](#先睹为快) ·
 [快速开始](#快速开始) ·
-[教程](tutorial/tutorial.cn.md) ·
+[教程](tutorial/01_five_minutes.cn.md) ·
 [文档](#文档) ·
 [路线图](roadmap.cn.md) ·
 [English](../README.md)
@@ -174,7 +174,7 @@ y = stats.normalize(x)               # NumPy 数组零拷贝进出
 
 | | |
 |---|---|
-| 📘 [教程](tutorial/tutorial.cn.md) | 从第一个程序到规则、遍、求梯度与导出 |
+| 📘 [教程](tutorial/01_five_minutes.cn.md) | 从第一个程序到规则、遍、求梯度与导出 |
 | 💡 [为什么是 Camel](why.cn.md) | Camel 解决什么问题，程序为什么应该就是图 |
 | 📖 [语言参考](language/README.md) | 每个构造的精确规则 |
 | 📚 [标准库](stdlib-reference.md) | 每个模块、每个函数 |

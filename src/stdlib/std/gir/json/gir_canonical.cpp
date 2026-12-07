@@ -4,7 +4,7 @@
 /*
  * The canonical JSON GIR document (version 2): the input of the equivalence checker
  * (test/tools/cml_roundtrip.py) and the ground every later step of the graph-to-source plan is
- * judged by (docs/design/graph-store/plan.cn.md, canon(P) in section 2.2).
+ * judged by (docs/design/graph-store/README.cn.md, canon(P) in section 2.2).
  *
  * What it keeps is what equivalence is defined on, and nothing else:
  *

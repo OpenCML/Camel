@@ -4,7 +4,7 @@ English | [中文](../README.md)
 
 > The fundamental positioning of the language and its execution model are laid down by [the design principles](../../design-principles.en.md), which are normative; where this reference conflicts with them, they prevail.
 
-This directory is the language reference of Camel, divided into chapters by topic. The examples are written against the target language, and a `text` code block is the output of the example before it; the examples the current implementation already accepts are compiled, run and compared with their output by the snippet check (`scripts/check-doc-snippets.mjs`), and those not implemented yet are registered in that check's pending list (`PENDING`), from which each is deleted once it is implemented. If you are new to Camel, read the [tutorial](../../tutorial/tutorial.en.md) first.
+This directory is the language reference of Camel, divided into chapters by topic. The examples are written against the target language, and a `text` code block is the output of the example before it; the examples the current implementation already accepts are compiled, run and compared with their output by the snippet check (`scripts/check-doc-snippets.mjs`), and those not implemented yet are registered in that check's pending list (`PENDING`), from which each is deleted once it is implemented. If you are new to Camel, read the [tutorial](../../tutorial/01_five_minutes.en.md) first.
 
 | Chapter | Document | Contents |
 |---|---|---|
@@ -20,7 +20,7 @@ This directory is the language reference of Camel, divided into chapters by topi
 
 ## Related documents
 
-- [Tutorial](../../tutorial/tutorial.en.md) and [examples](../../../examples/README.md)
+- [Tutorial](../../tutorial/01_five_minutes.en.md) and [examples](../../../examples/README.md)
 - [Command line](../../cli.md), [diagnostics catalogue](../../diagnostics.md)
 - [Technical documents](../../technical/README.md): compilation pipeline, the intermediate representation of the graph, runtime
 - Grammar: [8.5 The complete grammar](08_top_level_and_grammar.md#85-the-complete-grammar), generated from the production above each function of the parser (`parse/src/syntax/`); the token table is `parse/include/camel/parse/syntax/token_kinds.def`

@@ -2456,8 +2456,7 @@ performance notes have the cost of each plan and the evidence for the
 split. The plans left out keep the measurement they already have: `perf.startup` keeps
 `declaration.cost`'s per-declaration figure and structural assertion (its absolute CPU ceiling
 retired with the field, and the 30% compile-work share with the rule), `perf.gc`
-asserts what must not grow with the length of the run, the showcases compare against PyTorch, and
-`docs/performance/graph-store-baseline.md` is a separate manual baseline of the graph store.
+asserts what must not grow with the length of the run, and the showcases compare against PyTorch.
 
 A plan in any layer may carry the same unit on one test: the runner reads the test's own CPU time
 through `test/tools/child-cpu.mjs` and fails the test when that figure used more than a quarter of

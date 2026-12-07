@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The residency conclusion (docs/design/gpu/plan.cn.md 3.2): where each value's block lives, and
+// The residency conclusion (docs/design/gpu/README.cn.md 3.2): where each value's block lives, and
 // what crosses a placement boundary. The conclusion is the one answer the pass reads before it
 // writes a transfer node: which of a segment's inputs is written on the device side, which of its
 // outputs the host observes, and which values one segment hands to the next where they lie. It is
@@ -59,7 +59,7 @@ struct ResidentHandoff {
     size_t value, producer, consumer;
 };
 
-/// One segment's boundary (docs/design/gpu/plan.cn.md 3.3): the values written on the device side
+/// One segment's boundary (docs/design/gpu/README.cn.md 3.3): the values written on the device side
 /// before it runs, the values written back for the host after it, and the values it takes from an
 /// earlier segment where they lie.
 struct SegmentResidency {
@@ -96,7 +96,7 @@ ResidencyPlan planResidency(
     const runtime::Program &program, const runtime::GCGraph &graph,
     const std::vector<RegionNode> &nodes, const std::vector<Segment> &regions);
 
-/// `TILES_RESIDENCY` lines, one JSON object per graph (docs/design/gpu/plan.cn.md 3.2): the same
+/// `TILES_RESIDENCY` lines, one JSON object per graph (docs/design/gpu/README.cn.md 3.2): the same
 /// conclusion at graph granularity -- each value's block, the values that change block once each,
 /// and what a call between two graphs moves. Empty when the program writes no placement fact, so
 /// an untagged program's output is unchanged.

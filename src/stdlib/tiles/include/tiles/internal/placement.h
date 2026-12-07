@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The placement query (docs/design/gpu/plan.cn.md 2.2): one node in, one answer out.
+// The placement query (docs/design/gpu/README.cn.md 2.2): one node in, one answer out.
 //
 // A node's placement is the fact it carries itself; when it carries none, the fact of the
 // nearest region around it (a tagged block, an arm, a loop body); when that carries none, the
@@ -59,7 +59,7 @@ struct PlacementDecision {
 const char *placementName(Placement placement);
 const char *placementScopeName(PlacementScope scope);
 
-/// The placement of `node` in `view` (docs/design/gpu/plan.cn.md 2.2). The graph is read through
+/// The placement of `node` in `view` (docs/design/gpu/README.cn.md 2.2). The graph is read through
 /// the view: the fact of the node is `attrsOf`, the nearest region's is `region(r).attrs`, the
 /// body's is region 0's, and the region chain is `regionOf`/`region(r).parent`. Nothing here reads
 /// a representation field, so the answer is the same for a frozen graph and for a draft.
@@ -98,7 +98,7 @@ std::string placementReport(const runtime::Program &program);
 const runtime::Program *
 specializePlacementCalls(core::context::Context &context, const runtime::Program &program);
 
-/// Which nodes a `#gpu` scope covers (docs/design/gpu/plan.cn.md 2.3): the body of a function
+/// Which nodes a `#gpu` scope covers (docs/design/gpu/README.cn.md 2.3): the body of a function
 /// whose body placement is `GpuRequired`, and, transitively, the bodies of the functions it
 /// calls. A node covered by a scope owes the device an answer: the compiler never runs it on the
 /// host in silence, and code written in an arm or a loop of a covered graph is a segment of that

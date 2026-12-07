@@ -17,7 +17,7 @@
 [Zen](#the-zen-of-camel) ·
 [A taste](#a-taste) ·
 [Quick start](#quick-start) ·
-[Tutorial](docs/tutorial/tutorial.en.md) ·
+[Tutorial](docs/tutorial/01_five_minutes.en.md) ·
 [Documentation](#documentation) ·
 [Roadmap](docs/roadmap.cn.md) ·
 [中文](docs/README.cn.md)
@@ -174,7 +174,7 @@ A failure arrives as a `camel.CamelError` carrying the diagnostic and its locati
 
 | | |
 |---|---|
-| 📘 [Tutorial](docs/tutorial/tutorial.en.md) | From the first program to rules, passes, gradients and export |
+| 📘 [Tutorial](docs/tutorial/01_five_minutes.en.md) | From the first program to rules, passes, gradients and export |
 | 💡 [Why Camel](docs/why.en.md) | What problem Camel solves and why the program should be the graph |
 | 📖 [Language reference](docs/language/en/README.md) | Every construct, precisely |
 | 📚 [Standard library](docs/stdlib-reference.md) | Every module and function |

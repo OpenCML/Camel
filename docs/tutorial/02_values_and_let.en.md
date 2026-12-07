@@ -1,6 +1,6 @@
 # Chapter 2 · Values, types and `let`
 
-[中文](02_values_and_let.cn.md) | English · [Back to the contents](tutorial.en.md)
+[中文](02_values_and_let.cn.md) | English · [Back to the contents](../../README.md)
 
 In chapter 1's `x * 2 + x * 2` the two `2`s are one value. The compiler has to know the type of every value you
 write down: most of the time it works it out, sometimes it cannot, or it works out one you did not mean — then you

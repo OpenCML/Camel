@@ -1,4 +1,4 @@
-/// What a `#gpu` scope is, as the compiler reads it without a device (docs/design/gpu/plan.cn.md
+/// What a `#gpu` scope is, as the compiler reads it without a device (docs/design/gpu/README.cn.md
 /// 2.1-2.3, 2.5): the tag is a placement fact on the declaration and on every node written in
 /// the scope, and `tiles::compile` prints one `TILES_PLACEMENT` line per graph of the program.
 ///

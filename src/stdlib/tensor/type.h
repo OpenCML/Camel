@@ -3,7 +3,7 @@
 
 /*
  * What a tensor is: a numeric array of the native array type
- * (docs/design/arrays-memory/plan.cn.md section 5).
+ * (docs/design/arrays-memory/README.cn.md section 5).
  *
  * A tensor's type is the array spelling that states its element type: `f32[..]`, `f32[2, 3]`, or
  * the element type a type variable stands for (`T[..]`). There is no second tensor type and no
@@ -29,7 +29,7 @@ namespace type = camel::core::type;
 
 /// An extent a program left open (`?` in the plan's spelling): the facts carry it as an absent
 /// value, and the type itself keeps the unknown as a form (`ExtentForm`). The transitional `-1`
-/// sentinel is gone (docs/design/arrays-memory/plan.cn.md section 5.3's migration table:
+/// sentinel is gone (docs/design/arrays-memory/README.cn.md section 5.3's migration table:
 /// `kUnknownDim = -1` is `std::nullopt`).
 using StaticShape = std::vector<std::optional<int64_t>>;
 

@@ -1,4 +1,4 @@
-/// The residency conclusion (docs/design/gpu/plan.cn.md 3.2) on a program that calls a device
+/// The residency conclusion (docs/design/gpu/README.cn.md 3.2) on a program that calls a device
 /// helper from a device scope and loops on the device: a value's block is decided by the node
 /// that produces it, a call's parameters follow their arguments' blocks (the same block, no
 /// copy), and a loop's state stays where it was made. `step_host` is the same program without

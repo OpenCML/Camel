@@ -1,4 +1,4 @@
-/// The segments a `#gpu` scope is compiled from, as the scheduler reports them (docs/design/gpu/plan.cn.md
+/// The segments a `#gpu` scope is compiled from, as the scheduler reports them (docs/design/gpu/README.cn.md
 /// 2.1-2.3, 2.5). `tiles::inspect` returns the plan of a function without a device, so the reading
 /// is available everywhere; the placement fact itself is read by `tiles::compile`, which
 /// `gpu_scope_segments` covers.

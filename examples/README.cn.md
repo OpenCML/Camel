@@ -10,9 +10,9 @@ camel examples/text/word_frequency.cml
 
 命令行先写程序文件，后面可以再写作用于其计算图的遍。不写遍时，程序在默认后端上运行；`camel x.cml std::prl` 用并行调度器运行同一个程序。每个示例在 `std::nvm`、`std::fvm`、`std::jit` 和 `std::prl` 上的输出都相同。
 
-下面的表格只列能够独立运行的程序：每个都可以直接运行，`test/plans/feat/examples.plan.toml` 会逐个运行它们。只作为一段更长构建中的一步才有意义的文件不列在这里。教程一步步搭起来的两条主线在这里以成品出现——词频统计线的 [`text/word_frequency.cml`](text/word_frequency.cml)，拟合线的 [`ml/train_linear.cml`](ml/train_linear.cml)——中间版本只出现在[教程](../docs/tutorial/tutorial.cn.md)里，紧挨着用到它的那一章。
+下面的表格只列能够独立运行的程序：每个都可以直接运行，`test/plans/feat/examples.plan.toml` 会逐个运行它们。只作为一段更长构建中的一步才有意义的文件不列在这里。教程一步步搭起来的两条主线在这里以成品出现——词频统计线的 [`text/word_frequency.cml`](text/word_frequency.cml)，拟合线的 [`ml/train_linear.cml`](ml/train_linear.cml)——中间版本只出现在[教程](../docs/tutorial/01_five_minutes.cn.md)里，紧挨着用到它的那一章。
 
-想循序渐进地学习这门语言，请读[教程](../docs/tutorial/tutorial.cn.md)；想查某个语法结构的细节，请看[语言参考](../docs/language/README.md)。示例调用的库函数（`str`、`array`、`math`、`statistics` 等）及其签名和例子，见[标准库参考](../docs/stdlib-reference.md)。
+想循序渐进地学习这门语言，请读[教程](../docs/tutorial/01_five_minutes.cn.md)；想查某个语法结构的细节，请看[语言参考](../docs/language/README.md)。示例调用的库函数（`str`、`array`、`math`、`statistics` 等）及其签名和例子，见[标准库参考](../docs/stdlib-reference.md)。
 
 ## 按任务分类的示例
 

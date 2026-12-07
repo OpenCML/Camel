@@ -1,6 +1,6 @@
 # Chapter 6 · Structs, tuples, maps and sets
 
-[中文](06_aggregates.cn.md) | English · [Back to the contents](tutorial.en.md)
+[中文](06_aggregates.cn.md) | English · [Back to the contents](../../README.md)
 
 Up to chapter 5 the values in a program are loose: one number, one string, one array. To model a real thing — a
 record, a table from keys to values, a pile of items with the duplicates removed — a program has to be able to

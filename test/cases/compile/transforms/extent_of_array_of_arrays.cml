@@ -3,7 +3,7 @@
 // rank 2 is written `T[m, n]`"; `docs/design-principles.cn.md`, section 5.4: "write `f32[m, n]`
 // and not `f32[m][n]`"). The suffix is read left to right, so `float[2][3]` is three values of
 // type `float[2]` -- a rank-1 array whose element type states its own extent
-// (`docs/design/arrays-memory/plan.cn.md`: "`T[m][n]` is an array of arrays (the outer element
+// (`docs/design/arrays-memory/README.cn.md`: "`T[m][n]` is an array of arrays (the outer element
 // type is `T[m]`, not rank 2)").
 //
 // So `extent_of::<A>()` answers the extents of `A` **itself**, and the element type's extents are

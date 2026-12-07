@@ -847,7 +847,7 @@ inline bool chainLinkSaysSomething(node_handle_t from, node_handle_t to) {
 
 /// Whether a wait that stands in for the data edge a pair is still owed says anything: the same
 /// relation the chain sites ask, under the name those sites write it under
-/// (docs/design/effects/plan.cn.md 5.5). A statement of a `sync` block asks
+/// (docs/design/effects/README.cn.md 5.5). A statement of a `sync` block asks
 /// `chainLinkSaysSomething` instead: on the chain the edge also carries "used", so the one shape
 /// where the target would otherwise have no place of its own keeps it
 /// (docs/design/effects/edges.cn.md 5.3).
