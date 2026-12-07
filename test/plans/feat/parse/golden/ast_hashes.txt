@@ -429,7 +429,7 @@ c9f0b6d63b22899a ok benchmarks/lora/lora_mlp.cml
 3348cba43266ce84 ok benchmarks/parallel/cases/asian_mc.cml
 4ba43ea76ed1443b ok benchmarks/parallel/cases/collatz_reduce.cml
 0799faccd1d70d69 ok benchmarks/parallel/cases/driver_inner.cml
-ad3026a85a68ad00 ok benchmarks/parallel/cases/each_vs_map_timed.cml
+6b511e2b5090f18c ok benchmarks/parallel/cases/each_vs_map_timed.cml
 22aa9fc2408135fe ok benchmarks/parallel/cases/fib.cml
 a2e307fc4db956d8 ok benchmarks/parallel/cases/kfold.cml
 c35cb3daf33c6026 ok benchmarks/parallel/cases/mandelbrot_rows.cml
@@ -739,7 +739,7 @@ e5ac0f8ac779eb20 ok src/stdlib/opt.cml
 b22cff35741c8346 ok src/stdlib/random.cml
 4cbcac78fe2296ba ok src/stdlib/re.cml
 f3490561b9f52da8 ok src/stdlib/rewrite.cml
-ccb8994474f448c8 ok src/stdlib/rules.cml
+54bd832d15a7a5a0 ok src/stdlib/rules.cml
 27fc4f4fd00b5fb6 ok src/stdlib/sim.cml
 fbee9706a35c06e9 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
@@ -4697,6 +4697,7 @@ c543d421f2f2c44d ok test/cases/modules/tiles/ordinary_adam_loop.cml
 bc5708b21b9b2a64 ok test/cases/modules/tiles/ordinary_block_observation.cml
 b440e15e057fbe15 ok test/cases/modules/tiles/outputs.cml
 fdc6560d52177ca3 ok test/cases/modules/tiles/placed_library_pullback.cml
+1f20adf598841161 ok test/cases/modules/tiles/placement_fact.cml
 a85010141f0df004 ok test/cases/modules/tiles/placement_hash_cpu.cml
 2b0a96fab2a5a0de ok test/cases/modules/tiles/placement_hash_gpu.cml
 da7e027d5c4a405b ok test/cases/modules/tiles/placement_query.cml
@@ -5211,7 +5212,7 @@ a287d3616a4fc582 ok test/cases/trans/canon_order_run.cml
 4ccbeba08e615eb7 ok test/cases/trans/cml_canon_attr_b.cml
 54f5f60a0dda1b8f ok test/cases/trans/cml_canon_name_a.cml
 24fd456e260c3caa ok test/cases/trans/cml_canon_name_b.cml
-4a9d2897bb837b01 ok test/cases/trans/cml_comprehension.cml
+1cf497a39d169328 ok test/cases/trans/cml_comprehension.cml
 457dc4f64cadca76 ok test/cases/trans/jgir_duplicate.cml
 540da4debd08c0ad ok test/cases/trans/jgir_loop_state_port.cml
 503d54e49ffc1de1 ok test/cases/trans/library_module.cml

@@ -58,7 +58,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 253
+**Semantic — errors** (`SemanticDiag`) — 254
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -313,6 +313,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `TopLevelValueHasEffect` | A module's top level declares values and constants; a write outside the program belongs in a function or in the entry, and computing '{0}' here reaches outside. |
 | `ExportedFunctionNeedsResultType` | The exported function '{0}' writes no return type. |
 | `BodyGivesNoValue` | The body of '{0}' gives no value, and the function declares '{1}'. |
+| `RuntimeNotInstalled` | The runtime of this process was not installed: a host calls camel::runtime::install() at startup, before the first context and before any module is loaded. |
 
 **Semantic — warnings** (`SemanticDiag`) — 14
 
