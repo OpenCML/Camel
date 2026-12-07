@@ -1,0 +1,14 @@
+/**
+ * A comprehension over a range exports as the LOOP it is: its rounds are the positions of the
+ * interval, no array of them ever exists (design principles 4.2), and the collection slot the LOOP
+ * carries is what the rounds' values are collected in. The bound is read from the model input, so
+ * the interval cannot be folded away before the export sees it and the model counts its own rounds:
+ * one `Loop` whose trip count is `n - 0` and whose body appends one value a round. Nothing is
+ * unrolled, and the array is the LOOP's value.
+ *
+ * The values on the exported model are the interpreter's, read for n = 0, 1 and 7: `[]`, `[0]` and
+ * `[0, 2, 4, 6, 8, 10, 12]`.
+ */
+func main(n: int) => int[...] {
+    return [i * 2 for i in 0..n]
+}

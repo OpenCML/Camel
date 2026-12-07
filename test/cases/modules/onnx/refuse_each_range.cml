@@ -1,9 +1,0 @@
-/**
- * A comprehension over a range is not translated: its rounds are the positions of the interval, no
- * array of them ever exists (design principles 4.2), and the export lowers a comprehension whose
- * rounds are the elements of an array. The bound is read from the model input here, so the interval
- * cannot be folded away before the export sees it.
- */
-func main(n: int) => int[...] {
-    return [i * 2 for i in 0..n]
-}

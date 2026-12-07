@@ -3480,9 +3480,15 @@ class Builder {
     /// access, for one state) projects the loop's value back to the states alone. Must run
     /// before autodiff and before `std::opt`: both read the loop's shape. The body then gives
     /// the tuple of the next states and the appended values.
+    ///
+    /// `hasIterable` is the one fact of the loop the body's ports are read against: a `for` (or an
+    /// ordered repetition) declares the round's element as its first port, a `while` does not, and
+    /// the states follow it. `stateOrigin` is the source node the collection's FILL is filed under.
+    /// The two together are what a caller that has no loop node yet -- the repetition built from
+    /// an `each`-family node -- can give, so the recogniser has one caller shape, not two.
     std::vector<Type *> collectLoopAppends(
-        const arm_ptr_t &body, const GCT::node_ptr_t &loop, const std::vector<Type *> &stateTypes,
-        const std::vector<bool> &emptyInitial);
+        const arm_ptr_t &body, bool hasIterable, const GCT::node_ptr_t &stateOrigin,
+        const std::vector<Type *> &stateTypes, const std::vector<bool> &emptyInitial);
     /// Rewrites an empty-array state's `void[]` type once the body's append has told us the
     /// element type it appends (design principles 5.1: `loop losses = [] for ...` infers from
     /// the value appended), in the ports of the condition (when given) and of the body. Returns
