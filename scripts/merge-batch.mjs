@@ -50,9 +50,10 @@
  *      hook asks it for is a build record (`camel-built/<sha>`), not a `Lane-Reading` line.
  *      When the push is refused because integration moved during the build, the tool fetches it and
  *      sorts what arrived with `arrivalClass` (`scripts/lib/reading-scope.mjs`). An arrival that
- *      reaches the build, the cases or the machinery stands as before: the push is refused (exit 3),
- *      nothing is pushed, run the batch again from the new tip. An arrival of only pages, internal
- *      records and generated files is merged into the batch result; a generated file it changed is
+ *      reaches the build stands as before: the push is refused (exit 3), nothing is pushed, run the
+ *      batch again from the new tip. Any other arrival -- pages, internal records, generated files,
+ *      cases, tools -- is merged into the batch result, since a merge reads no plan and what the
+ *      batch checked is its build, which such an arrival leaves standing; a generated file it changed is
  *      regenerated once on the merged tree, in the landing merge, and then every generated file's
  *      check, the link check and the reports index check run; if they pass the result is pushed, with
  *      a line saying how many commits it re-merged over. A failing check or a merge that conflicts
@@ -72,6 +73,12 @@
  *                                   its branch grew to after it was queued; the commit must be on the
  *                                   branch. A `reading` key in an older file is ignored: a lane no
  *                                   longer hands one in.
+ *        [--records-branch <branch>]
+ *                                   a branch that delivers pages and records as its content (a
+ *                                   branch of design pages), not a lane: its commits that change
+ *                                   only records and reading pages are not skipped as a lane's
+ *                                   noise. Only that one check is relaxed, and
+ *                                   only for the branches named; repeat it for more than one.
  *        [--build <command>]        run in the seat; {seat} is replaced by the seat path
  *        [--build-config <profile|release>]
  *                                   the configuration the default build names (default `profile`,
@@ -283,7 +290,8 @@ function parseArgs(argv) {
         base: null,
         fetch: true,
         push: false,
-            allowRevert: false,
+        allowRevert: false,
+        recordsBranches: [],
         stackOn: null,
         stackFrom: null,
         stackWait: 3600,
@@ -304,6 +312,7 @@ function parseArgs(argv) {
             }
             out.lanes.push(laneSpec(spec))
         } else if (name === '--lanes') out.lanesFile = value()
+        else if (name === '--records-branch') out.recordsBranches.push(value())
         else if (name === '--build') out.build = value()
         else if (name === '--build-config') out.buildConfig = value()
         else if (name === '--red-exit') out.redExit = Number(value())
@@ -1501,7 +1510,9 @@ function main() {
                 skipped.push({ branch: lane.branch, reason: `the process-trace check could not read its added lines (${traces.reason}), and a push of it could not be checked either` })
                 continue
             }
-            const noise = noiseCommits(sha)
+            // A branch named by --records-branch delivers pages and records as its content; the
+            // lane rule that a branch does not commit them is not its rule.
+            const noise = args.recordsBranches.includes(lane.branch) ? null : noiseCommits(sha)
             if (noise) {
                 skipped.push({ branch: lane.branch, reason: `it carries commits that change only generated files or records (internal/reports/, internal/work/), which a lane does not commit: ${noise}` })
                 continue
@@ -1717,8 +1728,10 @@ function main() {
             if (!since) break
             const files = git(['diff', '--name-only', since, arrived]).out.split('\n').filter(Boolean)
             const generatedFiles = generated.map((one) => one.file)
-            if (!['cheap', 'none'].includes(arrivalClass(files, generatedFiles))) {
-                process.stdout.write(`merge-batch: integration moved to ${arrived.slice(0, 12)} with a change a reading depends on; run the batch again from the new tip\n`)
+            // A merge reads no plan (the promotion reads the tip), so the only arrival that undoes what
+            // the batch checked is one its build reads.
+            if (arrivalClass(files, generatedFiles) === 'build') {
+                process.stdout.write(`merge-batch: integration moved to ${arrived.slice(0, 12)} with a change the build reads; run the batch again from the new tip\n`)
                 break
             }
             const count = git(['rev-list', '--count', `${since}..${arrived}`]).out
@@ -1742,7 +1755,7 @@ function main() {
             }
             let landed = head()
             const landedFiles = git(['diff', '--name-only', tip, landed]).out.split('\n').filter(Boolean)
-            if (!['cheap', 'none'].includes(arrivalClass(landedFiles, generatedFiles))) {
+            if (arrivalClass(landedFiles, generatedFiles) === 'build') {
                 settle()
                 process.stdout.write(`merge-batch: the merge onto ${arrived.slice(0, 12)} differs from the batch in a file the build reads; run the batch again from the new tip\n`)
                 break

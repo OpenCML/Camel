@@ -730,6 +730,22 @@ check(
     noiseRecords.status === 0 && noiseRecords.out.includes('merged    0') && !noiseRecords.built && noiseRecords.out.includes('write the reading page'),
     noiseRecords.out,
 );
+// A branch named by --records-branch delivers pages and records as its content: the same commits
+// merge, and only that one check is relaxed for it.
+const recordsBranch = addedScenario('records-branch', (work) => {
+    git(work, ['checkout', '--quiet', '-b', 'lane/records', 'integration']);
+    write(work, 'src/real.cpp', 'int real() {}\n');
+    commit(work, 'the real change');
+    write(work, 'internal/work/x/design.md', 'a design page\n');
+    commit(work, 'write the design page');
+    git(work, ['checkout', '--quiet', 'integration']);
+    return ['lane/records'];
+}, { 'base.txt': 'base\n' }, ['--records-branch', 'lane/records']);
+check(
+    'a branch named by --records-branch merges with its record-only commits',
+    recordsBranch.status === 0 && recordsBranch.out.includes('merged    1') && !recordsBranch.out.includes('change only generated files or records'),
+    recordsBranch.out,
+);
 // A commit that mixes such files with code is not noise: the lane merges. Another lane's commit that
 // came in by a merge, and is only a record, is not the lane's own commit.
 const noiseMixed = generatedScenario('noise-mixed', (work) => {

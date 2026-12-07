@@ -145,11 +145,11 @@
 | `src/service/semantic/` | `compile/semantic/` | `compile` | 搬 | U8：语义查询 |
 | `src/service/codegen/` | 拆到本表以下一行 | — | 搬 | U8：代码生成，进 `tools/codegen/` 这个工具 |
 | `src/service/codegen/source/` | `tools/codegen/source/` | `tools` | 搬 | U8：`tools/codegen/` 已经有 `main.cpp`，源进它的 `source/` |
-| `src/service/profiler/` | 拆到本表以下四行 | — | 搬 | U8：性能剖析，进 `tools/profiler/` 这个工具 |
-| `src/service/profiler/core/` | `tools/profiler/core/` | `tools` | 搬 | U8 |
-| `src/service/profiler/tracers/` | `tools/profiler/tracers/` | `tools` | 搬 | U8 |
-| `src/service/profiler/analysis/` | `tools/profiler/analysis/` | `tools` | 搬 | U8 |
-| `src/service/profiler/advanced/` | `tools/profiler/advanced/` | `tools` | 搬 | U8 |
+| `src/service/profiler/` | 拆到本表以下四行 | — | 搬 | U8：性能剖析进内核，它被内建算子与 `fvm` 在运行时调用 |
+| `src/service/profiler/core/` | `kernel/profile/core/` | `kernel` | 搬 | U8 |
+| `src/service/profiler/tracers/` | `kernel/profile/tracers/` | `kernel` | 搬 | U8 |
+| `src/service/profiler/analysis/` | `kernel/profile/analysis/` | `kernel` | 搬 | U8 |
+| `src/service/profiler/advanced/` | `kernel/profile/advanced/` | `kernel` | 搬 | U8 |
 | `include/camel/core/` | `kernel/include/camel/core/` | `kernel` | 搬 | 内核公开头，唯一留在包含路径根上的 `camel/` 目录 |
 | `include/camel/utils/` | `kernel/include/camel/utils/` | `kernel` | 搬 | |
 | `include/camel/runtime/` | `kernel/include/camel/runtime/` | `kernel` | 搬 | |
@@ -219,7 +219,7 @@
 | U5 | `src/passes/test/` | 只给测试用的遍归哪？ | `lib/test_support/test/`：与 `test_support` 模块同处 | `lib/std/test/`：测试遍也是遍，与该模块的其余遍同处 | 已定 | `lib/test/`（两条路都不对：不属于 `test_support`，也不属于 `std`） |
 | U6 | `src/passes/trans/` | 变换/导出/打印的遍归哪？ | `lib/transforms/`：车道表把 `lib/transforms` 给变换车道 | `lib/std/trans/`：这些遍现在就是 `std::` 的名字，改名会动 CLI 读数 | 已定 | 按入口名进 `lib/std/`：`lib/std/cml/`、`lib/std/cpp/`、`lib/std/stats/`、`lib/std/gir/`（gir/rgir/agir/argir/jgir/gir_regions 一处）；不进 `lib/transforms/` |
 | U7 | `src/passes/trans/rulesets/` | 规则集（C++ 侧）的独占目录名 | `lib/rulesets/`：与 `stdlib/rulesets/` 同一个名字，两块并一处 | `lib/transforms/rulesets/`：规则随变换走；但规则车道要独占它就得跨车道改 | 已定 | `lib/std/rulesets/`（它是 `std::rulesets` 这个遍） |
-| U8 | `src/service/`、`include/camel/service/` | 语义查询、代码生成、性能剖析归工具还是前端？ | `tools/service/`：第 19 节说工具经 `compile/` 的语义查询接口，`service` 是工具的底座 | `compile/service/`：语义查询是 `compile/` 该提供的那份接口的现成实现 | 已定 | **拆三份**：语义查询 → `compile/semantic/`；代码生成 → `tools/codegen/`；性能剖析 → `tools/profiler/` |
+| U8 | `src/service/`、`include/camel/service/` | 语义查询、代码生成、性能剖析归工具还是前端？ | `tools/service/`：第 19 节说工具经 `compile/` 的语义查询接口，`service` 是工具的底座 | `compile/service/`：语义查询是 `compile/` 该提供的那份接口的现成实现 | 已定 | **拆三份**：语义查询 → `compile/semantic/`；代码生成 → `tools/codegen/`；性能剖析 → `kernel/profile/`（内建算子与 `fvm` 在运行时调用它，属运行时一侧） |
 | U9 | `src/profile/`、`include/camel/profile/` | 性能采样的核心归内核还是工具？ | `kernel/profile/`：工具经内核的自省接口读它 | `tools/profiler/`：只有剖析工具读它，内核不需要 | 已定 | `kernel/profile/` |
 | U10 | `include/camel/common/` | 公共小头算内核公开头的一部分吗？ | `kernel/include/camel/common/`：与 `core` 并列 | 顶层 `include/camel/common/`：所有块都要引的，留在最上层的 `include/` | 已定 | `kernel/include/camel/common/` |
 | U11 | `include/camel/init.h` | 同上（初始化入口） | `kernel/include/camel/init.h` | 顶层 `include/camel/init.h` | 已定 | `kernel/include/camel/init.h`；顶层不再有 `include/` |
