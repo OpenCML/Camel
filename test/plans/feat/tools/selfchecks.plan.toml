@@ -1203,6 +1203,19 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 300000
 
 [[tests]]
+name = "selfchecks.merge_batch_build_touch"
+tier = "slow"
+desc = "`test/tools/merge-batch-build-touch.test.mjs`: whether a batch is compiled follows the files a build could see -- a change to the test tools and a host-side tool is not compiled, a change to a script a build runs (`scripts/common.js`, which `scripts/build.js` loads) and a change to `src/` are -- and each decision prints the file and the set it was found in."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-build-touch.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch-build-touch: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
 name = "selfchecks.merge_batch_guards"
 tier = "slow"
 desc = "`test/tools/merge-batch-guards.test.mjs`: the guard ratchet in the merge batch -- a batch whose guard count is above its baseline, or above where the batch started, is red and lands nothing (the sentence names the guard, the delta and the lane that raised it), a batch that lowers a count lowers `scripts/guards-baseline.json` in the same push and `--enforce` accepts the pushed tree, a guard that cannot be read is red because a guard that reads nothing proves nothing, and a batch that leaves the counts alone does not move the baseline."
