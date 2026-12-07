@@ -17,7 +17,8 @@
  *     TYPE              payload: the type
  *     DECL              payload: the name; flag: a function is declared
  *     FUNC, NREF, DREF  payload: the name; FUNC flags: a decorated block, a body-less
- *                       declaration of a C++ operator
+ *                       declaration of a C++ operator; NREF flag: the declaration wrote the
+ *                       name's type
  *     LINK, WITH        payload: the number of arguments written
  *     ASSIGN            children: the target, the value; tag: AssignmentForm; payload: the group
  *                       of the compound operator a `Compound` write follows (`__assn_add__`)
@@ -162,7 +163,20 @@ class Node {
         flags_ |= kFlagA;
     }
 
-    /// FUNC, DECL: a body-less declaration (design principles 6.4, step 1). The FUNC
+    /// NREF: the declaration wrote the name's type (`var v: f32[3] = e`, `loop acc: f32[3] = e`). A
+    /// declared type is the bound the name's later values fit (design principles 3.5), so the graph
+    /// builder keeps an array's shape on the binding; a name written without a type holds the value
+    /// it was given, widened.
+    bool declaresType() const {
+        check(NodeKind::NREF);
+        return (flags_ & kFlagA) != 0;
+    }
+    void setDeclaresType() {
+        check(NodeKind::NREF);
+        flags_ |= kFlagA;
+    }
+
+    /// FUNC: a body-less declaration (design principles 6.4, step 1). The FUNC
     /// the parser built has its type as its only child and no graph is built from it; the DECL the
     /// module makes of it stands for an operator of a C++ module, and what it declares is its
     /// signature.

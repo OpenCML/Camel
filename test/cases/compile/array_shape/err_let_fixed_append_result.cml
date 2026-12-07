@@ -1,0 +1,7 @@
+// `let` with a declared shape refuses the append's `f32[]` today, and must keep refusing it: the
+// conversion enters the declared type, and an array's shape is checked there.
+func main() {
+    let xs: f32[3] = [1.0, 2.0, 3.0]
+    let zs: f32[4] = xs->append<4.0>
+    println(len(zs))
+}

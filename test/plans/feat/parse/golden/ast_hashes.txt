@@ -826,6 +826,7 @@ daf1259d8d097ee5 ok test/cases/compile/array_shape/err_as.cml
 e8c819fdd872c72c no test/cases/compile/array_shape/err_const_shape.cml
 f0a114adb6fbd434 ok test/cases/compile/array_shape/err_dimension_name_nested_body.cml
 65758d90b7d07f60 ok test/cases/compile/array_shape/err_dimension_name_other_body.cml
+a85cac2a2d9016a8 ok test/cases/compile/array_shape/err_let_fixed_append_result.cml
 2205c357f27f754c ok test/cases/compile/array_shape/err_literal_length.cml
 008616032839ec16 ok test/cases/compile/array_shape/err_literal_ragged.cml
 69059bc9e0cba626 ok test/cases/compile/array_shape/err_literal_rank.cml
@@ -836,6 +837,8 @@ f0a114adb6fbd434 ok test/cases/compile/array_shape/err_dimension_name_nested_bod
 e4d3684caa0da376 ok test/cases/compile/array_shape/err_pack_twice.cml
 a524209ae6652662 ok test/cases/compile/array_shape/err_return_shape.cml
 d85c5e2a2f568934 ok test/cases/compile/array_shape/err_unbound.cml
+9a8011b342650a1b ok test/cases/compile/array_shape/err_var_literal_long.cml
+1cadf4305db0e20e ok test/cases/compile/array_shape/err_var_literal_short.cml
 b9558c7d00757f07 ok test/cases/compile/array_shape/grow_named_dimension.cml
 a8747148bd786a5e ok test/cases/compile/array_shape/index_on_a_rank_two_value.cml
 96dc54e8e277d02b ok test/cases/compile/array_shape/let_named_dimension.cml
@@ -869,6 +872,9 @@ b32404159585f32e ok test/cases/compile/array_shape/rank_zero_slot_tuple_element.
 45e1727e7f8bb916 ok test/cases/compile/array_shape/reshape_constant.cml
 38dbd19abacbdcc0 ok test/cases/compile/array_shape/syntax.cml
 3c8949dc2edbe2dd ok test/cases/compile/array_shape/unknown_not_inferred.cml
+18a399d3e5b2172e ok test/cases/compile/array_shape/var_open_rebind_append.cml
+fb2e6fe4a5a5ed68 ok test/cases/compile/array_shape/var_rebind_append.cml
+38ae21464f84a680 ok test/cases/compile/array_shape/var_rebind_same_shape.cml
 32e74eae9541bb48 ok test/cases/compile/array_shape/warn_once.cml
 f604aea0865bad4c ok test/cases/compile/binding_join/join.cml
 a5ed8f155eb6daf4 ok test/cases/compile/block_identity/from_source.cml

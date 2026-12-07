@@ -1052,3 +1052,74 @@ expect_exit = 0
 expect_stdout_exact = "3.0\nerror IndexOutOfRange: Index 2 is out of range for an array of length 2.\nerror IndexOutOfRange: Index 5 is out of range for dimension 1 of the input array of length 2.\nerror IndexOutOfRange: Index 3 is out of range for an array of length 3.\n4.0\nerror IndexOutOfRange: Index 2 is out of range for the first dimension of the input array of length 2.\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
+
+# What a `var` holds on a write. The declared type is the bound a later value must fit, so a shape it
+# states is kept on the name (design/release/arrays): the append of a declared-length array is
+# `f32[]`, whose length the name does not state. A name declared `f32[]` states no length and takes
+# it; the write's refusal is the same check a `let` with a declared shape answers with.
+
+[[tests]]
+name = "var_rebind_append"
+desc = "A `var v: f32[3]` refuses the `f32[]` its own append hands back: the name holds a length, and the append's has none."
+kind = "negative"
+case = "../../../../cases/compile/array_shape/var_rebind_append.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_output_contains = ["'=' takes a value of the variable's own type: f32[3]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "var_rebind_same_shape"
+desc = "The control: a write of the shape the annotation states is what the bound allows."
+kind = "behavior"
+case = "../../../../cases/compile/array_shape/var_rebind_same_shape.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "4.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "var_open_rebind_append"
+desc = "A name declared `f32[]` states no length, so it takes the append's `f32[]`: the annotation is what widens it, and the write is the one the bound allows."
+kind = "behavior"
+case = "../../../../cases/compile/array_shape/var_open_rebind_append.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "4\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_let_fixed_append_result"
+desc = "The `let` case beside these: its declared shape refuses the append's `f32[]`, and the refusals above are the same check, not a second one."
+kind = "negative"
+case = "../../../../cases/compile/array_shape/err_let_fixed_append_result.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::DeclaredTypeMismatch"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_var_literal_long"
+desc = "A literal longer than the annotation states is refused where the literal is written, before any write can happen."
+kind = "negative"
+case = "../../../../cases/compile/array_shape/err_var_literal_long.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::DimensionMismatch"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_var_literal_short"
+desc = "The same on the other side: two elements where the annotation states three."
+kind = "negative"
+case = "../../../../cases/compile/array_shape/err_var_literal_short.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::DimensionMismatch"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

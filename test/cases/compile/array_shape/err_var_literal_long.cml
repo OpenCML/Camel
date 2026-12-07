@@ -1,0 +1,5 @@
+// The literal position already refuses a length the annotation does not state, before any write.
+func main() {
+    var v: f32[3] = [1.0, 2.0, 3.0, 4.0]
+    println(len(v))
+}

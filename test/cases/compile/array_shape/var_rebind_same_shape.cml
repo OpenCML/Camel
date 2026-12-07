@@ -1,0 +1,7 @@
+// The control: a write of the shape the name holds is the one the annotation allows.
+func main() {
+    var v: f32[3] = [1.0, 2.0, 3.0]
+    let w: f32[3] = [4.0, 5.0, 6.0]
+    v = w
+    println(v[0])
+}

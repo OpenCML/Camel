@@ -401,6 +401,23 @@ node_handle_t Builder::nativeValueNode(const GCT::node_ptr_t &gct, Type *declare
     return node;
 }
 
+// The type a `var` holds, which its writes enter their value as. A name written with a type holds
+// that type, and it is the bound its later values fit (design principles 3.5: a `var`'s type
+// annotation is an upper bound): the value was already entered into it at the declaration, so the
+// binding keeps it as written -- including an array's shape, which `widened()` would forget along
+// with every dimension value (kernel/core/type/composite/array.cpp, `ArrayType::widened`). A name
+// written without a type holds the value it was given, widened: `widened()` still lets a narrower
+// value enter it (`var x: int?` holds an `int`), and an array's extents stay forgotten, so a rank-2
+// binding still fills a rank-2 parameter. A write whose value does not fit the bound is refused by
+// the write's own check (gir/builder_operator_writes.cpp: `held->equals(have)`, then `checkValue`),
+// the same check a `let` with a declared shape answers with.
+static Type *variableHeldType(Type *type, bool declaredType) {
+    if (type == nullptr) {
+        return nullptr;
+    }
+    return declaredType && type->code() == TypeCode::Array ? type : type->widened();
+}
+
 node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
     ENTER("NREF");
     const string &ident = gct->name();
@@ -496,7 +513,7 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         // that is not one the program can write.
         ssa_.declare(nodeScope_, ident, gct, unassignedType);
         if (unassignedType != nullptr) {
-            Type *payload = unassignedType->widened();
+            Type *payload = variableHeldType(unassignedType, true);
             Type *slot    = asNullable(payload) != nullptr ? payload : TupleType::nullable(payload);
             generatorSlots_.push_back({ident, payload, slot});
             // What an unwritten slot holds: `null` in the slot's type. The desugaring starts the
@@ -516,7 +533,7 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         // later write enters its value as.
         Type *held = bound != nullptr ? valueTypeOf(nodeTypeOf(bound)) : nullptr;
         const SsaEnv::decl_key_t declared =
-            ssa_.declare(nodeScope_, ident, gct, held != nullptr ? held->widened() : nullptr);
+            ssa_.declare(nodeScope_, ident, gct, variableHeldType(held, gct->declaresType()));
         if (const auto slot = activeSlots_.find(ident); slot != activeSlots_.end() &&
                                                         currGraph_->name() == "__gen_step__" &&
                                                         slot->second.slot != slot->second.payload) {
