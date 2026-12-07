@@ -1,0 +1,30 @@
+// The non-null half of `race` (design 6.8.7): the result is the round that hands out a non-null
+// value, and a round that hands out `null` is a round that did not answer. So the null arm cannot win
+// however early it finishes, and the value is the other arm's -- every run, on every back end.
+//
+// That is a rule about the value, not about which round finished first. Which arm wins when both
+// answer is the timing, and `race_with_a_function_value_arm_takes_one_of_the_arms.cml` is the case
+// that leaves that half open on purpose.
+//
+// The `null` here is a real one -- a `find` whose condition no element meets -- not a value standing
+// in for it, and the answering arm answers a value computed at run time, so a result taken from the
+// null arm could not be read as this one's. Three runs, so a value that comes back only when the
+// null arm happens to start second shows as a mixed column rather than as one lucky line.
+
+func spin(n: int) => int {
+    return (loop s = 0, i = 0 while i < n do (s + i, i + 1)).0
+}
+
+func no_match(x: int) => int? {
+    return find for y in [x + 1, x + 2] if y > x + 5 do y
+}
+
+func answered(n: int) => int? {
+    return find for y in [spin(n)] do y
+}
+
+func main() sync {
+    println(race for x in [0, 1] do if x == 0 then no_match(x) else answered(3000))
+    println(race for x in [0, 1] do if x == 0 then no_match(x) else answered(3000))
+    println(race for x in [0, 1] do if x == 0 then no_match(x) else answered(3000))
+}
