@@ -211,7 +211,7 @@ Camel 主打静态类型，类型主要参与编译期构图，运行时不靠�
   1. `camel::runtime::install()`：登记运行时库的全部东西——内建模块工厂、执行器工厂、调度遍、图调用槽、执行计划的事实种类等。`camel::compiler::install()`：先调前者，再登记编译器服务与编译器一侧的全部遍。两个都可重入。宿主启动时调用：第 4.5 节第一条的各工具、Python 绑定的初始化。
   2. 55 处 `PassKernel` 静态对象改成登记宏（今天它们全在 `std` 模块里，`libcamel` 本身一个也没有）。登记表按"谁装载"分：库的表由该库的安装入口调用，模块的表由模块自己的装载入口（`load()` / `camel_module_create`）调用——同一个宏、同一个生成器、同一条守护，只是调用处不同。宏是唯一的事实：构建时由脚本从每个库的源码里收集成该库的登记表（与 `cmake/generate_libcamel_exports.mjs` 同一类构建步骤），安装入口逐个调用。生成的登记表入库，放在所属库的 `src/` 块根里，照 `core/error/diagnostics/messages` 的先例：构建时重新生成并与入库的那份比对，不一致就失败；分块表不为它另开树外生成源。守护：库里不再有静态对象登记。
   3. 编译器服务：把今天的两个槽——源码模块装载器（`src/kernel/core/module/userdef.cpp:345-347`，`src/compile/src/module_source.cpp:117` 登记）与遍声明读取器（`src/kernel/execute/pass_declarations.cpp:284`，`src/parse/src/pass_declarations.cpp:257` 登记）——合成内核里的一个接口，由 `compiler::install()` 登记；没有登记时第 2.3 节六条路径给同一条诊断。
-- **判据与读数**：静态对象登记计数为 0（守护）；一条用例：只调 `runtime::install()` 的宿主导入一个 `.cml` 模块，得到"这个进程里没有编译器"；空程序的墙钟时间前后对照。
+- **判据与读数**：静态对象登记计数为 0（守护数的是一切在装载时靠静态对象登记的东西：遍内核、执行器工厂与模块工厂、图调用槽，今天 `executor.cpp:83,336`、`factories.cpp:28`、`nodevm.cpp:1189` 这四处与 55 处 `PassKernel` 一样算）；两条用例：只调 `runtime::install()` 的宿主导入一个 `.cml` 模块，得到"这个进程里没有编译器"；同一个宿主在流水线里点名一个源码模块里用 Camel 写的遍（`camel_pass.cpp:50,100` 在点名时动态登记，属模块自己的装载），得到同一条诊断；空程序的墙钟时间前后对照。
 - **依赖**：S0。改动落在 `nodevm.cpp`、`fastvm.cpp`、`taskflow.cpp`、`nop.cpp` 等文件末尾的登记几行，与流的核心 S1（`nodevm.cpp`）、驻留执行（`taskflow.cpp`）碰同一批文件但不碰同一段，后合的一方变基。
 - **区** ⑧。
 
