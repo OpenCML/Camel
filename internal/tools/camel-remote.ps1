@@ -1464,7 +1464,14 @@ $gpuObservationName = 'gpu-plans'
 $gpuBaselineRel = 'internal/tools/gpu-plans.exceptions.txt'
 $gpuBaselinePath = Join-Path $Path $gpuBaselineRel
 $gpuReadingWanted = $Plan.Count -gt 0 -or $Changed -or $checkNames.Count -gt 0
-$gpuWanted = (-not $UpdateGolden) -and $gpuReadingWanted
+# The sweep is the promotion's, and no other run's. A lane's reading is about the cases it named;
+# the whole gpu layer is read where the tree is judged, which is the promotion that publishes it, and
+# a promotion reads it for the tree rather than for one lane's diff. Every lane run used to carry a
+# full `test/plans/gpu` sweep at `--jobs` widths of its own after its plan had finished -- eight of
+# them at once on one host, none of them inside a test slot -- and that is what put a host at load
+# 150 while its slot table showed two holders. The merge seat keeps none either: the tree it would
+# sweep is the tree the promotion sweeps when it is published.
+$gpuWanted = (-not $UpdateGolden) -and $gpuReadingWanted -and ($readingKind -eq 'promote')
 
 # --- the citation walk is not a check somebody asks for ----------------------
 # `check-doc-links --citations` is an entry of the table above, so `-Check all` runs it -- and that
@@ -4055,9 +4062,18 @@ fi
 # The sweep's own clock starts here, because the checks stage's seconds carry it: a lane
 # comparing that number with an earlier run's has to be able to see what the extra time was.
 gpu_started_ns=`$(date +%s%N)
-CAMEL_JOBS=$gpuJobs "`$CAMEL_RUN" plan --lane "`${CAMEL_LANE:-}" --branch "`${CAMEL_BRANCH:-}" -- bash -c 'node scripts/test.js test/plans/gpu --jobs "`$CAMEL_JOBS" --tier fast,slow' > '$gpuReadingFile' 2>&1
+# A sweep that hangs is ended here and read as a reading that was not taken. Left unbounded it holds
+# the host's disk, its cards and this run's own wrapper for as long as the queue in front of it is
+# long, and the way it ends then is a killed run -- which reads as the run's own failure although
+# every case the run was asked for had already passed.
+timeout 1800 env CAMEL_JOBS=$gpuJobs "`$CAMEL_RUN" plan --lane "`${CAMEL_LANE:-}" --branch "`${CAMEL_BRANCH:-}" -- bash -c 'node scripts/test.js test/plans/gpu --jobs "`$CAMEL_JOBS" --tier fast,slow' > '$gpuReadingFile' 2>&1
 gpu_code=`$?
-if [ "`$gpu_code" -eq 2 ]; then
+if [ "`$gpu_code" -eq 124 ]; then
+    # Ended by the clock above: nothing was measured, and this observation says so instead of
+    # borrowing the run's exit code for it.
+    echo '[camel-remote] $($gpuObservationName): the sweep was ended after 1800 s without a reading, so the gpu layer was not read'
+    echo "check=$($gpuObservationName) total=unknown pass=unknown fail=unknown skip=unknown refused=unknown red=[unknown] red_more=0 seconds=1800 state=nosummary mode=report"
+elif [ "`$gpu_code" -eq 2 ]; then
     # The runner exits 2 when it took no reading: nothing started, or the transcript fell short of
     # the count. Neither is a red; this observation decides nothing, so it says it did not read and
     # goes.
@@ -5872,6 +5888,18 @@ cd /tmp && rm -rf '$remoteScratch'
 # that has to name the run's exit could not be written. This line is written after the scratch
 # directory is removed, so a marker means the run finished; the caller takes the code from it, cuts
 # the session and never waits for an EOF that one leaked writer can withhold forever.
+# Nothing this run started outlives it. A child the run left behind keeps the checkout's lock and the
+# run's slot after the exit code has been decided: one sweep ran for 26 minutes after the plan had
+# already finished, so the run looked over and the next run on that checkout read `checkout busy`,
+# and the run's own exit code was decided while a case it never asked for was still running. The
+# children are named, ended by their own pids and waited for -- a leftover that will not die is
+# printed rather than hidden, because a silent kill would conceal the very thing this line ends.
+run_leftovers=`$(jobs -p)
+if [ -n "`$run_leftovers" ]; then
+    echo "[camel-remote] ending what this run started and did not collect: `$(printf '%s ' `$run_leftovers)"
+    for run_leftover_pid in `$run_leftovers; do kill -TERM "`$run_leftover_pid" 2>/dev/null || true; done
+fi
+wait
 echo "__CAMEL_REMOTE_EXIT__=`$code"
 # `exit` closes the shell but not the two descriptors the tees are reading: bash keeps its own end
 # open while it waits for them, they never see EOF, and the session the caller holds stays open with
@@ -7533,9 +7561,33 @@ if ($FromThisRun -and $FetchFile -ne '') {
         Write-Host "[camel-remote] $($notBuilt.Sentence) (exit $code)"
     }
     if ($run.state -eq 'noslot') {
+        # The lock is a fact and not a judgement: it says a run holds this checkout, not whether
+        # anyone still wants that run. What tells the two apart is here, where the person who is
+        # about to wait (or to cancel) can see it: who holds it, whether the wrapper that would
+        # give the slot back is still running, and the one command that ends it without guessing
+        # at process names. Nothing is cancelled by this tool on its own.
+        $checkoutName = Split-Path -Leaf $Path
+        $holderNote = if ($run.lockHolder) { $run.lockHolder } else { 'the lock file names no holder' }
+        # Whether the run that holds the lock still has a wrapper on this machine: the holder lives on
+        # the host and outlives a killed wrapper, so "a process holds the lock" alone does not say
+        # whether anyone is still waiting for that run's reading. A wrapper is a process of this
+        # machine whose command line names this checkout and is not this one.
+        $wrapperLive = $false
+        if ($run.lockHolder) {
+            try {
+                $wrapperLive = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
+                        $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine -like "*-Path*$checkoutName*"
+                    }).Count -gt 0
+            } catch { $wrapperLive = $false }
+        }
+        $wrapperNote = if ($run.lockHolder) {
+            if ($wrapperLive) { 'the run that holds it is still running on this machine' }
+            else { 'nothing on this machine is attached to it any more: the holder is a leftover, and the run it belonged to is over' }
+        } else { 'no holder could be read, so nothing is known about it' }
+        $cancelNote = "internal/tools/camel-remote.ps1 -Cancel -Path . -CancelCheckout '$checkoutName'"
         if ($run.noslotWaitedFor -eq 'checkout' -and -not $QueueOnTreeLock) {
             Write-Host ("[camel-remote] state=noslot: this checkout is held by another run, so this run did not start -- nothing above is a reading. It stopped at once instead of waiting; pass -QueueOnTreeLock to wait for the checkout instead. Held by: {0}" -f `
-                $(if ($run.lockHolder) { $run.lockHolder } else { 'the lock file names no holder' }))
+                $holderNote)
             if ($run.lockHolders) { Write-Host "[camel-remote] processes on that lock: $($run.lockHolders)" }
         }
         else {
@@ -7544,6 +7596,8 @@ if ($FromThisRun -and $FetchFile -ne '') {
             if ($run.lockHolder) { Write-Host "[camel-remote] held by: $($run.lockHolder)" }
             if ($run.lockHolders) { Write-Host "[camel-remote] processes on that lock: $($run.lockHolders)" }
         }
+        Write-Host "[camel-remote] that lock: $wrapperNote"
+        Write-Host "[camel-remote] to end it and free the checkout (the tool's own shutdown, not a kill by name): $cancelNote"
     }
     # Where this run's own output stays on the host. Said at the end so a finished run names it too,
     # and said on every run rather than only on a failed one: the case this exists for is a run whose

@@ -186,7 +186,12 @@ const DEFAULTS = {
     watchSeconds: 300,
     stateDir: '',
     buildHost: '',
-    buildProbe: 'cat /proc/loadavg; nproc; pgrep -fc "ctest|camel" || true',
+    // The third line is how many runs hold a test slot, read from the host's own admission script:
+    // a count of process names matching `ctest|camel` says how busy the machine looks, and the two
+    // are exactly what a reader has to tell apart -- one run's slot can carry a wide plan and a
+    // sweep that never took a slot of its own. A tree whose installed script cannot be read answers
+    // -1, because "no slot is in use" is not something an unreadable table proves.
+    buildProbe: 'cat /proc/loadavg; nproc; ~/camel-work/bin/host-slots.sh status 2>/dev/null | awk \'/^test:/{f=1;seen=1;next} /^[a-z]+:/{f=0} f && NF {n++} END {print (seen ? n+0 : -1)}\'',
     rulesFile: 'internal/collab/rules.md',
     rulesRefreshMinutes: 60,
     // Unread dispatches the coordinator may have queued before a new one is refused with 'reorganize'.
