@@ -40,9 +40,9 @@ inline constexpr const char *kUnreadable = "the sides of the rule could not be r
 inline constexpr const char *kNotBuilt   = "the check did not build the rule's two sides";
 
 std::string kindName(GCNodeKind kind) {
-    // The kinds are named once (`camel/runtime/oper_shape.h#nodeKindName`); a value that table does not
-    // name is this refusal's own word for it.
-    const std::string_view name = camel::runtime::nodeKindName(kind);
+    // The kinds are named once (`camel/runtime/oper_shape.h#storedKindName`); a value that table
+    // does not name is this refusal's own word for it.
+    const std::string_view name = camel::runtime::storedKindName(kind);
     return name.empty() ? "an unknown kind" : std::string(name);
 }
 

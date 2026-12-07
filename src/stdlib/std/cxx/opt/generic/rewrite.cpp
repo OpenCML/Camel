@@ -99,6 +99,11 @@ bool isValueOnly(const camel::runtime::GraphTransaction &transaction, gc_node_re
     if (!h) {
         return false;
     }
+    if (!draft.alive(id)) {
+        // A place taken out holds no kind: the view answers `Data` for it, and this question is
+        // about the nodes the rewrite still runs.
+        return false;
+    }
     // A conversion, a copy, a construction and a member read are values for nothing but their
     // reader, and they are asked by their shape (`camel/execute/shaped_operators.h`), not by the
     // four node kinds that still spell them. Being arrangeable is not enough to drop one: a node
@@ -112,23 +117,30 @@ bool isValueOnly(const camel::runtime::GraphTransaction &transaction, gc_node_re
         return camel::facts::nodeIsFreelyArrangeable(draft, id) &&
                !camel::runtime::isChainStatement(draft, id);
     }
-    switch (h->kind) {
-    case GCNodeKind::Data:
+    switch (draft.view().kindOf(id)) {
+    case camel::graph::NodeKind::Data:
         return h->dataIndex < 0;
-    case GCNodeKind::Bind:
+    case camel::graph::NodeKind::Bind:
         // A closure is a value for nothing but its reader.
         return camel::facts::nodeIsFreelyArrangeable(draft, id) &&
                !camel::runtime::isChainStatement(draft, id);
-    case GCNodeKind::Oper:
+    case camel::graph::NodeKind::Oper:
         // The operator's own two answers: a pass may arrange it (`core.arrangeable`) and it may be
         // computed ahead of time (`OperatorTable::mayBeRecomputed`). An unfoldable, infallible
         // operator is arrangeable and still not a value -- a `sync` chain orders it, so it is a
         // statement, and this answers the same `false` for it that the chain does.
         return camel::facts::nodeIsFreelyArrangeable(draft, id) &&
                !camel::runtime::isChainStatement(draft, id);
-    default:
+    case camel::graph::NodeKind::Port:
+    case camel::graph::NodeKind::Func:
+    case camel::graph::NodeKind::Call:
+    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Loop:
+    case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Gate:
         return false;
     }
+    return false;
 }
 
 bool isDeadWhenUnread(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id) {
@@ -246,18 +258,25 @@ orderedSources(const camel::runtime::GraphTransaction &transaction, gc_node_ref_
 bool isObservedRun(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id) {
     const auto &draft  = transaction.graph();
     const auto *header = draft.header(id);
-    if (header == nullptr) {
+    if (header == nullptr || !draft.alive(id)) {
         return false;
     }
-    switch (header->kind) {
-    case GCNodeKind::Oper:
+    switch (draft.view().kindOf(id)) {
+    case camel::graph::NodeKind::Oper:
         return !camel::facts::nodeIsFreelyArrangeable(draft, id);
-    case GCNodeKind::Call:
-    case GCNodeKind::Func:
+    case camel::graph::NodeKind::Call:
+    case camel::graph::NodeKind::Func:
         return true;
-    default:
+    case camel::graph::NodeKind::Data:
+    case camel::graph::NodeKind::Port:
+    case camel::graph::NodeKind::Bind:
+    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Loop:
+    case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Gate:
         return false;
     }
+    return false;
 }
 
 namespace {

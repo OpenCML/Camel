@@ -19,7 +19,9 @@
  * -- stays in the library (`camel/execute/shaped_operators.h`), where it has the implementations of
  * the four operators. The kernel only names the shape.
  *
- * `nodeKindName` is here so the dumps do not each spell the kinds' names themselves.
+ * `storedKindName` is here so the dumps do not each spell the kinds' names themselves. It names
+ * the kind a record **stores** (`GCNodeKind`), which is why it keeps the word for a removed place:
+ * the view answers `Data` there, and that word is the view's, not the stored kind's.
  */
 
 #pragma once
@@ -48,13 +50,18 @@ inline OperShape shapeOfOperator(camel::core::OperId id) noexcept {
     return record == nullptr ? OperShape::None : record->shape;
 }
 
-/// The word a dump or a refusal prints for a node kind, and the one place it is written. Several
-/// dumps each kept their own copy of this table, which is one fact stated several times: a reader
-/// that added a kind had to find all of them.
+/// The word a dump or a refusal prints for a node kind **as the record stores it**, and the one
+/// place it is written. Several dumps each kept their own copy of this table, which is one fact
+/// stated several times: a reader that added a kind had to find all of them.
+///
+/// It is the stored kind's name and not the view's: `Dead` is a place taken out, which the view
+/// answers `Data` for (`node_kind_table.h` states the correspondence), and a dump that printed
+/// `DATA` for it would lose the one reading the stored kind still carries. The pairs are the ones
+/// `kStoredKinds` lists; this table adds the words.
 ///
 /// Empty for a value outside the enum. A dump that needs its own word for a kind says so itself
 /// ("?" / "UNKNOWN" / "NODE"), since that word is the dump's and not the kind's.
-inline std::string_view nodeKindName(camel::runtime::GCNodeKind kind) noexcept {
+inline std::string_view storedKindName(camel::runtime::GCNodeKind kind) noexcept {
     switch (kind) {
     case camel::runtime::GCNodeKind::Data:
         return "DATA";
