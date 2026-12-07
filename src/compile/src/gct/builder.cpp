@@ -2021,8 +2021,14 @@ std::vector<TypeValueParam> Builder::bindTypeValueParameters(
         if (defaultNode) {
             // The default is a value the declaration writes once, so it must be readable here: a
             // use that leaves the parameter out computes the type with it (design principles 4.4).
-            const std::optional<int64_t> folded = foldTypeValue(defaultNode);
-            if (!folded) {
+            // A default is of the type the parameter declares: a number for `int`, a bool for
+            // `bool`, and a value of another kind is no default a use could take.
+            const std::optional<TypeValue> folded = foldTypeValue(defaultNode);
+            const bool fits =
+                folded.has_value() &&
+                ((folded->isBool() && type != nullptr && type->code() == TypeCode::Bool) ||
+                 (folded->isInt() && type != nullptr && type->code() != TypeCode::Bool));
+            if (!fits) {
                 diags_->of(SemanticDiag::ConstasValueNotConstant)
                     .at(defaultNode->load()->tokenRange())
                     .commit(name, type->toString());

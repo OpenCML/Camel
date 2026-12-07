@@ -88,6 +88,26 @@ Type *findTypeBinding(const type_bindings_t &bindings, const std::string &name) 
     return nullptr;
 }
 
+// ---- TypeValue ----
+
+TypeValue TypeValue::ofInt(int64_t value) {
+    TypeValue result;
+    result.kind   = Kind::Int;
+    result.number = value;
+    return result;
+}
+
+TypeValue TypeValue::ofBool(bool value) {
+    TypeValue result;
+    result.kind  = Kind::Bool;
+    result.truth = value;
+    return result;
+}
+
+std::string TypeValue::toString() const {
+    return isBool() ? (truth ? "true" : "false") : std::to_string(number);
+}
+
 // ---- TypeFunctionType ----
 
 TypeFunctionType::TypeFunctionType(

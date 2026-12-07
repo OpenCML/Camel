@@ -89,6 +89,32 @@ inline TypeCaseGuardEvaluator &typeCaseGuardEvaluator() {
     return evaluator;
 }
 
+/// A compile-time value a parameter of a type function may take (design principles 5.4, 5.6): an
+/// integer, which a body reads where an extent stands, or a bool, which only a guard of a `match
+/// type` can read (`case f32 when wide => ...`). It is not an `ExtentForm`: an extent is a length,
+/// and a length is a number, so a bool has no place there. Two values are the same when their kind
+/// and their own value are.
+struct TypeValue {
+    enum class Kind : uint8_t { Int, Bool };
+
+    Kind kind      = Kind::Int;
+    int64_t number = 0;     // when `kind` is Int
+    bool truth     = false; // when `kind` is Bool
+
+    static TypeValue ofInt(int64_t value);
+    static TypeValue ofBool(bool value);
+
+    bool isInt() const { return kind == Kind::Int; }
+    bool isBool() const { return kind == Kind::Bool; }
+    /// The value as a condition: a bool as it is, a number when it is not zero.
+    bool holds() const { return isBool() ? truth : number != 0; }
+    /// What a report or a type that keeps the value prints: `4`, `true`.
+    std::string toString() const;
+    bool operator==(const TypeValue &other) const {
+        return kind == other.kind && (isBool() ? truth == other.truth : number == other.number);
+    }
+};
+
 /// A parameter of a type function that takes a compile-time value rather than a type (design
 /// principles 5.4, 5.6): the name the body reads where an extent stands, the type the declaration
 /// gives it, and the value a use takes when it leaves the position out (design principles 4.4).
@@ -98,7 +124,7 @@ struct TypeValueParam {
     /// where the declaration is lowered).
     Type *type           = nullptr;
     bool hasDefault      = false;
-    int64_t defaultValue = 0;
+    TypeValue defaultValue;
 };
 
 class TypeFunctionType : public Type {

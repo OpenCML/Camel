@@ -1100,11 +1100,46 @@ Type *Builder::visitMatchTypeType(const AST::node_ptr_t &ast) {
             // (`typeCaseGuardKey`). The two handles above are the build's, not the case's.
             guard->module = module_ != nullptr ? module_->name() : std::string();
             arm.guard     = std::move(guard);
+            // The source of the guard, so that a use whose value parameters are known can decide it
+            // here (`foldGuard`): the type layer keeps the lowered condition and no source.
+            guardAsts_.emplace(arm.guard.get(), guardAst);
         }
         arms.push_back(std::move(arm));
     }
     LEAVE("MatchTypeType");
     return MatchTypeType::create(subject, arms);
+}
+
+std::optional<bool> Builder::foldGuard(
+    const AST::node_ptr_t &guard, const std::map<std::string, TypeValue> &values) const {
+    if (guard == nullptr) {
+        return std::nullopt;
+    }
+    // A name the guard reads is a value parameter: the use gives it, so the fold has it. Any other
+    // name (a function, a constant of the module) is not a value this build holds, and the guard
+    // stays for the build that runs Camel to answer.
+    const ValueNameFold foldName =
+        [&values](const AST::node_ptr_t &node) -> std::optional<TypeValue> {
+        if (node == nullptr || node->type() != AST::LoadType::Data) {
+            return std::nullopt;
+        }
+        const auto ref = node->loadAs<AST::RefDataLoad>();
+        if (ref == nullptr || !ref->ref().plain()) {
+            return std::nullopt;
+        }
+        const auto found = values.find(ref->ref().ident());
+        if (found == values.end()) {
+            return std::nullopt;
+        }
+        return found->second;
+    };
+    const std::optional<TypeValue> folded = foldTypeValue(guard, foldName);
+    if (!folded || !folded->isBool()) {
+        // A guard states a condition, so a value that is not a bool decides nothing: a number read
+        // where a condition belongs is reported by the build that answers the guard.
+        return std::nullopt;
+    }
+    return folded->truth;
 }
 
 /*
@@ -1133,7 +1168,15 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
     const auto declaredValue = [&](size_t position) -> const TypeValueParam * {
         return typeFunc != nullptr ? typeFunc->valueParam(typeFunc->params()[position]) : nullptr;
     };
-    std::vector<std::optional<ExtentForm>> values;
+    // What a position takes is one of two things: a form the extent layer substitutes (a number,
+    // or a name the instance resolves), and a value a guard of the body reads (a number or a bool).
+    // A bool has no form -- an extent is a length -- so it is kept only as the value a guard reads.
+    struct ValueArgument {
+        std::optional<ExtentForm> form;
+        std::optional<TypeValue> value;
+    };
+    std::vector<std::optional<ValueArgument>> values;
+    std::map<std::string, TypeValue> guardValues;
     const auto &argsNode = ast->atAs<AST::RepeatedLoad>(1);
     for (const auto &child : *argsNode) {
         const size_t position = arguments.size();
@@ -1154,9 +1197,15 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
                             "'");
                 throw BuildAbortException();
             }
-            std::optional<ExtentForm> value;
-            if (const std::optional<int64_t> folded = foldTypeValue(child)) {
-                value = ExtentForm::constant(*folded);
+            ValueArgument value;
+            if (const std::optional<TypeValue> folded = foldTypeValue(child)) {
+                if (folded->isBool()) {
+                    // A bool is not a length: only a guard of the body can read it.
+                    value.value = folded;
+                } else {
+                    value.form  = ExtentForm::constant(folded->number);
+                    value.value = folded;
+                }
             } else if (
                 child->type() == AST::LoadType::Data &&
                 child->loadAs<AST::DataLoad>()->dataType() == AST::DataType::Ref) {
@@ -1169,10 +1218,10 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
                     !name.empty() && ((dimNames_ != nullptr && dimNames_->contains(name)) ||
                                       (dimPacks_ != nullptr && dimPacks_->contains(name)));
                 if (bound) {
-                    value = visitExtent(child);
+                    value.form = visitExtent(child);
                 }
             }
-            if (!value) {
+            if (!value.form && !value.value) {
                 const TypeValueParam *declared = declaredValue(position);
                 diags_->of(SemanticDiag::ConstasValueNotConstant)
                     .at(child->load()->tokenRange())
@@ -1243,7 +1292,13 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
         ExtentFormValues valueArguments;
         for (size_t i = 0; i < arguments.size(); ++i) {
             if (typeFunc->isValueParam(i)) {
-                valueArguments[typeFunc->params()[i]] = *values[i];
+                const ValueArgument &argument = *values[i];
+                if (argument.form) {
+                    valueArguments[typeFunc->params()[i]] = *argument.form;
+                }
+                if (argument.value) {
+                    guardValues[typeFunc->params()[i]] = *argument.value;
+                }
                 continue;
             }
             if (arguments[i].type == nullptr) {
@@ -1282,7 +1337,11 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
                             "' is given no value and writes no default");
                 throw BuildAbortException();
             }
-            valueArguments[name] = ExtentForm::constant(declared->defaultValue);
+            if (!declared->defaultValue.isBool()) {
+                // A number is also what an extent in the body stands for; a bool is not a length.
+                valueArguments[name] = ExtentForm::constant(declared->defaultValue.number);
+            }
+            guardValues[name] = declared->defaultValue;
         }
         Type *applied = nullptr;
         if (valueArguments.empty() &&
@@ -1297,6 +1356,36 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
             applied =
                 TypeCallType::makeTypeFunctionCall(const_cast<TypeFunctionType *>(typeFunc), types);
         } else {
+            // A `match type` case may choose on a value the use gives (`case f32 when wide =>
+            // ...`), and the choice is decided here, where the values are known: the guard of a
+            // case this module wrote is folded from its source with those values (`foldGuard`), and
+            // a guard that reads anything else answers nothing, so the match waits for the build
+            // that runs Camel. Choosing here and not later is what keeps the case and the
+            // instance's type settled in one place (design principles 5.5).
+            struct GuardAnswers {
+                TypeCaseGuardEvaluator saved;
+                explicit GuardAnswers(TypeCaseGuardEvaluator installed)
+                    : saved(std::move(typeCaseGuardEvaluator())) {
+                    typeCaseGuardEvaluator() = std::move(installed);
+                }
+                ~GuardAnswers() { typeCaseGuardEvaluator() = std::move(saved); }
+                GuardAnswers(const GuardAnswers &)            = delete;
+                GuardAnswers &operator=(const GuardAnswers &) = delete;
+            };
+            const GuardAnswers answers(
+                [this, guardValues](
+                    const std::shared_ptr<const TypeCaseGuard> &guard,
+                    Type *,
+                    const type_bindings_t &) -> std::optional<bool> {
+                    if (guard == nullptr) {
+                        return std::nullopt;
+                    }
+                    const auto source = guardAsts_.find(guard.get());
+                    if (source == guardAsts_.end()) {
+                        return std::nullopt;
+                    }
+                    return foldGuard(source->second, guardValues);
+                });
             applied = typeFunc->apply(types, valueArguments);
             if (applied == nullptr) {
                 // The body writes the value where no extent can stand for it (a computed extent

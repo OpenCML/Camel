@@ -279,19 +279,38 @@ inline data_ptr_t extractStaticDataFromNode(const node_ptr_t &node) {
     }
 }
 
-/// The integer a data expression states, when what it writes is a compile-time number: a literal,
-/// or the arithmetic of two of them (`const 1 + 1` is `const 2`). This is the value half of what a
-/// type function's argument and a value parameter's default may write -- a type that needs a
-/// value reads a number -- and nothing else is folded here: a name, a call and a value of a
-/// composite type are the graph builder's, and a caller that gets nothing reports that the value
-/// is not a constant it can use.
-inline std::optional<int64_t> foldTypeValue(const AST::node_ptr_t &node) {
+/// The compile-time value a data expression states: a number (`const 1 + 1` is `const 2`) or a
+/// bool (`const true`, `const n > 2` when the two sides fold). This is what a type function's
+/// value argument and a value parameter's default may write, and what the guard of a `match type`
+/// case may read when it reads nothing else -- a guard that calls a function, or that reads a name
+/// this fold does not know, is the graph builder's to answer and folds to nothing here. A name, a
+/// call and a value of a composite type are not folded: the caller that gets nothing reports that
+/// the value is not a constant it can use.
+/// What a name in a data expression stands for when the caller knows: a value parameter's value,
+/// which a guard of a `match type` reads (`case f32 when wide => ...`). A caller that passes none
+/// folds literals and their operators only.
+using ValueNameFold = std::function<std::optional<TypeValue>(const AST::node_ptr_t &)>;
+
+inline std::optional<TypeValue>
+foldTypeValue(const AST::node_ptr_t &node, const ValueNameFold &foldName = {}) {
     if (node == nullptr || node->type() != AST::LoadType::Data) {
         return std::nullopt;
     }
     switch (node->loadAs<AST::DataLoad>()->dataType()) {
+    case AST::DataType::Ref: {
+        return foldName ? foldName(node) : std::nullopt;
+    }
     case AST::DataType::Literal: {
         const Literal &literal = node->loadAs<AST::LiteralLoad>()->value();
+        if (literal.type() == LiteralType::Boolean) {
+            if (literal.data() == "true") {
+                return TypeValue::ofBool(true);
+            }
+            if (literal.data() == "false") {
+                return TypeValue::ofBool(false);
+            }
+            return std::nullopt;
+        }
         if (literal.type() != LiteralType::Integer) {
             return std::nullopt;
         }
@@ -301,43 +320,85 @@ inline std::optional<int64_t> foldTypeValue(const AST::node_ptr_t &node) {
             if (used != literal.data().size()) {
                 return std::nullopt;
             }
-            return static_cast<int64_t>(value);
+            return TypeValue::ofInt(static_cast<int64_t>(value));
         } catch (const std::exception &) {
             return std::nullopt;
         }
     }
     case AST::DataType::UnaryExpr: {
         const auto unary = node->loadAs<AST::UnaryExprLoad>();
-        if (unary->op() != AST::UnaryDataOp::Neg || node->size() != 1) {
+        if (node->size() != 1) {
             return std::nullopt;
         }
-        const std::optional<int64_t> operand = foldTypeValue(node->at(0));
+        const std::optional<TypeValue> operand = foldTypeValue(node->at(0), foldName);
         if (!operand) {
             return std::nullopt;
         }
-        return -*operand;
+        if (unary->op() == AST::UnaryDataOp::Neg && operand->isInt()) {
+            return TypeValue::ofInt(-operand->number);
+        }
+        if (unary->op() == AST::UnaryDataOp::Not && operand->isBool()) {
+            return TypeValue::ofBool(!operand->truth);
+        }
+        return std::nullopt;
     }
     case AST::DataType::BinaryExpr: {
         const auto binary = node->loadAs<AST::BinaryExprLoad>();
         if (node->size() != 2) {
             return std::nullopt;
         }
-        const std::optional<int64_t> left  = foldTypeValue(node->at(0));
-        const std::optional<int64_t> right = foldTypeValue(node->at(1));
+        const std::optional<TypeValue> left  = foldTypeValue(node->at(0), foldName);
+        const std::optional<TypeValue> right = foldTypeValue(node->at(1), foldName);
         if (!left || !right) {
             return std::nullopt;
         }
+        const bool bothNumbers = left->isInt() && right->isInt();
         switch (binary->op()) {
         case AST::BinaryDataOp::Add:
-            return *left + *right;
+            return bothNumbers ? std::make_optional(TypeValue::ofInt(left->number + right->number))
+                               : std::nullopt;
         case AST::BinaryDataOp::Sub:
-            return *left - *right;
+            return bothNumbers ? std::make_optional(TypeValue::ofInt(left->number - right->number))
+                               : std::nullopt;
         case AST::BinaryDataOp::Mul:
-            return *left * *right;
+            return bothNumbers ? std::make_optional(TypeValue::ofInt(left->number * right->number))
+                               : std::nullopt;
         case AST::BinaryDataOp::Div:
-            return *right == 0 ? std::nullopt : std::make_optional(*left / *right);
+            return bothNumbers && right->number != 0
+                       ? std::make_optional(TypeValue::ofInt(left->number / right->number))
+                       : std::nullopt;
         case AST::BinaryDataOp::Mod:
-            return *right == 0 ? std::nullopt : std::make_optional(*left % *right);
+            return bothNumbers && right->number != 0
+                       ? std::make_optional(TypeValue::ofInt(left->number % right->number))
+                       : std::nullopt;
+        case AST::BinaryDataOp::Eq:
+        case AST::BinaryDataOp::StrictEq:
+            return TypeValue::ofBool(*left == *right);
+        case AST::BinaryDataOp::Neq:
+        case AST::BinaryDataOp::StrictNeq:
+            return TypeValue::ofBool(!(*left == *right));
+        case AST::BinaryDataOp::Less:
+            return bothNumbers ? std::make_optional(TypeValue::ofBool(left->number < right->number))
+                               : std::nullopt;
+        case AST::BinaryDataOp::LessEq:
+            return bothNumbers
+                       ? std::make_optional(TypeValue::ofBool(left->number <= right->number))
+                       : std::nullopt;
+        case AST::BinaryDataOp::Greater:
+            return bothNumbers ? std::make_optional(TypeValue::ofBool(left->number > right->number))
+                               : std::nullopt;
+        case AST::BinaryDataOp::GreaterEq:
+            return bothNumbers
+                       ? std::make_optional(TypeValue::ofBool(left->number >= right->number))
+                       : std::nullopt;
+        case AST::BinaryDataOp::LogicalAnd:
+            return left->isBool() && right->isBool()
+                       ? std::make_optional(TypeValue::ofBool(left->truth && right->truth))
+                       : std::nullopt;
+        case AST::BinaryDataOp::LogicalOr:
+            return left->isBool() && right->isBool()
+                       ? std::make_optional(TypeValue::ofBool(left->truth || right->truth))
+                       : std::nullopt;
         default:
             return std::nullopt;
         }

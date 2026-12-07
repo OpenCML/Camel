@@ -566,3 +566,41 @@ expect_exit = 0
 expect_stdout_exact = "7\n1\n[3, 2] [5, 4]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "constas_bool_value"
+desc = "A value parameter takes a bool, and an arm of `match type` chooses on it: `Store<f32, const true>` is `f32[8]`, `Store<f32, const false>` is `f32[2]`, and a type the guarded arm does not name falls to the last arm."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_bool_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "true\ntrue\ntrue\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "constas_bool_default"
+desc = "A value parameter that takes a bool may write a default: `Store<f32>` takes `wide = true`, so it is `Store<f32, const true>` and is not `Store<f32, const false>`."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_bool_default.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "true\nfalse\ntrue\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "constas_bool_not_constant"
+desc = "The value a use gives a `constas` parameter is a compile-time value; a bool the program computes at run time is refused, and the report names the value and the type the parameter declares."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_bool_not_constant.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
+expect_output_contains = ["is not a compile-time constant of its parameter's type ('bool')"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

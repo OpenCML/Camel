@@ -18,6 +18,7 @@
 #include "camel/core/module/module.h"
 #include "camel/core/resource_semantics.h"
 #include "camel/core/type/enum.h"
+#include "camel/core/type/typecall.h"
 #include "camel/parse/ast.h"
 
 namespace camel::compile::gct {
@@ -306,6 +307,19 @@ class Builder {
     std::vector<camel::core::type::TypeValueParam> bindTypeValueParameters(
         const AST::node_ptr_t &ast, const AST::TypeDeclLoad *decl,
         const std::vector<bool> &valueParams);
+    /// The answer a guard of a `match type` case states, read from the declaration's own source
+    /// with the values a use gives: `when wide` is the bool a use gives for `wide`, `when n > 2`
+    /// compares the number it gives, `when !wide && n == 2` folds both. Nothing else is decided
+    /// here -- a predicate that calls a function reads no value this build can fold, so the guard
+    /// is left to the build that runs Camel (`typeCaseGuardEvaluator`).
+    std::optional<bool> foldGuard(
+        const AST::node_ptr_t &guard,
+        const std::map<std::string, camel::core::type::TypeValue> &values) const;
+    /// The source of each guard a `match type` in this module lowered, by the guard the type layer
+    /// holds. `TypeCaseGuard::condition` is the lowered condition, which the build that runs Camel
+    /// reads; a guard this build can decide itself folds from the source, and the source is here
+    /// because the type layer keeps no AST (typevar.h, `TypeCaseGuard`).
+    std::map<const camel::core::type::TypeCaseGuard *, AST::node_ptr_t> guardAsts_;
     /// `type Name<params> = enum { ... }`: the declaration is created and its name is in scope
     /// before the variants are read, so that a field can hold the enum being declared.
     camel::core::type::Type *
