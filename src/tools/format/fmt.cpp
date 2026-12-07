@@ -345,7 +345,10 @@ any Formatter::visitBlockStmt(cst::BlockStmt context) {
 }
 
 /*
-stmtBlock  : (SYNC | ATOMIC ('(' dataList ')')?)? '{' stmtList? '}' ;
+stmtBlock  : 'sync'? blockBody ;
+The `atomic` prefix is the one the block of an `each` family body carries: the parser writes that
+body after the node's `do` (eachAtomicBody), so the prefix comes out after the `do` and in no other
+place, which is the only place the language has for it.
 */
 any Formatter::visitStmtBlock(cst::StmtBlock context) {
     const auto &stmtList = context->get<cst::StmtList>();

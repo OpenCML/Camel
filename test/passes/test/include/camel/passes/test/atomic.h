@@ -2,16 +2,30 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Test-only checks of the `atomic` block's two halves that a program cannot reach on its own: the
- * use-site rule of `exclusive` as the commit asks it, and the lock manager of the parallel
- * scheduler.
+ * Test-only checks of the two use-site rules of `do atomic` that a program cannot reach on its own,
+ * and of the lock manager of the parallel scheduler.
  *
- * The rule: an EACH body drafted here holds one access to an `exclusive` resource. Outside an
- * `atomic` block the commit is refused (`RuntimeDiag::PassExclusiveOutsideAtomic`); the same access
- * inside an Atomic region of the body is accepted.
+ * The `exclusive` rule: an EACH body drafted here holds one access to an `exclusive` resource.
+ * Outside an `atomic` block the commit is refused (`RuntimeDiag::PassExclusiveOutsideAtomic`); the
+ * same access inside an Atomic region of the body is accepted.
  *
  *   ATOMIC_RULE outside refused=<yes|no> code=<diagnostic code> text=<the refusal>
  *   ATOMIC_RULE inside accepted=<yes|no>
+ *
+ * The place of an Atomic region (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里):
+ * the reading is printed first for the graph the program already is -- the front end builds an
+ * Atomic region only from `each ... do atomic`, so a program's own graph is where the rule is seen
+ * saying nothing -- and then for the graphs two commits produce from drafts that put the same
+ * region, with the same lock and the same access, in the graph's own body and in an EACH body. The
+ * commit publishes both: the rule is read here, not asked of the commit (`atomicPlacementViolation`,
+ * resources.h, says why), so a graph that names such a region is reported and nothing is refused.
+ *
+ *   ATOMIC_PLACEMENT program reports=<0|1> [text=<the refusal>]
+ *   ATOMIC_PLACEMENT outside reports=<0|1> [check=<the check> diag=<diagnostic code> text=<the refusal>]
+ *   ATOMIC_PLACEMENT inside reports=<0|1> [check=<the check> diag=<diagnostic code> text=<the refusal>]
+ *
+ * `check` and `diag` name the reading's identity (`commitCheckName`, `commitViolationDiag`), so a
+ * plan pins which diagnostic a graph outside the body is reported as and not only its wording.
  *
  * The lock manager: threads run blocks that lock the same resources in different written orders,
  * and the counters they keep are exact; the guard gives its resources back when the block faults;

@@ -1,14 +1,14 @@
 /**
- * An `atomic` block takes all its resources at its entry; a second block written inside it would
- * take resources while holding some, so it is refused, at the inner `atomic`.
+ * A `do atomic` body takes all its resources at its round's entry; a second `do atomic` written
+ * inside it would take resources while holding some, so it is refused, at the inner `atomic`.
  */
 
 import state
 
 func main() sync {
     let a = state::ref(0)
-    atomic {
-        atomic {
+    each for outer in [0] do atomic {
+        each for inner in [0] do atomic {
             state::set(a, 1)
         }
     }

@@ -331,7 +331,6 @@ bool ParserImpl::startsStmt(TK kind) const {
     case TK::At:
     case TK::Hash:
     case TK::KwStatic:
-    case TK::KwAtomic:
         return true;
     default:
         return startsExpr(kind);
@@ -485,8 +484,6 @@ void ParserImpl::parseStmt() {
         }
         return parseExpr();
     }
-    case TK::KwAtomic:
-        return parseStmtBlock();
     case TK::KwStatic:
         // `static for` is a statement; `static loop` is an expression with a value, and is
         // read by parseExpr (`static` never starts anything else).
@@ -538,41 +535,57 @@ void ParserImpl::parseStmtList() {
     }
 }
 
-/// stmtBlock : ('sync' | 'atomic' ('(' dataList ')')?)? '{' stmtList? '}'
-/// The list after `atomic` names the resources the block locks (design concurrency, layer 4); each
-/// entry is an expression, read where the block is built.
+/// stmtBlock : 'sync'? blockBody
+/// The modifier is `sync` alone: `atomic` is not a modifier of a statement, it is a property of
+/// the rounds of an `each` family body and is written after that body's `do` (eachAtomicBody).
 void ParserImpl::parseStmtBlock() {
-    Depth depth(*this);
     const size_t m = mark();
-    if (eat(TK::KwAtomic)) {
-        if (eat(TK::LParen)) {
-            parseDataList(TK::RParen);
-            expect(TK::RParen);
-        }
-    } else {
-        eat(TK::KwSync);
+    eat(TK::KwSync);
+    parseBlockBody();
+    close(m, NK::StmtBlock);
+}
+
+/// eachAtomicBody : 'atomic' ('(' dataList ')')? blockBody
+/// The body of an `each`, `find` or `race` whose rounds are indivisible (design concurrency,
+/// layer 4). `atomic` is written here and nowhere else: it belongs to the rounds and not to a
+/// piece of a body, so a program that writes `atomic { ... }` as a statement has written
+/// something the language does not have, and the parser refuses it there (the statement dispatcher
+/// and `parseBlockExpr` do not name the word). The list names the resources the rounds lock; each
+/// entry is an expression, read where the block is built.
+void ParserImpl::parseAtomicBlock() {
+    const size_t m = mark();
+    eat(TK::KwAtomic);
+    if (eat(TK::LParen)) {
+        parseDataList(TK::RParen);
+        expect(TK::RParen);
     }
+    parseBlockBody();
+    close(m, NK::StmtBlock);
+}
+
+/// blockBody : '{' stmtList? '}'
+void ParserImpl::parseBlockBody() {
+    Depth depth(*this);
     if (!eat(TK::LBrace)) {
-        unexpected({e(TK::LBrace), e(TK::KwSync)});
-        return close(m, NK::StmtBlock);
+        unexpected({e(TK::LBrace)});
+        return;
     }
     if (depth.tooDeep()) {
         unexpected({});
-        return close(m, NK::StmtBlock);
+        return;
     }
     {
         Scope scope(*this, true);
         parseStmtList();
     }
     expect(TK::RBrace);
-    close(m, NK::StmtBlock);
 }
 
 /// blockExpr : stmtBlock | dataExpr
 /// The block is the first alternative: `{}` is the empty block here. `{ name: ...`, `{ ...` and
 /// `{ static for...` are expressions: a struct literal or a struct comprehension.
 void ParserImpl::parseBlockExpr() {
-    if ((cur_ == TK::KwSync && peek(1) == TK::LBrace) || cur_ == TK::KwAtomic ||
+    if ((cur_ == TK::KwSync && peek(1) == TK::LBrace) ||
         (cur_ == TK::LBrace && !braceIsStruct(0))) {
         return parseStmtBlock();
     }
@@ -770,8 +783,7 @@ void ParserImpl::parseAnnotatedStmt() {
     if (atFactDecl(0)) {
         return parseFactDeclRest(m);
     }
-    if (cur_ == TK::LBrace || cur_ == TK::KwAtomic ||
-        (cur_ == TK::KwSync && peek(1) == TK::LBrace)) {
+    if (cur_ == TK::LBrace || (cur_ == TK::KwSync && peek(1) == TK::LBrace)) {
         parseStmtBlock();
         return close(m, NK::BlockStmt);
     }

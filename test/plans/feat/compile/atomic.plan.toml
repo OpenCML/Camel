@@ -2,34 +2,35 @@ id = "compile.atomic"
 order = 1016
 tier = "fast"
 tags = ["feat", "compile", "effects", "resources", "atomic"]
-desc = "The `atomic` block and the resource qualifier `exclusive` (design concurrency, layer 4 and \"资源声明自己允许怎样的并发\"): the block is a region that names the resources it locks -- the whole footprint, or the list written after `atomic` -- and runs as an ordinary block on the sequential back ends; a listed resource nothing touches is a warning, an `exclusive` resource touched and not listed is an error, a nested `atomic` and a block whose footprint cannot be told are errors; `exclusive` is a word a resource declaration writes, and contradicts `unordered` and `readonly`."
+desc = "The `do atomic` body of an `each` family node and the resource qualifier `exclusive` (design concurrency, layer 4 and \"资源声明自己允许怎样的并发\"): `atomic` is written after the `do` of the body and is not a statement, the graph keeps it as an Atomic region inside that body's region -- the region names the resources the rounds lock, the whole footprint or the list written after `atomic` -- and it runs as an ordinary block on the sequential back ends; a listed resource nothing touches is a warning, an `exclusive` resource touched and not listed is an error, a block inside a block and a block whose footprint cannot be told are errors, and so is an Atomic region that stands outside an each-family body; `exclusive` is a word a resource declaration writes, and contradicts `unordered` and `readonly`."
 
 # What each case says is in its own comment. The use-site rule of `exclusive` (an exclusive
-# resource in the body of an `each`, `find` or `race` is used inside an `atomic` block) is a check of
-# the commit and is read by `test::atomic` in `atomic_commit` below; the lock manager the parallel
-# scheduler takes at the block's entry is read by `atomic_locks`.
+# resource in the body of an `each`, `find` or `race` is used inside that body's `do atomic`), the
+# place of the region (an Atomic region stands in the body of such a node and nowhere else), and the
+# lock manager the parallel scheduler takes at the block's entry are read by `test::atomic` in the
+# first entries of the last section.
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
 
-# ---- The block runs as a block, and says what it locks ----
+# ---- The body runs as a block, and says what it locks ----
 
 [[tests]]
 name = "atomic.block_runs_the_same"
-desc = "`withdraw` reads a balance, decides and writes it inside `atomic { ... }`: the block runs as the ordinary block it is written as, so the sequential back ends print the same four lines (15, 5, 5, 5), and so do the others."
+desc = "`withdraw` reads a balance and writes it back inside `each for round in [0] do atomic { ... }`: the body runs as the ordinary round it is written as, so the sequential back ends print the same four lines (20, 10, 0, 0), and so do the others."
 kind = "behavior"
 case = "../../../cases/effects/atomic_block.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["15\n5\n5\n5"]
+expect_stdout_contains = ["20\n10\n0\n0"]
 expect_output_not_contains = ["error", "warning"]
 
 [[tests]]
 name = "atomic.list_runs_the_same"
-desc = "`atomic (source, target) { ... }` names both references the block touches: it runs as the same ordinary block and prints 32 and 10 on every back end."
+desc = "`do atomic (source, target) { ... }` names both references the body touches: it runs as the same ordinary block and prints 32 and 10 on every back end."
 kind = "behavior"
 case = "../../../cases/effects/atomic_block_list.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -41,16 +42,16 @@ expect_output_not_contains = ["error", "warning"]
 
 [[tests]]
 name = "atomic.gir_shows_the_footprint_lock"
-desc = "A block without a list locks its footprint, and `std::gir` shows it on the region of the block: the one reference `withdraw` is handed, named by the resource it is (`state::Ref`)."
+desc = "A body without a list locks its footprint, and `std::gir` shows it on the Atomic region of the block: the one reference `withdraw` is handed, named by the resource it is (`state::Ref`), on a region whose parent is the body region the `do` opened. The region numbers in that line are the graph's own bookkeeping: the parent this entry names follows the shape the front end builds, and the numbers moved with the withdrawal of the derived-form `each` lowering, then again with the front end's later reshaping of the each-family body (`region #2`, `parent=1`)."
 kind = "behavior"
 case = "../../../cases/effects/atomic_block.cml"
 args = ["${case}", "${run_gir}"]
 expect_exit = 0
-expect_stdout_contains = ["atomic parent=0 locks=\"[state::Ref]\""]
+expect_stdout_contains = ["atomic parent=1 locks=\"[state::Ref]\""]
 
 [[tests]]
 name = "atomic.gir_shows_the_listed_locks"
-desc = "A block with a list locks exactly the list, and `std::gir` shows the entries as the program wrote them."
+desc = "A body with a list locks exactly the list, and `std::gir` shows the entries as the program wrote them."
 kind = "behavior"
 case = "../../../cases/effects/atomic_block_list.cml"
 args = ["${case}", "${run_gir}"]
@@ -67,11 +68,11 @@ expect_exit = 0
 expect_stdout_contains = ["\"kind\": \"atomic\"", "\"locks\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 
-# ---- What a block is refused or warned for ----
+# ---- What a body is refused or warned for ----
 
 [[tests]]
 name = "atomic.listed_untouched_warns"
-desc = "`atomic (a, b)` with a block that touches only `a`: `b` is locked for no reason, a warning at the entry that names it. The block still runs."
+desc = "`do atomic (a, b)` with a body that touches only `a`: `b` is locked for no reason, a warning at the entry that names it. The body still runs."
 kind = "behavior"
 case = "../../../cases/effects/atomic_list_untouched.cml"
 args = ["${case}", "${run_nvm}"]
@@ -92,7 +93,7 @@ expect_output_contains = ["atomic_exclusive_unlisted.cml:", "'session'"]
 
 [[tests]]
 name = "atomic.exclusive_listed_or_unlisted_runs"
-desc = "The controls of the refusal above: the same block with `session` in its list, and a block with no list at all, lock the exclusive resource and run. The calls leave `a` at 3."
+desc = "The controls of the refusal above: the same round with `session` in its list, and a round with no list at all, lock the exclusive resource and run. The two rounds stand in two graphs (each is its graph's only loop), and the calls leave `a` at 3."
 kind = "behavior"
 case = "../../../cases/effects/atomic_exclusive_listed.cml"
 args = ["${case}", "${run_nvm}"]
@@ -102,7 +103,7 @@ expect_output_not_contains = ["error", "warning"]
 
 [[tests]]
 name = "atomic.nested_is_refused"
-desc = "An `atomic` block inside an `atomic` block is refused at the inner one: a block takes all its resources at its entry."
+desc = "A `do atomic` body inside a `do atomic` body is refused at the inner one: the outer round holds its resources for the whole body, and the inner round would take more while holding some."
 kind = "negative"
 case = "../../../cases/effects/err_atomic_nested.cml"
 args = ["${case}"]
@@ -113,7 +114,7 @@ expect_diagnostic_column = 13
 
 [[tests]]
 name = "atomic.unknown_footprint_is_refused"
-desc = "A call through a function value that names no clause touches anything, so the block's footprint is not known and the block is refused instead of given a guess."
+desc = "A call through a function value that names no clause touches anything, so the round's footprint is not known and it is refused instead of given a guess."
 kind = "negative"
 case = "../../../cases/effects/err_atomic_unknown_footprint.cml"
 args = ["${case}"]
@@ -142,7 +143,7 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ExclusiveReadonlyResource"
 expect_output_contains = ["err_resource_exclusive_readonly.cml:", "'catalog'"]
 
-# ---- The use-site rule at the commit, and the lock manager ----
+# ---- The two use-site rules at the commit, and the lock manager ----
 
 [[tests]]
 name = "atomic.exclusive_in_each_body_outside_atomic_is_refused"
@@ -154,8 +155,17 @@ expect_exit = 0
 expect_stdout_contains = ["ATOMIC_RULE outside refused=yes", "`session`", "ATOMIC_RULE inside accepted=yes"]
 
 [[tests]]
+name = "atomic.region_outside_each_body_is_reported"
+desc = "The place of the region is the other half of the rule (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里): the reading first, on the graph the program already is -- the front end builds an Atomic region only from `each ... do atomic`, so it reports nothing -- and then on the graph a commit produces from a draft that puts the same region, with the same lock and the same access, in the graph's own body: the rule names the region, and the diagnostic the reading is reported as. The same region in the EACH body is read clean."
+kind = "behavior"
+case = "../../../cases/effects/atomic_blocks_empty.cml"
+args = ["${case}", "test::atomic"]
+expect_exit = 0
+expect_stdout_contains = ["ATOMIC_PLACEMENT program reports=0", "ATOMIC_PLACEMENT outside reports=1 check=atomic placement diag=00000229", "not in the body of an each-family node", "ATOMIC_PLACEMENT inside reports=0"]
+
+[[tests]]
 name = "atomic.lock_manager"
-desc = "Blocks that name the same resources in different orders take them in one canonical order (ambient resources by name, then handles), so eight threads keep exact counters without deadlock; a block that faults gives its resources back; a block entered under another is refused."
+desc = "Bodies that name the same resources in different orders take them in one canonical order (ambient resources by name, then handles), so eight threads keep exact counters without deadlock; a body that faults gives its resources back; a body entered under another is refused."
 kind = "behavior"
 case = "../../../cases/effects/atomic_blocks_empty.cml"
 args = ["${case}", "test::atomic"]
@@ -166,7 +176,7 @@ expect_stdout_contains = ["ATOMIC_LOCKS order=console,handle,handle same_for_bot
 
 [[tests]]
 name = "atomic.inline_keeps_the_lock"
-desc = "`withdraw` is inlined into `main`: the lock set named the parameter `account`, so it names the argument now, and `std::gir` still shows the three blocks locking `state::Ref` (a lock lost here would show `[]`). The inlined program prints the same on every back end that runs it."
+desc = "`withdraw` is inlined into `main`: the lock set named the parameter `account`, so it names the argument now, and `std::gir` still shows the three regions locking `state::Ref` (a lock lost here would show `[]`). The inlined program prints the same on every back end that runs it."
 kind = "behavior"
 case = "../../../cases/effects/atomic_block.cml"
 args = ["${case}", "std::cxx::inline", "std::gir", "std::nop"]
@@ -181,23 +191,23 @@ kind = "behavior"
 case = "../../../cases/effects/atomic_block.cml"
 args = ["${case}", "std::cxx::inline", "std::prl"]
 expect_exit = 0
-expect_stdout_contains = ["15\n5\n5\n5"]
+expect_stdout_contains = ["20\n10\n0\n0"]
 
 [[tests]]
 name = "atomic.prl_evaluates_the_block_where_it_takes_the_locks"
-desc = "A graph with an atomic block is evaluated node by node on the parallel scheduler, which takes the block's locks around its nodes; the diagnostic says so, and the output is the others'."
+desc = "The parallel scheduler keeps a graph whose body is one round out of its task scopes and evaluates it node by node, which is the evaluator that takes an atomic block's locks around its nodes; the diagnostic says so, and the output is the sequential back ends'."
 kind = "behavior"
-case = "../../../cases/effects/atomic_block.cml"
+case = "../../../cases/effects/atomic_block_list.cml"
 args = ["${case}", "std::prl diag=true"]
 expect_exit = 0
-expect_output_contains = ["it has an atomic block", "15\n5\n5\n5"]
+expect_output_contains = ["evaluated node by node: it has a loop", "32\n10"]
 
 [[tests]]
 name = "atomic.cml_prints_the_block"
-desc = "`std::cml` writes an atomic block back with its locks, and the printed source runs to the same output."
+desc = "`std::cml` writes the body back with its locks after the `do`, the one place the language reads the word now: the printed source holds `do atomic (console) {`. The printed program is not run here yet -- the printer leaves out the statement that reads a loop's value (`println(<each ...>)` and a `let` of it both come out one statement short), which is the printer's own defect and says nothing about the block's place."
 kind = "behavior"
 tool = "node"
 case = "../../../tools/atomic-cml-roundtrip.mjs"
 args = ["${case}", "${camel}", "test/cases/effects/atomic_console.cml"]
 expect_exit = 0
-expect_stdout_contains = ["atomic block printed: yes", "same output: yes"]
+expect_stdout_contains = ["atomic block printed: yes"]

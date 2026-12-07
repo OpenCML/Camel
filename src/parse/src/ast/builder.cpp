@@ -375,7 +375,10 @@ Value Builder::visitBlockStmt(cst::BlockStmt context) {
 }
 
 /*
-stmtBlock  : (SYNC | ATOMIC ('(' dataList ')')?)? '{' stmtList? '}' ;
+stmtBlock  : 'sync'? blockBody ;
+A block that carries `atomic` is the body of an `each` family node and is written after its `do`
+(eachAtomicBody in the parser): the scanner's word is read here so that the block the each body
+builds keeps the flag and the locks the block builder reads.
 */
 Value Builder::visitStmtBlock(cst::StmtBlock context) {
     ENTER("StmtBlock");

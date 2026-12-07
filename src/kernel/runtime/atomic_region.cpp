@@ -95,4 +95,35 @@ std::string atomicLocksText(std::span<const AtomicLock> locks) {
     return text + "]";
 }
 
+std::optional<AtomicPlacement> atomicRegionOutsideEachBody(const GCGraph &graph) {
+    for (uint32_t region = 1; region < graph.regionCount(); ++region) {
+        const GCRegion *record = graph.region(region);
+        if (record == nullptr || record->kind != GCRegionKind::Atomic) {
+            continue;
+        }
+        // The place a region that only says where code came from (`Block`, `Inline`) does not
+        // decide: the first control region around the block does.
+        uint32_t around = record->parent;
+        bool inEachBody = false;
+        for (uint32_t steps = 0; around != 0 && steps <= graph.regionCount(); ++steps) {
+            const GCRegion *one = graph.region(around);
+            if (one == nullptr) {
+                break;
+            }
+            if (one->kind == GCRegionKind::EachBody) {
+                inEachBody = true;
+                break;
+            }
+            if (isControlRegionKind(one->kind)) {
+                break;
+            }
+            around = one->parent;
+        }
+        if (!inEachBody) {
+            return AtomicPlacement{.region = region, .around = record->parent};
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace camel::runtime

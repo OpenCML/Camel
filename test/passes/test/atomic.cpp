@@ -1,7 +1,9 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The checks of `atomic.h`: the use-site rule of `exclusive` at the commit, and the lock manager.
+// The checks of `atomic.h`: the two use-site rules of `do atomic` at the commit -- an `exclusive`
+// resource in an each-family body has to be in a block, and a block has to be in such a body -- and
+// the lock manager.
 
 #include "camel/passes/test/atomic.h"
 
@@ -19,6 +21,7 @@
 
 #include <atomic>
 #include <exception>
+#include <optional>
 #include <ostream>
 #include <span>
 #include <stdexcept>
@@ -37,6 +40,11 @@ struct Refusal {
     bool refused = false;
     std::string code;
     std::string text;
+    /// The place rule's reading of the graph the commit produced, when it published one (a refused
+    /// commit publishes nothing): the Atomic region the rule names, when that region stands outside
+    /// the body of an each-family node. Read while the session still holds the program; a reading
+    /// kept here survives the draft.
+    std::optional<CommitViolation> placement;
 };
 
 /// Drafts an EACH node over an array of four integers whose one round reads the `exclusive`
@@ -97,6 +105,9 @@ Refusal commitRound(
     Refusal result;
     try {
         (void)session.commitChecked();
+        // The graph the commit produced is the one every later pass and back end sees, so the place
+        // rule is read on it; a refused commit published nothing, and the catch leaves this empty.
+        result.placement = atomicPlacementViolation(*session.program()->root());
     } catch (const std::exception &error) {
         result.refused = true;
         result.text    = error.what();
@@ -130,6 +141,84 @@ void exclusiveRule(
         os << " code=" << inside.code << " text=" << inside.text;
     }
     os << "\n";
+}
+
+/// Drafts the shortest graph that is otherwise right and holds an Atomic region somewhere it may not
+/// be: an `exclusive` read and the print of its value inside an Atomic region of the graph's own
+/// body. The region is the same shape as the one the accepted control has (`commitRound`, in the
+/// EACH body), with the same lock; its place is the only difference, and the commit has to refuse
+/// it for that.
+Refusal commitAtomicOutside(
+    const std::shared_ptr<camel::core::context::Context> &context,
+    const camel::runtime::Program *program) {
+    auto *const elementType = camel::core::type::Type::Int32();
+    RuntimeGraphDraftSession session(context, program);
+    auto &draft = session.edit(program->root()).edit();
+    draft.setInsertRegion(0);
+    const uint32_t atomic = draft.addRegion(GCRegionKind::Atomic, 0);
+    draft.setInsertRegion(atomic);
+    const AtomicLock sessionLock[] = {{.name = "session", .ambient = true}};
+    setAtomicLocks(draft, atomic, sessionLock);
+    const gc_node_ref_t round = draft.addOperNode(elementType, nullptr, kExclusiveRead);
+    const gc_node_ref_t shown =
+        draft.addOperNode(camel::core::type::Type::Void(), nullptr, camel::core::uri::Println);
+    draft.setNormInputs(shown, std::span<const gc_node_ref_t>(&round, 1));
+    const gc_node_ref_t exit = draft.exitNode();
+    if (exit != kInvalidNodeRef) {
+        draft.appendOrderDependency(exit, shown);
+    }
+    Refusal result;
+    try {
+        (void)session.commitChecked();
+        // The graph the commit produced is the one every later pass and back end sees, so the place
+        // rule is read on it; a refused commit published nothing, and the catch leaves this empty.
+        result.placement = atomicPlacementViolation(*session.program()->root());
+    } catch (const std::exception &error) {
+        result.refused = true;
+        result.text    = error.what();
+        if (const auto errors = context->rtmDiags()->errors(); !errors.empty()) {
+            const camel::core::error::Diagnostic &last = *errors.back();
+            result.code = camel::core::error::Diagnostic::hex8(last.diagCode());
+            if (!last.message.empty()) {
+                result.text = last.message;
+            }
+        }
+    }
+    return result;
+}
+
+/// One reading of the place rule: whether the graph names an Atomic region outside the body of an
+/// each-family node, and when it does, the check that names it and the diagnostic that reading is
+/// reported as -- so a plan pins the reading's identity, not only its wording.
+void placementReading(std::ostream &os, const char *where, const Refusal &committed) {
+    const std::optional<CommitViolation> &placed = committed.placement;
+    os << "ATOMIC_PLACEMENT " << where << " reports=" << (placed ? 1 : 0);
+    if (placed) {
+        os << " check=" << commitCheckName(placed->check)
+           << " diag=" << camel::core::error::Diagnostic::hex8(
+                  static_cast<uint32_t>(commitViolationDiag(*placed)))
+           << " text=" << placed->text;
+    }
+    os << "\n";
+}
+
+/// The place of an Atomic region: the reading first, on the graph the program already is -- the
+/// front end makes an Atomic region only from `each ... do atomic`, so a program's own graph is
+/// where the rule is seen saying nothing -- and then on the two graphs two commits produce from
+/// drafts that differ in the place alone.
+void placementRule(
+    const std::shared_ptr<camel::core::context::Context> &context,
+    const camel::runtime::Program *program, std::ostream &os) {
+    const std::optional<CommitViolation> placed = atomicPlacementViolation(*program->root());
+    os << "ATOMIC_PLACEMENT program reports=" << (placed ? 1 : 0);
+    if (placed) {
+        os << " text=" << placed->text;
+    }
+    os << "\n";
+    const Refusal outside = commitAtomicOutside(context, program);
+    placementReading(os, "outside", outside);
+    const Refusal inside = commitRound(context, program, true);
+    placementReading(os, "inside", inside);
 }
 
 void lockManager(std::ostream &os) {
@@ -211,6 +300,7 @@ AtomicTestPass::apply(const camel::runtime::Program *program, std::ostream &os) 
     }
     lockManager(os);
     exclusiveRule(context_, program, os);
+    placementRule(context_, program, os);
     return program;
 }
 

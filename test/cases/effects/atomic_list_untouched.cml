@@ -1,6 +1,6 @@
 /**
- * A resource in the list that nothing in the block touches is locked for no reason: a warning, at
- * the entry that names it. The block still runs, and `a` is the only reference it touches.
+ * A resource in the list that nothing in the round touches is locked for no reason: a warning, at
+ * the entry that names it. The round still runs, and `a` is the only reference it touches.
  */
 
 import state
@@ -8,7 +8,7 @@ import state
 func main() sync {
     let a = state::ref(0)
     let b = state::ref(0)
-    atomic (a, b) {
+    each for round in [0] do atomic (a, b) {
         state::set(a, 1)
     }
     println(state::get(a))

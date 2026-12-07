@@ -1,11 +1,16 @@
 /**
- * An `atomic` block over the console: its footprint is the one ambient resource `println` writes,
- * so the lock set is `console` and `std::cml` writes the block back with it.
+ * A `do atomic` body over the console: its footprint is the one ambient resource `println` writes,
+ * so the lock set is `console` and `std::cml` writes the body back with it, after the `do`.
+ *
+ * The body's value is a constant the block writes, and the round's list is read, so the round stands
+ * as a statement of `main` and not as a call whose value the exit gate carries.
  */
 func main() sync {
-    atomic {
+    let rounds = each for round in [0] do atomic {
         println(1)
         println(2)
+        0
     }
     println(3)
+    println(rounds)
 }
