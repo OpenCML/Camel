@@ -1,27 +1,20 @@
-// The gradient of a lane min along a negative axis, with a tie, through both legs.
+// An axis written from the end is a fault, not the axis counted from the front.
 //
-// `jvp_min_axis` states the selection as `xs <= min<axis, true>(xs)` (`stdlib/rulesets/jvp.cml`)
-// and the reverse of that masked tangent keeps the spread cotangent only at those positions --
-// `sum_axis_stated_t` spreads it and `where_t` zeroes the rest (`stdlib/rulesets/transpose.cml`).
-// The axis is written `-1`, the last one, so this is also the reading that says the axis reaches
-// `sum_axis_stated` unresolved and the extents decide where the lane's cotangent goes.
+// This program used to read the gradient of `sum(min<-1, false>(x))` -- `-1` as "the last axis", the
+// lane minimum of each row, with a tie in the first row -- and the axis reductions refuse a negative
+// axis now: an axis is a position counted from 0, and the row of this `[2, 3]` operand is axis `1`
+// (design principles 5.4). The numbers the old spelling read are the ones the same program gives
+// with `min<1, false>`: lanes `[1.0, 4.0]`, value `5.0`, and the tie's gradient
+// `[[0.0, 1.0, 1.0], [0.0, 1.0, 0.0]]` -- a reading this case no longer takes, because a fault case
+// reads the refusal and nothing after it.
 //
-//     x     = [[2.0, 1.0, 1.0],
-//              [5.0, 4.0, 6.0]]
-//     lanes = min<-1, false>(x) = [1.0, 4.0]            (one lane per row)
-//     value = sum(lanes) = 5.0
-//     dL/dx = [[0.0, 1.0, 1.0],
-//              [0.0, 1.0, 0.0]]                             (row 0's minimum is tied twice)
-//
-// The first row is the tie -- two 1.0s, each of which gets the whole cotangent -- and the second row
-// is the plain case, where only the 4.0 in the middle does. A law that kept the first tied position
-// would answer `[[0.0, 1.0, 0.0], [0.0, 1.0, 0.0]]`, and one that spread the cotangent over the row
-// would answer `[[1.0, 1.0, 1.0], [0.0, 1.0, 0.0]]`.
+// The differentiation is what makes the fault worth reading here rather than only at the operator:
+// the negative axis is written in a body `grad` differentiates, so the run that meets it is the one
+// the tangent path runs, and the refusal is not skipped by the transform.
 //
 //     camel test/cases/compile/transforms/stated_min_axis_gradient_negative_axis.cml
 import { grad } from autodiff
-import { abs, min, sum } from tensor
-import { vjp } from vjp
+import { min, sum } from tensor
 
 /// The engine's spelling: the differentiated value is the `with` parameter (design principles 9.9).
 with <w: float[...]>
@@ -29,16 +22,7 @@ func total() => float {
     return sum(min<-1, false>(w))
 }
 
-/// The library's spelling: the same function with the value as an ordinary parameter.
-func total_plain(x: float[...]) => float {
-    return sum(min<-1, false>(x))
-}
-
 func main() sync {
-    let x = [[2.0, 1.0, 1.0], [5.0, 4.0, 6.0]] as float[2, 3]
     let engine = grad(total)<[[2.0, 1.0, 1.0], [5.0, 4.0, 6.0]] as float[2, 3]>()
-    let (value, pullback) = vjp(total_plain)(x)
-    let library = pullback(1.0).0
-    let same = sum(abs(engine - library)) == 0.0
-    `min<-1>: value={} engine={} library={} same={}`->format<value, engine, library, same>->println
+    `min<-1>: value={}`->format<engine>->println
 }

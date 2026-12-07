@@ -3,7 +3,7 @@ import { max, sum, abs } from tensor
 import { run_preferred_resident, download } from tiles
 
 func maximum(x: f32[...]) => f32[...] {
-    return max<-1>(x)
+    return max<1>(x)
 }
 func main() sync {
     seed(71)
