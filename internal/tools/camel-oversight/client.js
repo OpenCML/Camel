@@ -177,8 +177,10 @@ window.__ModuleLoader__.load({
             const worst = alerts.some((a) => a.level === 'urgent') ? 'urgent' : alerts.some((a) => a.level === 'wake') ? 'wake' : alerts.length ? 'quiet' : 'ok'
             const slots = lanes.slots || null
             const items = s.items || null
-            const devSlots = lanes.devSlots || 15
-            const lanesTone = slots ? (slots.dev.running < devSlots ? 'wake' : 'ok') : undefined
+            // The number is the server's `limits.devSlots`, sent with the lanes; the band keeps no copy of
+            // it, so a reading without it shows the count alone rather than a limit nobody set.
+            const devSlots = typeof lanes.devSlots === 'number' ? lanes.devSlots : null
+            const lanesTone = slots && devSlots !== null ? (slots.dev.running < devSlots ? 'wake' : 'ok') : undefined
             // Children that run with no binding row: the slots above do not count them as development, so a
             // table gone stale reads as an idle coordinator unless this is said beside it.
             const unboundRunning = (lanes.lanes || []).filter((member) => member.bound === false && member.activity === 'running').length
@@ -219,7 +221,7 @@ window.__ModuleLoader__.load({
                     h('b', { style: { marginRight: 14 } }, 'Camel 协作'),
                     chip('协调者', s.target.status === 'running' ? '在跑' : '空闲', s.target.status === 'running' ? 'ok' : 'wake'),
                     chip('决策者', dmText, dmTone),
-                    chip('开发', slots ? `${slots.dev.running}/${devSlots}` : '—', lanesTone),
+                    chip('开发', slots ? (devSlots !== null ? `${slots.dev.running}/${devSlots}` : `${slots.dev.running}`) : '—', lanesTone),
                     chip('其他', slots ? others : '—'),
                     chip('事项', items && items.rows ? `在办 ${items.open} / 超限 ${items.overrun}` : '—', items && items.overrun ? 'wake' : items && items.rows ? 'ok' : undefined),
                     chip('待合', branches ? `${branches.unmerged} 条${gateShut ? ' · 闸门关' : ''}` : '—', gateShut ? 'urgent' : 'ok'),

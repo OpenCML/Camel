@@ -22,8 +22,8 @@ speaks back, and both are pushed as they happen.
 Model tools: `oversight_claim`, `oversight_ack`, `oversight_tell`, `oversight_readings`, `oversight_bind`, `oversight_unbind`.
 
 **The slots** (`slots.js`). The coordinator's children are counted by slot, up to 16 at once: `merge` (merge
-seats, counted apart), `dev` (the standing development slots, `limits.devSlots` = 8; the band and the
-`lanes-below` reminder judge "full" against these), `misc` (the standing chores lane) and `buffer` (the rest,
+seats, counted apart), `dev` (the standing development slots, as many as `limits.devSlots` says -- the one
+number the band and the `lanes-below` reminder judge "full" against), `misc` (the standing chores lane) and `buffer` (the rest,
 not kept full and not counted toward the development slots). The binding table is the one place a lane is
 bound to a child: `oversight_bind({ slot, lane?, worktree?, item?, agent? })` writes a row (`agent` is the child's id or
 name; `lane` is the branch, required for `dev` and `misc`; `item` is the work item's number under `internal/work/`, required for `dev`, `misc` and `dm`, and it has to exist on `origin/integration`; calling it again for the same agent replaces the
