@@ -57,3 +57,6 @@ transforms	transformer_step_gradient	C-1204-287
 transforms	transformer_step_gradient_through_the_library	C-1204-287
 consistency.comprehension	each.race_with_a_function_value_arm_stays_an_each	C-1204-288
 para.core	ordered_operators_inline	C-1204-289
+compile.chain	sync.inlined_block_keeps_its_boundary	C-1204-269
+compile.chain	sync.inlined_block_keeps_its_boundary_second_writing	C-1204-269
+opt.inline_cycle	inline_cycle.within_call_fold_then_inline	C-1207-522
