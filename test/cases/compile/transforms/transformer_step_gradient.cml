@@ -1,5 +1,5 @@
 // A transformer training step's gradient, through the engine: one head of self attention (two heads,
-// sequence 2, hidden 4) and one FFN, with softmax, a layer norm written from `mean<-1, true>` and a
+// sequence 2, hidden 4) and one FFN, with softmax, a layer norm written from `mean<1, true>` and a
 // residual, read as the gradient of one step.
 //
 // The model is the smallest one that has the shape of a real step:
@@ -9,7 +9,7 @@
 //     a_h   = softmax<1>(s_h)                                            over the keys of each row
 //     o_h   = a_h @ (x @ wv_h)                                           [2, 2] per head
 //     z     = x + o_1 @ wo_1 + o_2 @ wo_2                                the heads' outputs, residual
-//     mu    = mean<-1, true>(z);  c = z - mu;  n = c / sqrt(mean<-1, true>(c * c))
+//     mu    = mean<1, true>(z);  c = z - mu;  n = c / sqrt(mean<1, true>(c * c))
 //     ln    = n * g                                                      layer norm, gain applied after
 //     h     = relu(ln @ w1 + b1)
 //     y     = ln + (h @ w2 + b2)                                         the FFN, residual
@@ -63,9 +63,9 @@ func loss(x: float[2, 4]) => float {
     let o1 = a1 @ (x @ p.wv1)
     let o2 = a2 @ (x @ p.wv2)
     let z = x + o1 @ p.wo1 + o2 @ p.wo2
-    let mu = mean<-1, true>(z)
+    let mu = mean<1, true>(z)
     let c = z - mu
-    let n = c / sqrt(mean<-1, true>(c * c))
+    let n = c / sqrt(mean<1, true>(c * c))
     let ln = n * p.g
     let h = relu(ln @ p.w1 + p.b1)
     return sum((ln + (h @ p.w2 + p.b2)) * [[1.0, 2.0, 4.0, 8.0], [1.0, 3.0, 5.0, 7.0]] as float[2, 4])
@@ -97,9 +97,9 @@ func loss_plain(
     let o1 = a1 @ (x @ wv1)
     let o2 = a2 @ (x @ wv2)
     let z = x + o1 @ wo1 + o2 @ wo2
-    let mu = mean<-1, true>(z)
+    let mu = mean<1, true>(z)
     let c = z - mu
-    let n = c / sqrt(mean<-1, true>(c * c))
+    let n = c / sqrt(mean<1, true>(c * c))
     let ln = n * g
     let h = relu(ln @ w1 + b1)
     return sum((ln + (h @ w2 + b2)) * [[1.0, 2.0, 4.0, 8.0], [1.0, 3.0, 5.0, 7.0]] as float[2, 4])

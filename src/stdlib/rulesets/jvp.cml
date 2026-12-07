@@ -722,18 +722,19 @@ export func lane_extents::<T>(x: T[...], axis: int) => int[]
     return shape(sum<axis, true>(x))
 }
 
-/// `d(softmax(x))`: the softmax with its axis left to the declaration's default, the last axis (`-1`).
-/// The call has one port and the law above names two, so the axis is written here as the value the
-/// operator applies where the kernel runs, the way the axis reductions written with the axis alone
-/// are (`jvp_sum_axis_flag_omitted`): `softmax(x)` and `softmax<-1>(x)` have the one tangent.
+/// `d(softmax(x))`: the softmax with its axis left to the declaration's default, the last axis. The
+/// call has one port and the law above names two, so this law writes the axis the default means --
+/// `len(shape(x)) - 1`, the operand's last position, the way `vmap.cml` spells a trailing axis -- and
+/// hands it over as a value: an axis is a position counted from 0, so `softmax<-1>(x)` is a call the
+/// operator refuses rather than another way to write this one (design principles 5.4).
 export rule jvp_softmax_axis_omitted::<T>(x: T[...]) when is_float::<T>() { softmax(x) => func (dx: T[...]) {
     mul_stated(
-        softmax_of(x, -1),
+        softmax_of(x, len(shape(x)) - 1),
         subtract_stated(
             dx,
-            sum_axis_stated(mul_stated(softmax_of(x, -1), dx, shape(x), shape(x)), -1, true, shape(x)),
+            sum_axis_stated(mul_stated(softmax_of(x, len(shape(x)) - 1), dx, shape(x), shape(x)), len(shape(x)) - 1, true, shape(x)),
             shape(x),
-            lane_extents(x, -1)
+            lane_extents(x, len(shape(x)) - 1)
         ),
         shape(x),
         shape(x)
@@ -766,14 +767,15 @@ export rule jvp_log_softmax::<T>(x: T[...], axis: int) when is_float::<T>() { lo
 } }
 
 /// `log_softmax(x)` with the axis left out: the last one, as `softmax(x)` reads it
-/// (`jvp_softmax_axis_omitted`). The same tangent as `jvp_log_softmax` at the axis -1, written out
-/// because the operator at one operand is a key of its own.
+/// (`jvp_softmax_axis_omitted`). The same tangent as `jvp_log_softmax` at that axis, written with the
+/// axis spelled `len(shape(x)) - 1` because the operator's default is a position and no call writes
+/// `-1` for it any more; the law is its own because the operator at one operand is a key of its own.
 export rule jvp_log_softmax_axis_omitted::<T>(x: T[...]) when is_float::<T>() { log_softmax(x) => func (dx: T[...]) {
     subtract_stated(
         dx,
-        sum_axis_stated(mul_stated(softmax_probabilities(x, -1), dx, shape(x), shape(x)), -1, true, shape(x)),
+        sum_axis_stated(mul_stated(softmax_probabilities(x, len(shape(x)) - 1), dx, shape(x), shape(x)), len(shape(x)) - 1, true, shape(x)),
         shape(x),
-        lane_extents(x, -1)
+        lane_extents(x, len(shape(x)) - 1)
     )
 } }
 

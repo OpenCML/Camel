@@ -19,7 +19,7 @@ func sample(i: int) => f32 {
     else if row == 6 then nan else (if col == 1 || col == width - 1 then 9.0 else -2.0))
 }
 func maximum(x: f32[...]) => f32[...] {
-    return max<-1>(x)
+    return max<1>(x)
 }
 func main() sync {
     let width = int(get_env('TILES_TEST_WIDTH') ?? '')

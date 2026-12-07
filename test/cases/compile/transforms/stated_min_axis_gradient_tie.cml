@@ -1,0 +1,55 @@
+// The gradient of a lane min with a tie, through the engine and through the library.
+//
+// `jvp_min_axis` states the selection (`stdlib/rulesets/jvp.cml`): `xs <= min<axis, true>(xs)` is
+// true exactly at the positions that hold their lane's smallest element, and the reverse of that
+// masked tangent keeps the spread cotangent only there -- `sum_axis_stated_t` spreads the lane's
+// cotangent back over its elements and `where_t` zeroes the ones the mask does not hold
+// (`stdlib/rulesets/transpose.cml`). The engine's rule is
+// `extremumAxisVjp` (`modules/tensor/ops/reduction_ops.cpp`), which does the same with `strict_eq`
+// against the broadcast output.
+//
+// **The tie is the reading.** Row 0 holds its minimum twice, and an extremum gives the whole
+// cotangent to *every* position that holds it -- a tie is not shared out and it is not decided by
+// position. So:
+//
+//     x          = [[2.0, 1.0, 1.0],
+//                   [5.0, 4.0, 6.0]]
+//     lanes      = min<1, false>(x) = [1.0, 4.0]          (one lane per row)
+//     value      = sum(lanes) = 5.0
+//     dL/dx      = [[0.0, 1.0, 1.0],
+//                   [0.0, 1.0, 0.0]]                           (both 1.0s get the 1.0)
+//
+// The two laws a reader writes first answer differently, and both are wrong here: taking the first
+// position of the tie gives `[[0.0, 1.0, 0.0], [0.0, 1.0, 0.0]]`, and sharing the cotangent between
+// the tied positions gives `[[1.0, 1.0, 1.0], [0.0, 1.0, 0.0]]`. The reading above is the only one of
+// the three that the engine also answers, which is why the case runs both legs and prints `same=`.
+//
+//     camel test/cases/compile/transforms/stated_min_axis_gradient_tie.cml
+import { grad } from autodiff
+import { abs, min, sum } from tensor
+import { vjp } from vjp
+
+/// The engine's spelling: the differentiated value is the `with` parameter (design principles 9.9).
+with <w: float[...]>
+func total() => float {
+    return sum(min<1, false>(w))
+}
+
+/// The library's spelling: the same function with the value as an ordinary parameter.
+func total_plain(x: float[...]) => float {
+    return sum(min<1, false>(x))
+}
+
+func main() sync {
+    let x = [[2.0, 1.0, 1.0], [5.0, 4.0, 6.0]] as float[2, 3]
+    let engine = grad(total)<[[2.0, 1.0, 1.0], [5.0, 4.0, 6.0]] as float[2, 3]>()
+    let (value, pullback) = vjp(total_plain)(x)
+    let library = pullback(1.0).0
+    // The reading stated above, written out: both 1.0s of row 0 take the cotangent, and in row 1 only
+    // the 4.0 does. `tie=` says the tie was neither broken nor shared out, and `same=` says the two
+    // legs answered the same thing.
+    let expected = [[0.0, 1.0, 1.0], [0.0, 1.0, 0.0]] as float[2, 3]
+    let same = sum(abs(engine - library)) == 0.0
+    let tie = sum(abs(engine - expected)) == 0.0
+    `min<1> tie: value={} engine={} library={} same={} tie={}`->format<value, engine, library, same, tie>->println
+}

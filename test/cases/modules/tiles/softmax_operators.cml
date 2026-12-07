@@ -3,12 +3,12 @@ import { exp, from_bytes, max, reshape, shape, softmax, softmax_grad, to_bytes, 
 
 #gpu
 func normalize(x: f32[...]) => (f32[...], f32[...]) {
-    return (softmax(x), softmax<-2>(transpose(x)))
+    return (softmax(x), softmax<0>(transpose(x)))
 }
 
 #gpu
 func exponent_terms(x: f32[...]) => f32[...] {
-    return exp(x - max<-1, true>(x))
+    return exp(x - max<1, true>(x))
 }
 
 #gpu

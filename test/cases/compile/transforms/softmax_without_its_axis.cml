@@ -1,12 +1,14 @@
 /**
  * `softmax` whose axis is left to the declaration's default, the last axis, is answered by its own law.
  *
- * `softmax(t, axis?: int)` defaults the axis to `-1`, so a call that writes none carries one port --
- * the tensor -- while `softmax<2>(x)` carries two, the tensor and the axis. A rule's parameters are
- * the operator's ports, so no single law names both spellings: `jvp_softmax` names the axis, and
- * `jvp_softmax_axis_omitted` (`stdlib/rulesets/jvp.cml`) is the law for the call that writes none. It
- * writes the default as the value the operator applies where the kernel runs, the way the axis
- * reductions written with the axis alone do, so `softmax(x)` and `softmax<-1>(x)` have one tangent.
+ * `softmax(t, axis?: int)` applies the axis it is given and means the operand's last position when it
+ * is given none, so a call that writes none carries one port -- the tensor -- while `softmax<2>(x)`
+ * carries two, the tensor and the axis. A rule's parameters are the operator's ports, so no single
+ * law names both spellings: `jvp_softmax` names the axis, and `jvp_softmax_axis_omitted`
+ * (`stdlib/rulesets/jvp.cml`) is the law for the call that writes none. That law spells the default
+ * as `len(shape(x)) - 1` and hands it over as a value, because an axis is a position counted from 0
+ * (design principles 5.4): the axis-writing call on this `[2, 2]` operand is `softmax<1>`, and
+ * `softmax<-1>(x)` is a call the operator refuses rather than another way to write this one.
  *
  * Done by hand on the operand below, whose rows are uniform so each softmax is `[0.5, 0.5]`:
  *
