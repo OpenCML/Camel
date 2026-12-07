@@ -738,7 +738,7 @@ export const RULES = [
 ]
 
 export const DEFAULT_LIMITS = {
-    devSlots: 8,
+    devSlots: 15,
     unmerged: 40,
     maxWaitHours: 12,
     maxBehind: 100,
