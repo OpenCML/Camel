@@ -475,3 +475,73 @@ expect_stdout_exact = "1124999250000\n1124999250000\n1124999250000\n112499925000
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
+
+# --- `each` over the iteration spaces `for` gives beyond an array (design principles 3.10) ---
+
+[[tests]]
+name = "each.over_string"
+desc = "`each for c in s`: a string's code points are the rounds, the one-character strings `s[i]`, in order -- the same space `for` walks, resolved through the string's `__iter__`. With a condition, with the value being each character's length, over a literal, and on the four back ends with one output."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_over_string.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "[hh, €€, aa]\n[h, a]\n[1, 1, 1]\n[a, b]\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "each.over_map"
+desc = "`each for p in m`: a map's `(key, value)` pairs are the rounds, in key order -- the same space `for` walks, resolved through the map's `__iter__` (`items`). The keys, a computed value, a condition on the value, and the number of rounds; the four back ends agree."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_over_map.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "[a, b, c]\n[10, 20, 30]\n[b=2, c=3]\n3\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "each.forms.four_backends"
+desc = "The sequence space of `each` on the four back ends: the program of `each.forms` (an array source, with and without a condition, `do` left out, two spaces paired, with a block body) prints one output."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_forms.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "[30, 40]\n[2, 4]\n[2, 3, 4, 5]\n[11, 22, 33]\n[a1, c3]\n[3, 5]\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "each.err_source_is_a_number"
+desc = "`each` over a number is refused: a value with no elements takes no rounds, and the report is the one a source without elements gets."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/err_each_over_number.cml"
+args = ["--diag-format", "short", "${case}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+expect_output_contains = ["name=SemanticDiag::ComprehensionSourceRefused", "has type 'int'"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "each.err_source_is_a_function_value"
+desc = "`each` over a function value is refused for the same reason: a function has no elements, and the report is the one a source without elements gets."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/err_each_over_function.cml"
+args = ["--diag-format", "short", "${case}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+expect_output_contains = ["name=SemanticDiag::ComprehensionSourceRefused", "has no elements to take"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000

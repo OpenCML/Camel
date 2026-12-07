@@ -1,0 +1,5 @@
+// An `each` over a number: a value with no elements is refused, with the report a source
+// without elements gets (design principles 3.10).
+func main() sync {
+    println(each for x in 5 do x + 1)
+}
