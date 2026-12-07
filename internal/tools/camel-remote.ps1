@@ -1464,7 +1464,14 @@ $gpuObservationName = 'gpu-plans'
 $gpuBaselineRel = 'internal/tools/gpu-plans.exceptions.txt'
 $gpuBaselinePath = Join-Path $Path $gpuBaselineRel
 $gpuReadingWanted = $Plan.Count -gt 0 -or $Changed -or $checkNames.Count -gt 0
-$gpuWanted = (-not $UpdateGolden) -and $gpuReadingWanted
+# The sweep is the promotion's, and no other run's. A lane's reading is about the cases it named;
+# the whole gpu layer is read where the tree is judged, which is the promotion that publishes it, and
+# a promotion reads it for the tree rather than for one lane's diff. Every lane run used to carry a
+# full `test/plans/gpu` sweep at `--jobs` widths of its own after its plan had finished -- eight of
+# them at once on one host, none of them inside a test slot -- and that is what put a host at load
+# 150 while its slot table showed two holders. The merge seat keeps none either: the tree it would
+# sweep is the tree the promotion sweeps when it is published.
+$gpuWanted = (-not $UpdateGolden) -and $gpuReadingWanted -and ($readingKind -eq 'promote')
 
 # --- the citation walk is not a check somebody asks for ----------------------
 # `check-doc-links --citations` is an entry of the table above, so `-Check all` runs it -- and that
