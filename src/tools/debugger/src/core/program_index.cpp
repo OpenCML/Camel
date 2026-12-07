@@ -25,17 +25,14 @@ namespace fs = std::filesystem;
 
 
 const char *kindName(GCNodeKind kind) {
-    // The kinds a frozen graph holds are named once (`camel/runtime/oper_shape.h#nodeKindName`), which
-    // is also where a kind standing for one of the four operators is named by the operator. The
-    // three reserved kinds are this index's own answer, "NODE": never part of a frozen graph
-    // (see GCNodeKind), so the shared table's names for them are not printed here.
-    switch (kind) {
-    case GCNodeKind::Dead:
+    // The kinds a frozen graph holds are named once (`camel/runtime/oper_shape.h#storedKindName`),
+    // which is also where a kind standing for one of the four operators is named by the operator.
+    // A removed place is this index's own answer, "NODE": the shared table keeps the stored kind's
+    // word for it, and this index never draws one -- a frozen graph carries no removed place.
+    if (kind == GCNodeKind::Dead) {
         return "NODE";
-    default:
-        break;
     }
-    const std::string_view name = camel::runtime::nodeKindName(kind);
+    const std::string_view name = camel::runtime::storedKindName(kind);
     return name.empty() ? "NODE" : name.data();
 }
 

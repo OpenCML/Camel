@@ -1,0 +1,23 @@
+/**
+ * The other writing of `inline_sync_first.cml`: the caller's own print stands before the call, so
+ * `main`'s block reads 2 and then the inlined block's `println`.
+ *
+ * Two writings, one question: which statements the caller's chain carries once the callee's `sync`
+ * block has been inlined into it. Whether the inlined block keeps a boundary of its own is what the
+ * pair is here to show; the answer is what `verify_*` in the plan locks in, taken from the two
+ * programs' real output rather than assumed here.
+ *
+ * Run: camel test/cases/compile/chain/inline_sync_second.cml
+ */
+func helper(x: int) => int {
+    sync {
+        let doubled = x * 2
+        println(doubled)
+    }
+    return x
+}
+
+func main() sync {
+    println(2)
+    let a = helper(1)
+}

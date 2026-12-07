@@ -38,7 +38,7 @@ PYTHON = sys.executable
 CASES = ROOT / "test/cases"
 
 TMP = Path(tempfile.mkdtemp(prefix="cml-canon-"))
-LOOPS = CASES / "loops/captures.cml"
+LOOPS = CASES / "linear/loops/captures.cml"
 CALLS = CASES / "trans/jgir_duplicate.cml"
 NAME_A = CASES / "trans/cml_canon_name_a.cml"
 NAME_B = CASES / "trans/cml_canon_name_b.cml"

@@ -22,7 +22,7 @@
  * -- a step, counted as nothing -- rather than a fourth answer nothing distinguishes.
  *
  * **Why the table is data and not a `switch`.** A `switch` over the kind is exactly what the
- * kind-count reading (`scripts/check-node-kinds.mjs`) counts as a place that branches on the
+ * kind-count reading (`scripts/check-node-kind-switch.mjs`) counts as a place that branches on the
  * kind; the places that list the kinds instead of branching are the two files it treats as the
  * kinds' home. So this table is data and a reader asks it. A kind added to the enum arrives
  * without a row and gets the fallback, the answer both readers gave it before this table; the

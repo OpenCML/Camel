@@ -49,10 +49,10 @@ camel::source::gir_draft_node_key_t draftDebugKey(draft_node_ref_t nodeId) {
 }
 
 /// The word this dump prints for a node's kind. The kinds themselves are named once
-/// (`camel/runtime/oper_shape.h#nodeKindName`), a `FILL` node and an `:op/fill` call under the same
-/// word. "UNKNOWN" is this dump's own word, for a value that table does not name -- and for `DEAD`,
-/// a place rather than a node this dump shows, which it printed "UNKNOWN" for before that table
-/// became the only copy.
+/// (`camel/runtime/oper_shape.h#storedKindName`), a `FILL` node and an `:op/fill` call under the
+/// same word. "UNKNOWN" is this dump's own word, for a value that table does not name -- and for
+/// `DEAD`, a place rather than a node this dump shows, which it printed "UNKNOWN" for before that
+/// table became the only copy.
 std::string dumpKindName(const std::string_view stored) {
     return stored.empty() ? "UNKNOWN" : std::string(stored);
 }
@@ -75,10 +75,9 @@ json nodeToJson(const DraftGraphBuilder *graph, draft_node_ref_t nodeId) {
     j["graphId"]       = camel::runtime::toText(graph->graphId());
     // A ref with no node is "DEAD"; a node whose kind is `DEAD` -- a place the graph keeps and no
     // reader draws -- printed "UNKNOWN" before the kinds had one name, and still does.
-    const std::string_view kindWord =
-        header && header->kind != GCNodeKind::Dead
-            ? camel::runtime::nodeKindName(header->kind)
-            : std::string_view();
+    const std::string_view kindWord = header && header->kind != GCNodeKind::Dead
+                                          ? camel::runtime::storedKindName(header->kind)
+                                          : std::string_view();
     j["type"]          = header ? dumpKindName(kindWord) : "DEAD";
     // Entity IDs are only assigned by the (currently unwired) sealing pass, so synthesize a
     // session-stable composite id: graph id + per-graph draft ref. This is the id the

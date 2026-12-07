@@ -34,36 +34,47 @@ using namespace camel::passes::gir;
 
 namespace {
 
-string recordShape(const camel::runtime::GCNode &record) {
-    switch (record.kind) {
-    case camel::runtime::GCNodeKind::Bind:
-    case camel::runtime::GCNodeKind::Brch:
-    case camel::runtime::GCNodeKind::Call:
-    case camel::runtime::GCNodeKind::Oper:
-    case camel::runtime::GCNodeKind::Gate:
+string recordShape(camel::graph::NodeKind kind) {
+    switch (kind) {
+    case camel::graph::NodeKind::Bind:
+    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Call:
+    case camel::graph::NodeKind::Oper:
+    case camel::graph::NodeKind::Gate:
         return "diamond";
     // An EACH is drawn as its repetition is: its rounds run one body region, as a loop's do, and
     // the difference between them is the payload's, not the picture's.
-    case camel::runtime::GCNodeKind::Func:
-    case camel::runtime::GCNodeKind::Loop:
-    case camel::runtime::GCNodeKind::Each:
+    case camel::graph::NodeKind::Func:
+    case camel::graph::NodeKind::Loop:
+    case camel::graph::NodeKind::Each:
         return "Mdiamond";
-    default:
+    case camel::graph::NodeKind::Data:
+    case camel::graph::NodeKind::Port:
         return "circle";
     }
+    return "circle";
 }
 
-string recordStyle(const camel::runtime::GCNode &record) {
-    switch (record.kind) {
-    case camel::runtime::GCNodeKind::Gate:
+string recordStyle(camel::graph::NodeKind kind) {
+    switch (kind) {
+    case camel::graph::NodeKind::Gate:
         return "dashed";
-    default:
+    case camel::graph::NodeKind::Data:
+    case camel::graph::NodeKind::Port:
+    case camel::graph::NodeKind::Oper:
+    case camel::graph::NodeKind::Func:
+    case camel::graph::NodeKind::Call:
+    case camel::graph::NodeKind::Bind:
+    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Loop:
+    case camel::graph::NodeKind::Each:
         return "solid";
     }
+    return "solid";
 }
 
-string recordSize(const camel::runtime::GCNode &record) {
-    return record.kind == camel::runtime::GCNodeKind::Func ? "width=1.1, height=1.1" : "";
+string recordSize(camel::graph::NodeKind kind) {
+    return kind == camel::graph::NodeKind::Func ? "width=1.1, height=1.1" : "";
 }
 
 } // namespace
@@ -553,9 +564,10 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
                               const camel::runtime::GCNode *node) {
         string label   = recordLabel(*program_, graph, nodeRef, *node);
         string tooltip = recordTooltip(funcName, *node);
-        string shape   = recordShape(*node);
-        string style   = recordStyle(*node);
-        string size    = recordSize(*node);
+        const camel::graph::NodeKind kind = graph->view().kindOf(nodeRef);
+        string shape                      = recordShape(kind);
+        string style                      = recordStyle(kind);
+        string size                       = recordSize(kind);
         string type    = recordType(*graph, nodeRef);
         // Every real node carries its output value type. Export the compiler's type, including
         // static slots, rather than inferring it from the label or from the input types.

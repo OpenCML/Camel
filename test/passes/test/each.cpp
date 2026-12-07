@@ -70,8 +70,8 @@ namespace {
 using namespace camel::runtime;
 
 /// The lines of `document` that name the EACH node. The JSON forms write one line per node and DOT
-/// one line per node, so the line carrying the kind is the node, and `EACH` is what `nodeKindName`
-/// answers for the kind -- the one table all three writers ask.
+/// one line per node, so the line carrying the kind is the node, and `EACH` is what
+/// `storedKindName` answers for the kind -- the one table all three writers ask.
 std::string linesNaming(const std::string &document, std::string_view needle) {
     std::string out;
     const std::string_view text(document);

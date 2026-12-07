@@ -134,7 +134,7 @@ NodePortsTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             ++nodes;
             const Cover cover = coverOf(view, ref);
             groups += cover.groups;
-            auto &entry = perKind[std::string(camel::runtime::nodeKindName(stored->kind))];
+            auto &entry = perKind[std::string(camel::runtime::storedKindName(stored->kind))];
             ++entry.first;
             entry.second += cover.groups;
             // A kind with no declaration has no inputs to cover (DATA, PORT); every other node's
@@ -147,7 +147,7 @@ NodePortsTestPass::apply(const camel::runtime::Program *program, std::ostream &o
                 !(cover.consecutive && cover.norm == normLength && cover.with == withLength)) {
                 ++mismatches;
                 os << "[NP] mismatch graph=" << g << " ref=" << ref
-                   << " kind=" << camel::runtime::nodeKindName(stored->kind)
+                   << " kind=" << camel::runtime::storedKindName(stored->kind)
                    << " norm=" << cover.norm << "/" << normLength << " with=" << cover.with << "/"
                    << withLength << "\n";
             }

@@ -148,10 +148,10 @@ bool isEntryName(const std::string &name) {
 }
 
 const char *kindName(GCNodeKind kind) {
-    // The kinds are named once (`camel/runtime/oper_shape.h#nodeKindName`), which is also where a kind
-    // that stands for one of the four operators is named by the operator -- the table a back end's
-    // dump reads. "?" is this emitter's own word for a value that table does not name.
-    const std::string_view name = camel::runtime::nodeKindName(kind);
+    // The kinds are named once (`camel/runtime/oper_shape.h#storedKindName`), which is also where a
+    // kind that stands for one of the four operators is named by the operator -- the table a back
+    // end's dump reads. "?" is this emitter's own word for a value that table does not name.
+    const std::string_view name = camel::runtime::storedKindName(kind);
     return name.empty() ? "?" : name.data();
 }
 

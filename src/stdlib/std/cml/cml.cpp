@@ -194,6 +194,16 @@ bool isNamespaceName(std::string_view text) {
     return segments >= 2;
 }
 
+/// A graph name that carries a generic argument list: `prelude::map<int, int, (item: T) => U pure>`
+/// is the *instance* a call reaches, not a declaration (the name `isNamespaceName` refuses for
+/// exactly this reason). No source writes it as the head of a `func`, and none has to: the printed
+/// call is the generic function's own form (`xs->map<closure>`), whose body the module or prelude
+/// that declares it supplies. So an instance graph is neither validated as a function head nor
+/// printed as one -- what a printed program would have to declare is a function it declared
+/// itself, and a program's own generic function is outside the printable subset for other reasons
+/// (its instance's types are what it prints).
+bool isInstanceName(std::string_view text) { return text.find('<') != std::string_view::npos; }
+
 /// True when the text is valid UTF-8, so it can be written raw in a UTF-8 source file.
 bool isUtf8(std::string_view text) {
     size_t i = 0;
@@ -385,6 +395,9 @@ class CmlPrinter {
         orderNamedTypes();
         collectMatchPatterns();
         for (auto *graph : graphs_) {
+            if (isInstanceName(graph->name())) {
+                continue;
+            }
             validateGraph(graph, graph == root);
         }
         scanBigConstants();
@@ -406,7 +419,7 @@ class CmlPrinter {
 
         std::vector<GCGraph *> functions;
         for (auto *graph : graphs_) {
-            if (graph != root && !lambdaGraphs_.contains(graph)) {
+            if (graph != root && !lambdaGraphs_.contains(graph) && !isInstanceName(graph->name())) {
                 functions.push_back(graph);
             }
         }
@@ -3465,6 +3478,22 @@ class CmlPrinter {
                 if (ref == tail) {
                     tailPrintedAsStatement = true;
                 }
+            } else if (ref == tail && !isRoot_ && !handsBlockValue(ref, tail, node)) {
+                // A block that hands no value on -- a `void` body -- still runs the statement the
+                // source wrote last. The one reader of that statement is the exit gate, which
+                // forwards the value only to wait on it: `sitsInAGateSlotWithNoText` is the other
+                // slot of the same gate, and this is the forwarded one. `handsBlockValue` is what
+                // says a block would answer with the value, so `void` is the case where no
+                // `return` spells it -- and the tail's own printing has nothing to write either.
+                // Without this the last statement of every `void` body was dropped:
+                // `func main() sync { println('a'); println('b') }` printed `println('a')` alone,
+                // and the round trip answered one line fewer than the origin,
+                // `trans/cml/linear.cml` and `trans/cml/var_param.cml` with it.
+                branchAsStatement_     = true;
+                const std::string text = expression(ref).text;
+                branchAsStatement_     = false;
+                emit(indent_ + text);
+                tailPrintedAsStatement = true;
             }
         } else if (
             (users > 1 || needsAnnotation(ref)) && !typeWrittenByUse(ref) &&

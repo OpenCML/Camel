@@ -91,3 +91,27 @@ expect_exit = 0
 expect_stdout_contains = ["expect=differs", "[graph] second differs"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+# The inlined body's own `sync` block: where its statements sit once they are in the caller's block.
+# These two entries are here to be run, not yet to assert: the output of the two programs under
+# `std::jgir canonical=true` is what will decide whether the pair can tell a chain boundary from a
+# statement pulled into the caller's chain, and an assertion written before that output is a guess
+# about it. `verify_*` lands once the two documents have been read.
+[[tests]]
+name = "sync.inlined_block_keeps_its_boundary"
+desc = "A `sync` block inside a function that the caller's `sync` block calls: once the callee is inlined, whose chain the callee's statements belong to. The two writings of the caller place the call before and after its own print; what the two documents say about the inlined block is what the pair has to show."
+kind = "behavior"
+tool = "camel"
+case = "../../../../test/cases/compile/chain/inline_sync_first.cml"
+args = ["std::jgir", "canonical=true", "std::nop"]
+expect_exit = 0
+timeout_ms = 120000
+
+[[tests]]
+name = "sync.inlined_block_keeps_its_boundary_second_writing"
+desc = "The other writing of the same shape: the caller prints before the call of `helper`, so the inlined block sits at the end of the caller's `sync` block instead of the beginning."
+kind = "behavior"
+tool = "camel"
+case = "../../../../test/cases/compile/chain/inline_sync_second.cml"
+args = ["std::jgir", "canonical=true", "std::nop"]
+expect_exit = 0
+timeout_ms = 120000
