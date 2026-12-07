@@ -2760,10 +2760,14 @@ b1db9e7d5282a206 ok test/cases/consistency/comprehension/atomic_update_overlap.c
 59ce087e4381d5a0 ok test/cases/consistency/comprehension/each_empty_space.cml
 c54ea4b7b647a64b ok test/cases/consistency/comprehension/each_forms.cml
 90857619059ab918 ok test/cases/consistency/comprehension/each_names_stay_names.cml
+bdf6bf08658e6f3d ok test/cases/consistency/comprehension/each_over_map.cml
+e55e4230fe7ec6d4 ok test/cases/consistency/comprehension/each_over_string.cml
 3dc1e8ff8f46f1f2 ok test/cases/consistency/comprehension/each_zip_unequal.cml
 f2bb9f4c4a749edd ok test/cases/consistency/comprehension/err_condition_type.cml
 0369fcca76f7e991 ok test/cases/consistency/comprehension/err_each_body_gives_no_value.cml
 2ee7e792a1a86359 no test/cases/consistency/comprehension/err_each_do_omitted_two.cml
+f4303bddd522389e ok test/cases/consistency/comprehension/err_each_over_function.cml
+b833a8cfaa842e1e ok test/cases/consistency/comprehension/err_each_over_number.cml
 3fed363e17cd8adb no test/cases/consistency/comprehension/err_each_without_for.cml
 59f77d6f846323e4 ok test/cases/consistency/comprehension/err_element_type.cml
 31df614adbdf4810 ok test/cases/consistency/comprehension/err_not_an_array.cml
