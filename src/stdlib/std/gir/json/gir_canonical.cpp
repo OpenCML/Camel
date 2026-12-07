@@ -1351,12 +1351,11 @@ class CanonicalDocument {
     /// repetitions whose rounds join differently would be one document.
     json eachJson(GCGraph *graph, gc_node_ref_t ref) {
         const GCEachBody body = graph->eachBodyOf(ref);
-        // The join's own four words, and whether the rounds are declared unordered: two graphs that
-        // differ in either are two documents, which is what this form is for.
+        // The join's own four words, and the space: two graphs that differ in either are two
+        // documents, which is what this form is for.
         json each{
             {"join", eachJoinName(body.join)},
-            {"space", body.spaceForm == 1 ? "range" : "array"},
-            {"unordered", body.unordered != 0}};
+            {"space", body.spaceForm == 1 ? "range" : "array"}};
         const uint32_t conditionRegion = graph->loopRegionOf(ref, GCRegionKind::EachCond);
         const uint32_t bodyRegion      = graph->loopRegionOf(ref, GCRegionKind::EachBody);
         if (conditionRegion != 0)

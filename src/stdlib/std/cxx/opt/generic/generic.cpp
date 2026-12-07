@@ -1564,21 +1564,29 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
             continue; // a value, not a statement: it needs no place
         }
         const auto *idHeader = view.header(id);
-        if (idHeader->kind == GCNodeKind::Loop) {
-            continue; // what waits on a loop is inside one of its regions, not written after it
+        if (idHeader->kind == GCNodeKind::Loop || idHeader->kind == GCNodeKind::Each) {
+            // What waits on a loop is inside one of its regions, not written after it. An each owns
+            // regions the same way and gets the same answer for the same reason: this repair pairs
+            // a statement with the statement written after it, and one of those successors of an
+            // each is a statement of its body -- the place that link states is the region's, not
+            // this function's to write.
+            continue;
         }
         for (gc_node_ref_t next : view.orderUsersOf(id)) {
             if (next == id || !view.alive(next) || view.hasWaits(next)) {
                 continue; // it already follows something in the chain
             }
             const auto *nextHeader = view.header(next);
-            // Only a statement waits. A branch, a loop and a plain GATE are not statements of the
-            // chain: a sync edge that ended on one of them is what the edge invariants refuse
-            // (`sync edge ... ends on a node that is not a statement, a chain GATE, or the block's
-            // value`), and one that ended on what waits inside an arm is what the branch-arm
-            // invariant refuses.
+            // Only a statement waits. A branch, a loop and an each stand for what runs inside them,
+            // so the place they hold is the region's, and a sync edge this repair ended on one of
+            // them would state a link between a statement and a region owner rather than between
+            // two statements of one block; a plain GATE takes its wait from the block or the region
+            // it hands on. The kinds are spelled out because `carriesOrdering` answers "yes" for
+            // all four, while whether a sync edge may *end* on one is `canEndSyncEdge`'s answer
+            // (`is_chain_statement` of a node that still owns a region), and a rewrite that spliced
+            // a region away takes that answer with it: this repair is not the writer that decides.
             if (nextHeader->kind == GCNodeKind::Brch || nextHeader->kind == GCNodeKind::Loop ||
-                nextHeader->kind == GCNodeKind::Gate ||
+                nextHeader->kind == GCNodeKind::Each || nextHeader->kind == GCNodeKind::Gate ||
                 !camel::runtime::carriesOrdering(view, next)) {
                 continue;
             }

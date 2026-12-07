@@ -725,23 +725,23 @@ inline bool dataPathReaches(node_handle_t from, node_handle_t to) {
     return false;
 }
 
-/// Whether `node` owns a control region -- a `BRCH` or a `LOOP` whose arm or part is a region of
-/// this graph -- and so stands on the outside for what runs inside it (docs/design/effects/
-/// edges.cn.md 4.6): the region runs as a whole with its owner, so an order that would reach a node
-/// of the region is written on the owner instead. Such a node computes nothing itself, but an order
-/// edge on it says something, which is why it is not "a pure node nothing orders".
+/// Whether `node` owns a control region -- a `BRCH`, a `LOOP` or an `EACH` whose arm or part is a
+/// region of this graph -- and so stands on the outside for what runs inside it
+/// (docs/design/effects/edges.cn.md 4.6): the region runs as a whole with its owner, so an order
+/// that would reach a node of the region is written on the owner instead. Such a node computes
+/// nothing itself, but an order edge on it says something, which is why it is not "a pure node
+/// nothing orders".
 inline bool nodeStandsForItsRegion(node_handle_t node) {
     if (node == nullptr) {
         return false;
     }
     const runtime::GCNodeKind kind = nodeKindOf(node);
-    if (kind != runtime::GCNodeKind::Brch && kind != runtime::GCNodeKind::Loop) {
-        // An `Each` owns regions as a branch and a loop do, so this is the same question for it;
-        // it is answered "no" because the graph that would make it matter cannot be committed (a
-        // write inside an each body has no order between rounds, `resources.cpp`,
-        // `orderIncomplete`), not because "no" is the answer an each deserves. The change is the
-        // three places together -- here, `is_chain_statement` and `nodeStandsForItsRegion`
-        // (`src/kernel/runtime/graph.cpp`, `src/kernel/runtime/graph_edges.cpp`) -- never one.
+    // The three kinds that own regions answer the same question: an each's rounds have no order
+    // among them, and the region it stands for is still a statement of the graph, so the order that
+    // would reach a node of its body is written on the each (design principles 9.7: a pass never
+    // changes which effects run).
+    if (kind != runtime::GCNodeKind::Brch && kind != runtime::GCNodeKind::Loop &&
+        kind != runtime::GCNodeKind::Each) {
         return false;
     }
     const auto *draft = nodeDraftOf(node);

@@ -3896,11 +3896,11 @@ class CmlPrinter {
 
     /// The repetition the design gives one node (the table: `each for x in xs if c do e`, and
     /// `[e for x in xs if c]` is its sugar, one EACH; `find` and `race` are the same head with a
-    /// join that stops). Two payload fields say which spelling of it this node is: the join is
-    /// which result the value is, and `unordered` is whether the program declared that the rounds
-    /// have no order among them -- only the words do, a comprehension does not. The text is the
-    /// spelling that lowers back to this payload, which is why the brackets are written only for
-    /// an EACH whose rounds were not declared unordered.
+    /// join that stops). The payload says which result the value is -- the join -- and the text is
+    /// the word that lowers back to it: `each`, `find` or `race`. The graph keeps no word about how
+    /// the repetition was written, because an EACH says its rounds have no order among them whoever
+    /// wrote it, so the printer writes the head every EACH shares rather than a bracket form it
+    /// cannot know the node came from.
     Expr eachExpression(gc_node_ref_t ref) {
         const camel::runtime::GCEachBody each = graph_->eachBodyOf(ref);
         if (each.spaceForm != 0) {
@@ -3958,47 +3958,27 @@ class CmlPrinter {
         }
 
         std::string text;
-        if (each.unordered == 0) {
-            // The brackets are the one spelling that does not declare the rounds unordered, so
-            // they are written for exactly the EACH that does not: a round's value is one
-            // expression, and the comprehension's own text is what the front end lowered.
-            if (each.join != camel::runtime::EachJoin::Collect &&
-                each.join != camel::runtime::EachJoin::Keep) {
-                fail(ref, "an EACH that stops at one round without declaring the rounds unordered");
+        const char *head = "each";
+        switch (each.join) {
+        case camel::runtime::EachJoin::Collect:
+            break;
+        case camel::runtime::EachJoin::Keep:
+            if (!hasCond) {
+                fail(ref, "an EACH that keeps the rounds its condition holds but has no condition");
             }
-            if (!body.lines.empty() || body.sync || !body.hasTail) {
-                fail(ref, "a comprehension whose round is more than one expression");
-            }
-            text = "[" + body.tail.text + " for " + elementName + " in " + spaceText;
-            if (hasCond) {
-                text += " if " + cond.tail.text;
-            }
-            text += "]";
-        } else {
-            const char *head = "each";
-            switch (each.join) {
-            case camel::runtime::EachJoin::Collect:
-                break;
-            case camel::runtime::EachJoin::Keep:
-                if (!hasCond) {
-                    fail(
-                        ref,
-                        "an EACH that keeps the rounds its condition holds but has no condition");
-                }
-                break;
-            case camel::runtime::EachJoin::First:
-                head = "find";
-                break;
-            case camel::runtime::EachJoin::Fastest:
-                head = "race";
-                break;
-            }
-            text = std::string(head) + " for " + elementName + " in " + spaceText;
-            if (hasCond) {
-                text += " if " + cond.tail.text;
-            }
-            text += " do " + blockText(body, false);
+            break;
+        case camel::runtime::EachJoin::First:
+            head = "find";
+            break;
+        case camel::runtime::EachJoin::Fastest:
+            head = "race";
+            break;
         }
+        text = std::string(head) + " for " + elementName + " in " + spaceText;
+        if (hasCond) {
+            text += " if " + cond.tail.text;
+        }
+        text += " do " + blockText(body, false);
 
         params_   = std::move(savedParams);
         declared_ = std::move(savedDeclared);

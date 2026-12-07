@@ -193,8 +193,10 @@ namespace graph {
 } // namespace graph
 
 /// Whether a node owns a control region of this graph, and so stands on the outside for what runs
-/// inside it (`docs/design/effects/edges.cn.md` 4.6): a `BRCH` or a `LOOP` that carries an arm or a
-/// part of a loop. Such a node computes nothing itself and still carries an order edge.
+/// inside it (`docs/design/effects/edges.cn.md` 4.6): a `BRCH`, a `LOOP` or an `EACH` that carries
+/// an arm, a part of a loop, or the body (and condition) of a repetition. Such a node computes
+/// nothing itself and still carries an order edge -- an each's rounds have no order among them, and
+/// the region it stands for is still a statement of the graph.
 bool nodeStandsForItsRegion(const GCGraph &graph, gc_node_ref_t ref);
 
 /// Whether an order edge ending on this node says nothing: the node may be arranged freely and does
@@ -445,7 +447,7 @@ inline bool eachJoinStopsWhenFound(EachJoin join) {
 
 /// Payload of an EACH node in a frozen graph: how its rounds join. The iteration space is the
 /// node's normal inputs and the body is its body *region* (GCRegionKind::EachBody), so the node
-/// names no graph and the payload is one byte of meaning in a fixed-size record. The condition,
+/// names no graph and the payload is two bytes of meaning in a fixed-size record. The condition,
 /// when\n/// the repetition has one, is a region of the same graph (GCRegionKind::EachCond).
 struct GCEachRef {
     EachJoin join = EachJoin::Collect;
@@ -457,12 +459,10 @@ struct GCEachRef {
     /// LOOP's form. The byte was `reserved0`: it carries a meaning now, and a later meaning of this
     /// record does not take this byte again.
     uint8_t spaceForm = 0;
-    /// 1 when the rounds are declared to have no order among them (`unordered`): the write a round
-    /// makes is then no conflict with the same write in another round, because nothing says which
-    /// round is "before" which. It is the payload's word, not a property of the join: a `collect`
-    /// over pure rounds and a `collect` whose rounds write a shared console differ here. The low
-    /// byte of what the record kept as `reserved1`; the payload stays one word.
-    uint8_t unordered  = 0;
+    /// Reserved. An EACH says that its rounds have no order among them, whoever wrote it and with
+    /// whichever words: the record carries no byte saying the rounds were declared so, because
+    /// there is nothing else an EACH could mean. A reader that needs the order reads the absence of
+    /// one from the node's kind, not from a word beside it.
     uint8_t reserved1  = 0;
     uint32_t reserved2 = 0;
 };
@@ -475,8 +475,6 @@ struct GCEachBody {
     /// The form of the iteration space, as GCEachRef::spaceForm states it: 0 an array, 1 a range
     /// iterated by index.
     uint8_t spaceForm = 0;
-    /// Whether the rounds are declared to have no order among them, as GCEachRef::unordered says.
-    uint8_t unordered = 0;
 };
 static_assert(std::is_trivially_copyable_v<GCEachBody>);
 
@@ -976,10 +974,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// and its body is the region of kind `GCRegionKind::EachBody` it owns.
     GCEachBody eachBodyOf(gc_node_ref_t ref) const {
         const GCEachRef *body = nodeBodyAs<GCEachRef>(ref);
-        return GCEachBody{
-            .join      = body->join,
-            .spaceForm = body->spaceForm,
-            .unordered = body->unordered};
+        return GCEachBody{.join = body->join, .spaceForm = body->spaceForm};
     }
     /// The two bounds of the interval a loop iterates (LoopIterableForm::Interval), the first
     /// bound first: the pair of integers the front end built for `a..b`, whose components 0 and 1

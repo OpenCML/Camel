@@ -109,7 +109,8 @@ enum class NodeBody : uint8_t {
     BrchBody = 4,
     /// `GCLoopRef`: its form, its collection slots, where its elements come from.
     LoopRef = 5,
-    /// `GCEachRef`: its join, the space's form, whether its rounds have an order.
+    /// `GCEachRef`: its join and the space's form. The rounds have no order among them, so the
+    /// record keeps no byte saying they do.
     EachRef = 6,
 };
 
@@ -387,7 +388,10 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
     case GCNodeKind::Each:
         // A repetition: its payload is a form, not a reference, and the walk visits what runs
         // inside it, so it adds no line to a summary by itself. It prints no word (see
-        // `displayName`).
+        // `displayName`). It carries the order of its region (`WithRegion`): the words say the
+        // rounds have no order among them, which is no order *between rounds*, and the repetition
+        // still runs where the program wrote it -- so the write a round makes is a statement of the
+        // graph and not a value a pass may drop.
         return KindFacts{
             12,
             false,
@@ -400,7 +404,7 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
             OwnedRegions::BodyAndCondition,
             WritesArguments::None,
             ResourceAnswer::None,
-            CarriesOrder::Never};
+            CarriesOrder::WithRegion};
     case GCNodeKind::Gate:
         // A gate hands a value on: no payload, nothing of its own to add to a summary, and no fault
         // of its own (the arm that reads it faults where it runs). It holds a place in the order
@@ -648,7 +652,7 @@ static_assert(
                                          OwnedRegions::BodyAndCondition,
                                          WritesArguments::None,
                                          ResourceAnswer::None,
-                                         CarriesOrder::Never});
+                                         CarriesOrder::WithRegion});
 static_assert(
     kindFactsOf(GCNodeKind::Dead) == KindFacts{
                                          12,

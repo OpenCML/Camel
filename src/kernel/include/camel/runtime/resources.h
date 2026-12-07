@@ -677,10 +677,11 @@ class CommitCheckWalks {
     std::unique_ptr<Impl> impl_;
 };
 
-/// Whether node `node` of `graph` is in the body (or the condition) of an each-family node whose
-/// rounds are declared unordered (the payload's `unordered` flag), looked for through the regions
-/// around it. This is the answer the commit gives `exclusiveOutsideAtomic`.
-bool nodeInUnorderedEachBody(const GCGraph &graph, gc_node_ref_t node);
+/// Whether node `node` of `graph` is in the body (or the condition) of an each-family node, looked
+/// for through the regions around it: an EACH says its rounds have no order among them, so every
+/// node of its body is in a place two rounds share. This is the answer the commit gives
+/// `exclusiveOutsideAtomic`.
+bool nodeInEachFamilyBody(const GCGraph &graph, gc_node_ref_t node);
 
 /// The use-site rule of the resource qualifier `exclusive` (design concurrency,
 /// "资源声明自己允许怎样的 并发"): an exclusive resource used in an each-family body must be used

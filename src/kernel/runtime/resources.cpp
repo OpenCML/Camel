@@ -2755,96 +2755,6 @@ const GCGraph *calleeGraphOf(const Program &program, const GCGraph &graph, gc_no
     return program.calleeOf(graph, ref);
 }
 
-/// The order question read where the graph itself says the order is missing: an EACH node's rounds
-/// run with no order against each other, so a write to
-/// a shared resource in its body -- or in its condition, which runs in every round too -- is the
-/// same access in every round with nothing between the rounds
-/// to order them -- no data edge, no sync edge, no order edge and no GATE input can make round i
-/// wait for round j, because which round is "first" is not written down. The commit therefore
-/// refuses the access itself rather than a pair: the second access is the same node, and pairing it
-/// with itself is the one pair the pair reading skips (`x.stands == y.stands`). The reason the
-/// refusal gives is the kind's, not the pair's, and it is the same rule -- an access of which at
-/// least one writes needs an order -- read at the place the graph states the order is absent.
-///
-/// Only an access this commit made or changed is refused: a body the program already had was
-/// accepted when it was published (the same boundary the pair reading keeps).
-std::optional<CommitViolation> eachBodyWrite(
-    const Program &program, const GCGraph &graph, const NodeAccessTable &table,
-    std::span<const gc_node_ref_t> scope) {
-    FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
-    for (gc_node_ref_t ref : scope) {
-        if (!graph.containsNodeRef(ref)) {
-            continue;
-        }
-        // A node's own accesses come from the table; a function value's do not -- its callee
-        // publishes them on its own graph, and the walk reads them here. Without this the call sits
-        // in the body with an empty access list, the write behind it is never refused, and the same
-        // judgment answers differently at its two entries.
-        const GCGraph *callee   = calleeGraphOf(program, graph, ref);
-        const bool calleeWrites = callee != nullptr && footprintWrites(walk.run(callee));
-        const auto &accesses    = table.of(ref);
-        if (accesses.none() && !calleeWrites) {
-            continue;
-        }
-        const uint32_t region = judgedRegionOf(graph, graph.nodeRegion(ref));
-        if (region == 0 || region >= graph.regionCount()) {
-            continue;
-        }
-        const GCRegion *one = graph.region(region);
-        if (one == nullptr ||
-            (one->kind != GCRegionKind::EachBody && one->kind != GCRegionKind::EachCond)) {
-            continue;
-        }
-        const bool inCondition = one->kind == GCRegionKind::EachCond;
-        for (const NodeAccess &access : accesses.accesses) {
-            if (!roundConflictsWithItself(access.modifiers, access.mode)) {
-                continue;
-            }
-            return CommitViolation{
-                .check  = CommitCheck::Order,
-                .graph  = &graph,
-                .first  = ref,
-                .second = ref,
-                .origin = graph.nodeOrigin(ref),
-                .text   = std::format(
-                    "{}, in the {} of an EACH of graph '{}', writes ({}): the rounds of an EACH "
-                    "have no order against each other, so this one access is the same access in "
-                    "every round and no data edge, sync edge, order edge or region's GATE input "
-                    "could make one round wait for another -- the {} may read a shared resource "
-                    "but not write it",
-                    namedNode(program, graph, ref),
-                    inCondition ? "condition" : "body",
-                    graph.name(),
-                    nodeAccessText(access),
-                    inCondition ? "condition" : "body"),
-            };
-        }
-        // The write may stand behind the call instead of in this node: the caller "reads a resource
-        // it cannot see" the same way, and the rounds still have no order against each other.
-        if (calleeWrites) {
-            return CommitViolation{
-                .check  = CommitCheck::Order,
-                .graph  = &graph,
-                .first  = ref,
-                .second = ref,
-                .origin = graph.nodeOrigin(ref),
-                .text   = std::format(
-                    "{}, in the {} of an EACH of graph '{}', runs a function whose body writes: "
-                    "the "
-                    "rounds of an EACH have no order against each other, so what it does happens "
-                    "in "
-                    "every round with nothing to order one round before another -- the {} may read "
-                    "a shared resource but not write it",
-                    namedNode(program, graph, ref),
-                    inCondition ? "condition" : "body",
-                    graph.name(),
-                    inCondition ? "condition" : "body"),
-            };
-        }
-    }
-    return std::nullopt;
-}
-
 /// The rule of `exclusive`, read over the accesses a table already holds
 /// (`exclusiveOutsideAtomic`).
 std::optional<CommitViolation> exclusiveUse(
@@ -3000,7 +2910,11 @@ bool roundsOverlap(const Program &program, const GCGraph &graph, gc_node_ref_t o
     return reading.writes && !reading.conflicts;
 }
 
-bool nodeInUnorderedEachBody(const GCGraph &graph, gc_node_ref_t node) {
+bool nodeInEachFamilyBody(const GCGraph &graph, gc_node_ref_t node) {
+    // An EACH says its rounds have no order among them -- whoever wrote it and whichever words --
+    // so every node inside its body (or its condition, which runs in every round too) is in a place
+    // two rounds share with nothing that orders them. The regions around the node are walked to
+    // find one.
     uint32_t region = graph.nodeRegion(node);
     for (uint32_t steps = 0;
          region != 0 && region < graph.regionCount() && steps <= graph.regionCount();
@@ -3009,9 +2923,8 @@ bool nodeInUnorderedEachBody(const GCGraph &graph, gc_node_ref_t node) {
         if (one == nullptr) {
             break;
         }
-        if ((one->kind == GCRegionKind::EachBody || one->kind == GCRegionKind::EachCond) &&
-            one->owner != kInvalidNodeRef) {
-            return graph.eachBodyOf(one->owner).unordered != 0;
+        if (one->kind == GCRegionKind::EachBody || one->kind == GCRegionKind::EachCond) {
+            return true;
         }
         region = one->parent;
     }
@@ -3303,14 +3216,12 @@ std::optional<CommitViolation> commitViolation(
     scope.insert(scope.end(), changed.begin(), changed.end());
     // The rule of `exclusive` is asked of the same nodes: an each-family body is where the rounds
     // interleave, and an exclusive resource may not.
-    if (auto exclusive = exclusiveUse(program, graph, table, scope, nodeInUnorderedEachBody)) {
+    if (auto exclusive = exclusiveUse(program, graph, table, scope, nodeInEachFamilyBody)) {
         return withSignatureNote(*exclusive);
     }
-    // A write in an EACH body is refused before the pair reading: the rounds have no order, so the
-    // pair to look for is the access and itself, which the pair reading cannot ask.
-    if (auto eachWrite = eachBodyWrite(program, graph, table, scope)) {
-        return withSignatureNote(*eachWrite);
-    }
+    // A write in an EACH body is not refused here: the repetition says its rounds have no order
+    // among them, so a write to a shared resource is the program's own statement that every round
+    // makes it -- there is no order the commit could ask for that the words do not deny.
     return orderIncomplete(
         program,
         graph,

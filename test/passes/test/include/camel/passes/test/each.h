@@ -8,11 +8,10 @@
  * compares (`std::jgir`, the same with `canonical=true`, and the DOT form) with the EACH node in
  * them, and then commits the draft.
  *
- * The commit must be refused: the rounds of an EACH have no order against each other, so a write to
- * a shared resource in its body is one access repeated in every round with nothing that orders one
- * round against another. The refusal is the one the order reading already gives
- * (`RuntimeDiag::PassEffectOrder`), stated in the kind's words, and it carries the position of the
- * write.
+ * The commit takes a write to a shared resource in its body: the rounds of an EACH have no order
+ * against each other, so the same access in every round is the program's own statement and there is
+ * no order between rounds for the commit to ask for. What the pass prints is the answer the commit
+ * gave, together with the position of the write.
  */
 
 #pragma once
