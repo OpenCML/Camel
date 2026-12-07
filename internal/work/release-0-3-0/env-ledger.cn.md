@@ -13,7 +13,9 @@
 | 运行时（产品面：`camel`、生成的程序、内嵌 Python、tiles） | **24** | 其中 1 行是「名字由调用方给」的运行时接口 `env.get_env` |
 | 构建期（CMake / 打包） | **8** | 只影响产物怎么编，不影响一个已编好的程序怎么跑 |
 | 脚本与测试台（`scripts/`、`internal/tools/`、`test/`） | **120 个名字**（其中 `CAMEL_*` 61 个） | 不进本台账正文：它们随脚本一起死，不是产品面；只在第 6 节留名 |
-| **同名两处读、取值或回落不一致** | **5 条**（S1–S5） | 缺陷类，原文照贴，**本页不修** |
+| **同名两处读、取值或回落不一致** | **5 条**（S1–S5；其中 S1 已由实测驳回，第 4 节留痕） | 缺陷类，原文照贴，**本页不修** |
+
+**S1 已由实测更正如上（判据先量后改）**：第 4 节 S1 的首版记录「两个加载器找 `lib/`，安装里没有」被实测驳回 —— `lib/` 是第三方运行时目录，安装器照 `ort_library.h` 把 `onnxruntime.dll` 放进去；原句不删，正文写成「原记录为 X，实测为 Y」。
 
 守卫读数（`test/tools/check-env-switches.mjs`，第 72 行 `LEDGER`）：
 
@@ -31,7 +33,7 @@ PASS no environment switch outside the ledger: 6 CAMEL_ reading(s) accounted for
 | 名字 | 读的位置（`path:line` + 符号） | 默认值 | 读不到时的行为 | 面 |
 |---|---|---|---|---|
 | `CAMEL_HOME` | `src/kernel/include/camel/utils/install_layout.h:176`（`camelHomeProblem`）、`:211`（`resolveInstallRoot`）；经 `getEnv` 读，`src/kernel/include/camel/utils/env.h:58` | 未设 | 安装根改为从「`libcamel` 所在目录」推：所在目录名为 `libs`/`bin` 时取它的父目录；否则取可执行文件目录（名为 `bin` 时取其父目录）；两者都拿不到 ⇒ **抛错并退出**（`install_layout.h:236-238`），不拿当前目录顶替（`:202-205` 明确写了这一点）。设了但不合法 ⇒ `camelHomeProblem` 报错并退出（`:182-195`） | 运行时 |
-| `CAMEL_HOME`（加载器一侧，另一处读法） | `src/stdlib/onnx/ort_library.h:276`（`candidates`）、`src/stdlib/tensor/kernels/openblas_library.cpp:165`（同名函数） | 未设 | 只查系统加载器（Windows `PATH`、Linux `LD_LIBRARY_PATH`）；设了 ⇒ 先查 `$CAMEL_HOME/lib`（Windows 另查 `$CAMEL_HOME/bin`）——**与安装布局的 `libs` 不一致，见 S1** | 运行时 |
+| `CAMEL_HOME`（加载器一侧，另一处读法） | `src/stdlib/onnx/ort_library.h:276`（`candidates`）、`src/stdlib/tensor/kernels/openblas_library.cpp:165`（同名函数） | 未设 | 只查系统加载器（Windows `PATH`、Linux `LD_LIBRARY_PATH`）；设了 ⇒ 先查 `$CAMEL_HOME/lib`（Windows 另查 `$CAMEL_HOME/bin`）——`lib` 是**第三方运行时目录**，安装器把 `onnxruntime.dll` 放在这里（S1 已更正；原记录称它与 `libs` 冲突） | 运行时 |
 | `CAMEL_PACKAGES` | `src/kernel/include/camel/utils/install_layout.h:270`（`appendEnvList`，`:263-267`） | 未设 | 不追加任何模块根；设了 ⇒ 按 `;`（Windows）/`:`（其它）切分，逐条追加，相对路径按入口目录解析 | 运行时 |
 | `CAMEL_STD_LIB` | `src/kernel/include/camel/utils/install_layout.h:274`（`buildModuleSearchPaths`） | 未设（命令行 `-I` 优先于它） | 用安装根的 `stdlib`；设了 ⇒ 追加该目录。**不查存在性**（`:93-109` 的 `pushUniquePath` 只做去重），指向错的目录时模块根就指向空气，直到 import 才报「找不到」 | 运行时 |
 | `CAMEL_TIME` | `src/stdlib/std/cpp/include/camel/standalone/core.h:241`（`run`） | 关 | 不打印；设了（任何非空值，含 `0`）⇒ 程序退出时向 stderr 写一行 `camel-time exec_ns=<n>`。**只对 `std::cpp` 生成的程序生效，`camel` 自己不看它** | 运行时（生成的程序） |
@@ -68,9 +70,35 @@ PASS no environment switch outside the ledger: 6 CAMEL_ reading(s) accounted for
 | `CAMEL_PYPI_SDK_ROOT` / `CAMEL_PYPI_PYTHON_EXECUTABLE` | `cmake/camel_module.cmake:147`、`:149` | 未设 | 退回 `VIRTUAL_ENV`→`CONDA_PREFIX`→PATH 上找解释器（`:158-170`） | 构建（打包） |
 | `VIRTUAL_ENV` / `CONDA_PREFIX`（CMake 侧） | `src/stdlib/python/CMakeLists.txt:69`、`:78`；`cmake/camel_module.cmake:158`、`:166` | 无 | 不按 venv/conda 找解释器；两处顺序一致：先 `VIRTUAL_ENV`，再 `CONDA_PREFIX` | 构建 |
 
-## 4. 同名两处读、取值或回落不一致（**缺陷类，照贴原文，本页不修**）
+## 4. 同名两处读、取值或回落不一致（原文照贴，本页不修；**S1 已被实测驳回**，留痕在该节）
 
-### S1 `CAMEL_HOME` + `lib` 对 `libs` —— 两个加载器找的目录，安装里没有
+### S1 `CAMEL_HOME` + `lib` 对 `libs` —— 原记录「两个加载器找的目录，安装里没有」；实测不是（已更正，留痕）
+
+**原记录（首版）**：`lib` 与 `libs` 是同一个变量下的两种写法，标准安装里只有 `libs`，所以这两个加载器先查一个不存在的目录。
+
+**实测（判据先量后改，同一棵树）**，三件事：
+
+1. **标准安装里有 `lib/`，而且是安装器故意造的**：`out/latest` 为 `bin include lib libs python stdlib`；`lib/` 只有一个文件 `onnxruntime.dll`（19,288,928 B），`libs/` 是 `libcamel.dll` 等 8 个自家与运行时 dll。安装器自己写着它的来由：
+
+```
+scripts/collect-out.js:289-290
+    // and it opens it by the name and in the directories `src/stdlib/onnx/ort_library.h` names --
+    // `$CAMEL_HOME/lib/libonnxruntime.so.1` (`onnxruntime.dll` on Windows).
+scripts/collect-out.js:367-374
+    // `$CAMEL_HOME/lib` is one of the two directories ort_library.h names; ...
+    const libDir = path.join(outRoot, 'lib')
+    ensureDir(libDir)
+    const destination = path.join(libDir, ONNXRUNTIME_LIBRARY)
+    fs.copyFileSync(source, destination)
+```
+
+2. **文件名对得上那一半**：`ort_library.h:264-269` 只认 `onnxruntime.dll`（posix 认 `libonnxruntime.so.1`/`libonnxruntime.so`），实物正好是 `lib/onnxruntime.dll`。**openblas 那一半仍未证**：`kLibraryNames`（`openblas_library.cpp:50,52`）认 `openblas.dll`/`libopenblas.dll`，但 `out/latest` 整树零个 openblas 文件，构建期也不链 CBLAS（`src/stdlib/tensor/CMakeLists.txt`：`no CBLAS is found, included or linked at build time`）——没有实物可对，也没有任何安装步骤会放它进去，所以这一半**不算缺陷，记为未证**。
+
+3. **今天怎么加载成功的**：第三方走绝对路径、自家走名字，两条路不混 —— `candidates()` 先造 `$CAMEL_HOME/lib/onnxruntime.dll` 的绝对路径（`ort_library.h:279-284`），`openOne` 用 `LoadLibraryW(path.wstring())` 打开（`:369`）；自家 dll 的搜索目录由 `install_layout.h:322-334` 给出（exeDir、安装根、根的 `libs`、根的 `bin`），**故意不含 `lib/`**。
+
+**实测结论**：`lib` = 第三方运行时目录，`libs` = camel 自家目录；**两边不是同一个变量的两种写法，安装器照 `ort_library.h` 把 `onnxruntime.dll` 放进 `lib/`**。首版把它记成缺陷是错的，原文照旧留在这里，只把判据改成上面这条。
+
+下面是首版引用的原文，仍有效（它们正是「第三方走绝对路径」那一侧）：
 
 ```
 src/stdlib/onnx/ort_library.h:279-284
@@ -88,7 +116,7 @@ src/stdlib/tensor/kernels/openblas_library.cpp:168-169
             paths.push_back((root / "lib" / name).string());
 ```
 
-而安装布局与启动检查用的是复数 `libs`：
+而安装布局与启动检查用的是复数 `libs`（自家目录，与上面的 `lib` 不冲突）：
 
 ```
 src/kernel/include/camel/utils/install_layout.h:331
@@ -106,7 +134,9 @@ src/kernel/include/camel/init.h:69-74
         }
 ```
 
-**不一致在哪**：同一个变量、同一种「安装根下面放库」的假设，`install_layout.h:331` 与 `init.h:68` 用 `libs`，`ort_library.h:280` 与 `openblas_library.cpp:169` 用 `lib`；两个加载器的报错文本也照抄了 `lib`（`ort_library.h:303`、`openblas_library.cpp:191`）。在标准安装（`bin`/`libs`/`stdlib`）上，这两个加载器会先查一个不存在的目录，再落到系统加载器 —— 若系统加载器也找不到，报错点名的那个目录本身就不是安装里存在的目录。
+**首版这一段的判断（留痕，不再成立）**：同一个变量、同一种「安装根下面放库」的假设，`install_layout.h:331` 与 `init.h:69` 用 `libs`，`ort_library.h:280` 与 `openblas_library.cpp:169` 用 `lib`；两个加载器的报错文本也照抄了 `lib`（`ort_library.h:303`、`openblas_library.cpp:191`）。在标准安装（`bin`/`libs`/`stdlib`）上，这两个加载器会先查一个不存在的目录，再落到系统加载器 —— 若系统加载器也找不到，报错点名的那个目录本身就不是安装里存在的目录。
+
+**实测后改为**：上面的「先查一个不存在的目录」不成立 —— `lib/` 存在且由安装器创建（第 1 条证据）；两个加载器报错文本里的 `$CAMEL_HOME/lib` 与安装布局一致，不需要改。`libs` 与 `lib` 的分工是「自家 / 第三方」，不是同一变量的两种写法。
 
 ### S2 `CAMEL_HOME` 未设时的回落 —— 注释说当前目录，代码说可执行文件目录
 
