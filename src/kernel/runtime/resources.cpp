@@ -103,7 +103,7 @@ handedBackPlaceIn(const GCGraph &graph, gc_node_ref_t value, const CalleeOf &cal
         return std::nullopt;
     }
     const GCNode *const pack = graph.node(read->value);
-    if (pack == nullptr || pack->kind != GCNodeKind::Func) {
+    if (pack == nullptr || graph.view().kindOf(read->value) != camel::graph::NodeKind::Func) {
         // A call through a value is not read here: its place comes out of a closure's type, which
         // says which arguments are `var` only for the `with` ones, and a wrong place would be
         // worse than the conservative reading this leaves in place.
@@ -197,8 +197,9 @@ bool compatible(const sem::Resource &a, const sem::Resource &b) {
 const ::Function *staticFunctionOf(const GCGraph &graph, gc_node_ref_t ref) {
     ref                = valueBehindGates(graph, ref);
     const GCNode *node = graph.node(ref);
-    if (node->kind != GCNodeKind::Data || node->dataIndex >= 0 || graph.staticArea() == nullptr ||
-        node->dataType() == nullptr || node->dataType()->code() != core::type::TypeCode::Function) {
+    if (graph.view().kindOf(ref) != camel::graph::NodeKind::Data || node->dataIndex >= 0 ||
+        graph.staticArea() == nullptr || node->dataType() == nullptr ||
+        node->dataType()->code() != core::type::TypeCode::Function) {
         return nullptr;
     }
     return core::rtdata::fromSlot<::Function *>(
@@ -538,7 +539,7 @@ ClosureAt closureOfValue(const Program &program, const GCGraph &graph, gc_node_r
         return ClosureAt{.function = fn};
     }
     const GCNode *node = graph.node(value);
-    if (node == nullptr || node->kind != GCNodeKind::Bind) {
+    if (node == nullptr || graph.view().kindOf(value) != camel::graph::NodeKind::Bind) {
         return ClosureAt{};
     }
     // A bind names its target graph, not a function value: the one the callee side reads is the
@@ -585,10 +586,10 @@ NodeResources Resolver::node(const GCGraph &graph, gc_node_ref_t ref) const {
 }
 
 NodeResources Resolver::accessesOf(const GCGraph &graph, gc_node_ref_t ref) const {
-    switch (graph.node(ref)->kind) {
-    case GCNodeKind::Oper:
+    switch (graph.view().kindOf(ref)) {
+    case camel::graph::NodeKind::Oper:
         return oper(graph, ref);
-    case GCNodeKind::Func: {
+    case camel::graph::NodeKind::Func: {
         const auto norm    = graph.normInputsOf(ref);
         const auto *callee = program_.calleeOf(graph, ref);
         if (callee != nullptr && callee->funcType() != nullptr &&
@@ -626,11 +627,16 @@ NodeResources Resolver::accessesOf(const GCGraph &graph, gc_node_ref_t ref) cons
                 }
             });
     }
-    case GCNodeKind::Call:
+    case camel::graph::NodeKind::Call:
         return call(graph, ref);
-    case GCNodeKind::Loop:
+    case camel::graph::NodeKind::Loop:
         return loop(graph, ref);
-    default:
+    case camel::graph::NodeKind::Data:
+    case camel::graph::NodeKind::Port:
+    case camel::graph::NodeKind::Bind:
+    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Gate:
+    case camel::graph::NodeKind::Each:
         // A copy is a new object nobody else refers to, and no other kind reaches a resource
         // through this node: the answer is the same one, so it is asked once (the copy is a
         // `Clone` by its shape, `camel/runtime/oper_shape.h`).
@@ -1076,22 +1082,21 @@ ValueOrigin Resolver::originOf(const GCGraph &graph, gc_node_ref_t ref) const {
             ref = *place;
             continue;
         }
-        const GCNode *node = graph.node(ref);
         // A copy and a construction make a value of their own: asked of the operator the node
         // names, or of the kind for the form the front end still builds
         // (`camel/runtime/oper_shape.h`).
         const camel::ops::OperShape shape = camel::runtime::shapeOfOperation(graph, ref);
         if (shape == camel::ops::OperShape::Clone || shape == camel::ops::OperShape::Construction ||
-            node->kind == GCNodeKind::Bind) {
+            graph.view().kindOf(ref) == camel::graph::NodeKind::Bind) {
             return ValueOrigin{ValueOrigin::Kind::Fresh, ref};
         }
-        switch (node->kind) {
-        case GCNodeKind::Port:
+        switch (graph.view().kindOf(ref)) {
+        case camel::graph::NodeKind::Port:
             return ValueOrigin{ValueOrigin::Kind::Port, ref};
-        case GCNodeKind::Oper:
-        case GCNodeKind::Func:
-        case GCNodeKind::Call:
-        case GCNodeKind::Loop: {
+        case camel::graph::NodeKind::Oper:
+        case camel::graph::NodeKind::Func:
+        case camel::graph::NodeKind::Call:
+        case camel::graph::NodeKind::Loop: {
             const ResultAlias result = this->node(graph, ref).result;
             if (result.kind == ResultAlias::Kind::Fresh) {
                 return ValueOrigin{ValueOrigin::Kind::Fresh, ref};
@@ -1105,7 +1110,11 @@ ValueOrigin Resolver::originOf(const GCGraph &graph, gc_node_ref_t ref) const {
             }
             return ValueOrigin{ValueOrigin::Kind::Unknown, ref};
         }
-        default:
+        case camel::graph::NodeKind::Data:
+        case camel::graph::NodeKind::Bind:
+        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Gate:
+        case camel::graph::NodeKind::Each:
             return ValueOrigin{ValueOrigin::Kind::Unknown, ref};
         }
     }
@@ -1148,17 +1157,16 @@ bool Resolver::mayAlias(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) 
 sem::ResultAlias Resolver::resultOf(const GCGraph &graph, gc_node_ref_t value) const {
     for (gc_cnt_t hops = 0; hops <= graph.nodeCount() && graph.containsNodeRef(value); ++hops) {
         value              = valueBehindGates(graph, value);
-        const GCNode *node = graph.node(value);
         // A copy and a construction make a value of their own: asked of the operator the node
         // names, or of the kind for the form the front end still builds
         // (`camel/runtime/oper_shape.h`).
         const camel::ops::OperShape shape = camel::runtime::shapeOfOperation(graph, value);
         if (shape == camel::ops::OperShape::Clone || shape == camel::ops::OperShape::Construction ||
-            node->kind == GCNodeKind::Bind) {
+            graph.view().kindOf(value) == camel::graph::NodeKind::Bind) {
             return sem::ResultAlias{.kind = ResultAlias::Kind::Fresh};
         }
-        switch (node->kind) {
-        case GCNodeKind::Port: {
+        switch (graph.view().kindOf(value)) {
+        case camel::graph::NodeKind::Port: {
             const auto norm = graph.normPorts();
             const auto at   = std::find(norm.begin(), norm.end(), value);
             // A with port or a capture is not a norm port of the footprint; the footprint has no
@@ -1168,10 +1176,10 @@ sem::ResultAlias Resolver::resultOf(const GCGraph &graph, gc_node_ref_t value) c
                                           .kind    = ResultAlias::Kind::Same,
                                           .operand = static_cast<uint8_t>(at - norm.begin())};
         }
-        case GCNodeKind::Oper:
-        case GCNodeKind::Func:
-        case GCNodeKind::Call:
-        case GCNodeKind::Loop: {
+        case camel::graph::NodeKind::Oper:
+        case camel::graph::NodeKind::Func:
+        case camel::graph::NodeKind::Call:
+        case camel::graph::NodeKind::Loop: {
             const ResultAlias result = this->node(graph, value).result;
             if (result.kind == ResultAlias::Kind::Fresh ||
                 result.kind == ResultAlias::Kind::Unknown) {
@@ -1186,7 +1194,11 @@ sem::ResultAlias Resolver::resultOf(const GCGraph &graph, gc_node_ref_t value) c
             }
             return sem::ResultAlias{.kind = ResultAlias::Kind::Unknown};
         }
-        default:
+        case camel::graph::NodeKind::Data:
+        case camel::graph::NodeKind::Bind:
+        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Gate:
+        case camel::graph::NodeKind::Each:
             return sem::ResultAlias{.kind = ResultAlias::Kind::Unknown};
         }
     }
@@ -1908,7 +1920,7 @@ std::string unnamedReasonOf(const Program &program, const GCGraph &graph, gc_nod
     if (node == nullptr) {
         return "the node cannot be read";
     }
-    if (node->kind == GCNodeKind::Oper) {
+    if (graph.view().kindOf(ref) == camel::graph::NodeKind::Oper) {
         const auto *body = graph.nodeBodyAs<GCOperBody>(ref);
         if (body == nullptr) {
             return "its operator declares nothing, so what it reaches is read conservatively";
@@ -1921,7 +1933,8 @@ std::string unnamedReasonOf(const Program &program, const GCGraph &graph, gc_nod
         }
         return "its declaration names no resource the analysis can read";
     }
-    if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Call) {
+    if (graph.view().kindOf(ref) == camel::graph::NodeKind::Func ||
+        graph.view().kindOf(ref) == camel::graph::NodeKind::Call) {
         const auto with = graph.withInputsOf(ref);
         const core::type::FunctionType *type =
             with.empty() ? nullptr : functionTypeOfValue(graph, valueBehindGates(graph, with[0]));
@@ -1986,8 +1999,8 @@ struct CallSite {
 
 CallSite declaredClauseAt(const Program &program, const GCGraph &graph, gc_node_ref_t ref) {
     CallSite site;
-    const GCNodeKind kind = graph.node(ref)->kind;
-    if (kind == GCNodeKind::Func) {
+    const camel::graph::NodeKind kind = graph.view().kindOf(ref);
+    if (kind == camel::graph::NodeKind::Func) {
         site.callee = program.calleeOf(graph, ref);
         if (site.callee == nullptr || site.callee->funcType() == nullptr) {
             return {};
@@ -2032,7 +2045,8 @@ std::optional<EffectContainment> effectContainmentViolation(
         if (node == nullptr) {
             continue;
         }
-        if (node->kind != GCNodeKind::Func && node->kind != GCNodeKind::Call) {
+        if (graph.view().kindOf(ref) != camel::graph::NodeKind::Func &&
+            graph.view().kindOf(ref) != camel::graph::NodeKind::Call) {
             continue;
         }
         const CallSite site = declaredClauseAt(program, graph, ref);
@@ -2191,10 +2205,11 @@ std::string namedNode(const Program &program, const GCGraph &graph, gc_node_ref_
     const GCNode *node = graph.node(ref);
     std::string what   = "a node";
     if (node != nullptr) {
-        if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Call) {
+        if (graph.view().kindOf(ref) == camel::graph::NodeKind::Func ||
+            graph.view().kindOf(ref) == camel::graph::NodeKind::Call) {
             const auto *callee = program.calleeOf(graph, ref);
             what = callee == nullptr ? std::string("a call") : "a call of '" + callee->name() + "'";
-        } else if (node->kind == GCNodeKind::Oper) {
+        } else if (graph.view().kindOf(ref) == camel::graph::NodeKind::Oper) {
             if (const auto *body = graph.nodeBodyAs<GCOperBody>(ref)) {
                 what = std::string(body->uri());
             } else {
@@ -2749,7 +2764,7 @@ bool footprintWrites(const GraphFootprint &footprint) {
 /// value does not (only the clause of its type says what it reaches).
 const GCGraph *calleeGraphOf(const Program &program, const GCGraph &graph, gc_node_ref_t ref) {
     const auto *node = graph.node(ref);
-    if (node == nullptr || node->kind != GCNodeKind::Func) {
+    if (node == nullptr || graph.view().kindOf(ref) != camel::graph::NodeKind::Func) {
         return nullptr;
     }
     return program.calleeOf(graph, ref);
