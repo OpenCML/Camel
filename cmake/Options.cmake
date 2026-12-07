@@ -60,6 +60,18 @@ add_platform_option(
     "JIT_TARGET_X64=0"
 )
 
+# A switch spelled as an environment variable is read the way the runtime reads one: the four words the
+# embedded interpreter accepts as true (src/stdlib/python/embed.h), in any case, and nothing else. One
+# rule written once, so a second switch of this family is a call and not a copy of the test.
+function(camel_env_flag_enabled name out)
+    string(TOLOWER "$ENV{${name}}" _camel_value)
+    if(_camel_value MATCHES "^(1|true|yes|on)$")
+        set(${out} TRUE PARENT_SCOPE)
+    else()
+        set(${out} FALSE PARENT_SCOPE)
+    endif()
+endfunction()
+
 # ========== Python embedding modules (python.cmo / pyplot.cmo / py_bridge*) ==========
 # Defined in cmake/options.json; CAMEL_SKIP_PYTHON=1 forces them off during configuration (higher priority than cache).
 option(
@@ -67,7 +79,8 @@ option(
     "Build python.cmo, pyplot.cmo, and py_bridge* (requires Python dev layout)"
     ON
 )
-if(DEFINED ENV{CAMEL_SKIP_PYTHON} AND "$ENV{CAMEL_SKIP_PYTHON}" MATCHES "^(1|ON|YES|TRUE)$")
+camel_env_flag_enabled(CAMEL_SKIP_PYTHON _camel_skip_python)
+if(_camel_skip_python)
     set(CAMEL_ENABLE_PYTHON OFF CACHE BOOL "disabled via CAMEL_SKIP_PYTHON" FORCE)
 endif()
 message(STATUS "CAMEL_ENABLE_PYTHON=${CAMEL_ENABLE_PYTHON}")
