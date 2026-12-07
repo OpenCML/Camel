@@ -1,0 +1,33 @@
+/**
+ * The module two programs beside this one import a walkable type from. A named type says how a loop
+ * walks it with `func operator for(v: V) => T..` (design principles 4.3, 5.7): the declaration lands
+ * in the operator group `__iter__`, and an import of this module is what brings that operator into
+ * the importing program's overloads (design principles 10.1).
+ *
+ * The answer is a stream, which a `for` reads one pull per round. An EACH walks the same space --
+ * every space a `for` walks is one an `each` walks, a stream included (docs/design-principles-log.cn.md,
+ * the undecided list's item 27) -- and that form is not written yet: the program beside this file
+ * exercises the `for` side until the stream core lands.
+ */
+
+export type Counter = {
+    lo: int,
+    hi: int
+}
+
+func counter_round(i: int, hi: int) => (int, int..)? {
+    return if i < hi then (i, counter_upto(i + 1, hi)) else null
+}
+
+func counter_upto(i: int, hi: int) => int.. {
+    return func () {
+        match counter_round(i, hi) {
+            case null => null
+            case pair => pair
+        }
+    }
+}
+
+export func operator for(c: Counter) => int.. {
+    return counter_upto(c.lo, c.hi)
+}

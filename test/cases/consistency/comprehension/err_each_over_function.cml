@@ -1,0 +1,6 @@
+// An `each` over a function value: a function has no elements, so the repetition is refused
+// with the same report a source without elements gets.
+func main() sync {
+    let g: (x: int) => int = func (x) { x + 1 }
+    println(each for x in g do x)
+}

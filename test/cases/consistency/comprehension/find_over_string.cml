@@ -1,0 +1,15 @@
+/**
+ * `find for` is an EACH whose join stops at the first round whose condition holds, so the space it
+ * walks is the space `each` and `for` walk (design principles 3.10): a string's code points, in
+ * order, one round per code point. The answer is the element of the round it stops at -- here the
+ * one-character string -- and null when no round's condition holds.
+ *
+ * This is the third word of the family over a string; `each` over the same value is
+ * `test/cases/consistency/comprehension/each_over_string.cml`, and the rounds are the same.
+ */
+func main() sync {
+    let s = 'h€a'
+    println(find for c in s if c == '€')
+    println(find for c in s if c == 'z')
+    println(find for c in s if c > 'i')
+}

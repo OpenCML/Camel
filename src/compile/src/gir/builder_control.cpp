@@ -2562,6 +2562,137 @@ Builder::EachCombiner Builder::eachJoinOf(const GCT::node_ptr_t &gct) {
     return combiner;
 }
 
+Type *Builder::iterableElements(
+    node_handle_t &iterable, Type *type, const GCT::node_ptr_t &expr, node_handle_t &streamed,
+    const char *originLabel) {
+    // An array gives its own elements along its first dimension. A string and a map give theirs
+    // through the `__iter__` operator their type declares (design principles 3.10, 11.1, 11.3):
+    // the code points of a string as one-character strings, and the (key, value) pairs of a map in
+    // key order. The operator is resolved like any other, by the type of the sequence; the
+    // repetition then takes the array it gives, on every back end, with one driver.
+    //
+    // A repetition over an array of any rank is the core's, and no module takes part in it: `t[i]`
+    // takes the i-th along the first dimension (design principles 5.4), so the round of a rank-1
+    // array is its element and the round of a higher-rank one is the row one dimension shorter
+    // (ArrayType::firstDimensionElement). The tensor module declares no `__iter__` for a numeric
+    // array (`tensor:iter`, sub-arrays along the first dimension): asking it here would make the
+    // iterable position an OPER node, which would hide a constant array's row count from
+    // `core.loopDomain` (runtime/core_facts.cpp, constantLength). Design principles 5.4 states it
+    // once, in the core, for every array (one thing, one spelling).
+    //
+    // `__iter__` reaches a compilation unit only if it imports the module that declares it, and
+    // the standard library's own array code compiles without it.
+    //
+    // One `__iter__` answers in one of two shapes, and the shape the operator answers with is what
+    // the repetition does (design principles 5.4: `for` also takes a value that turns into a
+    // stream): an array, which it takes as it takes any array, or a stream (`int..`), which a `for`
+    // walks one pull per round and an EACH has no form for -- `streamed` is that value, and the
+    // caller refuses it. A stream is a function value, so that form is written in Camel and not as
+    // a kernel: the string's and the map's `__iter__` are kernel operators, and a range's is the
+    // prelude function beside the type it belongs to (design principles 5.7).
+    //
+    // Nothing answering for a type is not reported here: the caller says it in its own words -- a
+    // `for` names the value and its type (`LoopSequenceNotIterable`), an `each` names the type
+    // (`ComprehensionSourceRefused`) -- so the one hole in the space is answered where each
+    // repetition reads it.
+    if (type == nullptr) {
+        return nullptr;
+    }
+    if (type->code() != TypeCode::Array) {
+        // A `__iter__` written in Camel, as the one call the repetition makes: the overload that
+        // takes this type, chosen by the type itself. Any other shape of declaration (a generic
+        // one, or one whose parameter is another type) is not this type's answer.
+        const auto camelIterableOf = [&](const compile_graph_ptr_t &graph) -> node_handle_t {
+            FunctionType *signature = graph != nullptr ? graph->funcType() : nullptr;
+            if (signature == nullptr || signature->withTypesCount() != 0 ||
+                signature->normTypesCount() != 1 || signature->normTypeAt(0) == nullptr ||
+                !signature->normTypeAt(0)->assignableFrom(type)) {
+                return nullptr;
+            }
+            node_handle_t call = createFuncDataNode(graph, false, true);
+            registerNodeOrigin(context_, call, expr, originLabel);
+            linkNodes(LinkType::Norm, iterable, call);
+            return call;
+        };
+        const auto camelIterableOfEntity = [&](const entity &written) -> node_handle_t {
+            using camel::core::module::detail::EntityAccess;
+            if (!EntityAccess::isGraphSet(written)) {
+                return nullptr;
+            }
+            for (const compile_graph_ptr_t &graph :
+                 *asCompileGraphSet(EntityAccess::graphSet(written))) {
+                if (node_handle_t call = camelIterableOf(graph)) {
+                    return call;
+                }
+            }
+            return nullptr;
+        };
+        node_handle_t elements = nullptr;
+        std::optional<oper_idx_ptr_t> resolved;
+        const std::vector<StaticArg> statics(1);
+        // `__iter__` is the operator group a `for` calls (design principles 4.3), and the operator
+        // is `for`: a program declares `func operator for(v: V): T..` and it lands in this group,
+        // exactly as `func operator []` lands in `__idx__`. What it declares is taken first, as the
+        // more specific overload (4.3), from the module the repetition is written in and from what
+        // it imports.
+        for (const compile_graph_ptr_t &graph : operatorOverloadsOf("__iter__").graphs) {
+            if ((elements = camelIterableOf(graph)) != nullptr) {
+                break;
+            }
+        }
+        // The group's kernel members -- a string's characters, a map's pairs -- answer for their
+        // own types: several overloads with no one OperId naming them, so the group is looked up by
+        // its name.
+        if (elements == nullptr) {
+            if (const auto iter = importedEntity("__iter__"); iter.has_value()) {
+                if (iter->isOperGroup()) {
+                    resolved = iter->operGroup()->resolve({}, {type}, statics);
+                } else {
+                    elements = camelIterableOfEntity(*iter);
+                }
+            }
+        }
+        if (resolved.has_value()) {
+            node_handle_t array = currGraph_->addOperNode(*resolved, 0);
+            stampPermissions(array);
+            registerNodeOrigin(context_, array, expr, originLabel);
+            linkNodes(LinkType::Norm, iterable, array);
+            elements = array;
+        }
+        if (elements == nullptr) {
+            // A named type's own module says how to walk it (design principles 5.7), which is
+            // where a range's stream stands: the prelude declares `Range` and its `for` together,
+            // and a program that walks a range imports neither. The module is the one the type's
+            // declaration records, so nothing is searched for by name.
+            for (const auto &[module, typeName] : declaringModulesOf({}, {type})) {
+                for (const auto &overload :
+                     exports_->exportedOperatorOverloads(*module, "__iter__")) {
+                    if ((elements = camelIterableOfEntity(overload.overloads)) != nullptr) {
+                        break;
+                    }
+                }
+                if (elements != nullptr) {
+                    break;
+                }
+            }
+        }
+        if (elements == nullptr) {
+            return nullptr;
+        }
+        Type *elementsType = valueTypeOf(nodeTypeOf(elements));
+        if (elementsType != nullptr && elementsType->code() == TypeCode::Stream) {
+            streamed = elements;
+            return tt::as_ptr<StreamType>(elementsType)->elemType();
+        }
+        GUARD(
+            elementsType != nullptr && elementsType->code() == TypeCode::Array,
+            "The elements of an iterable must be an array or a stream.");
+        iterable = elements;
+        type     = elementsType;
+    }
+    return tt::as_ptr<ArrayType>(type)->firstDimensionElement();
+}
+
 node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     ENTER("EACH");
     const EachCombiner combiner = eachJoinOf(gct);
@@ -2613,14 +2744,31 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // other lowering, which is the one wrong answer a test cannot see.
     const bool intervalSpace =
         spaceType != nullptr && rangeValueType() != nullptr && spaceType->equals(rangeValueType());
-    if (!intervalSpace && (spaceType == nullptr || spaceType->code() != TypeCode::Array)) {
-        // A source with no elements to take. A comprehension's source is refused where it is
-        // analysed when it is not an array (SemanticDiag::ComprehensionSourceRefused); this is the
-        // same answer for the forms that reach here.
-        diags_->of(SemanticDiag::ComprehensionSourceRefused)
-            .atOrigin(gct->eachSpace()->origin())
-            .commit(spaceType != nullptr ? spaceType->toString() : std::string("void"));
-        throw BuildAbortException();
+    // The space is an array, a range, or a value `for` walks (design principles 3.10): a string's
+    // code points, a map's pairs in key order, a tensor's rows, a value of a named type whose
+    // module declares `operator for`. An array and a range keep the two forms of the node -- a
+    // range's element is computed from its bounds and the round's number, and no array of it is
+    // built. Anything else is resolved by the one lookup a loop's `for` makes
+    // (`iterableElements`), and the rounds are the elements of the array it answers.
+    // A value that answers with a stream is refused today: that is a gap, not a shape. A stream is
+    // one of the spaces an EACH walks, as it is one a `for` walks (the owners' ruling, in
+    // `docs/design-principles-log.cn.md`'s undecided list, item 27 -- `each`, `find` and `race`
+    // take every space a `for` takes, the stream included), and this branch goes with the stream
+    // core. Until then the refusal is the report a source without elements gets, which is also the
+    // report a value with nothing to take gets.
+    node_handle_t streamed = nullptr;
+    node_handle_t space    = sequence;
+    Type *spaceElements    = nullptr;
+    if (!intervalSpace) {
+        spaceElements =
+            iterableElements(space, spaceType, gct->eachSpace(), streamed, "gir.each.space");
+        if (spaceElements == nullptr || streamed != nullptr) {
+            diags_->of(SemanticDiag::ComprehensionSourceRefused)
+                .atOrigin(gct->eachSpace()->origin())
+                .commit(spaceType != nullptr ? spaceType->toString() : std::string("void"));
+            throw BuildAbortException();
+        }
+        sequence = space;
     }
     // A range that is not written `a .. b` (a parameter, a call's answer, a range built by
     // `to_range`) has no pair of bounds among its inputs: the rounds are then the integers
@@ -2645,10 +2793,12 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     }
     // A round of a range is given the integer the bounds count: the element type of the array the
     // range stands for (the prelude's `to_array` gives `int[]`), so `x` in `[x for x in 0 .. 4]` is
-    // an `int`, exactly as it is when the range is turned into an array.
+    // an `int`, exactly as it is when the range is turned into an array. A space of any other kind
+    // has the elements `iterableElements` answered: an array's own, or the ones a `__iter__`
+    // overload gives for a string's code points or a map's pairs.
     Type *elementType = intervalSpace
                             ? tt::as_ptr<ArrayType>(rangeArrayType())->firstDimensionElement()
-                            : tt::as_ptr<ArrayType>(spaceType)->firstDimensionElement();
+                            : spaceElements;
 
     // The body (and, when the rounds are told apart, the condition) is a region of this graph, and
     // the round's element is its port: the name the comprehension binds reads it, and the region
@@ -3166,140 +3316,9 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     node_handle_t sequence    = nullptr;
     node_handle_t spaceDirect = nullptr;
     Type *elementType      = nullptr;
-    // The element type of a sequence a loop iterates: an array gives its own elements along its
-    // first dimension, and a string and a map give theirs through the `__iter__` operator their
-    // type declares (design principles 3.10, 11.1, 11.3): the code points of a string as
-    // one-character strings, and the (key, value) pairs of a map in key order. The operator is
-    // resolved like any other, by the type of the sequence; the loop then iterates the array it
-    // gives, on every back end, with one driver.
-    //
-    // A `for` over an array of any rank is the core's, and no module takes part in it: `t[i]`
-    // takes the i-th along the first dimension (design principles 5.4), so the round of a rank-1
-    // array is its element and the round of a higher-rank one is the row one dimension shorter
-    // (ArrayType::firstDimensionElement). The tensor module declares no `__iter__` for a
-    // numeric array (`tensor:iter`, sub-arrays along the first dimension): asking it here
-    // would make the iterable position an OPER node, which would hide a constant array's row count
-    // from `core.loopDomain` (runtime/core_facts.cpp, constantLength). Design principles 5.4
-    // states it once, in the core, for every array (one thing, one spelling).
-    //
-    // `__iter__` reaches a compilation unit only if it imports the module that declares it, and
-    // the standard library's own array code compiles without it.
-    //
-    // One `__iter__` answers in one of two shapes, and the shape the operator answers with is what
-    // the loop does (design principles 5.4: `for` also takes a value that turns into a stream): an
-    // array, which the loop iterates as it iterates any array, or a stream (`int..`), which it
-    // walks one pull per round. A stream is a function value, so that form is written in Camel and
-    // not as a kernel: the string's and the map's `__iter__` are kernel operators, and a range's is
-    // the prelude function beside the type it belongs to (design principles 5.7). `streamed` is
-    // that value when the operator answered with a stream, and the caller builds that loop -- a
-    // `while` -- instead of the array one.
-    const auto iterableElementType = [&](node_handle_t &iterable,
-                                         const GCT::node_ptr_t &expr,
-                                         node_handle_t &streamed) -> Type * {
-        Type *type = valueTypeOf(nodeTypeOf(iterable));
-        if (type == nullptr) {
-            diags_->of(SemanticDiag::LoopSequenceNotIterable)
-                .atOrigin(expr->origin())
-                .commit(sourceTextOf(expr), std::string("void"));
-            throw BuildAbortException();
-        }
-        if (type->code() != TypeCode::Array) {
-            // A `__iter__` written in Camel, as the one call the loop makes: the overload that
-            // takes this type, chosen by the type itself. Any other shape of declaration (a
-            // generic one, or one whose parameter is another type) is not this type's answer.
-            const auto camelIterableOf = [&](const compile_graph_ptr_t &graph) -> node_handle_t {
-                FunctionType *signature = graph != nullptr ? graph->funcType() : nullptr;
-                if (signature == nullptr || signature->withTypesCount() != 0 ||
-                    signature->normTypesCount() != 1 || signature->normTypeAt(0) == nullptr ||
-                    !signature->normTypeAt(0)->assignableFrom(type)) {
-                    return nullptr;
-                }
-                node_handle_t call = createFuncDataNode(graph, false, true);
-                registerNodeOrigin(context_, call, expr, "gir.loop.iter");
-                linkNodes(LinkType::Norm, iterable, call);
-                return call;
-            };
-            const auto camelIterableOfEntity = [&](const entity &written) -> node_handle_t {
-                using camel::core::module::detail::EntityAccess;
-                if (!EntityAccess::isGraphSet(written)) {
-                    return nullptr;
-                }
-                for (const compile_graph_ptr_t &graph :
-                     *asCompileGraphSet(EntityAccess::graphSet(written))) {
-                    if (node_handle_t call = camelIterableOf(graph)) {
-                        return call;
-                    }
-                }
-                return nullptr;
-            };
-            node_handle_t elements = nullptr;
-            std::optional<oper_idx_ptr_t> resolved;
-            const std::vector<StaticArg> statics(1);
-            // `__iter__` is the operator group a `for` calls (design principles 4.3), and the
-            // operator is `for`: a program declares `func operator for(v: V): T..` and it lands in
-            // this group, exactly as `func operator []` lands in `__idx__`. What it declares is
-            // taken first, as the more specific overload (4.3), from the module the loop is
-            // written in and from what it imports.
-            for (const compile_graph_ptr_t &graph : operatorOverloadsOf("__iter__").graphs) {
-                if ((elements = camelIterableOf(graph)) != nullptr) {
-                    break;
-                }
-            }
-            // The group's kernel members -- a string's characters, a map's pairs -- answer for
-            // their own types: several overloads with no one OperId naming them, so the group is
-            // looked up by its name.
-            if (elements == nullptr) {
-                if (const auto iter = importedEntity("__iter__"); iter.has_value()) {
-                    if (iter->isOperGroup()) {
-                        resolved = iter->operGroup()->resolve({}, {type}, statics);
-                    } else {
-                        elements = camelIterableOfEntity(*iter);
-                    }
-                }
-            }
-            if (resolved.has_value()) {
-                node_handle_t array = currGraph_->addOperNode(*resolved, 0);
-                stampPermissions(array);
-                registerNodeOrigin(context_, array, expr, "gir.loop.iter");
-                linkNodes(LinkType::Norm, iterable, array);
-                elements = array;
-            }
-            if (elements == nullptr) {
-                // A named type's own module says how to walk it (design principles 5.7), which is
-                // where a range's stream stands: the prelude declares `Range` and its `for`
-                // together, and a program that walks a range imports neither. The module is the
-                // one the type's declaration records, so nothing is searched for by name.
-                for (const auto &[module, typeName] : declaringModulesOf({}, {type})) {
-                    for (const auto &overload :
-                         exports_->exportedOperatorOverloads(*module, "__iter__")) {
-                        if ((elements = camelIterableOfEntity(overload.overloads)) != nullptr) {
-                            break;
-                        }
-                    }
-                    if (elements != nullptr) {
-                        break;
-                    }
-                }
-            }
-            if (elements == nullptr) {
-                diags_->of(SemanticDiag::LoopSequenceNotIterable)
-                    .atOrigin(expr->origin())
-                    .commit(sourceTextOf(expr), type->toString());
-                throw BuildAbortException();
-            }
-            Type *elementsType = valueTypeOf(nodeTypeOf(elements));
-            if (elementsType != nullptr && elementsType->code() == TypeCode::Stream) {
-                streamed = elements;
-                return tt::as_ptr<StreamType>(elementsType)->elemType();
-            }
-            GUARD(
-                elementsType != nullptr && elementsType->code() == TypeCode::Array,
-                "The elements of an iterable must be an array or a stream.");
-            iterable = elements;
-            type     = elementsType;
-        }
-        return tt::as_ptr<ArrayType>(type)->firstDimensionElement();
-    };
+    // The elements of the sequence are the rounds, resolved in one place for the two repetitions
+    // (`iterableElements`): an array's own along its first dimension, or the array a `__iter__`
+    // overload answers for a string, a map, a tensor or a value of a named type.
     // `for i in a..b` reads the value the interval is (design principles 4.2, 5.4): the library's
     // `Range`, which turns into a stream through its own `__iter__` -- the same road a stream
     // written by the program takes. There is no loop form of an interval: `for i in 0..n` makes no
@@ -3321,7 +3340,15 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             return buildStreamLoop(gct, sequence, initial, stateTypes, declaredStates, carried);
         }
         node_handle_t streamed = nullptr;
-        elementType            = iterableElementType(sequence, expr, streamed);
+        elementType = iterableElements(sequence, sequenceType, expr, streamed, "gir.loop.iter");
+        if (elementType == nullptr) {
+            diags_->of(SemanticDiag::LoopSequenceNotIterable)
+                .atOrigin(expr->origin())
+                .commit(
+                    sourceTextOf(expr),
+                    sequenceType != nullptr ? sequenceType->toString() : std::string("void"));
+            throw BuildAbortException();
+        }
         if (streamed != nullptr) {
             // A sequence that answers with a stream is walked the same way a stream is.
             LEAVE("LOOP");
