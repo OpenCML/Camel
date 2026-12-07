@@ -803,6 +803,12 @@ class CmlPrinter {
             case camel::runtime::GCRegionKind::EachBody:
             case camel::runtime::GCRegionKind::EachCond:
             case camel::runtime::GCRegionKind::Atomic:
+            // A Dead region is a tombstone, not a construct: the region was dissolved, its nodes
+            // were moved to the region around it, and its owner was cleared (draft_regions.cpp), so
+            // no node is in one. The readers that walk regions pass over it for the same reason
+            // (block_form.cpp, canonical.cpp), and so does this validation: naming it would say the
+            // source holds a region it cannot.
+            case camel::runtime::GCRegionKind::Dead:
                 break;
             default:
                 fail(
