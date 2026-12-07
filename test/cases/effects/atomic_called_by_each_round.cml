@@ -1,0 +1,21 @@
+/**
+ * The block stands in the function an `each` body calls, not in the body itself: `withdraw` is the
+ * one that holds `account` under `do atomic`, and the rounds of `main`'s repetition only call it.
+ * Eight rounds add one through that block, so the counter is 8 -- a round that came between
+ * another's read and write inside `withdraw` would lose one of them and leave the counter below 8.
+ * The repetition's own graph holds no Atomic region; the answer still has to be exact.
+ */
+
+import state
+
+func withdraw(account: state::Ref<int>) sync {
+    each for round in [0] do atomic {
+        state::set(account, state::get(account) + 1)
+    }
+}
+
+func main() sync {
+    let account = state::ref(0)
+    each for round in 0 .. 8 do withdraw(account)
+    println(state::get(account))
+}
