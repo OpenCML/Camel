@@ -2435,7 +2435,8 @@ ca3922caf7e2f301 ok test/cases/compile/transforms/staged_pullback_captures.cml
 73a64d279b8e4797 ok test/cases/compile/transforms/stated_mean_axis_gradient_nonsquare_axis.cml
 db48ff93660a030f ok test/cases/compile/transforms/stated_mean_axis_gradient_square_axis.cml
 070a24e15257fc03 ok test/cases/compile/transforms/stated_mean_gradient.cml
-e99ec13a3047edc2 ok test/cases/compile/transforms/stated_min_axis_gradient_negative_axis.cml
+735114366ab8adda ok test/cases/compile/transforms/stated_min_axis_gradient_negative_axis.cml
+3d343d62bfeb240b ok test/cases/compile/transforms/stated_min_axis_gradient_tie.cml
 8aee7f1f791d0f0b ok test/cases/compile/transforms/stated_shape_loop_gradient.cml
 ec7a2d8c59b672bb ok test/cases/compile/transforms/stated_sum_answered_by_the_engine.cml
 acc75cbf8aabc0c3 ok test/cases/compile/transforms/stated_sum_axis_gradient.cml

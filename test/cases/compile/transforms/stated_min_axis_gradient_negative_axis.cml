@@ -5,8 +5,8 @@
 // axis now: an axis is a position counted from 0, and the row of this `[2, 3]` operand is axis `1`
 // (design principles 5.4). The numbers the old spelling read are the ones the same program gives
 // with `min<1, false>`: lanes `[1.0, 4.0]`, value `5.0`, and the tie's gradient
-// `[[0.0, 1.0, 1.0], [0.0, 1.0, 0.0]]` -- a reading this case no longer takes, because a fault case
-// reads the refusal and nothing after it.
+// `[[0.0, 1.0, 1.0], [0.0, 1.0, 0.0]]` -- `stated_min_axis_gradient_tie.cml` is that reading now,
+// and this case reads the refusal instead, because a fault case reads nothing after it.
 //
 // The differentiation is what makes the fault worth reading here rather than only at the operator:
 // the negative axis is written in a body `grad` differentiates, so the run that meets it is the one

@@ -174,13 +174,28 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stated_min_axis_gradient_negative_axis"
-desc = "A negative axis inside a differentiated body is a fault of kind InvalidArgument: `min<-1, false>(x)` over a `[2, 3]` operand used to take each row's minimum, and an axis is a position counted from 0 now, so the run refuses the axis and names it. The reading is taken where the tangent path runs, because the axis is written in the body `grad` differentiates; the lane minimum the old spelling meant is `min<1, false>` and is not what this case reads."
+desc = "A negative axis inside a differentiated body is a fault of kind InvalidArgument: `min<-1, false>(x)` over a `[2, 3]` operand used to take each row's minimum, and an axis is a position counted from 0 now, so the run refuses the axis and names it. The reading is taken where the tangent path runs, because the axis is written in the body `grad` differentiates; the lane minimum the old spelling meant is `min<1, false>`, which is not what this case reads -- the tie's gradient along that axis is `stated_min_axis_gradient_tie`."
 kind = "negative"
 case = "../../../cases/compile/transforms/stated_min_axis_gradient_negative_axis.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 1
 expect_output_contains = ["the axis -1 is negative: an axis is a position counted from 0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stated_min_axis_gradient_tie"
+desc = "The gradient of `sum(min<1, false>(x))` with a tie in one row: the lanes are `[1.0, 4.0]`, the value is `5.0`, and the gradient is `[[0.0, 1.0, 1.0], [0.0, 1.0, 0.0]]` -- both 1.0s in row 0 hold their lane's minimum, so each of them gets the whole cotangent, and in row 1 only the 4.0 does. A law that kept the first tied position would answer `[[0.0, 1.0, 0.0], [0.0, 1.0, 0.0]]`, and one that shared the cotangent out would answer `[[1.0, 1.0, 1.0], [0.0, 1.0, 0.0]]`; `tie=true` is the engine's answer against the first of the three and `same=true` is the library's answer against the engine's, so the number is read, not only agreed on."
+kind = "behavior"
+case = "../../../cases/compile/transforms/stated_min_axis_gradient_tie.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 0
+expect_output_contains = ["min<1> tie: value=5.0", "same=true", "tie=true"]
+expect_stderr_contains = ["sum_axis_stated_t", "where_t"]
+expect_output_not_contains = ["skip="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
