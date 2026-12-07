@@ -156,7 +156,7 @@ layRegionGate(GraphDraft &draft, uint32_t region, std::span<const gc_node_ref_t>
             join = owner;
         }
         reader           = join != kInvalidNodeRef ? join : owner;
-        const auto reads = [&draft](std::span<const gc_node_ref_t> inputs, gc_node_ref_t target) {
+        const auto reads = [](std::span<const gc_node_ref_t> inputs, gc_node_ref_t target) {
             return std::ranges::find(inputs, target) != inputs.end();
         };
         readerReadsGiven =

@@ -783,7 +783,7 @@ bool sameContent(const GCGraph &before, const GCGraph &after) {
     // under `equals` (the names in a type's key erased) are the same content, which is the whole
     // point of a type having no identity but its structure.
     const auto &table    = camel::core::type::TypeTable::instance();
-    const auto sameNodes = [&sameArray, &table](const GCNode *x, const GCNode *y, size_t n) {
+    const auto sameNodes = [&table](const GCNode *x, const GCNode *y, size_t n) {
         if (n == 0) {
             return true;
         }

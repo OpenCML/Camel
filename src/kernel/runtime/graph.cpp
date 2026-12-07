@@ -3078,7 +3078,7 @@ uint64_t GCGraph::nodeContentHash(gc_node_ref_t ref) const {
         }
     };
     const auto mixValue  = [&mix](const auto &value) { mix(&value, sizeof(value)); };
-    const auto mixInputs = [&mix, &mixValue](std::span<const gc_node_ref_t> inputs) {
+    const auto mixInputs = [&mixValue](std::span<const gc_node_ref_t> inputs) {
         mixValue(static_cast<uint64_t>(inputs.size()));
         for (gc_node_ref_t input : inputs) {
             mixValue(input);

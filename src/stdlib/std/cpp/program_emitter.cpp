@@ -141,12 +141,6 @@ GCGraph *functionConstant(const GCGraph *graph, gc_node_ref_t ref) {
     return function != nullptr ? function->graph() : nullptr;
 }
 
-/// Whether a graph is the entry the language writes as `main`. A specialized spelling of it keeps
-/// that name with a `$` suffix, as every function's does.
-bool isEntryName(const std::string &name) {
-    return name == "main" || name.rfind("main$", 0) == 0;
-}
-
 const char *kindName(GCNodeKind kind) {
     // The kinds are named once (`camel/runtime/oper_shape.h#storedKindName`), which is also where a
     // kind that stands for one of the four operators is named by the operator -- the table a back
@@ -207,13 +201,12 @@ ProgramEmitter::Entry ProgramEmitter::findEntry(GCGraph *root) const {
 
     const auto *callNode = call != kInvalidNodeRef ? root->node(call) : nullptr;
     if (callNode != nullptr && callNode->kind == GCNodeKind::Func) {
-        // The graph it names is the entry, and it is main: found by the name the node carries,
-        // not by the shape of the call (a specialized spelling keeps the `$` suffix).
+        // The graph it names is the entry: a FUNC node is the call, and its graph is the entry the
+        // pipeline settled (a specialized spelling keeps the `$` suffix).
         // The entry is the pipeline's, not the callee's name: std::opt specializes (or renames)
         // the entry graph, so a name test refuses every optimized program. Program::root is the
         // graph the pipeline starts from, and after std::opt the root graph *is* the entry (its
-        // DOT label is main), so that is what the writer emits. The name isEntryName reads is
-        // kept as a check by the caller of this method, never as the decision.
+        // DOT label is main), so that is what the writer emits.
         entry.main = parts_.program->root();
         if (entry.main == nullptr) {
             throw Refusal{root, call, "the program has no call of 'main' std::cpp can find", false};
