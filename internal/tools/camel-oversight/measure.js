@@ -106,6 +106,56 @@ async function readingScope(git, line) {
     }
 }
 
+/// The card table at `line`, read with the functions the promotion reads it with
+/// (scripts/lib/promotion-cards.mjs, taken from `line` itself like reading-scope above), so the reminder
+/// and the promotion cannot disagree on which case a card owns. A back end is what the runner's
+/// vocabulary says: the top-level `run_<name>` keys of test/vars.toml (`isBackEndName` in
+/// test/tools/run-tests.mjs reads the same keys). Answers `{ owns(plan, test), file }`, or `{ error }`.
+const CARD_FILES = ['scripts/lib/promotion-cards.mjs', 'scripts/lib/case-name-parts.mjs'] // the module and what it imports
+const CARD_MODULES = new Map() // the blobs' names -> the module
+async function cardsAtTip(git, line, dir) {
+    try {
+        const blobs = []
+        for (const file of CARD_FILES) blobs.push(await git(['rev-parse', `${line}:${file}`]))
+        const key = blobs.map((blob) => blob.slice(0, 12)).join('-')
+        if (!CARD_MODULES.has(key)) {
+            const root = path.join(os.homedir(), '.camel-oversight', 'hot', `promotion-cards-${key}`)
+            const entry = path.join(root, CARD_FILES[0])
+            if (!existsSync(entry)) {
+                for (const file of CARD_FILES) {
+                    mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
+                    writeFileSync(path.join(root, file), await git(['show', `${line}:${file}`]))
+                }
+                writeFileSync(path.join(root, 'package.json'), '{"type":"module"}\n')
+            }
+            CARD_MODULES.set(key, await import(pathToFileURL(entry).href))
+        }
+        const cards = CARD_MODULES.get(key)
+        const backEnds = new Set()
+        for (const row of (await git(['show', `${line}:test/vars.toml`])).split('\n')) {
+            if (/^\s*\[/.test(row)) break
+            const m = /^\s*run_([A-Za-z0-9_]+)\s*=/.exec(row)
+            if (m) backEnds.add(m[1])
+        }
+        const isBackEnd = (name) => backEnds.has(name)
+        const files = (await git(['ls-tree', '--name-only', line, `${dir}/`]))
+            .split('\n')
+            .map((name) => name.trim())
+            .filter((name) => cards.CARD_TABLE_NAME.test(path.posix.basename(name)))
+            .sort()
+        if (files.length === 0) return { owns: () => false, file: null }
+        const file = files[files.length - 1]
+        const { rows } = cards.parseCardTable(await git(['show', `${line}:${file}`]))
+        const byCase = cards.cardsByCase(rows, isBackEnd)
+        return {
+            owns: (plan, test) => cards.knownByCardOf([`${plan}\t${test}`], byCase, isBackEnd).knownByCard.length > 0,
+            file,
+        }
+    } catch (error) {
+        return { error: `the card table could not be read from ${line}: ${String(error && error.message ? error.message : error).split('\n')[0]}` }
+    }
+}
+
 /// Delivery branches with the commits of their own and whether they touch code: the build, the cases
 /// or the tools (the arrival class `build` or `read`). A branch of pure pages, reports and records
 /// is not judged for noise.
@@ -462,10 +512,11 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
                 subject: body.split('\n')[0],
             }
         }),
-        // The reds the newest promotion added to the table, and how long they have stood. A red the
-        // promotion found is either fixed or the merge that brought it is reverted; until one of the
-        // two happens it holds the line, so the age is the clock the rule watches. Read from the
-        // pushed line, like everything else here: a workspace on another branch cannot answer for it.
+        // The new reds of the newest promotion that no card answers for, and how long they have stood.
+        // A new red is fixed by the lane that owns it, or registered as a known red with evidence (a
+        // row of the card table); until one of the two happens the age is the clock the rule watches.
+        // Read from the pushed line, like everything else here: a workspace on another branch cannot
+        // answer for it.
         newReds: await remote(async () => {
             const dir = 'internal/reports'
             // The tables reach integration with the record that names them, so a reader that looked
@@ -493,11 +544,11 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
             }
             paired.sort((a, b) => b.n - a.n)
             const said = half.map((one) => one.said)
-            if (paired.length < 2) {
+            if (paired.length < 1) {
                 const more = said.length ? `; ${said.slice(0, 3).join('; ')}` : ''
-                return { read, unreadable: `integration at ${read} holds fewer than two promotions with both a record and a red table${more}` }
+                return { read, unreadable: `integration at ${read} holds no promotion with both a record and a red table${more}` }
             }
-            const [newest, previous] = paired
+            const [newest] = paired
             // A promotion above the newest complete pair is the one the reminder is about, and half of
             // it is missing: the whole reading is named as that half, rather than silently judging an
             // older pair as the newest.
@@ -505,27 +556,44 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
             if (above.length) {
                 return { read, unreadable: `integration at ${read} has ${above.join('; ')}` }
             }
-            // Each entry of the listing is the file's whole path already, so the table is named by it:
-            // prefixing the reports directory again named the directory twice, which git shows as
-            // nothing, so every table then read as empty.
-            const tableOf = async (one) => {
-                const text = await git(['show', `origin/integration:${one.table}`])
-                return new Set(
-                    text
-                        .split(/\r?\n/)
-                        .filter((line) => line.trim() && !line.startsWith('#'))
-                        .map((line) => line.split('\t').slice(0, 2).join('\t')),
-                )
+            // The promotion judged its own reds -- which are new, which a card already owns, which this
+            // reading measured for the first time -- and its record carries that judgment
+            // (`comparison.new_reds` and `new_red_names`, scripts/promote.mjs). The reminder reads it
+            // rather than diffing two red tables again: a second diff by per-back-end names counted the
+            // copies of a carded case as new reds the promotion had already answered for.
+            let record
+            try {
+                record = JSON.parse(await git(['show', `origin/integration:${newest.record}`]))
+            } catch (error) {
+                return { read, unreadable: `${newest.record} could not be read as a record (${String(error && error.message ? error.message : error).split('\n')[0]})` }
             }
-            const now = await tableOf(newest)
-            const before = await tableOf(previous)
-            const added = [...now].filter((key) => !before.has(key)).map((key) => key.split('\t'))
+            const count = record?.comparison?.new_reds
+            const names = Array.isArray(record?.new_red_names) ? record.new_red_names : []
+            if (typeof count !== 'number') {
+                return { read, unreadable: `${newest.record} carries no comparison.new_reds, so the promotion's own judgment cannot be read` }
+            }
+            if (names.length !== count) {
+                return { read, unreadable: `${newest.record} counts ${count} new red(s) but names ${names.length}` }
+            }
+            // `plan test`, as the record spells a red (`display` in scripts/promote.mjs).
+            const judged = names.map((name) => {
+                const text = String(name)
+                const cut = text.indexOf(' ')
+                return cut < 0 ? [text, ''] : [text.slice(0, cut), text.slice(cut + 1)]
+            })
+            // A card written after the promotion answers for its case from then on (the red is then a
+            // known red with evidence, which is what the rule asks for). The card table at the tip is
+            // read with the promotion's own functions, so the two cannot disagree on what a card owns.
+            const cards = await cardsAtTip(git, 'origin/integration', dir)
+            if (cards.error) return { read, unreadable: cards.error }
+            const reds = judged.filter(([plan, test]) => !cards.owns(plan, test))
             const at = Number(await git(['log', '-1', '--format=%ct', 'origin/integration', '--', newest.record]))
             return {
                 promotion: newest.n,
                 read,
-                tables: [newest.table, previous.table],
-                reds: added,
+                tables: [newest.record, cards.file].filter(Boolean),
+                reds,
+                carded: judged.length - reds.length,
                 sinceMinutes: at ? Math.round((Date.now() / 1000 - at) / 60) : null,
                 // The merges landed since that record: the range a bisect splits, when no bisect
                 // result names the one commit yet.
