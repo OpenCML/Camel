@@ -43,7 +43,17 @@ static bool readFile(const std::string &path, std::string &text) {
 }
 
 int main(int argc, char *argv[]) {
-    camel::ScopedRuntime camelRuntime;
+    // The runtime's construction is where the installation root is resolved, and a `CAMEL_HOME`
+    // that names no installation is refused there (install_layout.h). A setting that is wrong is a
+    // message about that setting; left uncaught it is an exception the program dies of, with the
+    // reader left to work out which of them did it.
+    std::unique_ptr<camel::ScopedRuntime> camelRuntime;
+    try {
+        camelRuntime = std::make_unique<camel::ScopedRuntime>();
+    } catch (const std::exception &error) {
+        std::cerr << "camel-ls: " << error.what() << "\n";
+        return 1;
+    }
 
 #ifdef _WIN32
     // LSP framing requires exact CRLF bytes; Windows text mode would translate
