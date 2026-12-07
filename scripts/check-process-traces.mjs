@@ -260,8 +260,19 @@ const alternatives = [
     '待审',
     '\\bthis lane\\b',
     '\\biron rule \\d+\\b',
-    // What the code used to be, in the words that narration uses.
+    // A state the code has left, in the words that narration uses. The English half is the same trace:
+    // the phrase that names a past state points at something the reader cannot see.
     '曾经|原本|暂时|当时',
+    '\\bused to be\\b',
+    // A schedule in the words the handover pages use for one: a list still open, a date that has not
+    // arrived, a document's section named as a constraint.
+    '未定清单|到那时',
+    '\\b[a-z][a-z-]*-(?:spec|note|plan)\\s+\\d+(?:\\.\\d+)?\\b',
+    // The label a decision of a design document carries without its year: `D6` is a ruling, not a
+    // fact about the code, and it has no year to make it look like a work item.
+    '\\bD[1-9][0-9]?\\b',
+    // Whose pen a change is inside: a division of labour, not a boundary of the code.
+    "\\boutside this change'?s (?:pen|scope)\\b",
     // The paper's own identifiers. `RQ` immediately followed by a digit is a research-question
     // label; no domain word has that shape, so it needs no noun around it. A venue with the year of
     // the submission, and the archive the manuscript is kept in, name the study a number was
