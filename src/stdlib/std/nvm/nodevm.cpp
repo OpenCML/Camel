@@ -22,6 +22,7 @@
 #include "camel/profile/profile.h"
 #include "camel/runtime/formal_slot.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/install.h"
 #include "camel/runtime/loop.h"
 #include "camel/utils/log.h"
 #include "execute/graph_caller.h"
@@ -1157,16 +1158,11 @@ slot_t NodeVMSchedPass::evalNativeOperator(
     return (*opFunc)(withView, normView, *context_);
 }
 
-namespace {
-
 using camel::execute::makePass;
-using camel::execute::PassKernel;
 
 /// `std::nvm`: the reference executor a pipeline runs a program on, and the fallback pass of a
 /// pipeline that produced no empty graph (AGENTS.md, "Pass Execution Model").
-const PassKernel nodeVmKernel("std:nvm", makePass<NodeVMSchedPass>());
-
-} // namespace
+CAMEL_PASS_KERNEL(nodeVmKernel, "std:nvm", makePass<NodeVMSchedPass>());
 
 namespace {
 
@@ -1180,14 +1176,16 @@ slot_t callOnReferenceExecutor(
     return vm.callGraph(program, graph, arguments, withArguments, closure);
 }
 
-/// Installs the caller while the program loads, so the pipeline can run a pass written in Camel
-/// without naming the executor it runs on (camel/execute/pass/detail/graph_caller.h). What is here
-/// is the caller and the installation, which is what `std::nvm` owns; the slot the pipeline reads
-/// it back from is the kernel's (src/kernel/execute/graph_caller.cpp).
-struct GraphCallerInstalled {
-    GraphCallerInstalled() { camel::execute::detail::setGraphCaller(&callOnReferenceExecutor); }
-};
-
-const GraphCallerInstalled graphCallerInstalled;
-
 } // namespace
+
+namespace camel::runtime::detail {
+
+/// The runtime's install entry, not a constructor: the pipeline can run a pass written in Camel
+/// without naming the executor it runs on (camel/execute/pass/detail/graph_caller.h) because the
+/// caller below is handed over here, when a host says the runtime is installed -- a static link
+/// that did not pull this file in leaves the slot empty instead of leaving a constructor uncalled.
+/// What is here is the caller, which is what `std::nvm` owns; the slot the pipeline reads it back
+/// from is the kernel's (src/kernel/execute/graph_caller.cpp), set through the header's interface.
+void installGraphCaller() { camel::execute::detail::setGraphCaller(&callOnReferenceExecutor); }
+
+} // namespace camel::runtime::detail

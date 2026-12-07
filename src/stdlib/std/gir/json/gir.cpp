@@ -659,10 +659,4 @@ PassMaker jgirPass() {
     };
 }
 
-namespace {
-
-using camel::execute::PassKernel;
-
-const PassKernel jsonGirKernel("std:jgir", jgirPass(), true);
-
-} // namespace
+CAMEL_PASS_KERNEL(jsonGirKernel, "std:jgir", jgirPass(), true);

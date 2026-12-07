@@ -2379,29 +2379,24 @@ const camel::runtime::Program *simplifyGraph(
     return finish(program);
 }
 
-namespace {
-
 using camel::execute::constantBudgetOf;
 using camel::execute::makePass;
-using camel::execute::PassKernel;
 
-const PassKernel constantFoldKernel(
-    "std:cxx::fold",
+CAMEL_PASS_KERNEL(
+    constantFoldKernel, "std:cxx::fold",
     [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         return std::make_unique<ConstantFoldPass>(ctx, constantBudgetOf(args));
     },
     true);
 
-const PassKernel
-    commonSubexpressionKernel("std:cxx::cse", makePass<CommonSubexpressionPass>(), true);
+CAMEL_PASS_KERNEL(
+    commonSubexpressionKernel, "std:cxx::cse", makePass<CommonSubexpressionPass>(), true);
 
-const PassKernel deadCodeKernel(
-    "std:cxx::dce",
+CAMEL_PASS_KERNEL(
+    deadCodeKernel, "std:cxx::dce",
     [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         return std::make_unique<DeadCodePass>(ctx, args.getBool("values_only"));
     },
     true);
 
-const PassKernel orderReductionKernel("std:cxx::order", makePass<OrderReductionPass>(), true);
-
-} // namespace
+CAMEL_PASS_KERNEL(orderReductionKernel, "std:cxx::order", makePass<OrderReductionPass>(), true);

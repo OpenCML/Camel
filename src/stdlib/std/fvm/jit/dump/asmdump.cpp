@@ -102,11 +102,6 @@ JitAsmDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) 
 #endif
 }
 
-namespace {
-
 using camel::execute::makePass;
-using camel::execute::PassKernel;
 
-const PassKernel jitAsmDumpKernel("std:fvm::jit_asm", makePass<JitAsmDumpPass>());
-
-} // namespace
+CAMEL_PASS_KERNEL(jitAsmDumpKernel, "std:fvm::jit_asm", makePass<JitAsmDumpPass>());

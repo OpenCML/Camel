@@ -134,6 +134,21 @@ add_custom_command(
 add_custom_target(camel_diagnostics_check DEPENDS "${PROJECT_BINARY_DIR}/diagnostics-registry.stamp")
 add_dependencies(camel_layout_blocks camel_diagnostics_check)
 
+# A pass kernel is a `CAMEL_PASS_KERNEL` macro in the file that implements the pass, and the
+# registries the install entries walk are collected from those macros: the kernel's table, walked by
+# `camel::runtime::install()`, and the standard module's, walked by the module's load entry
+# (scripts/generate-pass-kernel-registry.mjs). Nothing registers while a library loads, so a table
+# that no longer matches the macros is the only thing that can go missing -- and it is refused here,
+# before any block compiles, rather than as a pass the pipeline cannot find.
+find_program(CAMEL_PASS_KERNELS_NODE NAMES node nodejs REQUIRED)
+add_custom_target(
+    camel_pass_kernels_check
+    COMMAND "${CAMEL_PASS_KERNELS_NODE}" "${PROJECT_SOURCE_DIR}/scripts/generate-pass-kernel-registry.mjs" --check
+    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+    COMMENT "Checking the generated pass kernel tables against the CAMEL_PASS_KERNEL macros"
+    VERBATIM)
+add_dependencies(camel_layout_blocks camel_pass_kernels_check)
+
 # The target name already carries "lib": without this, the Unix prefix produces liblibcamel.so,
 # which the scripts (scripts/common.js: libName) do not find, so out/latest/libs stays empty and
 # the tools only run through the build-tree runpath.

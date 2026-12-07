@@ -215,11 +215,6 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
     return program;
 }
 
-namespace {
-
 using camel::execute::makePass;
-using camel::execute::PassKernel;
 
-const PassKernel topoNodeSeqKernel("std:topo_node_seq", makePass<TopoNodeSeqDumpPass>());
-
-} // namespace
+CAMEL_PASS_KERNEL(topoNodeSeqKernel, "std:topo_node_seq", makePass<TopoNodeSeqDumpPass>());

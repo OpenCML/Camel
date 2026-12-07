@@ -277,13 +277,11 @@ void ProfilePass::noteLoopsOf(const Program &program) {
     }
 }
 
-namespace {
-
-using camel::execute::PassKernel;
 using camel::execute::pathArgument;
 
-const PassKernel profileKernel(
-    "std:profile", [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
+CAMEL_PASS_KERNEL(
+    profileKernel, "std:profile",
+    [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         camel::profile::ReportOptions options;
         const int64_t top     = args.getInt("top");
         options.top           = top < 0 ? 0 : static_cast<size_t>(top);
@@ -303,5 +301,3 @@ const PassKernel profileKernel(
             args.getBool("commit_check_counts"),
             args.getBool("live_version_holders"));
     });
-
-} // namespace

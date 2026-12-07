@@ -73,7 +73,7 @@ const LIBRARY_DIRS = ['lib', 'stdlib']
     .map((dir) => path.join(SOURCE_ROOT, dir))
     .filter((dir) => fs.existsSync(path.join(ROOT, dir)))
 
-// What the two node generators read. A directory is copied whole, so a module or a source file added
+// What the node generators read. A directory is copied whole, so a module or a source file added
 // to it is read by the next run without this list naming it; a file is named where copying the
 // directory around it would carry the rest of the tree for nothing. A generator that grows an input
 // outside these entries fails loudly (`no such file under <copy>`) instead of comparing against a
@@ -81,7 +81,12 @@ const LIBRARY_DIRS = ['lib', 'stdlib']
 const SHADOW_DIRS = [
     ...LIBRARY_DIRS,
     path.join(SOURCE_ROOT, 'parse'),
-    path.join(SOURCE_ROOT, 'kernel/diagnostics'),
+    // The pass kernel tables are collected from every `.cpp` and `.h` under the kernel and the
+    // standard library. The library's whole tree is what LIBRARY_DIRS copies (`stdlib/`, the `.cml`
+    // sources and the C++ beside them); the kernel's is not, and a source file the copy left out
+    // would be a table with fewer kernels in it -- a comparison that looks like a stale file and is
+    // a short copy. The copy is also where the generator writes the tables.
+    path.join(SOURCE_ROOT, 'kernel'),
 ]
 const SHADOW_FILES = [
     'docs/stdlib-reference.md',
@@ -91,6 +96,7 @@ const SHADOW_FILES = [
     'docs/language/02_lexical.md',
     'scripts/stdlib-reference.mjs',
     'scripts/camel-for-ai.mjs',
+    'scripts/generate-pass-kernel-registry.mjs',
     'scripts/install-stamp.mjs',
     'test/tools/camel-arg.mjs',
 ]

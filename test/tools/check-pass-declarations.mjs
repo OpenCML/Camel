@@ -207,10 +207,22 @@ function passNameConstants() {
 
 const implementations = []
 {
-    // Every kernel is registered by the file that implements the pass, as a `PassKernel` object
-    // holding the Camel function's path (camel/execute/pass/registration.h), so the scan is the
-    // sources rather than one file: the pipeline reads the registry, and what it reads there is
-    // this set.
+    // Every kernel is registered by the file that implements the pass, and the registration holds
+    // the Camel function's path (camel/execute/pass/registration.h), so the scan is the sources
+    // rather than one file: the pipeline reads the registry, and what it reads there is this set.
+    //
+    // A kernel is written in one of two spellings. The core's and the standard module's are macro
+    // invocations, `CAMEL_PASS_KERNEL(name, uri, ...)`: the object a `const PassKernel` used to be
+    // is gone from `src/` because it registered while the library loaded, and the macro hands the
+    // same (name, URI) pair to a table instead (design, "the table is called by whoever loads
+    // it"). A source that is a module of its own still writes the object
+    // (`const PassKernel name("module:pass", ...)`, the test module's passes in `test/passes`),
+    // and it registers the same pair. Both are read, so the population below is the one it always
+    // was and the bijection is over every kernel in the tree.
+    const REGISTRATIONS = [
+        /CAMEL_PASS_KERNEL\(\s*[A-Za-z_][A-Za-z0-9_]*\s*,\s*([^,()]+?)\s*[,)]/g,
+        /\bPassKernel\s+[A-Za-z_][A-Za-z0-9_]*\(\s*([^,()]+?)\s*[,)]/g,
+    ]
     //
     // Most registrations write the name as a literal, and one does not: `std::nop` is named by
     // `NopPass::kName`, because the registration and the question "does this pipeline end without
@@ -230,11 +242,14 @@ const implementations = []
             const relative = path.relative(REPO_ROOT, file).replace(/\\/g, '/')
             const lines = text.split(/\r?\n/)
             // Over the whole text, not line by line: a registration may wrap its arguments onto a
-            // second line, and a scan that read lines would stop finding those kernels -- which is
-            // the same silence, in the population that has no problem.
-            for (const match of text.matchAll(
-                /PassKernel\s+[A-Za-z_][A-Za-z0-9_]*\(\s*([^,()]+?)\s*[,)]/g
-            )) {
+            // second line (the macro's name and URI are on different lines in several files, and
+            // every test module registration wraps its constructor), and a scan that read lines
+            // would stop finding those kernels -- which is the same silence, in the population
+            // that has no problem.
+            const found = REGISTRATIONS.flatMap((pattern) => [...text.matchAll(pattern)]).sort(
+                (left, right) => left.index - right.index
+            )
+            for (const match of found) {
                 const index = text.slice(0, match.index).split('\n').length - 1
                 const trimmed = (lines[index] ?? '').trim()
                 if (trimmed.startsWith('//') || trimmed.startsWith('*')) {

@@ -131,12 +131,7 @@ JitMirDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) 
 #endif
 }
 
-namespace {
-
 using camel::execute::makePass;
-using camel::execute::PassKernel;
 
-const PassKernel jitRmirDumpKernel("std:fvm::jit_rmir", makePass<JitRmirDumpPass>());
-const PassKernel jitMirDumpKernel("std:fvm::jit_mir", makePass<JitMirDumpPass>());
-
-} // namespace
+CAMEL_PASS_KERNEL(jitRmirDumpKernel, "std:fvm::jit_rmir", makePass<JitRmirDumpPass>());
+CAMEL_PASS_KERNEL(jitMirDumpKernel, "std:fvm::jit_mir", makePass<JitMirDumpPass>());
