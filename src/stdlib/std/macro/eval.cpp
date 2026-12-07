@@ -27,6 +27,7 @@
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/type/composite/func.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/function_call.h"
@@ -145,6 +146,30 @@ std::optional<CapturePort> capturePortOf(const GCGraph *graph, gc_node_ref_t ref
 std::optional<slot_t>
 constantCaptureSlot(const camel::runtime::Program &program, CapturePort capture, int depth);
 
+/// The tagged type (`T?` or `T!`) an operator node only takes apart, or nullptr when it does
+/// something else. The judgement is the operator's own declaration -- its traits and its
+/// signature -- and not the name the call happens to be spelled with: a pure operator with one
+/// ordinary parameter, no `with` parameter and no rest, whose result is that parameter's payload,
+/// is a projection. `:op/tag_is_null` (whose result is a `bool`) is not one, and a module that
+/// declares the same shape is one, whatever URI it writes.
+const TupleType *projectionInputOf(const camel::runtime::GCOperBody &body) {
+    const auto traits = camel::core::OperatorTable::instance().find(body.oper);
+    if (!traits.has_value() || !traits->pure) {
+        return nullptr;
+    }
+    const auto *signature = body.chosenSignature();
+    if (signature == nullptr || signature->normTypesCount() != 1 ||
+        signature->withTypesCount() != 0 || signature->hasRest() || signature->hasWithRest()) {
+        return nullptr;
+    }
+    const auto *tagged = asTagged(signature->normTypeAt(0));
+    if (tagged == nullptr || !tagged->isTagged() ||
+        tagged->payloadType() != signature->exitType()) {
+        return nullptr;
+    }
+    return tagged;
+}
+
 /// The static slot of the constant input `nodeRef` of `graph` stands for: a static DATA node, or a
 /// capture of `graph` that is bound to one constant at every place the graph is entered or its
 /// function value is made. A capture is part of the function's value, so a capture bound to a
@@ -183,22 +208,18 @@ std::optional<slot_t> constantSlotOf(
         // already knows. A tagged constant that has failed, or is null, has no payload to hand on
         // and stays a run-time call. This is the same judgement as every other constant here: a
         // node whose inputs are constant and whose operator only takes the inputs apart is
-        // constant, and nothing is decided by the name of a call.
+        // constant, and nothing is decided by the name of a call. The declaration says which
+        // operators those are (pure, one ordinary parameter, result is its payload); the value
+        // says which tagged form was in hand, by its type.
         const auto *body      = graph->nodeBodyAs<GCOperBody>(nodeRef);
         const auto normInputs = graph->normInputsOf(nodeRef);
         if (body != nullptr && normInputs.size() == 1 && graph->withInputsOf(nodeRef).empty()) {
-            const std::string_view uri = body->uri();
-            const bool isFallible =
-                uri == camel::core::kWellKnownOperatorUris[camel::core::oper::TagErrorValue];
-            const bool isNullable =
-                uri == camel::core::kWellKnownOperatorUris[camel::core::oper::TagNullValue] ||
-                uri == camel::core::uri::TagUnwrap;
-            if (isFallible || isNullable) {
+            if (const auto *tagged = projectionInputOf(*body)) {
                 const auto inner = constantSlotOf(program, graph, normInputs.front(), depth + 1);
                 if (!inner.has_value()) {
                     return std::nullopt;
                 }
-                if (isFallible) {
+                if (tagged->isFallible()) {
                     if (camel::core::rtdata::isErrorValue(*inner)) {
                         return std::nullopt;
                     }
