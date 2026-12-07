@@ -2,18 +2,21 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The pass of oper_shape.h: one line per form the program uses, in sorted order, and nothing else
- * about the program.
+ * The pass of oper_shape.h: one line per form the program uses, in sorted order, then one count per
+ * form -- the number of nodes that named it -- and nothing else about the program.
  *
- * The reading is a *set* rather than a count, so a graph this pass does not own (a library's, or a
+ * The shape lines are a *set* and not a count, so a graph this pass does not own (a library's, or a
  * node an unrelated edit adds) contributes no line of its own, and the same program read twice
- * prints the same lines in the same order.
+ * prints the same lines in the same order. The counts are the half the set cannot answer: two
+ * writings of one operator make one line, so a program that stopped writing one of them leaves the
+ * set unchanged, and a reading that has to hold both writings of an operator in place counts the
+ * nodes that named it.
  *
  * Before those lines it prints the shape registry's own answers (`[SHAPE_REGISTRY]`), once: the
  * statement of a shape, the shape read back off the record, the refusal a completed record gives a
  * second, different statement, and whether the load published the shapes the kernel stated. That
  * half is about the registry and not about the program, so it reads the same for every case, and it
- * is here because the registry's only reader in the tree is this question ("which of the four does
+ * is here because the registry's only reader in the tree is this question ("which of the six does
  * this node perform").
  */
 
@@ -24,6 +27,7 @@
 #include "camel/runtime/graph.h"
 
 #include <format>
+#include <map>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -172,6 +176,9 @@ const camel::runtime::Program *
 OperShapeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     checkShapeRegistry(os);
     std::set<std::string> lines;
+    // The form of each writing, and how many nodes named it: `form` is the operator's own name, so
+    // the two writings of one operation land in the same entry, which is what the count line is for.
+    std::map<std::string, int> writings;
     for (auto *graph : program->graphs()) {
         if (!graph->hasNodePayload()) {
             continue;
@@ -194,10 +201,17 @@ OperShapeTestPass::apply(const camel::runtime::Program *program, std::ostream &o
                     "[OPER_SHAPE] {} shape={}",
                     form,
                     shapeText(camel::execute::shapeOfOperation(*graph, ref))));
+            ++writings[form];
         }
     }
     for (const std::string &line : lines) {
         os << line << "\n";
+    }
+    // The count of each form, after the shapes and in the same order the form names sort in: a
+    // program that writes one operation two ways answers one shape line and `nodes=2` here, so a
+    // writing that stopped building the operator is a reading and not an assumption.
+    for (const auto &[form, count] : writings) {
+        os << std::format("[OPER_SHAPE_COUNT] {} nodes={}\n", form, count);
     }
     return program;
 }
