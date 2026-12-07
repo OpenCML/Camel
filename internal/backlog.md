@@ -4017,3 +4017,14 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
 | `C-1204-277` | **AST 记录五条继承陈旧**：`src/stdlib/array.cml`、`src/stdlib/prelude.cml`、`test/cases/compile/stream/range_step.cml`、`range_step_runtime.cml`、`test/cases/para/core/ordered_operators_inline.cml` | `-Check ast-hashes`: `{"status":"stale","stale":5,"mismatch":5,"missing":0,"gone":0}`；与 front-end-small 那笔无关（它改的九条 0 mismatch） | 待派（合并位下一批补，`-Check` 为准） |
 
 - **`C-1204-269` 结论更新**：断环的正解是“**LOOP 遍历区间用 `LoopIterableForm::Interval`，不物化**”；实测卡在**前端没为 `a..b` 保留那对 bounds**（`graph.h:981-985` 要静态 pair 的 components 0/1，而 `buildCollectedLoop` 手里只有 `Range` 值，`builder_control.cpp:2634-2637`）。三轮尝试的原文留档：`UnresolvedReference`（dref 不是算子）→ `SIGABRT`（`:range/ints` 要 start/stop/step，`operator_rules.cpp:1619-1632`）→ Range 值不是 pair。**教训：节点契约先读、再改。**
+
+### 08:00 CST 三张卡（区间 LOOP 的卡点、原子块丢 effect、打印器两处）
+
+| 卡 | 现象 | 读数 / 位置 |
+|---|---|---|
+| `C-1204-278` | **推导式的区间源仍未走区间形式的 LOOP**（不物化仍是目标）：`buildCollectedLoop` 拿不到“这条 LOOP 是不是区间形态”，而区间形态下**体 port 收的是元素**（`loop.cpp:455-473` 要求 port assignable from `Int64`），EACH 那条路收的是轮号再 `range_nth` ⇒ 形态与体的元素来源必须一起决定 | 唯一未知已缩到一处：`exec_plan.cpp:354-398` 在 `intervalIterates` 时按 `intervalBoundsOf(valueBehindGates(norm.front()))` 取两端、取不到就 `throw`；而 `intervalBoundsOf`（`graph.cpp:2043-2061`）只认 `fillPayloadOf` 的“值 + slot 0/1”。**第三笔 = 给它加“两个整数 Norm 输入”的后备路（`D-1207-58` ② 已授权），`exec_plan`/`loop.cpp`/前端不动** |
+| `C-1204-279` | **原子块就是整个函数体时，建图丢掉一条 `:io/println` 的 effect**：`p2`（`atomic{println(1); println(2)}`）的图里只剩一条 println，原程序直接跑只输出 `2` | `std::jgir` 可见；与打印器无关、与 `cml.cpp` 打印改动无关（`src/compile` 未动）；归属：块/区的 effect 归属 |
+| `C-1204-270`（补充） | `atomic.cml_prints_the_block` 的红**在打印器、不在期望**：①块被拆成“每语句一个 `atomic (…) { }`”；②块**之后**的语句整条丢（原用例丢 `println(3)`、`p1` 丢 `println(2)`、`p3` 丢 `println(3)`）；期望只断言“含 `atomic (console) {` 且两轮输出相同” | 图是对的：`region g1r1 atomic parent g1r0 locks ['console']`、恰好罩两条 println，`println(3)` 在根区 |
+
+- **三条既有红的归属**：`stream.nullable_null_cml` → `std::cml` 的 nullable/tag 打印线；`trans.cpp/named_struct_types`、`tensor_half` → `std::cpp` 发射器的记录打印与 tensor 构造线。**期望不动。**
+- **`map_result_order.tf` 不是新红**：底尖对照（把我四笔取下、同窗口 load 27）同样红、`cpu 8580 ms`；同一程序四窗 CPU 4158/3641（pass）对 7786/9169/8580（fail），`verification.ok: true`、stdout 逐字对 ⇒ 32 个 prl worker 的 CPU 记账落在高负载窗口上，按“负载窗口”记账，不归任何车道。

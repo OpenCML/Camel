@@ -122,6 +122,7 @@ uint64_t ownContentHash(const Program &program, const GCGraph &graph) {
             const auto *body = graph.nodeBodyAs<GCEachRef>(ref);
             h.u64(static_cast<uint64_t>(body->join));
             h.u64(body->spaceForm);
+            h.u64(body->unordered);
             break;
         }
         case GCNodeKind::Bind:
