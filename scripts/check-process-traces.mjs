@@ -166,16 +166,32 @@ const exts = new Set([
   '.mjs', '.js', '.ps1', '.sh', '.toml', '.txt', '.md', '.py',
 ]);
 
-// Pages that record a schedule rather than describe the program: a dispatch plan carries dated
-// rulings by name, the principles log is the log of the rulings, the roadmap is the order of the
-// work and the plan guide is how a plan is written. A date, a role and a host are what those pages
-// are for, so each is excluded by path -- the whole set in one place, so a new page that wants the
-// exemption has to be added here on purpose rather than by widening a pattern.
+// Pages whose subject is a record, and the table of them. Two kinds belong here.
+//
+// A page that records a schedule: a dispatch plan carries dated rulings by name, the principles log
+// is the log of the rulings, the roadmap is the order of the work and the plan guide is how a plan
+// is written. A date, a role and a host are what those pages are for.
+//
+// A page that records a reading: the benchmark trees keep the runs they measured and the data those
+// runs produced, and a technical page may be the record of one measurement -- the date, the machine
+// and the build are what its numbers are bounded by, so the numbers mean nothing without them. The
+// distinction is the subject of the page, not its extension: a `.md` that describes a mechanism is
+// still read, and every file the record pages do not name is judged as before, code or prose.
+//
+// Each is excluded by path, so a new page that wants the exemption has to be added here on purpose
+// rather than by widening a pattern.
 const logPages = [
   /^docs\/design\/.*\/plan[^/]*\.cn\.md$/,
   /^docs\/design-principles-log\.cn\.md$/,
   /^docs\/roadmap\.cn\.md$/,
   /^docs\/test-plans\.md$/,
+  // The benchmark trees' review records and the data files the runs produced. `paper-data` holds
+  // data and, beside it, the driver that writes it: only the data is a record, so the pattern names
+  // the file types a reading lives in and leaves every program to be judged as before.
+  /^benchmarks\/.*README[^/]*\.md$/,
+  /^benchmarks\/.*\/paper-data\/.*\.(csv|json|txt|md)$/,
+  // A technical page that is the record of one measurement of the JIT back end.
+  /^docs\/technical\/07_jit_architecture\.md$/,
 ];
 const isLogPage = (name) => logPages.some((one) => one.test(name));
 // A test plan's prose fields: what a person reads when deciding whether the case is the one they
