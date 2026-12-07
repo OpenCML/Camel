@@ -1,0 +1,24 @@
+/**
+ * A write, a `sync` block whose branch folds away, and then a written `each` -- the shape
+ * `rc00_seed30` has, with the repetition standing where that program's second `println` stands.
+ *
+ * Folding the block takes the place the first write holds in the chain, and the fold hands that
+ * place on before it erases anything: it writes a `GATE` that waits on the write, and what is
+ * written after the block waits on that gate (`pruneBranch`, the handover before its erases). So the
+ * write keeps a place -- here the `each` is what follows, and its sync predecessor is that gate --
+ * and its blank line prints. This case is the check that a fold beside a repetition leaves the
+ * writes written before it running: through the one pass, through the whole optimizer, and with the
+ * graph read as the fold leaves it.
+ */
+func note(x: int) => int sync {
+    println("r " + string(x))
+    return x
+}
+
+func main() sync {
+    println('')
+    if false then sync {
+        null
+    }
+    let _ = each for x in [1, 2] do note(x)
+}

@@ -590,3 +590,34 @@ backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["EACH[collect]"]
 expect_output_not_contains = ["LOOP for", "LOOP while"]
+
+# A fold beside a written repetition: the write before the folded block keeps its place. The fold
+# hands the place on as a `GATE` that waits on the write and that the statements after the block
+# wait on (`pruneBranch`'s handover runs before its erases), so the blank line prints -- with the
+# one pass that folds, with the whole optimizer, and with the graph read as the fold leaves it.
+[[tests]]
+name = "each_after_a_folded_block.reference"
+desc = "No pass: the blank line of the first write, then the repetition's two rounds."
+case = "../../../cases/opt/effects/each_after_a_folded_block.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "\nr 1\nr 2\n"
+
+[[tests]]
+name = "each_after_a_folded_block.opt"
+desc = "The whole optimizer: the folded block takes the first write's place in the chain and the place is handed on, so the blank line and both rounds stay."
+case = "../../../cases/opt/effects/each_after_a_folded_block.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "\nr 1\nr 2\n"
+
+[[tests]]
+name = "each_after_a_folded_block.fold_place"
+desc = "The graph the fold leaves: the repetition is an `EACH[collect]` with a body region, and nothing follows it but the gate that carries the block's place."
+case = "../../../cases/opt/effects/each_after_a_folded_block.cml"
+args = ["${case}", "std::cxx::fold", "std::jgir", "canonical=true", "std::nop"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["\"join\": \"collect\"", "\"kind\": \"EACH\"", "\"kind\": \"each_body\""]
