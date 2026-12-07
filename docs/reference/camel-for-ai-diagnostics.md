@@ -318,13 +318,13 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 **Semantic — warnings** (`SemanticDiag`) — 15
 
 | `ExitInUnusedBranch` | This '{0}' gives the value of the '{1}' it is in, and nothing uses that value: it does not leave the function. |
+| `EachFallbackToOrderedLoop` | '{0}' runs its rounds in the program's order: the resources its arms reach cannot be named, so no round can be shown to be safe to run before another. |
 | `UnusedFallibleValue` | This value has type '{0}' and nothing uses it: an error it holds is lost{1}. |
 | `NullTestNeverNull` | {0} has type '{1}', which is never null: this test is always {2}. |
 | `KnownNotNull` | '{0}' is known not to be null here (it has type '{1}'): the null case of '{2}' is never taken. |
 | `EnumVariantCaseRepeated` | The variant '{0}' is matched more than once; the later case is never taken. |
 | `MatchCaseAfterWildcard` | This case follows 'case _': it is never taken. |
 | `MatchWildcardRedundant` | Every variant of '{0}' is matched before 'case _': the wildcard is never taken. |
-| `TagHasNoReader` | The tag '{0}' is written, but none of the passes it names ({1}) is in the pipeline. |
 | `DimensionNameUsedOnce` | The dimension name '{0}' is written once in this signature, so it relates nothing. |
 | `TypeVariableUnused` | The type parameter '{0}' is declared at the head but never written in the signature. |
 | `NeverArgumentCall` | This call never runs: {0} has type 'never', and an argument is evaluated before the call it is written in. |
