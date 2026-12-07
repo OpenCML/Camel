@@ -571,3 +571,34 @@ expect_exit = 0
 expect_stdout_exact = "234\n3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
+
+# An interval comprehension is fused: the LOOP takes the pair of its two bounds and a round takes
+# `from + round`, so no array of the interval is ever built (design principles 4.2). The values are
+# the interval's own -- ascending, one round, two that name none, a thousand rounds, a condition --
+# and the allocation reading asks the large one instead of arguing.
+[[tests]]
+name = "comprehension.interval.is_the_loop_its_bounds_are"
+desc = "A comprehension over an interval is the loop over the two bounds it was written with: `[x for x in 0 .. 5]` is `[0, 1, 2, 3, 4]`, `3 .. 4` is one round, `5 .. 5` and `10 .. 0` name none (left closed, right open), a thousand rounds give 1000 elements, a condition keeps every hundredth, and two hundred thousand rounds that keep one element cost the result's blocks and not the space's."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/interval_values.cml"
+expect_exit = 0
+expect_output_contains = ["[0, 1, 2, 3, 4]", "[3]", "[]", "1000 0 999", "10 900", "1 199999 interval-costs-no-blocks"]
+expect_output_not_contains = ["interval-materialized", "[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+# The graph, not the values: the loop's space is the pair its bounds make and not the array the
+# prelude's `to_array` gives, so the program's graph names neither `to_array` nor the interval's
+# integer array (`:range/ints`). This is the shape the values alone cannot see.
+[[tests]]
+name = "comprehension.interval.builds_no_array_of_its_space"
+desc = "The interval is not materialised: the graph of an interval comprehension holds the `LOOP for` whose space is the pair of the two bounds, and no conversion of the interval to the array of its integers (`to_array`, `:range/ints`) is built for it."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/interval_values.cml"
+args = ["${case}", "std::gir", "std::nop"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["LOOP for"]
+expect_output_not_contains = ["to_array", "range/ints", "[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000

@@ -1,0 +1,29 @@
+/**
+ * A comprehension over an interval is a loop over its two bounds, not over an array of them
+ * (design principles 4.2): `[e for x in a .. b]` walks the rounds the bounds name, a round's
+ * element is `from + round`, and no array of the interval is built.
+ *
+ * The shapes below are the same shape: an ascending interval, one with a single round, two that
+ * name none (empty, and written the other way round -- left closed, right open), a thousand rounds,
+ * one kept element, and the same with a condition. `std::mem::blocks()` asks the large one instead
+ * of arguing: two hundred thousand rounds that keep one element allocate for the result, not for
+ * the space -- an array of the interval would be 1.6 MB, past the 256 bytes an array may keep
+ * inside its value, so it would take blocks of its own.
+ */
+
+func main() sync {
+    println([x for x in 0 .. 5])
+    println([x for x in 3 .. 4])
+    println([x for x in 5 .. 5])
+    println([x for x in 10 .. 0])
+
+    let thousand = [i for i in 0 .. 1000]
+    println(len(thousand), thousand[0], thousand[999])
+    let kept = [i for i in 0 .. 1000 if i % 100 == 0]
+    println(len(kept), kept[9])
+
+    let before = std::mem::blocks()
+    let one = [i for i in 0 .. 200000 if i == 199999]
+    let after = std::mem::blocks()
+    println(len(one), one[0], if after.allocs - before.allocs < 8 then "interval-costs-no-blocks" else "interval-materialized")
+}

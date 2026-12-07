@@ -3330,20 +3330,23 @@ class Builder {
     /// in a `T?` and stop at the first round that gave one: `if c then v else state` with `while
     /// state is null`, so the rounds after the hit are not started at all -- which is what a `find`
     /// is even when the rounds are not ordered (`docs/design/repetition`), and the round an ordered
-    /// `race` meets first. A range's space is materialized as the array it stands for (`to_array`,
-    /// the prelude's declaration): the EACH form computes a round's element from the two bounds and
-    /// the round's number, and a LOOP has no such round. `rangeValue` is the range's value when the
+    /// `race` meets first. A range's space is walked as the interval it is (design principles 4.2):
+    /// the LOOP takes the pair its two bounds make as its first normal input and a round takes
+    /// `from + round`, so no array of the range is ever built. The bounds are `intervalFrom` and
+    /// `intervalTo`, read from the space's own normal inputs -- the same two facts the EACH form
+    /// links -- and a range that has none to read is materialized as the array it stands for
+    /// (`to_array`, the prelude's declaration) instead. `rangeValue` is the range's value when the
     /// space is a range that is a value (the rounds are `0 .. range_count(r)` and the element of
-    /// round `k` is `range_nth(r, k)`), so the array materialized here is the rounds' numbers and
-    /// the name the arm writes is `range_nth` of the round; it is null when the space is an array,
-    /// whose elements are the arm's own. `orderedAs` is the word the repetition was written as
+    /// round `k` is `range_nth(r, k)`), so the interval walked is the rounds' numbers and the name
+    /// the arm writes is `range_nth` of the round; it is null when the space is an array, whose
+    /// elements are the arm's own. `orderedAs` is the word the repetition was written as
     /// (`comprehension`); the LOOP carries it as `repetition.ordered` (a symbol), so a pass can
     /// tell a LOOP that collects a repetition's rounds from a loop the program wrote.
     node_handle_t buildCollectedLoop(
         const GCT::node_ptr_t &gct, runtime::EachJoin join, node_handle_t sequence,
-        node_handle_t rangeValue, Type *elementType, Type *resultType, const arm_ptr_t &bodyPart,
-        const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made,
-        const std::string &orderedAs);
+        node_handle_t rangeValue, node_handle_t intervalFrom, node_handle_t intervalTo,
+        Type *elementType, Type *resultType, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
+        std::vector<draft_node_ref_t> &made, const std::string &orderedAs);
     /// The one place the written form of a repetition is mapped to the way its rounds join: `each`
     /// and the bracket comprehension collect by position (or keep, when a condition tells the
     /// rounds apart); `find` stops at the first round whose condition holds and `race` at the

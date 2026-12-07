@@ -2793,6 +2793,20 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         sequence  = intervalValue(zeroNode, count, gct->eachSpace());
         spaceNode = sequence;
     }
+    // An interval written `a .. b` is the one the builder made a `:range/to_range` call for with
+    // the step `1` -- the mark `intervalValue` leaves (builder_composition.cpp) -- and its two
+    // bounds are that call's normal inputs: read from the graph rather than from the shape of the
+    // source, so the same fact has one source here and in the EACH below. A comprehension that
+    // collects its rounds hands them to the LOOP it is built as, which walks the interval itself
+    // rather than an array of it. A range that is a value is not that: its step is its own, its
+    // rounds are counted and its element read by `range_nth`, and it keeps the array form.
+    node_handle_t intervalFrom = nullptr;
+    node_handle_t intervalTo   = nullptr;
+    if (intervalSpace && intervalLiteralNodes_.contains(
+                             {currGraph_.get(), static_cast<uint32_t>(nodeIdOf(spaceNode))})) {
+        intervalFrom = currGraph_->normInputNodeOf(spaceNode, 0);
+        intervalTo   = currGraph_->normInputNodeOf(spaceNode, 1);
+    }
     // A round of a range is given the integer the bounds count: the element type of the array the
     // range stands for (the prelude's `to_array` gives `int[]`), so `x` in `[x for x in 0 .. 4]` is
     // an `int`, exactly as it is when the range is turned into an array. A space of any other kind
@@ -2922,6 +2936,8 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
             combiner.join,
             sequence,
             runtimeRange ? rangeValue : nullptr,
+            intervalFrom,
+            intervalTo,
             elementType,
             resultType,
             bodyPart,
@@ -4668,8 +4684,9 @@ camel::core::OperId appendArrayOper() {
 
 node_handle_t Builder::buildCollectedLoop(
     const GCT::node_ptr_t &gct, runtime::EachJoin join, node_handle_t sequence,
-    node_handle_t rangeValue, Type *elementType, Type *resultType, const arm_ptr_t &bodyPart,
-    const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made, const std::string &orderedAs) {
+    node_handle_t rangeValue, node_handle_t intervalFrom, node_handle_t intervalTo,
+    Type *elementType, Type *resultType, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
+    std::vector<draft_node_ref_t> &made, const std::string &orderedAs) {
     {
         // The arms' regions are given up before the LOOP is made. The nodes go first (they still
         // the regions), then the regions end: a region's kind cannot change once it is made, so the
@@ -4686,14 +4703,26 @@ node_handle_t Builder::buildCollectedLoop(
         }
         draft.retireRegion(bodyPart->region);
     }
-    // The space is the repetition's own, and a range is walked as the array it stands for: the
-    // EACH computes a round's element from the two bounds and the round's number (design
-    // principles 4.2), and a LOOP has no such round -- it walks the elements, so it takes the
-    // array the prelude's `to_array` gives, the way a sequence read in the rounds' order may.
+    // The space is the repetition's own, and a range is walked as the interval it is: the LOOP's
+    // first input is then the pair of its two bounds and a round takes `from + round`, so no array
+    // of the range is ever built (design principles 4.2). The pair is a construction -- a FILL of
+    // the two integers -- because that is what a reader of the graph asks for the bounds
+    // (`GCGraph::intervalBoundsOf`), and the kind is the type it makes. A range whose bounds are
+    // not two inputs of the space has none to read: that one is walked as the array the prelude's
+    // `to_array` gives, the way it was before this form existed.
+    bool intervalIterable = false;
     if (Type *spaceType = valueTypeOf(nodeTypeOf(sequence)); spaceType != nullptr &&
                                                              rangeValueType() != nullptr &&
                                                              spaceType->equals(rangeValueType())) {
-        if (node_handle_t asArray = rangeArrayNode(sequence, gct); asArray != nullptr) {
+        if (intervalFrom != nullptr && intervalTo != nullptr) {
+            Type *boundsType = TupleType::create({Type::Int64(), Type::Int64()});
+            const slot_t shape =
+                camel::core::rtdata::toSlot(::Tuple::create(2, camel::core::mm::autoSpace()));
+            auto &draft        = currGraph_->transaction().edit();
+            node_handle_t tmpl = draft.ref(draft.materializeStaticValue(shape, boundsType));
+            sequence           = fillNodeOf(tmpl, boundsType, {intervalFrom, intervalTo});
+            intervalIterable   = true;
+        } else if (node_handle_t asArray = rangeArrayNode(sequence, gct); asArray != nullptr) {
             sequence = asArray;
         }
     }
@@ -4840,6 +4869,12 @@ node_handle_t Builder::buildCollectedLoop(
         loopType);
     registerNodeOrigin(context_, loopNode, gct, "gir.loop");
     stampPermissions(loopNode);
+    if (intervalIterable) {
+        // The LOOP takes its elements from the interval the pair of bounds is, not from an array
+        // of them (camel::core::LoopIterableForm): the kernel reads the two bounds and gives a
+        // round `from + round`, and no array of the range is written, read or counted.
+        currGraph_->edit().setLoopIterableInterval(nodeIdOf(loopNode));
+    }
     // The LOOP is a repetition's ordered shape, and the graph says what was written: it carries the
     // word (`comprehension`) as `repetition.ordered`, which is what a pass reads to know that these
     // rounds are the ones it may show to be independent. A symbol value, one per node, equal values
