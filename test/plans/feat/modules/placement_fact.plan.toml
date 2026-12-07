@@ -1,0 +1,45 @@
+id = "modules.placement_fact"
+tier = "fast"
+tags = ["feat","modules","tiles","placement"]
+desc = "The placement report prints a body's answer and the fact it read from the same value, and it prints a tagged block as a fact of that block's own region: the two readings of one value can never disagree, and where a fact sits says which unit it names."
+
+[[tests]]
+name = "placement.body_agrees_with_its_fact"
+kind = "behavior"
+desc = "Four graphs written four ways -- `#gpu` on a body, `#gpu` on a block, `#cpu` on a body, and no tag -- and every row's `body` is the reading of its own `body_fact`: `gpu-required` exactly when the fact is `gpu`, the host otherwise. A block's tag is that region's fact, not the body's: the body stays the host with no fact while the block's row carries `gpu` and one required node."
+case = "../../../cases/modules/tiles/placement_fact.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines"]
+verify_script = """
+({ input, assert }) => {
+const NL = String.fromCharCode(10)
+const lines = input.normalized.stdout.split(NL).filter(Boolean)
+const rows = lines.filter((line) => line.startsWith('TILES_PLACEMENT '))
+assert(rows.length >= 5, JSON.stringify(lines))
+const seen = new Map()
+for (const line of rows) {
+  const report = JSON.parse(line.slice('TILES_PLACEMENT '.length))
+  seen.set(report.graph, report)
+  assert((report.body === 'gpu-required') === (report.body_fact === 'gpu'), line)
+}
+for (const name of ['device_body', 'gpu_block', 'host_body', 'untagged']) {
+  assert(seen.has(name), `no placement row for ${name}: ${JSON.stringify([...seen.keys()])}`)
+}
+const regionOf = (report, kind) => report.regions.find((region) => region.kind === kind)
+const device = seen.get('device_body')
+assert(device.body === 'gpu-required' && device.body_fact === 'gpu', JSON.stringify(device))
+assert(regionOf(device, 'body') && regionOf(device, 'body').fact === 'gpu', JSON.stringify(device))
+const block = seen.get('gpu_block')
+assert(block.body === 'host' && block.body_fact === '', JSON.stringify(block))
+assert(regionOf(block, 'block') && regionOf(block, 'block').fact === 'gpu', JSON.stringify(block))
+assert(block.regions.length === 1, JSON.stringify(block))
+const host = seen.get('host_body')
+assert(host.body === 'host' && host.body_fact === 'cpu', JSON.stringify(host))
+assert(regionOf(host, 'body') && regionOf(host, 'body').fact === 'cpu', JSON.stringify(host))
+const plain = seen.get('untagged')
+assert(plain.body === 'host' && plain.body_fact === '', JSON.stringify(plain))
+assert(plain.regions.length === 0, JSON.stringify(plain))
+}
+"""
+timeout_ms = 60000

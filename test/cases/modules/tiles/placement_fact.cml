@@ -1,0 +1,29 @@
+/// One placement fact per graph, read two ways: the report's `body` and the fact it prints.
+/// A body written `#gpu` is the device unit and its fact says `gpu`; a `#cpu` body is the host
+/// and its fact says `cpu`; an untagged body is the host with no fact. `tiles::compile` prints
+/// the report for every graph before it decides what to outline.
+import tensor
+
+#gpu
+func device_body(x: f32) => f32 {
+    return x * 2.0
+}
+
+func gpu_block(x: f32) => f32 {
+    #gpu
+    {
+        return x * 2.0
+    }
+}
+
+#cpu
+func host_body(x: f32) => f32 {
+    return x * 2.0
+}
+
+func untagged(x: f32) => f32 {
+    return x * 2.0
+}
+
+func main() {
+}
