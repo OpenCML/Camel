@@ -3182,7 +3182,10 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
         Exit-CamelPushGate $pushGate
     }
     Complete-StagingPushPhases -Record $pushPhases -ExitCode $pushExit
-    Send-StagingPushPhasesToHost -Record $pushPhases -SshExe $sshExe -SshHost $sshHost -ScpExe $scpExe -RemoteDir "/tmp/camel-remote-$name-$($run.runId)"
+    # The copy goes to a directory of its own: the run's scratch directory is what `scp -r` is asked to
+    # create, and a target that already exists receives the local directory as a child of itself, so the
+    # two must not share a name. The content and the meaning of the copy are unchanged.
+    Send-StagingPushPhasesToHost -Record $pushPhases -SshExe $sshExe -SshHost $sshHost -ScpExe $scpExe -RemoteDir "/tmp/camel-remote-$name-$($run.runId)-phases"
     if ($pushExit -ne 0) {
         # A push failure is not a reading: nothing was built, no plan ran, and the words the reader
         # gets must not be the ones a red build or a red test prints. Both tries are named with their
