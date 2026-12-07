@@ -24,6 +24,35 @@
 
 using namespace camel::core::error;
 
+namespace {
+
+/// Whether a value of this type is read once on each execution path: a stream is (design principles
+/// 5.4), and so is the step function of a stream -- a function taking nothing whose answer carries
+/// one, because that is how a stream's value is spelled, so a slot of that shape re-reads the
+/// stream every time it is called. A tuple or a struct that holds a stream is not a value of this
+/// kind: reading `p.0` and `p.1` of one answer reads two members, which is not reading the stream
+/// twice.
+bool streamReadOnce(const camel::core::type::Type *type, int depth = 0) {
+    using camel::core::type::FunctionType;
+    using camel::core::type::TypeCode;
+    if (type == nullptr || depth > 8) {
+        return false;
+    }
+    switch (type->code()) {
+    case TypeCode::Stream:
+        return true;
+    case TypeCode::Function: {
+        const auto *function = static_cast<const FunctionType *>(type);
+        return function->withTypesCount() == 0 && function->normTypesCount() == 0 &&
+               streamReadOnce(function->exitType(), depth + 1);
+    }
+    default:
+        return false;
+    }
+}
+
+} // namespace
+
 namespace camel::compile::gir {
 
 std::string Builder::captureNameOf(node_handle_t origin, const std::string &fallback) const {
@@ -152,21 +181,15 @@ node_handle_t Builder::captureInto(
     // A stream a closure captures is refused where the closure is built (design principles 5.4):
     // the body of a closure runs after the path that made it has finished, so the read such a
     // capture would make is not that path's one read. It is refused here, at the one place a
-    // capture is made, and not by the pass that counts reads: inside the closure the capture port
-    // and what it captured are one value, so counting edges would see one read where the program
-    // wrote two names. What the rule refuses is the read the capture would make, so what the
-    // closure makes of the port is settled with the pass, once its body is built: a closure that
-    // only hands the value on -- into a report, into the captures of a call -- reads nothing, and
-    // the standard library's `tee` holds its source that way to key its report.
-    if (camel::compile::gir::streamReadOnce(nodeTypeOf(origin))) {
-        StreamViolation violation;
-        violation.kind   = StreamViolation::Kind::Captured;
-        violation.graph  = graph.get();
-        violation.port   = port;
-        violation.origin = nodeDraftOf(origin)->nodeOrigin(nodeIdOf(origin));
-        Type *valueType  = valueTypeOf(nodeTypeOf(origin));
-        violation.what   = valueType != nullptr ? valueType->toString() : std::string("a stream");
-        streamViolations_.push_back(std::move(violation));
+    // capture is made, and by the type of what is captured: a stream is read once on each execution
+    // path, and the value a captured stream's type is -- the stream itself, or the step function a
+    // stream is spelled as -- is what this refuses.
+    if (streamReadOnce(nodeTypeOf(origin))) {
+        Type *valueType = valueTypeOf(nodeTypeOf(origin));
+        diags_->of(SemanticDiag::StreamCaptured)
+            .atOrigin(nodeDraftOf(origin)->nodeOrigin(nodeIdOf(origin)))
+            .commit(valueType != nullptr ? valueType->toString() : std::string("a stream"));
+        throw BuildAbortException();
     }
     return port;
 }

@@ -257,8 +257,6 @@ SemanticDiag::StaticMatchUnreachableCase	test/cases/compile/static_expansion/mat
 SemanticDiag::StaticTupleEscapes	test/cases/compile/static_expansion/static_tuple_escape.cml
 SemanticDiag::StaticTypeNotConcrete	test/cases/compile/static_expansion/type_not_concrete.cml
 SemanticDiag::StreamCaptured	test/cases/compile/stream/capture_stream.cml
-SemanticDiag::StreamConsumedInLoop	test/cases/compile/stream/consumed_in_loop.cml
-SemanticDiag::StreamConsumedTwice	test/cases/compile/stream/consumed_twice.cml
 SemanticDiag::StreamInContainer	test/cases/compile/stream/type_in_container.cml
 SemanticDiag::StructComprehensionWithoutFields	test/cases/compile/static_expansion/indices_struct_comprehension.cml
 SemanticDiag::TagArgumentCount	test/cases/compile/native/impl_syntax_args.cml
@@ -281,7 +279,6 @@ SemanticDiag::TaggedMatchCases	test/cases/compile/match_guard/tagged_missing_nul
 SemanticDiag::TaggedOperandMismatch	test/cases/compile/tagged/err_wrong_form.cml
 SemanticDiag::TaggedTypeNesting	test/cases/compile/generic_explicit_nullable_error.cml
 SemanticDiag::TaggedValueNotOpened	test/cases/compile/tagged/err_member.cml
-SemanticDiag::TeeHintNotPositive	test/cases/compile/stream/tee_hint_not_positive.cml
 SemanticDiag::TopLevelValueHasEffect	test/cases/compile/module_root/top_level_effect_refused.cml
 SemanticDiag::TopLevelVarMutable	test/cases/compile/module_root/top_level_var_refused.cml
 SemanticDiag::TupleUnpackingCountMismatch	test/cases/compile/err_lambda_tuple_arity.cml

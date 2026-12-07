@@ -1374,10 +1374,6 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
         // execution order) -- they follow these edges.
         layRegionWriteEdges();
         settleEffectfulGraphs();
-        // A stream is read once on each execution path (design principles 5.4), which is a property
-        // of the built graphs: this runs while every body is in hand and every read is a data edge
-        // of the graph it was written in, before the graphs are encoded.
-        settleStreamLinearity();
         // The effects that reach one resource are ordered by the order they are written in
         // (design principles 3.3). This runs on the settled measurements, before anything reads
         // the graphs as a schedule: an order edge is not a use, so it neither runs an effect nor
@@ -1386,9 +1382,6 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
         for (ModuleUnit *unit : order) {
             UnitContext context(*this, *unit);
             try {
-                // A stream is read once on each execution path (design principles 5.4): the check
-                // measured the built graphs above, and what it found is named here, with the rest.
-                reportStreamLinearity();
                 // Before the bodies are let go by reportDroppedEffectsOfBodies.
                 reportUnusedFallibleValues();
                 reportEffectfulConditions();

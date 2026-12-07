@@ -834,3 +834,15 @@ expect_stdout_contains = ["#include \"camel/standalone/runtime.h\"", "rt::intShl
 expect_output_not_contains = ["bridge.h", "libcamel", "TranslationLinksRuntime", "camel/core/"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "print_gives_nothing_back_and_debug_writes"
+desc = "The two ways a program writes what it computes, translated. `println` and `print` are `=> void` in the language (prelude.cml: the write is the program's output, not a value), so what std::cpp writes for them gives nothing back -- the helpers in camel/standalone/format.h return `void` as the declarations do, and a static_assert next to them pins each signature to the language's, so a helper that hands a value on again stops the C++ compiler where it used to be a second signature nobody saw. `debug::print` writes to the standard error after the place the call was written and gives its value back (design principles 3.1), and std::cpp now translates its two forms (rt::debugPrint, with the place the compiler fills in) where it refused the program before; agree_with_fvm is what shows the standard output did not move, and the observation on the standard error is ours to read, not the interpreter's to compare."
+kind = "behavior"
+case = "../../../cases/trans/cpp/print_and_debug.cml"
+args = ["${case}", "std::cpp", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["rt::println(", "rt::print(", "rt::debugPrint("]
+expect_output_not_contains = ["TranslationRefused"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000

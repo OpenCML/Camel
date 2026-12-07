@@ -198,6 +198,10 @@ inline Depth call(Depth depth, const Site &site) {
 /// Writes `text` to standard output as it is (no line-end translation, see run()).
 inline void write(std::string_view text) { std::fwrite(text.data(), 1, text.size(), stdout); }
 
+/// Writes `text` to standard error as it is: what `debug::print` writes (format.h), so what the
+/// program itself outputs stays apart from what the debugger sees.
+inline void writeErr(std::string_view text) { std::fwrite(text.data(), 1, text.size(), stderr); }
+
 // ---- Running a program ----
 
 namespace detail {

@@ -1292,7 +1292,7 @@ class GraphDraft : public camel::graph::Graph {
     /// the draft holds -- nothing here makes one up. Any id the draft does not have is a `GUARD`
     /// failure, and the `GUARD` stays in every build: a build that reads past the end of the table
     /// without saying anything is one where only a Debug build's standard library would object
-    /// (`settleStreamLinearity` read `regions_[0]` of an empty table in Release, bound the
+    /// (a walk of the regions once read `regions_[0]` of an empty table in Release, bound the
     /// reference, never read through it and passed, while Debug aborted).
     const GCRegion &region(uint32_t id) const {
         GUARD(

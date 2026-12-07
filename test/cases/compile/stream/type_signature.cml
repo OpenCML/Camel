@@ -11,7 +11,7 @@
  *
  * `int..` and `int[...]` are two different types, and both stand in one signature here. The
  * only restriction on a stream is linearity, and it is a restriction on containers: an item of
- * a tuple may be a stream (the rule's `tee` hands out a tuple and destructuring consumes it),
+ * a tuple may hold a stream (a tuple of two stream values is destructured and each side consumed),
  * while an array, a map or a set refuses one (test/cases/compile/stream/type_in_container.cml).
  *
  * Producing a value of a stream type: a function value of the step signature `() => (T, T..)?`

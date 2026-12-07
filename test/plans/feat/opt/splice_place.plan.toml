@@ -71,32 +71,32 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 args = ["${case}", "std::cxx::inline", "${backend}"]
 
-# The call that builds the `tee` is destructured by a `let`, so the statement the chain names after
-# it is the `accs` that takes the tuple apart, while the two `println`s after it waited on the call
-# through the control kind alone.
+# The call that builds the tuple of two stream values is destructured by a `let`, so the statement
+# the chain names after it is the `accs` that takes the tuple apart, while the two `println`s after
+# it waited on the call through the control kind alone.
 
 [[tests]]
-name = "tee_result_is_tuple.reference"
-case = "../../../cases/compile/stream/tee_result_is_tuple.cml"
-desc = "Both sides of a `tee` see all three elements with nothing but the executor."
+name = "fanout_tuple.reference"
+case = "../../../cases/compile/stream/fanout_tuple.cml"
+desc = "Each side of the tuple consumes its own stream value, so each prints the same total, with nothing but the executor."
 expect_stdout_exact = "6\n6\n"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 args = ["${case}", "${backend}"]
 
 [[tests]]
-name = "tee_result_is_tuple.opt"
-case = "../../../cases/compile/stream/tee_result_is_tuple.cml"
-desc = "`std::opt` inlines the stream helpers: the chain of the block keeps one follower per statement and both sides still see all three elements."
+name = "fanout_tuple.opt"
+case = "../../../cases/compile/stream/fanout_tuple.cml"
+desc = "`std::opt` inlines the stream helpers: the chain of the block keeps one follower per statement and both sides still print the same total."
 expect_stdout_exact = "6\n6\n"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 args = ["${case}", "std::opt", "${backend}"]
 
 [[tests]]
-name = "tee_result_is_tuple.opt_twice"
+name = "fanout_tuple.opt_twice"
 tier = "slow"
-case = "../../../cases/compile/stream/tee_result_is_tuple.cml"
+case = "../../../cases/compile/stream/fanout_tuple.cml"
 desc = "The same graph through the pass twice: the second round finds nothing left to splice and no fork to report."
 expect_stdout_exact = "6\n6\n"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -104,9 +104,9 @@ backends_agree = ["exit_code", "stdout_normalized"]
 args = ["${case}", "std::opt", "std::opt", "${backend}"]
 
 [[tests]]
-name = "tee_result_is_tuple.opt_inline"
+name = "fanout_tuple.opt_inline"
 tier = "slow"
-case = "../../../cases/compile/stream/tee_result_is_tuple.cml"
+case = "../../../cases/compile/stream/fanout_tuple.cml"
 desc = "`std::cxx::inline` alone splices the same bodies and writes the same chain."
 expect_stdout_exact = "6\n6\n"
 backends = ["nvm", "fvm", "jit", "prl"]

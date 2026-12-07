@@ -194,9 +194,8 @@ void Builder::buildEntryCall() {
 
 void Builder::registerBuiltBody(const compile_graph_ptr_t &graph) {
     GUARD(graph != nullptr, "A built body is a graph.");
-    // A body is registered where it finishes, and a graph that is registered twice would be judged
-    // twice by a pass over the built bodies (settleStreamLinearity counts the reads of each graph):
-    // one graph is one body, once.
+    // A body is registered where it finishes, and a pass over the built bodies would judge a graph
+    // registered twice twice: one graph is one body, once.
     for (const compile_graph_ptr_t &known : unit_->builtBodies) {
         if (known.get() == graph.get()) {
             return;

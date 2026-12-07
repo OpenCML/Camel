@@ -14,7 +14,7 @@
  *   takes it as an argument; a lambda cannot capture one. So every transformation below keeps the
  *   upstream stream as the state of `unfold` (an argument of its step), never in a closure.
  * - The transformations are pure and lazy: an element is computed when something pulls it, and
- *   not before. Sharing is written, with `tee`.
+ *   not before. A stream is a value, so a second consumption runs it again.
  * - A generator (`yield`) produces the same kind of value; `unfold` is the producer for a state
  *   and a step that need no generator.
  * - What depends on the order of arrival or on time (merging streams, windows by time) is not
@@ -181,93 +181,4 @@ export func zip::<T, U>(a: T.., b: U..) => (T, U).. {
 export func collect::<T>(s: T..) => T[] {
     let none: T[] = []
     return loop out = none for x in s do out->append<x>
-}
-
-// ---- sharing ----
-
-/// The widest hint a `tee` takes. The buffer a `tee` keeps is unbounded in meaning (design
-/// principles 5.4): a side that runs ahead of the other buffers the elements the other has not
-/// read yet, and the executor grows that buffer rather than make the leading side wait. So `n` is
-/// a hint -- how wide the buffer is expected to be -- and a hint wider than this is clamped to it,
-/// which is what the report of a profile session shows, one `STREAM_TEE` line per tee.
-let tee_hint_cap = 64
-
-/// Two streams over the elements of `s` (design principles 5.4), each read once, both seeing the
-/// same elements in the same order. `s` is read once: the first side to need an element the buffer
-/// does not hold pulls it, and the other side finds it there. `n` is a hint -- the width the
-/// buffer is expected to have -- and is clamped to the implementation's cap.
-/// The result is a tuple, and taking it apart is what consumes the two streams; the streams
-/// themselves are values like any other, so a `tee` of one of them is another `tee`.
-/// @example let (left, right) = unfold(3, func (n: int) { if n > 0 then (n, n - 1) else null })->tee<2>
-with <n: int = 8>
-export func tee::<T>(s: T..) => (T.., T..) sync {
-    // What the executor is told to expect.
-    let hint = if n > tee_hint_cap then tee_hint_cap else n
-    // The source as far as it has been pulled, one element per position already pulled, how far
-    // each side has read, and the widest the part of the buffer that one side has not read yet
-    // has been. The two sides share them, and the nested functions below are what write them: a
-    // closure cannot assign a name declared in the body it is written in (design principles 3.5,
-    // rule two), and the exit that rule names for shared mutable state is a `Ref` (3.5; 5.4 names
-    // exactly this buffer, one that two consumers share). So the four are boxes, `get`/`set` read
-    // and write them. Each box is one resource, so the writes on it keep the order they are
-    // written in.
-    let src = state::ref(s)
-    let none: T[] = []
-    let buffer = state::ref(none)
-    let taken = state::ref([0, 0])
-    let peak = state::ref(0)
-    
-    // One element more from the source, kept for the other side; `false` when the source is over.
-    // The write stands in a sync block, so it is ordered before the reads of a later pull.
-    func pull() => bool sync {
-        let rest = state::get(src)
-        return match rest() {
-            case null => false
-            case p => sync {
-                state::set(buffer, state::get(buffer)->append<p.0>)
-                state::set(src, p.1)
-                true
-            }
-        }
-    }
-    
-    // One side's pull, at the position it has reached: the element the buffer already holds
-    // there, or one more element pulled from the source, which both sides then see. The stream of
-    // a side is `unfold` over those positions -- the recursion is the one `unfold` already writes
-    // -- so this function calls nothing that would call it back. Every write below stands in a
-    // sync block: a sync body does not reach into the arms and blocks written inside it (design
-    // principles 3.4), and a write nothing orders is a write a later pull cannot count on (3.5).
-    func read(side: int, at: int) => (T, int)? sync {
-        let holds = if at < len(state::get(buffer)) then true else sync {
-            pull()
-        }
-        if holds then sync {
-            // An array is a value, so a position is written by building the two-element cursor
-            // again -- which is what `taken[side] = at + 1` means on a `var`.
-            let seen = state::get(taken)
-            let reached = at + 1
-            let next = if side == 0 then [reached, seen[1]] else [seen[0], reached]
-            state::set(taken, next)
-            let other = 1 - side
-            let slow = if next[side] < next[other] then next[side] else next[other]
-            let unread = len(state::get(buffer)) - slow
-            if unread > state::get(peak) then sync {
-                state::set(peak, unread)
-            }
-            tee_note(hint, tee_hint_cap, len(state::get(buffer)), state::get(peak), s)
-        }
-        return if holds then (state::get(buffer)[at], at + 1) else null
-    }
-    
-    // The two steps of the two streams, each a sync function so that what its pull writes is
-    // ordered where the `unfold` above it asks for it.
-    func side0(at: int) => (T, int)? sync {
-        return read(0, at)
-    }
-    
-    func side1(at: int) => (T, int)? sync {
-        return read(1, at)
-    }
-    
-    return (unfold(0, side0), unfold(0, side1))
 }

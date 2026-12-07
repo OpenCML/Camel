@@ -1,0 +1,23 @@
+// A call builds a tuple of two stream values and a `let` takes it apart; each side then consumes its
+// own value, so each runs it on its own and both print the same total. What the two prints wait on
+// is the call, not each other: the tuple is the value the call gave.
+
+func count(n: int) => int.. {
+    return step(n)
+}
+
+func step(n: int) => () => (int, int..)? {
+    return func () {
+        if n > 0 then (n, step(n - 1)) else null
+    }
+}
+
+func pair(s: int..) => (int.., int..) {
+    return (s, s)
+}
+
+func main() sync {
+    let (left, right) = pair(count(3))
+    println(loop acc = 0 for x in left do acc + x)
+    println(loop acc = 0 for x in right do acc + x)
+}

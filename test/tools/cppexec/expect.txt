@@ -406,3 +406,8 @@ test/cases/trans/cpp/bit_ops.cml
 test/cases/trans/cpp/math_logarithms.cml
 test/cases/trans/cpp/str_case.cml
 test/cases/trans/cpp/time_format.cml
+# The two ways a program writes what it computes: `println` and `print`, whose value is `void` on
+# both sides (prelude.cml and the standalone helpers), and `debug::print`, which writes to the
+# standard error after the place of the call and hands its value on -- the observation moves
+# nothing of the standard output this comparison reads.
+test/cases/trans/cpp/print_and_debug.cml
