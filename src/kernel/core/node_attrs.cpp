@@ -684,6 +684,19 @@ const std::vector<FateRow> &fateTable() {
             notNode,
             notNode,
             "a declaration fact (the graph of a transpose rule): no node carries it.");
+        // `#recompute` (`tags.cpp`: a standard tag a program writes without an import) says a call
+        // of the function is computed again on the backward pass from what the derivative's cut
+        // carries. It is a declaration fact only -- what changes is the cut `split` leaves, which
+        // is the transform's reading, and the tag says how a call runs, never what it computes --
+        // so the key is interned in the attribute namespace and no node ever carries it.
+        add("recompute",
+            "*",
+            "#recompute (a function declaration)",
+            notNode,
+            notNode,
+            notNode,
+            notNode,
+            "a declaration fact (how a call runs on the backward pass): no node carries it.");
         // `#impl(kernel)` (design principles 10.4) names the body-less declaration that
         // implements a function, so the key is interned in the attribute namespace but is a
         // declaration fact: the builder resolves it while the module is declared, and no node
