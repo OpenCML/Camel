@@ -766,3 +766,22 @@ enamed = 0、真缺 0。
 **五、宿主侧探针的回传面。** 运行器只回传 status/退出码/信号与失败用例的**最后 4 行** stderr，`summary.json` 里没有 stdout/stderr 字段 ⇒ 探针要把答案**编码进退出码或信号**；“改完读数不变”只能证伪一个假设，不能证明另一个。
 
 **六、一处提交消息的坑。** 提交消息也在 `--range` 的痕迹自查范围内：`refactor stage`、`the author's ruling` 这类字样会被判红，改法是写“那次布局是为哪个阶段商定的”“按设计原则某一节”，既去掉角色与归属，又保住“这里有个未决问题”这个信息。
+## 2026-12-08T06:10+08:00 协调者：一条位置化初始化的账
+
+**一、`each` 收集槽那一族崩点的根因。** 不是设计错，是**聚合初始化少给一个字段**：
+```
+b7d98eb8ba:src/compile/src/gir/builder_control.cpp:5088  struct Slot { Type *element; Type *pair;
+                                                              node_handle_t state; node_handle_t present;
+                                                              node_handle_t value; };   // 五个字段
+b7d98eb8ba:src/compile/src/gir/builder_control.cpp:5213  slots[j] = Slot{element, nullptr, nullptr,
+                                                              nodeDraftOf(next[j])->ref(withIns.front())};  // 四个值
+```
+C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `present` 吃了 with 输入节点、`value` 为空，而平形态的尾部无条件把 `slot.value` 推进 FILL 分量 ⇒ **FILL 里一个空节点 ⇒ 段错误**。带收集槽的推导式全军覆没、没有收集槽的（`comprehension.err_*`、`each_empty_space.*`）安然无恙，与读数形状完全一致。改法是**按名赋值**（以后再加字段不会再静默错位），并加了不变量注释：`present` 只有一个写者，平形态下 `paired` 必为 0。
+
+**二、为什么走到这一步花了四笔。** 前四笔全在“改了读数不动”的区间里：门后的值、配对形态（`conditional=false`）、`nullable(nullptr)` 惰性、`loop.cpp` 的 validator 回退。它们的价值是**四次排除**，不是四次修复。真正定位靠两件事：① **干净基线**（同一计划同一对用例，`ebc9ea0d80` 两条 PASS、`b7d98eb8ba` 两条 SIGSEGV，中间只差一个提交 ⇒ 崩因 100% 在那个提交的 builder 两文件里）；② **读码**——`Slot` 五个字段对四个值，一眼可判。
+
+**三、两条方法进清单。** ① **`BUILD_EXIT=0` 不证明位置初始化对**：C++ 对少给的聚合列表完全沉默。改结构体之后必须做一步“列出全部位置初始化”（`git grep '<Struct>{'`）并逐处核字段数；读到的四处里，三处是 `Slot{}` 值初始化、一处是另一个同名两字段 `Slot`，都没有错位。② **判据是“某条转绿”时，默认配一次基线读数**：今晚两次证明它的价值——一次把“我的修法让红变了种”与“树本来就红”分开，一次把 8 条自测红的归属判给夹具本身。
+
+**四、发布那个死结的处置。** 老 job 的被评树上没有量完之后才开的卡，所以它永远发不出去；处置是从当前尖重新量一趟（尖上已有卡、又进了止血修复），并把发布那一步改成读**发布那一刻 integration 尖**上的同一张表、把读到的 sha 记进 `cards_read_at`。
+
+**五、止血修复的验收读数。** 带修复的一趟：`~/.remote-runs/<stamp>.out` 末尾有 `__CAMEL_REMOTE_EXIT__=0`，且宿主上该 run 的 bash 与两个 tee 都已消失——两件同时成立才算退出真完成了。另记一条量具事实：那个 `.out` **不是按“已结束且过保留期”删的，而是每趟起跑时按数量只留最新 20 对**，所以并发几十趟时它撑不过半小时；两趟更早卡死的 run 因此永远判不了，归因只能靠“落尖后不再复现”来反证。
