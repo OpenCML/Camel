@@ -4061,3 +4061,6 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
 | `C-1204-210` | **无人在做** | 最后痕迹是 12-06 08:00 那条；尖上无对应提交；原 owner 已转 `C-1204-225` |
 
 - **教训**：其中三条（`167`/`168`/`169`）在昨晚 triage 里被写成“卡住（等元层）”，而落点其实早随 `a5a188b17a`/`c294139fa0` 落尖 ⇒ **triage 写“卡住”前先核 `is-ancestor`**，否则一张已落尖的卡会以“卡住”的名义挂一整天。
+
+| `C-1204-281` | **无人在做（发布闸门的根因）** | `atomic.block_runs_the_same.prl` 在 prl 上崩：`../src/stdlib/state/module.cpp(102) boxOf … Guarantee: handle != nullptr`，`Reading: a state: operand the type says is a Ref is not a reference value at run time`。**在未改动的尖 `43ed739509` 上复现**（控制组：`.nvm/.fvm/.jit` 三绿、只 `.prl` 崩），非任一车道枝引入。**containment 已就位**（`runEachInBlocks` 开头按 `graphHasAtomicRegion` 返回 false + 门那一例，`lane/prl-atomic-rows-linear @ 3e0192dcca`，29/29、`crashed 0`），按决策者口径**根因不挡发布**，但 `boxOf` 这一处仍要修：谁认领谁从“PRL 子帧复用后 `state:` 的 `Ref` 槽被清空”这条读起 |
+| `C-1204-282` | **无人在做** | `test/plans/feat/tools/golden/grammar/context_keywords.scopes:58` 仍带 `read_by std::opt`，而 `test/cases/tools/grammar/context_keywords.cml:14` 早已没有该子句 ⇒ `2c97ed4fe7` 落地时**漏更新这份 golden**。不能手改（后面紧跟按列打点的 caret 行，删子句会让每列错位），必须 `node test/tools/run-tests.mjs --update-golden test/plans/feat/tools` 重生成后单独一笔提交 |
