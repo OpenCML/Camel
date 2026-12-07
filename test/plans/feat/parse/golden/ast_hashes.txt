@@ -4669,7 +4669,7 @@ b82a606b718f26a8 ok test/cases/modules/tiles/label_loss.cml
 61375144e85d878b ok test/cases/modules/tiles/layout_grad.cml
 92a8ea8ffdf284e9 ok test/cases/modules/tiles/loop_benchmark.cml
 68a2bf6a48e0704e ok test/cases/modules/tiles/loop_benchmark_fault.cml
-551cd8e4e12be03a ok test/cases/modules/tiles/loop_boundaries.cml
+54d7b752a0643a6d ok test/cases/modules/tiles/loop_boundaries.cml
 634ff0651a44d75e ok test/cases/modules/tiles/loop_device.cml
 9c2cd83840724fad ok test/cases/modules/tiles/loop_fault.cml
 2896f0088f179f0f ok test/cases/modules/tiles/loop_inspect_closure.cml
