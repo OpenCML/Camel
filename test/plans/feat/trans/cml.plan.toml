@@ -49,12 +49,12 @@ expect_stdout_contains = ["negative=seen", "stdout=differs at line", "planted: p
 timeout_ms = 120000
 [[tests]]
 name = "comprehension_prints_as_the_call_it_expands_to"
-desc = "A comprehension is sugar for one EACH node (docs/language/06_expressions.md:27, and design principles' table: `[e for x in xs if c]` and `each ... do e` are one node kind), and the EACH prints back as the word that lowers to the same payload. The graph does not record which spelling a repetition was written with -- an EACH says its rounds have no order, whoever wrote it -- so the printer writes `each` for all of them. `[twice(x) for x in xs]` therefore prints as `each for x in xs do twice(x)`; it is still not a call to `map` -- the `map` it used to expand to is a library function now, not the shape of the node."
+desc = "A comprehension is sugar for one EACH node (docs/language/06_expressions.md:27, and design principles' table: `[e for x in xs if c]` and `each ... do e` are one node kind), and the EACH prints back as the spelling that lowers to the same payload: the brackets for a comprehension, because the brackets are the one form that does not declare the rounds unordered, and the word (`each`, `find`, `race`) for an EACH whose rounds were declared so. `[twice(x) for x in xs]` still prints as the comprehension, not as a call to `map` -- the `map` it used to expand to is a library function now, not the shape of the node."
 kind = "behavior"
 case = "../../../cases/trans/cml_comprehension.cml"
 args = ["${case}", "std::cml"]
 expect_exit = 0
-expect_stdout_contains = ["each for x in xs do twice(x)"]
+expect_stdout_contains = ["[twice(x) for x in xs]"]
 timeout_ms = 20000
 
 [[tests]]
