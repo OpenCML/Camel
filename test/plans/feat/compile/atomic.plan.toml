@@ -227,6 +227,17 @@ expect_exit = 0
 expect_output_contains = ["evaluated node by node: it has a loop", "32\n10"]
 
 [[tests]]
+name = "atomic.each_reads_a_parameter_ref"
+desc = "A round whose body is the read alone, of the `state::Ref` its function was handed, with no Atomic region anywhere: the round runs in a block, and the slot it reads is the one the parameter's port stands for -- a slot no node of the round writes, so the block's frame gets it carried. Prints `[7]`; a null operand here is the `state:` reading a reference the type says is there."
+kind = "behavior"
+case = "../../../cases/effects/each_reads_a_parameter_ref.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["[7]"]
+
+[[tests]]
 name = "atomic.cml_prints_the_block"
 desc = "`std::cml` writes the body back with its locks after the `do`, the one place the language reads the word now: the printed source holds `do atomic (console) {`. The printed program is not run here yet -- the printer leaves out the statement that reads a loop's value (`println(<each ...>)` and a `let` of it both come out one statement short), which is the printer's own defect and says nothing about the block's place."
 kind = "behavior"
