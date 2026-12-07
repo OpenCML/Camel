@@ -1,0 +1,13 @@
+/**
+ * A module declares only the operators it implements: `#op('std:fold')` names an operator the core
+ * implements (the module `std` is the core's own, and the protocol it names its operators with is
+ * the core's statement), so the declaration is refused where it is written, before any call
+ * (design principles 10.1, rule 5). Claiming the core's protocol would publish the core's
+ * signature from this file, which is the same refusal as naming another module's operator.
+ */
+#op('std:fold')
+export func fold(a: int, b: int) => int
+
+func main() sync {
+    println(fold(1, 2))
+}

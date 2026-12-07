@@ -687,18 +687,28 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     }
     auto resolver = camel::core::type::DeclaredFuncTypeResolver::create(funcType);
     // A declaration stands for an operator of this module (design principles 10.1): the prefix
-    // of its URI is the module's own name, or one of the
-    // protocols the module answers on (a module whose operators are not named after it, like
-    // `random`, answers on `rand:`), or `kCoreOperatorProtocol` for an operator of the core
-    // (`:op/...` today, `std:op/...` when the core takes that name: `isCoreOperatorUri` is the one
-    // place that shape is decided). The protocols are the module's own statement, not the groups it
-    // exported: a module that declares every operator has no group left to read them from.
+    // of its URI is the module's own name, or one of the protocols the module answers on (a module
+    // whose operators are not named after it, like `random`, answers on `rand:`). The protocols are
+    // the module's own statement, not the groups it exported: a module that declares every operator
+    // has no group left to read them from.
+    //
+    // The protocol the core names its operators with is the core's own statement, and the core is
+    // one module: the file read with every program declares the operators the core implements
+    // (`:op/...`, `std:op/...` once the core takes that name -- `isCoreOperatorUri` is the one
+    // place that shape is decided), and no other module may write it. A module of its own that
+    // wrote it would be publishing the core's signature from its own file, which is the refusal
+    // below, and the declaration that gives a module's own name to a path the compiler names
+    // (`:op/...`) stays writable, because it names no module's operator at all.
+    //
     // Naming another module's operator is refused here: that operator's own module is where its
     // signature belongs, and replacing its resolver from here would be one module writing
     // another's signature.
-    if (!camel::core::isCoreOperatorUri(uri)) {
+    {
         const std::string protocol = uri.substr(0, uri.find(':'));
-        if (protocol != unit_->module->name()) {
+        const bool declaresForCore = camel::core::isCoreOperatorUri(uri) &&
+                                     context_->preludeModule() != nullptr &&
+                                     unit_->module == context_->preludeModule();
+        if (!protocol.empty() && !declaresForCore && protocol != unit_->module->name()) {
             const auto protocols = unit_->module->operatorProtocols();
             if (std::find(protocols.begin(), protocols.end(), protocol) == protocols.end()) {
                 diags_->of(SemanticDiag::NativeDeclarationForeignOperator)
