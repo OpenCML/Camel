@@ -554,3 +554,17 @@ enamed = 0、真缺 0。
 - **现状口径（免得下一个人以为漏了）**：`docs/design/release/principles.cn.md:500` 是两个半句，钉法不同。①「可写 constas」**已钉**：`src/stdlib/prelude.cml:1042-1043`（`#op(':op/access')` + `with <constas at: int>` + 无体 `func access::<T, U>(x: T) => U`）与 `1053-1054`（`access_key`）；正例 `test/cases/compile/access_const/literal.cml`（`access_literal`），同向还有 `access_const/key_runtime.cml`、`runtime/oper_shape/two_forms_one_shape.cml`、`modules/onnx/export_member_by_name.cml`；编译器侧 `src/compile/src/gir/builder.cpp:1001-1009` 写明无体声明与带体声明一样把 constas 放进调用的 `with` 槽。②「返回形状由值算出」**今天没有对象可钉**：无体声明必须对上已加载的执行器，否则 `Builder::declareNativeOperator` 在声明处报 `SemanticDiag::NativeDeclarationNotLoaded`（`src/compile/src/gir/builder_modules.cpp:586-599`，principle 10.4 的设计，不是缺陷）；现存 C++ 算子里没有返回类型依赖 constas 值的。`test/cases/compile/extents/conv2d_shape.cml` 的形状由值算出，但它是**带体**的 Camel 函数（`with <constas s: int = 1, constas p: int = 0>`）。要钉这个组合得新增一个「返回类型依赖 constas 值」的 C++ 算子，属另一张卡（要构建+运行），冻结期不立。**曾试写 `constas_native_declaration.cml` 一条，读码确认必撞 `NativeDeclarationNotLoaded`，已撤回、未留在枝上；`constas.plan.toml` 回到 556 plan / 8113 entries。**
 - **②b 待判**：右值是函数类型时符号值实参不改名；右值是 computed extent（`T[n % 2]`）时符号值报 `TypeFunctionNotApplicable`。
 - **放开后**：`-Backends all`、11 条 `-Entry` 全跑、换底到含钩子修复的尖、`-Check ast-hashes` 待补 **11** 个新增 `.cml`。
+
+### 12-08 01:40 结账：红表「新增行」与「真新红」分开（151 的 19 行），S1 双枝取一
+
+- **151 的 19 行定案：真语义红 6 / 后端副本 13 / 环境 0**。按 148、150 的红表判「基名首次」，按卡表判归属：
+  - `fa100a6b2a` → `C-1207-524`：`with_defaults.rule_call`、`with_defaults.rule_value`、`camel_optimize.rules_default_empty_accepted`；
+  - `33bc5fdc5a` → `C-1207-525`：`each.effect_joins_follow_the_word.prl`、`each.race_with_a_function_value_arm_gives_the_first_round.prl`、`each_node/callee_write_is_taken`；
+  - 13 条后端副本：`entering.fallback_chain` 3、`entry.error_json` 3、`kernels_expanded` 3、`train_step.loss` 2、`library_forward_rules_group_a` 1、`jvp_laws…missing.nvm` 1，全部是 150 起 `.fvm` 已红、别的后端副本首次被卡认领；环境 0（`timeouts_rerun.count = 0`，唯一超时的 `native.tiles_declaration_import` 重跑通过）。
+  - 结论：**红表新增行不等于真新红**；`unattributed_reds` 为 0 与这条逐行一致。
+- **`opt.each_node/callee_write_is_taken` 的断言与树对不上**：用例读 `EACH_CALLEE_REFUSED` 却期望 `ACCEPTED`（该用例刚由 `callee_write_is_refused` 改名）。归 `prl-each` 那条线先判谁对，不靠改期望值变绿。
+- **S1 被派重了，两条枝做同一件事**：`lane/release-0-3-0-install-diag@a61ea11392`（基 `cf11acf5cf`，74 文件 +258/−243）与 `lane/release-0-3-0-s1-profile-headers@b45698d371`（基 `4ee279aca5`，43 文件），互不为祖先、触及文件交集 41，两边都搬剖析器四目录并把 `check-layer-includes` 64→55。**保留 `b45698d371`**（基新 133 笔、三配置 `BUILD_EXIT=0`、四份计划读数齐、方向判据明确），`a61ea11392` 存 `archive/superseded-s1-install-diag`。**`64−9=55` 的唯一解释**：剖析器搬进内核后不再指向 `src/tools/` 的 3 处共 9 行（`builtin/modules/profiler.cpp` 4、`builtin/operators/profiler.cpp` 3、`fvm/gotovm.cpp` 2）。
+- **被取代枝里捆着别的活，已另立**：`node_operator.h`→`kernel/include/camel/runtime/node_operator_transforms.h`（+25 处连带）、`std/fvm/jit/backend/x64/x64_encoder.h`→`std/fvm/x64/`、codegen 源码归工具、`int_div.h` 的 `intAbs`——尖上都没有，交 `cmc-readback` 在 S1 落尖后逐组取。
+- **插件读数改为读晋级的判定**：新红不再由「两张红表按逐后端名字求差」得出，改读晋级记录的 `comparison.new_reds` 与 `new_red_names`，再按尖上卡表用晋级自己的认卡函数去掉事后登记的卡；151 因此读出 0 条未认领新红，与记录一致。
+- **盘**：清 4 棵无活 run 的 `build/`+`out/` 后到 12 GiB，十几分钟内又被 12 条并发 run 的 `build/`（每棵约 2.3 GB）吃回 1.9 GB ⇒ 自动收盘必须挂在取槽上（15 GB 触发、先 `ccache -c`、按「最旧且无活 run」收到够用为止、前后各一行 `df`、仍 <5 GB 才 `nospace` 退出）。`camel-remote` 跑完**不删** `build/`（只有缓存过期时挪开），这是增量编译的代价，不是漏清。
+- **`-Cancel` 按检出扫进程**：会结束同检出上所有 `camel-remote` 本地进程，包括刚起、还在排队的新 run；结束一条 run 只该结束它自己那棵 `setsid` 进程树。
