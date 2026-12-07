@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "src/tools/profiler/core/trace.h"
+#include "../core/trace.h"
 #include <cstdint>
 #include <limits>
 #include <mutex>
