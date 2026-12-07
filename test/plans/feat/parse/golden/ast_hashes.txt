@@ -3089,7 +3089,9 @@ c96885f1d2898978 ok test/cases/effects/a_wait_statement_is_kept.cml
 7061717bb2950bd5 ok test/cases/effects/atomic_block.cml
 6f7c7f5a7d864641 ok test/cases/effects/atomic_block_list.cml
 54fd7f2c19f507c2 ok test/cases/effects/atomic_blocks_empty.cml
+52f080a936fdcce6 ok test/cases/effects/atomic_called_by_each_round.cml
 55017e5212e63764 ok test/cases/effects/atomic_console.cml
+3348a1178edfc458 ok test/cases/effects/atomic_each_rounds_counted.cml
 9479ed0d02ac61ac ok test/cases/effects/atomic_exclusive_listed.cml
 3feca73979bcf0f3 ok test/cases/effects/atomic_exclusive_unlisted.cml
 316f024f0299e928 ok test/cases/effects/atomic_list_untouched.cml
