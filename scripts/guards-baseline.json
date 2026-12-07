@@ -5,7 +5,6 @@
     ],
     "check-edge-kind-layer": 49,
     "check-effect-facts": 0,
-    "check-node-kind-switch": 333,
     "check-operator-uri-literals": 380,
     "check-pass-kernel-registrations": 0,
     "check-layer-includes": 55,
