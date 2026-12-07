@@ -24,6 +24,12 @@
 # CAMEL_SLOT_KIND, CAMEL_SLOT_INDEX and CAMEL_SLOT_FD and keeps that fd open. The
 # `CAMEL_SLOT_*` names are what says "this run is in a slot" to everything below it;
 # a build or a test run started outside one is refused (scripts/host-slots-guard.sh).
+#
+# What holds the lock is the process doing the work, not a child that merely outlives
+# it: the work a run starts inherits the descriptor (that is how "the run is in a slot"
+# reaches the compiler), but a process that only keeps its parent alive must not, or a
+# killed holder's death leaves its slot held by a helper the kernel never counted as
+# the holder (`hold` below closes the descriptor in its sleep for exactly this reason).
 
 set -u
 
@@ -130,7 +136,10 @@ case "${1:-}" in
         mkdir -p "$slot_dir"
         take "$kind" >/dev/null
         echo "holding $kind-$CAMEL_SLOT_INDEX" >&2 || true
-        while :; do sleep 3600; done
+        # The sleep keeps this shell alive between checks and inherits nothing of the slot: with the
+        # descriptor closed here the lock belongs to this process alone, so a `kill -9` of it gives
+        # the slot back at once instead of leaving it held by a `sleep` that nobody counts.
+        while :; do sleep 3600 9>&-; done
         ;;
     *)
         sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
