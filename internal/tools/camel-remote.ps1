@@ -4921,24 +4921,19 @@ while IFS= read -r -d '' old; do
     echo "[camel-remote] leaving old scratch `$old: not created by this run (remove it yourself when you know it is done)"
 done < <(find /tmp -mindepth 1 -maxdepth 1 -name 'camel-remote-*' -type d -mmin +1440 -print0 2>/dev/null)
 freekb=`$(df -P -k "`$HOME" 2>/dev/null | awk 'NR==2{print `$4}')
-# The footprint of the checkouts is informational, but measuring it walks every file under
-# ~/camel-work (43 GB here, ~50 s on a loaded host, once per run). Keep the number in a small
-# cache and recompute it only when it is an hour old or a cleanup above actually removed something.
-sizecache=/tmp/camel-checkout-size
-sizeage=`$(( `$(date +%s) - `$(stat -c %Y "`$sizecache" 2>/dev/null || echo 0) ))
-if [ "`$reclaimed" = 1 ] || [ ! -s "`$sizecache" ] || [ "`$sizeage" -gt 3600 ]; then
-    du -sm "`$HOME/$($cfg.hostWorkRoot)" 2>/dev/null | cut -f1 > "`$sizecache"
-fi
-size_mb=`$(cat "`$sizecache" 2>/dev/null)
+# The reading this line prints is the free space, because that is what decides whether a build may
+# start, and `df` answers it without walking the tree. The footprint of the checkouts is not measured
+# here: it walked every file under ~/camel-work (~50 s on a loaded host, once per run) for a number
+# that nothing gates on, and on a full disk those walks were what kept the run from starting.
 # ``[ "" -lt 5242880 ]`` is an error, not a small number: bash takes the else branch and the disk
 # guard silently does not run, which is a broken reading that looks like "there is room". Say so
 # instead, and never print the empty answer as '0 GB free'.
 case "`$freekb" in
     ''|*[!0-9]*)
-        echo "[camel-remote] host: free space unknown (df answered '`$freekb'), `${size_mb:-?} MB of checkouts; the low-disk guard did not run"
+        echo "[camel-remote] host: free space unknown (df answered '`$freekb'); the low-disk guard did not run"
         ;;
     *)
-        echo "[camel-remote] host: `$((freekb/1048576)) GB free, `${size_mb:-?} MB of checkouts"
+        echo "[camel-remote] host: `$((freekb/1048576)) GB free"
         # Under the threshold the reclaim runs before the verdict: what is idle on this host is often
         # enough, and a guard whose only advice is "go and run -Clean" turns one lane's disk problem into
         # every lane's afternoon. The reading is taken again afterwards, because what decides whether the
