@@ -28,9 +28,9 @@ Commands:
 Matrices:
 
   quick   4 back ends x {tree, flat, tiny 2x4, tiny 5x4}
-  gc      nvm, fvm, prl x {tree, flat, tiny 2x4} x {non-moving, moving} collector, with a
-          collection requested every third allocation and at every safepoint and the heap
-          verified before and after each (docs/technical/24_gc_verification_guide.md)
+  gc      nvm, fvm, prl x {tree, flat, tiny 2x4}, with a collection requested every third
+          allocation and at every safepoint and the heap verified before and after each
+          (docs/technical/24_gc_verification_guide.md)
   full    both
 """
 
@@ -675,9 +675,12 @@ SHAPES = {
     "tiny2x4": ["--coll", "leaf=2,fanout=4"],
     "tiny5x4": ["--coll", "leaf=5,fanout=4"],
 }
-STRESS = ["--gc-check", "verify=both", "--gc-stress", "alloc=3,safepoint=1,kind=both"]
-# The young copying is the generational collector, which is the default: nothing to add.
-MOVING: List[str] = []
+# A collection at every third allocation and at every safepoint, with the heap verified around it.
+# The collected heap is one non-moving mark-sweep space (V1 of
+# internal/work/release-0-3-0/value-repr-spec.cn.md), so there is no second collector to name and no
+# moving half of the matrix: the `gc` matrix used to run every shape twice, once plain and once under
+# a moving collector, and the two halves are one now.
+STRESS = ["--gc-check", "verify=both", "--gc-stress", "alloc=3,safepoint=1"]
 
 
 def matrix(name: str) -> List[Tuple[str, List[str], Dict[str, str]]]:
@@ -688,12 +691,10 @@ def matrix(name: str) -> List[Tuple[str, List[str], Dict[str, str]]]:
             for shape in ("tree", "flat", "tiny2x4", "tiny5x4"):
                 runs.append((f"{backend}/{shape}", [f"std::{backend}"], list(SHAPES[shape])))
     if name in ("gc", "full"):
-        # The JIT is outside the contract of the moving collector (note 23).
         for backend in ("nvm", "fvm", "prl"):
             for shape in ("tree", "flat", "tiny2x4"):
-                for label, moving in (("stable", []), ("moving", MOVING)):
-                    options = [*SHAPES[shape], *STRESS, *moving]
-                    runs.append((f"{backend}/{shape}/stress-{label}", ["std::gc::verify", f"std::{backend}"], options))
+                options = [*SHAPES[shape], *STRESS]
+                runs.append((f"{backend}/{shape}/stress", ["std::gc::verify", f"std::{backend}"], options))
     return runs
 
 

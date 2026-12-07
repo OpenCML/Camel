@@ -2,13 +2,13 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
 
-"""Compare the two collectors on allocation benchmarks.
+"""Measure the collected heap on allocation benchmarks.
 
     python3 test/tools/gcbench/gcbench.py [--rounds N] [--only NAME[,NAME...]] [--json FILE]
 
-Every benchmark is one `camel` command. It is run `--rounds` times with each collector,
-alternating between them (mark-sweep, generational, mark-sweep, ...) so that both see the same
-drift of a machine that is busy with other work. The table gives, for each collector, the median
+The collected heap is one non-moving mark-sweep space (V1 of
+internal/work/release-0-3-0/value-repr-spec.cn.md), so there is no collector to compare: every
+benchmark is one `camel` command, run `--rounds` times, and the table gives the median
 wall time of the runs with the fastest and the slowest beside it as a measure of the noise, the
 median peak resident size (ru_maxrss of the child, the number `/usr/bin/time -v` prints as
 "Maximum resident set size"), what the allocator reports with a `std::profile gc_stats=1`
@@ -98,7 +98,9 @@ BENCHMARKS = [
     ("jit_const36.jit", [os.path.join(GC, "jit_const.cml"), "--arg", "n=36"] + JIT, {}),
 ]
 
-MODES = ["mark-sweep", "generational"]
+# One heap, so one row per benchmark: there is no collector dimension to alternate over. The rounds
+# are still taken one after another and the spread is reported, so a benchmark whose cost drifts
+# with the machine says so.
 
 
 def load_average():
@@ -109,13 +111,13 @@ def load_average():
         return float("nan")
 
 
-def run_once(camel, args, mode, extra_env):
+def run_once(camel, args, extra_env):
     """One run: wall time, exit status, peak resident size and the allocator's statistics line."""
     env = dict(os.environ)
     env.update(extra_env)
-    # Nothing about the collector comes from the environment: --gc kind=and the statistics line are
-    # this run's, written before the entry file. args[0] is the entry file.
-    args = ["--gc", mode, args[0], "std::profile gc_stats=1 report=false", *args[1:]]
+    # Nothing about the collector comes from the environment, and `--gc` has no collector to name: the
+    # statistics line is this run's, written before the entry file. args[0] is the entry file.
+    args = [args[0], "std::profile gc_stats=1 report=false", *args[1:]]
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         started = time.perf_counter()
         pid = os.fork()
@@ -149,8 +151,8 @@ def main():
     options = parser.parse_args()
     only = [name for name in options.only.split(",") if name]
     results = []
-    print(f"{'benchmark':<22} {'collector':<13} {'n':>2} {'median s':>9} {'min s':>8} {'max s':>8} {'rss MB':>8} "
-          f"{'minor':>7} {'major':>6} {'stop ms':>9} {'max stop ms':>12} {'load':>11}")
+    print(f"{'benchmark':<22} {'n':>2} {'median s':>9} {'min s':>8} {'max s':>8} {'rss MB':>8} "
+          f"{'major':>6} {'stop ms':>9} {'max stop ms':>12} {'load':>11}")
     for name, args, extra_env in BENCHMARKS:
         if only and not any(name.startswith(item) for item in only):
             continue
@@ -158,43 +160,35 @@ def main():
         if weights and not os.path.isdir(weights):
             print(f"{name:<22} skipped: no {os.path.relpath(weights, ROOT)}")
             continue
-        runs = {mode: [] for mode in MODES}
         load_before = load_average()
-        for _ in range(options.rounds):
-            for mode in MODES:
-                runs[mode].append(run_once(options.camel, args, mode, extra_env))
+        mine = [run_once(options.camel, args, extra_env) for _ in range(options.rounds)]
         load_after = load_average()
-        failed = any(run["exit"] != 0 for mode in MODES for run in runs[mode])
-        outputs = {mode: runs[mode][-1]["stdout"] for mode in MODES}
-        for mode in MODES:
-            mine = runs[mode]
-            walls = [run["wall"] for run in mine]
-            stop = [run["stats"].get("minor_pause_ms", 0) + run["stats"].get("major_pause_ms", 0) for run in mine]
-            longest = [max(run["stats"].get("minor_pause_max_ms", 0), run["stats"].get("major_pause_max_ms", 0))
-                       for run in mine]
-            row = {
-                "benchmark": name,
-                "collector": mode,
-                "rounds": options.rounds,
-                "median_s": statistics.median(walls),
-                "min_s": min(walls),
-                "max_s": max(walls),
-                "rss_mb": statistics.median(run["rss_kb"] for run in mine) / 1024.0,
-                "minor": statistics.median(run["stats"].get("minor", 0) for run in mine),
-                "major": statistics.median(run["stats"].get("major", 0) for run in mine),
-                "promoted": statistics.median(run["stats"].get("promoted", 0) for run in mine),
-                "stop_ms": statistics.median(stop),
-                "max_stop_ms": max(longest),
-                "load_before": load_before,
-                "load_after": load_after,
-                "failed": failed,
-                "same_output": outputs[MODES[0]] == outputs[MODES[1]],
-            }
-            results.append(row)
-            flag = "  FAILED" if failed else ("" if row["same_output"] else "  OUTPUT DIFFERS")
-            print(f"{name:<22} {mode:<13} {options.rounds:>2} {row['median_s']:>9.3f} {row['min_s']:>8.3f} "
-                  f"{row['max_s']:>8.3f} {row['rss_mb']:>8.1f} {int(row['minor']):>7} {int(row['major']):>6} "
-                  f"{row['stop_ms']:>9.1f} {row['max_stop_ms']:>12.2f} {load_before:>5.1f}/{load_after:<5.1f}{flag}")
+        walls = [run["wall"] for run in mine]
+        stop = [run["stats"].get("major_pause_ms", 0) for run in mine]
+        longest = [run["stats"].get("major_pause_max_ms", 0) for run in mine]
+        failed = any(run["exit"] != 0 for run in mine)
+        # One program prints one thing: every round must print it.
+        same_output = all(run["stdout"] == mine[0]["stdout"] for run in mine)
+        row = {
+            "benchmark": name,
+            "rounds": options.rounds,
+            "median_s": statistics.median(walls),
+            "min_s": min(walls),
+            "max_s": max(walls),
+            "rss_mb": statistics.median(run["rss_kb"] for run in mine) / 1024.0,
+            "major": statistics.median(run["stats"].get("major", 0) for run in mine),
+            "stop_ms": statistics.median(stop),
+            "max_stop_ms": max(longest),
+            "load_before": load_before,
+            "load_after": load_after,
+            "failed": failed,
+            "same_output": same_output,
+        }
+        results.append(row)
+        flag = "  FAILED" if failed else ("" if same_output else "  OUTPUT DIFFERS")
+        print(f"{name:<22} {options.rounds:>2} {row['median_s']:>9.3f} {row['min_s']:>8.3f} "
+              f"{row['max_s']:>8.3f} {row['rss_mb']:>8.1f} {int(row['major']):>6} "
+              f"{row['stop_ms']:>9.1f} {row['max_stop_ms']:>12.2f} {load_before:>5.1f}/{load_after:<5.1f}{flag}")
         sys.stdout.flush()
     if options.json:
         with open(options.json, "w", encoding="utf-8") as out:

@@ -29,19 +29,25 @@ REPO_ROOT = HERE.parents[2]
 SENTENCE = "A comma separates the words and no space follows it"
 
 # name -> (option, the words as a writer typed them, the compact word the message must print)
+# The words are the options' own, and every one of them is a word the CLI still takes: `--gc` sizes
+# the one collected heap (`large_threshold_kb`, `large_budget_mb`, `growth_percent`,
+# `heap_limit_mb`, `graph_mb`), `--gc-stress` reads `alloc`/`safepoint`, `--gc-check` reads
+# `foreign`/`config`/`mark`/`verify=`. The young generation's words (`kind=`, `nursery_mb=`,
+# `promotion_age=`, and the poisoning word `moves`/`poison`) are gone with the moving heap, so a
+# spelling sample that carried one would be refused for the word and not for the space.
 SPELLINGS = {
-    "gc": ("--gc", "kind=generational, large_threshold_kb=64", "--gc large_threshold_kb=64"),
+    "gc": ("--gc", "large_budget_mb=64, large_threshold_kb=64", "--gc large_threshold_kb=64"),
     "spaces": ("--spaces", "block_mb=64, perm_mb=2", "--spaces perm_mb=2"),
-    "gc-stress": ("--gc-stress", "kind=minor, alloc=4", "--gc-stress alloc=4"),
-    "gc-check": ("--gc-check", "moves, verify=both", "--gc-check verify=both"),
+    "gc-stress": ("--gc-stress", "alloc=4, safepoint=7", "--gc-stress safepoint=7"),
+    "gc-check": ("--gc-check", "mark, verify=both", "--gc-check verify=both"),
 }
 
 # name -> the compact spelling of the same option, which must be accepted
 COMPACT = {
-    "gc": ("--gc", "kind=generational,nursery_mb=4"),
+    "gc": ("--gc", "large_budget_mb=64,large_threshold_kb=64"),
     "spaces": ("--spaces", "block_mb=64,perm_mb=2"),
-    "gc-stress": ("--gc-stress", "kind=minor,alloc=4"),
-    "gc-check": ("--gc-check", "moves,verify=both"),
+    "gc-stress": ("--gc-stress", "alloc=4,safepoint=7"),
+    "gc-check": ("--gc-check", "mark,verify=both"),
 }
 
 

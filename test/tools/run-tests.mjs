@@ -4452,15 +4452,17 @@ function invalidPlan(planPath, error) {
  * environment, with all their assertions:
  *
  *   [[sweeps]]
- *   name = "poison"                     # named "<name>:<source plan id>:<original name>"
+ *   name = "verify"                     # named "<name>:<source plan id>:<original name>"
  *   plans = ["../modules", "../linear"] # plan files or directories, relative to this plan
  *   exclude = ["modules/onnx"]          # substrings of plan paths that are left out
- *   args = ["--gc-check", "poison"]
+ *   args = ["--gc-check", "verify=both"]
  *   skip_args_prefix = "--gc-"           # leave out tests that already name such an option
  *   timeout_scale = 20
  *
- * It is how a property that every program must keep (here: no raw pointer is held across a
- * safepoint) is checked against whatever the other plans exercise, including tests added
+ * No plan in the tree files one today: the one that did swept with `--gc-check poison`, and that
+ * mode went with the moving heap (V1 of internal/work/release-0-3-0/value-repr-spec.cn.md). The
+ * format is still read, and it is how a property that every program must keep is checked against
+ * whatever the other plans exercise
  * later: every test of the `camel` tool is copied, whatever it expects -- a program that runs to
  * completion, a stored picture, or a diagnostic, a refusal or a fault it expects to see. A
  * benchmark (it carries a budget, not a property) and a differential test (it compares two runs to
@@ -4495,8 +4497,8 @@ function sweepExclusion(sweep, test) {
     if (test.__knownFail) return 'known_fail'
     if ((test.tool || 'camel') !== 'camel') return 'not the camel tool'
     // A sweep that sets its own options skips a source test that already names one of them: the
-    // copy would otherwise say --gc-check poison ... --gc-check poison and the parser would see
-    // the option twice.
+    // copy would otherwise say --gc-check verify=both ... --gc-check verify=both and the parser
+    // would see the option twice.
     const own = (test.envs || []).map((entry) => String(entry))
     if (sweep.skip_env_prefix && own.some((entry) => entry.startsWith(sweep.skip_env_prefix))) {
         return 'names the sweep\'s variable'
