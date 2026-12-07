@@ -341,20 +341,13 @@ namespace {
 /// it is, so it asks this table once and then compares identifiers: a URI is an identity, and an
 /// identity compared as text would pay a table lookup and a string comparison per node, and would
 /// stop matching if the spelling or an alias ever changed.
-camel::core::OperId yieldOperatorId() {
-    static const camel::core::OperId id = [] {
-        const std::optional<camel::core::OperId> found =
-            camel::core::OperatorTable::instance().lookup(camel::runtime::kYieldOperatorUri);
-        if (!found) {
-            // A `yield` node in a graph whose table has no such operator is a graph the front end
-            // could not have built: the operator is registered with the standard library. Failing
-            // here says so once; answering with a value that happens to look like an identifier
-            // would answer as some other operator, quietly.
-            throw std::logic_error(
-                "running a `yield` node: the operator `std:op/yield` is not in the operator table");
-        }
-        return *found;
-    }();
+std::optional<camel::core::OperId> yieldOperatorId() {
+    // Once per process: the table is built before any graph runs, so an answer it does not have now
+    // it will not have later. No answer is an answer here -- a table without the operator has no
+    // node carrying it, so nothing to compare against and nothing to hand out; that is the state of
+    // every program this tree can run today, where the operator is not registered yet.
+    static const std::optional<camel::core::OperId> id =
+        camel::core::OperatorTable::instance().lookup(camel::runtime::kYieldOperatorUri);
     return id;
 }
 
@@ -886,7 +879,9 @@ loop_start: {
                 // past this node, and the answer says so. No front end builds one yet, so this arm
                 // answers nothing today; when one does, the walk keeps its frame and `call` leaves
                 // it to whoever drives the walk (a suspended walk's frame is not the pool's).
-                if (currRuntimeGraph->nodeBodyAs<GCOperBody>(nodeRef)->oper == yieldOperatorId()) {
+                if (const std::optional<camel::core::OperId> yield = yieldOperatorId();
+                    yield.has_value() &&
+                    currRuntimeGraph->nodeBodyAs<GCOperBody>(nodeRef)->oper == *yield) {
                     const auto yieldInputs = currRuntimeGraph->normInputsOf(nodeRef);
                     GUARD(!yieldInputs.empty(), "A `yield` node has no input to hand out.");
                     const slot_t element =
