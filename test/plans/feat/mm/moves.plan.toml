@@ -18,13 +18,13 @@ timeout_ms = 120000
 [[tests]]
 name = "mm.moves.mark_sweep_moves_nothing"
 desc = "The same allocation workload on the collector that does not relocate: `--gc kind=mark-sweep --gc-check moves` answers one line, `MOVED moved=0 promoted=0`, and the program's own output is unchanged."
-args = ["--gc", "kind=mark-sweep", "--gc-check", "moves", "${case}", "--arg", "reps=20000"]
+args = ["--gc", "kind=mark-sweep", "--gc-check", "moves", "${case}", "--arg", "reps=600000"]
 expect_stdout_contains = ["alloc_small total=", "MOVED moved=0 promoted=0"]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "[Error]"]
 
 [[tests]]
 name = "mm.moves.generational_moves"
 desc = "The same workload on the moving collector: the line is there and it is not the zero -- the young generation relocated what the workload kept, which is the movement `mark-sweep` does not do."
-args = ["--gc-check", "moves", "${case}", "--arg", "reps=20000"]
+args = ["--gc-check", "moves", "${case}", "--arg", "reps=600000"]
 expect_stdout_contains = ["alloc_small total=", "MOVED moved="]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "[Error]", "MOVED moved=0 promoted=0"]
