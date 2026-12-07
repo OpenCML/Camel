@@ -352,6 +352,21 @@ expect_stdout_contains = [" checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
+# Slow: six child pwsh processes and two seconds of held permits.
+[[tests]]
+name = "selfchecks.camel_push_gate"
+tier = "slow"
+desc = "`internal/tools/camel-push-gate.test.ps1`: the machine-wide gate on the staging push run rather than read -- the sync and the push take one of three named mutexes and nothing else does, so six real pwsh processes contend and record when each one entered and left. Six contenders and never more than three inside at once, all six inside eventually, the permit numbers spread over the three names; a lone run takes the first permit without waiting, so a workstation running one lane reads exactly as it did before the gate."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-push-gate.test.ps1"
+args = ["test/tools/pwsh-selfcheck.mjs", "${case}"]
+skip_unless = ["node", "test/tools/pwsh-selfcheck.mjs", "--probe"]
+expect_exit = 0
+expect_stdout_contains = [" checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
 # Fast: 0.6 s.
 [[tests]]
 name = "selfchecks.camel_remote_targets"
