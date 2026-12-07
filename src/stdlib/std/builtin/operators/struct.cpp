@@ -282,6 +282,20 @@ slot_t __zip__(ArgsView &with, ArgsView &norm, Context &ctx) {
 
 namespace {
 
+/// The step a walk needs: a step of 0 names no sequence at all, whatever its two ends are, so the
+/// value form, the array the compiler builds from a step and the walk that reads an interval's
+/// numbers all refuse it with one judgement and one sentence. `spelled` is the name the program
+/// wrote, which the fault names.
+void requireMovingStep(Int64 start, Int64 stop, Int64 step, std::string_view spelled) {
+    if (step != 0) {
+        return;
+    }
+    throwRuntimeFault(
+        RuntimeDiag::InvalidArgument,
+        spelled,
+        std::format("the step is 0 (from {} to {}); a range needs a step that moves", start, stop));
+}
+
 /// The record `Range`, built from the three numbers it names: the value form that `range(a, b, s)`
 /// (`:struct/range`) and `to_range(a, b, s)` (`:range/to_range`) both are (design principles 4.2,
 /// 5.4). The record is the declaration's own type, which the resolver hands the kernel as the
@@ -292,15 +306,7 @@ slot_t makeRangeValue(ArgsView &norm, std::string_view spelled) {
     Int64 start = norm.get<Int64>(0);
     Int64 stop  = norm.get<Int64>(1);
     Int64 step  = (norm.size() == 3) ? norm.get<Int64>(2) : 1;
-    if (step == 0) {
-        throwRuntimeFault(
-            RuntimeDiag::InvalidArgument,
-            spelled,
-            std::format(
-                "the step is 0 (from {} to {}); a range needs a step that moves",
-                start,
-                stop));
-    }
+    requireMovingStep(start, stop, step, spelled);
     const auto *structType = dynamic_cast<const StructType *>(norm.resultType());
     ASSERT(
         structType != nullptr && structType->size() == 3,
@@ -336,20 +342,13 @@ slot_t __range_ints__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // `range(n - 1, -1, -1)` and iterates the array (`transforms/transpose/members/loop.cpp`) --
     // and no name a program writes, which is why nothing declares it (`:struct/copy_arr` is the
     // same kind of kernel). A program's conversion from a range to an array is `to_array`, one
-    // value at a time.
+    // value at a time. The step is refused the way the value form refuses it, named `range`: the
+    // numbers are the ones a range names, and the walk is what a program wrote.
     Int64 start = norm.get<Int64>(0);
     Int64 stop  = norm.get<Int64>(1);
     Int64 step  = (norm.size() == 3) ? norm.get<Int64>(2) : 1;
 
-    if (step == 0) {
-        throwRuntimeFault(
-            RuntimeDiag::InvalidArgument,
-            "to_array",
-            std::format(
-                "the step is 0 (from {} to {}); a range needs a step that moves",
-                start,
-                stop));
-    }
+    requireMovingStep(start, stop, step, "range");
 
     // How many integers the range names: the one slice rule's count, on the integer sequence the
     // two ends bound (`camel/core/slice.h`).

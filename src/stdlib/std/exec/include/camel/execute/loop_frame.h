@@ -28,6 +28,37 @@
 
 namespace camel::execute {
 
+/// The array a repetition iterates, checked to be one before it is read as one.
+///
+/// The plan says which form the iterable has (`ExecLoop::intervalIterates` false says the slot
+/// holds an array), and that is a fact about the plan, not about the value in the slot: a graph a
+/// pass built by hand, or a slot whose type is not the one the plan was made for, can hold
+/// something else there. `requireFirstDimension` reads `rank()` out of an `::Array` head the value
+/// does not have, and a rank that happens to read as non-zero turns the length taken from it into
+/// memory the value never had. The slot's value type is therefore checked before the loop
+/// reads the value as an array (`valueTypeOf`, so a variable cell is checked for its content),
+/// and the check is made once, where the loop starts (`loopBegin`, and the round count the
+/// parallel back end takes before it runs the loop): the value in the slot does not change while
+/// the loop runs, so the reads the rounds make take the array the plan says it is. A value that is
+/// not an array is refused, and the refusal names the type it has against the array the repetition
+/// needs.
+CAMEL_ALWAYS_INLINE ::Array *
+eachIterableArray(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    const camel::core::type::Type *iterableType =
+        camel::core::type::valueTypeOf(frame.typeAt<camel::core::type::Type>(loop.iterableSlot));
+    if (iterableType != nullptr && iterableType->code() == camel::core::type::TypeCode::Array) {
+        return frame.get<::Array *>(loop.iterableSlot);
+    }
+    throw camel::core::error::RuntimeFault(
+        camel::core::error::RuntimeDiag::RuntimeError,
+        {"a repetition iterates an array, and the value it was given is " +
+         (iterableType == nullptr ? std::string("of no type") : iterableType->toString())},
+        "",
+        nullptr,
+        camel::core::error::ExecutionSiteHint{
+            .cachedOrigin = static_cast<camel::source::origin_id_t>(loop.origin)});
+}
+
 namespace detail {
 
 /// The services the state of a loop needs from the frame the loop runs in.
@@ -107,6 +138,7 @@ CAMEL_ALWAYS_INLINE bool eachRoundExists(
             to > from ? static_cast<uint64_t>(to) - static_cast<uint64_t>(from) : uint64_t{0};
         return static_cast<uint64_t>(round) < elements;
     }
+    // The value was checked when the loop started (loopBegin, eachIterableArray).
     return round < frame.get<::Array *>(loop.iterableSlot)->size();
 }
 
@@ -132,6 +164,7 @@ CAMEL_ALWAYS_INLINE void bindEachRound(
             loop.slots[first],
             camel::core::rtdata::toSlot(from + static_cast<int64_t>(round)));
     } else {
+        // Checked at the loop's start (eachIterableArray).
         ::Array *array = frame.get<::Array *>(loop.iterableSlot);
         requireFirstDimension(array, loop.origin);
         if (round >= array->size()) {
@@ -227,6 +260,7 @@ startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
                     ? static_cast<size_t>(static_cast<uint64_t>(to) - static_cast<uint64_t>(from))
                     : size_t{0};
         } else {
+            // Checked before the loop started (eachIterableArray, called from loopBegin).
             ::Array *iterated = frame.get<::Array *>(loop.iterableSlot);
             requireFirstDimension(iterated, loop.origin);
             rounds = iterated->size();
@@ -293,7 +327,7 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
     if (loop.join != camel::runtime::ExecLoop::Join::Loop) {
         frame.set(loop.roundSlot, camel::core::rtdata::toSlot(int64_t{0}));
         if (!loop.intervalIterates) {
-            auto *array = frame.get<::Array *>(loop.iterableSlot);
+            auto *array = eachIterableArray(frame, loop);
             requireFirstDimension(array, loop.origin);
             array->requireHostElements("each");
         }
@@ -368,6 +402,7 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
                 element = toSlot(from + static_cast<int64_t>(round));
             }
         } else {
+            // Checked at the loop's start (eachIterableArray).
             ::Array *array = frame.get<::Array *>(loop.iterableSlot);
             // The sequence is an array, or it is not. The slot's declared type says `Array` for a
             // `Tensor` whose rank is not fixed, and such a value may turn out to have no
