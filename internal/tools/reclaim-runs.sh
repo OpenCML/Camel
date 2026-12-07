@@ -93,12 +93,16 @@ judged_ended() {   # $1 = stem; 0 = ended, 1 = alive; prints the judgement line
 }
 
 reclaim_pairs() {   # $1 = directory holding the pairs
-    local dir="$1" stem nopids=0
+    local dir="$1" stem n_removed=0 n_alive=0 n_young=0 why
     for f in "$dir"/*.pids "$dir"/*.out "$dir"/*.err "$dir"/*.sh; do
         [ -f "$f" ] || continue
         stem="${f%.*}"
         case "$stem" in *.pids|*.out|*.err|*.sh) continue ;; esac
-        [ "$(( ($(date +%s) - $(stat -c %Y "$f")) / 86400 ))" -lt "$retention_days" ] && continue
+        if [ "$(( ($(date +%s) - $(stat -c %Y "$f")) / 86400 ))" -lt "$retention_days" ]; then
+            n_young=$((n_young + 1))
+            echo "skip $stem: within the ${retention_days}-day retention (modified $(date -d "@$(stat -c %Y "$f")" '+%Y-%m-%d %H:%M'))"
+            continue
+        fi
         if judged_ended "$stem" > /dev/null; then
             if [ "$dry_run" = 1 ]; then
                 echo "would remove $stem.{out,err,sh,pids} size=$(du -sm "${stem}".* 2>/dev/null | awk '{s+=$1} END {print s+0}')MB modified=$(date -d "@$(stat -c %Y "$f")" '+%Y-%m-%d %H:%M')"
@@ -108,13 +112,15 @@ reclaim_pairs() {   # $1 = directory holding the pairs
                 echo "  judgement: $(judged_ended "$stem")"
                 rm -f "${stem}.out" "${stem}.err" "${stem}.sh" "${stem}.pids"
             fi
+            n_removed=$((n_removed + 1))
         else
-            # A pair with no .pids has no record to judge by; rule 3 keeps it, and it is counted
-            # rather than printed one line at a time so the listing stays readable.
-            if [ -f "$stem.pids" ]; then echo "keep $stem: $(judged_ended "$stem")"; else nopids=$((nopids + 1)); fi
+            n_alive=$((n_alive + 1))
+            why=$(judged_ended "$stem")
+            echo "keep $stem: $why"
         fi
     done
-    echo "kept $nopids pair(s) with no .pids record (judged alive by rule 3, nothing removed)"
+    echo "removed=$n_removed"
+    echo "skipped_with_reason=$((n_alive + n_young)) (alive=$n_alive, within_retention=$n_young)"
 }
 
 unclaimed() {   # $1 = root, $2 = lock function, $3 = name pattern (default *)
