@@ -660,3 +660,23 @@ enamed = 0、真缺 0。
 - **未合车道枝 41 → 37**：`constas-any-parameter`（先摘掉占着它的工作树 `Camel-wt\constas-any-parameter`，porcelain 0）、`chain-plan-cases`、`comprehension-ordered-loop` 三条已删（本地标签各留一份）；`notes-and-comment` 仍被 `Camel-wt\println-void` 那棵树占着，先留。
 - **合并队列插入**：`1207w` 落尖后，下一批第一位 = `host-tooling @ eeefdcfcac`（父已在尖上，只带这 1 笔）+ `fsh-dev`（merge 提交 + `internal/backlog.md` 两行）；`prl-atomic-rows-linear` 仍等 `editview` 门那一例。
 - **判法更正（12-08 05:50）：晋级红有两张表**。`2026-12-07-promotion-151-reds.tsv`（79 行，留在表里的）之外，`2026-12-07-promotion-151.record.json` 的 `comparison.known_by_card`（19 条）是被卡认领、从表里清掉的红。**只比 tsv 会把已认领的红误判成“无人认领”**。实例：`opt.each_node callee_write_is_taken` 与 `consistency.comprehension each.race_with_a_function_value_arm_gives_the_first_round.prl` 都在 `known_by_card`、卡号 `C-1207-525`；`entering.fallback_chain` 的 `.jit/.nvm/.prl` 是 `C-1204-259`（只有 `.fvm` 留在 tsv）。由此再得一条：**“不在两张表”也有两种解释**——不在晋级读的那一层，或只在该枝上红；只能用 `-Entry` 在尖上点名跑分辨。
+- **`race` 那条红不是产品坏（`D-1207-213`）**：`consistency.comprehension each.race_with_a_function_value_arm_gives_the_first_round.prl` 钉的是“**EACH 退化成有序 loop**”，而那个退化已由 `33bc5fdc5a` 删掉（`EachFallbackToOrderedLoop`/`eachBodyWrite`/`GCEachBody::unordered` 尖上全 0）⇒ **红得对，改用例不改产品**。设计原文（`06_expressions.md` 6.8.7）：“`race` 是最先交出**非空值**的那一轮”。改法的边界由决策者钉死：**只放掉“哪一支”，不放掉“非空优先”**——另加一例“一支恒 `null`、一支非空 ⇒ 结果必须是非空那支”，四后端都验。卡表那行从 `C-1207-525` 名下移出并记明原因。
+- **纪律：两个合并位有批在飞时，协调者的文档批压着不推**。12-08 05:5x 我推的文档记录合并（`7a3b5c16c6`）正好在 `seat-1` 落尖之后、`seat-2` 正在编的时候推进了尖，把 `seat-2` 的 `1207w` 挤成“已编过、要重合并重编”。不是谁的错，但可以避免：**以后等两边都落定再推**。
+
+### 12-08 06:05 grammar 那条既有红清了；发布闸门的崩溃拿到尖上的控制组证据
+
+- **`check-grammar --check` 在尖上 `exit=1` 的根因与修法**：`eachAtomicBody` 这个 production **本来就是独立一节**（`parser.cpp:548` 注释、`:555 void ParserImpl::parseAtomicBlock()`、`parser_expr.cpp:1723` 唯一调用），缺的只是**函数名不跟 production 名**。取(甲)的最小形状：**改名三处**（声明 `parser_impl.h:201`、定义 `parser.cpp:555`、调用 `parser_expr.cpp:1723`），**不加 `FOLDED` 表条目**（那张表的语义是“在别人的函数里解析”，用在这里就是撒谎），行为零改动。生成物三拍 + 幂等：改前 3 条 error → `--write` → `135 productions / 41 contextual keywords`、`check_exit=0` → 再 `--write` 仍 `porcelain 0`。枝 `lane/release-0-3-0-grammar-each-atomic @ 0c2add2f84`（5 文件 `+15/−7`）。
+- **`--write` 的 diff 只有一处（中英各一份，每份 `+7/−2`，4 组行）**：
+  ```
+  -stmtBlock          : ('sync' | 'atomic' ('(' dataList ')')?)? '{' stmtList? '}'
+  +stmtBlock          : 'sync'? blockBody
+  +eachAtomicBody     : 'atomic' ('(' dataList ')')? blockBody
+  +blockBody          : '{' stmtList? '}'
+  -eachExpr           : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' blockExpr)?
+  +eachExpr           : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf?
+  +                     ('do' ('atomic' ('(' dataList ')')? blockBody | blockExpr))?
+  ```
+  `--write` 只填这一处，`01`/`02` 的上下文关键词表未动。
+- **发布闸门那条崩溃的控制组**：在**未改动的尖** `43ed739509` 上只跑 `atomic.block_runs_the_same*`，`.nvm/.fvm/.jit` 三绿、**`.prl` 仍 `killed by a signal: 1`**，原文 `../src/stdlib/state/module.cpp(102) boxOf … Guarantee: handle != nullptr`、`Reading: a state: operand the type says is a Ref is not a reference value at run time` ⇒ **既有红（base debt）**，不是哪一支引入的。`editview` 的收口（`runEachInBlocks` 开头按 `graphHasAtomicRegion` 返回 false + 门那一例）已在 `lane/prl-atomic-rows-linear @ 3e0192dcca` 上，等一趟四后端读数即进合并队列。
+- **更正一个我反复说错的数**：`check-layer-includes` 的基线**是 55 不是 64**（`b45698d371` 已降 9），我在推完文档后的尖 `7a3b5c16c6` 上核过 `scripts/guards-baseline.json` 读 `"check-layer-includes": 55`。全队以 **55/55** 为准，不许改基线。
+- **判废一条、存档删枝**：`lane/release-0-3-0-comprehension-ordered-loop-no-fallback @ 903aae1a3a` —— `cherry-pick` 证明尖上 `33bc5fdc5a` 已是它的后像（8 文件无改动、9 处冲突尖那侧都是后来形态、三个符号全 0）。未合车道枝 37 → 35。
