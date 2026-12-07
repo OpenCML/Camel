@@ -2144,12 +2144,16 @@ async function publish({ config, repo, tip, dir, out, names, promotion, recordBr
         if (developTip !== tip) throw new Error(`after the publish ${config.remote}/${config.develop} is ${developTip || 'unreadable'}, not the measured ${tip}`)
     }
     if (pushedDevelop) appendLog(dir, `[publish] ${config.remote}/${config.develop} is ${pushedDevelop}`)
+    // Past this point develop has moved and nothing below can undo that, so nothing below may throw the
+    // publish away: a step that runs past its limit (where `children.run` rejects) is a failed step,
+    // said like any other, and the steps after it still run.
+    const settled = (line, options) => children.run(line, options).catch((error) => ({ code: null, signal: null, error }))
     // The record is what the next merge and the next promotion compare against, and they find it in
     // the tree they read: a record left on a local branch is a promotion the next comparison never
     // hears of, and every batch after it is held to an older table. The branch goes to the remote with
     // the publish, for the merge seat to land on integration as a records-only merge; a failure here
     // does not undo the publish, and is said, not swallowed.
-    const recordPush = await children.run(`git -C "${repo}" push ${config.remote} ${recordBranch}:refs/heads/${recordBranch}`, { label: 'publish-record', cwd: tree, env: publishEnv, limitSeconds: config.shortTimeout })
+    const recordPush = await settled(`git -C "${repo}" push ${config.remote} ${recordBranch}:refs/heads/${recordBranch}`, { label: 'publish-record', cwd: tree, env: publishEnv, limitSeconds: config.shortTimeout })
     if (recordPush.error || recordPush.code !== 0) {
         appendLog(dir, `[publish] develop is ${tip.slice(0, 12)}, but the record branch ${recordBranch} did not reach ${config.remote}: push it by hand and land it on integration`)
     } else {
@@ -2162,7 +2166,15 @@ async function publish({ config, repo, tip, dir, out, names, promotion, recordBr
     // reports directory and could take a number this one already used.
     const tag = `promotion/${promotion}`
     git(repo, ['tag', '-f', tag, tip])
-    const tagPush = await children.run(`git -C "${repo}" push ${config.remote} refs/tags/${tag}`, { label: 'publish-tag', cwd: tree, env: publishEnv, limitSeconds: config.shortTimeout })
+    // One small ref, so it is tried again: a remote that closes the connection mid-push leaves the push
+    // hanging until its limit, and one more try usually goes through. Three tries, two minutes each.
+    const tagLimit = Math.min(config.shortTimeout, 120)
+    let tagPush = null
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+        tagPush = await settled(`git -C "${repo}" push ${config.remote} refs/tags/${tag}`, { label: 'publish-tag', cwd: tree, env: publishEnv, limitSeconds: tagLimit })
+        if (!tagPush.error && tagPush.code === 0) break
+        appendLog(dir, `[publish] the tag push, try ${attempt} of 3: ${tagPush.error ? tagPush.error.message : `exited ${tagPush.code}`}`)
+    }
     const tagged = !tagPush.error && tagPush.code === 0
     if (tagged) {
         appendLog(dir, `[publish] ${tag} names ${tip.slice(0, 12)} on ${config.remote}; the next promotion counts from it`)
@@ -2193,7 +2205,7 @@ async function publish({ config, repo, tip, dir, out, names, promotion, recordBr
         },
         mergeOnto: (on) => mergeRecordsOntoTip({ tree, on, recordCommit, recordBranch }),
         push: (sha) =>
-            children.run(`git -C "${tree}" push ${config.remote} ${sha}:refs/heads/integration`, {
+            settled(`git -C "${tree}" push ${config.remote} ${sha}:refs/heads/integration`, {
                 label: 'publish-records',
                 cwd: tree,
                 env: publishEnv,
