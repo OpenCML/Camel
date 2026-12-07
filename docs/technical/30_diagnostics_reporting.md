@@ -290,6 +290,10 @@ node scripts/diagnostics-renumber.mjs --write  blank those numbers, then run the
 - **Collisions are compared per section and value**, exactly as `--check` compares them: one value
   in two sections is not a collision, because the printed code carries the section's type byte
   (`DiagType` in `base.h`). Sections keep their own numbers, and a repair lands in the right band.
+  A **name** in two sections is not a defect either: the catalog lets one concept be declared by each
+  section that can report it (`DimensionMismatch` is a compile-time error while the extents are known
+  and a run-time fault otherwise), so this tool reads a duplicate name the same way -- one section,
+  one declaration of it -- and compares a published value against the declaration of its own section.
 - **It reports by default.** Renumbering a lane's declaration after its author has cited the value
   in a test is a decision about that lane, and the merge person is the one who makes it: the report
   names each pair, and the work is done with an explicit `--write`.
