@@ -9,7 +9,9 @@
  * held to with no writer -- that a missing file is a miss, that a file which is not a container, is
  * of another version, or describes another source is a miss too and never an error, and that a run
  * prints what it printed before. The container is written by hand here, so the four keys are
- * exercised in the order the reader compares them (`camel/compile/cache/unit_cache.h`).
+ * exercised in the order the reader compares them (`camel/compile/cache/unit_cache.h`), and the
+ * source key in both of its stages: the size and the time first, the content only once one of them
+ * moved.
  *
  * Run with `node test/tools/unit-cache-readback.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 0, because a machine that never
@@ -17,6 +19,7 @@
  */
 
 import { spawnSync } from 'node:child_process'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -197,6 +200,32 @@ check(
     sizeMoved.status === 0 &&
         cacheRows(sizeMoved.stderr).some((row) => row.name === 'cache.keymismatch'),
     `exit ${sizeMoved.status}, rows ${describe(cacheRows(sizeMoved.stderr))}`
+)
+
+// The source key's second stage: a file whose size or time moved is compared by its content, and a
+// container that carries the digest of what is there now is not refused for having been written
+// before the file was touched. The digest is `sha256Hex` of the file's bytes, the spelling the
+// writer stores, so this harness can compute the same number for itself.
+const sourceDigest = crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex')
+
+putCache(container({ size: stat.size + 1n, digest: sourceDigest }))
+const contentStayed = run(['--time-phases'])
+const contentStayedRows = cacheRows(contentStayed.stderr)
+check(
+    'a source whose size moved but whose content did not is read past the source key',
+    contentStayed.status === 0 &&
+        contentStayedRows.some((row) => row.name === 'cache.keyunavailable') &&
+        !contentStayedRows.some((row) => row.name === 'cache.keymismatch'),
+    `exit ${contentStayed.status}, rows ${describe(contentStayedRows)}`
+)
+
+putCache(container({ size: stat.size + 1n, digest: '0'.repeat(64) }))
+const contentMoved = run(['--time-phases'])
+check(
+    'a source whose content moved is refused by the content, not only by the size',
+    contentMoved.status === 0 &&
+        cacheRows(contentMoved.stderr).some((row) => row.name === 'cache.keymismatch'),
+    `exit ${contentMoved.status}, rows ${describe(cacheRows(contentMoved.stderr))}`
 )
 
 if (process.platform === 'linux') {

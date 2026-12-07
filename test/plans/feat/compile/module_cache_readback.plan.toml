@@ -7,9 +7,10 @@ build = ["release"]
 
 # What the reader owns is the container (`src/compile/src/cache/unit_cache.cpp`), and there is no
 # writer yet: every one of the four keys can only be exercised with a file written by hand, which
-# `test/tools/unit-cache-readback.test.mjs` does. The entries here are the two things a plan can
-# pin on a run of the compiler: the miss path prints what it printed before, and the phase report
-# names the fate of every unit without ever claiming a read-back.
+# `test/tools/unit-cache-readback.test.mjs` does -- the source key in both of its stages, the size
+# and the time first and the content only once one of them moved. The entries here are the two
+# things a plan can pin on a run of the compiler: the miss path prints what it printed before, and
+# the phase report names the fate of every unit without ever claiming a read-back.
 
 [[tests]]
 name = "plain.readback_miss"
@@ -55,7 +56,7 @@ assert(
 
 [[tests]]
 name = "reader.container_readback"
-desc = "the container's read side on its own: a missing file, a file that is not a container, a container of another version, and a container whose source key moved are all misses that change nothing a run prints (the file writes each one by hand and reads the answer off `--time-phases`)"
+desc = "the container's read side on its own: a missing file, a file that is not a container, a container of another version, a container whose source moved, one whose size moved but whose content did not, and one whose content moved are all misses that change nothing a run prints (the file writes each one by hand and reads the answer off `--time-phases`)"
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/unit-cache-readback.test.mjs"

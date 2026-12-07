@@ -22,6 +22,10 @@
  * keys a unit is valid under; `-` is a key nobody computed, and `payload` counts the bytes of the
  * unit that follow the header -- a container that counts none carries nothing to load.
  *
+ * The source's `digest` is `camel::utils::sha256Hex` of the file's bytes, and the reader computes
+ * it only when the size or the time moved: a file that was touched, copied or checked out again
+ * keeps its unit, and a load that hits never reads the source at all.
+ *
  * Every way this can go wrong is a miss. A cache file is an optimization's bookkeeping: a run must
  * not fail because one was truncated by a crash, written by another version, or left over from a
  * source that has since moved.
@@ -31,11 +35,13 @@
 
 #include "camel/utils/path.h"
 #include "camel/utils/phase_timer.h"
+#include "camel/utils/sha256.h"
 
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <sstream>
 #include <string>
@@ -72,6 +78,23 @@ bool statSource(
     size          = static_cast<std::int64_t>(bytes);
     modifiedTicks = static_cast<std::int64_t>(stamp.time_since_epoch().count());
     return true;
+}
+
+/// The digest the source has now: `camel::utils::sha256Hex` of its bytes, which is the spelling the
+/// writer stores. Empty when the file cannot be read, which the reader answers as a key it cannot
+/// compare rather than as one that disagrees.
+std::string digestOfSource(const std::filesystem::path &path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input.good()) {
+        return std::string();
+    }
+    const std::string bytes(
+        (std::istreambuf_iterator<char>(input)),
+        std::istreambuf_iterator<char>());
+    if (input.bad()) {
+        return std::string();
+    }
+    return camel::utils::sha256Hex(bytes);
 }
 
 /// The header's first line as (magic, version); false when the line is not two words.
@@ -243,26 +266,40 @@ UnitCacheReading readUnitCache(const UnitCacheKeys &keys) {
         }
     }
 
-    // The keys, in the order the design lists them. The source comes first and its size and time
-    // are compared before its digest, because reading and hashing the source is the cost a valid
-    // cache exists to avoid.
+    // The keys, in the order the design lists them. The source comes first, in two stages: while
+    // the size and the time both agree the source is taken as unchanged and its bytes are never
+    // read -- that read is the cost a valid cache exists to avoid -- and only when one of them
+    // moved is the content compared. A file that was touched, copied or checked out again keeps
+    // its unit; only a content that moved refuses it. A container that carries no digest cannot
+    // excuse a moved size or time, because nothing here could show that the content stayed.
     std::int64_t size          = 0;
     std::int64_t modifiedTicks = 0;
     if (!parseNumber(fieldOf(fields, "size"), size) ||
         !parseNumber(fieldOf(fields, "mtime"), modifiedTicks)) {
         return miss(UnitCacheOutcome::Unreadable, "the source size or time is not a number");
     }
-    if (keys.sourceSize >= 0 && size != keys.sourceSize) {
-        return miss(UnitCacheOutcome::KeyMismatch, "the source size moved");
-    }
-    if (keys.sourceModifiedTicks >= 0 && modifiedTicks != keys.sourceModifiedTicks) {
-        return miss(UnitCacheOutcome::KeyMismatch, "the source time moved");
-    }
-    if (isUnset(keys.sourceDigest)) {
-        return miss(UnitCacheOutcome::KeyUnavailable, "no source digest is computed in this tree");
-    }
-    if (fieldOf(fields, "digest") != keys.sourceDigest) {
-        return miss(UnitCacheOutcome::KeyMismatch, "the source content moved");
+    const bool sizeMoved = keys.sourceSize >= 0 && size != keys.sourceSize;
+    const bool timeMoved =
+        keys.sourceModifiedTicks >= 0 && modifiedTicks != keys.sourceModifiedTicks;
+    if (sizeMoved || timeMoved) {
+        const std::string stored = fieldOf(fields, "digest");
+        if (isUnset(stored)) {
+            return miss(
+                UnitCacheOutcome::KeyMismatch,
+                sizeMoved ? "the source size moved" : "the source time moved");
+        }
+        std::string now = keys.sourceDigest;
+        if (isUnset(now)) {
+            now = digestOfSource(asPath(keys.source));
+        }
+        if (isUnset(now)) {
+            return miss(
+                UnitCacheOutcome::KeyUnavailable,
+                "the source cannot be read to compare its content");
+        }
+        if (stored != now) {
+            return miss(UnitCacheOutcome::KeyMismatch, "the source content moved");
+        }
     }
     if (isUnset(keys.importsFingerprint)) {
         return miss(

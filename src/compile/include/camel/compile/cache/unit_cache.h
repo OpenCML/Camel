@@ -53,7 +53,9 @@ struct UnitCacheKeys {
     std::int64_t sourceSize          = -1;
     std::int64_t sourceModifiedTicks = -1;
     /// The content digest, computed only when the size or the time moved, so that a hit does not
-    /// read and hash the whole source on every load.
+    /// read and hash the whole source on every load. It is `camel::utils::sha256Hex` of the
+    /// source's bytes, which is the spelling the writer stores; a caller that already has it may
+    /// hand it over, and `readUnitCache` computes it from the source when it was left empty.
     std::string sourceDigest;
     /// The interface fingerprints of the units this one imports: what a unit's importers must see
     /// unchanged for the stored graph to mean the same thing.
@@ -116,8 +118,10 @@ std::string unitCachePath(const std::string &source);
 UnitCacheReading readUnitCache(const UnitCacheKeys &keys);
 
 /// The keys of the unit at `source`, filled with what is known without compiling it: the path, the
-/// size and the time. The digest, the import fingerprints, the compiler fingerprint and the option
-/// hash are left empty -- see `KeyUnavailable` -- because computing them is the writer's half.
+/// size and the time. The digest is left empty here and computed by `readUnitCache` when the size
+/// or the time moved -- the stage that costs a read is the one a load that hits never reaches. The
+/// import fingerprints, the compiler fingerprint and the option hash are left empty -- see
+/// `KeyUnavailable` -- because filling them is the writer's half.
 UnitCacheKeys keysForUnit(const std::string &source);
 
 /// Asks the cache whether the unit of `modulePath` can be read back, and records the answer as one
