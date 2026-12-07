@@ -33,7 +33,7 @@
  *
  * Exit code: 0 when no case prints fewer lines, 1 otherwise (or 2 when the setup is wrong).
  */
-import { spawn } from 'node:child_process'
+import { spawn } from '../../scripts/lib/child-process.mjs'
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

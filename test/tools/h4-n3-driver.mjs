@@ -24,7 +24,7 @@
 //
 // Output: one parseable line `H4_N3 {json}` and a non-zero exit when any ruler says no.
 
-import { execFileSync } from 'node:child_process'
+import { execFileSync } from '../../scripts/lib/child-process.mjs'
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname, resolve } from 'node:path'

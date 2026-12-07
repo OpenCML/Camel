@@ -200,7 +200,7 @@ import './git-env.mjs';
 import fs from 'node:fs'
 import path from 'node:path'
 import url from 'node:url'
-import { execFileSync } from 'node:child_process'
+import { execFileSync } from '../../scripts/lib/child-process.mjs'
 
 import { parseTomlFile } from './toml-lite.mjs'
 import { declaredVisibility, hidesEveryDevice } from './cuda-visibility.mjs'

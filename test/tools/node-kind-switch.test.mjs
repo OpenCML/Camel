@@ -16,7 +16,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync } from '../../scripts/lib/child-process.mjs'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'

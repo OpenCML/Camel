@@ -26,7 +26,7 @@
  * command's, 124 when a limit ended it, or 125 when the wait for a token ran out.
  */
 
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from './child-process.mjs'
 import fs from 'node:fs'
 import { DETACH_TREE, killProcessTree } from '../../test/tools/kill-tree.mjs'
 import { splitCommand } from './job.mjs'

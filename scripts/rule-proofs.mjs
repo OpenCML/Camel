@@ -63,7 +63,7 @@
 //   node scripts/rule-proofs.mjs --probe-solver   # exit 0 when a solver is on the host, else 1
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')

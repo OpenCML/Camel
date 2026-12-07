@@ -19,7 +19,7 @@ import './git-env.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from '../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -83,6 +83,10 @@ function scenario(tag, arrivalFile, withHook = false) {
     write(maker, 'scripts/check-doc-links.mjs', `import fs from 'node:fs';\nprocess.exit(fs.existsSync('docs/arrival-bad.md') ? 1 : 0);\n`)
     fs.mkdirSync(path.join(maker, 'scripts'), { recursive: true })
     fs.copyFileSync(checkerFile, path.join(maker, 'scripts', 'check-process-traces.mjs'))
+    // What the checker imports comes with it.
+    fs.copyFileSync(path.join(path.dirname(checkerFile), 'process-traces-published.mjs'), path.join(maker, 'scripts', 'process-traces-published.mjs'))
+    fs.mkdirSync(path.join(maker, 'scripts', 'lib'), { recursive: true })
+    fs.copyFileSync(path.join(path.dirname(checkerFile), 'lib', 'child-process.mjs'), path.join(maker, 'scripts', 'lib', 'child-process.mjs'))
     write(maker, 'src/in.txt', '1\n')
     write(maker, RECORD, 'from 1\n')
     write(maker, 'docs/.gitkeep', '')

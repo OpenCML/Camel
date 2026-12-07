@@ -33,7 +33,7 @@
 - 提交说明不写角色、日期、派工号；已发布而说明带痕迹的提交进 `scripts/process-traces-published.txt`，只豁免说明一项。
 - 读数目录只写本次的结果；保留：当天全部、每条分支最新 3 趟、晋级趟、最新 20 趟；`-CleanReadings` 是唯一的清理门。
 - 过程页不在树里归档：直接删（git 历史就是归档），读数原件进 Camel-Archive；公开页不指向过程页。
-- 工作站上起子进程一律隐藏窗口（Node 的 `windowsHide: true`、PowerShell 的 `-WindowStyle Hidden`）；`scripts/merge-batch.mjs` 等十几个脚本今天还没加，合并位一跑就在负责人桌面上闪窗口。
+- 工作站上起子进程一律隐藏窗口：`scripts/`、`internal/tools/`、`test/tools/` 的脚本从 `scripts/lib/child-process.mjs` 取起进程函数（默认 `windowsHide: true`），不直接从 `node:child_process` 取；PowerShell 起进程带 `-WindowStyle Hidden`。测试夹具单独拷一个脚本时，把它的本地依赖（这个模块在内）一起拷上。
 
 ## 语言与实现的口径（今天定的）
 

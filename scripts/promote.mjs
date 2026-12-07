@@ -97,7 +97,7 @@
  * no such job; the worker 0 no new red, 1 new reds, 2 an error.
  */
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'

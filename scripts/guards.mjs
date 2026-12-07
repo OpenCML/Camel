@@ -74,7 +74,7 @@
  *                                              exit 1 only on growth over the counts given, or a cap
  */
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

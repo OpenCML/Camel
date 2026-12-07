@@ -13,7 +13,7 @@
 //     declares, leaves the others out, and names the count it started;
 //   * a plan file target whose entries all belong to another layer starts nothing, and that is a
 //     failure of the run rather than a green run of zero tests.
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

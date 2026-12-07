@@ -18,7 +18,7 @@
 // It prints one `ok N checks` line and exits 0, or prints the failed checks and exits 1.
 // Every process a test starts is killed when the test ends, however it ends.
 
-import { spawn } from 'node:child_process'
+import { spawn } from '../../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import net from 'node:net'

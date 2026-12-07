@@ -86,7 +86,7 @@
  * where the writing changes no meaning, parted where it does -- and 1 otherwise.
  */
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import { readFileSync } from 'node:fs'
 import crypto from 'node:crypto'
 import path from 'node:path'

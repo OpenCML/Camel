@@ -26,7 +26,7 @@
  *   the seal check / 封印检查        (a net, not an owner: an invariant may name it as a backstop)
  */
 
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "./lib/child-process.mjs";
 import { readFileSync } from "node:fs";
 import { FALLBACK_REF, resolveChangedBase } from "./lib/changed-base.mjs";
 

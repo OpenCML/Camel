@@ -5,7 +5,7 @@
 // to the project's remote, allows taking one back with a delete, and leaves pushes to any other
 // remote alone. The real hook is run by sh with the refs on stdin, as git runs it.
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 

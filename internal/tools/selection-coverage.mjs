@@ -26,7 +26,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { execFileSync } from '../../scripts/lib/child-process.mjs'
 import { pathToFileURL } from 'node:url'
 
 const KINDS_OF_DIRECTORY = ['debug', 'feat', 'gpu', 'perf', 'probe', 'regress', 'smoke', 'stress']

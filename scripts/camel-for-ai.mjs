@@ -81,7 +81,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import os from 'node:os'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from './lib/child-process.mjs'
 import { defaultCamel, takeCamel } from '../test/tools/camel-arg.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')

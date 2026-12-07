@@ -26,7 +26,7 @@
 // `--keep` leaves the build directory for a hand to look at; the daily gate does not pass it and
 // the directory (a whole tree's objects) is removed on the way out.
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

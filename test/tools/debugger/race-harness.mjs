@@ -27,7 +27,7 @@
 // Exit code is 1 when at least one round failed, 0 otherwise: a CI job can use it directly,
 // but a green run proves nothing unless --rounds is large enough to have seen a red before.
 
-import { spawn } from 'node:child_process'
+import { spawn } from '../../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

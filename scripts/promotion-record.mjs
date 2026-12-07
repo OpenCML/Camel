@@ -34,7 +34,7 @@
  * reasons are not, and a test of this script reads them instead of the sentences.
  */
 
-import { execFileSync } from 'node:child_process'
+import { execFileSync } from './lib/child-process.mjs'
 
 const SHA = /^[0-9a-f]{40}$/
 

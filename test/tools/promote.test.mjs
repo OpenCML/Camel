@@ -28,7 +28,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { isRedStatus } from './run-tests.mjs'
-import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from '../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 
 import { acquireLock, killJobProcesses, startTimeOf } from '../../scripts/lib/job.mjs'
@@ -175,7 +175,7 @@ const gpuTip = commitAll(gpuRepo, 'reports of promotion 5, which carries the gpu
 write(
     path.join(stubs, 'treemaker.mjs'),
     `import fs from 'node:fs'
-import { execFileSync } from 'node:child_process'
+import { execFileSync } from '../../scripts/lib/child-process.mjs'
 const [repo, tree, sha, scenarioFile, ...hooks] = process.argv.slice(2)
 const scenario = JSON.parse(fs.readFileSync(scenarioFile, 'utf8'))
 fs.appendFileSync(scenario.trees, JSON.stringify({ tree, sha, hooks }) + '\\n')
@@ -192,7 +192,7 @@ fs.writeFileSync(tree + '/internal/tools/camel-gate.local.json', '{"sshHost":"st
 write(
     path.join(stubs, 'layer.mjs'),
     `import fs from 'node:fs'
-import { spawn } from 'node:child_process'
+import { spawn } from '../../scripts/lib/child-process.mjs'
 const [worktree, scenarioFile] = process.argv.slice(2)
 const scenario = JSON.parse(fs.readFileSync(scenarioFile, 'utf8'))
 if (!fs.existsSync(worktree + '/internal/tools/camel-gate.local.json')) {

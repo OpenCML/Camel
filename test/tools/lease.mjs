@@ -21,7 +21,7 @@
 //
 // The numbers are in `LEASE_TUNING`, each with the reason it has the value it has.
 
-import { spawn } from 'node:child_process'
+import { spawn } from '../../scripts/lib/child-process.mjs'
 
 export const LEASE_TUNING = {
     // How often the tail of the run is met. A second is short enough that a token the remaining cases

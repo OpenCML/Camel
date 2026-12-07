@@ -33,7 +33,7 @@
 // Exit 0 lists at least one milestone plan and found no hole; 1 found a hole (named); 2 could not
 // read the change.
 
-import { execFileSync } from 'node:child_process'
+import { execFileSync } from './lib/child-process.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 

@@ -21,7 +21,7 @@
  * local remote-tracking ref is older.
  */
 import './git-env.mjs';
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from '../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

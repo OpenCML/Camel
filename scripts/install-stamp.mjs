@@ -20,7 +20,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './lib/child-process.mjs'
 
 // The install a checker measures with no `--camel <path>` (this tree's `out/latest`) is
 // `test/tools/camel-arg.mjs: defaultCamel`, the one place that default lives for both languages.

@@ -80,7 +80,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { camelBinary as camelBinaryOf, defaultPass, loadExpectations, passOf, rewriteImports } from './lib/autodiff-cases.mjs'
 

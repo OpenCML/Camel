@@ -28,7 +28,7 @@
 // Exit codes: 0 every case within its limit; 1 a case is red; 3 the round is incomparable; 2 a usage
 // error or a run that produced no reading.
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

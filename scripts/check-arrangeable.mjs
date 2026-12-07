@@ -85,8 +85,8 @@
  * could not be taken at all (no binary, no case list) -- not a zero.
  */
 
-import { spawn } from 'node:child_process'
-import { execFileSync } from 'node:child_process'
+import { spawn } from './lib/child-process.mjs'
+import { execFileSync } from './lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

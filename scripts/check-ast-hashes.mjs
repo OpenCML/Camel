@@ -183,7 +183,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { takeCamel } from '../test/tools/camel-arg.mjs'
 import { resolveChangedBase, describeChangedBase } from './lib/changed-base.mjs'

@@ -19,7 +19,7 @@
 export const MERGE_TIER = 'fast,slow'
 
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './child-process.mjs'
 import { listBackends } from './list-backends.mjs'
 
 const toSlashes = (text) => text.replace(/\\/g, '/').replace(/^\.\//, '')

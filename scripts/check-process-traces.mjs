@@ -90,7 +90,7 @@
 // read in the repository that holds `--root`.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import { readPublished } from './process-traces-published.mjs';
 
 const args = process.argv.slice(2);

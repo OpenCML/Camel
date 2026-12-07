@@ -24,7 +24,7 @@
  * Exit code 0 only when 1, 2, 3 and (when asked) 5 are zero. The Chinese list never
  * decides the exit.
  */
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

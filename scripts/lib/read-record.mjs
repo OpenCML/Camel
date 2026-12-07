@@ -41,7 +41,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { execFileSync } from './child-process.mjs'
 import { isKnownRed, newestPromotionTable, parseRedTable, slowRedTable } from './known-reds.mjs'
 import { gpuRedsOf, tableHasPlan } from './promotion-compare.mjs'
 

@@ -15,7 +15,7 @@
 // Run: node internal/tools/token-pool/pool.test.mjs   (or: bash internal/tools/host-tokens.sh self-test)
 
 import assert from 'node:assert/strict'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from '../../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

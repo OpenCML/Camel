@@ -15,7 +15,7 @@
 //
 // It prints one `ok N checks` line and exits 0, or prints the failed checks and exits 1.
 
-import { spawn } from 'node:child_process'
+import { spawn } from '../../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

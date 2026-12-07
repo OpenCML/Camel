@@ -26,7 +26,7 @@
  * Nothing here is uploaded: the output lands under `<out-dir>\` (or `--out`),
  * outside any checkout, and this script has no network code at all.
  */
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../../scripts/lib/child-process.mjs'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'

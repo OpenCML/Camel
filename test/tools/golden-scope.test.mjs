@@ -8,7 +8,7 @@
 //   * an entry pattern that names nothing starts nothing and changes nothing.
 // The fixture lives in `test/results/` (gitignored) and runs a node one-liner; `--camel` names an empty
 // stand-in file because the runner only asks that an install exists, and nothing here starts it.
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

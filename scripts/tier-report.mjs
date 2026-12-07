@@ -41,7 +41,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { parseTomlFile } from '../test/tools/toml-lite.mjs'
 import { PLAN_KINDS, excludedFromWholeTree, planKindOf } from '../test/tools/plan-kinds.mjs'

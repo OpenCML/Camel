@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { execFileSync } from 'node:child_process'
+import { execFileSync } from './lib/child-process.mjs'
 import { changedRanges, formatWithPin, majorOf } from './clang-format-pin.js'
 
 // A stub formatter: reports `version` for --version and appends a marker line for -i.

@@ -24,7 +24,7 @@
  */
 
 import { readdir } from 'node:fs/promises'
-import { spawn } from 'node:child_process'
+import { spawn } from './lib/child-process.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 

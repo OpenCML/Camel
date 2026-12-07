@@ -13,7 +13,7 @@
 // the lease holds, the time each holder went, and when the target was first held. It uses a pool
 // directory of its own (a temporary one unless given) and the real helper; nothing is measured against a
 // clock but the lease's, so run it on a quiet host.
-import { spawn, execFileSync } from 'node:child_process'
+import { spawn, execFileSync } from './lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

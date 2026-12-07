@@ -22,7 +22,7 @@
  * The answer carries the ref that was asked for and the commit it resolved to, so the first line a
  * run prints can name both.
  */
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './child-process.mjs'
 import { fileURLToPath } from 'node:url'
 
 export const INTEGRATION_REF = 'origin/integration'

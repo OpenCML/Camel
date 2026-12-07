@@ -42,7 +42,7 @@
  * the database describes some other tree, so nothing read with it is a reading about this one.
  */
 
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from './lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

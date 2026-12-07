@@ -48,7 +48,7 @@
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { execFileSync, spawnSync } from 'child_process'
+import { execFileSync, spawnSync } from '../../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'url'
 import { changedBase, plansForChanges, resolvedSelection } from '../../runner.mjs'
 import { describeChangedBase, resolveChangedBase } from '../../../scripts/lib/changed-base.mjs'

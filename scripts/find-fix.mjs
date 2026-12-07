@@ -33,7 +33,7 @@
  * reading may be stale.
  */
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './lib/child-process.mjs'
 import path from 'node:path'
 import url from 'node:url'
 

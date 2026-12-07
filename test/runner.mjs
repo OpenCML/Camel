@@ -4,7 +4,7 @@
 import path from 'path'
 import fs from 'fs'
 import os from 'os'
-import { spawnSync } from 'child_process'
+import { spawnSync } from '../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'url'
 import { MIRRORED_KINDS } from './tools/plan-kinds.mjs'
 // The one implementation of what a `--tier` value names (`all` -> every layer but `debug`, and the

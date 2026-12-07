@@ -23,7 +23,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from '../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -45,6 +45,8 @@ function repoTip() {
     git(dir, ['config', 'user.name', 'record test'])
     fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true })
     fs.copyFileSync(tool, path.join(dir, 'scripts', 'promotion-record.mjs'))
+    fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true })
+    fs.copyFileSync(path.join(path.dirname(tool), 'lib', 'child-process.mjs'), path.join(dir, 'scripts', 'lib', 'child-process.mjs'))
     fs.mkdirSync(path.join(dir, 'internal', 'reports'), { recursive: true })
     fs.writeFileSync(path.join(dir, 'internal', 'reports', 'keep.tsv'), 'plan\tcase\n')
     git(dir, ['add', '-A'])

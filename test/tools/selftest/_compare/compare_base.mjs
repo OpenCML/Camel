@@ -19,7 +19,7 @@
 // fields and their order, and the blank lines.
 import fs from 'fs'
 import path from 'path'
-import { execFileSync } from 'child_process'
+import { execFileSync } from '../../../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))

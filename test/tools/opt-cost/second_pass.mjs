@@ -41,7 +41,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { takeCamel } from '../camel-arg.mjs'
 

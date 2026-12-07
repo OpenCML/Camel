@@ -67,7 +67,7 @@
  *   4   a ref moved while the program was reading (the read-only assertion failed)
  */
 
-import { execFileSync } from 'node:child_process'
+import { execFileSync } from '../../scripts/lib/child-process.mjs'
 import process from 'node:process'
 
 const DEFAULT_BASE = 'seat/merge-rehearsal'
