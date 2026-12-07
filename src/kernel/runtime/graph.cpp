@@ -3902,3 +3902,17 @@ gc_node_ref_t resolveRuntimeTailValueRef(const GCGraph *graph) {
 }
 
 } // namespace camel::runtime
+
+namespace camel::graph {
+
+std::span<const camel::runtime::gc_node_ref_t>
+syncInputsStorage(const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t ref) {
+    return graph.syncInputsOf(ref);
+}
+
+std::span<const camel::runtime::gc_node_ref_t>
+orderInputsStorage(const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t ref) {
+    return graph.orderInputsOf(ref);
+}
+
+} // namespace camel::graph

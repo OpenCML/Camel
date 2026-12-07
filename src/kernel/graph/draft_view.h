@@ -186,4 +186,11 @@ class DraftGraphAdapter final : public GraphView {
     mutable std::unordered_map<std::uint8_t, std::vector<Edge>> tables_;
 };
 
+/// The draft's side array of one edge kind, untranslated (a sync or an order edge names the node's
+/// own id): what `predecessors` answers for `Sync` and `Order`. Named for the same reason as the
+/// frozen form: the adapter reads the draft it was built over, and no other reader spells the
+/// accessor.
+std::span<const NodeRef> syncInputsStorage(const camel::runtime::GraphDraft &draft, NodeRef ref);
+std::span<const NodeRef> orderInputsStorage(const camel::runtime::GraphDraft &draft, NodeRef ref);
+
 } // namespace camel::graph

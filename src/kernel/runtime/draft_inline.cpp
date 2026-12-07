@@ -344,7 +344,14 @@ orderedFuncActualInputs(const GraphTransaction &transaction, gc_node_ref_t funcN
     return inputs;
 }
 
-DraftNodeInit snapshotNodeInit(const GraphDraft &draft, gc_node_ref_t nodeId) {
+/// The order and sync runs are given, not read here: they come from the view
+/// (`draft.view().predecessors(...)`, which answers values), the caller holds those two lists for
+/// as long as it holds the snapshot, and the spans the init carries point into them. That is the
+/// lifetime the storage spans had -- valid until the next `rebuildNode` of this node -- now
+/// written down at the call site.
+DraftNodeInit snapshotNodeInit(
+    const GraphDraft &draft, gc_node_ref_t nodeId, std::span<const gc_node_ref_t> orderRun,
+    std::span<const gc_node_ref_t> syncRun) {
     const DraftNodeHeader *header = draft.header(nodeId);
     ASSERT(header != nullptr, "Draft node snapshot requires a live node.");
     return DraftNodeInit{
@@ -362,8 +369,8 @@ DraftNodeInit snapshotNodeInit(const GraphDraft &draft, gc_node_ref_t nodeId) {
         // a rewrite that replaces it and drops them loses where it stood -- the statement written
         // before it in its block's chain, and what ordered it -- and the chain it was part of dies
         // with it (a devirtualized call would take the whole `sync` block's effects down).
-        .orderInputs = draft.orderInputsOf(nodeId),
-        .syncInputs  = draft.syncInputsOf(nodeId),
+        .orderInputs = orderRun,
+        .syncInputs  = syncRun,
     };
 }
 
@@ -1602,7 +1609,9 @@ bool specializeFuncCallInDraft(
         session.nextSpecializationNonce());
     ASSERT(specializedGraph != nullptr, "Direct FUNC specialization produced a null graph.");
 
-    DraftNodeInit init = snapshotNodeInit(draft, funcNodeId);
+    const auto orderRun = draft.view().predecessors(funcNodeId, camel::graph::EdgeKind::Order);
+    const auto syncRun  = draft.view().predecessors(funcNodeId, camel::graph::EdgeKind::Sync);
+    DraftNodeInit init  = snapshotNodeInit(draft, funcNodeId, orderRun, syncRun);
     std::vector<gc_node_ref_t> normInputs(
         draft.normInputsOf(funcNodeId).begin(),
         draft.normInputsOf(funcNodeId).end());
@@ -1880,7 +1889,9 @@ bool devirtualizeClosureCallInDraft(
         return false;
     }
 
-    DraftNodeInit init = snapshotNodeInit(draft, callNodeId);
+    const auto orderRun = draft.view().predecessors(callNodeId, camel::graph::EdgeKind::Order);
+    const auto syncRun  = draft.view().predecessors(callNodeId, camel::graph::EdgeKind::Sync);
+    DraftNodeInit init  = snapshotNodeInit(draft, callNodeId, orderRun, syncRun);
     std::vector<gc_node_ref_t> normInputs(
         draft.normInputsOf(callNodeId).begin(),
         draft.normInputsOf(callNodeId).end());
@@ -2125,7 +2136,9 @@ bool devirtualizeStaticCallInDraft(
         return false;
     }
 
-    DraftNodeInit init = snapshotNodeInit(draft, callNodeId);
+    const auto orderRun = draft.view().predecessors(callNodeId, camel::graph::EdgeKind::Order);
+    const auto syncRun  = draft.view().predecessors(callNodeId, camel::graph::EdgeKind::Sync);
+    DraftNodeInit init  = snapshotNodeInit(draft, callNodeId, orderRun, syncRun);
     GCFuncRef funcBody{.ref = draft.payloadGraphIndexOf(targetGraph->id())};
     std::array<std::byte, sizeof(GCFuncRef)> newPayload{};
     std::memcpy(newPayload.data(), &funcBody, sizeof(funcBody));

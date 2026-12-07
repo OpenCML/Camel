@@ -341,12 +341,12 @@ std::vector<NodeRef> DraftGraphAdapter::predecessors(NodeRef ref, EdgeKind kind)
         }
         break;
     case EdgeKind::Sync:
-        for (const NodeRef in : draft.syncInputsOf(source)) {
+        for (const NodeRef in : syncInputsStorage(draft, source)) {
             pushMapped(preds, in);
         }
         break;
     case EdgeKind::Order:
-        for (const NodeRef in : draft.orderInputsOf(source)) {
+        for (const NodeRef in : orderInputsStorage(draft, source)) {
             pushMapped(preds, in);
         }
         break;

@@ -3046,3 +3046,17 @@ GCGraph *GraphDraft::encode(const std::string &mangledName, const std::string &n
 }
 
 } // namespace camel::runtime
+
+namespace camel::graph {
+
+std::span<const camel::runtime::gc_node_ref_t>
+syncInputsStorage(const camel::runtime::GraphDraft &draft, camel::runtime::gc_node_ref_t ref) {
+    return draft.syncInputsOf(ref);
+}
+
+std::span<const camel::runtime::gc_node_ref_t>
+orderInputsStorage(const camel::runtime::GraphDraft &draft, camel::runtime::gc_node_ref_t ref) {
+    return draft.orderInputsOf(ref);
+}
+
+} // namespace camel::graph
