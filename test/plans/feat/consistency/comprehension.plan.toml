@@ -395,7 +395,7 @@ args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
 expect_exit = 0
 expect_output_contains = ["EACH[fastest]"]
-expect_output_not_contains = ["LOOP for-while", "repetition.ordered", "EachFallbackToOrderedLoop", "[Error]", "error[", "Segmentation fault", "dumped core"]
+expect_output_not_contains = ["LOOP for-while", "repetition.ordered", "[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 

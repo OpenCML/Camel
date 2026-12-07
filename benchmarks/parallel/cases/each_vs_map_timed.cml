@@ -5,14 +5,14 @@
 //
 // The shapes, because they are not dispatched alike and their ratios are not one number:
 //
-//   call    a round is one function call. `each` over this body is lowered to an ordered loop by the
-//           front end (warning `SemanticDiag::EachFallbackToOrderedLoop`: the resources the body
-//           reaches cannot be named, so no round can be shown to be safe to run before another), so
-//           this pair is "the lowered repetition against the fan-out", not two dispatches of EACH.
+//   call    a round is one function call. The front end keeps the `each` as the EACH the program
+//           wrote, and what a round reaches is not a reason for it to change the shape: whether the
+//           rounds may run at once is the back end's answer, so this pair reads that answer against
+//           the fan-out's, not two lowerings of the same repetition.
 //   inline  a round is a few built-in operators. This body reaches no name, so `each` runs its
 //           rounds in blocks: the two schedulers of the same repetition, and the ratio the EACH
 //           dispatch itself is.
-//   heavy   the `call` shape with eight times the work per round: if the excess of the lowered
+//   heavy   the `call` shape with eight times the work per round: if the excess of the `call`
 //           repetition is a fixed per-round cost it stays the same in milliseconds, and if it is a
 //           cost of the work it grows with the work.
 //   serial  `reduce` over the same range and the same round function: one thread, one call a round,
