@@ -2820,6 +2820,10 @@ $fetchRefused = $false
 # sync found on the host before replacing it (`__CAMEL_REMOTE_KEPT_GENERATED__`): one base64 payload
 # per file between two markers. Both are written into the tree after the run; the names a failing
 # check reported are kept apart so the reason can be printed once.
+# What each generated file's copy is recorded under, and the ones whose bytes moved between the
+# reading that vouched for them and the sending.
+$generatedDigests = @{}
+$generatedChanged = New-Object System.Collections.Generic.List[object]
 $generatedCapture = $null
 $generatedPath = ''
 $generatedFiles = @()
@@ -3808,13 +3812,34 @@ echo '[camel-remote] the host checkout is clean again: its copy of the AST recor
             $generatedRel = ($generatedEntry.file -replace '\\', '/')
             $generatedCheck = [string]$generatedEntry.check
             $generatedRegenerate = [string]$generatedEntry.regenerate
+            # The two commands travel as files, beside the plan command, so what the host runs is the
+            # text this side wrote -- quoting rules, word splitting and a $0 nobody asked for are all
+            # out of the picture.
+            $generatedSlug = ($generatedRel -replace '[^A-Za-z0-9]+', '-')
+            $generatedCheckFile = Join-Path $scratch "gen-$generatedSlug-check.sh"
+            $generatedRegenFile = Join-Path $scratch "gen-$generatedSlug-regen.sh"
+            foreach ($generatedCommand in @(
+                    @($generatedCheckFile, $generatedCheck),
+                    @($generatedRegenFile, $generatedRegenerate))) {
+                [System.IO.File]::WriteAllText($generatedCommand[0],
+                    ($generatedCommand[1] -replace "`r`n", "`n") + "`n",
+                    (New-Object System.Text.UTF8Encoding($false)))
+            }
+            $generatedCheckOnHost = "$remoteScratch/gen-$generatedSlug-check.sh"
+            $generatedRegenOnHost = "$remoteScratch/gen-$generatedSlug-regen.sh"
             $generatedBlock = @'
-echo '[camel-remote] --- generated REL: CHECK ---'
-if timeout 2400 bash -c CHECK < /dev/null; then
+echo '[camel-remote] --- generated REL: CHECKFILE ---'
+# The command runs from a file and not from 'bash -c', for the reason the plan command does: a text
+# handed to 'bash -c' is re-read as a word list, so a command whose first word is an interpreter
+# ('bash -c node scripts/check-ast-hashes.mjs') runs 'node' with the script path as its own '$0' and
+# no arguments, reads /dev/null, and exits 0 whatever the tree holds -- a generated file that was
+# never read reads as current. The file came with this run's scratch, so the bytes that run here are
+# the bytes written on the workstation.
+if timeout 2400 bash "CHECKFILE" < /dev/null; then
     echo '[camel-remote] generated REL is current'
 else
     echo '[camel-remote] generated REL is stale: REGEN'
-    if timeout 2400 bash -c REGEN < /dev/null && timeout 2400 bash -c CHECK < /dev/null; then
+    if timeout 2400 bash "REGENFILE" < /dev/null && timeout 2400 bash "CHECKFILE" < /dev/null; then
         echo '[camel-remote] generated REL regenerated and current'
     else
         echo '__CAMEL_REMOTE_GENERATED_FAILED__ REL'
@@ -3825,13 +3850,25 @@ if [ ! -f "$R/REL" ]; then
     echo '__CAMEL_REMOTE_GENERATED_FAILED__ REL (the host has no such file after the step)'
     genfail=1
 elif [ "$genfail" -eq 0 ]; then
+    # What the check above read, stated before the copy leaves.
+    gcheckdigest=$(sha256sum "$R/REL" | cut -d' ' -f1)
     echo '__CAMEL_REMOTE_GENERATED_FILE_BEGIN__ REL'
     base64 "$R/REL"
     echo ''
     echo '__CAMEL_REMOTE_GENERATED_FILE_END__ REL'
+    # The digest the copy is recorded under, taken after it left. The writer compares the bytes it
+    # writes with this number: equal means the bytes written here are the copy the host's check read.
+    # A file that moved between the reading and the sending -- a check that rewrites the file it
+    # checks -- is named here, and the step fails rather than carrying a copy nothing vouched for.
+    gdigest=$(sha256sum "$R/REL" | cut -d' ' -f1)
+    echo "__CAMEL_REMOTE_GENERATED_DIGEST__ REL $gdigest"
+    if [ "$gcheckdigest" != "$gdigest" ]; then
+        echo "__CAMEL_REMOTE_GENERATED_CHANGED__ REL $gcheckdigest $gdigest"
+        genfail=1
+    fi
 fi
 '@
-            $generatedBlocks.Add($generatedBlock.Replace('REL', $generatedRel).Replace('CHECK', $generatedCheck).Replace('REGEN', $generatedRegenerate))
+            $generatedBlocks.Add($generatedBlock.Replace('CHECKFILE', $generatedCheckOnHost).Replace('REGENFILE', $generatedRegenOnHost).Replace('REL', $generatedRel).Replace('CHECK', $generatedCheck).Replace('REGEN', $generatedRegenerate))
         }
         $generatedBlocks.Add(@'
 if [ "$genfail" -ne 0 ]; then
@@ -5999,6 +6036,14 @@ exit `$code
                 $generatedFailed += $Matches[1].Trim()
                 return
             }
+            if ($line -match '^__CAMEL_REMOTE_GENERATED_DIGEST__\s+(\S+)\s+([0-9a-f]{64})$') {
+                $generatedDigests[$Matches[1]] = $Matches[2]
+                return
+            }
+            if ($line -match '^__CAMEL_REMOTE_GENERATED_CHANGED__\s+(\S+)\s+([0-9a-f]{64})\s+([0-9a-f]{64})$') {
+                $generatedChanged += [pscustomobject]@{ path = $Matches[1]; read = $Matches[2]; sent = $Matches[3] }
+                return
+            }
             if ($line -match '^__CAMEL_REMOTE_GENERATED_FILE_BEGIN__\s+(.+)$') {
                 $generatedPath = $Matches[1].Trim()
                 $generatedCapture = New-Object System.Text.StringBuilder
@@ -6814,6 +6859,25 @@ exit `$code
                 continue
             }
             $generatedBytes = [System.Convert]::FromBase64String($generatedPayload)
+            # The bytes about to be written, hashed the same way the host hashed its copy: a digest it
+            # did not print, or one that names other bytes, is a refusal -- the file would be written
+            # and never checked.
+            $generatedWriter = [System.Security.Cryptography.SHA256]::Create()
+            try {
+                $generatedHashed = ($generatedWriter.ComputeHash($generatedBytes) | ForEach-Object { $_.ToString('x2') }) -join ''
+            } finally {
+                $generatedWriter.Dispose()
+            }
+            if (-not $generatedOne.kept) {
+                if (-not $generatedDigests.ContainsKey($generatedRel)) {
+                    $generatedProblems += ("'{0}': the host sent the file back without a digest of the copy its check read" -f $generatedRel)
+                    continue
+                }
+                if ($generatedDigests[$generatedRel] -ne $generatedHashed) {
+                    $generatedProblems += ("'{0}': the bytes written here are not the copy the host's check read (host {1}, written {2})" -f $generatedRel, $generatedDigests[$generatedRel], $generatedHashed)
+                    continue
+                }
+            }
             $generatedTarget = Join-Path $Path $generatedRel
             $generatedBefore = if (Test-Path -LiteralPath $generatedTarget) { [System.IO.File]::ReadAllBytes($generatedTarget) } else { $null }
             $generatedIdentical = $null -ne $generatedBefore -and $generatedBefore.Length -eq $generatedBytes.Length
@@ -6835,10 +6899,14 @@ exit `$code
             $generatedWhat = if ($generatedOne.kept) { 'kept from the host (the sync would have replaced it)' } else { 'written from the host build' }
             Write-Host ("[camel-remote]   generated {0} ({1} bytes) {2}" -f $generatedRel, $generatedBytes.Length, $generatedWhat)
         }
+        foreach ($generatedMoved in $generatedChanged) {
+            Write-Host ("[camel-remote] generated {0}: the file changed between the copy that was sent and the reading that vouched for it ({1} -> {2}); what came back was not what was checked" -f $generatedMoved.path, $generatedMoved.read, $generatedMoved.sent)
+        }
         foreach ($generatedName in $generatedFailed) {
             Write-Host ("[camel-remote] generated {0}: its own check does not pass on the host's build" -f $generatedName)
         }
         if ($generatedFailed.Count -gt 0 -and $code -eq 0) { $code = 4 }
+        if ($generatedChanged.Count -gt 0 -and $code -eq 0) { $code = 2 }
         if ($Generate -and $generatedFailed.Count -eq 0) {
             foreach ($generatedRel in $generatedWanted.Keys) {
                 $generatedArrived = @($generatedFiles | Where-Object { ($_.path -replace '\\', '/') -eq $generatedRel })
