@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 143,
-  "tip": "468036dd9056e80f62f13701eaabde621dd2cc7b",
+  "promotion": 146,
+  "tip": "8b58decd5f9b65580da6bf95a26d8bbc4bdd7d33",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/prl/taskflow.h (prl), src/stdlib/std/gir/json/gir.cpp (gir), src/stdlib/std/cpp/standalone_bridge.cpp (cpp) changed)",
-    "note": "1095 entries of the fast layer declare more than one back end (3698 copies); the reading names all, so the other copies are not read",
+    "why": "all (because src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/prl/taskflow.h (prl), src/stdlib/std/gir/json/gir_canonical.cpp (gir), src/stdlib/std/cxx/opt/defun/defunctionalize.cpp (cxx), src/kernel/execute/camel_pass_applier.cpp (exec), src/kernel/execute/pass.cpp (exec) and 5 more changed)",
+    "note": "1095 entries of the fast layer declare more than one back end (3696 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1095,
-    "copies": 3698,
+    "copies": 3696,
     "names": [
       "fvm",
       "inline_fvm",
@@ -250,6 +250,7 @@
       "test/plans/feat/modules/ckpt.plan.toml",
       "test/plans/feat/modules/conv2d_shaped_extent.plan.toml",
       "test/plans/feat/modules/ddpm_primitives.plan.toml",
+      "test/plans/feat/modules/debug_observation.plan.toml",
       "test/plans/feat/modules/definitions.plan.toml",
       "test/plans/feat/modules/dup_protocol.plan.toml",
       "test/plans/feat/modules/fusion_group.plan.toml",
@@ -465,31 +466,288 @@
       "test/plans/gpu/profile.plan.toml",
       "test/plans/gpu/reading.plan.toml",
       "test/plans/gpu/tiles.plan.toml",
+      "test/plans/probe/lease-width/lease_width.plan.toml",
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 440,
-    "hash": "05b815f99993b5dd71bb77bea7af6cc86bd0f31925e8dcd5f02e89e8d4726650"
+    "count": 442,
+    "hash": "921513bdcd129a8d1d969eae7a23dfc2a401c55be5526a062edea3856fdd8937"
   },
-  "jobs": 16,
-  "measured_at": "2026-12-06T01:57:02.504Z",
+  "jobs": 8,
+  "measured_at": "2026-12-07T00:40:10.942Z",
   "readings": {
-    "total": 7984,
-    "pass": 7885,
-    "fail": 33,
+    "total": 8032,
+    "pass": 7881,
+    "fail": 86,
     "skip": 61,
     "known": 4
   },
   "comparison": {
-    "against": "2026-12-06-promotion-142-reds.tsv",
-    "new_reds": 2,
+    "against": "2026-12-06-promotion-145-reds.tsv",
+    "new_reds": 0,
+    "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "para.core concurrent_recursion.prl",
-      "para.core merge_sort_small.prl"
+    "unattributed_reds": [],
+    "vanished_reds": 8,
+    "known_by_card": [
+      {
+        "case": "compile.atomic atomic.cml_prints_the_block",
+        "card": "C-1204-261"
+      },
+      {
+        "case": "compile.atomic atomic.exclusive_in_each_body_outside_atomic_is_refused",
+        "card": "C-1204-261"
+      },
+      {
+        "case": "compile.function_values operator_name_has_a_graph",
+        "card": "C-1204-261"
+      },
+      {
+        "case": "compile.native_declarations native.graph_declaration_import",
+        "card": "C-1204-261"
+      },
+      {
+        "case": "compile.region_roots region_roots.branch_value_dropped",
+        "card": "C-1204-261"
+      },
+      {
+        "case": "compile.stream stream.nullable_null_cml",
+        "card": "C-1204-261"
+      },
+      {
+        "case": "compile.tagged match_missing_case",
+        "card": "C-1204-261"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_a_function_value_arm_stays_an_each.nvm",
+        "card": "C-1204-288"
+      },
+      {
+        "case": "consistency.entering entering.fallback_chain.fvm",
+        "card": "C-1204-259"
+      },
+      {
+        "case": "consistency.entering entering.fallback_chain.jit",
+        "card": "C-1204-259"
+      },
+      {
+        "case": "consistency.entering entering.fallback_chain.nvm",
+        "card": "C-1204-259"
+      },
+      {
+        "case": "consistency.entering entering.fallback_chain.prl",
+        "card": "C-1204-259"
+      },
+      {
+        "case": "consistency.entering entering.positions.opt.nvm",
+        "card": "C-1204-259"
+      },
+      {
+        "case": "consistency.entering entering.positions.plan_regions.nvm",
+        "card": "C-1204-259"
+      },
+      {
+        "case": "consistency.entry entry.error_json.fvm",
+        "card": "C-1204-260"
+      },
+      {
+        "case": "consistency.entry entry.error_json.jit",
+        "card": "C-1204-260"
+      },
+      {
+        "case": "consistency.entry entry.error_json.nvm",
+        "card": "C-1204-260"
+      },
+      {
+        "case": "consistency.entry entry.error_json.prl",
+        "card": "C-1204-260"
+      },
+      {
+        "case": "defun defun.family_shape.by_structure",
+        "card": "C-1204-262"
+      },
+      {
+        "case": "each_find_value_slot find.value_slot.graph_side.keyword_form_simulated_by_a_draft",
+        "card": "C-1204-262"
+      },
+      {
+        "case": "feat.tools.selftest selftest.hook_checker_contract",
+        "card": "C-1204-262"
+      },
+      {
+        "case": "modules.autodiff tensor_grad_check.macro.fvm",
+        "card": "C-1204-263"
+      },
+      {
+        "case": "modules.autodiff tensor_grad_check.macro.nvm",
+        "card": "C-1204-263"
+      },
+      {
+        "case": "modules.autodiff_library_forward autodiff.library_forward_rules_group_a.fvm",
+        "card": "C-1204-263"
+      },
+      {
+        "case": "modules.autodiff_library_forward autodiff.library_forward_rules_group_a.nvm",
+        "card": "C-1204-263"
+      },
+      {
+        "case": "modules.definitions kernels_expanded.fvm",
+        "card": "C-1204-280"
+      },
+      {
+        "case": "modules.definitions kernels_expanded.jit",
+        "card": "C-1204-280"
+      },
+      {
+        "case": "modules.definitions kernels_expanded.nvm",
+        "card": "C-1204-280"
+      },
+      {
+        "case": "modules.definitions kernels_expanded.prl",
+        "card": "C-1204-280"
+      },
+      {
+        "case": "modules.graph_inline inline_at_a_statement_takes_over_its_place",
+        "card": "C-1204-263"
+      },
+      {
+        "case": "modules.import_audit import.dependent_module_let_runs",
+        "card": "C-1204-267"
+      },
+      {
+        "case": "modules.import_audit import.unused_import_runs_nothing",
+        "card": "C-1204-267"
+      },
+      {
+        "case": "modules.index_semantics declaration_evaluator",
+        "card": "C-1204-263"
+      },
+      {
+        "case": "modules.naive_in_expert_out train_step.loss.fvm",
+        "card": "C-1204-281"
+      },
+      {
+        "case": "modules.naive_in_expert_out train_step.loss.jit",
+        "card": "C-1204-281"
+      },
+      {
+        "case": "modules.naive_in_expert_out train_step.loss.nvm",
+        "card": "C-1204-281"
+      },
+      {
+        "case": "modules.onnx inspect_attribute_fates",
+        "card": "C-1204-263"
+      },
+      {
+        "case": "modules.operator_semantics declared_math_numeric_semantics",
+        "card": "C-1204-263"
+      },
+      {
+        "case": "modules.rules_libraries rules.accuracy_guards_hold",
+        "card": "C-1204-282"
+      },
+      {
+        "case": "modules.rules_libraries rules.accuracy_guards_unchanged",
+        "card": "C-1204-282"
+      },
+      {
+        "case": "modules.stdlib_registry registry.verify_ops",
+        "card": "C-1204-263"
+      },
+      {
+        "case": "modules.stdlib_values stdlib.array_large.inline_opt",
+        "card": "C-1204-263"
+      },
+      {
+        "case": "modules.tensor reductions",
+        "card": "C-1204-283"
+      },
+      {
+        "case": "opt.each_node node_body_and_documents",
+        "card": "C-1204-264"
+      },
+      {
+        "case": "opt.screens generic.unread_gate",
+        "card": "C-1204-264"
+      },
+      {
+        "case": "opt.unread_gate unread_gate.before",
+        "card": "C-1204-264"
+      },
+      {
+        "case": "opt.unread_gate unread_gate.graph.inline_dce",
+        "card": "C-1204-264"
+      },
+      {
+        "case": "para.core ordered_operators_inline.prl",
+        "card": "C-1204-289"
+      },
+      {
+        "case": "rules_angle_args rules_angle_args.softmax_without_its_axis.nvm",
+        "card": "C-1204-284"
+      },
+      {
+        "case": "runtime.add_param runtime.add_param.the_declaration_is_the_other_half",
+        "card": "C-1204-265"
+      },
+      {
+        "case": "runtime.timed timed.prl",
+        "card": "C-1204-265"
+      },
+      {
+        "case": "stated_extents stated_min_axis_gradient_negative_axis.nvm",
+        "card": "C-1204-285"
+      },
+      {
+        "case": "trans.annotated_dump boundaries.agir",
+        "card": "C-1204-266"
+      },
+      {
+        "case": "trans.annotated_dump boundaries.argir",
+        "card": "C-1204-266"
+      },
+      {
+        "case": "trans.cml comprehension_prints_as_the_call_it_expands_to",
+        "card": "C-1204-286"
+      },
+      {
+        "case": "transforms jvp_laws.a_gradient_reaches_three_that_were_missing.fvm",
+        "card": "C-1204-287"
+      },
+      {
+        "case": "transforms jvp_laws.a_gradient_reaches_three_that_were_missing.nvm",
+        "card": "C-1204-287"
+      },
+      {
+        "case": "transforms reading_refusal_is_one_cause_in_one_table",
+        "card": "C-1204-287"
+      },
+      {
+        "case": "transforms transformer_step_gradient.nvm",
+        "card": "C-1204-287"
+      },
+      {
+        "case": "transforms transformer_step_gradient_through_the_library.nvm",
+        "card": "C-1204-287"
+      }
     ],
-    "vanished_reds": 3,
-    "red_names_file": "internal/reports/2026-12-06-promotion-143-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-07-promotion-146-reds.tsv",
+    "first_read_reds": 13,
+    "first_read_names": [
+      "gpu boundaries.fvm",
+      "gpu boundaries.jit",
+      "gpu boundaries.nvm",
+      "gpu core_view_maps",
+      "gpu extrema_canonical_bits",
+      "gpu gelu_operators",
+      "gpu layer_norm_operators",
+      "gpu loop_boundaries_faults_permissions",
+      "gpu max_grid_stride",
+      "gpu max_special_values",
+      "gpu one_sgd_update",
+      "gpu resident_loop_declares_its_blocks",
+      "gpu softmax_operators"
+    ]
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -500,61 +758,28 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-06-promotion-143-reds.tsv",
-  "red_table_rows": 33,
-  "durations_file": "internal/reports/2026-12-06-promotion-143-durations.tsv",
-  "durations_on": "record/promotion-143-468036dd9056",
-  "next_promotion_compares_against": "internal/reports/2026-12-06-promotion-143-reds.tsv",
-  "new_red_names": [
-    "para.core concurrent_recursion.prl",
-    "para.core merge_sort_small.prl"
+  "accepted_missing_cases": [
+    "consistency.comprehension/comprehension.fallback_reason.unnamed.nvm",
+    "consistency.comprehension/comprehension.fallback_reason.writes.nvm",
+    "consistency.comprehension/each.race_with_a_function_value_arm_is_lowered_to_an_ordered_loop.nvm",
+    "consistency.comprehension/each.race_with_a_function_value_arm_says_so.nvm",
+    "modules.graph_values/cloned_graph_is_read_in_its_own_program.fvm",
+    "modules.graph_values/cloned_graph_is_read_in_its_own_program.jit",
+    "modules.graph_values/cloned_graph_is_read_in_its_own_program.nvm",
+    "modules.graph_values/cloned_graph_is_read_in_its_own_program.prl",
+    "transforms/mean_axis_negative_axis.engine.nvm",
+    "transforms/mean_axis_negative_axis.through_the_library.nvm"
   ],
-  "merges_in_range": [
-    "468036dd90 Merge the collab notes: stale locks, the missing-summary causes, install acceptance, and the ratio gate's host",
-    "6ceb6bf391 Merge the lane at 6ec9972ad5: an entry's intermittent-case field is gone, and the build field says the layer",
-    "e7b3713639 Merge the lane at 3a56944998: the pool issues only into the capacity the machine has, and a covered run shows its holder",
-    "01593e026e Merge the lane at d67596fe32: the run script the tool generates is read back",
-    "6d05b2f9a5 Merge the lane at ba9a19bc55: an install replaces the serve its record names, and only that",
-    "b3dd1551ed Merge the lane at c13c21e08b: a push that fails once is tried once more, and a second failure says it was the push",
-    "236eb54f2b Merge the lane at f6aee1f152: a comment in the run script arrives as the line it was written as",
-    "f0750d1d92 Merge the lane at 06d0b19c0165: promote's header says where the per-case times live",
-    "d651333afc Merge the lane at 9c09169673: readings check the installed bytes, not the commit those bytes came from",
-    "064dcbd815 Merge the lane at ebe5e43d5c: the per-case times stay on the record branch, not in the reports tree",
-    "e23e7fee04 Merge the lane at 531c03332a: the build fails on a switch that does not write out a value",
-    "b77375d315 Merge the lane at 59831cd162: the eight twenty record joins the plan page",
-    "f028c29736 Merge the lane at 7af51d7821: a tail-called graph's caller waits, and a handed-out call holds its slot",
-    "c58573d8e5 Merge the lane at c038a21967: the recorded AST hashes are re-recorded for the files this cycle changed",
-    "137c0962e6 Merge the lane at 333e97e19a: a reading is not comparable when the host was loaded, and each reader says so",
-    "9a867944d3 Merge the lane at b1454388d1: the seven fifty record joins the plan page",
-    "7a0cace63a Docs and work records: the two card restatements, the identity item's stage, the slow-case item's stage",
-    "3912ad958d Merge the lane at baaf88e27d: the pool has a broker and the run has a lease, and install takes its bytes from the commit",
-    "010a1ebb01 Merge record/promotion-142-30879c57d469 into integration",
-    "89c0ed0fd9 Merge the lane at b55f4dfbe0: the reference page is what the declarations render to at this tip"
+  "renamed_cases": [
+    "compile.diag_json/warnings_none_stderr_empty -> compile.diag_json/warnings_none_an_empty_report",
+    "modules.jax_alignment/present.remat -> modules.jax_alignment/absent.remat"
   ],
-  "accepted_tip_reds": [
-    {
-      "plan": "para.core",
-      "test": "concurrent_recursion.prl",
-      "run": "20261206_094851_8504_c6pb",
-      "load": "25.83,44.57,52.14->47.25,45.99,49.02",
-      "baseline_same_red": "false",
-      "item": "release-0-3-0",
-      "fixed_by": ""
-    },
-    {
-      "plan": "para.core",
-      "test": "merge_sort_small.prl",
-      "run": "20261206_094851_8504_c6pb",
-      "load": "25.83,44.57,52.14->47.25,45.99,49.02",
-      "baseline_same_red": "false",
-      "item": "release-0-3-0",
-      "fixed_by": ""
-    }
-  ],
-  "accepted_tip_reds_reason": "the reading covered every back end on the release build; both rows are on the prl back end and both ran to exit 0 while their verification read zero peers met, 0 of 8 leaves and 0 of 8 leaf sorts, so the program no longer shows the parallel pieces meeting each other; the plan and its cases were not changed in this range and the prl taskflow source was, by the lane merged at f028c29736 whose two commits are `a tail-called graph's caller waits` and `a handed-out call holds its slot until the piece is done`, which is where the two names are to be read first; the reading itself was taken with 8 of 16 jobs granted and a token wait of 48.3 s, so the concurrency of the layer was limited, and the two names are to be read again by name before anything is reverted",
-  "accepted_tip_reds_registered_at": "2026-12-06T01:57:54.052Z",
+  "red_table": "internal/reports/2026-12-07-promotion-146-reds.tsv",
+  "red_table_rows": 86,
+  "durations_file": "internal/reports/2026-12-07-promotion-146-durations.tsv",
+  "durations_on": "record/promotion-146-8b58decd5f9b",
+  "next_promotion_compares_against": "internal/reports/2026-12-07-promotion-146-reds.tsv",
   "pushed_as": "develop",
-  "develop_before": "30879c57d469ab20d54624b4df369d0caa6d4945",
-  "pushed_develop_sha": "468036dd9056e80f62f13701eaabde621dd2cc7b",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "4f8a56025236ef6cfea24951f077addb28d91507",
+  "pushed_develop_sha": "8b58decd5f9b65580da6bf95a26d8bbc4bdd7d33"
 }
