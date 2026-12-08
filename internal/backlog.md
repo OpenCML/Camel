@@ -4445,3 +4445,10 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **现象**（`lane-ssa-tail` 换底时顺带读到，未修）：`--sample` 指向一个不在树上的路径时，脚本报 `comparable 0 switch(es) … 0 file(s)` 且退出码 0。**树读法那条路对"文件不在树上"是明文排除的**（`scripts/check-node-kind-switch.mjs:579`：「A unit whose source is not in this tree was never part of this reading…its absence here is not the reader stumbling」），所以这不是同一个洞，是 `--sample` 自己的入口没有判"路径不存在 ⇒ 这不是一次读数"。
   **危害**：谁用 `--sample` 探一个打错的名字，会看到"0 处不可比、通过"——**正好是拿它当证据时最想看到的那种绿**。
   **修法（小）**：`--sample` 的路径先判存在，不在就按"这不是一次读数"报错退出（非 0）。**归元层（检查脚本），由决策者定**；本卡只记现象与最小修法。
+
+- **`C-1208-369`（12-08，事项目标）：node-kind 目标能到“census 口径下的 0”，到不了“存储列在外读 = 0”——三处明账残渣**。
+  **实测归类**（基 `03ba3d5df3`，`lane-ssa-tail` 只读核完）：`src/kernel/runtime/*.cpp` 43 处 = 读冻结图那列 29（`fact_persist` 8、`block_form` 7、`rules` 6、`canonical` 4、`graph_edges` 4）+ 读草案那列 14（`draft_types` 5、`draft_writes` 4、`writings` 4、`draft.cpp` 1）。
+  **只有 2 文件 5 处是真定义者**（`draft.cpp` 1：`GraphDraft` 写自己那一列；`graph_edges.cpp` 4：`graph.cpp` 的 splits 明写它是同一类的片段）⇒ **例外只给这两个**，读数里必须印 `home exceptions: 2 files / 5 places`；其余 38 处按甲迁（凡有 `Data` 臂的 switch 先问 `contains`，否则 `Dead` 会从 `default:` 掉进 `Data` 臂）。
+  **三处不改、留作残渣**（本轮不动，动它们要重算事实缓存与黄金值）：① `NodeKey.kind`（`writings.cpp:338`）继续用存储编号——改视图编号只会让 `NodeKeyHash` 与键全变、无语义收益；② `fact_persist:78`、`block_form:279` 把 `node.kind` 数值直接哈希；③ `canonical.cpp:691` 的 `'A' + static_cast<int>(node->kind)` 字符算术。
+  **同列但 census 不数的读点（下一批）**：`writings.cpp` 6 处 `==`（`:73/:81/:310/:427/:435/:591`）、`graph.h:1206`、`node_operator.h:36`（`payload_detail::kindOf` 被 `:249/:280/:326/:429/:463` 用）。
+  **两个实测坑**：① `viewKindOf(Dead)` 答 `Data`，只有 `contains()` 区分，7 个带 `Data` 臂的 switch 必须先判；最硬的是 `ownContentHash` 的 `for (ref = 0; ref < nodeCount(); ++ref)` **遍历含 Dead 的全槽位**，不加守卫会把 static area 哈希进去 ⇒ **事实缓存内容哈希会变**，要单独给“同一程序两棵树哈希同值”的读数；② 只迁 switch 而哈希行不改，文件仍读那列 ⇒ **别在交回里写“该文件已迁完”**。
