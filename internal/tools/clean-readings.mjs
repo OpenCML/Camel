@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // Clean a readings directory: delete the runs the retention rule does not keep.
 //
 // A readings directory holds one directory per run, named after the run (`YYYYMMDD_HHMMSS_...`), and each

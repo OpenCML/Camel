@@ -171,6 +171,16 @@ const RULES = [
         reason: 'test plans, plan helpers, golden files and this check own fixture: same reason as test/cases/',
     },
     {
+        // A fixture is what a case reads, not source of the product. Its bytes are the input, so a
+        // header added here would be a change to the thing under test -- and a case that reads a
+        // fixture's first lines would be reading this header instead of its own data. The whole
+        // directory is denied rather than the file that needed it, because which fixtures exist is a
+        // future case's business and not this list's.
+        path: /^test\/fixtures\//,
+        member: false,
+        reason: "a fixture's bytes are the input under test",
+    },
+    {
         path: /^hello\.cml$/,
         member: false,
         reason: 'the root program, which moves to examples/',

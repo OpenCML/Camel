@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // The shared child-process functions start their children with the window hidden, keep what the
 // caller asked for, and read the (command, args?, options?) forms the way node:child_process does.
 
