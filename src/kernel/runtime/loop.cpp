@@ -85,6 +85,7 @@ void LoopView::adopt() {
     }
     GUARD(bodyRegion_ != 0, "A LOOP node has no body region.");
     stateCount_ = view_.inputs(node_, PortGroup::Normal).size() - (loopHasIterable(kind_) ? 1 : 0);
+    layout_     = LoopLayout{stateCount_, collectionCount_};
 }
 
 Type *LoopView::valueType() const {

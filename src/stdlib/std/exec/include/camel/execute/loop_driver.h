@@ -29,6 +29,7 @@
 #include "camel/core/rtdata/array.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/loop.h"
 #include "camel/utils/assert.h"
 
 #include <cstddef>
@@ -69,9 +70,11 @@ struct LoopShape {
     camel::runtime::GCGraph *cond = nullptr; // while, for … while; nullptr for `for`
     camel::runtime::GCGraph *body = nullptr;
     bool iterates                 = false; // for, for … while: one element a round
-    size_t stateCount             = 1;     // k
-    /// s: the typed values the body produces for the loop to collect each round (0 normally).
-    size_t collectionCount = 0;
+    /// k = the state values, s = the typed values the body produces for the loop to collect each
+    /// round (0 normally), and where each sits in the value and in the body's result. The plan's
+    /// record carries the same layout (camel::runtime::LoopLayout), so no interpreter adds the
+    /// offset itself.
+    camel::runtime::LoopLayout layout{1, 0};
     /// The loop's value tuple when it wraps its state (k > 1 or it collects): the k state values,
     /// then one array per collection slot. nullptr when the value is the state itself (k == 1,
     /// no collection). LoopView::valueType() is the same type.
@@ -80,8 +83,8 @@ struct LoopShape {
     /// the loop.
     uint64_t origin = 0;
 
-    bool valueIsTuple() const { return stateCount > 1 || collectionCount != 0; }
-    bool collecting() const { return collectionCount != 0; }
+    bool valueIsTuple() const { return layout.stateCount > 1 || layout.collectionCount != 0; }
+    bool collecting() const { return layout.collectionCount != 0; }
 };
 
 /// The j-th value of a running state: the state itself for k = 1 without collection, the tuple's
@@ -194,7 +197,7 @@ inline ::Array *newCollectionArray(const camel::core::type::ArrayType *arrayType
 /// k = 1 without collection, a k-tuple if not, and, when the loop collects, the tuple of the state
 /// and one empty array per collection slot.
 template <typename Host> inline void startLoopState(const LoopShape &shape, Host &host) {
-    const size_t k = shape.stateCount;
+    const size_t k = shape.layout.stateCount;
     if (!shape.collecting()) {
         if (k == 1) {
             host.setStateValue(host.initialState(0));
@@ -210,16 +213,20 @@ template <typename Host> inline void startLoopState(const LoopShape &shape, Host
     // A collecting loop's state is (state_0 ... state_{k-1}, tape_0 ... tape_{s-1}) and stays in
     // that one tuple: the tapes are appended to, never copied.
     ASSERT(
-        shape.valueType != nullptr && shape.valueType->size() == k + shape.collectionCount,
+        shape.valueType != nullptr && shape.valueType->size() == shape.layout.valueComponentCount(),
         "A collecting loop's value type does not have its k + s components.");
-    ::Tuple *work = ::Tuple::create(k + shape.collectionCount, camel::core::mm::autoSpace());
+    ::Tuple *work =
+        ::Tuple::create(shape.layout.valueComponentCount(), camel::core::mm::autoSpace());
     for (size_t j = 0; j < k; ++j) {
         work->set(j, host.initialState(j), shape.valueType);
     }
-    for (size_t c = 0; c < shape.collectionCount; ++c) {
-        const auto *arrayType =
-            static_cast<const camel::core::type::ArrayType *>(shape.valueType->typeAt(k + c));
-        work->set(k + c, detail::newCollectionArray(arrayType), shape.valueType);
+    for (size_t c = 0; c < shape.layout.collectionCount; ++c) {
+        const auto *arrayType = static_cast<const camel::core::type::ArrayType *>(
+            shape.valueType->typeAt(shape.layout.collectionValueIndex(c)));
+        work->set(
+            shape.layout.collectionValueIndex(c),
+            detail::newCollectionArray(arrayType),
+            shape.valueType);
     }
     host.setStateValue(camel::core::rtdata::toSlot(work));
 }
@@ -232,7 +239,7 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
         host.setStateValue(result);
         return;
     }
-    const size_t k = shape.stateCount;
+    const size_t k = shape.layout.stateCount;
     // Growing a tape is the loop's allocation. A memory exhaustion anywhere in the rounds is
     // reported at the loop rather than as a bare pass failure: the tapes are the only values a
     // collecting loop keeps across rounds, so the loop is what outgrew the limit (the GC may
@@ -241,13 +248,18 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
         const auto *produced = camel::core::rtdata::fromSlot<::Tuple *>(result);
         auto *state          = camel::core::rtdata::fromSlot<::Tuple *>(host.stateValue());
         for (size_t j = 0; j < k; ++j) {
-            state->set(j, produced->get<slot_t>(j), shape.valueType);
+            state->set(
+                shape.layout.stateValueIndex(j),
+                produced->get<slot_t>(shape.layout.bodyStateResultIndex(j)),
+                shape.valueType);
         }
-        for (size_t c = 0; c < shape.collectionCount; ++c) {
-            const auto *arrayType =
-                static_cast<const camel::core::type::ArrayType *>(shape.valueType->typeAt(k + c));
-            auto *array = state->template get<::Array *>(k + c);
-            array->append(produced->get<slot_t>(k + c), arrayType);
+        for (size_t c = 0; c < shape.layout.collectionCount; ++c) {
+            const auto *arrayType = static_cast<const camel::core::type::ArrayType *>(
+                shape.valueType->typeAt(shape.layout.collectionValueIndex(c)));
+            auto *array = state->template get<::Array *>(shape.layout.collectionValueIndex(c));
+            array->append(
+                produced->get<slot_t>(shape.layout.bodyCollectionResultIndex(c)),
+                arrayType);
         }
     } catch (const camel::core::mm::MemoryExhausted &e) {
         throw e.during("collecting the values a loop produces each round", shape.origin);

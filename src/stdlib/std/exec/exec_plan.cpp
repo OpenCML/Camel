@@ -345,6 +345,11 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         const std::span<const gc_node_ref_t> norm =
             view.inputs(ref, camel::graph::PortGroup::Normal);
         loop.stateCount = each ? 0 : static_cast<uint32_t>(norm.size() - (loop.iterates ? 1 : 0));
+        // The layout is the graph's answer for the same two counts, read once where the node is in
+        // hand. An EACH carries no state and no collection slot: its rounds fill the node's value
+        // instead of carrying one, so its record says so with the empty layout.
+        loop.layout =
+            each ? camel::runtime::LoopLayout{0, 0} : camel::runtime::LoopView(graph, ref).layout();
         // The node's runtime slot is the plan's own subject (section 13), read as every other slot
         // in this file is; the type it writes is the face's answer.
         loop.stateSlot = dataIndexOf(graph, ref);
