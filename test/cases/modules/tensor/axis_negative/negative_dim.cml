@@ -1,0 +1,9 @@
+// The extent of an axis asked for by writing `-1`: an axis is a position counted from 0, and the
+// array axis reader refuses a negative one (`array.dim`).
+
+import { dim } from tensor
+
+func main() sync {
+    let x = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3]
+    println(dim<-1>(x))
+}
