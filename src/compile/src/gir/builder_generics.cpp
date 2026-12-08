@@ -30,6 +30,7 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/other.h"
 #include "camel/core/type/typecall.h"
+#include "gct/const_value.h"
 
 #include <algorithm>
 #include <atomic>
@@ -1095,6 +1096,17 @@ void Builder::takeConstasValues(
             } else if (folded.refusal != FoldRefusal::NotAProgramCall) {
                 reportFoldRefusal(folded, expr);
             }
+        }
+        // The set of compile-time values is closed (design principles 5.6): a type that has none is
+        // refused whichever argument reached here, and the report names it -- a stream and a map
+        // are fixed in different ways, and "not a constant" would leave the writer guessing. Asked
+        // before the constant is, because an argument of such a type has no constant to find.
+        if (valueType != nullptr && !GCT::isConstValue(valueType)) {
+            diags_->of(SemanticDiag::ConstasValueNotConstant)
+                .atOrigin(expr != nullptr && expr->origin() != 0 ? expr->origin() : call->origin())
+                .note(GCT::notConstValueReason(valueType))
+                .commit(name, declared->toString());
+            throw BuildAbortException();
         }
         if (data == nullptr || valueType == nullptr) {
             diags_->of(SemanticDiag::ConstasValueNotConstant)

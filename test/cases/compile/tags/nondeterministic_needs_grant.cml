@@ -1,0 +1,24 @@
+/**
+ * A call of an implementation declared `#nondeterministic`, in code that grants it nothing
+ * (design principles 10.5, contract 6; 7.5): the operator `:op/sub_l` has no definite
+ * implementation, so the call is refused and the message names the function the call writes
+ * (`flipped`), the operator, and the permission it was not granted.
+ *
+ * `sub_kernel` is the implementation `flipped` runs; the body adds, the kernel subtracts, which
+ * is what makes the two distinguishable at all. The tag on the declaration is the module's word
+ * about its own implementation, not a grant: a grant is written on the code that makes the call.
+ */
+
+#op(':op/sub_l')
+#nondeterministic
+func sub_kernel(a: int, b: int) => int
+
+#impl(sub_kernel)
+export func flipped(a: int, b: int) => int {
+    return a + b
+}
+
+func main() sync {
+    let value = flipped(19, 23)
+    'ungranted={}'->format<value>->println
+}

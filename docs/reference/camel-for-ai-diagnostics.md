@@ -58,7 +58,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 255
+**Semantic — errors** (`SemanticDiag`) — 256
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -160,6 +160,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `TagArgumentType` | The parameter '{0}' of the tag '{1}' is declared '{2}', but the argument is '{3}' ({4}). |
 | `TagArgumentNotValue` | The tag '{1}' cannot take '{0}' as an argument: it names {2}. |
 | `TagNotAPermission` | The tag '{0}' grants no numeric permission. |
+| `NondeterministicImplementationNotGranted` | The call of '{0}' reaches the operator '{1}', which is declared '{2}', and this code grants no '{2}' permission: '{1}' has no definite implementation to take. |
 | `RuleTagNotRequires` | A rule may be preceded only by '#requires(...)', not by the tag '{0}'. |
 | `TagParameterType` | The parameter '{0}' of the tag '{1}' is declared '{2}': a tag parameter is an int, a float, a bool, a string, a concrete function type, or a type parameter the condition selects with is_function. |
 | `TagShadowsPermission` | The tag '{0}' is declared with the name of a tag of the language. |

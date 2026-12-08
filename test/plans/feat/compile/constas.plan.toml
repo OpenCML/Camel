@@ -655,3 +655,26 @@ expect_exit = 0
 expect_stdout_exact = "true\ntrue\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "constas_struct_value"
+desc = "A struct built from the scalars is one member of the closed set of compile-time values: the call is an instance over the struct, and its field is read at compile time."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_struct_value.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "host\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_map_not_value"
+desc = "A map is outside the closed set of compile-time values, so it cannot be the value of a `constas` parameter, and the report names what it is instead of saying only that the value is not a constant."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_map_not_value.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
+expect_output_contains = ["a map is not a compile-time value"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
