@@ -4237,3 +4237,19 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **要让视图能答**：视图上要有 `isDead`（或把 `Dead` 作为独立 view kind）——**那是视图的设计，归架构面**，不是读取迁移的范围。
   **判据两条**：①**遇到 `== / != Data` 或 `== Dead` 的判别式，先怀疑它是"死/活"问题，不是"种类"问题**（`Gate`/`Port`/`Oper`/`Func`/`Bind`/`Brch`/`Loop`/`Each` 是恒等对，可以迁）；②**任何人往 `GCNodeKind` 或 `NodeKind` 里加一个新值，都必须同时回答"它在 `kStoredKinds` 里有没有对"**——没有对就**静默落 `Data`**，而"静默落 Data"在视图层看起来与"真的是 Data"完全一样。
   **终点的第二种含义（归架构面，不进读取迁移）**：读者数降到 0 之后，**还会剩下"必须拿着存储 kind 才能问问题"的签名** —— `graph.cpp:1850/1856/1865/1875/1923/1933/1935` 把 `header->kind` 交给 `isChainStatement`/`nodeMayFault`，`1974` 直接返回 `GCNodeKind`（表示的生产者），`2248` 用 `kindFactsOf(header->kind).carriesOrder` 查事实表。**这些人不是"在读存储列"，是"必须持有它才能问问题"**；终点读数要把这一类也算进去才算真的 0，但那是视图/事实表的设计问题，与"读者数"分表记。
+
+- **`C-1208-321`（12-08）：jvp 重建循环结点时属性不随复制自动走**。`addLoopNode` 建出来的结点**起点没有属性**（`src/kernel/runtime/draft_construct.cpp:704-705`：只有 init 的 attrs 为 0 时才保留已有；`addLoopNode` 的 init 不带属性）。因此**照先例只 `single(...)` 设一处新属性，会把已有的 `repetition.ordered` 抹掉**——即 `C-1204-284` 的**反向事故**：那条是"整份替换抹掉了别人刚设的"，这条是"复制出来的结点起点是空的，谁按先例设谁抹"。**正确做法**：从**源结点** `function.nodeAttrs(ref)` 读已有集，`unite`（`node_attrs.h:162-163`、`node_attrs.cpp:422-437`，按 key 的 `combine` 并非覆盖）后写回拷贝。读数（`lane-witness`，带推导式循环的 `grad` 用例，真跑 `inspect --attrs`）：
+  ```
+  before=[repetition.ordered="comprehension"]
+  after =[repetition.ordered="comprehension", tangent.pairs="value-then-tangent"]
+  ```
+  **范围**：今天只有这条循环结点被显式带过去；**别的结点类型是否也丢属性，未普查**（不在这张卡里做，另立）。**`draft_clone` 走的是整份复制，与这条路不同。**
+- **`C-1208-322`（12-08，卡表）：`tangent.pairs` 的命运表行与"切/不切"判据**。命运表加一行 `carried × 4` 之前，**带 `vjp` 的程序一跑就红**（`UNCLASSIFIED ATTRIBUTE "tangent.pairs": interned as an attribute key but absent from the fate table`），加上就 `[PASS]`——**这一对读数证明的是"绿是因为还没走到，不是因为走不到"**（同一个 case 只 import `env/onnx/tensor` 时全绿，**沾 `vjp` 就红**）。判据：**属性在 ⇒ 切；不在 ⇒ 原样留，不许半数**；`split_loop_cut` 的改动必须给"有标记/无标记"**一对**读数（只给有标记那半不算）。
+
+- **12-08 读数纪律补充（协调者记；都是今晚实际栽过的，逐条有现场）**
+  1. **判据要用差分，不用存在性**：我给的"闸门修好没有"判据是 `Select-String 'camel-spec.md'`，而那个字符串**改前改后都在**（它在夹具的输入数据里）⇒ **命中了但不是命中**。正确判据找**"改后才有、改前没有"**的东西（`aPathThatLooksLikeOne` 那个拼接变量名）。**同族：`grep` 命中 `program` 子串、`lane-` 形式的代号、`as_shape_check` 里的 `shape`。**
+  2. **减数不完整**：`check-moved-entries` 报 `expected 8175` 而实得 `8176`，读起来像"工具算错"，真因是**这一批除了删 5 条还加了 1 条，而 `removed` 只记少的那半边**（`added: true` 那半也要写）。**差一时先怀疑"我少记了一半"，不是"工具算错了"。**
+  3. **读数读错了字段**：`MERGE_BATCH_RESULT.tip` 是**合出来的树**，`merged[].sha` 才是**树枝尖**；把 `tip` 当 pin 用，报出来的是"枝上没这个提交"——**与"枝动了"在输出上一模一样**。**凡从 JSON 取的数，先写清"这个字段是什么"。**
+  4. **`internal/**` 的 JSON/YAML 一律 node 纯 LF 读写**，并在脚本里断言 `/\r/.test(out)` 为假：`moved-entries.json` 是 `* text=auto eol=lf`，PowerShell 管道 + `Set-Content` 写成 CRLF 后，`git add` 一规范化就是"整文件 2395 行全改"。**今晚三次 CRLF 事故。**
+  5. **`test/selection/moved-entries.json` 没有生成器**：`check-moved-entries.mjs` 只校验、`promote.mjs` 只读、`git grep` 找不到写它的工具 ⇒ **"重生成"这个动作在这个文件上不存在**，正确做法是在尖上那份按行重录。
+  6. **`lane/` 是共享命名空间**：在自己树里建枝看不见别人树里检出着什么（今晚撞名一次，被主检出检出着）。**开枝前** `git for-each-ref --format='%(refname) %(worktreepath)'`。**合并位的落点枝不要占 `lane/` 前缀。**
