@@ -74,3 +74,22 @@ integration 侧已把四行 `lane-grad-form` 换成 `(nested-b)`；老枝的树�
 4. **`coverage-table --check` 现在在 integration 上本来就是红的**（`test/selection/coverage-table.json`
    里记的 `files` 输入与现树生成值不一致），所以它红**不能**当作"我擦坏了什么"的证据；该表是否重新生成
    （`node scripts/coverage-table.mjs --tier fast`）由排批的人决定。
+## 2026-12-08：一夜两次"枝没错、注释触发钩子"
+
+同一晚两条枝被同一条钩子挡住，**内容都没问题**，只是新加的注释里写了沿革：
+
+| 枝 | 被点 | 原文 | 处置 |
+|---|---|---|---|
+| `lane/release-0-3-0-build-tree-per-slot-rebased` | `internal/tools/camel-remote-args.test.ps1:392`、`camel-remote.ps1:5347` | 两句 `used to be`（"It used to be exported beside the…" / "It used to be echoed once, here,"） | 改成现在时、**amend 同一笔**，sha `167392c078` → `6544f1b8c3` |
+| `lane/prl-each-no-fallback` | `test/cases/para/core/unordered_foreach_timing.cml:8` | `The repetition used to be a call of unordered_foreach; each is the same promise` | 车主改成现在时、amend，合并位重取 |
+
+**两条的代价都不是"改代码"，是"一次排队往返"**——而 `merge-batch` 对这两种情形的报法是同一个 `skipped`，**读起来像"内容有问题"**。
+
+**口径（写给车道，也写给合并位）**：
+1. **车道**：注释写**现在是什么**，不写**以前是什么**；交回前跑一次
+   `node scripts/check-process-traces.mjs --root . --range <merge-base>..HEAD`，要 `no trace in the lines added`，
+   再跑 `check-process-traces-commits.mjs` 要 `0 with traces`。
+2. **合并位**：看到 `skipped`、原因是 `its added lines carry process traces`，**默认判"车主改注释"，不判"内容有问题"**；
+   **不许绕过钩子、也不许替人改写内容**——一句话把 `文件:行` 原文交给车主。
+3. **一句更一般的**：**"沿革叙述"是最容易被写进注释、也最容易被自己忽略的一类痕迹**——它读起来像在解释代码，
+   实际上在记录"谁在什么时候改了什么"。
