@@ -1505,7 +1505,7 @@ any Formatter::visitTypeArm(cst::TypeArm context) {
 
 /*
 typeCasePattern
-    : 'struct' | 'tuple' | '#' 'leaf' | '_'
+    : 'struct' | 'tuple' | '#' identRef | '_'
     ;
 */
 any Formatter::visitTypeCasePattern(cst::TypeCasePattern context) { return context->text(); }

@@ -84,7 +84,7 @@ STATEMENTS = [
     "static for n, F in fields () => {}",
     "let v = match type () { case tuple => 1 case _ => 2 }",
     "static for n, F in fields ((x: int) => int) => {}",
-    "let v = match type ((x: int) => int) { case #leaf => 1 case _ => 2 }",
+    "let v = match type ((x: int) => int) { case func => 1 case _ => 2 }",
 ]
 
 # Not here: `import {} from a` and `export {}`, on which the ANTLR-based builder that the hand-written

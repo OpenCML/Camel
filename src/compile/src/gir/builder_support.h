@@ -33,7 +33,7 @@ using compile_graph_ptr_t = std::shared_ptr<DraftGraphBuilder>;
 /// The shapes of a `match type` case that a type has besides struct and tuple: the shape bits of
 /// `GCT::typeCaseBit` for an array, a function, a `T?`, a `T!`, a map and a set (an ordinary tuple
 /// and a struct are told apart by the callers, which also walk their fields). A type that has one
-/// is still a leaf for `#leaf`.
+/// carries no shape of its own for `case #tag`: whether it is a leaf is the declaration's fact.
 inline uint16_t extraTypeShapes(const camel::core::type::Type *type) {
     using camel::core::type::TypeCode;
     using Kind = GCT::TypeCaseKind;

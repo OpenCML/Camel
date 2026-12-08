@@ -58,8 +58,15 @@ TypeCaseKind Builder::typeCaseKindOf(cst::TypeCasePattern pattern) {
         .commit(
             text,
             "it is not a shape word (struct, tuple, array, func, nullable, fallible, map, set, "
-            "#leaf, _)");
+            "_)");
     return TypeCaseKind::Wildcard;
+}
+
+/// The name a tag pattern writes after the `#`, as written: an ordinary name, plain (`leaf`) or
+/// qualified (`tree::leaf`). The `#` is not part of it.
+static std::string tagNameOf(cst::TypeCasePattern pattern) {
+    const std::string text = pattern.text();
+    return text.empty() || text.front() != '#' ? text : text.substr(1);
 }
 
 template <class List> static std::vector<cst::TypeCasePattern> patternsOf(const List &list) {
@@ -76,10 +83,13 @@ Builder::typeCasePatternsOf(const std::vector<cst::TypeCasePattern> &written) {
     for (const auto pattern : written) {
         TypeCasePattern entry;
         // A pattern with a type child is an identity pattern (`case int`, `case T`); the
-        // shape words carry no type.
+        // shape words carry no type, and a tag pattern (`case #leaf`) carries its name instead.
         if (const auto typeNode = pattern.type()) {
             entry.kind = TypeCaseKind::Identity;
             entry.type = any2node(visitType(typeNode));
+        } else if (pattern.has(TK::Hash)) {
+            entry.kind = TypeCaseKind::Tag;
+            entry.tag  = tagNameOf(pattern);
         } else {
             entry.kind = typeCaseKindOf(pattern);
         }

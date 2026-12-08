@@ -520,17 +520,24 @@ node_ptr_t Tree::makeCase(CaseType type, const std::string &binding) {
 
 node_ptr_t Tree::makeTypeMatch() { return makeNode(NodeKind::TMTCH); }
 
-node_ptr_t Tree::makeTypeCase(uint16_t patterns, const std::vector<Type *> &types) {
+node_ptr_t Tree::makeTypeCase(
+    uint16_t patterns, const std::vector<Type *> &types, const std::vector<std::string> &tags) {
     Node *node = makeNode(NodeKind::TCASE);
     node->tag_ = patterns;
-    if (!types.empty()) {
-        auto *list =
-            static_cast<Node::TypeList *>(allocate(Node::TypeList::bytesFor(types.size())));
-        list->count = types.size();
+    if (!types.empty() || !tags.empty()) {
+        auto *lists = static_cast<Node::TypeCaseLists *>(
+            allocate(Node::TypeCaseLists::bytesFor(types.size(), tags.size())));
+        lists->typeCount = static_cast<uint32_t>(types.size());
+        lists->tagCount  = static_cast<uint32_t>(tags.size());
+        Type **typeItems = lists->types();
         for (size_t i = 0; i < types.size(); ++i) {
-            list->items[i] = types[i];
+            typeItems[i] = types[i];
         }
-        node->payload_.types = list;
+        const std::string **tagItems = lists->tags();
+        for (size_t i = 0; i < tags.size(); ++i) {
+            tagItems[i] = intern(tags[i]);
+        }
+        node->payload_.caseLists = lists;
     }
     return node;
 }
@@ -754,15 +761,22 @@ node_ptr_t Tree::clone(const Node *node) {
         copy->payload_.name = intern(*node->payload_.name);
         break;
     case NodeKind::TCASE:
-        if (node->typeCaseTypeCount() > 0) {
-            const size_t count = node->typeCaseTypeCount();
-            auto *list =
-                static_cast<Node::TypeList *>(allocate(Node::TypeList::bytesFor(count)));
-            list->count = count;
-            for (size_t i = 0; i < count; ++i) {
-                list->items[i] = node->typeCaseTypeAt(i);
+        if (node->payload_.caseLists != nullptr) {
+            const size_t types = node->typeCaseTypeCount();
+            const size_t tags  = node->typeCaseTagCount();
+            auto *lists        = static_cast<Node::TypeCaseLists *>(
+                allocate(Node::TypeCaseLists::bytesFor(types, tags)));
+            lists->typeCount = static_cast<uint32_t>(types);
+            lists->tagCount  = static_cast<uint32_t>(tags);
+            Type **typeItems = lists->types();
+            for (size_t i = 0; i < types; ++i) {
+                typeItems[i] = node->typeCaseTypeAt(i);
             }
-            copy->payload_.types = list;
+            const std::string **tagItems = lists->tags();
+            for (size_t i = 0; i < tags; ++i) {
+                tagItems[i] = intern(node->typeCaseTagAt(i));
+            }
+            copy->payload_.caseLists = lists;
         }
         break;
     case NodeKind::EXPT:
@@ -985,9 +999,15 @@ std::string Node::toString() const {
         std::string text = "TCASE: (";
         bool first       = true;
         for (const TypeCaseKind kind :
-             {TypeCaseKind::Struct, TypeCaseKind::Tuple, TypeCaseKind::Array, TypeCaseKind::Func,
-              TypeCaseKind::Nullable, TypeCaseKind::Fallible, TypeCaseKind::Map,
-              TypeCaseKind::Set, TypeCaseKind::Leaf, TypeCaseKind::Wildcard}) {
+             {TypeCaseKind::Struct,
+              TypeCaseKind::Tuple,
+              TypeCaseKind::Array,
+              TypeCaseKind::Func,
+              TypeCaseKind::Nullable,
+              TypeCaseKind::Fallible,
+              TypeCaseKind::Map,
+              TypeCaseKind::Set,
+              TypeCaseKind::Wildcard}) {
             if ((typeCasePatterns() & typeCaseBit(kind)) == 0) {
                 continue;
             }
@@ -1018,15 +1038,18 @@ std::string Node::toString() const {
             case TypeCaseKind::Set:
                 text += "set";
                 break;
-            case TypeCaseKind::Leaf:
-                text += "#leaf";
-                break;
             case TypeCaseKind::Wildcard:
                 text += "_";
                 break;
             case TypeCaseKind::Identity:
+            case TypeCaseKind::Tag:
                 break;
             }
+        }
+        for (size_t i = 0; i < typeCaseTagCount(); ++i) {
+            text += first ? "" : " | ";
+            first = false;
+            text += "#" + typeCaseTagAt(i);
         }
         for (size_t i = 0; i < typeCaseTypeCount(); ++i) {
             text += first ? "" : " | ";

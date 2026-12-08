@@ -612,9 +612,10 @@ void Builder::reportProgramReferences() const {
 
 void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnostics_ptr_t diags) {
     // A signature is read here, before any body is built, and a type in it may be a `match type`
-    // whose guard decides it (`func f(x: ShapeOf<string>)`): the predicate has to be answerable
-    // here too, or the type would look like one no case selects.
+    // whose guard decides it (`func f(x: ShapeOf<string>)`) or whose case names a tag: both have to
+    // be answerable here too, or the type would look like one no case selects.
     GuardScope guardScope(*this);
+    TagScope tagScope(*this);
     // And it records the pairs of function types one type variable is asked for, which are judged
     // once every body is measured: a type in a top-level declaration is read here too
     // (resource_conflict.h).
@@ -1188,10 +1189,12 @@ bool Builder::pruneToTheProgram() {
 
 
 bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
-    // From here on this builder answers the `match type` cases whose guards decide them: the type
-    // layer asks for a predicate's answer while it selects a case, and only a build can read one
-    // (typevar.h `typeCaseGuardEvaluator`, design principles 5.5).
+    // From here on this builder answers the `match type` cases whose guards decide them, and those
+    // whose case names a tag: the type layer asks for the answer while it selects a case, and only
+    // a build can read a predicate or a declaration's facts (typevar.h `typeCaseGuardEvaluator`,
+    // `typeCaseTagEvaluator`).
     GuardScope guardScope(*this);
+    TagScope tagScope(*this);
     // And it records the pairs of function types one type variable is asked for, judged once every
     // body is measured (resource_conflict.h).
     ResourceConflictScope conflictScope(*this);

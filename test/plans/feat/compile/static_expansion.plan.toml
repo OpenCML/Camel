@@ -6,7 +6,7 @@ desc = "`match type` selects a case by the shape of an instantiated type (design
 
 [[tests]]
 name = "match_type_shapes"
-desc = "struct, tuple and #leaf select the R3 shapes; `struct | tuple` and `_` work; only the selected case is type-checked (the tuple case calls `len(1)` and must not be reported)."
+desc = "struct and tuple select the R3 shapes and `_` takes the rest; `struct | tuple` works; only the selected case is type-checked (the tuple case calls `len(1)` and must not be reported)."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/match_type_shapes.cml"
 args = ["${case}", "std::fvm"]
@@ -68,7 +68,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "match_type_unreachable_case"
-desc = "A case after `#leaf` can never be selected."
+desc = "A case after `_` can never be selected."
 kind = "negative"
 case = "../../../cases/compile/static_expansion/match_type_unreachable.cml"
 args = ["${case}"]
@@ -1073,13 +1073,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
-name = "type_identity_leaf"
-desc = "Identity is exact for the leaf types: `case int` selects int and not float, `case i32` selects i32 and not int, `case float` selects float, `case f32` selects f32 and not float, and `#leaf` still selects every scalar no identity case named."
+name = "type_identity_exact"
+desc = "Identity is exact: `case int` selects int and not float, `case i32` selects i32 and not int, `case float` selects float, `case f32` selects f32 and not float, and `_` takes every type no identity case named."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/type_identity.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
-expect_stdout_exact = "int\nfloat\nf32\ni32\nleaf\n"
+expect_stdout_exact = "int\nfloat\nf32\ni32\nother\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -1164,14 +1164,37 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "type_identity_after_leaf"
-desc = "An identity pattern after `#leaf` can never be selected, exactly as a shape after `#leaf` cannot: the report is at the `#leaf` case."
+name = "type_identity_after_catch_all"
+desc = "An identity pattern after `_` can never be selected, exactly as a shape after `_` cannot: the report is at the `_` case."
 kind = "negative"
-case = "../../../cases/compile/static_expansion/type_identity_after_leaf.cml"
+case = "../../../cases/compile/static_expansion/type_identity_after_catch_all.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::StaticMatchUnreachableCase"
-expect_diagnostic_line = 8
+expect_diagnostic_line = 7
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "match_type_tag_selects_marked_types"
+desc = "A tag pattern selects the types whose declaration carries the tag: `#leaf` on one structure makes it a leaf, the untagged structure is still a structure, a scalar falls to `_`, and two tag patterns are two different cases. A case written after a tag pattern is not reported as unreachable, and a type function body asks the same question of the type layer and gets the same answer."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/match_type_tag.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "leaf struct other\nleaf other\ntrue true\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "match_type_tag_undeclared"
+desc = "A tag pattern names a tag the module can see: a case written `#leaf` where `leaf` is not declared is refused at the pattern, which is what a program written while `#leaf` was a shape word runs into."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/match_type_tag_undeclared.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TagUndeclared"
+expect_diagnostic_line = 9
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 

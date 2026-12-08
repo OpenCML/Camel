@@ -1397,10 +1397,13 @@ void ParserImpl::parseStaticLoopHeader() {
     }
 }
 
-/// typeCasePattern : 'struct' | 'tuple' | 'func' | '#' 'leaf' | '_' | typeExpr
-/// The words are contextual: only here do they name a shape, not a type. Anything else that
-/// starts a type is an identity pattern (`case int`, `case f32[...]`, `case T`): the
-/// same clause with a type written in it (design principles 5.5).
+/// typeCasePattern : ('struct' | 'tuple' | 'func' | 'array' | 'nullable' | 'fallible' | 'map'
+///                    | 'set') | '#' identRef | '_' | typeExpr
+/// The shape words are contextual: only here do they name a shape, not a type. `#` names a tag --
+/// a fact a type's declaration carries (design principles 6.2, 6.3) -- and what follows is the
+/// tag's name, not a shape: `case #leaf` selects the types the `tree` module marked as leaves.
+/// Anything else that starts a type is an identity pattern (`case int`, `case f32[...]`,
+/// `case T`): the same clause with a type written in it (design principles 5.5).
 void ParserImpl::parseTypeCasePattern() {
     const size_t m = mark();
     switch (cur_) {
@@ -1419,12 +1422,12 @@ void ParserImpl::parseTypeCasePattern() {
         break;
     }
     case TK::Hash:
+        // A tag pattern: `#` and the name of the tag (`#leaf`). The name is an ordinary name --
+        // plain or qualified (`tree::leaf`) -- and is not looked up here: whether a tag of that
+        // name is declared is a question for the declaration, not the syntax (design principles
+        // 6.3).
         bump();
-        if (cur_ == TK::Identifier && tree_.tokens().text(pos_) == "leaf") {
-            bump();
-        } else {
-            unexpected({e(TK::Identifier)});
-        }
+        parseIdentRef(NK::IdentRef);
         break;
     case TK::Underscore:
         bump();

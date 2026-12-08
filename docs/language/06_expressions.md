@@ -450,7 +450,7 @@ func main() sync {
 
 ### 6.8.3 `match type`
 
-`match type` 按**类型的形状或身份**选一条分支，用于泛型函数（[5.5](../design-principles.cn.md)）：`T` 在实例化时已经是具体类型，编译器只把选中的分支建进图里，其余分支不建图、不做类型检查（名字仍然解析）。
+`match type` 按**类型的形状、标签或身份**选一条分支，用于泛型函数（[5.5](../design-principles.cn.md)）：`T` 在实例化时已经是具体类型，编译器只把选中的分支建进图里，其余分支不建图、不做类型检查（名字仍然解析）。
 
 ```
 match type 类型 {
@@ -470,12 +470,13 @@ match type 类型 {
 }
 ```
 
-- `struct` 匹配结构体；`tuple` 匹配**普通**元组；`array` 匹配所有数组类型（不论元素是什么）；`func` 匹配函数类型；`nullable` 匹配所有 `T?`，`fallible` 匹配所有 `T!`，`map` 匹配所有映射，`set` 匹配所有集合；`#leaf` 匹配其余所有类型（标量、`string`、数组、函数、`T?`、`T!`、映射、集合、单元格等）。`struct` 和 `tuple` 是 [R3 内部节点](../design/generic-structure/README.cn.md)的两种形状：`T?`、`T!` 是带标记的元组，和可变单元格一样落在 `#leaf`，不算 `tuple`。
+- `struct` 匹配结构体；`tuple` 匹配**普通**元组；`array` 匹配所有数组类型（不论元素是什么）；`func` 匹配函数类型；`nullable` 匹配所有 `T?`，`fallible` 匹配所有 `T!`，`map` 匹配所有映射，`set` 匹配所有集合。`struct` 和 `tuple` 是 [R3 内部节点](../design/generic-structure/README.cn.md)的两种形状：`T?`、`T!` 是带标记的元组，不算 `tuple`。形状就是这些词，标量、`string`、数组、函数、`T?`、`T!`、映射、集合、单元格没有自己的形状词。
+- `#标签` 是**标签模式**（[6.2](../design-principles.cn.md)）：选中的是**声明时贴了该标签的类型**（声明处写 `tag 名字 on type`），例如 `tree` 声明并导出的 `leaf`：`case #leaf` 选中那些声明里写了 `#leaf` 的类型。标签写成名字，可以是限定名（`case #tree::leaf`）；没有声明的标签是 `SemanticDiag::TagUndeclared`。
 - 类型位置写一个类型名就是**身份模式**：`case int`、`case Json`、`case MyStruct`、`case T`。身份是**精确**的：`case float` 不选 `int`（`float` 与 `f64` 是同一个类型，`int` 与 `i64` 也是；`int` 与 `i32` 不是）；`case f32` 不选 `f64`；`case MyStruct` 按声明的名字选，不选另一个字段形状相同的结构体；`case T` 在实例化时先代入 `T` 的绑定，所以它选的正是那个类型。形状与身份可以写在同一个 case 里（`case tuple | MyStruct`），按书写顺序判断：前面的 case 已经选中的类型，后面的同一身份是 `SemanticDiag::StaticMatchPatternCannotMatch`。
-- `_` 与 `#leaf` 一样匹配一切，只作为“兜底”写法；两者都必须是最后一个 case。`case struct | tuple` 用 `|` 合并几种形状。`case int` 写在 `case #leaf` 之前是正常的；写在 `#leaf`/`_` 之后是 `SemanticDiag::StaticMatchUnreachableCase`。
+- `_` 匹配一切，只作为“兜底”写法，必须是最后一个 case。`case struct | tuple` 用 `|` 合并几种形状，标签也能和形状并列（`case struct | #leaf`）。`case int` 写在 `case _` 之前是正常的；写在 `_` 之后是 `SemanticDiag::StaticMatchUnreachableCase`。
 - `match type` 后面是类型位置：紧跟的 `(` 一律读作类型的开头，所以 `match type () { ... }` 匹配空元组类型；函数类型要再包一层括号，写成 `match type ((x: int) => int) { ... }`。`case` 后面也是类型位置，同样的规则：`case (int, int)`、`case ()` 是元组，函数类型写成 `case ((x: int) => int)`。
 - 身份模式里的类型名在这里解析：未知的名字是 `SemanticDiag::UnresolvedTypeReference`；`void` 和 `typeof` 表达式的值不是一个类型身份，是 `SemanticDiag::StaticMatchPatternCannotMatch`。同一个 case 里写了两次同一个类型，也是 `StaticMatchPatternCannotMatch`。
-- 没有 case 命中时是 `SemanticDiag::StaticMatchNotExhaustive`；`#leaf`/`_` 后面还有 case 是 `SemanticDiag::StaticMatchUnreachableCase`。`match type` 比较具体类型名：`case int`、`case MyStruct` 是这个构造的一部分，标量类型直接写类型名。
+- 没有 case 命中时是 `SemanticDiag::StaticMatchNotExhaustive`；`_` 后面还有 case 是 `SemanticDiag::StaticMatchUnreachableCase`。`match type` 比较具体类型名：`case int`、`case MyStruct` 是这个构造的一部分，标量类型直接写类型名。
 - 选中的分支直接成为当前位置的直线代码，运行时没有分支节点。分支的值就是整个 `match type` 的值；空分支的值为 `void`。
 - 泛型函数的返回类型可以省略，由每个实例选中的分支推出（返回类型推断）。如果递归调用回到**同一个类型实例**、而该实例的返回类型还没有推出，报 `SemanticDiag::GenericInstantiationCycle`；递归到严格更小的类型参数则照常先完成子实例。
 
@@ -484,11 +485,14 @@ match type 类型 {
 **类型包。** `ParamsOf<F>`、`WithOf<F>` 是函数类型的普通参数与 `with` 参数，作为一个类型包；`ResultOf<F>` 是返回类型。`...` 写在类型表达式前，对包的每个成员各展开一次：`(...ParamsOf<F>)` 是 `F` 的参数组成的元组，`(...ElementOf<A>)` 是 `A` 的每个成员取元素类型。用到几个包，它们的长度必须相同，否则是 `SemanticDiag::TypeFunctionNotApplicable`，信息里写出每个包与它的长度。声明头写 `::<...A>`，rest 形参写成 `...xs: ...A`，调用把 `A` 绑定为 rest 实参类型组成的包；`when ...pred::<A>()` 表示包的每个成员都满足 `pred`。`zip` 就是这样声明的：`zip::<...A>(...xs: ...A): (...ElementOf<A>)[] when ...is_array::<A>()`。包也能拆开，与值层的 `match` 是同一条规则（设计原则 5.6）：`type Head<P> = match type P { case (W, ...Rest) => W }` 的 case 按位置绑定它写出的成员，`...Rest` 绑定写出的成员之后剩下的那些；`Rest` 自己也是一个包，`(...Rest)` 把它展开回元组。空包不匹配写出成员的 case，因为它没有第一个成员可以交给那个名字，由它算出的类型在用到的地方是 `SemanticDiag::TypeFunctionNotApplicable`，信息里写的是那个空包。
 
 ```cml
+tag leaf on type   // 标签要声明，也可以写别的模块导出的，如 `#tree::leaf`
+
 func duplicate::<T>(t: T) {
     return match type T {
         case struct => (t, t)
         case tuple  => (t, t)
-        case #leaf  => (t, t)
+        case #leaf  => (t, t)   // 声明里贴了 `leaf` 的类型整体算一个叶子
+        case _      => (t, t)
     }
 }
 ```

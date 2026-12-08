@@ -858,7 +858,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "StaticMatchNotExhaustive",
                 "No case of this 'match type' selects the type '{0}'.",
-                "The cases name shapes: 'struct', 'tuple', 'func', '#leaf' (every type that is not a structure or an ordinary tuple, including 'T?' and 'T!'), '_' for every type, and a type's identity ('int', 'MyStruct', T). Add the case for this type, or end with '#leaf' or '_'.",
+                "The cases name shapes: 'struct', 'tuple', 'func', 'array', 'nullable', 'fallible', 'map', 'set', '_' for every type, a tag its declaration carries ('#leaf'), and a type's identity ('int', 'MyStruct', T). Add the case for this type, or end with '_'.",
             },
         },
         {
@@ -866,7 +866,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "StaticMatchUnreachableCase",
                 "The case '{0}' selects every type the cases after it could select.",
-                "'#leaf' and '_' select every type, so they must be the last case of a 'match type'. An identity pattern that repeats a type an earlier case already selects is the same kind of dead case.",
+                "'_' selects every type, so it must be the last case of a 'match type'. An identity pattern that repeats a type an earlier case already selects is the same kind of dead case.",
             },
         },
         {

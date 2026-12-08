@@ -14,7 +14,7 @@ type Shown<T> = match type T {
     case int | i32 => string
     case float | f32 => string
     case bool => bool
-    case #leaf => T
+    case _ => T
 }
 
 // A type function in a type function.

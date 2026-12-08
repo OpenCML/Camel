@@ -19,7 +19,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "match_type.array_shape"
-desc = "`case array` selects int[], string[], float[][] and Point[] alike, an identity case before it wins for its own type, and `struct` and `#leaf` after it take the rest."
+desc = "`case array` selects int[], string[], float[][] and Point[] alike, an identity case before it wins for its own type, and `struct` and `_` after it take the rest."
 kind = "behavior"
 case = "../../../cases/compile/match_type/array_shape.cml"
 args = ["${case}", "${backend}"]

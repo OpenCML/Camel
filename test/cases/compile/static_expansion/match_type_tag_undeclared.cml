@@ -1,0 +1,16 @@
+/**
+ * A tag pattern names a tag the module can see: `leaf` is not declared here, so the case is
+ * refused where it is written. A program that wrote `#leaf` as a shape word before the shape
+ * words were fixed runs into this, and the message names the tag and points at the pattern.
+ */
+
+func kind::<T>() => string {
+    return match type T {
+        case #leaf => 'leaf'
+        case _ => 'other'
+    }
+}
+
+func main() sync {
+    println(kind::<int>())
+}

@@ -1,7 +1,7 @@
 /**
  * `case array` selects every array type, whatever its elements (design principles 5.5). It is a
  * shape like `struct` and `tuple`: an identity case written before it still wins for its own type,
- * and `#leaf` after it takes the rest.
+ * and `_` after it takes the rest.
  */
 
 type Point = { x: int, y: int }
@@ -11,7 +11,7 @@ func kind::<T>() => string {
         case int[] => 'ints'
         case array => 'array'
         case struct => 'struct'
-        case #leaf => 'leaf'
+        case _ => 'leaf'
     }
 }
 

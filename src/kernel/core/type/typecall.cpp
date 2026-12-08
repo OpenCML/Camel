@@ -439,7 +439,6 @@ std::string matchShapeText(uint16_t shapes) {
     static constexpr std::pair<unsigned, const char *> names[] = {
         {0, "struct"},
         {1, "tuple"},
-        {2, "#leaf"},
         {4, "func"},
         {6, "array"},
         {7, "nullable"},
@@ -463,11 +462,9 @@ uint16_t typeShapeBits(const Type *type) {
     if (type == nullptr) {
         return bits;
     }
-    bool structured = false;
     switch (type->code()) {
     case TypeCode::Struct:
         bits |= bit(0);
-        structured = true;
         break;
     case TypeCode::Array:
         bits |= bit(6);
@@ -483,7 +480,6 @@ uint16_t typeShapeBits(const Type *type) {
             bits |= bit(8);
         } else if (!tuple->isCell()) {
             bits |= bit(1);
-            structured = true;
         }
         break;
     }
@@ -493,8 +489,10 @@ uint16_t typeShapeBits(const Type *type) {
         }
         break;
     }
-    // Every type that is neither a struct nor an ordinary tuple is a leaf.
-    return structured ? bits : static_cast<uint16_t>(bits | bit(2));
+    // Nothing is added for a type that is neither a structure nor an ordinary tuple: being a leaf
+    // is not a shape of the type, it is a tag a declaration states, and a case that names it asks
+    // the build (design principles 6.2). Bit 2 stays unused.
+    return bits;
 }
 
 MatchTypeType *MatchTypeType::create(
@@ -505,6 +503,8 @@ MatchTypeType *MatchTypeType::create(
     std::vector<uint32_t> identityCounts;
     std::vector<uint32_t> packCounts;
     std::vector<uint32_t> arrayCounts;
+    std::vector<uint32_t> tagCounts;
+    std::vector<std::string> tags;
     std::vector<std::shared_ptr<const TypeCaseGuard>> guards;
     guards.reserve(arms.size());
     std::vector<uintptr_t> key{typeKeyWord(TypeTable::instance().canonical(subject))};
@@ -513,6 +513,7 @@ MatchTypeType *MatchTypeType::create(
         identityCounts.push_back(static_cast<uint32_t>(arm.identities.size()));
         packCounts.push_back(static_cast<uint32_t>(arm.packPatterns.size()));
         arrayCounts.push_back(static_cast<uint32_t>(arm.arrayPatterns.size()));
+        tagCounts.push_back(static_cast<uint32_t>(arm.tags.size()));
         // A guard is part of what this case says, so two cases that differ in it are two
         // different types -- and the word that tells them apart is what the guard says
         // (`typeCaseGuardKey`), never the address of the object that says it: an object's address
@@ -524,6 +525,17 @@ MatchTypeType *MatchTypeType::create(
         key.push_back(arm.identities.size());
         key.push_back(arm.packPatterns.size());
         key.push_back(arm.arrayPatterns.size());
+        key.push_back(arm.tags.size());
+        // A tag is part of what the case says for the same reason a guard is: `case #leaf` and
+        // `case #mine` select what their declarations marked, and they are two cases. The name
+        // is written into the key, not an address of it, so two cases that name one tag written
+        // in two places are one case. What the name resolves to is the build's to say, and a build
+        // resolves it in the module it is reading: two modules that write one name for two
+        // different tags therefore share this object, and each answers the name its own way.
+        for (const std::string &tag : arm.tags) {
+            tags.push_back(tag);
+            key.push_back(reinterpret_cast<uintptr_t>(TypeTable::instance().internText(tag)));
+        }
         for (Type *identity : arm.identities) {
             params.push_back(identity);
             key.push_back(typeKeyWord(TypeTable::instance().canonical(identity)));
@@ -552,6 +564,8 @@ MatchTypeType *MatchTypeType::create(
                 identityCounts,
                 packCounts,
                 arrayCounts,
+                tagCounts,
+                tags,
                 params.size(),
                 copy,
                 std::move(guards),
@@ -585,6 +599,22 @@ std::span<Type *const> MatchTypeType::armArrayPatterns(size_t arm) const {
         arrayCounts_[arm]);
 }
 
+size_t MatchTypeType::firstTagOf(size_t arm) const {
+    size_t at = 0;
+    for (size_t i = 0; i < arm; ++i) {
+        at += tagCounts_[i];
+    }
+    return at;
+}
+
+std::span<const std::string> MatchTypeType::armTags(size_t arm) const {
+    const size_t count = tagCounts_[arm];
+    if (count == 0) {
+        return {};
+    }
+    return std::span<const std::string>(tags_.data() + firstTagOf(arm), count);
+}
+
 void MatchTypeType::armBoundNames(size_t arm, std::vector<std::string> &names) const {
     const auto add = [&names](std::string_view name) {
         if (!name.empty() && std::find(names.begin(), names.end(), name) == names.end()) {
@@ -615,11 +645,15 @@ std::string MatchTypeType::toString() const {
         const std::span<Type *const> identities = armIdentities(i);
         const std::span<Type *const> pack       = armPackPatterns(i);
         const std::span<Type *const> arrays     = armArrayPatterns(i);
+        const std::span<const std::string> tags = armTags(i);
         text += " case ";
-        if (identities.empty() && pack.empty() && arrays.empty()) {
+        if (identities.empty() && pack.empty() && arrays.empty() && tags.empty()) {
             text += matchShapeText(armShapes(i));
         }
         size_t written = 0;
+        for (const std::string &tag : tags) {
+            text += (written++ == 0 ? std::string() : std::string(" | ")) + "#" + tag;
+        }
         for (Type *identity : identities) {
             text += (written++ == 0 ? "" : " | ") + identity->toString();
         }
@@ -642,7 +676,14 @@ std::string MatchTypeType::mangle() const {
     std::string text = "MT" + subject()->mangle();
     for (size_t i = 0; i < armCount(); ++i) {
         text += "_" + std::to_string(shapes_[i]) + "_" + std::to_string(identityCounts_[i]) + "_" +
-                std::to_string(packCounts_[i]) + "_" + std::to_string(arrayCounts_[i]);
+                std::to_string(packCounts_[i]) + "_" + std::to_string(arrayCounts_[i]) + "_" +
+                std::to_string(tagCounts_[i]);
+        // A tag's own name is part of the type it selects with: `case #leaf` and `case #mine` are
+        // two cases and have to mangle apart. The name is written with its length, so that two
+        // names cannot run together into a third (`ab`, `c` against `a`, `bc`).
+        for (const std::string &tag : armTags(i)) {
+            text += "T" + std::to_string(tag.size()) + tag;
+        }
         for (Type *pattern : armPackPatterns(i)) {
             text += "P" + pattern->mangle();
         }
@@ -699,6 +740,8 @@ std::vector<MatchTypeArm> MatchTypeType::armsFrom(std::span<Type *const> params)
     for (size_t i = 0; i < armCount(); ++i) {
         MatchTypeArm arm;
         arm.shapes = shapes_[i];
+        // Tags are names and not params: they keep nothing that a substitution would replace.
+        arm.tags.assign(armTags(i).begin(), armTags(i).end());
         for (uint32_t k = 0; k < identityCounts_[i]; ++k) {
             arm.identities.push_back(params[at++]);
         }
@@ -904,7 +947,9 @@ bool containsGuardedTypeMatch(Type *type) {
     if (type->code() == MatchTypeType::typeCode()) {
         const auto *match = static_cast<const MatchTypeType *>(type);
         for (size_t arm = 0; arm < match->armCount(); ++arm) {
-            if (match->armGuard(arm) != nullptr) {
+            // A tag pattern waits for the build the same way a guard does: whether a type carries
+            // the tag is the declaration's fact, and this layer does not read it.
+            if (match->armGuard(arm) != nullptr || !match->armTags(arm).empty()) {
                 return true;
             }
         }

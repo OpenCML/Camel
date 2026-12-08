@@ -1,22 +1,22 @@
 /**
  * `match type` selects by the shape of a type at instantiation (design principles 5.5, R3).
- * Structures and ordinary tuples are the two inner shapes; `T?`, arrays and scalars are
- * leaves. Only the selected case is built: the `tuple` case of `selected` contains a type
- * error that must not be reported while the case is not selected.
+ * Structures and ordinary tuples are the two inner shapes; `_` takes every other type. Only the
+ * selected case is built: the `tuple` case of `selected` contains a type error that must not be
+ * reported while the case is not selected.
  */
 
 func shape::<T>(t: T) => string {
     return match type T {
         case struct => 'struct'
         case tuple => 'tuple'
-        case #leaf => 'leaf'
+        case _ => 'leaf'
     }
 }
 
 func composite::<T>(t: T) {
     return match type T {
         case struct | tuple => true
-        case #leaf => false
+        case _ => false
     }
 }
 
@@ -31,7 +31,7 @@ func selected::<T>(t: T) => int {
     return match type T {
         case struct => 1
         case tuple => len(1)
-        case #leaf => 3
+        case _ => 3
     }
 }
 

@@ -1,0 +1,24 @@
+// The `leaf` tag the tree library exports says that a value of the type is one leaf of the tree,
+// whatever the type is made of (design principles 6.2, 13.5): `tree_paths` gives the path of the
+// value itself and does not walk into its fields, while a type without the tag is walked.
+// The tag is `tree`'s, so it is written through the module that declares it.
+
+import tree
+
+#tree::leaf
+type Point = { x: float, y: float }
+
+type Open = { x: float, y: float }
+
+func point(x: float, y: float) => Point {
+    return { x: x, y: y }
+}
+
+func open(x: float, y: float) => Open {
+    return { x: x, y: y }
+}
+
+func main() sync {
+    println(tree::tree_paths(point(1.0, 2.0), 'whole'))
+    println(tree::tree_paths(open(1.0, 2.0), 'whole'))
+}

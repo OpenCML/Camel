@@ -13,7 +13,7 @@ func first(t: (int, int)) => int {
 // written with one more pair of parentheses; the formatter adds them back.
 func apply(f: (x: int) => int) => int {
     return match type ((x: int) => int) {
-        case #leaf => f(1)
+        case _ => f(1)
         case _ => 0
     }
 }

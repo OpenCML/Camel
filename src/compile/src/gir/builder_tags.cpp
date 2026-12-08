@@ -39,6 +39,8 @@
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/tags.h"
+#include "camel/core/type/composite/struct.h"
+#include "camel/core/type/enum.h"
 #include "camel/utils/number_text.h"
 
 namespace camel::compile::gir {
@@ -281,6 +283,66 @@ std::optional<camel::core::tag::TagId> Builder::tagNamed(const std::string &writ
         return entity->tagId();
     }
     return std::nullopt;
+}
+
+namespace {
+
+/// Where a type's declaration is written, when it has one: the module and the name a tag fact of
+/// the declaration is filed under. A builtin scalar, a tuple, an array and a function type are not
+/// declarations, and a tag on one of them would belong to no declaration.
+struct TypeDeclarationSite {
+    const camel::core::module::Module *module = nullptr;
+    const std::string *name                   = nullptr;
+};
+
+TypeDeclarationSite declarationSiteOf(const Type *type) {
+    if (type == nullptr) {
+        return {};
+    }
+    if (type->code() == TypeCode::Struct) {
+        const StructDecl *decl = static_cast<const StructType *>(type)->decl();
+        return decl != nullptr ? TypeDeclarationSite{decl->module(), &decl->name()}
+                               : TypeDeclarationSite{};
+    }
+    if (const EnumType *enumType = asEnumType(type); enumType != nullptr) {
+        const EnumDecl *decl = enumType->decl();
+        return decl != nullptr ? TypeDeclarationSite{decl->module(), &decl->name()}
+                               : TypeDeclarationSite{};
+    }
+    return {};
+}
+
+} // namespace
+
+bool Builder::typeCarriesTag(Type *type, camel::core::tag::TagId tagId) const {
+    const TypeDeclarationSite site = declarationSiteOf(type);
+    if (site.module == nullptr || site.name == nullptr) {
+        return false;
+    }
+    const camel::core::tag::Decl *tag = camel::core::tag::get(tagId);
+    if (tag == nullptr || tag->key == camel::core::attr::kNoKey) {
+        return false;
+    }
+    // The facts of a declaration live in the module that declares it (`on type` attaches there),
+    // and a type declared in another module is read there, not in this one.
+    const camel::core::attr::AttrSetId facts =
+        camel::core::tag::ofDeclaration(*site.module, Reference(*site.name));
+    if (facts == camel::core::attr::kNoAttrs) {
+        return false;
+    }
+    return camel::core::attr::valueOf(facts, tag->key) != camel::core::attr::kNoValue;
+}
+
+std::optional<bool>
+Builder::caseTagAnswer(const std::string &tag, Type *subject, const type_bindings_t &bindings) {
+    (void)bindings;
+    const std::optional<camel::core::tag::TagId> tagId = tagNamed(tag);
+    if (!tagId.has_value()) {
+        // A name this build cannot resolve is not an answer: the match waits rather than deciding
+        // that the type carries a tag nobody declared.
+        return std::nullopt;
+    }
+    return typeCarriesTag(subject, *tagId);
 }
 
 camel::core::attr::AttrValueId

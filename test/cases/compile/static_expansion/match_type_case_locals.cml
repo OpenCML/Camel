@@ -16,7 +16,7 @@ func shape::<T>(t: T) => int {
             total = n
             total
         }
-        case #leaf => 3
+        case _ => 3
     }
 }
 

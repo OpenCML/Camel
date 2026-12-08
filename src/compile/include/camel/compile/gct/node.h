@@ -33,7 +33,8 @@
  *     LOOP              payload: the names of the state, then the name of the element with
  *                       `for`; tag: camel::core::LoopKind
  *     TMTCH             children: the subject type, then the TCASEs
- *     TCASE             tag: the shape mask; payload: the identity pattern types (if any);
+ *     TCASE             tag: the shape mask; payload: the identity pattern types (if any) and the
+ *                       tag patterns' names (if any);
  *                       child 0: the body; Tree::caseGuardOf: the guard, when it writes one
  *     SFOR              payload: the name of the walked entry, then the name of its type
  *                       (empty for `indices`); flag A: the generator is `indices`
@@ -449,17 +450,34 @@ class Node {
         check(NodeKind::TCASE);
         return tag_;
     }
+    /// TCASE: the tag patterns of the case (`case #leaf`), in the order written after the shapes.
+    /// A tag is not a shape -- the mask above cannot hold a name -- so the names are kept beside
+    /// it: the case selects a type when the type's declaration carries one of them (design
+    /// principles 6.2).
+    size_t typeCaseTagCount() const {
+        check(NodeKind::TCASE);
+        return payload_.caseLists != nullptr ? payload_.caseLists->tagCount : 0;
+    }
+    const std::string &typeCaseTagAt(size_t index) const {
+        check(NodeKind::TCASE);
+        ASSERT(
+            payload_.caseLists != nullptr && index < payload_.caseLists->tagCount,
+            "No pattern tag here");
+        return *payload_.caseLists->tags()[index];
+    }
     /// TCASE: the identity patterns of the case (`case int`, `case T`), in the order written
     /// after the shapes. Each is compared with the subject type exactly when the case is
     /// selected; a type variable is replaced by its binding first.
     size_t typeCaseTypeCount() const {
         check(NodeKind::TCASE);
-        return payload_.types != nullptr ? payload_.types->count : 0;
+        return payload_.caseLists != nullptr ? payload_.caseLists->typeCount : 0;
     }
     Type *typeCaseTypeAt(size_t index) const {
         check(NodeKind::TCASE);
-        ASSERT(payload_.types != nullptr && index < payload_.types->count, "No pattern type here");
-        return payload_.types->items[index];
+        ASSERT(
+            payload_.caseLists != nullptr && index < payload_.caseLists->typeCount,
+            "No pattern type here");
+        return payload_.caseLists->types()[index];
     }
 
     /// SFOR: the name bound to the walked entry in the body (`n`, or `j` for `indices`).
@@ -626,13 +644,24 @@ class Node {
         }
     };
 
-    /// The identity patterns of a TCASE: a counted array of types in the tree's arena.
-    struct TypeList {
-        size_t count;
-        Type *items[1]; // `count` entries
+    /// The patterns of a TCASE that are not shapes: the identity types (`case int`) and the tag
+    /// names (`case #leaf`). Both are kept in one block, because a case may write both
+    /// (`case int | #leaf`) and a node's payload is one pointer shared by every kind -- two fields
+    /// would overwrite each other.
+    struct TypeCaseLists {
+        uint32_t typeCount;
+        uint32_t tagCount;
 
-        static size_t bytesFor(size_t count) {
-            return sizeof(TypeList) + (count > 1 ? count - 1 : 0) * sizeof(Type *);
+        static size_t bytesFor(size_t types, size_t tags) {
+            return sizeof(TypeCaseLists) + (types + tags) * sizeof(void *);
+        }
+        /// The identity pattern types, `typeCount` of them.
+        Type **types() const {
+            return reinterpret_cast<Type **>(const_cast<TypeCaseLists *>(this) + 1);
+        }
+        /// The tag names, `tagCount` of them, after the types.
+        const std::string **tags() const {
+            return static_cast<const std::string **>(static_cast<void *>(types() + typeCount));
         }
     };
 
@@ -642,7 +671,7 @@ class Node {
         const std::string *name;
         uint64_t number;
         const NameList *names;
-        const TypeList *types;
+        const TypeCaseLists *caseLists;
         const EnumCase *enumCase;
     };
 

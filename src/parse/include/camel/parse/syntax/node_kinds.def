@@ -78,7 +78,7 @@ CAMEL_NODE(Pattern, Other)             // 'error' identDef | identRef (enumTuple
 CAMEL_NODE(EnumTuplePattern, Other)    // '(' (fieldPattern (',' fieldPattern)*)? ','? ')', after a variant path
 CAMEL_NODE(EnumStructPattern, Other)   // '{' (IDENTIFIER (':' fieldPattern)? (',' ...)*)? ','? '}', after a variant path
 CAMEL_NODE(MatchCase, Other)           // 'case' pattern ('|' pattern)* whenClause? '=>' blockExpr
-CAMEL_NODE(TypeCasePattern, Other)     // 'struct' | 'tuple' | '#' 'leaf' | '_'
+CAMEL_NODE(TypeCasePattern, Other)     // 'struct' | 'tuple' | '#' identRef | '_'
 CAMEL_NODE(TypeCase, Other)            // 'case' typeCasePattern ('|' typeCasePattern)* '=>' blockExpr
 CAMEL_NODE(TypeArm, Other)             // 'case' typeCasePattern ('|' typeCasePattern)* '=>' typeExpr
 CAMEL_NODE(MemberAccess, Other)        // '.' (IDENTIFIER | INTEGER | REAL), after a call, a binding or an index

@@ -154,11 +154,17 @@ uintptr_t typeCaseGuardKey(const TypeCaseGuard &guard);
 
 /// One case of a `match type` in a type position.
 struct MatchTypeArm {
-    /// The shapes the case names, as bits numbered like `TypeCaseKind` (Struct 0, Tuple 1, Leaf 2,
-    /// Wildcard 3, Func 4, Array 6, Nullable 7, Fallible 8, Map 9, Set 10).
+    /// The shapes the case names, as bits numbered like `TypeCaseKind` (Struct 0, Tuple 1,
+    /// Wildcard 3, Func 4, Array 6, Nullable 7, Fallible 8, Map 9, Set 10). Bit 2 is not used:
+    /// it belonged to the retired shape word `#leaf`.
     uint16_t shapes = 0;
     /// The types the case names by identity.
     std::vector<Type *> identities;
+    /// The tags the case names (`case #leaf`), in the order written after the shapes. A tag is
+    /// not a shape -- a mask of bits cannot hold a name -- and whether a type carries one is the
+    /// declaration's fact, which the type layer does not read: the build answers it
+    /// (`typeCaseTagEvaluator`).
+    std::vector<std::string> tags;
     /// The patterns the case writes to take a type pack apart, one for each alternative of `|`
     /// (`case (W, ...Rest)`): a tuple type whose members are the pattern's members and whose last
     /// one is `...Rest` (design principles 5.6, where a type pack takes apart the same way a value
@@ -187,7 +193,9 @@ struct MatchTypeArm {
 };
 
 /// The shapes a concrete type has, as the bits of `MatchTypeArm::shapes`: Struct or Tuple or
-/// Leaf, Wildcard, and the others it is.
+/// Wildcard, and the others it is. A type that is neither a structure nor an ordinary tuple
+/// carries no bit of its own: being a leaf is a tag the declaration states, and a case that names
+/// it asks the build (design principles 6.2).
 uint16_t typeShapeBits(const Type *type);
 
 class MatchTypeType final : public OtherType {
@@ -201,6 +209,10 @@ class MatchTypeType final : public OtherType {
     size_t armCount() const { return shapes_.size(); }
     uint16_t armShapes(size_t arm) const { return shapes_[arm]; }
     std::span<Type *const> armIdentities(size_t arm) const;
+    /// The tags the case names (`case #leaf`); empty when it names none. They are part of what
+    /// the case says: two cases alike but for the tag are two cases, in the intern key, in
+    /// `toString` and in `mangle`.
+    std::span<const std::string> armTags(size_t arm) const;
     /// The patterns the case writes to take a pack apart; empty when it writes none.
     std::span<Type *const> armPackPatterns(size_t arm) const;
     /// The patterns the case writes to take an array type apart; empty when it writes none.
@@ -247,15 +259,19 @@ class MatchTypeType final : public OtherType {
   private:
     MatchTypeType(
         std::vector<uint16_t> shapes, std::vector<uint32_t> identityCounts,
-        std::vector<uint32_t> packCounts, std::vector<uint32_t> arrayCounts, size_t paramCount,
+        std::vector<uint32_t> packCounts, std::vector<uint32_t> arrayCounts,
+        std::vector<uint32_t> tagCounts, std::vector<std::string> tags, size_t paramCount,
         Type **params, std::vector<std::shared_ptr<const TypeCaseGuard>> guards = {},
         std::vector<std::pair<std::string, Type *>> pendingGuardBindings = {})
         : OtherType(typeCode(), paramCount, params), shapes_(std::move(shapes)),
           identityCounts_(std::move(identityCounts)), packCounts_(std::move(packCounts)),
-          arrayCounts_(std::move(arrayCounts)), guards_(std::move(guards)),
+          arrayCounts_(std::move(arrayCounts)), tagCounts_(std::move(tagCounts)),
+          tags_(std::move(tags)), guards_(std::move(guards)),
           pendingGuardBindings_(std::move(pendingGuardBindings)) {}
 
     size_t firstParamOf(size_t arm) const;
+    /// The position in `tags_` of the first tag of `arm`.
+    size_t firstTagOf(size_t arm) const;
     /// The arms, rebuilt from the params at their positions: the params a `cloneWithParams` was
     /// given, or this type's own.
     std::vector<MatchTypeArm> armsFrom(std::span<Type *const> params) const;
@@ -264,6 +280,10 @@ class MatchTypeType final : public OtherType {
     std::vector<uint32_t> identityCounts_;
     std::vector<uint32_t> packCounts_;
     std::vector<uint32_t> arrayCounts_;
+    /// One entry per case: how many tags it names, and the names themselves, one case after
+    /// another. A tag is a name and not a type, so the params cannot hold it.
+    std::vector<uint32_t> tagCounts_;
+    std::vector<std::string> tags_;
     /// One entry per case: the guard it writes, or null. Kept beside the params because a guard is
     /// not a type: it is the compiler's tree of a predicate (`TypeCaseGuard`).
     std::vector<std::shared_ptr<const TypeCaseGuard>> guards_;
@@ -277,13 +297,13 @@ class MatchTypeType final : public OtherType {
 /// anywhere in `type`.
 bool containsTypeCall(Type *type);
 
-/// Whether `type` holds a `match type` whose case a guard decides, so that selecting that case
-/// waits for the predicate to run. The module tree builds types before the build that runs Camel
-/// predicates, so a type that waits here is settled later by whoever installs the evaluator
-/// (`typevar.h`, `typeCaseGuardEvaluator`); a caller must not report it as a type no case takes.
-/// The walk is over the type's structure and stops at the first guarded case: what it answers is
-/// the type's own content, so no two builds and no two orders of compiling can answer it
-/// differently.
+/// Whether `type` holds a `match type` whose case a guard decides, or one whose tag only a build
+/// can answer, so that selecting that case waits for that answer. The module tree builds types
+/// before the build that runs Camel predicates and reads declarations' facts, so a type that waits
+/// here is settled later by whoever installs the evaluator (`typevar.h`, `typeCaseGuardEvaluator`,
+/// `typeCaseTagEvaluator`); a caller must not report it as a type no case takes. The walk is over
+/// the type's structure and stops at the first such case: what it answers is the type's own
+/// content, so no two builds and no two orders of compiling can answer it differently.
 bool containsGuardedTypeMatch(Type *type);
 
 /// What stays unevaluated in `type` although its arguments are concrete, said for a diagnostic:

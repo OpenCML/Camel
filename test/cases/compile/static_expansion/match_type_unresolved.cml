@@ -8,7 +8,7 @@ func shape::<T>(t: T) => int {
     return match type T {
         case struct => 1
         case tuple => nope
-        case #leaf => 3
+        case _ => 3
     }
 }
 

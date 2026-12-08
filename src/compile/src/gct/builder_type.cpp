@@ -1000,7 +1000,7 @@ Type *Builder::visitMatchTypeType(const AST::node_ptr_t &ast) {
     bool catchAll = false;
     for (const auto &armAst : *ast->atAs<AST::RepeatedLoad>(1)) {
         if (catchAll) {
-            // `#leaf` and `_` select every type, so a case after them selects nothing.
+            // `_` selects every type, so a case after it selects nothing.
             diags_->of(SemanticDiag::StaticMatchUnreachableCase)
                 .at(armAst->load()->tokenRange())
                 .commit("this case");
@@ -1017,8 +1017,8 @@ Type *Builder::visitMatchTypeType(const AST::node_ptr_t &ast) {
         // a type here already answers is that type, as a dimension name written once too often is a
         // reference and not a new name (5.4).
         const auto &patterns = caseLoad->patterns();
-        // A guarded `_` or `#leaf` selects the types its predicate holds for, not every type, so a
-        // case written after it can still be selected and is not reported as unreachable.
+        // A guarded `_` selects the types its predicate holds for, not every type, so a case
+        // written after it can still be selected and is not reported as unreachable.
         const bool guarded = AST::typeCaseGuardOf(armAst) != nullptr;
         std::vector<std::string> written;
         std::vector<bool> takesArrayApart(patterns.size(), false);
@@ -1069,6 +1069,13 @@ Type *Builder::visitMatchTypeType(const AST::node_ptr_t &ast) {
         for (size_t i = 0; i < patterns.size(); ++i) {
             const AST::TypeCasePattern &pattern = patterns[i];
             const GCT::TypeCaseKind kind        = static_cast<GCT::TypeCaseKind>(pattern.kind);
+            if (kind == GCT::TypeCaseKind::Tag) {
+                // The case keeps the tag's name as it is written. Reading what the name stands for
+                // needs the imports of the module, which this tree does not resolve; the graph
+                // builder does it once the module tree is built (gir/builder_static.cpp).
+                arm.tags.push_back(pattern.tag);
+                continue;
+            }
             if (kind == GCT::TypeCaseKind::Identity) {
                 if (isPackPattern(pattern.type)) {
                     arm.packPatterns.push_back(visitType(pattern.type));
@@ -1088,8 +1095,7 @@ Type *Builder::visitMatchTypeType(const AST::node_ptr_t &ast) {
                 continue;
             }
             arm.shapes |= typeCaseBit(kind);
-            if (!guarded &&
-                (kind == GCT::TypeCaseKind::Leaf || kind == GCT::TypeCaseKind::Wildcard)) {
+            if (!guarded && kind == GCT::TypeCaseKind::Wildcard) {
                 catchAll = true;
             }
         }

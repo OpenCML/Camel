@@ -1,0 +1,50 @@
+/**
+ * A tag pattern selects the types whose declaration carries the tag (design principles 6.2), and
+ * no other type: `Marked` is declared `#leaf` and is a leaf, the structure without the tag is
+ * still a structure, and a scalar falls to `_`. A tag selects no family of types, so the case
+ * written after it is reachable.
+ *
+ * The same question is asked from both sides a `match type` is decided on: a value position, which
+ * the build decides, and a type function body, which the type layer decides. The two must answer
+ * the same way.
+ */
+import { is_same } from types
+
+tag leaf on type
+tag mine on type
+
+#leaf
+type Marked = { value: int }
+
+type Plain = { value: int }
+
+// A tag pattern first: a tagged structure is a leaf, an untagged one is a structure.
+func kind::<T>() => string {
+    return match type T {
+        case #leaf => 'leaf'
+        case struct => 'struct'
+        case _ => 'other'
+    }
+}
+
+// Two tag patterns are two cases: each selects the types of its own tag.
+func both::<T>() => string {
+    return match type T {
+        case #leaf => 'leaf'
+        case #mine => 'mine'
+        case _ => 'other'
+    }
+}
+
+// The same question in a type function body: `Leafy` is `int` where the declaration carries the
+// tag and `f32` where it carries none.
+type Leafy<T> = match type T {
+    case #leaf => int
+    case _ => f32
+}
+
+func main() sync {
+    println(kind::<Marked>(), kind::<Plain>(), kind::<int>())
+    println(both::<Marked>(), both::<Plain>())
+    println(is_same::<Leafy<Marked>, int>(), is_same::<Leafy<Plain>, f32>())
+}
