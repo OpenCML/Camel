@@ -444,7 +444,7 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
     node_ptr_t valueNode = nullptr;
     if (isEdit) {
         // `attempt(closure)()`: the closure's result is the commit's, `F!`, and a function that
-        // already returns `U!` gives `U!` under `attempt` (stdlib/std/exec/fault_isolation.cpp:
+        // already returns `U!` gives `U!` under `attempt` (src/kernel/execute/fault_isolation.cpp:
         // there is no `U!!`) -- the fault boundary adds no second `!`. A fault anywhere in the body
         // reaches the boundary and the block's value is the error it became.
         node_ptr_t transform = tree_->makeLink(1);
@@ -509,7 +509,7 @@ node_ptr_t Builder::visitTryExpr(const AST::node_ptr_t &ast) {
     setOriginFromAst(context_, funcNode, ast, camel::source::OriginKind::GctNode, "gct.try.func");
     // The value at the place the block stands: the closure's call, under the fault boundary. The
     // transform's result is `T!` of the closure's result, and a closure that already gives `U!`
-    // gives `U!` (stdlib/std/exec/fault_isolation.cpp: there is no `U!!`).
+    // gives `U!` (src/kernel/execute/fault_isolation.cpp: there is no `U!!`).
     node_ptr_t transform = tree_->makeLink(1);
     *transform << tree_->makeDRef(camel::execute::kFaultIsolationName) << funcNode;
     setOriginFromAst(
