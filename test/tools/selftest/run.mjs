@@ -1022,6 +1022,44 @@ if (!hasPlan(loopCase, 'feat/linear/loops.plan.toml')) {
         `--changed: test/cases/linear/loops/ selected ${loopCase ? loopCase.names.join(', ') : 'nothing'}`
     )
 }
+// A tiles case reaches the GPU plan that reads it and none of the other eight: the nine GPU plans are
+// added by ownership (`ownCases`), so the case edit selects the plan whose `case` names it and leaves
+// the rest out. Naming them by directory would have dragged all nine into every tiles edit, which is
+// the noise the entry exists to avoid -- and before the entry, no case path selected any of them.
+const tilesCasePlans = [
+    ['c2_training.py', 'gpu/c2.plan.toml'],
+    ['gelu_operators.py', 'gpu/gelu.plan.toml'],
+    ['layer_norm_operators.py', 'gpu/layer_norm.plan.toml'],
+    ['softmax_operators.py', 'gpu/softmax.plan.toml'],
+    ['mapped_shape_provenance.cml', 'gpu/tiles_shapes.plan.toml'],
+    ['transformer_training_step.py', 'gpu/transformer.plan.toml'],
+    ['shape_index_sqrt.cml', 'gpu/transformer.plan.toml'],
+    ['reshape_shape_metadata.cml', 'gpu/transformer.plan.toml'],
+    ['shape_metadata_list.cml', 'gpu/transformer.plan.toml'],
+    ['nested_closure_placement.cml', 'gpu/transformer.plan.toml'],
+    ['ordinary_block_observation.cml', 'gpu/block_residency.plan.toml'],
+    ['ordinary_adam_loop.cml', 'gpu/block_residency.plan.toml'],
+    ['adam_state_fork.cml', 'gpu/block_residency.plan.toml'],
+    ['range_plan_axes.cml', 'gpu/range_metadata.plan.toml'],
+    ['range_plan_payload.cml', 'gpu/range_metadata.plan.toml'],
+    ['range_shape_guard.cml', 'gpu/range_metadata.plan.toml'],
+    ['range_value_guard.cml', 'gpu/range_metadata.plan.toml'],
+    ['host_scalar_conversion.cml', 'gpu/host_scalar_conversion.plan.toml'],
+]
+for (const [caseName, ownPlan] of tilesCasePlans) {
+    const selection = plansForChanges([`test/cases/modules/tiles/${caseName}`])
+    if (!hasPlan(selection, ownPlan)) {
+        problems.push(`--changed: test/cases/modules/tiles/${caseName} did not select ${ownPlan}`)
+    }
+    const dragged = tilesCasePlans
+        .map(([, plan]) => plan)
+        .filter((plan) => plan !== ownPlan && hasPlan(selection, plan))
+    if (dragged.length > 0) {
+        problems.push(
+            `--changed: test/cases/modules/tiles/${caseName} also selected ${dragged.join(', ')}`
+        )
+    }
+}
 const planFile = 'test/plans/smoke/core.plan.toml'
 const ownPlan = plansForChanges([planFile])
 if (!hasTarget(ownPlan, planFile)) {
@@ -1143,6 +1181,10 @@ const RULELESS_ALLOWED = [
     {
         match: /^\.(clang-format|clang-format-version|gitattributes|gitignore|prettierrc)$/,
         why: 'repository-wide formatting/ignore configuration; no plan reads it',
+    },
+    {
+        match: /^CMakePresets\.json$/,
+        why: 'the CMake preset file at the root: build configuration every build reads and no test plan does, so it is named here rather than read into a plan (3d3e075a00)',
     },
     {
         match: /^test\/\.gitignore$|^test\/README\.md$|^test\/plans\/\.gitkeep$/,

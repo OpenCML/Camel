@@ -182,8 +182,8 @@
         },
 
         {
-            "comment": "The counted-box probes of test/probe/refleak (call_box.cml, fill_carries.cml; ad44fca33). They are named as a file rule for the reason the test/cases/probe rule above gives -- a directory rule cannot reach a plan under test/plans/feat/probe from a case path -- and theirs is the one directory in the tree that no rule named at all, which the self-test reports as a tracked file `--changed` can never run. The plan is `tier = \"debug\"`, so it is exempt from the reachability check and is never run by `--changed`; what the rule buys is that the two programs are not an unowned file.",
-            "paths": ["test/probe/refleak/"],
+            "comment": "The counted-box probes of test/probe/refleak (call_box.cml, fill_carries.cml; ad44fca33) and the mixed-parameter-resource probe beside them (test/probe/mixed_parameter_resources/README.md and repro.cpp). They are named as a file rule for the reason the test/cases/probe rule above gives -- a directory rule cannot reach a plan under test/plans/feat/probe from a case path -- and test/probe/refleak was the one directory in the tree that no rule named at all, which the self-test reported as a tracked file `--changed` can never run. The second probe has the same red: no plan reads those two files, and the plan beside it is the one that reads probes of this shape. The plan is `tier = \"debug\"`, so it is exempt from the reachability check and is never run by `--changed`; what the rule buys is that neither directory is an unowned file.",
+            "paths": ["test/probe/refleak/", "test/probe/mixed_parameter_resources/"],
             "plans": ["feat/probe/refleak.plan.toml"]
         },
         {
@@ -345,9 +345,9 @@
             "plans": ["feat/linear/backend_differential.plan.toml", "smoke", "feat/consistency/runner.plan.toml"]
         },
         {
-            "comment": "The other test harnesses (cppexec, parsecheck, jitcov, gcbench, ...): no plan tests a harness directly, and naming the plan that invokes one would mean naming most of feat/. The smallest honest check is smoke plus the runner plan, which is what a harness change can break first. The specific debugger and LSP clients above are narrower because their plans own them.",
+            "comment": "The other test harnesses (cppexec, parsecheck, jitcov, gcbench, ...): no plan tests a harness directly, and naming the plan that invokes one would mean naming most of feat/. The smallest honest check is smoke plus the runner plan, which is what a harness change can break first. The specific debugger and LSP clients above are narrower because their plans own them. Three plans that run a harness file of their own are named by ownership (`ownCases`), so their own case reaches them and nothing else in this directory does: `feat/compile/cpp_timed` (test/tools/cpp_timed.py), `feat/modules/install_diag` (test/tools/installcheck/install_diag.py) and `feat/opt/commit_fault_shapes` (test/tools/faultshapes/...).",
             "paths": ["test/tools/"],
-            "plans": ["smoke", "feat/consistency/runner.plan.toml", "feat/tools/plan_launch.plan.toml", "feat/trans/source_spelling.plan.toml", "feat/docs_headers.plan.toml"]
+            "plans": ["smoke", "feat/consistency/runner.plan.toml", "feat/tools/plan_launch.plan.toml", "feat/trans/source_spelling.plan.toml", "feat/docs_headers.plan.toml", { "plan": "feat/compile/cpp_timed.plan.toml", "ownCases": true }, { "plan": "feat/modules/install_diag.plan.toml", "ownCases": true }, { "plan": "feat/opt/commit_fault_shapes.plan.toml", "ownCases": true }]
         },
         {
             "comment": "The selection records (`test/selection/moved-entries.json` and the coverage table beside it) are read by the tools that answer which plan reads a moved file, so a change to one of them is read at the plans that run those tools: the self-checks and the smoke plan. Without this rule such a branch changed a file no rule reached, and `--changed` refused the empty selection instead of reading it.",
@@ -484,9 +484,9 @@
             "plans": ["feat/modules/tiles.plan.toml", "gpu/tiles.plan.toml", "gpu/tiles_rows.plan.toml", "gpu/tiles_transfer.plan.toml", "gpu/profile.plan.toml", "gpu/reading.plan.toml", "feat/modules/ddpm_primitives.plan.toml"]
         },
         {
-            "comment": "A tiles case: the CPU plan is the directory mirror, and the DDPM, profile and reading plans read some of these cases. The three GPU plans are slow (88 tests) and are added only for the cases they name (`ownCases`): a case edit cannot invalidate a GPU plan that does not run it, which is what kept a one-case edit selecting a whole GPU plan.",
+            "comment": "A tiles case: the CPU plan is the directory mirror, and the DDPM, profile and reading plans read some of these cases. The twelve GPU plans are slow and are added only for the cases they name (`ownCases`): a case edit cannot invalidate a GPU plan that does not run it, which is what kept a one-case edit selecting a whole GPU plan. The nine added here (`c2`, `gelu`, `layer_norm`, `softmax`, `tiles_shapes`, `transformer`, `block_residency`, `range_metadata`, `host_scalar_conversion`) each read at least one case under test/cases/modules/tiles/, so a case path reaches them and nothing else can.",
             "paths": ["test/cases/modules/tiles/", "test/cases/gpu/"],
-            "plans": ["feat/modules/tiles.plan.toml", "feat/modules/ddpm_primitives.plan.toml", "gpu/profile.plan.toml", "gpu/reading.plan.toml", { "plan": "gpu/tiles.plan.toml", "ownCases": true }, { "plan": "gpu/tiles_rows.plan.toml", "ownCases": true }, { "plan": "gpu/tiles_transfer.plan.toml", "ownCases": true }]
+            "plans": ["feat/modules/tiles.plan.toml", "feat/modules/ddpm_primitives.plan.toml", "gpu/profile.plan.toml", "gpu/reading.plan.toml", { "plan": "gpu/tiles.plan.toml", "ownCases": true }, { "plan": "gpu/tiles_rows.plan.toml", "ownCases": true }, { "plan": "gpu/tiles_transfer.plan.toml", "ownCases": true }, { "plan": "gpu/c2.plan.toml", "ownCases": true }, { "plan": "gpu/gelu.plan.toml", "ownCases": true }, { "plan": "gpu/layer_norm.plan.toml", "ownCases": true }, { "plan": "gpu/softmax.plan.toml", "ownCases": true }, { "plan": "gpu/tiles_shapes.plan.toml", "ownCases": true }, { "plan": "gpu/transformer.plan.toml", "ownCases": true }, { "plan": "gpu/block_residency.plan.toml", "ownCases": true }, { "plan": "gpu/range_metadata.plan.toml", "ownCases": true }, { "plan": "gpu/host_scalar_conversion.plan.toml", "ownCases": true }]
         },
         {
             "comment": "The ONNX exporter. The plan's four slow cases are ONNX Runtime and PyTorch comparisons: under --tier fast the fast exporter tests run and those are filtered; --tier all runs them. `feat/trans` holds the dumps that print the exported graph. `onnx_with_forms` pins the three call forms of `export_model`'s `with` list (only `out`; `out` with `target`; `out` with `dynamic_axes`), one case under `test/cases/modules/onnx/with_forms/` each.",
@@ -499,9 +499,9 @@
             "plans": ["feat/modules/nn.plan.toml", "feat/modules/checkpoints.plan.toml", "feat/modules/ddpm_primitives.plan.toml"]
         },
         {
-            "comment": "Automatic differentiation. Five slow cases compare gradients against PyTorch: --tier fast runs the fast autodiff cases and filters those.",
+            "comment": "Automatic differentiation. Five slow cases compare gradients against PyTorch: --tier fast runs the fast autodiff cases and filters those. `feat/opt/impl_bodies_kept` runs one case of test/cases/modules/autodiff/ (impl_bodies_kept.cml) and sits under feat/opt rather than in the mirrored directory, so it is named by ownership.",
             "paths": ["src/stdlib/autodiff/", "test/cases/modules/autodiff/"],
-            "plans": ["feat/modules/autodiff.plan.toml", "feat/modules/autodiff_inspection.plan.toml", { "plan": "feat/compile/rules_angle_args.plan.toml", "ownCases": true }]
+            "plans": ["feat/modules/autodiff.plan.toml", "feat/modules/autodiff_inspection.plan.toml", { "plan": "feat/compile/rules_angle_args.plan.toml", "ownCases": true }, { "plan": "feat/opt/impl_bodies_kept.plan.toml", "ownCases": true }]
         },
         {
             "comment": "The showcase's first-step gradient: `feat/showcase_s2.plan.toml` reads one case under test/cases/compile/transforms/, which the directory rules mirror to feat/compile/transforms.plan.toml, and it sits beside the feat/ plans rather than in that mirrored directory, so no case path selected it and `--changed` could never reach it. `ownCases` keeps the rule from riding every edit in that directory into a plan that reads one program. This and the `feat/compile/rules_angle_args.plan.toml` entry above answer a red self-test: the two names the self-test reports are a rule missing from this file, and the runner has nothing to do with it.",
@@ -782,9 +782,9 @@
             "plans": ["smoke"]
         },
         {
-            "comment": "The resource-surface cases (`resource`/`unordered`, `#resource` on a nominal type, `uses`/`pure` on a declaration or a function type): they are front-end/compile cases, and both plans that read them are files under feat/compile. The generic test/cases directory rule mirrors this directory only as far as `test/plans/feat/effects` (the masking-transition plan, which is not one of them), so both are named here. `effects_syntax` reads 50 of the directory's 55 programs and is named for the whole directory; `feat/compile/inferred_resources` reads three of them (`err_inferred_invariant_position.cml` and the two `unreachable_pair` readings), and it is named by ownership (`ownCases`) the way `feat/showcase_s2` above and `feat/mm/capacity` name a plan that reads one or a few programs of a directory -- without `ownCases` an edit to any other program here would drag a plan that does not read it into the run. A plan named for this directory is a plan `--changed` can reach: before the second entry, `inferred_resources` was selected by no case path at all, and the runner self-test said so. The runtime plans (feat/modules, feat/tools, feat/trans) do not read these cases, so they are not added.",
+            "comment": "The resource-surface cases (`resource`/`unordered`, `#resource` on a nominal type, `uses`/`pure` on a declaration or a function type): they are front-end/compile cases, and both plans that read them are files under feat/compile. The generic test/cases directory rule mirrors this directory only as far as `test/plans/feat/effects` (the masking-transition plan, which is not one of them), so both are named here. `effects_syntax` reads 50 of the directory's 55 programs and is named for the whole directory; `feat/compile/inferred_resources` reads three of them (`err_inferred_invariant_position.cml` and the two `unreachable_pair` readings), and it is named by ownership (`ownCases`) the way `feat/showcase_s2` above and `feat/mm/capacity` name a plan that reads one or a few programs of a directory -- without `ownCases` an edit to any other program here would drag a plan that does not read it into the run. A plan named for this directory is a plan `--changed` can reach: before the second entry, `inferred_resources` was selected by no case path at all, and the runner self-test said so. The runtime plans (feat/modules, feat/tools, feat/trans) do not read these cases, so they are not added. `feat/compile/atomic` reads three `atomic_*` programs of this directory and is named by ownership for the same reason: it too was reachable from no case path.",
             "paths": ["test/cases/effects/"],
-            "plans": ["feat/compile/effects_syntax.plan.toml", { "plan": "feat/compile/inferred_resources.plan.toml", "ownCases": true }]
+            "plans": ["feat/compile/effects_syntax.plan.toml", { "plan": "feat/compile/inferred_resources.plan.toml", "ownCases": true }, { "plan": "feat/compile/atomic.plan.toml", "ownCases": true }]
         },
         {
             "comment": "The loop cases, in the directory that mirrors `loops.plan.toml` now that they live under test/cases/linear: the directory rule alone names that one plan, and three other linear plans read cases here too -- hof_declared (higher-order declarations), loops_in_arms and loop_collect -- so a change to those cases has no other rule to select them.",
@@ -826,9 +826,9 @@
             "plans": ["feat/opt/splice_place.plan.toml"]
         },
         {
-            "comment": "The benchmark programs the paper's numbers come from (rq1, rq2, rq3 and the programs they run): their output is checked by the smoke plan, one entry per program at its smallest size. Timing stays the manual perf layer; this is only whether each program still computes what it computed. A change to a program (or to its page) reads the plan, and a .cml also reads the AST record through the rule for every file of that kind.",
+            "comment": "The benchmark programs the paper's numbers come from (rq1, rq2, rq3 and the programs they run): their output is checked by the smoke plan, one entry per program at its smallest size. Timing stays the manual perf layer; this is only whether each program still computes what it computed. A change to a program (or to its page) reads the plan, and a .cml also reads the AST record through the rule for every file of that kind. Two plans that run a program of this tree are named by ownership (`ownCases`), so the program's own edit reaches them and no other edit under these directories does: `gpu/hotspot` runs benchmarks/rq2/hotspot/check.py and `feat/transforms/vmap_rows` runs the eight cases under benchmarks/rq3/n2/.",
             "paths": ["benchmarks/rq1/", "benchmarks/rq2/", "benchmarks/rq3/", "benchmarks/parallel/"],
-            "plans": ["feat/benchmarks/smoke.plan.toml", "feat/capture/lang_column.plan.toml"]
+            "plans": ["feat/benchmarks/smoke.plan.toml", "feat/capture/lang_column.plan.toml", { "plan": "gpu/hotspot.plan.toml", "ownCases": true }, { "plan": "feat/transforms/vmap_rows.plan.toml", "ownCases": true }]
         },
         {
             "comment": "The compiler benchmark's smoke test (benchmarks/compile/bench.py) is feat/tools/compile_bench: a change to its case must select the plan that runs it. The rest of benchmarks/ stays the manual perf layer, as the rule-less allowlist says.",
@@ -860,6 +860,21 @@
             "comment": "The algebra-shape comparison of `feat/opt/algebra`: the case path lives in test/cases/opt/generic, whose directory resolves to feat/opt/generic.plan.toml, which does not run it -- the same class as the two rules above.",
             "paths": ["test/cases/opt/generic/algebra_shapes.mjs"],
             "plans": ["feat/opt/algebra.plan.toml"]
+        },
+        {
+            "comment": "The host-array access probe (`feat/mm/host_array_access`): its case sits directly in test/cases/modules, and that directory is read by the `test/cases/` directory rule, which mirrors feat/ only as far as a directory that exists there -- test/cases/modules has no mirror, so the plan was selected by no case path and the self-test listed it as one `--changed` can never run. A file rule, not a new directory rule: a directory rule for test/cases/modules/ would replace the base rule on that path, and its `also` (feat/parse/frontend) with it. `ownCases` keeps the rule on the case it names.",
+            "paths": ["test/cases/modules/host_array_access.cml"],
+            "plans": [{ "plan": "feat/mm/host_array_access.plan.toml", "ownCases": true }]
+        },
+        {
+            "comment": "The measured-call probe (`probe/lease-width/lease_width`): its three entries run test/cases/runtime/timed/measured_call.cml, a path the `test/cases/` directory rule mirrors to test/plans/feat/runtime -- a directory under feat/, so a plan under probe/ can never be reached by it. Same shape and same reason as the rule above.",
+            "paths": ["test/cases/runtime/timed/measured_call.cml"],
+            "plans": [{ "plan": "probe/lease-width/lease_width.plan.toml", "ownCases": true }]
+        },
+        {
+            "comment": "The saturating-extract plan's benchmark case (`feat/opt/extract_after_saturate` runs benchmarks/classic/spectral_norm/main.cml from three entries and test/cases/modules/nn/svm.cml from three). benchmarks/classic had no rule at all -- the rest of benchmarks/ is the manual perf layer, as the rule-less allowlist says -- so no case path selected the plan. Its other case (nn/svm.cml) needs no rule: reachability asks for one case path that reaches the plan, and the `test/cases/` directory rule covers that side. `ownCases` keeps this rule from riding every program under benchmarks/classic/ into the plan.",
+            "paths": ["benchmarks/classic/"],
+            "plans": [{ "plan": "feat/opt/extract_after_saturate.plan.toml", "ownCases": true }]
         },
         {
             "comment": "The branch-shape comparison of `feat/opt/equal_branch`: the same directory as the rule above, and the same reason -- the plan that runs it is not the one the directory mirrors. It is a separate rule and not a second path in that one, because an edit to either comparison must not select the other plan.",
