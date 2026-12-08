@@ -887,3 +887,14 @@ C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `pre
 - **两处测具假绿进口径**：① **失败态读数看起来正常**（宿主残留 ⇒ 秒失败、`cpu/child 0.93`），只认 pass 态；② **`git status --porcelain -u normal` 永远输出空**（`normal` 被当 pathspec，`-u` 的可选值必须连着写）——一条车道此前的“porcelain 0”是空读数。
 - **合并位改令牌制**：批 16 前两趟撞车白烧 **1087.7 s**（第三趟成）。算过账：并行撞车与串行耗时相同、但多烧一趟编译并抬高 load ⇒ 同一时刻只一只手落批，令牌由协调者发、落成报 `TOKEN RELEASED`。
 - **本地枝清理**：删 20 条已并入 `develop` 的枝（每条删前重核 `rev-list --count` = 0、且不在任何工作树），协调者另删自己 10 条文档批枝；`512 → 503`。
+
+### 2026-12-09 00:45–01:20（协调者） 新红 A 的两条真因；CI 的三条读数；清理收尾
+
+- **新红 A 修好了，而且真因不是“标志没传到调用点”**：插桩三坐标证明挂权限对（`mask=0x100`）、记标志对（`flag=1`），但调用点那句检查**一次都没执行**——`implKernelOfGraph` 全树只有泛型实例化与显式类型实参两个使用点，**非泛型直调走 `addCallNodeOf`，编译期没有 kernel 检查点**。修法：`checkNondeterministicImplementation` 一处判断、**两个绑定点都调**（泛型实例 + 组解析后的 `implKernelOfGroup`），诊断名/被命名函数/位置一字未改、不放宽任何拒绝。交回拆成单独一枝（一笔、3 文件 +55/−12），验收四条全 PASS（`exit 1` + 诊断 + **行 22** + 四条字符串），`numeric_permissions` 12 条 0 红。
+- **两条 tag 用例与 D3 前提正面冲突（读用例原文定死的）**：`nondeterministic_granted.cml` 第 11 行 `#op(':op/sub_l')` + `#nondeterministic` + **无体** `func sub_kernel` —— **这一行就是“模块私下声明一个核心算子”**；改 `std:` 拼法被判 `NativeDeclarationForeignOperator`（`std` 是核心协议），留裸 `:` 又因注册表只有 `std:` 记录而 `NotLoaded`。⇒ D3 下写法要变（只写 `#nondeterministic` + `#impl`，由前奏声明 `op/sub_l`），**动手前先核前奏有没有 `op/sub_l` 的声明**；`needs_grant` 的四条验收串含 `"op/sub_l"`，改名后仍要能打出这个名字。
+- **改名会漏掉“按字面写算子名”的判据**：`permissions.strict_algebra` 在改名树上红（`loose must combine its two products, got [""]`）、尖上绿 ⇒ 该 plan 的 `opName` 正则只认 `label=":op/mul_f"`，改名后 GIR 打 `std:op/mul_f` 于是 `shape` 全空。⇒ 口径：**改名不只改代码与签名，要全树搜正则/字符串比较/快照里的字面算子名**。
+- **CI `48098357918`（`develop @ d4f6b7e5d9`）三条读数**：`Source headers` 14 秒死——**8 个文件缺两行头**（其中 `scripts/lib/child-process.mjs` 是本夜新加的）＋**2 个 `.cpp` 夹具被判“未决定语言”**；`macos-arm64` **没拿到 runner**（不算红）；测试侧 `linux-x64` 94 条 / `win-x64` 95 条 `[FAIL]`（9132 例、pass 5343、skip 3692）。决策者 `D-1207-350`：**夹具按目录整条排除**（理由“a fixture's bytes are the input under test”）、**pre-push 补“新增文件必须带头部”**、`sync.inlined_block_keeps_its_boundary` 的 `Cannot open file std::jgir` 判**计划写法错**、不动语义。
+- **那条计划写法错读到了两行的程度**：`test/plans/feat/compile/chain.plan.toml` 两条 `args = ["std::jgir", "canonical=true", "std::nop"]` **缺 `${case}`**，于是遍名被当成输入文件；同文件所有通过的 `tool = "camel"` 条目都把 `${case}` 写在 `args` 里（`var.plan.toml` 的 `["inspect","--copies","${case}"]`）。改法：`["${case}", "std::jgir", …]`。
+- **`pre-push` 的新增文件头部检查已落地并量过**：正控**拒并点名路径**、负控同一次推送**放行**、无新增文件只多一次 `git diff`（100/112/109 ms，钩子级交错 3 对与抖动同量级，**不写零成本**）；原来会拒的照样拒（推 `develop` 被树规则拒、fixture 里的冲突标记仍被拒 ⇒ **只有头部按目录排除**，不是整链放松）。全树 `headers.mjs --check` **10 → 7**，消失的 3 条全在 `test/fixtures/`、无新增。
+- **SIGSEGV 那条回归的定位法**：留一法 33/33 全崩（不是某个模块）⇒ 改**数量二分** ⇒ 第 21 个模块 `random` 一进来就炸 ⇒ `random.cml:109` 是这批模块里**第一个在声明体里写 `loop`** 的地方，而 loop 的值形状正是那一笔重写的 ⇒ **“找第一个走到该形状的东西”比二分数量更准**。
+- **本地枝收尾**：删 35 条已并入 `develop` 的枝（车道 20 + 协调者 15），每条删前当场重核 `rev-list --count` = 0 且不在任何工作树；普查确认**再没有可删的**（`ahead=0 且未 checkout` 只剩 `docs/notes6` 与 `record/promotion-156-*`，都是该留的）。
