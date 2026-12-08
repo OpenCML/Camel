@@ -4880,21 +4880,32 @@ tree_holder() {
 # Only fd 6 and above are looked at, because that is the number this shell opens the lock as and
 # every child inherits it under that number; nothing here opens a descriptor above 5.
 tree_lock_holders() {
-    local d l pid list="" out="" mine
-    # The run that asks is not an answer to its own question: this shell has the lock file open (for
-    # the attempt that just failed) and so does every subshell of the scan itself, so its own tree is
-    # left out. The pids of that tree are the guard's ``orphan_descendants``, which is sourced above.
-    mine=" `$(orphan_descendants "`$`$" "") `$`$ "
-    for d in /proc/[0-9]*/fd; do
-        pid=`${d#/proc/}; pid=`${pid%/fd}
-        case "`$mine" in *" `$pid "*) continue;; esac
-        for l in "`$d"/*; do
-            if [ "`$(readlink "`$l" 2>/dev/null)" = "`$tree_lock" ]; then
-                case " `$list " in *" `$pid "*) ;; *) list="`$list `$pid";; esac
-                break
-            fi
+    local ino pid list="" out="" mine d l
+    # The kernel's own table is asked first: `/proc/locks` names a FLOCK entry by the pid that holds it
+    # and by the inode it is taken on, so it answers "who keeps this lock held" rather than "which run
+    # wrote the record". It also cannot name this shell: a reader that has the file open without the
+    # lock is not in that table at all.
+    ino=`$(stat -c %i "`$tree_lock" 2>/dev/null)
+    if [ -n "`$ino" ]; then
+        list=`$(awk -v ino="`$ino" '`$2 == "FLOCK" { n = split(`$5, f, ":"); if (f[n] == ino) print `$4 }' /proc/locks 2>/dev/null | paste -sd' ' -)
+    fi
+    if [ -z "`$list" ]; then
+        # No entry in that table: the descriptors are read instead. This shell's own tree is left out
+        # -- it holds the file open for the attempt that just failed, and the scan's subshells hold it
+        # too, so reporting either would name the reader as a holder. The table above is what names a
+        # holder that happens to be a descendant of this shell.
+        mine=" `$(orphan_descendants "`$`$" "") `$`$ "
+        for d in /proc/[0-9]*/fd; do
+            pid=`${d#/proc/}; pid=`${pid%/fd}
+            case "`$mine" in *" `$pid "*) continue;; esac
+            for l in "`$d"/*; do
+                if [ "`$(readlink "`$l" 2>/dev/null)" = "`$tree_lock" ]; then
+                    case " `$list " in *" `$pid "*) ;; *) list="`$list `$pid";; esac
+                    break
+                fi
+            done
         done
-    done
+    fi
     for pid in `$list; do
         out="`$out `$pid(`$(tr '\0' ' ' < "/proc/`$pid/cmdline" 2>/dev/null | cut -c1-100))"
     done
@@ -4907,8 +4918,12 @@ tree_busy_note() {
     local rec_pid holders
     rec_pid=`$(printf '%s' "`$(head -n 1 "`$tree_lock" 2>/dev/null)" | sed -n 's/.* pid=\([0-9][0-9]*\).*/\1/p')
     holders=`$(tree_lock_holders)
+    if [ "`$holders" = none ]; then
+        printf 'the lock is held, and no process on this host shows it: the holder is not in this host process table, or this user cannot see it. What was written when the lock was taken is below, and it is not the holder: %s' "`$(tree_holder)"
+        return
+    fi
     printf '%s; processes on the lock: %s' "`$(tree_holder)" "`$holders"
-    if [ -n "`$rec_pid" ] && ! kill -0 "`$rec_pid" 2>/dev/null && [ "`$holders" != none ]; then
+    if [ -n "`$rec_pid" ] && ! kill -0 "`$rec_pid" 2>/dev/null; then
         printf ' -- the run that took the lock is gone and these are what keep it: end them and this checkout frees'
     fi
 }
