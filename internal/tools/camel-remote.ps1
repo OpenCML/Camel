@@ -3397,29 +3397,50 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
     $live = Get-CamelLiveWorktrees -Path $Path
     Add-PhaseMark 'live'
     $liveNames = @($live.Names)
-    # What the readings on the host are pointed at, read here because neither of the two maps lives on the
-# host: the readings map of the preliminary-report tree and the evaluation results of the archive. A
-# name is anything shaped like a run directory (a date-time stem, optionally with a suffix, or a
-# pid-date stamp). One source missing makes the whole rule refuse to run -- `trusted` travels to the host
-# as 0, the host then treats every directory as referenced, and only rule (b) applies.
+    # What the readings on the host are pointed at, read here because the map lives in the repository and
+    # not on the host: every run id the TRACKED files of the integration tip carry, in both spellings, plus
+    # the two names the archive points at -- a fixed pair, written here because the archive is a different
+    # repository and this host does not read it. A name the tree carries is a name a reading can be cited
+    # by; a name nothing carries is not. The search reads `origin/integration`'s tracked files and never
+    # the work tree, which also holds untracked leftovers from local runs: a name found there is not a
+    # name the tree carries, and searching there is what once made this list read as empty.
+    # An empty list or a failed search makes the whole rule refuse to run -- `trusted` travels to the host
+    # as 0, the host then treats every directory as referenced, and only rule (b) applies.
 $readingsRefNames = @()
 $readingsRefTrusted = $true
-foreach ($refSource in @(
-        (Join-Path $Path 'internal/reports/cc-prelim'),
-        (Join-Path $Path 'Camel-Archive/CC2027/eval/results'))) {
-    if (-not (Test-Path -LiteralPath $refSource)) { $readingsRefTrusted = $false; continue }
-    $refFiles = @(Get-ChildItem -LiteralPath $refSource -Recurse -File -ErrorAction SilentlyContinue)
-    if ($refFiles.Count -eq 0) { $readingsRefTrusted = $false; continue }
-    foreach ($refFile in $refFiles) {
-        $refText = ''
-        try { $refText = [IO.File]::ReadAllText($refFile.FullName) } catch { $readingsRefTrusted = $false; continue }
-        foreach ($m in [regex]::Matches($refText, '(?<![0-9a-z])(?:20[0-9]{6}_[0-9]{6}(?:_[0-9]+)?(?:_[a-z0-9]+)?|[0-9]+-20[0-9]{6,14})(?![0-9a-z])')) {
-            $readingsRefNames += $m.Value
-        }
+$refRev = 'origin/integration'
+$refPaths = @('internal', 'docs', 'test')
+# Top-level run directory (`YYYYMMDD_HHMMSS_<pid>_<four letters>`) and the nested spelling a checkout
+# lock writes (`<pid>-<yyyymmddHHMMSS>`). The tally is printed per shape so a search that quietly stopped
+# finding anything is visible as a number rather than as a short list.
+$refSearches = @(
+    @{ What = 'top-level'; Pattern = '\b[0-9]{8}_[0-9]{6}_[0-9]+_[a-z0-9]{4}\b' },
+    @{ What = 'nested'; Pattern = '\b[0-9]+-[0-9]{14}\b' })
+$refTallies = @()
+$refFileNames = @()
+$refTracked = 0
+$refGit = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $refGit) { $readingsRefTrusted = $false }
+if ($readingsRefTrusted) {
+    foreach ($refSearch in $refSearches) {
+        $refHits = @(& git -C $Path grep -E -o -e $refSearch.Pattern $refRev -- @refPaths 2>$null)
+        if ($LASTEXITCODE -gt 1) { $readingsRefTrusted = $false; break }
+        $refNames = @($refHits | ForEach-Object { ($_ -split ':')[-1] })
+        $readingsRefNames += $refNames
+        $refTallies += ("{0}: {1} hit(s), {2} unique" -f $refSearch.What, $refNames.Count, @($refNames | Sort-Object -Unique).Count)
+        $refFileNames += @($refHits | ForEach-Object { ($_ -split ':')[1] })
     }
 }
-$readingsRefNames = @($readingsRefNames | Sort-Object -Unique)
-Write-Host ("[camel-remote] readings map: {0} name(s) referenced, sources {1}" -f $readingsRefNames.Count, $(if ($readingsRefTrusted) { 'read' } else { 'not all readable, so every directory counts as referenced' }))
+if ($readingsRefTrusted) {
+    $refTracked = @(& git -C $Path ls-tree -r --name-only $refRev -- @refPaths 2>$null).Count
+    if ($LASTEXITCODE -ne 0) { $readingsRefTrusted = $false }
+}
+$readingsRefNames += @('20261204_021748_14636_cduf', '20261204_040639_4968_bwny')
+$readingsRefNames = @($readingsRefNames | Where-Object { $_ } | Sort-Object -Unique)
+# A search that found nothing is not a map that says nothing: it is a map that could not be read, and the
+# only safe reading of it is "every directory counts as referenced".
+if ($readingsRefTrusted -and ($readingsRefNames.Count -le 2)) { $readingsRefTrusted = $false }
+Write-Host ("[camel-remote] readings map: {0} name(s) referenced ({1} tree run id(s) from {2} tracked file(s) of {3}; {4}; plus 2 named by the archive), {5}" -f $readingsRefNames.Count, @($refFileNames | Sort-Object -Unique).Count, $refTracked, $refRev, ($refTallies -join ', '), $(if ($readingsRefTrusted) { 'map read' } else { 'map not readable, so every directory counts as referenced' }))
 $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     if ($live.Trusted) {
         # Printed every run: when a checkout does go, this is the line that says what the run knew.
@@ -4740,67 +4761,119 @@ cleanup_staging_refs() {
 # day it grows without limit -- tens of gigabytes of it are binary dumps, traces, core files and logs a
 # single debugging session wrote once. Two rules, and the second is the careful one:
 #
-#   (a) a directory that no report and no archive points at, and that nothing has written for seven
-#       days, is reclaimed whole. What counts as a point is a name in the preliminary report tree's
-#       readings map or in the archive tree's evaluation results; both are read on the workstation,
-#       because the host has neither checkout. If either of them
-#       could not be read, this rule does not run at all -- an unreadable map is not an empty one, and
-#       "I could not find the reference" must never be read as "nothing refers to it";
-#   (b) inside a directory that IS pointed at, a file larger than a megabyte and older than seven days
-#       is reclaimed one by one. The small files stay: the csv, json, toml, txt and meta of a run are the
-#       reading itself, and a directory worth keeping is not made worthless to save four kilobytes.
+#   (a) a RUN DIRECTORY that no report and no archive points at, and whose contents nothing has written
+#       for two days, is reclaimed whole. The retention is the one finished run records are judged by in
+#       `internal/tools/reclaim-runs.sh` (`retention_days=2`, its line 24): those two lines are the only
+#       places the number is written, and each names the other so the next reader can find both.
+#       What counts as a point is a name in the preliminary report tree's readings map or in the archive
+#       tree's evaluation results; both are read on the workstation, because the host has neither
+#       checkout. If either of them could not be read, this rule does not run at all -- an unreadable map
+#       is not an empty one, and "I could not find the reference" must never be read as "nothing refers
+#       to it";
+#   (b) inside a directory that IS pointed at, a file larger than a megabyte and older than the same two
+#       days is reclaimed one by one. The small files stay: the csv, json, toml, txt and meta of a run
+#       are the reading itself, and a directory worth keeping is not made worthless to save four
+#       kilobytes.
 #
-# Each removal is one line in the records' cleanup.log, with its class, its age and its size before it
-# went, so the question "what happened to that run's output" has an answer that names the rule.
+# Age is asked of the FILES a run directory holds and never of a directory node: saving a reading into
+# a directory refreshes that directory's mtime, and so does copying a run into another one, so a
+# directory -- the unit itself or any directory under it -- reads "written now" for an archive days old.
+# The first dry run against the real archive made this concrete: every one of eighty-four top-level
+# directories and every nested run held a directory node whose mtime was the moment of the copy, so a
+# `find -newermt` that matched any file type found "something new" in all of them and no directory was
+# ever reclaimed, while 1524 files inside them were two days old by their own mtime.
+#
+# A run directory is recognised by the run id it is named after -- `<yyyymmdd>_<HHMMSS>_...` -- at any
+# depth. `-Clean` saves a checkout's whole log tree, so one reading holds the run directories that were
+# in it, and one of those is old long before the directory holding it. Judging each run directory by the
+# age of the files it holds, deepest first, is what makes a nested old run readable: a young file in a
+# subdirectory no longer hides it. Judging the top directory's whole subtree once -- what this did
+# before -- reads "new" whenever anything below it was written recently, and reclaims nothing.
+# The other spelling found in the tree, `<pid>-<yyyymmddHHMMSS>` (the id a checkout lock records), is
+# NOT a unit of its own: it holds only the run's `late/` save, so removing it alone would tear a parent
+# run's archive in half. It goes only when the run directory around it goes whole. A nested run directory
+# inside a reading the map does name is kept for the same reason, even when its own files are old: it is
+# part of that reading.
+#
+# Each removal is one line in the records' cleanup.log, with its class, its depth, its age and its size
+# before it went, so the question "what happened to that run's output" has an answer that names the rule.
 reclaim_readings() {
     local root="$1"
     local referenced="$2"
     local trusted="$3"
-    local grace_days="$4"
+    local retention_days="$4"
     local dry="$5"
     local logroot="$6"
-    local dirs=0 dmb=0 files=0 fmb=0 n d ref mb f fsize
+    local dirs=0 dmb=0 files=0 fmb=0 depth unit n ref mb f fsize anc
     [ -d "$root" ] || return 0
     [ -n "$logroot" ] || logroot="$(dirname "$root")/.records"
     mkdir -p "$logroot"
-    for d in "$root"/*/; do
-        [ -d "$d" ] || continue
-        n=$(basename "${d%/}")
+    # Every unit, deepest first: a run directory nested in another is judged and removed on its own, and
+    # a parent that goes takes what is left of its children with it. A top-level directory is a unit
+    # whatever it is called -- a name is not evidence that what it holds is not a reading -- while below
+    # the top only a run id names one.
+    while IFS=$'\t' read -r depth unit; do
+        [ -d "$unit" ] || continue
+        n=$(basename "$unit")
+        # A unit is pointed at when its own name is in the map, and also when any directory above it is:
+        # a nested run directory is part of the reading that holds it, so taking it out of a reading
+        # somebody cites would tear that reading in half -- the same argument that keeps a
+        # `<pid>-<yyyymmddHHMMSS>` save from being a unit of its own. Reading too little is the error
+        # this pass is allowed to make; reading too much is not.
         ref=1
         if [ "$trusted" = 1 ]; then
-            case " $referenced " in *" $n "*) ref=1;; *) ref=0;; esac
+            ref=0
+            anc="$unit"
+            while [ -n "$anc" ]; do
+                case " $referenced " in *" $(basename "$anc") "*) ref=1; break;; esac
+                [ "$anc" = "$root" ] && break
+                anc=$(dirname "$anc")
+            done
         fi
-        if [ "$ref" = 0 ] && [ -z "$(find "${d%/}" -newermt "-$grace_days days" -print -quit 2>/dev/null)" ]; then
-            mb=$(du -sm "${d%/}" 2>/dev/null | cut -f1)
+        # The unit goes only when every FILE in it is older than the retention and there is at least one
+        # of them: `-type f` is what keeps directory nodes out of the judgement (see the note above), and
+        # the second test keeps this from removing a directory it could not read or one that holds no
+        # reading at all -- "I found no young file" must not be read as "there is nothing here".
+        if [ "$ref" = 0 ] \
+            && [ -n "$(find "$unit" -type f -print -quit 2>/dev/null)" ] \
+            && [ -z "$(find "$unit" -type f -newermt "-$retention_days days" -print -quit 2>/dev/null)" ]; then
+            mb=$(du -sm "$unit" 2>/dev/null | cut -f1)
             case "$mb" in ''|*[!0-9]*) mb=0;; esac
             dirs=$((dirs + 1))
             dmb=$((dmb + mb))
             if [ "$dry" = True ]; then
-                echo "[camel-remote] would reclaim readings directory $n: nothing points at it, idle over $grace_days d, ${mb} MB"
-            elif rm -rf "${d%/}"; then
-                echo "[camel-remote] reclaiming readings directory $n: nothing points at it, idle over $grace_days d, ${mb} MB"
-                printf "%s\t%s\tkind=readings-unreferenced\tidle_days>%s\tsize_before=%s MB\tpath=%s\n" \
-                    "$(date -Iseconds)" "$(uname -n)" "$grace_days" "$mb" "$n" >> "$logroot/cleanup.log"
+                echo "[camel-remote] would reclaim readings directory ${unit#"$root"/} (depth=$depth): nothing points at it, idle over $retention_days d, ${mb} MB"
+            elif rm -rf "$unit"; then
+                echo "[camel-remote] reclaiming readings directory ${unit#"$root"/} (depth=$depth): nothing points at it, idle over $retention_days d, ${mb} MB"
+                printf "%s\t%s\tkind=readings-unreferenced\tidle_days>%s\tdepth=%s\tsize_before=%s MB\tpath=%s\n" \
+                    "$(date -Iseconds)" "$(uname -n)" "$retention_days" "$depth" "$mb" "${unit#"$root"/}" >> "$logroot/cleanup.log"
             fi
             continue
         fi
-        # A directory somebody points at keeps its reading and loses the debris in it, one file at a
-        # time: larger than a megabyte and untouched for the grace period, which is the shape of a trace,
-        # a dump or a core file rather than of the run's own output.
-        for f in $(find "${d%/}" -type f -size +1024k -mtime "+$grace_days" 2>/dev/null); do
+        [ "$depth" = 1 ] || continue
+        # A run directory somebody points at keeps its reading and loses the debris in it, one file at a
+        # time: larger than a megabyte and untouched for the retention, which is the shape of a trace, a
+        # dump or a core file rather than of the run's own output.
+        for f in $(find "$unit" -type f -size +1024k -mtime "+$retention_days" 2>/dev/null); do
             fsize=$(du -m "$f" 2>/dev/null | cut -f1)
             case "$fsize" in ''|*[!0-9]*) fsize=0;; esac
             files=$((files + 1))
             fmb=$((fmb + fsize))
             if [ "$dry" = True ]; then
-                echo "[camel-remote] would reclaim readings file $n/${f#"${d%/}/"}: over ${fsize} MB and idle over $grace_days d"
+                echo "[camel-remote] would reclaim readings file $n/${f#"$unit"/}: over ${fsize} MB and idle over $retention_days d"
             elif rm -f "$f"; then
-                printf "%s\t%s\tkind=readings-largefile\tidle_days>%s\tsize_before=%s MB\tpath=%s/%s\n" \
-                    "$(date -Iseconds)" "$(uname -n)" "$grace_days" "$fsize" "$n" "${f#"${d%/}/"}" >> "$logroot/cleanup.log"
+                printf "%s\t%s\tkind=readings-largefile\tidle_days>%s\tdepth=%s\tsize_before=%s MB\tpath=%s/%s\n" \
+                    "$(date -Iseconds)" "$(uname -n)" "$retention_days" "$depth" "$fsize" "$n" "${f#"$unit"/}" >> "$logroot/cleanup.log"
             fi
         done
-        echo "[camel-remote] readings $n: kept, large files reclaimed: $files so far"
-    done
+        echo "[camel-remote] readings $n (depth=$depth): kept, large files reclaimed: $files so far"
+    done < <(
+        { find "$root" -mindepth 1 -maxdepth 1 -type d -printf '%d\t%p\n' 2>/dev/null
+          find "$root" -mindepth 2 -type d \
+              -name '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]_*' \
+              -printf '%d\t%p\n' 2>/dev/null
+        } | sort -rn
+    )
     if [ "$dry" = True ]; then
         echo "[camel-remote] -DryRun: readings would reclaim $dirs whole director(ies) ($dmb MB) and $files large file(s) ($fmb MB)"
     else
@@ -5052,7 +5125,10 @@ case "`$freekb" in
         # every lane's afternoon. The reading is taken again afterwards, because what decides whether the
         # build may start is the free space now, not the number that asked for the reclaim.
         if [ "`$freekb" -lt '$($MinFreeGb * 1048576)' ]; then
-reclaim_readings "`$HOME/$($cfg.hostWorkRoot)/.readings" '$($readingsRefNames -join ' ')' '$($readingsRefTrusted)' '7' '$($DryRun.ToString())' '$HOME/$($cfg.hostWorkRoot)/.records'
+# The retention is `internal/tools/reclaim-runs.sh`'s (`retention_days=2`, its line 24) and it is the
+# same literal at both places; the two comments name each other instead of a shared file, because the
+# host has no checkout of this tree to read one from.
+reclaim_readings "`$HOME/$($cfg.hostWorkRoot)/.readings" '$($readingsRefNames -join ' ')' '$($readingsRefTrusted)' '2' '$($DryRun.ToString())' '$HOME/$($cfg.hostWorkRoot)/.records'
             reclaim_idle_checkouts "`$HOME/$($cfg.hostWorkRoot)" '360' '$name' '$($DryRun.ToString())'
             freekb=`$(df -P -k "`$HOME" 2>/dev/null | awk 'NR==2{print `$4}')
             echo "[camel-remote] host: `$((freekb/1048576)) GB free after the reclaim (a run needs '$($MinFreeGb)' GB)"

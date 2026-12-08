@@ -21,6 +21,10 @@
 #   internals/tools/reclaim-runs.sh --self-test    three proofs, in a root of its own
 #   internal/tools/reclaim-runs.sh                the real pass (host only; not during a promotion)
 set -u
+# How long a finished record is kept. The reading archive (`~/camel-work/.readings`) is judged by the
+# same number, in `internal/tools/camel-remote.ps1`, at the `reclaim_readings` call in its low-disk guard;
+# neither file reads the other -- the build host has no checkout to read it from -- so each names the
+# other and both carry the literal. Change one and change both.
 retention_days=2
 runs_dir=${CAMEL_RUNS_DIR:-$HOME/camel-work/.remote-runs}
 work_root=${CAMEL_WORK_ROOT:-$HOME/camel-work}
