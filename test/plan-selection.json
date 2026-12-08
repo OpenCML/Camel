@@ -275,6 +275,11 @@
             "plans": ["feat/tools/selfchecks.plan.toml", "smoke"]
         },
         {
+            "comment": "The one door a console window is hidden at: every script starts its children through `scripts/lib/child-process.mjs`, and `test/tools/child-process-window.test.mjs` pins that default -- a caller's own `windowsHide` still wins, and the shell form a build runs through starts from the same options. A change to either half runs the plan that starts the test, so a call site that reaches past the wrapper, or a wrapper that drops the option while reshuffling its arguments, is read before a merge rather than by whoever the window flashed at.",
+            "paths": ["scripts/lib/child-process.mjs", "test/tools/child-process-window.test.mjs"],
+            "plans": ["feat/tools/selfchecks.plan.toml"]
+        },
+        {
             "comment": "The DAP race harness that `feat/tools/load_class` drives under load. It lives in test/tools/debugger but is not one of the debugger's DAP cases: the debugger plan reached it only because the directory rule below covers the directory, and that plan is kept here so the change runs no less than it did.",
             "paths": ["test/tools/debugger/race-harness.mjs"],
             "plans": ["feat/tools/load_class.plan.toml", "feat/tools/debugger.plan.toml"]
