@@ -711,7 +711,7 @@ c3d2562a748da29c ok showcase/d5-tree-lstm/train.cml
 fbe3cc322f6d79e8 ok showcase/i2-diffusion-step/step_gpu.cml
 6cf449c16768f1ef ok showcase/s1-stream-fib/fib.cml
 09bfc532e4e8dfe7 ok src/stdlib/analysis.cml
-aa9d1a58259d4dc5 ok src/stdlib/array.cml
+d48409860e09dd8c ok src/stdlib/array.cml
 c19567558a98bee2 ok src/stdlib/autodiff.cml
 ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 b8cf2b7865b234b5 ok src/stdlib/ckpt.cml
