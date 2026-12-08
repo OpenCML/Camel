@@ -5710,6 +5710,15 @@ function slotTiming(entry, clock, marks, windows) {
             ? 'not run: the case was skipped, so this run charged it no CPU'
             : reading.cpuReading,
         cpu_reason: result ? result.cpuReason ?? null : null,
+        // The bound this case ran under, and the same margin `meta.json` carries: `cpu_limit_ms` is
+        // the timeout margin's line (`timeout_ms / 4`) and `cpu_margin_x` is how many times the
+        // case's own CPU fits under it. Written on the row because the promotion has to tell a case
+        // that hung (wall long, CPU almost none) from one the host slowed down (wall long, CPU
+        // there) and it reads the rows, not the per-case `meta.json` files a thousand at a time.
+        timeout_ms: result ? result.timeoutMs ?? null : null,
+        cpu_limit_ms: result ? result.cpuLimitMs ?? null : null,
+        cpu_margin_x: result ? result.cpuMarginX ?? null : null,
+        cpu_margin_basis: result ? result.cpuMarginBasis ?? null : null,
         // How many of the run's slot permits this test held: a `parallel = false` test and a
         // benchmark ask for all of them, so it is the one case where a held slot is not one
         // eighth of the run's capacity.
@@ -6704,9 +6713,19 @@ async function executePlans(plans, options, sharedVars, logDir) {
             const timed = first.timedOut === true ? first : result.timedOut === true ? result : null
             entry.timing.killed = timed ? timed.killedPid || null : null
             if (timed) {
+                // The line a reader has while the run is going, so it carries the same two figures
+                // the row will: how much CPU the case used against the wall it ran, which is how a
+                // bound that took a case mid-work is told from a case that hung and did nothing.
+                // Only printed where this host read a CPU figure; on a host that reports none the
+                // line says that instead of a zero it did not measure.
+                const cpu = timed.cpuMs
+                const share =
+                    typeof cpu === 'number' && timed.wallMs > 0
+                        ? ` cpu ${Math.round(cpu)} ms of ${Math.round(timed.wallMs)} ms (${Math.round((100 * cpu) / timed.wallMs)}%)`
+                        : ` cpu ${cpu ? Math.round(cpu) + ' ms' : 'not read'}`
                 console.error(
                     `${COLORS.red}[TIMEOUT]${COLORS.reset} ${entry.timing.plan_path || '?'} ${entry.test.name} ` +
-                        `killed: ${timed.killedPid || 'none'} after ${Math.round(timed.wallMs)} ms`,
+                        `killed: ${timed.killedPid || 'none'} after ${Math.round(timed.wallMs)} ms${share}`,
                 )
             }
 
