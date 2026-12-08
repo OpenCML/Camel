@@ -1,0 +1,15 @@
+/**
+ * A struct built from the scalars is one member of the closed set of compile-time values (design
+ * principles 5.6): `Place { kind: 'host', index: 0 }` is a value the compiler holds, so the call is
+ * an instance of `describe` over that value and nothing about it is read while the program runs.
+ * The set is not "numbers only": a member made of members is one too.
+ */
+type Place = { kind: string, index: int }
+
+func describe(constas p: Place) => string {
+    return p.kind
+}
+
+func main() sync {
+    println(describe({ kind: 'host', index: 0 }))
+}

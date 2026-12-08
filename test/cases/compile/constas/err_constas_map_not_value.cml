@@ -1,0 +1,15 @@
+/**
+ * A map is not a compile-time value (design principles 5.6). The closed set holds the scalars and
+ * the tuples, structs, enums and fixed-length arrays built from them, plus the functions the
+ * compiler knows; a map is not in it, because its keys and its size are known only when the program
+ * runs. The report names the map rather than saying only that the value is not a constant: the
+ * writer's repair differs from the one a stream or a runtime value asks for.
+ */
+func pick(constas m: Map<string, int>, k: string) => int {
+    return m[k] ?? 0
+}
+
+func main() sync {
+    let m = [('a', 1)] as Map<string, int>
+    println(pick(m, 'a'))
+}
