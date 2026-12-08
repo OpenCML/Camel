@@ -33,6 +33,10 @@
  *   node scripts/promote.mjs publish --job <id> [--state-dir <dir>] [--no-verify-publish]
  *   node scripts/promote.mjs run --job <id> --state-dir <dir>        (what `start` launches)
  *
+ * A promotion is started in a seat tree checked out at the measured commit; the main checkout is not
+ * used to start one -- it is refused when its verdict tools are not the measured commit's, naming the
+ * files that differ.
+ *
  * `publish` is the publish step of a finished job that was started without --publish, run on the
  * reading the job already has instead of measuring again. It publishes what `start --publish` would
  * have, with the job's own publish command and settings, and refuses (exit 2, one sentence) a job
