@@ -38,8 +38,8 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/draft_types.h"
 #include "camel/runtime/draft_writes.h"
+#include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/operator_instance.h"
-#include "src/stdlib/transforms/node_operator.h"
 
 #include <algorithm>
 #include <deque>

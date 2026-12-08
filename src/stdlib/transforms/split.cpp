@@ -1,8 +1,8 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+#include "camel/runtime/node_operator_view.h"
 #include "graph/graph_view.h"
-#include "node_operator.h"
 #include "refusal_readings.h"
 #include "split_internal.h"
 #include "transpose/signature.h"

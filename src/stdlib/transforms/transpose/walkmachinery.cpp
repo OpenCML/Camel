@@ -23,8 +23,8 @@
 #include "camel/runtime/region_roots.h"
 #include "transpose/walk.h"
 
+#include "camel/runtime/node_operator_view.h"
 #include "law_readings.h"
-#include "node_operator.h"
 #include "rule_expand.h"
 #include "transpose/cotangent.h"
 #include "transpose/rules.h"

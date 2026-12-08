@@ -5,10 +5,10 @@
 
 #include "camel/runtime/branch_draft.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/node_operator_view.h"
 #include "graph/gc_graph_view.h"
 #include "jvp.h"
 #include "lift.h"
-#include "node_operator.h"
 #include "node_order.h"
 #include "rule_expand.h"
 #include "split.h"
