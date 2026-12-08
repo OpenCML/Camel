@@ -712,22 +712,13 @@ args = ["${case}"]
 expect_exit = 1
 expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F", "fs_type.cml:10:19", "argument types: <> (int)", "<fs:exists>: (path: string) => bool"]
 
-#  ---- The declarations of `para` ----
+#  ---- A declaration's parameter names reach the call ----
 #
-# `rendezvous` has a fixed signature and is declared; `unordered_foreach` and `unordered_reduce`
-# take the element type of their array argument, which a `( T)` declaration states, and
-# `unordered_foreach`'s callback result is free (` R`) because the operator ignores it. The
-# behavior case proves both: the importer reads `rendezvous`'s declared two `int` arguments and
-# `int` result, and the two higher-order calls are checked against the declarations.
-
-[[tests]]
-name = "native.para_declaration_import"
-desc = "`para`'s declarations are the module's signature: the two operators whose type comes from the element type of their array, `unordered_foreach` with a callback whose result is dropped and `unordered_reduce` with one from the element to itself — and `test_support`'s `rendezvous` is read from its own declaration; every call reaches the operator the module runs."
-kind = "behavior"
-case = "../../../cases/compile/native/para_declaration_import.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "1\n10\ndone\n"
+# Both entries below keep `test_support:rendezvous`, whose declaration is written in Camel
+# (`src/stdlib/test_support.cml`) and whose diagnostic quotes the declaration's own parameter
+# names. The `para` declarations this section used to pin are gone with the two spellings: the
+# design says the old `unordered_foreach` is `each` and `unordered_reduce` is `reduce`
+# (`docs/design/repetition/README.cn.md`), and the module declares nothing any more.
 
 [[tests]]
 name = "native.para_wrong_arity"
@@ -746,44 +737,6 @@ case = "../../../cases/compile/native/para_type.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F", "para_type.cml:10:23", "argument types: <> (string, float)", "<test_support:rendezvous>: (parties: int, timeout: float) => int"]
-
-[[tests]]
-name = "native.para_unordered_wrong_arity"
-desc = "`para:unordered_foreach` is declared with one ordinary argument: a second one is refused at the call, and the overload the message lists is the declaration's, parameter name included (the array form and the range form are the two overloads)." 
-kind = "negative"
-case = "../../../cases/compile/native/para_unordered_arity.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F", "para_unordered_arity.cml:9:5", "argument types: <(item: int) => int pure> (int[], int)", "unordered_foreach: <f: (item: T) => void> (xs: T[]) => void"]
-
-[[tests]]
-name = "native.para_unordered_wrong_type"
-desc = "A number where the declarations of `para:unordered_foreach` take an array: the array form does not take it, and the range form's `when` is false for it, so no candidate applies and the report lists the condition that was false (`stdlib/para.cml`, not the C++, is the source)."
-kind = "negative"
-case = "../../../cases/compile/native/para_unordered_type.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_output_contains = ["SemanticDiag::WhenConditionUnmet", "code=0x030001AC", "para_unordered_type.cml:10:5", "No candidate of 'unordered_foreach' applies to (int)", "when is_same::<R, Range>()"]
-
-[[tests]]
-name = "native.para_unordered_pure_result"
-desc = "`unordered_foreach` is declared `with <f: (item: T) => void>`: its element function is written for its effects, so a call that runs for nothing is refused as UnusedPureResult, as the element function of `foreach` is."
-kind = "negative"
-case = "../../../cases/compile/native/para_unordered_pure_result.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::UnusedPureResult"
-expect_diagnostic_line = 13
-expect_diagnostic_column = 9
-
-[[tests]]
-name = "native.para_unordered_reduce_callback_arity"
-desc = "`para:unordered_reduce` declares its callback with exactly two ordinary parameters: a third one is refused at the call. The callback-arity narrowing is pinned here."
-kind = "negative"
-case = "../../../cases/compile/native/para_unordered_reduce_callback_arity.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_output_contains = ["SemanticDiag::GenericArgumentsMismatch", "code=0x03000053", "para_unordered_reduce_callback_arity.cml:14:10", "argument types <(acc: int, item: int, extra: int) => int pure, int> (int[])", "its parameter 'f: (acc: T, item: T) => T'"]
 
 #  ---- The declaration of `this` ----
 

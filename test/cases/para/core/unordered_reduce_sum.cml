@@ -1,19 +1,23 @@
 /**
- * Verifies unordered_reduce preserves order-independent reduction semantics on integer data.
+ * Verifies an aggregate written as a reduction is the order-independent sum of integer data: the
+ * tree `reduce` builds is fixed by the number of elements, so the answer does not depend on where
+ * the combining starts.
+ *
+ * It used to call `unordered_reduce`, whose tree left the order of the two halves open; `each`
+ * took that function's sibling (`unordered_foreach`) and `reduce` is what a program writes instead
+ * (`docs/design/repetition/README.cn.md`).
  */
-
-import { unordered_reduce } from para
 
 func main() sync {
     let n = 16
     let nums = (1 .. (n + 1))->to_array()
-    let actual = unordered_reduce<func (acc: int, item: int) => int {
+    let actual = reduce(nums, func (acc: int, item: int) => int {
         acc + item
-    }, 0>(nums)
+    }, 0)
     let expected = n * (n + 1) / 2
-    
-    'unordered sum = {}'->format<actual>->println
+
+    'sum = {}'->format<actual>->println
     'expected = {}'->format<expected>->println
-    
+
     if actual == expected then 0 else 1
 }

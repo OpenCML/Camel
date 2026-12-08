@@ -76,8 +76,8 @@
    "reason": "printed output is the same everywhere, but the two halves of its merge sort run concurrently, so the order of their operators in the effect trace differs from the default run",
    "evidence": "source review; harness run on the std::prl pipelines: EFFECT_MISMATCH with equal counts (468 effects) and equal output on all five"},
   {"path": "test/cases/para/core/unordered_foreach_timing.cml", "criteria": ["b"],
-   "reason": "prints a wall-clock duration and returns exit code 1 when the duration is 0.5 s or more",
-   "evidence": "source review; its zero-pass run exits 1 on this machine (INVALID_REF in both runs), and the printed duration differed between repeats in the after-run"}
+   "reason": "prints a wall-clock duration of eight 200 ms sleeps ('each duration = 1.603s') and returns exit code 1 when the duration is 1.4 s or more",
+   "evidence": "source review; the printed duration differed between repeats in the after-run, and a loaded machine can push the duration over the 1.4 s bound, which makes its zero-pass run exit 1 (INVALID_REF in both runs)"}
  ],
  "reviewed_not_excluded": [
   {"path": "benchmarks/gru/model.cml", "reason": "prints wall-clock timings only as the values of keys ending in _ms on CAMEL_BENCH lines; these are masked (output mask camel_bench_ms, rules section 3)"},
