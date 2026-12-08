@@ -339,6 +339,85 @@ Check 'a comment naming a variable this file does assign is caught too, which th
     ("the name is bound here: " + $bound.Contains('verifyTag') + "; " +
         (($boundCaught | ForEach-Object { "the template writes [$($_.Written)]; the host receives [$($_.Sent)]" }) -join "`n"))
 
+# The sibling property: a comment line is text, and the renderer must not turn an escape in it into a
+# line break. `n` is a break and `r` is a break, so a comment that quotes a name starting with either
+# letter -- `none`, a `resident_graph_transfers` -- arrives with the sentence cut in two, and the piece
+# after the break (`one forever: ...`) is a command the host runs. The two properties read the same
+# lines and ask different questions -- the one above asks whether a name landed in a sentence, this one
+# asks whether an escape moved a line -- so they are two checks and not one.
+function RenderedText {
+    param([string]$Text)
+    $out = New-Object System.Text.StringBuilder
+    $i = 0
+    while ($i -lt $Text.Length) {
+        $c = $Text[$i]
+        if ($c -ne '`') { [void]$out.Append($c); $i++; continue }
+        if ($i + 1 -ge $Text.Length) { $i++; continue }
+        $n = $Text[$i + 1]
+        if ($n -eq '`') { [void]$out.Append('`'); $i += 2; continue }
+        if ($n -eq 'n') { [void]$out.Append("`n"); $i += 2; continue }
+        if ($n -eq 'r') { [void]$out.Append("`r"); $i += 2; continue }
+        if ($n -eq "`n") { $i += 2; continue }
+        if ($n -eq "`r") { if ($i + 2 -lt $Text.Length -and $Text[$i + 2] -eq "`n") { $i += 3 } else { $i += 2 }; continue }
+        if ($n -eq 'u' -and $i + 2 -lt $Text.Length -and $Text[$i + 2] -eq '{') {
+            $close = $Text.IndexOf('}', $i + 3)
+            if ($close -gt 0) {
+                $hex = $Text.Substring($i + 3, $close - $i - 3)
+                $code = 0
+                if ([int]::TryParse($hex, [System.Globalization.NumberStyles]::HexNumber, $null, [ref]$code) -and $code -le 0x10FFFF) {
+                    try { [void]$out.Append([char]::ConvertFromUtf32($code)); $i = $close + 1; continue } catch { }
+                }
+            }
+        }
+        [void]$out.Append($n); $i += 2
+    }
+    return $out.ToString()
+}
+
+# The comment lines of every expandable here-string with the text each one renders as; a comment whose
+# rendering carries a break is the instrument writing a command where the author wrote a comment.
+function CommentLinesTakingALine {
+    param($HereStrings)
+    $offenders = @()
+    $seen = 0
+    foreach ($hereString in $HereStrings) {
+        $raw = $hereString.Extent.Text
+        $start = $raw.IndexOf("`n") + 1
+        $end = $raw.LastIndexOf("`n" + '"@')
+        if ($end -le $start) { continue }
+        $text = $raw.Substring($start, $end - $start)
+        $lines = [regex]::Split($text, "\r?\n")
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -notmatch '^\s*#') { continue }
+            $seen++
+            $rendered = RenderedText $lines[$i]
+            if ($rendered -notmatch "[`r`n]") { continue }
+            $shown = ''
+            foreach ($ch in $rendered.ToCharArray()) {
+                if ($ch -eq "`n") { $shown += '<LF>' }
+                elseif ($ch -eq "`r") { $shown += '<CR>' }
+                else { $shown += $ch }
+            }
+            $offenders += [pscustomobject]@{
+                ToolLine   = $hereString.Extent.StartLineNumber + 1 + $i
+                ScriptLine = $i + 1
+                Written    = $lines[$i]
+                Rendered   = $shown
+            }
+        }
+    }
+    return [pscustomobject]@{ Seen = $seen; Offenders = $offenders }
+}
+
+$commentLines = CommentLinesTakingALine $expandable
+Check 'a comment line of an expandable here-string renders as one line, as the template wrote it' `
+    ($commentLines.Offenders.Count -eq 0 -and $commentLines.Seen -gt 0) `
+    ("$($commentLines.Seen) comment line(s) read; " +
+        (($commentLines.Offenders | ForEach-Object {
+                    "camel-remote.ps1:$($_.ToolLine) (line $($_.ScriptLine) of that here-string): " +
+                    "the template writes [$($_.Written)]; it renders as [$($_.Rendered)]"
+                }) -join "`n"))
+
 # --- the generated script, resolved and parsed by bash ------------------------------------
 # Each interpolation stands in as one word (which is what an empty one would not be), the
 # PowerShell escapes are resolved the way the engine resolves them, and what is left is the text the
