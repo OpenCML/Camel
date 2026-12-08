@@ -2477,6 +2477,18 @@
         "plan": "test/plans/feat/compile/constas.plan.toml",
         "added": true,
         "why": "这条没有旧入口可搬：它跑的程序是新写的负向用例（`err_constas_map_not_value.cml`），钉的是同一集的另一面——map 不是编译期常量，拒绝要按名说出来。按新增记 +1。"
+      },
+      {
+        "new": "linear.fvm_config/fvm.stats_file_that_cannot_be_written_says_so",
+        "plan": "test/plans/feat/linear/fvm_config.plan.toml",
+        "added": true,
+        "why": "A statistics file the process cannot write was reported by nothing: the run printed its own output and exited 0, and the missing file was indistinguishable from a run that had nothing to report. The reading is the line that names the path, which no earlier entry asks for."
+      },
+      {
+        "new": "linear.fvm_config/fvm.stats_file_that_is_written_says_nothing",
+        "plan": "test/plans/feat/linear/fvm_config.plan.toml",
+        "added": true,
+        "why": "The other half of the same reading: without it the line above has no bound, and a run that printed it on every statistics write would still pass. No earlier entry asserts that the line is absent when the file is written."
       }
       ]
 }

@@ -31,6 +31,7 @@
 
 #include <cstdlib>
 #include <fstream>
+#include <iostream>
 #include <map>
 
 using namespace camel::core::context;
@@ -227,6 +228,13 @@ void FastVMSchedPass::statsWrite() {
     out += "]}\n";
     std::ofstream file(camel::utils::pathFromUtf8(stats_->path), std::ios::app);
     file << out;
+    if (!file) {
+        // The statistics are a report about the run and not the run's verdict: a file that cannot
+        // be opened or written costs the report and nothing else, so the exit code stays the
+        // program's and this line says which report is missing. Silence here reads as a run that
+        // had nothing to report, and the file a reader goes looking for is not there.
+        std::cerr << "camel: cannot append the VM statistics to " << stats_->path << std::endl;
+    }
     opCounts_ = nullptr;
     stats_.reset();
 }
