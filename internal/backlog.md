@@ -4372,3 +4372,50 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **换底代价实测**：310 文件那笔里 **300/310 自 merge-base 起逐字未变**；另 5 笔只碰 6 个源码文件、这 6 个 0 笔改过；尖上多出的只有 4 个 `run.log` + 2 个 `.jgir`（重生成即可）⇒ **换底可行、不必重写**。
   **★一个坑（这条比结论值钱）**：`git cherry` 显示**前 5 笔已 patch 等价落在 `lane/release-0-3-0-execution-order-524`（`bb2ea09905`，behind 5、无人用）**，那支**已有 A 的 API、常量还是 `""`** ⇒ **若在尖上直接重做 A，A 的 API 会有两份**。**处置**：判定为"存档标签 `wip/core-operator-uri-kernel @ 20ee64f515` + 删引用"（不占未合一格），`task-65` 的起点改为**那一支 rebase 上来**，B 从 `wip/` 标签取。
   **另一条**：末笔 `20ee64f515`（"the core executor is loaded before it is asked"）**正是待派 `C-1208-313` 的修法**——别让它随枝烂掉；`C-1208-313` 开工时先取它。
+
+- **`C-1208-355`（12-08，工具/槽位）：构建槽在**计划与检查读完之前**就归还了 —— 下一趟 run 一接槽就 `rm -rf` + tar 重建，前一趟的读数在半棵树上跑**。
+  **根因（`lane-oper-shape-guard` 读源码定位，行号**：`internal/tools/camel-remote.ps1`）**：`:5680 R="$slot_tree"`（计划阶段就在槽树里跑）→ `:5801 release_slot 7` / `:5802 echo "build slot returned"`（**build 一结束就还槽**）→ `:5968 checks: reading tree …`（**检查在还槽之后仍读 `$R`**）；`:5665-5676` 的填充逻辑是"先 `rm -rf` 掉 `build/`、`out/` 之外的一切，再 `tar` 解回来"。⇒ **两条 run 在时间上首尾相接时，后一条的重建会把前一条的计划/检查打断**。
+  **三处独立现场（同一形状）**：① `lane-libcamel-s2`：`provenance` 指向 `.slots/build-2`、`dirty: 2281 files`、`[TREE] 675 条全是 D`；② `lane-rules-engine`：`[TREE] state=dirty … D examples/cli/exit_status.cml`、exit 6；③ 晋级（`20261208-072605-37ebecb9`）：`Cannot open file …/.slots/build-0/<case>` **3247 行**、`[405/739]` 起即大量假红、已 `cancel`；另 `lane-each-strings` 一趟 `409 red` 全部是 `Cannot open file .slots/build-2/…`、`transcript holds 0 case lines`（判"不可读"）。
+  **判据（修复的验收）**：① 同一台机连跑两趟，**第二趟接槽时第一趟的计划与 `check-doc-links`/`[TREE]` 仍绿**；② `host-slots.sh status` 里槽的归还时刻**晚于**计划与检查结束；③ `bash -n` 生成物 exit 0、`porcelain 0`。**改法二选一**：`release_slot` 挪到计划/检查之后，或计划/检查改读 checkout / 自己的快照。**枝已备**：`lane/release-0-3-0-slot-release-order`（只落枝、不合尖，归决策者那层）。**槽树本身是健康的**（三棵 `test/cases` 各 22、`dirty=0`）——**"重建槽树"不是这张卡**。
+  **临时缓解（今晚在用）**：同一时刻只许一条 run 用宿主；凡 `Cannot open file …/.slots/build-*`、`[TREE] state=dirty`、`provenance (dirty: …)` 三者任一出现，**该趟读数作废**（"读不到 ≠ 没变化"，也 ≠ 红）。
+- **`C-1208-356`（12-08，测试计划/余量）：`task-154` 那条用例换后**仍判 FAIL，原因只是超时余量策略**，不是行为**。
+  **读数**：`exit_code: 0`、`verification: null`（无内容失败）、`cpu_ms ≈ 33993`、`timeout_ms = 60000` ⇒ **1.5× 余量，规则要 4×**；换前它根本跑不完（60 s 首趟 + 120 s 重跑双 TIMEOUT），换后 34–39 s 跑完且 `output.txt` 逐字仍对（`20000 [alpha, beta, gamma] x-20000` / `20000 [v-0, v-1, v-2]`），`collections` 0→40/41、`gave_up` 56→0、`wait_ms` 28004.1→0.0。
+  **处置**：**不动 `timeout_ms`**（调计划参数换绿就是 `AGENTS.md` 禁的那类），归计划参数那一层（决策者）。若要把余量提到 4×，理由必须写"工作自身的 CPU 时间就是这个量级"，**不写成"为了变绿"**。
+- **`C-1208-357`（12-08，诊断/GCT）：写在**类型位置**的未声明标签**不报诊断、表现为"未决"**。
+  **现象**：`substituteTypeVars` 在标签循环里返回 `nullopt`（名字到不了"知道模块 import 的那一层"`visitTypeMatchNode`），于是 `case #X` 的类型位置只是"等待"而没有任何诊断——**用户看不到错，也看不到为什么没匹配**。
+  **处置**：本轮在 `substituteTypeVars` 的 `nullopt` 返回处加了注释说明这一层是唯一看见它的地方；**修不修、要不要在类型层报 `TagUndeclared`，归决策者裁**（`lane-enter-shape` 交回里单列为"未取到的读数"）。
+  **另一个同族限制（已写进代码注释、不在本卡修）**：同一个未限定标签名在两个模块里解析成两个不同标签时，`case #X` 的 `MatchTypeType` 共用同一份 intern 对象（类型层只有写下的名字、没有模块）⇒ 要修得把模块名纳入 intern key。
+- **`C-1208-358`（12-08，量具自身）：`internal/tools/camel-remote-run-script.test.ps1` 在尖上是红的，且它抓不到它本该抓的那类缺陷**。
+  **读数**：`27 checks, 1 failed` —— `every variable the script interpolates is one this file binds: interpolated but never assigned: HOME, slot_dir`；而**它那条 `bash -n accepts the generated script` 是 PASS**（因为它把生成物当纯文本近似，而真正的断行发生在 PowerShell 展开 here-string 之后）。⇒ **`run.sh:1186` 那类缺陷（`C-1208-353` 已修）它一条都拦不住**。
+  **处置**：这条红**不是新红**（尖上既有），但**"检查器对着错的近似做断言"这件事本身要留痕**：修它的方向是"用 PowerShell 真展开一次 here-string、再 `bash -n`"，那是量具的改法，归决策者那层。
+
+- **`C-1208-359`（12-08，文档/量具）：设计页里有一处**悬空的 `路径#符号` 引用**，而 `check-doc-links --citations` 抓不到它**。
+  **现象**：`docs/design/op-semantics/README.cn.md:601` 写「`para` 模块的 `unordered_reduce` ……【读码：`src/stdlib/para.cml#unordered_reduce`】」，但**尖上 `src/` 里已无 `unordered_reduce`**（`git grep -- src` **0 命中**）。⇒ **引用指向一个已经不存在的符号**。
+  **同时的读数（同一棵树上量的，12-08 15:4x，`D:\Projects\Camel-wt\docs`）**：`node scripts/check-doc-links.mjs --citations` = `no unverified citation: 932 of 932 symbol citation(s) verified, 2861 path citation(s) across 8694 file(s)`、**exit 0**。⇒ **这个检查器不校验这一类引用**（"把 `路径#符号` 里的符号当已核"），所以文档里可以有悬空符号而全绿。
+  **处置**：① 文档侧：把 601 行那句改成现在时并指向真存在的写法（`pairwise_fold`/`tree_fold` 一类），或标为"已删名的旧读法"——**由写这一页的人改，不动设计语义**；② 量具侧（归决策者那层）：`--citations` 要不要把 `路径#符号` 里的符号当真核，是**加严检查**，按铁律 17 先在尖与最近一天的合并上空跑再转拦截。
+  **一条方法论**：这一条是"**检查器说 932/932 全过"与"人读到 601 行引的符号不存在"同时成立**的例子——**green 只覆盖它真查的那一类**；以后看到"某处红/某处绿"互相矛盾，先问"这条检查查的是不是这一类"。
+
+- **`C-1208-360`（12-08，核心/URI）：`std:op/…` 这一族转换算子**是承重的，不能与其它族一起改名**。
+  **现象（宿主实测，一条 3084 例的宽跑）**：把 `op/…`（59 个算子、95 处、16 文件、`prelude` 75 行声明）改成 `std:` 之后**整树不建**，每例同一条错：`The declaration 'i32' names the operator 'std:op/ftoi', which no loaded module implements`；退回 `:op/ftoi` 之后**构建过**，但 `:op/ftoi` 又变成"没人实现"——因为 `isCoreOperatorUri` 的过渡分支已被拿掉，旧拼法既不算核心、也没模块认。
+  **⇒ 两头都堵：转换这一族不是"未含"，是承重**。它要么**整套换算**（执行器、表按 `std:` 键取、`prelude` 一起），要么**连过渡分支一起留**；前者就是 `C-1208-313` 的真实内容。
+  **这一条的方法论**："改名"看起来是机械的，但**一个名字由谁实现决定了它能不能改**——`op/ftoi` 的实现不在模块里，在 C++ 的 `builtin.cpp`（`:op/` 前缀是拼出来的），所以"改拼法"等于"改实现"。
+  **处置**：`lane/release-0-3-0-core-operator-uri` 停在"其它族规范 + 过渡分支保留"，**转换族不动**；整套换算单独立项（`C-1208-313`）。
+
+- **`C-1208-361`（12-08，测试/布局）：一个用例脚本按"树根在第五层"算相对路径，树搬进 `.slots/build-N` 之后必然红**。
+  **现象**：`op_record.uses_reach_the_record` 报 `Cannot open file /home/zjwei/camel-work/.slots/test/cases/modules/stdlib/registry_all.cml` + `camel inspect --ops exited 1`。**整份日志只此 1 条、逐趟复现**（15:49 那趟同一条），`[TREE] state=dirty` 与 `provenance` 都是 0 ⇒ **不是"下一趟把槽清空"，是确定性红**。文件其实在：`ls .slots/build-0/test/cases/modules/stdlib/registry_all.cml` → 存在。
+  **机制**：该用例走 `test/cases/modules/oprecord_uses.py`，用 `ROOT = dirname×5(os.path.abspath(__file__))` 求树根；树在 `.slots/build-N` 里时**多套了一层**，`ROOT` 落成 `.slots`，相对路径 `test/cases/modules/stdlib/registry_all.cml` 就拼成 `.slots/test/cases/...`。树还在 `camel-work/<lane>` 时同一算式算成 `camel-work`（同样不对，只因 runner 传绝对路径才没触发）。**这是 `build-tree-per-slot` 改布局后的新副作用**，不是并发。
+  **处置**（工具/测试面，归决策者那层）：① 由 `__file__` 反推树根改成"往上找到含 `.opencmlrc` 的那一层"（比硬编码层数稳）；或 ② runner 一律传绝对路径。**判"作废"与判"红"要分开**：一趟里出现"整层读不到/`[TREE]` 脏/`provenance` 脏"是作废，出现"某一条用例在自己的算式上必然红"是红——今晚一度要按前者处理这一条，差别是一趟好读数的代价。
+
+- **`C-1208-362`（12-08，红账）：晋级 155 判 `new red`，16 条，尚未归因**（卡在发布前，先认领再带着发）。
+  **读数（`promote.mjs status` 原文，job `20261208-081714-c965327f`，`phase done`、`elapsed 32m09s`、`tip c965327f07`）**：`verdict: new red`，对比 `2026-12-08-promotion-154-reds.tsv`；层 `all`（因 `src/stdlib/std/cml/cml.cpp` 变更）；`backends: all -- all`。
+  **16 条**：`modules.graph regions_after_inlining`、`modules.graph_facts rewrite_inline`、`modules.tiles resident_opaque_capture_pair`、`opt.algebra library.laws.graph`、`opt.camel_inline_order_edge camel_inline.two_call_sites.order_edge_and_boundary`、`opt.camel_optimize camel_optimize.rounds.{by_camel,by_cpp,max_rounds,one_round_is_not_enough}`、`opt.camel_passes camel_passes.{cse.after_inline.by_cpp,dce.by_cpp}`、`opt.cxx_isolation cxx_isolation.inline_figure1.by_cpp`、`opt.generic {fold_cast.failing_is_kept,simplify_growth_budget.table_is_not_an_owner}`、`opt.splice_place nn_grad_check.spliced_body_chain_is_one_chain`、`trans.pass_dump dump_after_each_pass`。
+  **范围**：`promote` 点名的合并在 `37ebecb970..c965327f07`（`c965327f07` 生成物、`718834475c` 合 `prl-each-no-fallback`、`37ebecb970` 合 `run-script-comment`）；但 155 与 154 之间差的是 **73 笔**，所以**这 16 条最可能来自那 73 笔里的、而不是最后一笔**。
+  **处置**：① 先按"已认领"记（本卡），**发布不因它停**；② 归因派一条只做这件事的车道：在 `develop 1161fe8a95` 与尖上各跑这 16 条点名（`-Entry` 点名，不是整层），先分"154 基线漏记"与"真新红"，再对 `37ebecb970..c965327f07` 逐笔 `--range` 二分；③ 不许为了让它们变绿改语义。
+
+- **`C-1208-363`（12-08，工具）：`camel-remote.ps1` 缺 `-Path` 时**静默挂起等人敲键**，不是报错**。
+  **现象**：`pwsh -File internal/tools/camel-remote.ps1 …` 不带 `-Path` 时**不报错、不输出**，停在交互式 mandatory 提示上等输入；外部症状是"本地进程 CPU 冻结（0.78 s）、无子进程、宿主无 `run.sh`、`.out` 0 字节"。一名合并位为此烧了 25 分钟，并一度按"宿主卡住/等槽"排查。
+  **根因**：`-Path` 是 `Mandatory = $true`（`L472`），`-File` 模式下 PowerShell 仍发起交互式提示，而该进程没有 stdin。
+  **处置**（工具面，归决策者那层）：非交互模式下缺必填参数**直接写 stderr 并 `exit 2`**，不发起提示。**过渡口径**：① 派工模板与文档一律写全 `-Path`（`merge-batch.mjs:173` 就是这么调的）；② 判"起不来"先看 **`.out` 是否 0 字节 + 本地进程是否 CPU 冻结**——两者同时出现就是"在等人敲键"。
+- **`C-1208-364`（12-08，流程）：卡要"开"，还要"落行"——`promote` 读的是尖上的卡表，不是 backlog**。
+  **现象**：16 条新红已开卡 `C-1208-362`（backlog 有完整描述），`promote.mjs publish` 仍拒：`refused: it found 16 new red(s), and no card on the integration tip it would build on owns …`。因为 publish 读的是 **`internal/reports/2026-12-06-promotion-reds-cards.tsv`**（`plan<TAB>entry<TAB>item`），`backlog` 里的卡不算。今晚同一形状两次（`C-1208-348` 一次、`C-1208-362` 一次）。
+  **处置**：① 卡一旦要"带着发"，**必须在同一轮把行落进那张表并推上 integration**；② 表在 `internal/reports/` 属文档面、单写者是协调者，所以合并位遇到这种拒绝，**报"要哪 16 行"给协调者**，不要自己改表；③ 落表走文档批的合并形状（`tmp` 从尖起、`--no-ff` 合、`Lane-Reading: docs-only`），推完再让合并位重发 `publish`。

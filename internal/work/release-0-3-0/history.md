@@ -809,3 +809,23 @@ C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `pre
 - **`walksBefore` 按裁定保留未动**，理由写作“**它的判据不归我改**”（不是“守卫会崩”——实测该守卫是行为型的、不读源码，删函数不会让它红；我原先的理由被车道按代码推翻）。
 - **一条验收流程的更正（工具行为，非缺陷）**：`merge-batch` 在推送前**已经自己重生成过一次生成物**（`the tree that is pushed carries every generated file current`）⇒ **“落尖后先取一次过期读数、再重生成”这个动作在这个工具上取不到**：我拿到的“前”那次已是 current，本批生成物变化 **0 行**。**以后只有批次中途才看得到过期态，而那要动工具（归决策者）；不为一次读数改工具。**
 - **合并没有层测试读数**：这批 `reading: none`。所以“删了三个函数没坏东西”的依据是**它自己的三条点名 + 编译成功**，**不是层测试**——不把“编过”说成“测过”；层测试由下一次晋级的整层核对给。
+
+### 2026-12-08 下午（协调者） 一晚四条工具/宿主口径，都是实测换来的
+
+1. **`camel-remote.ps1` 是每棵树自带一份、`run.sh` 在工作站这一侧生成**。所以 integration 尖上的修复**不会**自己进车道树：一条车道要拿到好驱动，必须 `fetch` + rebase 到含修复的尖（宿主 `install` 只换宿主那侧的脚本）。反向也成立：**基线早于缺陷提交的树今晚一直能跑**——所以"某条车道能跑、另一条不能"不等于"那条车道有问题"。
+2. **本地 `job_kill` ≠ 停宿主的 `run.sh`**（`lane-prl-each` 实测：本地杀掉后宿主 run 继续占着 checkout，它随后白等 **354.6 s**）。探测性 run 要么等它自然结束，要么用工具自己的取消开关；**杀完本地就当宿主停了，是错的**。
+3. **`-Cancel` 报 "no run holds the lock; the record it left was stale" 时，`flock -n` 是当场取到的** ⇒ 记录里的宿主 pid 只是残影，**没有活 run**。据此更正了"4 个 plan 在跑、2 个 starting 占着 checkout"的判断：**堵住的是残留记录，不是活着的 run**。
+4. **`-CancelCheckout <checkout>` 按 worktree 匹配**，会把**正等着这个 checkout 的 run** 一起结束（`lane-editview` 因此白等 26 分钟）。判据补第 ④ 条：**锁记录里的 named run 与本机存活 run 必须是同一笔**，否则不得用 `-CancelCheckout`；要取消只取消自己那笔 run id。
+
+**同行的一条纪律**：工具文件的修复（`run-script-comment@96a5866daf`）落尖后**必须报"装到哪个尖 + 两个脚本 sha"**（本次：尖 `37ebecb970`、`camel-run 5f21366b…`、`host-slots 83d64dc7…`、`unchanged`），否则两个合并位之间会出现 `tool-version-skew`。
+
+5. **宿主"空不空"只有一个读数算数：`host-slots.sh status` 的占用行与 `HOST_OVERLAP_START`，不是 `pgrep run.sh`**。`pgrep -fa "run\.sh"` 会把"自己这一趟"（临时目录名里带 pid 与时间戳）列出来，看起来像第二条 run；一名合并位靠 run name 比对才认出是自己的。同理，**"槽空" ≠ "机器空"**：批量删盘（`rm -rf`）在飞的时候起 run，会和删除抢盘，读数带上与改动无关的慢。
+6. **层不会跟着 `--entry` 走**：命名 `*.plan.toml` 为目标时，层取 runner 默认 `fast`；`--entry` 点的是 `slow` 条目就报 `[PLAN ERROR] --entry named N entries not in the 'fast' layer … selected 0 entries` 并 `RUN_EXIT=2`（构建本身 `BUILD_EXIT=0`）。**必须显式 `-Tier slow`**；`-Tier all` 是整层，不是它的同义词。同一件事的第二个坑：**`-Entry` 要写 `--list-cases` 的规范名**（`<planId>/<条目名>.<backend>`），短名会 `matched no entry`。
+7. **`git diff A B` 在分叉点不同时，会把"枝上没有的那笔已落改动"算成删除**：一名合并位据此报"这一笔 40 文件"，而 `git show --stat` 与 `git diff <共同基> <枝>` 都是 5 文件。正确读法是**同基比较**或 `git diff A...B`（三点取合并基）。**读数一旦来源写错，结论会反**——今晚这一条差点让别人的改动混进钩子批。
+8. **`provenance` 的 `dirty: N files` 只报数量、不报路径**，于是"这趟作废"判得出、"谁改的"判不出。今晚两次不同来源的脏树都只能这样记。
+9. **放位被拒 `exit 3 not yours to release`** 是因为 lease 的 holder 名带 `$PID`；按工具自己的说明用 `CAMEL_SLOT_HOLDER` 标回取位时的 holder 再放，**不要等 lease 过期**。
+
+10. **预检范围不能用两点 diff**：枝落后于尖时，`git diff <尖>..<枝>` 会把"尖上有、枝上没有"的内容算成枝的改动。实测（一名合并位）：同一枝用两点 diff 得 **274 文件 / `311 traces`**，用三点 diff（或 `git merge-base <尖> <枝>..<枝>`）得 **1 文件 / +21/−5**；枝的 `merge-base` 是 `87226c7826`。**误报的红比漏报贵**——没人会去复核一条"判据说 311"的结论。合并位跑判据时，`merge-batch` 打印的范围行用的就是 merge-base，**相信那一行**。
+11. **`builds 0` 的意思是"这批没改动任何构建输入"，不是"少了编译"**：`disk-gate` 改的是运行脚本与 install 的 ccache 上限（不在 CMake/源码读取面），批里 `builds 0`，但它照旧跑了生成物与一致性检查。**判"要不要单独一批"要问"它是否落在构建输入面"，不是"它改没改 `src/`"。**
+12. **`ast_hashes.txt` 这类 golden 在合并批里是"宿主构建上重生成 + 格式化"，不是手工值**：批的日志会三行连着写 `generated …`、`formatted …`、`the tree that is pushed carries every generated file current`。**看到这三行，`--check` 就是批自己的读数**，不需要再手工重算。
+13. **判一条超龄的枝"不落尖"，依据只能是逐字比对**：一条等了 12 小时的枝，与尖上后来的提交撞同一句措辞，靠文件名、靠提交标题都判不出"撞的是新内容还是同一句的另一种说法"。**逐字贴出两段原文之后再判**；判完先存档（本地 `wip/` 标签）、枝不删（删枝要等车主交回或明说不要）。

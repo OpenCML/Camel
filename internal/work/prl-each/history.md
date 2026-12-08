@@ -81,3 +81,11 @@ EACH 的并行执行（`taskflow.cpp`/`taskflow.h`，+460/+16）合入：枝面 
   **同轮附带发现**：`compileRuntimeGraph` 会把调用方的 `localPcNodes` **repoint** 到版本状态（`compile.cpp:127`）且只在 `--gc-check` 要求计数块时非空 ⇒ **链接步读调用方的 `localPcNodes` 永远是空**（`expected` 恒 0 的根因）；应读 `fastVmStateOf(*graph).nodeAtPc`。`gotovm.cpp` 被 `inspectvm.cpp` 直接 `#include` ⇒ 新增成员函数必须 `inline`。
 - 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ a6c8e2811e）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/core-one-repetition archive/dm-core-one-repetition）。
 - 2026-12-04 22:1x（协调者） 清理 D-1204-301：枝 $branch 已删，存档标签 $tag（@ db3e0ecdda）。**删的是枝，不是这件事**：恢复时从标签重开（git switch -c dm/core-repetition-fixes archive/dm-core-repetition-fixes）。
+
+- 2026-12-08 15:2x（协调者） `prl-each-no-fallback` 交回时，枝上的 `internal/work/prl-each/item.toml` 与我的文档批同改一处而冲突；按铁律 30（工作项记录归协调者写）让车主从枝上移除该文件、只留 32 文件的代码/用例/生成。**它原先写在该文件 `criteria` 里的三条随之丢失，由我在这里补记**（新 pin `425f051a0a`）：
+  1. `order-reading`（B7 附）**改判**：判据换成一个能被读到的对象——旧口径（`each` 去 fallback 之后按工作集大小读顺序）随 fallback 失效，改指 `test::region_effects` 的 `overlap=`/`conflict=` 两列。
+  2. **已核，别再派一遍**：`each` 去 fallback 的删除在尖上已是 0 命中（`33bc5fdc5a`、`aee19a69e4`、`0x1000C1` 均已空），复核读数 `pass 45 / fail 1`。
+  3. **缺陷记录**：`each` 的体给出 `void` 时前端拒绝，与 `docs/design/repetition/README.cn.md:43` 冲突；按 `AGENTS.md` 记缺陷、等语言作者裁，不自行改语义。
+  - 补：上面第 3 条**可指到的用例痕迹是"三处"、不是四处**（车主按整批 `test/cases` 新增行扫过核对，材料比原话少一条，不凑数）：
+    `test/cases/para/core/unordered_foreach_smoke.cml:7-9`、`test/cases/para/core/unordered_foreach_timing.cml:13`、`test/cases/consistency/attempt/lowest_index.cml:12`——三处头注都写着"设计让 `void` 体的值是 `void`、前端还不接受这种写法，所以这里建好的数组被丢掉"。
+    另两笔改写（`test/cases/para/core/map_chunks.cml:55`、`test/cases/para/core/unordered_reduce_sum.cml`）**不需要这条注**：前者每轮给 `x`、后者改的是 `reduce`（体给 `acc + item`），都不涉及 `each` 的 `void` 体。
