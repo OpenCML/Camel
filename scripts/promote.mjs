@@ -1916,6 +1916,21 @@ async function runWorker(flags) {
                 still_red_not_timeout: stillRed,
             },
             ...(acceptedAbsent.length ? { accepted_missing_cases: acceptedAbsent } : {}),
+            // The same names as a reading of their own: a case the caller named with `--accept-missing`
+            // is a case this promotion let through, and a let-through that left no trace is how it
+            // becomes a habit. The record is what the page after the promotion is written from, so the
+            // line the page carries is the one here, count and sentence included.
+            ...(acceptedAbsent.length
+                ? {
+                      accepted_missing: {
+                          count: acceptedAbsent.length,
+                          names: acceptedAbsent,
+                          sentence:
+                              `${acceptedAbsent.length} case(s) the previous reading had and this one does not are absent by the caller's own ` +
+                              `word (--accept-missing), not by a move or a removal the tree declares: ${acceptedAbsent.join(', ')}`,
+                      },
+                  }
+                : {}),
             // The cases excused twice and still not judged here, with what was tried: a re-read that
             // found a comparable window (and what it said), or the fact that no window was found.
             // Absent when nothing was excused twice, so a record that says nothing about it means
@@ -1965,6 +1980,11 @@ async function runWorker(flags) {
                       }` +
                       `, ${green.length}/${green.length + stillRed.length} re-run timeouts green`,
         )
+        if (acceptedAbsent.length > 0) {
+            // The line the release page quotes: a name let through by `--accept-missing` is on the
+            // page the promotion is read from, so the next reader sees it without opening the record.
+            appendLog(dir, `[records] accepted missing, by the caller's word: ${acceptedAbsent.join(', ')}`)
+        }
         for (const key of firstRead) appendLog(dir, `[first read] ${display(key)} (nothing before promotion ${previous.n} measured it by name)`)
 
         // ---- publish
