@@ -743,7 +743,7 @@ f3490561b9f52da8 ok src/stdlib/rewrite.cml
 27fc4f4fd00b5fb6 ok src/stdlib/sim.cml
 fbee9706a35c06e9 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-1623da9e03f62ff2 ok src/stdlib/std.cml
+56da49fdffb01c5d ok src/stdlib/std.cml
 1e853ee4b632ef01 ok src/stdlib/str.cml
 68515228d94e6c7c ok src/stdlib/stream.cml
 1c6bac2a49af2a6a ok src/stdlib/tensor.cml
