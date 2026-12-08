@@ -93,6 +93,13 @@ held_by() {
 take() {
     need_flock
     local k="$1" i f first tries
+    # A take that is interrupted lets go of what it holds and exits. The descriptor is closed here
+    # rather than left to whichever shell forked this one: a slot held by a process the run no longer
+    # has is a slot nobody can take. `INT` and `TERM` are what a Ctrl-C and an operator's `kill`
+    # deliver, and `HUP` what a session that goes away delivers. The line goes to stderr, because
+    # stdout is the answer the caller reads through `eval "$(...)"` and a word added to it would be
+    # run as a command.
+    trap 'exec 9>&-; echo "host-slots: interrupted; the slot this take held was let go" >&2; exit 2' INT TERM HUP
     first=$(first_index)
     while :; do
         i=$first
@@ -247,6 +254,43 @@ st_changed_content_differs() {
     [ -n "$one" ] && [ -n "$three" ] && [ "$one" != "$three" ]
 }
 
+# One interrupted take, by signal: it ends with the trap's own exit (2; a take killed by the signal
+# would report 130) and nothing of it is left holding either slot it was waiting behind. A take is
+# interruptible while it waits -- it leaves as soon as it has a slot -- so this is the window the
+# reading is taken in. `--preserve-status` is the test's, not the tool's: without it GNU `timeout`
+# answers 124 whenever it had to send the signal, and "did the trap run" could not be read.
+st_interrupted_by() {
+    local signal="$1" one two rc waited
+    one=$(st_hold 3 test-1)
+    two=$(st_hold 3 test-2)
+    timeout --preserve-status -s "$signal" 1 env CAMEL_SLOT_DIR="$st_dir" CAMEL_SLOT_POLL=0.2 \
+        bash "$0" take test >/dev/null 2>"$st_dir/interrupted-$signal.err"
+    rc=$?
+    kill "$one" "$two" 2>/dev/null
+    wait 2>/dev/null
+    # The holds end on their own, and what is read after them is that both slot files lock freely: a
+    # process left holding a descriptor would keep them locked, so this is the "nothing is left" half.
+    waited=0
+    while [ "$waited" -lt 60 ]; do
+        [ "$(flock -n "$st_dir/test-1.lock" -c 'echo free' 2>/dev/null)" = free ] &&
+            [ "$(flock -n "$st_dir/test-2.lock" -c 'echo free' 2>/dev/null)" = free ] && break
+        waited=$((waited + 1))
+        sleep 0.1
+    done
+    [ "$rc" = 2 ] &&
+        [ "$(flock -n "$st_dir/test-1.lock" -c 'echo free' 2>/dev/null)" = free ] &&
+        [ "$(flock -n "$st_dir/test-2.lock" -c 'echo free' 2>/dev/null)" = free ]
+}
+
+# The slot is given back, not shut: the caller that comes after an interrupted take takes slot 1 at
+# once, on the same slot file. A lock left in a state nobody takes would read the same way in a
+# `status` that named no holder, and this is the reading that tells the two apart.
+st_interrupt_gives_the_slot_back() {
+    local index
+    index=$(st_index test) || return 1
+    [ "$index" = 1 ]
+}
+
 self_test() {
     st_dir=$(mktemp -d "${TMPDIR:-/tmp}/host-slots-selftest.XXXXXX") || die "cannot make a scratch slot directory"
     trap 'rm -rf "$st_dir"' EXIT
@@ -256,6 +300,10 @@ self_test() {
     st_check "a lane caller does not take slot 0 while the seat holds it" st_lane_waits_for_zero
     st_check "one tree packed twice fingerprints the same whatever its files' times" st_same_tree_same_fingerprint
     st_check "a changed file fingerprints differently even with an older time" st_changed_content_differs
+    st_check "a take interrupted by INT ends itself and leaves nothing holding a slot" st_interrupted_by INT
+    st_check "a take interrupted by TERM ends itself and leaves nothing holding a slot" st_interrupted_by TERM
+    st_check "a take interrupted by HUP ends itself and leaves nothing holding a slot" st_interrupted_by HUP
+    st_check "the caller after an interrupted take takes the slot at once" st_interrupt_gives_the_slot_back
     echo "selftest: $st_checks checks, $st_failed failed"
     [ "$st_failed" = 0 ]
 }
