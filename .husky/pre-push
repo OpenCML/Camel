@@ -92,18 +92,33 @@ EOF
             *[!0]*) : ;;
             *) continue ;;
         esac
-        case "${remote_sha:-}" in
-            ''|*[!0]*) base="$remote_sha" ;;
-            *) base=$(git merge-base "$local_sha" origin/integration 2>/dev/null) || base='' ;;
-        esac
+        # The base is what the pushed tip and the remote hold in common, never the remote's tip: a
+        # branch made against an older integration does not hold the entries integration gained since,
+        # and read from that tip every one of them is an entry this batch removed. `scripts/hooks`
+        # answers this for both halves of the hook, and for a ref no remote holds yet.
+        base=$(sh "$top/scripts/hooks/pre-push" --judge-base "$local_sha" "${remote_sha:-}" 2>/dev/null) || base=''
         if [ -z "${base:-}" ]; then
             echo "moved-entries: $local_ref has no base to read (no remote tip and no merge base with integration); nothing judged" >&2
             continue
         fi
-        if node "$top/scripts/check-moved-entries.mjs" --before "$base" --after "$local_sha" --only-registration >&2; then
+        # One line before the judgement, so a refusal can be read afterwards: the two commits the base
+        # was taken between, the tip `ls-remote` advertised for this ref when the push was made, and
+        # where the published line stood in this tree.
+        echo "moved-entries: $local_ref reads $base..$local_sha (ls-remote tip ${remote_sha:-none}, integration $(git rev-parse --short origin/integration 2>/dev/null || echo '?'))" >&2
+        if answer=$(node "$top/scripts/check-moved-entries.mjs" --before "$base" --after "$local_sha" --only-registration 2>&1); then
             continue
         fi
+        # A refusal carries what a reader would otherwise have to reproduce: the three commits the
+        # judgement was made between, and the names it names, one to a line. The batch that refused
+        # was read afterwards by re-running the check from guesses at its base; the answer is here.
         echo "moved-entries: $local_ref refused: an entry this batch removes or renames has no row in test/selection/moved-entries.json" >&2
+        echo "moved-entries:   base   $base" >&2
+        echo "moved-entries:   local  $local_sha" >&2
+        echo "moved-entries:   remote ${remote_sha:-none}" >&2
+        echo 'moved-entries:   the entries it names, one to a line:' >&2
+        printf '%s\n' "$answer" | sed -n -e 's/^\[moved-entries\] \([^:]*\): this batch removes or renames it.*/moved-entries:     \1/p' >&2
+        echo 'moved-entries:   the check, as it ran:' >&2
+        printf '%s\n' "$answer" | sed -e '/^$/d' -e 's/^/moved-entries:     /' >&2
         status=1
     done <<EOF
 $refs
