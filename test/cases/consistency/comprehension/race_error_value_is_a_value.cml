@@ -1,0 +1,42 @@
+/**
+ * An error value is an ordinary value: a round that hands one out has answered, so it can win the
+ * race. What is not a value is a fault, and a fault before any winner ends the race --
+ * `race_reports_the_earlier_round.cml` reads that half.
+ *
+ * The two lines differ only in which arm is slow, and each is answered by the arm that answers at
+ * once: the error value wins when it is the first answer, and the number wins when it is. The error
+ * value is read back by its kind and the number by its value, so a line taken from the other arm
+ * could not be read as this one's.
+ *
+ * `race` takes one round's result, so its value is a `T?`; here `T` is `int!` and the value is an
+ * `int!?` -- nullable(fallible(int)), whose outer form is the null and whose inner one is the error.
+ */
+
+func burn(n: int) => int {
+    return (loop s = 0, i = 0 while i < n do (s + i, i + 1)).0
+}
+
+func failed(kind: string, n: int) => int! {
+    let s = burn(n)
+    return error(kind, 'the round that hands out an error')
+}
+
+func number(n: int) => int! {
+    let s = burn(n)
+    return s + 7
+}
+
+func shown(r: int!?) => string {
+    return match r {
+        case null => 'none'
+        case v => match v {
+            case error e => 'error ' + e.kind
+            case w => 'value ' + string(w)
+        }
+    }
+}
+
+func main() sync {
+    println(shown(race for x in [0, 1] do if x == 0 then failed('Early', 0) else number(4000000)))
+    println(shown(race for x in [0, 1] do if x == 0 then number(0) else failed('Late', 4000000)))
+}

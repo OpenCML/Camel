@@ -1,10 +1,10 @@
 /**
  * A range walks the integers it names, in two shapes. `for i in 0 .. 4` counts instead of building
  * the array (design principles 4.2) and is a LOOP over the interval; an EACH takes a round's element
- * from the two bounds and the round's number, so it never builds the array either. A repetition whose
- * rounds write a resource is lowered as a LOOP in the rounds' order, and a LOOP walks elements: what
- * it walks is the array the range's `to_array` names, so the rounds are the integers the range spells
- * and none of them is refused with "it iterates over a 'Range'".
+ * from the two bounds and the round's number, so it never builds the array either. A round that
+ * writes keeps the repetition an EACH -- its rounds print in no promised order, while the collected
+ * value keeps round order -- so no round is refused with "it iterates over a 'Range'" and nothing is
+ * laid out as an array first.
  */
 func note(x: int) => int sync {
     println("note " + string(x))
