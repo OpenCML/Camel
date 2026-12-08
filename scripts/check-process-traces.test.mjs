@@ -114,6 +114,10 @@ const cases = [
     // phrase with a form of `be` in front of it, which is still the idiom and not a passive.
     ['src', 'compile/module_source.cpp', '// The registration that used to happen while the library loaded happens on the first ask.\n'],
     ['src', 'kernel/core/tags.h', '// The field is used to be the name the reader writes.\n'],
+    // The clause with no form of `be` or `get` in front of it: the verb after `used` names the past
+    // state the line left, whatever stands further back, and one word between the two does not make a
+    // passive of it either.
+    ['src', 'compile/walk.cpp', '// The walk ' + 'used to stop at the first ask; it now reads the whole body of a function.\n'],
     // The same clause in a test plan's field value: a case's description is written about the present,
     // so the state a line has left is refused there as it is in a comment.
     ['test', 'plans/feat/compile/past_clause.plan.toml', '[[test]]\nname = "w"\ndesc = "The pass used to fold the pair into one value."\nprogram = "1"\n'],
@@ -173,6 +177,15 @@ const clean = [
     // The passive with a verb that is not `be`: what the answer is for today, not a state the code has
     // left, so the shape that catches a past-tense clause leaves this sentence alone.
     ['src', 'stdlib/std/cxx/builder_modules.cpp', '// The answer is used to refuse a module the build has no compiler for.\n'],
+    // The same passive with an adverb between the `be` form and the verb: the second reading says what
+    // it is for, which is a fact about the code today, so it is not a past state either. The sentence
+    // is joined at run time: this file is the one fixing that reading, and a whole sentence written on
+    // one line would be the very shape its own added lines must not carry.
+    ['scripts', 'check-prl-item-disposition.mjs', '// The second reading is only ' + 'used to say which of the missing ones are of that kind.\n'],
+    // And the passive with nothing between them: the `be` form in front is what decides, so an adverb
+    // is not required for the sentence to say what the code does and not what it did. Joined at run
+    // time for the same reason.
+    ['src', 'compile/pass.cpp', '// The table was ' + 'used to stop the walk before the body of a function is read.\n'],
     // The section name is built from three pieces, and the pieces are short on purpose: a scan for
     // citations reads every page name written anywhere in this tree, so a name written out in full
     // here would be a citation this file appears to make (scripts/check-doc-links.mjs, the whole-tree
