@@ -18,7 +18,7 @@
  * pay a per-call library overhead it cannot repay, and it is the canonical
  * kernel whenever no library was opened -- the reading says which, and why.
  *
- * The thread count is the run's budget: `-t`, through `setGemmThreads`. A product
+ * The thread count is the run's own number: `-t`, through `setGemmBudget`. A product
  * that is the whole work is one library call whose own pool takes the budget; a
  * batched product gives the tensor pool the budget and the library one thread per
  * call (`OneLibraryThread`), because its calls run beside each other; the
@@ -30,6 +30,12 @@
  * library GEMM's thread budget") was measured against a library whose pool could
  * not be given the budget; `gemmThreadsUsed()` and `gemmLibraryThreadsUsed()` are
  * what a program can observe.
+ *
+ * The budget reaches the library's pool when a product the library runs starts, not
+ * when the run is configured (`sgemmLibrary` applies it). Sizing the pool while the
+ * module loaded gave every program that imported the module a pool it never used,
+ * and those workers spin before they sleep, so the CPU charge rose with the thread
+ * count while the wall time stayed where it was.
  */
 
 #include "gemm.h"
@@ -178,8 +184,9 @@ void noteGemmThreads(int threads) { gGemmThreadsUsed.store(std::max(threads, 1))
 /// the count the library answered with, or 0 when the canonical kernel ran.
 std::atomic<int> gGemmLibraryThreadsUsed{1};
 
-/// The run's budget, as `setGemmThreads` last set it: what the library's pool goes back to when a
-/// scope that held it at one thread ends (`OneLibraryThread`).
+/// The run's own number, as `setGemmBudget` last recorded it: what the library's pool is sized to
+/// when a product it runs starts (`sgemmLibrary`), and what a scope that held it at one thread goes
+/// back to when it ends (`OneLibraryThread`).
 std::atomic<int> gLibraryBudget{1};
 
 void noteGemmLibraryThreads(int threads) {
@@ -250,6 +257,11 @@ bool libraryPays(int64_t M, int64_t N, int64_t K) {
            static_cast<long double>(kLibraryMinProducts);
 }
 
+/// True on the thread that has a `OneLibraryThread` alive. A batch too small for the pool runs its
+/// calls one after another on the caller, with no region to mark them, so this is what tells such a
+/// call that the library is held at one thread and the budget must not be applied on top of it.
+thread_local bool tHeldAtOne = false;
+
 /**
  * The library's own pool at one thread for the duration of one batched product, and back to the
  * run's budget after it.
@@ -263,8 +275,14 @@ bool libraryPays(int64_t M, int64_t N, int64_t K) {
  */
 class OneLibraryThread {
   public:
-    OneLibraryThread() { applyLibraryThreads(1); }
-    ~OneLibraryThread() { applyLibraryThreads(gLibraryBudget.load()); }
+    OneLibraryThread() {
+        tHeldAtOne = true;
+        applyLibraryThreads(1);
+    }
+    ~OneLibraryThread() {
+        tHeldAtOne = false;
+        applyLibraryThreads(gLibraryBudget.load());
+    }
     OneLibraryThread(const OneLibraryThread &)            = delete;
     OneLibraryThread &operator=(const OneLibraryThread &) = delete;
 };
@@ -318,12 +336,22 @@ void sgemmLibrary(
         sgemm(transA, transB, M, N, K, alpha, A, lda, B, ldb, beta, C, ldc);
         return;
     }
-    // One whole call, and the library's own pool takes the run's budget (`setGemmThreads`). The
+    // One whole call, and the library's own pool takes the run's budget (`setGemmBudget`). The
     // rows are not split over the tensor pool as well: with the library's pool spending the
     // budget there is one pool and not two, and two pools at `-t 8` would be sixty-four threads
     // over eight cores. The two-thread arrangement this replaces (rows split over the pool, one
     // library thread per chunk) was for a library whose own pool could not be given the budget;
     // the fallback kernel still spends the pool that way.
+    //
+    // The budget is applied here, once, rather than when the run was configured: the library
+    // creates its workers when it is first asked for more than one, they spin before they sleep,
+    // and a program that never starts a product the library runs should start none of them. A call
+    // inside a region is a batch chunk, where `OneLibraryThread` holds the library at one thread
+    // and the pool splits the batch, so the budget is not applied on top of it; neither is it on a
+    // batch that ran on the caller without a region (`tHeldAtOne`).
+    if (!insideParallelRegion() && !tHeldAtOne) {
+        applyLibraryThreads(gLibraryBudget.load());
+    }
     noteGemmThreads(1);
     sgemmLibraryCall(transA, transB, M, N, K, alpha, A, lda, B, ldb, beta, C, ldc);
 }
@@ -341,14 +369,14 @@ std::string_view libraryGemmName() {
 
 std::string_view gemmLibraryStatus() { return blas::statusLine(); }
 
-void setGemmThreads(int threads) {
+void setGemmBudget(int threads) {
+    // The run's number, recorded and not applied: a product that is the whole work is one library
+    // call whose pool takes it, a batched product gives the tensor pool the budget and the library
+    // one thread (`OneLibraryThread`), and a run with no library opened splits over the tensor
+    // pool. The two counts are never multiplied in any of the three. The library's pool is sized
+    // when such a product starts (`sgemmLibrary`), so a run that never multiplies starts no
+    // library worker and a run that does starts exactly as many as it was given.
     gLibraryBudget.store(std::max(threads, 1));
-    // The run's budget is `-t`. A product that is the whole work is one library call whose pool
-    // takes it; a batched product gives the tensor pool the budget and the library one thread
-    // (`OneLibraryThread`); a run with no library opened splits over the tensor pool. The two
-    // counts are never multiplied in any of the three.
-    applyLibraryThreads(std::max(threads, 1));
-    noteGemmThreads(1);
 }
 
 int gemmThreadsUsed() { return gGemmThreadsUsed.load(); }

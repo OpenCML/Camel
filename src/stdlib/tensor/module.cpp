@@ -27,6 +27,7 @@
 #include "camel/utils/path.h"
 #include "dtype.h"
 #include "fusion_group.h"
+#include "kernels/gemm.h"
 #include "kernels/parallel.h"
 #include "npy.h"
 #include "ops/binary_ops.h"
@@ -183,6 +184,12 @@ bool TensorModule::load() {
     // does (design principles 9.3: a setting is not an environment variable). Without `-t` this
     // is the hardware concurrency.
     camel::tensor::kernels::setNumThreads(static_cast<int>(context_->threadLimit()));
+    // The GEMM's library pool is recorded from the run's own number, never from the resolved
+    // limit: with no `-t` the limit is the hardware concurrency, and a run that named no number
+    // must not start that many library workers for a product it may never compute. One thread is
+    // what the library starts with; a product that runs is what creates more (gemm.cpp).
+    camel::tensor::kernels::setGemmBudget(
+        context_->maxThreads() > 0 ? static_cast<int>(context_->maxThreads()) : 1);
     context_->registerExecutorFactory("tensor", [ctx = context_]() -> executor_ptr_t {
         return std::make_shared<TensorExecutor>(ctx, OpRegistry::instance().kernelMap("tensor"));
     });
