@@ -2421,6 +2421,38 @@
         "plan": "test/plans/feat/mm/writings.plan.toml",
         "added": true,
         "why": "这条没有旧入口可搬：它跑的程序是新写的（`rules_int_absent.cml`），钉的是「保留按声明、不按名字」的另一半——模块没声明 `fault_case`，那一趟就找不到它的图，`test::rules` 照常跑完并报整数写法缺席。按新增记 +1。"
+      },
+      {
+        "old": "compile.static_expansion/type_identity_leaf",
+        "new": "compile.static_expansion/type_identity_exact",
+        "plan": "test/plans/feat/compile/static_expansion.plan.toml",
+        "split": false,
+        "derived": true
+      },
+      {
+        "old": "compile.static_expansion/type_identity_after_leaf",
+        "new": "compile.static_expansion/type_identity_after_catch_all",
+        "plan": "test/plans/feat/compile/static_expansion.plan.toml",
+        "split": false,
+        "derived": true
+      },
+      {
+        "new": "compile.static_expansion/match_type_tag_selects_marked_types",
+        "plan": "test/plans/feat/compile/static_expansion.plan.toml",
+        "added": true,
+        "why": "这条没有旧入口可搬：它跑的程序是新写的（`match_type_tag.cml`），钉的是标签模式本身——`case #leaf` 只选声明里写了那个标签的类型，没打标签的结构落到 `case struct`、标量落到 `case _`，并且类型函数体与函数体两条路给出同一个答案。按新增记 +1。"
+      },
+      {
+        "new": "compile.static_expansion/match_type_tag_undeclared",
+        "plan": "test/plans/feat/compile/static_expansion.plan.toml",
+        "added": true,
+        "why": "这条没有旧入口可搬：它跑的程序是新写的负向用例（`match_type_tag_undeclared.cml`），钉的是「标签名要在这个模块看得见」——写 `#leaf` 而模块没声明它，就在写它的那一行被拒（`TagUndeclared`）。按新增记 +1。"
+      },
+      {
+        "new": "modules.ckpt/tree_leaf_tag_makes_a_type_one_leaf",
+        "plan": "test/plans/feat/modules/ckpt.plan.toml",
+        "added": true,
+        "why": "这条没有旧入口可搬：它跑的程序是新写的（`tree_leaf_tag.cml`），钉的是 `tree` 导出的 `leaf` 标签经真实模块路径生效——打了标签的结构是一片叶子、不被走进字段，没打标签的同形结构照常被走进。按新增记 +1。"
       }
       ]
 }
