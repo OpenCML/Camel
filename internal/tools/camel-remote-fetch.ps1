@@ -210,9 +210,9 @@ fi
     return $text.Replace('FETCHREL', $Rel)
 }
 
-# The reading's escape copy: every run directory in a checkout's `test/results/log` is copied into
-# `~/<workroot>/.readings/<run id>/late/` -- the same save point the run itself uses (`plan/` for what
-# the plan wrote, `late/` for what every later stage wrote beside it).
+# The reading's escape copy: the run directory a run wrote in a checkout's `test/results/log` is copied
+# into `~/<workroot>/.readings/<run id>/late/` -- the same save point the run itself uses (`plan/` for
+# what the plan wrote, `late/` for what every later stage wrote beside it).
 #
 # One function, two callers, because the checkout is not the reading's home:
 #   * the run script calls it before it removes its scratch, so the stages that ran after the plan
@@ -222,50 +222,104 @@ fi
 #     the evidence": after a `-Clean` the run's `summary.json` is still under `.readings/<run id>/`,
 #     and `-FetchFile ... -FromThisRun` reads it there (`New-CamelReadingFileCommand`).
 #
-# Post-stage runs matter here: the gpu observation starts runner invocations of its own in the same
-# checkout, each with its own run directory. Copying only this run's directory left those behind in
-# the checkout, where the next `git clean` or a `-Clean` removed them with the tree. Every directory
-# is copied, so every stage's reading has a copy outside the checkout, named by its own run id.
+# A reading carries one run's files, not the checkout's history. Two directories are copied: this run's
+# own (by the run id the caller names) and a post-stage run's -- the gpu observation starts runner
+# invocations of its own, each with a run id of its own -- which is recognised by a file written after
+# the stamp this run touched before its plan. A directory's own modification time is not a signal: a
+# checkout that has been cleaned and re-created gives every one of its run directories the "now" time,
+# so a check on it copied the whole log (213 runs, 4.1 GB) into each run's reading, every run.
+#
+# `-EveryRun` is `-Clean`'s alone: the checkout is about to be removed, so every run directory it still
+# holds is worth saving. A plain run cannot inherit that by leaving a parameter out: a call that names
+# neither a run id and its stamp nor `-EveryRun` is refused here.
 #
 # `cp -a -n` never overwrites: the first copy of a name is the one that was read, and a later stage's
 # copy of the same name goes beside it in `late/` only when it is a name `plan/` does not hold.
 function New-CamelSaveReadingsCommand {
     [CmdletBinding()]
     param(
-        # A shell expression for the checkout's run log directory, quoted if the caller's word needs
-        # it (for example `"$R/test/results/log"` inside the run script, `"$d/test/results/log"` for
-        # `-Clean`).
+        # A shell expression for the checkout's run log directory. The template quotes it, so pass it
+        # bare (`$R/test/results/log` in the run script, `$d/test/results/log` for `-Clean`) and not
+        # wrapped in quotes of your own: a caller's quotes around a placeholder that the template also
+        # quotes reach the shell as a literal `"$R/..."`, and `[ ... -nt '"$R/..."' ]` answers "true"
+        # for a path that never exists, so the filter copies everything.
         [Parameter(Mandatory = $true)][string]$LogRoot,
-        # The same kind of expression for the readings root (`"$HOME/camel-work/.readings"`).
+        # The same kind of expression for the readings root (`$readings`, `$root/.readings`).
         [Parameter(Mandatory = $true)][string]$ReadingsRoot,
-        # A shell expression for the stamp this run touched before its plan started. A run directory
-        # older than the stamp belongs to an earlier run the checkout still holds, and copying it here
-        # is how one reading's directory came to carry hundreds of earlier ones. Empty for `-Clean`,
-        # where the whole checkout is going and every reading still in it is worth saving.
-        [string]$Newer = ''
+        # The run id whose reading this is; its directory is copied whatever its times are. Empty only
+        # with `-EveryRun`.
+        [string]$RunId = '',
+        # The same kind of expression for the stamp this run touched before its plan started. A run
+        # directory is this run's when it holds a file newer than the stamp; a directory an earlier run
+        # left in the checkout holds older files only, so it is history and is not copied. Empty only
+        # with `-EveryRun`.
+        [string]$Newer = '',
+        # The caller is removing the checkout (`-Clean`): save every run directory it still holds.
+        [switch]$EveryRun
     )
     if ([string]::IsNullOrWhiteSpace($LogRoot) -or [string]::IsNullOrWhiteSpace($ReadingsRoot)) {
         throw 'camel-remote: the readings save point needs a log root and a readings root'
     }
+    if ($EveryRun) {
+        if (-not [string]::IsNullOrWhiteSpace($RunId) -or -not [string]::IsNullOrWhiteSpace($Newer)) {
+            throw 'camel-remote: the readings save point takes -EveryRun, or a run id and its stamp, not both'
+        }
+    } elseif ([string]::IsNullOrWhiteSpace($RunId) -or [string]::IsNullOrWhiteSpace($Newer)) {
+        throw 'camel-remote: the readings save point needs the run id and the stamp this run touched before its plan (or -EveryRun, which only a checkout that is being removed passes)'
+    }
+
+    # What each caller says before the loop: the run names the run and the stamp, and refuses to save
+    # anything when the stamp is not there -- "I cannot tell this run's reading from the history" is
+    # said out loud, not answered with a silent "copy it all".
+    $head = if ($EveryRun) {
+        @'
+# Every run directory the checkout still holds is saved: the caller is removing the checkout, and
+# anything left behind goes with it.
+'@
+    } else {
+        @'
+# One reading is one run's: its own directory is copied, and a post-stage run's directory is copied too
+# (it holds a file written after this run's stamp), while the history the checkout still holds is not.
+camel_own="RUNID"
+camel_stamp="NEWER"
+if [ ! -f "$camel_stamp" ]; then
+    echo "[camel-remote] readings: this run touched no stamp at $camel_stamp, so the save cannot tell this run's reading from the history the checkout still holds; nothing was copied" >&2
+    exit 2
+fi
+'@
+    }
+    # The guard decides one directory; the rest is one rule for both callers, so "where a reading
+    # lives" has one answer.
+    $guard = if ($EveryRun) {
+        @'
+        # -Clean: the checkout is going, so every run directory it still holds is saved.
+        :
+'@
+    } else {
+        @'
+        # This run's own directory, or a post-stage run's: a file inside it written after the stamp.
+        # The directory's own mtime is not consulted -- on a checkout that has been cleaned and
+        # re-created it is "now" for every directory in the log.
+        if [ "$camel_run" != "$camel_own" ] && [ -z "$(find "$camel_run_dir" -mindepth 1 -newer "$camel_stamp" -print -quit 2>/dev/null)" ]; then
+            continue
+        fi
+'@
+    }
     $text = @'
-if [ -d LOGROOT ]; then
-    for camel_run_dir in LOGROOT/*; do
+if [ -d "LOGROOT" ]; then
+    for camel_run_dir in "LOGROOT"/*; do
         [ -d "$camel_run_dir" ] || continue
         camel_run=$(basename "$camel_run_dir")
         case "$camel_run" in .*|*/*) continue ;; esac
-        # An empty stamp means "every directory" (the -Clean caller); otherwise only a directory this
-        # run wrote is newer than the stamp, and everything older is history the checkout still holds.
-        case 'NEWER' in
-        '') : ;;
-        *) [ "$camel_run_dir" -nt 'NEWER' ] || continue ;;
-        esac
-        mkdir -p READINGS/"$camel_run/late"
-        cp -a -n "$camel_run_dir/." READINGS/"$camel_run/late/" 2>/dev/null || true
+GUARD
+        mkdir -p "READINGS/$camel_run/late"
+        cp -a -n "$camel_run_dir/." "READINGS/$camel_run/late/" 2>/dev/null || true
         echo "[camel-remote] readings: saved run $camel_run from the checkout; its plan and late stages stay readable"
     done
 fi
 '@
-    return $text.Replace('LOGROOT', $LogRoot).Replace('READINGS', $ReadingsRoot).Replace('NEWER', $Newer)
+    # A here-string's content has no line ending of its own; the two halves are joined here.
+    return (($head + "`n" + $text).Replace('LOGROOT', $LogRoot).Replace('READINGS', $ReadingsRoot).Replace('RUNID', $RunId).Replace('NEWER', $Newer).Replace('GUARD', $guard))
 }
 
 # The runs a promotion job record names: its layer run (`layer.run`, written by `promote.mjs` from
