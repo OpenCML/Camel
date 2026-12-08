@@ -45,6 +45,40 @@ if ($flock -notmatch 'yes') {
 $syntax = (& $bashExe -n $scriptUnix 2>&1 | Out-String).Trim()
 Check 'host-slots.sh parses' ($LASTEXITCODE -eq 0) $syntax
 
+# The fingerprint a slot keeps of the tree its build directory came from. What decides the case: one
+# tree packed twice must fingerprint the same whatever its files' times are, a file whose content
+# changed must fingerprint differently even when its time is older than the copy it is compared to,
+# and the directories the slot owns must not be in it -- a build that grows its own build/ must not
+# make the next run think the tree changed.
+$fpRoot = (Join-Path ([System.IO.Path]::GetTempPath()) ('camel-fingerprint-' + [guid]::NewGuid().ToString('n').Substring(0, 8))).Replace('\', '/')
+New-Item -ItemType Directory -Path "$fpRoot/a/src" -Force | Out-Null
+Set-Content -LiteralPath "$fpRoot/a/src/one.cpp" -Value 'int answer() { return 1; }' -Encoding ascii
+Set-Content -LiteralPath "$fpRoot/a/src/two.cpp" -Value 'int two() { return 2; }' -Encoding ascii
+Copy-Item -LiteralPath "$fpRoot/a" -Destination "$fpRoot/b" -Recurse -Force
+Copy-Item -LiteralPath "$fpRoot/a" -Destination "$fpRoot/c" -Recurse -Force
+Copy-Item -LiteralPath "$fpRoot/a" -Destination "$fpRoot/d" -Recurse -Force
+# b: the same content, touched later.
+(Get-Item -LiteralPath "$fpRoot/b/src/one.cpp").LastWriteTime = [datetime]'2026-12-09 00:00:00'
+(Get-Item -LiteralPath "$fpRoot/b/src/two.cpp").LastWriteTime = [datetime]'2026-12-09 00:00:00'
+# c: one file's content changed, and its time put before the copy it is compared to.
+Set-Content -LiteralPath "$fpRoot/c/src/one.cpp" -Value 'int answer() { return 3; }' -Encoding ascii
+(Get-Item -LiteralPath "$fpRoot/c/src/one.cpp").LastWriteTime = [datetime]'2001-01-01 00:00:00'
+# d: the same content plus a build directory the slot owns.
+New-Item -ItemType Directory -Path "$fpRoot/d/build" -Force | Out-Null
+Set-Content -LiteralPath "$fpRoot/d/build/CMakeCache.txt" -Value 'the last tree' -Encoding ascii
+function Fingerprint([string]$dir) {
+    ((& $bashExe -c "bash '$scriptUnix' tree-fingerprint '$fpRoot/$dir' '$fpRoot/$dir.tar' ./build ./out" 2>&1 | Out-String)).Trim()
+}
+$fpA = Fingerprint 'a'
+$fpB = Fingerprint 'b'
+$fpC = Fingerprint 'c'
+$fpD = Fingerprint 'd'
+Remove-Item -LiteralPath $fpRoot -Recurse -Force -ErrorAction SilentlyContinue
+Check 'the fingerprint is a sha256 of the packed tree' ($fpA -match '^[0-9a-f]{64}$') $fpA
+Check "one tree packed twice fingerprints the same whatever its files' times" ($fpA -eq $fpB) "$fpA / $fpB"
+Check 'a changed file fingerprints differently even with an older time' ($fpA -ne $fpC -and $fpC -match '^[0-9a-f]{64}$') "$fpA / $fpC"
+Check "the slot's own build directory is not in the fingerprint" ($fpA -eq $fpD) "$fpA / $fpD"
+
 # `status` must find the slot script where an install puts it: both files in the install directory,
 # with the record beside them. A checkout's own `camel-run.sh` and `host-slots.sh` are copied into a
 # directory of their own and asked there; the record names their bytes, which is what an install's

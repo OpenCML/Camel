@@ -5757,8 +5757,60 @@ if [ '$NoBuild' != 'True' ]; then
     # Which tar it is, and whether it takes --exclude, is said here rather than discovered halfway
     # through a slot tree on a host that has another one.
     echo "[camel-remote] copying the checkout into the slot tree with: `$(tar --version 2>/dev/null | head -n 1)"
-    tar -C "`$R" -cf - --exclude=./build --exclude=./out . | tar -C "`$slot_tree" -xf - ||
-        { echo '[camel-remote] the slot tree could not be copied from the checkout; nothing was built or planned'; exit 2; }
+    # >>> slot_tree_stamp
+    # A slot's build/ belongs to the tree it was configured from, and a slot outlives any one tree: the
+    # next lane in this slot brings different sources, and objects built from the sources it left can
+    # satisfy the link in place of the ones this tree would have produced -- the failure is a symbol
+    # undefined in every source file of this tree, or a build that links against an older shape of a
+    # header. So a slot records the tree its build/ came from, by content, and a tree that is not that
+    # one starts from no build/ at all. A fingerprint of the copies, not of their times: a file whose
+    # content changed can carry a time older than the object built from it, and the time would say
+    # nothing changed.
+    #
+    # The fingerprint is the checksum of one archive of the sources, with the times taken out of its
+    # headers and its entries in name order: the same sources packed twice are the same bytes, and one
+    # changed file is not. What is in it is what the objects are built from -- every source in the
+    # tree -- and what is out of it is what the slot owns or what is not built from at all: build/
+    # and out/ (the slot's own, and they change every build) and the repository under .git (metadata,
+    # not sources; a run's own git commands rewrite it, so it would say a tree changed when nothing
+    # did).
+    #
+    # The record lives beside the slot's tree and not in it (one file per slot, build-<slot>.tree, next
+    # to the build-<slot>/ directory): the tree is read as a git worktree, and a file of the tool's
+    # inside it would be an untracked change in every reading taken there. Out here it is not hidden
+    # from that count by an exclude -- it is simply not in the tree the count is taken in.
+    slot_stamp="`$slot_tree.tree"
+    slot_tar="$remoteScratch/slot-tree.tar"
+    if tree_fp=`$(bash "`$R/internal/tools/host-slots.sh" tree-fingerprint "`$R" "`$slot_tar" ./build ./out ./.git); then
+        last_fp=`$(cat "`$slot_stamp" 2>/dev/null || echo none)
+        if [ "`$tree_fp" != "`$last_fp" ]; then
+            # Said before the clear, so a build's log names the reason its first compile is a cold one.
+            echo "[camel-remote] this slot's build belongs to another tree (this tree `$tree_fp)"
+            echo "[camel-remote] the build/ it holds was made from `$last_fp; clearing it and building from scratch"
+            rm -rf "`$slot_tree/build"
+        else
+            echo "[camel-remote] this slot's build is this tree's (`$tree_fp): keeping build/"
+        fi
+        # Two packs of the same tree, for two different questions. The record asks what the content is, so
+        # its archive has the times taken out of it and the entries in name order: the same sources pack
+        # the same twice. The copy asks what the build reads, so its archive keeps the times it carries:
+        # a file whose content did not change keeps a time older than the object built from it, and the
+        # build then does not compile it again -- without that, every run in a slot compiles the whole
+        # tree again and keeping build/ buys nothing. What decides whether build/ is kept is the record
+        # and not the copy's times: a file whose content changed can carry a time older than the object
+        # built from it, and that tree must still be built from nothing.
+        tar -C "`$R" -cf - --force-local --exclude=./build --exclude=./out . | tar -C "`$slot_tree" -xf - ||
+            { echo '[camel-remote] the slot tree could not be copied from the checkout; nothing was built or planned'; exit 2; }
+        rm -f "`$slot_tar"
+        printf '%s\n' "`$tree_fp" > "`$slot_stamp"
+        # An earlier shape of this record lived inside the tree (a dotfile, so the prune above did not
+        # remove it): taken out of the tree here, so the tree is left with nothing of the tool's in it.
+        rm -f "`$slot_tree/.camel-slot-tree"
+    else
+        echo "[camel-remote] the checkout could not be fingerprinted for the slot tree; nothing was built or planned" >&2
+        exit 2
+    fi
+    # <<< slot_tree_stamp
     # The three names that used the checkout by path now name the slot's tree: the root the build and
     # the plan run in, the install this run reads, and the cache's base (the source sits at the same
     # relative place in every slot tree, so a file hashes the same whatever the lane's checkout is).
