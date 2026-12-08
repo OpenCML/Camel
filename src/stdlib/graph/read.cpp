@@ -11,8 +11,8 @@
 
 #include "camel/passes/opt/constant_bytes.h"
 
+#include "camel/graph/nodekind.h"
 #include "handle.h"
-#include "nodekind.h"
 #include "regionkind.h"
 #include "resolve.h"
 #include "txn.h"
@@ -795,18 +795,29 @@ GraphId calledGraphOf(const GCGraph &graph, gc_node_ref_t call) {
         return kInvalidGraphId;
     }
     const gc_node_ref_t target = with.front();
-    const GCNode *value        = graph.node(target);
-    if (value == nullptr || value->kind == GCNodeKind::Dead) {
+    // The view answers both halves of this read -- whether the place is a node of the graph at all
+    // (a removed record is not: `contains`) and, when it is, which kind it is -- so the record
+    // itself is not read here. The ten kinds are written out and no `default:` follows: a kind
+    // added later is a compile error (`-Wswitch`) rather than a silent "not a callee".
+    if (!graph.view().contains(target)) {
         return kInvalidGraphId;
     }
-    switch (value->kind) {
-    case GCNodeKind::Func:
+    switch (graph.view().kindOf(target)) {
+    case camel::graph::NodeKind::Func:
         return graph.calleeIdOf(target);
-    case GCNodeKind::Data:
+    case camel::graph::NodeKind::Data:
         return graph.staticFunctionGraphOf(target).graph;
-    default:
+    case camel::graph::NodeKind::Port:
+    case camel::graph::NodeKind::Oper:
+    case camel::graph::NodeKind::Call:
+    case camel::graph::NodeKind::Bind:
+    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Gate:
+    case camel::graph::NodeKind::Loop:
+    case camel::graph::NodeKind::Each:
         return kInvalidGraphId;
     }
+    return kInvalidGraphId;
 }
 
 /// The graph a CALL or FUNC node names, null for any other node. A node of the draft being

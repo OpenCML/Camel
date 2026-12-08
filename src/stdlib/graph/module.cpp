@@ -9,9 +9,9 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/type/native.h"
+#include "camel/graph/nodekind.h"
 #include "facts.h"
 #include "handle.h"
-#include "nodekind.h"
 #include "probe.h"
 #include "read.h"
 #include "regionkind.h"
