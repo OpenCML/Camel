@@ -24,7 +24,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "tree_library_and_ckpt_run_together"
-desc = "`tree_paths`, `tree_map`, `tree_reduce` and `tree_unzip` are the Camel tree library (`stdlib/tree.cml`); only `tree_leaves` is still a native intrinsic of `ckpt`. A program importing both runs and gets the same values the old single module gave."
+desc = "`tree_paths`, `tree_map`, `tree_fold` and `tree_unzip` are the Camel tree library (`stdlib/tree.cml`); only `tree_leaves` is still a native intrinsic of `ckpt`. A program importing both runs and gets the same values the old single module gave."
 kind = "behavior"
 case = "../../../cases/modules/tree_library.cml"
 args = ["${case}", "std::nvm"]
@@ -55,7 +55,7 @@ verify_script = """
 const ops = input.normalized.stdout.split('\n').filter((line) => line.startsWith('OPERATOR ')).map((line) => JSON.parse(line.slice('OPERATOR '.length)))
 const names = new Set(ops.map((op) => op.name))
 assert(names.has('tree_leaves'), 'ckpt lost tree_leaves, the one tree operator that is still native')
-for (const name of ['tree_map', 'tree_reduce', 'tree_unzip']) {
+for (const name of ['tree_map', 'tree_fold', 'tree_unzip']) {
   assert(!names.has(name), name + ' is still a native operator: it belongs to stdlib/tree.cml')
 }
 assert(!names.has('tree_paths'), 'tree_paths is still a native operator: it belongs to stdlib/tree.cml')

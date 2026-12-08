@@ -3,7 +3,7 @@
 
 // The native module `ckpt`: the checkpoint operators (`save_tree`, `load_tree`) and the one tree
 // operator that is not written in Camel yet (`tree_leaves`, which needs value-tuple expansion).
-// `tree_map`, `tree_reduce` and `tree_unzip` are in `stdlib/tree.cml`: the compiler expands them
+// `tree_map`, `tree_fold` and `tree_unzip` are in `stdlib/tree.cml`: the compiler expands them
 // from their Camel bodies like any other function, with no intrinsic left here.
 // The module is not called `tree`: `stdlib/tree.cml` is the Camel tree library, and a `.cml`
 // beside a same-named `.cmo` would be that native module's declaration file instead of the
