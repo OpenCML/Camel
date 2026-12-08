@@ -1346,9 +1346,26 @@ async function runWorker(flags) {
     const beat = setInterval(() => updateJob(dir, {}), config.heartbeatInterval * 1000)
     const setPhase = (phase) => {
         phaseNow = phase
-        appendLog(dir, `[phase] ${phase}`)
         const job = readJob(dir)
-        updateJob(dir, { phase, phases: { ...(job?.phases || {}), [phase]: { startedAt: new Date().toISOString() } } })
+        // The phase is on disk before the step it names starts, not after it ends: a worker ended
+        // between the two -- on this host ended with no chance to run anything of its own -- leaves the
+        // phase it had entered, and a writer that recorded the phase afterwards would leave the previous
+        // one behind.
+        const startedAt = new Date().toISOString()
+        updateJob(dir, { phase, phase_started_at: startedAt, phases: { ...(job?.phases || {}), [phase]: { startedAt } } })
+        appendLog(dir, `[phase] ${phase}`)
+    }
+    // The plan the layer is in, as the layer itself announces it (`[PLAN] <path>: <label>`): the same
+    // name goes into the job, once, when it changes. A worker that stops in the middle of a layer then
+    // leaves the plan it had reached on disk beside the phase, and the log's last case line says which
+    // case of it was running.
+    let planNow = ''
+    const readingPlan = (line) => {
+        const found = /\[PLAN\]\s+(\S+?):/.exec(line)
+        if (!found || found[1] === planNow) return
+        planNow = found[1]
+        updateJob(dir, { plan: planNow, plan_started_at: new Date().toISOString() })
+        appendLog(dir, `[plan] ${planNow}`)
     }
     // The runner writes its summary into its own run directory under test/results/log on the host;
     // `-FetchFile summary.json -FromThisRun` brings this invocation's own run's copy back to
@@ -1397,7 +1414,7 @@ async function runWorker(flags) {
         // The reading is taken here, on the tip: the merge batch no longer takes one for a promotion to
         // reuse, so the layer run is the only source and there is no second path to keep in step.
         const layerStarted = Date.now()
-        const layer = await children.run(fill(config.layer, values), { label: 'layer', cwd: tree, limitSeconds: config.layerTimeout })
+        const layer = await children.run(fill(config.layer, values), { label: 'layer', cwd: tree, limitSeconds: config.layerTimeout, onLine: readingPlan })
         if (layer.error) throw new Error(`the layer command could not run: ${layer.error.message}`)
         appendLog(dir, `[layer] exit ${layer.code}`)
         // Which run the layer started, by the name the tool printed for it (before the plan, beside

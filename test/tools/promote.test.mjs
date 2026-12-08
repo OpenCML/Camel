@@ -191,6 +191,16 @@ fs.appendFileSync(scenario.pids, JSON.stringify({ stub: process.pid, grandchild:
 // promotion reads the reading by this name, not by which file was written last.
 const runName = scenario.runName ?? '20261129_000000_1_test'
 if (!scenario.noRunName) console.log('[camel-remote] run name: ' + runName)
+// What a layer run prints as it goes: a plan line when it enters a plan, a case line when it starts
+// one. The fixture prints them so a run that is ended in the middle leaves the same shape of log a
+// real one does -- the last line is the case that was running, and the plan line above it is its plan.
+for (const step of scenario.progress ?? []) {
+    console.log('[PLAN] ' + step.plan_path + ': ' + step.plan)
+    for (const name of step.cases) {
+        console.log('[PASS] ' + name + ' (10 ms)')
+        await new Promise((resolve) => setTimeout(resolve, step.ms ?? 200))
+    }
+}
 await new Promise((resolve) => setTimeout(resolve, scenario.layerMs))
 grand.kill()
 const fetched = worktree + '/test/results/fetched'
@@ -362,6 +372,19 @@ async function waitForPids(s) {
     // The worker has recorded the stub's own process by the time the stub has been running a moment.
     for (let i = 0; i < 50 && !(status(s).children || []).length; i += 1) await sleep(200)
     return pidsOf(s)
+}
+
+// A worker writes its own pid into `job.json` a moment after `start` returns. A test that kills the
+// worker has to wait for that record, not for the stub the worker started: both are written by the
+// same process, and which lands first is the worker's business, not the test's.
+async function waitForWorker(s, ms = 30000) {
+    const stop = Date.now() + ms
+    let job = status(s)
+    while (Date.now() < stop && !job.worker?.pid) {
+        await sleep(200)
+        job = status(s)
+    }
+    return job
 }
 
 async function gone(pids) {
@@ -722,8 +745,9 @@ if (want('worker')) {
     const s = scenario({ layerMs: 120000 })
     promote('start', s.args)
     const pids = await waitForPids(s)
-    const job = status(s)
-    hardKill(job.worker.pid)
+    const job = await waitForWorker(s)
+    check('the worker is recorded before it is killed', Boolean(job.worker?.pid), `${job.phase} ${JSON.stringify(job.worker ?? null)}`)
+    if (job.worker?.pid) hardKill(job.worker.pid)
     await sleep(500)
     // Where a child dies with the parent that started it (Windows puts children in a job object that
     // ends them), the hard kill leaves nothing to clean up; elsewhere the stub and its grandchild
@@ -1599,6 +1623,51 @@ if (want('ended')) {
         again.code === 2 && /is not published/.test(again.err) && /not finished/.test(again.err) && /SIGTERM/.test(again.err),
         again.err,
     )
+}
+}
+
+// ---- 13. a worker ended with no chance to run anything: what the disk says it was doing
+if (want('progress')) {
+{
+    // This host ends a worker with `taskkill /F` (Stop-Process), which runs nothing inside the
+    // process -- no handler can write a last word. What is read afterwards is therefore what was
+    // written before the phase started, and that is the point of writing the phase and the plan on
+    // entry: the phase, the plan and the log's last line together name phase, plan and case.
+    const s = scenario({
+        layerMs: 60000,
+        progress: [{ plan: 'p', plan_path: 'test/plans/p.plan.toml', cases: ['p/ok', 'p/old_red', 'p/known', 'p/more'], ms: 700 }],
+    })
+    promote('start', s.args)
+    const job = await waitForWorker(s)
+    const logFile = path.join(s.state, 'promotion', job.id, 'worker.log')
+    let caseLine = ''
+    for (let i = 0; i < 150 && !caseLine; i += 1) {
+        const text = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : ''
+        caseLine = text.split('\n').reverse().find((line) => /\[PASS\] p\//.test(line)) ?? ''
+        if (!caseLine) await sleep(200)
+    }
+    hardKill(job.worker.pid)
+    await sleep(800)
+    const after = JSON.parse(fs.readFileSync(path.join(s.state, 'promotion', job.id, 'job.json'), 'utf8'))
+    const lines = fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean)
+    const tail = lines[lines.length - 1]
+    const planLine = [...lines].reverse().find((line) => line.includes('[plan] ')) ?? ''
+    check(
+        'a worker killed with no chance to run anything leaves the phase it was in',
+        after.phase === 'measure' && typeof after.phase_started_at === 'string',
+        `${after.phase} ${after.phase_started_at}`,
+    )
+    check('and the plan it had reached, in the job', after.plan === 'test/plans/p.plan.toml', String(after.plan))
+    check(
+        'and the log names the plan and the last case that was running',
+        /\[plan\] test\/plans\/p\.plan\.toml/.test(planLine) && /\[PASS\] p\/[a-z_]+/.test(tail),
+        `${planLine} || ${tail}`,
+    )
+    check('and no [ended] line, because the process had no chance to write one', !lines.some((line) => line.includes('[ended]')), tail)
+    // What the next start sees: `status` reaps the ended worker and frees the lock.
+    const reaped = status(s)
+    check('status reports the killed worker and frees the lock', reaped.phase === 'dead' && !fs.existsSync(path.join(s.state, 'promotion', 'lock')), `${reaped.phase}`)
+    promote('cancel', ['--repo', repo, '--state-dir', s.state])
 }
 }
 
