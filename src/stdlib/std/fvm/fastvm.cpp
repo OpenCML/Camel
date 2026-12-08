@@ -1921,7 +1921,7 @@ size_t FastVMSchedPass::graphEntryPc(camel::runtime::GCGraph *graph) {
     GUARD(graph != nullptr, "Runtime graph is null.");
     auto pc = fastVmEntryPcOf(graph);
     if (!pc) [[unlikely]] {
-        // RQ1-R7's "first execution of a new version": a version that has no entry point has never
+        // The "first execution of a new version" phase: a version that has no entry point has never
         // run, so this call is its first execution, and the phase measures what that first
         // execution costs here -- giving the new version its bytecode (`compileLate`, which also
         // opens `fvm:bytecode`, and is a part of this phase and not a second reading of it). A

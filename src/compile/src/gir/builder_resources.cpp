@@ -901,7 +901,7 @@ bool Builder::draftKeyOf(
     // the handle's value instead (the `h<value>` `handleKeyOf` gives) made `erase(n)` inside a
     // callback and `commit(d)` beside it two resources: the draft was committed before the
     // callback's edit ran, and `graph.erase` answered "the draft was committed or aborted already"
-    // (internal/collab/g3-block-callback-erase.zh.md). The handle a statement took from the draft
+    // that way. The handle a statement took from the draft
     // is a node handle, and which draft it came from cannot be proved once it has been through a
     // callback parameter, so the one key stands for the draft of this body. Two drafts open in one
     // body are then read as one: that is the conservative side (an order edge added, never one
