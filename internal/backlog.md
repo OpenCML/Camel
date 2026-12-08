@@ -4502,3 +4502,9 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **为什么会漏而不响**：标签推送是发布流程的**最后一步且不挡 `develop` 快进**（157 的 `develop` 已在 13:06:30 推上去、`origin/develop is afc3d3ba72` 13:09:10 确认），所以“发布成功”的判据（`develop` 前进了）成立，而**标签失败只写在 worker 日志里**，没人读。
   **处置**：① **不手工 `git push` 标签**——标签是“这一轮读了哪颗尖”的唯一机器可读记录，手工推会绕过发布入口；② 先查 `promote.mjs` 有没有 tag 重试入口（`publish --job` 或单独子命令），有就按它补推 154–157，没有就记为元层缺陷、由决策者决定加不加重试；③ **判据**：补推后 `ls-remote --tags` 与本地 `tag -l` 这 8 个 sha 逐个相等。
   **顺带一条正面的读数**：157 `verdict: no new red`，`total 8154 / pass 7960 / fail 105 / skip 75 / skipped by build 43 / known failures 5 / not comparable 9 / timed out 5 (of 8 first-pass) / killed by a signal 1 / re-run 8 / re-run passed 0`，`measure 39m28s`、`total 46m50s`；记录面 `record/promotion-157-afc3d3ba7291` 已推（`18c007a59c`），**要作为 records-only merge 落尖**。
+
+- **`C-1208-379`（12-08 夜，loop 面三条枝同时卡在同样四个头文件上，需要同一个车主重解）：**
+  **读数**：`lane/release-0-3-0-loop-slot-builder-2 @ 0699123fbe`（5 笔、ahead 5、**behind 302**、**无工作树、无经手人**、末笔 `2026-12-08 09:09`，交回已等 12.1 小时）；对现尖 `d539d7ffad` 的 `merge-tree` **rc=1**，冲突四处：`src/kernel/include/camel/runtime/exec_plan.h`、`…/runtime/loop.h`、`src/stdlib/std/exec/include/camel/execute/loop_driver.h`、`…/execute/loop_frame.h`。**这与 `loop-readers-delete @ 73bec40cd9` 的四处冲突逐个同名** ⇒ **不是两条枝各自的问题，是 loop 面今天被改过之后，这两条旧交付都要重解同一组头文件。**
+  **处置**：两条都**只打存档标签、不落尖、不删枝**（`wip/loop-slot-builder-2-0699123f`、`wip/loop-readers-delete-73bec40c`）；**开一条“loop 面重解”的活给一个车主**（谁领谁做，别两条各解一遍：同一组头文件、同一处语义，分两次解就是两份真相）。
+  **判据（接手人）**：`merge-tree --write-tree <尖> <枝>` rc=0；`diff --stat <merge-base>..HEAD` 只剩该枝自己的面；`check-process-traces` 对自己范围干净；生成面不手改。**两枝一起解时，先解 `loop-slot-builder-2`（它 5 笔、内容是“位置取参的 loop 报缺参”“body 不交接时报而不是解引用”“删掉六个没人调的读者”），再看 `loop-readers-delete` 的“收集 loop 的值是它的状态与收集到的数组”是否被它吸收**——若吸收，第二条整体作废，不硬合。
+  **今晚的账**：`unmerged lane/` 里 loop 面占两条，都不挡分支闸（<20），但**都超过 12 小时上限**，所以必须有一条“判了它”的记录——本卡就是那条记录：**判“等一个车主重解”，不是“无用”**。
