@@ -4400,3 +4400,14 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **⇒ 两头都堵：转换这一族不是"未含"，是承重**。它要么**整套换算**（执行器、表按 `std:` 键取、`prelude` 一起），要么**连过渡分支一起留**；前者就是 `C-1208-313` 的真实内容。
   **这一条的方法论**："改名"看起来是机械的，但**一个名字由谁实现决定了它能不能改**——`op/ftoi` 的实现不在模块里，在 C++ 的 `builtin.cpp`（`:op/` 前缀是拼出来的），所以"改拼法"等于"改实现"。
   **处置**：`lane/release-0-3-0-core-operator-uri` 停在"其它族规范 + 过渡分支保留"，**转换族不动**；整套换算单独立项（`C-1208-313`）。
+
+- **`C-1208-361`（12-08，测试/布局）：一个用例脚本按"树根在第五层"算相对路径，树搬进 `.slots/build-N` 之后必然红**。
+  **现象**：`op_record.uses_reach_the_record` 报 `Cannot open file /home/zjwei/camel-work/.slots/test/cases/modules/stdlib/registry_all.cml` + `camel inspect --ops exited 1`。**整份日志只此 1 条、逐趟复现**（15:49 那趟同一条），`[TREE] state=dirty` 与 `provenance` 都是 0 ⇒ **不是"下一趟把槽清空"，是确定性红**。文件其实在：`ls .slots/build-0/test/cases/modules/stdlib/registry_all.cml` → 存在。
+  **机制**：该用例走 `test/cases/modules/oprecord_uses.py`，用 `ROOT = dirname×5(os.path.abspath(__file__))` 求树根；树在 `.slots/build-N` 里时**多套了一层**，`ROOT` 落成 `.slots`，相对路径 `test/cases/modules/stdlib/registry_all.cml` 就拼成 `.slots/test/cases/...`。树还在 `camel-work/<lane>` 时同一算式算成 `camel-work`（同样不对，只因 runner 传绝对路径才没触发）。**这是 `build-tree-per-slot` 改布局后的新副作用**，不是并发。
+  **处置**（工具/测试面，归决策者那层）：① 由 `__file__` 反推树根改成"往上找到含 `.opencmlrc` 的那一层"（比硬编码层数稳）；或 ② runner 一律传绝对路径。**判"作废"与判"红"要分开**：一趟里出现"整层读不到/`[TREE]` 脏/`provenance` 脏"是作废，出现"某一条用例在自己的算式上必然红"是红——今晚一度要按前者处理这一条，差别是一趟好读数的代价。
+
+- **`C-1208-362`（12-08，红账）：晋级 155 判 `new red`，16 条，尚未归因**（卡在发布前，先认领再带着发）。
+  **读数（`promote.mjs status` 原文，job `20261208-081714-c965327f`，`phase done`、`elapsed 32m09s`、`tip c965327f07`）**：`verdict: new red`，对比 `2026-12-08-promotion-154-reds.tsv`；层 `all`（因 `src/stdlib/std/cml/cml.cpp` 变更）；`backends: all -- all`。
+  **16 条**：`modules.graph regions_after_inlining`、`modules.graph_facts rewrite_inline`、`modules.tiles resident_opaque_capture_pair`、`opt.algebra library.laws.graph`、`opt.camel_inline_order_edge camel_inline.two_call_sites.order_edge_and_boundary`、`opt.camel_optimize camel_optimize.rounds.{by_camel,by_cpp,max_rounds,one_round_is_not_enough}`、`opt.camel_passes camel_passes.{cse.after_inline.by_cpp,dce.by_cpp}`、`opt.cxx_isolation cxx_isolation.inline_figure1.by_cpp`、`opt.generic {fold_cast.failing_is_kept,simplify_growth_budget.table_is_not_an_owner}`、`opt.splice_place nn_grad_check.spliced_body_chain_is_one_chain`、`trans.pass_dump dump_after_each_pass`。
+  **范围**：`promote` 点名的合并在 `37ebecb970..c965327f07`（`c965327f07` 生成物、`718834475c` 合 `prl-each-no-fallback`、`37ebecb970` 合 `run-script-comment`）；但 155 与 154 之间差的是 **73 笔**，所以**这 16 条最可能来自那 73 笔里的、而不是最后一笔**。
+  **处置**：① 先按"已认领"记（本卡），**发布不因它停**；② 归因派一条只做这件事的车道：在 `develop 1161fe8a95` 与尖上各跑这 16 条点名（`-Entry` 点名，不是整层），先分"154 基线漏记"与"真新红"，再对 `37ebecb970..c965327f07` 逐笔 `--range` 二分；③ 不许为了让它们变绿改语义。
