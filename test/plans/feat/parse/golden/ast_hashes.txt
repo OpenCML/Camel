@@ -4376,7 +4376,7 @@ ed1726e1cc27dfee ok test/cases/modules/stdlib/array_basic.cml
 bbaf5bf553e6557a ok test/cases/modules/stdlib/array_large.cml
 5cb11ad17b45e75c ok test/cases/modules/stdlib/array_merge_kernels.cml
 2a5d1ceb7a288103 ok test/cases/modules/stdlib/array_reduction_arms.cml
-01d3bda59cdf6509 ok test/cases/modules/stdlib/array_reduction_complex_reduce.cml
+78c27041ef627d49 ok test/cases/modules/stdlib/array_reduction_complex_reduce.cml
 4a7b6d992d047d7c ok test/cases/modules/stdlib/array_reduction_kernels.cml
 79214448c14dec74 ok test/cases/modules/stdlib/array_sort_kernels.cml
 85d73031d6f6f5dd ok test/cases/modules/stdlib/array_sort_no_declaration.cml
@@ -5434,6 +5434,7 @@ cdd4bc10504581ac ok test/cases/transforms/split/split_int_parameter_slot.cml
 dfe6257d612fe77a ok test/cases/transforms/split/split_linear_across_a_call.cml
 d1dd5f02129d2526 ok test/cases/transforms/split/split_linear_in_dx.cml
 c3ad4ae363689881 ok test/cases/transforms/split/split_loop_taped_rounds.cml
+f6d1e98e20b92cc9 ok test/cases/transforms/split/split_loop_two_collections_not_lifted.cml
 6900c27f3e2d8f8a ok test/cases/transforms/split/split_loop_value_projected.cml
 e84f677c69837b7f ok test/cases/transforms/split/split_print.cml
 f29af9d61a5a43a1 ok test/cases/transforms/split/split_product_chain.cml
