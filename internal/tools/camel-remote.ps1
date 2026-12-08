@@ -3637,9 +3637,9 @@ while :; do
             export CAMEL_TEST_TMP="`$HOME/$($cfg.hostWorkRoot)/.slots/test-tmp-`$CAMEL_SLOT_INDEX"
             echo "[camel-remote] test slot `$slot_try"
             # The plan's half of the reading. The test slot's own name in this block is
-            # `CAMEL_SLOT_INDEX` -- it is the one slot this child holds -- and reading
-            # `CAMEL_SLOT_TEST_INDEX` here would print `none` forever: that name is set by nothing
-            # in this child, which is why the second half of this line used to arrive as `none`.
+            # ``CAMEL_SLOT_INDEX`` -- it is the one slot this child holds -- and reading
+            # ``CAMEL_SLOT_TEST_INDEX`` here would print ``none`` forever: that name is set by nothing
+            # in this child, which is why the second half of this line used to arrive as ``none``.
             echo "HOST_SLOTS_HELD=`${CAMEL_SLOT_BUILD_INDEX:-none}/`${CAMEL_SLOT_INDEX:-none}"
             echo "[camel-remote] plan scratch: `$CAMEL_TEST_TMP"
             slot_taken=1
@@ -4214,7 +4214,7 @@ else
         for gpu_dir in `$(printf '%s\n' "`$gpu_clean" | sed -nE 's/^[[:space:]]*\[INFO\] full output: (\S+).*/\1/p'); do
             gpu_case=`$(basename "`$gpu_dir")
             # The three files are all written for a failing case and a diagnostic may land in any of
-            # them: a refusal written to stdout, a Python assertion to stderr. `resident_graph_transfers`
+            # them: a refusal written to stdout, a Python assertion to stderr. ``resident_graph_transfers``
             # asserts `p.stderr` on a program whose refusal went to stdout, so its output.txt carries
             # the assertion and not the code -- reading only output.txt made it look like a red for a
             # different reason than the one recorded, which was this reading's own error.
@@ -4333,7 +4333,7 @@ else
         gpu_evidence=''
     fi
     rm -f '$gpuReadingFile'
-    # `state` is what the local side ratchets on: `read` is a reading, the other two are "the layer
+    # ``state`` is what the local side ratchets on: ``read`` is a reading, the other two are "the layer
     # was not read" (a busy host, a runner that said nothing), which is never turned into a red.
     echo "check=$($gpuObservationName) total=`${gpu_total:-unknown} pass=`${gpu_pass:-unknown} fail=`${gpu_fail:-unknown} skip=`${gpu_skip:-unknown} refused=`${gpu_refused_count:-0} red=[`${gpu_red}] red_more=`${gpu_more:-0} seconds=`${gpu_seconds:-0} state=`${gpu_state:-read} mode=report"
     # The reading says which cases are red; this line says why each one is. It is a second line on
@@ -5125,7 +5125,7 @@ case "`$freekb" in
         # every lane's afternoon. The reading is taken again afterwards, because what decides whether the
         # build may start is the free space now, not the number that asked for the reclaim.
         if [ "`$freekb" -lt '$($MinFreeGb * 1048576)' ]; then
-# The retention is `internal/tools/reclaim-runs.sh`'s (`retention_days=2`, its line 24) and it is the
+# The retention is ``internal/tools/reclaim-runs.sh``'s (``retention_days=2``, its line 24) and it is the
 # same literal at both places; the two comments name each other instead of a shared file, because the
 # host has no checkout of this tree to read one from.
 reclaim_readings "`$HOME/$($cfg.hostWorkRoot)/.readings" '$($readingsRefNames -join ' ')' '$($readingsRefTrusted)' '2' '$($DryRun.ToString())' "`$HOME/$($cfg.hostWorkRoot)/.records"
@@ -5881,7 +5881,7 @@ build_started_s=`$(date +%s)
 # The build slot is not given back with the build. Every stage after this line -- the tree-state
     # check, the plan, the gpu observation, the checkers and the readings' packing -- reads the tree
     # this build wrote, and the run that takes this slot deletes that tree and copies another one in
-    # its place (`rm -rf` then tar, in the build block above). A build that ends and a plan that is
+    # its place (``rm -rf`` then tar, in the build block above). A build that ends and a plan that is
     # still reading must not be two runs on one tree, so the slot goes back at the end of this script,
     # where the readings are in.
     # Whether the cache carried this build: its hit rate, size and evictions, on one line.
