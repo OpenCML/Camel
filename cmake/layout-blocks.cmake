@@ -444,9 +444,16 @@ function(camel_layout_add_blocks)
             # (`docs/design/...`/`libcamel-split-design` 5.1 item 4). What is left of
             # `src/tools/profiler` is `main.cpp`, the source of the `camel-pr` executable, which no
             # block owns.
+            #
+            # The AST code generator is not here either: it is the reading side of `camel --gen`,
+            # so `camel-cli` compiles it in its own source list and the library every other tool
+            # links no longer carries a tool's implementation. The glob stays so a directory that
+            # comes back under `src/tools/codegen/source/` is named here and then ruled out in the
+            # open, rather than silently joining the library again.
             file(GLOB_RECURSE _sources
                 "${PROJECT_SOURCE_DIR}/src/tools/codegen/source/*.cpp"
             )
+            list(FILTER _sources EXCLUDE REGEX "/tools/codegen/source/")
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
         endif()
         if(NOT _sources)
