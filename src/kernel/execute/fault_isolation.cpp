@@ -5,8 +5,8 @@
 
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/composite/func.h"
-#include "camel/core/type/text.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/text.h"
 #include "camel/utils/type.h"
 
 #include <format>
@@ -21,7 +21,8 @@ namespace {
 /// The result type of a marked call of a function whose result type is `calleeResult`: `T` gives
 /// `T!`, and a function that already returns `U!` gives `U!`, because there is no `U!!`.
 Type *isolatedResultType(Type *calleeResult) {
-    if (calleeResult->code() == TypeCode::Tuple && tt::as_ptr<TupleType>(calleeResult)->isFallible()) {
+    if (calleeResult->code() == TypeCode::Tuple &&
+        tt::as_ptr<TupleType>(calleeResult)->isFallible()) {
         return calleeResult;
     }
     return TupleType::fallible(calleeResult);
