@@ -3296,7 +3296,7 @@ std::optional<bool> JvpLift::liftCall(
     [[maybe_unused]] gc_node_ref_t ref, [[maybe_unused]] const rt::GCNode *node,
     [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase) {
     // A `Call` node is a call **through a value**: the callee is a value the body reads
-    // (its first `with` input -- `nodevm.cpp#NodeVM::call` reads
+    // (its first `with` input -- `nodevm.cpp#NodeVMSchedPass::run` reads
     // `withInputs().front()`), and which graph that value stands for is a question only
     // the run time answers: at lift time the value's graph is not known yet, and only
     // the run time knows it.
@@ -3547,8 +3547,8 @@ std::optional<bool> JvpLift::liftCall(
         transaction.edit().setNormInputs(made, arguments);
     }
     std::vector<gc_node_ref_t> callWith;
-    // The first `with` input is the callee value (`NodeVM::call` reads
-    // `withInputs().front()`): the callee value's lifted self, from either route above.
+    // The first `with` input is the callee value (`nodevm.cpp#NodeVMSchedPass::run`
+    // reads `withInputs().front()`): the callee value's lifted self, from either route above.
     callWith.reserve(1 + carries.size());
     callWith.push_back(liftedValue);
     callWith.insert(callWith.end(), carries.begin(), carries.end());

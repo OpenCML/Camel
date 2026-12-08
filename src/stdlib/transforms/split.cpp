@@ -238,10 +238,10 @@ camel::core::type::FunctionType *liftedSignatureOf(const camel::core::type::Type
 }
 
 /// The **type** of the function value a call through a value names. A `Call` node's callee is its
-/// first `with` input (`nodevm.cpp#NodeVM::call` reads `withInputs().front()`), and that value's
-/// type is the only thing a cut can read about it: which graph it stands for is answered when the
-/// program runs, so the halves name the signature and call the transform that answers the graph --
-/// `split(v)` -- instead of reading it.
+/// first `with` input (`nodevm.cpp#NodeVMSchedPass::run` reads `withInputs().front()`), and that
+/// value's type is the only thing a cut can read about it: which graph it stands for is answered
+/// when the program runs, so the halves name the signature and call the transform that answers the
+/// graph -- `split(v)` -- instead of reading it.
 camel::core::type::FunctionType *
 callValueSignatureOf(const camel::graph::GraphView &view, gc_node_ref_t ref) {
     if (!view.contains(ref) || view.kindOf(ref) != camel::graph::NodeKind::Call ||

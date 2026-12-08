@@ -15,8 +15,11 @@
 //   node scripts/check-doc-links.mjs --citations  every *.md path cited anywhere in the tree — in a
 //                                               document, a code or .cml comment, a plan — exists, and
 //                                               every `path#Symbol` citation names a file that exists
-//                                               and contains that symbol; a citation with a line number is a
-//                                               defect, because a line number moves with every edit
+//                                               and still names that symbol: a qualified name as
+//                                               written, or its last component inside the declaration
+//                                               of the class it qualifies; a citation with a line
+//                                               number is a defect, because a line number moves with
+//                                               every edit
 //   node scripts/check-doc-links.mjs --citations --root DIR
 //                                               check a fixture tree instead of the repository
 //   node scripts/check-doc-links.mjs --self-test  a cache or virtual-environment directory beside
@@ -349,8 +352,15 @@ function checkTechnicalIndex() {
 // into an allowlist of citations that no longer matched. What the check can know is that the file
 // exists and that it names the symbol. It cannot know that the symbol still supports what the
 // sentence says about it; no check can, because the sentence is prose. A bare line shorthand is a
-// line citation too and fails the same way. A symbol may be written qualified (`Builder::buildArm`);
-// the last component is what a definition carries, so either form is accepted when the file names it.
+// line citation too and fails the same way.
+//
+// A symbol may be written qualified (`Builder::buildArm`), and the qualification is part of the
+// claim: a member is written inside its class without it, so the file is asked for the qualified
+// name as written, and then for the last component inside the declaration of the class, struct,
+// union or enum the qualifier names (a Python class's body is its indented lines). Asking for the
+// last component anywhere in the file was enough to keep five deleted members of one class cited:
+// each name still existed as another class's member in the same header, so every citation passed
+// while the sentence named something the class no longer had.
 //
 // A path with a quoted anchor (`path # "text"`) belongs to the old mechanism and is not special:
 // the anchor is ordinary prose to this check.
@@ -465,12 +475,61 @@ function checkCitations() {
         if (!textCache.has(file)) textCache.set(file, fs.readFileSync(file, 'utf8'))
         return textCache.get(file)
     }
+    // The declaration's body: the braces a C-like language puts around its members, and the indented
+    // lines a Python class has instead -- a first version looked for braces in every language and
+    // reported a Python class as one whose body it could not read, which is a red on a symbol that
+    // is there. `null` when the declaration has no body here (a forward declaration, `class
+    // LoopView;`), which is not evidence either way.
+    const braceBlock = (text, from) => {
+        const open = text.indexOf('{', from)
+        if (open < 0) return null
+        let depth = 0
+        for (let j = open; j < text.length; j++) {
+            if (text[j] === '{') depth++
+            else if (text[j] === '}' && --depth === 0) return text.slice(open, j + 1)
+        }
+        return text.slice(open)
+    }
+    const pythonBlock = (text, index, matched) => {
+        const lineStart = index + (matched.startsWith('\n') ? 1 : 0)
+        const lines = text.slice(lineStart).split('\n')
+        const indentOf = (line) => line.length - line.trimStart().length
+        const base = indentOf(lines[0])
+        const body = [lines[0]]
+        for (const line of lines.slice(1)) {
+            if (line.trim() === '') {
+                body.push(line)
+                continue
+            }
+            if (indentOf(line) <= base) break
+            body.push(line)
+        }
+        return body.join('\n')
+    }
+    // A citation names a symbol the file must still name. The bare last component of a qualified
+    // name is not that evidence on its own: `LoopView::stateValueIndex` passed as long as any other
+    // struct in the file had a member of that name, which is how a deleted accessor stayed cited.
+    // So a qualified name is found when the file writes it as written, or when the last component
+    // appears inside the declaration of the class, struct, union or enum its qualifier names.
     const names = (file, symbol) => {
+        const text = textOf(file)
+        const present = (haystack, name) =>
+            new RegExp(`(?<![A-Za-z0-9_])${escapeRe(name)}(?![A-Za-z0-9_])`).test(haystack)
+        if (present(text, symbol)) return true
         const parts = symbol.split('::')
+        if (parts.length === 1) return false
         const last = parts[parts.length - 1]
-        return [symbol, last].some((name) =>
-            new RegExp(`(?<![A-Za-z0-9_])${escapeRe(name)}(?![A-Za-z0-9_])`).test(textOf(file)),
+        const owner = parts[parts.length - 2]
+        const python = path.extname(file).toLowerCase() === '.py'
+        const declaration = new RegExp(
+            `(?:^|\\n)[ \\t]*(?:template\\s*<[^>\\n]*>[ \\t]*)?(?:class|struct|union|enum(?:\\s+class)?)[ \\t]+${escapeRe(owner)}\\b`,
+            'g',
         )
+        for (const m of text.matchAll(declaration)) {
+            const body = python ? pythonBlock(text, m.index, m[0]) : braceBlock(text, m.index + m[0].length)
+            if (body !== null && present(body, last)) return true
+        }
+        return false
     }
     const decodedOf = (target) => {
         try {
