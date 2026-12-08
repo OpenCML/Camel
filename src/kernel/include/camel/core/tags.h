@@ -108,7 +108,6 @@ struct Decl {
     /// The passes that read it, as written (`std::opt`, `tensor::fuse`); empty when the tag
     /// says nothing. The pipeline warns when a tag written in the program names no pass that
     /// is in it: the tag then has no effect.
-    std::vector<std::string> readBy;
     /// The attribute key of the tag, named as it is qualified (attr::kNoKey for a group). On
     /// nodes it is where the facts are stored; on a declaration it names the fact in the set the
     /// module keeps. Grouped facts combine by the key's rules.
@@ -169,26 +168,11 @@ sem::PermissionMask permissionOfName(std::string_view name);
 
 /// The `read_by` passes of the tags in `tags`, sorted and without repeats. An empty list when no
 /// tag in the set names a reader.
-std::vector<std::string> readersOf(attr::AttrSetId tags);
 
 // ---- Readers ------------------------------------------------------------------------------
 
-/// Registers `pass` as a pass that reads tag facts (`std::opt`, `tensor::fuse`, ...). A tag's
-/// `read_by` names such a pass; `isReader` answers whether a written name is one. Registering
+/// Registers `pass` as a pass that reads tag facts (`std::opt`, `tensor::fuse`, ...). Registering
 /// the same name twice is harmless.
-void declareReader(std::string_view pass);
-/// Whether `written` names a registered reader: the registered pass itself or a path below it
-/// (the registered `std::cxx` matches `std::cxx::fold`; `std::opt` is the default pipeline's own
-/// name, and a tag that reads the optimizer names it).
-bool isReader(std::string_view written);
-
-/// Records that the pass `pass` reads the tag `tag`: a Camel pass writes `#reads(tag, ...)` on
-/// its function, and `registerCamelPass` records each name here. `tag` is as written in the
-/// program (`reassociate`, `main::fast`); a use of the tag is considered read when a pass of
-/// the pipeline is one of its readers, just as a `read_by` list of the declaration is.
-void declareTagReader(std::string_view tag, std::string_view pass);
-/// The passes that declared they read `tag`, as written, sorted and without repeats.
-std::vector<std::string> readersOfTag(std::string_view tag);
 
 /// `func`, `type`, `field`, `nodes`, `param`; empty for none or several.
 std::string_view positionName(Position position);
@@ -227,7 +211,6 @@ struct Facts {
     /// `effectivePermissions`, which takes this into account.
     bool strict = false;
     /// The `read_by` passes of the tags present, sorted and without repeats.
-    std::vector<std::string> readers;
 };
 
 /// The facts of the declaration `name` of `module`, over every overload of that name.

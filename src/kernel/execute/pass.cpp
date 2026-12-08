@@ -732,10 +732,8 @@ ResolvedPass resolvePass(const std::string &spec, const context_ptr_t &ctx) {
         // the sentence an unknown name gets -- one diagnostic, not two.
         if (const CamelPassDescriptorLookup lookup = camelPassDescriptorLookup()) {
             if (auto camel = lookup(parsed.name, ctx)) {
-                // The tags this pass's function declares it reads, recorded once the word has
-                // resolved: the library names the pass, the kernel keeps the reader registry, and
-                // this is the only place the callback runs. A repeated resolution records the same
-                // reader again -- `declareTagReader` writes a set -- so nobody counts the calls.
+                // The descriptor the library hands over: the pass's parameters, its factory and
+                // the facts its function declares. A repeated resolution hands over the same one.
                 FoundPass fromLibrary;
                 fromLibrary.params     = std::move(camel->params);
                 fromLibrary.descriptor = std::move(camel->descriptor);
