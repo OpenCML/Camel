@@ -3,6 +3,7 @@
 
 #include "camel/execute/pass_call.h"
 
+#include "builtin/executors/builtin.h"
 #include "std_pass_call.h"
 
 #include "camel/core/error/diagnostics.h"
@@ -254,7 +255,21 @@ void installPassCallOperator() {
     ::setInstalledExecutorFactory(
         "std",
         [](camel::core::context::context_ptr_t ctx) -> ::executor_ptr_t {
-            return std::make_shared<::Executor>(ctx, ::getStdProtocolOpsMap());
+            // The core's URIs carry this protocol too, and the operator one of them names is the
+            // built-in executor's, whose table is filed under the empty name those URIs were
+            // written with. So the table here is both: the pass calls over the built-in
+            // operators, a pass call's entry winning a name the two share. A URI on the core's
+            // protocol reaches the operator the core implements, and a name neither table knows is
+            // still "no operator". Built on the first executor, not at install: the built-in table
+            // is data a host that never asks for an executor has no reason to build.
+            static const std::unordered_map<std::string, operator_t> coreAndPassCalls = [] {
+                std::unordered_map<std::string, operator_t> table = ::getOpsImplMap();
+                for (const auto &[name, op] : ::getStdProtocolOpsMap()) {
+                    table[name] = op;
+                }
+                return table;
+            }();
+            return std::make_shared<::Executor>(ctx, coreAndPassCalls);
         });
 }
 
