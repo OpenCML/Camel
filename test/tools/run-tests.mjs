@@ -793,6 +793,32 @@ function libraryRefusalOf(outcome) {
     return { library: match[1], diagnostic: first || null }
 }
 
+/**
+ * The library this run already read as not compiling, when a failed case's own diagnostics name its
+ * file, or null.
+ *
+ * A refusal can arrive without the compiler's sentence about a library: a module that fails to parse
+ * is reported as `Failed to parse module file: <install>/stdlib/opt.cml`, and the case that imported
+ * it reads red for the same cause. The rule here is narrow on purpose -- the diagnostic has to name a
+ * `stdlib/<X>.cml` file that the pre-compile pass already read as red for this install. A case that
+ * deliberately tests a broken module of its own names a path under `test/`, and a path under `stdlib/`
+ * cannot be a legitimate green in a run whose pre-compile already refused that library. Every other
+ * red stays a case red.
+ */
+function libraryNamedByDiagnostics(outcome, options) {
+    const reds = Array.isArray(options.libraryReds) ? options.libraryReds : []
+    if (reds.length === 0) return null
+    const known = new Map(reds.map((red) => [red.library, red]))
+    const diagnostics = outcome && outcome.result && Array.isArray(outcome.result.diagnostics)
+        ? outcome.result.diagnostics
+        : []
+    for (const diagnostic of diagnostics) {
+        const named = /stdlib[\\/]([^\\/\s:]+)\.cml/.exec((diagnostic && diagnostic.path) || '')
+        if (named && known.has(named[1])) return known.get(named[1])
+    }
+    return null
+}
+
 /** The first line of a compiler's refusal that names what is wrong, else its first non-empty line. */
 function firstDiagnosticLine(text) {
     const lines = String(text)
@@ -6455,7 +6481,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
         // (`libraryRefusalOf`), so `std::opt`'s red is filed under `opt` without this runner owning a
         // table of which pass lives in which library.
         if (outcome.status === 'fail') {
-            const refusal = libraryRefusalOf(outcome)
+            const refusal = libraryRefusalOf(outcome) || libraryNamedByDiagnostics(outcome, options)
             if (refusal) {
                 outcome.status = 'notrun'
                 outcome.library = refusal.library
@@ -7393,6 +7419,10 @@ async function main() {
     // first diagnostic and carried into the summary below; the cases it reaches then say `未跑` under
     // their own lines instead of failing one by one, so one broken library reads as one red.
     const libraryPreflight = options.selectionEmpty ? { reds: [], files: 0, ms: 0 } : preflightLibraries(options)
+    // The verdicts the run will write need the reds before the run starts: a case whose diagnostics
+    // name a library the pre-compile already refused is `未跑`, and that decision is made as the case's
+    // line is printed (`libraryNamedByDiagnostics`), not after every line is out.
+    options.libraryReds = libraryPreflight.reds
     for (const red of libraryPreflight.reds) {
         console.log(
             `${COLORS.red}[LIBRARY]${COLORS.reset} ${red.library} does not compile: ${red.diagnostic}` +
