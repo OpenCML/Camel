@@ -5133,7 +5133,7 @@ case "`$freekb" in
 # The retention is `internal/tools/reclaim-runs.sh`'s (`retention_days=2`, its line 24) and it is the
 # same literal at both places; the two comments name each other instead of a shared file, because the
 # host has no checkout of this tree to read one from.
-reclaim_readings "`$HOME/$($cfg.hostWorkRoot)/.readings" '$($readingsRefNames -join ' ')' '$($readingsRefTrusted)' '2' '$($DryRun.ToString())' '$HOME/$($cfg.hostWorkRoot)/.records'
+reclaim_readings "`$HOME/$($cfg.hostWorkRoot)/.readings" '$($readingsRefNames -join ' ')' '$($readingsRefTrusted)' '2' '$($DryRun.ToString())' "`$HOME/$($cfg.hostWorkRoot)/.records"
             reclaim_idle_checkouts "`$HOME/$($cfg.hostWorkRoot)" '360' '$name' '$($DryRun.ToString())'
             freekb=`$(df -P -k "`$HOME" 2>/dev/null | awk 'NR==2{print `$4}')
             echo "[camel-remote] host: `$((freekb/1048576)) GB free after the reclaim (a run needs '$($MinFreeGb)' GB)"
@@ -5375,7 +5375,7 @@ export CAMEL_PATCH_SHA256='$patchHash'
 # --- the run's slots ---------------------------------------------------------
 # A run holds one build slot and one test slot for its whole life. The two kinds are
 # separate files, so a build never waits behind a plan and a plan never waits behind one
-# build. Each slot is a file under ``$slot_dir`` held with ``flock``: the kernel drops a
+# build. Each slot is a file under ```$slot_dir`` held with ``flock``: the kernel drops a
 # held lock when the last holder dies, so a run that is killed -- a lane's own timeout, a
 # reboot -- gives its slots back with no lease, no expiry and nothing to reap.
 #
