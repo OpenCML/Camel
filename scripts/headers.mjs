@@ -793,11 +793,14 @@ function collectWalked(root) {
 
 // ---- command line ----------------------------------------------------------------------------
 
-const USAGE = `usage: node scripts/headers.mjs --check|--fix [--root DIR] [--dry-run]
+const USAGE = `usage: node scripts/headers.mjs --check|--fix [--root DIR] [--dry-run] [--paths -|FILE]
 
   --check     report every member file whose header is not canonical; write nothing; exit 1
   --fix       rewrite an old header into the canonical two lines; idempotent
   --root DIR  check the files under DIR instead of the tracked files of this checkout
+  --paths -|FILE
+              check only the paths listed in FILE, or on stdin when "-", one a line: the push
+              hook asks about the files one push adds, and the rules below stay the same ones
   --dry-run   with --fix: list the rewrites, write nothing
   --help      this text
 
@@ -818,11 +821,43 @@ function summary(counts) {
     return `C/C++ ${counts['C/C++']}, Camel ${counts.Camel}, scripts ${counts.script}`
 }
 
+/**
+ * The paths a `--paths -|FILE` run checks, in the one spelling the rules are asked in: repository
+ * relative, forward slashes, as `git diff --name-only` writes them.
+ *
+ * A push can add more files than a command line carries on Windows, so the list arrives on stdin or
+ * in a file, one path a line. A path naming something outside the tree is refused rather than
+ * dropped: a subset check that quietly checked nothing would read like a pass.
+ */
+function readPaths(source) {
+    let text
+    if (source === '-') {
+        text = fs.readFileSync(0, 'utf8')
+    } else {
+        if (!fs.existsSync(source)) fail(2, `--paths ${source} is not a file`)
+        text = fs.readFileSync(source, 'utf8')
+    }
+    const seen = new Set()
+    const list = []
+    for (const line of text.split(/\r?\n/)) {
+        const rel = line.trim().replace(/\\/g, '/').replace(/^\.\//, '')
+        if (!rel) continue
+        if (rel.startsWith('/') || rel.split('/').includes('..')) {
+            fail(2, `--paths names "${rel}", which is not a path under the root`)
+        }
+        if (seen.has(rel)) continue
+        seen.add(rel)
+        list.push(rel)
+    }
+    return list
+}
+
 function main(argv) {
     const args = argv.slice(2)
     let mode = null
     let root = null
     let dryRun = false
+    let paths = null
     for (let i = 0; i < args.length; i++) {
         const arg = args[i]
         if (arg === '--check' || arg === '--fix') {
@@ -831,6 +866,9 @@ function main(argv) {
         } else if (arg === '--root') {
             root = args[++i]
             if (!root) fail(2, '--root needs a directory')
+        } else if (arg === '--paths') {
+            paths = args[++i]
+            if (!paths) fail(2, '--paths needs "-" or a file')
         } else if (arg === '--dry-run') {
             dryRun = true
         } else if (arg === '--help' || arg === '-h') {
@@ -847,7 +885,7 @@ function main(argv) {
     if (!fs.existsSync(rootDir) || !fs.statSync(rootDir).isDirectory()) {
         fail(2, `"${root}" is not a directory`)
     }
-    const relPaths = root ? collectWalked(rootDir) : collectTracked(rootDir)
+    const relPaths = paths ? readPaths(paths) : root ? collectWalked(rootDir) : collectTracked(rootDir)
 
     // The layout of the tree being checked, read once and before the first `classify`. A tree with
     // none of the block directories is neither layout, and reading it as one with no member files
@@ -871,6 +909,13 @@ function main(argv) {
         else if (decision.member) members.push({ rel, kind: decision.kind })
     }
     if (members.length === 0) {
+        // A subset that matched no member file is a pass over the list it was given: the files a
+        // push adds are allowed to be all test cases, all documents or all fixtures. The whole-tree
+        // run keeps the refusal, where an empty answer means the rules and the tree disagree.
+        if (paths) {
+            console.log(`headers: nothing to check: none of the ${relPaths.length} path(s) given is a member file`)
+            return
+        }
         fail(2, `no member file under ${rootDir}; refusing to report an empty check as a pass`)
     }
 
