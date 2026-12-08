@@ -129,3 +129,19 @@
 今晚实例（`loop-readers-delete`，behind 170，13 笔压成 1 笔）：压完 `git diff --stat` 里多出 `internal/backlog.md −9`、`internal/collab/coordinator.md −8`——**那是尖上别人后来写的内容，被当成“这笔要删的”**。处置：`git checkout origin/integration -- <那两个文件>`，再 `--amend`；**改完必须再看一次 `--stat`，只该剩自己的文件**。
 根因：换底/压笔是在旧基上重放，旧基里这两个文件是旧版本，压成一笔后相对尖就成了“删掉别人的新话”。
 **规矩：压笔之后的第一件事不是跑判据，是 `git diff --stat origin/integration..HEAD` 逐行核“有没有别人的文件”。**
+
+### 判“有没有人在做”要查两本册子
+
+`lane-editview` 把一条在办的枝判成“无主枝”（只查了任务板，没查 `internal/backlog.md`），而 `internal/backlog.md` 里明明白白一行写着“在办，谁，枝名，起点”，那行比它那份 44 枝表还早三个小时。
+
+⇒ 判“这枝有没有人做”**两边都要查**：`git grep -n '<卡号>' internal/backlog.md` 与板上任务；**只查一处，就会把在办的活判成无主**。而“无主”是删枝的前一步——**判错的代价不是多留一条枝，是删掉别人正在做的活**。
+
+与之配套的一条（同一天实证）：判“是否被取代”**先 grep 符号名再换底**。`atomic-placement` 与尖上 `nodeInEachFamilyBody` 同名，但尖上那个还是返回 `bool` 的旧形状、枝上那三个符号在尖上 `grep` 是 exit 1 ⇒ **同名不同物，吃掉的只是名字**。**换底会把这件事压成冲突，就再也看不出它原本是什么形状了。**
+
+### 后台守候要证明它活着，不是“起了就算”
+
+12-08 实例：一条车道用“每 45 秒 fetch 一次”轮询落尖，日志只有 1 行 `watch armed`——**守候进程在第一轮睡眠里就随启动它的那次调用结束而退出了**，一次 `fetch` 都没做成。**日志里那句 “armed” 读起来像“在跑”，实际是“起过”。**
+
+两条规矩：
+- **守候脚本必须把 PID 写进日志首行**，事后用 `Get-CimInstance … CommandLine -like '*<脚本名>*'` 核它还在；**只有“armed”没有后续行的日志，按“没在跑”处理**。
+- **轮询共享仓库只用 `git ls-remote`**（只读、不写 ref），**只在看到 sha 变了那一刻 `fetch` 一次**。`git fetch` 会写 `FETCH_HEAD` 与远端跟踪 ref；共享仓里合并位同时在 fetch/push，**高频轮询会把“等落尖”变成“抢 ref”**。
