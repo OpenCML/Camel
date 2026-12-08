@@ -257,10 +257,6 @@ size_t selectRuntimeBranchArm(
     camel::core::context::Frame *frame);
 slot_t readRuntimeGraphReturn(camel::runtime::GCGraph *graph, camel::core::context::Frame *frame);
 
-/// Writes `values` into `target`, the k-th value into the component `slots[k]`.
-void writeRuntimeFillSlots(
-    camel::core::rtdata::Object *target, camel::core::type::Type *targetType,
-    std::span<const camel::runtime::gc_slot_idx_t> slots, std::span<const slot_t> values);
 
 /// A slot table that lives as long as the process, one per distinct content: the bytecode a
 /// construction compiles to keeps a pointer to it, so it must outlive the graph it was read from.
