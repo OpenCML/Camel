@@ -158,7 +158,7 @@ The count is in the node because with `k = 2` the value `(state, array)` is othe
 indistinguishable from two states of which the second is an array. `s = 0` is exactly the old
 shape (the value when `k = 1`, the k-tuple when `k > 1`). `LoopView` exposes
 `collectionCount`, `valueIsTuple`, `valueComponentCount`, `stateValueIndex`,
-`collectionValueIndex`, `collectionArrayType`, `collectionElemType`, `nextStateIsTuple`,
+`collectionValueIndex`, `collectionArrayType`, `collectionElemType`,
 `bodyResultType`, `bodyStateResultIndex`, `bodyCollectionResultIndex`, and the free helpers
 `loopValueComponent`, `loopStateValue`, `loopCollectedValue`; the validation requires the value tuple to be the state types followed by
 the array types and the body's exit to be the state types followed by their element types.
