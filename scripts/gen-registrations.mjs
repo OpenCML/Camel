@@ -1,165 +1,96 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The loaders of the library, and what each one registers when it is installed.
+// The loaders of the library, and what each one registers when it is called.
 //
-// `scripts/generate-pass-kernel-registry.mjs` writes one table per loader from the `CAMEL_PASS_KERNEL`
-// macros under that loader's root. Which loaders exist, and which directories belong to each, was a
-// list inside that script; it is a fact about the tree, and the tree states it in
-// `cmake/components.json` (design 3.4: the block table is the one truth; 3.6: one registration
-// macro, one table per block or module). This script is the table's first reader: it derives the
-// loaders from it and reports what each one registers today.
+// Every registration table in the tree is written from here: the two blocks' tables and one table
+// per module that writes pass kernels. The list of loaders is read from `cmake/components.json`
+// (design 3.4: the block table is the one truth; design 3.6: one registration macro, one table per
+// block or module, walked by that unit's own entry), so a module that starts writing kernels gets a
+// table without anyone retyping a list.
 //
-// First version, deliberately narrow: it reads the table, checks it against the loaders the
-// pass-kernel generator knows, and reports the loaders that carry no registration macro yet. It
-// does not write the tables -- that writer is still `generate-pass-kernel-registry.mjs`, whose
-// files stay byte for byte what `--check` compares. The writer moves here when the other
-// registration macros of design 3.6 (executor factories, builtin module factories, the graph call
-// slot, the pass-call operator, the fact kinds, the compiler service) join the tables.
+// The writing itself is the shared code in `generate-pass-kernel-registry.mjs`: one collection
+// (`collect`), one banner, one pair of files (`files`). This script decides *which* tables exist
+// and whether the tree's copies are what the sources say; that one decides how a table looks. The
+// old command line stays as it is because the build and `scripts/generated-files.json` call it.
 //
-//   node scripts/gen-registrations.mjs           # print the loaders and what each registers
-//   node scripts/gen-registrations.mjs --check   # fail when the table and the sources disagree
+//   node scripts/gen-registrations.mjs           # write every table, reporting the loaders
+//   node scripts/gen-registrations.mjs --check   # write nothing; fail on a stale table
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
-import { ROOT, TABLES, collect } from './generate-pass-kernel-registry.mjs'
+import { ROOT, allTables, macrosUnder, tableRoots } from './lib/registration-tables.mjs'
+import { collect, files } from './generate-pass-kernel-registry.mjs'
 
-const GRID = path.join(ROOT, 'cmake', 'components.json')
-
-/// The table a component's sources feed. A component with macrors and no entry here is a component
-/// whose registrations nobody collects; the check below reports it rather than guessing an id.
-const TABLE_OF_COMPONENT = {
-    kernel: 'kernel',
-    std: 'std_module',
-}
-
-function loadComponents() {
-    if (!fs.existsSync(GRID)) {
-        console.error(`[registrations] no ${path.relative(ROOT, GRID)}: the block table is missing`)
-        process.exit(2)
-    }
-    return JSON.parse(fs.readFileSync(GRID, 'utf8'))
-}
-
-/// Every directory the table calls a component's, one level deep where the table names a layer.
-function componentDirs(component) {
-    if (!component) return []
-    return [...new Set(component.dirs ?? [])]
-}
-
-function under(file, dir) {
-    return file === dir || file.startsWith(dir + '/')
-}
-
-/// The macros of every source under `dir`, as paths relative to the repository.
-function sourcesWithMacros(dir, out) {
-    const root = path.join(ROOT, dir)
-    if (!fs.existsSync(root)) return out
-    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-        const full = path.join(root, entry.name)
-        if (entry.isDirectory()) sourcesWithMacros(path.relative(ROOT, full).split(path.sep).join('/'), out)
-        else if (/\.(cpp|h)$/.test(entry.name)) {
-            const rel = path.relative(ROOT, full).split(path.sep).join('/')
-            if (rel.includes('pass_kernels.')) continue
-            if (fs.readFileSync(full, 'utf8').includes('CAMEL_PASS_KERNEL(')) out.push(rel)
-        }
-    }
-    return out
-}
-
-const table = loadComponents()
-const problems = []
-
-const components = (table.components ?? []).map((c) => ({
-    name: c.name,
-    dirs: componentDirs(c),
-}))
-if (components.length !== 3) {
-    problems.push(`the block table has ${components.length} component(s); design 3.4 says exactly three`)
-}
-
-// Every table the pass-kernel generator declares must belong to a component of the block table, and
-// its root must be inside that component's directories: a table whose root is not a loader's is a
-// table compiled into a unit nobody installs.
-const byId = new Map(TABLES.map((t) => [t.id, t]))
-for (const component of components) {
-    const id = TABLE_OF_COMPONENT[component.name]
-    if (!id) {
-        const carrying = sourcesWithMacros(component.dirs[0] ?? '', [])
-        if (carrying.length > 0) {
-            problems.push(
-                `component '${component.name}' has sources with registration macros ` +
-                    `(${carrying.length}) but no table is declared for it`
-            )
-        }
-        continue
-    }
-    const t = byId.get(id)
-    if (!t) {
-        problems.push(`component '${component.name}' maps to table '${id}', which the generator does not declare`)
-        continue
-    }
-    if (!component.dirs.some((d) => under(t.root, d) || under(d, t.root))) {
-        problems.push(
-            `table '${id}' has root '${t.root}', which is not inside component '${component.name}' ` +
-                `(${component.dirs.join(', ')})`
-        )
-    }
-}
-
-// Every macro in a loader's directory must fall under that loader's table root: a macro outside
-// every root is a registration the tables do not carry, which is exactly the failure the macros
-// exist to make impossible.
-const roots = TABLES.map((t) => t.root)
-for (const component of components) {
-    for (const dir of component.dirs) {
-        for (const file of sourcesWithMacros(dir, [])) {
-            if (!roots.some((r) => under(file, r))) {
-                problems.push(
-                    `'${file}' writes a registration macro but no table root covers it ` +
-                        `(roots: ${roots.join(', ')})`
-                )
-            }
-        }
-    }
-}
-
-// The report: one line per loader, with what it registers today.
-const rows = []
-for (const t of TABLES) {
-    const kernels = collect(t)
-    rows.push({
-        table: t.id,
-        root: t.root,
-        kernels: kernels.length,
-        called: t.called,
-        header: t.header,
-    })
-}
-for (const component of components) {
-    if (TABLE_OF_COMPONENT[component.name]) continue
-    rows.push({ table: '(none)', root: component.dirs[0] ?? '', kernels: 0, called: '(nothing yet)', header: '' })
-}
-
-console.log('[registrations] loaders, from cmake/components.json:')
-for (const r of rows) {
-    console.log(`[registrations]   ${r.table.padEnd(12)} ${r.root.padEnd(16)} ${String(r.kernels).padStart(3)} kernel(s)  called from ${r.called}`)
-}
-console.log(
-    `[registrations] ${rows.filter((r) => r.kernels > 0).length} of ${rows.length} loader(s) carry pass kernels today; ` +
-        'the rest register no macro this generator collects yet (design 3.6)'
-)
-
-const check = process.argv.slice(2).includes('--check')
-for (const a of process.argv.slice(2)) {
-    if (a !== '--check') {
+const args = process.argv.slice(2)
+let check = false
+for (const a of args) {
+    if (a === '--check') check = true
+    else {
         console.error(`[registrations] unknown argument '${a}'`)
         process.exit(2)
     }
 }
 
-for (const p of problems) console.error(`[registrations] ${p}`)
+const tables = allTables()
+const problems = []
+
+// Every macro must fall under exactly one table's root: a macro outside every root is a kernel no
+// install entry walks -- the failure the macro exists to make impossible.
+const roots = tableRoots(tables)
+for (const table of tables) {
+    for (const file of macrosUnder(table.root)) {
+        const owners = roots.filter((r) => file === r || file.startsWith(r + '/'))
+        if (owners.length !== 1) {
+            problems.push(`'${file}' is covered by ${owners.length} table root(s): ${owners.join(', ') || 'none'}`)
+        }
+    }
+}
+
+// A table carries at least one kernel; an empty one would name a loader that registers nothing.
+const rendered = []
+for (const table of tables) {
+    const kernels = collect(table)
+    if (kernels.length === 0) {
+        problems.push(`table '${table.id}' (${table.root}) carries no kernel: leave the module out of the table`)
+        continue
+    }
+    rendered.push({ table, kernels, ...files(table, kernels) })
+}
+
+console.log('[registrations] loaders, from cmake/components.json:')
+for (const { table, kernels } of rendered) {
+    console.log(
+        `[registrations]   ${table.id.padEnd(12)} ${table.root.padEnd(22)} ${String(kernels.length).padStart(3)} kernel(s)  called from ${table.called}`
+    )
+}
+console.log(
+    `[registrations] ${rendered.length} table(s), ${rendered.reduce((n, r) => n + r.kernels.length, 0)} kernel(s) in all`
+)
+
+for (const problem of problems) console.error(`[registrations] ${problem}`)
 if (problems.length > 0) process.exit(1)
-if (check) console.log('[registrations] every loader of the block table has its table, and no macro falls outside one')
+
+let stale = 0
+for (const { table, header, source } of rendered) {
+    for (const [rel, text] of [
+        [table.header, header],
+        [table.source, source],
+    ]) {
+        const full = path.join(ROOT, rel)
+        if (check) {
+            const current = fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : null
+            if (current !== text) {
+                console.error(`[registrations] ${rel} is not what the sources say`)
+                stale++
+            }
+        } else {
+            fs.mkdirSync(path.dirname(full), { recursive: true })
+            fs.writeFileSync(full, text)
+            console.log(`[registrations] wrote ${rel}`)
+        }
+    }
+}
+if (stale > 0) process.exit(1)
+if (check) console.log('[registrations] every table in the tree is what the sources say')
