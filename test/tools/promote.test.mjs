@@ -844,6 +844,14 @@ if (want('compare')) {
     const files = reportsOf(accepted.job)
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
     check('a case deleted on purpose is let through when it is named, and the record lists it', accepted.job.phase === 'done' && (record.accepted_missing_cases || []).join() === 'q/skipped', `${accepted.job.phase} ${accepted.job.error}`)
+    check(
+        'and the record carries the let-through as its own reading, with a sentence the page can quote',
+        record.accepted_missing?.count === 1 &&
+            (record.accepted_missing?.names || []).join() === 'q/skipped' &&
+            /q\/skipped/.test(record.accepted_missing?.sentence || '') &&
+            /--accept-missing/.test(record.accepted_missing?.sentence || ''),
+        JSON.stringify(record.accepted_missing),
+    )
 }
 
 }
