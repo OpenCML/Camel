@@ -154,7 +154,7 @@ gc_stress_major            [stderr] double free or corruption (out)
 ## 2026-11-30T21:20+08:00 协调者：读数
 vm 与 prl 在同一程序上的输出一致性（8 个程序，只读，二进制 455cab34e0／Release／dirty=false，比当时尖落后 10 笔，三 scheduler 同一份二进制故列间对比有效）：
 
-6 条逐字节三边一致；smoke/core/fib10_pipeline.cml 只差**程序自己打印的耗时**（ib10_pipeline.cml:17 的 {:.4f}，0.0001／0.0000／0.0002 秒），剥掉后三边完全相同；para/core/concurrent_calls.cml 的 calls that met a peer: 0(nvm/fvm) vs 2(prl) 是**设计**——用例头注释写明期望按后端分别写、不进差分测试，plan 两条期望即  ／2，
+6 条逐字节三边一致；smoke/core/fib10_pipeline.cml 只差**程序自己打印的耗时**（ib10_pipeline.cml:17 的 {:.4f}，0.0001／0.0000／0.0002 秒），剥掉后三边完全相同；para/core/concurrent_calls.cml 的 calls that met a peer: 0(nvm/fvm) vs 2(prl) 是**设计**——用例头注释写明期望按后端分别写、不进差分测试，plan 两条期望即 0／2，
 endezvous 本身非确定性（设计原则 3.3）。
 
 结论：prl 没有"结果不同"类的不一致。由此得一条量具口径——**凡在 sync 里读挂钟的打印都不能当字节量具**。
@@ -266,7 +266,7 @@ b986cc3371 prl: a join skips only the siblings answered before its call…   (= 
 **要记的一句**：`prl3-old` 里有一行**未提交**改动——`src/stdlib/std/prl/handoff.cpp` 的 `constexpr bool kForkTakeEnabled = false;` 被翻成 `true`。**没有提交，整棵删掉**。
 **判据（写下来）**：**"开关翻一个 `true`"是语义改动，不是读数的一部分**——它必须单独立项、单开一笔、带语义判据与回归面；跟着读数一起提交，等于让"读数需要它"变成"程序行为改了"。这类开关（`kForkTakeEnabled` 这种"测量时打开、平时关着"的）尤其危险：**读数在 true 上取的，合进去的是 false 的树**，报告里的数字就不属于那份代码。
 ## 2026-12-01T05:45:00+08:00 W1-1 工作站窗口量完（30/36 格）；prl-width.ps1 归档
-**窗口读数**（页 2026-12-01-prl-w1-window-readings.cn.md，已进尖）：**30 格有读数、每格 3 跑、最大离散 6.0%（>10% 的 0 个）**，四件证据齐（powercfg 原方案 381b4222-…→SCHEME_MIN→恢复、绑核 mask  x4=CPU 2、HIGH_PRIORITY_CLASS、\System\Processor Queue Length A=0/B=1；LoadPercentage 35% 另注"非标准量、仅旁证"）。
+**窗口读数**（页 2026-12-01-prl-w1-window-readings.cn.md，已进尖）：**30 格有读数、每格 3 跑、最大离散 6.0%（>10% 的 0 个）**，四件证据齐（powercfg 原方案 381b4222-…→SCHEME_MIN→恢复、绑核 mask 0x4=CPU 2、HIGH_PRIORITY_CLASS、\System\Processor Queue Length A=0/B=1；LoadPercentage 35% 另注"非标准量、仅旁证"）。
 **6 个 cpp 格 
 efused**（2/b1/b2/b3/c0/c2）：**编译成功、exe 生成，但 stdout 为空**（stderr 无诊断）⇒ 记 NA，**不是时间读数**；**这是一条独立缺陷线索**（cpp 后端在这 6 个用例上什么都不输出），论文 cpp 列必须写"该格无输出"。
 **偏差照实报**：窗口是**两段**（04:52:53–05:04:53 + 05:05:45–05:11:40，约 19 分钟）——第一段副本把相对路径指错、12 格 Cannot open file，挪到保持相对深度的位置补跑；两段各有完整证据，页里没并成一段。
