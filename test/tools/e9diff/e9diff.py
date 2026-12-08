@@ -659,14 +659,19 @@ def judge(baseline, summary: dict, matrix: str, seeds: str, name: str,
             print(f"[E9] baseline {name}: not read（无 V0 基线）-- the recorded baseline has no "
                   f"`heap` field, so it is a reading of the two-collector heap this tree replaced. "
                   f"Record a baseline with --update-baseline on this one before the ratchet is read.")
-        return 0, found
+        # Not read is not a pass, and it is not a comparison failure either: 1 says a program came out
+        # worse than the baseline, 2 is the runner's 'nothing was measured', so this is 3 -- the caller
+        # judges by the return alone, without reading a field to learn that nothing was compared.
+        return 3, found
     if not baseline:
         found["cannot_compare"] = "no baseline recorded"
         if final:
             print(f"[E9] no baseline at {name}: a run with nothing to compare against has not been "
                   f"judged, and a ratchet that is not there is not a pass -- record one with "
                   f"--update-baseline")
-        return 1, found
+        # Same code as the baseline this heap cannot read: nothing was compared, and 1 is the code
+        # for a comparison that was made and came out worse.
+        return 3, found
     if baseline.get("matrix") != matrix:
         # By design, not a failure: only the full run is a ratchet (a slow run is another sample of
         # the generator, not a smaller trend), and it says so instead of a silent "held".
