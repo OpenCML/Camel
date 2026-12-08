@@ -39,17 +39,17 @@
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rule_index.h"
 #include "camel/core/tangent_space.h"
-#include "camel/core/type/other.h"
-#include "camel/runtime/graph.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/other.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/tree.h"
+#include "camel/graph/gc_graph_view.h"
+#include "camel/runtime/graph.h"
 #include "camel/utils/type.h"
-#include "graph/gc_graph_view.h"
 
 #include <algorithm>
 #include <cstdint>

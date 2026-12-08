@@ -35,7 +35,7 @@
 #include "camel/runtime/resources.h"
 #include "camel/runtime/type_agreement.h"
 
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include <algorithm>
 #include <array>

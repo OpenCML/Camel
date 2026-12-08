@@ -4,8 +4,8 @@
 #include "reinterp_walk.h"
 
 #include "branch_walk.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/node_operator_view.h"
-#include "graph/graph_view.h"
 #include "node_order.h"
 
 #include "camel/core/mm.h"

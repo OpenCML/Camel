@@ -12,10 +12,10 @@
 
 #pragma once
 
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/graph.h"
-#include "graph/graph_view.h"
-#include <functional>
 #include "split.h"
+#include <functional>
 
 #include "camel/runtime/node_operator_view.h"
 #include "jvp.h"

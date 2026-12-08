@@ -15,9 +15,9 @@
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
-#include "graph/graph_view.h"
 
 #include <cstddef>
 #include <optional>

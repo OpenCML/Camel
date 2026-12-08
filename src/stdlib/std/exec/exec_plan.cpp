@@ -20,10 +20,10 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/facts/control_regions.h"
+#include "camel/graph/graph_view.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/utils/type.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <atomic>

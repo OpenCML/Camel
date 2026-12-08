@@ -12,7 +12,7 @@
 
 #include "camel/runtime/graph.h"
 
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include <cstdint>
 #include <string>

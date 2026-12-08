@@ -3,10 +3,10 @@
 
 #include "transpose.h"
 
+#include "camel/graph/gc_graph_view.h"
 #include "camel/runtime/branch_draft.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator_view.h"
-#include "graph/gc_graph_view.h"
 #include "jvp.h"
 #include "lift.h"
 #include "node_order.h"
@@ -40,10 +40,10 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/tree.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/utils/assert.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <cstring>

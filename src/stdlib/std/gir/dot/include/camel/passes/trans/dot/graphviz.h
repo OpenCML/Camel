@@ -4,8 +4,8 @@
 #pragma once
 
 #include "camel/execute/pass/runtime_trans.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/graph.h"
-#include "graph/graph_view.h"
 
 #include <string>
 #include <unordered_map>

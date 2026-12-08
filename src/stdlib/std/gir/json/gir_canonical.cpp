@@ -52,6 +52,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/enum.h"
+#include "camel/graph/graph_view.h"
 #include "camel/passes/trans/gir_metadata.h"
 #include "camel/passes/trans/json/gir.h"
 #include "camel/runtime/atomic_region.h"
@@ -60,7 +61,6 @@
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/reachable.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <bit>

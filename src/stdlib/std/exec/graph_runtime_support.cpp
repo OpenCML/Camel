@@ -12,10 +12,10 @@
 #include "camel/execute/graph_runtime_support.h"
 
 #include "camel/core/context/context.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/region_roots.h"
-#include "graph/graph_view.h"
 
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/func.h"

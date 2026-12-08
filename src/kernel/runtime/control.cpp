@@ -4,7 +4,7 @@
 /* Bounded wait analysis over order and sync paths, preserving branch boundaries. */
 
 #include "camel/runtime/control.h"
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include <algorithm>
 #include <unordered_set>

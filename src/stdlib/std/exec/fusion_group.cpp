@@ -10,9 +10,9 @@
 #include "camel/execute/fusion_group.h"
 
 #include "camel/core/rtdata/base.h"
+#include "camel/graph/graph_view.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/effect_liveness.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <chrono>

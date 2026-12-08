@@ -18,7 +18,7 @@
 #include "camel/facts/control_regions.h"
 
 #include "camel/graph/graph.h"
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include <format>
 

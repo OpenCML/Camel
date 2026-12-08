@@ -23,8 +23,8 @@
 
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/oper_shape.h"
-#include "graph/callee_graph_of.h"
-#include "graph/gc_graph_view.h"
+#include "camel/graph/callee_graph_of.h"
+#include "camel/graph/gc_graph_view.h"
 #include "graph/node_kind_table.h"
 
 #include <map>

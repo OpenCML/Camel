@@ -44,10 +44,10 @@
 #pragma once
 
 #include "camel/core/loop_kind.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/effects.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
-#include "graph/graph_view.h"
 
 #include <memory>
 #include <optional>

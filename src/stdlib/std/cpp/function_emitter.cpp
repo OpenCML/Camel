@@ -15,9 +15,9 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/node_step.h"
 #include "camel/execute/shaped_operators.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/block_programs.h"
 #include "camel/runtime/node_operator.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <cctype>

@@ -33,6 +33,7 @@
 #include "camel/core/type/intern.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/graph/graph_view.h"
 #include "camel/passes/trans/gir_metadata.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/control_regions.h"
@@ -45,7 +46,6 @@
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/number_text.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <cctype>

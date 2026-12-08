@@ -24,11 +24,11 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
 #include "camel/utils/assert.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <format>

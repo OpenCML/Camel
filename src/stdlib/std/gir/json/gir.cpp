@@ -11,6 +11,7 @@
 #include "camel/core/symbol.h"
 #include "camel/core/tags.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/graph/gc_graph_view.h"
 #include "camel/passes/trans/gir_metadata.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/canonical.h"
@@ -18,7 +19,6 @@
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
 #include "camel/runtime/writings.h"
-#include "graph/gc_graph_view.h"
 #include <algorithm>
 #include <format>
 #include <nlohmann/json.hpp>

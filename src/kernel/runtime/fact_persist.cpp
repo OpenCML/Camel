@@ -21,8 +21,8 @@
 #include "camel/core/type/enum.h"
 #include "camel/runtime/reachable.h"
 
+#include "camel/graph/graph_view.h"
 #include "fnv.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <charconv>

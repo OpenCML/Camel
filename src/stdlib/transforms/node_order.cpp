@@ -3,7 +3,7 @@
 
 #include "node_order.h"
 
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include <algorithm>
 #include <cstdint>

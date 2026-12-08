@@ -64,11 +64,11 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/operator_instance.h"
-#include "graph/callee_graph_of.h"
+#include "camel/graph/callee_graph_of.h"
 #include "graph/consistency.h"
-#include "graph/draft_view.h"
-#include "graph/gc_graph_view.h"
-#include "graph/graph_view.h"
+#include "camel/graph/draft_view.h"
+#include "camel/graph/gc_graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include <cstdint>
 #include <optional>

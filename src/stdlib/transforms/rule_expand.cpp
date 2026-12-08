@@ -5,7 +5,7 @@
 #include "camel/runtime/branch_draft.h"
 #include "camel/runtime/draft_types.h"
 
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include "camel/runtime/node_operator_view.h"
 

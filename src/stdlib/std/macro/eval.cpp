@@ -10,9 +10,9 @@
  * writes cannot leak back into the source runtime closure.
  */
 
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/resources.h"
-#include "graph/graph_view.h"
 #include "runtime.h"
 
 #include "camel/core/effect_trace.h"

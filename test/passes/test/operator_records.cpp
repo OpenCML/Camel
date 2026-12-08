@@ -36,9 +36,9 @@
 #include "camel/passes/test/operator_records.h"
 
 #include "camel/execute/pass/registration.h"
-#include "graph/callee_graph_of.h"
-#include "graph/gc_graph_view.h"
-#include "graph/graph_view.h"
+#include "camel/graph/callee_graph_of.h"
+#include "camel/graph/gc_graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include "camel/core/source/manager.h"
 

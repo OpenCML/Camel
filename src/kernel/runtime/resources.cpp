@@ -22,6 +22,7 @@
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/loop.h"
@@ -30,7 +31,6 @@
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <atomic>

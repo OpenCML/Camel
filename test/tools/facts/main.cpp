@@ -19,7 +19,7 @@
 #include "camel/facts/facts.h"
 #include "camel/graph/graph.h"
 
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include <algorithm>
 #include <array>

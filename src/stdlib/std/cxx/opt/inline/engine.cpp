@@ -17,9 +17,9 @@
 #include "engine.h"
 #include "camel/facts/arrangeable.h"
 #include "camel/graph/graph.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/node_operator.h"
-#include "graph/graph_view.h"
 
 #include "../generic/rewrite.h"
 #include "camel/core/operator_traits.h"

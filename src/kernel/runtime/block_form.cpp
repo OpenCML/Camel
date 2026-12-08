@@ -3,7 +3,7 @@
 
 #include "camel/runtime/block_form.h"
 
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"

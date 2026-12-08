@@ -10,9 +10,9 @@
  */
 
 #include "camel/runtime/region_roots.h"
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
-#include "graph/draft_view.h"
+#include "camel/graph/draft_view.h"
 
 #include <algorithm>
 #include <ranges>

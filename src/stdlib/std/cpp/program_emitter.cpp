@@ -12,9 +12,9 @@
 #include "camel/execute/limits.h"
 #include "camel/execute/pass/warnings.h"
 #include "camel/execute/shaped_operators.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/oper_shape.h"
 #include "camel/utils/path.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <filesystem>

@@ -11,9 +11,9 @@
 #include "camel/core/operator_table.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/observer.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/reachable.h"
-#include "graph/graph_view.h"
 
 #include <format>
 #include <iostream>

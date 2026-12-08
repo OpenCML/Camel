@@ -17,7 +17,7 @@
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/oper_shape.h"
 
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include <algorithm>
 #include <functional>

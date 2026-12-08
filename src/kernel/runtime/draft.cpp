@@ -17,7 +17,7 @@
 #include "graph/chain_place.h"
 #include "runtime/graph_build.h"
 
-#include "graph/draft_view.h"
+#include "camel/graph/draft_view.h"
 
 #include "camel/core/context/frame.h"
 #include "camel/core/mm.h"

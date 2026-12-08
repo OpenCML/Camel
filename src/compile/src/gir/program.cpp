@@ -35,9 +35,9 @@
 #include "camel/core/operator_names.h"
 #include "camel/core/rule_index.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/graph/draft_view.h"
 #include "camel/runtime/graph.h"
 #include "camel/utils/log.h"
-#include "graph/draft_view.h"
 
 #include "camel/compile/gir/reachable.h"
 #include "camel/compile/gir/rule_templates.h"

@@ -39,7 +39,7 @@
 
 #include "fact.h"
 
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include "../graph/handle.h"
 

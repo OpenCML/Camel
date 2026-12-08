@@ -65,9 +65,9 @@
 
 #pragma once
 
-#include "callee_graph_of.h"
+#include "camel/graph/callee_graph_of.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/graph_txn.h"
-#include "graph/graph_view.h"
 
 #include <optional>
 #include <span>

@@ -20,7 +20,7 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_placement.h"
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 #include "runtime/graph_build.h"
 
 #include <algorithm>

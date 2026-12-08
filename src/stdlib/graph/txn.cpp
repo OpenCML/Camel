@@ -39,6 +39,8 @@
 #include "camel/core/type/resolver.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/pass/warnings.h"
+#include "camel/graph/draft_view.h"
+#include "camel/graph/graph_view.h"
 #include "camel/passes/opt/rewrite.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_inline.h"
@@ -48,8 +50,6 @@
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/region_roots.h"
 #include "camel/runtime/type_agreement.h"
-#include "graph/draft_view.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <format>

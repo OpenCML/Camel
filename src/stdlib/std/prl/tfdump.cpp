@@ -4,8 +4,8 @@
 #include "taskflow.h"
 
 #include "camel/execute/pass/registration.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/reachable.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <cctype>

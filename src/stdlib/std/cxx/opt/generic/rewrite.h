@@ -10,11 +10,11 @@
 #include "camel/core/context/context.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/operator_table.h"
+#include "camel/graph/graph_view.h"
 #include "camel/passes/opt/rewrite.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <deque>

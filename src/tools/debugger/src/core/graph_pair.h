@@ -20,7 +20,7 @@
 /// representation changes, which is exactly what reading through the view avoids.
 
 #include "camel/core/context/context.h"
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/program.h"
 
 #include <type_traits>

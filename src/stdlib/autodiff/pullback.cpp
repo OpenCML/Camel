@@ -29,6 +29,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/enum.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/branch_draft.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_inline.h"
@@ -36,7 +37,6 @@
 #include "camel/runtime/loop.h"
 #include "camel/runtime/oper_shape.h"
 #include "camel/utils/type.h"
-#include "graph/graph_view.h"
 // The two payload readings that answer both spellings of a construction and of a member read
 // (`camel/runtime/node_operator_view.h`): a node built as one kind says it in its body, and the
 // call the front end writes says it in its operands.
