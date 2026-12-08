@@ -4967,3 +4967,19 @@ commit c752444b6a: The two-line note beside the check recounted which class the 
   **与旧卡的关系**：`DEF-graph-draft-ledger` 记过它“`feat/runtime` 整目录 17/18 红、8 entered / 1 left、连跑两次都红”；`C-1204-202` 记过它“**护栏被搬出 fast 层之后就没人看了**：这条 entry 在 `19c65dd11e` 里随 `registry.*` 一起按 `tier=slow` 移出快层”。**两卡都在，所以发布闸“新红都有卡”这一条成立**；但**“一条 slow 条目为什么又被快层选中并失败”没人回答**。
   **未判（先查不改）**：① `test/plans/feat/runtime/graph_draft_ledger.plan.toml` 里这条的 `tier` 现在是什么、谁改的（`git log -S` 一次就够）；② 若无改 tier，则是**选择规则**把 slow 条目带进了 `-Tier fast`（那就是量具缺陷，按铁律 18 归决策者）；③ 若确实回了 fast，按旧卡 `8 entered / 1 left` 的计数差去查是哪个改动让“没涨”。
   **候选来源（不据此判、只用来二分起点）**：160 的 `merges_in_range` 里与图编辑/读数保留有关的四处——`7f2ee5f853` readings-own-run、`b3d078c064` readings-reclaim-retention、`2311500ca1` view-include-paths、`cc9c4a0dc7` libcamel-registrations。
+
+- **`C-1209-028`（12-09，量具/文档，归决策者）：`docs_complete` 红在基线就有，与 `until` 那卡无关**。
+  **读数**：`modules.stdlib_registry/registry.docs_complete` 红，单条 `entered: 'a semantic error' + src/stdlib/debug.cml#print#1 -- UnresolvedReference: 'debug::print'`。**基线上取证**（`lane-streams` 在 `7f2ee5f853` 上 `reset --hard` 后同条同命令）：`total 1 / pass 0 / fail 1`，**红得一模一样**；尖上例数 680 → 682，**多出的 2 条正是该卡新加的 `@example`，且不在问题名单里**；`debug.cml` 与那份脚本记录未动。
+  **未判**：修法两条——把该例的限定名绑上（`@example-fragment` 标记）或改记录内容。**属别的模块的文档**，车道不猜。
+
+- **`C-1209-029`（12-09，执行模型，归决策者）：`until(t)` 的等待靠“线程睡在表项上”，`Blocked` 在 nvm 上写不出来**。
+  **现状读数**：`time:until(t)` 落地（表在 `src/stdlib/std/exec/arrival_table.{h,cpp}`），新用例 `clock.until_waits_for_its_moment.nvm` 两次 PASS（233.99 / 229.38 ms）；**等 0.2 s 只多 ~10 ms CPU**（对照 `clock.a_wait_statement_is_kept` `cpu 19.28`）⇒ **CPU ≈ 0 成立**。但线程睡在表项上**仍占一个 worker**。
+  **技术事实（不是省事）**：nvm 的 `NodeWalk::call()` 在**原生栈上递归**（`src/stdlib/std/nvm/nodevm.cpp:354`），一次嵌套等待没法像 `yield` 那样挂成 `WalkActivity`（一个 activity 只兜一个 `NodeWalk`）；`Blocked` 要可回答，得有 activation/continuation 链，那是 prl 的形态。
+  **待办（默认已报决策者）**：① 补可数实验（`-Jobs 1`、N 条并发等待、N>槽位，墙钟是否 ≈N×0.2 s）作“占住执行单元”的量化证据；② `Blocked` 驱动单独立卡，若要它先改 nvm 的递归结构（那笔碰执行模型，归决策者）。
+
+- **`C-1207-028`（12-07 立、12-09 有读数）：683 的替代口径——CPU 时间与墙钟的比值，两级读数**。
+  **两套口径都记**（决策者原话“从 158 的 record 取 `status=pass` 且 `cpu ratio ≥3` 且 `cpu_ms ≥300ms`”只能在 **158 一道读数内部**算，故以 (i) 为准）：
+  **(i) 158 内部**：`cpu_ms / child_ms ≥ 3` 且 `cpu_ms ≥ 300` 且 `pass` ⇒ **条数与名单**（`lane-cmc-readback` 出）。
+  **(ii) 跨两趟** `cpu(160)/cpu(158)`：**0 条命中**、**中位数 0.947**、p90 1.106、**最大 2.451**（`compile.collections/tree_paths.prl`，单条，不当名单）；阈值敏感性 `≥3` 0 / `≥2.5` 0 / `≥2` 1 / `≥1.5` 14 / `≥1.2` 229 ⇒ **“0 条”不是阈值卡出来的**。
+  **两侧口径标签**：`before` = 宿主 `tangshan88`、`tip d4f6b7e5d9`、`measured_at 2026-12-08T15:38:21Z`、run `20261208_230159_53872_0nsq`、`load1 10.91`；`after` = 同宿主、`tip 11112ea604`（=160=现 `develop`）、run `20261209_034835_34024_1kge`、`load1 9.79`。两侧 `rows 8158`、共同用例 8158/8158、两侧 `pass` 7961、两侧 `cpu_ms` 非 null 的配对 **7915**、null 88（75 skip + 13 no report）按缺处理。
+  **限定语**：`afee5bd09d`（GEMM 池）是 `11112ea604` 的祖先，**但 158→160 之间还夹着别的合并 ⇒ 不是隔离到 GEMM 那笔的 A/B**；结论只用中位数与阈值敏感性。`cpu_ms` 与 `child_ms` 是两个东西（同一条 `camel_opt.program_form`：`cpu 489.657 / child 259.3 / slot 429`）。

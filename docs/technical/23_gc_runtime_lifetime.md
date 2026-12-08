@@ -419,8 +419,6 @@ the tracing callback.
 Runtime passes expose the same infrastructure:
 
 - `std::gc::verify` validates the heap and leaves the graph available for later passes.
-- `std::gc::minor` runs one explicit minor collection and leaves the graph available for later
-  passes.
 - `std::gc::major` runs one explicit major collection and leaves the graph available for later
   passes.
 - `std::gc::config` prints the active GC diagnostic configuration as JSON and leaves the graph

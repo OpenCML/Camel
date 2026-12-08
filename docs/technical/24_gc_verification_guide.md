@@ -60,8 +60,6 @@ roots, frame roots, and module state.
 Current GC diagnostic passes:
 
 - `std::gc::verify`: runs heap verification and leaves the graph available for later passes.
-- `std::gc::minor`: runs one explicit minor collection and leaves the graph available for later
-  passes.
 - `std::gc::major`: runs one explicit major collection and leaves the graph available for later
   passes.
 - `std::gc::config`: prints the effective GC diagnostic configuration as JSON and leaves the graph
@@ -240,7 +238,7 @@ Expected evidence:
 - The FVM case runs correctly with GC verification and stress diagnostics enabled while preserving
   the no-per-bytecode-safepoint performance policy.
 - A language-level heap workload covering arrays, structs, strings, closures, and mutation survives
-  explicit `std::gc::minor` / `std::gc::major` passes and young-copying `major` / `both` stress.
+  explicit `std::gc::major` passes and young-copying `major` / `both` stress.
 - Heap verification reports named root paths if a root is missed.
 
 ### Phase 3: Write Barriers And Remembered Set
