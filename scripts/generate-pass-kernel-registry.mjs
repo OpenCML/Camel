@@ -62,16 +62,6 @@ const TABLES = [
     },
 ]
 
-const argv = process.argv.slice(2)
-let check = false
-for (const a of argv) {
-    if (a === '--check') check = true
-    else {
-        console.error(`[pass-kernels] unknown argument '${a}'`)
-        process.exit(2)
-    }
-}
-
 function sources(dir, out) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name)
@@ -160,6 +150,16 @@ ${kernels.map((k) => `    camelRegisterPass_${k.name}();`).join('\n')}
     return { header, source }
 }
 
+function main(argv) {
+    let check = false
+    for (const a of argv) {
+        if (a === '--check') check = true
+        else {
+            console.error(`[pass-kernels] unknown argument '${a}'`)
+            process.exit(2)
+        }
+    }
+
 const tables = TABLES.map((table) => {
     const kernels = collect(table)
     console.log(`[pass-kernels] ${kernels.length} kernel(s) from ${table.root} (table '${table.id}')`)
@@ -214,3 +214,9 @@ if (check) {
         }
     }
 }
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+if (isMain) main(process.argv.slice(2))
+
+export { ROOT, MACRO, TABLES, collect, files }
