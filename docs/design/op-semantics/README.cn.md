@@ -3,10 +3,10 @@
 
 > **已定下**：第 15 节的 Q1–Q11 均按本稿建议（矩阵乘的规范算法取乙，按 k 递增的 FMA 链）；见设计原则 7.1。
 >
-> **实施状态（第一阶段已实现，`lane/opsem-p1`）**：CPU 内核按 7 改正（`max`/`min` 用 IEEE `maximum`/`minimum`，`relu = maximum(x, +0)`，GEMM 是按 k 递增的显式 FMA 链，`softmax` 与定义逐位一致）；`OperatorSemantics` 记录与查询接口（`camel/core/operator_semantics.h`，`OperatorTable::declareSemantics`/`semantics`/`key`/`bind`/`declarationEpoch`），内建标量算术与第一批张量算子的数值声明；`#reassociate`、`#contract` 等许可标签（函数与块）与 `#strict`（7.4）、每节点 16 位的许可列、改写时的传播（内联、克隆、CSE、`tensor::fuse`）与在 `std::rgir`/`inspect` 里的显示。`LOOP` 的消费接口（第三阶段的 3a）已实现，见第 11 节开头的实施状态；事实库（3b）已实现，见第 10 节开头的实施状态；资源与定义图（第四阶段）已实现，见下面的第四阶段一段与第 8、9 节开头的实施状态。给 Tiles 的说明见 14.1 节。下文是设计稿原文，状态描述以这一段为准。
+> **实施状态（第一阶段已实现）**：CPU 内核按 7 改正（`max`/`min` 用 IEEE `maximum`/`minimum`，`relu = maximum(x, +0)`，GEMM 是按 k 递增的显式 FMA 链，`softmax` 与定义逐位一致）；`OperatorSemantics` 记录与查询接口（`camel/core/operator_semantics.h`，`OperatorTable::declareSemantics`/`semantics`/`key`/`bind`/`declarationEpoch`），内建标量算术与第一批张量算子的数值声明；`#reassociate`、`#contract` 等许可标签（函数与块）与 `#strict`（7.4）、每节点 16 位的许可列、改写时的传播（内联、克隆、CSE、`tensor::fuse`）与在 `std::rgir`/`inspect` 里的显示。`LOOP` 的消费接口（第三阶段的 3a）已实现，见第 11 节开头的实施状态；事实库（3b）已实现，见第 10 节开头的实施状态；资源与定义图（第四阶段）已实现，见下面的第四阶段一段与第 8、9 节开头的实施状态。给 Tiles 的说明见 14.1 节。下文是设计稿原文，状态描述以这一段为准。
 >
-> **第二阶段已实现（`lane/opsem-p2`）**：下标语义的数据结构与查询（`camel/core/index_semantics.h`：准仿射表达式、迭代域、访问与写映射、四种越界策略、间接访问的形式、归约律与 `reorderFreedom`、`splitDims`、`rowMajorView`；`camel/runtime/operator_instance.h`：冻结图节点上的实例）；第一批声明（逐元素族连同广播、`transpose`/`permute`/`slice`/`reshape`/`flatten`/`unsqueeze`/`broadcast_like`/`expand_axis`、`sum`/`mean` 全量与按轴、`max`/`min` 按轴（张量模块没有全量的 `max`/`min`）、`sum_to`、`matmul`、`nn` 的两种池化作为窗口的例子、`unordered_reduce` 的律）；`camel inspect --instances`；声明求值器 `tensor::test_index_eval`（与 CPU 内核逐位比较，见第 12 节）。给 Tiles 的说明见 14.2 节。与本稿字面不同的几处（均为窄读，见 14.2 与各处注释）：实例只有一个 `law` 下标（`Write` 不另存）；`Domain::guard` 表示分块尾部不存在的点；`LawInit::Operand`（`unordered_reduce` 的 `initial`）；`LawEmpty::Fault` 指归约维为空即故障（`max_axis` 的内核在结果为空时也拒绝空轴）；声明附在张量算子的 `OpDef::index` 上，与 `infer` 并列。
-> **第四阶段已实现（`lane/opsem-p4`）**：资源的声明与查询（`camel/core/resource_semantics.h`、`camel/runtime/resources.h`；事实种类 `core.resources`），见第 8 节开头；定义图的登记、构建与检查、展开（`OperatorTable::declareDefinition`、`camel/runtime/definitions.h`；`lib/tensor_definitions/tensor_definitions.cml`），见第 9 节开头。给 Tiles 的说明见 14.4 节。没有改变图的转储；程序的结果只有 `log_softmax` 的变了（内核改为照它的定义，Q10）；没有遍或后端默认展开定义图。`Indirect` 访问的 gather/scatter 算子仍不存在（数据结构自第二阶段就有），本阶段没有声明。
+> **第二阶段已实现**：下标语义的数据结构与查询（`camel/core/index_semantics.h`：准仿射表达式、迭代域、访问与写映射、四种越界策略、间接访问的形式、归约律与 `reorderFreedom`、`splitDims`、`rowMajorView`；`camel/runtime/operator_instance.h`：冻结图节点上的实例）；第一批声明（逐元素族连同广播、`transpose`/`permute`/`slice`/`reshape`/`flatten`/`unsqueeze`/`broadcast_like`/`expand_axis`、`sum`/`mean` 全量与按轴、`max`/`min` 按轴（张量模块没有全量的 `max`/`min`）、`sum_to`、`matmul`、`nn` 的两种池化作为窗口的例子、`unordered_reduce` 的律）；`camel inspect --instances`；声明求值器 `tensor::test_index_eval`（与 CPU 内核逐位比较，见第 12 节）。给 Tiles 的说明见 14.2 节。与本稿字面不同的几处（均为窄读，见 14.2 与各处注释）：实例只有一个 `law` 下标（`Write` 不另存）；`Domain::guard` 表示分块尾部不存在的点；`LawInit::Operand`（`unordered_reduce` 的 `initial`）；`LawEmpty::Fault` 指归约维为空即故障（`max_axis` 的内核在结果为空时也拒绝空轴）；声明附在张量算子的 `OpDef::index` 上，与 `infer` 并列。
+> **第四阶段已实现**：资源的声明与查询（`camel/core/resource_semantics.h`、`camel/runtime/resources.h`；事实种类 `core.resources`），见第 8 节开头；定义图的登记、构建与检查、展开（`OperatorTable::declareDefinition`、`camel/runtime/definitions.h`；`lib/tensor_definitions/tensor_definitions.cml`），见第 9 节开头。给 Tiles 的说明见 14.4 节。没有改变图的转储；程序的结果只有 `log_softmax` 的变了（内核改为照它的定义，Q10）；没有遍或后端默认展开定义图。`Indirect` 访问的 gather/scatter 算子仍不存在（数据结构自第二阶段就有），本阶段没有声明。
 
 状态：**设计稿，待语言作者过目。本稿不含任何源码改动。**
 依据：`docs/design-principles.cn.md`（3.3 的纯度、5.5 的泛型、第 7 节的"浮点的数值契约"、3.10 的 `do` 式循环头；第 15 节）；[图的数据模型](../graph-model/README.cn.md)（3.5 节点卡片、3.8 算子表、3.10 不变量、第 4 节存储、5.1 C++ 接口、第 7 节迁移计划）；[循环](../../technical/39_loops.md)；[Indexed Computation, Schedules, and Resource Graphs](../indexed-computation/README.md)（下称 **IC 稿**）；[`lib/tiles/`](../../../src/stdlib/tiles/README.md)。
@@ -73,7 +73,7 @@ IC 稿（2026-10-15，`wzj-dev`）是一份**拟议的目标架构**：计算图
 
 ### 1.3 本稿与 IC 稿不同的地方（附理由）
 
-- **D1 数值策略。** IC 稿第 4 节拟议三个命名策略 `source`/`reproducible`/`relaxed`，并说"不把跨后端逐位相同的保证追加到现有的 `sum`、`matmul` 上"。负责人 7.1 的裁定取代了这一点：基准是规范算法，加减乘除与开方逐步正确舍入、按书写顺序、不收缩，**在这个范围内各后端、各设备逐位相同**；放宽是五项互不蕴含的显式许可。所以本稿没有命名策略，只有"原始语义 + 许可集合"；`sum`、`matmul` 各自要声明一个规范算法，现有的实现要按它审计（6.9）。IC 稿"测试的误差容限不是重排的许可""调度不能悄悄削弱数值许可"两条与裁定一致，照用。
+- **D1 数值策略。** IC 稿第 4 节拟议三个命名策略 `source`/`reproducible`/`relaxed`，并说"不把跨后端逐位相同的保证追加到现有的 `sum`、`matmul` 上"。设计原则 7.1 的裁定取代了这一点：基准是规范算法，加减乘除与开方逐步正确舍入、按书写顺序、不收缩，**在这个范围内各后端、各设备逐位相同**；放宽是五项互不蕴含的显式许可。所以本稿没有命名策略，只有"原始语义 + 许可集合"；`sum`、`matmul` 各自要声明一个规范算法，现有的实现要按它审计（6.9）。IC 稿"测试的误差容限不是重排的许可""调度不能悄悄削弱数值许可"两条与裁定一致，照用。
 - **D2 映射的形式。** IC 稿把 `IndexMap` 定为"一张把下标元组与参数映射到坐标的纯子图"。本稿建议**主形式是一个封闭的准仿射表达式语言**（5.1），纯子图只作为"数据相关 / 不可分析"时的退路。理由：(1) 可分析——依赖、越界、单射、覆盖的判定落在线性整数算术上，有确定的算法与超时退回"未知"的分级（IC 5 自己也这样分级）；(2) 可序列化——描述是驻留的数据，进缓存键、比较相等都是常数时间，不占图的 65,535 容量，不需要图引用；(3) 可组合——Tiles 今天已经在把 transpose、slice、broadcast 的映射复合成一条地址式【读码：`lib/tiles/src/access.cpp#IndexExpr`】，描述语言上的复合是代入。子图形式这三样都要另做一套。
 - **D3 维度的第三种角色。** IC 稿的角色只有并行与归约。本稿加 **Sequential**（有序递推）：`LOOP` 的 `for`、`fold`、`scan` 的那一维。它不能并行、也不是归约（每一步都有可观察的中间状态），但它的下标映射与域照样有用（5.1、11.3）。
 - **D4 有序树与无序。** IC 稿区分"保持元素顺序、允许重新加括号"与"允许置换与重新加括号"。7.2 的许可 (a) 只有一项"改变归约的顺序或结合方式"。本稿的对应：许可 (a) 授予**重新加括号**；**置换**另外要求这个律在这个 dtype 上是**确切可交换**的（浮点加、乘、IEEE `maximum` 是，位置相关的 `max`、字符串连接、矩阵积不是）。不可交换的律在许可 (a) 下只能保序分组。这样不需要第六项许可，又不会把"可以改舍入"误读成"可以改数学结果"。
@@ -700,7 +700,7 @@ granted = 节点的许可列 ∪ (law.order == Unordered ? {a} : ∅)
 
 "提高累加精度"（例如把 `sum_to` 的 f32 累加换成 f64）同样改变结果的位，五项许可里没有它（(d) 说的是降低）。本稿按字面：**不允许**，除非负责人把 (d) 定为"改变精度"（Q8）。
 
-### 7.4 二元代数律与数值策略（2026-10-19 审查后）
+### 7.4 二元代数律与数值策略
 
 归约律说的是"一串贡献怎样合并"；`+`、`-`、`*` 这类二元算子还有自己的代数事实，改写遍（`std::cxx::algebra`）要用，却不该靠名字认。`OperatorSemantics::binary`（`sem::BinaryAlgebra`，`camel/core/operator_semantics.h`）按元素类型声明 `BinaryLaw`：是否可交换、是否在位上精确可结合（回绕的整数是，浮点不是）、中性元的位型、"对哪个算子分配"（乘对加）、"是哪个算子的减"（减是加的减）。`elementOf` 说明一个操作数或结果的类型对应哪个元素类型，`elementwise` 说明算子逐元素作用在聚合（张量）上，系数是标量常量。
 
@@ -712,7 +712,7 @@ granted = 节点的许可列 ∪ (law.order == Unordered ? {a} : ∅)
 
 ## 8. 资源
 
-> **实施状态（2026-10-16，`lane/opsem-p4`）**：8.1 的声明是 `sem::ResourceSpec`（`camel/core/resource_semantics.h`），作为 `OperatorSemantics::resources`，由 `OperatorTable::declareResources` 登记（没有记录的算子得到 `uri@1.0`，已有记录的次版本加一）；登记检查的第 5 条拒绝自身不一致的声明与和 traits 矛盾的声明。与下文的差别（都是窄读）：
+> **实施状态**：8.1 的声明是 `sem::ResourceSpec`（`camel/core/resource_semantics.h`），作为 `OperatorSemantics::resources`，由 `OperatorTable::declareResources` 登记（没有记录的算子得到 `uri@1.0`，已有记录的次版本加一）；登记检查的第 5 条拒绝自身不一致的声明与和 traits 矛盾的声明。与下文的差别（都是窄读）：
 >
 > - **资源的类**：`Variable`（`var` 单元）、`Object`（就地改的对象）、`Foreign`（模块包装的对象，带名字，如 `tiles:device`）之外，加了 **`Ambient`**：没有值指名的状态（文件系统 `fs`、控制台 `console`、模块的随机数发生器 `rng`、时钟、进程环境），以名字为身份。下文的 `Binding` 只有三类有身份的值；文件与随机数状态没有值指名它，不加这一类就无法声明（任务要求声明它们）。`Unknown` 只是未声明时的保守读法，不能声明。
 > - **区域**：`Mapped` 不另存表达式，而是指明节点下标实例里的哪一张映射（某个操作数的访问映射或写映射），区域就是该映射在域上取到的元素；`regionBounds` 给出包围盒，`regionsMayOverlap` 判断重叠（算不出就按整体）。今天没有声明 `Mapped` 区域的算子（张量没有就地算子），由测试用手造的实例覆盖。
@@ -775,7 +775,7 @@ struct ResourceSpec {
 
 图的效应摘要（四个位：出口依赖外部效应、写了捕获的变量、读了捕获的变量、可能故障）是由节点算出来的图级概括（图模型 3.10 的 I14）。资源声明让这个概括可以细化：一个只读捕获单元的算子不必按"写"处理；一次 `Mapped` 区域的写只与重叠的区域冲突。细化的结果是可推导的事实（第 10 节），不改变效应摘要本身的定义。
 
-### 8.4 声明是效应的唯一来源（2026-10-19 审查后，设计原则 3.3）
+### 8.4 声明是效应的唯一来源（设计原则 3.3）
 
 优化遍问"这个节点写不写它的某个操作数"，答案只来自资源声明：`OperatorTable::writesOperand`（算子）、足迹（`footprintOf`，被调的图）、`touchesClass`（声明碰哪一类资源）。`draft_writes.h` 的 `isWrittenArgument`、`isWrittenInPlace`（现在对共享的 GATE 有访问集，不再指数地重走）与 `WrittenSlots`（一次算出整张草稿的答案，algebra 不再自带一份）都由它们推出；CSE 的"读变量"是"声明了对 `Variable` 类资源的访问"，`EffectSummary::writesVariables` 是"声明了对 `Variable` 或 `Object` 的写"，所以 `:var/take` 与就地形式也算写入，不再靠 `:op/assn` 前缀与固定的 `VarGet` id。没有声明的非纯算子按保守读法写它的每个操作数；例外是调用或读取函数值的图的算子（高阶算子、宏算子、导出器）：它们的操作数是函数，不是资源。
 
@@ -785,7 +785,7 @@ struct ResourceSpec {
 
 ## 9. 定义图
 
-> **实施状态（2026-10-16，`lane/opsem-p4`）**：`sem::Definition{module, function, params}`（`camel/core/operator_semantics.h`）作为 `OperatorSemantics::definition`，由 `OperatorTable::declareDefinition` 登记（次版本加一：多了一条事实）；`params` 给出算子的每个操作数绑定定义函数的哪个参数，可省略的操作数带缺省值（`softmax` 的轴为 `-1`）。构建与展开在 `camel/runtime/definitions.h`：
+> **实施状态**：`sem::Definition{module, function, params}`（`camel/core/operator_semantics.h`）作为 `OperatorSemantics::definition`，由 `OperatorTable::declareDefinition` 登记（次版本加一：多了一条事实）；`params` 给出算子的每个操作数绑定定义函数的哪个参数，可省略的操作数带缺省值（`softmax` 的轴为 `-1`）。构建与展开在 `camel/runtime/definitions.h`：
 >
 > - **构建**（`Context::definitions().definitionOf(oper)`，第一次被问到时）：定义库是普通的 Camel 模块（张量的是 `lib/tensor_definitions/tensor_definitions.cml`），程序已导入就用程序编好的，否则由一个**自己的图构建器**单独编译（`UserDefinedModule::compileAsLibrary`、`Builder::buildLibrary`：从库而不是入口模块构建，不调用 `main`）；它只能导入 C++ 写的模块。导出函数的图单独编码，连同它调用的图**钉在上下文的图管理器里**（`GCGraphManager::pin`），随上下文存活、被回收器追踪，不属于程序；展开时提交把它拷进程序。这是 9.2"生命周期"一行在第 5 步之前的形态：不是"模块装载时建出"，而是第一次被问到时建出，因为在装载时编译会让每个导入 `tensor` 的程序多编一个库（改变编译的代价与诊断）。
 > - **检查**（拒绝时给出理由）：签名（恰好是声明的参数，没有 with 参数与捕获，不是泛型）；效应（纯算子的定义不得有外部效应或写变量；声明不会故障的算子，定义不得可能故障）；递归（沿"定义图里用到的算子 → 它们的定义"做环检测，环上的每个定义都被拒绝；声明纪元变了就重查，后来声明的定义可以把先前的接成环）。
@@ -833,7 +833,7 @@ func softmax_def(x: Tensor<f32>, axis: int) => Tensor<f32> {
 
 ## 10. 图事实
 
-> **实施状态（2026-10-15，`lane/facts`；第三阶段的 3b）**：种类登记、事实库、印记、保守失效与锥散列、改写时的修订号、持久化的挂钩都已实现，见 `kernel/include/camel/runtime/facts.h`、`core_facts.h`、`fact_persist.h` 与 `docs/technical/40_graph_facts.md`；给 Tiles 的读法见 14.3。与下文的差别（都是第 5 步之前的过渡或窄读）：
+> **实施状态（第三阶段的 3b）**：种类登记、事实库、印记、保守失效与锥散列、改写时的修订号、持久化的挂钩都已实现，见 `kernel/include/camel/runtime/facts.h`、`core_facts.h`、`fact_persist.h` 与 `docs/technical/40_graph_facts.md`；给 Tiles 的读法见 14.3。与下文的差别（都是第 5 步之前的过渡或窄读）：
 >
 > - 命名空间是 `camel::runtime::fact`；锚点里的图是 `GCGraph *`。**`GraphId` 与修订号的替身**：`GCGraph::lineage()`（新图得到新的，提交把它传给它编码出的副本）与 `GCGraph::serial()`（全进程序号；提交对没变的图保留，对变了的图给新的）。10.4 说的过渡方案是"每个对象一个序号"；因为今天每次提交都重新编码整个闭包，那样任何提交之后所有事实都过期，所以改为"按内容是否变化保留序号"：被 `edit()` 或消解了门、并且编码出的内容确实不同（`sameContent`：记录、边、负载、端口、许可、帧与静态区布局、静态值、按副本对应的被引用图；源码位置不算）的图，以及**直接或间接引用它的图**，得到新序号。
 > - **序号是传递的**，所以印记只记锚点所在各图的 `(lineage, serial)`：事实经由锚点图读到的图都在它下面。这比 10.3 的"每张读过的图各记修订号"粗：被调图改了，调用者上的事实也过期。第 5 步有了快照的图表之后换成逐图的修订号，接口不变。
@@ -939,7 +939,7 @@ struct Stamp {
 
 ## 11. `LOOP` 的消费接口
 
-> **实施状态（2026-10-15，`lane/loop`；2026-10-21 更新）**：`LOOP` 节点、11.1 的访问器（`kernel/include/camel/runtime/loop.h`，`camel::runtime::LoopView`（一个实现，冻结图与草稿各一个入口）、`effectSummaryOf`）、11.2 的 I18、I19（每次提交，`validateRuntimeLoopInterface`）都已实现；条件与循环体是图里的两个控制区域，11.4 的尾递归降级已删除。与下文的差别：命名空间是 `camel::runtime` 而不是 `camel::core`；`GraphId` 是 `GCGraph *`、`NodeId` 是 `gc_node_ref_t`、`TypeId` 是 `Type *`（图模型第 5 步之后换）；`condRegion()` 在 `For` 时为 0（没有条件区域）；`EffectSummary` 是四个布尔量（外部效应、写变量、可能故障、可能不终止），每次询问时由区域算出，所以 I20 不需要另外比对；11.3 的 `core.loopDomain` 事实已随事实库（3b）实现（第 10 节开头）。**2026-10-20 补：收集输出（11.6）已实现**，节点载荷带收集槽计数，`LoopView` 有对应的访问器，四个执行器都按 11.6 收集；自动微分把它当磁带（11.6，循环重写第二步）。给 Tiles 的读法见 11.5。
+> **实施状态**：`LOOP` 节点、11.1 的访问器（`kernel/include/camel/runtime/loop.h`，`camel::runtime::LoopView`（一个实现，冻结图与草稿各一个入口）、`effectSummaryOf`）、11.2 的 I18、I19（每次提交，`validateRuntimeLoopInterface`）都已实现；条件与循环体是图里的两个控制区域，11.4 的尾递归降级已删除。与下文的差别：命名空间是 `camel::runtime` 而不是 `camel::core`；`GraphId` 是 `GCGraph *`、`NodeId` 是 `gc_node_ref_t`、`TypeId` 是 `Type *`（图模型第 5 步之后换）；`condRegion()` 在 `For` 时为 0（没有条件区域）；`EffectSummary` 是四个布尔量（外部效应、写变量、可能故障、可能不终止），每次询问时由区域算出，所以 I20 不需要另外比对；11.3 的 `core.loopDomain` 事实已随事实库（3b）实现（第 10 节开头）。**收集输出（11.6）已实现**，节点载荷带收集槽计数，`LoopView` 有对应的访问器，四个执行器都按 11.6 收集；自动微分把它当磁带（11.6，循环重写第二步）。给 Tiles 的读法见 11.5。
 
 `LOOP` 节点本身（语法、建图、编码、校验、打印、降级）是图模型第 10 步与循环设计稿第 7 节的工作（实施情况见图模型第 7 节）。本节规定的是消费者看到的接口，按图模型 3.5 的卡片与 3.10 的裁定（条件图与循环体图共用一份捕获表；`for … while` 是同一种节点的第三种形式；多个状态时循环体返回元组，循环的值也是这个元组；`do` 式的写法）。
 
@@ -1066,7 +1066,7 @@ for (rt::gc_node_ref_t ref = 0; ref < g->nodeCount(); ++ref) {
 - **执行**：每个执行器（NodeVM、FastVM 原生循环、宏求值器）为每个槽建一个空数组，把它与状态放在同一个工作元组里（节点的槽位、后端的帧里，因而被 GC 追踪），每轮把 `vc` **原地追加**到对应数组。数组由这次循环独占（循环体看不到它们），追加是 O(1) 摊还、总计 O(n)；没有轮数上限，内存耗尽按 `RuntimeDiag::MemoryExhausted` 在循环的源位置报出。
 - **收集槽在区域里**：循环体区域的结果的末尾 2s 个分量是收集值，每个槽一对 `(present, value)`；执行器每轮看 `present`，为真时把 `vc` 原地追加到对应数组，不需要另建算子。结点上的数组是给人读的那一面，`present` 只活在每轮交出里。
 - **消费**：`LoopView` 的 `collectionCount`、`valueIsTuple`、`valueComponentCount`、`stateValueIndex`、`collectionValueIndex`、`collectionArrayType`、`collectionElemType`、`nextStateIsTuple`、`bodyResultType`、`bodyStateResultIndex`、`bodyCollectionResultIndex` 以及自由函数 `loopValueComponent`、`loopStateValue`、`loopCollectedValue`；**`LoopView` 回答两个数：结点值的分量数（`k + s`）与每轮交出的分量数（`k + 2s`）**，执行器、导出器、求导磁带与重写（含 `std::cxx::algebra` 调 `rules::simplify` 的那条链）**一律经它取位置，不自己算偏移**——自己算偏移的读者读到的是另一个形状；自动微分不必自己重新推导布局。改写一个还没编码的循环（自动微分给自己建的两个循环）用同一个 `LoopView`（`camel/runtime/loop.h`，两种表示各一个入口，读的都是同一组访问器）。
-- **自动微分**（循环重写第二步，2026-10-20）：磁带就是这些收集槽。残差是循环体回传真正读到的值（每条导数规则的入运算；循环体里一次调用的回传闭包整个作为一个 `Function` 值收进去，数组元素可以是函数，GC 追踪），所以一次循环的磁带是 `s` 个数组、每轮原地追加，没有复制。反向是一个 `While` 型 `LOOP`（`collectionCount = 0`）：状态是轮次下标加各状态与各捕获的梯度（只给能承载梯度的类型留位置），循环体用 `:op/idx_arr` 读这一轮的残差、调循环体的回传、接状态梯度、累加捕获梯度；零轮时状态梯度为种子、捕获梯度为零。循环体回传不读残差时仍收一个常量 `1`，反向循环靠它知道轮数。循环迭代或捕获的数组若依赖被微分的参数，按设计原则 9.9 在循环处拒绝并指出数组位置；不依赖的可以读，梯度在读处停住。
+- **自动微分**（循环重写第二步）：磁带就是这些收集槽。残差是循环体回传真正读到的值（每条导数规则的入运算；循环体里一次调用的回传闭包整个作为一个 `Function` 值收进去，数组元素可以是函数，GC 追踪），所以一次循环的磁带是 `s` 个数组、每轮原地追加，没有复制。反向是一个 `While` 型 `LOOP`（`collectionCount = 0`）：状态是轮次下标加各状态与各捕获的梯度（只给能承载梯度的类型留位置），循环体用 `:op/idx_arr` 读这一轮的残差、调循环体的回传、接状态梯度、累加捕获梯度；零轮时状态梯度为种子、捕获梯度为零。循环体回传不读残差时仍收一个常量 `1`，反向循环靠它知道轮数。循环迭代或捕获的数组若依赖被微分的参数，按设计原则 9.9 在循环处拒绝并指出数组位置；不依赖的可以读，梯度在读处停住。
 - **导出**：残差是普通值（数组），不是闭包，所以 ONNX 与 `std::cpp` 都能表示：磁带是前向 `Loop` 的 scan output、反向 `Loop` 的输入。**推导式的导出已经走通**：平形态的收集槽导出成 `Loop` 的 scan output，用例 `export_each_map` 转绿；**还差带 `if` 的那一对**（`Loop` 的每轮交出带 `present`，要落到 `If` 里的 `SequenceInsert`——那是收集槽那次裁定留下的缺口），所以 `export_each_if`／`ort_each_if` 两条现在还是红的。"循环重写第二步"另列了磁带导出需要什么（其中循环体里一次调用的回传闭包不能作为 ONNX 的值，要按捕获的叶子展开）。
 
 ---
@@ -1122,7 +1122,7 @@ for (rt::gc_node_ref_t ref = 0; ref < g->nodeCount(); ++ref) {
 8. 第 3b 阶段之后，Tiles 自己的分析结果（布局、分块）若放进核心的事实库，种类登记为 `tiles.*`，带 `targetHash`。
 9. 调度、布局、Tensor Core、流与事件、内存池、自动调优：按分工，不需要核心做任何事（入口与内核语言见 tiles-route）；需要的语义事实缺了，提给核心。
 
-### 14.1 第一阶段对 Tiles 改了什么（`lane/opsem-p1`）
+### 14.1 第一阶段对 Tiles 改了什么
 
 **CPU 的结果变了，Tiles 的参考随之变：**
 
@@ -1167,7 +1167,7 @@ bool any        = graph->hasNodePermissions();
 - 编译缓存的键要包含用到的每个 `OperatorKey` 与每个节点的许可（10.6 的 (iii)）。
 - 许可只允许、不要求：没有许可时必须给规范结果；有许可时给规范结果也总是对的。
 
-### 14.2 第二阶段给 Tiles 的（`lane/opsem-p2`）
+### 14.2 第二阶段给 Tiles 的
 
 **CPU 的结果、图的转储、程序的输出都没有变**；只增加了声明与查询。已声明下标语义的张量算子的键升为 `@1.1`（次版本：只多了事实，4.1）；内建 `:op/` 仍是 `@1.0`；新声明的 `nn:max_pool2d`、`nn:avg_pool2d`、`:mark/unordered_reduce_arr` 是 `@1.0`。
 
@@ -1231,9 +1231,9 @@ std::optional<sem::StridedView> v = sem::rowMajorView(inst, inst.norm[0], shape)
 
 例：`transpose` 读 `(d1, d0)`，`shape = [3, 5]` 得 `offset 0, strides (1, 5)`；`slice(x, 1, 1, ., 2)` 读 `(d0, 1 + 2*d1)` 得 `offset 1, strides (5, 2)`；广播的轴读常数 0，步长为 0（Tiles 现在的 `broadcastIndex`）；`reshape` 跨轴时坐标里有 `floordiv`/`mod`，`rowMajorView` 返回 `nullopt`：它不是步长视图，按 Tiles 现在的做法是"线性下标不变"（行主序存储下逻辑映射与存储映射恰好抵消，5.2 例 3）。融合时把生产者的访问代入消费者的坐标（`ExprPool` 的表达式可以按维代入，`sem::splitDims` 是一个现成的例子）。分块：`sem::splitDims(inst, {{dim, 16}, ...})` 把维 `d` 换成 `16*d_o + d_i`，原来的界成为 `guard`：写在尾部不发生，归约在尾部排除（不是补 0），即 Tiles 现在的 `if (base + t < k)`。
 
-**还不在第二阶段里的**：事实库（3b）、`LOOP`（3a）、资源与定义图（4）；`gather`/`scatter` 的 `Indirect` 访问形式已在数据结构里，算子的声明在第四阶段；`conv2d` 的实例（im2col 之后的 FMA 链加偏置）没有声明；`softmax` 等仍是不透明的（`argmax`、`argmin` 2026-10-16 起有声明）。
+**还不在第二阶段里的**：事实库（3b）、`LOOP`（3a）、资源与定义图（4）；`gather`/`scatter` 的 `Indirect` 访问形式已在数据结构里，算子的声明在第四阶段；`conv2d` 的实例（im2col 之后的 FMA 链加偏置）没有声明；`softmax` 等仍是不透明的（`argmax`、`argmin` 已有声明）。
 
-### 14.3 事实库给 Tiles 的（`lane/facts`）
+### 14.3 事实库给 Tiles 的
 
 **CPU 的结果、图的转储、程序的输出都没有变**；事实只在被问到时算、只在 `camel inspect --facts` 里显示。
 
@@ -1279,7 +1279,7 @@ auto cached = facts.get<MyLayout>(kLayout, fact::Anchor{graph, ref}, target); //
 
 **印记怎样保护 Tiles**：每条事实带着它锚点所在各图的 `(lineage, serial)`、算子声明的纪元（若种类读声明）与目标散列；每次读都比较（发布构建里也比较），任何一项不同就读为"没有"并删除。`serial` 在某个遍真的改了这张图、或改了它直接间接调用的图时才变（`std::cxx::inline`、`std::opt` 的各部分、`std::macro`、特化都经由同一个提交）；所以特化成新形状的图是另一张图，旧图上的布局不会被错用；`declareSemantics` 改了算子的声明，读声明的事实全部过期；换了设备或编译选项，`targetHash` 不同。事实是进程内的；跨进程的编译缓存仍由 Tiles 自己保存，键按 10.6 (iii)。
 
-### 14.4 第四阶段给 Tiles 的（`lane/opsem-p4`）
+### 14.4 第四阶段给 Tiles 的
 
 **图的转储不变；CPU 的结果只有 `log_softmax` 变了**（它的内核改为照定义，第 9 节开头：对数在 f32 里取，最后几位可能不同；Tiles 以定义为准对照）；没有遍或后端默认展开定义图。因为加了定义，`tensor:relu`、`tensor:mean` 的键升为 `@1.2`，`tensor:softmax`、`tensor:log_softmax`、`tensor:sigmoid` 第一次有语义记录（`@1.0`，只有定义）；编译缓存若记了这些键，次版本变化按 4.1 处理。
 

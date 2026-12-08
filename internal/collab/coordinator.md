@@ -165,3 +165,32 @@
 - 一句里若含**"在被测的那一刻，程序做了 X / 失败了 / 打印了 Y"** ⇒ 它是**读数，不是叙述**；**过去时与日期都要留**（同"日期是数字的限定词"）。
 - 只有**"谁在哪天决定/哪一笔改的"**才是该删的那一类。
 - 一句里两种成分都有时：**删决定与提交，留观测与时态**。
+
+### 文档推送要攒批，不能一条交回推一次
+
+12-08 实例：十几分钟里连推四批文档（`b6a4b61197` → `d8b80fa48e` → `334b5bc8cb` → `5e84186137`），合并位在同一时刻 `fetch` 与 `push`，**尖在它两步之间前进了两次**，于是：
+
+```
+! [remote rejected] HEAD -> integration (cannot lock ref 'refs/heads/integration':
+    is at 334b5bc8cb… but expected d8b80fa48e…)
+MERGE_BATCH_EXIT=3
+```
+
+`exit 3` 读起来像“有人抢推”，实际是**协调者自己在推文档**。而且这批文档里的 `docs/design/architecture/README.cn.md` 又和车道枝改了同一段，让那条车道**从未提交直接变成真冲突**。
+
+两条：
+- **文档攒批**：一次报告点一批，不在两条车道交回之间穿插推送；推送前在通道说一句“我在推文档”。
+- **同一批连续两次 `exit 3`**，先问“尖为什么在动”，再重来一次；第二次仍拒就是真问题。
+
+### 负载窗口是读数的一部分（12-08，`lane-each-strings` 实测）
+
+```
+[load] WARNING: 1m load 43.65 > 8 -- readings taken now are not comparable to quiet-host readings
+[camel-remote] state=noslot: the host did not start this run -- it could not take the checkout,
+                 which another run holds, so nothing was built and nothing here is a reading
+switch-gaps exit 4 (checkout held by another run; … load (min 1m) 43.65)
+```
+
+两条：
+- **`state=noslot` / `exit 4` = 没量到**，既非红也非绿。占用者常是**自己上一轮留下的 staging run**（路径里带自己的树名）；收它用工具自带的 `-Cancel -CancelCheckout <树名>`，**不按进程名 kill**。
+- **成对读数必须在 `1m load ≤ 8` 的窗口里各跑一次，两次的 `[load]` 行都贴**。负载 40 以上的窗口里比较两棵树，**得到的差可能全是别人的构建**；`cpu_ms` 与 `SIGXCPU` 在这种窗口里不可比，**不是"倾向某个结论"，是读数无效**。拿不到安静窗口就等——**宁可晚，不要一个不可比的数**。
