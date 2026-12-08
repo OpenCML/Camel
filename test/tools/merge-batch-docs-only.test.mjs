@@ -16,7 +16,10 @@
  *   the records lane the reports tree only             -> same;
  *   the mixed lane   a page under docs/ + `src/thing.cpp` -> still an ordinary batch: it builds, so
  *                                                     the page in it does not hide the code;
- *   the plan lane    `test/plans/feat/x.plan.toml`     -> still an ordinary batch.
+ *   the plan lane    `test/plans/feat/x.plan.toml`     -> not the documentation path; a plan is
+ *                                                     nothing a build reads or runs, so it is not
+ *                                                     compiled either (its own case in the build
+ *                                                     decision's test).
  *
  * Nothing is read on this path at all -- the merge seat builds and does not read, and the push hook
  * asks a merge for a build record rather than for a `Lane-Reading` line -- so what this file asserts
@@ -171,10 +174,12 @@ check('it builds', mixed.builds > 0 && (mixed.result?.builds ?? 0) > 0, `${mixed
 check('it finishes with exit 0 without pushing (no --push given)', mixed.status === 0 && mixed.result?.pushed === false, mixed.out)
 check('its merge carries no Lane-Reading line', mixed.result?.tip && trailerOf(mixed.result.tip) === '', messageOf(mixed.result?.tip))
 
-// --- a plan only: still an ordinary batch -----------------------------------------------------
+// --- a plan only: not the documentation path, and compiled only if a build could see it --------
+// A plan is nothing a build reads or runs, so this batch is not compiled either -- and it is still
+// not a documentation merge: the two paths say different things about why nothing was built.
 const plan = run('lane/plan')
 check('a batch that changes a plan is not the documentation path', !/landing it as a documentation merge/.test(plan.out), plan.out)
-check('it builds too', plan.builds > 0 && plan.status === 0, `${plan.builds} build(s): ${plan.out}`)
+check('it is not compiled either, and says so', plan.builds === 0 && plan.status === 0 && /no compile:/.test(plan.out), `${plan.builds} build(s): ${plan.out}`)
 
 fs.rmSync(root, { recursive: true, force: true })
 

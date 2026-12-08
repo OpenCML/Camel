@@ -67,7 +67,8 @@ git(maker, ['push', '--quiet', 'origin', 'integration'])
 
 // One lane that changes a path the build reads, so the batch reaches the build.
 git(maker, ['checkout', '--quiet', '-b', 'lane/one', root0])
-fs.writeFileSync(path.join(maker, 'src-thing.cpp'), 'int thing = 1;\n')
+fs.mkdirSync(path.join(maker, 'src'), { recursive: true })
+fs.writeFileSync(path.join(maker, 'src', 'thing.cpp'), 'int thing = 1;\n')
 git(maker, ['add', '-A'])
 git(maker, ['commit', '--quiet', '-m', 'a source change'])
 git(maker, ['push', '--quiet', 'origin', 'lane/one'])

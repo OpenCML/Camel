@@ -112,7 +112,7 @@ git(maker, ['remote', 'add', 'origin', remote]);
 // The push hook's work-panel check runs the seat's own reader; the fixture has no item tree, and a
 // stub that says nothing is wrong answers it without inventing one.
 write(maker, 'scripts/work.mjs', 'process.exit(0);\n');
-write(maker, 'shared.txt', 'line one\nline two\n');
+write(maker, 'src/shared.txt', 'line one\nline two\n');
 const root0 = commit(maker, 'the integration tip lanes branched from');
 
 function lane(name, files, note) {
@@ -123,20 +123,20 @@ function lane(name, files, note) {
     return sha;
 }
 
-lane('lane/clean-a', { 'a.txt': 'a\n' }, 'add a');
-lane('lane/conflict', { 'shared.txt': 'line one\nline two, lane edit\n' }, 'edit line two on the lane');
-lane('lane/breaks', { 'BROKEN': 'x\n', 'b.txt': 'b\n' }, 'add b and break the build');
-lane('lane/clean-b', { 'c.txt': 'c\n' }, 'add c');
+lane('lane/clean-a', { 'src/a.txt': 'a\n' }, 'add a');
+lane('lane/conflict', { 'src/shared.txt': 'line one\nline two, lane edit\n' }, 'edit line two on the lane');
+lane('lane/breaks', { 'BROKEN': 'x\n', 'src/b.txt': 'b\n' }, 'add b and break the build');
+lane('lane/clean-b', { 'src/c.txt': 'c\n' }, 'add c');
 
 // Integration moves on after the lanes branched: the same line the conflicting lane edited.
 git(maker, ['checkout', '--quiet', 'integration']);
-write(maker, 'shared.txt', 'line one\nline two, integration edit\n');
+write(maker, 'src/shared.txt', 'line one\nline two, integration edit\n');
 const tipBefore = commit(maker, 'integration edits line two');
 git(maker, ['push', '--quiet', 'origin', 'integration']);
 
 // A lane branched from the current tip could be fast-forwarded; it must still arrive as a merge.
 git(maker, ['checkout', '--quiet', '-b', 'lane/ff', tipBefore]);
-write(maker, 'd.txt', 'd\n');
+write(maker, 'src/d.txt', 'd\n');
 commit(maker, 'add d on the current tip');
 git(maker, ['push', '--quiet', 'origin', 'lane/ff']);
 
@@ -219,7 +219,7 @@ if (first.result) {
     );
     const body = git(seat, ['log', '-n', '1', '--format=%B', chain[0]]);
     check('the merge message lists the lane commit titles', body.includes('add a'), body);
-    check('the tree has the clean lanes and not the broken one', fs.existsSync(path.join(seat, 'c.txt')) && !fs.existsSync(path.join(seat, 'BROKEN')), '');
+    check('the tree has the clean lanes and not the broken one', fs.existsSync(path.join(seat, 'src', 'c.txt')) && !fs.existsSync(path.join(seat, 'BROKEN')), '');
 }
 check(
     'without --push the remote integration is where it was',
@@ -481,7 +481,7 @@ const stall = (tag, source, seconds = '3') => {
     return addedScenario(
         tag,
         (work) => {
-            laneOn(work, 'lane/a', 'integration', { 'a.txt': 'a\n' }, 'lane/a adds a file');
+            laneOn(work, 'lane/a', 'integration', { 'src/a.txt': 'a\n' }, 'lane/a adds a file');
             git(work, ['checkout', '--quiet', 'integration']);
             return ['lane/a'];
         },
@@ -590,13 +590,13 @@ check(
 const fmtDrop = addedScenario(
     'format-drop',
     (work) => {
-        laneOn(work, 'lane/good', 'integration', { 'good.txt': 'good\n' }, 'lane/good adds a file');
+        laneOn(work, 'lane/good', 'integration', { 'src/good.txt': 'good\n' }, 'lane/good adds a file');
         git(work, ['checkout', '--quiet', 'integration']);
         laneOn(
             work,
             'lane/broken',
             'integration',
-            { BROKEN: '', 'broken.cpp': 'int broken;\n' },
+            { BROKEN: '', 'src/broken.cpp': 'int broken;\n' },
             'lane/broken breaks the build and adds a file of its own',
         );
         git(work, ['checkout', '--quiet', 'integration']);
@@ -612,7 +612,7 @@ check(
 );
 check(
     'the pushed tree is the remaining lanes, without the dropped lane’s added file',
-    fmtDropTree.includes('good.txt') && !fmtDropTree.includes('broken.cpp') && !fmtDropTree.includes('BROKEN'),
+    fmtDropTree.includes('src/good.txt') && !fmtDropTree.includes('src/broken.cpp') && !fmtDropTree.includes('BROKEN'),
     `tree: ${JSON.stringify(fmtDropTree)}`,
 );
 

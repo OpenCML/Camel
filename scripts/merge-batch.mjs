@@ -160,6 +160,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { arrivalClass, docsOnly, reachesBuild } from './lib/reading-scope.mjs'
+import { buildTouch, generatorTouch } from './lib/build-scope.mjs'
 import { runWatchedSync } from './lib/job.mjs'
 import { parseItemToml } from '../internal/tools/camel-oversight/items.js'
 import { hostGenerateCommand, hostGenerateWithFallback } from './lib/host-generate.mjs'
@@ -180,6 +181,15 @@ const BUILD_CONFIGS = { profile: 'RelWithDebInfo', release: 'Release' }
 // touches, and running them would need the install this batch does not build.
 const PAGES_ONLY_HOST_SKIP =
     'a batch of pages and internal records changes none of the sources these entries are generated from, so they are left to the next merge that builds'
+
+// Why the `host` entries are not run for a batch that was not built: their generators need the
+// compiler a build makes, and this batch has no build to hand them.
+const UNBUILT_HOST_SKIP =
+    'this batch changes nothing a build sees, so it was not built, and the entries whose generator needs the built compiler are left to the next merge that builds'
+
+// Why the whole generated-file step is not run: it regenerates files from the tree, and the part of
+// the tree that decides their content is the generators themselves and what they load.
+const NO_GENERATOR_SKIP = 'the batch changes no generator script and nothing a generator loads, so no generated file can have gone stale for a reason it brought'
 
 // What the run knows about its batch once the lanes are merged, so that a stop later on can say, in
 // the result line, which lane it blames. Null until then.
@@ -1036,9 +1046,12 @@ function commitMessageTraces(from, to) {
  * `alsoChanged` names files whose conflict this batch settled by taking the integration side; they
  * are checked here like every other file. `skipHost` is the reason the `host` entries are not run on
  * this batch's tree (a batch of pages and internal records changes none of the sources those entries
- * are generated from); empty means they run. Returns the new tip, or the old one when nothing changed.
+ * are generated from); empty means they run. `skipEntries` is the reason the whole step is not run
+ * (the batch changed no generator and nothing a generator loads, so the files cannot have gone stale
+ * for a reason it brought): the entries are then left alone and only `formatted` is committed.
+ * Returns the new tip, or the old one when nothing changed.
  */
-function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '', formatted = []) {
+function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '', formatted = [], skipEntries = '') {
     // The list the step runs is the one the merged tree carries: a batch can bring a change to this
     // file (a generator moving to the host, say), and the step must act on the tree it is acting on.
     const entries = readGeneratedList(tip)
@@ -1048,9 +1061,13 @@ function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '', form
     git(['checkout', '--quiet', '--detach', tip])
     // `formatted` arrives from the caller: formatting ran before the build, and the files it rewrote are
     // committed with the generated ones so the batch pushes one tree.
-    const addPaths = [...entries.map((one) => one.file), ...formatted]
-    const local = entries.filter((one) => !one.host)
-    const hosted = entries.filter((one) => one.host)
+    const running = skipEntries ? [] : entries
+    if (skipEntries && entries.length > 0) {
+        process.stdout.write(`merge-batch: not running the generated-file step (${entries.map((one) => one.file).join(', ')}): ${skipEntries}\n`)
+    }
+    const addPaths = [...running.map((one) => one.file), ...formatted]
+    const local = running.filter((one) => !one.host)
+    const hosted = running.filter((one) => one.host)
     checkLocalEntries(local)
     if (hosted.length > 0 && skipHost) {
         process.stdout.write(`merge-batch: not running the host half of the generated-file step (${hosted.map((one) => one.file).join(', ')}): ${skipHost}\n`)
@@ -1060,11 +1077,11 @@ function regenerateGenerated(baseSha, tip, alsoChanged = [], skipHost = '', form
     if (addPaths.length > 0) git(['add', '-A', '--', ...addPaths])
     let result = tip
     if (git(['diff', '--cached', '--quiet'], { allowFailure: true }).code !== 0) {
-        const title = entries.length > 0 ? 'generated files checked and regenerated on the merged tree' : 'source files formatted on the merged tree'
+        const title = running.length > 0 ? 'generated files checked and regenerated on the merged tree' : 'source files formatted on the merged tree'
         // The files go to the output, not into the message: a message is read by someone asking why a
         // line changed, and a list of paths (some of them dated records) is what the process-trace
         // check refuses there.
-        for (const one of entries) process.stdout.write(`merge-batch: generated ${one.file}: ${one.check}${one.host ? ' (on the host build)' : ''}\n`)
+        for (const one of running) process.stdout.write(`merge-batch: generated ${one.file}: ${one.check}${one.host ? ' (on the host build)' : ''}\n`)
         for (const one of formatted) process.stdout.write(`merge-batch: formatted ${one}\n`)
         const body = `${title}\n`
         const file = path.join(os.tmpdir(), `merge-batch-${process.pid}.msg`)
@@ -1532,8 +1549,25 @@ function main() {
     // `plan run exit 2` with nothing pushed.
     const batchFiles = merged.length > 0 ? git(['diff', '--name-only', baseSha, merged[merged.length - 1].sha]).out.split('\n').filter(Boolean) : []
     const pagesOnly = docsOnly(batchFiles)
+    // A batch that changes nothing a build could see is not built either. A build reads the paths its
+    // stamp hashes and it runs the entry points under `scripts/` with whatever they load
+    // (`scripts/lib/build-scope.mjs` reads that closure statically), and `package.json` can swap an
+    // entry point. A batch that touches none of those -- a change to a test tool or to a host-side
+    // tool, say -- would be compiled into the same tree it already had, so the compile buys nothing.
+    // The files that send a batch to a build are printed with the set each was found in.
+    const buildHits = pagesOnly ? [] : buildTouch(batchFiles, seat)
+    const buildSkipped = merged.length > 0 && !pagesOnly && buildHits.length === 0
+    const generatorsTouched = pagesOnly || generatorTouch(batchFiles, seat).length > 0
     if (pagesOnly) {
         process.stdout.write(`merge-batch: the batch changes only pages and internal records (${batchFiles.length} file(s)); landing it as a documentation merge -- nothing is built and no plan is read\n`)
+    } else if (merged.length > 0) {
+        if (buildSkipped) {
+            process.stdout.write(`merge-batch: no compile: none of the batch's ${batchFiles.length} file(s) is a path the build reads or a script the build runs\n`)
+        } else {
+            const listed = buildHits.slice(0, 8).map((one) => `${one.file} (${one.set})`)
+            process.stdout.write(`merge-batch: compile: ${buildHits.length} of the batch's ${batchFiles.length} file(s) reach the build: ${listed.join(', ')}${buildHits.length > 8 ? ', ...' : ''}\n`)
+        }
+        if (!generatorsTouched) process.stdout.write(`merge-batch: the batch changes no generator script; the generated-file step is skipped\n`)
     }
 
     let buildSeconds = 0
@@ -1551,7 +1585,7 @@ function main() {
     // the batch as it stood then, so its list can name a path only the dropped lane had; the landing
     // commit stages the list, and a pathspec no tree carries stops `git add` and the batch with it.
     let dropped = false
-    if (merged.length > 0 && !pagesOnly) {
+    if (merged.length > 0 && !pagesOnly && !buildSkipped) {
         for (;;) {
             git(['checkout', '--quiet', '--detach', merged[merged.length - 1].sha])
             const full = runBuild(args.build, `${merged.length} merge(s)`)
@@ -1618,7 +1652,14 @@ function main() {
         // The host half of this step decides for itself whether to build, and it decides on
         // `git diff --name-only <base> <tip> -- <BUILD_INPUTS>`: the batch's own change, not the
         // build this line already ran, because a merge read on its own tree is not built at all.
-        tip = regenerateGenerated(baseSha, tip, [], pagesOnly ? PAGES_ONLY_HOST_SKIP : '', formatted)
+        tip = regenerateGenerated(
+            baseSha,
+            tip,
+            [],
+            pagesOnly ? PAGES_ONLY_HOST_SKIP : buildSkipped ? UNBUILT_HOST_SKIP : '',
+            formatted,
+            buildSkipped && !generatorsTouched ? NO_GENERATOR_SKIP : '',
+        )
         if (tip !== built) {
             // The commit changes only generated files, which the build does not read, so the record
             // of the build of `built` speaks for it.
@@ -1780,7 +1821,15 @@ function main() {
             // given the landing tree as both ends of its diff, so it stays on `-NoBuild`: an arrival
             // changes no path the build reads, and the install under the seat is this commit's. The
             // local checks are the ones the cheap checks re-run below, on the committed tree.
-                    landed = regenerateGenerated(landed, landed, files.filter((file) => generatedFiles.includes(file)), pagesOnly ? PAGES_ONLY_HOST_SKIP : '')
+                    const arrivalGenerated = files.filter((file) => generatedFiles.includes(file))
+                    landed = regenerateGenerated(
+                        landed,
+                        landed,
+                        arrivalGenerated,
+                        pagesOnly ? PAGES_ONLY_HOST_SKIP : buildSkipped ? UNBUILT_HOST_SKIP : '',
+                        [],
+                        buildSkipped && !generatorsTouched && arrivalGenerated.length === 0 ? NO_GENERATOR_SKIP : '',
+                    )
             const planAdded = planFieldsAdded(baseSha, git(['diff', '--name-only', baseSha, landed]).out.split('\n').filter(Boolean))
             const gates = [
                 ...readGeneratedList(landed)
