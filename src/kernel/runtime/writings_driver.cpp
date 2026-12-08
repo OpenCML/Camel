@@ -163,9 +163,13 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
         };
         // Remove unread nodes admitted by the selected guards, then their unread inputs. Named
         // anchors and remaining users independently keep a node. No keeper restores a guard the
-        // caller disabled; a node that takes no part in a rewrite is asked again whether it may go, so
-        // an external access or a write that outlives the call is not erased on this path either.
-        // `step` records physical erasure, which is distinct from whether a retained node executes.
+        // caller disabled; a node that takes no part in a rewrite is asked again whether it may go,
+        // so an external access or a write that outlives the call is not erased on this path
+        // either. `step` records physical erasure, which is distinct from whether a retained node
+        // executes.
+        // What this application erased: the worksheet below counts it among the changes a round has
+        // to answer for, and the nodes it took out can no longer be asked about anything.
+        std::vector<gc_node_ref_t> erasedHere;
         const auto eraseUnused = [&](gc_node_ref_t first, RewriteStep *step) {
             std::vector<gc_node_ref_t> work{first};
             while (!work.empty()) {
@@ -194,6 +198,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                 }
                 draft_.eraseNode(node);
                 ++stats.erased;
+                erasedHere.push_back(node);
                 work.insert(work.end(), inputs.begin(), inputs.end());
             }
         };
@@ -229,11 +234,47 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             }
         }
 
+        // The roots a round looks at after the first. A match is read off the terms below its root,
+        // so an answer can only move when one of those terms changed: the first round looks at
+        // every candidate and later rounds look at what an application made or erased and at every
+        // node that reads one of those, transitively. Nothing else moved, so nothing else is asked
+        // -- this is the worksheet of design 8.2 item 1 (`final.cn.md`), the part the greedy driver
+        // lacked. An application still applies at the first matching rule in the bucket, in
+        // ascending node order, because the roots it is given are ascending and are a subsequence
+        // of the walk a full scan makes.
+        std::vector<uint8_t> dirty;         // by node id: this round's changes, closed up
+        std::vector<gc_node_ref_t> pending; // ascending roots for the next round
+        const auto markDirty = [&](gc_node_ref_t changed) {
+            std::vector<gc_node_ref_t> work{changed};
+            while (!work.empty()) {
+                const gc_node_ref_t at = work.back();
+                work.pop_back();
+                if (at == kInvalidNodeRef || at >= draft_.nodeSlotCount()) {
+                    continue;
+                }
+                if (at >= dirty.size()) {
+                    dirty.resize(draft_.nodeSlotCount(), 0);
+                }
+                if (dirty[at] != 0) {
+                    continue;
+                }
+                dirty[at] = 1;
+                for (auto users :
+                     {draft_.normUsersOf(at), draft_.withUsersOf(at), draft_.syncUsersOf(at)}) {
+                    for (gc_node_ref_t user : users) {
+                        work.push_back(user);
+                    }
+                }
+            }
+        };
+
         for (; stats.rounds < maxRounds;) {
             ++stats.rounds;
             size_t appliedInRound = 0;
-            const size_t slots    = draft_.nodeSlotCount();
-            for (const gc_node_ref_t node : candidates) {
+            // The roots this round asks: every candidate the first time, and after that only what
+            // the previous round's changes could have reached (`pending`, ascending).
+            const std::vector<gc_node_ref_t> &roots = stats.rounds == 1 ? candidates : pending;
+            for (const gc_node_ref_t node : roots) {
                 if (!draft_.alive(node) || !takesPart(node)) {
                     continue;
                 }
@@ -455,21 +496,31 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                             draft_.closeChainOver(inside);
                         }
                     }
+                    erasedHere.clear();
                     eraseUnused(node, recorded);
+                    // What the next round has to ask again: the node that took the place, and
+                    // everything this application erased (a statement whose chain was closed moved
+                    // its neighbours' waits). `markDirty` closes that upwards over the readers.
+                    markDirty(made);
+                    for (gc_node_ref_t erased : erasedHere) {
+                        markDirty(erased);
+                    }
                     if (log != nullptr) {
                         log->push_back(std::move(*step));
                     }
                     break;
                 }
             }
-            // The nodes this round made answered no rule before they existed. Their ids are larger
-            // than every id the walk has, so appending them keeps the list ascending, and the next
-            // round visits them where walking every slot would have reached them.
-            for (gc_node_ref_t node = slots; node < draft_.nodeSlotCount(); ++node) {
-                if (answersARule(node)) {
-                    candidates.push_back(node);
+            // The next round's roots: the dirty nodes that can be a rule's root, ascending. A node
+            // the walk would have reached and found nothing to do with is not listed again -- its
+            // terms did not move, so its answer did not either.
+            pending.clear();
+            for (gc_node_ref_t at = 0; at < dirty.size(); ++at) {
+                if (dirty[at] != 0 && answersARule(at)) {
+                    pending.push_back(at);
                 }
             }
+            std::fill(dirty.begin(), dirty.end(), 0);
             if (appliedInRound == 0) {
                 stats.fixpoint = true;
                 break;
