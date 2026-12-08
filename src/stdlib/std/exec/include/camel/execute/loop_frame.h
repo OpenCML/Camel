@@ -69,13 +69,12 @@ struct LoopFrameHost {
     slot_t initialState(size_t j) { return frame.get<slot_t>(loop.slots[j]); }
     slot_t stateValue() { return frame.get<slot_t>(loop.stateSlot); }
     /// The declared type of the round's element port: the body's first port when the loop iterates
-    /// (ExecLoop::slots), which the builder gave the type of the round (ArrayType's
-    /// firstDimensionElement of the iterable, or an interval's integer). A round hands over a value
-    /// of this type: what a value is at run time follows the type it is declared with
-    /// (loopRoundValue).
+    /// (ExecLoop::bodyPortsOffset says where the body's ports begin in ExecLoop::slots), which the
+    /// builder gave the type of the round (ArrayType's firstDimensionElement of the iterable, or an
+    /// interval's integer). A round hands over a value of this type: what a value is at run time
+    /// follows the type it is declared with (loopRoundValue).
     const camel::core::type::Type *elementType() {
-        return frame.typeAt<camel::core::type::Type>(
-            loop.slots[loop.stateCount + (loop.hasCond ? loop.stateCount : 0)]);
+        return frame.typeAt<camel::core::type::Type>(loop.slots[loop.bodyPortsOffset]);
     }
     void setStateValue(slot_t value) {
         // The next round reads this value: it is a value, not a view of the element of this
