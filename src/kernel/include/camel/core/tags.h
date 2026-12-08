@@ -158,9 +158,7 @@ std::optional<TagId> find(std::string_view module, std::string_view ident);
 /// of the core, so a program writes them without importing anything. Idempotent.
 void declareStandardTags();
 
-/// The numeric permission a tag grants; 0 for a tag that is not a permission, and for the
 /// `finite_math` group (whose members carry the four assumptions).
-sem::PermissionMask permissionOf(TagId id);
 
 /// The numeric permission the tag `name` grants, resolving the core's standard tags and the
 /// group `finite_math`; 0 when `name` is not a permission tag (including an undeclared name).

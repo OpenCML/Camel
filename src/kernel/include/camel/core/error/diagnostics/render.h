@@ -49,14 +49,13 @@ struct RenderOptions {
     size_t wrapWidth = 0;
 };
 
-/// Sets the process-wide text format, colour policy and diagnostic document format of diagnostics.
-/// `json` is what the command line's `--output-format json` asks for; the reports that are not a
-/// `Diagnostics` dump read it (`camel/execute/entry_args.h` for the value an entry graph returns,
-/// the pass driver for the error value a pass ends with).
-void setDiagnosticRenderConfig(DiagFormat format, ColorMode color, bool json = false);
+/// Sets the process-wide text format and colour policy of diagnostics.
+/// The document form is not one of these settings: the command line asks for it on the call that
+/// writes the diagnostics (Context::dumpAllModuleDiagnostics, Context::dumpModuleWarnings, and
+/// `camel/execute/entry_args.h` for the value an entry graph returns), so a report is rendered as
+/// JSON where it is written and this configuration says nothing about it.
+void setDiagnosticRenderConfig(DiagFormat format, ColorMode color);
 DiagFormat diagnosticFormat();
-/// Whether diagnostics are written as JSON documents rather than text.
-bool diagnosticJson();
 
 /// The options for text written to `os`: the process-wide format, and colours according to the
 /// colour policy (under Auto, only std::cout / std::cerr attached to a terminal get colours).

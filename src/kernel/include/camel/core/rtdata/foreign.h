@@ -253,8 +253,6 @@ uint64_t countedBlocksMadeOnThisThread() noexcept;
 /// a loop body) is bracketed too, and its callee's boxes are reported by the callee's own sites,
 /// which are inside that bracket.
 uint64_t countedCreationsReportedOnThisThread() noexcept;
-/// The plan's rows: one call per graph that a run executes, with its count of producing positions.
-void recordPlanRows(uint64_t rows, uint64_t rowsSeen) noexcept;
 CountedCreationAnchor countedCreationAnchor() noexcept;
 void resetCountedCreationAnchorForTests() noexcept;
 

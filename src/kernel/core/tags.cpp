@@ -296,11 +296,6 @@ std::optional<TagId> find(std::string_view module, std::string_view ident) {
     return find(qualified(module, ident));
 }
 
-sem::PermissionMask permissionOf(TagId id) {
-    const Decl *decl = get(id);
-    return decl == nullptr ? 0 : decl->permission;
-}
-
 sem::PermissionMask permissionOfName(std::string_view name) {
     const auto id = find(std::string_view{}, name);
     if (!id.has_value()) {

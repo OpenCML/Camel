@@ -456,9 +456,6 @@ inline const camel::runtime::ExecLoop *BytecodeHeader::loopPayload() const {
 inline camel::runtime::GCGraph *getFuncExtraRuntimeGraph(const BytecodeHeader *bc) {
     return bc->directCallExtra()->runtimeGraph;
 }
-inline void setFuncExtraRuntimeGraph(BytecodeHeader *bc, camel::runtime::GCGraph *graph) {
-    bc->directCallExtra()->runtimeGraph = graph;
-}
 
 #if defined(ENABLE_FASTVM_JIT) && ENABLE_FASTVM_JIT
 // Whether the callee's compiled code is framed (`CompiledCode::framed`): the code returns to its
@@ -496,12 +493,6 @@ constexpr uint64_t kFuncExtraCountMask     = (1ull << 32) - 1;
 constexpr uint64_t kFuncExtraTargetPcShift = 32;
 constexpr uint64_t kFuncExtraTargetPcMask  = 0xFFFFFFFFull;
 
-inline uint32_t getFuncExtraCount(const BytecodeHeader *bc) {
-    const uint64_t count = *bc->directCallExtra2() & kFuncExtraCountMask;
-    return count >= static_cast<uint64_t>(std::numeric_limits<uint32_t>::max())
-               ? std::numeric_limits<uint32_t>::max()
-               : static_cast<uint32_t>(count);
-}
 inline size_t getFuncExtraTargetPc(const BytecodeHeader *bc) {
     return static_cast<size_t>(
         (*bc->directCallExtra2() >> kFuncExtraTargetPcShift) & kFuncExtraTargetPcMask);

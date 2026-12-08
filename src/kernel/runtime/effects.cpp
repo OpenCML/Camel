@@ -129,10 +129,6 @@ EffectStanding effectStandingOf(const EffectLivenessFacts &facts) {
     return EffectStanding::HasNoCredential;
 }
 
-bool keepsEffectAlive(EffectStanding standing) {
-    return standing != EffectStanding::HasNoCredential;
-}
-
 namespace {
 
 /// Whether the declaration says the operator writes the operand at `index`.
