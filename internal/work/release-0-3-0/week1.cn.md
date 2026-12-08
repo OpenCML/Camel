@@ -13,66 +13,66 @@
 | 过时卡清账（常驻） | lane-misc | 在做 | — | AST 重录 `0 stale`（`dc9eee2ba4` 已落尖）；小残留三项待开 |
 | `Data::equals` 四类恒真（数组/元组/函数/null） | 待派（区①） | 在做 | `f4b86bbeb8` | 按“编译期值是否同一个值”改对：类型相同才可能相等、标量按位、数组/元组逐个、函数同一图同版本且实参与捕获逐个、null 只等于 null；哈希必须一致；改前改后差异逐条列出。12-07 复核：枝 `lane/release-0-3-0-value-equality`（领先 2、落后 139）未合 |
 
-## 落地
+## 12-08 回填：按尖逐条核过（`8c17e4878d`）
 
-| 项 | 车道 | 状态 | 交回 sha | 验收读数 |
-|---|---|---|---|---|
-| `try` 语法 | — | 已落尖 | `f6b5e2f546` | 随 `try-syntax` 车进尖 |
-| 故障是值 | lane-witness | 已落尖 | `10505116a3` | `attempt.kinds/nested` 2/2；`lowest_index` 四后端 4/4；交回 `9a62a9f4b8` 已在尖 |
-| 时钟到达 | lane-kinds-oper | 在做 | `dfa7404584` | 只落了第一步（`now() => float uses var clock`，随 `clock-arrival@f1413af728` 进 `8b633677007f`，合并 `dfa7404584` 已在尖）；`until` 原语与运行时定时表未做 |
+**口径**：这四节原先把"车道状态"当读数；本节把**树的状态**当读数——**树里有就是已落尖，只有一半就是部分，树里没有就是未落**，每条给 `文件:行` 或探针读数。**两者不一致时以本节为准**；已知三处旧表写错（`each` 遍历字符串与映射、环境变量台账、`#nondeterministic` 登表都写着未开/在做，树里已有）。
 
-## 小项成批
+### 已落尖（14 项）
 
-| 项 | 车道 | 状态 | 交回 sha | 验收读数 |
-|---|---|---|---|---|
-| 块修饰符与 `atomic` 的位置检查 | lane-enter-shape（**中项，见下**） | 在做 | `1cf6374d84` | 解析器位置检查已可编（`BUILD_EXIT=0`）；9 个用例与 18 条条目要按“每轮语境”重写，非小项。12-07 复核：枝 `lane/release-0-3-0-front-end-small-items`（领先 1、落后 13）`atomic` 写在 each 族的 `do` 之后 |
-| `constas` 写在任何参数上与 `has_aux` | lane-enter-shape | 未开 | — | — |
-| 编译期值的封闭集合 | lane-enter-shape | 未开 | — | — |
-| 循环状态的类型与标注 | lane-kinds-oper（改派） | 已落尖 | `229a2c6946` | 小项 b 批（`small-items-b`）四项之一，随该批进尖 |
-| 整数细则与 `floor_div`/`floor_mod` | lane-kinds-oper（改派） | 已落尖 | `229a2c6946` | 同上；`f2ff95f020` 整对与负整数指数是故障 |
-| 广播的编译期错误 | lane-kinds-oper（改派） | 已落尖 | `229a2c6946` | 同上 |
-| 轴不收负数 | lane-kinds-oper（改派） | 已落尖 | `229a2c6946` | 同上；`1ceae3db8a` 负数轴在写它的程序处被拒 |
-| `race` 按 `null` 不算赢 | lane-editview-a | 在做 | — | — |
-| `each` 遍历字符串与映射 | lane-editview-a | 未开 | — | — |
-| 定长数组 `append` | lane-editview-a | 未开 | — | — |
-| `fold`/`scan`/`pairwise_*` 改名 | lane-editview-a | 未开 | — | — |
-| `#leaf` 改标签模式 | lane-block-hash | 在做 | — | 按 `D-144`：通用标签模式 + `tree.cml` 三臂 |
-| `#impl` 重叠检查 | lane-block-hash | 在做 | — | `builder_modules.cpp:775-817` + 三条用例，读数待出 |
-| `#nondeterministic` 标签 | lane-block-hash | 在做 | — | 按 `D-144`：登表 + 按授予选实现 + 无确定版即诊断 |
-| 删 `#reads` | lane-block-hash | 在做 | `2c97ed4fe7` | 按 L930 一笔做全三样（形态 + `read_by` + 警告）。12-07 复核：枝 `lane/release-0-3-0-tags-one-language`（领先 1、落后 128）三样已在枝上，尖上 `read_by` 仍在 |
-| 只留 `#kernel` | lane-block-hash | 未开 | — | — |
-| 核心算子 URI 改 `std:op/` | lane-block-hash | 未开 | — | 最宽，动手前报字面面 |
-| 规则判决“已抽样” | lane-parked-rebase | 未开 | — | — |
-| 环境变量台账 | lane-parked-rebase | 未开 | — | — |
-| 秩零规则收进一处 | lane-stdlib-reds | 已落尖 | `d6ff4bc73f` | 判据按 `D-142`：`T[...]` 进 `T` 一律真取元素 + 端口类型检查 |
-| 遍形参认 `Rule[]` 与 `opt::optimize` 的 `rules` 参数 | lane-witness | 已落尖 | `da9a233457` | 排在规则引擎地基之前；随 `ruleset-pass-param` 合（`a880746733`），`[]` 即空集 |
-| 小残留（`collect()`、内部编号、`std::macro` 常量按性质） | lane-misc | 未开 | — | 排在 AST 收尾之后；`collect()` 记“已接上、不删” |
-| `fastvm_stats.cpp:228-229` 写统计文件失败仍静默退 0 | lane-misc | 未开 | — | 照 `phase_timer` 的形改成一行 stderr、保留程序退出码；配一个写到不可写路径的用例 |
+| 项 | 读数 |
+|---|---|
+| `Data::equals` 四类恒真 | `src/kernel/include/camel/core/data/base.h:40` `virtual bool equals(const data_ptr_t &other) const = 0;`，覆盖 `data/array.cpp:222`、`data/struct.cpp:113` |
+| `try` 语法 | `src/parse/include/camel/parse/syntax/token_kinds.def:58` `CAMEL_KEYWORD(KwTry, "try", Control)`；`node_kinds.def:104` `CAMEL_NODE(TryExpr, Expr)` |
+| 故障是值（四后端） | `test/plans/feat/consistency/attempt.plan.toml:18` `backends = ["nvm", "fvm", "jit", "prl"]`；:7 "a fault … becomes, at the `attempt`, an error value" |
+| `atomic` 位置检查 | `src/kernel/runtime/resources.cpp:2981` `optional<CommitViolation> atomicPlacementViolation(`；`test/tools/atomic-cml-roundtrip.mjs` 检查打印出的位置（**不在 `scripts/`**，旧卡的搜索提示写错了地方） |
+| 循环状态的类型与标注 / 整数细则 / 轴不收负数 | 三条都是"小项 b 批"（`229a2c6946`）；**没有单独的 `check-loop*` 脚本**（`ls-tree` 0 命中），判据只能靠用例 |
+| `each` 遍历字符串与映射 | `src/compile/src/gir/builder_control.cpp:2567` `Type *Builder::iterableElements(`，:2570 "A string and a map give theirs through the `__iter__`"；`test/cases/.../each_over_string.cml:1` |
+| `#impl` 重叠 | `src/compile/src/gir/builder_modules.cpp:805` `if (separation == ConditionSeparation::Overlapping)` → `WhenDeclarationOverlap` + `BuildAbort` |
+| 删 `#reads`（残注释已清） | `tags.h:167/211/332`、`params.h:170`、`registration.h:100`、`parser.cpp:833`、`fmt.cpp:467/472`、`config.cpp:926` **都只剩说明性注释**；`readBy` 标识符 0 命中；`builder_tags.cpp` 0 命中 |
+| `Rule[]` 形参 | `src/stdlib/opt.cml:747` `with <growth_budget: int = 4096, …, rules: Rule[] = []>`（**在 `opt.cml`，不在 `prelude.cml`**） |
+| 环境变量台账 | `test/tools/check-env-switches.mjs:22` "A `CAMEL_*` site is allowed only by a line of `LEDGER`" ⇒ **台账已在**（旧表"未开"是错的） |
+| 秩零规则收进一处 | `type/composite/array.h:270` `inline bool isRankZeroEdge(Type *target, Type *source)`；`rtdata/array.cpp:121` `Array::createRankZero` |
+| 资源纳入类型（区③） | `type/composite/struct.h:148` "The declaration is written `#resource` … a value of the type is a handle"；`func.h:64` `setResources(const sem::ResourceSignature &)` |
+| SSA 尾巴（结构在，行为未验） | `src/compile/src/gir/builder_ssa.cpp` 与 `ssa_env.h` 都在；**探针只核到"文件在"，四块尾巴的读数仍缺** |
+| 只留 `#kernel`（决策者 `D-1207-320` 撤回原条目） | **源码侧已完成、无需改动**：`@kernel` 全仓 7 处、**`src/` 与 `scripts/` 各 0**；两处测试是**负例**（`test/cases/compile/tags/err_old_annotation.cml:2` 配 `old_annotation_form`，`expect_exit=1` + `SemanticDiag::InvalidAnnotation` 定到 2:1）；机制也已不在（`attr_decorator.*` 文件已删、`attr_decorator` 在 `src` 0 处、`NodeTagSpec` 只剩 `kind/combine/merge`、`declareGrant` 只剩 `node_attrs.h:39` 的说明），`#kernel` 仍由 `tags.cpp:131` 的 `impl.params = {{"kernel","string"}}` 登记生效。**`#op` 与它无关、照旧**（`prelude.cml` 236 处 `#op` 一行不动） |
 
-## 中项
+### 部分（7 项）
 
-| 项 | 车道 | 状态 | 交回 sha | 验收读数 |
-|---|---|---|---|---|
-| 资源纳入类型（区③） | lane-oper-shape-guard | 已落尖 | `341ed95217` | 枝 `lane/release-0-3-0-resource-in-type` 已合 |
-| 计时改库函数（接资源纳入类型） | lane-oper-shape-guard | 未开 | — | 周末接上 |
-| 被动的调试观察 | lane-misc | 未开 | — | 先交三五行计划 |
-| 块修饰符与 `atomic` 的位置检查 | lane-enter-shape | 在做 | `1cf6374d84` | 解析器位置检查已可编（`BUILD_EXIT=0`、87 steps/18.5 s）；9 个用例按“每轮语境”`each … do atomic` 重写 + 18 条计划条目 + AST 重录，一次提交；**形态已定稿为“`EachBody` 区内套 `Atomic` 区”，与设计页一致（`model.cn.md` 第 4 节、`concurrency.cn.md:67`）；另加“`Atomic` 区域只出现在 EACH 体里”的提交检查 + 反面用例**。12-07 复核：枝 `lane/release-0-3-0-front-end-small-items`（领先 1、落后 13） |
+| 项 | 已落的一半 | 未落的一半 |
+|---|---|---|
+| `constas` 与 `has_aux` | 普通参数的 `constas`：`prelude.cml:1042` `with <constas at: int>`、`token_kinds.def:36` `KwConstas`、错误文本 `gct/builder.cpp:1721` | **类型函数收编译期值参数**：`typevalue.h:15` 只在注释里提到 `GradShape<F, const has_aux>`，实现未落 |
+| `#nondeterministic` | 登表：`src/kernel/core/tags.cpp:82` `add("nondeterministic", sem::kNonDeterministic, on);` | **无确定版即诊断**：调用点缺确定版时今天不报（`task-167` 在做） |
+| 时钟到达 | `now()`：`src/stdlib/time.cml:20` `export func now()` | **`until` 原语与运行时定时表**未做（`until` 今天只是 `rules.cml:572` 的规则名） |
+| 流的核心 S1 | `nvm/nodevm.cpp:492` `run(NodeWalk &walk)`、`:890` `WalkAnswer::Yielded` | **FramePool 与 GC 骨架未验**：`stream_runtime.h:44` 自己写着 "no front end builds a producer … no scheduler reads it"；**没有 GC 痕迹钩子** ⇒ 结构在、行为未跑到 |
+| `.cmc` 读回 | `src/compile/src/cache/unit_cache.cpp:203` `UnitCacheReading readUnitCache(`、`:200` `__cmc__/<stem>.cmc` | **只到骨架**；两处链接层上行依赖（`execPlanOf`、`graphCaller`）未做 |
+| 库拆分 S1 | 只到 profile 头 | `CMakeLists.txt:109` **仍是单个 `add_library(libcamel SHARED …)`**；`builtin` 仍在 `std/builtin/*`；`fault_isolation.h` 仍在 `std/exec/include`；`src/tools/profiler` 只剩 2 个文件 |
+| 图视图读者迁移 | 只有"边种类"那一批（守护脚本 `scripts/check-edge-kind-layer.mjs`，基线 147，**本次未重数**） | `git grep 'view_reader\|ViewReaders' -- src` **0 命中** ⇒ 内核区的读者迁移**没有开始**（旧表"在做"无树证据） |
 
-## 三条大线
+### 未落（8 项）
 
-| 项 | 车道 | 状态 | 交回 sha | 验收读数 |
-|---|---|---|---|---|
-| 核心层：旧枝摘取 | lane-editview-commit | 在做 | — | 先报摘取清单（不动 `no-publish-2`/`program-tables`） |
-| 核心层：SSA 尾巴 | lane-ssa-residue | 在做 | `180221231d` | 清单四块已报；先跑点名取今日真红集。12-07 复核：枝 `lane/core-ssa-tail`（领先 6、落后 94） |
-| 核心层：图视图读者迁移（内核区） | lane-ssa-residue | 未开 | — | SSA 尾巴之后；终点：`check-node-kind-switch` 的**存储栏“在家之外为 0”**（第 3 周末），届时把棘轮换回“必须在家里”的硬门槛 |
-| 规则引擎地基 | lane-witness | 未开 | — | 索引→收齐匹配→`matches`→选参→`apply`→`rewrite` |
-| 流的核心 S0（删线性检查与 tee，"消费几次执行几次"） | lane-backend-speed | 在做 | `0cf0730995` | 施工规格第 7 节 S0 步；不依赖别的车道。12-07 复核：枝 `lane/release-0-3-0-streams-s0`（领先 1、落后 152）删掉线性检查与 tee |
-| 流的核心 S1（nvm 走法成为可暂停对象） | lane-backend-speed | 未开 | — | **排在故障是值在 nvm 上合并之后**，同在区②。12-07 复核：故障是值已落尖（`10505116a3`），这条的排期条件已满足 |
-| `.cmc` 读回与两处链接层上行依赖 | lane-editview-commit | 在做 | `189cdfb5fe` | 摘取之后。12-07 复核：枝 `lane/release-0-3-0-cmc-readback`（领先 3、落后 156），层方向只读检查 |
-| 重构瘦身：删已被设计取代的 | lane-parked-rebase | 在做 | `5cec79c659` | `Device`/旧流编码本周不动（结论进风险清单）；做死代码与去重。12-07 复核：删无用定义那一笔已落尖，其余在做 |
-| `C-1206-518`（stream 元组判据） | lane-backend-speed | 交回待合 | — | 9/9 绿（含 `k+carried=2` 加测）；待交回 |
-| `C-1206-520`（秩零，walk 半） | lane-stdlib-reds | 在做 | — | `sum_stated` 插桩 + 类型织入 |
-| `C-1206-520`（前端半 + 端口检查） | lane-enter-shape | 在做 | — | 先开关后拦截 |
+| 项 | 今天的原文 |
+|---|---|
+| `reduce` → `pairwise_fold` 等改名 | `prelude.cml:1417` `export func reduce::<T>(xs: T[], op: (a: T, b: T) => T, unit: T) => T when is_array::<T[]>()` |
+| `#leaf` 通用标签模式 | `src/parse/src/syntax/parser_expr.cpp:1400` 只是语法注释里的一个词：`/// typeCasePattern : 'struct' \| 'tuple' \| 'func' \| '#' 'leaf' \| '_' \| typeExpr` |
+
+| 核心算子 URI 改 `std:op/` | `prelude.cml:84` `#op(':op/add_f')` ——**仍是 `:op/`**；全核心面 **2027 行 / 322 文件**（`:op/` 之外还有 `:io/`123、`:struct/`67、`:tangent/`33…） |
+| 编译期值的封闭集合 | 只有 `typevalue.h:31` `enum class Kind : uint8_t { Int, Bool, Param };`，**没有"哪些算编译期值"的封闭集合**（`task-165` 在做） |
+| `fastvm_stats` 写失败 | `fastvm_stats.cpp:228` `std::ofstream file(…, std::ios::app);` :229 `file << out;`，**无 `is_open()`/`fail()`** |
+| 计时改库函数 | `time.cml:56` `#op('time:timed')`（仍是算子）；`perf.cml:14` "reads no clock" |
+| 被动的调试观察 | `grep passive` 只有 `tiles/src/compiler.cpp:1894`（无关）；无任何计划件 |
+| 值表示 V0 / V1 | `src` 下 `ValueRepr\|value_repr\|TaggedValue` 只命中 `TaggedValueNotOpened` 诊断 ⇒ **V0/V1 只在本页 96–97 行与 `libcamel-split-design.cn.md:283` 的计划文字里，代码里没有任何 V0/V1 产物** |
+
+### 三条大线（12-07 表里其余各行，按树复核）
+
+| 项 | 树的状态 |
+|---|---|
+| 规则引擎地基 | **未开**：`rewrite/rule_index.h:24` 只按"规则左式 head + 操作数个数"建键；`worklist` 只是图遍历；**没有 `matches` 匹配器**（`task-168` 今晚已派 `lane-rules-engine`） |
+| 流的核心 S0（删线性检查与 tee） | **部分**：`src/stdlib/stream.cml:20` 在、`src` 下无 `tee`；但**线性限制还在**：`type/composite/stream.h:20` "a stream is consumed once" |
+| 重构瘦身 | 12-07 记"删无用定义那一笔已落尖"，**本次未重核**（探针未覆盖） |
+| `C-1206-518` / `C-1206-520` | **本次未核**（探针未覆盖；`520` 的秩零半见"秩零规则收进一处"） |
+
+**与发单清单不一致的三处**（以树为准，已在上表各归其位）：① **流 S0 不算已落尖**——线性限制仍在（`type/composite/stream.h:20`）；② **值表示 V0 在代码里没有产物**，只有计划文字，不能记"已落尖"；③ **SSA 尾巴只核到"文件在"**，四块尾巴的行为读数仍缺。
+
 
 ## 周末判据（12-13）
 
@@ -157,3 +157,23 @@ S2 的区①部分（`Local` 端口组、`localPort`、良构三条、编码与�
 - **要做的一笔（第 2 周，规则引擎地基车道）**：`Rule[]` 的默认值是**声明里的编译期常量**，与其余 `with` 形参的默认值同一性质 ⇒ **`pass_spec_reader` 直接读那个常量**，**删掉 `qualified + "()"` 这条取值路与 `no_rules()`**，`bindRuleSetValues` 只处理**调用处显式给的**规则集。
 - **不是**“内核另造空数组”：去掉的是一条只有 `Rule[]` 形参走的特殊路；用户在 `opt.cml` 里照旧写 `rules: Rule[] = []`（`D-1207-19`）。
 - 验收：`[]` 与省略默认值两条读数不变（逐字相同）、`[negate]`/`optimizer_rules()` 作默认值仍拒且消息不变、`[int_distribute]` 标准集与额外规则都生效；`camel_optimize` 那一批全绿。
+
+## 12-08 晚间：闸开后这五天的排法
+
+**闸的条件**：未合枝 ≤ 20 才能开新车道的项；12-08 22:00 前判掉两条老枝（`core-operator-uri-kernel` 存档 `wip/` 标签、`tool-reviews` 存档 `wip/` 标签）后为 **20**，闸开。
+
+| 何时 | 派什么（按决策者的次序） | 判据到手的样子 |
+|---|---|---|
+| **12-09 上午** | ① `reduce`→`pairwise_fold` 等改名（`prelude.cml:1417`，先列清单） | 旧名在 `src/`/`test/` 只剩 0 或 `moved-entries.json` 一条；点名用例 `[SUMMARY]` 逐条同 |
+| **12-09 全天** | ② `#leaf` 从形状词退成标签（**一笔做全**：文法 + `TCASE` 扩 API + 匹配 + `tree.cml` 三臂 + 88 处迁移 + golden） | `case #leaf` 只接住真贴标签的类型；未声明标签名有带位置诊断；88 处逐条列 |
+| **12-09 并行** | ③ `std:op/`（A 从 `execution-order-524`、B 从 `wip/core-operator-uri-kernel`，B 里守护器与加前缀**同一笔**） | 2027 行/322 文件面逐条；守护器在**旧形态**上仍读 380（不许归 0） |
+| **12-09 并行** | ④ 编译期值封闭集合（`design-principles-log.cn.md:928` 的裁定） | 集合一处定义 + 正反两例 + 类型位折不出的 string/浮点**单列缺口** |
+| **12-09 顺手** | ⑤ `fastvm_stats.cpp:228` 写失败不静默（misc，十几行） | 不可写路径：退出码不变 + stderr 多一行；正常路径无那一行 |
+| **12-10** | ⑥ `#nondeterministic` 无确定版即诊断；⑦ `has_aux` ②（接 `#leaf` 之后） | 被拒消息点名算子与标签；类型函数值实参两个不同值 ⇒ 两个不同类型 |
+| **12-10 起滚动** | ⑧ 规则引擎地基（工作表 → 两段式轮 → `matches`/`at:` → 选参） | 每步一条读数；`feat/opt` 全组比改前 |
+| **12-11 起** | ⑨ 计时改库函数（六层联动，先测"纯函数能不能传给 `uses var clock`"） | 两条理由：单位 ns→秒、`steady_clock`→`system_clock`（可能被校时倒退） |
+| **12-11 ~ 12-12** | 合并两批 + 按晋级出账把新红归到车道，车道向前修 | 新红 0 或每条都有卡 |
+| **12-12 晚** | 对“周末判据”逐条核；没到的写进第 2 周开头 | 表里没有"未开"，或未开的每条都有理由与接手人 |
+| **12-13** | 周末验收（本页顶部"周末判据"）+ `S2` 四条前提点名 | `try`（两枝）、故障是值、资源纳入类型、图视图迁移前半 |
+
+**排法依据三条**：① 决策者 12-08 的次序（改名 → `#leaf` → 只留 `#kernel` → `std:op/` → 封闭集合 → `fastvm_stats` → 两个部分项），其中"只留 `#kernel`"**当天核出是读错条目、源码侧已完成**（`@kernel` 在 `src/` 0 处，两处测试是负例）⇒ **该项不再占车道**；② 一条车道一次只做一件，`#leaf` 与 `has_aux`② 同车道串行；③ 大件（`#leaf`、`std:op/`、地基）**不排进同一个上午**，避免 12-07 那种"三条大车同时到合并位"的堵点。
