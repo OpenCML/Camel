@@ -87,7 +87,7 @@ R1 一次把读者迁完，旧类型同步删除；下面每一项都有去处�
 - `captures`（闭包握着的句柄）：握着的句柄就是句柄键，来源记"第 i 个捕获"。句柄键的来源有四种：形参、捕获、新建、调用结果。闭包类型提到它握着的全部句柄（原则 3.3"握着什么，类型就提到什么"）。
 - `result`（结果与某个形参是同一个句柄）：记在句柄键的来源上，结果的来源是"第 i 个形参"。
 - `allocates`（新建句柄）：来源记"新建"。
-- 访问方式 `ReadModifyWrite` 记成一次读加一次写；`AtomicUpdate`（`fetch_add` 这类只收值的原子操作）记成一次写，规律是 `unordered`。每次访问本来就原子（原则 3.3），不另设一种访问。
+- 访问方式 `ReadModifyWrite` 记成一次读加一次写，两次可以被别的访问隔开。`AtomicUpdate`（`fetch_add`、`set_if_null`、`compare_and_set` 这类只收值的原子操作）是第三种访问"更新"：读与写不可分，中间不插入别的访问。它的等式照常由操作的规律给：`fetch_add` 是 `unordered`，`set_if_null` 是 `idempotent`，`compare_and_set` 没有。所以 `AccessKind` 是读、写、更新三种；"更新"不用规律位冒充，否则 `compare_and_set` 就被误当成可交换的写。
 - `external`：不单独存，资源集里有外部资源键即是。
 - `spelling`：是一个只读的外部资源（原则 3.3"只读的资源（`graph`、`spelling`）"），声明成 `readonly` 资源，记成对它的读，不单独存字段。
 - `readonly`、`observed`：是资源声明上的方向，读者经资源键查声明，不随每次访问复制。
