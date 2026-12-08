@@ -804,6 +804,81 @@ function firstDiagnosticLine(text) {
     return line.length > 300 ? `${line.slice(0, 300)}...` : line
 }
 
+/**
+ * Compile the libraries of this run's own install once, before any case starts.
+ *
+ * The names are the files of `<install>/stdlib/*.cml`, which is the one authoritative list -- it is
+ * what the compiler loads. Each is asked for the way a case asks: a one-line program that imports the
+ * module and runs nothing (`std::nop`), because a module file compiled *as a program* is a different
+ * question -- its native half is registered by the C++ module when it is imported, so the file on its
+ * own reports declarations no module implements (measured on a healthy install: 32 of 45 files red
+ * that way, and one of them, `hot.cml`, is not even valid as a standalone program).
+ *
+ * The red is attributed to the file the diagnostic names, not to the module the probe imported: a
+ * library that fails takes its importers with it (`hot`'s probe names `opt.cml`), and the criterion is
+ * one red per broken library, named by the library that is broken.
+ *
+ * A library that does not compile is a red of this run, not of a case: the case lines below it can only
+ * say they were not asked. The install is the one the cases read (`camelInstall`, the same
+ * `CAMEL_HOME`), because a library compiled from another copy would be a green about a file the cases
+ * do not run.
+ *
+ * One call, replaceable on its own: `camel check-module <library>` (the tool the design names for
+ * this question) answers it in one process per library, and when that tool exists this function reads
+ * its output instead of probing -- the reds it returns, and everything below that consumes them, do not
+ * change.
+ */
+function preflightLibraries(options) {
+    const stdlibRoot = path.join(camelInstall(options), 'stdlib')
+    let names = []
+    try {
+        names = fs.readdirSync(stdlibRoot)
+            .filter((name) => name.endsWith('.cml'))
+            .map((name) => name.slice(0, -'.cml'.length))
+            .sort()
+    } catch (error) {
+        // No stdlib beside the binary: `preflightBuild` is what reports a missing install, and a
+        // second refusal here would name the same tree twice.
+        return { reds: [], files: 0, ms: 0, root: stdlibRoot }
+    }
+    const started = performance.now()
+    const probeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-libprecheck-'))
+    const reds = new Map()
+    try {
+        for (const library of names) {
+            const probeFile = path.join(probeRoot, `import-${library}.cml`)
+            fs.writeFileSync(probeFile, `import ${library}\n\nfunc main() => int {\n    return 0\n}\n`)
+            const probe = spawnSync(camelBinary(options), [probeFile, 'std::nop'], {
+                cwd: REPO_ROOT,
+                env: { ...process.env, CAMEL_HOME: camelInstall(options) },
+                encoding: 'utf8',
+                timeout: 180000,
+                windowsHide: true,
+            })
+            if (probe.status === 0) continue
+            const text = `${probe.stdout || ''}${probe.stderr || ''}`
+            // The file the diagnostic names decides which library the red belongs to; a probe that
+            // fails without naming one is attributed to the module it asked for, so nothing is lost.
+            const named = new RegExp(`stdlib[\\\\/]([^\\\\/\\s:]+)\\.cml`).exec(text)
+            const owner = named ? named[1] : library
+            if (reds.has(owner)) continue
+            reds.set(owner, {
+                library: owner,
+                file: path.join(stdlibRoot, `${owner}.cml`),
+                diagnostic: probe.error ? `${probe.error.message}` : firstDiagnosticLine(text),
+            })
+        }
+    } finally {
+        fs.rmSync(probeRoot, { recursive: true, force: true })
+    }
+    return {
+        reds: [...reds.values()].sort((one, two) => one.library.localeCompare(two.library)),
+        files: names.length,
+        ms: performance.now() - started,
+        root: stdlibRoot,
+    }
+}
+
 // Whether this build's `std::jit` compiles a function to native code.
 //
 // The JIT has one code generator, for x86-64 (`cmake/Options.cmake`: ENABLE_FASTVM_JIT is on for
@@ -7313,6 +7388,17 @@ async function main() {
         })
     }
     const treeBefore = treeNested ? null : await treeBeforeReading
+    // The libraries of the install this run measures, compiled once before the first case starts
+    // (`preflightLibraries`). A library that does not compile is a red of the run, said here with its
+    // first diagnostic and carried into the summary below; the cases it reaches then say `未跑` under
+    // their own lines instead of failing one by one, so one broken library reads as one red.
+    const libraryPreflight = options.selectionEmpty ? { reds: [], files: 0, ms: 0 } : preflightLibraries(options)
+    for (const red of libraryPreflight.reds) {
+        console.log(
+            `${COLORS.red}[LIBRARY]${COLORS.reset} ${red.library} does not compile: ${red.diagnostic}` +
+                ` (${relPath(red.file)})`,
+        )
+    }
     const outcome = await executePlans(plans, options, sharedVars, logDir)
     if (libraryPreflight.reds.length > 0) {
         outcome.summary.libraryReds = libraryPreflight.reds
