@@ -109,10 +109,10 @@ every program's classes (`programs_by_class`). `run` compares a full run over th
 - **a program in both matrices that reaches a class the baseline's record of it did not is worse**,
   and one worse program fails the run. `ok -> wrong` is the case this exists for; so is
   `wrong -> wrong+run_error`, because a program that exchanges one finding for another has not
-  improved (seed 453 left the wrong class on 2026-11-17 by turning its wrong cells into
+  improved (seed 453 left the wrong class by turning its wrong cells into
   `RUN_ERROR`, which is not a repair). Cell counts inside a class are printed and do not decide;
 - **a population that moved is not a reason to stop comparing.** Which seeds are rejected is
-  decided by the compiler, so it moves when the compiler does: on 2026-11-17 `programs_in_matrix`
+  decided by the compiler, so it moves when the compiler does: `programs_in_matrix`
   went `227->225` because seeds 165 and 202 stopped crashing and started being legally rejected, the
   comparison then stopped, `-Check e9-full` exited 0, and the wrong class went from 7 programs to 12
   while nobody was told. The programs that are still in both matrices are compared now;
@@ -132,7 +132,7 @@ over another seed range is not compared either -- both say so instead of reporti
 `--update-baseline` records a new full run, per-program classes included, and the numbers of the run
 that moved it belong in that commit's message; it judges the run against the baseline it replaces
 *before* writing, so a re-record cannot launder the movement that made somebody re-record. A ratchet
-may never be raised to make a gate green (`internal/reports/`, 2026-11-17).
+may never be raised to make a gate green.
 
 ## What it reuses, and what the port replaced
 
@@ -173,7 +173,7 @@ does not shrink one: `reduce.py` runs the camel back ends only.
 ## A finding quoted by seed is a finding quoted by nothing
 
 Every number this tool prints is keyed by seed, and a seed is not a program: the generator's
-`generate.VERSION` decides which program a seed writes, and `0ddbb92af` took it from 7 to 8 with
+`generate.VERSION` decides which program a seed writes, and the version went from 7 to 8 with
 "existing seeds are other programs". A note like "seed 26 is a `std::cxx::dce` MISMATCH" therefore
 outlives the program it was measured on; the next version writes another one, the note still reads
 the same, and the run that would have shown it is a run nobody kept. Quote the generator version
@@ -183,17 +183,17 @@ carry.
 
 Measured on 2026-11-15, for the two departures such a note had recorded against the slow tier:
 
-- **seed 4, `std::cxx::inline`, CRASH.** Gone. `edeaa9c41` fixed the shape (`progen_4` crash 1 ->
+- **seed 4, `std::cxx::inline`, CRASH.** Gone. the shape is fixed (`progen_4` crash 1 ->
   0; `test/cases/opt/inline/loop_wait_after_inline.cml` is its 25-line reduction), and the seed
   is back in the progen batch with the mark removed.
 - **seed 26, `std::cxx::dce`, MISMATCH.** Not reproducible, and not a masked defect either. Under
   `generate.VERSION` 8 (the program the seed writes today) every cell of the slow matrix is `OK`.
-  Under `generate.VERSION` 7 -- the program the seed wrote from 2026-11-02 until `0ddbb92af`, and
-  byte-identical at `5ec45c70f` = `4fae172f2^`, the last compiler that accepts it -- all eleven
+  Under `generate.VERSION` 7 -- the program the seed wrote before the version went to 8, and
+  byte-identical across the trees that still accept it -- all eleven
   pipelines of the slow matrix, `std::cxx::dce` alone and `std::opt` all equal the model's eight
   lines exactly, exit 0. Under `generate.VERSION` 6 the same holds. The front end of that tree refused that
-  version-7 program with `SemanticDiag::ClosureCaptureEscapes` (rule of `4fae172f2`; the rule was
-  withdrawn on 2026-11-16 and what refuses the write now is `ClosureAssignsCapturedName`), so the seed
+  version-7 program with `SemanticDiag::ClosureCaptureEscapes` (the rule is
+  withdrawn and what refuses the write now is `ClosureAssignsCapturedName`), so the seed
   cannot reach a pass at all any more; "unreachable" would be the wrong thing to write down, but
   so would "fixed" -- what the readings support is that no program this seed can name ever
   miscompiled under `std::cxx::dce`, in any tree that still accepted it.
