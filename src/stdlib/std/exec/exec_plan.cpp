@@ -428,6 +428,11 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                 plan.loopSlots.push_back(dataIndexOf(graph, port));
             }
         }
+        // Where the body's part of the table starts: the state's first values and, when the loop
+        // has a condition, that region's ports came before it. A reader that needs the element's
+        // declared type takes `slots[bodyPortsOffset]` (loop_frame.h, `elementType`) instead of
+        // adding the counts up itself: the table's order is the plan's, not a value's layout.
+        loop.bodyPortsOffset = static_cast<uint32_t>(plan.loopSlots.size()) - loop.slotsOffset;
         for (gc_node_ref_t port : view.regionParameters(bodyRegion)) {
             plan.loopSlots.push_back(dataIndexOf(graph, port));
         }

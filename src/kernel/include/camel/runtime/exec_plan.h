@@ -202,6 +202,12 @@ struct ExecLoop {
     /// iterates), then k.
     uint32_t slotsOffset       = 0;
     const gc_data_idx_t *slots = nullptr; // &loopSlots[slotsOffset]
+    /// Where the body's ports begin in `slots`: a place in the slot table, not a component of a
+    /// value. `slots[bodyPortsOffset]` is the frame slot of the body's first port -- the round's
+    /// element when the loop iterates (loop_frame.h, `elementType`). The table's order is the
+    /// plan's (the state's first values, the condition's ports, then the body's), so the place is
+    /// kept where `slots` is filled rather than added up by a reader.
+    uint32_t bodyPortsOffset = 0;
     /// The value type of the node when it wraps its state (k > 1 or it collects); else null.
     const camel::core::type::TupleType *valueType = nullptr;
     /// The state of a loop of several values kept as its k components instead of a tuple made
