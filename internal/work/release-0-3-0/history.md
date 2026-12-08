@@ -801,3 +801,11 @@ C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `pre
 - **十条否证（每条都是读出来的，不是猜的）**：①`jvp:1537/1656` 改法 ②`split_loop_cut`/`pullback` 成对体 ③崩点层级 ④尖上对照 ⑤二分到 `a2024df2b7` ⑥`draftPayloadWords` 定长 ⑦端口表 ⑧`stateCount_` ⑨`LoopView` 建图期调用者 `:455`/`:500` ⑩`:332`/`:513` 位置取输入；另有两处被编码器侧排除（`validateRuntimeGraphPayload` 不按宽度取 payload、编码器不认循环），以及**第十次是车道否它自己**（`jvp` 把含 `*2` 的整条记录交给 `addLoopNode`，字段与值同源——**“局部变量不等于只活在局部”**）。
 - **两笔落地的都是收口、不是修复**：`a78e70b4cd`（退出节点）、`0699123fbe`（按位置取输入），读数一条未变（`sha256 0652ce10a78f` / `2320038a1c…`），价值在**拒绝路径终于工作**。
 - **明天的第一刀**：`when` 图那次编码里，什么让 `jvp_one_hot__rhs` 这个实例的条件图崩在收尾日志之前。
+
+### `slimming-s2` 落尖，和一条验收流程的更正
+
+- **落尖**：`d62f8e7379` → **`66ff994179`**（`merged 1`、`skipped 0`、`builds 1 / 80.0 s`、`pushed yes`）。它删掉三个零引用 inline（`shouldAddSyncCtrlLink`（包装）、`chainEdgeSaysSomething`（唯一引用是那个包装）、`walksBeforeGraph`），三条都连“承诺了不存在调用者”的注释一起删。
+- **判据**：`1/2/1 → 0/0/0`、被删体的被调方仍被别处用（`linkCheek` 6、`hasDirectDataDependency` 5、`nodeIsFreelyArrangable` 28）、`BUILD_EXIT=0`、三条点名 `pass 3`、痕迹 `rc=0`。
+- **`walksBefore` 按裁定保留未动**，理由写作“**它的判据不归我改**”（不是“守卫会崩”——实测该守卫是行为型的、不读源码，删函数不会让它红；我原先的理由被车道按代码推翻）。
+- **一条验收流程的更正（工具行为，非缺陷）**：`merge-batch` 在推送前**已经自己重生成过一次生成物**（`the tree that is pushed carries every generated file current`）⇒ **“落尖后先取一次过期读数、再重生成”这个动作在这个工具上取不到**：我拿到的“前”那次已是 current，本批生成物变化 **0 行**。**以后只有批次中途才看得到过期态，而那要动工具（归决策者）；不为一次读数改工具。**
+- **合并没有层测试读数**：这批 `reading: none`。所以“删了三个函数没坏东西”的依据是**它自己的三条点名 + 编译成功**，**不是层测试**——不把“编过”说成“测过”；层测试由下一次晋级的整层核对给。
