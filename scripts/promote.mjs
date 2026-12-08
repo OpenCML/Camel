@@ -147,7 +147,7 @@ const SCRIPT_REPO = path.resolve(path.dirname(SCRIPT), '..')
 // table is what every lane compares against, and a profile build reports some cases as green that
 // Release does not run the same way.
 const DEFAULT_LAYER =
-    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Jobs {jobs} -ReservedSlot -Kind promote -Build release -FetchFile summary.json -FromThisRun'
+    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Reserved -Kind promote -Build release -FetchFile summary.json -FromThisRun'
 const DEFAULT_CLEANUP = 'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Clean'
 const DEFAULT_TREE_MAKER =
     'pwsh -NoProfile -File "{repo}/internal/tools/new-worktree.ps1" -Path "{tree}" -Detach {sha} -FromCheckout "{repo}" -NoFetch {hooks}'

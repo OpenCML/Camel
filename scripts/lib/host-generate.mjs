@@ -28,7 +28,9 @@ const STALE_LINE = /-NoBuild refused/
 /** The command that runs the step on the host. `noBuild` is the difference between the two asks. */
 export function hostGenerateCommand({ tool, seat, noBuild }) {
     const build = noBuild ? ' -NoBuild' : ''
-    return `pwsh -NoProfile -File "${tool}" -Path "${seat}"${build} -Generate -Jobs 4 -ReservedSlot`
+    // `-Jobs 4` stays: this step runs generators on the host, not a build and not the plan layer, so
+    // it belongs to neither slot class whose width `-Reserved` now names -- keep the one width it had.
+    return `pwsh -NoProfile -File "${tool}" -Path "${seat}"${build} -Generate -Jobs 4 -Reserved`
 }
 
 /** Whether this output is the guard saying "this install was not built from the sources you sent". */

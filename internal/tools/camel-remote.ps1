@@ -716,7 +716,7 @@ param(
     # caller says which of its own runs may not wait, so a renamed seat tree cannot silently drop to
     # a lane slot. A run that does not pass it may never hold slot 0, which is also what keeps a
     # lane run from sitting in front of the work everyone else waits on.
-    [switch]$ReservedSlot,
+    [switch]$Reserved,
     # Wait for this run's checkout when another run holds it, instead of stopping at once.
     #
     # Two runs on one worktree cannot share it: the second one's build replaces `out/latest`
@@ -945,8 +945,8 @@ if (-not $ApprovedBy -and ($fullSuite -or @($Plan | Where-Object { $_ -match '(^
 $readingKind = if ($Kind) { $Kind } elseif ($AsMerge) { 'merge' } else { 'lane' }
 # This invocation's run name, made once so the host script and the fetch after it agree on it.
 $runName = New-CamelRunName
-# 1 for a run the caller declared may not queue behind a lane (see -ReservedSlot).
-$reservedSlotFlag = if ($ReservedSlot) { 1 } else { 0 }
+# 1 for a run the caller declared may not queue behind a lane (see -Reserved).
+$reservedFlag = if ($Reserved) { 1 } else { 0 }
 # Where a `-FromThisRun` fetch lands in this tree: under a directory named after this run, keeping the
 # run's relative path as its tail, so two cases of one run cannot overwrite each other and the path
 # says which run the file came from. A path without the run in it was the same for every run, and a
@@ -1921,7 +1921,7 @@ if ($astProblems.Count -gt 0) {
 $planTargetsText = ''
 # This run's slot class, for the reading's [budget] line: a run in the reserved slot (the merge
 # seat, a promotion) is not narrowed by this tool, and the line has to say which class it was.
-$budgetKind = if ($ReservedSlot) { 'reserved' } else { 'lane' }
+$budgetKind = if ($Reserved) { 'reserved' } else { 'lane' }
 $planIsGpuPlan = $false
 if ($Changed -and $Plan.Count -gt 0) {    # `-Changed` selects the plans the change touches and the plan stage runs that selection, not the
     # `-Plan` list (`$runPlan` below). Saying which of the two is being read is the whole point here.
@@ -3574,7 +3574,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
 
 # --- the test slot ------------------------------------------------------------------------
 slot_dir="`${CAMEL_SLOT_DIR:-`$HOME/camel-slots}"
-reserved_slot='$reservedSlotFlag'
+reserved_slot='$reservedFlag'
 mkdir -p "`$slot_dir" 2>/dev/null || true
 slot_first=1
 [ "`$reserved_slot" = 1 ] && slot_first=0
@@ -5254,12 +5254,12 @@ export CAMEL_PATCH_SHA256='$patchHash'
 # held lock when the last holder dies, so a run that is killed -- a lane's own timeout, a
 # reboot -- gives its slots back with no lease, no expiry and nothing to reap.
 #
-# Slot 0 of each kind is the reserved one. A run started with ``-ReservedSlot`` (the merge
+# Slot 0 of each kind is the reserved one. A run started with ``-Reserved`` (the merge
 # seat, a promotion, a bisect step, a revert) starts at 0; every other run starts at 1 and
 # may never take 0, so a lane cannot sit in front of the work everyone else waits on. When
 # a run finds all the slots it may take held, it waits, first come first served.
 slot_dir="`${CAMEL_SLOT_DIR:-`$HOME/camel-slots}"
-reserved_slot='$reservedSlotFlag'
+reserved_slot='$reservedFlag'
 mkdir -p "`$slot_dir" 2>/dev/null || true
 slot_first() {
     if [ "`$reserved_slot" = 1 ]; then echo 0; else echo 1; fi

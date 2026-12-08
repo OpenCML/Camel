@@ -170,7 +170,7 @@ import { enforced as guardsEnforced, enforcedAgainst as guardsEnforcedAgainst, r
 const MAX_REMERGES = 2
 
 const DEFAULT_BUILD =
-    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Jobs 16 -ReservedSlot -Kind merge -Build {buildConfig}'
+    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Reserved -Kind merge -Build {buildConfig}'
 
 // The configurations `--build-config` accepts, and the CMake name each one is: the file has to say
 // which configuration the batch built, and `profile` is the default (see the usage above for why).
