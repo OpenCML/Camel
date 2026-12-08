@@ -221,3 +221,4 @@ opt.e9	rc17_seed193.std_cpp	C-1208-324
 compile.higher_order_clause	map.runtime_footprint	C-1208-325
 modules.onnx	export_each_if	C-1208-326
 consistency.comprehension	each.race_counts_the_rounds_it_starts.parallel.prl	C-1208-348
+consistency.comprehension	each.race_with_a_function_value_arm_takes_one_of_the_arms.prl	C-1208-366

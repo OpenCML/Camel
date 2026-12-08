@@ -4419,3 +4419,18 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
 - **`C-1208-364`（12-08，流程）：卡要"开"，还要"落行"——`promote` 读的是尖上的卡表，不是 backlog**。
   **现象**：16 条新红已开卡 `C-1208-362`（backlog 有完整描述），`promote.mjs publish` 仍拒：`refused: it found 16 new red(s), and no card on the integration tip it would build on owns …`。因为 publish 读的是 **`internal/reports/2026-12-06-promotion-reds-cards.tsv`**（`plan<TAB>entry<TAB>item`），`backlog` 里的卡不算。今晚同一形状两次（`C-1208-348` 一次、`C-1208-362` 一次）。
   **处置**：① 卡一旦要"带着发"，**必须在同一轮把行落进那张表并推上 integration**；② 表在 `internal/reports/` 属文档面、单写者是协调者，所以合并位遇到这种拒绝，**报"要哪 16 行"给协调者**，不要自己改表；③ 落表走文档批的合并形状（`tmp` 从尖起、`--no-ff` 合、`Lane-Reading: docs-only`），推完再让合并位重发 `publish`。
+
+- **`C-1208-365`（12-08，合并队列）：两条 loop 枝是同一条工作线的前后两段，撞同一组 4 个头文件**。
+  **读数**（合并位读的原文）：`lane/release-0-3-0-loop-readers-delete @ 73bec40cd9`（ahead 1、merge-base `d082587a51`、真实改动 9 文件 +429/−98）与 `lane/release-0-3-0-loop-slot-builder-2 @ 0699123fbe`（ahead 5、merge-base `fb8b7b14d5`、12 文件 +598/−169）**各撞 4 条、且是同一组**：`src/kernel/include/camel/runtime/exec_plan.h`、`.../loop.h`、`src/stdlib/std/exec/include/camel/execute/loop_driver.h`、`.../loop_frame.h`；**两枝互撞**（`merge-tree loop-slot-builder-2 loop-readers-delete` → 撞 `loop.cpp`）⇒ 后者是前者的前一段。
+  **处置**：**前段（`loop-readers-delete`）判不落尖**，已本地存档 `wip/loop-readers-delete-73bec40c`（不推远端、枝暂不删）；**后段（`loop-slot-builder-2`）保留为这条线的唯一交付，须由它的经手人换底到当时的尖**（换底后前段就不必存在）。若后段也不换底，整条线判删。**已存档 `wip/loop-slot-builder-2-0699123f` 以防万一**。
+  **判据**：换底后报 ① 真冲突是否仍只有那 4 个头文件、② 真实改动是否仍 12 文件、③ 仍 5 笔、④ `internal/work/` 里那条 `branches = [...]` 是否仍指它。
+  **更正（合并位自查，不用上面那句"有记录"判经手）**：`internal/work/release-0-3-0/item.toml` 的 `branches = [...]` 是**一个工作项的 90 条枝清单**（`owner = "decision-maker"`），不是"每条枝各有经手人"；`loop-slot-builder-2` 在其中只说明它被登记在这个工作项名下，**不等于有经手人**；`cancel-two-phase`、`loop-readers-delete` 在 `internal/work` 下 `git grep` 命中 0 ⇒ **连登记都没有**。**"谁经手"只能查面板 `stale`，不能查工作项记录。**
+  **换底完成的四项判据（缺一不算）**：① `git merge-tree --write-tree <当时尖> <新枝>` 的 CONFLICT 行数 = **0**（非 0 逐行贴原文并说明是否生成物）；② `git diff <新 merge-base> <新枝> --shortstat` 与 `--name-only` 全量，**仍 12 文件 +598/−169 量级、`rev-list --count <尖>..<新枝>` 仍 5 笔**（换底只允许上下文变化，不允许内容缩水）；③ `git grep -n 'loop-slot-builder-2' -- internal/work` 仍命中 `item.toml` 的清单（改名必须同时改 `item.toml`）；④ **证明前段已被吸收**：`git log <新枝> --oneline | grep -F 'drop the six readers'` 命中 `caa37bf0ac`，否则"前段判删"会丢东西。
+  **判据一句话**：**换底成功的标志不是 `merge-tree` 变 0，而是"第 2 项数字没缩水、第 4 项证明前段已被吸收"——只做到第 1 项，等于把 5 笔换成了 3 笔的残枝。**
+
+- **`C-1208-366`（12-08，红账）：晋级 156 的唯一条新红——`consistency.comprehension` 的一条 race 用例**。
+  **读数**：`job 20261208-095650-4779bb0f`、`phase done`、`elapsed 38m04s`、`tip 4779bb0fcc71`、`verdict: new red`、对比 `2026-12-08-promotion-155-reds.tsv`、层 `all`（因 `src/stdlib/std/prl/taskflow.cpp` 变更）。
+  **唯一新红**：`consistency.comprehension each.race_with_a_function_value_arm_takes_one_of_the_arms.prl`。
+  **最重要的正面读数**：**155 那 16 条一条也没再出现** ⇒ 卡表落行的做法生效（`promotion-reds-cards.tsv` 16 行读到了）；这条因此是**真新红**，不是基线问题。
+  **最可能的来源**：`promote` 点名的合并里有 `4779bb0fcc`（`execution-order-524`，15 文件、动 `taskflow.cpp`）——**race 的取值规则正是那笔的主题**；归因时先看它，再看 `6c9fd9b481`（`prl-each-handle-probe`）。
+  **处置**：落卡带红发布（本卡即认领）；归因随后（点名跑该条目在 `43c6ae5a0e` 与本尖两次对比）。
