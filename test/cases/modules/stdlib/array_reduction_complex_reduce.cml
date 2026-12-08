@@ -6,7 +6,7 @@
  * array_reduction_arms.cml), so it runs the Camel body, whose complex arm is
  * `xs->fold<(a, b) => a + b, c64(0)>` (stdlib/array.cml). This case writes that very reduce
  * directly, with no part of the array module in the program, so what it measures is `reduce`
- * itself: `:mark/reduce_arr` with a `c64` accumulator over a `c64[]`.
+ * itself: the library function folding a `c64[]` with the complex `+`.
  *
  *   - `std::nvm`, `std::fvm`, `std::jit` and `std::prl` all return 4 + 6i, the sum of the two
  *     elements. The two bytecode VMs used to print `before` and die by a signal here: a loop

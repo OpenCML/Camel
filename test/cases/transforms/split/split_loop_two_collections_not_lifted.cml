@@ -1,0 +1,46 @@
+// A loop of a lifted function that collects two arrays, neither of whose element types has a
+// tangent space: the lift collect no tangents beside them, so the loop keeps its two collection
+// slots, and no state of it carries a tangent. A cut cannot read which slot would pair with
+// which, so the function stops before one is built.
+//
+// What this case pins is where the tree stops *today*, not the cut's design:
+//
+//     READING_REFUSAL {"transform":"split","function":"jvp_of_f","cause":"forward","construct":"a loop"}
+//     error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: split does not build this
+//     function (this loop is on the chain the exit reads and neither half has a value for it: the cut
+//     copies a loop where the exit reads its two components through one projection each, and here the
+//     half would have to copy a body region).
+//
+// This is a limitation of the tree as it stands, not the behaviour the cut is for. The cut pairs a
+// loop's collection slots by reading them -- a value slot's element has a tangent space of its own,
+// and the slot the lift writes beside it repeats the value slot's type -- and refuses with the slot
+// and both types named when the slots do not read that way. It is not reached here because the graph
+// stops being well formed further up: a loop that collects one value whose tangent exists and one
+// whose does not breaks `jvp`'s own edge invariants (measured on `float[]` beside `bool[]`):
+//
+//     Runtime graph 'jvp_of_f' breaks its edge invariants (1 violation(s)):
+//     graph 'jvp_of_f' node 65 (11): element 3 of a ((float, float), (float[], float[]), bool[],
+//     (float, float), bool) is a (float, float), the node is a float.
+//
+// So the expectation of this case moves with that defect and with the lift of a collection whose
+// element has no tangent space: when either is answered, the program reaches the cut and what it
+// prints is the cut's reading, not this refusal.
+//
+// The same loop without the two collections answers `y= 6.0` and `d= 6.0` through the same
+// `split(jvp(f))` -- the collections are what stops it.
+import rulesets.jvp
+import { jvp, split } from transforms
+
+func f(x: float) => float {
+    let none: int[] = []
+    let (v, a, b) = loop v = x, pa = none, pb = none for k in [2.0, 3.0] do
+        (v * k, pa->append<1>, pb->append<2>)
+    return v
+}
+
+func main() sync {
+    let fwd = split(jvp(f))
+    let (value, lin) = fwd(1.0)
+    println('y=', value)
+    println('d=', lin(1.0))
+}

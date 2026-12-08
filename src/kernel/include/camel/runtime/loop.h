@@ -60,6 +60,28 @@ using camel::core::LoopKind;
 
 class GraphDraft;
 
+/// Where a loop's values sit: its k state values first, then its s collection slots. A loop's
+/// value and its body's per-round result put them in the same places, so both are answered here
+/// rather than by each reader adding the offset itself (docs/design/op-semantics, section 11).
+///
+/// A plain value with no pointer in it: the executors and the plan keep a copy beside the numbers
+/// they already hold, so an answer is a copy of a record and never a call back into a graph.
+struct LoopLayout {
+    size_t stateCount      = 0; // k
+    size_t collectionCount = 0; // s
+
+    /// k + s: the number of components of a value that wraps its state.
+    size_t valueComponentCount() const { return stateCount + collectionCount; }
+    /// The index of the j-th state value in the layout.
+    size_t stateValueIndex(size_t j) const { return j; }
+    /// The index of the array collected by slot c.
+    size_t collectionValueIndex(size_t c) const { return stateCount + c; }
+    /// The index of the j-th state value in the body's per-round result.
+    size_t bodyStateResultIndex(size_t j) const { return j; }
+    /// The index of the c-th collected value in the body's per-round result.
+    size_t bodyCollectionResultIndex(size_t c) const { return stateCount + c; }
+};
+
 class LoopView {
   public:
     /// The LOOP node `node` of a frozen graph, and of the draft a builder holds; asserts that the
@@ -87,11 +109,13 @@ class LoopView {
     /// (state_0, ..., state_{k-1}, array_0, ..., array_{s-1}).
     camel::core::type::Type *valueType() const;
     /// k + s: the number of components of the loop's value when valueIsTuple().
-    size_t valueComponentCount() const { return stateCount_ + collectionCount_; }
+    size_t valueComponentCount() const { return layout_.valueComponentCount(); }
+    /// The layout those two counts describe, at the places a value and a body result put them.
+    LoopLayout layout() const { return layout_; }
     /// The index of the j-th state value in the loop's value tuple.
-    size_t stateValueIndex(size_t j) const { return j; }
+    size_t stateValueIndex(size_t j) const { return layout_.stateValueIndex(j); }
     /// The index of the array collected by slot c in the loop's value tuple.
-    size_t collectionValueIndex(size_t c) const { return stateCount_ + c; }
+    size_t collectionValueIndex(size_t c) const { return layout_.collectionValueIndex(c); }
     /// Slot c's array type (an ArrayType) and the type of the values it holds.
     camel::core::type::Type *collectionArrayType(size_t c) const;
     camel::core::type::Type *collectionElemType(size_t c) const;
@@ -154,8 +178,10 @@ class LoopView {
     /// (state_0, ..., state_{k-1}, elem_0, ..., elem_{s-1}) tuple when it does.
     camel::core::type::Type *bodyResultType() const;
     /// The index of the j-th state value (the c-th collected value) in the body result tuple.
-    size_t bodyStateResultIndex(size_t j) const { return j; }
-    size_t bodyCollectionResultIndex(size_t c) const { return stateCount_ + c; }
+    size_t bodyStateResultIndex(size_t j) const { return layout_.bodyStateResultIndex(j); }
+    size_t bodyCollectionResultIndex(size_t c) const {
+        return layout_.bodyCollectionResultIndex(c);
+    }
 
   private:
     /// The facts every constructor takes from the graph: that the node is a LOOP, the form it
@@ -175,6 +201,9 @@ class LoopView {
     size_t collectionCount_ = 0;
     uint32_t condRegion_ = 0;
     uint32_t bodyRegion_ = 0;
+    // The two counts above, in the form a reader takes a place out of. `adopt()` writes the three
+    // together, so the layout cannot say anything the node did not.
+    LoopLayout layout_;
 };
 
 /// The LOOP node `node` of a frozen graph, and of the draft a builder holds (asserts that it is

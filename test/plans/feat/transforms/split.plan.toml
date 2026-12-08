@@ -252,6 +252,30 @@ expect_output_contains = ["proj y= 32.0", "proj d1= 10.0", "proj d2= 11.0", "loo
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
+# A loop that collects two arrays whose element types have no tangent space (`int[]` twice): the lift
+# collects no tangents beside them, so the loop keeps both slots and no state of it carries a
+# tangent. The cut pairs a loop's collection slots by reading them -- a value slot's element has a
+# tangent space of its own, and the slot the lift writes beside it repeats the value slot's type --
+# and refuses, with the slot and both types named, when the slots do not read that way. That refusal
+# is not what this entry measures, because the tree stops further up: a graph that collects one value
+# whose tangent exists and one whose does not breaks `jvp`'s own edge invariants, and one that
+# collects two without tangents reaches the half walk first. The entry pins where the tree stops
+# today -- the reading is the refusal, and it is a limitation of the tree, not the shape the cut is
+# for: it moves when the lift answers a collection whose element has no tangent space. The same loop
+# without the two collections answers `y= 6.0` and `d= 6.0` through the same `split(jvp(f))`, which is
+# what says the collections are what stops it.
+[[tests]]
+name = "split_loop_two_collections_not_lifted"
+desc = "A lifted loop that collects two arrays whose element types have no tangent space is refused before a cut is built, and this entry records where: `READING_REFUSAL {\"transform\":\"split\",...,\"construct\":\"a loop\"}` and `split does not build this function (this loop is on the chain the exit reads and neither half has a value for it: the cut copies a loop where the exit reads its two components through one projection each, and here the half would have to copy a body region)`. The refusal names a limitation of the tree as it stands and not the cut's design: the cut reads a loop's collection pairing off the slots' types and refuses with the slot and both types named when they do not pair, and that refusal is not reached here because the graph stops being well formed above it -- a loop collecting one value whose tangent exists and one whose does not breaks `jvp`'s edge invariants, measured in the case. The expectation moves when either is answered, and the case says so in its own words. What is checked beside the refusal is that the same loop without the two collections still answers `y= 6.0` and `d= 6.0`, so a cut that started refusing every loop would fail on the entries next to this one."
+kind = "negative"
+case = "../../../cases/transforms/split/split_loop_two_collections_not_lifted.cml"
+args = ["${case}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_contains = ["READING_REFUSAL", "split does not build this function", "this loop is on the chain the exit reads and neither half has a value for it"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
 # What a **struct** is to the cut: a struct is a port like any other -- `Tangent<Point>` is the struct
 # of the members' tangents, so the two halves take one `Point` each and the halving of the lifted
 # signature is right -- and a struct field read is a read by **name**, which the two halves carry by

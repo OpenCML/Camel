@@ -26,6 +26,7 @@
 #include "camel/facts/facts.h"
 #include "camel/ops/oper_shape.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/loop.h"
 #include "camel/runtime/resources.h"
 
 #include <algorithm>
@@ -106,6 +107,10 @@ struct ExecLoop {
     uint32_t condEnd         = 0;
     uint32_t stateCount      = 0;     // k
     uint32_t collectionCount = 0;     // s
+    /// The two counts above as the layout the graph answers, taken from `LoopView` where the plan
+    /// is built: the run-time side takes a component's place out of one record, as the graph side
+    /// does, instead of adding the offset itself.
+    camel::runtime::LoopLayout layout;
     bool iterates            = false; // for, for ... while: one element a round
     bool hasCond             = false; // while, for ... while
     /// The record of the test an EACH with a condition makes before its condition runs: the

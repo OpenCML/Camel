@@ -9,6 +9,7 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/tags.h"
+#include "camel/core/tangent_space.h"
 #include "camel/core/type/tree.h"
 #include "graph/graph_view.h"
 #include "node_operator.h"
@@ -16,6 +17,7 @@
 #include "split_internal.h"
 #include "transpose/signature.h"
 
+#include <format>
 #include <functional>
 
 namespace camel::transforms {
@@ -141,22 +143,11 @@ bool readLoopStates(
     cut.body.kind                     = form.kind;
     cut.body.iterableForm             = form.iterableForm;
     cut.body.collectionCount          = form.collectionCount;
-    // A loop that collects values the lift also collected the tangents of has twice the slots (the
-    // values' and then the tangents'); a loop that collects anything else is not a loop this cut
-    // reads.
-    cut.collected = 0;
+    cut.collected                     = 0;
     cut.collectedValue.clear();
     cut.collectedTangent.clear();
     cut.collectedValueArrayType.clear();
     cut.collectedTangentArrayType.clear();
-    if (cut.body.collectionCount != 0) {
-        if (cut.body.collectionCount % 2 != 0) {
-            why = "this loop collects values whose tangents it does not collect, and a cut's tape "
-                  "would have to be merged into a collection the program asked for";
-            return false;
-        }
-        cut.collected = cut.body.collectionCount / 2;
-    }
     for (uint32_t region = 1; region < view.regionCount(); ++region) {
         const camel::graph::RegionRecord one = view.region(region);
         if (one.owner != loop) {
@@ -180,6 +171,53 @@ bool readLoopStates(
         return false;
     }
     const size_t stateCount = ports.size() - first;
+    // A loop that collects values whose tangents the lift collected too has twice the slots, the
+    // values' and then the tangents' (`jvp`'s `liftedLoopValueType`): a type's tangent is that
+    // type, so the second half repeats the first half's types, and a value slot is one whose
+    // element has a tangent space at all. Slots that do not read that way are collections the
+    // program asked for, and a cut's tape would have to be merged into one of them: refused here
+    // rather than halved, because half of an even count is not a pair.
+    cut.collected = 0;
+    if (cut.body.collectionCount != 0) {
+        if (cut.body.collectionCount % 2 != 0) {
+            why = "this loop collects values whose tangents it does not collect, and a cut's tape "
+                  "would have to be merged into a collection the program asked for";
+            return false;
+        }
+        const size_t halves                      = cut.body.collectionCount / 2;
+        const camel::core::type::Type *loopValue = view.typeOf(loop);
+        if (loopValue == nullptr || loopValue->code() != camel::core::type::TypeCode::Tuple) {
+            why = "this loop collects values but its value is not the tuple that holds them";
+            return false;
+        }
+        for (size_t c = 0; c < halves; ++c) {
+            const camel::core::type::Type *values =
+                camel::core::type::tree::childType(loopValue, stateCount + c);
+            const camel::core::type::Type *tangents =
+                camel::core::type::tree::childType(loopValue, stateCount + halves + c);
+            if (values == nullptr || tangents == nullptr ||
+                !values->equals(const_cast<camel::core::type::Type *>(tangents))) {
+                why = std::format(
+                    "collection slot {} is a '{}' where the lift writes the tangent of it as a "
+                    "'{}', so the slots are not the values and their tangents in halves",
+                    c,
+                    values == nullptr ? std::string("void") : values->toString(),
+                    tangents == nullptr ? std::string("void") : tangents->toString());
+                return false;
+            }
+            const camel::core::TangentSpaceAnswer space = camel::core::tangentSpaceOf(values);
+            if (!space.hasSpace() || space.kind != camel::core::TangentSpaceKind::Self ||
+                space.space != values) {
+                why = std::format(
+                    "collection slot {} is a '{}', whose element has no tangent space of its own, "
+                    "so the lift collected no tangent beside it",
+                    c,
+                    values->toString());
+                return false;
+            }
+        }
+        cut.collected = halves;
+    }
     std::span<const camel::graph::NodeRef> condPorts;
     if (cut.condRegion != 0) {
         condPorts = view.regionParameters(cut.condRegion);
