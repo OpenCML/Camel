@@ -4776,3 +4776,51 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   - 三次红、三层因：① 第一次 `NativeDeclarationNotLoaded` “`i32` names `:op/bftoi`”——**改名没做完**；② 第二次 `std:op/itol`——**改名做完了、注册侧错位**（`std` 协议执行器的表里没有内建算子；后查明执行器工厂已搬到运行时安装入口 `pass_call_operator.cpp:255`，`executor.cpp:187` 对重复注册直接 `abort()`）；③ 第三次 **`NativeDeclarationForeignOperator`**——**改名划过了界**：`src/stdlib/rulesets/jvp.cml`（8 行）与 `transpose.cml`（11 行）里的 `#op(':struct/…')` 被一并改成 `#op('std:struct/…')`，于是同一个 `std:struct/copy_arr` 被判成“两个模块声明同一个算子”。
   - **判据（写进“改名范围”这类活）**：**只有“运行时的、跨模块共享的那张表”里的算子才带 `std:`**；**本模块声明自己实现的算子必须留在自己的协议里**（空协议 `:struct/…`）。期望读数：`git grep -c "#op('std:" -- src/stdlib/**/*.cml` = **prelude 236 / rulesets 0 / 其他 0 / std.cml 7**。
   - **三层的排查顺序**（固定，别跳）：**表里有没有 → 短路有没有兜 → 工厂在哪一层 → 哪些文件里的声明该带前缀**。第三层之后还有第四层，所以“表/短路/工厂”三层查净仍红时，**先怀疑划界**，不要继续往栈深处猜。
+
+- **`C-1208-402` 更正（12-08 23:56，新红 B 不是代码红，是 CPU 余量红；判词分类把它误名成“assertion”）：**
+  - **事实**：`modules.autodiff grad_unexpanded_specialize.macro_simplify.nvm` 在尖 `d4f6b7e5d9` 上 `[FAIL]`，但**输出与期望逐字相同**、stderr 空、**verify 通过**；红的唯一原因是 `used 1955 ms of CPU against a 6000 ms timeout, below the 4x margin`（线 1500 ms）。**157 的尖 `d539d7ffad`（不含被指认的两笔）1930 ms 也红，156 的尖 `4779bb0fcc71` 2104 ms 也红**，答案都对 ⇒ **与 `s1-moves` 的 `pullback.cpp` 两笔无关**；两种假设都不成立：被删的 `camel/passes/opt/inline.h` 是第二处重复（第一处仍在 `pullback.cpp:12`，`:1642` 的 `inlineCallOnOrder` 靠它，include guard 下第二处不加任何东西），旧 `node_operator.h` 与新 `camel/runtime/node_operator_view.h` 正文去注释后**逐行零差异**。
+  - **判据教训（重要）**：`scripts/promote.mjs:1066-1074` **凡 `verify_ms > 0` 的失败行，`class` 一律写 `assertion`、evidence 写 `verify_ms=<n>`**——它只表示“这行有 verify 脚本且跑过”，**不表示断言挂**。一个误名把归因引到一条无关枝条上，白花一轮。**处置已报决策者：`class` 应分出 `cpu-margin`（或直接写判词那一行原文）**，未动工具。
+  - **处置**：按“load-window 不可比 / CPU 余量类”记（与 136 那次一致），**不算 158 的新红、不记在任何车道名下**；等宿主安静窗复读。若安静窗里 CPU 仍 ~2 s：文档解法是给该 entry 的 `timeout_ms` 加**写明理由**的余量（6000 → 10000 = 2.5 s×4），**这是改测试计划、归决策者**，车主不擅改；**不动用例活量、不改断言**。
+
+- **`C-1208-402` 再更正（12-09 00:05，新红 A 的真因：`#nondeterministic` 事实没到调用点，功能没写完）：** 尖 `d4f6b7e5d9` 上点名跑：**`exit 0`、stderr 空、没有任何诊断**，`stdout` 打出 `ungranted=-4`（`flipped` 的体 `a+b=42`，`19-23` ⇒ **走的是 `sub_l` 内核**）⇒ `#impl` 选路通了、内核实到了，**缺的是“这个实现是 nondeterministic”这个事实没到检查点**。坐标：`builder_call.cpp:1606` 读 `kernel->nondeterministic` 得 `false`；传播处 `builder_modules.cpp:1181/1340/1433`。⇒ **红在 `aa874c9ef1` 自己的面里（功能没写完），与改名无关、也不是用例写错。**
+  - **两树对照是判据**（第二位车道的读数）：尖（无改名）旧拼法 `:op/sub_l` **查得到、能跑**；改名枝（prelude 全 `std:`）**查不到**、被更早的两条错挡住。**同一件事必须在两个树上各读一次**，否则会把“自己枝的产物”当成“尖上的事实”。
+  - **旧拼法怎么办（协调者裁，按“表示整体替换、不留别名”）**：**不在 `OperatorTable`/`ownRule` 里对旧拼法做规范化**——那是造别名面；改为把**仍在用旧拼法声明核心算子的 `.cml`** 改到新拼法（与“改用例名要在 `moved-entries.json` 记一行”同类），并报“改了 N 处 / M 文件 / 剩余 0”。
+
+- **`C-1208-405`（12-09 00:10，`grad_unexpanded_specialize.macro_simplify.nvm` 的 CPU 台阶＝空转线程，`D-1207-343`/`D-1207-344`）：**
+  - **台阶**：晋级 131 第二趟（尖 `f555af72`，12-03 23:27），`cpu_ms` **126.708 → 1063.539**（8.4×）、`cpu/child` **0.90 → 6.43**；步前 91–130 共 107 趟 `cpu_ms` 125.6–210、中位 160、`cpu/child` ≤ 0.97；步后 131–158 共 49 趟 126.7–1584.9、中位 716.1、`cpu/child` 最高 10.23。**`child_ms`（墙钟）整段没涨**（145 的 197.6 → 158 的 196.0）⇒ **不是活变多，是多出来的线程在空转**。
+  - **过线只有两行**：136（1514.393）、158（1584.884）；137 是 1461.619 擦线过。**1500 的余量线落在步后这条带里**，所以即便归因修好前，这条会继续偶发越线。
+  - **处置（决策者裁）**：**① 不加余量**——4 倍余量这道检查正是为抓空转设的，加了就把缺陷藏起来；**② 这条挂本卡下当已知红、不挡发布**（卡表里仍由 `C-1208-402` 的行认领），**修好后余量自然回来**；**③ 归因先排碰 `std/exec`、`std/prl`、线程池、GC 的提交**（131 区间 24 笔非 merge 提交）。
+  - **两条口径（实测，防下次误判）**：**同一颗提交两次读数可差 1.75×**（`4779bb0f`：晋级 09:56 读到 1204.262，`-Jobs 4` 复读到 2104 ms）⇒ “CPU 时间不随负载变”不成立；**`class=assertion` 是误名**（`promote.mjs` 凡 `verify_ms>0` 一律写 `assertion`，136/158 两次都是 CPU 越线而答案全对）。
+
+- **`C-1208-406`（12-09 00:15，`undefined reference to camel::boot()` 的教训：先核布局，再谈依赖方向）：**
+  - **现象**：批 7（`libcamel-install-entries`）在合并位被 skip，`RelWithDebInfo/libcamel.so: undefined reference to 'camel::boot()'`。**我当时的判读“`libcamel` 反向依赖 `lib_std`”是错的**。
+  - **真因**：块源按 `src/stdlib/std` 的**子目录**逐个 glob（`cmake/layout-blocks.cmake:387-391`），**块自己的顶层目录 `src/stdlib/std/*.cpp` 没有任何 glob 命名它**；新文件 `install.cpp` 坐在那里 ⇒ **全树没有 `boot()` 的定义**。`CMakeLists.txt:109 add_library(libcamel SHARED ${CAMEL_LAYOUT_ALL_OBJECTS})`——**`lib_std` 是编进 libcamel 的块对象库、不是邻居库** ⇒ 这是**符号缺席**，不是两边互指。
+  - **判据（写进“链接错误”这类活）**：**在对象库拼装的结构里，`undefined reference` 先查“源清单有没有 glob 到这个目录/文件”，再怀疑依赖方向**；查证方法是一行 `add_library` 看目标到底由什么组成。
+  - **修法**：只补 glob（1 文件 +3 行）。判据：`Linking CXX shared library libcamel.so` + `BUILD_EXIT=0` + `install_diag` 两条过 + `check-layer-includes` 等于基线 + `check-moved-entries` 前后相等。
+  - **顺带一条提交消息禁区**：**不要写“哪道闸 skip 了哪枝”“哪张卡”这类流程叙述**，只写构建事实（与“不写日期路径、不写卡号、不写车道代号”同源）。
+
+- **`C-1208-405` 扩卡（12-09 00:25，`D-1207-345` (a)）：范围从“一条用例”改为“编译期跑 pass 的 CPU 回归，约 13% 用例”。**
+  - **读数**：同一晚两次晋级（`e71c4905` → `f555af72`）**逐条配对 5203 个共同用例**：CPU 涨到 3 倍以上且 ≥300 ms 的 **683 条（13%）**，该组**中位 CPU 117.7 → 598.4 ms（+408%）**、**中位墙钟 141.8 → 175.2 ms（+24%）**（同对读全层中位墙钟 46.1 → 53.5，+16%，即负载漂移）⇒ **只多 CPU、不多墙钟**。
+  - **按计划**（≥2 倍条数）：`opt.screens` 0→77、`transforms` 0→75、`modules.onnx` 0→56、`modules.rules` 0→28、`modules.autodiff_library_reverse` 0→25、`consistency.faults_optimized` 0→21、`compile.rulesets` 0→17、`opt.generic` 0→13、`modules.tiles` 0→12、`modules.autodiff` 0→11。**反面对照**：`compile.*`、`parse.*`、`consistency.*`、`linear.*`、`probe.*` 同一对读**仍为 0**。⇒ **涨的集合正好是“编译期要跑 pass 程序”（opt/rules/transforms/screens/rulesets）的计划**，纯 build+print 的不动。
+  - **`grad_unexpanded_specialize.macro_simplify.nvm` 是门槛线上的显形例**（它只是唯一 `timeout_ms=6000`、让 1500 线落在带内的那一条；158 那读里 CPU 更高的还有 1393 / 1297 / 1232 ms 三条）。它的无 pass 兄弟 `…reference` 在 131 之后每次 24–45 ms、`cpu/child` 0.5–0.6 ⇒ **钱花在 pass 执行**。
+  - **没有新增并发原语**：`git log -S` 查 `std::thread`/`this_thread::yield`/`pthread_create`/`hardware_concurrency` 在 131 区间 `src` 上**各 0 笔**（唯一沾边的是 `2c5e3ec9d5`，把 prl join 从 yield 空转改成 `BlockingWaitScope`，是**去掉**空转）⇒ 没有“新开一个池”可点名；能站住的说法是**既有池在这条路径上被真正用起来**。
+  - **处置（`D-1207-345`）**：**(a)** 本卡范围如上扩；**(b) 不排二分**（负责人规矩：不撤合并、不二分），改两步：① 只读列出两笔合并 `0cb8ef5745`、`550498a39c` 里碰 pass 执行目标 / 执行器选择 / 线程池创建与等待方式的改动；② 同一条用例在现尖上以“编译期 pass 走 `std::nvm`”与默认各跑一次（经 `camel-remote` 在构建机、报 hostname），**`cpu/child` 回 ≤1 即机制坐实**；坐实后按“编译期 pass 执行不该起空转的线程池”修在产出处，**不回退那两笔**；**(c)** 不加余量。
+
+- **`C-1209-001`（12-09 凌晨，编译器缺陷：放宽“模块可声明核心算子”后，`native.core_protocol_refused` 不是判红而是 `SIGSEGV`）：**
+  **读数**（`lane-witness` 在放宽内核规则那一版上实测，宿主）：
+  ```
+  [FAIL] native.core_protocol_refused      108.91 ms
+  [INFO] expected exit 1, got signal SIGSEGV (rc=139, 108.91 ms)
+  [INFO] expected diagnostic SemanticDiag::NativeDeclarationForeignOperator, 0x03000181
+  ```
+  **性质**：不是判据问题，是**编译器在这条输入上真的崩了**——输入形状＝“某个模块的 `.cml` 里用 `#op('std:…')` 声明一个核心实现的算子”。
+  **为什么仍然要修**：`D-1207-349` 已把这条路封住（核心算子只由核心声明一次，D3），**但“拒”必须是诊断，不能是崩溃**——今天它拒得住是因为先拒了；哪天有别的入口把这条输入放进来，崩的就是用户。
+  **处置**：单独一格修（要复现：构造最小 `.cml` → 期望 `exit 1` + `NativeDeclarationForeignOperator`，实际 `rc=139`），**不并入改名收尾那一笔**。修复判据：同一输入 `exit 1`、诊断名与行号对、无信号终止。
+
+- **`C-1209-002`（12-09 凌晨，D3“核心算子只由核心声明一次”的真实体量：不是删 19 行，是要动编译器族分派）：**
+  **落点已找到，无需自创模块**：`docs/design/release/modules/libraries.cn.md:64` 说 **`std` 模块只放核心自带的遍、在 `std.cml` 里声明**（新开 `std.xxx` 反而违规）；`:63` 说 **前奏是“默认可见的那一个单位、被每个单位隐式导入”，前奏的声明就是内建函数签名**；`:57` 说“一个事实只写一处” ⇒ **核心算子的唯一声明处 = `src/stdlib/prelude.cml`**。
+  **现状两条（尖 `9376763104`）**：`rulesets/jvp.cml` + `transpose.cml` 的 19 行 ⇒ **11 个唯一 URI**，其中 **4 个前奏已声明**（`op/idx_arr`、`op/idx_take`、`op/slice_sub`、`struct/concat_arr`），**7 个前奏没声明**（`struct/copy_arr` 与 6 条 `tangent/…`：`init_arr`/`last_arr`/`scatter_add_arr`/`scatter_slice_arr`/`scatter_take_arr`/`zeros_n`）。
+  **为什么“已声明过的”规则集还要私下一份**：`rulesets/jvp.cml:521` 的注释写着「It is declared under the operator's own name and not as `concat`… **A family cannot read the prelude's declaration.**」⇒ **私有副本的理由不是“核心没声明”，而是“泛型族读不到前奏的声明”**。
+  **⇒ 真正的活儿两步**：① **前奏补 7 条核心声明**；② **让泛型族能读前奏的声明**（编译器族分派的一处改动，与 `aa874c9ef1`、`task-219` 同一片机制）。之后才能删那 19 行、让 `jvp`/`transpose` 只 `import` 前奏。
+  **另有一条冲突**：`test/cases/compile/tags/nondeterministic_granted.cml:11`、`…needs_grant.cml:12` 的 `#op(':op/sub_l')` **整个意义就是“一个模块私下声明自己的 nondeterministic 内核”**——若“核心只声明一次”，这两条用例的前提就没了；**它们属 `aa874c9ef1`/`task-219` 的面**，随那条一起处置。
+  **因此**：4'' 静置在 `C-1209-002` 下等 ② 做完；先做 `task-219`（新红 A，且是同一片机制），顺带把 ② 的一次性改动定下来。
