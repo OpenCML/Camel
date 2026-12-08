@@ -40,7 +40,7 @@ bool demands(const rt::GCGraph &graph, Node user, Node sought) {
             continue;
         seen[node]      = true;
         const auto kind = graph.node(node)->kind;
-        if (kind == Kind::Brch || kind == Kind::Loop || kind == Kind::Each)
+        if (rt::ownsControlRegions(kind))
             continue;
         for (const auto inputs : {graph.normInputsOf(node), graph.withInputsOf(node)})
             pending.insert(pending.end(), inputs.begin(), inputs.end());

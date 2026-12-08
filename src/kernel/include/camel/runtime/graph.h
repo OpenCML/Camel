@@ -549,13 +549,24 @@ constexpr bool isControlRegionKind(GCRegionKind kind) {
            kind == GCRegionKind::EachCond;
 }
 
+/// Whether `kind` is one of the two regions a repetition carries a round through: the condition a
+/// round is tested at and the body a round runs (a LOOP's and an EACH's alike). The two kinds of
+/// repetition state the pair the same way, so a reader that walks a repetition's regions asks this
+/// rather than listing the four region kinds a second time.
+constexpr bool isRepetitionRegionKind(GCRegionKind kind) {
+    return kind == GCRegionKind::LoopCond || kind == GCRegionKind::LoopBody ||
+           kind == GCRegionKind::EachBody || kind == GCRegionKind::EachCond;
+}
+
 /// Whether a node takes the regions it owns with it when it leaves the graph -- a BRCH's arms, a
 /// LOOP's condition and body, an EACH's condition and body. `GraphDraft::eraseNode` dissolves them
 /// through this, so a draft never keeps a control region whose owner is gone; the node kinds here
-/// and the region kinds in `isControlRegionKind` are the two halves of the same rule.
-constexpr bool ownsControlRegions(GCNodeKind kind) {
-    return kind == GCNodeKind::Brch || kind == GCNodeKind::Loop || kind == GCNodeKind::Each;
-}
+/// and the region kinds in `isControlRegionKind` are the two halves of the same rule. Which kinds
+/// own regions is the kind table's answer (`NodeKindInfo::ownsRegions`), asked here rather than
+/// listed again: a kind that starts owning regions says so in the one row. The table is the graph
+/// component's own state and not this header's to see, so the question is answered in `graph.cpp`
+/// (`src/kernel/runtime/graph.cpp`); a caller asks it like any other predicate over the graph.
+bool ownsControlRegions(GCNodeKind kind);
 
 struct GCRegion {
     GCRegionKind kind      = GCRegionKind::Root;

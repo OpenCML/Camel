@@ -41,8 +41,6 @@ class Frame : public rtdata::Object {
   public:
     static consteval size_t layoutOffset() { return 0; }
     static consteval size_t nextOffset() { return sizeof(void *); }
-    static consteval size_t staticAreaOffset() { return sizeof(void *) * 2; }
-    static consteval size_t dynamicAreaTypeOffset() { return sizeof(void *) * 3; }
     static consteval size_t dynamicAreaOffset() { return sizeof(void *) * 4; }
 
     // Runtime graph identity is the primary execution carrier. The frame holds the graph's record

@@ -60,7 +60,7 @@ std::vector<bool> eagerInputs(const rt::GCGraph &graph, Node capture, bool throu
             continue;
         seen[node]      = true;
         const auto kind = graph.node(node)->kind;
-        if (kind == Kind::Brch || kind == Kind::Loop || kind == Kind::Each)
+        if (rt::ownsControlRegions(kind))
             continue;
         if (kind == Kind::Gate) {
             work.push_back(rt::forwardedInputOf(graph, node));

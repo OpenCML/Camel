@@ -200,6 +200,5 @@ void registerRegionPass(SegmentDeviceOps preferred) {
         };
     registerModulePass("tiles:compile", std::move(descriptor));
     // The pass reads the kernel, tile and permission facts of the nodes it compiles.
-    core::tag::declareReader("tiles::compile");
 }
 } // namespace camel::tiles

@@ -114,11 +114,6 @@ inline double uniformDouble(Engine &engine, double low, double high) {
     return unitDouble(engine) * (high - low) + low;
 }
 
-/// A float drawn uniformly from [low, high): u * (high - low) + low in float arithmetic.
-inline float uniformFloat(Engine &engine, float low, float high) {
-#pragma clang fp contract(off)
-    return unitFloat(engine) * (high - low) + low;
-}
 
 /// An integer drawn uniformly from [0, range), range > 0 (Lemire's nearly divisionless method).
 inline uint64_t below(Engine &engine, uint64_t range) {

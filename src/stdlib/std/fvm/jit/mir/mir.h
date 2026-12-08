@@ -280,12 +280,5 @@ void mirPrint(const MirBuffer &buf, std::ostream &out, const MirPrintOptions &op
 // Number of bytes encoded by a single MIR (used to compute pcToOffset after optimization)
 size_t mirSizeBytes(const Mir &m);
 
-// Total number of bytes in the whole buffer
-inline size_t mirBufferSizeBytes(const MirBuffer &buf) {
-    size_t n = 0;
-    for (const auto &m : buf)
-        n += mirSizeBytes(m);
-    return n;
-}
 
 } // namespace camel::jit::x64

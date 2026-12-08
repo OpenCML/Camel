@@ -61,7 +61,6 @@ class JitModule final : public BuiltinModule {
         // `#jit` is a standard tag of the core (design principles 13.4) and this pass is its
         // reader: registering as one is what keeps a pipeline that writes the tag and names the
         // pass from being reported as writing a fact nobody reads (design principles 9.4).
-        camel::core::tag::declareReader("jit::compile");
     }
 
     bool load() override {

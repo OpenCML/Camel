@@ -1231,13 +1231,12 @@ bool nodeStandsForItsRegion(const GCGraph &graph, gc_node_ref_t ref) {
     if (node == nullptr) {
         return false;
     }
-    // A branch, a loop and an each own regions of this graph, so each of them stands on the outside
-    // for what runs inside it: an order that would reach a node of the region is written on the
-    // owner instead. An each says its rounds have no order among them -- that is no order *between
-    // rounds*, and the region it stands for is still a statement of this graph, so it answers here
-    // as the loop it is shaped after does.
-    if (node->kind != GCNodeKind::Brch && node->kind != GCNodeKind::Loop &&
-        node->kind != GCNodeKind::Each) {
+    // A node whose kind owns regions stands on the outside for what runs inside it: an order that
+    // would reach a node of the region is written on the owner instead. An each says its rounds
+    // have no order among them -- that is no order *between rounds*, and the region it stands for
+    // is still a statement of this graph, so it answers here as the loop it is shaped after does.
+    // Which kinds own regions is the kind table's answer (`ownsControlRegions`, `graph.h`).
+    if (!ownsControlRegions(node->kind)) {
         return false;
     }
     for (uint32_t region = 1; region < graph.regionCount(); ++region) {
