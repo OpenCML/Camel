@@ -41,6 +41,16 @@ const cases = [
     // named or whether that dispatch closed.
     ['test', 'cases/modules/graph_facts/waiting.cml', '// The CLI prints the fault on stdout, and task-79 moves diagnostics to stderr.\n'],
     ['scripts', 'some-tool.mjs', '// A lane code crept in here: lane-shapeext owned the measurement.\n'],
+    // A role is a noun in the collaboration layer and a record anywhere else: the same sentence is
+    // refused here and let through under the collaboration layer's pages (see `clean`); neither side
+    // drifts without this file saying so.
+    ['src', 'kernel/ops/role.h', '// 协调者 ruled it, and 负责人 agreed.\n'],
+    // The exemption is the word, not the sentence: a date beside a role in an exempt tree is still a
+    // day somebody did something.
+    ['agents', 'channel.md', 'The coordinator ruled this on 2026-11-04, and the owner agreed.\n'],
+    // A fenced block in a page is a sample a reader copies, so a role inside it is the sample's and
+    // the page's own prose above it is still read.
+    ['agents', 'fenced.md', 'The coordinator ruled this on 2026-11-04.\n\n```\nthe owner ruled 2026-11-04 with lane-shapeext\n```\n'],
     ['scripts', 'other-tool.mjs', '// The tree is named by the caller (iron rule 17).\n'],
     ['internal/tools', 'merge-lane.ps1', '# The second seat came after `f26529338` broke the first.\n'],
     ['internal/tools', 'camel-cleanup.sh', '# Measured on 2026-11-15, and it held.\n'],
@@ -131,6 +141,19 @@ const clean = [
     ['scripts', 'promote.mjs', '// The work item says when it is open; the items live under `internal/work`.\n'],
     ['docs', 'technical/gemm.md', 'The counter layout is the one the Philox paper gives; the tiles are held by the pool.\n'],
     ['src', 'kernel/core/matmul.cpp', '// x@W1 [256,784] then E2 folds into the bias table.\n'],
+    // The collaboration layer names the roles it works with: the channel's two ends and the slot holder
+    // and a `lane/*` branch are the nouns a page about the channel is written in, and only those
+    // words are let through, on those paths, by the list in the checker.
+    ['internal/tools/camel-oversight', 'README.md', 'The decision-maker sends a dispatch; the coordinator acknowledges it, and the owner reads the lane/report branch.\n'],
+    // The adjective form of a branch code says where a thing lives, not which branch it came from, so
+    // the shape the pattern wants is a code name rather than any ordinary word of that shape.
+    ['src', 'stdlib/tiles/local.cpp', '// The layout is lane-local to this module and never leaves it.\n'],
+    // A regex literal is code, not prose: the browser keys of the scrubber are the data the tool
+    // rewrites, and the same words in a comment beside it are refused (see `cases`).
+    ['internal/tools/anon', 'scrub.mjs', "export const roles = (text) => text.replace(/(?:决策者|协调者|协调员)/g, 'maintainer')\n"],
+    // `\/` inside a regex is an escaped slash, not the start of a comment: reading it as `//` turned
+    // the rest of the line into prose once already.
+    ['internal/tools/anon', 'paths.mjs', "const scrub = (text) => text.replace(/\\binternal\\//g, 'notes/')\n"],
 ];
 
 function tree(files) {
@@ -175,22 +198,25 @@ test('a date or a hash that is data is not a trace', () => {
     fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('the GPU lane domain in the tiles compiler is refused on purpose, and the comment changed', () => {
-    // One word, two domains. In the loop lowering of `src/stdlib/tiles/src/compiler.cpp#loop`
-    // the sentence was "a legal graph outside the initial lane-local subset remains a CPU
-    // region" -- GPU lane domains, two lines after a message about lane domains, with nothing to
-    // do with a project lane. The pattern cannot tell that word from a project lane code, and the
-    // two ways out are not equal: a whitelist for one path grows until nobody reads it, while
-    // rewording says the same thing ("the subset the initial lanes handle") and leaves the
-    // pattern sharp. The comment was rewritten; the pattern was not.
+test('the adjective form of a branch code is let through, and a branch code is still refused', () => {
+    // One word, two domains. In the loop lowering of `src/stdlib/tiles/src/compiler.cpp#loop` the
+    // sentence says a legal graph outside the initial subset that a branch may touch remains a CPU
+    // region: GPU lane domains, two lines after a message about lane domains, and nothing to do with
+    // a project lane. The adjective says where a thing lives -- that is what it is -- while a code
+    // names one lane (the code in the case above). The pattern now wants the shape of a
+    // code, not any ordinary word of that shape, and the words that spell the ordinary one are listed
+    // in the checker rather than guessed at by length, so a new one is a line there.
     //
-    // This case is here so the next person who meets it meets the decision as well -- and does not
-    // "fix" the checker by teaching it the exception. The word itself is in the data below, not in
-    // this comment: a comment that spells it would be the very hit it explains.
-    const root = tree([['src', 'stdlib/tiles/src/compiler.cpp', '// A legal graph outside the initial lane-local subset remains a CPU region.\n']]);
+    // This case is here so the next person who meets it meets the decision as well: the exemption is
+    // the adjective's shape, not a widening of the pattern. A real lane code is still refused below.
+    const root = tree([
+        ['src', 'stdlib/tiles/src/compiler.cpp', '// A legal graph outside the initial lane-local subset remains a CPU region.\n'],
+        ['src', 'stdlib/tiles/src/other.cpp', '// A lane code crept in here: lane-shapeext owned the measurement.\n'],
+    ]);
     const { status, stdout } = run(root);
-    assert.equal(status, 1, 'the pattern still refuses it: it was the comment that changed, not the check');
-    assert.ok(stdout.includes('lane-local'), `the report should name the word: ${stdout}`);
+    assert.equal(status, 1, `a lane code is still refused: ${stdout}`);
+    assert.ok(!stdout.includes('lane-local'), `the adjective is not a lane code: ${stdout}`);
+    assert.ok(stdout.includes('lane-shapeext'), `the code is still named: ${stdout}`);
     fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -503,4 +529,71 @@ test('a message that says "this lane" is still refused', () => {
     const { status, stdout } = run(fixture.root, ['--range', `${first}..${second}`]);
     assert.equal(status, 1, `a lane spelling in a message must be refused: ${stdout}`);
     fixture.clean();
+});
+
+// The role words are the same ruler for both kinds of commit: a merge's subject is a sentence of the
+// message, and the word that says who did the work is refused there exactly as it is in an ordinary
+// commit. The merge subject is read without the lane spellings only, so a role word in it is still a
+// role word.
+test('a role word is refused in a merge subject and in an ordinary commit alike', () => {
+    const merged = repo([]);
+    merged.commit('Add the notes page.', { 'agents/notes.md': 'The batch carries what was measured.\n' });
+    const main = merged.trunk();
+    merged.branch('side');
+    merged.commit('Add the seat page.', { 'agents/seat.md': 'The seat records the install.\n' });
+    merged.git('checkout', '-q', main);
+    const tip = merged.merge('side', 'Merge the coordinator notes into integration: the card carries it');
+    const one = run(merged.root, ['--range', `${merged.shas[0]}..${tip}`]);
+    assert.equal(one.status, 1, `a role word in a merge subject must be refused: ${one.stdout}`);
+    assert.ok(one.stdout.includes('coordinator'), `the report should quote the subject: ${one.stdout}`);
+    merged.clean();
+
+    const plain = repo([]);
+    const first = plain.commit('Add the notes page.', { 'agents/notes.md': 'The batch carries what was measured.\n' });
+    const second = plain.commit('Merge the coordinator notes into integration.', { 'agents/seat.md': 'The seat records the install.\n' });
+    const two = run(plain.root, ['--range', `${first}..${second}`]);
+    assert.equal(two.status, 1, `the same sentence in an ordinary commit must be refused: ${two.stdout}`);
+    assert.ok(two.stdout.includes('coordinator'), `the report should quote the sentence: ${two.stdout}`);
+    plain.clean();
+});
+
+// The exemption is the word, not the file: a page under `agents/` may name the roles it works with,
+// and the same page naming a day is refused, because a day is somebody's act and not a role.
+test('a role word is let through in an exempt path, and a date beside it is not', () => {
+    const fixture = repo([]);
+    const clean = fixture.commit(
+        'Add the channel page.',
+        { 'agents/channel.md': 'The coordinator reads the state and acknowledges it.\n' },
+    );
+    const { status, stdout } = run(fixture.root, ['--range', `${clean}~0..${clean}`]);
+    assert.equal(status, 0, `a role word in an exempt page must pass: ${stdout}`);
+
+    const dated = fixture.commit(
+        'Add the rule page.',
+        { 'agents/rules.md': 'The coordinator ruled this on 2026-11-04.\n' },
+    );
+    const second = run(fixture.root, ['--range', `${clean}..${dated}`]);
+    assert.equal(second.status, 1, `a date in an exempt page must still be refused: ${second.stdout}`);
+    fixture.clean();
+});
+
+// The exemption is the role words and nothing else: a page under the channel's own directory may
+// name the roles it works with, and a day or a dispatch number on that page is still a record of
+// something somebody did, so it is refused there as it is anywhere else.
+test('a date or a dispatch number in the channel directory is still refused', () => {
+    const fixture = tree([['internal/tools/camel-oversight', 'notes.md', 'The coordinator reads the state.\nThe owner ruled this on 2026-11-04.\n']]);
+    const { status, stdout } = run(fixture);
+    assert.equal(status, 1, `a date in the channel directory must be refused: ${stdout}`);
+    assert.ok(stdout.includes('notes.md'), `the report should name the file: ${stdout}`);
+    fs.rmSync(fixture, { recursive: true, force: true });
+
+    const role = tree([['internal/tools/camel-oversight', 'channel.md', 'The coordinator reads the state and acknowledges it.\n']]);
+    const second = run(role);
+    assert.equal(second.status, 0, `the role words alone must pass there: ${second.stdout}`);
+    fs.rmSync(role, { recursive: true, force: true });
+
+    const dispatch = tree([['internal/tools/camel-oversight', 'card.md', 'The send that moved this on is D-1124-9, and it closed.\n']]);
+    const third = run(dispatch);
+    assert.equal(third.status, 1, `a dispatch number there must be refused: ${third.stdout}`);
+    fs.rmSync(dispatch, { recursive: true, force: true });
 });

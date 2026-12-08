@@ -191,7 +191,10 @@ const proseKeys = ['name', 'desc', 'known_fail_owner', 'known_fail_reason', 'not
 // else, and every other spelling is still asked of it (see the note above `fieldPattern`).
 const laneAlternatives = [
   '\\blane/[a-z0-9][a-z0-9-]*',
-  '\\blane-[a-z0-9]*[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\b',
+  // A name of that shape is a code, but the same shape also spells ordinary words: an adjective that
+  // says where a thing lives reads exactly like a code. The words in the condition below are those
+  // ordinary ones, listed rather than guessed at by length, so a new one is a line in this list.
+  '\\blane-(?!(?:local|global|scope|aware|level|wide|side)\\b)[a-z0-9]*[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\b',
 ];
 const stageAlternative = '\\bstage\\s+\\d+(?:\\.\\d+)?\\b';
 // A pointer from the public tree into the handover directories: the reader of a public file cannot
@@ -221,6 +224,12 @@ const alternatives = [
     "\\bauthor'?s (ruling|answer|call|spec)",
     '\\(author[,)]',
     '\\bdecision-maker\\b',
+    '\\bcoordinator\\b',
+    // `owner` alone is a noun the code needs -- a region's owner, a slot's owner, a lock's owner --
+    // and refusing it would refuse the vocabulary the model is written in. What is a record is the
+    // sentence in which somebody decides something and the word is the subject of that verb. So the
+    // word is refused in that shape only, and the shape is the list below rather than a guess.
+    '\\bthe owner (?:ruled|said|asked|decided|chose|wrote|rejected|approved|named|wanted|directed)\\b',
     '负责人|决策者|协调者',
     '88zjwei',
     '/home/zjwei',
@@ -276,6 +285,22 @@ const build = (drop) => new RegExp(alternatives.filter((one) => !drop.includes(o
 
 // A comment is where all of it is refused.
 const pattern = build([]);
+// The collaboration layer names these as the things it works with: the channel's two ends,
+// `owner` and a `lane/*` branch are nouns there, and a page that describes the channel says them as
+// nouns. Only those words are let through, and only on these paths: a date, a dispatch number and a
+// narration of what was done are refused there as everywhere else. The list is here, by path, so a
+// reader can see what is exempt and argue with it; it is not folded into the pattern.
+// A path that is not scanned keeps no exemption: an exemption means something only for a path the scan reaches.
+const roleExemptDirs = ['internal/tools/camel-oversight/', 'agents/'];
+const roleAlternatives = [
+  '\\bdecision-maker\\b',
+  '\\bcoordinator\\b',
+  '\\bthe owner (?:ruled|said|asked|decided|chose|wrote|rejected|approved|named|wanted|directed)\\b',
+  '负责人|决策者|协调者',
+  ...laneAlternatives,
+];
+const noRolePattern = build(roleAlternatives);
+const isRoleExempt = (key) => roleExemptDirs.some((dir) => key.split(path.sep).join('/').includes(dir));
 
 // A test plan's field value is prose too, but two of the alternatives name something else there:
 //
@@ -346,6 +371,29 @@ function commentText(line, state, lang) {
     }
     if (c === '"' || c === "'") { inString = c; i++; continue; }
     if (lang === 'hash' && c === '#') { text += line.slice(i + 1); break; }
+    // A regex literal starts where a value may start, and its body may hold `//` or `/*` without
+    // either being a comment: `/\binternal\//` carries an escaped slash, and `[#/*]` a character
+    // class. Read as comment syntax, the first of those turns the rest of the line into prose and
+    // the second opens a block that never closes, which turns every following line of the file into
+    // prose -- code becomes a hit and the check refuses lines nobody wrote as prose.
+    if (c === '/' && line[i + 1] !== '/' && line[i + 1] !== '*') {
+      const before = line.slice(0, i).replace(/\s+$/, '');
+      const atValue = before === '' || /[([{,;:=!&|?+\-*%<>~^]$/.test(before) || /\breturn$/.test(before);
+      if (atValue) {
+        let j = i + 1;
+        let inClass = false;
+        while (j < line.length) {
+          const d = line[j];
+          if (d === '\\') { j += 2; continue; }
+          if (d === '[') inClass = true;
+          else if (d === ']') inClass = false;
+          else if (d === '/' && !inClass) { j += 1; break; }
+          j += 1;
+        }
+        i = j;
+        continue;
+      }
+    }
     if (c === '/' && line[i + 1] === '/') { text += line.slice(i + 2); break; }
     // `/* */` is C's. In a shell or PowerShell file a `/*` is a glob (`out/*/`) or a path, and
     // opening a block on it never closes: everything after it reads as a comment, which turns code
@@ -429,6 +477,9 @@ function scanText(key, rel, text, only) {
   const wholeLine = ext === '.md';
   let inBlock = false;
   let inTomlString = false;
+  // A page's fenced block is a sample a reader copies: a date or a name inside it is the sample's,
+  // not a record of what the project did, so the block is skipped whole.
+  let inFence = false;
   text.split('\n').forEach((line, k) => {
     let prose;
     let keyed = null;
@@ -441,7 +492,8 @@ function scanText(key, rel, text, only) {
       const [comment] = commentText(line, false, 'hash');
       if (comment.trim()) prose += ' ' + comment;
     } else if (wholeLine) {
-      prose = line;
+      if (/^``/.test(line.trim())) { inFence = !inFence; return; }
+      prose = inFence ? '' : line;
     } else {
       const [value, still] = commentText(line, inBlock, lang);
       inBlock = still;
@@ -453,7 +505,7 @@ function scanText(key, rel, text, only) {
     const entry = { file: key, n: k + 1, text: `${rel}:${k + 1}: ${line.trim().slice(0, 160)}` };
     // Which domain a plan's field value is read in: `known_fail_owner` names a lane, the other prose
     // fields of a case number the stage of what the case measures, and a comment is read whole.
-    const asked = keyed === 'known_fail_owner' ? ownerPattern : keyed ? fieldPattern : pattern;
+    const asked = keyed === 'known_fail_owner' ? ownerPattern : keyed ? fieldPattern : (isRoleExempt(key) ? noRolePattern : pattern);
     if (asked.test(prose)) {
       hits.push(entry);
     } else {
