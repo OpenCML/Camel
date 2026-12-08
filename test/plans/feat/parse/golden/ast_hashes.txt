@@ -3497,7 +3497,7 @@ e4b8add8ff8f56a9 ok test/cases/modules/graph_kinds.cml
 1586bc554ecef2aa ok test/cases/modules/host_array_access.cml
 5e3212f50f16964e ok test/cases/modules/operator_faults.cml
 0869c6a75d9aa6e9 ok test/cases/modules/struct_predicates.cml
-62b39b49dca713c0 no test/cases/modules/tree_leaf_tag.cml
+a7841f04252f4d76 ok test/cases/modules/tree_leaf_tag.cml
 2ef1fcd476951da3 ok test/cases/modules/tree_library.cml
 bff99b83ccf0ecf5 ok test/cases/modules/tree_operations.cml
 4e9fa08498bfea77 ok test/cases/modules/tree_shape_error.cml
@@ -5481,7 +5481,7 @@ cc5d95818de76f31 ok test/plans/feat/format/golden/match_guard.cml
 ba6482816147dd00 ok test/plans/feat/format/golden/mixed_arguments.cml
 0fa0bc5f74cd45b9 ok test/plans/feat/format/golden/namespace.cml
 d04d7ac3987c5229 ok test/plans/feat/format/golden/options.cml
-56fbb4a0de89456a ok test/plans/feat/format/golden/static_for_and_access.cml
+5f0e7325678e308e ok test/plans/feat/format/golden/static_for_and_access.cml
 8a4264a50b901ef5 ok test/plans/feat/format/golden/static_loop.cml
 f52c186bfd52fb67 ok test/plans/feat/format/golden/subscript.cml
 92d39afcb531f499 ok test/plans/feat/format/golden/tuple_singleton.cml

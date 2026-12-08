@@ -1727,7 +1727,10 @@ program writes `debug::print(x)` and never the place itself.
 ## `tree`: parameter trees written in Camel
 
 The parameter-tree library written in Camel (design principles 13.5): a tree is a value made
-of nested structs and tuples, and everything else is a leaf.
+of nested structs and tuples, and everything else is a leaf. A type whose declaration is
+written `#leaf` (`tag leaf on type`, design principles 6.2) is a leaf as a whole, whatever it
+is made of: the tag is how a program says that a value of the type is one thing to walk, and
+not a place where its fields live.
 
 `tree_paths`, `tree_map`, `tree_reduce` and `tree_unzip` are written here, with `match type`,
 `static for`/`static loop`, `fields`, `indices`, `typeof` and rest parameters: the walk is
