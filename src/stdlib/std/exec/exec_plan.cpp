@@ -128,7 +128,7 @@ std::vector<ExecNode> ExecPlan::nodesOfTopo() const {
         if (en.node->hasPayload()) {
             en.body = graph->nodePayloadBytes(ref).data();
         }
-        if (en.node->kind == GCNodeKind::Brch) {
+        if (graph->view().kindOf(ref) == camel::graph::NodeKind::Brch) {
             en.armCount = graph->armCountOf(ref);
         }
         en.shape = camel::runtime::inlineShapeOf(*graph, ref);
@@ -216,7 +216,10 @@ bool planStateComponents(
         return false;
     }
     const GCNode *source = graph.node(made->tmpl);
-    if (source == nullptr || source->kind != GCNodeKind::Data) {
+    // A removed place is not a Data record, and the view answers Data for it; the conjunction
+    // keeps that record's answer the one it had (alse here) instead of reading it as a constant.
+    if (source == nullptr || !(graph.view().contains(made->tmpl) &&
+                               graph.view().kindOf(made->tmpl) == camel::graph::NodeKind::Data)) {
         return false;
     }
     if (made->slots.size() != loop.stateCount) {
@@ -231,8 +234,9 @@ bool planStateComponents(
     size_t seen = 0;
     for (gc_node_ref_t input : made->values) {
         const GCNode *node = graph.node(input);
-        if (seen >= made->slots.size() || node == nullptr || node->kind == GCNodeKind::Port ||
-            node->dataIndex == 0 || !regions.within(regions.controlOf(input), bodyRegion)) {
+        if (seen >= made->slots.size() || node == nullptr ||
+            graph.view().kindOf(input) == camel::graph::NodeKind::Port || node->dataIndex == 0 ||
+            !regions.within(regions.controlOf(input), bodyRegion)) {
             return false;
         }
         const size_t component = static_cast<size_t>(made->slots[seen]);
@@ -673,12 +677,22 @@ bool valueMadeHere(
     default:
         break;
     }
-    switch (node->kind) {
-    case GCNodeKind::Oper: {
+    // The kind is the view's; the nine that do not write in place are written out so a kind added
+    // later stops the build here (-Wswitch) instead of falling into a `default:`.
+    switch (graph.view().kindOf(value)) {
+    case camel::graph::NodeKind::Oper: {
         const auto *body = graph.nodeBodyAs<GCOperBody>(value);
         return body != nullptr && table.inPlaceForm(body->uri()).has_value();
     }
-    default:
+    case camel::graph::NodeKind::Data:
+    case camel::graph::NodeKind::Port:
+    case camel::graph::NodeKind::Func:
+    case camel::graph::NodeKind::Call:
+    case camel::graph::NodeKind::Bind:
+    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Loop:
+    case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Gate:
         return false;
     }
 }
@@ -811,7 +825,7 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
     for (size_t idx = 0; idx < count; ++idx) {
         const gc_node_ref_t at = plan.topo[idx];
         const GCNode *node     = graph.node(at);
-        if (node == nullptr || node->kind != GCNodeKind::Oper) {
+        if (node == nullptr || graph.view().kindOf(at) != camel::graph::NodeKind::Oper) {
             continue;
         }
         const auto *body = graph.nodeBodyAs<GCOperBody>(at);
@@ -955,10 +969,10 @@ bool packsItsInputs(const GCGraph &graph, gc_node_ref_t at) {
         return false;
     }
     if (camel::execute::shapeOfOperation(graph, at) == camel::execute::OperShape::Construction ||
-        node->kind == GCNodeKind::Bind) {
+        graph.view().kindOf(at) == camel::graph::NodeKind::Bind) {
         return true;
     }
-    if (node->kind == GCNodeKind::Func) {
+    if (graph.view().kindOf(at) == camel::graph::NodeKind::Func) {
         const camel::core::type::Type *answered =
             node->dataType(); // the callee's return type, which is the value the node makes
         if (answered == nullptr) {
@@ -968,7 +982,7 @@ bool packsItsInputs(const GCGraph &graph, gc_node_ref_t at) {
         return code == camel::core::type::TypeCode::Stream ||
                code == camel::core::type::TypeCode::Function;
     }
-    if (node->kind != GCNodeKind::Oper) {
+    if (graph.view().kindOf(at) != camel::graph::NodeKind::Oper) {
         return false;
     }
     const auto *body = graph.nodeBodyAs<GCOperBody>(at);
@@ -1037,7 +1051,7 @@ bool passesWhatItReadsOn(
     // ends
     // (`return false` below), which is the answer the shape with `let read = func () { ... };
     // read()` needs.
-    if (node->kind == GCNodeKind::Oper) {
+    if (graph.view().kindOf(at) == camel::graph::NodeKind::Oper) {
         const auto *body = graph.nodeBodyAs<GCOperBody>(at);
         const bool elementCalls =
             body != nullptr && camel::core::OperatorTable::instance().isMarked(body->oper);
@@ -1069,10 +1083,12 @@ bool passesWhatItReadsOn(
         }
     }
 
-    switch (node->kind) {
-    case GCNodeKind::Func:
+    // The kind is the view's; the seven that are not a call end the value, as the `default:` arm
+    // answered for them (and for a removed place, which the view folds to `Data`).
+    switch (graph.view().kindOf(at)) {
+    case camel::graph::NodeKind::Func:
         return true;
-    case GCNodeKind::Call: {
+    case camel::graph::NodeKind::Call: {
         for (const gc_node_ref_t callee : graph.withInputsOf(at)) {
             if (callee < carried.size() &&
                 std::find(carried[callee].begin(), carried[callee].end(), value) !=
@@ -1082,7 +1098,14 @@ bool passesWhatItReadsOn(
         }
         return true;
     }
-    default:
+    case camel::graph::NodeKind::Data:
+    case camel::graph::NodeKind::Port:
+    case camel::graph::NodeKind::Oper:
+    case camel::graph::NodeKind::Bind:
+    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Loop:
+    case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Gate:
         return false;
     }
 }
@@ -1150,7 +1173,10 @@ void planValueUses(
             continue;
         }
         const GCNode *node = graph.node(at);
-        if (node == nullptr || node->kind == GCNodeKind::Data) {
+        // A removed place is not a constant, and the view answers `Data` for it; the conjunction
+        // keeps `continue` for the records this test was written for.
+        if (node == nullptr || (graph.view().contains(at) &&
+                                graph.view().kindOf(at) == camel::graph::NodeKind::Data)) {
             continue; // a constant is the program's: the graph neither takes nor gives it
         }
         // A part of a packed call's value that stands for a `var` argument is the caller's own
@@ -1394,7 +1420,7 @@ bool isCountedHandle(camel::core::type::TypeCode code) noexcept;
 ///     accumulator is its element function's answer, and the plan does not read that.
 bool takesTheReferenceForItsValue(const GCGraph &graph, gc_node_ref_t at) {
     const GCNode *node = graph.node(at);
-    if (node == nullptr || node->kind != GCNodeKind::Oper) {
+    if (node == nullptr || graph.view().kindOf(at) != camel::graph::NodeKind::Oper) {
         return false;
     }
     const camel::core::type::Type *type = node->dataType();
@@ -1684,18 +1710,23 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
     // into nothing), so a lookup that found one of them would apply a row at the wrong place. Built
     // once with the rows, and only for the positions that have one, so the run pays one array read
     // on the operator's path and an empty table everywhere else.
-    const auto runsItsOwnInstruction = [&plan](size_t idx, GCNodeKind kind) {
+    const auto runsItsOwnInstruction = [&plan](size_t idx, camel::graph::NodeKind kind) {
         // The merge of a branch writes the branch's value; its head writes nothing of the value.
         if (plan.step[idx] != ExecStep::Node) {
             return plan.step[idx] == ExecStep::BranchMerge;
         }
         switch (kind) {
-        case GCNodeKind::Oper:
-        case GCNodeKind::Call:
-        case GCNodeKind::Func:
-        case GCNodeKind::Bind:
+        case camel::graph::NodeKind::Oper:
+        case camel::graph::NodeKind::Call:
+        case camel::graph::NodeKind::Func:
+        case camel::graph::NodeKind::Bind:
             return true;
-        default:
+        case camel::graph::NodeKind::Data:
+        case camel::graph::NodeKind::Port:
+        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Loop:
+        case camel::graph::NodeKind::Each:
+        case camel::graph::NodeKind::Gate:
             return false;
         }
     };
@@ -1705,7 +1736,8 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
             continue;
         }
         const GCNode *node = graph.node(plan.topo[idx]);
-        if (node == nullptr || !runsItsOwnInstruction(idx, node->kind) || node->dataIndex <= 0) {
+        if (node == nullptr || !runsItsOwnInstruction(idx, graph.view().kindOf(plan.topo[idx])) ||
+            node->dataIndex <= 0) {
             continue;
         }
         widest = std::max(widest, node->dataIndex);
@@ -1718,7 +1750,8 @@ void planRefRows(const GCGraph &graph, ExecPlan &plan, const ValueUses &uses) {
             continue;
         }
         const GCNode *node = graph.node(plan.topo[idx]);
-        if (node == nullptr || !runsItsOwnInstruction(idx, node->kind) || node->dataIndex <= 0) {
+        if (node == nullptr || !runsItsOwnInstruction(idx, graph.view().kindOf(plan.topo[idx])) ||
+            node->dataIndex <= 0) {
             continue;
         }
         plan.refRowNodeBySlot[static_cast<size_t>(node->dataIndex)] = plan.topo[idx];
@@ -1962,12 +1995,15 @@ size_t ExecPlan::storageReuseCount(StorageReuse decision) const {
 
 std::string ExecPlan::operatorUriFor(gc_node_ref_t ref) const {
     const GCNode *face = graph != nullptr ? graph->node(ref) : nullptr;
-    const bool unnamed = face != nullptr && face->kind == GCNodeKind::Oper && face->hasPayload() &&
+    const bool unnamed = face != nullptr &&
+                         graph->view().kindOf(ref) == camel::graph::NodeKind::Oper &&
+                         face->hasPayload() &&
                          (graph->nodeBodyAs<GCOperBody>(ref)->oper == camel::core::kNoOper ||
                           graph->nodeBodyAs<GCOperBody>(ref)->oper >=
                               camel::core::OperatorTable::instance().size() ||
                           graph->nodeBodyAs<GCOperBody>(ref)->uri().data() == nullptr);
-    if (face == nullptr || face->kind != GCNodeKind::Oper || !face->hasPayload() || unnamed) {
+    if (face == nullptr || graph->view().kindOf(ref) != camel::graph::NodeKind::Oper ||
+        !face->hasPayload() || unnamed) {
         // The plan names the operator of an OPER node, and a node that has none has no URI to
         // give: answering an empty one, or reading a payload that is not there, would run
         // something nobody wrote. It is a fault of whatever built the graph, said with the graph
@@ -2046,7 +2082,7 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphO
         for (size_t idx = 0; idx < count; ++idx) {
             const gc_node_ref_t ref = plan->topo[idx];
             const GCNode *node      = graph.node(ref);
-            if (node == nullptr || node->kind != GCNodeKind::Brch) {
+            if (node == nullptr || graph.view().kindOf(ref) != camel::graph::NodeKind::Brch) {
                 continue;
             }
             const auto at = branchOfHead.find(ref);
@@ -2127,7 +2163,7 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphO
             plan->dataIndexByRef[ref] = node->dataIndex;
         }
         plan->directCallArgOffsets[idx]  = static_cast<uint32_t>(plan->directCallArgSlots.size());
-        if (!node || node->kind != GCNodeKind::Func) {
+        if (!node || graph.view().kindOf(ref) != camel::graph::NodeKind::Func) {
             continue;
         }
         plan->directCallTargetIds[idx] = graph.calleeIdOf(ref);
@@ -2354,7 +2390,7 @@ std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> faultAmongInputs
     // An operator written to see a failed input and decide for it runs: reading which arm a value
     // is belongs to it. The declaration is asked only now, so a node whose inputs all hold values
     // pays for no lookup and no lock.
-    if (self != nullptr && self->kind == camel::runtime::GCNodeKind::Oper) {
+    if (self != nullptr && graph->view().kindOf(node) == camel::graph::NodeKind::Oper) {
         const auto *body = graph->nodeBodyAs<camel::runtime::GCOperBody>(node);
         if (body != nullptr && camel::core::OperatorTable::instance().handlesFaults(body->oper)) {
             return std::nullopt;

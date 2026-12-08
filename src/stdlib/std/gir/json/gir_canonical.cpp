@@ -287,7 +287,11 @@ class CanonicalDocument {
                     shape.base += std::format("r{}", region);
                 if (json payload = payloadJson(graph, ref, *node); !payload.is_null())
                     shape.base += "p" + payload.dump();
-                if (node->kind == GCNodeKind::Data && node->dataIndex < 0) {
+                // Only a record that really holds Data has a static value; the view answers
+                // Data for a removed place too, so the record is asked as well.
+                if (graph->view().contains(ref) &&
+                    graph->view().kindOf(ref) == camel::graph::NodeKind::Data &&
+                    node->dataIndex < 0) {
                     const auto slots   = graph->staticSlots();
                     const size_t index = static_cast<size_t>(-node->dataIndex);
                     if (index < slots.size())
@@ -309,9 +313,12 @@ class CanonicalDocument {
                         shape.base += attr::valueText(entry.value);
                     }
                 }
-                if (node->kind == GCNodeKind::Func) {
+                if (graph->view().kindOf(ref) == camel::graph::NodeKind::Func) {
                     shape.callees.push_back(program_.calleeOf(*graph, ref));
-                } else if (node->kind == GCNodeKind::Data && node->dataIndex < 0) {
+                } else if (
+                    graph->view().contains(ref) &&
+                    graph->view().kindOf(ref) == camel::graph::NodeKind::Data &&
+                    node->dataIndex < 0) {
                     // A function value names a graph too, and which graph it names is part of what
                     // the graph is: a value that calls one function and a value that calls another
                     // are two graphs even when their nodes are otherwise the same.
@@ -434,7 +441,7 @@ class CanonicalDocument {
     /// values the function captured, in the order of the capture table.
     static bool isClosureFill(GCGraph *graph, gc_node_ref_t ref) {
         const GCNode *node = graph->node(ref);
-        return node != nullptr && node->kind == GCNodeKind::Bind;
+        return node != nullptr && graph->view().kindOf(ref) == camel::graph::NodeKind::Bind;
     }
 
     const std::string *nodeIdOf(const GCGraph *graph, gc_node_ref_t ref) const {
@@ -1290,8 +1297,8 @@ class CanonicalDocument {
         // prints is the node's rank in the canonical order, which `CanonicalWalk` arranges as one
         // tie group, so two writings that swap two such lines write one document.
         auto syncs = edgesOfNode(ordering.sync, ref);
-        if (graph->node(ref) != nullptr && graph->node(ref)->kind == GCNodeKind::Gate &&
-            syncs.size() > 1) {
+        if (graph->node(ref) != nullptr &&
+            graph->view().kindOf(ref) == camel::graph::NodeKind::Gate && syncs.size() > 1) {
             std::stable_sort(syncs.begin(), syncs.end(), [&](gc_node_ref_t a, gc_node_ref_t b) {
                 return numberOf(graph, a) < numberOf(graph, b);
             });
@@ -1302,16 +1309,18 @@ class CanonicalDocument {
     }
 
     json payloadJson(GCGraph *graph, gc_node_ref_t ref, const GCNode &node) {
-        switch (node.kind) {
-        case GCNodeKind::Brch: {
+        // The kind is the view's; the seven kinds without a payload are written out instead of a
+        // `default:`, so a kind added later stops the build here (-Wswitch).
+        switch (graph->view().kindOf(ref)) {
+        case camel::graph::NodeKind::Brch: {
             const auto *body = graph->nodeBodyAs<GCBrchBody>(ref);
             if (body == nullptr)
                 return nullptr;
             return json{{"arms", body->armCount}};
         }
-        case GCNodeKind::Call:
+        case camel::graph::NodeKind::Call:
             return json{{"call", "indirect"}};
-        case GCNodeKind::Oper: {
+        case camel::graph::NodeKind::Oper: {
             const auto *body = graph->nodeBodyAs<GCOperBody>(ref);
             if (body == nullptr)
                 return nullptr;
@@ -1320,7 +1329,13 @@ class CanonicalDocument {
                 {"op",
                  semantics != nullptr ? semantics->key.toString() : std::string(body->uri())}};
         }
-        default:
+        case camel::graph::NodeKind::Data:
+        case camel::graph::NodeKind::Port:
+        case camel::graph::NodeKind::Func:
+        case camel::graph::NodeKind::Bind:
+        case camel::graph::NodeKind::Loop:
+        case camel::graph::NodeKind::Each:
+        case camel::graph::NodeKind::Gate:
             return nullptr;
         }
     }
@@ -1379,8 +1394,10 @@ class CanonicalDocument {
             value["attrs"] = attrsJson(facts.tags);
         if (facts.permissions != 0)
             value["perms"] = facts.permissions;
-        switch (node.kind) {
-        case GCNodeKind::Port: {
+        // The kind is the view's; a removed place is handled inside the Data arm, because the
+        // view answers Data for it and its own bytes are not a value to print.
+        switch (graph->view().kindOf(ref)) {
+        case camel::graph::NodeKind::Port: {
             const auto info = camel::passes::gir::portInfo(graph, ref);
             // A capture port's own index is where it sits in the capture table, which is the order
             // the source captured the values in: the document prints its rank in the canonical
@@ -1392,18 +1409,22 @@ class CanonicalDocument {
                      {"index", at == ranks.end() ? info.index : static_cast<size_t>(at->second)}};
             break;
         }
-        case GCNodeKind::Func: {
+        case camel::graph::NodeKind::Func: {
             const auto *callee = program_.calleeOf(*graph, ref);
             value["callee"]       = callee == nullptr ? json(nullptr) : json(graphIds_.at(callee));
             break;
         }
-        case GCNodeKind::Loop:
+        case camel::graph::NodeKind::Loop:
             value["loop"] = loopJson(graph, ref);
             break;
-        case GCNodeKind::Each:
+        case camel::graph::NodeKind::Each:
             value["each"] = eachJson(graph, ref);
             break;
-        case GCNodeKind::Data: {
+        case camel::graph::NodeKind::Data: {
+            // A removed place is not a Data record, whatever the view answers for it; the old
+            // `default:` arm printed nothing for one, and the record's bytes keep what they were.
+            if (!graph->view().contains(ref))
+                break;
             if (node.dataIndex < 0) {
                 auto *type         = camel::passes::gir::nodeStaticSlotType(graph, node);
                 const auto slots   = graph->staticSlots();
@@ -1423,7 +1444,11 @@ class CanonicalDocument {
             }
             break;
         }
-        default:
+        case camel::graph::NodeKind::Brch:
+        case camel::graph::NodeKind::Call:
+        case camel::graph::NodeKind::Oper:
+        case camel::graph::NodeKind::Bind:
+        case camel::graph::NodeKind::Gate:
             break;
         }
         json payload = payloadJson(graph, ref, node);
@@ -1492,9 +1517,9 @@ class CanonicalDocument {
             if (!seen.emplace(ref, true).second)
                 continue;
             const GCNode *node = root_->node(ref);
-            if (node == nullptr || node->kind == GCNodeKind::Dead)
+            if (node == nullptr || !root_->view().contains(ref))
                 continue;
-            if (node->kind == GCNodeKind::Call) {
+            if (root_->view().kindOf(ref) == camel::graph::NodeKind::Call) {
                 std::vector<gc_node_ref_t> callInputs;
                 for (gc_node_ref_t input : root_->normInputsOf(ref))
                     callInputs.push_back(input);
@@ -1506,7 +1531,9 @@ class CanonicalDocument {
                     const GCNode *source = root_->node(input);
                     if (source == nullptr)
                         continue;
-                    if (source->kind == GCNodeKind::Data && source->dataIndex < 0) {
+                    if (root_->view().contains(input) &&
+                        root_->view().kindOf(input) == camel::graph::NodeKind::Data &&
+                        source->dataIndex < 0) {
                         // Only a slot typed as a function names a graph. The walk from the exit
                         // crosses every node that carries the entry chain, and the static area
                         // holds the ordinary constants as well (a call's literal argument is a

@@ -14,6 +14,7 @@
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/oper_shape.h"
 #include "graph/graph_view.h"
+#include "graph/node_kind_table.h"
 
 #include <format>
 #include <optional>
@@ -30,7 +31,6 @@ using camel::core::type::Type;
 using camel::core::type::TypeCode;
 using camel::runtime::GCGraph;
 using camel::runtime::GCNode;
-using camel::runtime::GCNodeKind;
 using camel::runtime::gc_node_ref_t;
 using camel::runtime::GCOperBody;
 
@@ -39,10 +39,10 @@ using camel::runtime::GCOperBody;
 inline constexpr const char *kUnreadable = "the sides of the rule could not be read";
 inline constexpr const char *kNotBuilt   = "the check did not build the rule's two sides";
 
-std::string kindName(GCNodeKind kind) {
-    // The kinds are named once (`camel/runtime/oper_shape.h#storedKindName`); a value that table
-    // does not name is this refusal's own word for it.
-    const std::string_view name = camel::runtime::storedKindName(kind);
+std::string kindWordOf(camel::graph::NodeKind kind) {
+    // The words are named once, in the graph layer (`graph/node_kind_table.h#kindName`, which asks
+    // `stored_kind_name.h`); a kind that table does not name is this refusal's own word for it.
+    const std::string_view name = camel::graph::kindName(kind);
     return name.empty() ? "an unknown kind" : std::string(name);
 }
 
@@ -104,11 +104,11 @@ std::string parameterRefusal(const camel::graph::GraphView &graph) {
 }
 
 /// Why a node the layer does not read is not translated.
-std::string uncoveredNode(const GCNode &node) {
+std::string uncoveredNode(camel::graph::NodeKind kind, const GCNode &node) {
     if (isWholeTensor(node.dataType())) {
         return "the property is over a whole tensor";
     }
-    return std::format("the node kind {} is not translated", kindName(node.kind));
+    return std::format("the node kind {} is not translated", kindWordOf(kind));
 }
 
 struct IntegerOperator {
@@ -210,7 +210,9 @@ class SideWalker {
             return found->second;
         }
         const GCNode *node = graph_.node(ref);
-        if (node == nullptr || node->kind == GCNodeKind::Dead) {
+        // The view answers both halves of this check -- whether the place is a node of the graph
+        // (contains: a removed record is not) and which kind it is, below.
+        if (node == nullptr || !graph_.view().contains(ref)) {
             refuse(kUnreadable);
             return nullptr;
         }
@@ -226,18 +228,28 @@ class SideWalker {
             shape == camel::execute::OperShape::Clone) {
             made = forwarded(ref, *node);
         } else {
-            switch (node->kind) {
-            case GCNodeKind::Data:
+            // The ten kinds are written out and no `default:` follows: a kind added later stops
+            // the build (`-Wswitch`), and the refusal below is reached by the kinds the fragment
+            // does not read rather than by a reader that stopped naming them.
+            const camel::graph::NodeKind kind = graph_.view().kindOf(ref);
+            switch (kind) {
+            case camel::graph::NodeKind::Data:
                 made = constant(*node);
                 break;
-            case GCNodeKind::Port:
+            case camel::graph::NodeKind::Port:
                 made = parameter(ref, *node);
                 break;
-            case GCNodeKind::Oper:
+            case camel::graph::NodeKind::Oper:
                 made = operate(ref, *node);
                 break;
-            default:
-                refuse(uncoveredNode(*node));
+            case camel::graph::NodeKind::Func:
+            case camel::graph::NodeKind::Call:
+            case camel::graph::NodeKind::Bind:
+            case camel::graph::NodeKind::Brch:
+            case camel::graph::NodeKind::Gate:
+            case camel::graph::NodeKind::Loop:
+            case camel::graph::NodeKind::Each:
+                refuse(uncoveredNode(kind, *node));
                 break;
             }
         }
@@ -304,7 +316,7 @@ class SideWalker {
     TermPtr forwarded(gc_node_ref_t ref, const GCNode &node) {
         const auto inputs = graph_.normInputsOf(ref);
         if (inputs.size() != 1) {
-            refuse(uncoveredNode(node));
+            refuse(uncoveredNode(graph_.view().kindOf(ref), node));
             return nullptr;
         }
         const GCNode *input = graph_.node(inputs.front());
@@ -313,7 +325,7 @@ class SideWalker {
             return nullptr;
         }
         if (input->dataType() != node.dataType()) {
-            refuse(uncoveredNode(node));
+            refuse(uncoveredNode(graph_.view().kindOf(ref), node));
             return nullptr;
         }
         return term(inputs.front());

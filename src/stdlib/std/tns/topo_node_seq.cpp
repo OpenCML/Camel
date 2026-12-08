@@ -18,7 +18,6 @@ using namespace camel::core::context;
 using camel::runtime::gc_node_ref_t;
 using camel::runtime::GCGraph;
 using camel::runtime::GCNode;
-using camel::runtime::GCNodeKind;
 using camel::runtime::GCOperBody;
 
 namespace {
@@ -84,8 +83,11 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
             return text;
         };
         auto describeRuntimeNode = [&](gc_node_ref_t nodeRef, const GCNode &node) -> string {
-            switch (node.kind) {
-            case GCNodeKind::Func: {
+            // The dispatch is the view's. The fallback line below prints the record's own kind
+            // number, which a view kind's number is not, so the record still answers that one
+            // question -- a removed place prints 255 there exactly as it did.
+            switch (runtimeGraph->view().kindOf(nodeRef)) {
+            case camel::graph::NodeKind::Func: {
                 auto *callee          = program->calleeOf(*runtimeGraph, nodeRef);
                 string name           = callee ? callee->name() : "<null>";
                 string res            = format("CALL: {} slot={}", name, node.dataIndex);
@@ -99,7 +101,7 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
                 }
                 return res;
             }
-            case GCNodeKind::Call: {
+            case camel::graph::NodeKind::Call: {
                 string res            = format("CALL: <indirect> slot={}", node.dataIndex);
                 const auto normInputs = runtimeGraph->normInputsOf(nodeRef);
                 const auto withInputs = runtimeGraph->withInputsOf(nodeRef);
@@ -111,7 +113,7 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
                 }
                 return res;
             }
-            case GCNodeKind::Oper: {
+            case camel::graph::NodeKind::Oper: {
                 const auto *body = runtimeGraph->nodeBodyAs<GCOperBody>(nodeRef);
                 string res = format("CALL: <{}> slot={}", std::string(body->uri()), node.dataIndex);
                 const auto normInputs = runtimeGraph->normInputsOf(nodeRef);
@@ -124,14 +126,14 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
                 }
                 return res;
             }
-            case GCNodeKind::Brch: {
+            case camel::graph::NodeKind::Brch: {
                 const auto normInputs = runtimeGraph->normInputsOf(nodeRef);
                 return format(
                     "BRCH: {} slot={}",
                     normInputs.empty() ? "<missing-cond>" : formatNodeIdent(normInputs.front()),
                     node.dataIndex);
             }
-            case GCNodeKind::Bind: {
+            case camel::graph::NodeKind::Bind: {
                 string res            = "BIND:";
                 const auto withInputs = runtimeGraph->withInputsOf(nodeRef);
                 if (!withInputs.empty()) {
@@ -139,7 +141,7 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
                 }
                 return res;
             }
-            case GCNodeKind::Each: {
+            case camel::graph::NodeKind::Each: {
                 // An EACH names no graph either: its body is a region (3.10) like a loop's, and so
                 // is the condition a comprehension's `if` becomes. What is printed is the payload
                 // -- how the rounds join and what the iteration space is -- and where the value
@@ -160,7 +162,7 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
                 }
                 return res;
             }
-            case GCNodeKind::Loop: {
+            case camel::graph::NodeKind::Loop: {
                 // A loop names no graph: the condition and the body are regions (3.10), so what is
                 // printed is the form and where the node's value goes.
                 string res = format(
@@ -177,7 +179,9 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
                 }
                 return res;
             }
-            default:
+            case camel::graph::NodeKind::Data:
+            case camel::graph::NodeKind::Port:
+            case camel::graph::NodeKind::Gate:
                 return format("NODE: kind={} slot={}", static_cast<int>(node.kind), node.dataIndex);
             }
         };
