@@ -212,6 +212,177 @@ try {
     Check 'the keys a plan summary carries are there' (
         @(@('generated_at', 'camel_exe', 'build', 'tier', 'jobs', 'approved_by', 'wall_ms', 'summary', 'tree', 'reading_record', 'checks') |
             Where-Object { -not ($doc.PSObject.Properties.Name -contains $_) }).Count -eq 0)
+# 8. The order a queued run takes a slot in: a reading that is waiting when a merge batch
+    #    arrives does not take the slot first, and the readings still keep arrival order among
+    #    themselves. The shell under test is the shipped fragment itself: `$slotPrioritySh` is a
+    #    single-quoted here-string, so what is driven here is the text the generated script runs,
+    #    not a copy of it.
+    $slotAssign = $ast.Find({
+            param($n)
+            $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+            $n.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
+            $n.Left.VariablePath.UserPath -eq 'slotPrioritySh'
+        }, $true)
+    # The value of the here-string, not its assignment: the right-hand side is a pipeline
+    # expression wrapping the constant, so the constant is found under it.
+    $slotConst = if ($slotAssign) {
+        $slotAssign.Find({ param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true)
+    } else { $null }
+    Check '$slotPrioritySh is a single-quoted here-string in camel-remote.ps1' (
+        $null -ne $slotConst -and
+        $slotConst.StringConstantType -eq [System.Management.Automation.Language.StringConstantType]::SingleQuotedHereString) $slotAssign
+    $slotSh = if ($slotConst) { $slotConst.Value } else { '' }
+    Check 'the fragment carries the mark, the clear and the liveness answer' (
+        $slotSh -match 'slot_priority_mark\(\)' -and
+        $slotSh -match 'slot_priority_clear\(\)' -and
+        $slotSh -match 'slot_priority_waiting\(\)' -and
+        $slotSh -match 'slot_may_take\(\)' -and
+        $slotSh -match 'kill -0') $slotSh
+
+    # The two shipped blocks must mark before they poll: a mark placed after the first attempt
+    # would leave the window this change exists to close.
+    $toolText = [System.IO.File]::ReadAllText($tool)
+    $testSlotBlock = [regex]::Match($toolText, '(?s)# --- the test slot -+.*?trap ''slot_priority_clear').Value
+    $buildSlotBlock = [regex]::Match($toolText, '(?s)take_slot\(\) \{.*?\n\}').Value
+    Check 'the test-slot block marks before its first poll' (
+        $testSlotBlock.Length -gt 0 -and $testSlotBlock.IndexOf('slot_priority_mark') -ge 0 -and
+        $testSlotBlock.IndexOf('slot_priority_mark') -lt $testSlotBlock.IndexOf('while :;'))
+    Check 'the build-slot block marks before its first poll' (
+        $buildSlotBlock.Length -gt 0 -and $buildSlotBlock.IndexOf('slot_priority_mark') -ge 0 -and
+        $buildSlotBlock.IndexOf('slot_priority_mark') -lt $buildSlotBlock.IndexOf('while :;'))
+
+    function Invoke-SlotShape([string]$dir, [string]$name, [string]$fragment, [string]$body, [hashtable]$files = @{}) {
+        $fragPath = Join-Path $dir 'priority.sh'
+        [System.IO.File]::WriteAllText($fragPath, ($fragment -replace "`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
+        foreach ($extra in $files.Keys) {
+            [System.IO.File]::WriteAllText((Join-Path $dir $extra), ($files[$extra] -replace "`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
+        }
+        $sh = Join-Path $dir "$name.sh"
+        $script = "set -u`n" + $body + "`nexit 0`n"
+        [System.IO.File]::WriteAllText($sh, ($script -replace "`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
+        $posix = ToPosix $dir
+        return @(& $bash -lc "cd '$posix' && bash '$posix/$name.sh' 2>&1")
+    }
+
+    # 8a. A merge batch arrives while a reading is waiting: the reading sees the live mark and
+    #     waits; the mark's owner clears it on the way out and the reading then takes the slot.
+    #     The lane's first poll is after the mark exists, and the two lines carry a clock.
+    $scene = New-Scene 'slot-merge-first'
+    $scenes += $scene
+    $body = @'
+slot_dir="__DIR__"
+. "$slot_dir/priority.sh"
+export slot_dir
+export reserved_slot=1
+bash -c '. "$slot_dir/priority.sh"; slot_priority_mark; echo "merge_marked_at=$(date +%s%N)"; sleep 1; slot_priority_clear' &
+merge_pid=$!
+sleep 0.3
+reserved_slot=0
+echo "mark_before_lane_poll=$([ -e "$slot_dir/priority-$merge_pid" ] && echo yes || echo no)"
+echo "lane_poll_at=$(date +%s%N)"
+slot_may_take; echo "lane_first_attempt=$?"
+slot_say_priority
+slot_say_priority
+sleep 2
+echo "mark_after_merge_done=$([ -e "$slot_dir/priority-$merge_pid" ] && echo yes || echo no)"
+slot_may_take; echo "lane_next_attempt=$?"
+'@.Replace('__DIR__', (ToPosix $scene))
+    $out = Invoke-SlotShape $scene 'merge-first' $slotSh $body
+    Check 'a reading that is waiting sees a merge batch arrive and keeps waiting' (
+        $out -contains 'mark_before_lane_poll=yes' -and $out -contains 'lane_first_attempt=1') ($out -join ' / ')
+    Check 'the merge batch is told about once, however many rounds it waits' (
+        @($out | Where-Object { $_ -match 'a merge batch or a promotion is waiting for a slot' }).Count -eq 1) ($out -join ' / ')
+    Check 'the merge batch is marked before the reading polls' (
+        [long](([regex]::Match(($out -join "`n"), 'merge_marked_at=(\d+)')).Groups[1].Value) -lt
+        [long](([regex]::Match(($out -join "`n"), 'lane_poll_at=(\d+)')).Groups[1].Value))
+    Check 'the mark clears when its owner goes, and the reading then takes the slot' (
+        $out -contains 'mark_after_merge_done=no' -and $out -contains 'lane_next_attempt=0') ($out -join ' / ')
+
+    # 8b. Two readings and no mark: both are served in arrival order, and neither is told to wait.
+    $scene = New-Scene 'slot-two-readings'
+    $scenes += $scene
+    $body = @'
+slot_dir="__DIR__"
+. "$slot_dir/priority.sh"
+reserved_slot=0
+slot_may_take; echo "first_reading=$?"
+slot_may_take; echo "second_reading=$?"
+'@.Replace('__DIR__', (ToPosix $scene))
+    $out = Invoke-SlotShape $scene 'two-readings' $slotSh $body
+    Check 'two readings keep arrival order and neither is held back' (
+        $out -contains 'first_reading=0' -and $out -contains 'second_reading=0') ($out -join ' / ')
+    Check 'with no mark, a reading says nothing about a merge batch' (
+        @($out | Where-Object { $_ -match 'a merge batch or a promotion is waiting for a slot' }).Count -eq 0) ($out -join ' / ')
+
+    # 8c. A mark whose process is gone is not a waiter: it is removed and the reading takes the
+    #     slot. Without this, one killed merge batch would block every reading for ever.
+    $scene = New-Scene 'slot-dead-mark'
+    $scenes += $scene
+    $body = @'
+slot_dir="__DIR__"
+. "$slot_dir/priority.sh"
+reserved_slot=0
+dead_pid=999999999
+: > "$slot_dir/priority-$dead_pid"
+echo "mark_present_before=$([ -e "$slot_dir/priority-$dead_pid" ] && echo yes || echo no)"
+slot_may_take; echo "lane_attempt=$?"
+echo "mark_left_after=$([ -e "$slot_dir/priority-$dead_pid" ] && echo yes || echo no)"
+'@.Replace('__DIR__', (ToPosix $scene))
+    $out = Invoke-SlotShape $scene 'dead-mark' $slotSh $body
+    Check 'a mark whose pid is gone does not hold a reading back' (
+        $out -contains 'mark_present_before=yes' -and $out -contains 'lane_attempt=0') ($out -join ' / ')
+    Check 'the dead mark is removed rather than left to block the next reading' (
+        $out -contains 'mark_left_after=no') ($out -join ' / ')
+
+    # 8d. A merger that has TAKEN its slot is not in a reading's way: the mark is live only while
+    #     the merger is waiting for a slot of one kind. The reading takes another slot of the same
+    #     kind at once; when the merger waits for the other kind it marks again and is served
+    #     first again. The three handshakes are files, so the scene does not depend on timing.
+    $scene = New-Scene 'slot-merge-holds'
+    $scenes += $scene
+    $merger = @'
+slot_dir="__DIR__"
+. "$slot_dir/priority.sh"
+reserved_slot=1
+slot_priority_mark
+: > "$slot_dir/s1"
+while [ ! -e "$slot_dir/s2" ]; do sleep 0.05; done
+slot_priority_clear
+: > "$slot_dir/s3"
+while [ ! -e "$slot_dir/s4" ]; do sleep 0.05; done
+slot_priority_mark
+: > "$slot_dir/s5"
+while [ ! -e "$slot_dir/s6" ]; do sleep 0.05; done
+slot_priority_clear
+: > "$slot_dir/s7"
+'@.Replace('__DIR__', (ToPosix $scene))
+    $body = @'
+slot_dir="__DIR__"
+. "$slot_dir/priority.sh"
+reserved_slot=0
+bash "$slot_dir/merger.sh" &
+while [ ! -e "$slot_dir/s1" ]; do sleep 0.05; done
+slot_may_take; echo "reading_while_merge_waits=$?"
+: > "$slot_dir/s2"
+while [ ! -e "$slot_dir/s3" ]; do sleep 0.05; done
+slot_may_take; echo "reading_after_merge_took_slot=$?"
+: > "$slot_dir/s4"
+while [ ! -e "$slot_dir/s5" ]; do sleep 0.05; done
+slot_may_take; echo "reading_while_merge_waits_again=$?"
+: > "$slot_dir/s6"
+while [ ! -e "$slot_dir/s7" ]; do sleep 0.05; done
+slot_may_take; echo "reading_after_second_take=$?"
+wait
+'@.Replace('__DIR__', (ToPosix $scene))
+    $out = Invoke-SlotShape $scene 'merge-holds' $slotSh $body @{ 'merger.sh' = $merger }
+    Check 'a reading waits while the merger is waiting for a slot' (
+        $out -contains 'reading_while_merge_waits=1') ($out -join ' / ')
+    Check 'a merger that holds its slot does not hold the reading back' (
+        $out -contains 'reading_after_merge_took_slot=0') ($out -join ' / ')
+    Check 'the merger marks again for the next kind of slot, and is served first again' (
+        $out -contains 'reading_while_merge_waits_again=1') ($out -join ' / ')
+    Check 'and it stops holding the reading back when that slot is taken too' (
+        $out -contains 'reading_after_second_take=0') ($out -join ' / ')
 } finally {
     foreach ($dir in $scenes) { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
 }
