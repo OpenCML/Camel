@@ -389,6 +389,21 @@ $assignAt = $remoteSource.IndexOf('$run.state = $notBuilt.State')
 $notBuiltBlock = if ($assignAt -gt $decidedAt) { $remoteSource.Substring($remoteSource.IndexOf('$notBuilt = Get-CamelNotBuiltState'), $assignAt - $remoteSource.IndexOf('$notBuilt = Get-CamelNotBuiltState') + 40) } else { '' }
 Check 'and deciding it does not touch the exit code, so exit 4 stays 4' ($notBuiltBlock -ne '' -and -not ($notBuiltBlock -match '\$code\s*=[^=]')) $notBuiltBlock
 
+# The plan's scratch has one writer, and it names the test slot. Exported beside the checkout under
+# the lane's name instead, it is the one name a slot's tree cannot be shared across: two runs of one
+# lane would read each other's half-written case. A second writer is how such a line comes back, so
+# the count is the assertion and not the presence of a correct one.
+$scratchWrites = [regex]::Matches($remoteSource, '(?m)^\s*export CAMEL_TEST_TMP=')
+Check 'the plan scratch has exactly one writer' ($scratchWrites.Count -eq 1) ("$($scratchWrites.Count) writer(s)")
+Check 'and that writer names the test slot, not the lane' `
+    ($remoteSource -match '(?m)^\s*export CAMEL_TEST_TMP="`\$HOME/\$\(\$cfg\.hostWorkRoot\)/\.slots/test-tmp-`\$CAMEL_SLOT_INDEX"') ''
+# The slot's tree is the reading the change exists to produce: a run that cannot say which tree it
+# built in cannot be compared with the run before it.
+Check 'the build says which slot tree it builds in' `
+    ($remoteSource -match '\[camel-remote\] build tree:' -and $remoteSource -match '\.slots/build-') ''
+Check 'and the run says which slots it holds after each one is taken' `
+    ([regex]::Matches($remoteSource, 'HOST_SLOTS_HELD=').Count -ge 2) ("$([regex]::Matches($remoteSource, 'HOST_SLOTS_HELD=').Count) emission(s)")
+
 # The other half of "one place": no earlier stage may write either word. The parse that sees a
 # refusal records the fact; the classifier above is the only writer of `state` and `phase`. Two
 # writers is what made six refused runs read `state=build-not-made phase=fail`, so the
