@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/runtime/install.h"
+#include "camel/core/module/source_loader.h"
 
 #include "camel/execute/pass_kernels.kernel.generated.h"
 #include "camel/utils/log.h"
@@ -34,5 +35,13 @@ void installKernelTable() {
 }
 
 } // namespace camel::runtime::detail
+
+namespace camel::core::module {
+
+bool kernelInstalled() {
+    return ::camel::runtime::detail::kernelInstalledFlag.load(std::memory_order_acquire);
+}
+
+} // namespace camel::core::module
 
 extern "C" void camel_install_kernel() { ::camel::runtime::detail::installKernelTable(); }

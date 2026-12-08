@@ -17,11 +17,12 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-356 diagnostics: 335 errors, 21 warnings. 15 carry a machine-applicable edit, 341 say why they carry none.
+357 diagnostics: 336 errors, 21 warnings. 15 carry a machine-applicable edit, 342 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
 | `0x00000000` | [InternalDiag::UnknownInternalError](#unknowninternalerror) | Error | no |
+| `0x00000001` | [InternalDiag::KernelNotInstalled](#kernelnotinstalled) | Error | no |
 | `0x01000000` | [LexicalDiag::IllegalCharacter](#illegalcharacter) | Error | yes |
 | `0x01000001` | [LexicalDiag::InvalidNumberFormat](#invalidnumberformat) | Error | yes |
 | `0x01000002` | [LexicalDiag::UnclosedStringLiteral](#unclosedstringliteral) | Error | yes |
@@ -398,6 +399,28 @@ An error has occurred: {0}.
 
 ```text
 The compiler reached a state it has no code for. This is a defect of the compiler, not an error of the program.
+```
+
+*No example: no test small enough to show raises it.*
+
+### KernelNotInstalled
+
+`0x00000001` · Error · `InternalDiag::KernelNotInstalled`
+
+**Fix**
+
+None: internal: the host is started without its install entry, and there is nothing in the program to change
+
+**Message**
+
+```text
+This process has no kernel installed: a host calls camel::boot() before it builds a context.
+```
+
+**Help**
+
+```text
+The kernel's registrations are not in place, so a module cannot be built. The host starts with camel::boot(), or with camel_install_kernel() when it needs nothing else.
 ```
 
 *No example: no test small enough to show raises it.*

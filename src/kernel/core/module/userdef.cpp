@@ -69,6 +69,17 @@ UserDefinedModule::UserDefinedModule(
             std::make_shared<Diagnostics>(name_, shownPath(path_), context_->sourceContext());
         diagnostics_->setConfig(context_->diagConfig());
     }
+    if (!kernelInstalled()) {
+        // A host that installed nothing reaches this before it can be told anything else: say so
+        // here and leave the module unbuilt, rather than importing from an empty registry.
+        diagnostics_->of(InternalDiag::KernelNotInstalled)
+            .commit(
+                std::format(
+                    "the process has no kernel installed, so the module '{}' cannot be built: call "
+                    "camel::boot() before a context is built",
+                    name_.empty() ? std::string("<entry>") : name_));
+        return;
+    }
     // Automatically import the built-in module
     importAllRefsFromMod(ctx->importModule(""));
 }

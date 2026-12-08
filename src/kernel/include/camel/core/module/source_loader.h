@@ -121,4 +121,10 @@ SourceModuleLoader *sourceModuleLoader();
 /// replaces the first.
 void registerSourceModuleLoader(SourceModuleLoader *loader);
 
+/// Whether the kernel's registrations are in place: true only after the kernel's table has been
+/// walked, so a reader that sees true sees a filled registry. A host that installed nothing sees
+/// false, and a module built then reports it instead of reading an empty registry. Uncalled by a
+/// host that starts with its install entry.
+bool kernelInstalled();
+
 } // namespace camel::core::module
