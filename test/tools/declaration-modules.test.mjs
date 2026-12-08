@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // The declaration modules are enumerated from the program the compiler loads, not from the files a
 // directory holds. This is a guard against going back to the directory listing: `declarationModules`
 // takes the program as an argument, so a fixture that imports one module must yield that one module,

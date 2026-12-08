@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // The shared child-process functions are the one door a window is hidden at: every script in this
 // repository starts its children through `scripts/lib/child-process.mjs`, and the default there is
 // what keeps a console window off the desktop of whoever is using the workstation. What this test
