@@ -4262,3 +4262,29 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **两条判据**：①**`GUARD` 的条件只能求值"已经被别的地方证明安全"的东西**；需要"先取出再判"的，取出那一步自己要先有判据（或者把取出放进一条只比较下标/句柄的检查里）；②**链式解引用的条件（`x->y(...)->z`、`arr[i]`）要逐处说明"谁保证了它不越界"**，说不出来就是与本条同形。
   **审计**：全仓这类条件的清单与结论见该项任务的回报；**阳性对照是 `draft_graph_builder.cpp:333` 必须落在"不安全"里**，否则是筛法错了而不是代码干净。
   **设计面**（归决策者）：**"守卫的条件该不该链式解引用"是要不要给 `GUARD` 加第二种形状的问题**，这里只数现状，不改 `assert.h` 的语义。
+
+- **`C-1208-324`（12-08）：某一笔提交的 blob 是 CRLF、它之后的提交又把它规范回 LF ⇒ 换底必停在那一笔，且普通 diff 测不出来**。`src/stdlib/std/nvm/nodevm.cpp` 今晚三次整文件冲突，根因在这一条：**两侧内容只差 8/8 与 15/11 行，换底却产出 3865 行冲突**。逐笔按字节扫（`git grep -c -P "\r$" <rev> -- <file>`，git 直读 blob）：
+  ```
+  4434ed11 CR=0   5a6cf429 CR=0   e407145b CR=0
+  e41b51f3ec CR=1290            ← 唯一一笔把整文件存成 CRLF
+  a5d9b1c8 CR=0   c9268843 CR=0   fa4e3fd2 CR=0   3d5f6cdb CR=0（枝尖干净）
+  ```
+  **判据两条**：①**`--ignore-cr-at-eol` 测不出这种状态**（冲突时一侧已被规范化，diff 里没有 CR 可忽略）——**能测的只有逐笔 `git grep -P '\r$'` 与 `git ls-files --eol`**；②**换底停在哪一笔，先问"那一笔的 blob 行尾对不对"，不要先怀疑内容**。
+  **修法**：把那一笔的 blob 改成 LF（`git switch -c renorm <commit>`、node 纯 LF 写并断言 `/\r/.test(out)` 为假、`commit --amend`），再 `git rebase --onto renorm <旧> <枝>` 重放其后提交 —— **不要"整份取集成 + 手工重标一行"**，那会掩盖根因、下一次换底照旧。
+  **同族第五例**（"CRLF 让整文件看起来全改"）：`moved-entries.json` 两次、协调者页两次、这条。**规矩**：`internal/**` 与 `src/**` 的文本文件一律用 node 纯 LF 读写并断言；Windows 上凡是经 PowerShell 字符串管道落盘的，都要按字节复核。
+
+- **`C-1208-325`（12-08，卡表）：`refreshOperRecord` 的四条失败路径都不说话**。`src/kernel/runtime/draft_construct.cpp:881-928` 里 `:883`（不是 Oper 节点）、`:892`（多写）、`:896`（payload 太小）、`:914`（有输入缺类型）四处都是**静默 `return`**，`fail_invariant` 一句都没有；`:924` 的 `ASSERT` 在 Release 被编掉、且 `:914` 已返回，走不到。
+  **它与 `C-1208-323` 是同一族的反面**：**一个是"守卫先死"，一个是"检查干脆不吭声"**——两种都让"这里被检查过"变成错觉。
+  **判据**：①**任何"重算记录/重算签名"的路径，失败时至少要留一行可区分的说明**（哪一条前提不成立），不许四个 `return` 都长一样；②**`:913 record.setExitType(head->dataType)` 的出口类型为空是第五条没被覆盖的路径**——`aTypeWasMissing` 只统计输入，`FunctionTypeFactory::build()` 对出口类型不判空（`func.h:63` 裸赋值、`func.h:149` 默认 nullptr、`func.cpp:69-82` 直接进 `intern`）。
+  **今天的实测后果**：`append` 的 retarget 在 `retargetOperNode` 最后一句崩，**五条候选（`resolve`、`opers_` 越界、跨 builder、跨图、`setOperRecord`/`registerOperTarget`）全被读数否掉**，剩下的正是这一句与它的静默失败。
+
+- **`C-1208-326`（12-08）：`FrameView` 在仓库里没有任何构造点**。`git grep -n 'FrameView'` 全仓 5 处、`src` 内 4 处全是前向声明/`friend`/类定义/构造函数本体（`frame.h:25/320/346/348`），`cmake/libcamel_exports_manual.def:21` 只是注释。**⇒ 它既没有 release 检查，Debug 里还会先崩在自己的条件里**（`:358` 按 `dynamicArea_[idx]` 判"未初始化"，而它前面没有 `idx < size`；对照同文件 `:139-145` 有）。
+  **已裁（`D-1207-300`）**：**`:150`/`:358` 两处只在调试构建里存在是热路径上的有意取舍，不改**；只把 `:358` 补上与 `:139-145` 同样的 `idx < dynamicAreaType_->size()` 那一半。**结构前提**：`FrameView` 构造（`:348-350`）只有 `staticArea_`/`staticDataType_`/`dynamicArea_`，**没有 `dynamicAreaType_`，所以它今天写不出那条界检查** —— 动手前先核"要不要动构造"。
+  **另一个结论（有据）**：**"未初始化槽"检查 debug-only 是设计**——`frame.h:146-149`（两个填充值只在 Debug 存在）、`frame.h:331-334`（"Debug-mode uninitialized-slot diagnostics therefore happen at access sites"）、`.def:19-25`（导出面按这个配置安排）。**"界检查也被一起包进去"则无据**：`git log -S` 追到最早一笔 `217b67a943` 只是把 lambda 换成花括号，之后唯一谈这块的 `ebe754f5a2` 谈的全是"填值/未初始化槽"。**"有据的设计"与"无据的一起被打包"混在同一对花括号里，这才是这块真正的形状。**
+
+- **`C-1208-327`（12-08，元层，已报决策者）：`--changed` 对 `tiles` 的改动瞎了 9 份 gpu 计划**。`test/plan-selection.json` 里 `test/cases/modules/tiles/` 的规则只列 4 份计划（`feat/modules/tiles`、`feat/modules/ddpm_primitives`、`gpu/profile`、`gpu/reading`），**`gpu/block_residency`、`gpu/c2`、`gpu/gelu`、`gpu/host_scalar_conversion`、`gpu/layer_norm`、`gpu/range_metadata`、`gpu/softmax`、`gpu/tiles_shapes`、`gpu/transformer` 这 9 份不在其中** ⇒ 改 `tiles` 的用例，`--changed` **读不到 tiles 的 gpu 层**。
+  **同批还有**：`benchmarks/rq*` 规则漏 #7/#12、`test/cases/effects/` 漏 #0、`test/tools/` 大规则漏 #1/#3/#4、`test/cases/modules/` 与 `.../autodiff/` 漏 #2/#6（**16 条真问题**）；另 3 条（`benchmarks/` 下的 feat 计划）是"perf 层该不该被普通改动选中"的政策问题；1 条疑属探针区。**白名单侧另有 3 个无规则文件**（`CMakePresets.json`、`test/probe/mixed_parameter_resources/{README.md,repro.cpp}`），而 `RULELESS_ALLOWED` 的注释自己写着白名单就是给 packaging/CI 配置开的。
+  **判据**：**规则表与计划树是两棵树，"改了用例读不到用例"这种缺口不会自己报错，只会在 `--changed` 少跑时安静地少读**——所以这条要定期数，不能靠"没见到红"。
+
+- **`C-1208-328`（12-08）：改输出行文却不改"断言这行文"的地方 = 一次被合进去的漏改**。`7eeb937acd` 给运行器的 `[SUMMARY]` 在 `timed out: 1` 后加了 ` (of 1 first-pass timeouts)`，**而 `test/tools/selftest/run.mjs:1775` 的期望仍是旧字符串** ⇒ 自检在尖上永远红。**代价不是"数字错一位"，是"自检永远红着，于是没人再看它"。**
+  **判据**：①**改输出格式的提交，必须在同一提交里改所有断言该输出的地方**（这条漏改说明"同一件事被拆到两个提交"没有检查）；②判"这条红是不是尖上就红的"用 `git merge-base --is-ancestor <提交> origin/integration` —— **是尖上就红的，说明它是一次已合入的漏改，不是手上这批带来的**。
