@@ -2272,6 +2272,8 @@ a070f4674ca4e1ad ok test/cases/compile/tags/float.cml
 e6fccee63cbd353c ok test/cases/compile/tags/graph.cml
 65321cb8ec18f394 ok test/cases/compile/tags/imported_same_name.cml
 b9a34149dddbd0cb ok test/cases/compile/tags/independent.cml
+6189e88d82b3fa95 ok test/cases/compile/tags/nondeterministic_granted.cml
+7a8a8783728f6e81 ok test/cases/compile/tags/nondeterministic_needs_grant.cml
 7d53682c446df9f8 ok test/cases/compile/tags/permissions.cml
 a4da00a1801362e0 ok test/cases/compile/tags/placement.cml
 3d67ccc7af7b0425 ok test/cases/compile/tags/placement_conflict.cml
