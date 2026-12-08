@@ -181,6 +181,37 @@ try {
     $problem = Get-CamelCheckerProblem -Name 'no-reason' -Spec @{ script = 'x.mjs'; reportOnly = $true }
     Check 'a report-only row with no reason is refused by name' ($problem -like "*'no-reason'*" -and $problem -like '*no reason*')
     Check 'a report-only row with a reason is not a problem' ($null -eq (Get-CamelCheckerProblem -Name 'ok' -Spec @{ script = 'x.mjs'; reportOnly = $true; reason = 'a reading, not a pass' }))
+
+    # 7. A run that read no plan still writes a summary, and it is the shape a plan run's summary has:
+    #    the keys are the same, the check rows are in `checks` and nowhere else, and the record says that
+    #    no plan was read rather than leaving a plan's numbers at zero without saying why.
+    $scene = Join-Path ([System.IO.Path]::GetTempPath()) ('camel-check-only-' + [guid]::NewGuid().ToString('N'))
+    $scenes += $scene
+    $runName = '20261209_061500_4242_tsts'
+    $file = New-CamelCheckOnlySummary -Path $scene -RunName $runName -ApprovedBy '' -Seconds 3
+    Check 'the summary is written where a fetched one would be' (
+        (Split-Path -Leaf $file) -eq 'summary.json' -and (Split-Path -Leaf (Split-Path -Parent $file)) -eq $runName)
+    $rows = @(
+        [pscustomobject]@{ name = 'check-doc-links'; status = 'pass'; severity = 'green'; exit = 0; plan = 'check'; decides = $true
+            excerpt = @('no unverified citation: 931 of 931'); lines = 1; truncated = $false }
+        [pscustomobject]@{ name = 'conformance'; status = 'fail'; severity = 'red'; exit = 1; plan = 'check'; decides = $true
+            excerpt = @('a case failed'); lines = 2; truncated = $false }
+        [pscustomobject]@{ name = 'headers'; status = 'fail'; severity = 'red'; exit = 1; plan = 'check'; decides = $false
+            reason = 'a reading, not a pass'; excerpt = @('two headers disagree'); lines = 2; truncated = $false }
+    )
+    $note = Add-CamelCheckEntries -SummaryPath $file -Entries $rows
+    $doc = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+    $read = @($doc.checks)
+    Check 'the note says the rows went into the file' ($note -like '*wrote 3 check reading(s)*') $note
+    Check 'the rows are in checks, in the shape a plan run writes them' (
+        $read.Count -eq 3 -and $read[0].name -eq 'check-doc-links' -and [int]$read[1].exit -eq 1 -and
+        [bool]$read[1].decides -and -not [bool]$read[2].decides -and [int]$read[1].lines -eq 2)
+    Check 'a report-only row keeps the reason it does not decide by' ($read[2].reason -eq 'a reading, not a pass')
+    Check 'the record says the run read no plan' (
+        $doc.reading_record.mode -eq 'check' -and [int]$doc.reading_record.total -eq 0)
+    Check 'the keys a plan summary carries are there' (
+        @(@('generated_at', 'camel_exe', 'build', 'tier', 'jobs', 'approved_by', 'wall_ms', 'summary', 'tree', 'reading_record', 'checks') |
+            Where-Object { -not ($doc.PSObject.Properties.Name -contains $_) }).Count -eq 0)
 } finally {
     foreach ($dir in $scenes) { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
 }

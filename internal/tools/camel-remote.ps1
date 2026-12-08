@@ -7818,6 +7818,16 @@ if ($FromThisRun -and $FetchFile -ne '') {
             -Incomparable @($gpuIncomparable) -Window $gpuComparabilityNote -Reading $gpuReading
     }
     if ($checkEntries.Count -gt 0) {
+        # A run that read no plan sent no summary back, and its readings would then live on the console
+        # only. The file is written where a fetched one would be, and the rows are written into it by
+        # the call below, the one a plan run uses: the console keeps the lines it printed.
+        if (-not $summarySentBack) {
+            $checkSeconds = if ($null -ne $checksStartedAt) { [math]::Round(((Get-Date) - $checksStartedAt).TotalSeconds) } else { 0 }
+            $summaryTarget = New-CamelCheckOnlySummary -Path $Path -RunName $runName -ApprovedBy $ApprovedBy -Seconds $checkSeconds
+            if ($summaryTarget) {
+                Write-Host "[camel-remote] readings: this run read no plan, so its summary.json is written at $summaryTarget -- the check readings are in it, and nothing a plan would have measured"
+            }
+        }
         # The one place a check result becomes a reading. It writes the entries and their reds into
         # `summary.json`, and says what it wrote; a run whose summary never came back keeps them on the
         # console, and the sentence says that instead of pretending a file was written.
