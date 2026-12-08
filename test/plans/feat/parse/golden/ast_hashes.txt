@@ -972,6 +972,7 @@ e5b3599ed5f896cc ok test/cases/compile/constas/constas_missing_argument.cml
 81197360446fac7e ok test/cases/compile/constas/constas_not_first.cml
 3157d197acc4ac01 ok test/cases/compile/constas/constas_param.cml
 74a49c531f932b3c ok test/cases/compile/constas/constas_string.cml
+bbf7b2a6be9858b3 ok test/cases/compile/constas/constas_struct_value.cml
 14d852e47399e2f7 ok test/cases/compile/constas/constas_tuple.cml
 bfc34c7fdcaab3b6 ok test/cases/compile/constas/constas_twice.cml
 f409ab0d0f492675 ok test/cases/compile/constas/constas_type_default.cml
@@ -990,6 +991,7 @@ dce734fd38dc09af ok test/cases/compile/constas/constas_value_result_true.cml
 a6a02c47f2a38986 ok test/cases/compile/constas/constas_with_param.cml
 9734e4841f851e56 ok test/cases/compile/constas/constas_with_rest.cml
 ba866b2e2dd16469 ok test/cases/compile/constas/err_constas_bool_not_constant.cml
+16a94935db004cea ok test/cases/compile/constas/err_constas_map_not_value.cml
 185f4ec169499a0e ok test/cases/compile/constas/err_constas_type_arg_not_const.cml
 c9d74d3430659ea8 ok test/cases/compile/constas/err_constas_type_default_after.cml
 ad606a0ca2d89e30 ok test/cases/compile/constas/err_constas_type_no_body.cml

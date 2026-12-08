@@ -33,6 +33,7 @@
 #include <stdexcept>
 
 #include "builder_internal.h"
+#include "const_value.h"
 
 #define DEBUG_LEVEL -1
 
@@ -1210,6 +1211,21 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
                         "the position takes a compile-time value, so write 'const " + written +
                             "'");
                 throw BuildAbortException();
+            }
+            // The parameter's own type says whether a compile-time value exists for it at all
+            // (design principles 5.6: the set is closed). A parameter written over a stream, a map
+            // or a runtime value has none, so the argument is refused here and the report names
+            // what it is -- a number written there would otherwise read as "not a constant".
+            {
+                const TypeValueParam *declared = declaredValue(position);
+                const Type *declaredType       = declared != nullptr ? declared->type : nullptr;
+                if (declaredType != nullptr && !isConstValue(declaredType)) {
+                    diags_->of(SemanticDiag::ConstasValueNotConstant)
+                        .at(child->load()->tokenRange())
+                        .note(notConstValueReason(declaredType))
+                        .commit(typeFunc->params()[position], declaredType->toString());
+                    throw BuildAbortException();
+                }
             }
             ValueArgument value;
             if (const std::optional<TypeValue> folded = foldTypeValue(child)) {
