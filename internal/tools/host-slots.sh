@@ -8,6 +8,12 @@
 # is the whole mechanism -- there is no pool, no ticket, no queue file and nothing
 # to recover.
 #
+# A slot of the build kind also owns a build tree (`~/<workroot>/.slots/build-<slot>/`):
+# the sources of whichever lane takes it, plus the `build/` and `out/` that lane's run
+# produced. A lane's checkout holds sources only, so the build follows the slot and is
+# reused by every lane that takes it. This file only hands out the slot;
+# `camel-remote.ps1` fills the tree.
+#
 # Slot 0 of each kind is kept for the work that must not wait behind a lane: the
 # merge seat, a promotion, a bisect step, a revert. Those ask for it with
 # `--reserved`; a lane asks without and is offered slots 1 and 2 only, so a lane
