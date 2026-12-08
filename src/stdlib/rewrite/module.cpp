@@ -18,6 +18,7 @@
 
 #include "camel/core/type/native.h"
 #include "checkreport.h"
+#include "pass_kernels.rewrite.generated.h"
 #include "proof.h"
 #include "rule.h"
 
@@ -2076,13 +2077,6 @@ class ExtractPass final : public RuntimeGraphRewritePass {
     PassFunction cost_;
 };
 
-void registerExtractPass() {
-    camel::execute::registerPassKernel(
-        "rewrite:extract",
-        [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
-            return std::make_unique<ExtractPass>(ctx, args.getFunction("cost"));
-        });
-}
 
 // ---- the check of a rule (graph store decision 5) ----
 
@@ -5240,16 +5234,25 @@ class RewriteModule final : public BuiltinModule {
                  {"why_not", readsGraph},
                  {"check_over", readsGraph}});
         }
-        // The pass of the module: the kernel is registered when the module loads, and its
-        // declaration is `stdlib/rewrite.cml` (`extract`, `with <cost: ...>`), which is where its
-        // parameters and its documentation come from.
-        registerExtractPass();
+        // The pass of the module: the kernel is registered when the module loads, by the table
+        // generated from the macros under this directory, and its declaration is
+        // `stdlib/rewrite.cml` (`extract`, `with <cost: ...>`), which is where its parameters
+        // and its documentation come from.
+        ::camel::pass_kernels::rewrite::installAll();
         loaded_ = true;
         return true;
     }
 };
 
 } // namespace
+
+// The module's own pass kernel, registered by the table its load entry walks (design 3.6: a
+// module's kernels are the module's to register, and nothing registers while the library loads).
+CAMEL_PASS_KERNEL(
+    rewriteExtractKernel, "rewrite:extract",
+    [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
+        return std::make_unique<ExtractPass>(ctx, args.getFunction("cost"));
+    });
 
 extern "C" Module *camel_module_create(Context *ctx) {
     return new RewriteModule(ctx->shared_from_this());

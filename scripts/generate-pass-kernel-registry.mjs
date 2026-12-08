@@ -31,46 +31,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const MACRO = /^[ \t]*CAMEL_PASS_KERNEL\(\s*([A-Za-z_]\w*)\s*,/gm
+import { ROOT, MACRO, allTables } from './lib/registration-tables.mjs'
 
-/**
- * The loaders, one table each.
- *
- * `id` names the table (and the namespace the generated code uses under `camel::pass_kernels`);
- * `root` is the sources' root, so the table holds exactly the kernels compiled into that unit;
- * `called` says, in the generated files, what walks the table -- the fact worth writing down, since
- * the point of the change is that the caller decides what a library contributes.
- */
-const TABLES = [
-    {
-        id: 'kernel',
-        root: 'src/kernel',
-        header: 'src/kernel/include/camel/execute/pass_kernels.kernel.generated.h',
-        source: 'src/kernel/execute/pass_kernels.kernel.generated.cpp',
-        called: 'camel_install_kernel()',
-    },
-    {
-        id: 'std_module',
-        root: 'src/stdlib/std',
-        // Beside the load entry that calls it (`builtin/modules/globals.cpp`): the table is the
-        // module's, and both files are compiled into the module's block by the glob over
-        // `src/stdlib/std/builtin`.
-        header: 'src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.h',
-        source: 'src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.cpp',
-        called: "the std module's load entry (GlobalsBuiltinModule::load)",
-    },
-]
-
-const argv = process.argv.slice(2)
-let check = false
-for (const a of argv) {
-    if (a === '--check') check = true
-    else {
-        console.error(`[pass-kernels] unknown argument '${a}'`)
-        process.exit(2)
-    }
-}
+const TABLES = allTables()
 
 function sources(dir, out) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -160,6 +123,16 @@ ${kernels.map((k) => `    camelRegisterPass_${k.name}();`).join('\n')}
     return { header, source }
 }
 
+function main(argv) {
+    let check = false
+    for (const a of argv) {
+        if (a === '--check') check = true
+        else {
+            console.error(`[pass-kernels] unknown argument '${a}'`)
+            process.exit(2)
+        }
+    }
+
 const tables = TABLES.map((table) => {
     const kernels = collect(table)
     console.log(`[pass-kernels] ${kernels.length} kernel(s) from ${table.root} (table '${table.id}')`)
@@ -214,3 +187,9 @@ if (check) {
         }
     }
 }
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+if (isMain) main(process.argv.slice(2))
+
+export { ROOT, MACRO, TABLES, collect, files }

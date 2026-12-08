@@ -11,6 +11,9 @@ add_camel_module(
     fact.cpp
     checkreport.cpp
     module.cpp
+    # The module's pass kernel table, generated from the CAMEL_PASS_KERNEL macros in this
+    # directory by scripts/gen-registrations.mjs; the load entry walks it.
+    pass_kernels.rewrite.generated.cpp
     proof.cpp
     rule.cpp
     ${CAMEL_VERIFY_SOURCES}

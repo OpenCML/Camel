@@ -1,0 +1,124 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// The loaders whose pass kernels a generated table collects, read from `cmake/components.json`.
+//
+// The block table (design 3.4) names the three blocks and the module roots; design 3.6 makes each
+// block and each module carry its own registration table, walked by that unit's own entry. So the
+// list of tables is not a fact about the tree that anyone should retype: it is the block table plus
+// the module roots, and this file derives the remaining details (the id, the two file names, the
+// sentence the generated banner says about the caller) by convention.
+//
+// A module's table sits beside the module's own load entry, `pass_kernels.<id>.generated.h/.cpp`.
+// A component's table has no convention to derive -- its two files live where that block's callers
+// can reach them -- so the two component tables are written out here.
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+
+/// One `CAMEL_PASS_KERNEL(name, uri, ...)` at the head of a line: the macro is the whole of the fact.
+export const MACRO = /^[ \t]*CAMEL_PASS_KERNEL\(\s*([A-Za-z_]\w*)\s*,/gm
+
+const GRID = path.join(ROOT, 'cmake', 'components.json')
+
+function blockTable() {
+    if (!fs.existsSync(GRID)) {
+        console.error(`[registrations] no ${path.relative(ROOT, GRID)}: the block table is missing`)
+        process.exit(2)
+    }
+    return JSON.parse(fs.readFileSync(GRID, 'utf8'))
+}
+
+function under(file, dir) {
+    return file === dir || file.startsWith(dir + '/')
+}
+
+function sourcesUnder(dir, out) {
+    const full = path.join(ROOT, dir)
+    if (!fs.existsSync(full)) return out
+    for (const entry of fs.readdirSync(full, { withFileTypes: true })) {
+        const child = path.join(full, entry.name)
+        if (entry.isDirectory()) sourcesUnder(path.relative(ROOT, child).split(path.sep).join('/'), out)
+        else if (/\.(cpp|h)$/.test(entry.name)) {
+            const rel = path.relative(ROOT, child).split(path.sep).join('/')
+            if (rel.includes('pass_kernels.')) continue
+            out.push(rel)
+        }
+    }
+    return out
+}
+
+/// How many macros the sources under `dir` write, and which files write them.
+export function macrosUnder(dir) {
+    const owners = []
+    for (const rel of sourcesUnder(dir, [])) {
+        const text = fs.readFileSync(path.join(ROOT, rel), 'utf8')
+        MACRO.lastIndex = 0
+        if (MACRO.test(text)) owners.push(rel)
+    }
+    return owners
+}
+
+/// The two block tables. Their file names are not derivable: the kernel's table sits where the
+/// kernel's install entry can include it, and the std block's beside the module load entry that
+/// walks it.
+function componentTables(table) {
+    return [
+        {
+            id: 'kernel',
+            root: 'src/kernel',
+            header: 'src/kernel/include/camel/execute/pass_kernels.kernel.generated.h',
+            source: 'src/kernel/execute/pass_kernels.kernel.generated.cpp',
+            called: 'camel_install_kernel()',
+        },
+        {
+            id: 'std_module',
+            root: 'src/stdlib/std',
+            header: 'src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.h',
+            source: 'src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.cpp',
+            called: "the std module's load entry (GlobalsBuiltinModule::load)",
+        },
+    ].filter((t) => fs.existsSync(path.join(ROOT, t.root)))
+}
+
+/// Every module root's immediate subdirectories, minus the blocks' own directories, whose sources
+/// write at least one macro. A module that writes none has no table: an empty table would name a
+/// loader that registers nothing, and the point of the table is what the loader does carry.
+export function moduleTables(table) {
+    const componentDirs = (table.components ?? []).map((c) => c.dirs?.[0]).filter(Boolean)
+    const roots = table.modules?.roots ?? []
+    const tables = []
+    for (const root of roots) {
+        const full = path.join(ROOT, root)
+        if (!fs.existsSync(full)) continue
+        for (const entry of fs.readdirSync(full, { withFileTypes: true })) {
+            if (!entry.isDirectory()) continue
+            const dir = `${root}/${entry.name}`.replace(/\/+/g, '/')
+            if (componentDirs.some((c) => under(dir, c) || under(c, dir))) continue
+            const owners = macrosUnder(dir)
+            if (owners.length === 0) continue
+            tables.push({
+                id: entry.name,
+                root: dir,
+                header: `${dir}/pass_kernels.${entry.name}.generated.h`,
+                source: `${dir}/pass_kernels.${entry.name}.generated.cpp`,
+                called: `the ${entry.name} module's load entry`,
+            })
+        }
+    }
+    return tables
+}
+
+/// Every table the tree carries, in the order they are written.
+export function allTables() {
+    const table = blockTable()
+    return [...componentTables(table), ...moduleTables(table)]
+}
+
+/// The directory a table's sources live under, for the "a macro outside every table" check.
+export function tableRoots(tables) {
+    return tables.map((t) => t.root)
+}
