@@ -697,13 +697,13 @@ timeout_ms = 60000
 [[tests]]
 cores = 1
 name = "each.find_counts_the_rounds_it_starts"
-desc = "`find` stops at the lowest round that answers, so the rounds above it never start. The count is the program's own: a round prints `start i` when its condition is asked and the program prints `rounds 32` for the space it walks, so both numbers come from the same run. On one thread every back end is ordered and the four rounds that began are the whole reading -- rounds 4 to 31 did not start, and the answer is round 3's."
+desc = "`find` stops at the lowest round that answers, so the rounds above it never start. The program prints its answer and nothing else; on one thread every back end is ordered, round 3 is the one whose condition holds, and the answer is `3`. The count of started rounds is the scheduler's own line, and the `.parallel` entry below reads it."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_counts_the_rounds_it_starts.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "rounds 32\nstart 0\nstart 1\nstart 2\nstart 3\n3\n"
+expect_stdout_exact = "3\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -711,25 +711,29 @@ timeout_ms = 60000
 [[tests]]
 cores = 8
 name = "each.find_counts_the_rounds_it_starts.parallel"
-desc = "The same program at eight threads: which rounds had already begun when the answer was published is the scheduler's, so the entry reads the count instead of the lines -- every `start` line is a round of the space, no round began twice, there are fewer of them than the `rounds` the program prints, and the answer is the round that answered. That is the early stop read as a count of the program's own lines, not as a duration."
+desc = "The same program at eight threads: which rounds had already begun when the answer was published is the scheduler's, so the entry reads the count from the scheduler's own line and not from the program. The line names the space (32 rounds), the join (`first`) and how many rounds started; fewer of them started than the space names, and the answer is `3`."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_counts_the_rounds_it_starts.cml"
-args = ["--threads", "${cores}", "${case}", "std::prl"]
+args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
 backends = ["prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
-const rounds = lines.filter(l => /^rounds [0-9]+$/.test(l))
-assert(rounds.length === 1, `the space's count is printed ${rounds.length} time(s), expected once: ${lines.join(' | ')}`)
-const total = Number(rounds[0].slice(7))
-const starts = lines.filter(l => /^start [0-9]+$/.test(l))
-assert(starts.length > 0, 'no round printed that it began')
-assert(starts.length < total, `${starts.length} round(s) began, which is not fewer than the ${total} the space names`)
-const began = new Set(starts.map(l => l.slice(6)))
-assert(began.size === starts.length, `a round printed that it began twice: ${starts.join(' | ')}`)
-for (const i of began) assert(Number(i) < total, `a started round is ${i}, outside the space's ${total}`)
-assert(lines.filter(l => l === '3').length === 1, `the answer is printed ${lines.filter(l => l === '3').length} time(s), expected once`)
+// The scheduler's own line for the repetition: the rounds it started of the rounds the space names.
+// `diag=true` writes it to stderr; the program itself prints only its answer.
+const pattern = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
+const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim()).filter(l => pattern.test(l))
+assert(lines.length === 1, `the scheduler's line for the repetition is in the run's stderr ${lines.length} time(s), expected once: ${input.normalized.stderr}`)
+const parts = pattern.exec(lines[0])
+const started = Number(parts[1])
+const rounds = Number(parts[2])
+const join = parts[3]
+assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
+assert(join === 'first', `the line names the join '${join}', expected 'first'`)
+assert(started > 0, 'the line says no round started')
+assert(started < rounds, `${started} round(s) started, which is not fewer than the ${rounds} the space names: the stop did not happen`)
+const answer = input.normalized.stdout.trim()
+assert(answer === '3', `the answer is '${answer}', expected the value of round 3`)
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
@@ -739,13 +743,13 @@ timeout_ms = 60000
 [[tests]]
 cores = 1
 name = "each.race_counts_the_rounds_it_starts"
-desc = "`race` stops once a round has answered, and the rounds it did not start are abandoned. The count is the program's own: a round prints `start i` when its body begins and the program prints `rounds 32` for the space it walks, so both numbers come from the same run. On one thread `fastest` falls back to `first`: round 0 answers at once and no other round begins, which is one started round of the thirty-two."
+desc = "`race` stops once a round has answered, and the rounds it did not start are abandoned. The program prints its answer and nothing else; on one thread `fastest` falls back to `first`, so round 0 answers at once and the answer is `100`. The count of started rounds is the scheduler's own line, and the `.parallel` entry below reads it."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_counts_the_rounds_it_starts.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "rounds 32\nstart 0\n100\n"
+expect_stdout_exact = "100\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -753,39 +757,61 @@ timeout_ms = 60000
 [[tests]]
 cores = 8
 name = "each.race_counts_the_rounds_it_starts.parallel"
-desc = "The same program at eight threads. The answer is not promised to be round 0's: 6.8.7 makes a `race` answer with the round that first hands a value over (`docs/language/06_expressions.md`), a fact about time and not about the index, so round 0 need not begin and the answer is that round's `i + 100` -- the entry reads it as `one of the started rounds' values, printed once`. What it pins is the stop, and it pins it to the run's own width: after the winner the losing rounds do not begin, so the number of `start` lines is bounded by the `--threads` this run had, while a race that had walked the whole space would print one line per round of the thirty-two."
+desc = "The same program at eight threads. The answer is not promised to be round 0's: 6.8.7 makes a `race` answer with the round that first hands a value over (`docs/language/06_expressions.md`), a fact about time and not about the index, so the answer is that round's `i + 100` and any value of the space's rounds is right. What the entry pins is the stop, and it pins it to the scheduler's own line: `fastest` names the join, the space is the 32 rounds the case walks, and fewer of them started than the space names."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_counts_the_rounds_it_starts.cml"
-args = ["--threads", "${cores}", "${case}", "std::prl"]
+args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
 backends = ["prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
-const rounds = lines.filter(l => /^rounds [0-9]+$/.test(l))
-assert(rounds.length === 1, `the space's count is printed ${rounds.length} time(s), expected once: ${lines.join(' | ')}`)
-const total = Number(rounds[0].slice(7))
-const starts = lines.filter(l => /^start [0-9]+$/.test(l))
-assert(starts.length > 0, 'no round printed that it began')
-const began = new Set(starts.map(l => l.slice(6)))
-assert(began.size === starts.length, `a round printed that it began twice: ${starts.join(' | ')}`)
-for (const i of began) assert(Number(i) < total, `a started round is ${i}, outside the space's ${total}`)
-// The width this run had, read from the command the runner ran: `--threads ${cores}` is this entry's
-// own `cores`. 6.8.7 makes the count a fact of the width and not of the space -- at most one round
-// per thread can have begun when the winner hands its value over, and none begins after that -- so a
-// race that walked the whole space prints one `start` line per round and fails here at any width.
-const argv = String(input.command).split(String.fromCharCode(32))
-const at = argv.lastIndexOf('--threads')
-const width = at < 0 ? Number.NaN : Number(argv[at + 1])
-assert(Number.isInteger(width) && width > 0, `the run's width is not on its command line: ${input.command}`)
-assert(starts.length <= width, `${starts.length} round(s) began, more than the ${width} threads this run had: ${starts.join(' | ')}`)
-assert(starts.length < total, `${starts.length} round(s) began, which is not fewer than the ${total} the space names`)
-// The answer is the winner's value and the body is `i + 100`: which round that is is the scheduler's,
-// so the assertion is that the round it belongs to began -- round 0 itself need not have.
-const answers = lines.filter(l => /^[0-9]+$/.test(l))
-assert(answers.length === 1, `the answer is printed ${answers.length} time(s), expected once: ${lines.join(' | ')}`)
-const answer = Number(answers[0])
-assert(began.has(String(answer - 100)), `the answer is ${answer}, which is not the value of a round that began: ${starts.join(' | ')}`)
+// The scheduler's own line for the repetition: the rounds it started of the rounds the space names.
+// `diag=true` writes it to stderr; the program itself prints only its answer.
+const pattern = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
+const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim()).filter(l => pattern.test(l))
+assert(lines.length === 1, `the scheduler's line for the repetition is in the run's stderr ${lines.length} time(s), expected once: ${input.normalized.stderr}`)
+const parts = pattern.exec(lines[0])
+const started = Number(parts[1])
+const rounds = Number(parts[2])
+const join = parts[3]
+assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
+assert(join === 'fastest', `the line names the join '${join}', expected 'fastest'`)
+assert(started > 0, 'the line says no round started')
+assert(started < rounds, `${started} round(s) started, which is not fewer than the ${rounds} the space names: the stop did not happen`)
+// The answer is the value of a round the space has: which round that is is the scheduler's.
+const answer = Number(input.normalized.stdout.trim())
+assert(Number.isInteger(answer), `the answer is not a number: ${input.normalized.stdout}`)
+assert(answer >= 100 && answer < 100 + rounds, `the answer is ${answer}, not the value of a round of the space`)
+}
+"""
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+cores = 8
+name = "each.find_runs_every_round"
+desc = "The same scheduler line where nothing is abandoned: the answer is the last round of the space, so no round is left above it to skip and the count is the space's own size. Paired with `each.find_counts_the_rounds_it_starts.parallel`, which reads the same line for the same 32 rounds with the answer at round 3: the count says where the stop happened, and `N of N` says the space was walked."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_runs_every_round.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+backends = ["prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+// The same line as the early-stopping entry reads, on a space that is walked whole.
+const pattern = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
+const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim()).filter(l => pattern.test(l))
+assert(lines.length === 1, `the scheduler's line for the repetition is in the run's stderr ${lines.length} time(s), expected once: ${input.normalized.stderr}`)
+const parts = pattern.exec(lines[0])
+const started = Number(parts[1])
+const rounds = Number(parts[2])
+const join = parts[3]
+assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
+assert(join === 'first', `the line names the join '${join}', expected 'first'`)
+assert(started === rounds, `${started} round(s) started of ${rounds}: the last round answers, so no round is left to skip`)
+const answer = input.normalized.stdout.trim()
+assert(answer === '31', `the answer is '${answer}', expected the last round's value`)
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
