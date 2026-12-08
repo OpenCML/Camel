@@ -25,7 +25,7 @@
 - 内核侧：`runtime/resources.cpp`（`FootprintWalk`、`Resolver`、提交检查六项）、`runtime/effects.cpp` 与 `effect_walk*`、`core_facts.cpp`、`atomic_region.cpp`、`execute/atomic_locks.cpp`。
 - 算子记录：`OperatorTable::declareResources`（约 20 个模块）、`.cml` 无体声明（约 40 个文件）、`builder_modules.cpp:600-700` 比对。
 - 诊断：前端 11 个、推断后 4 个、原子 6 个、提交期 8 个（码与位置见 `registry.tsv`）。
-- 测试：`test/cases/effects` 81 例；含 `uses`/`pure`/`resource` 的用例约 340 个；C++ 测试遍 `resources.cpp`、`atomic.cpp`、`region_effects.cpp`、`resource_transition.cpp`。
+- 测试：`test/cases/effects` 79 例；含 `uses`/`pure`/`resource` 的用例约 340 个；C++ 测试遍 `resources.cpp`、`atomic.cpp`、`region_effects.cpp`、`resource_transition.cpp`。
 
 ## 2. 目标形态
 
@@ -96,6 +96,9 @@
 - **环上的求解**：资源集取值于程序里声明过的有限个资源与形参引用，递归与自应用在这个有限格上求最小不动点，总有解；不退回保守读法，也不报错。
 - **资源集是"可能访问"的上界。** `find`、`race` 早停时体里的访问只是可能发生，排序与冲突判定照上界算，不另立"保证发生"的集合。
 - **声明上的检查对谁比**：`UsesPromiseViolated` 比的是函数体自己直接的访问与声明的 S；`pure`（即 `uses only *`）是限制，在实例化处比填好的资源集。所以 `func applyPure(f: (x: int) => int) => int pure { f(1) }` 的声明成立，`applyPure(twice)` 在 `twice` 纯时通过，传有写的函数时在调用处报错。
+- **函数类型的相容与打印**：函数类型的同一性含子句（种类与资源集）。`uses only` 与 `pure` 的位置按选择项匹配实参，其余位置收任何实参；类型统一时资源变量按实例化填，不按子类型放宽。模板的类型打印带形参引用的子句（`uses [var clock, f]`），实例的类型打印填好的资源集。
+- **具名函数作为值**：它的类型就是它声明或推出的类型；经一个位置调用它时，它自己的形参引用按这次调用传给它的实参再填。
+- **`each`、`by`、`yield` 的体**：都是外层函数体的一部分，由同一个分析给出，资源语义只有一份。
 - **变换生成的派生函数类型**（求导、`split`、`transpose`、去函数化、区域提取、故障隔离）拷贝或改写子句时，用 2.1 的表示与形参引用，不各自拼签名。
 
 ## 3. 施工步骤
@@ -104,10 +107,10 @@
 
 - **R0 基线（只读，不改产品）**：在当前尖上取四组读数，作为后面每一步的对照。
   1. 探针程序的顺序边（`std::gir` 里 `order`/`sync` 边的条数与两端）：`with_log` 分别传纯函数、打印函数、写文件函数，分为上下文参数与普通参数两种写法；`timed` 传纯函数、打印函数；从 `Map` 取出的函数值；宿主回调。
-  2. `test/cases/effects` 81 例与约 340 个含资源的用例的结果。
+  2. `test/cases/effects` 79 例与约 340 个含资源的用例的结果。
   3. 编译 `prelude` 与标准库的时间、实例数。
   4. 一张清单：三套足迹在全部 `effects` 用例上的差异。用现成的对照遍跑一遍，删它之前先拿到它的最后一份读数。
-- **R1 表示与语法**：2.1 的类型、2.4 的语法组件、新诊断的登记。旧表示的读者在这一步全部改读新表示，旧类型删除。语义此时与 R0 一致（变量暂按"全局"填），R0 的四组读数不变。
+- **R1 表示与语法**：2.1 的类型、2.4 的语法组件、新诊断的登记，以及统一分析的一个可打印的口（`std::stats` 或 `std::jgir` 的一节）：列出每个函数的资源实例与填好的资源集，R5 与评估读实例数用它。旧表示的读者在这一步全部改读新表示，旧类型删除。语义此时与 R0 一致（变量暂按"全局"填），R0 的四组读数不变。
 - **R2 一份分析**：2.2。删 `builder_resources.cpp` 的走查、`resource_transition` 桥与对照遍、`EffectSummary` 的独立走查。验收：
   - `effects` 用例全同；
   - 提交检查在 R0 的全部用例上与 R0 一致；
@@ -115,7 +118,7 @@
 - **R3 一份记录**：2.3，以及方向与规律分开、规律挂到写操作、标准资源进 `.cml`、`Ref` 归句柄、`var` 出资源集、删 `exclusive`、删按名字的特例。验收：`NativeResourceMismatch`、`ExclusiveUnorderedResource`、`ExclusiveReadonlyResource`、`AtomicUnlistedExclusive`、`PassExclusiveOutsideAtomic` 在树里为零；全部原生算子的记录只有一处来源。
 - **R4 四种写法**：2.5 的检查、方括号子句、`uses only` 与选择项、形参引用。`UsesPromiseViolated` 的帮助正文与 `docs/diagnostics.md`、教程按新口径重写；`err_promise_through_parameter.cml` 的期望改为"实参纯时接受、有写时在调用处拒绝"。
 - **R5 处处实例化**：普通参数、字段、容器元素都按资源实例化，删 `readUnknownValue` 对程序内函数值的保守读法（"全局"只留给宿主与无记录算子）。验收即 R0 第 1 组的目标值：
-  - 传纯函数时 `f(x)` 与两次打印之间没有顺序边，传打印函数时有两条，两种参数写法相同；
+  - 看 `with_log` 实例里 `f(x)` 这个调用节点自己的顺序边与同步边，不看全图边数（全图还含 `sync` 块与 `GATE` 的边）：传纯函数时它与两次打印之间没有边；传打印函数时它排在两次打印之间，前后各一条；传写文件函数时它与两次打印之间没有边。上下文参数与普通参数两种写法逐条相同；
   - `Map` 取出的函数值按并集排序；
   - 宿主回调按全局。
 
