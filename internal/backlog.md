@@ -4651,3 +4651,28 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   ```
   **性质**：真红（可移植性：今天能编过是靠标准库传递包含的运气），**可机械修**（脚本自带 `--fix`）。宿主与本机读数逐字一致。
   **处置**：等决策者一句话；我的默认是“排一条小车用 `--fix` 补，再人工核这 5 个文件的 diff 只有加包含行”。
+
+- **`C-1208-392`（12-08 夜，构建机整盘只读测量的结论：**“1.2T 在 home 以外”这个前提不成立**）**
+  读数（`tangshan88`，22:01，**量时有 run 在跑**，load 40.98；只读、零提权）：
+  ```
+  df -P -h /        : /dev/sdd2 1.8T 1.4T 307G 82%  /
+  du -xsb /*  前 15 : /home 824G(883702919377) /opt 24G /var 24G /mnt 22G /tmp 20G /usr 19G /root 591M
+  du -xsb /home/*   : ycheng 248G  zjwei 190G  zcwang 115G  rrshi 58G  lycheng 55G  xmshi 44G …
+  zjwei 一层        : camel-work 82G  projects 27G  camel-eval 27G
+  可疑项            : /var/lib/docker 4KB  /var/lib/containerd 4KB  /var/log 6.0G  /tmp 20G  /usr/local 4.7G
+  inode            : / 24% 用，剩 9007 万 —— 不是瓶颈
+  另一块盘          : /dev/sdc 11T 9.1T 88% /mnt/data3（**不是我们的盘，不动**）
+  ```
+  **三条要改的说法**：① home 不是 176G，**`/home` 一共 824G**，我们（`zjwei`）**190G**，另约 **634G 是别的账号**；② home 以外的大头只有 `/opt 24G`、`/var 24G`、`/mnt 22G`、`/tmp 20G`、`/usr 19G`；③ **`du` 合计约 998G，而 `df` 报 Used 1.4T ⇒ 约 0.4T 未落位**——已排除别的文件系统（`-x` 挡住）、inode、权限（`du` 被拒 3305 行，多为 `/home/xmshi/tmp/v37_upload/*`，故别人家尺寸是下限）。**最可能的形状是“已删除但被进程打开的文件”或文件系统保留**，要 `lsof +L1` 一类口径才能落位，**需要 sudo（无免密，未提权）**。
+  **注**：`zjwei` 的 `camel-work` 20 点记 108G、22 点读 82G——**两个时刻不同，中间的 `-Clean`/存档变化不是我做的**，只记事实。
+  **处置**：报决策者（转负责人）；**0.4T 要不要落位、用不用 sudo，归负责人**。
+
+- **`C-1208-393`（12-08 夜，`nodevm.cpp` 含一个裸 NUL 字节，整个文件被当 binary）：**
+  ```
+  src/stdlib/std/nvm/nodevm.cpp 第 776 行注释里有一个 0x00：
+    "// stored kind is -- a removed place would be named ␀ there instead of the 255 it"
+  引入者：03ba3d5df3（同一笔也丢掉了第一行 copyright）——前一笔 a2e14fbf58 无 NUL。
+  后果：任何按文本处理的工具（edit / diff 的文本态 / 某些语言服务器）在这个文件上行为不同；
+        lane 改它时只能按字节插一行。
+  ```
+  **处置**：已派把该字符换成 ASCII 的 `NUL`（与句意一致，不再让文件成 binary），并先扫全仓“含 NUL 的文件数”。
