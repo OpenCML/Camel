@@ -278,6 +278,35 @@ const rule = (id) => RULES.find((r) => r.id === id)
     fs.rmSync(sandbox, { recursive: true, force: true })
 }
 
+// ---- the three hot-loaded files import only Node built-ins -------------------------------------
+// The plugin writes each of rules.js, measure.js and items.js into its hot directory as a single
+// `<name>-<blob>.mjs` and imports it from there (index.js, `reloadHot`), so a neighbour is not under a
+// name a relative specifier could resolve: a relative import fails on the next hot reload, not in a
+// test that copies the closure along. The contract is therefore checked on the three files alike, and
+// it is checked here rather than assumed, so the day one of them gains a neighbour import it is this
+// line that says so.
+{
+    const specifiers = (text) => [
+        ...text.matchAll(/^\s*import\s+['"]([^'"]+)['"]/gm),
+        ...text.matchAll(/^\s*import\s+[\s\S]*?\sfrom\s+['"]([^'"]+)['"]/gm),
+        ...text.matchAll(/^\s*export\s+[\s\S]*?\sfrom\s+['"]([^'"]+)['"]/gm),
+        // The dynamic form is the same failure in another syntax: `import(pathToFileURL(...))` names an
+        // absolute URL and is fine, so only a literal in the parenthesis is taken.
+        ...text.matchAll(/import\s*\(\s*['"]([^'"]+)['"]/g),
+    ].map((m) => m[1])
+    const offenders = []
+    for (const file of ['rules.js', 'measure.js', 'items.js']) {
+        for (const specifier of specifiers(fs.readFileSync(path.join(plugin, file), 'utf8'))) {
+            if (!specifier.startsWith('node:')) offenders.push(`${file} imports ${specifier}`)
+        }
+    }
+    check(
+        'the hot-loaded files (rules.js, measure.js, items.js) import only node: built-ins',
+        offenders.length === 0,
+        `${offenders.join('; ')} -- the plugin loads this file as a single hashed copy in its hot directory, so a relative import cannot resolve there`,
+    )
+}
+
 // ---- a git that cannot answer with `merge-tree --write-tree` is not "not in the line" ------------
 // git 2.38 added the option and 2.34 (what the build host runs) refuses it. Refused, the question is
 // asked again through the patch ids `git cherry` compares, so a branch whose change landed under
