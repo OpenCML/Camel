@@ -43,6 +43,27 @@ std::string spelledKey(
 
 } // namespace
 
+ClauseWords readClauseWords(std::string_view written) noexcept {
+    ClauseWords words;
+    words.rest = written;
+    if (words.rest.starts_with("spelling")) {
+        words.spelling = true;
+        words.rest.remove_prefix(std::string_view("spelling").size());
+    }
+    for (;;) {
+        if (words.rest.starts_with("pure")) {
+            words.pure = true;
+            words.rest.remove_prefix(std::string_view("pure").size());
+        } else if (words.rest.starts_with("panic")) {
+            words.panic = true;
+            words.rest.remove_prefix(std::string_view("panic").size());
+        } else {
+            break;
+        }
+    }
+    return words;
+}
+
 ClauseReading readResourceClause(
     const ast::ResourceClauseLoad *written, std::span<const std::string_view> parameters) {
     ClauseReading reading;

@@ -34,6 +34,23 @@ class ResourceClauseLoad;
 
 namespace camel::parse {
 
+/// The words a clause writes before its resource list, and the text that follows them: `spelling`
+/// first if it is written, then `pure` and `panic` in any number and order, and what is left is the
+/// `uses` list or nothing at all. The clause's tokens run together without white space, so the
+/// words are told apart by prefix: a leading `pure` is the word, while `uses pure` (a resource of
+/// that name) starts with `uses`. Reading them is one place's job, not the parser's and a printer's
+/// each.
+struct ClauseWords {
+    bool spelling = false;
+    bool pure     = false;
+    bool panic    = false;
+    /// The clause's text after the words, at the character the last word ended on.
+    std::string_view rest;
+};
+
+/// Reads the words of a clause's text, leaving `rest` at the `uses` list (or the empty text).
+ClauseWords readClauseWords(std::string_view written) noexcept;
+
 /// A clause as the one representation reads it, plus the two words that belong to the clause but
 /// name no access (`panic`, `spelling`).
 struct ClauseReading {
