@@ -210,3 +210,23 @@ expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
 expect_diagnostic_line = 4
 expect_diagnostic_column = 1
 expect_output_contains = ["@numeric", "write '#[reassociate]'"]
+
+[[tests]]
+name = "permissions.nondeterministic_needs_grant"
+desc = "A call of an implementation whose declaration carries `#nondeterministic` is refused in code that grants nothing, and the message names the function the call writes, the operator and the permission (design principles 10.5, contract 6; 7.5). The definite implementation an operator would fall back on is not part of this check."
+kind = "negative"
+case = "../../../cases/compile/tags/nondeterministic_needs_grant.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::NondeterministicImplementationNotGranted"
+expect_diagnostic_line = 22
+expect_output_contains = ["flipped", "op/sub_l", "nondeterministic", "no definite implementation"]
+
+[[tests]]
+name = "permissions.nondeterministic_granted"
+desc = "The same call inside a function tagged `#nondeterministic` is allowed and runs the implementation the declaration names: the kernel subtracts where the body adds, so the printed value is the kernel's (design principles 10.5, contract 6; 7.5)."
+kind = "behavior"
+case = "../../../cases/compile/tags/nondeterministic_granted.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "granted=-4\n"

@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-355 diagnostics: 334 errors, 21 warnings. 15 carry a machine-applicable edit, 340 say why they carry none.
+356 diagnostics: 335 errors, 21 warnings. 15 carry a machine-applicable edit, 341 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -303,6 +303,7 @@ prints one entry.
 | `0x03000234` | [SemanticDiag::BodyGivesNoValue](#bodygivesnovalue) | Error | no |
 | `0x03000235` | [SemanticDiag::RuntimeNotInstalled](#runtimenotinstalled) | Error | no |
 | `0x03000236` | [SemanticDiag::ValueWhereTypeRequired](#valuewheretyperequired) | Error | no |
+| `0x03000237` | [SemanticDiag::NondeterministicImplementationNotGranted](#nondeterministicimplementationnotgranted) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -9874,6 +9875,44 @@ A `constas` parameter is a compile-time value and a dimension name is one too, s
 type Bad<T, constas n: int> = n
 
 func main() sync {
+}
+```
+
+### NondeterministicImplementationNotGranted
+
+`0x03000237` · Error · `SemanticDiag::NondeterministicImplementationNotGranted`
+
+**Fix**
+
+None: choice: granting the permission or calling another operator is the writer's decision
+
+**Message**
+
+```text
+The call of '{0}' reaches the operator '{1}', which is declared '{2}', and this code grants no '{2}' permission: '{1}' has no definite implementation to take.
+```
+
+**Help**
+
+```text
+A declaration that carries '#{2}' says its implementation's result may change with the schedule (design principles 10.5, contract 6: a faster nondeterministic implementation, a GPU atomic reduction and the like), and the definite implementation of an operator stays its spec. A call of such an implementation is a use of the permission, so it may only appear in code that grants it: a permission tag marks the code it grants to (7.5), and a call site outside that code uses a permission it was not granted. Grant '#{2}' on the function or on the block that holds the call, or call an operator that has a definite implementation.
+```
+
+**Example** (`test/cases/compile/tags/nondeterministic_needs_grant.cml`, run as `camel test/cases/compile/tags/nondeterministic_needs_grant.cml`)
+
+```camel
+#op(':op/sub_l')
+#nondeterministic
+func sub_kernel(a: int, b: int) => int
+
+#impl(sub_kernel)
+export func flipped(a: int, b: int) => int {
+    return a + b
+}
+
+func main() sync {
+    let value = flipped(19, 23)
+    'ungranted={}'->format<value>->println
 }
 ```
 
