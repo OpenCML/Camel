@@ -46,7 +46,12 @@ print_fd=0
 
 die() { echo "host-slots: $*" >&2; exit 2; }
 
-command -v flock >/dev/null 2>&1 || die "flock is not on this host; the slots are files locked by flock"
+# The slots are files locked by `flock`, and a host without it cannot hold one. Asked where a lock is
+# taken rather than at the top of the file: fingerprinting a tree takes no lock, and the check that
+# copies a tree into a slot must be able to ask for it on a machine that has no flock.
+need_flock() {
+    command -v flock >/dev/null 2>&1 || die "flock is not on this host; the slots are files locked by flock"
+}
 
 # The highest slot a caller of this class may take. Slot 0 is the reserved one.
 first_index() {
@@ -64,6 +69,7 @@ path_of() { echo "$slot_dir/$1-$2.lock"; }
 
 # Which slots of this kind are held now, one per line: "<index> <pid> <command>".
 held() {
+    need_flock
     local k="$1" i f holder
     for i in 0 1 2; do
         f=$(path_of "$k" "$i")
@@ -85,6 +91,7 @@ held_by() {
 }
 
 take() {
+    need_flock
     local k="$1" i f first tries
     first=$(first_index)
     while :; do
@@ -109,6 +116,35 @@ take() {
             echo "host-slots: every $k slot this caller may take is held; waiting" >&2
         sleep "${CAMEL_SLOT_POLL:-5}"
     done
+}
+
+# --- the tree a build directory came from ------------------------------------------------------
+# A build directory is only worth keeping for the sources it was configured from: objects built from
+# one tree can satisfy another tree's link (a symbol that exists in the old sources, or an older shape
+# of a header) and the failure reads as a defect in the new tree. So the tree is fingerprinted, by
+# content and not by time: a file whose content changed can carry a time older than the object built
+# from it, and only the content says it changed.
+#
+# The fingerprint is the checksum of one archive of the tree, with the times taken out of its headers
+# and its entries in name order, so the same content fingerprints the same however its files' times
+# differ, and one changed file fingerprints differently. The archive is left where the caller asked
+# for it: the caller extracts those same bytes into the slot, so the fingerprint describes exactly
+# what was copied rather than a second read of the tree. `<exclude>` entries are the directories the
+# caller keeps out of the copy (a build directory and an install are the slot's, not the tree's).
+tree_fingerprint() {
+    local src="$1" tarfile="$2" excludes=""
+    shift 2
+    [ -d "$src" ] || die "no source directory '$src'"
+    [ -n "$tarfile" ] || die "tree-fingerprint needs a file to write the archive to"
+    for one in "$@"; do
+        excludes="$excludes --exclude=$one"
+    done
+    # shellcheck disable=SC2086  # the excludes are separate words by construction
+    # `--force-local`: a path with a drive letter in it is a file, not `host:file` -- the check that
+    # reads this function runs on the workstation as well as on the host.
+    tar -C "$src" -cf "$tarfile" --force-local --mtime=@0 --sort=name $excludes . ||
+        die "could not pack '$src'"
+    sha256sum "$tarfile" | cut -d' ' -f1
 }
 
 # --- self-test ---------------------------------------------------------------------------------
@@ -180,6 +216,37 @@ st_lane_waits_for_zero() {
     [ "$rc" = 124 ] && [ "$zero" = 0 ]
 }
 
+# One tree packed twice fingerprints the same, and a tree with one changed file does not -- the file
+# in that second copy carries a time older than the first copy's, which is the case the time-based
+# answer gets wrong.
+st_same_tree_same_fingerprint() {
+    local a b one two
+    a="$st_dir/tree-a"; b="$st_dir/tree-b"
+    mkdir -p "$a/src" "$b/src"
+    printf 'int answer() { return 1; }\n' > "$a/src/one.cpp"
+    mkdir -p "$a/src/deep"; printf 'int deep() { return 2; }\n' > "$a/src/deep/two.cpp"
+    cp -a "$a/." "$b/"
+    sleep 1
+    touch "$b/src/one.cpp" "$b/src/deep/two.cpp"
+    one=$(bash "$0" tree-fingerprint "$a" "$st_dir/a.tar") || return 1
+    two=$(bash "$0" tree-fingerprint "$b" "$st_dir/b.tar") || return 1
+    [ -n "$one" ] && [ "$one" = "$two" ]
+}
+
+st_changed_content_differs() {
+    local a c one three
+    a="$st_dir/tree-a"; c="$st_dir/tree-c"
+    mkdir -p "$a/src" "$c/src"
+    printf 'int answer() { return 1; }\n' > "$a/src/one.cpp"
+    cp -a "$a/." "$c/"
+    printf 'int answer() { return 3; }\n' > "$c/src/one.cpp"
+    # Older than the first copy's file: a time-based comparison would call this file unchanged.
+    touch -d '2001-01-01 00:00:00' "$c/src/one.cpp" 2>/dev/null || touch -t 200101010000 "$c/src/one.cpp"
+    one=$(bash "$0" tree-fingerprint "$a" "$st_dir/a.tar") || return 1
+    three=$(bash "$0" tree-fingerprint "$c" "$st_dir/c.tar") || return 1
+    [ -n "$one" ] && [ -n "$three" ] && [ "$one" != "$three" ]
+}
+
 self_test() {
     st_dir=$(mktemp -d "${TMPDIR:-/tmp}/host-slots-selftest.XXXXXX") || die "cannot make a scratch slot directory"
     trap 'rm -rf "$st_dir"' EXIT
@@ -187,11 +254,17 @@ self_test() {
     st_check "a reserved caller is given slot 0" [ "$(st_index build --reserved)" = 0 ]
     st_check "slot 0 goes to the next run as the build's process exits, not on a poll" st_returns_at_once
     st_check "a lane caller does not take slot 0 while the seat holds it" st_lane_waits_for_zero
+    st_check "one tree packed twice fingerprints the same whatever its files' times" st_same_tree_same_fingerprint
+    st_check "a changed file fingerprints differently even with an older time" st_changed_content_differs
     echo "selftest: $st_checks checks, $st_failed failed"
     [ "$st_failed" = 0 ]
 }
 
 case "${1:-}" in
+    tree-fingerprint)
+        shift
+        tree_fingerprint "$@"
+        ;;
     self-test)
         self_test
         exit $?
