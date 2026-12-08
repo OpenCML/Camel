@@ -101,6 +101,15 @@
 # a reading may be kept with `exit=unknown` and no push may follow it. The registry entry says
 # `exit=7 phase=unknown`.
 #
+# 10 means **this run was asked to stop and said so itself**: a `-Cancel` wrote a stop request naming
+# the run, the run read it in the loop that was already waiting on its stream, ended that side, printed
+# `state=cancelled` and exited 10. It is not a red build and not a reading: what it printed before the
+# stop is above, and a caller that only needs to know "no verdict" has its answer. The `-Cancel` is the
+# other half: it writes the request and waits, and only a run that does not answer within the grace
+# gets the old ending (freeze, TERM, KILL) -- that one is recorded as `cancelled-forced`, a different
+# word because nothing in it was the run's own answer. A forced end is never 10 at the run's own
+# hand: the process was killed, and its exit status is the killer's.
+#
 # --- where the machine-specific values live ---------------------------------
 # Nothing in this file names a host, a drive or a user's home. The ssh alias, the ssh/scp binaries,
 # the directory holding the panel's state files, and the host's own layout (work root, bare
@@ -2279,6 +2288,7 @@ if ($Cancel) {
 
     $registryPath = Join-Path $cfg.stateDir 'run-registry.jsonl'
     $ended = 0
+    $targets = @()
     if (Test-Path $registryPath) {
         # One line per snapshot and several per run, so the last line per pid is the row to read.
         $rows = @{}
@@ -2305,10 +2315,92 @@ if ($Cancel) {
                 Write-Host ("[camel-remote] -Cancel: pid {0} is alive but its command line does not name camel-remote.ps1; not ending it ({1})" -f $row.pid, $cmdLine)
                 continue
             }
-            Write-Host ("[camel-remote] -Cancel: ending this workstation's side of the run, pid {0} (run {1}, phase {2})" -f $row.pid, $row.runId, $row.phase)
-            $null = & taskkill.exe /T /F /PID $row.pid 2>&1
-            $ended++
+            $targets += $row
         }
+    }
+
+    # The first half is a request, not a kill. Each run that may be stopped is asked to stop by a file
+    # named for it under `cancel-requests/` in stateDir -- the run reads it in the loop that is already
+    # waiting on its own stream -- so that the run itself ends its side, prints `state=cancelled` and
+    # exits 10. The word proves the run answered: a killed process cannot say a word.
+    $requestDir = Join-Path $cfg.stateDir 'cancel-requests'
+    $requested = @()
+    foreach ($target in $targets) {
+        $null = New-Item -ItemType Directory -Path $requestDir -Force -ErrorAction SilentlyContinue
+        $requestPath = Join-Path $requestDir ("{0}.stop" -f $target.runId)
+        try {
+            [System.IO.File]::WriteAllText($requestPath, ("requested {0}`n" -f (Get-Date).ToString('o')))
+        } catch {
+            Write-Host ("[camel-remote] -Cancel: could not write the stop request for run {0} ({1}); it will be ended as before" -f $target.runId, $_)
+        }
+        Write-Host ("[camel-remote] -Cancel: asked run {0} (pid {1}, phase {2}) to stop: it ends itself and reports state=cancelled (exit 10)" -f $target.runId, $target.pid, $target.phase)
+        $requested += [pscustomobject]@{ row = $target; request = $requestPath; answered = $false }
+    }
+
+    # The second half is the wait for that answer. `state=cancelled` in the registry is the run saying
+    # it; a pid that is gone is not an answer, and neither is a word this script writes on the run's
+    # behalf. When the registry cannot be read at all, the wait ends at once and every target is ended
+    # the old way -- a `-Cancel` that cannot hear the answer still stops the run.
+    if ($requested.Count -gt 0) {
+        $graceSeconds = 30
+        $registryReadable = Test-Path -LiteralPath $registryPath
+        if (-not $registryReadable) {
+            Write-Host "[camel-remote] -Cancel: the run registry is not there, so no run's own answer can be heard; every run that may be stopped is ended as before"
+        }
+        $deadline = (Get-Date).AddSeconds($graceSeconds)
+        while ($registryReadable -and (Get-Date) -lt $deadline) {
+            $pending = @($requested | Where-Object { -not $_.answered })
+            if ($pending.Count -eq 0) { break }
+            foreach ($one in $pending) {
+                $answered = $false
+                try {
+                    foreach ($line in (Get-Content -Path $registryPath -ErrorAction SilentlyContinue)) {
+                        if ([string]::IsNullOrWhiteSpace($line)) { continue }
+                        $row = $null
+                        try { $row = $line | ConvertFrom-Json } catch { continue }
+                        if ($null -eq $row.runId -or "$($row.runId)" -ne "$($one.row.runId)") { continue }
+                        if ($row.state -eq 'cancelled') { $answered = $true; break }
+                    }
+                } catch { }
+                if ($answered) { $one.answered = $true }
+            }
+            Start-Sleep -Milliseconds 250
+        }
+    }
+
+    # The third half is what did not answer: ended as before, and recorded under a different word.
+    # Nothing here is the run's own answer -- the process was killed -- so the row says
+    # `cancelled-forced`, and a reader that sees the two words knows which happened.
+    foreach ($one in $requested) {
+        if ($one.answered) {
+            Write-Host ("[camel-remote] -Cancel: run {0} answered: it reports state=cancelled and exits 10; its process is left to finish on its own" -f $one.row.runId)
+            $ended++
+            if (Test-Path -LiteralPath $one.request) { Remove-Item -LiteralPath $one.request -Force -ErrorAction SilentlyContinue }
+            continue
+        }
+        Write-Host ("[camel-remote] -Cancel: run {0} did not answer within {1} s; ending it as before, and recording that as cancelled-forced" -f $one.row.runId, $graceSeconds)
+        $null = & taskkill.exe /T /F /PID $one.row.pid 2>&1
+        try {
+            $forcedRow = @{}
+            foreach ($key in $one.row.PSObject.Properties.Name) { $forcedRow[$key] = $one.row.$key }
+            $forcedRow['state'] = 'cancelled-forced'
+            $forcedRow['phase'] = 'cancelled-forced'
+            # Not 10: the process was killed, so its exit code is the killer's and not the run's.
+            # A word that claimed 10 here would be this script answering for the run.
+            $forcedRow['exit'] = $null
+            $forcedRow['finishedAt'] = (Get-Date).ToString('o')
+            $forcedRow['updatedAt'] = (Get-Date).ToString('o')
+            $forcedMutex = New-Object System.Threading.Mutex($false, 'Global\CamelRunRegistry')
+            try {
+                [void](Add-RunRegistryRow -Path $registryPath -Mutex $forcedMutex -Row $forcedRow)
+            } finally {
+                $forcedMutex.Dispose()
+            }
+        } catch {
+            Write-Host ("[camel-remote] -Cancel: could not record cancelled-forced for run {0} ({1})" -f $one.row.runId, $_)
+        }
+        if (Test-Path -LiteralPath $one.request) { Remove-Item -LiteralPath $one.request -Force -ErrorAction SilentlyContinue }
+        $ended++
     }
     if ($ended -eq 0) {
         Write-Host "[camel-remote] -Cancel: no camel-remote.ps1 process of this workstation is running for checkout $cancelCheckout"
@@ -6836,6 +6928,13 @@ exit `$code
     # tell them apart on its own.
     $silentStage = 'the plan'
     $draining = $false
+    # A `-Cancel` elsewhere asks this run to stop by leaving a file named for this run's id under
+    # `cancel-requests/` in stateDir. The request is read here, in the loop that already waits on the
+    # stream: the run then ends this side itself, says `state=cancelled` and exits 10, so the caller
+    # gets a word of its own instead of a killed process's exit status. The canceller force-kills only
+    # when the file goes unanswered past its grace, and that case is recorded as `cancelled-forced`.
+    $cancelRequestPath = Join-Path $cfg.stateDir ("cancel-requests\{0}.stop" -f $run.runId)
+    $cancelRequested = $false
 
     while ($true) {
         $arrived = $false
@@ -6882,10 +6981,26 @@ exit `$code
             $streamTimedOut = $true
             break
         }
+        if ($cancelRequested -eq $false -and (Test-Path -LiteralPath $cancelRequestPath)) {
+            # The request is taken once. The run is the one that says it stopped: the file is removed
+            # (so a later run of the same id does not inherit it), this side of the stream is ended,
+            # and the code below is the cancel's own. The host side ends with this side, exactly as it
+            # does when this process is killed -- the watchdog's own rule.
+            $cancelRequested = $true
+            Remove-Item -LiteralPath $cancelRequestPath -Force -ErrorAction SilentlyContinue
+            Write-Host ("[camel-remote] a -Cancel asked this run to stop (run {0}): ending this side of the stream, and the run reports state=cancelled itself" -f $run.runId)
+            Stop-HostProcess $streamProc
+            break
+        }
         Start-Sleep -Milliseconds 150
     }
 
-    if ($null -ne $streamExit) {
+    if ($cancelRequested) {
+        # The request was read and this side of the stream is already ended. The code is the cancel's
+        # own: not the cut session's, and not a red build's -- a cancelled run is not a failed run.
+        $code = 10
+        if (-not $streamProc.HasExited) { Stop-HostProcess $streamProc }
+    } elseif ($null -ne $streamExit) {
         # The marker is the run's own report of its exit code. It is taken and the session is cut:
         # waiting for the channel to close is exactly what this cannot do.
         $code = $streamExit
@@ -6938,6 +7053,14 @@ exit `$code
         $run.state = $notBuilt.State
     }
     if ($null -eq $run.state) { $run.state = 'read' }
+    # A run that answered a stop request says so in its own word, whatever it had built or planned by
+    # then: `read` would claim it read something to the end, and `fail` would claim something went
+    # wrong. The word and the sentence both come from the one place that classifies such endings.
+    if ($cancelRequested) {
+        $notBuilt = Get-CamelNotBuiltState -CancelledByRequest
+        $run.state = $notBuilt.State
+        $code = 10
+    }
     $run.finishedAt = $finishedAt.ToString('o')
     $run.exit = $code
     # `unknown` is the third state and not a shade of either: a record that says `exit 0` or `exit 1`
