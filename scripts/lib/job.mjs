@@ -429,7 +429,7 @@ export class Children {
      * label and the limit: the worker's heartbeat says nothing about a child, so only this limit
      * stops one that hangs.
      */
-    run(commandLine, { label, cwd, env, limitSeconds }) {
+    run(commandLine, { label, cwd, env, limitSeconds, onLine }) {
         return new Promise((resolve, reject) => {
             const logPath = path.join(this.dir, 'worker.log')
             fs.appendFileSync(logPath, `${new Date().toISOString()} [${label}] ${commandLine}\n`)
@@ -445,11 +445,30 @@ export class Children {
                 windowsHide: true,
             })
             const log = fs.createWriteStream(logPath, { flags: 'a' })
+            // A caller that wants the child's lines as they arrive (the layer run, which reads the plan
+            // it is in) gets them here; what it does with one is not this method's business, and a
+            // throw there must not stop the log.
+            let pending = ''
+            const lines = (chunk) => {
+                if (!onLine) return
+                pending += String(chunk)
+                const parts = pending.split('\n')
+                pending = parts.pop() ?? ''
+                for (const one of parts) {
+                    try {
+                        onLine(one)
+                    } catch {
+                        /* a reader that throws is not the child's failure */
+                    }
+                }
+            }
             let open = 2
             const drained = () => {
                 open -= 1
                 if (open === 0) log.end()
             }
+            child.stdout.on('data', lines)
+            child.stderr.on('data', lines)
             child.stdout.pipe(log, { end: false })
             child.stderr.pipe(log, { end: false })
             child.stdout.on('end', drained)
