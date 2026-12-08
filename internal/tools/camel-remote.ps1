@@ -4145,8 +4145,17 @@ else
             # different reason than the one recorded, which was this reading's own error.
             gpu_why=`$(grep -ohE 'code=0x[0-9A-Fa-f]{8}' "`$gpu_dir/output.txt" "`$gpu_dir/stdout.txt" "`$gpu_dir/stderr.txt" 2>/dev/null | head -n 1 | sed 's/^code=//')
             if [ -z "`$gpu_why" ]; then
+                # The assertion's own words, kept as words: a run of whitespace -- a newline in the
+                # middle of the sentence, the indent under it -- becomes one space, and nothing else
+                # is rewritten. Quotes, colons and the `key=value` pairs stay, because folding
+                # punctuation into dashes made the next key name read as the previous one's value:
+                # `{"body":"host","body_fact":"","gpu":0}` collapsed to `body-host-body-fact-gpu-`,
+                # and a night's readings said `body_fact` was `gpu`. Cut to 80 characters: the
+                # sentence's own words name what the case is about, and the reason has to stay short
+                # enough for the one line the evidence record travels on. A `;` separates cases on
+                # that line, so it becomes a space here rather than splitting one reason in two.
                 gpu_why=`$(grep -ohE 'AssertionError: .*' "`$gpu_dir/output.txt" "`$gpu_dir/stdout.txt" "`$gpu_dir/stderr.txt" 2>/dev/null | head -n 1 |
-                    sed -e 's/^AssertionError: *//' -e 's/[^A-Za-z0-9]\{1,\}/-/g' -e 's/^-*//' | cut -c1-40)
+                    sed -e 's/^AssertionError: *//' -e 's/[[:space:]]\{1,\}/ /g' -e 's/;/ /g' -e 's/^ //' -e 's/ *$//' | cut -c1-80)
             fi
             # A plan-level exact-output assertion prints neither a code nor an assertion, so the two
             # sides of its comparison are read from the test's own record: `meta.json` carries
