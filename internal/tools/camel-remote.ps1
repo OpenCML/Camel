@@ -5345,8 +5345,8 @@ echo "[camel-remote] run name: $runName"
 # like a broken tree rather than a variable that did not travel (measured, 2026-11-24).
 export R
 # Which slots this run holds, said every time that answer changes. Said once, here, before any slot is
-# taken, the line always reads `none/none`, and the tool consumes it (it becomes the registry row's
-# `slots`) so nobody sees it either way. A run's slots change twice -- the build slot at the build, the
+# taken, the line always reads none/none, and the tool consumes it (it becomes the registry row's
+# slots) so nobody sees it either way. A run's slots change twice -- the build slot at the build, the
 # test slot at the plan -- so the same line is said at those two points. It is written out twice rather
 # than as a shell function because the plan's half runs in a bash of its own, where a function of this
 # script does not exist.
@@ -5632,10 +5632,10 @@ if [ '$NoBuild' != 'True' ]; then
     # path of the source directory in its cache, so a build directory can only be reused by sources at
     # that same path. So a slot keeps the tree it builds, at `~/<workroot>/.slots/build-<slot>/`: the
     # lane's checkout is copied there -- everything but the two directories that are the slot's own,
-    # `build/` and `out/` -- and the rest of this run continues in the copy. What survives from the
-    # previous lane in this slot is `build/` and `out/`; `ccache` turns its compiles into hits.
+    # build/ and out/ -- and the rest of this run continues in the copy. What survives from the
+    # previous lane in this slot is build/ and out/; ccache turns its compiles into hits.
     #
-    # The copy is `tar`, not `rsync`: tar is on this host for certain (a run's untracked files already
+    # The copy is tar, not rsync: tar is on this host for certain (a run's untracked files already
     # travel through it) and rsync is not installed everywhere here.
     slot_tree="`$HOME/$($cfg.hostWorkRoot)/.slots/build-`${CAMEL_SLOT_BUILD_INDEX:-unknown}"
     if [ "`$slot_tree" = "`$HOME/$($cfg.hostWorkRoot)/.slots/build-unknown" ]; then
@@ -5646,7 +5646,7 @@ if [ '$NoBuild' != 'True' ]; then
     mkdir -p "`$slot_tree" || exit 2
     # Everything in the slot tree that is not the slot's own build or install goes: the previous
     # lane's sources, its test results (saved to the readings beside the checkouts when that run
-    # ended), and whatever a killed run left. `build/` and `out/` stay -- they are what the slot is.
+    # ended), and whatever a killed run left. build/ and out/ stay -- they are what the slot is.
     for slot_entry in "`$slot_tree"/*; do
         [ -e "`$slot_entry" ] || continue
         case "`$slot_entry" in
@@ -5669,7 +5669,7 @@ if [ '$NoBuild' != 'True' ]; then
     [ -n "`${CCACHE_BASEDIR:-}" ] && export CCACHE_BASEDIR="`$R"
     phase_mark slot-tree
     # A cache remembers absolute paths, and this checkout can be one build older than the file such a
-    # path names: a launcher the tree no longer carries stays in `build/CMakeCache.txt`, configure reads
+    # path names: a launcher the tree no longer carries stays in build/CMakeCache.txt, configure reads
     # the cached value instead of asking again, and nothing consults the wrapper until a unit is linked
     # -- so the build compiles and then ends at 127. A path the cache names and this tree does not have
     # is not this tree's cache: the directory is moved aside (the old configuration kept as evidence,
@@ -6036,7 +6036,7 @@ exit `$code
 "@
 
     # The script travels as a file: a string piped into `ssh bash -s` arrives with the pipe's
-    # encoding, and a CR before a newline makes `exit 0` fail with "numeric argument required".
+    # encoding, and a CR before a newline makes exit 0 fail with "numeric argument required".
     # The plan command, byte for byte. `camel-run plan` executes this file and holds the test slot for
     # as long as it runs, so the command the gate meant to run and the command that ran are the same
     # characters.
