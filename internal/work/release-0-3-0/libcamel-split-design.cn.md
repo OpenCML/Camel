@@ -73,7 +73,7 @@ Camel 主打静态类型，类型主要参与编译期构图，运行时不靠�
 
 | 种类 | 个数 | 位置 | 处理 |
 |---|---|---|---|
-| 内核头文件里出现编译器的类型名 | 3 个头 | `camel/core/context/context.h:53-54,174,563-566`（`SemanticRecorder`）；`camel/core/module/module.h:26-27,76`（`DraftGraphBuilder` 作模块的图载荷）；`camel/runtime/graph.h:96`（前置声明 `compile::gir`） | S1 改成不透明 |
+| 内核头文件里出现编译器的类型名 | 0 个头 | `camel/core/context/context.h:158,547`（语义记录器是不透明的 `void *`）；`camel/core/module/module.h:75`（模块的图载荷是 `shared_ptr<void>`）；`camel/runtime/graph.h` 不再前置声明 `compile::gir` | S1 改成不透明（已成立） |
 | 内建算子与 `std` 包含工具目录下的剖析器 | 9 条，3 个文件 | 内建算子的 `modules/profiler.cpp`（4）、`operators/profiler.cpp`（3），`std/fvm/gotovm.cpp`（2） | S1 剖析器进内核（已成立） |
 | 内建算子包含 `std` 的头 | 4 条，4 个文件 | `builtin/executors/builtin.cpp:8`、`builtin/operators/tagged.cpp:24`（`fault_isolation.h`）；`builtin/operators/struct.cpp:17`（`graph_runtime_support.h`）；`builtin/executors/std_pass_call.cpp:9`（`pass_call.h`） | S1 逐个切开（第 3.1 节） |
 | `std` 与 `tiles` 包含模块 `transforms` 的 `node_operator.h` | 8（`std` 2，`tiles` 6） | `std/cxx/opt/generic/generic.cpp:42`、`std/cml/cml.cpp:48`、`tiles/src/` 下 6 个文件；这个头 40 行，只包含内核的头 | S1 挪进内核 |
