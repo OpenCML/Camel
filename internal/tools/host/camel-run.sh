@@ -299,6 +299,12 @@ cmd_install() {
     # `<version> <sha256 of this script> <sha256 of the slot script>`: the version, and the bytes it is a
     # version of.
     printf '%s %s %s\n' "$sha" "$digest" "$slots_sum" > "$VERSION_FILE"
+    # The cache bound a run gives its build is that run's alone (`CCACHE_MAXSIZE`, exported while the
+    # build runs), and it goes away with the run. What a build outside a lane keeps is the cache's own
+    # configuration, and an unbounded cache grows until the disk the runs need is gone. Install writes
+    # the bound a run falls back to when the disk is not wide enough for the larger one, so the cache
+    # reaches that size and no further; a run with room for the larger bound still exports it.
+    if command -v ccache >/dev/null 2>&1; then ccache --set-config=max_size=20G || say "ccache: could not set the cache bound; the runs still bound their own cache"; fi
     echo "installed $sha (camel-run $digest, host-slots $slots_sum) at $(date -u +%Y-%m-%dT%H:%M:%SZ) (from $here; $([ "$changed" = 0 ] && echo 'unchanged' || echo "$changed file(s) replaced"))"
     say "installed: $INSTALLED and $INSTALL_DIR/host-slots.sh; the slots are $SLOT_DIR/{build,test}-{0,1,2}.lock"
 }

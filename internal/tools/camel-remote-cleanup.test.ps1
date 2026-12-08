@@ -221,11 +221,18 @@ Check 'the sweep keeps a ref it cannot date rather than removing it' `
 # checkout on a host with room, which is the one thing this pass must never do.
 Check 'the reclaim is called once' `
     (([regex]::Matches($srcText, 'reclaim_idle_checkouts "')).Count -eq 1) 'the reclaim is called more than once'
-$iFree = $srcText.IndexOf('if [ "`$freekb" -lt 5242880 ]; then')
+$iFree = $srcText.IndexOf('if [ "`$freekb" -lt ''$($MinFreeGb * 1048576)'' ]; then')
 $iCall = $srcText.IndexOf('reclaim_idle_checkouts "`$HOME')
 Check 'the reclaim runs only where the free space was read and found short' `
     ($iFree -ge 0 -and $iCall -gt $iFree -and ($srcText.Substring($iFree, $iCall - $iFree)).Length -lt 1200) `
     "free=$iFree call=$iCall"
+# The bound is a parameter, not a number written into the guard twice: a run cannot raise what it is
+# held to if the guard decides for it, and two copies of the number drift apart.
+Check 'the disk bound is the run parameter, not a literal' `
+    (($srcText.IndexOf('5242880') -lt 0) -and ([regex]::Matches($srcText, '\$MinFreeGb').Count -ge 2)) `
+    'the threshold is still a literal, or the parameter is not used'
+Check 'the refusal names the directories that hold the disk, read-only' `
+    ([regex]::IsMatch($srcText, '(?m)^\s*du -skx ')) 'no read-only listing of what holds the disk before the refusal'
 Check 'the dry-run switch reaches the host script' `
     (([regex]::Matches($srcText, '\$\(\$DryRun\.ToString\(\)\)')).Count -ge 1) 'the switch is not passed through'
 

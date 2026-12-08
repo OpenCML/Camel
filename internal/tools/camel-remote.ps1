@@ -43,11 +43,13 @@
 #     re-patched instead, because otherwise the run silently measures the earlier run's sources;
 #   * at the start of each run the host removes the checkouts whose worktree no longer exists here,
 #     prunes day-old scratch directories under /tmp, prints the free space it has, and refuses to
-#     build under 5 GB. Under that threshold it also reclaims the checkouts no run has touched for
-#     six hours (see `reclaim_idle_checkouts`), because the alternative is that every lane waits on
-#     one lane's finished build. What it never reclaims is a checkout a run holds or is inside, a
-#     `merge-seat-*` checkout, or anything the disk guard's own bookkeeping lives in; `-DryRun`
-#     prints that list and removes nothing.
+#     build under `-MinFreeGb` (five GB unless the run names another bound). Under that threshold it
+#     also reclaims the checkouts no run has touched for six hours (see `reclaim_idle_checkouts`),
+#     because the alternative is that every lane waits on one lane's finished build. A run that is
+#     still under the bound after the reclaim is refused, and the refusal names the five directories
+#     under the work root that hold the most, so the disk is freed where it is taken. What it never
+#     reclaims is a checkout a run holds or is inside, a `merge-seat-*` checkout, or anything the disk
+#     guard's own bookkeeping lives in; `-DryRun` prints that list and removes nothing.
 #
 #     A checkout now holds sources only: the 130-220 MB of `build/` is in a slot's tree, and there are
 #     three of those by construction. Nothing sweeps a slot's tree -- it is the cache the next lane in
@@ -533,6 +535,12 @@ param(
     # What it names is what the automatic pass itself would pick, because it is the same pass -- the switch
     # only turns its `rm` off. Refused with -Clean and -Cancel, which are removals of their own.
     [switch]$DryRun,
+    # The free space a run requires on the host, in GB. Below it the disk guard reclaims the checkouts
+    # no run has touched, and a run still below it after the reclaim is refused before anything is
+    # built -- with the directories that hold the disk named, so the person who has to free it knows
+    # where to look. Five is the bound every run was held to while the number was written into the
+    # guard instead of passed to it.
+    [ValidateRange(1, 1048576)][int]$MinFreeGb = 5,
     # End the run that holds this checkout's lock on the host -- the one whose host, pid, run id and
     # start time the lock records -- and end this workstation's own side of it, so the host's
     # watchdog does not go on believing somebody is waiting for the reading. This is what a person
@@ -5026,7 +5034,7 @@ freekb=`$(df -P -k "`$HOME" 2>/dev/null | awk 'NR==2{print `$4}')
 # start, and `df` answers it without walking the tree. The footprint of the checkouts is not measured
 # here: it walked every file under ~/camel-work (~50 s on a loaded host, once per run) for a number
 # that nothing gates on, and on a full disk those walks were what kept the run from starting.
-# ``[ "" -lt 5242880 ]`` is an error, not a small number: bash takes the else branch and the disk
+# ``[ "" -lt <the bound> ]`` is an error, not a small number: bash takes the else branch and the disk
 # guard silently does not run, which is a broken reading that looks like "there is room". Say so
 # instead, and never print the empty answer as '0 GB free'.
 case "`$freekb" in
@@ -5034,18 +5042,25 @@ case "`$freekb" in
         echo "[camel-remote] host: free space unknown (df answered '`$freekb'); the low-disk guard did not run"
         ;;
     *)
-        echo "[camel-remote] host: `$((freekb/1048576)) GB free"
+        echo "[camel-remote] host: `$((freekb/1048576)) GB free (a run needs '$($MinFreeGb)' GB)"
         # Under the threshold the reclaim runs before the verdict: what is idle on this host is often
         # enough, and a guard whose only advice is "go and run -Clean" turns one lane's disk problem into
         # every lane's afternoon. The reading is taken again afterwards, because what decides whether the
         # build may start is the free space now, not the number that asked for the reclaim.
-        if [ "`$freekb" -lt 5242880 ]; then
+        if [ "`$freekb" -lt '$($MinFreeGb * 1048576)' ]; then
 reclaim_readings "`$HOME/$($cfg.hostWorkRoot)/.readings" '$($readingsRefNames -join ' ')' '$($readingsRefTrusted)' '7' '$($DryRun.ToString())' '$HOME/$($cfg.hostWorkRoot)/.records'
             reclaim_idle_checkouts "`$HOME/$($cfg.hostWorkRoot)" '360' '$name' '$($DryRun.ToString())'
             freekb=`$(df -P -k "`$HOME" 2>/dev/null | awk 'NR==2{print `$4}')
-            echo "[camel-remote] host: `$((freekb/1048576)) GB free after the reclaim"
+            echo "[camel-remote] host: `$((freekb/1048576)) GB free after the reclaim (a run needs '$($MinFreeGb)' GB)"
             if [ '$($DryRun.ToString())' = True ]; then echo '[camel-remote] -DryRun: the reclaim above was a reading, not a removal; stopping before the build'; exit 3; fi
-            if [ "`$freekb" -lt 5242880 ]; then echo '[camel-remote] under 5 GB free on the host after the reclaim; run -Clean on the trees that are done'; exit 3; fi
+            if [ "`$freekb" -lt '$($MinFreeGb * 1048576)' ]; then
+                echo "[camel-remote] refusing to build: `$((freekb/1048576)) GB free on the host after the reclaim, under the '$($MinFreeGb)' GB this run needs. The five directories under ~/$($cfg.hostWorkRoot) that hold the most, on this file system only (a reading: nothing was removed):"
+                du -skx "`$HOME/$($cfg.hostWorkRoot)"/*/ 2>/dev/null | sort -rn | head -5 | while read -r held dir; do
+                    echo "[camel-remote]   `$((held/1024)) MB  `$(basename "`$dir")"
+                done
+                echo '[camel-remote] those directories belong to the runs that made them: run -Clean on the trees that are done'
+                exit 3
+            fi
         fi
         ;;
 esac
