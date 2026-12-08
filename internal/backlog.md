@@ -4486,3 +4486,7 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **处置**：**只打存档标签、不删枝**（`wip/rename-reduce-79ddd89b`、`wip/loop-readers-delete-73bec40c`；后者本来就有同名标签），分支留在本地，不落尖。**理由**：删枝要等车主交回或明说不要（铁律 12），而这两条没有车主可等；**存档是“先别丢”，不是“判它没用”**。
   **要它们回来时的入口**：接手人（或将来同一题的枝）先看 `git log -p <尖> -- test/cases/para/core/unordered_reduce_sum.cml`，判尖上那处改的是 `pairwise_fold` 还是仍写 `unordered_reduce`——**这是解 modify/delete 的唯一依据**；`loop-readers-delete` 的四份头文件要先看尖上新增的读者有没有读它删掉的东西，**不许把尖上的新读者一起删**。
   **分支闸读数**：`unmerged lane/` 15 → 这两条不落也不挡闸（<20）。
+
+- **`C-1208-376`（12-08 夜，一条“别随清理丢掉”的 sha）：本地 `wip/core-operator-uri-kernel` 里的 `20ee64f515`「conversions are declared under the name the core takes, and the core executor is loaded before it is asked」，其**“转换那一半”是 `C-1208-313` 与 `C-1208-360` 的材料**。
+  **事实**：车主换底 `core-operator-uri` 时做了 `rebase --onto`，A 那笔被 git 判 “patch contents already upstream” 自动丢弃（A 已落尖），枝上只剩 B ⇒ `afc3d3ba72..HEAD` = 1 笔、307 文件 +2069/−1940、`merge-tree rc=0`（树 `5563005bd3…`）、0 冲突。**`wip/core-operator-uri-kernel` 仍留着同题旧笔**（`9e8d583b1d`、`1c62318789`，最新 `20ee64f515`）；`git for-each-ref` 显示**远端没有任何引用包含它们**。
+  **要记的**：`20ee64f515` 这一笔**只存在于本地 wip 枝** ⇒ 若将来清理这条 wip 枝，**“转换那一半”的原始材料会一起消失**。清理前先把该 sha 的材料摘出来（或另有引用指向它），**不要只凭“它是 wip 枝”就删**。
