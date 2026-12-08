@@ -4762,3 +4762,9 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   - **锚**：判龄只看**普通文件**（`-type f`，且至少一个普通文件）——`.readings` 里目录 mtime 是复制那一刻，旧写法会把“目录”当新东西、判据恒判“还新”。**祖先保护**：一个 run 的任何一级父目录在被引用名单里就整条保留（把旧 run 从被引用的阅读里挖走，等于把那份阅读撕成两半）。
   - **教训（夹具同形）**：原 fixture 给目录也 `touch -d "10 days ago"`，把缺陷自己遮住；**真实归档里目录 mtime 是复制那一刻 ⇒ 夹具必须同形**。
   - 量纲：`du -sm` 与 `du -sb` 差约 23 GB，全是几百万小文件的块开销 ⇒ **真正省空间的是删目录，不是删大文件**；交回两种都要报。
+
+- **`C-1208-402`（12-08 夜，晋级 158 的两条新红，未认领 ⇒ 各开一条卡，先卡后发）：**
+  - 账：`8158` 例、红 `111`、**新红 2**、消失 0、`0/8` 重跑超时转绿；`5` 例因宿主没拿到 CPU 读数**判不了**（`modules.std/array.sort_reference`、`modules.ddpm_primitives/tiles.mixed_matmul.source.{nvm,fvm,jit}`、`benchmarks.rq3.rnn_residual`）；另有 1 例 `consistency.comprehension/each.race_with_a_function_value_arm_takes_one_of_the_arms.prl` **SIGSEGV**（本身是一条红，不是超时）。判词 `[done] new red` ⇒ **发布被新红挡住**。
+  - **新红 A**：`compile.tag_permissions permissions.nondeterministic_needs_grant`，判词 `exit status=fail`。用例由 `aa874c9ef1`（“gir: refuse a call of an implementation declared nondeterministic”）加进 `test/plans/feat/compile/tag_permissions.plan.toml`：期望 `exit=1`、`SemanticDiag::NondeterministicImplementationNotGranted`（第 22 行）、输出含 `flipped` / `op/sub_l` / `nondeterministic` / `no definite implementation`。**最可能的来源提交＝`aa874c9ef1` 自己**（它与用例同一笔；合并树上红 ⇒ 诊断没在“一分授予都没有”的代码里触发，或消息缺那四段）。**归属车道＝`lane/release-0-3-0-layer-builtin`**（该笔随它落地，批 1）。
+  - **新红 B**：`modules.autodiff grad_unexpanded_specialize.macro_simplify.nvm`，判词 `assertion verify_ms=54, status=fail`。`src/stdlib/autodiff/pullback.cpp` 在本轮范围内被改过两次——`e939177bfc`（去掉重复 include）、`d2b0bfb2e6`（把 transforms 读的面放到它读的问题旁边）。**最可能的来源提交＝`d2b0bfb2e6`**（`e939177bfc` 只删重复 include，不动面），**归属车道＝`lane/release-0-3-0-s1-moves`**。
+  - 处置：两条已由卡认领 ⇒ **`promote.mjs publish --job 20261208-150156-d4f6b7e5` 放行**；修由归属车道做，**不按名字撤销**。若某条查下去说不出来源，才单条二分。
