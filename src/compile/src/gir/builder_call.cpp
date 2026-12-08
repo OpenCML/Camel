@@ -1603,18 +1603,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // holds the call has to grant it: the tag grants to the code it marks (7.5). With
                 // the permission granted the call is what it always was -- the selection among
                 // implementations is not this check's business.
-                if (kernel->nondeterministic &&
-                    (numericPermissions_ & camel::core::sem::kNonDeterministic) == 0) {
-                    diags_->of(SemanticDiag::NondeterministicImplementationNotGranted)
-                        .atOrigin(gct->origin())
-                        .commit(
-                            calleeNameForMessage(kernel->uri),
-                            kernel->uri,
-                            std::string(
-                                camel::core::sem::permissionName(
-                                    camel::core::sem::kNonDeterministic)));
-                    throw BuildAbortException();
-                }
+                checkNondeterministicImplementation(*kernel, gct);
                 targetOperator = *resolved;
                 targetNode = currGraph_->addOperNode(targetOperator, 0);
                 stampPermissions(targetNode);
@@ -2054,6 +2043,14 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 &withInputs);
             if (res.has_value()) {
                 checkIndexAxis();
+                // A call that resolves in an `#impl` function's kernel group reaches the
+                // implementation: what its declaration grants is used here, so it is asked here
+                // too. A non-generic function's direct call arrives by this path (the name is a
+                // DREF to the kernel group), and a generic instance by the one above; both are
+                // the same use of the permission (design principles 10.4, 10.5).
+                if (std::optional<ImplKernel> kernel = implKernelOfGroup(ops); kernel.has_value()) {
+                    checkNondeterministicImplementation(*kernel, gct);
+                }
                 // The with arguments the rule took are the ones it completes (design principles
                 // 4.4: a parameter with a default may be left out).
                 for (const auto &[ruleUri, rule] : ops->resolvers()) {

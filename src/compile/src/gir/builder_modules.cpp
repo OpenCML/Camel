@@ -970,6 +970,41 @@ Builder::implKernelOfGraph(const compile_graph_ptr_t &graph) const {
     return found->second;
 }
 
+std::optional<Builder::ImplKernel> Builder::implKernelOfGroup(const oper_group_ptr_t &ops) const {
+    if (ops == nullptr) {
+        return std::nullopt;
+    }
+    // The group of a kernel is made for the one function that adopts it, so the record is found
+    // by the group a call resolved in: the call reaches the implementation, and this is the
+    // record that says what the implementation's declaration grants.
+    for (const auto &[graph, kernel] : implKernels_) {
+        if (kernel.group != nullptr && kernel.group.get() == ops.get()) {
+            return kernel;
+        }
+    }
+    return std::nullopt;
+}
+
+void Builder::checkNondeterministicImplementation(
+    const ImplKernel &kernel, const GCT::node_ptr_t &gct) {
+    if (insideImplBody()) {
+        // A call written in the `#impl` body itself stays a call of the semantic graph: the body
+        // is the semantics, not a use of the kernel's permission.
+        return;
+    }
+    if (!kernel.nondeterministic ||
+        (numericPermissions_ & camel::core::sem::kNonDeterministic) != 0) {
+        return;
+    }
+    diags_->of(SemanticDiag::NondeterministicImplementationNotGranted)
+        .atOrigin(gct->origin())
+        .commit(
+            calleeNameForMessage(kernel.uri),
+            kernel.uri,
+            std::string(camel::core::sem::permissionName(camel::core::sem::kNonDeterministic)));
+    throw BuildAbortException();
+}
+
 // The kernel group of an `#impl` function holds exactly the one rule a direct call of the
 // function resolves in, and its key is the kernel operator's URI: the declared name is what the
 // group says about the call, and the kernel's own name stays where it is written.
