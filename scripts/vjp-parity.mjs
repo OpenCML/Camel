@@ -1588,7 +1588,7 @@ const resultTypes = new Map() // operator URI -> the type its declaration states
 // transform recognising the key before the lookup. That difference stays in `engineOnly` with
 // its exemption row.
 const transformRecognised = (() => {
-    const header = path.join(ROOT, 'src', 'stdlib', 'transforms', 'node_operator.h')
+    const header = path.join(ROOT, 'src', 'kernel', 'include', 'camel', 'runtime', 'node_operator_view.h')
     let source
     try {
         source = fs.readFileSync(header, 'utf8')

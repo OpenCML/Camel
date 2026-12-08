@@ -37,9 +37,10 @@ using namespace camel::core::context;
 #include "camel/core/effect_trace.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/global_config.h"
-#include "camel/core/operator_table.h"
 #include "camel/core/mm.h"
 #include "camel/core/operator.h"
+#include "camel/core/operator_table.h"
+#include "camel/core/rtdata/fill.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/loop_frame.h"
@@ -594,7 +595,7 @@ slot_t trampolineBytecode(slot_t *slots, void *ctx, size_t pc) {
         for (size_t j = 0; j < wargs.size(); ++j) {
             fillValues.push_back(frame->get<slot_t>(wargs[j]));
         }
-        camel::execute::writeRuntimeFillSlots(srcObj, srcType, *fillSlots, fillValues);
+        camel::core::rtdata::writeRuntimeFillSlots(srcObj, srcType, *fillSlots, fillValues);
 
         slot_t result = reinterpret_cast<slot_t>(srcObj);
         if (bc.result != 0) {
@@ -866,7 +867,7 @@ slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc) {
                 for (const data_idx_t arg : wargs) {
                     fillValues.push_back(frame->get<slot_t>(arg));
                 }
-                camel::execute::writeRuntimeFillSlots(target, type, *fillSlots, fillValues);
+                camel::core::rtdata::writeRuntimeFillSlots(target, type, *fillSlots, fillValues);
                 result = reinterpret_cast<slot_t>(target);
                 break;
             }

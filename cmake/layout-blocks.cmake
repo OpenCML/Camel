@@ -176,7 +176,7 @@ set(CAMEL_LAYOUT_BLOCK_lib_module_ROOTS
     ${PROJECT_SOURCE_DIR}/src/stdlib/transforms/signatures
     ${PROJECT_SOURCE_DIR}/src/stdlib/tree
     ${PROJECT_SOURCE_DIR}/src/stdlib/types
-    ${PROJECT_SOURCE_DIR}/src/stdlib/verify
+    ${PROJECT_SOURCE_DIR}/src/stdlib/rewrite/verify
     ${PROJECT_SOURCE_DIR}/src/stdlib/vjp
 )
 set(CAMEL_LAYOUT_BLOCK_unplaced_ROOTS
@@ -292,7 +292,7 @@ set(CAMEL_LAYOUT_CATCHALL_ROOTS
     ${PROJECT_SOURCE_DIR}/src/stdlib/transforms/signatures
     ${PROJECT_SOURCE_DIR}/src/stdlib/tree
     ${PROJECT_SOURCE_DIR}/src/stdlib/types
-    ${PROJECT_SOURCE_DIR}/src/stdlib/verify
+    ${PROJECT_SOURCE_DIR}/src/stdlib/rewrite/verify
     ${PROJECT_SOURCE_DIR}/src/stdlib/vjp
     ${PROJECT_SOURCE_DIR}/src/parse/include
     ${PROJECT_SOURCE_DIR}/src/parse/src
@@ -507,7 +507,7 @@ function(camel_layout_block_links)
     get_property(_targets GLOBAL PROPERTY CAMEL_LAYOUT_BLOCK_TARGETS)
     foreach(_t IN LISTS _targets)
         target_link_libraries(${_t} PRIVATE
-            camel_options camel_warnings_libcamel fmt::fmt gtest::gtest
+            camel_options camel_warnings_libcamel fmt::fmt
             nlohmann_json::nlohmann_json Taskflow::Taskflow)
     endforeach()
 endfunction()

@@ -68,7 +68,6 @@ list(FILTER _ALL_SRC EXCLUDE REGEX "/src/parse/src/antlr/")
 set(LIBCAMEL_SRC ${_ALL_SRC})
 
 find_package(fmt REQUIRED)
-find_package(GTest REQUIRED)
 find_package(nlohmann_json REQUIRED)
 find_package(Taskflow REQUIRED)
 
@@ -268,7 +267,6 @@ target_include_directories(libcamel PUBLIC
 target_link_libraries(libcamel PRIVATE
     camel_options
     fmt::fmt
-    gtest::gtest
     nlohmann_json::nlohmann_json
     Taskflow::Taskflow
 )
@@ -318,7 +316,7 @@ endif()
 # CAMEL_PACKAGE_MINIMAL -- the full list minus the modules CAMEL_MINIMAL_DROPS names.
 set(CAMEL_ALL_MODULES
     io process math time random this fs hash re str env json para test_support
-    sim tensor tiles jit nn transforms autodiff laws ckpt bytes graph state verify rewrite onnx debug
+    sim tensor tiles jit nn transforms autodiff laws ckpt bytes graph state rewrite onnx debug
 )
 # The only place the minimal package's module set is written: what a minimal package leaves out is
 # the GPU back end, the deployment exporter, and the checkpoint library built on tensor, plus the
@@ -360,18 +358,24 @@ foreach(_module IN LISTS _camel_modules)
     add_subdirectory(src/stdlib/${_module})
 endforeach()
 
-# The link relations the modules declared, checked against the selected set. Each entry is
-# "<module>|<module it links>"; a dependent whose dependency is missing is a configure error naming
-# both, which is earlier than the link that would otherwise fail.
+# The link relations the modules declared, checked against what the build has. Each entry is
+# "<module>|<module it links>"; a dependent whose dependency is not in the build is a configure
+# error naming both, which is earlier than the link that would otherwise fail.
+#
+# The dependency counts as present when it is in the selected set, or when its target exists: the
+# Python module is added by the condition above the module loop rather than by the selection (its
+# headers decide whether it is built at all), so a module that links it -- `pyplot` -- names a
+# dependency the selection never lists. What makes the pair safe either way is the same thing: no
+# `<name>_cmo` target means no module of that name in this build.
 get_property(_camel_module_links GLOBAL PROPERTY CAMEL_MODULE_LINKS)
 foreach(_entry IN LISTS _camel_module_links)
     string(REPLACE "|" ";" _linked_pair "${_entry}")
     list(GET _linked_pair 0 _dependent)
     list(GET _linked_pair 1 _needed)
-    if(NOT _needed IN_LIST _camel_modules)
+    if(NOT _needed IN_LIST _camel_modules AND NOT TARGET ${_needed}_cmo)
         message(FATAL_ERROR
             "src/stdlib/${_dependent} links src/stdlib/${_needed} (LINK_MODULES in src/stdlib/${_dependent}/CMakeLists.txt), "
-            "and CAMEL_MODULES did not select it. Add ${_needed}, or drop ${_dependent} as well.")
+            "and this build has no ${_needed} module. Add ${_needed}, or drop ${_dependent} as well.")
     endif()
 endforeach()
 

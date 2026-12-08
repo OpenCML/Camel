@@ -7,9 +7,9 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/program.h"
-#include "src/stdlib/transforms/node_operator.h"
 #include "tiles/internal/lowering.h"
 #include "tiles/internal/regions.h"
 

@@ -29,9 +29,9 @@ using camel::core::rtdata::Int32;
 using camel::core::rtdata::Int64;
 using camel::core::type::Type;
 using camel::core::type::TypeCode;
+using camel::runtime::gc_node_ref_t;
 using camel::runtime::GCGraph;
 using camel::runtime::GCNode;
-using camel::runtime::gc_node_ref_t;
 using camel::runtime::GCOperBody;
 
 /// The reasons of the declared set. Each is one fixed sentence: the same rule outside the fragment
@@ -70,7 +70,8 @@ std::optional<Width> widthOf(const Type *type) {
 /// Why a value of this type is not translated: the reason names the class it belongs to. A whole
 /// tensor is one class (design 8.1: the property would be over every element at once), a floating
 /// width another (the floating theory's work -- and the question "is this floating point" is asked
-/// of the family, so `bf16` and `f16` are in it and not left out), and anything else is refused by its own name.
+/// of the family, so `bf16` and `f16` are in it and not left out), and anything else is refused by
+/// its own name.
 std::string uncoveredType(const Type *type) {
     if (type == nullptr) {
         return "the type of the value is not known";
@@ -275,13 +276,14 @@ class SideWalker {
             refuse(uncoveredType(node.dataType()));
             return nullptr;
         }
-        auto made    = std::make_shared<Term>();
-        made->kind   = Term::Kind::Constant;
-        made->width  = *width;
-        made->value  = *width == Width::Int32
-                           ? static_cast<uint64_t>(
-                                 static_cast<uint32_t>(camel::core::rtdata::fromSlot<Int32>(slots[index])))
-                           : static_cast<uint64_t>(camel::core::rtdata::fromSlot<Int64>(slots[index]));
+        auto made   = std::make_shared<Term>();
+        made->kind  = Term::Kind::Constant;
+        made->width = *width;
+        made->value =
+            *width == Width::Int32
+                ? static_cast<uint64_t>(
+                      static_cast<uint32_t>(camel::core::rtdata::fromSlot<Int32>(slots[index])))
+                : static_cast<uint64_t>(camel::core::rtdata::fromSlot<Int64>(slots[index]));
         return made;
     }
 
@@ -301,10 +303,10 @@ class SideWalker {
             refuse(uncoveredType(node.dataType()));
             return nullptr;
         }
-        auto made         = std::make_shared<Term>();
-        made->kind        = Term::Kind::Parameter;
-        made->width       = *width;
-        made->parameter   = static_cast<uint32_t>(index);
+        auto made       = std::make_shared<Term>();
+        made->kind      = Term::Kind::Parameter;
+        made->width     = *width;
+        made->parameter = static_cast<uint32_t>(index);
         if (index < names_.size()) {
             made->name = names_[index];
         }
@@ -361,11 +363,11 @@ class SideWalker {
                 return nullptr;
             }
         }
-        auto made    = std::make_shared<Term>();
-        made->kind   = found->kind;
-        made->width  = *width;
-        made->left   = operands.front();
-        made->right  = operands.size() > 1 ? operands[1] : nullptr;
+        auto made   = std::make_shared<Term>();
+        made->kind  = found->kind;
+        made->width = *width;
+        made->left  = operands.front();
+        made->right = operands.size() > 1 ? operands[1] : nullptr;
         return made;
     }
 
@@ -378,9 +380,7 @@ class SideWalker {
 
 } // namespace
 
-const char *widthName(Width width) {
-    return width == Width::Int32 ? "i32" : "int";
-}
+const char *widthName(Width width) { return width == Width::Int32 ? "i32" : "int"; }
 
 std::string render(const Term &term) {
     switch (term.kind) {
@@ -399,11 +399,11 @@ std::string render(const Term &term) {
     case Term::Kind::Remainder:
         break;
     }
-    const char *op = term.kind == Term::Kind::Add        ? " + "
-                     : term.kind == Term::Kind::Sub      ? " - "
-                     : term.kind == Term::Kind::Multiply ? " * "
-                     : term.kind == Term::Kind::Divide   ? " / "
-                                                         : " % ";
+    const char *op          = term.kind == Term::Kind::Add        ? " + "
+                              : term.kind == Term::Kind::Sub      ? " - "
+                              : term.kind == Term::Kind::Multiply ? " * "
+                              : term.kind == Term::Kind::Divide   ? " / "
+                                                                  : " % ";
     const std::string left  = term.left == nullptr ? std::string("?") : render(*term.left);
     const std::string right = term.right == nullptr ? std::string("?") : render(*term.right);
     return std::format("({}{}{})", left, op, right);
@@ -420,8 +420,7 @@ std::string Translation::column() const {
     if (!covered) {
         return uncoveredColumn(reason);
     }
-    std::string column =
-        std::format("integer scalar {}: {}", widthName(width), proposition());
+    std::string column = std::format("integer scalar {}: {}", widthName(width), proposition());
     if (conditional) {
         column += ", no premise yet";
     }
@@ -443,8 +442,8 @@ Translation translate(const camel::runtime::RuleSource &source) {
         return out;
     }
     // The class the rule's own parameters belong to is asked first: a tensor law is refused as a
-    // whole-tensor property and a floating law as an element type, not by whichever operator happens
-    // to stand at the top of its side.
+    // whole-tensor property and a floating law as an element type, not by whichever operator
+    // happens to stand at the top of its side.
     if (const std::string refused = parameterRefusal(lhs->view()); !refused.empty()) {
         out.reason = refused;
         return out;

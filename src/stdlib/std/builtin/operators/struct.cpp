@@ -8,13 +8,13 @@
 #include "camel/core/error/runtime.h"
 #include "camel/core/operator.h"
 #include "camel/core/rtdata/bytes.h"
+#include "camel/core/rtdata/fill.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/slice.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/execute/executor.h"
-#include "camel/execute/graph_runtime_support.h"
 #include "camel/runtime/graph.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/type.h"
@@ -1644,7 +1644,7 @@ slot_t __fill_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     Object *made = templateValue->clone(mm::autoSpace(), type, false);
     GUARD(made != nullptr, "a construction's target value is null.");
-    camel::execute::writeRuntimeFillSlots(made, type, slots, values);
+    camel::core::rtdata::writeRuntimeFillSlots(made, type, slots, values);
     return rtdata::toSlot(made);
 }
 

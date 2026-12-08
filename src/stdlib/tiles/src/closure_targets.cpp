@@ -10,10 +10,10 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/tree.h"
+#include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
-#include "src/stdlib/transforms/node_operator.h"
 #include "tiles/internal/placement.h"
 
 #include <algorithm>

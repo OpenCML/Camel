@@ -7,6 +7,7 @@
 #include "camel/core/effect_trace.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/global_config.h"
+#include "camel/core/rtdata/fill.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/loop_frame.h"
@@ -207,7 +208,7 @@ static void writeComputedGotoFillSlots(
     for (size_t j = 0; j < bc->withCnt(); ++j) {
         fillValues.push_back(frame->get<slot_t>(wargs[j]));
     }
-    camel::execute::writeRuntimeFillSlots(target, targetType, *fillSlots, fillValues);
+    camel::core::rtdata::writeRuntimeFillSlots(target, targetType, *fillSlots, fillValues);
 }
 
 } // namespace

@@ -8,9 +8,9 @@
 
 #include "graph/graph_view.h"
 
+#include "camel/runtime/node_operator_view.h"
 #include "lift.h"
 #include "loop_pairs.h"
-#include "node_operator.h"
 #include "node_order.h"
 
 #include "fold_loop.h"

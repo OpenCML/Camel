@@ -4,7 +4,10 @@
 /*
  * The questions "which of the four ordinary operators is this node" and "what does it say" live in
  * the kernel (`camel/runtime/node_operator.h`), because the kernel asks them of its own graphs; the
- * transforms read them under their own namespace.
+ * transforms read them under their own namespace. This file is the face they read: it sits beside
+ * the questions, in the kernel's own headers, so that a kernel file reading a graph through
+ * `graph/graph_view.h` reaches the same names the transforms do without going through a module --
+ * what stays in `camel::transforms` is a name a reader of this face writes, not a dependency of it.
  */
 
 #pragma once

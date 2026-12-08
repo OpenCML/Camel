@@ -3,7 +3,6 @@
 
 #include "globals.h"
 #include "builtin/executors/builtin.h"
-#include "builtin/executors/std_pass_call.h"
 #include "builtin/operators/array.h"
 #include "builtin/operators/array_convert.h"
 #include "builtin/operators/collection.h"
@@ -24,6 +23,7 @@
 #include "camel/core/type/resolver.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/typevar.h"
+#include "exec/std_pass_call.h"
 
 #include "camel/utils/assert.h"
 #include "camel/utils/log.h"
@@ -2237,6 +2237,11 @@ bool GlobalsBuiltinModule::load() {
     static std::size_t kernels = 0;
     std::call_once(kernelsOnce, [] { kernels = ::camel::pass_kernels::std_module::installAll(); });
     CAMEL_LOG_INFO_S("GlobalsBuiltinModule", "std module table: {} kernel(s)", kernels);
+    // The traits of the passes a program may name as values. Declared here, after the table above,
+    // because the declaration is checked against it: every URI the operator table lists has to be a
+    // pass kernel already filed, and this module's load is what files them. The executor they are
+    // answered from is the runtime's own registration, handed over at install time.
+    declareStdPassCallTraits();
     context_->registerExecutorFactory("", [ctx = context_]() {
         return BasicBuiltinExecutor::create(ctx);
     });
@@ -2249,14 +2254,7 @@ bool GlobalsBuiltinModule::load() {
         return std::make_shared<Executor>(ctx, getArrayOpsMap());
     });
     declareArrayOperatorFacts();
-    // The `std` protocol answers the passes a program may name as values (`std.cml`'s `namespace
-    // cxx`). Its operator map holds those six
-    // and nothing else, so every other name of `std` is answered exactly as before: the protocol
-    // has an executor, the executor has no such operator, and the caller hears "no operator".
-    context_->registerExecutorFactory("std", [ctx = context_]() {
-        return std::make_shared<Executor>(ctx, getStdProtocolOpsMap());
-    });
-    declareStdPassCallTraits();
+
     // The type `Error` of the prelude's declaration file (`export type Error`).
     camel::core::type::registerNativeType("prelude", "Error", camel::core::type::errorType());
     loaded_ = true;
