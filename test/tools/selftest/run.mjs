@@ -1923,26 +1923,52 @@ const tightBound = runRunner([path.join(here, 'margin', 'tight.plan.toml'), '--j
     CAMEL_RUNNER_LOAD_FOR_SELFTEST: '3',
     CAMEL_RUNNER_NPROC_FOR_SELFTEST: '8',
 })
-if (tightBound.status !== 1 || !/\[FAIL\] tight_bound/m.test(tightBound.output)) {
-    problems.push(`a tight bound under a quiet host (load 3 of 8) is a red, not exit ${tightBound.status}: ${tightBound.output}`)
-}
-const unreadable = runRunner([path.join(here, 'margin', 'tight.plan.toml'), '--jobs', '1'], {
-    CAMEL_RUNNER_LOAD_FOR_SELFTEST: '40',
-    CAMEL_RUNNER_NPROC_FOR_SELFTEST: '8',
-})
-if (unreadable.status !== 0 || !/\[NOTCOMPARABLE\] tight_bound/m.test(unreadable.output)) {
-    problems.push(`the same bound under load 40 of 8 cores is not comparable and not red, not exit ${unreadable.status}: ${unreadable.output}`)
-}
-if (!/, not comparable: 1/.test(summaryLine(unreadable.output) || '')) {
-    problems.push(`the summary does not count the unread case: ${summaryLine(unreadable.output)}`)
-}
-if (!/not comparable: selftest\.load_class\.tight\/tight_bound \(load 40\.00 of 8 cores/.test(unreadable.output)) {
-    problems.push(`the roster does not name the case and the window it was withheld for: ${unreadable.output}`)
+// The four claims below all rest on one premise: this host can read a process tree's CPU time.
+// `timeoutMarginVerdict` (run-tests.mjs) skips a bound whose work it cannot read, with
+// NO_CPU_TIME_SKIP, and `notcomparable` is returned only from the branch that has a figure -- so on
+// a host with no `/proc/self/stat` no bound here is a red by construction and the third state is not
+// reachable either. That is a host state, not a verdict: said once, by name, and the run stays
+// green. The two strings are the runner's own (NO_CPU_TIME_SKIP and the `[CPU]` reading's absent
+// sentence), not a loose match on "CPU": a wider pattern would silence these checks on some later
+// day when the runner printed something else with that word in it.
+let unreadable = null
+const noCpuReading = /this host reports no CPU time|this platform reports no per-process CPU time/.test(
+    tightBound.output
+)
+if (noCpuReading) {
+    console.log(
+        '[SKIP] self-test: four claims about the timeout-margin rule are not judged on this host -- ' +
+            'that a tight bound under a quiet host (load 3 of 8) is a red; that the same bound under ' +
+            'load 40 of 8 cores is reported [NOTCOMPARABLE] and not red; that the summary counts it ' +
+            '(", not comparable: 1"); and that the roster names the case and the window it was ' +
+            'withheld for. This platform reports no per-process CPU time (there is no ' +
+            '/proc/self/stat), so the margin rule skips every bound here by name and the third ' +
+            'state is not reachable: nothing about these four claims was verified by this run.'
+    )
+} else {
+    if (tightBound.status !== 1 || !/\[FAIL\] tight_bound/m.test(tightBound.output)) {
+        problems.push(`a tight bound under a quiet host (load 3 of 8) is a red, not exit ${tightBound.status}: ${tightBound.output}`)
+    }
+    unreadable = runRunner([path.join(here, 'margin', 'tight.plan.toml'), '--jobs', '1'], {
+        CAMEL_RUNNER_LOAD_FOR_SELFTEST: '40',
+        CAMEL_RUNNER_NPROC_FOR_SELFTEST: '8',
+    })
+    if (unreadable.status !== 0 || !/\[NOTCOMPARABLE\] tight_bound/m.test(unreadable.output)) {
+        problems.push(`the same bound under load 40 of 8 cores is not comparable and not red, not exit ${unreadable.status}: ${unreadable.output}`)
+    }
+    if (!/, not comparable: 1/.test(summaryLine(unreadable.output) || '')) {
+        problems.push(`the summary does not count the unread case: ${summaryLine(unreadable.output)}`)
+    }
+    if (!/not comparable: selftest\.load_class\.tight\/tight_bound \(load 40\.00 of 8 cores/.test(unreadable.output)) {
+        problems.push(`the roster does not name the case and the window it was withheld for: ${unreadable.output}`)
+    }
 }
 // The two readings themselves, printed and not only asserted: a check that says "pass" about a
 // verdict nobody saw is the shape that let a third state exist in a sentence and not in a run. One
 // line per run, each the runner's own summary line, so the gate's record of this case carries them.
-for (const [label, run] of [['quiet host', tightBound], ['busy host', unreadable]]) {
+// A host that cannot read the work of a bound has no second run to show, and the `[SKIP]` above is
+// its record.
+for (const [label, run] of [['quiet host', tightBound], ['busy host', unreadable]].filter(([, run]) => run !== null)) {
     console.log(`[load-class] ${label}: ${summaryLine(run.output) || '(no [SUMMARY] line)'}`)
 }
 
