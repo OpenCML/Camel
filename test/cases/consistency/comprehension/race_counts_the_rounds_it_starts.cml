@@ -4,9 +4,14 @@
  * one line when its body begins, and the program prints how many rounds the space names -- so the
  * reading is of the program and not of the clock.
  *
- * Round 0 answers at once and the later rounds burn, so the answer is round 0's on every back end.
- * Which later rounds had already begun when the answer was published is the scheduler's, so a run
- * reads the count as "fewer than the space's rounds" rather than as one number.
+ * Which round wins is the scheduler's, not round 0's by right. 6.8.7 says a `race` answers with the
+ * round that first hands over a non-empty value (`docs/language/06_expressions.md`): that is a fact
+ * about time, not about the index, so round 0 need not begin at all and the answer is the winning
+ * round's `i + 100` rather than always `100`. On one thread there is only one order, so round 0
+ * begins first and answers `100` there. At eight threads which rounds had already begun when the
+ * answer was published is the scheduler's too, so a run reads the count as "bounded by the width"
+ * rather than as one number -- and a race that had run the whole space would print a `start` line
+ * for every round the space names.
  */
 
 func burn(n: int) => int {

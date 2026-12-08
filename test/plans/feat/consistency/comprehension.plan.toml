@@ -753,7 +753,7 @@ timeout_ms = 60000
 [[tests]]
 cores = 8
 name = "each.race_counts_the_rounds_it_starts.parallel"
-desc = "The same program at eight threads: the rounds already running when the answer was published are the scheduler's, so the entry reads the count instead of the lines -- every `start` line is a round of the space, no round began twice, there are fewer of them than the `rounds` the program prints, and the answer is round 0's 100. A race that had run the whole space would print as many `start` lines as the space names."
+desc = "The same program at eight threads. The answer is not promised to be round 0's: 6.8.7 makes a `race` answer with the round that first hands a value over (`docs/language/06_expressions.md`), a fact about time and not about the index, so round 0 need not begin and the answer is that round's `i + 100` -- the entry reads it as `one of the started rounds' values, printed once`. What it pins is the stop, and it pins it to the run's own width: after the winner the losing rounds do not begin, so the number of `start` lines is bounded by the `--threads` this run had, while a race that had walked the whole space would print one line per round of the thirty-two."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_counts_the_rounds_it_starts.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
@@ -767,11 +767,25 @@ assert(rounds.length === 1, `the space's count is printed ${rounds.length} time(
 const total = Number(rounds[0].slice(7))
 const starts = lines.filter(l => /^start [0-9]+$/.test(l))
 assert(starts.length > 0, 'no round printed that it began')
-assert(starts.length < total, `${starts.length} round(s) began, which is not fewer than the ${total} the space names`)
 const began = new Set(starts.map(l => l.slice(6)))
 assert(began.size === starts.length, `a round printed that it began twice: ${starts.join(' | ')}`)
 for (const i of began) assert(Number(i) < total, `a started round is ${i}, outside the space's ${total}`)
-assert(lines.filter(l => l === '100').length === 1, `the answer is printed ${lines.filter(l => l === '100').length} time(s), expected once`)
+// The width this run had, read from the command the runner ran: `--threads ${cores}` is this entry's
+// own `cores`. 6.8.7 makes the count a fact of the width and not of the space -- at most one round
+// per thread can have begun when the winner hands its value over, and none begins after that -- so a
+// race that walked the whole space prints one `start` line per round and fails here at any width.
+const argv = String(input.command).split(String.fromCharCode(32))
+const at = argv.lastIndexOf('--threads')
+const width = at < 0 ? Number.NaN : Number(argv[at + 1])
+assert(Number.isInteger(width) && width > 0, `the run's width is not on its command line: ${input.command}`)
+assert(starts.length <= width, `${starts.length} round(s) began, more than the ${width} threads this run had: ${starts.join(' | ')}`)
+assert(starts.length < total, `${starts.length} round(s) began, which is not fewer than the ${total} the space names`)
+// The answer is the winner's value and the body is `i + 100`: which round that is is the scheduler's,
+// so the assertion is that the round it belongs to began -- round 0 itself need not have.
+const answers = lines.filter(l => /^[0-9]+$/.test(l))
+assert(answers.length === 1, `the answer is printed ${answers.length} time(s), expected once: ${lines.join(' | ')}`)
+const answer = Number(answers[0])
+assert(began.has(String(answer - 100)), `the answer is ${answer}, which is not the value of a round that began: ${starts.join(' | ')}`)
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
