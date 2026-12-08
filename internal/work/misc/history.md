@@ -146,7 +146,7 @@ ecord:\/\gen:\ 独立笔（\st_hashes.txt\ 随因）。
 ## 2026-11-30T20:04+08:00 协调者：RQ3 求导比读数（工作站单组，不与 88 主机相比）
 
 lane-witness 在**工作站**跑完 RQ3 三个程序的 grad/fwd（	iming.json：
-ounds 300、warmup 20、processes 7、	hreads 1、核 2–5、掩码  x3C、High、高性能计划；[load] 37→50 ⇒ **非独占单组**）。页首钉的提交是 **52f47b6df0**（取脚本与构建时的尖，enchmarks/rq3/autodiff 16 文件、	iming.py 7929 B；edb834871 是之后才到的尖），config Release、dirty false。
+ounds 300、warmup 20、processes 7、	hreads 1、核 2–5、掩码 0x3C、High、高性能计划；[load] 37→50 ⇒ **非独占单组**）。页首钉的提交是 **52f47b6df0**（取脚本与构建时的尖，enchmarks/rq3/autodiff 16 文件、	iming.py 7929 B；edb834871 是之后才到的尖），config Release、dirty false。
 
 `
 grad/fwd（每进程 300 轮中位数之中位数；方括号为七进程极差）
@@ -164,7 +164,7 @@ umpy 2.4.3 / Python 3.12.1（ffinity: null 是 Windows 无 os.sched_getaffinity
 ## 2026-11-30T20:15+08:00 协调者：这一条已落，读数补记
 
 上面"修法（D-1130-272 甲）"那段是**修法落地前一分钟**写的，读起来像待办，实际**已落**：scripts/check-ast-hashes.mjs 现在走 
-esolveChangedBase()（:309-321）——基解析不了时打印 [check-ast-hashes] --changed: base unresolvable (…), read the whole record 并**整份读取**（scripts/lib/changed-base.mjs 见 5966ba5b52、 e8aaf9943 落了 --changed 那段）。
+esolveChangedBase()（:309-321）——基解析不了时打印 [check-ast-hashes] --changed: base unresolvable (…), read the whole record 并**整份读取**（scripts/lib/changed-base.mjs 见 5966ba5b52、0e8aaf9943 落了 --changed 那段）。
 
 **现场读数（本轮核）**：宿主上 -Plan test/plans/feat/parse/frontend.plan.toml -Tier fast → [PASS] frontend.ast_record_changed、	otal 7 / pass 7 / fail 0、RUN_EXIT=0；--base nosuchref 仍 xit 2（手给错名照旧拒跑，没松）。
 

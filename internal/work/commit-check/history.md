@@ -236,7 +236,7 @@ edit/view ①③ 交付，②起枝 sha 已定
 **处置**：开 `lane/inline-capture-refusal`（只加用例 + 一条 `kind = "negative"` 的计划条目，断 `'graph.inline'` / `the function value captures variables` / `std::defunctionalize` 三段）。**W11 那句"前提不成立"由此可被一条用例重复出来**，而不是只引一段设计文字。
 ## 2026-12-01T05:45:00+08:00 docs.snippets_compile 修绿（四条都是"例子写错"）
 lane/docs-snippets-compile @ 8364ac0bb3（6 文件 +8/−18）：graph.cml:580 函数**类型**位写了 unc（类型写作 (x: int) => int）；
-n/signatures/nn.cml:116 把形状符号 [N,C,H,W] 当成值（xtents 是 int[]）；ulesets/jvp.cml:2533 用了 zeros，但**ulesets/ 的 @example 不享受自由名自动导入**（check-doc-snippets.mjs:1521 的 if (!context.ruleset …)）； 6_expressions.md:639 cn+en 两条 PENDING 已过期（6→4 行，PENDING_MAX 未动）。
+n/signatures/nn.cml:116 把形状符号 [N,C,H,W] 当成值（xtents 是 int[]）；ulesets/jvp.cml:2533 用了 zeros，但**ulesets/ 的 @example 不享受自由名自动导入**（check-doc-snippets.mjs:1521 的 if (!context.ruleset …)）；06_expressions.md:639 cn+en 两条 PENDING 已过期（6→4 行，PENDING_MAX 未动）。
 **读数**：改前 [FAIL]、	otal 27 / pass 26 / fail 1（3 of 783 不编译、2 stale）；改后三次不同基座 [PASS]、27/27；闸门 -AsMerge -Tier fast 4597/3325/1（唯一红=基线）。生成物 docs/stdlib-reference.md 与 st_hashes.txt（2 行）都是重出。
 
 ## 2026-12-01T06:05:00+08:00 `int!` 位置的类型拒绝（`D-1201-059` ①）修完：判据本身是 `static_cast`

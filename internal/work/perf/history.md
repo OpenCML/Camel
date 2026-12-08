@@ -411,8 +411,8 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
 
 - 这台工作站：**28 个逻辑处理器 = 8 个带超线程的性能核（逻辑 0–15）+ 12 个能效核（16–27）= 20 个物理核**。
 - `0xfffff` 只覆盖逻辑 0–19 = 8 个性能核的两个超线程 + 4 个能效核 = **12 个物理核** ⇒ 20 线程必然超订（e-size 那次 PyTorch `n=1024` 读到 589.6/614.9 s，对 16 线程 `6.5 s`；Lang 三档 20 线程同样作废）。
-- **候选掩码  x0FFF5555**（不是  xFFFF5555——它的 28–31 位指向不存在的逻辑处理器，Windows 会拒）：每个性能核取一个逻辑处理器 + 全部能效核 = 20 个物理核。**用前必须实测**：在工作站上用 GetLogicalProcessorInformationEx（或 Win32_Processor + coreinfo）列出每个逻辑处理器所属的物理核与 EfficiencyClass，**按实测算掩码**，映射表进读数 meta；实测与"8 P 核 + 12 E 核"不符时以实测为准。今后所有"并行格"（Lang -t N、PyTorch set_num_threads(N)）都用它，**线程数 ≤ 掩码内物理核数**。
-- **论文引用判据**：凡掩码不是"20 个物理核各一"的并行读数（含  xfffff、 xffff、绑 2,3、不绑核），引用前在实测掩码上重取。
+- **候选掩码 0x0FFF5555**（不是 0xFFFF5555——它的 28–31 位指向不存在的逻辑处理器，Windows 会拒）：每个性能核取一个逻辑处理器 + 全部能效核 = 20 个物理核。**用前必须实测**：在工作站上用 GetLogicalProcessorInformationEx（或 Win32_Processor + coreinfo）列出每个逻辑处理器所属的物理核与 EfficiencyClass，**按实测算掩码**，映射表进读数 meta；实测与"8 P 核 + 12 E 核"不符时以实测为准。今后所有"并行格"（Lang -t N、PyTorch set_num_threads(N)）都用它，**线程数 ≤ 掩码内物理核数**。
+- **论文引用判据**：凡掩码不是"20 个物理核各一"的并行读数（含 0xfffff、0xffff、绑 2,3、不绑核），引用前在实测掩码上重取。
 - 读数 meta 必写：掩码原文、掩码内每个逻辑处理器的物理核与 sibling、物理核数、两侧线程数与理由、`OMP_*`/`MKL_*`/`KMP_*` 实际生效值、BLAS 后端与版本、窗口起止与 `load` 序列、外来进程与 PID、电源计划。先各一轮小样确认量级，再正式 3 轮取中位。
 ## 掩码拓扑实测（2026-12-03 05:12，工作站 `GetLogicalProcessorInformationEx(RelationProcessorCore)`）
 
