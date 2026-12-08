@@ -12,6 +12,7 @@
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/tree.h"
 #include "graph/graph_view.h"
+#include "loop_pairs.h"
 #include "node_operator.h"
 #include "refusal_readings.h"
 #include "split_internal.h"
@@ -171,52 +172,25 @@ bool readLoopStates(
         return false;
     }
     const size_t stateCount = ports.size() - first;
-    // A loop that collects values whose tangents the lift collected too has twice the slots, the
-    // values' and then the tangents' (`jvp`'s `liftedLoopValueType`): a type's tangent is that
-    // type, so the second half repeats the first half's types, and a value slot is one whose
-    // element has a tangent space at all. Slots that do not read that way are collections the
-    // program asked for, and a cut's tape would have to be merged into one of them: refused here
-    // rather than halved, because half of an even count is not a pair.
+    // Whether this loop's collection slots are the values the lift collected and their tangents is
+    // the loop's own answer, not the reader's guess: the lift wrote `tangent.pairs` on the loop it
+    // built (`jvp`, `loop_pairs.h`), and where each value and its tangent sit is said once, there.
+    // A loop without the mark is the program's own -- its slots are collections the program asked
+    // for, and a cut's tape would have to be merged into one of them -- so it is left exactly as it
+    // stands rather than halved: half of an even count is not a pair. The mark is what this reads;
+    // the checks inside `loopPairsOf` are only that the mark and the loop agree.
     cut.collected = 0;
     if (cut.body.collectionCount != 0) {
-        if (cut.body.collectionCount % 2 != 0) {
-            why = "this loop collects values whose tangents it does not collect, and a cut's tape "
-                  "would have to be merged into a collection the program asked for";
+        const std::optional<LoopPairs> pairs = loopPairsOf(
+            function->nodeAttrs(loop),
+            stateCount,
+            view.typeOf(loop),
+            cut.body.collectionCount,
+            &why);
+        if (!pairs.has_value()) {
             return false;
         }
-        const size_t halves                      = cut.body.collectionCount / 2;
-        const camel::core::type::Type *loopValue = view.typeOf(loop);
-        if (loopValue == nullptr || loopValue->code() != camel::core::type::TypeCode::Tuple) {
-            why = "this loop collects values but its value is not the tuple that holds them";
-            return false;
-        }
-        for (size_t c = 0; c < halves; ++c) {
-            const camel::core::type::Type *values =
-                camel::core::type::tree::childType(loopValue, stateCount + c);
-            const camel::core::type::Type *tangents =
-                camel::core::type::tree::childType(loopValue, stateCount + halves + c);
-            if (values == nullptr || tangents == nullptr ||
-                !values->equals(const_cast<camel::core::type::Type *>(tangents))) {
-                why = std::format(
-                    "collection slot {} is a '{}' where the lift writes the tangent of it as a "
-                    "'{}', so the slots are not the values and their tangents in halves",
-                    c,
-                    values == nullptr ? std::string("void") : values->toString(),
-                    tangents == nullptr ? std::string("void") : tangents->toString());
-                return false;
-            }
-            const camel::core::TangentSpaceAnswer space = camel::core::tangentSpaceOf(values);
-            if (!space.hasSpace() || space.kind != camel::core::TangentSpaceKind::Self ||
-                space.space != values) {
-                why = std::format(
-                    "collection slot {} is a '{}', whose element has no tangent space of its own, "
-                    "so the lift collected no tangent beside it",
-                    c,
-                    values->toString());
-                return false;
-            }
-        }
-        cut.collected = halves;
+        cut.collected = pairs->pairs;
     }
     std::span<const camel::graph::NodeRef> condPorts;
     if (cut.condRegion != 0) {
@@ -315,28 +289,32 @@ bool readLoopStates(
     std::vector<gc_node_ref_t> members;
     if (cut.collected != 0) {
         // The loop's value is `(state, ..., values..., tangents...)` and the body yields one member
-        // for each: a state's pair, then each collected value, then each collected tangent.
+        // for each: a state's pair, then each collected value, then each collected tangent. Where
+        // each of them sits is `LoopPairs`' (`loop_pairs.h`); this reads it rather than adding the
+        // offsets again.
+        const LoopPairs places                   = loopPairsWith(stateCount, cut.collected);
         const camel::core::type::Type *valueType = view.typeOf(loop);
         if (valueType == nullptr || valueType->code() != camel::core::type::TypeCode::Tuple ||
-            camel::core::type::tree::arity(valueType).value_or(0) !=
-                stateCount + 2 * cut.collected) {
+            camel::core::type::tree::arity(valueType).value_or(0) != places.resultSize()) {
             why = "the loop's value is not the states, the values it collects and their tangents";
             return false;
         }
         const std::vector<camel::graph::NodeRef> held = constructionValuesOf(view, bodyResult);
-        if (held.size() != stateCount + 2 * cut.collected) {
+        if (held.size() != places.resultSize()) {
             why = "the loop's body does not yield one member for each state, each collected value "
                   "and each collected tangent";
             return false;
         }
         members.assign(held.begin(), held.begin() + static_cast<std::ptrdiff_t>(stateCount));
         for (size_t c = 0; c < cut.collected; ++c) {
-            cut.collectedValue.push_back(held[stateCount + c]);
-            cut.collectedTangent.push_back(held[stateCount + cut.collected + c]);
-            cut.collectedValueArrayType.push_back(const_cast<camel::core::type::Type *>(
-                camel::core::type::tree::childType(valueType, stateCount + c)));
-            cut.collectedTangentArrayType.push_back(const_cast<camel::core::type::Type *>(
-                camel::core::type::tree::childType(valueType, stateCount + cut.collected + c)));
+            cut.collectedValue.push_back(held[places.valueIndex(c)]);
+            cut.collectedTangent.push_back(held[places.tangentIndex(c)]);
+            cut.collectedValueArrayType.push_back(
+                const_cast<camel::core::type::Type *>(
+                    camel::core::type::tree::childType(valueType, places.valueIndex(c))));
+            cut.collectedTangentArrayType.push_back(
+                const_cast<camel::core::type::Type *>(
+                    camel::core::type::tree::childType(valueType, places.tangentIndex(c))));
         }
     } else if (stateCount == 1) {
         members.push_back(bodyResult);

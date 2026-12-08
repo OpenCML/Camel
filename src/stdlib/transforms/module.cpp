@@ -10,6 +10,7 @@
 #include "first_with_as_param_operator.h"
 #include "jvp.h"
 #include "jvp_operator.h"
+#include "loop_pairs.h"
 #include "node_operator.h"
 #include "reinterp_operator.h"
 #include "split.h"
@@ -21,11 +22,12 @@
 #include "camel/compile/gir/rule_templates.h"
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/forward.h"
+#include "camel/core/node_attrs.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/execute/executor.h"
-#include "camel/runtime/draft.h"
 #include "camel/execute/pass/opt.h"
 #include "camel/execute/pass/params.h"
+#include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 
@@ -95,6 +97,17 @@ TransformsModule::TransformsModule(context_ptr_t ctx) : BuiltinModule("transform
     for (const auto &group : camel::transforms::firstWithAsParamOperatorGroups()) {
         exportEntity(group->name(), group);
     }
+    // The mark `jvp` leaves on the loop it lifted, and the arrangement it names (loop_pairs.h):
+    // a loop's collection slots are the values and their tangents only when a transform wrote that
+    // there, and a reader that finds no mark treats the loop as the program's own. A symbol, one
+    // per node, equal values only when two such loops are merged -- the mark is not something to be
+    // granted to code that did not have it (the same shape as `repetition.ordered`).
+    camel::core::attr::registerKey(
+        camel::transforms::kTangentPairsKey,
+        camel::core::attr::KeySpec{
+            .kind    = camel::core::attr::ValueKind::Symbol,
+            .combine = camel::core::attr::rules::inner(),
+            .merge   = camel::core::attr::rules::equalOnly()});
 }
 
 module_ptr_t TransformsModule::create(context_ptr_t ctx) {

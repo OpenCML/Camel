@@ -536,6 +536,28 @@ const std::vector<FateRow> &fateTable() {
             "the rounds are the order the LOOP already runs them in, so it changes no value: the "
             "export records it in the model's metadata, and Tiles, which compiles no collecting "
             "loop, names it.");
+        // The mark `jvp` leaves on the loop it lifted (`transforms/loop_pairs.h`, and the key the
+        // transforms module registers): it says which of the loop's collection slots are the
+        // values and which are their tangents, and changes no value. The four columns read: the
+        // interpreter runs the loop's rounds from the loop's own layout, which the mark does not
+        // alter, so it runs them as written; both dumps print it (the `std::gir` node line and
+        // `jgir`'s `attrs`); the export records it in the model's metadata and emits the same
+        // values; Tiles compiles no collecting loop at all -- its `loop` requires
+        // `collectionCount() == 0` (`tiles/src/compiler.cpp`) -- so a loop carrying this mark is
+        // refused for the slots it collects, not for the mark. Neither of those two guards is
+        // reached today: a lifted loop is built when the transform's call runs, and a runtime
+        // graph is never the one an export or a Tiles compile is handed -- so the `carried`
+        // columns here say what the mark means, not that a path takes it.
+        add("tangent.pairs",
+            "*",
+            "the loop `jvp` lifted (`transforms/loop_pairs.h`)",
+            carried,
+            carried,
+            carried,
+            carried,
+            "it says which collected slots are the values and which are their tangents and changes "
+            "no value: the export records it in the model's metadata, and Tiles, which compiles no "
+            "collecting loop, names the loop's slots rather than this mark.");
         add("tiles.placement",
             "cpu",
             "#cpu (a function or block)",
