@@ -6,16 +6,15 @@
  * a `map` whose element function is a serial recursion over a captured `seed`, reduced to one
  * value, and `drive` mixes what comes back with allocation of its own (`churn`) on the way down.
  *
- * Read it with `--gc-check poison` on `std::prl`: the number it prints has to be the number the
- * program computes -- `786497` -- and the scheduler sometimes reads an object the collector has
- * moved instead, so the run prints a number that is no answer to this program at all. The narrow
- * half, `inner_sum` printed for a few seeds, does not move; what the driver keeps alive across the
- * call is part of the shape.
+ * Read it with `--gc-check poison` on `std::prl`: one round prints the number the program computes,
+ * `786497`, and twenty rounds sum to `15729940`. What the driver keeps alive across the call is part
+ * of the shape: that value is in flight across the threads and sits in no root the collector walks,
+ * so whether a run is surprised is decided by timing, and a surprised run does not print a number
+ * that is an answer to this program.
  *
- * Nothing is fixed yet, so the program prints the sum of twenty rounds: one round is wrong about one
- * run in thirty and would be green on almost every day, while one moved object among twenty is a
- * different sum and a red reading. `stress/para/handoff_prl_poison.plan.toml` registers it and says
- * why twenty.
+ * Nothing is fixed yet, so the program prints the sum of twenty rounds: one surprised round is a
+ * different sum, so the reading is red where a single round would be green on almost every day.
+ * `stress/para/handoff_prl_poison.plan.toml` registers it and says why twenty.
  */
 
 func fib(n: int) => int {
@@ -49,9 +48,9 @@ func drive(step: int, steps: int, acc: int) => int {
     return if step == steps then acc else drive(step + 1, steps, mix(acc, inner_sum(step) + churn(0, 200, step)))
 }
 
-// Twenty rounds of the shape above in one process, added up: the plan reads one number, and one moved
-// object among the twenty makes it a number that is no answer to this program. The plan says why
-// twenty.
+// Twenty rounds of the shape above in one process, added up: the plan reads one number, and one
+// surprised round among the twenty makes it a sum that is no answer to this program. The plan says
+// why twenty.
 func drive_rounds(n: int, acc: int) => int {
     return if n == 0 then acc else drive_rounds(n - 1, acc + drive(0, 6, 1))
 }
