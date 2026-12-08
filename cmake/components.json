@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "components": [
+    {
+      "name": "kernel",
+      "dirs": ["src/kernel"],
+      "deps": [],
+      "public": [
+        "src/kernel/include",
+        "src/kernel/ops/include",
+        "src/kernel/graph/include",
+        "src/kernel/facts/include"
+      ],
+      "layers": [
+        { "name": "utils", "dirs": ["src/kernel/utils", "src/kernel/include/camel/utils"] },
+        {
+          "name": "core",
+          "dirs": [
+            "src/kernel/core",
+            "src/kernel/abi",
+            "src/kernel/diagnostics",
+            "src/kernel/execute",
+            "src/kernel/profile",
+            "src/kernel/include/camel/core"
+          ]
+        },
+        { "name": "ops", "dirs": ["src/kernel/ops"] },
+        { "name": "graph", "dirs": ["src/kernel/graph"] },
+        { "name": "facts", "dirs": ["src/kernel/facts"] },
+        { "name": "rest", "dirs": ["src/kernel"] }
+      ]
+    },
+    {
+      "name": "std",
+      "dirs": ["src/stdlib/std"],
+      "deps": ["kernel"],
+      "public": [
+        "src/stdlib/std/exec/include",
+        "src/stdlib/std/cxx/opt/include",
+        "src/stdlib/std/gir/include",
+        "src/stdlib/std/gir/dot/include",
+        "src/stdlib/std/gir/json/include",
+        "src/stdlib/std/macro/include",
+        "src/stdlib/std/cml/include",
+        "src/stdlib/std/cpp/include"
+      ]
+    },
+    { "name": "compiler", "dirs": ["src/parse", "src/compile"], "deps": ["kernel"] }
+  ],
+  "modules": { "roots": ["src/stdlib", "test/passes"], "test": ["test/passes"] },
+  "consumers": [
+    { "name": "python", "dirs": ["src/bindings/python"], "uses": ["kernel", "std", "compiler"] },
+    { "name": "camel-debugger", "dirs": ["src/tools/debugger"], "uses": ["kernel", "std", "compiler", "rewrite"] }
+  ]
+}
