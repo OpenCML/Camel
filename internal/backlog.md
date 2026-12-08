@@ -4230,3 +4230,8 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
 - **`json.gc.default.prl` 挂住 —— 与上面 B 类**同一个机制（`collections=0`）但**不并成一张卡**（见 B 类条的更正：RSS 与块空间不是同一笔账）。短形式已坐实（`lane-prl-each-race`，`-t 2`、`block_mb=32`、`gc_stats=1`，首跑与重跑都 60 s 被杀）：`pending_polls=168535 collections=0 gave_up=55 backoff=168480 wait_ms=27502.9 max_wait_ms=500.1 collect_ms=0.0 rss_mb=4779`，升级行 `no collection for 3/4/8/16/32 polls in a row`（`rss_mb` 94→101→285→1105→2611→4779，**每次放弃约涨 90 MB**，像"每次重试都新分配、无人回收"）。
   **两条口径**：①**`busy_ms≈wall_ms` 不能用来区分"自旋"与"等锁"**（它只表示线程不空闲）⇒"区内等一把没 announce 的锁"这个前提在 `json.gc` 上**还没有证据**；②**`wait_ms` 的 27.5 s ≈ 55×500 ms 是收集器自己的耐心**（占 76.4 s 墙钟的 36%），不是线程在等 ⇒ 补 announce 覆盖面即便做了也只影响那一部分。
   **要抓栈才能定**：写原语之前先取一次栈样本（`perf`/`gdb`）或在 `TaskflowGcRegion` 记"最近一次 enter 的站点"并只在既有升级行里打出来（热路径只多一次整数写、不新增常态输出）。
+
+- **`C-1208-317`（视图缺口，12-08）：`Dead → Data` 折叠让 `==/!= Data` 类判别式不能按视图迁移**。`src/kernel/graph/node_kind_table.h:260` 的 `viewKindOf(GCNodeKind stored)` 不是"同一个枚举的两种拼写"，而是**两个枚举 + 显式对照表 `kStoredKinds`，且查不到/`Dead` 一律落 `NodeKind::Data`**；`DraftGraphAdapter::kindOf` 就是它的包装。
+  **实例**：`src/kernel/runtime/draft_inline.cpp:491` 原判别式 `header->kind != GCNodeKind::Data` —— 这里的 `Data` **同时罩着 `Dead`**，问的是"这个槽是不是死的/未用"；换成 `view().kindOf(id) != NodeKind::Data` 之后 **`Dead` 折成 `Data` ⇒ 不再早返回、会继续往下走**（语义变了）。已在迁移中退回读存储列（该批 5 处而非 6 处），**这一处记缺口、不硬改**。
+  **要让视图能答**：视图上要有 `isDead`（或把 `Dead` 作为独立 view kind）——**那是视图的设计，归决策者/架构面**，不是读取迁移的范围。
+  **对后来人的一条判据**：**遇到 `== / != Data` 的判别式，先怀疑它是"死/活"问题，不是"种类"问题**；`Gate`/`Port`/`Oper` 这类比较与折叠无关，可以迁。
