@@ -38,7 +38,7 @@ int main(int argc, char *argv[]) {
     camel::ScopedRuntime camelRuntime;
     // What the runtime contributes is registered by a call, here, and not by the library loading:
     // this tool builds a context below, and the builtin modules it imports come from that entry.
-    camel::runtime::install();
+    camel::boot();
     std::string inputPath;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];

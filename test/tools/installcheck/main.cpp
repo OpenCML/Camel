@@ -31,7 +31,7 @@ namespace {
 /// hands a program to are both registered by the install entry.
 int useRuntime(bool installFirst) {
     if (installFirst) {
-        camel::runtime::install();
+        camel::boot();
         std::cout << "runtime: installed\n";
     }
     try {
