@@ -17,7 +17,7 @@
 
 **口径**：这四节原先把"车道状态"当读数；本节把**树的状态**当读数——**树里有就是已落尖，只有一半就是部分，树里没有就是未落**，每条给 `文件:行` 或探针读数。**两者不一致时以本节为准**；已知三处旧表写错（`each` 遍历字符串与映射、环境变量台账、`#nondeterministic` 登表都写着未开/在做，树里已有）。
 
-### 已落尖（13 项）
+### 已落尖（14 项）
 
 | 项 | 读数 |
 |---|---|
@@ -34,6 +34,7 @@
 | 秩零规则收进一处 | `type/composite/array.h:270` `inline bool isRankZeroEdge(Type *target, Type *source)`；`rtdata/array.cpp:121` `Array::createRankZero` |
 | 资源纳入类型（区③） | `type/composite/struct.h:148` "The declaration is written `#resource` … a value of the type is a handle"；`func.h:64` `setResources(const sem::ResourceSignature &)` |
 | SSA 尾巴（结构在，行为未验） | `src/compile/src/gir/builder_ssa.cpp` 与 `ssa_env.h` 都在；**探针只核到"文件在"，四块尾巴的读数仍缺** |
+| 只留 `#kernel`（决策者 `D-1207-320` 撤回原条目） | **源码侧已完成、无需改动**：`@kernel` 全仓 7 处、**`src/` 与 `scripts/` 各 0**；两处测试是**负例**（`test/cases/compile/tags/err_old_annotation.cml:2` 配 `old_annotation_form`，`expect_exit=1` + `SemanticDiag::InvalidAnnotation` 定到 2:1）；机制也已不在（`attr_decorator.*` 文件已删、`attr_decorator` 在 `src` 0 处、`NodeTagSpec` 只剩 `kind/combine/merge`、`declareGrant` 只剩 `node_attrs.h:39` 的说明），`#kernel` 仍由 `tags.cpp:131` 的 `impl.params = {{"kernel","string"}}` 登记生效。**`#op` 与它无关、照旧**（`prelude.cml` 236 处 `#op` 一行不动） |
 
 ### 部分（7 项）
 
@@ -47,13 +48,13 @@
 | 库拆分 S1 | 只到 profile 头 | `CMakeLists.txt:109` **仍是单个 `add_library(libcamel SHARED …)`**；`builtin` 仍在 `std/builtin/*`；`fault_isolation.h` 仍在 `std/exec/include`；`src/tools/profiler` 只剩 2 个文件 |
 | 图视图读者迁移 | 只有"边种类"那一批（守护脚本 `scripts/check-edge-kind-layer.mjs`，基线 147，**本次未重数**） | `git grep 'view_reader\|ViewReaders' -- src` **0 命中** ⇒ 内核区的读者迁移**没有开始**（旧表"在做"无树证据） |
 
-### 未落（9 项）
+### 未落（8 项）
 
 | 项 | 今天的原文 |
 |---|---|
 | `reduce` → `pairwise_fold` 等改名 | `prelude.cml:1417` `export func reduce::<T>(xs: T[], op: (a: T, b: T) => T, unit: T) => T when is_array::<T[]>()` |
 | `#leaf` 通用标签模式 | `src/parse/src/syntax/parser_expr.cpp:1400` 只是语法注释里的一个词：`/// typeCasePattern : 'struct' \| 'tuple' \| 'func' \| '#' 'leaf' \| '_' \| typeExpr` |
-| 只留 `#kernel` | `git grep -c '#op' -- src/stdlib/prelude.cml` = **236**（全是 `#op`） |
+
 | 核心算子 URI 改 `std:op/` | `prelude.cml:84` `#op(':op/add_f')` ——**仍是 `:op/`**；全核心面 **2027 行 / 322 文件**（`:op/` 之外还有 `:io/`123、`:struct/`67、`:tangent/`33…） |
 | 编译期值的封闭集合 | 只有 `typevalue.h:31` `enum class Kind : uint8_t { Int, Bool, Param };`，**没有"哪些算编译期值"的封闭集合**（`task-165` 在做） |
 | `fastvm_stats` 写失败 | `fastvm_stats.cpp:228` `std::ofstream file(…, std::ios::app);` :229 `file << out;`，**无 `is_open()`/`fail()`** |
