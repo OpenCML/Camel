@@ -3182,7 +3182,7 @@ e355c39de5450d65 ok test/cases/format/comments_after_tokens.cml
 0acdc598fe943edd ok test/cases/format/comments_block.cml
 1ade18ff8277155d ok test/cases/format/comments_empty_block.cml
 d8899e10c64cad37 ok test/cases/format/comments_end_of_file.cml
-31aa6d8bd9916ec9 ok test/cases/format/compose_and_return_type.cml
+6e263c1ae7d47aea ok test/cases/format/compose_and_return_type.cml
 7f2e72bb57466a78 ok test/cases/format/each_family.cml
 717e032687bab857 ok test/cases/format/fstring.cml
 322e3f5d42cfeb30 ok test/cases/format/imports_first_declaration.cml
@@ -5464,7 +5464,7 @@ edfa3cc0b7e69cbc ok test/plans/feat/docs_links/fixture/stdlib_ambiguous/prelude.
 57dc23cddf29dfb5 ok test/plans/feat/docs_links/fixture/stdlib_ambiguous/tensor.cml
 af2c35160953322f ok test/plans/feat/docs_links/fixture/stdlib_autoimport/prelude.cml
 75efc061a07828b9 ok test/plans/feat/docs_links/fixture/stdlib_autoimport/types.cml
-31aa6d8bd9916ec9 ok test/plans/feat/format/golden/compose_and_return_type.cml
+6e263c1ae7d47aea ok test/plans/feat/format/golden/compose_and_return_type.cml
 7f2e72bb57466a78 ok test/plans/feat/format/golden/each_family.cml
 717e032687bab857 ok test/plans/feat/format/golden/fstring.cml
 324b55d461d5517d ok test/plans/feat/format/golden/imports_first_declaration.cml
