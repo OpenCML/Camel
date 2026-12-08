@@ -193,6 +193,7 @@ SemanticDiag::NativeValueNotLoaded	test/cases/modules/math_kernels/err_value_mis
 SemanticDiag::NeverArgumentCall	test/cases/consistency/fail_never/never_argument.cml
 SemanticDiag::NoMatchingFunction	test/cases/compile/array_alias/type_text.cml
 SemanticDiag::NodeOfNotAParameter	test/cases/modules/rules/node_of_misuse.cml
+SemanticDiag::NondeterministicImplementationNotGranted	test/cases/compile/tags/nondeterministic_needs_grant.cml
 SemanticDiag::NotDifferentiable	test/cases/modules/autodiff/jax_names/has_aux_plain.cml
 SemanticDiag::NullTestNeverNull	test/cases/consistency/narrowing/compare_plain_with_null.cml
 SemanticDiag::ObservedReadonlyResource	test/cases/effects/err_resource_observed_readonly.cml

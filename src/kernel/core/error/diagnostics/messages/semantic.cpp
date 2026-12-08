@@ -814,6 +814,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::NondeterministicImplementationNotGranted,
+            {
+                "NondeterministicImplementationNotGranted",
+                "The call of '{0}' reaches the operator '{1}', which is declared '{2}', and this code grants no '{2}' permission: '{1}' has no definite implementation to take.",
+                "A declaration that carries '#{2}' says its implementation's result may change with the schedule (design principles 10.5, contract 6: a faster nondeterministic implementation, a GPU atomic reduction and the like), and the definite implementation of an operator stays its spec. A call of such an implementation is a use of the permission, so it may only appear in code that grants it: a permission tag marks the code it grants to (7.5), and a call site outside that code uses a permission it was not granted. Grant '#{2}' on the function or on the block that holds the call, or call an operator that has a definite implementation.",
+            },
+        },
+        {
             SemanticDiag::RuleTagNotRequires,
             {
                 "RuleTagNotRequires",

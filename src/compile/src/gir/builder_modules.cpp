@@ -1163,7 +1163,10 @@ void Builder::adoptImplKernel(
     adopted.name  = kernel.name;
     adopted.uri   = uri;
     adopted.types = statedTypes;
-    adopted.group = OperatorGroup::create(
+    // The instance calls the same implementation the template's declaration describes, so it
+    // says of itself what the declaration says (design principles 10.5, contract 6).
+    adopted.nondeterministic = kernel.nondeterministic;
+    adopted.group            = OperatorGroup::create(
         kernel.group->name(),
         std::vector<std::pair<std::string, camel::core::type::resolver_ptr_t>>{{uri, executor}});
     // A call of the instance resolves in this group, and what it says is the function's name.
@@ -1318,6 +1321,12 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
                 adopted.name  = tag->kernel;
                 adopted.uri   = group->resolvers().front().first;
                 adopted.group = group;
+                // What the kernel's declaration grants, read where the declaration recorded it:
+                // every instance that adopts a rule of this kernel calls an implementation that
+                // says the same of itself (design principles 10.5, contract 6).
+                adopted.nondeterministic =
+                    (unit_->module->declarationPermissions(Reference(tag->kernel)) &
+                     camel::core::sem::kNonDeterministic) != 0;
                 // The template this very declaration made: a name with several generic
                 // declarations (`abs` for the reals and for each complex width) has a group, and
                 // the kernel belongs to the one that wrote the tag.
@@ -1405,6 +1414,12 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
                 group->name(),
                 std::vector<std::pair<std::string, camel::core::type::resolver_ptr_t>>{
                     {uri, executor}});
+            // What the kernel's declaration grants (design principles 10.5, contract 6): the
+            // declaration is the one place a module says its implementation's result may change
+            // with the schedule, and a call of this function is a call of that implementation.
+            record.nondeterministic =
+                (unit_->module->declarationPermissions(Reference(tag->kernel)) &
+                 camel::core::sem::kNonDeterministic) != 0;
             // A call of the function is a call of this kernel, so a message about the call says
             // the name the function is declared under, never the kernel's own (design principles
             // 10.4: the kernel is private to the module that writes it).

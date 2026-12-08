@@ -1597,6 +1597,24 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     normInputTypes,
                     kernelStatics);
                 resolved.has_value()) {
+                // The implementation this call reaches says of itself that its result may change
+                // with the schedule (`#nondeterministic` on its declaration, design principles
+                // 10.5, contract 6). A call of it is a use of that permission, and the code that
+                // holds the call has to grant it: the tag grants to the code it marks (7.5). With
+                // the permission granted the call is what it always was -- the selection among
+                // implementations is not this check's business.
+                if (kernel->nondeterministic &&
+                    (numericPermissions_ & camel::core::sem::kNonDeterministic) == 0) {
+                    diags_->of(SemanticDiag::NondeterministicImplementationNotGranted)
+                        .atOrigin(gct->origin())
+                        .commit(
+                            calleeNameForMessage(kernel->uri),
+                            kernel->uri,
+                            std::string(
+                                camel::core::sem::permissionName(
+                                    camel::core::sem::kNonDeterministic)));
+                    throw BuildAbortException();
+                }
                 targetOperator = *resolved;
                 targetNode = currGraph_->addOperNode(targetOperator, 0);
                 stampPermissions(targetNode);
