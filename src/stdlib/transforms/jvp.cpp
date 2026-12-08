@@ -9,6 +9,7 @@
 #include "graph/graph_view.h"
 
 #include "lift.h"
+#include "loop_pairs.h"
 #include "node_operator.h"
 #include "node_order.h"
 
@@ -3616,6 +3617,27 @@ std::optional<bool> JvpLift::liftLoop(
     copyOf[ref] = transaction.edit().addLoopNode(liftedBody, liftedValueType);
     copied[ref] = true;
     ++copiedKinds;
+    // The mark that says which of this loop's collection slots are the values and which are their
+    // tangents (`loop_pairs.h`): a type cannot say it -- a loop collecting two arrays of one type
+    // reads exactly like one value slot and its tangent slot -- so the lift says it on the loop it
+    // built, and a reader that finds no mark treats the loop as the program's own. The loop the
+    // program wrote may already carry attributes of its own (`repetition.ordered` of a
+    // comprehension, which the builder wrote): the mark is added to them and never replaces them,
+    // and they are carried over from the node this lift read, since a loop node built here starts
+    // with none.
+    if (liftCollections) {
+        const gc_node_ref_t made             = copyOf[ref];
+        const camel::core::attr::AttrKey key = tangentPairsKey();
+        if (key != camel::core::attr::kNoKey) {
+            const camel::core::attr::AttrSetId existing = function.nodeAttrs(ref);
+            const camel::core::attr::AttrSetId united   = camel::core::attr::unite(
+                existing,
+                camel::core::attr::single(
+                    key,
+                    camel::core::attr::symbol(std::string(kValueThenTangent))));
+            transaction.edit().setNodeAttrs(made, united);
+        }
+    }
     // What the node hands its readers. With one state the lifted value *is* that
     // state's pair, so a reader projects the two halves exactly as it does from a
     // lifted call. With more, the value is the tuple of the states' pairs -- component
