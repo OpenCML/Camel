@@ -861,6 +861,56 @@ if (want('compare')) {
 }
 
 }
+// ---- 2c'''. a removal the tree's own table declares needs no argument on the command line
+if (want('compare')) {
+{
+    // One declaration, one reading: the table already names a removal with its reason, so a promotion
+    // that reads its rename half reads this half too, instead of asking the operator to say the same
+    // thing again on the command line.
+    const declaring = path.join(root, 'repo-declared-removed')
+    fs.cpSync(repo, declaring, { recursive: true })
+    write(
+        path.join(declaring, 'test/selection/moved-entries.json'),
+        JSON.stringify({
+            entries: [
+                { old: 'q/slow', new: 'q/slow_renamed', plan: 'test/plans/q.plan.toml', split: false },
+                { old: 'q/skipped', removed: true, why: 'the entry it ran left the tree and has no successor' },
+            ],
+        }),
+    )
+    const declaringTip = commitAll(declaring, 'declare an entry removed')
+    const s = scenario({ repo: declaring, tip: declaringTip, rows: BASE_ROWS.filter((r) => r.test !== 'skipped') })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    const declaredFiles = reportsOf(job)
+    const declaredRecord = declaredFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(declaredFiles['promotion-5.record.json'], 'utf8')) : {}
+    const declaredList = declaredRecord.declared_removed_cases || []
+    check(
+        'a case the moved-entries table declares removed is let through without an argument',
+        job.phase === 'done' && declaredList.length === 1 && declaredList[0].case === 'q/skipped',
+        `${job.phase} ${job.error} ${JSON.stringify(declaredList)}`,
+    )
+    check(
+        'and the record carries the reason the table gives for it',
+        /has no successor/.test(declaredList[0]?.why || ''),
+        JSON.stringify(declaredList),
+    )
+    // The other half of the pair: the same reading against a tree that declares nothing is refused,
+    // and the refusal keeps pointing at --accept-missing -- the argument stays for the case no table
+    // can speak for.
+    const plain = scenario({ rows: BASE_ROWS.filter((r) => r.test !== 'skipped') })
+    promote('start', plain.args)
+    const refusedDeclared = await until(plain, ended)
+    check(
+        'a case nothing declares removed is still refused, and the refusal keeps the argument hint',
+        refusedDeclared.job.phase === 'failed' &&
+            /q\/skipped/.test(refusedDeclared.job.error || '') &&
+            /--accept-missing/.test(refusedDeclared.job.error || ''),
+        `${refusedDeclared.job.phase} ${refusedDeclared.job.error}`,
+    )
+}
+}
+
 // ---- 2c''. every red line says why it is red, and the table says what it is a part of
 if (want('compare')) {
 {

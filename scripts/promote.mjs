@@ -62,7 +62,9 @@
  *                           `--list-cases` prints it (default: the runner over test/plans and the perf and
  *                           stress directories the tree has); tells a case that left the layer from one that is gone
  *   --accept-missing <names>  comma-separated `plan/case` names that the previous reading had and
- *                           this one may lack because they were deleted on purpose; the record lists them
+ *                           this one may lack, confirmed by the caller on the spot: the record lists
+ *                           them. A name the tree's `test/selection/moved-entries.json` declares
+ *                           removed needs no argument -- that file already says the entry left
  *   --cleanup <command>     drops the remote run of {worktree}; used when a job ends abnormally
  *   --publish-command <c>   publishes {sha} to develop from {worktree}
  *   --publish-worktree <p>  the tree the publish runs in (default: mergeWorktree of the local settings)
@@ -899,6 +901,24 @@ function movedEntries(tree) {
 }
 
 /**
+ * The names the tree's own `test/selection/moved-entries.json` declares removed, `old full name ->
+ * why`. One declaration, one reading: the table already says an entry left and why, so a promotion
+ * that reads the `new` half of it (a rename) has no reason to make the operator repeat the `removed`
+ * half on the command line. A row with both a `new` name and `removed` is a contradiction the table's
+ * own check refuses; here it is read as a move, because a successor is the stronger statement.
+ */
+function removedEntries(tree) {
+    const file = path.join(tree, 'test', 'selection', 'moved-entries.json')
+    const removed = new Map()
+    if (!fs.existsSync(file)) return removed
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8'))
+    for (const entry of doc.entries || []) {
+        if (entry.old && entry.removed === true && !entry.new) removed.set(entry.old, String(entry.why || '').trim())
+    }
+    return removed
+}
+
+/**
  * Every case the plan tree of `tree` holds, whatever tier or kind it is filed under, as the plan
  * runner lists them (`--list-cases`: its own plan loading, sweeps and tier filter, so there is no
  * second reading of the tree here). The default asks for `--tier all` over the whole tree and over
@@ -1474,6 +1494,11 @@ async function runWorker(flags) {
         // (they left the layer), and cases found again under a new name.
         const leftLayer = []
         const renamedCases = []
+        // Cases the tree's own table declares removed, with the reason it gives: they are not absent
+        // from the reading, they are gone from the tree on purpose, and the reading is complete without
+        // them. Kept as `{ case, why }` so the record can say who left and why, the way `--accept-missing`
+        // names the ones the caller confirmed.
+        const declaredRemoved = []
         // The plan tree's layer for each case, as the runner lists it: what tells a red of a layer this
         // reading adds (a first reading of it) from a red of a layer both readings held (new).
         let inTree = new Map()
@@ -1503,8 +1528,14 @@ async function runWorker(flags) {
             // an entry name carries dots of its own (`editview.block_type_not_a_function`). A hit on the
             // two-part name gets its back end put back, because the entry moved and its copies did not.
             const moved = movedEntries(tree)
+            const removed = removedEntries(tree)
             const movedTo = (name) => movedTarget(moved, name, runner.isBackEndName)
-            const lost = absent.filter((name) => {
+            // The declaration is read before anything else: a name the tree says it removed is gone on
+            // purpose, whatever else the reading could call it.
+            const declaredRemovedNames = absent.filter((name) => removed.has(name))
+            for (const name of declaredRemovedNames) declaredRemoved.push({ case: name, why: removed.get(name) })
+            const undeclared = absent.filter((name) => !removed.has(name))
+            const lost = undeclared.filter((name) => {
                 const to = movedTo(name)
                 if (to && present.has(to.replace('/', '\t'))) {
                     renamedCases.push(`${name} -> ${to}`)
@@ -1528,9 +1559,13 @@ async function runWorker(flags) {
                     return false
                 })
             }
-            if (leftLayer.length || renamedCases.length) {
-                appendLog(dir, `[absent] ${renamedCases.length} found under a new name, ${leftLayer.length} left this layer (still in the plan tree), ${gone.length} gone`)
+            if (leftLayer.length || renamedCases.length || declaredRemoved.length) {
+                appendLog(
+                    dir,
+                    `[absent] ${renamedCases.length} found under a new name, ${leftLayer.length} left this layer (still in the plan tree), ${declaredRemoved.length} removed by the tree's own declaration, ${gone.length} gone`,
+                )
                 for (const entry of leftLayer) appendLog(dir, `[absent] left the layer: ${entry.case}${entry.now === entry.case ? '' : ` (now ${entry.now})`}, tier ${entry.tier || '?'}`)
+                for (const entry of declaredRemoved) appendLog(dir, `[absent] removed by declaration: ${entry.case} -- ${entry.why || 'the table gives no reason'}`)
             }
             absent.length = 0
             absent.push(...gone)
@@ -1538,7 +1573,7 @@ async function runWorker(flags) {
                 const shown = absent.slice(0, 40).join(', ')
                 problems.push(
                     `${absent.length} case(s) of promotion ${previous.n}'s reading are absent from this one: ${shown}${absent.length > 40 ? `, and ${absent.length - 40} more` : ''}` +
-                        ' (deleted on purpose? name them with --accept-missing)' + (listingFailed ? `; ${listingFailed}, so no case could be told to have left the layer` : ''),
+                        ' (deleted on purpose? name them with --accept-missing, or declare the removal in test/selection/moved-entries.json -- a name that table already declares removed needs no argument)' + (listingFailed ? `; ${listingFailed}, so no case could be told to have left the layer` : ''),
                 )
             }
         }
@@ -1851,6 +1886,7 @@ async function runWorker(flags) {
                 : {}),
             ...(renamedCases.length ? { renamed_cases: renamedCases } : {}),
             ...(leftLayer.length ? { left_this_layer_cases: leftLayer } : {}),
+            ...(declaredRemoved.length ? { declared_removed_cases: declaredRemoved } : {}),
             red_table: `${config.reports}/${redsName}`,
             red_table_rows: red.size,
             // The path inside the record branch, and the branch that carries it: the times are not in
