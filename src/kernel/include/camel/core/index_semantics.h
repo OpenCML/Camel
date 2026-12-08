@@ -380,7 +380,7 @@ enum class LawEmpty : uint8_t {
 
 enum class LawOrder : uint8_t {
     Ascending, // the canonical order of the domain
-    Unordered, // the operator itself leaves the order open (unordered_reduce): as reassociate
+    Unordered, // the operator itself leaves the order open: a tree whose halves combine either way
 };
 
 enum class LawFinalize : uint8_t {

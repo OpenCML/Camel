@@ -730,7 +730,7 @@ fc598c75a6555a6c ok src/stdlib/math.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
 e5ac0f8ac779eb20 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
-3bbb62fc105c0866 ok src/stdlib/para.cml
+3c13f3c3b645b4ec ok src/stdlib/para.cml
 156d93a3b69eac55 ok src/stdlib/perf.cml
 5ca34497219bc175 ok src/stdlib/prelude.cml
 0a2356410c7e5b3c ok src/stdlib/process.cml
@@ -3479,6 +3479,7 @@ bcb70896658b0213 ok test/cases/mm/writings/chains.cml
 ccde508be9ab98e8 ok test/cases/mm/writings/congruence.cml
 26821e508335abc5 ok test/cases/mm/writings/empty.cml
 9e54b356f091f27a ok test/cases/mm/writings/rules_int.cml
+b4ad5f47487cd081 ok test/cases/mm/writings/rules_int_absent.cml
 ea676c43f41e23ee ok test/cases/mm/writings/saturate_draw.cml
 94bdd37b3e083e39 ok test/cases/modules/bytes_fault_from_array.cml
 381a92a32815a267 ok test/cases/modules/bytes_invalid_utf8.cml

@@ -12,9 +12,11 @@
 
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/draft_session.h"
+#include "runtime/graph_build.h"
 #include "camel/passes/test/cost.h"
 #include "camel/runtime/rules.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <set>
@@ -201,6 +203,18 @@ const camel::runtime::Program *run(
         }
         os << "RULES " << name << " add=" << adds << " mul=" << muls << " div=" << divs << "\n";
     }
+    // A target this module does not declare: there is no graph to keep and none to read. The line
+    // says so rather than staying silent, because it is the other half of what the retention below
+    // claims -- a declaration of this module is kept, and a name the module never wrote is not there
+    // to keep (`rules_int_absent.cml` is the same program without `fault_case`).
+    for (const auto &name : kTargets) {
+        const bool found = std::any_of(done.begin(), done.end(), [&](const auto &entry) {
+            return entry.first == name;
+        });
+        if (!found) {
+            os << "RULES " << name << " absent\n";
+        }
+    }
     // Two commits in a row, the second made on what the first handed on. The program declares
     // `fault_case` and nothing calls it: the first commit publishes it because a declaration is a
     // root of what the program keeps, and the second commit -- a session over the program the first
@@ -224,6 +238,36 @@ const camel::runtime::Program *run(
         next_program = rebuilt;
     }
     os << "RULES again fault_case present=" << (declared ? 1 : 0) << "\n";
+    // The declaration a module writes and nothing calls is kept because the module root holds it
+    // nested, and the filter that drops a nested graph nothing names is the place that used to take
+    // it away (`collectDraftSubGraphs`). Both branches are asked of the module root itself, with no
+    // call and no static reference naming the declaration: the branch a rewrite of a non-root graph
+    // takes drops it, the branch the root's own encoding takes keeps it. And the byte budget the
+    // encoder reserves is read from the same switch, because a budget computed from one list and a
+    // graph encoded from another is the shape where a commit writes past what it reserved.
+    {
+        GraphId declaredId = kInvalidGraphId;
+        for (const auto *graph : next_program->graphs()) {
+            if (graph != nullptr && graph->name() == "fault_case") {
+                declaredId = graph->id();
+            }
+        }
+        RuntimeGraphDraftSession probe(context_, next_program);
+        GraphTransaction &rootTransaction = probe.edit(next_program->root());
+        const std::vector<GraphId> unnamed;
+        const auto published = collectDraftSubGraphs(rootTransaction, unnamed, unnamed, false);
+        const auto declared_ = collectDraftSubGraphs(rootTransaction, unnamed, unnamed, true);
+        const bool keptByRewrite  = std::find(published.begin(), published.end(), declaredId) !=
+                                   published.end();
+        const bool keptByRoot     = std::find(declared_.begin(), declared_.end(), declaredId) !=
+                                declared_.end();
+        os << "RULES filter fault_case rewrite=" << (keptByRewrite ? 1 : 0)
+           << " root=" << (keptByRoot ? 1 : 0) << "\n";
+        os << "RULES budget publishes="
+           << draftGraphBytes(context_, rootTransaction, next_program->root(), false)
+           << " declares=" << draftGraphBytes(context_, rootTransaction, next_program->root(), true)
+           << "\n";
+    }
     return next_program;
 }
 
