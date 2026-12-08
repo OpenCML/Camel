@@ -2057,7 +2057,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             SemanticDiag::RuntimeNotInstalled,
             {
                 "RuntimeNotInstalled",
-                "The runtime of this process was not installed: a host calls camel::runtime::install() at startup, before the first context and before any module is loaded.",
+                "The runtime of this process was not installed: a host calls camel::boot() at startup, before the first context and before any module is loaded.",
                 "The install entry is what makes the runtime usable: it registers the executor's pass store and lookup, the built-in module factories (including the one the empty name stands for), the graph call slot and the pass-call operator. A host calls it once, after its own setup and before the first context; a process that skips it has no built-in modules, so there is no globals module for a program's names to be imported from.",
             },
         },

@@ -9858,7 +9858,7 @@ None: context: the repair is a call in the host's own entry point, which the rep
 **Message**
 
 ```text
-The runtime of this process was not installed: a host calls camel::runtime::install() at startup, before the first context and before any module is loaded.
+The runtime of this process was not installed: a host calls camel::boot() at startup, before the first context and before any module is loaded.
 ```
 
 **Help**
