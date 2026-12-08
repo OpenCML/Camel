@@ -5692,6 +5692,13 @@ function slotTiming(entry, clock, marks, windows) {
             : null,
         // The child was ended at its limit: what separates a case that is slow from one that is wrong.
         timed_out: result ? result.timedOut === true : false,
+        // The signal that ended the child, named the way this host names it, where one did. The
+        // summary says how many deaths of this kind the run had (`killed by a signal: <n>`), and a
+        // total is not a list: a reader that has to act on one of these cases by name -- the
+        // promotion re-runs them one at a time, so the load that killed them is not there -- finds
+        // the name here instead of counting the summary and going looking. Null where the case
+        // ended with an exit code, and where it never ran.
+        signal: result ? result.signal ?? null : null,
         serial: clock.serial === true,
         // This test's own CPU time (user + system, the whole process tree), the figure the timeout
         // margin is judged against -- and `cpu_reason` where this host reported none, so a null here
@@ -6679,7 +6686,16 @@ async function executePlans(plans, options, sharedVars, logDir) {
         if (entry.timing) {
             entry.timing.status = outcome.status
             entry.timing.timed_out = result.timedOut === true
-            entry.timing.rerun = { first_timed_out: first.timedOut === true, status: outcome.status }
+            // The verdict's own signal, for the same reason the row carries one at all: a re-run
+            // that ended on a signal names it, and the attempt it replaced keeps the one it had, so
+            // "killed at the bound, killed by a signal, or passed the second time" is read off the
+            // row rather than off the console of a run minutes gone.
+            entry.timing.signal = result.signal ?? null
+            entry.timing.rerun = {
+                first_timed_out: first.timedOut === true,
+                first_signal: first.signal ?? null,
+                status: outcome.status,
+            }
             // The summary is where a timeout is read back, so it says which process the runner ended
             // for it: a timeout reported without the pid is what made a process that kept growing look
             // like nobody had ended it. `none` where the pid was already gone before the tree was ended.

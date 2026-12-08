@@ -1889,6 +1889,45 @@ if (!rerunRunName || !twiceRunName) {
     }
 }
 
+// The other half of a death by a signal: the summary says how many there were, and a toll is not a
+// list. A reader that has to act on one of these cases by name -- the promotion re-runs them one at
+// a time, so the load that killed them is not there -- needs the row to say which signal took which
+// case, not to count the summary and go looking. The fixture dies two ways: one entry the signal
+// ended and the run counted, one it ended and the run did not count because the entry passed.
+const signalRunName = runDirOf(signal.pid)
+if (!signalRunName) {
+    problems.push(`signal row: no log directory for the signal run (${logRoot})`)
+} else {
+    try {
+        const record = JSON.parse(fs.readFileSync(path.join(logRoot, signalRunName, 'summary.json'), 'utf8'))
+        const timings = Array.isArray(record.test_timings) ? record.test_timings : []
+        const rowOf = (name) => timings.find((row) => row.plan === 'selftest.signal' && row.test === name)
+        // Two ledgers, one run: the count in the summary and the rows that name a signal are the
+        // same reading or they are two records of two different runs. Only a failing row is counted
+        // (`abrt` died of the same signal and is green), which is the rule the summary states.
+        const diedRed = timings.filter((row) => row.status === 'fail' && row.signal).length
+        if (diedRed !== (record.summary.crashed || 0)) {
+            problems.push(
+                `signal row: ${diedRed} failing row(s) name a signal, the summary counts ${record.summary.crashed || 0}`
+            )
+        }
+        // Where this host reports a death at all, the name it reports is the one the row must carry
+        // -- the entry the signal ended, green or red, and nothing guessed from the summary.
+        if (!IS_WINDOWS) {
+            for (const name of ['abrt', 'wrong_signal']) {
+                const row = rowOf(name)
+                if (!row || row.signal !== 'SIGABRT') {
+                    problems.push(
+                        `signal row: ${name}'s row says signal ${JSON.stringify(row ? row.signal : null)}, expected SIGABRT`
+                    )
+                }
+            }
+        }
+    } catch (error) {
+        problems.push(`signal row: the run's record could not be read (${error.message})`)
+    }
+}
+
 // A reading, printed and used by nothing: how many child runs it took, what width this file put
 // them at, and what the run cost in wall time on this host. `timeout_ms` is untouched -- that is
 // what makes this line safe to add, and why it is a reading rather than a decision.
