@@ -1,0 +1,30 @@
+id = "mm.moves"
+order = 375
+tier = "fast"
+tags = ["feat", "mm", "gc", "moves", "value-representation"]
+desc = "What the collector moved, read as one line: `--gc-check moves` answers `MOVED moved=<n> promoted=<m>` when the program stops, a program on the moving collector answers a non-zero count, and the same program on `--gc kind=mark-sweep` answers `moved=0 promoted=0` -- the reading that says no address a program holds was invalidated (the ground the value representation is moving to; docs/design/release/arrays/memory.cn.md, `internal/work/release-0-3-0/value-repr-spec.cn.md`)."
+
+# The two collectors are two value representations: one relocates what it keeps, the other does not.
+# The line the switch prints is what tells them apart, and the zero on `mark-sweep` is the judge the
+# value-representation work needs, so the count is asserted here rather than left to a profile report.
+[defaults]
+kind = "behavior"
+case = "../../../cases/perf/gc/alloc_small.cml"
+backends = ["nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+
+[[tests]]
+name = "mm.moves.mark_sweep_moves_nothing"
+desc = "The same allocation workload on the collector that does not relocate: `--gc kind=mark-sweep --gc-check moves` answers one line, `MOVED moved=0 promoted=0`, and the program's own output is unchanged."
+args = ["--gc", "kind=mark-sweep", "--gc-check", "moves", "${case}", "--arg", "reps=600000"]
+expect_stdout_contains = ["alloc_small total=", "MOVED moved=0 promoted=0"]
+expect_output_not_contains = ["Segmentation fault", "dumped core", "[Error]"]
+
+[[tests]]
+name = "mm.moves.generational_moves"
+desc = "The same workload on the moving collector: the line is there and it is not the zero -- the young generation relocated what the workload kept, which is the movement `mark-sweep` does not do."
+args = ["--gc-check", "moves", "${case}", "--arg", "reps=600000"]
+expect_stdout_contains = ["alloc_small total=", "MOVED moved="]
+expect_output_not_contains = ["Segmentation fault", "dumped core", "[Error]", "MOVED moved=0 promoted=0"]

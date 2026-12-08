@@ -8,6 +8,7 @@
  */
 
 #include "camel/core/operator_semantics.h"
+#include "camel/core/operator_names.h"
 
 #include "camel/core/error/diagnostics.h"
 
@@ -322,7 +323,7 @@ std::vector<ResourceAccess> OperatorSemantics::accessList() const {
     // graph builder reads the same operator another way -- every operand read-modify-written -- so
     // one call would be on the sync chain for one reader and not for the other. The report names
     // the operator and the one change that settles it.
-    if (key.uri().starts_with(':')) {
+    if (isCoreOperatorUri(key.uri())) {
         throw camel::core::error::DiagnosticBuilder::of(
                   camel::core::error::SemanticDiag::OperatorAccessesUndeclared)
             .commit(key.uri());

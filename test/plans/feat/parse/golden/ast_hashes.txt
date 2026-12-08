@@ -1703,6 +1703,7 @@ b2eb97e3e5b63e26 ok test/cases/compile/native/rewrite_type.cml
 51506b660db386ac ok test/cases/compile/native/sim_arity.cml
 c4b1d9ad44842c2f ok test/cases/compile/native/sim_declaration_import.cml
 434b3ecbe97c8703 ok test/cases/compile/native/sim_type.cml
+590118182763dd67 ok test/cases/compile/native/std_operator_declared_elsewhere.cml
 61b3337f7ab9e6f4 ok test/cases/compile/native/str_arity.cml
 37e5d1cde8342075 ok test/cases/compile/native/str_declaration_import.cml
 e6f2ba272f56f744 ok test/cases/compile/native/str_type.cml

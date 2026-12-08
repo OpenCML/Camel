@@ -357,6 +357,22 @@ expect_diagnostic_name = "SemanticDiag::NativeDeclarationForeignOperator"
 expect_diagnostic_code = "0x03000181"
 expect_output_contains = ["bytes_tag.cml:10", "'to_array'", "bytes:to_array"]
 
+# The protocol the core names its operators with is the core's to write. `std:fold` is an operator
+# the core implements, so a module of its own that declares it names an operator it does not
+# implement -- the same refusal, for the one protocol whose owner is the core rather than a module
+# beside it. The reading is the one a `std:op/...` declaration would get once the core takes the
+# name for the operators it implements.
+[[tests]]
+name = "native.core_protocol_refused"
+desc = "`#op('std:cxx::inline')` in a module of its own names an operator the core implements: refused at the declaration, in the file that wrote it, before any call. The protocols a module answers on are its own statement (`operatorProtocols()`), and the core's is the core's alone: a module that claims it would publish the core's signature from its own file."
+kind = "negative"
+case = "../../../cases/compile/native/std_operator_declared_elsewhere.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::NativeDeclarationForeignOperator"
+expect_diagnostic_code = "0x03000181"
+expect_output_contains = ["std_operator_declared_elsewhere.cml:8", "'inline_own'", "std:cxx::inline"]
+
 [[tests]]
 name = "native.declaration_qualified"
 desc = "A declaration is the module's own entity still: `generic_module::at` reaches the group the declaration made, as a C++ module's operator is reached."

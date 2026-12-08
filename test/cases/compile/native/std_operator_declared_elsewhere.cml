@@ -1,0 +1,13 @@
+/**
+ * A module declares only the operators it implements: `#op('std:cxx::inline')` names an operator
+ * the core implements (the module `std` is the core's own, and the protocols it answers on are its
+ * statement), so the declaration is refused where it is written, before any call (design
+ * principles 10.1, rule 5). Claiming the core's protocol would publish the core's signature from
+ * this file, which is the same refusal as naming another module's operator.
+ */
+#op('std:cxx::inline')
+export func inline_own(a: int, b: int) => int
+
+func main() sync {
+    println(inline_own(1, 2))
+}

@@ -25,6 +25,7 @@
 #include "camel/core/error/diagnostics/range.h"
 #include "camel/core/module/dynamic.h"
 #include "camel/core/module/userdef.h"
+#include "camel/core/operator_names.h"
 #include "camel/core/type.h"
 #include "camel/core/type/enum.h"
 #include "camel/parse/parse.h"
@@ -891,10 +892,13 @@ class ModelBuilder {
                     ext.signatures.push_back(signature);
                 }
                 if (ext.module.empty()) {
-                    // ":mod/name" names the module the operator lives in.
-                    const size_t slash = uri.find('/');
-                    if (!uri.empty() && uri.front() == ':' && slash != std::string::npos) {
-                        ext.module = uri.substr(1, slash - 1);
+                    // The path of ":mod/name" names the module the operator lives in.
+                    if (camel::core::isCoreOperatorUri(uri)) {
+                        const std::string_view path = camel::core::coreOperatorPath(uri);
+                        const size_t slash          = path.find('/');
+                        if (slash != std::string_view::npos) {
+                            ext.module = std::string(path.substr(0, slash));
+                        }
                     }
                 }
             }

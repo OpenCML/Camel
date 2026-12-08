@@ -146,7 +146,7 @@ struct AllocatorChecks {
     Stress stress                 = Stress::None;
     size_t stressEveryAllocations = 0; // collect every N allocations (0: never)
     size_t stressEverySafepoints  = 0; // collect every N safepoints (0: never)
-    bool logMoves                 = false; // one line per moved object
+    bool logMoves = false;             // a line per moved object; a count when the program stops
     bool poison                   = false; // write over the from-space at every safepoint
     bool verifyBefore             = false; // check the invariants before a collection
     bool verifyAfter              = false; // ... and after
@@ -157,6 +157,18 @@ struct AllocatorChecks {
     // reclaimed by counting, which is what a `Ref<T>` box is (`--gc-check foreign`).
     bool printForeignResources    = false; // print the counted blocks at exit
 };
+
+/// What the collector has moved so far: the objects it relocated and how many of them went to the
+/// elder space. A value that does not move is the answer a run wants (`--gc kind=mark-sweep`, and
+/// the direction the value representation is going): zero here says no address a program could
+/// hold was invalidated, which is the property a moving generation is the only thing to break.
+/// `--gc-check moves` prints this when the program stops; the per-object lines a run may want are
+/// the logging side of the same switch (`AllocatorChecks::logMoves`).
+struct MovementStats {
+    uint64_t moved    = 0;
+    uint64_t promoted = 0;
+};
+MovementStats movementStats();
 
 /// The checks this process selected, as the run asked for them: the reading side of
 /// `selectAllocatorChecks`, for the one place that reports at exit.

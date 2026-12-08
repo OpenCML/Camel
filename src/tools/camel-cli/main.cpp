@@ -461,6 +461,19 @@ int runCommand(int argc, char *argv[]) {
                               << '\n';
                     std::cout.flush();
                 }
+                // `--gc-check moves`: what the collector relocated, in one line. The per-object
+                // lines of the same switch are the logging side and need the threshold raised; the
+                // count is what a run compares, and a program whose values do not move answers 0
+                // (`--gc kind=mark-sweep`, and the direction the value representation is going:
+                // no address a program held could have been invalidated).
+                if (camel::core::mm::allocatorChecks().logMoves) {
+                    const camel::core::mm::MovementStats movement =
+                        camel::core::mm::movementStats();
+                    std::cout << "MOVED"
+                              << " moved=" << movement.moved << " promoted=" << movement.promoted
+                              << '\n';
+                    std::cout.flush();
+                }
             }
         } releaseExternalResources;
         ctx->runtimeDiagSink()->setConfig(runtimeDiagsConfig);
