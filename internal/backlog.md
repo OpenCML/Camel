@@ -4231,7 +4231,9 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **两条口径**：①**`busy_ms≈wall_ms` 不能用来区分"自旋"与"等锁"**（它只表示线程不空闲）⇒"区内等一把没 announce 的锁"这个前提在 `json.gc` 上**还没有证据**；②**`wait_ms` 的 27.5 s ≈ 55×500 ms 是收集器自己的耐心**（占 76.4 s 墙钟的 36%），不是线程在等 ⇒ 补 announce 覆盖面即便做了也只影响那一部分。
   **要抓栈才能定**：写原语之前先取一次栈样本（`perf`/`gdb`）或在 `TaskflowGcRegion` 记"最近一次 enter 的站点"并只在既有升级行里打出来（热路径只多一次整数写、不新增常态输出）。
 
-- **`C-1208-317`（视图缺口，12-08）：`Dead → Data` 折叠让 `==/!= Data` 类判别式不能按视图迁移**。`src/kernel/graph/node_kind_table.h:260` 的 `viewKindOf(GCNodeKind stored)` 不是"同一个枚举的两种拼写"，而是**两个枚举 + 显式对照表 `kStoredKinds`，且查不到/`Dead` 一律落 `NodeKind::Data`**；`DraftGraphAdapter::kindOf` 就是它的包装。
-  **实例**：`src/kernel/runtime/draft_inline.cpp:491` 原判别式 `header->kind != GCNodeKind::Data` —— 这里的 `Data` **同时罩着 `Dead`**，问的是"这个槽是不是死的/未用"；换成 `view().kindOf(id) != NodeKind::Data` 之后 **`Dead` 折成 `Data` ⇒ 不再早返回、会继续往下走**（语义变了）。已在迁移中退回读存储列（该批 5 处而非 6 处），**这一处记缺口、不硬改**。
-  **要让视图能答**：视图上要有 `isDead`（或把 `Dead` 作为独立 view kind）——**那是视图的设计，归决策者/架构面**，不是读取迁移的范围。
-  **对后来人的一条判据**：**遇到 `== / != Data` 的判别式，先怀疑它是"死/活"问题，不是"种类"问题**；`Gate`/`Port`/`Oper` 这类比较与折叠无关，可以迁。
+- **`C-1208-320`（视图缺口，12-08；编号更正：先前误写为 `C-1208-317`，那个号是另一张卡）：`Dead` 的折叠让 `==/!= Data` 与 `== Dead` 两类判别式不能按视图迁移**。`src/kernel/graph/node_kind_table.h` 的 `viewKindOf(GCNodeKind stored)` 不是"同一个枚举的两种拼写"：**两个枚举 + 对照表 `kStoredKinds`，10 对全部同名（Data/Port/Oper/Func/Call/Bind/Brch/Loop/Each/Gate）**；`DraftGraphAdapter::kindOf` 是它的包装。
+  **折叠的形状（这段是这张卡最有用的一句）**：**不是"表里有一条 `Dead→Data`"，而是"`Dead` 缺席 + 兜底落 `Data`"**（`node_kind_table.h:260` 那句 `return NodeKind::Data;`，注释写明 `as the adapters did before` ⇒ **兜底是历史沿袭的约定，不是遗漏**）。**显式的折叠对，改它的人看得见；缺席 + 兜底，加新 kind 的人不会去看兜底。**
+  **实例**：`src/kernel/runtime/draft_inline.cpp:491` 的 `header->kind != GCNodeKind::Data` —— 这里的 `Data` **同时罩着 `Dead`**，问的是"这个槽是不是死的/未用"；换问视图后 `Dead` 折成 `Data` ⇒ **不再早返回、会继续往下走**（语义变了）⇒ 已退回读存储列（该批 5 处而非 6 处）。同族：`src/kernel/graph/graph.cpp:1030` 的 `header->kind == GCNodeKind::Dead`。
+  **要让视图能答**：视图上要有 `isDead`（或把 `Dead` 作为独立 view kind）——**那是视图的设计，归架构面**，不是读取迁移的范围。
+  **判据两条**：①**遇到 `== / != Data` 或 `== Dead` 的判别式，先怀疑它是"死/活"问题，不是"种类"问题**（`Gate`/`Port`/`Oper`/`Func`/`Bind`/`Brch`/`Loop`/`Each` 是恒等对，可以迁）；②**任何人往 `GCNodeKind` 或 `NodeKind` 里加一个新值，都必须同时回答"它在 `kStoredKinds` 里有没有对"**——没有对就**静默落 `Data`**，而"静默落 Data"在视图层看起来与"真的是 Data"完全一样。
+  **终点的第二种含义（归架构面，不进读取迁移）**：读者数降到 0 之后，**还会剩下"必须拿着存储 kind 才能问问题"的签名** —— `graph.cpp:1850/1856/1865/1875/1923/1933/1935` 把 `header->kind` 交给 `isChainStatement`/`nodeMayFault`，`1974` 直接返回 `GCNodeKind`（表示的生产者），`2248` 用 `kindFactsOf(header->kind).carriesOrder` 查事实表。**这些人不是"在读存储列"，是"必须持有它才能问问题"**；终点读数要把这一类也算进去才算真的 0，但那是视图/事实表的设计问题，与"读者数"分表记。
