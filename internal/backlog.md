@@ -4348,3 +4348,21 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
 - **`C-1208-350`（12-08，工具）：`-ReservedSlot` → `-Reserved`（`task-39` 落地，`6f251c6168`）**。12 行映射表：参数 `:719`、三处注释、两个变量（`:949` `$reservedSlotFlag`→`$reservedFlag`、`:1924` `$budgetKind`）、跨层赋值 `reserved_slot='$reservedFlag'`（主机侧名字不改）、三个调用方（`merge-batch:173` 与 `promote:150` **删 `-Jobs N`**；`host-generate:33` 保留 `-Jobs 4`——生成器不属于构建/测试两类槽）、README `:369`、args 自测 `:501`。**两趟真跑证宽度归槽**：不带旗 `build slot 1`、带 `-Reserved` **`build slot 0`**，`BUILD_EXIT=0`。**已知代价（认下）**：合并批用例层宽度 **16→8**、墙钟约翻倍；若压住吞吐，处置是"给合并位独立槽宽"（元层、走决策者），**不是把 `-Jobs 16` 加回来**。**三个词分三行记住**：`-Reserved`=这一趟要哪个槽、`-Kind`=读数类别（`merge`/`promote`/`lane`）、`CAMEL_SLOT_KIND`=主机握的哪类槽。
 - **`C-1208-351`（12-08，读数口径）："没复现"是一个读数，"不存在"是另一个结论——前者有次数，后者没有。** 同一条红在同一颗尖上**连跑 N 次是"计数"不是"刷绿"**：**每一次的结果都进交回（`k/N`）**、**不以"看到绿"为结束条件**、**失败那几次的 `stderr` 全文一并取回**；**N 次全绿也只写"N 次未复现"**，不改判"没有这回事"。**并且计数要按"红发生时的条件"跑**——`-Jobs` 会改掉 `${cores}` 用例的线程数（见 `C-1208-352`），**不是"少点并发"而是另一个程序**（`C-1208-348` 就是踩了这个坑）。**今晚的正面样板**：四颗**不同**的尖各跑一次，用来定位；同一颗尖连跑用来计数；两者不混。
 - **`C-1208-352`（12-08，读数口径/量具）：凡 entry 的 `args` 里写了 `${cores}`，`-Jobs` 就是测量条件的一部分**。`test/tools/run-tests.mjs:3765-3779`：`caseThreads = String(logContext.clock?.tokens ?? Math.min(logContext.options.jobs, test.cores ?? 1))`，`scope.cores = caseThreads` ⇒ **`-Jobs 1` 把这类用例压成 `--threads 1`**，而门禁/晋级跑的是 `-Jobs 16` 那档（`min(16, cores)`）。**⇒ 要复现门禁里的形状，必须传与那次相同的 `-Jobs`（或干脆不传）。** **实例**：`test/plans/feat/modules/json_value.plan.toml` `cores = 2` + `args = ["-t","${cores}"]`，五趟 GC 基线都在 `-Jobs 1` 下取 ⇒ 实际 `-t 1`（读数里 `threads: count=2` 即 main+1 worker），**与门禁的 `-t 2` 不是同一形状** ⇒ **那条活的改前/改后基线必须按 `-Jobs 2`（或不传）重取**，且改前改后同宽同批比。**推论**：任何"改前绿、改后也绿"的对照，先核两次的 `-Jobs` 是否相同；不同就是两次实验，不是一次对照。
+- **`C-1208-353`（12-08，夹具/读数）：`mm.writings` 的 `rules.from_functions` 与 `rules.greedy` 在尖上断言失败——期望写死的是"按算子计数"的旧汇总行，实现打的是"轮数/施加/擦除/不动点"的新行**。
+  **读数（点名跑，`-Jobs 8` 与门禁同宽，尖 `0717b5d622`）**：`[SUMMARY] total: 20, pass: 15, fail: 2, skip: 3 (nvm 未选后端)`、`BUILD_EXIT=0`、`[load] 10.33 > 8` ⇒ **绿红可用、比较不可用**。
+  ```
+  [INFO] stdout does not contain 'RULES fault_case add=0 mul=0 div=1'
+  [INFO] stdout does not contain 'RULES again fault_case present=1'
+  [stdout] RULES fault_case rounds=1 applied=0 erased=0 fixpoint=1
+  ```
+  ⇒ **与 `C-1208-349` 同族：实现换了汇总行，夹具没跟**。**处置**：**改夹具期望到今天的输出（并说明为什么旧行不再出现），不许只删断言换绿**；若新行本身信息量不足（丢掉 `add/mul/div`），那是实现侧的事，要单独立项、不在这一卡里改语义。
+  **一个待核的矛盾已核（同日）**：卡表里这两条已挂 `C-1207-527`，**那张卡的说明写的是"die of a signal: rc=139，输出为空"**；今天在尖 `0717b5d622` 上取到的 `meta.json` 是**正常退出的断言错位**——
+  ```
+  status: fail   exit_code: 0   signal: (空)   timed_out: false   killed: null
+  wall_ms: 28.343471   cpu_ms: 24.655
+  cpu_reading: process-tree CPU time (user + system) the kernel charged this test, read by test/tools/child-cpu.mjs
+  failures: stdout does not contain 'RULES fault_case add=0 mul=0 div=1' / 'RULES again fault_case present=1'
+  ```
+  ⇒ **`rc=139` / 输出为空的形态今天读不到**（`signal` 字段连值都没有）⇒ **卡面那句要么来自更早一次（崩溃被修掉、断言留了下来），要么来自另一台/另一窗口**。**处置**：**保留 `C-1207-527` 的行与编号**（那两条确实有卡），**但把它说明里那个形态标为"今天不可复现"**；**同一用例两种形态这件事本身要留痕**——**卡住一条红的机制写错了，下一个人会照错机制去找证据。**
+  **另：截断的读数是"没被读到"，不是绿也不是红**——`slot-tools` 那次 `-Tier all` 被 30 分钟上限截断、未跑 **53 项**（其中 **26 项 `mm.writings` 正是该枝改动的正主**）⇒ **`-Tier all` 的 95 红不是全貌**；点名补跑后才拿到上面这 2 红。**`capped` 读数不作排车凭据。**
+  **另：截断的读数是"没被读到"，不是绿也不是红**——`slot-tools` 那次 `-Tier all` 被 30 分钟上限截断、未跑 **53 项**（其中 **26 项 `mm.writings` 正是该枝改动的正主**）⇒ **`-Tier all` 的 95 红不是全貌**；点名补跑后才拿到上面这 2 红。**`capped` 读数不作排车凭据。**
