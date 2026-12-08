@@ -4253,3 +4253,12 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   4. **`internal/**` 的 JSON/YAML 一律 node 纯 LF 读写**，并在脚本里断言 `/\r/.test(out)` 为假：`moved-entries.json` 是 `* text=auto eol=lf`，PowerShell 管道 + `Set-Content` 写成 CRLF 后，`git add` 一规范化就是"整文件 2395 行全改"。**今晚三次 CRLF 事故。**
   5. **`test/selection/moved-entries.json` 没有生成器**：`check-moved-entries.mjs` 只校验、`promote.mjs` 只读、`git grep` 找不到写它的工具 ⇒ **"重生成"这个动作在这个文件上不存在**，正确做法是在尖上那份按行重录。
   6. **`lane/` 是共享命名空间**：在自己树里建枝看不见别人树里检出着什么（今晚撞名一次，被主检出检出着）。**开枝前** `git for-each-ref --format='%(refname) %(worktreepath)'`。**合并位的落点枝不要占 `lane/` 前缀。**
+- **`C-1208-323`（12-08）：`GUARD` 的条件不许自己先越界**。`src/compile/src/gir/draft_graph_builder.cpp:333`：
+  ```cpp
+  GUARD(node && draft().header(node.id)->kind == runtime::GCNodeKind::Oper, "Not an OPER node.");
+  ```
+  `GUARD` 的语义（`src/kernel/include/camel/utils/assert.h:81-99`）是**在每一条构建里都活着**（只有 `ASSERT` 在 `NDEBUG` 下是 `((void)0)`）。**但要有条件可判，必须先求值 `draft().header(node.id)`** —— 当 `node.id` 不在 `draft()` 的节点表里，这一读**在 `fail_invariant` 之前**就是越界读 ⇒ SIGSEGV。**守卫崩在自己的条件里，一句都报不出来。**
+  **为什么它比没有守卫更糟**：**它让人以为那里被检查过。** 读者看到 `GUARD(..., "Not an OPER node.")` 会认为"到得了这一句就说明节点是 OPER"，而实际上"到不了这一句"也可能是因为守卫自己死了。
+  **两条判据**：①**`GUARD` 的条件只能求值"已经被别的地方证明安全"的东西**；需要"先取出再判"的，取出那一步自己要先有判据（或者把取出放进一条只比较下标/句柄的检查里）；②**链式解引用的条件（`x->y(...)->z`、`arr[i]`）要逐处说明"谁保证了它不越界"**，说不出来就是与本条同形。
+  **审计**：全仓这类条件的清单与结论见该项任务的回报；**阳性对照是 `draft_graph_builder.cpp:333` 必须落在"不安全"里**，否则是筛法错了而不是代码干净。
+  **设计面**（归决策者）：**"守卫的条件该不该链式解引用"是要不要给 `GUARD` 加第二种形状的问题**，这里只数现状，不改 `assert.h` 的语义。
