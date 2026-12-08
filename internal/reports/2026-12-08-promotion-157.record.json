@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 154,
-  "tip": "1161fe8a95184e4df90a15b7a503952e53960334",
+  "promotion": 157,
+  "tip": "afc3d3ba72910d862c5569b75cab3f42ce52e63d",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/include/camel/execute/loop_driver.h (exec), src/stdlib/std/exec/include/camel/execute/loop_frame.h (exec), src/stdlib/std/exec/include/camel/execute/stream_runtime.h (exec) changed)",
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/gir/json/gir_canonical.cpp (gir), src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/exec/exec_plan.cpp (exec) changed)",
     "note": "1117 entries of the fast layer declare more than one back end (3777 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1117,
     "copies": 3777,
@@ -231,6 +231,7 @@
       "test/plans/feat/mm/blocks.plan.toml",
       "test/plans/feat/mm/complex.plan.toml",
       "test/plans/feat/mm/host_array_access.plan.toml",
+      "test/plans/feat/mm/moves.plan.toml",
       "test/plans/feat/mm/retype.plan.toml",
       "test/plans/feat/mm/writings.plan.toml",
       "test/plans/feat/modules/array_conversion.plan.toml",
@@ -472,29 +473,36 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 444,
-    "hash": "51b1d495dac864d380afa5020eee4c4cffb48499705e44346fa6277ef092ea51"
+    "count": 445,
+    "hash": "57737cb62ff8ba122086d4b95f06e0ecbcdd6c2d80046a4aaf138db34a1420fc"
   },
   "jobs": 8,
-  "measured_at": "2026-12-08T04:54:43.730Z",
+  "measured_at": "2026-12-08T13:06:21.807Z",
   "readings": {
-    "total": 8151,
-    "pass": 7971,
-    "fail": 102,
-    "skip": 72,
-    "known": 5
+    "total": 8154,
+    "pass": 7960,
+    "fail": 100,
+    "skip": 75,
+    "known": 5,
+    "crashed": 1,
+    "hung": 0,
+    "load_induced": 0,
+    "unmeasured": 5
   },
   "comparison": {
-    "against": "2026-12-08-promotion-153-reds.tsv",
-    "new_reds": 1,
+    "against": "2026-12-08-promotion-156-reds.tsv",
+    "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "consistency.comprehension each.race_counts_the_rounds_it_starts.parallel.prl"
+    "unattributed_reds": [],
+    "vanished_reds": 13,
+    "known_by_card": [
+      {
+        "case": "runtime.range_function_value range_function_value.element",
+        "card": "C-1207-525"
+      }
     ],
-    "vanished_reds": 1,
-    "known_by_card": [],
-    "red_names_file": "internal/reports/2026-12-08-promotion-154-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-08-promotion-157-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -506,15 +514,15 @@
     "still_red_not_timeout": [
       {
         "case": "para.core/bootstrap_medians.nvm",
-        "reason": "the re-run ended fail"
+        "reason": "the re-run ended notcomparable"
       },
       {
         "case": "para.core/bootstrap_medians.fvm",
-        "reason": "the re-run ended fail"
+        "reason": "the re-run ended notcomparable"
       },
       {
-        "case": "modules.json_value/json.gc.default.prl",
-        "reason": "timed out again at the doubled limit"
+        "case": "para.core/bootstrap_medians.prl",
+        "reason": "the re-run ended notcomparable"
       },
       {
         "case": "modules.std/array.sort_reference",
@@ -538,49 +546,52 @@
       }
     ]
   },
-  "red_table": "internal/reports/2026-12-08-promotion-154-reds.tsv",
-  "red_table_rows": 102,
-  "durations_file": "internal/reports/2026-12-08-promotion-154-durations.tsv",
-  "durations_on": "record/promotion-154-1161fe8a9518",
-  "next_promotion_compares_against": "internal/reports/2026-12-08-promotion-154-reds.tsv",
-  "new_red_names": [
-    "consistency.comprehension each.race_counts_the_rounds_it_starts.parallel.prl"
+  "host_fate": {
+    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
+    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
+    "hung_cpu_share": 0.25,
+    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
+    "crashed": [
+      {
+        "case": "consistency.comprehension/each.race_with_a_function_value_arm_takes_one_of_the_arms.prl",
+        "signal": "SIGSEGV"
+      }
+    ],
+    "hung": [],
+    "load_induced": [],
+    "unmeasured": [
+      {
+        "case": "modules.std/array.sort_reference",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
+        "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.nvm",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
+        "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.fvm",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
+        "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.jit",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      }
+    ]
+  },
+  "renamed_cases": [
+    "compile.static_expansion/type_identity_after_leaf -> compile.static_expansion/type_identity_after_catch_all",
+    "compile.static_expansion/type_identity_leaf -> compile.static_expansion/type_identity_exact"
   ],
-  "merges_in_range": [
-    "1161fe8a95 generated files checked and regenerated on the merged tree",
-    "768b52f4fa Merge lane/release-0-3-0-loop-pairs into integration",
-    "b5ba96fe4a Merge the batch built at cfdce2a56f26: lane/release-0-3-0-reclaim",
-    "bfc6393acf integration: counting a self-test's problems, and two rule-table semantics that read the wrong way",
-    "3b374333ac Merge seat2-wlfix2 into integration",
-    "6abccd513d integration: raising a count is not clearing the red",
-    "ba9cfaabc9 Merge the batch built at cc06e55262d4: lane/release-0-3-0-tool-self-checks",
-    "f9554d90e1 integration: the four host fates and the reading the runner cannot take yet",
-    "c1626f0ed2 Merge the batch built at ef5e93ecc489: lane/release-0-3-0-tool-self-checks",
-    "52324e4a42 integration: the reading disciplines and the cards the lanes handed back",
-    "b5253724b4 Merge lane/release-0-3-0-selftest-matrix into integration",
-    "ebd5f5e1e7 Merge the batch built at 442f0367daf9: lane/release-0-3-0-moved-entries",
-    "05b48e07fa Merge the batch built at a4003cc47dec: lane/release-0-3-0-gpu-plans-reason",
-    "388f25b060 integration: the cards tonight's audits wrote down",
-    "7df8dbaa73 Merge the batch built at bb911202abd3: lane/release-0-3-0-collection-count",
-    "f458aea55a integration: the two cards and the reading rules written while the gate was shut",
-    "d2d2feaf06 Merge lane/release-0-3-0-citation-fixture into integration",
-    "f6849a43bd Merge lane/release-0-3-0-traces-test-tools into integration",
-    "d4caa0571c docs: two readings from tonight's migrations, and the heap-starvation correction",
-    "d98590ab73 Merge lane/release-0-3-0-trace-word-list into integration",
-    "67f94085e2 Merge the docs branch: one card for the heap starvation, and a rule for re-runs",
-    "4641e6cb2f Merge the batch built at f3185f297256: lane/release-0-3-0-atomic-placement",
-    "10aba06528 Merge record/promotion-153-d8b80fa48e09 into integration",
-    "a7eabfbf40 Merge the docs branch: the night's cards and the reading rule they came from",
-    "eb19e2d607 generated files checked and regenerated on the merged tree",
-    "3493b69089 Merge lane/release-0-3-0-collection-count into integration",
-    "d4a31a1cda Merge lane/release-0-3-0-each-strings into integration",
-    "21688e6f17 Merge the batch built at 8101004a49e5: lane/release-0-3-0-panel-dispatch-check",
-    "5e84186137 Merge the technical pages that keep an observation's date and drop who decided it",
-    "334b5bc8cb Merge the pages that describe the target shape without saying who decided it"
-  ],
-  "cards_read_at": "e12a2444bec9e9e5065d482217514d4c7c8fb7ff",
+  "red_table": "internal/reports/2026-12-08-promotion-157-reds.tsv",
+  "red_table_rows": 100,
+  "durations_file": "internal/reports/2026-12-08-promotion-157-durations.tsv",
+  "durations_on": "record/promotion-157-afc3d3ba7291",
+  "next_promotion_compares_against": "internal/reports/2026-12-08-promotion-157-reds.tsv",
   "pushed_as": "develop",
-  "develop_before": "d8b80fa48e0988bd79cd9774df40578b58068220",
-  "pushed_develop_sha": "1161fe8a95184e4df90a15b7a503952e53960334",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "4779bb0fcc710a259d79eeaf794a73962348ad51",
+  "pushed_develop_sha": "afc3d3ba72910d862c5569b75cab3f42ce52e63d"
 }
