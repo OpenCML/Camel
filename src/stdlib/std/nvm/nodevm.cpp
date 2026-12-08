@@ -773,7 +773,7 @@ loop_start: {
         } else
             // The kind is the view's. The default: arm below stays the record's: it prints the
             // record's own number in a GUARD message, and a view kind is not numbered the way a
-            // stored kind is -- a removed place would be named   there instead of the 255 it
+            // stored kind is -- a removed place would be named NUL there instead of the 255 it
             // prints today. So the three arms that read no payload keep it, and everything the
             // view cannot say still reaches the same message.
             switch (currRuntimeGraph->view().kindOf(nodeRef)) {
