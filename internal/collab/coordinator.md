@@ -205,3 +205,34 @@ switch-gaps exit 4 (checkout held by another run; … load (min 1m) 43.65)
 - **取不到 rusage**（`cpu_reading: absent`）⇒ **`unmeasured`，不判红也不判绿**——别让"取不到"落到"看起来像红"上（铁律 13）。
 
 **「有别的证据的不降级」**：`json.gc.default.prl` 的 stderr 明写 `a thread has been inside a GC region for at least 500 ms`、`no collection for 32 polls in a row` ⇒ 挂住，卡照留；`tiles.mixed_matmul.source.jit` 平时 0.2 s、那次 15 s 被杀 ⇒ 卡照留。**"比值未出"只让"没有其它证据的那几条"停在不可判，不让有证据的那几条也降级。**
+
+### 名字不是值：共用仓库里 ref 会在两条命令之间变（12-08，`lane/prl-each-no-fallback` 实测）
+
+这个仓被几十个 worktree 共用跟踪引用：**别的车道一 `git fetch`，`origin/integration` 对你也同时变。** 于是同一个脚本里
+
+    git rev-parse origin/integration                       → d98590ab73
+    git merge-tree --write-tree origin/integration HEAD    → 读到 d4caa0571c
+
+两行输出看起来是同一条命令的连续结果，**其实不是同一时刻的对象**。当时报出的"树哈希相同"是个假巧合，靠三个 ref 复算才坐实（对 `d98590ab73` 合并是 `b0beff21bc`，对 `d4caa0571c` 才是 `5afa07d98f`）。
+
+**规矩**：凡"读一个 ref 再拿它做判断"，**先把 sha 取进变量，之后的命令一律喂这个 sha，不喂 ref 名**（`merge-tree` / `rebase` / `diff` / `log` / `cat-file` / `--base` 全算）。两条输出并列打印时，**写清它们是不是同一时刻的**。
+
+**同族四条**（机制各不相同，症状一样——"看起来是同一个东西"）：
+- **字符串对上、对象不是**：`camel-spec.md` 改前改后都在夹具输入里，用它判"闸门修好了没有"必然命中；`grep program` 命中的是子串；`as_shape_check` 里的 `shape` 不是 `OperShape`。⇒ **判据要用差分（改后才有、改前没有），不用存在性。**
+- **减数不完整**：`expected 8175` 实得 `8176`，看着像工具算错，真因是这批**删 5 条又加 1 条**，而 `removed` 只记少的那半边（`added: true` 也要写）。⇒ **差一时先怀疑"我少记了一半"。**
+- **读错字段**：`MERGE_BATCH_RESULT.tip` 是**合出来的树**，`merged[].sha` 才是**树枝尖**；把 `tip` 当 pin 用，报出来的是"枝上没这个提交"，**与"枝动了"在输出上一模一样**。⇒ **从 JSON 取的数，先写清这个字段是什么。**
+- **名字不是值**：本条。
+
+### 把判据交给内核的表，不要给自己的扫描加例外（12-08，`lane-misc` 实测）
+
+`tree_lock_holders()` 报 `HOST_LOCK_HOLDERS=none` 而锁确实被占：它的排除条件把 `orphan_descendants "$$" ""` 的结果并进 `mine`，**排的是自己这棵整树**，于是"该报的持有者（上一趟留下的孤儿）"与"不该报的自己"落在同一个条件里。
+
+**改法是先读 `/proc/locks` 的 FLOCK 条目（pid + inode）**——持文件但没拿到锁的读者根本不在那张表里，于是不必排除自己、也不会漏掉是后代的持有者；表里没有该 inode 才退回 fd 扫描。**锁本身一个字没动**（仍是 `flock -n 6`）。
+
+**两条判据**：①**同一构造、改前 `none`、改后 `755704(sleep 300 )`** 才算"修好了"，不是"新代码看起来对"；②**"看不见持有者"那一支构造不出来**（要跨 PID 命名空间或另一用户），就如实写"已实现、未验证"，不写"已覆盖"——**编出来的样例比没有样例更糟，因为它会被当成证据**。
+
+### 先核前提再修：前提错了不可怕，可怕的是按错前提去修（12-08）
+
+那件的任务描述是"记录被当成锁"。车道先去核代码，读到 `flock -n 6` 已经在判、记录只用于措辞，**于是没有按错前提动手**；改用现场（锁真被占 + `HOST_LOCK_HOLDERS=none`）把前提改成"谁攥着锁看不见"，再顺着"排除的是整棵后代树"查到根。**这一步没有产出任何代码，但它是那次唯一正确的动作。**
+
+反过来说，**判据的前提也要核**（铁律 36）：今晚还有两次"判据写得像事实，其实是记忆"——`feat/transforms` 里"static-value/draft 相关"的条目根本不存在（`--list-cases` 零命中），以及"11 条基线从没跑过"被当成"0 红"。**写判据前先跑一次 `--list-cases` / `git log` 把前提变成读数；查不到就把判据降级为假设并写明"这是假设"。**
