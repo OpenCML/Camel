@@ -4720,3 +4720,22 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **已处置（决策者令）**：`kill -TERM 3975961`（rc=0，5 秒后 `ps` 空、无子进程、未用 KILL）→ `rm -rf /home/zjwei/hs-probe`（rc=0；删前 `find --maxdepth 2` 全文只有 `a` 与 `slots/build-1.lock`）；**真槽 `.slots/build-{0,1,2}` 的 mtime 前后逐字一致**、`.readings` 未碰。
   **遗留**：`pid 568734 sleep 3600`（`ppid 1`，起于 21:58:47，探针 `while :; do sleep 3600; done` 的最后一个 sleep）**22:58:47 自行退出**；按授权只杀 3975961，没有动它。
   **要开给工具车道的那条仍然成立**：`take` 的中断路径会留下**锁文件与空转进程**（即使锁本身没被持有）——`task-205` 的判据要**同时**证明“无孤儿进程”与“锁文件不留/锁已放”，不能只验一个。
+
+- **`C-1208-395` 补充（12-08 22:23 溯源，`lane-prl-each`，只读）：那个探针是手搓的，而且抄错了；设计上本来就有正确形态。**
+  ```
+  仓库里搜 hs-probe / CAMEL_SLOT_DIR / take build --print-fd / CAMEL_SLOT_KIND
+  （internal/work、backlog.md、internal/reports、internal/collab）→ 全 0 命中（两处 CAMEL_SLOT_KIND 属别的卡）
+  ⇒ 它不是任何脚本生成的：是某人手敲的一次性自测
+  三条“手敲”证据：
+    ① 全树唯一 `while :; do sleep 3600` 在 internal/tools/host-slots.sh:232，带 `9>&-`；探针那行不带，还多写 `>/home/zjwei/hs-probe/a`
+    ② 最接近的回显是 internal/tools/host/camel-run.sh:374 `kind=$CAMEL_SLOT_KIND index=$CAMEL_SLOT_INDEX`；探针写 `idx=` 且加 `pid=$$`
+    ③ 取到 index 1 ⇒ 模拟的是 lane 位（host-slots.sh:87-106；camel-run.sh:372 “slot 0 is the merge seat's”）
+  设计上已有的正确形态：
+    internal/tools/host-slots.sh:224-232  `hold)` “hold a slot until this process is killed; for a check, not for a run”；:229-232 说明关掉 9 号 fd 后 kill -9 即刻还槽
+    自检收尾形态：host-slots.sh:184-185（mktemp -d + trap rm -rf）、camel-run.sh:336/460、host-slots.test.ps1:69/96
+  探针的 /home/zjwei/hs-probe/slots 正是 camel-run.sh:339 的 $root/slots 形状，但把 mktemp 换成固定家目录名、且没有 rm -rf
+  ```
+  **⇒ 结论**：属“临时自测目录，该清未清”；**该写进判据的是“探针目录用完即删”（mktemp + 收尾），不是“该有回收”**。**为什么锁没被持有**：`eval "$(… take --print-fd)"` 的 **fd 9 活在命令替换的子 shell 里，子 shell 一退锁就放了** —— 所以“锁放了、锁文件与进程还在”是**同一个错法的两半**，不能只验一半。
+  **推测（未作结论）**：`hold`/`self_test` 是 12-07 才进树（`12d558dc9f`、`98f17fe400`），而宿主当时还是旧版（本卡前段 `C-1208-373` 那条）⇒ 00:58 那次很可能**因缺 `hold` 才手搓**。
+  **那次自测的结论没有任何一页记它**：最接近的 `internal/reports/2026-12-08-promotion-152.cn.md:3`（“量于 00:51”）该页槽/锁 0 命中；`release-0-3-0/history.md:577` 是同题结论但无探针记录。
+  **已转成判据**（`task-205` 五条）：① `-INT` 后锁已释放**且**无孤儿；② 正常 `take`/`release` 回归不变；③ 反例“别人仍拿得到”；④ **锁文件不留**；⑤ **探针/自检目录一律 `mktemp -d` + 收尾删除，不许固定家目录名**。
