@@ -84,6 +84,7 @@ using camel::execute::PassKernel;
 
 /// The test-only pass this file implements. The name is the constant its own header declares, so
 /// the name a pipeline writes and the class that answers it are one fact.
-const PassKernel interleaveLoopRangeKernel(kInterleaveLoopRangeTestPass, makePass<InterleaveLoopRangeTestPass>());
 
 } // namespace
+CAMEL_PASS_KERNEL(interleaveLoopRangeKernel, kInterleaveLoopRangeTestPass, camel::execute::makePass<InterleaveLoopRangeTestPass>());
+

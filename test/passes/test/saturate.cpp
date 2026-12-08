@@ -368,10 +368,11 @@ using camel::execute::PassKernel;
 
 /// The test-only passes this file implements. Each name is the constant its own header
 /// declares, so the name a pipeline writes and the class that answers it are one fact.
-const PassKernel saturateKernel(kSaturateTestPass, makePass<SaturateTestPass>());
-const PassKernel saturateSafeKernel(kSaturateSafeTestPass, makePass<SaturateSafeTestPass>());
-const PassKernel saturateWideKernel(kSaturateWideTestPass, makePass<SaturateWideTestPass>());
-const PassKernel saturateOneRoundKernel(kSaturateOneRoundTestPass, makePass<SaturateOneRoundTestPass>());
-const PassKernel saturatePropsKernel(kSaturatePropsTestPass, makePass<SaturatePropsTestPass>());
 
 } // namespace
+CAMEL_PASS_KERNEL(saturateKernel, kSaturateTestPass, camel::execute::makePass<SaturateTestPass>());
+CAMEL_PASS_KERNEL(saturateSafeKernel, kSaturateSafeTestPass, camel::execute::makePass<SaturateSafeTestPass>());
+CAMEL_PASS_KERNEL(saturateWideKernel, kSaturateWideTestPass, camel::execute::makePass<SaturateWideTestPass>());
+CAMEL_PASS_KERNEL(saturateOneRoundKernel, kSaturateOneRoundTestPass, camel::execute::makePass<SaturateOneRoundTestPass>());
+CAMEL_PASS_KERNEL(saturatePropsKernel, kSaturatePropsTestPass, camel::execute::makePass<SaturatePropsTestPass>());
+

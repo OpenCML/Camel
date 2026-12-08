@@ -233,6 +233,7 @@ using camel::execute::makePass;
 using camel::execute::PassKernel;
 
 /// The test-only passes this file implements, under the name its header declares.
-const PassKernel viewPortsKernel(kViewPortsTestPass, makePass<ViewPortsTestPass>());
 
 } // namespace
+CAMEL_PASS_KERNEL(viewPortsKernel, kViewPortsTestPass, camel::execute::makePass<ViewPortsTestPass>());
+

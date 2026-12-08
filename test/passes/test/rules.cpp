@@ -400,8 +400,9 @@ using camel::execute::PassKernel;
 
 /// The test-only passes this file implements. Each name is the constant its own header
 /// declares, so the name a pipeline writes and the class that answers it are one fact.
-const PassKernel rulesKernel(kRulesTestPass, makePass<RulesTestPass>());
-const PassKernel rulesGreedyKernel(kRulesGreedyTestPass, makePass<RulesGreedyTestPass>());
-const PassKernel savepointKernel(kSavepointTestPass, makePass<SavepointTestPass>());
 
 } // namespace
+CAMEL_PASS_KERNEL(rulesKernel, kRulesTestPass, camel::execute::makePass<RulesTestPass>());
+CAMEL_PASS_KERNEL(rulesGreedyKernel, kRulesGreedyTestPass, camel::execute::makePass<RulesGreedyTestPass>());
+CAMEL_PASS_KERNEL(savepointKernel, kSavepointTestPass, camel::execute::makePass<SavepointTestPass>());
+

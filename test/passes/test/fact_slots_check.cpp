@@ -312,6 +312,6 @@ using camel::execute::makePass;
 using camel::execute::PassKernel;
 
 /// The pass this file implements; the name is the constant fact_slots_check.h declares.
-const PassKernel factSlotsKernel(kFactSlotsTestPass, makePass<FactSlotsTestPass>());
 
 } // namespace
+CAMEL_PASS_KERNEL(factSlotsKernel, kFactSlotsTestPass, camel::execute::makePass<FactSlotsTestPass>());

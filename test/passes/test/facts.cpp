@@ -1121,15 +1121,15 @@ using camel::execute::PassKernel;
 
 /// The test-only passes this file implements. Each name is the constant its own header
 /// declares, so the name a pipeline writes and the class that answers it are one fact.
-const PassKernel factNodeKernel(kFactNodeTestPass, makePass<FactNodeTestPass>());
-const PassKernel
-    factUpstreamSeedKernel(kFactUpstreamSeedTestPass, makePass<FactUpstreamSeedTestPass>());
-const PassKernel
-    factUpstreamCheckKernel(kFactUpstreamCheckTestPass, makePass<FactUpstreamCheckTestPass>());
-const PassKernel factStoreKernel(kFactStoreTestPass, makePass<FactStoreTestPass>());
-const PassKernel factLoadRulesKernel(kFactLoadRulesTestPass, makePass<FactLoadRulesTestPass>());
-const PassKernel factSeedKernel(kFactSeedTestPass, makePass<FactSeedTestPass>());
-const PassKernel factCheckKernel(kFactCheckTestPass, makePass<FactCheckTestPass>());
-const PassKernel factPersistKernel(kFactPersistTestPass, makePass<FactPersistTestPass>());
 
 } // namespace
+
+// The kernels this file implements, registered by the table the module's load entry walks.
+CAMEL_PASS_KERNEL(factNodeKernel, kFactNodeTestPass, camel::execute::makePass<FactNodeTestPass>());
+CAMEL_PASS_KERNEL(factUpstreamSeedKernel, kFactUpstreamSeedTestPass, camel::execute::makePass<FactUpstreamSeedTestPass>());
+CAMEL_PASS_KERNEL(factUpstreamCheckKernel, kFactUpstreamCheckTestPass, camel::execute::makePass<FactUpstreamCheckTestPass>());
+CAMEL_PASS_KERNEL(factStoreKernel, kFactStoreTestPass, camel::execute::makePass<FactStoreTestPass>());
+CAMEL_PASS_KERNEL(factLoadRulesKernel, kFactLoadRulesTestPass, camel::execute::makePass<FactLoadRulesTestPass>());
+CAMEL_PASS_KERNEL(factSeedKernel, kFactSeedTestPass, camel::execute::makePass<FactSeedTestPass>());
+CAMEL_PASS_KERNEL(factCheckKernel, kFactCheckTestPass, camel::execute::makePass<FactCheckTestPass>());
+CAMEL_PASS_KERNEL(factPersistKernel, kFactPersistTestPass, camel::execute::makePass<FactPersistTestPass>());

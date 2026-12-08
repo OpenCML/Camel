@@ -70,6 +70,8 @@ namespace {
 using camel::execute::makePass;
 using camel::execute::PassKernel;
 
-const PassKernel contentIdentityKernel(kContentIdentityTestPass, makePass<ContentIdentityTestPass>());
 
 } // namespace
+
+// The kernels this file implements, registered by the table the module's load entry walks.
+CAMEL_PASS_KERNEL(contentIdentityKernel, kContentIdentityTestPass, camel::execute::makePass<ContentIdentityTestPass>());

@@ -89,6 +89,7 @@ using camel::execute::PassKernel;
 
 /// The test-only passes this file implements. Each name is the constant its own header
 /// declares, so the name a pipeline writes and the class that answers it are one fact.
-const PassKernel loopInputsKernel(kLoopInputsTestPass, makePass<LoopInputsTestPass>());
 
 } // namespace
+CAMEL_PASS_KERNEL(loopInputsKernel, kLoopInputsTestPass, camel::execute::makePass<LoopInputsTestPass>());
+

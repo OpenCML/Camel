@@ -29,6 +29,9 @@ using camel::execute::PassKernel;
 
 /// The test-only passes this file implements. Each name is the constant its own header
 /// declares, so the name a pipeline writes and the class that answers it are one fact.
-const PassKernel exhaustPermSpaceKernel(kExhaustPermSpaceTestPass, makePass<ExhaustPermSpaceTestPass>());
 
 } // namespace
+
+
+// The kernels this file implements, registered by the table the module's load entry walks.
+CAMEL_PASS_KERNEL(exhaustPermSpaceKernel, kExhaustPermSpaceTestPass, camel::execute::makePass<ExhaustPermSpaceTestPass>());

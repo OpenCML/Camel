@@ -608,6 +608,5 @@ namespace {
 using camel::execute::makePass;
 using camel::execute::PassKernel;
 
-const PassKernel eachNodeKernel(kEachNodeTestPass, makePass<EachNodeTestPass>());
-
 } // namespace
+CAMEL_PASS_KERNEL(eachNodeKernel, kEachNodeTestPass, camel::execute::makePass<EachNodeTestPass>());

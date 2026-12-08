@@ -37,6 +37,7 @@
  * its side.
  */
 
+#include "pass_kernels.test.generated.h"
 #include "camel/core/context/context.h"
 #include "camel/core/module/builtin.h"
 
@@ -55,6 +56,9 @@ class TestPassesModule final : public BuiltinModule {
     /// load is what the loader counts as "this module is usable", and a `test::` name that resolves
     /// to a module which refused to load is an error the pipeline reports, not a pass it skips.
     bool load() override {
+        // The passes moved so far are registered by the table generated from the macros in this
+        // directory, walked here: nothing registers while the library loads.
+        ::camel::pass_kernels::test::installAll();
         loaded_ = true;
         return true;
     }

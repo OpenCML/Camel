@@ -788,6 +788,6 @@ using camel::execute::makePass;
 using camel::execute::PassKernel;
 
 /// The pass this file implements; the name is the constant facts_compare.h declares.
-const PassKernel factsCompareKernel(kFactsCompareTestPass, makePass<FactsCompareTestPass>());
 
 } // namespace
+CAMEL_PASS_KERNEL(factsCompareKernel, kFactsCompareTestPass, camel::execute::makePass<FactsCompareTestPass>());
