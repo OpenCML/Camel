@@ -273,7 +273,7 @@ export function selectionCaseProblems(repoRoot = defaultRoot) {
         // plan expansion. The exit code did not: it was 1, because the reader threw and `main`'s
         // catch exits 1 -- the code that says a test failed, for a run that started nothing. It is
         // 2 now ("not measured"), which is the code a missing install and an unreadable base get.
-        // Measured on the tree before the rule (2b141ad836): exit 1 with a stack trace; after it:
+        // Measured on the tree before the rule: exit 1 with a stack trace; after it:
         // exit 2 with one `[PLAN ERROR]` line.
         const emptyFile = path.join(scratch, 'empty.json')
         fs.writeFileSync(emptyFile, `${JSON.stringify({ version: 1, plans: [], cases: [] }, null, 2)}\n`, 'utf8')
@@ -314,7 +314,7 @@ export function selectionCaseProblems(repoRoot = defaultRoot) {
         //
         // The file is *found*, not assumed: a class here is a place a rule has not been written yet,
         // and a rule written for one of them tomorrow turns "the first file of this directory" into a
-        // comparison of two selections -- which is what happened to `internal/reports/`, whose pages
+        // comparison of two selections -- which is what happened to a directory of pages,
         // the docs_links rule now reads. So each candidate is asked the question the check is about
         // (does any rule match this file?) and the first one that answers no is used. The probe is
         // the selection engine itself, so the class list cannot vouch for a file it does not read.
@@ -575,7 +575,7 @@ export function selectionCaseProblems(repoRoot = defaultRoot) {
         // ---- 11. a run that starts nothing exits 2, and says so ----------------------------------
         // The code, not the wording: `--selection-empty` is a real run of the run machinery that
         // starts no test, and it needs no install, so this is the one zero-row run that can be
-        // measured anywhere. It exited 0 before this ruling (measured on 2b141ad836: exit 0 with
+        // measured anywhere. It exited 0 before this ruling (exit 0 with
         // `[SUMMARY] total: 0, pass: 0, fail: 0`), which is the same three numbers a green run
         // prints. The `[SUMMARY]` line below is asserted too, because the fix must not have bought
         // its exit code by not printing the summary a green run also prints.

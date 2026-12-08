@@ -147,7 +147,7 @@ const diagnostics = without.text
     .split('\n')
     .filter((line) => /error\[|^note:|-->\s|^TRANSPOSE\s|^READING_REFUSAL\s/.test(line))
 // The copy lives outside the checkout, so the compiler prints its path whole and with the
-// platform's own separator (`D:\Temp\...\stdlib\vjp.cml:56:35` on Windows, `/tmp/...` on Linux).
+// platform's own separator (a drive path on Windows, a rooted path on Linux).
 // The claim is that the diagnostic stands on the library's own line; which slash spells that file
 // is the platform's business, so both are read.
 const onLibrary = diagnostics.some((line) => /-->\s.*stdlib[\\/]vjp\.cml:[0-9]+:[0-9]+/.test(line))

@@ -22,7 +22,7 @@
  *   3. **time**: CPU milliseconds per run, **reported and never judged**, because a wall clock on a
  *      shared host measures the neighbours and a CPU figure is not a promise the language makes.
  *
- * Why it exists: stage 0 of the refactor moves the dispatch of passes, the loading of source
+ * Why it exists: the pass dispatch moved, and so did the loading of source
  * modules and the reading of rules without changing what a program does. "Nothing changed" is not
  * a thing anybody can assert about a 6,000-case suite by reading it, so those steps are accepted
  * against **this tool's difference list being empty**, and that list has to be produced by
@@ -35,7 +35,7 @@
  *      `a.install` and `b.install` name two install roots -- two builds of two revisions, each with
  *      its own `bin/` and `stdlib/`. Every comparison runs the *current checkout's* plan files and
  *      cases against both installs, so the programs are the same and only the compiler differs.
- *      This is the configuration stage 0's acceptance reads.
+ *      This is the configuration that acceptance reads.
  *
  *   B. **the reference executor against the other back ends**
  *      (`test/tools/diff-compare/backends.example.json`): both sides name the same install, and

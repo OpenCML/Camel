@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// A coordinator that restarts claims the channel from a new session; what was queued for the old one
+// A session that restarts claims the channel from a new one; what was queued for the old one
 // is gone with it. The dispatches the new session is owed again are the recent ones that went to
 // another session, that nobody answered and that nothing replaced -- not the ones it answered, not
 // the ones a reorganized message took back, not old ones, and not its own.

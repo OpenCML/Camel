@@ -51,12 +51,12 @@ node test/tools/learnability/run.mjs --solver replay --archive <archive-dir> --r
 
 The compiler's path is site-specific. `tasks.json` names the build this evaluation ran against on this
 host; if that worktree has been removed, pass `--camel-bin` with any build of the recorded revision
-and say so in the report: the runs made after 23:00 on 2026-10-24 used
-`$HOME/camel-work/h435-learnability/out/latest/bin/camel` (revision `4ba74c183`, whose
-compiler sources are byte-identical to `2e6438492` — that branch changes documentation and this
+and say so in the report: the runs made after 23:00 used
+`$HOME/camel-work/learnability/out/latest/bin/camel` (a revision whose
+compiler sources are byte-identical to the recorded one — that revision changes documentation and this
 tooling only). `report.json` records the binary that was actually used under `camel_bin`.
 
-Options: `--camel-host` (default `88zjwei`), `--camel-bin`, `--camel-bin`'s `CAMEL_HOME` and
+Options: `--camel-host` (default is the host's own user), `--camel-bin`, `--camel-bin`'s `CAMEL_HOME` and
 `LD_LIBRARY_PATH` come from the host environment, `--token-budget` stops a paid run before it
 overspends, `--keep-sandbox` keeps the temporary sandboxes for inspection. `--reference <path>` runs
 the same tasks against another revision of the reference (the report keeps its path and sha256);

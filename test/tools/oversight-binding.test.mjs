@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The coordinator's children counted by slot: the binding table's pure parts in
+// The channel's children counted by slot: the binding table's pure parts in
 // internal/tools/camel-oversight/slots.js and the `lanes-below` rule that judges the development slots.
 
 import path from 'node:path'
