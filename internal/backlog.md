@@ -4983,3 +4983,20 @@ commit c752444b6a: The two-line note beside the check recounted which class the 
   **(ii) 跨两趟** `cpu(160)/cpu(158)`：**0 条命中**、**中位数 0.947**、p90 1.106、**最大 2.451**（`compile.collections/tree_paths.prl`，单条，不当名单）；阈值敏感性 `≥3` 0 / `≥2.5` 0 / `≥2` 1 / `≥1.5` 14 / `≥1.2` 229 ⇒ **“0 条”不是阈值卡出来的**。
   **两侧口径标签**：`before` = 宿主 `tangshan88`、`tip d4f6b7e5d9`、`measured_at 2026-12-08T15:38:21Z`、run `20261208_230159_53872_0nsq`、`load1 10.91`；`after` = 同宿主、`tip 11112ea604`（=160=现 `develop`）、run `20261209_034835_34024_1kge`、`load1 9.79`。两侧 `rows 8158`、共同用例 8158/8158、两侧 `pass` 7961、两侧 `cpu_ms` 非 null 的配对 **7915**、null 88（75 skip + 13 no report）按缺处理。
   **限定语**：`afee5bd09d`（GEMM 池）是 `11112ea604` 的祖先，**但 158→160 之间还夹着别的合并 ⇒ 不是隔离到 GEMM 那笔的 A/B**；结论只用中位数与阈值敏感性。`cpu_ms` 与 `child_ms` 是两个东西（同一条 `camel_opt.program_form`：`cpu 489.657 / child 259.3 / slot 429`）。
+
+- **`C-1209-030`（12-09，性能归因）：`compile.collections/macro_constant_trees.prl` 修后仍 `cpu/child≈4.49`，单独归因**。
+  **读数**（同一名单内，来自 158/160 两趟记录的同一用例）：`cpu158=561.814 / child158=127.4 / ratio158=4.41` → `cpu160=537.392 / child160=119.8 / ratio160=4.486` ⇒ **几乎没随池修下降**，且是**单条不是名单**。
+  **要回答**：160 的树上点名跑这一条（`-Entry`、`-Jobs 1`、`-Tier fast`）取 `child/slot/cpu` 原值；判它是“多线程/池又一处建大用小”还是“这类编译/规约面本来就烧 CPU”，各给一句证据（线程数、哪个阶段在烧）。**读不到写读不到**，不许用“反正是慢用例”结案，也不许为凑解释换跑法。
+  **归属**：`lane-cmc-readback`（普查之后做）；**不挂在 GEMM 池那件下**（`D-1207-375` 明说另开卡）。
+
+- **`C-1201-031`（12-01 事项 `release-0-3-0`，12-09 派）：决策者每日审查的 15 条 + 过程痕迹一批，按条拆成卡**。
+  **页**：`internal/plans/2026-12-09-daily-review.cn.md`（`fsh-dev 1ca9759788`；1–7 他已核到行，8–15 车道先核）。**第一优先是他点的第 4 条：`build-scope` 读不到就偏向“不用构建”（危险方向）。**
+  **分配**：第 4 条 + 二节过程痕迹清理 + “used to 为何没被拦”补一例 + 第 12 条（`promote.mjs` 仅注释）→ `lane-misc`；第 1、2 条（诊断点名已拆入口、内核头声明 `std` 入口）→ `lane-libcamel-s2`；第 3、5、15 条（种类名表三张、`taskflow.cpp` 九处读存储种类、导出器先读存储列）→ `lane-ssa-tail`，**并要它现量普查、报 hostname**；第 8、9 条（保留规则两处、两个驱动各一份候选表）→ `lane-editview`；第 7、10、11 条（内核表点名库的键、`nondeterministic` 拷进内核字段、`#leaf` 绑定被忽略）→ `lane-rules-engine`；第 14 条（`grad_noaux` 五处手写）→ `lane-enter-shape`，**等六轮对照报完再动 `operators.cpp`**；第 13 条（守卫按正则判“出现过”）→ `lane-prl-each-race`；第 6 条（`exclusive` 判定收窄）**不单独修**，进 R3 删除清单。
+  **两条每日读数**：认领红合成一处——成立；节点种类 switch 普查——构建机现量，报数字 + hostname + 尖，**不许引用页上旧数**，涨了按处派。
+
+- **`C-1209-032`（12-09，V1 裁定的落地）：`gc.remembered_set_minor_copying` 记 `merged`；`--gc-check poison` 保名换义**。
+  **(a)** 记 `merged` 并入仍在跑 `gc_fib10.cml` 的那 6 条（`gc.verify_stress_nvm`/`gc.verify_stress_fvm`/`gc.snapshot_json`/`gc.config_and_summary`/`gc.foreign_resource_lifetime`/`gc.poison_selftest`），`why` 写“它的程序仍由这几条覆盖，记忆集这个主题随分代消失”；**检查器不开口子**。
+  **(b)** `--gc-check poison` 名字保留、含义换成**毒化释放的内存**（计数归零释放时写毒值，之后有人读就是用后释放）+ 堆校验；“在安全点上毒化”随安全点消失。`gc_debug.cpp` 说明与 **44 行**用法按新含义核，**只改读移动相关断言的那些**，其余照旧。
+  **归属**：`lane-oper-shape-guard`；代码与 V1 实现同批落，先交 44 行判定与页（读数）。
+
+  **结卡（`D-1207-375`，12-09）**：口径 (i) 落地为 **871 条**（162 个 plan），同一名单 160 侧 `cpu/child` 中位 **4.71 → 0.91**（`cpu_ms` 中位 741.2 → 117.1）⇒ “回到 ≤1”成立；**683 在两种口径下都不复现**（最近 699，差 16 条，来历未定）。旁证版与四条 A/B 读数的页：`internal/work/release-0-3-0/promotion-cpu-margin.cn.md`。
