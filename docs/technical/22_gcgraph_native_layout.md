@@ -58,7 +58,7 @@ from existing runtime graph data.
 
 ## 4. Node Identity Model
 
-Since graph model step 3 (2026-10-15; docs/design/graph-model, section 4.1) a
+Since graph model step 3 (docs/design/graph-model, section 4.1) a
 node's identity is its **dense index**: nodes are fixed 28-byte records in one
 array, and `gc_node_ref_t` is the index of the record, `0 .. nodeCount() - 1`.
 
@@ -247,8 +247,7 @@ struct GCOperBody {
   a scheduler finds the implementation (the executor manager) and what messages
   print
 
-(Until 2026-10-13 the URI characters were stored inline after the body, once per
-node.)
+(The URI characters are stored once per node, not inline after the body.)
 
 ### 11.3 `FUNC`
 
@@ -300,7 +299,7 @@ arm it took is not in the payload: it is one of the last slots of the frame, one
 ### 11.8 The Reference Table
 
 A frozen graph refers to other graphs only through its reference table
-(`GCGraph::refs()`, design section 3.7; since 2026-10-15). Each graph appears
+(`GCGraph::refs()`, design section 3.7). Each graph appears
 once and carries the roles it has (`GCGraphRefRole`): called by a `FUNC` node
 (`kGraphRefCallee`), written inside this graph (`kGraphRefNested`), the graph of
 a function constant of the static area (`kGraphRefStatic`).
@@ -310,7 +309,7 @@ index and refuses a callee that is not in the table; validation checks that
 every `FUNC` index names a callee entry and that every graph a function constant
 points to is in the table.
 
-The entries are `GraphId`s, not pointers (since 2026-10-20): a frozen graph says
+The entries are `GraphId`s, not pointers: a frozen graph says
 which graphs it refers to and no more. The graph an id names is what the `Program`
 the graph is read in holds under it (`Program::graph(id)`; the accessors
 `calleeOf`, `loopCondOf`, `loopBodyOf`, `outerOf`, `dependencies`, `subGraphs`,
@@ -377,7 +376,7 @@ The agreed direction is:
   `GCObject` instances allocated in `autoSpace`
 - the frame layout (`GCGraph::runtimeDataType()`, the tuple type of the frame
   slots that frames trace by) is built at the end of the graph's own block
-  (`TupleType::constructFrameLayout`, since 2026-10-14; graph model step 3,
+  (`TupleType::constructFrameLayout`; graph model step 3,
   the slot type table of section 4.1). It is not in the type table and is
   released with the graph, so a rewrite that changes a graph no longer leaves
   a layout behind in the permanent space. Only the graph's frames refer to it;

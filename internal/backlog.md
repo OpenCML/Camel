@@ -4206,3 +4206,6 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
 - **痕迹计数必须连着 `scanned N files` 报，否则同 sha 也不同树（12-08 量出机制）**：`check-process-traces --root` 只扫固定目录与固定扩展名；同一棵树 `b4fd97d609`，**tracked-only 读 `1272 @ 9124 files, 264428 lines`**，而合并位那棵 `--root` 里带着 **1476 个未跟踪的已扫描扩展名文件**（`test/results/` 的运行输出一类），读成 **`1276 @ 10600 files, 264621 lines`**。⇒ **两个数不可互相减**；`-4` 不是谁的错，是**两棵树**。
   **规矩**：①读数一律贴头行 `process traces in comments: N (scanned M files, K comment lines)`；②报之前说清 `--root` 那棵树是否 pristine、有无未跟踪文件；③**跨枝降幅只在同一把尺子、同一棵树的前后两读之间算**。
   ⇒ 今晚同一主题第四次（前三次：两棵树 / 两个字段 / 两把尺子），**这次把机制量了出来**。
+- **删用例不登记 ⇒ 晋级白跑 30 分钟（卡，归决策者，今晚第三次）**：晋级 `20261208-013207-d082587a` **`failed`**（32m30s，不是超时）：`modules.jax_alignment/refused.has_aux_false` 被删但不在 `test/selection/moved-entries.json` 里，发布器拒绝记录与发布。`--accept-missing` 重起为 `20261208-020519-d8b80fa4`（tip `d8b80fa48e`）。
+  **三次**：`refuse_each_if`、`has_aux_false`、中间一次同类。尖上 `efe5ab0957` 解决的是**“登记了却不认”**（`removed: true`），**不解决“根本没登记”**——删用例的流程没有任何强制登记。
+  **建议修法（归决策者）**：在**删除发生的那一侧**加判定——用例文件被删而 `moved-entries.json` 无对应行时判红，**不往晋级/定时检查里加量具**（铁律 17）。另建议发布器把“本次 `--accept-missing` 放过哪几条”写进出账一行——**放过一次不产生记录**，`refuse_each_if` 那次过后就没人记得了。
