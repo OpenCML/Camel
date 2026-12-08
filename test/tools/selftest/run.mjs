@@ -263,7 +263,7 @@ if (!install.present) {
 // expect exit 1, all run at the default width and tier, and none of them claims that nothing
 // started -- so they are one run. Each is read off its own lines: the matrix's 36 named entries out
 // of its own `[PLAN] : selftest.matrix` section (which is what keeps "no unexpected test" a claim
-// about the matrix), the nine refusals by the plan file each message names, and the benchmark by
+// about the matrix), the eight refusals by the plan file each message names, and the benchmark by
 // the failure note of its one entry.
 const failures = runRunner([
     path.join(here, 'matrix.plan.toml'),
@@ -325,15 +325,19 @@ const mustContain = [
     "stdout contains '42'",
     'expect_stdout_exact differs: first difference at offset 2 (expected 4 chars, got 3 chars)',
     // One summary for the run, so the arithmetic is read once, over all four fixtures: 36 matrix
-    // entries + 4 strict + 11 known_fail (six refused plans and five entries that load) + 1
-    // benchmark. The three entries this change adds are `anchor` (passes) and the two whose marks
+    // entries + 3 strict + 11 known_fail (six refused plans and five entries that load) + 1
+    // benchmark = 51. One strict plan fewer than the line this replaces: the CPU-ceiling field
+    // retired and the fixture that guarded it went with it, so two invalid plans remain where three
+    // were, and this run's total and its failure count each fall by one. The pass and the
+    // known-failure counts do not move, because a refused plan is neither.
+    // The three entries this change adds are `anchor` (passes) and the two whose marks
     // have ended (`ends_arrived`, `waits_on`, both reported as failures), which is why the totals
     // are +3 entries, +1 pass, +2 fail over the previous line -- and why the known count did not
     // move: `waits_on`'s row leaves the roster when its reading is taken. `quoted_only` is the fifth
     // entry that loads, and it is a fifth known failure: its condition is quoted by its own failure
     // message and has not arrived, so the +1 entry is +0 fail and +1 known failure, which is the
     // arithmetic that says the mark was excused and not reported as ended.
-    '[SUMMARY] total: 52, pass: 30, fail: 13, known failures: 9',
+    '[SUMMARY] total: 51, pass: 30, fail: 12, known failures: 9',
 ]
 for (const text of mustContain) {
     if (!output.includes(text)) problems.push(`output lacks: ${text}`)
@@ -351,10 +355,12 @@ if (!fs.existsSync(matrixRoot)) problems.push(`the failed run removed its root: 
 fs.rmSync(matrixRoot, { recursive: true, force: true })
 
 // --- the plan schema: an unknown key or a bad type fails its own plan -------------------------
-// Four plan files share one directory: a misspelled key, a known key of the wrong type, a CPU
-// budget with no liveness bound beside it, and a valid plan. The three invalid plans must fail
-// with the file, the test and the key named; the valid one must still run, so the error fails the
-// plan and not the run. The directory is one of the four targets of the `failures` run above.
+// Three plan files share one directory: a misspelled key, a known key of the wrong type, and a
+// valid plan. The two invalid plans must fail with the file, the test and the key named; the valid
+// one must still run, so the error fails the plan and not the run. The directory is one of the four
+// targets of the `failures` run above. A fourth plan, a CPU budget with no liveness bound beside it,
+// went with the field: nothing declares a ceiling any more, so nothing can be refused for declaring
+// one without a bound.
 const strict = failures
 if (!strict.output.includes('[PASS] valid')) problems.push('strict: the valid plan did not run')
 if (!strict.output.includes('[FAIL] <invalid plan>')) {
@@ -516,12 +522,12 @@ knownfailVerdict.push(
 console.log(`[known_fail gate] ${knownfailVerdict.join('; ')}`)
 // The two directories' refusals are counted where their plans are read, which is the one thing the
 // single summary cannot say: it counts the run. Each refusal names its own plan file, so the count
-// per directory is read from those lines and not from a total. Three in `strict/`, five here, and
+// per directory is read from those lines and not from a total. Two in `strict/`, five here, and
 // the fifth of the signal fixture's plans is refused for want of a signal in its own run.
 const refusedIn = (dir) =>
     (failures.output.match(new RegExp(`\\[INFO\\] runner error: test/tools/selftest/${dir}/`, 'g')) || []).length
-if (refusedIn('strict') !== 3) {
-    problems.push(`strict: ${refusedIn('strict')} plan(s) refused, expected 3`)
+if (refusedIn('strict') !== 2) {
+    problems.push(`strict: ${refusedIn('strict')} plan(s) refused, expected 2`)
 }
 if (refusedIn('knownfail') !== 6) {
     problems.push(`known_fail gate: ${refusedIn('knownfail')} plan(s) refused, expected 6`)
