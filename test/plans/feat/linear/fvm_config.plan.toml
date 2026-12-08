@@ -101,3 +101,31 @@ expect_output_contains = ["'configg' is not a parameter of 'std::fvm'"]
 expect_output_not_contains = ["probe"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
+
+# The statistics file is a report about a run, and a report is not the run's verdict: a path the
+# process cannot write (here a directory that does not exist) costs the statistics and nothing else
+# -- the program's own output and its exit code are what they were, and the one line on standard
+# error names the path so that the reader knows the file they went looking for is not there.
+[[tests]]
+name = "fvm.stats_file_that_cannot_be_written_says_so"
+desc = "A statistics file whose directory does not exist costs the statistics only: the program still prints what it printed and still exits 0, and standard error carries one line naming the path it could not append to. The line is the reading, because a file that is not there and a run that wrote nothing look the same otherwise."
+kind = "behavior"
+case = "../../../cases/linear/fvm/config_probe.cml"
+args = ["${case}", "std::fvm stats=${test_tmp}/absent-directory/stats.jsonl"]
+expect_exit = 0
+expect_stdout_exact = "probe\n"
+expect_stderr_contains = ["camel: cannot append the VM statistics to ${test_tmp}/absent-directory/stats.jsonl"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "fvm.stats_file_that_is_written_says_nothing"
+desc = "The other half of the same reading: a statistics file the run can write leaves standard error empty of that line, so the line above is the failure and not something every run with `stats=` prints."
+kind = "behavior"
+case = "../../../cases/linear/fvm/config_probe.cml"
+args = ["${case}", "std::fvm stats=${test_tmp}/stats.jsonl"]
+expect_exit = 0
+expect_stdout_exact = "probe\n"
+expect_output_not_contains = ["cannot append the VM statistics"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
