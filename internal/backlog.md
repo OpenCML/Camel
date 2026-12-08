@@ -4551,3 +4551,25 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   该文件**在树里存在**（`git ls-files` 有，尖 `d88abaec1f` 引入）⇒ **不是比对失败，是量具自己的拷贝清单缺一条**（它把 `scripts/` 拷到临时目录时漏了这个新文件）。
   **口径**：按“不是比对失败就不记红”记**未取到**，不记红、不改这个量具（钩子/闸门/量具归决策者，铁律 18）。
   **影响面**：凡是要跑 `check-generated` 的车道，今晚都少一项只读检查；生成面的正确性暂时只能靠“合并批重生成 + 批日志三行”。**这也解释了为什么两条车道都写“未取到”而不是“通过”** —— 别把“未取到”读成绿。
+
+- **`C-1208-383`（12-08 夜，合并工具：`merge-batch` 的 prefix 构建只给判词、不留编译器错误行，判词不可复核）：**
+  **现象**：一批里一条枝被丢下，判词只有一句
+  ```
+  merge-batch: dropping lane/release-0-3-0-rules-engine-foundation
+    lane/release-0-3-0-rules-engine-foundation: the build fails with it (found by building prefixes of the batch)
+  builds 2, 464.4 s
+  ```
+  整份批日志（`D:\Temp\seat2-read2b.log`，1760+ 行）里 **`error:` / `FAILED:` / `undefined reference` 一条都没有**——**判词说“构建失败”，日志里没有失败的那一行**。
+  **后果**：车主在**两个尖**（换底后的 `144b571d2e`、被拒的确切 pin `309ecb030e`）上用 Debug 各编一次，**两次都 `BUILD_EXIT=0`、0 条 ` error:`**，改的那个文件连 warning 都没有 ⇒ **判词与被拒的事实对不上，且没有任何人能复核**。今晚因此白烧两次整层编译（384.3 s + 36.6 s）与车主一整轮。
+  **本轮查到的树记录**（供工具侧定位）：
+  ```
+  host-slots-guard: build in …/merge-seat-2 is inside a slot (kind=? index=?)
+  [camel-remote] build tree: /home/zjwei/camel-work/.slots/build-0        ← 两趟构建共用同一个槽树
+  [STEP] Footprint 56d68de760ac_promotion/145_1293_g90c3df28f04 stamped …  ← 批前缀
+  [STEP] Footprint c6061d0463a8_promotion/145_1291_gd539d7ffad9 stamped …  ← 尖探针
+  [STEP] Stamped out/debug/build-info.json: d539d7ffad (clean), 1492 source files …
+  merge-batch: build (the integration tip itself) exit 0 in 396.5 s
+  ```
+  **两个可能的方向（没有证据选哪个，工具侧定）**：① 槽树并发——两趟构建共用 `.slots/build-0`，若另有 run 同时清/写它，prefix 那趟会“失败”但没有编译错误；② prefix 构建的失败判定读错了退出码或读错了那一棵树的 `build-info`。
+  **正确做法（无论哪个方向）**：**判词必须带走证据**——丢一条枝时，日志要留下失败那一行（至少 `BUILD_EXIT`、失败的 TU、`error:` 原文或“没有错误行，退出码 N”），否则“the build fails”对车主不可复核，等于**无法申辩的判决**。
+  **本条不改工具**（合并工具归决策者，铁律 18）；车道按“待重测”处理，协调者排受控重测（单独一批、只这条枝、日志留全）。
