@@ -507,7 +507,7 @@ function(camel_layout_block_links)
     get_property(_targets GLOBAL PROPERTY CAMEL_LAYOUT_BLOCK_TARGETS)
     foreach(_t IN LISTS _targets)
         target_link_libraries(${_t} PRIVATE
-            camel_options camel_warnings_libcamel fmt::fmt gtest::gtest
+            camel_options camel_warnings_libcamel fmt::fmt
             nlohmann_json::nlohmann_json Taskflow::Taskflow)
     endforeach()
 endfunction()

@@ -68,7 +68,6 @@ list(FILTER _ALL_SRC EXCLUDE REGEX "/src/parse/src/antlr/")
 set(LIBCAMEL_SRC ${_ALL_SRC})
 
 find_package(fmt REQUIRED)
-find_package(GTest REQUIRED)
 find_package(nlohmann_json REQUIRED)
 find_package(Taskflow REQUIRED)
 
@@ -268,7 +267,6 @@ target_include_directories(libcamel PUBLIC
 target_link_libraries(libcamel PRIVATE
     camel_options
     fmt::fmt
-    gtest::gtest
     nlohmann_json::nlohmann_json
     Taskflow::Taskflow
 )
