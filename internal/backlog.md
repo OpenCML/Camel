@@ -4709,3 +4709,14 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   ```
   **性质**：**改名不完整**——注册侧全走 `std:`，prelude 那 75 条仍声明 `:op/…` ⇒ 声明找不到实现；文档生成器加载 `prelude` 撞第一条（`:op/bftoi`）就停。**`builds 1` 的 468 s 记成本，不进红账。**
   **处置**：批已挂起等车主补齐 prelude 并**在自己树上跑一次 `stdlib-reference`** 再交回；判据是 `registeredOperators` 能走完 + `grep -c` 前后两列 + 全 `src/stdlib` 的 `#op(':op/` 残留数。
+
+- **`C-1208-395` 更正（12-08 22:20 实测，`lane-prl-each` 在宿主上的读数）：**
+  ```
+  ps 3975961 完整 args：bash -c eval "$(CAMEL_SLOT_DIR='/home/zjwei/hs-probe/slots' bash /home/zjwei/camel-work/bin/host-slots.sh take build --print-fd)"; { echo … > /home/zjwei/hs-probe/a; }; while :; do sleep 3600; done
+  /proc/3975961/fd → 只有 /dev/null + 两条 pipe：【没有 build-1.lock 的 fd】
+  fuser -v build-1.lock 空；/proc/locks 无 build 条目；lsof 无持有者
+  ```
+  **⇒ 我原先那句“占着锁 21 小时”是错的口径**：探针留下的**是一个 0 字节锁文件 + 一个空转进程**，**锁并没有被任何进程持有**（它拿到槽位后没把 fd 继承进 `sleep` 循环，fd 一关 flock 就放了）。所以**真槽从未被它挡过**，这一点今晚所有排期判断都不必改。
+  **已处置（决策者令）**：`kill -TERM 3975961`（rc=0，5 秒后 `ps` 空、无子进程、未用 KILL）→ `rm -rf /home/zjwei/hs-probe`（rc=0；删前 `find --maxdepth 2` 全文只有 `a` 与 `slots/build-1.lock`）；**真槽 `.slots/build-{0,1,2}` 的 mtime 前后逐字一致**、`.readings` 未碰。
+  **遗留**：`pid 568734 sleep 3600`（`ppid 1`，起于 21:58:47，探针 `while :; do sleep 3600; done` 的最后一个 sleep）**22:58:47 自行退出**；按授权只杀 3975961，没有动它。
+  **要开给工具车道的那条仍然成立**：`take` 的中断路径会留下**锁文件与空转进程**（即使锁本身没被持有）——`task-205` 的判据要**同时**证明“无孤儿进程”与“锁文件不留/锁已放”，不能只验一个。
