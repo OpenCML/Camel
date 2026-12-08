@@ -4592,3 +4592,17 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   ```
   **性质**：**不是车道没做，是公开头不在树里**——设计页 :400 说“jit 模块要的 fastvm 那部分进窄的公开头”，但那个目录还没建。两条包含因此保留，是全 `src/stdlib` 里仅有的两条仓根相对包含。
   **处置**：转设计者（页要补两个名字：`camel/passes/opt/rewrite.h`、`std/fvm/include/camel/...` 里声明的两个符号）；谁开这两个头、由哪条活做，等页定。**在此之前不要把这两条当“未完成”记在车道账上。**
+
+- **`C-1208-386`（12-08 夜，闸门：`scripts/vjp-parity.mjs` 自 `memberReadOf` 搬走后一直在读空集）：**
+  **来源**：S1-4 那条车道（`s1-moves`）在改包含时发现——它把 `vjp-parity` 的读者路径改到新头，但**没修**这道守卫本身：`memberReadOf` 已搬去 `src/kernel/include/camel/runtime/node_operator.h:461`，而 `vjp-parity.mjs` 仍从老位置读，于是**它扫到的是空集、永远绿**。
+  **性质**：与 `C-1208-382`（`check-generated` 的临时拷贝漏文件 ⇒ 永远 exit 2）、`C-1208-383`（合并判词不留错误行）同类：**量具失效但不报警**。闸门归决策者。
+  **处置**：交决策者；修法是“从符号现在的位置读”，并加一条自检（读到的条数为 0 时要报“读不到”而不是“通过”——铁律 13）。
+
+- **`C-1208-387`（12-08 夜，两处“基上就已存在”的静态检查红，不属于今晚任何车道）：**
+  ```
+  node scripts/check-std-includes.mjs  → exit 1，14 missing header(s) in 5 files
+      全在 src/stdlib/transforms/transpose/members/（基上就有，今晚的车道没让它变多也没变少）
+  node scripts/headers.mjs --check     → exit 1，8 个非规范头 + 2 个 undecided
+      没有一个是今晚车道碰过的文件（新加的 fill.h、挪过的两个头都不在名单里）
+  ```
+  **性质**：**基上的存量红**，不是新增。写进卡是为了下次有人看到这两条红时别去翻今晚的批。**该修不该修、什么时候修，归决策者判**（前者是包含面残留，后者是头文件规范面）。
