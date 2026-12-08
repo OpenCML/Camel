@@ -343,6 +343,78 @@ EOF5
 
 check_js_syntax
 
+# --- a file this push adds carries the two-line header ---------------------------
+#
+# The `Source headers` job reads the whole tree and fails on a member file without the header, and
+# it does so after the push is public. The question is asked here, of the files the push adds and of
+# nothing else: `git diff --diff-filter=A` over the push's own range, so a push that adds no file
+# pays one `git diff` and starts no node process. A walk of the whole tree at every push would read
+# every member file to answer about the one that was added.
+#
+# The rules are not restated here: `scripts/headers.mjs` owns which paths are member files, and what
+# the two lines are in each comment syntax, so the check is that script with `--paths -`, given the
+# added paths one a line. A second table of header formats in a hook is a table that drifts from the
+# one the CI job reads, and the drift shows up as a CI failure nobody can reproduce from the tree.
+check_new_file_headers() {
+    hdr_empty_tree='4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+    while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+        [ -n "${local_ref:-}" ] || continue
+        [ "$local_ref" != '(delete)' ] || continue
+        case "${local_sha:-0}" in
+            *[!0]*) : ;;
+            *) continue ;;
+        esac
+        case "$remote_sha" in
+            '' | *[!0]*) hdr_base="$remote_sha" ;;
+            *) hdr_base=$(new_ref_base "$local_sha") ;;
+        esac
+        [ -n "$hdr_base" ] || hdr_base="$hdr_empty_tree"
+        # The added files are the whole of what this check costs a push that adds none of them: one
+        # `git diff`, and the answer is empty. Everything else (the checker, and the tree it is run
+        # from) waits until there is a file to ask about.
+        hdr_added=$(git diff --name-only --diff-filter=A "$hdr_base" "$local_sha" 2>/dev/null)
+        hdr_state=$?
+        if [ "$hdr_state" -ne 0 ]; then
+            # A commit or base this repository does not hold cannot be sent either -- git refuses
+            # that push itself -- so there is nothing to read here. A range that exists and cannot be
+            # read is a different answer and is refused: an unreadable range is not a clean one.
+            if git cat-file -e "$local_sha^{commit}" 2>/dev/null; then
+                echo "pre-push: refusing to push $local_ref at $local_sha: the range $hdr_base..$local_sha could not be read (git diff exit $hdr_state), so the files it adds are unknown." >&2
+                echo 'pre-push: an unreadable range is not a clean one.' >&2
+                exit 1
+            fi
+            continue
+        fi
+        [ -n "$hdr_added" ] || continue
+        hdr_top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
+        # The checker is the tree's own file, and a tree without it holds no policy to apply: the
+        # hook's own fixtures are throwaway repositories that carry the hook and nothing else, and
+        # there is no rule there for a header to satisfy. A tree that does hold it is the tree the CI
+        # job reads, so the two read one table.
+        [ -f "$hdr_top/scripts/headers.mjs" ] || continue
+        hdr_out=$(printf '%s\n' "$hdr_added" | node "$hdr_top/scripts/headers.mjs" --check --paths - 2>&1)
+        hdr_state=$?
+        if [ "$hdr_state" -eq 0 ]; then
+            continue
+        fi
+        if [ "$hdr_state" -ne 1 ]; then
+            echo "pre-push: refusing to push $local_ref at $local_sha: the header check could not read the files this push adds (exit $hdr_state)." >&2
+            printf '%s\n' "$hdr_out" | sed -e 's/^/pre-push:   /' >&2
+            echo 'pre-push: an answer that was not read is not a pass.' >&2
+            exit 1
+        fi
+        echo "pre-push: refusing to push $local_ref at $local_sha: a file this push adds does not carry the two-line header." >&2
+        printf '%s\n' "$hdr_out" | grep -v '^headers:' | sed -e 's/^/pre-push: refusing: /' >&2
+        echo 'pre-push: the header is the copyright line, then the SPDX line, one blank line, then the file own note;' >&2
+        echo 'pre-push: `node scripts/headers.mjs --fix --paths -` writes it, given the same list of paths.' >&2
+        exit 1
+    done <<EOF6
+$refs
+EOF6
+}
+
+check_new_file_headers
+
 # --- the project's remote carries no working branches ----------------------------
 #
 # A lane's branch, a seat's batch branch and an archive tag are working state of the machine that
