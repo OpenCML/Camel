@@ -19,7 +19,12 @@
  * A reading counts only when it is complete: the layer command has to exit the way a finished run
  * exits, and every case of the previous promotion's reading has to be in this one. Anything else
  * fails the job without records or publish. Timeouts are the plan runner's business: it re-runs
- * each timed-out case once, alone, at twice its limit, and the promotion reads that result.
+ * each timed-out case once, alone, at twice its limit, and the promotion reads that result. What is
+ * left of a red is read off the row's own fields and written into `host_fate`, apart from the
+ * semantic reds: a `crashed` case (a signal ended it) is a red and blocks the publish; a timed-out
+ * case is `hung` when it spent under a quarter of its wall on CPU and `load-induced` when it spent
+ * more (or passed once alone), and only `hung` is a red; one the host read no CPU for is
+ * `unmeasured` -- neither red nor green -- and the record says so rather than choosing.
  *
  * The caller never holds a foreground wait. `start` takes the one promotion lock, writes a job
  * directory, launches a detached worker and returns; `status` reads the directory (and finds a
@@ -83,14 +88,22 @@
  *   --reread-command <c>    re-reads the cases the last two promotions excused as "not comparable",
  *                           one command over {worktree}, {backends}, {jobs} and {entries} (the names,
  *                           comma-joined); without it a twice-excused case is disclosed, not re-read
+ *   --rerun-alone-command <c>
+ *                           re-runs a timed-out case once, alone, in {worktree} at {jobs} 1, with
+ *                           {entries} naming the case and the same {worktree}, {backends}, {repo},
+ *                           {remote}, {develop}, {sha} the layer command gets. A case that passes was
+ *                           the window's (not a new red, not a card); one that fails again is judged
+ *                           by its CPU against its wall (see below). Without it the timeout cases are
+ *                           judged by that share alone and the record says the re-run was not made
  *   --heartbeat-limit <s>   a worker silent for longer than this is dead (default 180)
  *   --heartbeat-interval <s>  how often the worker beats (default 20)
  *   --no-fetch              do not fetch develop before publishing
  *   --no-verify-publish     do not read the remote's develop back after the publish command
  *
  * `summary.json` is the plan runner's own file: `test_timings[]` rows with `plan`, `plan_path`,
- * `test`, `status` (the case's final verdict), `timed_out`, `rerun` (present on a case that timed out
- * and was re-run: `{first_timed_out, status}`), `child_ms` and `slot_ms`.
+ * `test`, `status` (the case's final verdict), `timed_out`, `signal` (the signal that ended the case,
+ * where one did), `rerun` (present on a case that timed out and was re-run: `{first_timed_out,
+ * first_signal, status}`), `child_ms` and `slot_ms`.
  *
  * Exit codes: `start` 0 started, 2 could not start, 3 a live promotion holds the lock; `status` 0, 2
  * no such job; the worker 0 no new red, 1 new reds, 2 an error.
@@ -279,7 +292,7 @@ function parseArgs(argv) {
         'tip', 'repo', 'state-dir', 'layer', 'cleanup', 'publish-command', 'publish-worktree', 'tree-maker', 'remote',
         'develop', 'reports', 'reports-ref', 'jobs', 'heartbeat-limit', 'heartbeat-interval', 'lines', 'job',
         'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command', 'approved-by', 'unread',
-        'reread-command',
+        'reread-command', 'rerun-alone-command',
     ])
     const bare = new Set(['publish', 'no-fetch', 'no-verify-publish', 'json'])
     for (let i = 0; i < argv.length; i += 1) {
@@ -767,6 +780,11 @@ function doStart(flags) {
         // its own command over `{worktree}`, `{backends}`, `{jobs}` and `{entries}`. Without it a
         // twice-excused case is still disclosed (record section and sentence), just not re-read.
         reread: flags['reread-command'] || null,
+        // The timed-out cases, re-run one at a time in the promotion's own tree: a command over
+        // `{worktree}`, `{jobs}` (always 1 here), `{entries}` (one case) and the same values the
+        // layer command gets. Without it a timeout is judged by its CPU share alone and the record
+        // says no re-run was made -- the promotion does not know how to start a case by itself.
+        rerunAlone: flags['rerun-alone-command'] || null,
             acceptMissing: String(flags['accept-missing'] || '').split(',').map((name) => name.trim()).filter(Boolean),
             cleanup: flags.cleanup === undefined ? DEFAULT_CLEANUP : flags.cleanup,
             publishCommand: flags['publish-command'] || DEFAULT_PUBLISH,
@@ -1044,10 +1062,11 @@ function parseRedTable(text) {
 /**
  * Why a red case is red, read from the fields its summary row already holds and nothing else, so
  * that environment and code can be told apart at a glance. The first line that holds decides:
- * the child was ended at its limit (`timeout`); a signal took the child away (`signal`; the row
- * carries one only where the runner
- * records it); a verify script ran and the case failed (`assertion`); any other failure (`exit`).
- * `evidence` names the field and its value.
+ * the child was ended at its limit (`timeout`); a signal took the child away (`signal`, with the
+ * name the host gave it); a verify script ran and the case failed (`assertion`); any other failure
+ * (`exit`). `evidence` names the field and its value. A death by a signal is its own class: it is a
+ * different answer from a case that ran and said something wrong, which is why the row carries the
+ * signal at all.
  */
 function redClass(row) {
     if (row.timed_out === true) return { cls: 'timeout', evidence: 'timed_out=true' }
@@ -1057,21 +1076,57 @@ function redClass(row) {
 }
 
 /**
+ * The share of its own wall a timed-out case must have spent on CPU to be read as slowed rather than
+ * hung. A case making no progress spends its wall waiting on something that is not the host's width
+ * -- a lock, a peer, a poll -- and one the host slowed down spends it computing. A quarter of the
+ * wall is the line between those two readings; the record carries the figure, the line and the
+ * case's own numbers side by side, so a reader who disagrees with the line can see which cases it
+ * moved and argue with the number rather than with a sentence.
+ */
+const HUNG_CPU_SHARE = 0.25
+
+/**
+ * The signal that ended a red case, where one did: the row's own name for it, or `null` for a case
+ * that ran and was judged. A case the runner's bound killed is a timeout first -- the bound, not the
+ * signal, is what a reader needs to know -- so it is read as a timeout here and not as a crash; the
+ * runner already re-ran it once at twice its limit.
+ */
+function deathOf(row) {
+    if (!row || row.status !== 'fail') return null
+    if (row.timed_out === true) return null
+    return typeof row.signal === 'string' && row.signal ? row.signal : null
+}
+
+/**
  * The red table: a denominator line, a column line, then one line per red case,
  * `plan<TAB>test<TAB>class<TAB>evidence`. The denominator says how many cases failed in the layer,
  * how many of those a known-failure mark took in, and how many the table keeps.
  * Readers take the first two cells of a line and skip the lines that start with `#`.
  */
-function redTableText(rows, red) {
+function redTableText(rows, red, hostFate = {}) {
     const count = (status) => rows.filter((row) => row.status === status).length
     const known = count('xfail')
+    const passedAlone = hostFate.passed || []
+    const byWindow = hostFate.load_induced || []
+    const unmeasured = hostFate.unmeasured || []
+    const taken = passedAlone.length + byWindow.length + unmeasured.length
     const byKey = new Map(rows.map((row) => [KEY(row.plan, row.test), row]))
     const lines = [...red].sort().map((key) => {
         const { cls, evidence } = redClass(byKey.get(key))
         return `${key}\t${cls}\t${evidence}`
     })
+    // The denominator says what happened to every case that failed, including the ones this table
+    // does not hold: the host ended them and the record says which passed once they were alone and
+    // which could not be read at all. A denominator that counted only this table would report a
+    // reading smaller than the one the layer printed, and the difference would be exactly the cases
+    // nobody can answer for.
     const header = [
-        `# ${red.size + known} failed in this layer; ${known} taken in as known; ${red.size} left in this table`,
+        taken === 0
+            ? `# ${red.size + known} failed in this layer; ${known} taken in as known; ${red.size} left in this table`
+            : `# ${red.size + known + taken} failed in this layer; ${known} taken in as known; ` +
+              `${taken} ended by the host and not reds here (${passedAlone.length} passed once alone, ` +
+              `${byWindow.length} read as the window's, ${unmeasured.length} unmeasured); ` +
+              `${red.size} left in this table`,
         '# plan\ttest\tclass\tevidence',
     ]
     return [...header, ...lines].join('\n') + '\n'
@@ -1205,6 +1260,7 @@ function readSummary(file) {
     }
     // The layer the runner was asked for, as it wrote it: the record names what was measured, not
     // what this tool's default command asks for, since --layer may ask for another tier.
+    const summary = doc.summary && typeof doc.summary === 'object' ? doc.summary : {}
     return {
         rows: doc.test_timings,
         tier: typeof doc.tier === 'string' && doc.tier ? doc.tier : null,
@@ -1212,6 +1268,11 @@ function readSummary(file) {
         // it fell back to). A promotion takes release readings only: another configuration answers
         // for cases this table does not hold.
         build: typeof doc.build === 'string' && doc.build ? doc.build : null,
+        // What the run counted, and the window it was taken in. A re-run of one case is recorded
+        // with that run's `total` and the sentence of its `load` block, so "it passed once it was
+        // alone" is read beside the window it was alone under, not as a sentence of ours.
+        total: typeof summary.total === 'number' ? summary.total : doc.test_timings.length,
+        load: doc.load && typeof doc.load === 'object' ? doc.load : null,
     }
 }
 
@@ -1664,6 +1725,174 @@ async function runWorker(flags) {
                 })
             }
         }
+// ---- a red the host ended: crashed, hung, or a bound that took a case mid-work ----------
+        // The layer's rows answer three questions, in the order they can be answered.
+        //
+        //   `crashed`      a signal ended the case. The child was taken away, which is a different
+        //                  answer from a case that ran and said something wrong: it is neither a
+        //                  timeout nor the host's width. The record names the case and the signal,
+        //                  and the red stands -- a crash is what this promotion is for.
+        //   `hung`         the bound ended it while it was doing nothing: the row carries the case's
+        //                  own CPU beside the wall it ran, and a case waiting on a lock, a peer or a
+        //                  poll spends almost none of its wall on CPU.
+        //   `load-induced` it spent most of its wall on CPU and the host took the rest -- the case
+        //                  was working and the window was slow. Not judged, not dispatched.
+        //   `unmeasured`   the host read no CPU for it: a null is not a zero, and a platform that
+        //                  cannot read CPU is not evidence about a case, so the record says it was
+        //                  unmeasured instead of choosing a side (`cpu_reason` says why).
+        //
+        // A timeout is answered twice over: by running the case again by itself at `--jobs 1` (when
+        // the caller named a command for it), and by the share its CPU is of the wall it ran. The
+        // re-run answers "was this window the problem"; the share answers "was it working at all". A
+        // case that passes alone is the window's whatever the share says.
+        const crashedRows = rows.filter((row) => row.status === 'fail' && deathOf(row))
+        const timeoutRows = rows.filter((row) => row.status === 'fail' && row.timed_out === true)
+        const crashed = []
+        const hung = []
+        const loadInducedList = []
+        const unmeasured = []
+        const rerunCases = []
+        const loadInduced = new Set()
+        const unmeasuredKeys = new Set()
+        // The share is the case's own CPU against the wall it ran: `child_ms` is that wall on the
+        // row (the child's, not the runner's wait), and `cpu_reason` says why there is no figure
+        // where there is none.
+        const shareOf = (row) => {
+            const cpu = typeof row.cpu_ms === 'number' ? row.cpu_ms : null
+            const wall = typeof row.child_ms === 'number' && row.child_ms > 0 ? row.child_ms : null
+            return cpu === null || wall === null ? null : { cpu_ms: cpu, wall_ms: wall, share: cpu / wall }
+        }
+        for (const row of crashedRows) {
+            const name = `${row.plan}/${row.test}`
+            crashed.push({ case: name, signal: deathOf(row) })
+            appendLog(
+                dir,
+                `[crashed] ${name}: a signal ended it (signal=${deathOf(row)}) -- a red of its own, not a timeout`,
+            )
+        }
+        const judgeTimeout = (row, how) => {
+            const key = KEY(row.plan, row.test)
+            const name = `${row.plan}/${row.test}`
+            const share = shareOf(row)
+            if (!share) {
+                unmeasured.push({
+                    case: name,
+                    reason: row.cpu_reason || 'the row carries no CPU figure and no wall to divide it by',
+                    ...(how ? { after: how } : {}),
+                })
+                unmeasuredKeys.add(key)
+                appendLog(dir, `[timeout] ${name}: unmeasured (${row.cpu_reason || 'no CPU reading'}) -- neither red nor green`)
+                return
+            }
+            const pc = Math.round(share.share * 100)
+            if (share.share < HUNG_CPU_SHARE) {
+                hung.push({ case: name, cpu_ms: share.cpu_ms, wall_ms: share.wall_ms, share: Number(share.share.toFixed(4)) })
+                appendLog(
+                    dir,
+                    `[timeout] ${name}: hung -- ${Math.round(share.cpu_ms)} ms of CPU in ${Math.round(share.wall_ms)} ms ` +
+                        `(${pc}%), under the ${Math.round(HUNG_CPU_SHARE * 100)}% line`,
+                )
+                return
+            }
+            loadInduced.add(key)
+            loadInducedList.push({
+                case: name,
+                cpu_ms: share.cpu_ms,
+                wall_ms: share.wall_ms,
+                share: Number(share.share.toFixed(4)),
+                ...(how ? { after: how } : {}),
+            })
+            appendLog(
+                dir,
+                `[timeout] ${name}: load-induced -- ${Math.round(share.cpu_ms)} ms of CPU in ${Math.round(share.wall_ms)} ms ` +
+                    `(${pc}%), over the ${Math.round(HUNG_CPU_SHARE * 100)}% line`,
+            )
+        }
+        for (const row of timeoutRows) {
+            const name = `${row.plan}/${row.test}`
+            if (!config.rerunAlone) {
+                judgeTimeout(row, null)
+                continue
+            }
+            // One case, alone, in the promotion's own tree: the answer to "is this window the
+            // problem" is the case itself, and it is taken before the share is read because a pass
+            // is the stronger reading.
+            const key = KEY(row.plan, row.test)
+            const startedAt = Date.now()
+            appendLog(dir, `[timeout] re-running ${name} alone at --jobs 1 (the bound ended it in the layer)`)
+            const ran = await children.run(fill(config.rerunAlone, { ...values, jobs: 1, entries: name }), {
+                label: 'rerun-alone',
+                cwd: tree,
+                limitSeconds: config.shortTimeout,
+            })
+            const file = ran.error ? null : fetchedSince(tree, 'summary.json', startedAt)
+            let got = null
+            let read = null
+            if (file) {
+                try {
+                    read = readSummary(file)
+                    got = read.rows.find((one) => KEY(one.plan, one.test) === key) || null
+                } catch {
+                    got = null
+                }
+            }
+            const caseRecord = {
+                case: name,
+                rerun: got ? got.status : 'not run',
+                total: read ? read.total : null,
+                load: read && read.load ? read.load.sentence || null : null,
+                ...(read && read.load && read.load.comparable === false ? { load_comparable: false } : {}),
+            }
+            if (got && got.status === 'pass') {
+                loadInduced.add(key)
+                loadInducedList.push({ case: name, passed_alone: true, ...caseRecord })
+                rerunCases.push({ ...caseRecord, verdict: 'passed alone' })
+                appendLog(dir, `[timeout] ${name}: passed alone at --jobs 1 -- the window's, not a red`)
+                continue
+            }
+            // Still red alone: the share decides between a case that hung and a host that was slow.
+            const again = got ? `still red alone (${row.timed_out === true || (got.timed_out === true) ? 'the bound again' : got.status})` : 'no reading came back'
+            rerunCases.push({ ...caseRecord, verdict: again })
+            judgeTimeout(got || row, again)
+        }
+        let hostFate = null
+        if (crashed.length > 0 || hung.length > 0 || loadInducedList.length > 0 || unmeasured.length > 0) {
+            hostFate = {
+                judged_by: "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
+                rule:
+                    `crashed: a signal ended it. hung: timed out with cpu/wall < ${HUNG_CPU_SHARE}. ` +
+                    `load-induced: timed out with cpu/wall >= ${HUNG_CPU_SHARE}, or passed once alone. ` +
+                    `unmeasured: no CPU reading on this host -- neither red nor green.`,
+                hung_cpu_share: HUNG_CPU_SHARE,
+                // A crash in this shape is often the host's memory killing the child, and telling that
+                // from a crash in the code needs the memory the host had at that moment. The runner
+                // reports no such figure and this flow does not carry a new instrument for it (rule
+                // 17), so the absence is written where the figure would be, the way `cpu_reason`
+                // does it, instead of a number nobody measured.
+                memory_reason: 'absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow',
+                crashed,
+                hung,
+                load_induced: loadInducedList,
+                unmeasured,
+                ...(rerunCases.length > 0
+                    ? { rerun: { rerun_by: 'the promotion: each timed-out case once, alone, at --jobs 1', jobs: 1, cases: rerunCases } }
+                    : {}),
+            }
+            if (loadInducedList.length > 0) {
+                appendLog(
+                    dir,
+                    `[host-fate] ${loadInducedList.length} case(s) the window took, not reds of this reading: ` +
+                        loadInducedList.map((one) => one.case).join(', '),
+                )
+            }
+            if (unmeasured.length > 0) {
+                const sentence =
+                    `[host-fate] ${unmeasured.length} case(s) the bound ended with no CPU reading on this host, so this ` +
+                    `promotion does not judge them: ${unmeasured.map((one) => one.case).join(', ')} -- neither red nor green.`
+                appendLog(dir, sentence)
+                say(sentence)
+            }
+        }
         // A card is what says a red is known, and a card is written in one place: the table in the
         // reports directory, read from the tip this reading measures. Nothing else is asked -- not a
         // list passed to the run, not a record an earlier run left behind -- so a red judged here is
@@ -1687,7 +1916,13 @@ async function runWorker(flags) {
         const caseRunner = await import('../test/tools/run-tests.mjs')
         const cardRows = promotionCardRows(repo, tip, dir, config.reports)
         const cardOfCase = cardsByCase(cardRows, caseRunner.isBackEndName)
-        const found = judged.newReds.slice().sort()
+        // The reading's reds are the ones the code answers for. A case a signal ended and that
+        // passed once it was alone is not a red of this reading at all (the window was the answer):
+        // it goes neither to the card table nor to the red table the next promotion compares
+        // against, and the record has it by name, which is where a reader who wants to argue with
+        // that decision goes. A killed case that stayed red keeps its place in the table.
+        for (const key of [...loadInduced, ...unmeasuredKeys]) red.delete(key)
+        const found = judged.newReds.filter((key) => !loadInduced.has(key) && !unmeasuredKeys.has(key)).sort()
         const { newReds, knownByCard } = knownByCardOf(found, cardOfCase, caseRunner.isBackEndName)
         for (const row of knownByCard) appendLog(dir, `[card] ${row.case}: known by the card ${row.card} -- a copy of this case is registered with it, and one defect makes every back end of the case red`)
         const firstRead = judged.firstRead.slice().sort()
@@ -1771,6 +2006,18 @@ async function runWorker(flags) {
             fail: red.size,
             skip: count('skip'),
             known: count('xfail'),
+            // Apart from the semantic reds, by name: the cases a signal ended, which the layer
+            // counted as red and this promotion re-ran alone. `fail` stays the count of the reds the
+            // code answers for, so a reader of this record sees the same table the next promotion
+            // will compare against, and the difference is here rather than missing.
+            ...(hostFate
+                ? {
+                      crashed: crashed.length,
+                      hung: hung.length,
+                      load_induced: loadInducedList.length,
+                      unmeasured: unmeasured.length,
+                  }
+                : {}),
         }
         const merges = previous.tip
             ? (git(repo, ['log', '--merges', '--first-parent', '--format=%h %s', `${previous.tip}..${tip}`], { allowFailure: true }) || '')
@@ -1818,7 +2065,14 @@ async function runWorker(flags) {
         const redsName = `${prefix}-reds.tsv`
         const durationsName = `${prefix}-durations.tsv`
         const recordName = `${prefix}.record.json`
-        fs.writeFileSync(path.join(out, redsName), redTableText(rows, red))
+        fs.writeFileSync(
+            path.join(out, redsName),
+            redTableText(rows, red, {
+                passed: loadInducedList.filter((one) => one.passed_alone).map((one) => one.case),
+                load_induced: loadInducedList.filter((one) => !one.passed_alone).map((one) => one.case),
+                unmeasured: unmeasured.map((one) => one.case),
+            }),
+        )
         const numeric = (value) => (typeof value === 'number' ? value : '')
         fs.writeFileSync(
             path.join(out, durationsName),
@@ -1905,7 +2159,8 @@ async function runWorker(flags) {
                 // what the next comparison would read as known.
                 ...(firstRead.length > 0 ? { first_read_reds: firstRead.length, first_read_names: firstRead.map(display) } : {}),
             },
-            // Read from the plan runner's rows. The promotion itself re-ran nothing.
+            // Read from the plan runner's rows. The promotion re-ran no plan: the timeout cases it
+            // re-ran alone, one at a time, are in `host_fate` below.
             timeouts_rerun: {
                 rerun_by: 'the plan runner: each timed-out case once, alone, at twice its limit',
                 promotion_reran_plans: false,
@@ -1915,6 +2170,11 @@ async function runWorker(flags) {
                 green,
                 still_red_not_timeout: stillRed,
             },
+            // What the host answered for: the cases a signal ended (crashes, which stand), the ones
+            // the bound ended while they were working (the window's, not judged) and the ones with
+            // no CPU reading at all (neither). Absent when the layer had none of the three, so a
+            // record that says nothing about it means exactly that.
+            ...(hostFate ? { host_fate: hostFate } : {}),
             ...(acceptedAbsent.length ? { accepted_missing_cases: acceptedAbsent } : {}),
             // The same names as a reading of their own: a case the caller named with `--accept-missing`
             // is a case this promotion let through, and a let-through that left no trace is how it

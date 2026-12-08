@@ -262,7 +262,9 @@ const BASE_ROWS = [
     // timed out in the layer, passed on the runner's own re-run: the row carries the final verdict
     row('q', 'slow', 'pass', { rerun: { first_timed_out: true, status: 'pass' } }),
 ]
-const TWICE = [...BASE_ROWS.slice(0, 4), row('q', 'slow', 'fail', { timed_out: true, rerun: { first_timed_out: true, status: 'fail' } })]
+// A timeout that ended the case twice, using almost none of its wall: the shape of a hang, and the
+// reading that keeps it a red now that a timeout is judged by its CPU (see `HUNG_CPU_SHARE`).
+const TWICE = [...BASE_ROWS.slice(0, 4), row('q', 'slow', 'fail', { timed_out: true, child_ms: 400, cpu_ms: 4, rerun: { first_timed_out: true, status: 'fail' } })]
 
 let counter = 0
 function scenario(overrides) {
@@ -953,7 +955,7 @@ if (want('compare')) {
     const rows = [
         ...BASE_ROWS.slice(0, 4),
         row('q', 'slow', 'pass'),
-        row('r', 'late', 'fail', { timed_out: true }),
+        row('r', 'late', 'fail', { timed_out: true, child_ms: 400, cpu_ms: 3 }),
         row('r', 'killed', 'fail', { signal: 'SIGSEGV' }),
         row('r', 'asserted', 'fail', { verify_ms: 12 }),
         row('r', 'plain', 'fail'),
@@ -1496,6 +1498,162 @@ fs.writeFileSync(
     )
 }
 
+// ---- 10b. a red the host ended: crashed, hung, or the window's ------------------------------------
+// The layer's row already carries the evidence: a signal name where a signal ended the case, and the
+// case's own CPU against the wall it ran. The promotion reads those and does not guess.
+//   `crashed`      a signal ended it: a red of its own, and it blocks the publish.
+//   `hung`         the bound ended it with almost no CPU spent: a red, and it is dispatched.
+//   `load-induced` the bound ended it while it was computing: the window's, not judged.
+//   `unmeasured`   the host read no CPU for it: neither red nor green, and said so.
+// The crash is the case that must never be excused for having died early, and the `unmeasured` case
+// is the one that must never be read as red: a platform that cannot read CPU has not measured the
+// case. Both are asserted, and so is the re-run that answers "was this window the problem".
+if (want('compare')) {
+    const logOf = (s, job) => {
+        const file = job?.id ? path.join(s.state, 'promotion', job.id, 'worker.log') : null
+        return file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+    }
+    const hostRows = [
+        ...BASE_ROWS,
+        // Killed: `crashed`, a new red that blocks the publish.
+        row('r', 'crashed', 'fail', { signal: 'SIGSEGV' }),
+        // The bound took it while it was working: `load-induced`.
+        row('r', 'working', 'fail', { timed_out: true, child_ms: 40000, cpu_ms: 36000, rerun: { first_timed_out: true, status: 'fail' } }),
+        // The bound took it while it did nothing: `hung`.
+        row('r', 'waiting', 'fail', { timed_out: true, child_ms: 40000, cpu_ms: 12, rerun: { first_timed_out: true, status: 'fail' } }),
+        // No CPU reading on this host: `unmeasured`.
+        row('r', 'unread', 'fail', { timed_out: true, child_ms: 40000, cpu_ms: null, cpu_reason: 'absent: the runner got no CPU report' }),
+    ]
+    {
+        const s = scenario({ rows: hostRows })
+        promote('start', s.args)
+        const { job } = await until(s, ended)
+        const files = reportsOf(job)
+        const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
+        const log = logOf(s, job)
+        const reds = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8') : ''
+        const fate = record.host_fate || {}
+        check(
+            'a signal that ended a case is a crash: a new red, and it blocks the publish',
+            fate.crashed?.[0]?.case === 'r/crashed' && fate.crashed[0].signal === 'SIGSEGV' && job.newReds.includes('r crashed'),
+            `${JSON.stringify(fate.crashed)} / ${JSON.stringify(job.newReds)} / phase=${job.phase} failed=${job.failedPhase} err=${String(job.error ?? '').slice(0, 240)}`,
+        )
+        check(
+            'a bound that ended it while it computed is the window\'s: not a new red, not in the table',
+            fate.load_induced?.some((one) => one.case === 'r/working') && !job.newReds.includes('r working') && !/^r\tworking\t/m.test(reds),
+            `${JSON.stringify(fate.load_induced)} / ${JSON.stringify(job.newReds)}`,
+        )
+        check(
+            'a bound that ended it while it did nothing is a hang: a new red',
+            fate.hung?.[0]?.case === 'r/waiting' && fate.hung[0].share < 0.25 && job.newReds.includes('r waiting'),
+            `${JSON.stringify(fate.hung)} / ${JSON.stringify(job.newReds)}`,
+        )
+        check(
+            'a case the host read no CPU for is neither red nor green, and says so',
+            fate.unmeasured?.[0]?.case === 'r/unread' && !job.newReds.includes('r unread') && !/^r\tunread\t/m.test(reds) && /\[host-fate\] 1 case\(s\) the bound ended with no CPU reading/.test(log),
+            `${JSON.stringify(fate.unmeasured)} / ${JSON.stringify(job.newReds)} / ${log.split('\n').filter((l) => l.includes('host-fate')).join(' / ')}`,
+        )
+        check(
+            'the record carries the rule it applied, the line, and the figure each case was read by',
+            typeof fate.hung_cpu_share === 'number' && /crashed: a signal ended it/.test(fate.rule || '') && /load-induced: timed out/.test(fate.rule || '') && typeof fate.hung[0].cpu_ms === 'number',
+            JSON.stringify(fate.rule || null),
+        )
+        check(
+            'the red table counts the cases the host took and says none of them were judged',
+            /^# 6 failed in this layer; 1 taken in as known; 2 ended by the host and not reds here \(0 passed once alone, 1 read as the window's, 1 unmeasured\); 3 left in this table$/m.test(
+                reds,
+            ),
+            JSON.stringify(reds.split('\n')[0]),
+        )
+        check(
+            'the crash keeps its class in the table, so a reader of the table sees what killed it',
+            /^r\tcrashed\tsignal\tsignal=SIGSEGV$/m.test(reds) && /^r\twaiting\ttimeout\ttimed_out=true$/m.test(reds),
+            JSON.stringify(reds),
+        )
+    }
+    // The re-run: a case that passes once it is alone is the window's whatever its CPU says, and the
+    // record keeps that run's own total and its `[load]` sentence beside the verdict.
+    write(
+        path.join(stubs, 'rerun-alone.mjs'),
+        `import fs from 'node:fs'
+const [worktree, entries] = process.argv.slice(2)
+const [plan, test] = entries.split('/')
+const dir = worktree + '/test/results/fetched/20261202_000000_3_alone'
+fs.mkdirSync(dir, { recursive: true })
+fs.writeFileSync(
+    dir + '/summary.json',
+    JSON.stringify({
+        tier: 'fast',
+        build: 'release',
+        summary: { total: 1 },
+        load: { comparable: true, load1: 1, nproc: 32, sentence: 'the host was carrying less work than it has cores' },
+        test_timings: [{ plan, plan_path: 'test/plans/' + plan + '.plan.toml', test, tier: 'fast', status: 'pass', red: false, child_ms: 40, cpu_ms: 30, slot_ms: 40 }],
+    }),
+)
+`,
+    )
+    {
+        const s = scenario({ rows: [...BASE_ROWS, row('r', 'waiting', 'fail', { timed_out: true, child_ms: 40000, cpu_ms: 12 })] })
+        promote('start', [
+            ...s.args,
+            '--rerun-alone-command',
+            `node "${slash(path.join(stubs, 'rerun-alone.mjs'))}" "{worktree}" "{entries}"`,
+        ])
+        const { job } = await until(s, ended)
+        const files = reportsOf(job)
+        const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
+        const fate = record.host_fate || {}
+        check(
+            'a timeout that passes alone is the window\'s, however little CPU it spent in the layer',
+            job.verdict === 'no new red' && job.newReds.length === 0 && fate.load_induced?.some((one) => one.case === 'r/waiting' && one.passed_alone === true),
+            `${job.verdict} ${JSON.stringify(job.newReds)} / ${JSON.stringify(fate.load_induced)}`,
+        )
+        check(
+            'the record keeps the re-run\'s total and its load sentence',
+            fate.rerun?.jobs === 1 && fate.rerun.cases?.[0]?.verdict === 'passed alone' && fate.rerun.cases[0].total === 1 && /less work than it has cores/.test(fate.rerun.cases[0].load || ''),
+            JSON.stringify(fate.rerun || null),
+        )
+    }
+    // Still red alone: the share is read on the re-run's own row, and a case that hangs again is a
+    // red -- the shape a real regression has, where the case fails the same way alone as it did under
+    // the load.
+    write(
+        path.join(stubs, 'rerun-hung.mjs'),
+        `import fs from 'node:fs'
+const [worktree, entries] = process.argv.slice(2)
+const [plan, test] = entries.split('/')
+const dir = worktree + '/test/results/fetched/20261202_000000_4_hung'
+fs.mkdirSync(dir, { recursive: true })
+fs.writeFileSync(
+    dir + '/summary.json',
+    JSON.stringify({
+        tier: 'fast',
+        build: 'release',
+        summary: { total: 1 },
+        load: { comparable: true, load1: 1, nproc: 32, sentence: 'the host was carrying less work than it has cores' },
+        test_timings: [{ plan, plan_path: 'test/plans/' + plan + '.plan.toml', test, tier: 'fast', status: 'fail', red: true, timed_out: true, child_ms: 40000, cpu_ms: 20, slot_ms: 40000 }],
+    }),
+)
+`,
+    )
+    {
+        const s = scenario({ rows: [...BASE_ROWS, row('r', 'waiting', 'fail', { timed_out: true, child_ms: 40000, cpu_ms: 38000 })] })
+        promote('start', [
+            ...s.args,
+            '--rerun-alone-command',
+            `node "${slash(path.join(stubs, 'rerun-hung.mjs'))}" "{worktree}" "{entries}"`,
+        ])
+        const { job } = await until(s, ended)
+        const files = reportsOf(job)
+        const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
+        const fate = record.host_fate || {}
+        check(
+            'a case the load did not explain is red by the re-run\'s own share, not by the layer\'s',
+            job.verdict === 'new red' && job.newReds.join() === 'r waiting' && fate.hung?.[0]?.case === 'r/waiting' && fate.hung[0].cpu_ms === 20,
+            `${job.verdict} ${JSON.stringify(job.newReds)} / ${JSON.stringify(fate.hung)}`,
+        )
+    }
+}
 // ---- 11. the publish reads the card table at the integration tip it builds on
 if (want('publish')) {
     // A card is written after the reading that finds the red, so the table the publish reads is the one

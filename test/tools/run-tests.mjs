@@ -5692,6 +5692,13 @@ function slotTiming(entry, clock, marks, windows) {
             : null,
         // The child was ended at its limit: what separates a case that is slow from one that is wrong.
         timed_out: result ? result.timedOut === true : false,
+        // The signal that ended the child, named the way this host names it, where one did. The
+        // summary says how many deaths of this kind the run had (`killed by a signal: <n>`), and a
+        // total is not a list: a reader that has to act on one of these cases by name -- the
+        // promotion re-runs them one at a time, so the load that killed them is not there -- finds
+        // the name here instead of counting the summary and going looking. Null where the case
+        // ended with an exit code, and where it never ran.
+        signal: result ? result.signal ?? null : null,
         serial: clock.serial === true,
         // This test's own CPU time (user + system, the whole process tree), the figure the timeout
         // margin is judged against -- and `cpu_reason` where this host reported none, so a null here
@@ -5703,6 +5710,15 @@ function slotTiming(entry, clock, marks, windows) {
             ? 'not run: the case was skipped, so this run charged it no CPU'
             : reading.cpuReading,
         cpu_reason: result ? result.cpuReason ?? null : null,
+        // The bound this case ran under, and the same margin `meta.json` carries: `cpu_limit_ms` is
+        // the timeout margin's line (`timeout_ms / 4`) and `cpu_margin_x` is how many times the
+        // case's own CPU fits under it. Written on the row because the promotion has to tell a case
+        // that hung (wall long, CPU almost none) from one the host slowed down (wall long, CPU
+        // there) and it reads the rows, not the per-case `meta.json` files a thousand at a time.
+        timeout_ms: result ? result.timeoutMs ?? null : null,
+        cpu_limit_ms: result ? result.cpuLimitMs ?? null : null,
+        cpu_margin_x: result ? result.cpuMarginX ?? null : null,
+        cpu_margin_basis: result ? result.cpuMarginBasis ?? null : null,
         // How many of the run's slot permits this test held: a `parallel = false` test and a
         // benchmark ask for all of them, so it is the one case where a held slot is not one
         // eighth of the run's capacity.
@@ -6679,7 +6695,16 @@ async function executePlans(plans, options, sharedVars, logDir) {
         if (entry.timing) {
             entry.timing.status = outcome.status
             entry.timing.timed_out = result.timedOut === true
-            entry.timing.rerun = { first_timed_out: first.timedOut === true, status: outcome.status }
+            // The verdict's own signal, for the same reason the row carries one at all: a re-run
+            // that ended on a signal names it, and the attempt it replaced keeps the one it had, so
+            // "killed at the bound, killed by a signal, or passed the second time" is read off the
+            // row rather than off the console of a run minutes gone.
+            entry.timing.signal = result.signal ?? null
+            entry.timing.rerun = {
+                first_timed_out: first.timedOut === true,
+                first_signal: first.signal ?? null,
+                status: outcome.status,
+            }
             // The summary is where a timeout is read back, so it says which process the runner ended
             // for it: a timeout reported without the pid is what made a process that kept growing look
             // like nobody had ended it. `none` where the pid was already gone before the tree was ended.
@@ -6688,9 +6713,19 @@ async function executePlans(plans, options, sharedVars, logDir) {
             const timed = first.timedOut === true ? first : result.timedOut === true ? result : null
             entry.timing.killed = timed ? timed.killedPid || null : null
             if (timed) {
+                // The line a reader has while the run is going, so it carries the same two figures
+                // the row will: how much CPU the case used against the wall it ran, which is how a
+                // bound that took a case mid-work is told from a case that hung and did nothing.
+                // Only printed where this host read a CPU figure; on a host that reports none the
+                // line says that instead of a zero it did not measure.
+                const cpu = timed.cpuMs
+                const share =
+                    typeof cpu === 'number' && timed.wallMs > 0
+                        ? ` cpu ${Math.round(cpu)} ms of ${Math.round(timed.wallMs)} ms (${Math.round((100 * cpu) / timed.wallMs)}%)`
+                        : ` cpu ${cpu ? Math.round(cpu) + ' ms' : 'not read'}`
                 console.error(
                     `${COLORS.red}[TIMEOUT]${COLORS.reset} ${entry.timing.plan_path || '?'} ${entry.test.name} ` +
-                        `killed: ${timed.killedPid || 'none'} after ${Math.round(timed.wallMs)} ms`,
+                        `killed: ${timed.killedPid || 'none'} after ${Math.round(timed.wallMs)} ms${share}`,
                 )
             }
 
