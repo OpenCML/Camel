@@ -498,7 +498,7 @@ Check 'no line writes a bare $remoteScratch into the run script' `
 # and still prints, and the line reads `kind=`. The reading, not the absence of an exception, is the
 # assertion.
 Check 'the reading kind is computed, so the budget line can say kind=lane or kind=reserved' `
-    ($toolText.Contains('$budgetKind = if ($ReservedSlot) { ''reserved'' } else { ''lane'' }')) ''
+    ($toolText.Contains('$budgetKind = if ($Reserved) { ''reserved'' } else { ''lane'' }')) ''
 # --- the header's two lines: the switches the reading stands on, and the build it may read --------
 # A reading is compared with another reading of the same command line, and a header that names only the
 # build leaves the tier, the back ends and the target to be remembered -- so the switches are rendered

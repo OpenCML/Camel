@@ -156,7 +156,7 @@ altogether, so an unchanged re-run costs one build pass and the plan.
 | `-Path <worktree>` | Required. The worktree to send. Its branch name and its directory name decide the staging ref and the host checkout. |
 | `-Plan <target>[,...]` | One plan file or plan directory per element; a shorthand target such as `smoke` also works. Empty means "build only". A target that names no plan is refused here, before the push, with the path as it was typed and the plans nearest to it -- it is never widened into the whole fast layer. |
 | `-Entry <pattern>[,...]` | Narrow a run of named plans to the entries the patterns name (`<plan id>/<name>` or the bare name, `*` for any run of characters). A pattern that names nothing is refused by the runner with the entries nearest to it, and starts nothing: a narrowing that selects nothing is never a run of the rest. The layer is applied before the names, so a correctly spelled entry of another layer selects nothing here and is refused by name, with the layer it belongs to and the `-Tier` that reads it -- not with a missing `[SUMMARY]`. |
-| `-Jobs <n>` | The plan runner's parallel width. Default 16. |
+| `-Jobs <n>` | The plan runner's parallel width. Default 8. |
 | `-Tier <name>` | The runner's tier (`fast`, `slow`, `debug`). `debug` also makes a `-NoBuild` run check the debug install. |
 | `-Build release\|debug\|profile` | The build kind, and the spelling a reading's header prints: `release` is `Release`, `debug` is `Debug`, `profile` is `RelWithDebInfo`. Default `profile` -- the merge gate reads the diagnostics, and a Release-only gate read every one of them compiled out. A reading that names no build says `(-Build profile)` in its header, so a lane that means a Release reading has to say so. |
 | `-Config Release\|Debug\|RelWithDebInfo` | The configuration named directly instead of through `-Build`. Naming both is refused when they disagree: one build, two names for it. |
@@ -366,7 +366,7 @@ descriptor dies -- a killed run gives its slot back with no lease, no expiry and
 daemon, no ticket, no queue file, and nothing to recover after a crash.
 
 Slot 0 of each kind is kept for the work that must not wait behind a lane: the merge seat, a
-promotion, a bisect step, a revert. Those ask for it with `-ReservedSlot` (the script's `--reserved`);
+promotion, a bisect step, a revert. Those ask for it with `-Reserved` (the script's `--reserved`);
 a lane asks without and is offered slots 1 and 2 only, so a lane run can never sit in front of the
 work everyone else waits on. When every slot a caller may take is held, the caller waits, first come
 first served, and is served when one is let go (`CAMEL_SLOT_POLL`, 5 s).
