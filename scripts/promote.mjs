@@ -126,6 +126,7 @@ import { releaseRefusal } from './lib/promotion-build.mjs'
 import { readingProblems } from './lib/promotion-reading.mjs'
 import { nextPromotionNumber } from './lib/promotion-number.mjs'
 import { dropOldPromotionRecords } from './lib/promotion-retention.mjs'
+import { commitDurationsOnBranch } from './lib/durations-commit.mjs'
 import { landRecords } from './lib/records-landing.mjs'
 import {
     Children,
@@ -2359,15 +2360,18 @@ async function publish({ config, repo, tip, dir, out, names, promotion, recordBr
     let durationsCommit = null
     if (durationsName) {
         try {
-            fs.copyFileSync(path.join(out, durationsName), path.join(reportsDir, durationsName))
-            git(tree, ['checkout', '--quiet', '-B', recordBranch])
-            git(tree, ['add', '--', path.posix.join(config.reports, durationsName)])
-            git(tree, ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', `promotion ${promotion}: the per-case times of the reading on ${tip.slice(0, 12)}`])
-            durationsCommit = git(tree, ['rev-parse', 'HEAD'])
-            git(tree, ['checkout', '--quiet', '--detach', tip])
+            // The commit is made with plumbing, from the text in the run's own records directory: the
+            // table is never copied into this worktree, so a failure here cannot leave eight thousand
+            // lines where a later `git add -A` would carry them into the tree that lands.
+            durationsCommit = commitDurationsOnBranch({
+                worktree: tree,
+                base: recordCommit,
+                reportPath: path.posix.join(config.reports, durationsName),
+                text: fs.readFileSync(path.join(out, durationsName), 'utf8'),
+                message: `promotion ${promotion}: the per-case times of the reading on ${tip.slice(0, 12)}`,
+            })
         } catch (error) {
             appendLog(dir, `[publish] ${durationsName} was not committed on ${recordBranch}: ${error.message}`)
-            git(tree, ['checkout', '--quiet', '--detach', tip], { allowFailure: true })
         }
     }
     git(repo, ['branch', '-f', recordBranch, durationsCommit || recordCommit])
