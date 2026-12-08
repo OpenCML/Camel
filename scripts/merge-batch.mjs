@@ -589,6 +589,40 @@ function laneOnlyAdds(onto, laneSha, file) {
     return deleted === '0' && added !== '0' && added !== '-'
 }
 
+/** The per-case times of a reading: a file whose name says it is durations, wherever it sits. */
+const DURATIONS_FILE = /-durations\.tsv$/
+
+/**
+ * The per-case times this batch took out of a merge. The added-files guard reads a missing added file
+ * as a reverted lane; a file named here is missing because this batch took it out on purpose, and the
+ * guard says so rather than failing the batch.
+ */
+const trimmedTimes = new Set()
+
+/**
+ * Takes the per-case times a merge ADDS out of the merged tree, before it is committed.
+ *
+ * A reading is not a record: the times a promotion commits above its record branch never enter
+ * `integration`, and a record branch merged here as a lane would put the table in the tree, so the
+ * merge step takes it out. The rule
+ * is the file's shape and not the branch's name -- a list of "which branches are record branches"
+ * would be a second truth for the next reader to keep in step. Only the files this merge adds are
+ * taken out: a table the tip already carries is the tip's, and removing it would make this merge
+ * look like a deletion.
+ *
+ * Answers the paths it took out, so the run can say how many and which.
+ */
+function dropAddedDurations() {
+    const added = git(['diff', '--cached', '--name-only', '--diff-filter=A'], { allowFailure: true })
+        .out.split('\n')
+        .filter((file) => file && DURATIONS_FILE.test(file))
+    if (added.length === 0) return []
+    for (const file of added) trimmedTimes.add(file)
+    git(['rm', '--quiet', '--cached', '--', ...added])
+    for (const file of added) fs.rmSync(path.join(seat, file), { force: true })
+    return added
+}
+
 function mergeOne(lane, laneSha, intoName, baseSha, allowRevert) {
     // What this merge would undo, said before it is attempted: `--allow-revert` merges anyway (the
     // lines stay in the result, because the human who passed it should still see what it costs).
@@ -642,10 +676,20 @@ function mergeOne(lane, laneSha, intoName, baseSha, allowRevert) {
         git(['merge', '--abort'], { allowFailure: true })
         return { ok: false, reason: 'the merge changes nothing: its content is already in the tip' }
     }
+    // The per-case times stay on the record branch: a merge that would add one is trimmed here, after
+    // the merge and before the commit, so the tree that goes out carries none and the branch still
+    // answers `git show <branch>:<table>`. Said, not silent: the run names the count and the paths.
+    const durations = dropAddedDurations()
+    if (durations.length > 0) {
+        process.stdout.write(`merge-batch: ${durations.length} per-case-times file(s) taken out of the merge of ${lane.branch}: ${durations.join(', ')}\n`)
+    }
+    // A lane whose only addition was the table adds nothing once it is trimmed; the merge commit is
+    // still made (the lane is landed, and a later merge of it must not find the table again).
+    const onlyTimes = durations.length > 0 && git(['diff', '--cached', '--quiet'], { allowFailure: true }).code === 0
     const file = path.join(os.tmpdir(), `merge-batch-${process.pid}.msg`)
     fs.writeFileSync(file, message)
     try {
-        git(['commit', '--quiet', '-F', file])
+        git(['commit', '--quiet', ...(onlyTimes ? ['--allow-empty'] : []), '-F', file])
     } finally {
         fs.rmSync(file, { force: true })
     }
@@ -1213,6 +1257,10 @@ function checkAddedFilesPresent(baseSha, merged, laneShas) {
         const missing = []
         for (const file of added) {
             if (git(['cat-file', '-e', `${tip}:${file}`], { allowFailure: true }).code === 0) continue
+            if (trimmedTimes.has(file)) {
+                process.stdout.write(`merge-batch: ${file}, added by ${one.lane.branch}, is a per-case-times table and was taken out of the merge on purpose\n`)
+                continue
+            }
             const by = deletedBy(index, file)
             if (by) process.stdout.write(`merge-batch: ${file}, added by ${one.lane.branch}, is deleted on purpose by ${by}\n`)
             else missing.push(file)
