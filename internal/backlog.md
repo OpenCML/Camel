@@ -4479,3 +4479,10 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **② `-Build release` 不再是一趟贵活**：实测 `[STEP] 29 build input(s) … changed` ⇒ 718 条边、`done=717/718`、整趟 **39 s**（`build 19.3 s`，ccache 4.5.1 全命中）。⇒ **“合并批要 500 s 编译”这个旧模型已过时**；排批时可以更密。
   **③ 退出码不要经 PowerShell 管道读**：`pwsh -Command "pwsh -Command 'exit 10'"` → 10，但 `… | Tee-Object` → **1**。⇒ 想把“取消（10）”与“编不过（1）”分开的人，**若用管道读退出码会把两者读成同一个数**——这正是本条要消灭的混淆换了个来源。权威读数是 run 自己的 `exit 10` 行与 `run-registry.jsonl` 的 `"exit":10`；合并位用 node `spawnSync`（无管道）读到的是 10。**建议在 `camel-remote` 文档里点一句。**
   **附带读数（也是行为证据）**：`-Cancel` 应答支实测命中——`asked run 28980-20261208194043 (pid 28980, phase building) to stop` → `it reports state=cancelled and exits 10` → checkout free；A 侧印 `state=cancelled: this run was asked to stop (-Cancel wrote the request naming it) …`，`exit 10`，取消时 `53/868` 条编译边、计划一步没跑、2.2 s 应答（**没走 `cancelled-forced`**）。
+
+- **`C-1208-375`（12-08 夜，无人经手的旧交付两条，已存档不落尖）：`lane/release-0-3-0-rename-reduce @ 79ddd89b40` 与 `lane/release-0-3-0-loop-readers-delete @ 73bec40cd9`。**
+  **事实**：两条都是今天上午的交付（末笔 09:31 前后），**没有车主**——问过 `lane-prl-each`（它名下是 `prl-each-*`，不含这条）与 `lane-streams`（它的树是 `c520-tip-baseline`、跑 `timed-library-function`），两者都用 `git branch --contains` / `git worktree list` 原文证明不是自己的，且都没进过对方的树。**判“不是他的”就够，不再追问**。
+  **落不了的原因（位二预核原文）**：`rename-reduce` 落后 90、`merge-tree rc=1`、**8 处冲突**，含一处 **modify/delete**（`test/cases/para/core/unordered_reduce_sum.cml`：枝删了、尖上刚改过）；`loop-readers-delete` 落后 **266**、`rc=1`、**4 处冲突全在 `exec_plan.h`/`loop.h`/`loop_driver.h`/`loop_frame.h`**，而这几份头文件今天被 `view-readers-3` 与 `leaf-pattern` 都动过。
+  **处置**：**只打存档标签、不删枝**（`wip/rename-reduce-79ddd89b`、`wip/loop-readers-delete-73bec40c`；后者本来就有同名标签），分支留在本地，不落尖。**理由**：删枝要等车主交回或明说不要（铁律 12），而这两条没有车主可等；**存档是“先别丢”，不是“判它没用”**。
+  **要它们回来时的入口**：接手人（或将来同一题的枝）先看 `git log -p <尖> -- test/cases/para/core/unordered_reduce_sum.cml`，判尖上那处改的是 `pairwise_fold` 还是仍写 `unordered_reduce`——**这是解 modify/delete 的唯一依据**；`loop-readers-delete` 的四份头文件要先看尖上新增的读者有没有读它删掉的东西，**不许把尖上的新读者一起删**。
+  **分支闸读数**：`unmerged lane/` 15 → 这两条不落也不挡闸（<20）。
