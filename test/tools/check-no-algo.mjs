@@ -56,7 +56,7 @@ const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 const SELF = url.fileURLToPath(import.meta.url)
 const REPO_ROOT = path.resolve(HERE, '..', '..')
 
-// The roots that carry code in this layout, and the names the older ones gave them. `docs/` and
+// The roots that carry code in this layout, and the older names of the same blocks. `docs/` and
 // `out/` are deliberately absent from both: `docs/` is a record and `out/` is what a build wrote.
 // The move put every block under `src/`: the compiler is `src/kernel/`, `src/parse/` and
 // `src/compile/`, the library `src/stdlib/` (which took `stdlib/` and `modules/`), the tools

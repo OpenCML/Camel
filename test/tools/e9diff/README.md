@@ -118,7 +118,7 @@ every program's classes (`programs_by_class`). `run` compares a full run over th
   while nobody was told. The programs that are still in both matrices are compared now;
 - **the two ways a program can leave the matrix are told apart, because they are not the same
   thing.** A program the generator **rejects** now is a legal reduction -- the compiler declining a
-  program it used to accept -- printed with its diagnostic, counted, and not worse. A program the
+  program it accepts elsewhere -- printed with its diagnostic, counted, and not worse. A program the
   run **did not reach** (no record of it at all) is a measurement that went missing, and a cell
   nobody ran is not a cell that passed: that is worse, and it fails the run;
 - **an empty intersection fails.** "There is nothing to compare" is the strongest statement that a
@@ -134,7 +134,7 @@ that moved it belong in that commit's message; it judges the run against the bas
 *before* writing, so a re-record cannot launder the movement that made somebody re-record. A ratchet
 may never be raised to make a gate green.
 
-## What it reuses, and what the port replaced
+## What it reuses, and what this port writes itself
 
 | The reference implementation's `common` | Here |
 |---|---|
@@ -181,7 +181,7 @@ with the seed, or the finding is unfalsifiable: `progen.py show --seed 26` draws
 does not print the version, `generate.VERSION` is where it lives, and it is what a note has to
 carry.
 
-Measured on 2026-11-15, for the two departures such a note had recorded against the slow tier:
+Two departures a note of this kind recorded against the slow tier, each unfalsifiable as written:
 
 - **seed 4, `std::cxx::inline`, CRASH.** Gone. the shape is fixed (`progen_4` crash 1 ->
   0; `test/cases/opt/inline/loop_wait_after_inline.cml` is its 25-line reduction), and the seed

@@ -30,11 +30,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from '../../scripts/lib/child-process.mjs';
 import { fileURLToPath } from 'node:url';
+import { copyWithImports } from './fixture-modules.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const treeRoot = path.resolve(here, '..', '..');
 const recordScript = path.join(treeRoot, 'scripts', 'promotion-record.mjs');
-const hookScript = path.join(treeRoot, 'scripts', 'hooks', 'pre-push');
 const zeros = '0'.repeat(40);
 const develop = 'refs/heads/develop';
 const url = 'https://example.invalid/Camel.git';
@@ -87,15 +87,17 @@ function write(dir, rel, text) {
 }
 
 // A repository whose scripts are this tree's scripts: the hook resolves `$top/scripts/promotion-record.mjs`
-// and the script under test is the shipped one, copied so that the fixture's own tree carries it.
+// and the script under test is the shipped one, copied so that the fixture's own tree carries it --
+// with the modules it imports, so that the fixture runs the shipped script rather than dying on a
+// missing import.
 function buildFixture(record, options = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'promotion-record-'));
+    copyWithImports(treeRoot, dir, ['scripts/promotion-record.mjs', 'scripts/hooks/pre-push']);
     // A check that reads the sentence a refusal states would fail on a reworded one; a fixture that
     // rewords the sentence therefore says whether the check reads the words or the answer.
     let script = fs.readFileSync(recordScript, 'utf8');
     for (const [from, to] of options.reword ?? []) script = script.split(from).join(to);
     write(dir, 'scripts/promotion-record.mjs', script);
-    write(dir, 'scripts/hooks/pre-push', fs.readFileSync(hookScript, 'utf8'));
     write(dir, 'internal/tools/camel-gate.local.json', JSON.stringify({ mergeWorktree: dir }, null, 2));
     write(dir, 'src/clean.c', '// The program reads nothing and answers zero.\nint main(void) { return 0; }\n');
     git(dir, ['init', '--quiet', '--initial-branch=main']);

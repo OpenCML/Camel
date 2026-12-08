@@ -12,7 +12,7 @@ import '../test/tools/git-env.mjs';
  * was already run by another entry stays legal, so the check refuses a re-printed program and not a
  * shared case.
  *
- * Each scenario copies the checker and the one module it imports into its own repository, builds a
+ * Each scenario copies the checker and the modules it imports into its own repository, builds a
  * base tree, then a commit that removes an entry, then the tree the scenario is about, and reads the
  * checker's own lines with `--before <base> --after <scenario>`.
  */
@@ -21,10 +21,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { copyWithImports } from '../test/tools/fixture-modules.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
-const COPIES = ['scripts/check-moved-entries.mjs', 'scripts/lib/plan-entry-text.mjs', 'scripts/lib/child-process.mjs']
 const MAP = 'test/selection/moved-entries.json'
 
 let checks = 0
@@ -54,14 +54,17 @@ const AGAIN = planText('again', entry('still_runs', '../../../../cases/leaves.cm
 
 const made = []
 
-/** A repository with the checker copied in, a base tree and a commit that removes one entry. */
+/**
+ * A repository with the checker copied in, a base tree and a commit that removes one entry.
+ *
+ * The checker comes with every module it imports, read out of the checker rather than listed here: a
+ * list goes stale the moment the checker gains an import, and the scenario then stops at a module
+ * error instead of at the removal it is about.
+ */
 function scenario({ keepPlan = KEEP, gonePlan = GONE, removeCase = true } = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'moved-entries-'))
     made.push(dir)
-    for (const rel of COPIES) {
-        fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true })
-        fs.copyFileSync(path.join(REPO, rel), path.join(dir, rel))
-    }
+    copyWithImports(REPO, dir, ['scripts/check-moved-entries.mjs'])
     const write = (rel, text) => {
         fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true })
         fs.writeFileSync(path.join(dir, rel), text)

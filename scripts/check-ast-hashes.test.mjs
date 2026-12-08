@@ -21,10 +21,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { copyWithImports } from '../test/tools/fixture-modules.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
-const COPIES = ['scripts/check-ast-hashes.mjs', 'scripts/lib/changed-base.mjs', 'test/tools/camel-arg.mjs', 'scripts/lib/reading-scope.mjs', 'scripts/common.js']
 
 let checks = 0
 let failed = 0
@@ -40,13 +40,16 @@ function git(cwd, ...args) {
     return ran.stdout.trim()
 }
 
-/** A repository with the checker copied in, one base commit and one commit that changes a draft `.cml`. */
+/**
+ * A repository with the checker copied in, one base commit and one commit that changes a draft `.cml`.
+ *
+ * The checker comes with every module it imports, read out of the checker rather than listed here: a
+ * list goes stale the moment the checker gains an import, and the fixture then stops at a module
+ * error that is not about the narrowing it is meant to measure.
+ */
 function makeRepo() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ast-base-'))
-    for (const rel of COPIES) {
-        fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true })
-        fs.copyFileSync(path.join(REPO, rel), path.join(dir, rel))
-    }
+    copyWithImports(REPO, dir, ['scripts/check-ast-hashes.mjs'])
     git(dir, 'init', '-q', '-b', 'work')
     git(dir, 'config', 'user.email', 'selfcheck@example.invalid')
     git(dir, 'config', 'user.name', 'selfcheck')

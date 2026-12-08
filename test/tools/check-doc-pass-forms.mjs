@@ -65,9 +65,9 @@
  *   * `CHANGELOG.md` and the record directories are history: an entry states the release it
  *     belongs to, and a note beside them quotes the old spelling to say what happened. They are not
  *     scanned, and every entry of that list is asserted to still be in the tree, so a class cannot
- *     keep excusing pages it no longer describes. The release log was `changes.log` until the file
- *     itself became `CHANGELOG.md`; the entry has to follow the file, because an exclusion holding
- *     the retired name excuses nothing and leaves the successor to be read as a page.
+ *     keep excusing pages it no longer describes. An exclusion names the file that holds the
+ *     history now: one holding a retired name excuses nothing and leaves the successor to be read
+ *     as a page.
  *
  * A line the guard would report is excused when it says why it is not a defect: the removed form
  * is written there in order to be called removed. The exceptions are listed in EXCUSED with their

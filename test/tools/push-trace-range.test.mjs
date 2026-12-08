@@ -26,6 +26,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { copyWithImports } from './fixture-modules.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const project = 'git@github.com:OpenCML/Camel.git'
@@ -86,9 +87,13 @@ function hashPrefix(sha) {
 function fixture(baseSource) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'push-trace-range-'))
     git(dir, 'init', '--quiet', '--initial-branch=main')
-    for (const rel of ['.husky/pre-push', 'scripts/hooks/pre-push', 'scripts/check-process-traces.mjs']) {
-        put(dir, rel, fs.readFileSync(path.join(root, rel), 'utf8'))
-    }
+    // The hook and the checker it runs, with every module they import: the fixture must run the
+    // shipped checker, not stop at its first missing import.
+    copyWithImports(root, dir, [
+        '.husky/pre-push',
+        'scripts/hooks/pre-push',
+        'scripts/check-process-traces.mjs',
+    ])
     put(dir, 'src/a.c', baseSource)
     git(dir, 'add', '-A')
     git(dir, 'commit', '--quiet', '-m', 'base')

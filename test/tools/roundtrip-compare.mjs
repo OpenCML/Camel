@@ -105,8 +105,7 @@ const env = { ...process.env, CAMEL_HOME: process.env.CAMEL_HOME || path.join(RO
 /// the reading are refused as well (a module `var` is a top-level `var`, which the printer refuses in
 /// `emitVariable`), so it has no printable subject at all: its entry could only ever answer
 /// `unmeasurable`, a `differs` of 1 for a reason that is not a defect -- the one thing this file
-/// exists to prevent. It is dropped rather than marked, and the page that asks the author whether
-/// the subset should grow instead is
+/// exists to prevent.
 const CASES = [
     'consistency/fail_never/statement_after_fail',
     'linear/runtime/var_read_before_write',

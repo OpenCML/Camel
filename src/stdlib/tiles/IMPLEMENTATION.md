@@ -33,7 +33,7 @@ follow [the design principles](../../../docs/design-principles.cn.md).
   CUDA printing is centralized. Statement validation checks bindings, types, memory
   permissions and barrier uniformity; it is not a general race or bounds proof.
 - `src/loop_kernel.cpp` lowers a pure static-array `For` recurrence to one device
-  loop with f64 scalar states or same-shape, lane-local f32 tensor states. The compiler
+  loop with f64 scalar states or same-shape, per-lane f32 tensor states. The compiler
   owns and lowers the body once, with explicit state and capture ports. The static
   table retains exact int64 elements; `float(k)` uses an explicit nearest-even
   i64-to-f64 instruction. Empty domains retain every initial state. A producer owns
@@ -103,7 +103,7 @@ Do not run builds and tests concurrently against the same output directory.
 The existing kernel families use structured physical statements and consume core
 index contracts. `tiles::compile` extracts supported regions, compile static
 shapes and rewrite their boundaries with resident leaf transfers. Static-array
-lane-local For loops support multiple compatible states in one device recurrence.
+`For` loops over per-lane state support multiple compatible states in one device recurrence.
 Remaining work includes symbolic shape code generation, dynamic domains and
 conditions, mixed recurrent lane domains, nested loops and non-pointwise loop
 bodies, expert block kernels, general masked/indirect accesses, asynchronous

@@ -6,18 +6,18 @@
  * The two merge conditions of the gate, as **one command each**, so that a lane can answer "did I
  * change behaviour?" without a reader in the loop:
  *
- *   node test/tools/diff-gate/gate.mjs --gate view      # item 2.1, the view
- *   node test/tools/diff-gate/gate.mjs --gate nodes     # item 2.3, the four node kinds
+ *   node test/tools/diff-gate/gate.mjs --gate view      # the view
+ *   node test/tools/diff-gate/gate.mjs --gate nodes     # the four node kinds
  *
  * Both are the differential comparison of `test/tools/diff-compare.mjs` -- two installs, one built
  * from the pinned baseline commit and one from this checkout -- over a **slice** of the plan corpus
- * that the item's change can move (`baseline.json`, `gates.<name>.plans`).  What this file adds is
- * what makes the reading fit into a dispatch ticket:
+ * that the change can move (`baseline.json`, `gates.<name>.plans`).  What this file adds is
+ * what makes the reading fit into a merge comment:
  *
  *   * **the baseline is written down, and checked.**  A comparison against an install that is not a
  *     clean build of the commit in `baseline.json` is the one failure that looks exactly like a
  *     green reading, so the gate reads each side's `build-info.json` and refuses (exit 2) when the
- *     baseline side is not that commit or was built dirty.  The lane side is checked the same way
+ *     baseline side is not that commit or was built dirty.  The other side is checked the same way
  *     and its revision is printed, so the reading carries the coordinate it was taken at.
  *   * **one line that can be read by a program or a person.**  Everything else the comparison
  *     prints is detail; the last line is the reading:
@@ -25,8 +25,8 @@
  *       [GATE 2.1 view] baseline=<commit> lane=<sha> cases=34 output_differ=0 graph_differ=0 \
  *       differences=0 unmeasurable=0 verdict=GREEN
  *
- *     `differences` is the number the item is accepted on ("差分工具比对无差异").  Exit is 0 when it
- *     is 0, 1 when it is not, 2 when the reading could not be taken.
+ *     `differences` is the number such a reading is accepted on ("差分工具比对无差异").  Exit is 0
+ *     when it is 0, 1 when it is not, 2 when the reading could not be taken.
  *   * **it refuses to report green when nothing was measured.**  A slice that selects no case, a
  *     side whose every case errored, or a `[TOTAL]` line this file cannot find is exit 2 with the
  *     reason: "identical" over an empty set is not a reading, and it is the failure mode a gate

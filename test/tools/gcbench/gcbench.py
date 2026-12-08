@@ -6,8 +6,7 @@
 
     python3 test/tools/gcbench/gcbench.py [--rounds N] [--only NAME[,NAME...]] [--json FILE]
 
-The collected heap is one non-moving mark-sweep space (V1 of
-internal/work/release-0-3-0/value-repr-spec.cn.md), so there is no collector to compare: every
+The collected heap is one non-moving mark-sweep space, so there is no collector to compare: every
 benchmark is one `camel` command, run `--rounds` times, and the table gives the median
 wall time of the runs with the fastest and the slowest beside it as a measure of the noise, the
 median peak resident size (ru_maxrss of the child, the number `/usr/bin/time -v` prints as

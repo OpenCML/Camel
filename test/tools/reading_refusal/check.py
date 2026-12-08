@@ -86,10 +86,9 @@ def _the_only(marker: str, what: str) -> Path:
 HEADER_FILE = _the_only(ENUM_START, "header that declares the causes")
 
 # The walks are read by directory, not from a list of names: a file written directly under
-# `modules/transforms` is a walk the day it appears, and one that is removed stops being one. The
-# list this replaced named four files, and that is the shape that went stale next door: the transpose
-# check named `transpose.cpp`, the walk moved out of it, and the tool exited 2 -- nothing checked,
-# and nothing red, for as long as it took someone to read it (`696eedd30`).
+# `modules/transforms` is a walk the day it appears, and one that is removed stops being one. A list
+# of names is the shape that goes stale: a tool reading one exits 2 when a walk leaves the file it
+# names, which is nothing checked and nothing red until someone reads it.
 #
 # Two things under this directory are not walks. Both are named here rather than filtered silently,
 # because a scope is a decision and a decision a reader cannot see is a list that goes stale:
@@ -271,8 +270,7 @@ def main() -> int:
 
         code = strip_comments(text)
         # A file that spells through the table has to include it: without this relation the other
-        # relations are green on a file that does not compile (measured 2026-11-04 -- a rewrite of
-        # `split.cpp` from the parent commit dropped the include, and only the build said so).
+        # relations are green on a file that does not compile, and only the build would say so.
         if "refusalCauseName(" in code and '#include "refusal_readings.h"' not in text:
             problems.append(f"{walk.name}: spells a cause through the table and does not include it")
         printed = [m for m in re.finditer(r'skip="\s*<<\s*refusalCauseName\(RefusalCause::(\w+)\)', code)]
