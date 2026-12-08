@@ -809,3 +809,12 @@ C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `pre
 - **`walksBefore` 按裁定保留未动**，理由写作“**它的判据不归我改**”（不是“守卫会崩”——实测该守卫是行为型的、不读源码，删函数不会让它红；我原先的理由被车道按代码推翻）。
 - **一条验收流程的更正（工具行为，非缺陷）**：`merge-batch` 在推送前**已经自己重生成过一次生成物**（`the tree that is pushed carries every generated file current`）⇒ **“落尖后先取一次过期读数、再重生成”这个动作在这个工具上取不到**：我拿到的“前”那次已是 current，本批生成物变化 **0 行**。**以后只有批次中途才看得到过期态，而那要动工具（归决策者）；不为一次读数改工具。**
 - **合并没有层测试读数**：这批 `reading: none`。所以“删了三个函数没坏东西”的依据是**它自己的三条点名 + 编译成功**，**不是层测试**——不把“编过”说成“测过”；层测试由下一次晋级的整层核对给。
+
+### 2026-12-08 下午（协调者） 一晚四条工具/宿主口径，都是实测换来的
+
+1. **`camel-remote.ps1` 是每棵树自带一份、`run.sh` 在工作站这一侧生成**。所以 integration 尖上的修复**不会**自己进车道树：一条车道要拿到好驱动，必须 `fetch` + rebase 到含修复的尖（宿主 `install` 只换宿主那侧的脚本）。反向也成立：**基线早于缺陷提交的树今晚一直能跑**——所以"某条车道能跑、另一条不能"不等于"那条车道有问题"。
+2. **本地 `job_kill` ≠ 停宿主的 `run.sh`**（`lane-prl-each` 实测：本地杀掉后宿主 run 继续占着 checkout，它随后白等 **354.6 s**）。探测性 run 要么等它自然结束，要么用工具自己的取消开关；**杀完本地就当宿主停了，是错的**。
+3. **`-Cancel` 报 "no run holds the lock; the record it left was stale" 时，`flock -n` 是当场取到的** ⇒ 记录里的宿主 pid 只是残影，**没有活 run**。据此更正了"4 个 plan 在跑、2 个 starting 占着 checkout"的判断：**堵住的是残留记录，不是活着的 run**。
+4. **`-CancelCheckout <checkout>` 按 worktree 匹配**，会把**正等着这个 checkout 的 run** 一起结束（`lane-editview` 因此白等 26 分钟）。判据补第 ④ 条：**锁记录里的 named run 与本机存活 run 必须是同一笔**，否则不得用 `-CancelCheckout`；要取消只取消自己那笔 run id。
+
+**同行的一条纪律**：工具文件的修复（`run-script-comment@96a5866daf`）落尖后**必须报"装到哪个尖 + 两个脚本 sha"**（本次：尖 `37ebecb970`、`camel-run 5f21366b…`、`host-slots 83d64dc7…`、`unchanged`），否则两个合并位之间会出现 `tool-version-skew`。

@@ -4372,3 +4372,25 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **换底代价实测**：310 文件那笔里 **300/310 自 merge-base 起逐字未变**；另 5 笔只碰 6 个源码文件、这 6 个 0 笔改过；尖上多出的只有 4 个 `run.log` + 2 个 `.jgir`（重生成即可）⇒ **换底可行、不必重写**。
   **★一个坑（这条比结论值钱）**：`git cherry` 显示**前 5 笔已 patch 等价落在 `lane/release-0-3-0-execution-order-524`（`bb2ea09905`，behind 5、无人用）**，那支**已有 A 的 API、常量还是 `""`** ⇒ **若在尖上直接重做 A，A 的 API 会有两份**。**处置**：判定为"存档标签 `wip/core-operator-uri-kernel @ 20ee64f515` + 删引用"（不占未合一格），`task-65` 的起点改为**那一支 rebase 上来**，B 从 `wip/` 标签取。
   **另一条**：末笔 `20ee64f515`（"the core executor is loaded before it is asked"）**正是待派 `C-1208-313` 的修法**——别让它随枝烂掉；`C-1208-313` 开工时先取它。
+
+- **`C-1208-355`（12-08，工具/槽位）：构建槽在**计划与检查读完之前**就归还了 —— 下一趟 run 一接槽就 `rm -rf` + tar 重建，前一趟的读数在半棵树上跑**。
+  **根因（`lane-oper-shape-guard` 读源码定位，行号**：`internal/tools/camel-remote.ps1`）**：`:5680 R="$slot_tree"`（计划阶段就在槽树里跑）→ `:5801 release_slot 7` / `:5802 echo "build slot returned"`（**build 一结束就还槽**）→ `:5968 checks: reading tree …`（**检查在还槽之后仍读 `$R`**）；`:5665-5676` 的填充逻辑是"先 `rm -rf` 掉 `build/`、`out/` 之外的一切，再 `tar` 解回来"。⇒ **两条 run 在时间上首尾相接时，后一条的重建会把前一条的计划/检查打断**。
+  **三处独立现场（同一形状）**：① `lane-libcamel-s2`：`provenance` 指向 `.slots/build-2`、`dirty: 2281 files`、`[TREE] 675 条全是 D`；② `lane-rules-engine`：`[TREE] state=dirty … D examples/cli/exit_status.cml`、exit 6；③ 晋级（`20261208-072605-37ebecb9`）：`Cannot open file …/.slots/build-0/<case>` **3247 行**、`[405/739]` 起即大量假红、已 `cancel`；另 `lane-each-strings` 一趟 `409 red` 全部是 `Cannot open file .slots/build-2/…`、`transcript holds 0 case lines`（判"不可读"）。
+  **判据（修复的验收）**：① 同一台机连跑两趟，**第二趟接槽时第一趟的计划与 `check-doc-links`/`[TREE]` 仍绿**；② `host-slots.sh status` 里槽的归还时刻**晚于**计划与检查结束；③ `bash -n` 生成物 exit 0、`porcelain 0`。**改法二选一**：`release_slot` 挪到计划/检查之后，或计划/检查改读 checkout / 自己的快照。**枝已备**：`lane/release-0-3-0-slot-release-order`（只落枝、不合尖，归决策者那层）。**槽树本身是健康的**（三棵 `test/cases` 各 22、`dirty=0`）——**"重建槽树"不是这张卡**。
+  **临时缓解（今晚在用）**：同一时刻只许一条 run 用宿主；凡 `Cannot open file …/.slots/build-*`、`[TREE] state=dirty`、`provenance (dirty: …)` 三者任一出现，**该趟读数作废**（"读不到 ≠ 没变化"，也 ≠ 红）。
+- **`C-1208-356`（12-08，测试计划/余量）：`task-154` 那条用例换后**仍判 FAIL，原因只是超时余量策略**，不是行为**。
+  **读数**：`exit_code: 0`、`verification: null`（无内容失败）、`cpu_ms ≈ 33993`、`timeout_ms = 60000` ⇒ **1.5× 余量，规则要 4×**；换前它根本跑不完（60 s 首趟 + 120 s 重跑双 TIMEOUT），换后 34–39 s 跑完且 `output.txt` 逐字仍对（`20000 [alpha, beta, gamma] x-20000` / `20000 [v-0, v-1, v-2]`），`collections` 0→40/41、`gave_up` 56→0、`wait_ms` 28004.1→0.0。
+  **处置**：**不动 `timeout_ms`**（调计划参数换绿就是 `AGENTS.md` 禁的那类），归计划参数那一层（决策者）。若要把余量提到 4×，理由必须写"工作自身的 CPU 时间就是这个量级"，**不写成"为了变绿"**。
+- **`C-1208-357`（12-08，诊断/GCT）：写在**类型位置**的未声明标签**不报诊断、表现为"未决"**。
+  **现象**：`substituteTypeVars` 在标签循环里返回 `nullopt`（名字到不了"知道模块 import 的那一层"`visitTypeMatchNode`），于是 `case #X` 的类型位置只是"等待"而没有任何诊断——**用户看不到错，也看不到为什么没匹配**。
+  **处置**：本轮在 `substituteTypeVars` 的 `nullopt` 返回处加了注释说明这一层是唯一看见它的地方；**修不修、要不要在类型层报 `TagUndeclared`，归决策者裁**（`lane-enter-shape` 交回里单列为"未取到的读数"）。
+  **另一个同族限制（已写进代码注释、不在本卡修）**：同一个未限定标签名在两个模块里解析成两个不同标签时，`case #X` 的 `MatchTypeType` 共用同一份 intern 对象（类型层只有写下的名字、没有模块）⇒ 要修得把模块名纳入 intern key。
+- **`C-1208-358`（12-08，量具自身）：`internal/tools/camel-remote-run-script.test.ps1` 在尖上是红的，且它抓不到它本该抓的那类缺陷**。
+  **读数**：`27 checks, 1 failed` —— `every variable the script interpolates is one this file binds: interpolated but never assigned: HOME, slot_dir`；而**它那条 `bash -n accepts the generated script` 是 PASS**（因为它把生成物当纯文本近似，而真正的断行发生在 PowerShell 展开 here-string 之后）。⇒ **`run.sh:1186` 那类缺陷（`C-1208-353` 已修）它一条都拦不住**。
+  **处置**：这条红**不是新红**（尖上既有），但**"检查器对着错的近似做断言"这件事本身要留痕**：修它的方向是"用 PowerShell 真展开一次 here-string、再 `bash -n`"，那是量具的改法，归决策者那层。
+
+- **`C-1208-359`（12-08，文档/量具）：设计页里有一处**悬空的 `路径#符号` 引用**，而 `check-doc-links --citations` 抓不到它**。
+  **现象**：`docs/design/op-semantics/README.cn.md:601` 写「`para` 模块的 `unordered_reduce` ……【读码：`src/stdlib/para.cml#unordered_reduce`】」，但**尖上 `src/` 里已无 `unordered_reduce`**（`git grep -- src` **0 命中**）。⇒ **引用指向一个已经不存在的符号**。
+  **同时的读数（同一棵树上量的，12-08 15:4x，`D:\Projects\Camel-wt\docs`）**：`node scripts/check-doc-links.mjs --citations` = `no unverified citation: 932 of 932 symbol citation(s) verified, 2861 path citation(s) across 8694 file(s)`、**exit 0**。⇒ **这个检查器不校验这一类引用**（"把 `路径#符号` 里的符号当已核"），所以文档里可以有悬空符号而全绿。
+  **处置**：① 文档侧：把 601 行那句改成现在时并指向真存在的写法（`pairwise_fold`/`tree_fold` 一类），或标为"已删名的旧读法"——**由写这一页的人改，不动设计语义**；② 量具侧（归决策者那层）：`--citations` 要不要把 `路径#符号` 里的符号当真核，是**加严检查**，按铁律 17 先在尖与最近一天的合并上空跑再转拦截。
+  **一条方法论**：这一条是"**检查器说 932/932 全过"与"人读到 601 行引的符号不存在"同时成立**的例子——**green 只覆盖它真查的那一类**；以后看到"某处红/某处绿"互相矛盾，先问"这条检查查的是不是这一类"。
