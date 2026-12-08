@@ -1789,6 +1789,26 @@ if (-not (Test-Path (Join-Path $Path 'package.json'))) {
 }
 $name = Split-Path -Leaf $Path
 
+# Which checkout this run will use (`-Path`) and which lane is calling are two names, and they differ
+# when a lane runs its work in another lane's tree -- the borrowing that made several lanes take turns
+# on one checkout, so that a run waits for a tree somebody else is using instead of for its own
+# previous run. The caller's directory names the lane, because a lane runs this script from the root of
+# its own worktree. One line says so when the two differ. It decides nothing: the exit code and every
+# step below are the same, and when the caller's directory cannot be named (a shell outside a
+# worktree, or a run started from the main checkout) nothing is printed.
+$callerRoot = ''
+try {
+    $callerRoot = (Get-Location).Path
+} catch {
+    $callerRoot = ''
+}
+if ($callerRoot -and (Test-Path (Join-Path $callerRoot 'package.json'))) {
+    $callerLeaf = Split-Path -Leaf $callerRoot
+    if ($callerLeaf -and $callerLeaf -ne $name) {
+        Write-Host "[camel-remote] this checkout is $name; you are calling from $callerLeaf -- run on your own checkout, or say why you are borrowing"
+    }
+}
+
 # The promotion's publish tree is not a lane's tree. It sits in the directory the slot pool hands out,
 # beside the seats' own worktrees, and "detached and clean" is what the pool calls a free slot, so a
 # lane that takes "a free slot" can take it. A reading taken there leaves work in the tree the publish
@@ -5941,6 +5961,37 @@ exit `$code
     # The line handler is a scriptblock and not a `ForEach-Object` body, because the loop that feeds it
     # has to own the process: see `Read-RemoteStream` and the loop below. It is invoked with `.` (dot
     # source) so its assignments land in this script's scope, exactly as they did inside the pipeline.
+    # The overlap list names runs, and a run id begins with the pid of the workstation process that
+    # started the run. A run that ended leaves its note on the host for up to six hours, so the list
+    # the host prints can name runs that are not running; the pid is asked here, where that process
+    # lives, and a dead one is dropped. A pid can be reused, so the process must also have started no
+    # later than the run's own stamp: a process that began after the run did is another process that
+    # happens to carry the same number, not this run. An entry whose first field is not a number is
+    # kept: this function judges liveness and nothing else.
+    function Get-LiveRuns([string]$text) {
+        $kept = New-Object System.Collections.Generic.List[string]
+        foreach ($one in ($text -split ',')) {
+            $entry = $one.Trim()
+            if (-not $entry) { continue }
+            $head = ($entry -split ':')[0]
+            $fields = $head -split '-'
+            $runPid = 0
+            if (-not [int]::TryParse($fields[0], [ref]$runPid)) { $kept.Add($entry); continue }
+            $proc = Get-Process -Id $runPid -ErrorAction SilentlyContinue
+            if ($null -eq $proc) { continue }
+            $stamp = if ($fields.Count -gt 1) { $fields[1] } else { '' }
+            $ranAt = [datetime]::MinValue
+            $hasStamp = $stamp.Length -eq 14 -and [datetime]::TryParseExact($stamp, 'yyyyMMddHHmmss', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$ranAt)
+            if ($hasStamp) {
+                $started = $null
+                try { $started = $proc.StartTime } catch { $started = $null }
+                if ($null -ne $started -and $started -gt $ranAt.AddMinutes(2)) { continue }
+            }
+            $kept.Add($entry)
+        }
+        if ($kept.Count -eq 0) { return 'none' }
+        return ($kept -join ',')
+    }
     $processRemoteLine = {
         param([string]$line)
         # NOT $clean: PowerShell is case-insensitive and the script has a [switch]$Clean.
@@ -6212,14 +6263,14 @@ exit `$code
                 return
             }
             if ($cleanLine -match '^HOST_OVERLAP_START=(.*)$') {
-                $othersAtStart = if ($Matches[1].Trim()) { $Matches[1].Trim() } else { 'none' }
+                $othersAtStart = Get-LiveRuns $Matches[1].Trim()
                 $run.overlapping = @{ atStart = $othersAtStart; atEnd = 'not read' }
                 Publish-Run
                 Write-Host $line
                 return
             }
             if ($cleanLine -match '^HOST_OVERLAP_END=(.*)$') {
-                $othersAtEnd = if ($Matches[1].Trim()) { $Matches[1].Trim() } else { 'none' }
+                $othersAtEnd = Get-LiveRuns $Matches[1].Trim()
                 if ($null -eq $run.overlapping) {
                     $run.overlapping = @{ atStart = 'unknown'; atEnd = $othersAtEnd }
                 } else {
