@@ -1,8 +1,9 @@
 /**
  * `race` stops once a round has answered: the rounds not started are abandoned, so the number that
- * began is fewer than the number the space names. The count is the program's own -- a round prints
- * one line when its body begins, and the program prints how many rounds the space names -- so the
- * reading is of the program and not of the clock.
+ * began is fewer than the number the space names. The program prints nothing but its answer -- the
+ * count is the scheduler's own line, `[taskflow] each '<graph>' at origin <n>: <started> of <rounds>
+ * round(s) started, <blocks> block(s), fastest`, which `std::prl diag=true` writes to stderr, and the
+ * entry that runs this case reads the stop there. The space is thirty-two rounds.
  *
  * Which round wins is the scheduler's, not round 0's by right. 6.8.7 says a `race` answers with the
  * round that first hands over a non-empty value (`docs/language/06_expressions.md`): that is a fact
@@ -10,8 +11,7 @@
  * round's `i + 100` rather than always `100`. On one thread there is only one order, so round 0
  * begins first and answers `100` there. At eight threads which rounds had already begun when the
  * answer was published is the scheduler's too, so a run reads the count as "bounded by the width"
- * rather than as one number -- and a race that had run the whole space would print a `start` line
- * for every round the space names.
+ * rather than as one number.
  */
 
 func burn(n: int) => int {
@@ -20,9 +20,7 @@ func burn(n: int) => int {
 
 func main() sync {
     let xs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
-    println('rounds ' + string(len(xs)))
     println(race for i in xs do {
-        println('start ' + string(i))
         let s = burn(20000 * i)
         i + 100
     })
