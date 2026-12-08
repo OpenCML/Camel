@@ -839,5 +839,122 @@ if [ -n "$develop_local" ]; then
     fi
 fi
 
+# --- the two checks that used to live in `.husky/pre-push` ---------------------------------------
+#
+# `.husky/pre-push` was a second copy of this chain: it read the refs off stdin, piped them into this
+# script, and then ran two checks of its own -- the process traces a commit adds, and the plan entries
+# a batch removes or renames without a row. A rule kept in the file git executes and not in the one
+# script it belongs to is a rule with two homes, and it showed: a change written here could not be
+# told apart from a change that never ran, because which file a reader looked at decided the answer.
+# The two checks move here as they were, and `.husky/pre-push` keeps one line.
+#
+# Both ask only about pushes to the project's remote: a gate run's staging push goes to the host's
+# bare repository by URL and is left out, so a measurement stays possible on a tree whose comments
+# still have to be cleaned, which is the order the work happens in.
+if is_project_remote "${2:-}"; then
+    traces_top=$(git rev-parse --show-toplevel 2>/dev/null) || traces_top='.'
+
+    # A push is judged on the lines it adds: what no remote-tracking ref already holds, so a push is
+    # refused for the traces it writes and not for the ones the tree already held. Which commits
+    # those are is decided by `--judge-range` above, and the checker is given exactly those commits,
+    # one range each: read from the tip the remote held, a release merge that fast-forwards a branch
+    # over a long-lived line of work would refuse the push for comments that have been public for
+    # weeks. A push that adds no commit says `nothing judged` on its own line, because a check that
+    # did not run must not read like one that passed. A push that only deletes refs sends no commit
+    # and has nothing to read.
+    traces_status=0
+    while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+        [ -n "${local_sha:-}" ] || continue
+        [ "$local_ref" != '(delete)' ] || continue
+        case "$local_sha" in
+            *[!0]*) : ;;
+            *) continue ;;
+        esac
+        # `set -e` is what these hooks run under, so the status of the range is read where it is
+        # produced: an assignment that fails would end the push with no line saying why.
+        if ranges=$(sh "$traces_top/scripts/hooks/pre-push" --judge-range "$local_sha" "${remote_sha:-}"); then
+            # One range per commit the push brings, each read against its own first parent.
+            while IFS= read -r range; do
+                [ -n "$range" ] || continue
+                if node "$traces_top/scripts/check-process-traces.mjs" --root "$traces_top" --range "$range" 1>&2; then
+                    continue
+                fi
+                # The relaxed switch: a finding is printed and kept on a list for the deadline's
+                # cleanup, and the push goes on. A commit whose traces could not be read at all still
+                # refuses -- that is not a finding, it is a reading that did not happen.
+                if sh "$traces_top/scripts/hooks/pre-push" --relaxed process-traces </dev/null; then
+                    list="$traces_top/scripts/hooks/relaxed-traces.list"
+                    node "$traces_top/scripts/check-process-traces.mjs" --root "$traces_top" --range "$range" 2>/dev/null |
+                        while IFS= read -r finding; do
+                            [ -n "$finding" ] || continue
+                            printf '%s\t%s\n' "$local_sha" "$finding" >>"$list"
+                        done
+                    echo "pre-push: warning: process traces in $range (process-traces is relaxed tonight); recorded in scripts/hooks/relaxed-traces.list" >&2
+                else
+                    traces_status=1
+                fi
+            done <<EOR
+$ranges
+EOR
+            continue
+        else
+            judged=$?
+        fi
+        if [ "$judged" -eq 1 ]; then
+            echo "process-traces: $local_ref adds no non-merge commit no remote holds; nothing judged" >&2
+            continue
+        fi
+        echo "process-traces: $local_ref refused: its commits could not be read" >&2
+        traces_status=1
+    done <<EOT
+$refs
+EOT
+
+    # A batch that removes or renames a plan entry has to declare it in the same batch. The
+    # promotion run reads the plan tree after the fact, and there a deliberate removal and a lost
+    # entry are the same shape -- it fails the run, thirty minutes in, naming a name that is no
+    # longer anywhere. Here the name is still in hand, so the batch is asked for its row while it
+    # can still write one. A push that adds no ref has nothing to judge, and says so on its own line
+    # rather than passing silently.
+    while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+        [ -n "${local_sha:-}" ] || continue
+        [ "$local_ref" != '(delete)' ] || continue
+        case "$local_sha" in
+            *[!0]*) : ;;
+            *) continue ;;
+        esac
+        # The base is what the pushed tip and the remote hold in common, never the remote's tip: a
+        # branch made against an older integration does not hold the entries integration gained since,
+        # and read from that tip every one of them is an entry this batch removed. `--judge-base`
+        # answers this for a ref no remote holds yet.
+        base=$(sh "$traces_top/scripts/hooks/pre-push" --judge-base "$local_sha" "${remote_sha:-}" 2>/dev/null) || base=''
+        if [ -z "${base:-}" ]; then
+            echo "moved-entries: $local_ref has no base to read (no remote tip and no merge base with integration); nothing judged" >&2
+            continue
+        fi
+        # One line before the judgement, so a refusal can be read afterwards: the two commits the base
+        # was taken between, the tip `ls-remote` advertised for this ref when the push was made, and
+        # where the published line stood in this tree.
+        echo "moved-entries: $local_ref reads $base..$local_sha (ls-remote tip ${remote_sha:-none}, integration $(git rev-parse --short origin/integration 2>/dev/null || echo '?'))" >&2
+        if answer=$(node "$traces_top/scripts/check-moved-entries.mjs" --before "$base" --after "$local_sha" --only-registration 2>&1); then
+            continue
+        fi
+        # A refusal carries what a reader would otherwise have to reproduce: the three commits the
+        # judgement was made between, and the names it names, one to a line.
+        echo "moved-entries: $local_ref refused: an entry this batch removes or renames has no row in test/selection/moved-entries.json" >&2
+        echo "moved-entries:   base   $base" >&2
+        echo "moved-entries:   local  $local_sha" >&2
+        echo "moved-entries:   remote ${remote_sha:-none}" >&2
+        echo 'moved-entries:   the entries it names, one to a line:' >&2
+        printf '%s\n' "$answer" | sed -n -e 's/^\[moved-entries\] \([^:]*\): this batch removes or renames it.*/moved-entries:     \1/p' >&2
+        echo 'moved-entries:   the check, as it ran:' >&2
+        printf '%s\n' "$answer" | sed -e '/^$/d' -e 's/^/moved-entries:     /' >&2
+        traces_status=1
+    done <<EOT2
+$refs
+EOT2
+
+    [ "$traces_status" -eq 0 ] || exit 1
+fi
 echo "pre-push: $develop_push from the merge worktree ($top): allowed" >&2
 exit 0
