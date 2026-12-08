@@ -23,8 +23,13 @@
 #
 # The reason after `::` is what the failure prints, and the gate compares it: a case red for a
 # reason other than the one written is news, not a known red. It is either the diagnostic's own code
-# as the failure printed it (`0x040001B0`, which does not drift with the wording), the first words of
-# the failing assertion, or `exact-output-diff:<expected>-><actual>` for a plan-level exact-output
+# as the failure printed it (`0x040001B0`, which does not drift with the wording), the failing
+# assertion's own words -- whitespace runs folded to one space, a `;` folded to a space because it
+# separates cases on the evidence line, quotes and colons and `key=value` pairs kept, cut to 80
+# characters (folding punctuation into dashes once made the next key name read as the previous one's
+# value: `{"body":"host","body_fact":"","gpu":0}` became `body-host-body-fact-gpu-`, and a night's
+# readings said `body_fact` was `gpu`) -- or `exact-output-diff:<expected>-><actual>` for a
+# plan-level exact-output
 # comparison: the first line of each side of the assertion's `expected "...", got "..."` sentence,
 # normalized and cut to 24 characters, joined by an ASCII arrow (the value is compared byte for byte
 # after a trip through PowerShell). That shape sees only the first line of each side, so it watches
@@ -37,6 +42,6 @@
 # The readings the entries were recorded from, and the history of the reasons, are kept in the
 # internal reports, in the page about this exceptions file.
 # The three below read red on a host whose cards are held by other users' jobs, not on Camel: the eight RTX 3090s are held by other users' jobs (memory.used 10-19 GiB of 24576 MiB, several cards at 100% or 97%), and CUDA_VISIBLE_DEVICES is unset.
-softmax_operators :: TILES-PLACEMENT-body-host-body-fact-gpu-
-gelu_operators :: TILES-PLACEMENT-body-host-body-fact-gpu-
-layer_norm_operators :: TILES-PLACEMENT-body-host-body-fact-gpu-
+softmax_operators :: TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"
+gelu_operators :: TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"
+layer_norm_operators :: TILES_PLACEMENT {"body":"host","body_fact":"","gpu":0,"gpu_required":0,"graph":"
