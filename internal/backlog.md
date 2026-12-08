@@ -4458,3 +4458,9 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **危害**：少了这两块，读这次数的人无法判断“树干不干净”，只能靠猜；今晚已经因此把一趟好读数当成“无 provenance ⇒ 不采信”。
   **修法（元层，归决策者）**：`-UpdateGolden -UpdateAstHashes` 这条路要有自己的记录对象（或在无记录时打印 `provenance: not recorded (this mode builds no reading record)`），**不要 `Add-Member` 到 null 上崩掉整趟**。
   **判据（修好后）**：同一命令跑完 `TOOL_RC=0` 且 `[provenance]`/`TREE_STATE` 两块都在；`-UpdateGolden` 与普通读数两条路各一次。
+
+- **`C-1208-372`（12-08，缺口）：**类型位置**的未声明标签不报 `TagUndeclared`**，只判“undecided”**。
+  **现象来源**（`lane-enter-shape` 交回 §7.1）：`src/compile/src/sema/typevar.cpp` 的注释写着类型层对未声明标签“undecided”，**不报诊断**；值位置的诊断在 GIR `visitTypeMatchNode`。所以 `case #leaf` 写在**类型位置**时，`registry.tsv` 里那条 `semantic TagUndeclared 0x000162 error No tag '{0}' is declared.`（附 help：标签有自己的空间、不是值，要么 import 声明它的模块、要么 `tag {0} on ...` 声明）**不会出现**。
+  **已有读数**：值位置那条成立且带位置——`match_type_tag_undeclared.cml:9:9: [Error]: No tag 'leaf' is declared. (name=SemanticDiag::TagUndeclared, code=0x03000162)`，`expect_diagnostic_line = 9` 本轮 PASS。
+  **危害**：同一个错误在两种位置一个报一个不报，写文档的人会以为“类型位置不检查”，实际是**缺口**。
+  **修法（未做）**：把 `TagUndeclared` 的判定放到两处共用的解析处，或类型层也走 GIR 那条诊断；**归设计口径**（`D-1205-085` 类），先记缺口。
