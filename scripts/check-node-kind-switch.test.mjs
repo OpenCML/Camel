@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 /**
  * What the census does with a unit it could not read, and that it still counts a unit it could.
  *
