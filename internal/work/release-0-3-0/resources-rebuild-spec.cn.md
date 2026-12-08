@@ -78,7 +78,7 @@
 - `uses S` 写在声明上：函数体自己直接的访问在 S 之内，否则报 `UsesPromiseViolated`。经函数形参带进来的不算超出。
 - `uses only`：在实例化处检查填好的资源集是否落在选择项里，新诊断点名哪个资源、缺哪一项；它不改变计数。
 - 只读资源被写、方向矛盾、规律矛盾：在声明处报。
-- 原子块的检查保留 `AtomicNested`、`AtomicUnknownFootprint`、`AtomicListedUntouched`、`AtomicEntryNotAResource`；`exclusive` 及其诊断全部删去。
+- 原子块的检查保留 `AtomicNested`、`AtomicUnknownFootprint`、`AtomicListedUntouched`、`AtomicEntryNotAResource`；`exclusive` 及其诊断全部删去。并发要求是块的属性，不是资源的属性：写着 `do atomic` 的块就是不交错的范围，锁的就是统一分析给出的这个块的足迹（写了资源列表就只是所列）；资源声明上没有表达并发要求的写法。各轮与自身是否冲突（`roundConflictsWithItself` 一类判定）读体里各次写的操作规律。
 
 ### 2.6 排序与规律的消费者
 
