@@ -3276,6 +3276,13 @@ void TaskflowExecSchedPass::joinPendingCall(
     // parked waiters and a queue nothing runs.
     slot_t value = NullSlot;
     try {
+        // The caller waits for the piece it handed out with its region still held, and a region
+        // held across a wait is what a cooperative stop cannot get past. The wait is announced
+        // (`mm::BlockingWaitScope`, the scheduler's hooks): the region is left for it and
+        // re-entered after it, so a caller that waits is not what stops the world. The callee's
+        // frame is the root that keeps the value alive until it is copied into the caller's frame
+        // below, which is why leaving the region for the wait is safe.
+        camel::core::mm::BlockingWaitScope wait;
         value = pending.value.get();
     } catch (...) {
         taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
