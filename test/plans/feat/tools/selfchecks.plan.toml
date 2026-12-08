@@ -1202,6 +1202,24 @@ expect_stdout_contains = ["merge-batch-docs-only: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 300000
 
+# Slow, and it really pushes: a failure that names no lane is answered by taking the batch apart and
+# retrying each lane as a batch of its own, so what it measures is that the good lane lands, the bad
+# one is returned with the step that failed, and an ordinary two-lane batch is still merged, built and
+# pushed once. It stands up its own remote and its own stub host command (`pwsh -File
+# internal/tools/camel-remote.ps1 -Generate`), so it needs `pwsh` on the machine that runs it.
+[[tests]]
+name = "selfchecks.merge_batch_split"
+tier = "slow"
+desc = "`test/tools/merge-batch-split.test.mjs`: `scripts/merge-batch.mjs` takes a batch apart when a step fails and no lane can be named for it -- each lane is retried as a batch of its own and pushed on its own, the lane that holds lands on integration, the lane that fails is returned to its owner with the step that failed and one line of its own words (not as `skipped`), a two-lane batch whose steps hold is still merged, built and pushed once and is not taken apart, and a batch of one lane stops in the old words instead of splitting."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-split.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch-split: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
 [[tests]]
 name = "selfchecks.merge_batch_build_touch"
 tier = "slow"
