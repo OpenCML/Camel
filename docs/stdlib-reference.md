@@ -6265,46 +6265,19 @@ no match.
 
 ## `para`: unordered iteration
 
-The unordered counterparts of the library's `foreach` and `fold`: the scheduler may run the
-calls of the function in any order and at the same time. The effects the function has are those
-of the callback, and the order they happen in is not fixed; that is the promise `unordered_` makes
-and the reason to use these only for work whose calls do not depend on one another.
+The module declares nothing: what it held were the unordered counterparts of `foreach` and
+`fold`, and a program writes that itself. The design says so where it names the old spelling
+(`docs/design/repetition/README.cn.md`): `xs->unordered_foreach<f>` is written
+`each for x in xs do f(x)`, and the old name goes with `:mark/*_arr`. An `each` makes the same
+promise the module's functions made -- the rounds have no order among them, a round's effects are
+the callback's, and a round's value is thrown away -- except that the program says it at the
+repetition instead of through a library call, and a reader takes it from the node's kind rather
+than from a declaration.
 
-Both are written in Camel: the calls of `unordered_foreach` are the rounds of a repetition with
-no order among them (an `EACH`), and `unordered_reduce` is `reduce`, whose tree has the calls on
-the two halves independent of each other.
-
-#### `unordered_foreach`
-
-```camel
-unordered_foreach: <f: (item: T) => void> (xs: T[]) => void when is_array::<T[]>()
-```
-
-Calls f for every element, for its effects; the calls have no order among them.
-
-- Example: `[1, 2]->unordered_foreach<func (x: int) { println(x) }>`
-
-#### `unordered_foreach`
-
-```camel
-unordered_foreach: <f: (item: int) => void> (r: R) => void when is_same::<R, Range>()
-```
-
-Calls f for every integer r names, for its effects; the calls have no order among them, as
-`unordered_foreach` on the array the range names.
-
-- Example: `(0 .. 3)->unordered_foreach<func (x: int) { println(x) }>`
-
-#### `unordered_reduce`
-
-```camel
-unordered_reduce: <f: (acc: T, item: T) => T, initial: T> (xs: T[]) => T when is_array::<T[]>()
-```
-
-The elements combined by f with initial, as a balanced tree: the order in which elements are
-combined is not fixed, so f should be associative and commutative.
-
-- Example: `[1, 2, 3]->unordered_reduce<func (acc: int, x: int) => int { acc + x }, 0>` gives `6`
+The module stays registered: a program may `import para`, the standard library's module list is
+its own answer, and a module that declares no name and registers no operator costs nothing. It
+keeps no kernel, no executor and no resource (it never had one; `rendezvous`, the one operator
+with a kernel here, left for `test_support`).
 
 <a id="test_support"></a>
 
