@@ -330,7 +330,10 @@ runtime::DraftNodeRef DraftGraphBuilder::addOperNode(
 
 void DraftGraphBuilder::retargetOperNode(
     runtime::DraftNodeRef node, const oper_group_ptr_t &group, const oper_idx_ptr_t &op) {
-    GUARD(node && draft().header(node.id)->kind == runtime::GCNodeKind::Oper, "Not an OPER node.");
+    GUARD(node != nullptr, "DraftGraphBuilder cannot retarget a null node reference.");
+    const runtime::DraftNodeHeader *header = draft().header(node.id);
+    GUARD(header != nullptr, std::format("no node {} in this draft to retarget", node.id));
+    GUARD(header->kind == runtime::GCNodeKind::Oper, "Not an OPER node.");
     GUARD(op != nullptr, "DraftGraphBuilder operator target cannot be null.");
     // The write and its check are one call: `group` is the group this overload was selected from,
     // and the node's operands may have been retyped since (a loop state widened to an array, a
