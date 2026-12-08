@@ -188,13 +188,15 @@ std::optional<RegionEffects> computeRegionEffects(std::span<const Anchor> anchor
     const Program &program = *anchors[0].program;
     const GCGraph &graph   = *anchors[0].graph;
     const gc_node_ref_t node = anchors[0].node;
-    const GCNode *n          = graph.node(node);
-    if (n == nullptr) {
+    // The view answers "is this a node of this graph" and "which kind it is": a removed record is
+    // not a node of the view (`contains`), and the dispatch below asks the same face, so this read
+    // does not touch the record's `kind` column at all.
+    if (!graph.view().contains(node)) {
         return std::nullopt;
     }
     RegionEffects effects;
-    switch (n->kind) {
-    case GCNodeKind::Brch: {
+    switch (graph.view().kindOf(node)) {
+    case camel::graph::NodeKind::Brch: {
         for (const uint32_t arm : ControlRegions(graph).armsOf(node)) {
             if (arm != 0) {
                 effects.arms |= effectwalk::ofRegion(program, &graph, arm);
@@ -202,13 +204,13 @@ std::optional<RegionEffects> computeRegionEffects(std::span<const Anchor> anchor
         }
         return effects;
     }
-    case GCNodeKind::Loop: {
+    case camel::graph::NodeKind::Loop: {
         const LoopView view(graph, node);
         effects.body = effectwalk::ofRegion(program, &graph, view.bodyRegion());
         effects.cond = effectwalk::ofRegion(program, &graph, view.condRegion());
         return effects;
     }
-    case GCNodeKind::Each: {
+    case camel::graph::NodeKind::Each: {
         // An each runs its body, and its condition when a comprehension wrote an `if`; both are
         // regions of this graph, so each field is that region's own summary exactly as the loop's
         // are. An each without an `if` has no condition region (0), and a field for a region that
@@ -224,17 +226,27 @@ std::optional<RegionEffects> computeRegionEffects(std::span<const Anchor> anchor
         }
         return effects;
     }
-    default:
+    // The ten kinds are written out, the seven that run no region included: a kind added later is
+    // a compile error (-Wswitch), and a reader cannot quietly stop knowing about one.
+    case camel::graph::NodeKind::Data:
+    case camel::graph::NodeKind::Port:
+    case camel::graph::NodeKind::Oper:
+    case camel::graph::NodeKind::Func:
+    case camel::graph::NodeKind::Call:
+    case camel::graph::NodeKind::Bind:
+    case camel::graph::NodeKind::Gate:
         // A node that runs no region has no answer here: an empty one would read as "asked, and
         // its regions have no effects" rather than "this node runs no regions".
         return std::nullopt;
     }
+    return std::nullopt;
 }
 
 std::optional<EffectSummary> computeOperatorEffects(std::span<const Anchor> anchors) {
-    const GCGraph &graph      = *anchors[0].graph;
-    const GCNode *n           = graph.node(anchors[0].node);
-    if (n == nullptr || n->kind != GCNodeKind::Oper) {
+    const GCGraph &graph = *anchors[0].graph;
+    // Whether the place is a node and whether it is an OPER are both the view's answers.
+    if (!graph.view().contains(anchors[0].node) ||
+        graph.view().kindOf(anchors[0].node) != camel::graph::NodeKind::Oper) {
         return std::nullopt;
     }
     const auto *body = graph.nodeBodyAs<GCOperBody>(anchors[0].node);
@@ -269,8 +281,11 @@ std::optional<int64_t> constantLength(const GCGraph &graph, gc_node_ref_t node) 
     if (n == nullptr) {
         return std::nullopt;
     }
-    if (n->kind != GCNodeKind::Data || n->dataIndex >= 0 || graph.staticArea() == nullptr ||
-        n->dataType() == nullptr || n->dataType()->code() != TypeCode::Array) {
+    // The kind is the view's answer; the slot index and the type below are the record's payload,
+    // which this read still asks of the record (a constant's static half is not a kind question).
+    if (!graph.view().contains(node) || graph.view().kindOf(node) != camel::graph::NodeKind::Data ||
+        n->dataIndex >= 0 || graph.staticArea() == nullptr || n->dataType() == nullptr ||
+        n->dataType()->code() != TypeCode::Array) {
         return std::nullopt;
     }
     const auto *array = camel::core::rtdata::fromSlot<::Array *>(
@@ -282,7 +297,10 @@ std::optional<int64_t> constantLength(const GCGraph &graph, gc_node_ref_t node) 
 
 std::optional<LoopDomain> computeLoopDomain(std::span<const Anchor> anchors) {
     const GCGraph &graph = *anchors[0].graph;
-    if (anchors.size() != 2 || graph.node(anchors[0].node)->kind != GCNodeKind::Loop) {
+    // A place the graph does not have is not a LOOP: the view answers whether it holds a node at
+    // all and which kind it is, so the record read below is reached only for a node the view names.
+    if (anchors.size() != 2 || !graph.view().contains(anchors[0].node) ||
+        graph.view().kindOf(anchors[0].node) != camel::graph::NodeKind::Loop) {
         return std::nullopt;
     }
     const LoopView loop(graph, anchors[0].node);
@@ -301,7 +319,9 @@ std::optional<LoopDomain> computeLoopDomain(std::span<const Anchor> anchors) {
 std::vector<std::vector<Anchor>> loopAnchors(const Program &program, const GCGraph &graph) {
     std::vector<std::vector<Anchor>> all;
     for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
-        if (graph.node(ref)->kind != GCNodeKind::Loop) {
+        // A removed record answers Data to the view, so it is skipped here as it was skipped
+        // when the record's kind was read directly.
+        if (graph.view().kindOf(ref) != camel::graph::NodeKind::Loop) {
             continue;
         }
         const LoopView loop(graph, ref);

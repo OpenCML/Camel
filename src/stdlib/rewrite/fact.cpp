@@ -39,6 +39,8 @@
 
 #include "fact.h"
 
+#include "graph/graph_view.h"
+
 #include "../graph/handle.h"
 
 #include "camel/core/context/context.h"
@@ -77,7 +79,6 @@ namespace err    = camel::core::error;
 using camel::runtime::DraftNode;
 using camel::runtime::gc_node_ref_t;
 using camel::runtime::GCGraph;
-using camel::runtime::GCNodeKind;
 using camel::runtime::Program;
 
 /// One node of an `on` pattern, read from the graph of the pattern function.
@@ -180,8 +181,15 @@ struct Source {
     const GCGraph *graph            = nullptr;
     camel::runtime::GraphId graphId = camel::runtime::GraphId::Invalid;
 
-    GCNodeKind kind(gc_node_ref_t ref) const {
-        return transaction ? transaction->graph().node(ref)->header.kind : graph->node(ref)->kind;
+    /// Whether `ref` names a node of the graph being read: a draft's place that a rewrite removed
+    /// is not one, and so is not a frozen graph's removed record (`contains`).
+    bool isNode(gc_node_ref_t ref) const {
+        return transaction ? transaction->graph().view().contains(ref)
+                           : graph->view().contains(ref);
+    }
+    /// The kind of the node at `ref`: the view's answer, for a draft and for a frozen graph alike.
+    camel::graph::NodeKind kind(gc_node_ref_t ref) const {
+        return transaction ? transaction->graph().view().kindOf(ref) : graph->view().kindOf(ref);
     }
     type::Type *typeOf(gc_node_ref_t ref) const {
         return transaction ? transaction->graph().node(ref)->header.dataType
@@ -216,7 +224,7 @@ struct Source {
         return transaction ? transaction->graph().alive(ref) : true;
     }
     bool constant(gc_node_ref_t ref, slot_t &value, type::Type *&type) const {
-        if (kind(ref) != GCNodeKind::Data) {
+        if (!isNode(ref) || kind(ref) != camel::graph::NodeKind::Data) {
             return false;
         }
         const int64_t dataIndex = transaction ? transaction->graph().node(ref)->header.dataIndex
@@ -361,7 +369,7 @@ bool matchNode(
                sameConstant(value, type, pattern.value, pattern.type);
     }
     case NodePattern::Kind::Op: {
-        if (frame.source.kind(ref) != GCNodeKind::Oper) {
+        if (frame.source.kind(ref) != camel::graph::NodeKind::Oper) {
             return false;
         }
         if (!sameFamily(pattern.oper, frame.source.operOf(ref))) {
@@ -474,7 +482,7 @@ slot_t evaluate(Frame &frame, gc_node_ref_t ref) {
 /// reads here: only an operator whose declaration says the exchange gives the same value may be
 /// matched with its operands exchanged.
 bool declaredCommutative(const Source &source, gc_node_ref_t ref) {
-    if (source.kind(ref) != GCNodeKind::Oper) {
+    if (source.kind(ref) != camel::graph::NodeKind::Oper) {
         return false;
     }
     const core::OperId oper                      = source.operOf(ref);
@@ -583,8 +591,16 @@ NodePattern compilePattern(
     const std::vector<type::Type *> &portTypes, std::vector<gc_node_ref_t> &ports) {
     const camel::runtime::GCNode *node = graph.node(ref);
     NodePattern pattern;
-    switch (node->kind) {
-    case GCNodeKind::Port: {
+    // A place the graph does not hold is answered before the dispatch: the view folds a removed
+    // record to `Data`, and this read must refuse it rather than read a constant off its record.
+    if (!graph.view().contains(ref)) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "fact.pattern",
+            "the pattern uses a value that is not an operator, a constant or a parameter");
+    }
+    switch (graph.view().kindOf(ref)) {
+    case camel::graph::NodeKind::Port: {
         const auto found = std::find(ports.begin(), ports.end(), ref);
         if (found == ports.end()) {
             err::throwRuntimeFault(
@@ -598,7 +614,7 @@ NodePattern compilePattern(
         pattern.type = pattern.var < portTypes.size() ? portTypes[pattern.var] : node->dataType();
         return pattern;
     }
-    case GCNodeKind::Data: {
+    case camel::graph::NodeKind::Data: {
         if (node->dataIndex >= 0) {
             err::throwRuntimeFault(
                 err::RuntimeDiag::InvalidArgument,
@@ -617,7 +633,7 @@ NodePattern compilePattern(
         pattern.type  = node->dataType();
         return pattern;
     }
-    case GCNodeKind::Oper: {
+    case camel::graph::NodeKind::Oper: {
         const camel::runtime::KernelArguments arguments =
             camel::runtime::kernelArgumentsOf(graph, ref);
         if (!arguments.with.empty()) {
@@ -633,7 +649,14 @@ NodePattern compilePattern(
         }
         return pattern;
     }
-    default:
+    // The ten kinds are written out: a kind added later stops the build here (`-Wswitch`).
+    case camel::graph::NodeKind::Brch:
+    case camel::graph::NodeKind::Call:
+    case camel::graph::NodeKind::Bind:
+    case camel::graph::NodeKind::Func:
+    case camel::graph::NodeKind::Gate:
+    case camel::graph::NodeKind::Loop:
+    case camel::graph::NodeKind::Each:
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             "fact.pattern",

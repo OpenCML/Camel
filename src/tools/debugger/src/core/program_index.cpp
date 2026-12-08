@@ -877,12 +877,17 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
             if (auto port = portRegion.find(node.ref); port != portRegion.end()) {
                 node.controlRegion = port->second;
             }
-            switch (n->kind) {
-            case GCNodeKind::Oper: {
+            // The label is chosen by the view's kind. A record that holds none of the ten live
+            // kinds
+            // -- a removed place, or a number no live build writes -- is folded to Data by the
+            // view, so the Data arm asks the record first and keeps this index's own word for it,
+            // which is what the default: arm answered.
+            switch (gImpl->view().kindOf(node.ref)) {
+            case camel::graph::NodeKind::Oper: {
                 const auto *body = gImpl->nodeBodyAs<GCOperBody>(node.ref);
                 node.label       = std::string(body->uri());
             } break;
-            case GCNodeKind::Func: {
+            case camel::graph::NodeKind::Func: {
                 auto *callee = programOfGraph->calleeOf(*gImpl, node.ref);
                 node.label      = callee ? callee->name() : std::string("?");
                 if (callee != nullptr && callee->name().rfind("__g_", 0) == 0) {
@@ -911,11 +916,16 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
                     }
                 }
             } break;
-            case GCNodeKind::Port: {
+            case camel::graph::NodeKind::Port: {
                 auto name  = portNames.find(node.ref);
                 node.label = name != portNames.end() ? name->second : std::string("port");
             } break;
-            case GCNodeKind::Data: {
+            case camel::graph::NodeKind::Data: {
+                // A removed place is not a Data record; the record answers that, not the view.
+                if (camel::runtime::storedKindName(n->kind).empty()) {
+                    node.label = "NODE";
+                    break;
+                }
                 const auto *types = gImpl->staticDataType();
                 ::Tuple *area     = gImpl->staticArea();
                 const size_t idx  = node.slot < 0 ? static_cast<size_t>(-node.slot) : 0;

@@ -95,7 +95,7 @@ camel::ops::OperShape draftOperationShape(const GraphDraft &draft, gc_node_ref_t
     if (header == nullptr) {
         return camel::ops::OperShape::None;
     }
-    if (header->kind != GCNodeKind::Oper) {
+    if (draft.view().kindOf(id) != camel::graph::NodeKind::Oper) {
         return camel::ops::OperShape::None;
     }
     const std::span<const std::byte> payload = draft.payloadOf(id);
@@ -114,7 +114,7 @@ namespace {
 /// recomputed) read the payload in one place.
 camel::core::OperId draftOperatorOf(const GraphDraft &draft, gc_node_ref_t id) {
     const DraftNodeHeader *header = draft.header(id);
-    if (header == nullptr || header->kind != GCNodeKind::Oper) {
+    if (header == nullptr || draft.view().kindOf(id) != camel::graph::NodeKind::Oper) {
         return camel::core::kNoOper;
     }
     const std::span<const std::byte> payload = draft.payloadOf(id);
@@ -1040,8 +1040,9 @@ bool takesNoOrder(const GraphDraft &draft, gc_node_ref_t id) {
     if (!camel::facts::nodeIsFreelyArrangeable(draft, id)) {
         return false;
     }
-    if (header->kind == GCNodeKind::Brch || header->kind == GCNodeKind::Loop ||
-        header->kind == GCNodeKind::Each) {
+    if (draft.view().kindOf(id) == camel::graph::NodeKind::Brch ||
+        draft.view().kindOf(id) == camel::graph::NodeKind::Loop ||
+        draft.view().kindOf(id) == camel::graph::NodeKind::Each) {
         for (uint32_t region = 1; region < draft.regionCount(); ++region) {
             if (draft.region(region).owner == id) {
                 return false; // it stands for its region and carries its order
@@ -1251,7 +1252,8 @@ GCGraphPayloadShape describeDraftPayload(const GraphDraft &draft, const DraftPay
             plan.nodes.end(),
             [&](const auto &planned) {
                 const DraftNodeHeader *header = draft.header(planned.draftId);
-                return !planned.dead && header != nullptr && header->kind == GCNodeKind::Brch;
+                return !planned.dead && header != nullptr &&
+                       draft.view().kindOf(planned.draftId) == camel::graph::NodeKind::Brch;
             })),
         .base            = draft.baseGraph(),
     };
@@ -1837,7 +1839,7 @@ bool isChainStatement(const GraphDraft &draft, gc_node_ref_t id) {
             break;
         }
     }
-    if (header->kind == GCNodeKind::Oper) {
+    if (draft.view().kindOf(id) == camel::graph::NodeKind::Oper) {
         const std::span<const std::byte> payload = draft.payloadOf(id);
         const camel::core::OperId oper =
             payload.size() >= sizeof(GCOperBody)
@@ -1855,8 +1857,11 @@ bool isChainStatement(const GraphDraft &draft, gc_node_ref_t id) {
         }
         return isChainStatement(header->kind, oper, nullptr, nullptr, standsForRegion);
     }
-    switch (header->kind) {
-    case GCNodeKind::Oper: {
+    // The kind is asked of the graph, not read from the record; the arms below still hand the
+    // record's own kind to `isChainStatement`, because that call describes the node's stored form.
+    const camel::graph::DraftGraphAdapter view(draft);
+    switch (view.kindOf(id)) {
+    case camel::graph::NodeKind::Oper: {
         const std::span<const std::byte> payload = draft.payloadOf(id);
         return isChainStatement(
             header->kind,
@@ -1885,7 +1890,7 @@ bool occupiesChainPlace(const GraphDraft &draft, gc_node_ref_t id) {
     if (!draft.syncUsersOf(id).empty()) {
         return true;
     }
-    return header->kind != GCNodeKind::Gate && isChainStatement(draft, id) &&
+    return draft.view().kindOf(id) != camel::graph::NodeKind::Gate && isChainStatement(draft, id) &&
            !draft.syncInputsOf(id).empty();
 }
 
@@ -1907,7 +1912,7 @@ bool nodeMayFault(const GraphDraft &draft, gc_node_ref_t id, bool byShape) {
     if (header == nullptr || !draft.alive(id)) {
         return true;
     }
-    if (header->kind == GCNodeKind::Oper) {
+    if (draft.view().kindOf(id) == camel::graph::NodeKind::Oper) {
         const std::span<const std::byte> payload = draft.payloadOf(id);
         const camel::core::OperId oper =
             payload.size() >= sizeof(GCOperBody)
@@ -1937,7 +1942,7 @@ bool isUnanchoredPure(const GraphDraft &draft, gc_node_ref_t node) {
     if (header == nullptr || !draft.alive(node)) {
         return false;
     }
-    if (header->kind == GCNodeKind::Oper) {
+    if (draft.view().kindOf(node) == camel::graph::NodeKind::Oper) {
         const std::span<const std::byte> payload = draft.payloadOf(node);
         if (payload.size() < sizeof(GCOperBody) ||
             !camel::core::OperatorTable::instance().mayBeRecomputed(
@@ -2148,7 +2153,8 @@ std::vector<gc_node_ref_t> liveNodesOf(const GCGraph &graph) {
 bool isUnreadClosure(const GraphDraft &draft, gc_node_ref_t node) {
     const DraftNodeHeader *header = draft.header(node);
     if (header == nullptr || !draft.alive(node) ||
-        (header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind)) {
+        (draft.view().kindOf(node) != camel::graph::NodeKind::Func &&
+         draft.view().kindOf(node) != camel::graph::NodeKind::Bind)) {
         return false;
     }
     const std::span<const gc_node_ref_t> exported = draft.closureNodes();

@@ -1,4 +1,3 @@
-// Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
 #include <memory>
@@ -6,7 +5,6 @@
 #include <stdexcept>
 #include <string>
 
-#include "nodevm.h"
 #include "camel/core/global_config.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator.h"
@@ -32,6 +30,7 @@
 #include "camel/utils/log.h"
 #include "execute/graph_caller.h"
 #include "graph/graph_view.h"
+#include "nodevm.h"
 
 #include "camel/core/context/frame.h"
 #include "camel/core/effect_trace.h"
@@ -772,8 +771,13 @@ loop_start: {
                 currFrame->set(n->dataIndex, branchResult);
             }
         } else
-            switch (n->kind) {
-            case GCNodeKind::Call: {
+            // The kind is the view's. The default: arm below stays the record's: it prints the
+            // record's own number in a GUARD message, and a view kind is not numbered the way a
+            // stored kind is -- a removed place would be named   there instead of the 255 it
+            // prints today. So the three arms that read no payload keep it, and everything the
+            // view cannot say still reaches the same message.
+            switch (currRuntimeGraph->view().kindOf(nodeRef)) {
+            case camel::graph::NodeKind::Call: {
                 const auto withInputs = en.withInputs();
                 GUARD(!withInputs.empty(), "CALL node must have exactly one callee input");
                 Function *func =
@@ -801,7 +805,7 @@ loop_start: {
                 }
             } break;
 
-            case GCNodeKind::Func: {
+            case camel::graph::NodeKind::Func: {
                 auto *runtimeTarget = currProgram->graph(currPlan->directCallTargetIds[i]);
                 GUARD(
                     runtimeTarget != nullptr,
@@ -872,7 +876,7 @@ loop_start: {
                 }
             } break;
 
-            case GCNodeKind::Oper: {
+            case camel::graph::NodeKind::Oper: {
                 // `std:op/yield` is the operator the interpreter answers itself: the element handed
                 // out is the value its first input -- the construction's local resource port --
                 // holds, the walk stops just past this node, and the answer says so. No front end
@@ -962,7 +966,7 @@ loop_start: {
                 currFrame->set(n->dataIndex, result);
             } break;
 
-            case GCNodeKind::Loop:
+            case camel::graph::NodeKind::Loop:
                 // Every loop the builders make is a region of its graph: its rounds ran at the
                 // events of the plan and the state is its value. A loop of the old graph form
                 // (a condition graph and a body graph, run a call per round) is not executed;
@@ -974,7 +978,7 @@ loop_start: {
                     "must not remain): the step that lowers loop regions did not run");
                 break;
 
-            case GCNodeKind::Each:
+            case camel::graph::NodeKind::Each:
                 // An EACH of regions runs the way a LOOP does, one plan event a round: its
                 // rounds have run before this position, and the value they fill -- the array
                 // the results are collected into, or the elements their verdicts kept -- is in
@@ -988,11 +992,11 @@ loop_start: {
                     "no rounds to run)");
                 break;
 
-            case GCNodeKind::Port:
+            case camel::graph::NodeKind::Port:
                 [[fallthrough]];
-            case GCNodeKind::Data:
+            case camel::graph::NodeKind::Data:
                 [[fallthrough]];
-            case GCNodeKind::Gate:
+            case camel::graph::NodeKind::Gate:
                 break;
 
             default: {

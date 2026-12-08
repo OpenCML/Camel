@@ -471,7 +471,7 @@ DraftStaticValue tryResolveStaticValue(const GraphDraft &draft, gc_node_ref_t no
         if (isWrittenInPlace(draft, canonicalId)) {
             return resolved;
         }
-        if (header->kind == GCNodeKind::Gate) {
+        if (draft.view().kindOf(canonicalId) == camel::graph::NodeKind::Gate) {
             // The value a GATE hands on is its first normal input (design principles 3.1);
             // the inputs after it are the reads of the region's
             // writes, so the canonical node behind a region's GATE is the first one.
@@ -1384,7 +1384,7 @@ gc_node_ref_t resolveValueCandidate(
         return kInvalidNodeRef;
     }
 
-    if (header->kind == GCNodeKind::Gate &&
+    if (draft.view().kindOf(candidate) == camel::graph::NodeKind::Gate &&
         std::find(boundActualInputs.begin(), boundActualInputs.end(), candidate) !=
             boundActualInputs.end()) {
         return header->dataIndex != 0 ? candidate : kInvalidNodeRef;
@@ -1703,7 +1703,7 @@ bool specializeFuncCallInDraft(
                 appendWait(transaction, current, funcNodeId);
                 break;
             }
-            if (header->kind != GCNodeKind::Gate) {
+            if (draft.view().kindOf(current) != camel::graph::NodeKind::Gate) {
                 break;
             }
             // A gate answers through the kernel.
@@ -2227,7 +2227,7 @@ void resolvePlaceForks(GraphDraft &draft) {
     };
     for (gc_node_ref_t gate = 0; gate < draft.nodeSlotCount(); ++gate) {
         const DraftNodeHeader *header = draft.header(gate);
-        if (header == nullptr || header->kind != GCNodeKind::Gate ||
+        if (header == nullptr || draft.view().kindOf(gate) != camel::graph::NodeKind::Gate ||
             draft.view().predecessors(gate, camel::graph::EdgeKind::Sync).size() != 1 ||
             !draft.syncUsersOf(gate).empty() || !draft.chainReachesBlockValue(gate)) {
             continue;
@@ -2603,7 +2603,8 @@ DraftInlineResult inlineCallableInDraft(
     for (gc_node_ref_t id = static_cast<gc_node_ref_t>(slotsBefore); id < draft.nodeSlotCount();
          ++id) {
         const DraftNodeHeader *header = draft.header(id);
-        if (header == nullptr || !draft.alive(id) || header->kind != GCNodeKind::Port ||
+        if (header == nullptr || !draft.alive(id) ||
+            draft.view().kindOf(id) != camel::graph::NodeKind::Port ||
             draft.nodeRegion(id) != inlineRegion) {
             continue;
         }

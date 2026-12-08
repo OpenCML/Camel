@@ -29,6 +29,7 @@
 #include <string_view>
 
 #include "camel/core/operator_table.h"
+#include "camel/graph/stored_kind_name.h"
 #include "camel/ops/oper_shape.h"
 #include "camel/ops/operator_record.h"
 #include "camel/runtime/graph.h"
@@ -50,44 +51,24 @@ inline OperShape shapeOfOperator(camel::core::OperId id) noexcept {
     return record == nullptr ? OperShape::None : record->shape;
 }
 
-/// The word a dump or a refusal prints for a node kind **as the record stores it**, and the one
-/// place it is written. Several dumps each kept their own copy of this table, which is one fact
-/// stated several times: a reader that added a kind had to find all of them.
+/// The word a dump or a refusal prints for a node kind **as the record stores it**.
 ///
-/// It is the stored kind's name and not the view's: `Dead` is a place taken out, which the view
-/// answers `Data` for (`node_kind_table.h` states the correspondence), and a dump that printed
-/// `DATA` for it would lose the one reading the stored kind still carries. The pairs are the ones
-/// `kStoredKinds` lists; this table adds the words.
+/// The ten live kinds' words are the graph layer's one definition
+/// (`camel/graph/stored_kind_name.h`); this function adds the one word the stored reading has and
+/// the view's does not. It is the stored kind's name and not the view's: `Dead` is a place taken
+/// out, which the view answers `Data` for (`node_kind_table.h` states the correspondence), and a
+/// dump that printed `DATA` for it would lose the one reading the stored kind still carries.
 ///
-/// Empty for a value outside the enum. A dump that needs its own word for a kind says so itself
-/// ("?" / "UNKNOWN" / "NODE"), since that word is the dump's and not the kind's.
-inline std::string_view storedKindName(camel::runtime::GCNodeKind kind) noexcept {
-    switch (kind) {
-    case camel::runtime::GCNodeKind::Data:
-        return "DATA";
-    case camel::runtime::GCNodeKind::Port:
-        return "PORT";
-    case camel::runtime::GCNodeKind::Brch:
-        return "BRCH";
-    case camel::runtime::GCNodeKind::Call:
-        return "CALL";
-    case camel::runtime::GCNodeKind::Bind:
-        return "BIND";
-    case camel::runtime::GCNodeKind::Func:
-        return "FUNC";
-    case camel::runtime::GCNodeKind::Oper:
-        return "OPER";
-    case camel::runtime::GCNodeKind::Gate:
-        return "GATE";
-    case camel::runtime::GCNodeKind::Loop:
-        return "LOOP";
-    case camel::runtime::GCNodeKind::Each:
-        return "EACH";
-    case camel::runtime::GCNodeKind::Dead:
+/// Empty for a value outside the live kinds -- the numbers a removed kind was given (2, 3, 4, 5,
+/// 7, 12, 14) included, because a graph an older build encoded may still hold one and a refusal
+/// that printed its own word for it printed the same word before this table moved. A dump that
+/// needs its own word for a kind says so itself ("?" / "UNKNOWN" / "NODE"), since that word is the
+/// dump's and not the kind's.
+constexpr std::string_view storedKindName(camel::runtime::GCNodeKind kind) noexcept {
+    if (kind == camel::runtime::GCNodeKind::Dead) {
         return "DEAD";
-    default:
-        return {};
     }
+    return camel::graph::liveKindName(kind);
 }
 
 /// The shape of the **operation** `ref` performs: the operator an OPER node names, None for every

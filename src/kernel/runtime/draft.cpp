@@ -17,6 +17,8 @@
 #include "graph/chain_place.h"
 #include "runtime/graph_build.h"
 
+#include "graph/draft_view.h"
+
 #include "camel/core/context/frame.h"
 #include "camel/core/mm.h"
 #include "camel/core/tags.h"
@@ -689,13 +691,15 @@ std::span<gc_node_ref_t> GraphDraft::mutableInputs(DraftNode *node, DraftEdgeSlo
 }
 
 bool GraphDraft::isControlAnchor(gc_node_ref_t id) const {
-    const DraftNodeHeader *draftHeader = header(id);
-    if (!draftHeader) {
+    if (header(id) == nullptr) {
         return false;
     }
-    switch (draftHeader->kind) {
-    case GCNodeKind::Data:
-    case GCNodeKind::Port:
+    // The kind is asked of the graph, not read from the record: `Data` and `Port` carry no control,
+    // everything else does. The view folds the stored `Dead` to `Data`, so the answer is the same.
+    const camel::graph::DraftGraphAdapter view(*this);
+    switch (view.kindOf(id)) {
+    case camel::graph::NodeKind::Data:
+    case camel::graph::NodeKind::Port:
         return false;
     default:
         return true;
@@ -1336,6 +1340,9 @@ gc_node_ref_t GraphDraft::addNode(const DraftNodeInit &init) {
 
 void GraphDraft::noteNodeKind(gc_node_ref_t id, GCNodeKind kind) {
     ++mutations_;
+    // `kind` here is the caller's argument -- the kind the node is about to be given -- not the
+    // stored column read back off a node, so there is no ref to ask the graph about. A reader that
+    // wants a node's current kind asks the view; this function records the one it was handed.
     switch (kind) {
     case GCNodeKind::Gate:
         gateIds_.push_back(id);

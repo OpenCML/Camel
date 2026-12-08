@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-#include "nodekind.h"
+#include "camel/graph/nodekind.h"
 
 #include <iterator>
 

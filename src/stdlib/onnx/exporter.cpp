@@ -617,7 +617,7 @@ void refuseEffectsOf(
             work.pop_back();
             const auto *n       = g->node(ref);
             GCGraph *referenced = nullptr;
-            if (n->kind == GCNodeKind::Oper) {
+            if (g->view().kindOf(ref) == camel::graph::NodeKind::Oper) {
                 const auto *body = g->nodeBodyAs<camel::runtime::GCOperBody>(ref);
                 const std::string uri(body->uri());
                 // The simplification below expands macros (grad, with_grad, ...) and lowers the
@@ -662,9 +662,11 @@ void refuseEffectsOf(
                         origin,
                         ExportError::Kind::Other);
                 }
-            } else if (n->kind == GCNodeKind::Func) {
+            } else if (g->view().kindOf(ref) == camel::graph::NodeKind::Func) {
                 referenced = camel::onnx::programOf(ctx, g).calleeOf(*g, ref);
-            } else if (n->kind == GCNodeKind::Data && n->dataIndex < 0) {
+            } else if (
+                g->view().contains(ref) && g->view().kindOf(ref) == camel::graph::NodeKind::Data &&
+                n->dataIndex < 0) {
                 // A function constant: the callee of an indirect call, or a closure template. The
                 // graph it names is the kernel's own reader for that question, which decodes the
                 // constant through the node's type: a constant of another type names no graph, so
@@ -884,8 +886,20 @@ Value Evaluator::evalNode(Activation &act, gc_node_ref_t ref) {
         return bound->second;
     }
     recordFates(g, ref);
-    switch (n->kind) {
-    case GCNodeKind::Data: {
+    // Two questions here are the record's, not the view's, and the difference is the whole point:
+    // the refusal below prints the number the record holds, and a number no live build writes (2,
+    // 3, 4, 5, 7, 12, 14) is refused rather than folded to `Data` -- which is what the view answers
+    // for it, and exporting such a record as a constant would be a change of meaning, not of
+    // channel. So the record is asked whether it holds one of the ten live kinds; the dispatch is
+    // the view's.
+    const camel::runtime::GCNodeKind stored = n->kind;
+    if (camel::graph::liveKindName(stored).empty()) {
+        unsupported(
+            act,
+            std::format("graph node kind {} has no export semantics", static_cast<int>(stored)));
+    }
+    switch (g->view().kindOf(ref)) {
+    case camel::graph::NodeKind::Data: {
         const auto index = n->dataIndex;
         if (index >= 0) {
             unsupported(act, "DATA node without a static value");
@@ -905,7 +919,7 @@ Value Evaluator::evalNode(Activation &act, gc_node_ref_t ref) {
         }
         return v;
     }
-    case GCNodeKind::Port: {
+    case camel::graph::NodeKind::Port: {
         auto it = act.ports.find(ref);
         if (it == act.ports.end()) {
             // Which parameter, and where it sits in the graph whose body is being exported: a
@@ -927,32 +941,28 @@ Value Evaluator::evalNode(Activation &act, gc_node_ref_t ref) {
         }
         return it->second;
     }
-    case GCNodeKind::Gate: {
+    case camel::graph::NodeKind::Gate: {
         // A gate forwards its first ordinary input; the rest are the waits it keeps alive.
         return eval(act, camel::runtime::forwardedInputOf(*g, ref));
     }
-    case GCNodeKind::Oper:
+    case camel::graph::NodeKind::Oper:
         return evalOper(act, ref);
-    case GCNodeKind::Bind:
+    case camel::graph::NodeKind::Bind:
         return evalBind(act, ref);
-    case GCNodeKind::Brch:
+    case camel::graph::NodeKind::Brch:
         return evalBranch(act, ref);
-    case GCNodeKind::Func:
+    case camel::graph::NodeKind::Func:
         return evalCall(act, ref);
-    case GCNodeKind::Call:
+    case camel::graph::NodeKind::Call:
         return evalIndirectCall(act, ref);
-    case GCNodeKind::Loop:
+    case camel::graph::NodeKind::Loop:
         // The source's structured loop is an ONNX Loop (design principles 3.10): its state is
         // what the Loop carries, its sequence is the trip count (see evalLoopNode).
         return evalLoopNode(act, ref);
-    case GCNodeKind::Each:
+    case camel::graph::NodeKind::Each:
         // The source's repetition over an array's elements -- a comprehension, once the array
         // kernels are gone -- is emitted round by round (see evalEachNode).
         return evalEachNode(act, ref);
-    default:
-        unsupported(
-            act,
-            std::format("graph node kind {} has no export semantics", static_cast<int>(n->kind)));
     }
 }
 
@@ -1087,7 +1097,7 @@ bool callReaches(const camel::runtime::Program &program, const GCGraph *from, co
             continue;
         }
         for (auto it = g->nodes().begin(); it != g->nodes().end(); ++it) {
-            if (*it == nullptr || (*it)->kind != GCNodeKind::Func) {
+            if (*it == nullptr || g->view().kindOf(it.ref()) != camel::graph::NodeKind::Func) {
                 continue;
             }
             const auto *callee = program.calleeOf(*g, it.ref());
@@ -1123,7 +1133,7 @@ findTreeRecursion(const camel::runtime::Program &program, const GCGraph *root) {
         }
         size_t recursive = 0;
         for (auto it = g->nodes().begin(); it != g->nodes().end(); ++it) {
-            if (*it == nullptr || (*it)->kind != GCNodeKind::Func) {
+            if (*it == nullptr || g->view().kindOf(it.ref()) != camel::graph::NodeKind::Func) {
                 continue;
             }
             const auto *callee = program.calleeOf(*g, it.ref());
@@ -1152,7 +1162,7 @@ findRecursiveCall(const camel::runtime::Program &program, const GCGraph *root) {
             continue;
         }
         for (auto it = g->nodes().begin(); it != g->nodes().end(); ++it) {
-            if (*it == nullptr || (*it)->kind != GCNodeKind::Func) {
+            if (*it == nullptr || g->view().kindOf(it.ref()) != camel::graph::NodeKind::Func) {
                 continue;
             }
             const auto *callee = program.calleeOf(*g, it.ref());
@@ -1183,18 +1193,26 @@ std::string reachableStats(const camel::runtime::Program &program, const GCGraph
                 continue;
             }
             ++nodes;
-            switch ((*it)->kind) {
-            case GCNodeKind::Func:
+            // The iterator skips a removed record, and the kind asked about is the view's; the
+            // ten are written out so a kind added later stops the build here (-Wswitch).
+            switch (g->view().kindOf(it.ref())) {
+            case camel::graph::NodeKind::Func:
                 ++direct;
                 work.push_back(program.calleeOf(*g, it.ref()));
                 break;
-            case GCNodeKind::Call:
+            case camel::graph::NodeKind::Call:
                 ++indirect;
                 break;
-            case GCNodeKind::Brch:
+            case camel::graph::NodeKind::Brch:
                 ++branches;
                 break;
-            default:
+            case camel::graph::NodeKind::Data:
+            case camel::graph::NodeKind::Port:
+            case camel::graph::NodeKind::Oper:
+            case camel::graph::NodeKind::Bind:
+            case camel::graph::NodeKind::Gate:
+            case camel::graph::NodeKind::Loop:
+            case camel::graph::NodeKind::Each:
                 break;
             }
         }
@@ -1690,7 +1708,7 @@ bool Evaluator::nodeReachesCall(const GCGraph *g, gc_node_ref_t ref, const GCGra
     while (!work.empty()) {
         const gc_node_ref_t node = work.back();
         work.pop_back();
-        if (g->node(node)->kind == GCNodeKind::Func) {
+        if (g->view().kindOf(node) == camel::graph::NodeKind::Func) {
             const auto *callee = programOf(g).calleeOf(*g, node);
             if (callee == target || callReaches(programOf(g), callee, target)) {
                 return true;
@@ -2050,7 +2068,6 @@ Evaluator::BodyOutcome Evaluator::mergeOutcomes(
 Evaluator::BodyOutcome
 Evaluator::evalLoopBody(Activation &act, gc_node_ref_t ref, LoopFrame &loop) {
     auto *g    = act.graph;
-    const auto *n = g->node(ref);
     // A conversion and a copy are not decisions: the branch under them decides whether the
     // recursion goes on, and the conversion is applied to the value the path returns. (A struct
     // conversion sits between a returned branch and the function's exit; without this the
@@ -2074,11 +2091,13 @@ Evaluator::evalLoopBody(Activation &act, gc_node_ref_t ref, LoopFrame &loop) {
     default:
         break;
     }
-    switch (n->kind) {
-    case GCNodeKind::Gate: {
+    // The kind is the view's answer; the seven the body reads no special way keep the path below,
+    // which is what the default: arm was.
+    switch (g->view().kindOf(ref)) {
+    case camel::graph::NodeKind::Gate: {
         return evalLoopBody(act, camel::runtime::forwardedInputOf(*g, ref), loop);
     }
-    case GCNodeKind::Func: {
+    case camel::graph::NodeKind::Func: {
         auto *callee = programOf(g).calleeOf(*g, ref);
         if (callee == loop.fn) {
             // The recursive call in tail position: the next state. One argument at a time, so that
@@ -2132,7 +2151,7 @@ Evaluator::evalLoopBody(Activation &act, gc_node_ref_t ref, LoopFrame &loop) {
         }
         break;
     }
-    case GCNodeKind::Brch: {
+    case camel::graph::NodeKind::Brch: {
         const gc_node_ref_t brch = ref;
         const auto arms          = g->view().armResultsOf(ref);
         bool recursive           = false;
@@ -2775,7 +2794,7 @@ bool stateIsTheCollection(
     }
     const gc_node_ref_t node = components[j];
     if (node == camel::runtime::kInvalidNodeRef || g.node(node) == nullptr ||
-        g.node(node)->kind != GCNodeKind::Oper) {
+        g.view().kindOf(node) != camel::graph::NodeKind::Oper) {
         return false;
     }
     const auto *body = g.nodeBodyAs<camel::runtime::GCOperBody>(node);
@@ -2798,7 +2817,8 @@ bool stateIsTheCollection(
         for (size_t budget = 64; budget > 0; --budget) {
             const auto *face  = g.node(ref);
             const auto inputs = g.normInputsOf(ref);
-            if (face == nullptr || face->kind != GCNodeKind::Gate || inputs.size() != 1) {
+            if (face == nullptr || g.view().kindOf(ref) != camel::graph::NodeKind::Gate ||
+                inputs.size() != 1) {
                 break;
             }
             ref = inputs.front();
@@ -3632,7 +3652,7 @@ Value Evaluator::translateLinear(Activation &act, GCGraph *fn, std::vector<Value
     // The one recursive call, and the branch it is an arm of.
     size_t calls = 0;
     for (auto it = fn->nodes().begin(); it != fn->nodes().end(); ++it) {
-        if (*it == nullptr || (*it)->kind != GCNodeKind::Func) {
+        if (*it == nullptr || fn->view().kindOf(it.ref()) != camel::graph::NodeKind::Func) {
             continue;
         }
         const auto *callee = programOf(fn).calleeOf(*fn, it.ref());
@@ -4012,7 +4032,7 @@ std::optional<Value> Evaluator::deferredElement(
             }
             return std::nullopt;
         }
-        if (header->kind == GCNodeKind::Gate) {
+        if (g->view().kindOf(source) == camel::graph::NodeKind::Gate) {
             // The value is the gate's first ordinary input, then its first context input.
             source = camel::runtime::forwardedInputOf(*g, source);
             if (source == camel::runtime::kInvalidNodeRef) {
@@ -6147,7 +6167,7 @@ void refuseUnendedUnrolling(
                     continue;
                 }
                 ++nodes;
-                if ((*it)->kind == GCNodeKind::Func) {
+                if (g->view().kindOf(it.ref()) == camel::graph::NodeKind::Func) {
                     work.push_back(programOf(ctx, g).calleeOf(*g, it.ref()));
                 }
             }

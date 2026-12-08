@@ -26,7 +26,6 @@
 namespace camel::passes::cpp {
 
 using camel::core::error::RuntimeDiag;
-using camel::runtime::GCNodeKind;
 using camel::runtime::GCOperBody;
 using camel::runtime::kInvalidNodeRef;
 
@@ -44,7 +43,10 @@ std::string typeName(const Type *type) { return type ? type->toString() : "an un
 /// the writer reads it where a rule cannot, as `fail`'s kind and a field name read here.
 std::optional<std::string> stringConstantOf(const GCGraph *graph, gc_node_ref_t ref) {
     const auto *node = graph->node(ref);
-    if (node == nullptr || node->kind != GCNodeKind::Data || node->dataType() == nullptr ||
+    if (node == nullptr ||
+        !(graph->view().contains(ref) &&
+          graph->view().kindOf(ref) == camel::graph::NodeKind::Data) ||
+        node->dataType() == nullptr ||
         node->dataType()->code() != camel::core::type::TypeCode::String) {
         return std::nullopt;
     }
@@ -61,7 +63,7 @@ gc_node_ref_t resultOf(const GCGraph *graph) {
     gc_node_ref_t ref = graph->outputNodeRef();
     while (ref != kInvalidNodeRef) {
         const auto *node = graph->node(ref);
-        if (node == nullptr || node->kind != GCNodeKind::Gate ||
+        if (node == nullptr || graph->view().kindOf(ref) != camel::graph::NodeKind::Gate ||
             graph->view().inputs(ref, PortGroup::Normal).empty()) {
             break;
         }
@@ -127,7 +129,7 @@ std::string movedOnce(const std::string &text, const std::string &name) {
 gc_node_ref_t resultThrough(const GCGraph *graph, gc_node_ref_t ref) {
     while (ref != kInvalidNodeRef) {
         const auto *node = graph->node(ref);
-        if (node == nullptr || node->kind != GCNodeKind::Gate ||
+        if (node == nullptr || graph->view().kindOf(ref) != camel::graph::NodeKind::Gate ||
             graph->view().inputs(ref, PortGroup::Normal).empty()) {
             break;
         }
@@ -468,7 +470,7 @@ Block FunctionEmitter::lowerSequenceBody(
     // ports of the regions and the port that counts its rounds.
     std::unordered_set<gc_node_ref_t> ownedByLoops;
     for (gc_node_ref_t loop : order) {
-        if (frame.graph->node(loop)->kind != GCNodeKind::Loop) {
+        if (frame.graph->view().kindOf(loop) != camel::graph::NodeKind::Loop) {
             continue;
         }
         const camel::runtime::ControlRegions regions(*frame.graph);
@@ -498,7 +500,7 @@ Block FunctionEmitter::lowerSequenceBody(
     }
     // The same for an EACH: its body, its condition and the ports of both.
     for (gc_node_ref_t each : order) {
-        if (frame.graph->node(each)->kind != GCNodeKind::Each) {
+        if (frame.graph->view().kindOf(each) != camel::graph::NodeKind::Each) {
             continue;
         }
         const camel::runtime::ControlRegions regions(*frame.graph);
@@ -522,15 +524,19 @@ Block FunctionEmitter::lowerSequenceBody(
         if (frame.consumed.contains(ref) || ownedByLoops.contains(ref)) {
             continue;
         }
-        const auto *node = frame.graph->node(ref);
         if (done) {
             // The sequence has ended (a tail call, a branch that returns), and only nodes that
             // write nothing can follow (nothingAfter). They still give values: an arm laid out
             // after another one reads the gates the order put at the end of the other. A gate
             // of the value that ended the sequence (a tail call has none) gives nothing.
-            const bool forwards = node->kind == GCNodeKind::Gate;
+            const camel::graph::NodeKind kind = frame.graph->view().kindOf(ref);
+            const bool forwards               = kind == camel::graph::NodeKind::Gate;
+            // A removed place is not a Data record, and the view answers Data for it; the
+            // conjunction keeps it out of `valueOnly`, which is what the kind column said.
             const bool valueOnly =
-                forwards || node->kind == GCNodeKind::Data || node->kind == GCNodeKind::Port;
+                forwards ||
+                (frame.graph->view().contains(ref) && kind == camel::graph::NodeKind::Data) ||
+                kind == camel::graph::NodeKind::Port;
             const auto inputs = frame.graph->view().inputs(ref, PortGroup::Normal);
             if (valueOnly &&
                 (!forwards || (!inputs.empty() && frame.values.contains(inputs.front())))) {
@@ -538,7 +544,7 @@ Block FunctionEmitter::lowerSequenceBody(
             }
             continue;
         }
-        if (node->kind == GCNodeKind::Brch) {
+        if (frame.graph->view().kindOf(ref) == camel::graph::NodeKind::Brch) {
             // The branch is the sequence's last word when its merge gives the result and only
             // order follows it: its arms then end with what the sequence would end with.
             // The branch is in the order twice, where its arm is chosen and where the arms meet;
@@ -552,11 +558,11 @@ Block FunctionEmitter::lowerSequenceBody(
             done = lowerBranch(frame, ref, order, out, joinIsTail, tail);
             continue;
         }
-        if (node->kind == GCNodeKind::Loop) {
+        if (frame.graph->view().kindOf(ref) == camel::graph::NodeKind::Loop) {
             lowerLoop(frame, ref, order, out);
             continue;
         }
-        if (node->kind == GCNodeKind::Each) {
+        if (frame.graph->view().kindOf(ref) == camel::graph::NodeKind::Each) {
             lowerEach(frame, ref, order, out);
             continue;
         }
@@ -664,11 +670,11 @@ bool FunctionEmitter::lowerNode(
     // still, and the `:op/cast`, `:op/copy`, `:op/fill` and `:op/access[_key]` calls the front end
     // now builds name an operator whose record states which of the four it is. Each lowering reads
     // the parameters from the writing it has.
-    if (node->kind == GCNodeKind::Bind) {
+    if (g->view().kindOf(ref) == camel::graph::NodeKind::Bind) {
         lowerBind(frame, ref, out);
         return false;
     }
-    const auto shape = node->kind == GCNodeKind::Oper
+    const auto shape = g->view().kindOf(ref) == camel::graph::NodeKind::Oper
                            ? camel::runtime::shapeOfOperator(operatorId(g, ref))
                            : camel::execute::OperShape::None;
     switch (shape) {
@@ -696,8 +702,26 @@ bool FunctionEmitter::lowerNode(
         break;
     }
 
-    switch (node->kind) {
-    case GCNodeKind::Data: {
+    // The refusal below is asked about the record, not the view: a removed place and a number no
+    // live build writes are both folded to `Data` by the view, which this lowering would read as a
+    // constant, while the `default:` arm refused them. So the record is asked whether it holds one
+    // of the ten live kinds; the dispatch itself is the view's.
+    const auto refuseUncarried = [&](const char *construct) {
+        refuse(
+            g,
+            ref,
+            std::format(
+                "{} contains {}{}, which std::cpp does not translate yet",
+                describeFunction(g),
+                construct,
+                node->dataType() ? std::format(" (of type '{}')", typeName(node->dataType()))
+                                 : std::string()));
+    };
+    if (camel::graph::liveKindName(node->kind).empty()) {
+        refuseUncarried("a read through a reference");
+    }
+    switch (g->view().kindOf(ref)) {
+    case camel::graph::NodeKind::Data: {
         const Type *type = node->dataType();
         std::optional<std::string> text;
         if (auto *function = functionConstantOf(g, ref)) {
@@ -742,12 +766,12 @@ bool FunctionEmitter::lowerNode(
             CppValue{*text, numeric && text->find_first_not_of("-0123456789") == std::string::npos};
         return false;
     }
-    case GCNodeKind::Port:
+    case camel::graph::NodeKind::Port:
         if (!frame.values.contains(ref)) {
             refuse(g, ref, std::format("a port of {} has no value", describeFunction(g)));
         }
         return false;
-    case GCNodeKind::Gate: {
+    case camel::graph::NodeKind::Gate: {
         // A GATE passes its value on once what it waits for has run.
         const auto inputs = g->view().inputs(ref, PortGroup::Normal);
         if (!inputs.empty()) {
@@ -755,34 +779,29 @@ bool FunctionEmitter::lowerNode(
         }
         return false;
     }
-    case GCNodeKind::Call:
+    case camel::graph::NodeKind::Call:
         lowerCallValue(frame, ref, out);
         return false;
-    case GCNodeKind::Oper:
+    case camel::graph::NodeKind::Oper:
         lowerOperator(frame, ref, out);
         return false;
-    case GCNodeKind::Func: {
+    case camel::graph::NodeKind::Func: {
         bool handled = false;
         lowerCall(frame, ref, out, isTailResult, tail, handled);
         return handled;
     }
-    case GCNodeKind::Brch:
+    case camel::graph::NodeKind::Brch:
         return lowerBranch(frame, ref, {}, out, false, tail);
-    default: {
-        const char *construct = node->kind == GCNodeKind::Bind
-                                    ? "a function bound to its 'with' arguments"
-                                    : "a read through a reference";
-        refuse(
-            g,
-            ref,
-            std::format(
-                "{} contains {}{}, which std::cpp does not translate yet",
-                describeFunction(g),
-                construct,
-                node->dataType() ? std::format(" (of type '{}')", typeName(node->dataType()))
-                                 : std::string()));
+    case camel::graph::NodeKind::Bind:
+        refuseUncarried("a function bound to its 'with' arguments");
+    case camel::graph::NodeKind::Loop:
+    case camel::graph::NodeKind::Each:
+        refuseUncarried("a read through a reference");
     }
-    }
+    // Every arm above returns or refuses, and the refusal throws; this line is here so the
+    // compiler sees the function cannot fall out of the switch (the lambda's `throw` is not
+    // enough for `-Wreturn-type` to know it).
+    return false;
 }
 
 void FunctionEmitter::lowerCall(
@@ -1030,7 +1049,10 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
     // shape from a computed one.
     std::vector<bool> withConstant;
     for (gc_node_ref_t input : g->view().inputs(ref, PortGroup::Context)) {
-        withConstant.push_back(g->node(input)->kind == GCNodeKind::Data);
+        // Only a record that really holds Data is a constant: the view folds a removed place to
+        // Data, and calling that a constant would be a reading the kind column did not make.
+        withConstant.push_back(
+            g->view().contains(input) && g->view().kindOf(input) == camel::graph::NodeKind::Data);
     }
     // The arguments' nodes and the first argument's type, kept before they are moved into the
     // call a rule sees: a rule asks for a field name after that, and the field index is a node of
@@ -1222,7 +1244,11 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
                 return std::string();
             }
             const auto *index = g->node(normInputs[argIndex]);
-            if (index->kind != GCNodeKind::Data || index->dataType() == nullptr ||
+            // A removed place is not a Data record, and the view answers Data for it; the
+            // conjunction keeps that record out, as the kind column did.
+            if (!(g->view().contains(normInputs[argIndex]) &&
+                  g->view().kindOf(normInputs[argIndex]) == camel::graph::NodeKind::Data) ||
+                index->dataType() == nullptr ||
                 index->dataType()->code() != camel::core::type::TypeCode::Int64) {
                 return std::string();
             }
@@ -1759,7 +1785,10 @@ bool FunctionEmitter::bridgeCarries(const Type *type) {
 
 GCGraph *FunctionEmitter::functionConstantOf(const GCGraph *graph, gc_node_ref_t ref) {
     const auto *node = graph->node(ref);
-    if (node == nullptr || node->kind != GCNodeKind::Data || node->dataType() == nullptr ||
+    if (node == nullptr ||
+        !(graph->view().contains(ref) &&
+          graph->view().kindOf(ref) == camel::graph::NodeKind::Data) ||
+        node->dataType() == nullptr ||
         node->dataType()->code() != camel::core::type::TypeCode::Function) {
         return nullptr;
     }
@@ -1968,7 +1997,6 @@ void FunctionEmitter::lowerFill(Frame &frame, gc_node_ref_t ref, Block &out) {
 
 void FunctionEmitter::lowerAccess(Frame &frame, gc_node_ref_t ref) {
     const auto *g    = frame.graph;
-    const auto *node = g->node(ref);
     const auto norm  = g->view().inputs(ref, PortGroup::Normal);
     const auto with  = g->view().inputs(ref, PortGroup::Context);
     // A member read is written two ways (plan 2.3): a node of the ACCS kind carries the place or
@@ -1979,7 +2007,7 @@ void FunctionEmitter::lowerAccess(Frame &frame, gc_node_ref_t ref) {
     // run time: the writer reads the constant here, on the ground the struct form of `:op/idx_str`
     // stands on. A name the struct does not have is the interpreter's own report, FieldNotFound,
     // at this position (`__access_value__`, lib/std/builtin/operators/struct.cpp), not a refusal.
-    if (node->kind == GCNodeKind::Oper) {
+    if (g->view().kindOf(ref) == camel::graph::NodeKind::Oper) {
         const std::string uri = operatorUri(g, ref);
         if (norm.size() != 1 || with.size() != 1) {
             refuse(
@@ -2053,7 +2081,9 @@ void FunctionEmitter::lowerAccess(Frame &frame, gc_node_ref_t ref) {
                         typeName(type)));
             }
             const auto *position = g->node(with[0]);
-            if (position == nullptr || position->kind != GCNodeKind::Data ||
+            if (position == nullptr ||
+                !(g->view().contains(with[0]) &&
+                  g->view().kindOf(with[0]) == camel::graph::NodeKind::Data) ||
                 position->dataType() == nullptr ||
                 position->dataType()->code() != camel::core::type::TypeCode::Int64) {
                 refuse(
@@ -2119,7 +2149,7 @@ void FunctionEmitter::lowerCallValue(Frame &frame, gc_node_ref_t ref, Block &out
         for (gc_node_ref_t arg : g->view().inputs(ref, PortGroup::Normal)) {
             expr += ", " + valueOf(frame, arg).text;
         }
-        if (g->node(closure)->kind == GCNodeKind::Bind) {
+        if (g->view().kindOf(closure) == camel::graph::NodeKind::Bind) {
             for (gc_node_ref_t captured : g->view().inputs(closure, PortGroup::Context)) {
                 expr += ", " + valueOf(frame, captured).text;
             }
@@ -2270,7 +2300,9 @@ bool FunctionEmitter::lowerFail(
     std::string kind;
     if (!norm.empty()) {
         const auto *node = g->node(norm[0]);
-        if (node->kind == GCNodeKind::Data && node->dataType() != nullptr &&
+        if ((g->view().contains(norm[0]) &&
+             g->view().kindOf(norm[0]) == camel::graph::NodeKind::Data) &&
+            node->dataType() != nullptr &&
             node->dataType()->code() == camel::core::type::TypeCode::String) {
             if (const auto *text = camel::core::rtdata::fromSlot<::String *>(
                     g->staticArea()->get<slot_t>(-node->dataIndex));

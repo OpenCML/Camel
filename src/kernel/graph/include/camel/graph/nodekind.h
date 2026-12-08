@@ -3,14 +3,19 @@
 
 /*
  * The Camel enum `NodeKind` and its correspondence to GCNodeKind. The enum lists the kinds of
- * node a program can show, in the order of the table in nodekind.cpp. Dead marks the place of a
- * removed node: it is not a node of a graph a program reads, so it has no variant.
+ * node a program can show, in the order of the table in `nodekind.cpp` beside this header. Dead
+ * marks the place of a removed node: it is not a node of a graph a program reads, so it has no
+ * variant.
+ *
+ * It sits in the graph layer because it names the kinds the graph layer states: `GCNodeKind` is
+ * declared by `camel/graph/stored_kinds.h`, which is this header's neighbour rather than a
+ * reader-facing runtime header, so the include below stays inside the layer.
  */
 
 #pragma once
 
 #include "camel/core/type/enum.h"
-#include "camel/runtime/node_kind.h"
+#include "camel/graph/stored_kinds.h"
 
 #include <optional>
 
