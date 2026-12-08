@@ -3,6 +3,7 @@
 
 #include "camel/runtime/install.h"
 #include "camel/core/module/source_loader.h"
+#include "camel/std/install.h"
 
 #include <mutex>
 

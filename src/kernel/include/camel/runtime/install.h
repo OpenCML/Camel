@@ -33,11 +33,6 @@ extern "C" {
 /// compiler needs.
 void camel_install_kernel();
 
-/// Installs `std`: the kernel first (it depends on it), then the standard library's contributed
-/// registrations -- the builtin module factories, the graph caller the node VM answers, and the
-/// operator a pipeline's pass call is answered with. Called by `camel::boot()`.
-void camel_install_std();
-
 /// Installs the compiler: the registrations the compile layer contributes to the kernel.
 /// Called by `camel::boot()`, and through the provider the kernel holds, by anything that wants a
 /// module written in Camel loaded.
@@ -56,10 +51,6 @@ void installExecutorLayer();
 /// The kernel's own table of pass kernels, walked once. Defined in
 /// `src/kernel/runtime/install.cpp`.
 void installKernelTable();
-
-/// The builtin module factories the standard library carries: the default module and the profiler.
-/// Defined in `src/stdlib/std/builtin/modules/factories.cpp`.
-void installStdModuleFactories();
 
 /// The graph caller the node VM answers: a pass written in Camel runs a program's graph through it.
 /// Defined in `src/stdlib/std/nvm/nodevm.cpp`.

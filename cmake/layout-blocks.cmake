@@ -96,6 +96,7 @@ set(CAMEL_LAYOUT_BLOCK_compile_ROOTS
 set(CAMEL_LAYOUT_BLOCK_lib_std_ROOTS
     ${PROJECT_SOURCE_DIR}/src/stdlib/std
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/builtin
+    ${PROJECT_SOURCE_DIR}/src/stdlib/std/include
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/cml
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/cml/include
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/cpp
@@ -250,6 +251,7 @@ set(CAMEL_LAYOUT_CATCHALL_ROOTS
     ${PROJECT_SOURCE_DIR}/src/stdlib/statistics
     ${PROJECT_SOURCE_DIR}/src/stdlib/std
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/builtin
+    ${PROJECT_SOURCE_DIR}/src/stdlib/std/include
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/cml
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/cml/include
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/cpp
