@@ -4824,3 +4824,17 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **⇒ 真正的活儿两步**：① **前奏补 7 条核心声明**；② **让泛型族能读前奏的声明**（编译器族分派的一处改动，与 `aa874c9ef1`、`task-219` 同一片机制）。之后才能删那 19 行、让 `jvp`/`transpose` 只 `import` 前奏。
   **另有一条冲突**：`test/cases/compile/tags/nondeterministic_granted.cml:11`、`…needs_grant.cml:12` 的 `#op(':op/sub_l')` **整个意义就是“一个模块私下声明自己的 nondeterministic 内核”**——若“核心只声明一次”，这两条用例的前提就没了；**它们属 `aa874c9ef1`/`task-219` 的面**，随那条一起处置。
   **因此**：4'' 静置在 `C-1209-002` 下等 ② 做完；先做 `task-219`（新红 A，且是同一片机制），顺带把 ② 的一次性改动定下来。
+
+- **`C-1209-003`（12-09 01:00，CI 上一条用例把遍名当文件名：`sync.inlined_block_keeps_its_boundary`）**
+  CI `48098357918`（`develop @ d4f6b7e5d9`）上 `linux-x64` 的判词是 `[stderr] Error: Cannot open file std::jgir`，`win-x64` 同形。⇒ **命令行里把遍名当成了目标文件**（`camel <file> <pass…>` 的顺序被写反，或计划里 `command` 的字段顺序错）。**不是语义红**，决策者 `D-1207-350` ④ 已确认“计划写法错、不动语义”。
+  **核法**：找到该用例的计划条目与它实际拼出的命令行原文，与 `docs/cli.md` 的顺序对一遍；改的是用例/计划写法，**不许改遍的语义**。**`sync.inlined_block_keeps_its_boundary_second_writing` 同形，一并核**。
+
+- **`C-1209-004`（12-09 01:00，两个闸门缺口：新文件缺头没人拦、夹具被当成“未决定语言”）**
+  ① **新文件缺头**：本夜新增的九个文件里有 `internal/tools/clean-readings.mjs`、`scripts/lib/child-process.mjs`、`src/stdlib/std/nvm/nodevm.cpp`、`test/tools/*.test.mjs` 等**没有那两行头**，CI `Source headers` 作业 14 秒就挂在它们身上 ⇒ **pre-push 没有查“本次推送新增的文件”**。决策者 `D-1207-350` ② 批：**pre-push 对推送范围内的新增文件跑头部检查**（`--diff-filter=A`，几秒），自测“新增一个无头文件 → 拒并点名”。
+  ② **夹具的语言判定**：`test/fixtures/census-six-switches.cpp`、`census-unreadable-unit.cpp` 被判 `undecided: .cpp is not a language the header rules cover`（另外 1498 个 C/C++ 文件都被覆盖）。决策者 `D-1207-350` ① 裁：**`test/fixtures/` 整个按目录排除**，理由写 “a fixture's bytes are the input under test”——**夹具的字节就是被测的输入，不给它补头**。
+  **落地形状**：① 与 ② 各一份改动，**不要并进同一笔**（一个改规则、一个改钩子，读数要分开）。
+
+  **卡面补一条实证（12-09 01:20，协调者读的用例原文）**：`test/cases/compile/tags/nondeterministic_granted.cml` 与 `…needs_grant.cml` 的第 11/12 行是三行的组合——
+  `#op(':op/sub_l')` + `#nondeterministic` + 无体 `func sub_kernel(a: int, b: int) => int`，随后 `#impl(sub_kernel)` 把 `flipped` 的内核指给它。
+  ⇒ **`#op(...)` 这一行就是“模块私下声明一个核心算子”**，而这正是 D3 要取消的形状；改成 `std:` 拼法后被判 `NativeDeclarationForeignOperator`（`std` 是核心的协议，别的模块声明即拒），保留裸 `:` 又因注册表只有 `std:` 记录而 `NotLoaded`。
+  ⇒ **D3 下这两条用例的写法要变**：模块不再声明核心算子，只写 `#nondeterministic` 与 `#impl`，由前奏声明 `op/sub_l`（若前奏确有声明）；`needs_grant` 的四条验收串里含 `"op/sub_l"`，**改名后仍要能打出这个名字**。这条与 `task-219` 的验收互锁，动之前先核前奏有没有 `op/sub_l` 的声明。
