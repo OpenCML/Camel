@@ -1,13 +1,9 @@
 include(${PROJECT_SOURCE_DIR}/cmake/camel_module.cmake)
 
-# The rule verifier's translation layer is not a Camel module, so a subset build
-# (`-DCAMEL_MODULES=rewrite`) never adds its directory: it is not in the selected set and a module
-# is what selects. The module that uses those sources asks for them here -- the directory hands its
-# source list into this scope, and the mark it leaves keeps this from adding it twice.
-get_property(_camel_verify_added GLOBAL PROPERTY CAMEL_VERIFY_ADDED)
-if (NOT _camel_verify_added)
-  add_subdirectory(${CMAKE_SOURCE_DIR}/src/stdlib/verify ${CMAKE_CURRENT_BINARY_DIR}/verify)
-endif()
+# The rule verifier's translation layer is not a Camel module, so it is not selected with one:
+# `verify/` hangs inside this module and is added here, always, before the module is defined --
+# the directory hands its source list into this scope, and the list goes into the module below.
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/verify ${CMAKE_CURRENT_BINARY_DIR}/verify)
 
 add_camel_module(
   NAME rewrite

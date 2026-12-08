@@ -176,7 +176,7 @@ set(CAMEL_LAYOUT_BLOCK_lib_module_ROOTS
     ${PROJECT_SOURCE_DIR}/src/stdlib/transforms/signatures
     ${PROJECT_SOURCE_DIR}/src/stdlib/tree
     ${PROJECT_SOURCE_DIR}/src/stdlib/types
-    ${PROJECT_SOURCE_DIR}/src/stdlib/verify
+    ${PROJECT_SOURCE_DIR}/src/stdlib/rewrite/verify
     ${PROJECT_SOURCE_DIR}/src/stdlib/vjp
 )
 set(CAMEL_LAYOUT_BLOCK_unplaced_ROOTS
@@ -292,7 +292,7 @@ set(CAMEL_LAYOUT_CATCHALL_ROOTS
     ${PROJECT_SOURCE_DIR}/src/stdlib/transforms/signatures
     ${PROJECT_SOURCE_DIR}/src/stdlib/tree
     ${PROJECT_SOURCE_DIR}/src/stdlib/types
-    ${PROJECT_SOURCE_DIR}/src/stdlib/verify
+    ${PROJECT_SOURCE_DIR}/src/stdlib/rewrite/verify
     ${PROJECT_SOURCE_DIR}/src/stdlib/vjp
     ${PROJECT_SOURCE_DIR}/src/parse/include
     ${PROJECT_SOURCE_DIR}/src/parse/src
