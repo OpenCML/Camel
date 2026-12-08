@@ -254,7 +254,11 @@ slot_t toBytesKernel(ArgsView &, ArgsView &norm, context::Context &) {
 }
 
 slot_t setThreadsKernel(ArgsView &, ArgsView &norm, context::Context &) {
-    k::setNumThreads(static_cast<int>(intArg(norm, 0)));
+    // The program states the run's number: the tensor pool takes it and the GEMM's library pool
+    // records it as its budget (the library's workers start with the next product that runs at it).
+    const int threads = static_cast<int>(intArg(norm, 0));
+    k::setNumThreads(threads);
+    k::setGemmBudget(threads);
     return NullSlot;
 }
 

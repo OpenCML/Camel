@@ -55,13 +55,24 @@ inline void initialize() {
         // (without this, 31 threads on a 32-thread host, on the canonical path too).
         //
         // A value the user set is left alone. Setting either variable re-introduces the second
-        // pool, so the single-pool promise is conditional on them being unset; a value above one
-        // is not honoured by the GEMM path either, which runs the library one thread per call
-        // (docs/technical/25_tensor_stack_and_onnx_export.md).
+        // pool, so the single-pool promise is conditional on them being unset; the GEMM path gives
+        // the library pool only the run's own `-t` number, and only when a product the library runs
+        // starts (stdlib/tensor/kernels/gemm.cpp#setGemmBudget), so a value above one is a pool the
+        // user asked for beside the tensor pool rather than one the run installs.
         for (const char *name : {"OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"}) {
             if (getEnv(name).empty()) {
                 setEnv(name, "1");
             }
+        }
+        // A library worker waiting for work spins for the library's own timeout (26 s in the
+        // OpenBLAS this host opens) before it sleeps, and a product's workers outlive the product:
+        // a run that starts a pool and then prints, checks its bits or exits pays for that spin
+        // until the process ends. One second keeps a burst of products warm and stops a finished
+        // one from costing CPU for the rest of the run. Measured with the eight-thread pool: eight
+        // workers cost 1076 ms of CPU over a 400 ms run and bought 4% of wall time
+        // (test/plans/feat/modules/threads.plan.toml).
+        if (getEnv("OPENBLAS_THREAD_TIMEOUT").empty()) {
+            setEnv("OPENBLAS_THREAD_TIMEOUT", "1");
         }
         camel::utils::setupLibrarySearchPathForHost();
         auto installRoot = camel::utils::resolveInstallRoot();

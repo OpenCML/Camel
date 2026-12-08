@@ -71,10 +71,12 @@ std::string_view libraryGemmName();
 /// `builtin (openblas not opened: <every candidate, with the loader's error>)`.
 std::string_view gemmLibraryStatus();
 
-/// Sets the run's thread budget (`-t`) on the library GEMM: the library's own pool when one was
-/// opened, because the product is then one whole call and the library spends the budget; the
-/// canonical kernel's tensor pool otherwise. The two are never multiplied -- see `sgemmLibrary`.
-void setGemmThreads(int threads);
+/// Records the run's own thread number (`-t`) as the GEMM path's budget: the library's own pool
+/// when one was opened, because a whole-work product is then one library call and the library
+/// spends the budget; the canonical kernel's tensor pool otherwise. The two are never multiplied
+/// -- see `sgemmLibrary`. Nothing is applied to the library here: its pool is sized when a product
+/// it runs starts, so a run that never multiplies starts no library worker.
+void setGemmBudget(int threads);
 
 /// The thread count the GEMM path had for its most recent call: the tensor-pool chunks that split
 /// a whole-work library product (the pool's width for a canonical call, or 1 inside a region), and

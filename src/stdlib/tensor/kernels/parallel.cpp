@@ -17,8 +17,6 @@
 
 #include "parallel.h"
 
-#include "gemm.h"
-
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
@@ -282,12 +280,11 @@ void setNumThreads(int threads) {
     if (WorkerPool *created = poolSlot()) {
         created->resize(threads);
     }
-    // The run's thread budget is this pool's, and the same number is what the GEMM's library pool
-    // is given (gemm.cpp#setGemmThreads): one number, one knob, never two pools multiplied. Inside
-    // a batch chunk the library call is held at one thread while this pool splits the batch; a
-    // product that is the whole work hands this budget to the library instead.
-    // setGemmThreads is a no-op when no library was opened.
-    setGemmThreads(threads);
+    // This pool's width is the run's number; the GEMM's library pool takes the same number, and it
+    // is the caller that states it (the module load and `set_num_threads` both record it with
+    // `setGemmBudget`, gemm.cpp). Sizing this pool says nothing about the library's: the library's
+    // workers are created when a product it runs starts, so a program that only parses, or only
+    // imports the module, starts none of them.
 }
 
 } // namespace camel::tensor::kernels

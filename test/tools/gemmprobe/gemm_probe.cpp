@@ -59,10 +59,9 @@
 #include <dlfcn.h>
 #include <immintrin.h>
 
-namespace camel::tensor::kernels {
-// parallel.cpp calls this when the pool is resized; the probe has no library GEMM to size.
-void setGemmThreads(int) {}
-} // namespace camel::tensor::kernels
+// `parallel.cpp` compiles here on its own: it sizes the tensor pool and records nothing about a
+// library's pool (the module load does that, stdlib/tensor/module.cpp), so the probe needs no stub
+// for the GEMM's budget.
 
 // The kernel before the band-major change had no hooks: the A/B build (CAMEL_GEMM_PROBE_OLD)
 // supplies the phase names the probe's counters use, and the call-level CPU time, which is what

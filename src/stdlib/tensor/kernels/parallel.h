@@ -21,8 +21,10 @@
  * The worker count defaults to the hardware concurrency. A run's `-t` sets this pool, and the
  * tensor module installs that number once when it loads (setNumThreads); a program can change it
  * later with `setNumThreads` / `Tensor.set_num_threads`. The GEMM's library pool is not a second
- * pool sized by `-t`: it is one thread (gemm.cpp). No environment variable takes part: a
- * setting is not an environment variable (design principles 9.3).
+ * pool this one multiplies with: it takes the run's own number (`gemm.cpp#setGemmBudget`), is
+ * sized when a library product starts, and is one thread inside a batch chunk and in a run that
+ * named no number. No environment variable takes part: a setting is not an environment variable
+ * (design principles 9.3).
  */
 
 #pragma once

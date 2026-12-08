@@ -648,29 +648,39 @@ rejection reason. That resolver extension is part of step 2.
 
 ### The library GEMM's thread budget
 
-The run names one thread count (`-t`, or the hardware concurrency when it says
-nothing), and one pool spends it: the tensor pool. The library GEMM's own pool is
-one thread per call:
+The run names one thread count (`-t`), and the pools that spend it are never two
+at once. A run that names no number gives the tensor pool the hardware
+concurrency and the library's pool one thread: the library is sized up only when
+the run itself asked for a number.
 
 - a product that is the whole work (one matmul, as every large 2-D product of a
-  training step is) splits its output rows into one block per tensor-pool chunk,
-  and each block is one library call on one thread. The pool does the splitting;
-  the library owns no pool. Rows only, never K: every output element's
-  accumulation stays inside one call, in the library's own order for that call;
+  training step is) is one library call, and the library's own pool takes the
+  run's number: eight threads at `-t 8`, one at `-t 1` or with no `-t` at all.
+  The tensor pool does not split the rows as well, because one pool spends the
+  budget and two would multiply;
 - a library call inside a parallel region, or inside a batch loop that splits
-  over the pool, is one thread too, and the pool spends the budget over the
-  chunks;
+  over the pool, is one thread, and the pool spends the budget over the chunks;
 - the canonical kernel splits its output tiles over the same pool, and runs
   serially inside a region, so it reports the pool's width (1 inside a region).
 
+The library's pool is sized when a product that needs it starts, not when the
+module loads: a program that imports `tensor` and only parses, prints or
+interprets starts no library worker at all. It also stops paying for an idle one:
+`camel::initialize()` seeds `OPENBLAS_THREAD_TIMEOUT=1` (when the user set
+nothing) so a worker goes to sleep a second after its last product instead of
+spinning for the library's own 26 s, and a program that runs one product and then
+prints does not carry that spin to its exit. The seed is only a default: a value
+the user set is left alone, on the same rule as `OPENBLAS_NUM_THREADS`.
+
 The operator is still `matmul` and the choice is still `tensor.kernel`
-(sections 3.1 and 6). `gemm_threads()` reports the pool chunks that ran: the
-run's number for a whole-work product (`-t`, or 1 when the pool has one thread),
-the pool's width for a canonical call, 1 inside a region and for a library call
-inside a batch chunk. `gemm_library_threads()` reports the library's own count for
-the same call: 1 when the library ran, 0 when the canonical kernel did.
+(sections 3.1 and 6). `gemm_threads()` reports the pool chunks that ran: 1
+against a whole-work library product (the library's pool is what spends the
+budget), the pool's width for a canonical call, 1 inside a region and for a
+library call inside a batch chunk. `gemm_library_threads()` reports the same
+call's library count: the run's number for a whole-work product, 1 inside a
+batch chunk, 0 when the canonical kernel did.
 `test/plans/feat/modules/threads.plan.toml` pins `plain == -t` and
-`plain_lib == 1` at 1, 4, 8 and 16 threads, and pins the process's own thread
+`plain_lib == -t` at 1, 4, 8 and 16 threads, and pins the process's own thread
 count within `-t` (`test_support.thread_count()`), so a second pool is red.
 
 **Why the second pool had to go.** OpenBLAS creates its worker pool in a
@@ -684,10 +694,12 @@ is why `-t 1` still had 32 threads. The only point before the constructor is
 process start, so `camel::initialize()` seeds `OPENBLAS_NUM_THREADS=1` (and
 `MKL_NUM_THREADS=1`) **when the variable is unset**; a value the user set is left
 alone, and setting either variable re-introduces the second pool, so the
-single-pool promise is conditional on them being unset. The GEMM path then runs
-every library call one thread (`setGemmThreads` applies one, `LibraryThreads`
-holds one); a value above one is not honoured by it, and the pool's width is the
-only parallelism.
+single-pool promise is conditional on them being unset. The GEMM path then ran
+every library call one thread (the budget was applied as one, and a scope held it
+at one); a value above one was not honoured by it, and the pool's width was the
+only parallelism. A later batch replaced that last rule: a whole-work product now
+hands the run's own number to the library's own pool, and a run that named no
+number gets one thread ("The library GEMM's thread budget" above).
 
 Threads the process has, before and after (caller included; `strace` for the
 count, the same cells as the curve):
@@ -815,8 +827,10 @@ covers this regrouping; the row split adds no Camel-level order, and the seed in
 `OPENBLAS_NUM_THREADS` or `MKL_NUM_THREADS` above one keeps that pool: at `-t 1`
 with the variable at 8 the process has 8 live threads (7 library workers and the
 caller) during a spin after the product, because `openblas_set_num_threads(1)`
-does not join the constructor's pool; the GEMM still runs one thread per call, so
-those workers are idle. The one-pool promise is conditional on those variables
+does not join the constructor's pool; with the variable unset the pool is the
+run's own number and starts with the first product that runs at it, and
+`OPENBLAS_THREAD_TIMEOUT=1` (seeded the same way) bounds the spin of a pool the
+run did ask for. The one-pool promise is conditional on those variables
 being unset, as the note in `camel::initialize()` says.
 
 **The training step, the same window.** Same window, the library and the canonical
