@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/runtime/install.h"
+#include "camel/core/module/source_loader.h"
 
 #include <mutex>
 
@@ -31,6 +32,11 @@ extern "C" void camel_install_std() {
 
 namespace camel {
 
-void boot() { camel_install_std(); }
+void boot() {
+    camel_install_std();
+    // Last: the kernel is usable without a compiler, and a host that installs nothing sees the
+    // diagnostic that says so instead of a provider it never asked for.
+    ::camel::core::module::setCompilerProvider(&camel_install_compiler);
+}
 
 } // namespace camel

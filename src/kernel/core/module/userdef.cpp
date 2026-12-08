@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <format>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -58,6 +59,7 @@ UserDefinedModule::UserDefinedModule(
     const std::string &name, const std::string &path, camel::core::context::context_ptr_t ctx,
     const std::shared_ptr<void> &source)
     : Module(name, path, ctx) {
+    installCompilerIfNeeded();
     if (SourceModuleLoader *loader = sourceModuleLoader()) {
         SourceModuleLoader::Attached attached = loader->attach(*this, source);
         frontEnd_                             = std::move(attached.frontEnd);
@@ -356,5 +358,34 @@ SourceModuleLoader *&loaderSlot() {
 SourceModuleLoader *sourceModuleLoader() { return loaderSlot(); }
 
 void registerSourceModuleLoader(SourceModuleLoader *loader) { loaderSlot() = loader; }
+
+namespace {
+
+std::mutex compilerProviderMutex;
+void (*compilerProvider)() = nullptr;
+
+} // namespace
+
+void setCompilerProvider(void (*provider)()) {
+    std::lock_guard<std::mutex> lock(compilerProviderMutex);
+    compilerProvider = provider;
+}
+
+bool installCompilerIfNeeded() {
+    if (sourceModuleLoader() != nullptr) {
+        return true;
+    }
+    std::lock_guard<std::mutex> lock(compilerProviderMutex);
+    // Asked again under the lock: another caller may have installed it while this one waited.
+    if (sourceModuleLoader() != nullptr) {
+        return true;
+    }
+    if (compilerProvider == nullptr) {
+        return false;
+    }
+    // The provider registers before it returns, so the slot is filled when the call is over.
+    compilerProvider();
+    return sourceModuleLoader() != nullptr;
+}
 
 } // namespace camel::core::module

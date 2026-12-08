@@ -127,4 +127,16 @@ void registerSourceModuleLoader(SourceModuleLoader *loader);
 /// host that starts with its install entry.
 bool kernelInstalled();
 
+/// The provider a host hands over at `camel::boot()`: a function that installs the compiler's
+/// registrations. The kernel calls it, under the load lock, the first time a loader is wanted and
+/// none is registered. A host that hands none -- a closed program, a host that installs only the
+/// kernel -- keeps loading the modules written in C++, and every module written in Camel reports
+/// that this build has no compiler for it.
+void setCompilerProvider(void (*provider)());
+
+/// Installs the compiler when a provider was handed and its registrations are not in place yet.
+/// True when a loader is registered afterwards. Idempotent: a caller that finds the slot filled
+/// returns without calling the provider.
+bool installCompilerIfNeeded();
+
 } // namespace camel::core::module
