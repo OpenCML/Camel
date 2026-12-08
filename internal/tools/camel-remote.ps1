@@ -5898,8 +5898,11 @@ run_leftovers=`$(jobs -p)
 if [ -n "`$run_leftovers" ]; then
     echo "[camel-remote] ending what this run started and did not collect: `$(printf '%s ' `$run_leftovers)"
     for run_leftover_pid in `$run_leftovers; do kill -TERM "`$run_leftover_pid" 2>/dev/null || true; done
+    # The wait names the leftovers. A bare `wait` also waits for the process substitutions, and the
+    # two tees that copy this run's streams are process substitutions: each one ends only when this
+    # shell closes its end, which it does two lines below, so a bare `wait` here never returns.
+    wait `$run_leftovers 2>/dev/null
 fi
-wait
 echo "__CAMEL_REMOTE_EXIT__=`$code"
 # `exit` closes the shell but not the two descriptors the tees are reading: bash keeps its own end
 # open while it waits for them, they never see EOF, and the session the caller holds stays open with
