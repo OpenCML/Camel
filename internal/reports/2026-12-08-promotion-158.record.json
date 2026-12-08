@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 155,
-  "tip": "c965327f074b50ecba957fc8d8334a1f1433e95d",
+  "promotion": 158,
+  "tip": "d4f6b7e5d91efe0745d493d1b3cde749f37806fd",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/cml/cml.cpp (cml) changed)",
+    "why": "all (because src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.cpp (fvm), src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/stdlib/std/cml/cml.cpp (cml), src/kernel/execute/executor.cpp (exec), src/stdlib/std/exec/graph_runtime_support.cpp (exec) and 5 more changed)",
     "note": "1117 entries of the fast layer declare more than one back end (3777 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1117,
     "copies": 3777,
@@ -231,6 +231,7 @@
       "test/plans/feat/mm/blocks.plan.toml",
       "test/plans/feat/mm/complex.plan.toml",
       "test/plans/feat/mm/host_array_access.plan.toml",
+      "test/plans/feat/mm/moves.plan.toml",
       "test/plans/feat/mm/retype.plan.toml",
       "test/plans/feat/mm/writings.plan.toml",
       "test/plans/feat/modules/array_conversion.plan.toml",
@@ -472,62 +473,76 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 444,
-    "hash": "6bb89ba618a50e3f82c3165cd8ec8a6ae34982ae6f586515431928762dcc962c"
+    "count": 445,
+    "hash": "06a2c1579b99ebe81c64de5e7d58f3b33a44de510772d873c8b6269d6eefa5f2"
   },
   "jobs": 8,
-  "measured_at": "2026-12-08T08:49:23.071Z",
+  "measured_at": "2026-12-08T15:38:21.420Z",
   "readings": {
-    "total": 8147,
-    "pass": 7954,
-    "fail": 113,
-    "skip": 72,
-    "known": 5
+    "total": 8158,
+    "pass": 7962,
+    "fail": 111,
+    "skip": 75,
+    "known": 5,
+    "crashed": 1,
+    "hung": 0,
+    "load_induced": 0,
+    "unmeasured": 5
   },
   "comparison": {
-    "against": "2026-12-08-promotion-154-reds.tsv",
-    "new_reds": 16,
+    "against": "2026-12-08-promotion-157-reds.tsv",
+    "new_reds": 2,
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [
-      "modules.graph regions_after_inlining",
-      "modules.graph_facts rewrite_inline",
-      "modules.tiles resident_opaque_capture_pair",
-      "opt.algebra library.laws.graph",
-      "opt.camel_inline_order_edge camel_inline.two_call_sites.order_edge_and_boundary",
-      "opt.camel_optimize camel_optimize.rounds.by_camel",
-      "opt.camel_optimize camel_optimize.rounds.by_cpp",
-      "opt.camel_optimize camel_optimize.rounds.max_rounds",
-      "opt.camel_optimize camel_optimize.rounds.one_round_is_not_enough",
-      "opt.camel_passes camel_passes.cse.after_inline.by_cpp",
-      "opt.camel_passes camel_passes.dce.by_cpp",
-      "opt.cxx_isolation cxx_isolation.inline_figure1.by_cpp",
-      "opt.generic fold_cast.failing_is_kept",
-      "opt.generic simplify_growth_budget.table_is_not_an_owner",
-      "opt.splice_place nn_grad_check.spliced_body_chain_is_one_chain",
-      "trans.pass_dump dump_after_each_pass"
+      "compile.tag_permissions permissions.nondeterministic_needs_grant",
+      "modules.autodiff grad_unexpanded_specialize.macro_simplify.nvm"
     ],
-    "vanished_reds": 8,
+    "vanished_reds": 0,
     "known_by_card": [
       {
-        "case": "opt.inline_cycle inline_cycle.within_call_fold_then_inline",
-        "card": "C-1207-522"
+        "case": "modules.json_value json.gc.default.fvm",
+        "card": "env-load-1208"
       },
       {
-        "case": "runtime.range_function_value range_function_value.element",
-        "card": "C-1207-525"
+        "case": "modules.json_value json.gc.default.prl",
+        "card": "env-load-1208"
+      },
+      {
+        "case": "modules.json_value json.gc.generational.fvm",
+        "card": "C-1208-300"
+      },
+      {
+        "case": "modules.json_value json.gc.generational.nvm",
+        "card": "C-1208-300"
+      },
+      {
+        "case": "para.core map_chunks.prl",
+        "card": "task-85"
+      },
+      {
+        "case": "para.core map_chunks.prl_one_worker",
+        "card": "C-1208-302"
+      },
+      {
+        "case": "para.handoff grain.eight_threads",
+        "card": "task-85"
+      },
+      {
+        "case": "para.handoff grain.four_threads",
+        "card": "task-85"
       },
       {
         "case": "runtime.timed timed.prl",
         "card": "C-1204-265"
       }
     ],
-    "red_names_file": "internal/reports/2026-12-08-promotion-155-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-08-promotion-158-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 9,
+    "count": 8,
     "run_alone": true,
     "limit_factor": 2,
     "green": [],
@@ -538,15 +553,11 @@
       },
       {
         "case": "para.core/bootstrap_medians.fvm",
-        "reason": "the re-run ended notcomparable"
+        "reason": "the re-run ended fail"
       },
       {
-        "case": "para.core/map_chunks.prl_one_worker",
-        "reason": "the re-run ended notcomparable"
-      },
-      {
-        "case": "modules.json_value/json.gc.default.prl",
-        "reason": "timed out again at the doubled limit"
+        "case": "para.core/bootstrap_medians.prl",
+        "reason": "the re-run ended fail"
       },
       {
         "case": "modules.std/array.sort_reference",
@@ -570,84 +581,70 @@
       }
     ]
   },
-  "declared_removed_cases": [
-    {
-      "case": "compile.native_declarations/native.para_declaration_import",
-      "why": "设计页删掉了这两个写法：`para.cml` 不再声明 `unordered_foreach` 和 `unordered_reduce`，这条用例跑的程序（`para_declaration_import.cml`）连同它读的声明一起没了，而 `each` 与 `reduce` 的检查落在语言自己的用例上"
-    },
-    {
-      "case": "compile.native_declarations/native.para_unordered_pure_result",
-      "why": "设计页删掉了这两个写法：这条钉的是 `unordered_foreach` 声明的 `(item: T) => void` 回调，声明没了，而 `each` 的体本来就是值，`UnusedPureResult` 不适用"
-    },
-    {
-      "case": "compile.native_declarations/native.para_unordered_reduce_callback_arity",
-      "why": "设计页删掉了这两个写法：这条钉的是 `unordered_reduce` 声明里回调的两个参数，声明没了，归约的回调由 `reduce` 的签名给出"
-    },
-    {
-      "case": "compile.native_declarations/native.para_unordered_wrong_arity",
-      "why": "设计页删掉了这两个写法：被拒绝的那两个重载是 `unordered_foreach` 的声明，声明没了，没有可报的候选表，`each` 的元数由语法而不是声明决定"
-    },
-    {
-      "case": "compile.native_declarations/native.para_unordered_wrong_type",
-      "why": "设计页删掉了这两个写法：这条钉的是 `unordered_foreach` 的 `when is_same::<R, Range>()` 条件，条件随声明一起没了，`each` 的迭代空间由语法检查"
-    }
-  ],
-  "red_table": "internal/reports/2026-12-08-promotion-155-reds.tsv",
-  "red_table_rows": 113,
-  "durations_file": "internal/reports/2026-12-08-promotion-155-durations.tsv",
-  "durations_on": "record/promotion-155-c965327f074b",
-  "next_promotion_compares_against": "internal/reports/2026-12-08-promotion-155-reds.tsv",
+  "host_fate": {
+    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
+    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
+    "hung_cpu_share": 0.25,
+    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
+    "crashed": [
+      {
+        "case": "consistency.comprehension/each.race_with_a_function_value_arm_takes_one_of_the_arms.prl",
+        "signal": "SIGSEGV"
+      }
+    ],
+    "hung": [],
+    "load_induced": [],
+    "unmeasured": [
+      {
+        "case": "modules.std/array.sort_reference",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
+        "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.nvm",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
+        "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.fvm",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
+        "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.jit",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      }
+    ]
+  },
+  "red_table": "internal/reports/2026-12-08-promotion-158-reds.tsv",
+  "red_table_rows": 111,
+  "durations_file": "internal/reports/2026-12-08-promotion-158-durations.tsv",
+  "durations_on": "record/promotion-158-d4f6b7e5d91e",
+  "next_promotion_compares_against": "internal/reports/2026-12-08-promotion-158-reds.tsv",
   "new_red_names": [
-    "modules.graph regions_after_inlining",
-    "modules.graph_facts rewrite_inline",
-    "modules.tiles resident_opaque_capture_pair",
-    "opt.algebra library.laws.graph",
-    "opt.camel_inline_order_edge camel_inline.two_call_sites.order_edge_and_boundary",
-    "opt.camel_optimize camel_optimize.rounds.by_camel",
-    "opt.camel_optimize camel_optimize.rounds.by_cpp",
-    "opt.camel_optimize camel_optimize.rounds.max_rounds",
-    "opt.camel_optimize camel_optimize.rounds.one_round_is_not_enough",
-    "opt.camel_passes camel_passes.cse.after_inline.by_cpp",
-    "opt.camel_passes camel_passes.dce.by_cpp",
-    "opt.cxx_isolation cxx_isolation.inline_figure1.by_cpp",
-    "opt.generic fold_cast.failing_is_kept",
-    "opt.generic simplify_growth_budget.table_is_not_an_owner",
-    "opt.splice_place nn_grad_check.spliced_body_chain_is_one_chain",
-    "trans.pass_dump dump_after_each_pass"
+    "compile.tag_permissions permissions.nondeterministic_needs_grant",
+    "modules.autodiff grad_unexpanded_specialize.macro_simplify.nvm"
   ],
   "merges_in_range": [
-    "c965327f07 generated files checked and regenerated on the merged tree",
-    "718834475c Merge lane/prl-each-no-fallback into integration",
-    "37ebecb970 Merge the batch built at c1c8976459c2: lane/release-0-3-0-run-script-comment",
-    "6ea2303e78 Merge branch 'tmp-docs-arrive22' into tmp-docs-1128",
-    "2d63c4f5e5 the tree the batch pushes is checked and regenerated",
-    "dc57f32b46 Merge lane/release-0-3-0-node-kind-census into integration",
-    "44710d7e73 Merge the batch built at ad3ae40a2bee: lane/release-0-3-0-build-tree-per-slot-rebased",
-    "fd255d46fc Merge the batch built at 32cb6d76fe3f: lane/release-0-3-0-reserved-flags, lane/release-0-3-0-build-tree-per-slot-rebased",
-    "0a04b32e28 notes: the week read off the tree, its five-day order, and the three rulings the night earned",
-    "e6b2d81b2e the tree the batch pushes is checked and regenerated",
-    "6f86b6a031 Merge lane/release-0-3-0-node-kind-census into integration",
-    "1e48b6c40e Merge lane/release-0-3-0-retarget-oper-guard into integration",
-    "76803b2bd7 Merge lane/release-0-3-0-oversight-hot-imports into integration",
-    "8c17e4878d Merge record/promotion-154-1161fe8a9518 into integration",
-    "e12a2444be Merge the batch built at b8fec7eb091a: seat2-card348c",
-    "381a3c7514 Merge the note on the writings fixture and the card it sits under",
-    "aaeae3441f Merge the batch built at cca50f934d99: seat2-card348b",
-    "a51528737f Merge the note on what jobs measures",
-    "d4ace62c18 Merge the note on the width-dependent red and what jobs measures",
-    "d8b345e2e0 Merge the note on the red four single runs could not make again",
-    "fb953daaf1 Merge lane/release-0-3-0-selftest-matrix into integration",
-    "96317b3680 Merge the batch built at dbe4aeef1697: lane/release-0-3-0-cuda-pin-raise",
-    "cb66ade4fa Merge the readings note and seven cards",
-    "821e9438b0 Merge the batch built at a99f28501322: lane/release-0-3-0-slot-flock",
-    "3a39cda760 Merge the collab note that a build tree per slot is decided and not built",
-    "f9f679e490 the tree the batch pushes is checked and regenerated",
-    "a4b8e53d1d Merge lane/release-0-3-0-plan-selection-reach into integration",
-    "ae71ed4355 Merge lane/release-0-3-0-reclaim-comment into integration"
+    "d4f6b7e5d9 Merge the batch built at b53096153613: lane/release-0-3-0-s1-moves",
+    "a9b16f1cd4 Rebuild spec: the atomic block's range, and the clause check's two sides",
+    "e67af139cf docs: the resource revision, the four clause forms, and the libcamel split facts",
+    "f07159c851 Merge the batch built at c6aea9122ac8: lane/release-0-3-0-layer-builtin",
+    "50982471a8 docs: the card table and the work records for tonight's release reading",
+    "d7302325ab generated files checked and regenerated on the merged tree",
+    "addf984fc0 Merge seat2-moved2 into integration",
+    "e2e5eca300 Merge lane/release-0-3-0-closed-const-set into integration",
+    "e44a188d1a Merge lane/task-167 into integration",
+    "bdd1434d12 Merge lane/release-0-3-0-traces-bench into integration",
+    "7b7cd9f817 Merge lane/release-0-3-0-traces-cases into integration",
+    "bcfd9f0986 Merge lane/release-0-3-0-slot-release-order into integration",
+    "d539d7ffad Merge record/promotion-157-afc3d3ba7291 into integration",
+    "b9d3eedfb1 Merge the docs batch: three more cards from tonight"
   ],
-  "cards_read_at": "fd7c3fa7b6b3e8d0c56e7f9a6242a598bbf2244d",
+  "cards_read_at": "5bb21d56d54be17393a5db6d8f8f3b83316d7c4c",
   "pushed_as": "develop",
-  "develop_before": "1161fe8a95184e4df90a15b7a503952e53960334",
-  "pushed_develop_sha": "c965327f074b50ecba957fc8d8334a1f1433e95d",
+  "develop_before": "afc3d3ba72910d862c5569b75cab3f42ce52e63d",
+  "pushed_develop_sha": "d4f6b7e5d91efe0745d493d1b3cde749f37806fd",
   "published_by": "promote.mjs publish, after the measurement"
 }

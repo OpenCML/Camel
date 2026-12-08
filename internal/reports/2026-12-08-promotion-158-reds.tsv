@@ -1,0 +1,113 @@
+# 121 failed in this layer; 5 taken in as known; 5 ended by the host and not reds here (0 passed once alone, 0 read as the window's, 5 unmeasured); 111 left in this table
+# plan	test	class	evidence
+compile.chain	sync.inlined_block_keeps_its_boundary	exit	status=fail
+compile.chain	sync.inlined_block_keeps_its_boundary_second_writing	exit	status=fail
+compile.function_values	operator_name_has_a_graph	exit	status=fail
+compile.higher_order_clause	map.runtime_footprint	assertion	verify_ms=50, status=fail
+compile.native_declarations	native.graph_declaration_import	exit	status=fail
+compile.region_roots	region_roots.branch_value_dropped	assertion	verify_ms=40.2, status=fail
+compile.tag_permissions	permissions.nondeterministic_needs_grant	exit	status=fail
+compile.tagged	match_missing_case	exit	status=fail
+compile.with_defaults	with_defaults.rule_call	exit	status=fail
+compile.with_defaults	with_defaults.rule_value	exit	status=fail
+consistency.comprehension	each.race_with_a_function_value_arm_takes_one_of_the_arms.prl	signal	signal=SIGSEGV
+consistency.entering	entering.fallback_chain.fvm	exit	status=fail
+consistency.entering	entering.fallback_chain.jit	exit	status=fail
+consistency.entering	entering.fallback_chain.nvm	exit	status=fail
+consistency.entering	entering.fallback_chain.prl	exit	status=fail
+consistency.entry	entry.error_json.fvm	assertion	verify_ms=82.9, status=fail
+consistency.entry	entry.error_json.jit	assertion	verify_ms=75.7, status=fail
+consistency.entry	entry.error_json.nvm	assertion	verify_ms=51, status=fail
+consistency.entry	entry.error_json.prl	assertion	verify_ms=98.4, status=fail
+consistency.generic_values	generic_values.graph.nvm	exit	status=fail
+consistency.new_values	new_values.container_held.copies	assertion	verify_ms=52.9, status=fail
+consistency.new_values	new_values.value_used.copies	assertion	verify_ms=90.2, status=fail
+defun	defun.family_shape.by_structure	assertion	verify_ms=60.7, status=fail
+feat.bindings.python	python_binding.boundary	exit	status=fail
+linear.loops	loops.hof_compact_element_view.fvm	exit	status=fail
+linear.loops	loops.hof_compact_element_view.jit	exit	status=fail
+linear.loops	loops.hof_compact_element_view.nvm	exit	status=fail
+mm.host_array_access	bytecode_map.fvm	exit	status=fail
+mm.host_array_access	bytecode_map.jit	exit	status=fail
+mm.host_array_access	marked_map.nvm	exit	status=fail
+mm.host_array_access	marked_map.prl	exit	status=fail
+modules.autodiff	grad_unexpanded_specialize.macro_simplify.nvm	assertion	verify_ms=54, status=fail
+modules.autodiff	tensor_grad_check.macro.fvm	assertion	verify_ms=153.1, status=fail
+modules.autodiff	tensor_grad_check.macro.nvm	assertion	verify_ms=69.5, status=fail
+modules.definitions	kernels.fvm	exit	status=fail
+modules.definitions	kernels.jit	exit	status=fail
+modules.definitions	kernels.nvm	exit	status=fail
+modules.definitions	kernels.prl	exit	status=fail
+modules.definitions	kernels_expanded.fvm	exit	status=fail
+modules.definitions	kernels_expanded.jit	exit	status=fail
+modules.definitions	kernels_expanded.nvm	exit	status=fail
+modules.definitions	kernels_expanded.prl	exit	status=fail
+modules.graph	node_kinds_match_the_graph	assertion	verify_ms=58.4, status=fail
+modules.graph	regions_after_inlining	exit	status=fail
+modules.graph_facts	rewrite_inline	assertion	verify_ms=51.2, status=fail
+modules.graph_inline	inline_at_a_statement_takes_over_its_place	exit	status=fail
+modules.import_audit	import.dependent_module_let_runs	exit	status=fail
+modules.import_audit	import.unused_import_runs_nothing	exit	status=fail
+modules.index_semantics	declaration_evaluator	assertion	verify_ms=86.7, status=fail
+modules.json_value	json.gc.default.fvm	exit	status=fail
+modules.json_value	json.gc.default.prl	exit	status=fail
+modules.json_value	json.gc.generational.fvm	exit	status=fail
+modules.json_value	json.gc.generational.nvm	exit	status=fail
+modules.naive_in_expert_out	train_step.loss.fvm	assertion	verify_ms=55.9, status=fail
+modules.naive_in_expert_out	train_step.loss.jit	assertion	verify_ms=61.7, status=fail
+modules.naive_in_expert_out	train_step.loss.nvm	assertion	verify_ms=56.8, status=fail
+modules.onnx	export_each_if	assertion	verify_ms=77, status=fail
+modules.onnx	refuse_each_string_element	exit	status=fail
+modules.op_record	op_record.uses_reach_the_record	exit	status=fail
+modules.operator_semantics	declared_math_numeric_semantics	assertion	verify_ms=88.8, status=fail
+modules.rules	rules.accuracy_check_compares_error	assertion	verify_ms=72, status=fail
+modules.rules	rules.accuracy_library_passes_the_check	assertion	verify_ms=56.2, status=fail
+modules.rules_differential	rules.differential_every_law_keeps_its_value	assertion	verify_ms=46.1, status=fail
+modules.tiles	placement.shared_dynamic_closure	exit	status=fail
+modules.tiles	regions.fvm	assertion	verify_ms=54.5, status=fail
+modules.tiles	regions.jit	assertion	verify_ms=53.9, status=fail
+modules.tiles	regions.nvm	assertion	verify_ms=89.1, status=fail
+modules.tiles	resident_opaque_capture_pair	assertion	verify_ms=48.6, status=fail
+opt.algebra	library.laws.graph	assertion	verify_ms=54.4, status=fail
+opt.camel_inline_order_edge	camel_inline.two_call_sites.order_edge_and_boundary	assertion	verify_ms=49.4, status=fail
+opt.camel_optimize	camel_optimize.rounds.by_camel	exit	status=fail
+opt.camel_optimize	camel_optimize.rounds.by_cpp	exit	status=fail
+opt.camel_optimize	camel_optimize.rounds.max_rounds	exit	status=fail
+opt.camel_optimize	camel_optimize.rounds.one_round_is_not_enough	exit	status=fail
+opt.camel_optimize	camel_optimize.rules_default_empty_accepted	exit	status=fail
+opt.camel_passes	camel_passes.cse.after_inline.by_cpp	exit	status=fail
+opt.camel_passes	camel_passes.dce.by_cpp	exit	status=fail
+opt.cxx_isolation	cxx_isolation.inline_figure1.by_cpp	assertion	verify_ms=71.1, status=fail
+opt.e9	rc17_seed193.std_cpp	exit	status=fail
+opt.generic	fold_cast.failing_is_kept	assertion	verify_ms=143.9, status=fail
+opt.generic	simplify_growth_budget.table_is_not_an_owner	assertion	verify_ms=68.6, status=fail
+opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verify_ms=79.8, status=fail
+opt.jit_compile	run.exec.under.node.vm.refuses	exit	status=fail
+opt.screens	generic.unread_gate	exit	status=fail
+opt.splice_place	nn_grad_check.spliced_body_chain_is_one_chain	assertion	verify_ms=107, status=fail
+opt.unread_gate	unread_gate.before	assertion	verify_ms=87, status=fail
+opt.unread_gate	unread_gate.graph.inline_dce	assertion	verify_ms=90, status=fail
+para.core	bootstrap_medians.fvm	exit	status=fail
+para.core	bootstrap_medians.nvm	exit	status=fail
+para.core	bootstrap_medians.prl	exit	status=fail
+para.core	concurrent_recursion.prl	assertion	verify_ms=35.6, status=fail
+para.core	map_chunks.prl	assertion	verify_ms=76.9, status=fail
+para.core	map_chunks.prl_one_worker	assertion	verify_ms=49.5, status=fail
+para.core	merge_sort_small.prl	assertion	verify_ms=41.4, status=fail
+para.core	ordered_operators_inline.prl	assertion	verify_ms=39.5, status=fail
+para.handoff	grain.eight_threads	assertion	verify_ms=94.2, status=fail
+para.handoff	grain.four_threads	assertion	verify_ms=35, status=fail
+region.effects.each	region.effects.each_body_and_cond	exit	status=fail
+runtime.add_param	runtime.add_param.the_declaration_is_the_other_half	exit	status=fail
+runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	exit	status=fail
+runtime.held_graphs	runtime.held_graphs.the_commit_retracts_no_body_the_program_holds	exit	status=fail
+runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	exit	status=fail
+runtime.range_function_value	range_function_value.element	exit	status=fail
+runtime.timed	timed.prl	exit	status=fail
+trans.annotated_dump	boundaries.agir	exit	status=fail
+trans.annotated_dump	boundaries.argir	exit	status=fail
+trans.cml	comprehension_prints_as_the_each_it_is	exit	status=fail
+trans.cpp	named_struct_types	exit	status=fail
+trans.cpp	tensor_half	exit	status=fail
+trans.pass_dump	dump_after_each_pass	exit	status=fail
+transforms	reading_refusal_is_one_cause_in_one_table	exit	status=fail
