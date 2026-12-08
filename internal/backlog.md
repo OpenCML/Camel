@@ -4578,3 +4578,17 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **读数**（座位在 `tangshan88` 上装 `bdd1434d12` 时撞到）：install 的常规取尖路径在宿主 mirror 上找不到 `integration` ⇒ 只能用 `CAMEL_RUN_INSTALL_ANY_REF=1` 并**先推一个临时 ref 到宿主 mirror** 才装得上。
   **性质**：这与决策者 12-08 裁定的“install 必须按 camel-gate 配置装到宿主、配置了宿主却落在本机就拒绝”是同一件事的两面；**按默认判为“由那条工具改动覆盖”，不另立工作项**，除非决策者说不是。
   **记录价值**：① 今晚 `task-191` 的安装读数是**旧工具读数**（装了 `bdd1434d1` 的 `camel-run`+`host-slots.sh`，**没动 `out/latest/bin/camel`**）；② 宿主那个二进制是 `revision 3632974008`（`v0.2.52`，14:03 建）⇒ **“最小用例跑通”只证明宿主二进制可跑，不证明尖上的编译器能跑**；③ 那套绕法在工具改动落下后**应整段删除**，别留成习惯。
+
+- **`C-1208-385`（12-08 夜，设计面：S1-10 要的两个公开头在树里不存在，于是两条模块侧包含只能保留）：**
+  **读数**（S1-11/10 车道交付时给出，`src` 全量 `git grep`）：
+  ```
+  ① src/stdlib/graph/txn.cpp:52  #include "src/stdlib/std/cxx/opt/generic/rewrite.h"
+     它要的 camel::passes::generic::mergeKeyOf 只在这个私有头里声明（全树仅此一处命中）
+     设计要的公开头 std/cxx/opt/include/camel/passes/opt/rewrite.h 不存在
+     （该目录现有 config.h / constant_bytes.h / generic.h / inline.h / static_access.h）
+  ② src/stdlib/jit/src/module.cpp:26  #include "src/stdlib/std/fvm/fastvm.h"
+     用 fastVmRunningPass()（声明仅在 std/fvm/fastvm.h:186）与 FastVMSchedPass::invoke
+     src/stdlib/std/fvm/include/ 目录不存在
+  ```
+  **性质**：**不是车道没做，是公开头不在树里**——设计页 :400 说“jit 模块要的 fastvm 那部分进窄的公开头”，但那个目录还没建。两条包含因此保留，是全 `src/stdlib` 里仅有的两条仓根相对包含。
+  **处置**：转设计者（页要补两个名字：`camel/passes/opt/rewrite.h`、`std/fvm/include/camel/...` 里声明的两个符号）；谁开这两个头、由哪条活做，等页定。**在此之前不要把这两条当“未完成”记在车道账上。**
