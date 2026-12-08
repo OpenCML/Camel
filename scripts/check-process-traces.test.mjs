@@ -110,6 +110,13 @@ const cases = [
     ['docs', 'language/03_program_model.md', 'This was measured on the pool at D:\\Projects\\Camel-wt in November.\n'],
     // The English phrase for a state the code has left, where that phrase was found.
     ['src', 'autodiff/tape.cpp', "// The read used to be the record's `kind` field; the view answers instead.\n"],
+    // The same phrase with a verb that is not `be`, which is the shape the word table reads, and the
+    // phrase with a form of `be` in front of it, which is still the idiom and not a passive.
+    ['src', 'compile/module_source.cpp', '// The registration that used to happen while the library loaded happens on the first ask.\n'],
+    ['src', 'kernel/core/tags.h', '// The field is used to be the name the reader writes.\n'],
+    // The same clause in a test plan's field value: a case's description is written about the present,
+    // so the state a line has left is refused there as it is in a comment.
+    ['test', 'plans/feat/compile/past_clause.plan.toml', '[[test]]\nname = "w"\ndesc = "The pass used to fold the pair into one value."\nprogram = "1"\n'],
     // A document's section named as the authority for a rule.
     ['src', 'kernel/runtime/stream.h', '/// A paused producer outlives the frames opened after it (streams-core-spec 180).\n'],
     // A decision of a design document, cited without its year.
@@ -163,6 +170,9 @@ const clean = [
     // The other side of each word added above: a phrase that only looks like the narration, a name
     // that only looks like a section, and a label with no citation around it.
     ['src', 'kernel/core/pool.cpp', '// The buffer is used to hold the pair between two pushes.\n'],
+    // The passive with a verb that is not `be`: what the answer is for today, not a state the code has
+    // left, so the shape that catches a past-tense clause leaves this sentence alone.
+    ['src', 'stdlib/std/cxx/builder_modules.cpp', '// The answer is used to refuse a module the build has no compiler for.\n'],
     // The section name is built from three pieces, and the pieces are short on purpose: a scan for
     // citations reads every page name written anywhere in this tree, so a name written out in full
     // here would be a citation this file appears to make (scripts/check-doc-links.mjs, the whole-tree
@@ -367,6 +377,21 @@ test('a clean commit message passes', () => {
     const { status, stdout } = run(fixture.root, ['--range', `${first}..${second}`]);
     assert.equal(status, 0, `a clean message must pass: ${stdout}`);
     assert.match(stdout, /commit message/, `the reading should say how many messages were read: ${stdout}`);
+    fixture.clean();
+});
+
+test('a message body that says what a line did before the change passes, and the same sentence in a comment is refused', () => {
+    // The clause describes the state a change left behind, which is what a message is for: the record a
+    // reader opens to learn why a line changed. A comment is read for what the code is now, so the same
+    // sentence there is the trace this check refuses -- that side is a case above.
+    const fixture = repo([]);
+    const first = fixture.commit('Add the case the record names.', { 'src/one.h': '// one\n' });
+    const second = fixture.commit(
+        'Load the module on the first ask.\n\nThe loader used to register the module while the library loaded.',
+        { 'src/two.h': '// two\n' },
+    );
+    const { status, stdout } = run(fixture.root, ['--range', `${first}..${second}`]);
+    assert.equal(status, 0, `a message that says what changed must pass: ${stdout}`);
     fixture.clean();
 });
 

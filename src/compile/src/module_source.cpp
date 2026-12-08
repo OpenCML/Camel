@@ -514,9 +514,9 @@ const void *UserDefinedModuleAccess::constructionTree(const UserDefinedModule &m
 
 } // namespace camel::core::module::detail
 
-// The compiler's installation entry: what used to happen while the library loaded happens when a
-// host asks for it, once. A host that never asks never registers a loader, and every module then
-// reports that this build has no compiler for it.
+// The compiler's installation entry: loading the library registers nothing by itself, and the
+// loader is registered when a host asks for it, once. A host that never asks never registers one,
+// and every module then reports that this build has no compiler for it.
 extern "C" void camel_install_compiler() {
     static std::once_flag once;
     std::call_once(once, [] {
