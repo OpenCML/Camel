@@ -2633,7 +2633,11 @@ a command a plan writes against the checkout, not a test's own program.
   `expected exit 0, could not start: <message>` (the process never existed). `[SUMMARY]` keeps the
   first two apart as well -- `, timed out: <n>` and `, killed by a signal: <n>`, printed only when
   one happened -- because a crash reported as a hang sends the reader to the wrong instrument: a
-  0.03 s SIGSEGV was read as a timeout for two rounds.
+  0.03 s SIGSEGV was read as a timeout for two rounds. A timeout count is followed by the batch it
+  is a part of (`timed out: 6 (of 8 first-pass timeouts)`): the count is the cases still red on a
+  timeout when the runner stopped asking, and the batch is the cases whose first attempt the bound
+  killed and which were given a second one, so the two numbers sit four characters apart and say
+  which questions they answer.
 - Prefer `verify_script` over `verify_script_path` for short, local checks.
 - Prefer `verify_script_path` for reusable or multi-test logic.
 - Do not encode final pass/fail semantics only inside Camel output like `"ok"`.
