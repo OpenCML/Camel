@@ -238,7 +238,16 @@ const namedCommitAlternatives = ['\\bcommit\\s+[0-9a-f]{6,40}\\b', '`(?=[0-9a-f]
 // (see `messagePattern`) and a comment keeps it: a message says what changed, so the state a line has
 // left is its subject matter, while a comment describing that state points at something the reader of
 // the code cannot see.
-const pastClauseAlternative = '(?<!\\b(?:is|are|was|were|am|be|been|being|get|gets|getting)\\s)\\bused to [A-Za-z]';
+//
+// The word in front of `used` decides the sentence: a form of `be` or `get` there makes it the passive
+// of `use` -- what a thing is for, a fact about the code today -- and one word between the two leaves
+// the same sentence (the be-form, an adverb such as `only`, then the verb). That word is allowed
+// whatever it is, not a list of adverbs: the adverbs cannot be enumerated, and the be-form in front of
+// it is the condition that decides. The adverb is not required for that reading, either -- a `be` form
+// directly in front is the same passive. The `be` idiom below has no such allowance: there the verb
+// itself is `be`, and the clause names a past state whatever stands in front of it.
+const pastClauseAlternative =
+    '(?<!\\b(?:is|are|was|were|am|be|been|being|get|gets|getting)(?:\\s+[A-Za-z]+)?\\s)\\bused to [A-Za-z]';
 
 const alternatives = [
     handoverAlternative,
