@@ -57,31 +57,6 @@ std::string qualified(std::string_view module, std::string_view ident) {
     return std::string(module) + "::" + std::string(ident);
 }
 
-/// The passes modules and the core registered as readers of tag facts, and, for a Camel pass
-/// that says which tags it reads (`#reads(...)`), the passes of each tag.
-struct Readers {
-    std::shared_mutex mutex;
-    std::set<std::string> passes;
-    std::map<std::string, std::set<std::string>> ofTag;
-};
-
-Readers &readers() {
-    static Readers r;
-    return r;
-}
-
-/// The `read_by` list of each attribute set, computed once: the tags are interned, so the set
-/// is a small key and a pass that reads every node's facts does not rebuild the list.
-struct ReaderCache {
-    std::shared_mutex mutex;
-    std::unordered_map<attr::AttrSetId, std::vector<std::string>> bySet;
-};
-
-ReaderCache &readerCache() {
-    static ReaderCache c;
-    return c;
-}
-
 } // namespace
 
 void declareStandardTags() {
@@ -186,7 +161,6 @@ void declareStandardTags() {
         jit.name   = "jit";
         jit.ident  = "jit";
         jit.on     = Func;
-        jit.readBy = {"jit::compile"};
         declare(std::move(jit));
 
         // `#recompute` on a function (design principles 9.9): a call of it stores no residual
@@ -250,7 +224,6 @@ void declareStandardTags() {
         gpu.name   = "gpu";
         gpu.ident  = "gpu";
         gpu.on     = static_cast<Positions>(Func | Nodes | Module);
-        gpu.readBy = {"tiles::compile"};
         gpu.key    = placement;
         gpu.value  = placementValue("gpu");
         declare(std::move(gpu));
@@ -262,7 +235,6 @@ void declareStandardTags() {
         cpu.name   = "cpu";
         cpu.ident  = "cpu";
         cpu.on     = static_cast<Positions>(Func | Nodes | Module);
-        cpu.readBy = {"tiles::compile"};
         cpu.key    = placement;
         cpu.value  = placementValue("cpu");
         declare(std::move(cpu));
@@ -324,11 +296,6 @@ std::optional<TagId> find(std::string_view module, std::string_view ident) {
     return find(qualified(module, ident));
 }
 
-sem::PermissionMask permissionOf(TagId id) {
-    const Decl *decl = get(id);
-    return decl == nullptr ? 0 : decl->permission;
-}
-
 sem::PermissionMask permissionOfName(std::string_view name) {
     const auto id = find(std::string_view{}, name);
     if (!id.has_value()) {
@@ -350,103 +317,8 @@ sem::PermissionMask permissionOfName(std::string_view name) {
     return mask;
 }
 
-std::vector<std::string> readersOf(attr::AttrSetId tags) {
-    if (tags == attr::kNoAttrs) {
-        return {};
-    }
-    {
-        ReaderCache &cache = readerCache();
-        std::shared_lock lock(cache.mutex);
-        if (const auto it = cache.bySet.find(tags); it != cache.bySet.end()) {
-            return it->second;
-        }
-    }
-    std::set<std::string> readers;
-    for (const attr::Attr &entry : attr::entries(tags)) {
-        const auto id = find(std::string_view{}, attr::keyName(entry.key));
-        if (!id.has_value()) {
-            continue;
-        }
-        const Decl *decl = get(*id);
-        if (decl == nullptr) {
-            continue;
-        }
-        readers.insert(decl->readBy.begin(), decl->readBy.end());
-    }
-    std::vector<std::string> out(readers.begin(), readers.end());
-    ReaderCache &cache = readerCache();
-    std::unique_lock lock(cache.mutex);
-    cache.bySet.emplace(tags, out);
-    return out;
-}
 
-void declareReader(std::string_view pass) {
-    Readers &r = readers();
-    std::unique_lock lock(r.mutex);
-    r.passes.emplace(pass);
-}
 
-bool isReader(std::string_view written) {
-    // A pass states that it reads tag facts where the operator is registered, and the operator's
-    // entry is the one place that says so: the table answers first, and a name that is a path
-    // below a reading operator (`std::cxx` for `std::cxx::fold`) is a reader too. What follows is
-    // only the Camel passes, whose declarations state it in their own registry.
-    //
-    // The table is keyed by the operator's URI (`std:opt`, `std:cxx::cse`), while `read_by` writes
-    // the source name a pipeline writes (`std::opt`, `std::cxx::cse`). The rule between the two is
-    // the one the kernels are registered by: the first `::` of a name is the module separator and
-    // the rest of the name keeps its `::`. It is restated here rather than read from the pipeline
-    // (`pass.cpp`'s `operatorUriOf` is private to its file), because the two spellings meeting in
-    // one place is what the registration change was for: a second derivation would be a second
-    // answer, and this is the same rule, not a copy of the table.
-    std::string uri(written);
-    if (const auto at = uri.find("::"); at != std::string::npos) {
-        uri = uri.substr(0, at) + ":" + uri.substr(at + 2);
-    }
-    // Both of the table's answers are in the URI's form, so the prefix is built in that form too:
-    // `std::cxx` is `std:cxx` and matches `std:cxx::fold`, and `std` is `std:` and matches
-    // `std:opt`. Folding only the name and leaving the prefix in the source spelling would answer
-    // "a reader" for the pass itself and "not a reader" for the module that names it.
-    const std::string uriPrefix = uri.find(':') == std::string::npos ? uri + ":" : uri + "::";
-    if (camel::core::OperatorTable::instance().readsTags(uri)) {
-        return true;
-    }
-    for (const std::string_view reader :
-         camel::core::OperatorTable::instance().tagReadingOperators()) {
-        if (reader.starts_with(uriPrefix)) {
-            return true;
-        }
-    }
-    const std::string prefix = std::string(written) + "::";
-    Readers &r = readers();
-    std::shared_lock lock(r.mutex);
-    if (r.passes.contains(std::string(written))) {
-        return true;
-    }
-    // A module name names every pass of the module (`tensor` for `tensor::fuse`).
-    for (const std::string &pass : r.passes) {
-        if (pass.starts_with(prefix)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-void declareTagReader(std::string_view tag, std::string_view pass) {
-    Readers &r = readers();
-    std::unique_lock lock(r.mutex);
-    r.ofTag[std::string(tag)].emplace(pass);
-}
-
-std::vector<std::string> readersOfTag(std::string_view tag) {
-    Readers &r = readers();
-    std::shared_lock lock(r.mutex);
-    const auto it = r.ofTag.find(std::string(tag));
-    if (it == r.ofTag.end()) {
-        return {};
-    }
-    return std::vector<std::string>(it->second.begin(), it->second.end());
-}
 
 std::string_view positionName(Position position) {
     switch (position) {
@@ -592,7 +464,6 @@ Facts factsOfSet(attr::AttrSetId tags, sem::PermissionMask permissions) {
     facts.tags        = tags;
     facts.permissions = static_cast<sem::PermissionMask>(permissions | permissionsOfTags(tags));
     facts.strict      = hasStrictTag(tags);
-    facts.readers     = readersOf(tags);
     return facts;
 }
 
@@ -860,12 +731,6 @@ void dump(const module::Module &module, std::ostream &os) {
                    << decl->params[i].type;
             }
             os << ">";
-        }
-        if (!decl->readBy.empty()) {
-            os << " read_by ";
-            for (size_t i = 0; i < decl->readBy.size(); ++i) {
-                os << (i == 0 ? "" : ", ") << decl->readBy[i];
-            }
         }
         os << "\n";
     }

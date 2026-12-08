@@ -69,8 +69,6 @@ struct EffectLivenessFacts {
 /// guarantee now, not the only one.
 EffectStanding effectStandingOf(const EffectLivenessFacts &facts);
 
-/// Whether running the node is part of the program, as far as the liveness question goes.
-bool keepsEffectAlive(EffectStanding standing);
 
 /// Whether `oper`, called with `operandCount` ordinary inputs, writes state the program owns: an
 /// assignment (the cell its first operand is), an operator that writes an operand in place, or one

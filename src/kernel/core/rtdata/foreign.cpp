@@ -353,12 +353,6 @@ uint64_t countedBlocksMadeOnThisThread() noexcept { return countedBlocksOnThisTh
 
 uint64_t countedCreationsReportedOnThisThread() noexcept { return reportedCreationsOnThisThread; }
 
-void recordPlanRows(uint64_t rows, uint64_t rowsSeen) noexcept {
-    AnchorCounters &anchor = anchorCounters();
-    anchor.rows.fetch_add(rows, std::memory_order_relaxed);
-    anchor.rowsSeen.fetch_add(rowsSeen, std::memory_order_relaxed);
-}
-
 CountedCreationAnchor countedCreationAnchor() noexcept {
     const AnchorCounters &anchor = anchorCounters();
     CountedCreationAnchor value;

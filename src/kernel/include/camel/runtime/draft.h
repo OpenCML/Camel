@@ -92,10 +92,6 @@ inline DraftEdgeSlot edgeSlotOf(DraftEdgeKind kind, PortRole role = PortRole::No
     return DraftEdgeSlot::NormalPorts;
 }
 
-/// True for the two slots that hold the ports of the one data edge kind.
-inline bool isDataPortSlot(DraftEdgeSlot slot) {
-    return slot == DraftEdgeSlot::NormalPorts || slot == DraftEdgeSlot::ContextPorts;
-}
 
 enum class DraftNodeStorageClass : uint8_t {
     Slab64,

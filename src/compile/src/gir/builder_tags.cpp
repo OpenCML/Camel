@@ -780,9 +780,6 @@ void Builder::addTagFacts(
                 facts.declaration,
                 camel::core::attr::single(decl->key, value));
         }
-        if (context_ != nullptr && !decl->readBy.empty()) {
-            context_->noteTagUse({decl->name, decl->readBy, use.origin});
-        }
         return;
     }
     const auto mergeFact = [&](camel::core::attr::AttrSetId &set) {
@@ -808,9 +805,6 @@ void Builder::addTagFacts(
     // The pipeline can tell the programmer when nothing reads the tag: the declaration names
     // the passes, and a Camel pass names the tags it reads with `#reads(...)`. The use is where
     // the tag was written.
-    if (context_ != nullptr && !decl->readBy.empty()) {
-        context_->noteTagUse({decl->name, decl->readBy, use.origin});
-    }
 }
 
 Builder::TagFacts

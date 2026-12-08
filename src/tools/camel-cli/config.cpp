@@ -509,10 +509,7 @@ bool applyDiagnosticOptions() {
                   << "'. Expected auto, always or never." << std::endl;
         return false;
     }
-    setDiagnosticRenderConfig(
-        format == "short" ? DiagFormat::Short : DiagFormat::Rich,
-        color,
-        format == "json");
+    setDiagnosticRenderConfig(format == "short" ? DiagFormat::Short : DiagFormat::Rich, color);
 
     if (Diag::maxErrors < 0 || Diag::maxWarnings < 0) {
         std::cerr << "Error: --max-errors and --max-warnings take a non-negative number."

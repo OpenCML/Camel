@@ -391,10 +391,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         if (region == nullptr) {
             return camel::runtime::kInvalidNodeRef;
         }
-        const bool inRepetition = region->kind == camel::runtime::GCRegionKind::LoopBody ||
-                                  region->kind == camel::runtime::GCRegionKind::LoopCond ||
-                                  region->kind == camel::runtime::GCRegionKind::EachBody ||
-                                  region->kind == camel::runtime::GCRegionKind::EachCond;
+        const bool inRepetition = camel::runtime::isRepetitionRegionKind(region->kind);
         return inRepetition ? region->owner : camel::runtime::kInvalidNodeRef;
     };
 

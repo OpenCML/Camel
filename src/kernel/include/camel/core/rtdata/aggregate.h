@@ -31,13 +31,6 @@ inline const slot_t *aggregateSlots(slot_t value) {
         reinterpret_cast<const std::byte *>(object) + Struct::slotDataOffset());
 }
 
-/// The mutable slot data of a non-view Struct or Tuple value.
-inline slot_t *aggregateSlotsMut(slot_t value) {
-    const auto *object = fromSlot<const Object *>(value);
-    return reinterpret_cast<slot_t *>(
-        const_cast<std::byte *>(reinterpret_cast<const std::byte *>(object)) +
-        Struct::slotDataOffset());
-}
 
 /**
  * Whether `value`, whose static type has code `code`, is a compact element view. Inline and

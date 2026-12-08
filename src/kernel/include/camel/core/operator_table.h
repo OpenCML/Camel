@@ -608,9 +608,8 @@ class OperatorTable {
     bool reusesOperand(std::string_view uri) const;
 
     /// Declares that the operator `uri` is a pass that reads tag facts (a node attribute, a numeric
-    /// permission, a tag's `read_by`): one fact, stated where the operator is registered. The tag
-    /// registry answers "is this written name a reader" from here (`camel/core/tags.h`, `isReader`),
-    /// so no list beside the table names the same passes a second time.
+    /// permission): one fact, stated where the operator is registered, so no list beside the table
+    /// names the same passes a second time.
     void declareReadsTags(std::string_view uri, bool reads = true);
 
     /// Whether the operator `uri` was declared to read tag facts.
@@ -1005,8 +1004,8 @@ class OperatorTable {
         /// The operator may return its operand (declareReusesOperand): an elementwise operator
         /// that writes into an operand it owns, rather than allocating a result.
         bool reusesOperand = false;
-        /// The operator is a pass that reads tag facts (declareReadsTags): the tag registry's
-        /// `isReader` answers from here, and no separate list of readers is kept beside it.
+        /// The operator is a pass that reads tag facts (declareReadsTags): the tag registry answers
+        /// from here, and no separate list of readers is kept beside it.
         bool readsTags = false;
         /// The operator is written to see a failed `T!` in an input and decide what it means
         /// (declareHandlesFaults): the run does not skip it when an input carries a failure.

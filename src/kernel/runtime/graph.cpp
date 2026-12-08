@@ -26,6 +26,7 @@
 #include "camel/runtime/region_roots.h"
 #include "graph/draft_view.h"
 #include "graph/gc_graph_view.h"
+#include "graph/node_kind_table.h"
 #include "runtime/graph_build.h"
 
 #include "camel/core/context/frame.h"
@@ -58,6 +59,10 @@
 #include <unordered_set>
 
 namespace camel::runtime {
+
+bool ownsControlRegions(GCNodeKind kind) {
+    return camel::graph::kindInfo(camel::graph::viewKindOf(kind)).ownsRegions;
+}
 
 std::string_view GCOperBody::uri() const {
     return camel::core::OperatorTable::instance().uri(oper);
