@@ -4771,3 +4771,8 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
 
 - **`C-1208-402` 补充（12-08 23:45 实测，publish 的时序）：** 位一第一次 `publish` 被拒，原文是 “found 2 new red(s), and **no card on the integration tip it would build on** owns …” ⇒ **它读的是它要建的那颗尖的卡表，不是本地枝、也不是测量尖的旧树**。所以新红认领的时序是 **“卡表先到 integration 尖 → 再 publish”**；把卡写在本地 docs 枝上没用。补上两行后第二次 publish 一次过（`[publish] origin/develop is d4f6b7e5d9…`），`develop` 与测量尖逐字相等、`--is-ancestor develop integration` 为真 ⇒ 快进干净。
 - **`C-1208-378` 补充（12-08 夜）：** `promotion/158` 标签同样没推上 origin（`ls-remote --tags origin promotion/158` 为空），与 157 同一个形态。两个事实合一张卡：① **判成 `new red` 就没有 tag**；② **发布了 tag 也可能没推上去**。**处置：不手工推、不修工具**（工具归决策者），只在下一趟晋级看它会不会自己恢复。
+
+- **`C-1208-403`（12-08 夜，`std:` 前缀改名的范围划界——第三次红都是同一件事的下一层）：**
+  - 三次红、三层因：① 第一次 `NativeDeclarationNotLoaded` “`i32` names `:op/bftoi`”——**改名没做完**；② 第二次 `std:op/itol`——**改名做完了、注册侧错位**（`std` 协议执行器的表里没有内建算子；后查明执行器工厂已搬到运行时安装入口 `pass_call_operator.cpp:255`，`executor.cpp:187` 对重复注册直接 `abort()`）；③ 第三次 **`NativeDeclarationForeignOperator`**——**改名划过了界**：`src/stdlib/rulesets/jvp.cml`（8 行）与 `transpose.cml`（11 行）里的 `#op(':struct/…')` 被一并改成 `#op('std:struct/…')`，于是同一个 `std:struct/copy_arr` 被判成“两个模块声明同一个算子”。
+  - **判据（写进“改名范围”这类活）**：**只有“运行时的、跨模块共享的那张表”里的算子才带 `std:`**；**本模块声明自己实现的算子必须留在自己的协议里**（空协议 `:struct/…`）。期望读数：`git grep -c "#op('std:" -- src/stdlib/**/*.cml` = **prelude 236 / rulesets 0 / 其他 0 / std.cml 7**。
+  - **三层的排查顺序**（固定，别跳）：**表里有没有 → 短路有没有兜 → 工厂在哪一层 → 哪些文件里的声明该带前缀**。第三层之后还有第四层，所以“表/短路/工厂”三层查净仍红时，**先怀疑划界**，不要继续往栈深处猜。
