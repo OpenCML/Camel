@@ -4063,7 +4063,7 @@ The sum along an axis (0 along an axis of extent 0), with the rule of the whole 
 from +0 in ascending order and rounded once, an integer one wraps around.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Failure: fault `InvalidArgument` when the axis is outside the rank.
+- Failure: fault `InvalidArgument` when the axis is negative or outside the rank.
 - Example: `([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])->sum<0>` gives `[4.0, 6.0]`
 
 #### `mean`
@@ -4076,7 +4076,7 @@ The mean along an axis: the sum and the division both in f64, rounded once into 
 type.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Failure: fault `InvalidArgument` when the axis is outside the rank or its extent is 0.
+- Failure: fault `InvalidArgument` when the axis is negative, outside the rank, or its extent is 0.
 - Example: `([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])->mean<1>` gives `[1.5, 3.5]`
 
 #### `min`
@@ -4088,7 +4088,7 @@ min: <axis: int, keepdims: bool = false> (xs: T[...]) => T[...] when is_integer:
 The smallest element along an axis, compared as `min` of the whole array compares.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Failure: fault `InvalidArgument` when the axis is outside the rank or its extent is 0.
+- Failure: fault `InvalidArgument` when the axis is negative, outside the rank, or its extent is 0.
 - Example: `([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])->min<1>` gives `[1.0, 3.0]`
 
 #### `max`
@@ -4100,7 +4100,7 @@ max: <axis: int, keepdims: bool = false> (xs: T[...]) => T[...] when is_integer:
 The largest element along an axis, compared as `max` of the whole array compares.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Failure: fault `InvalidArgument` when the axis is outside the rank or its extent is 0.
+- Failure: fault `InvalidArgument` when the axis is negative, outside the rank, or its extent is 0.
 - Example: `([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])->max<0>` gives `[3.0, 4.0]`
 
 #### `argmax`
@@ -4113,7 +4113,7 @@ The position along an axis of the first largest element, ordered as `argmax` of 
 array orders.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Failure: fault `InvalidArgument` when the axis is outside the rank or its extent is 0.
+- Failure: fault `InvalidArgument` when the axis is negative, outside the rank, or its extent is 0.
 - Example: `([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])->argmax<1>` gives `[1, 1]`
 
 #### `argmin`
@@ -4126,7 +4126,7 @@ The position along an axis of the first smallest element, ordered as `argmin` of
 array orders.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Failure: fault `InvalidArgument` when the axis is outside the rank or its extent is 0.
+- Failure: fault `InvalidArgument` when the axis is negative, outside the rank, or its extent is 0.
 - Example: `([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])->argmin<0>` gives `[0, 0]`
 
 ### Shape
@@ -4159,10 +4159,10 @@ The number of elements of an array: the product of its extents.
 dim: <axis: int> (xs: T[...]) => int panic
 ```
 
-The extent of one axis; a negative axis counts from the last one.
+The extent of one axis: the axis is a position counted from 0.
 
 - A native operator of this module: an opaque node, pure.
-- Failure: fault `InvalidArgument` when the axis is outside the rank.
+- Failure: fault `InvalidArgument` when the axis is negative or outside the rank.
 - Example: `([[1.0, 2.0, 3.0]] as f32[1, 3])->dim<1>` gives `3`
 
 ### Binary form
