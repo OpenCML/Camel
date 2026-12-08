@@ -172,8 +172,6 @@ class LoopView {
     /// the value after the statements of the body.
     gc_node_ref_t bodyResult() const;
     gc_node_ref_t condResult() const;
-    /// True when the body builds its result with a tuple FILL: k > 1 or the loop collects.
-    bool nextStateIsTuple() const { return valueIsTuple(); }
     /// The type of the body graph's result: the state type when it does not collect, the
     /// (state_0, ..., state_{k-1}, elem_0, ..., elem_{s-1}) tuple when it does.
     camel::core::type::Type *bodyResultType() const;
