@@ -4739,3 +4739,32 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **推测（未作结论）**：`hold`/`self_test` 是 12-07 才进树（`12d558dc9f`、`98f17fe400`），而宿主当时还是旧版（本卡前段 `C-1208-373` 那条）⇒ 00:58 那次很可能**因缺 `hold` 才手搓**。
   **那次自测的结论没有任何一页记它**：最接近的 `internal/reports/2026-12-08-promotion-152.cn.md:3`（“量于 00:51”）该页槽/锁 0 命中；`release-0-3-0/history.md:577` 是同题结论但无探针记录。
   **已转成判据**（`task-205` 五条）：① `-INT` 后锁已释放**且**无孤儿；② 正常 `take`/`release` 回归不变；③ 反例“别人仍拿得到”；④ **锁文件不留**；⑤ **探针/自检目录一律 `mktemp -d` + 收尾删除，不许固定家目录名**。
+
+- **`C-1208-398`（12-08 夜，资源重建规格 R0–R7 已落 `fsh-dev` 并合入施工树；R0 四组基线读数已取，`tangshan88`、尖 `e67af139cf`、`TREE_STATE=clean`）：**
+  - 规格 `internal/work/release-0-3-0/resources-rebuild-spec.cn.md`（99 行＋2.7 扩写）。**换表示、不并存适配层**：资源键只剩“外部资源 / 句柄 / 形参引用”三种；子句“开放 / 至少 / 只许”，`pure` ＝ `uses only *`；旧 `ResourceSignature`/`ResourceSpec`/`ResourceModifiers`/`Mode`/`anyOf` 整体替换、不留别名。命名陷阱以 `D-1202-062 2026-12-02` 那条为前车之鉴（更换默认工具名不是覆盖）。**`exclusive` 六处随 R3 全删**；并发要求从资源属性变成**块属性**（`do atomic` 的块就是锁的范围，锁范围＝统一分析给出的块足迹）。
+  - **R0 组 1（探针 10 例）**：`with` 上下文参数与普通参数**今天已逐条相同**（order/sync 数与两端一致，节点 id 也相同）⇒ 规格 R5 的验收改成看 **`with_log` 实例里 `f(x)` 调用节点自身**的入边/出边；今天该节点恒为“2 条数据入边 + 1 条 ORDER 入边 + 1 条 ORDER 出边 + 1 条 `CALL -> GATE`”，**不随实参资源变**（纯/打印/写文件/`Map` 取出/宿主回调五种实参全同）⇒ **普通参数今天不是精确，而是两种写法一样保守**（纯 ❌、打印 ✅、写文件一半）。
+  - **R0 组 4（对照遍全量，R2 要删它之前的最后一份）**：79 例（**不是 81**）全跑 `test::resource_transition`；42 例到冻结图、37 例被编译器拒、共 114 条足迹；30 例两套一致、12 例分歧，分歧三类：(a) `[ANY]` 拼写/粒度（表示差，R1 后消失）；(b) `[CAP]` 捕获类——**runtime 的 `rmw handle state::Ref` 对、builder 的 `rmw variable` 错**（3.3:155 句柄是资源、`var` 不是）；(c) 两条真内容差——`through_a_closure` **runtime 多一条读是对的**（3.3:158 握着句柄在类型里记为读），`declared` 的 `rmw handle (any)` 在 **runtime**、builder 省略缺依据（依据只在 `builder_resources.cpp:310-315`、`:1028-1038` 的注释里，3.3 无此行）⇒ **需作者决定：改 builder，或在 3.3 补一行“自造且只在内部用的盒子不入足迹”**。三条真分歧全在 builder 一侧：**runtime 精确、builder 三处欠缺**。
+  - 组 2：19 个资源相关计划 fast 层 `total 385 / pass 206 / fail 1`（`region_roots.branch_value_dropped`，尖上即红）。组 3：prelude 22–25 ms、stdlib-wide 60 ms（只作对照）；**实例数今天从产物数不出来**（隐藏绑定 `"$resources:"+参数名` 不进 DOT/jgir），R1 规格已加“统一分析的可打印口”。`EffectSummary`（第三套足迹）今天无打印口，**R2 直接按第三套已删**处理。
+  - 修正两条：标准库 `.cml` 的 `resource` 声明是 **7 处**（`debug.cml:23 observed`、`graph.cml:67/70 readonly`、`process.cml:20`、`random.cml:30`、`test_support.cml:17 unordered`、`tiles.cml:37`），不是 0；`test/cases/effects` **79 例**。
+  - **单写者**：`core/resource_semantics*`、`gir/builder_resources*`、`runtime/resources*` 三处自 12-08 夜起只归 `lane-prl-each-race`。**R1 等 `s1-moves`（已落 `d4f6b7e5d9`）与 `view-include-paths` 落尖后开**；R1 判据是“R0 四组读数不变”，**R1 不做实例化**（留 R5）。
+
+- **`C-1208-399`（12-08 夜，四次“判断依据本身错了”的事故，形状相同，记成判据）：**
+  1. `UsesPromiseViolated` 全树 **9 处命中**，不是“11 处”——11 处是**关于措辞的说法**（`registry.tsv`、`semantic.cpp` 消息面、`docs/diagnostics.md`、两篇教程），我把“说法数”当成了“诊断命中数”。
+  2. 标准库 `.cml` 的 `resource` 声明 **7 处**，不是 0——grep 模式写成 `^\s*resource`，那 7 行全是 `export resource …`，**模式隐含了“声明行不以 `export` 开头”这个前提**。
+  3. 决策者所说的 `readings-map` **不在树里**（`git ls-files internal/reports/cc-prelim` = 0；历史上仅 `f2c00f19bf` 一次，内容是 spec 条目 → csv 文件名，**无 run id**）；磁盘上那 16 个 `result.json` 是**未跟踪残留**。
+  4. `NativeDeclarationNotLoaded` 一晚出现**两次、根因不同**：第一次 `:op/bftoi`（改名没做全）、第二次 `std:op/itol`（改名做全了、**注册侧错位**——`std` 协议执行器表里没有内建算子）。
+  **⇒ 判据：凡“按某个文件/某条命令判”的事，第一步先报那个文件/命令**自己命中了什么**（扫了几个文件、命中几条、唯一几个）——**命中 0 与命中 N 同等重要**；同一个诊断名第二次出现不等于没修对，**先看它指的那一行是不是改过的那一行**。
+
+- **`C-1208-400`（12-08 夜，`take` 中断放锁那一笔按 `D-1207-336` 重做，含 `HUP`，`lane/release-0-3-0-tool-layer @ 72fffc4465`）：** `trap 'exec 9>&-; … >&2; exit 2' INT TERM HUP`，关 fd 即放锁、消息走 stderr（stdout 是 `eval "$(…)"` 的输入）；自测 **8 checks / 0 failed**，尖上原四条逐字仍绿；反例证明“放掉而非关掉”（中断后下一次 `take` 立刻拿回同一槽）。对照读数：**尖上脚本被信号打死时也不留残留**（`130/143/129`、`trap-lines=0`）⇒ 这笔的价值不是“修一个有证据的缺陷”，而是**让中断走一条干净的出口**；真正留东西的是“写卡住”的手搓探针形态（`C-1208-395`）。`timeout --preserve-status` 是**测试手法**、不是工具行为，写进自测注释。
+
+- **`C-1208-401`（12-08 夜，`.readings` 回收口径定稿，`D-1207-340` / `D-1207-342`）：**
+  - **被引用名单＝两部分并集，(1) `integration` 尖上跟踪树**（`internal/`、`docs/`、`test/` 全部）里的 run id，按两种形状 grep：顶层 `YYYYMMDD_HHMMSS_<pid>_<4字母>`、嵌套 `<pid>-<yyyymmddHHMMSS>`；**(2) 归档点名的两个**固定名单 `20261204_021748_14636_cduf`、`20261204_040639_4968_bwny`。**空名单或 grep 失败 ⇒ 一条不删**（沿用 `trusted=0` 语义）。归档是另一个仓库、**构建机不读**。
+  - **锚**：判龄只看**普通文件**（`-type f`，且至少一个普通文件）——`.readings` 里目录 mtime 是复制那一刻，旧写法会把“目录”当新东西、判据恒判“还新”。**祖先保护**：一个 run 的任何一级父目录在被引用名单里就整条保留（把旧 run 从被引用的阅读里挖走，等于把那份阅读撕成两半）。
+  - **教训（夹具同形）**：原 fixture 给目录也 `touch -d "10 days ago"`，把缺陷自己遮住；**真实归档里目录 mtime 是复制那一刻 ⇒ 夹具必须同形**。
+  - 量纲：`du -sm` 与 `du -sb` 差约 23 GB，全是几百万小文件的块开销 ⇒ **真正省空间的是删目录，不是删大文件**；交回两种都要报。
+
+- **`C-1208-402`（12-08 夜，晋级 158 的两条新红，未认领 ⇒ 各开一条卡，先卡后发）：**
+  - 账：`8158` 例、红 `111`、**新红 2**、消失 0、`0/8` 重跑超时转绿；`5` 例因宿主没拿到 CPU 读数**判不了**（`modules.std/array.sort_reference`、`modules.ddpm_primitives/tiles.mixed_matmul.source.{nvm,fvm,jit}`、`benchmarks.rq3.rnn_residual`）；另有 1 例 `consistency.comprehension/each.race_with_a_function_value_arm_takes_one_of_the_arms.prl` **SIGSEGV**（本身是一条红，不是超时）。判词 `[done] new red` ⇒ **发布被新红挡住**。
+  - **新红 A**：`compile.tag_permissions permissions.nondeterministic_needs_grant`，判词 `exit status=fail`。用例由 `aa874c9ef1`（“gir: refuse a call of an implementation declared nondeterministic”）加进 `test/plans/feat/compile/tag_permissions.plan.toml`：期望 `exit=1`、`SemanticDiag::NondeterministicImplementationNotGranted`（第 22 行）、输出含 `flipped` / `op/sub_l` / `nondeterministic` / `no definite implementation`。**最可能的来源提交＝`aa874c9ef1` 自己**（它与用例同一笔；合并树上红 ⇒ 诊断没在“一分授予都没有”的代码里触发，或消息缺那四段）。**归属车道＝`lane/release-0-3-0-layer-builtin`**（该笔随它落地，批 1）。
+  - **新红 B**：`modules.autodiff grad_unexpanded_specialize.macro_simplify.nvm`，判词 `assertion verify_ms=54, status=fail`。`src/stdlib/autodiff/pullback.cpp` 在本轮范围内被改过两次——`e939177bfc`（去掉重复 include）、`d2b0bfb2e6`（把 transforms 读的面放到它读的问题旁边）。**最可能的来源提交＝`d2b0bfb2e6`**（`e939177bfc` 只删重复 include，不动面），**归属车道＝`lane/release-0-3-0-s1-moves`**。
+  - 处置：两条已由卡认领 ⇒ **`promote.mjs publish --job 20261208-150156-d4f6b7e5` 放行**；修由归属车道做，**不按名字撤销**。若某条查下去说不出来源，才单条二分。

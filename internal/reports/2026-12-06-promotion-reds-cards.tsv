@@ -238,3 +238,5 @@ opt.generic	simplify_growth_budget.table_is_not_an_owner	C-1208-362
 opt.splice_place	nn_grad_check.spliced_body_chain_is_one_chain	C-1208-362
 trans.pass_dump	dump_after_each_pass	C-1208-362
 consistency.comprehension	each.race_with_a_function_value_arm_takes_one_of_the_arms.prl	C-1208-366
+compile.tag_permissions	permissions.nondeterministic_needs_grant	C-1208-402
+modules.autodiff	grad_unexpanded_specialize.macro_simplify.nvm	C-1208-402
