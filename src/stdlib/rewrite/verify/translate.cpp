@@ -122,18 +122,18 @@ struct IntegerOperator {
 std::optional<IntegerOperator> integerOperator(std::string_view uri) {
     using Kind = Term::Kind;
     static const std::unordered_map<std::string_view, IntegerOperator> table{
-        {":op/add_l", {Kind::Add, 2}},
-        {":op/add_i", {Kind::Add, 2}},
-        {":op/sub_l", {Kind::Sub, 2}},
-        {":op/sub_i", {Kind::Sub, 2}},
-        {":op/mul_l", {Kind::Multiply, 2}},
-        {":op/mul_i", {Kind::Multiply, 2}},
-        {":op/div_l", {Kind::Divide, 2}},
-        {":op/div_i", {Kind::Divide, 2}},
-        {":op/mod_l", {Kind::Remainder, 2}},
-        {":op/mod_i", {Kind::Remainder, 2}},
-        {":op/neg_l", {Kind::Negate, 1}},
-        {":op/neg_i", {Kind::Negate, 1}},
+        {"std:op/add_l", {Kind::Add, 2}},
+        {"std:op/add_i", {Kind::Add, 2}},
+        {"std:op/sub_l", {Kind::Sub, 2}},
+        {"std:op/sub_i", {Kind::Sub, 2}},
+        {"std:op/mul_l", {Kind::Multiply, 2}},
+        {"std:op/mul_i", {Kind::Multiply, 2}},
+        {"std:op/div_l", {Kind::Divide, 2}},
+        {"std:op/div_i", {Kind::Divide, 2}},
+        {"std:op/mod_l", {Kind::Remainder, 2}},
+        {"std:op/mod_i", {Kind::Remainder, 2}},
+        {"std:op/neg_l", {Kind::Negate, 1}},
+        {"std:op/neg_i", {Kind::Negate, 1}},
         {"math:abs_l", {Kind::Abs, 1}},
         {"math:abs_i", {Kind::Abs, 1}},
     };
@@ -483,12 +483,15 @@ std::string uncoveredColumn(const std::string &reason) {
 }
 
 const std::string &coverageTable() {
+    // The report is read as text, so the table is written as the lines it prints and is not
+    // re-wrapped: a line that a formatter splits changes where the operator list starts.
+    // clang-format off
     static const std::string table =
         "the coverage of the integer scalar translation\n"
         "widths translated: int i32\n"
         "widths declared and not translated yet: float f32 bf16 f16 (the floating theory is S3)\n"
-        "operators translated: :op/add_l :op/add_i :op/sub_l :op/sub_i :op/mul_l :op/mul_i "
-        ":op/div_l :op/div_i :op/mod_l :op/mod_i :op/neg_l :op/neg_i\n"
+        "operators translated: std:op/add_l std:op/add_i std:op/sub_l std:op/sub_i std:op/mul_l std:op/mul_i "
+        "std:op/div_l std:op/div_i std:op/mod_l std:op/mod_i std:op/neg_l std:op/neg_i\n"
         "division and remainder: translated, and the fault at a zero divisor is part of the term "
         "(the decision carries it)\n"
         "beyond translation coverage: a whole tensor, a width or an operator or a node kind not "

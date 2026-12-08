@@ -95,30 +95,30 @@ resolver_ptr_t withStaticResult(resolver_ptr_t resolver, ResolverWithStaticsFunc
 ///
 /// A binary operator of a group whose result is the operand type; both operands are the type.
 #define CAMEL_HALF_BINARY(STEM)                                                                    \
-    {":op/" STEM "_bf",                                                                            \
+    {"std:op/" STEM "_bf",                                                                         \
      StaticFuncTypeResolver::create(                                                               \
          {},                                                                                       \
          {{Type::BFloat16(), false}, {Type::BFloat16(), false}},                                   \
          Type::BFloat16())},                                                                       \
     {                                                                                              \
-        ":op/" STEM "_f6", StaticFuncTypeResolver::create(                                         \
-                               {},                                                                 \
-                               {{Type::Float16(), false}, {Type::Float16(), false}},               \
-                               Type::Float16())                                                    \
+        "std:op/" STEM "_f6", StaticFuncTypeResolver::create(                                      \
+                                  {},                                                              \
+                                  {{Type::Float16(), false}, {Type::Float16(), false}},            \
+                                  Type::Float16())                                                 \
     }
 
 /// A comparing operator of a group: the operands are the type, the result is bool.
 #define CAMEL_HALF_COMPARE(STEM)                                                                   \
-    {":op/" STEM "_bf",                                                                            \
+    {"std:op/" STEM "_bf",                                                                         \
      StaticFuncTypeResolver::create(                                                               \
          {},                                                                                       \
          {{Type::BFloat16(), false}, {Type::BFloat16(), false}},                                   \
          Type::Bool())},                                                                           \
     {                                                                                              \
-        ":op/" STEM "_f6", StaticFuncTypeResolver::create(                                         \
-                               {},                                                                 \
-                               {{Type::Float16(), false}, {Type::Float16(), false}},               \
-                               Type::Bool())                                                       \
+        "std:op/" STEM "_f6", StaticFuncTypeResolver::create(                                      \
+                                  {},                                                              \
+                                  {{Type::Float16(), false}, {Type::Float16(), false}},            \
+                                  Type::Bool())                                                    \
     }
 
 /// A compound assignment of a group: the target is the type and keeps it, the value is the type,
@@ -134,24 +134,24 @@ resolver_ptr_t withStaticResult(resolver_ptr_t resolver, ResolverWithStaticsFunc
 /// is structured per operator and the assignment operators of every other type are declared here;
 /// they are not a gap and not an untested path that a program could take.
 #define CAMEL_HALF_ASSIGN(STEM)                                                                    \
-    {":op/" STEM "_bf",                                                                            \
+    {"std:op/" STEM "_bf",                                                                         \
      StaticFuncTypeResolver::create(                                                               \
          {},                                                                                       \
          {{Type::BFloat16(), true}, {Type::BFloat16(), false}},                                    \
          TupleType::cell(Type::BFloat16()))},                                                      \
     {                                                                                              \
-        ":op/" STEM "_f6", StaticFuncTypeResolver::create(                                         \
-                               {},                                                                 \
-                               {{Type::Float16(), true}, {Type::Float16(), false}},                \
-                               TupleType::cell(Type::Float16()))                                   \
+        "std:op/" STEM "_f6", StaticFuncTypeResolver::create(                                      \
+                                  {},                                                              \
+                                  {{Type::Float16(), true}, {Type::Float16(), false}},             \
+                                  TupleType::cell(Type::Float16()))                                \
     }
 
 /// A unary operator of a group (`-x`): the operand is the type and so is the result.
 #define CAMEL_HALF_UNARY(STEM)                                                                     \
-    {":op/" STEM "_bf",                                                                            \
+    {"std:op/" STEM "_bf",                                                                         \
      StaticFuncTypeResolver::create({}, {{Type::BFloat16(), false}}, Type::BFloat16())},           \
     {                                                                                              \
-        ":op/" STEM "_f6",                                                                         \
+        "std:op/" STEM "_f6",                                                                      \
             StaticFuncTypeResolver::create({}, {{Type::Float16(), false}}, Type::Float16())        \
     }
 
@@ -766,49 +766,49 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__assn__",
             {
                 {
-                    ":op/assn_i",
+                    "std:op/assn_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), true}, {Type::Int32(), false}},
                         TupleType::cell(Type::Int32())),
                 },
                 {
-                    ":op/assn_l",
+                    "std:op/assn_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), true}, {Type::Int64(), false}},
                         TupleType::cell(Type::Int64())),
                 },
                 {
-                    ":op/assn_f",
+                    "std:op/assn_f",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float32(), true}, {Type::Float32(), false}},
                         TupleType::cell(Type::Float32())),
                 },
                 {
-                    ":op/assn_d",
+                    "std:op/assn_d",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float64(), true}, {Type::Float64(), false}},
                         TupleType::cell(Type::Float64())),
                 },
                 {
-                    ":op/assn_s",
+                    "std:op/assn_s",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::String(), true}, {Type::String(), false}},
                         TupleType::cell(Type::String())),
                 },
                 {
-                    ":op/assn_b",
+                    "std:op/assn_b",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Bool(), true}, {Type::Bool(), false}},
                         TupleType::cell(Type::Bool())),
                 },
                 {
-                    ":op/assn",
+                    "std:op/assn",
                     DynamicFuncTypeResolver::create(
                         {{0, {}}, {2, {true, false}}},
                         "(var self: T, other: T) => var T",
@@ -825,49 +825,49 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__assn_add__",
             {
                 {
-                    ":op/assn_add_i",
+                    "std:op/assn_add_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), true}, {Type::Int32(), false}},
                         TupleType::cell(Type::Int32())),
                 },
                 {
-                    ":op/assn_add_l",
+                    "std:op/assn_add_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), true}, {Type::Int64(), false}},
                         TupleType::cell(Type::Int64())),
                 },
                 {
-                    ":op/assn_add_f",
+                    "std:op/assn_add_f",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float32(), true}, {Type::Float32(), false}},
                         TupleType::cell(Type::Float32())),
                 },
                 {
-                    ":op/assn_add_d",
+                    "std:op/assn_add_d",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float64(), true}, {Type::Float64(), false}},
                         TupleType::cell(Type::Float64())),
                 },
                 {
-                    ":op/assn_add_s",
+                    "std:op/assn_add_s",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::String(), true}, {Type::String(), false}},
                         TupleType::cell(Type::String())),
                 },
                 {
-                    ":op/assn_add_c",
+                    "std:op/assn_add_c",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex64(), true}, {Type::Complex64(), false}},
                         TupleType::cell(Type::Complex64())),
                 },
                 {
-                    ":op/assn_add_z",
+                    "std:op/assn_add_z",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex128(), true}, {Type::Complex128(), false}},
@@ -880,42 +880,42 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__assn_sub__",
             {
                 {
-                    ":op/assn_sub_i",
+                    "std:op/assn_sub_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), true}, {Type::Int32(), false}},
                         TupleType::cell(Type::Int32())),
                 },
                 {
-                    ":op/assn_sub_l",
+                    "std:op/assn_sub_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), true}, {Type::Int64(), false}},
                         TupleType::cell(Type::Int64())),
                 },
                 {
-                    ":op/assn_sub_f",
+                    "std:op/assn_sub_f",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float32(), true}, {Type::Float32(), false}},
                         TupleType::cell(Type::Float32())),
                 },
                 {
-                    ":op/assn_sub_d",
+                    "std:op/assn_sub_d",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float64(), true}, {Type::Float64(), false}},
                         TupleType::cell(Type::Float64())),
                 },
                 {
-                    ":op/assn_sub_c",
+                    "std:op/assn_sub_c",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex64(), true}, {Type::Complex64(), false}},
                         TupleType::cell(Type::Complex64())),
                 },
                 {
-                    ":op/assn_sub_z",
+                    "std:op/assn_sub_z",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex128(), true}, {Type::Complex128(), false}},
@@ -927,42 +927,42 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__assn_mul__",
             {
                 {
-                    ":op/assn_mul_i",
+                    "std:op/assn_mul_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), true}, {Type::Int32(), false}},
                         TupleType::cell(Type::Int32())),
                 },
                 {
-                    ":op/assn_mul_l",
+                    "std:op/assn_mul_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), true}, {Type::Int64(), false}},
                         TupleType::cell(Type::Int64())),
                 },
                 {
-                    ":op/assn_mul_f",
+                    "std:op/assn_mul_f",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float32(), true}, {Type::Float32(), false}},
                         TupleType::cell(Type::Float32())),
                 },
                 {
-                    ":op/assn_mul_d",
+                    "std:op/assn_mul_d",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float64(), true}, {Type::Float64(), false}},
                         TupleType::cell(Type::Float64())),
                 },
                 {
-                    ":op/assn_mul_c",
+                    "std:op/assn_mul_c",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex64(), true}, {Type::Complex64(), false}},
                         TupleType::cell(Type::Complex64())),
                 },
                 {
-                    ":op/assn_mul_z",
+                    "std:op/assn_mul_z",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex128(), true}, {Type::Complex128(), false}},
@@ -974,42 +974,42 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__assn_div__",
             {
                 {
-                    ":op/assn_div_i",
+                    "std:op/assn_div_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), true}, {Type::Int32(), false}},
                         TupleType::cell(Type::Int32())),
                 },
                 {
-                    ":op/assn_div_l",
+                    "std:op/assn_div_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), true}, {Type::Int64(), false}},
                         TupleType::cell(Type::Int64())),
                 },
                 {
-                    ":op/assn_div_f",
+                    "std:op/assn_div_f",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float32(), true}, {Type::Float32(), false}},
                         TupleType::cell(Type::Float32())),
                 },
                 {
-                    ":op/assn_div_d",
+                    "std:op/assn_div_d",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float64(), true}, {Type::Float64(), false}},
                         TupleType::cell(Type::Float64())),
                 },
                 {
-                    ":op/assn_div_c",
+                    "std:op/assn_div_c",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex64(), true}, {Type::Complex64(), false}},
                         TupleType::cell(Type::Complex64())),
                 },
                 {
-                    ":op/assn_div_z",
+                    "std:op/assn_div_z",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex128(), true}, {Type::Complex128(), false}},
@@ -1021,14 +1021,14 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__assn_mod__",
             {
                 {
-                    ":op/assn_mod_i",
+                    "std:op/assn_mod_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), true}, {Type::Int32(), false}},
                         TupleType::cell(Type::Int32())),
                 },
                 {
-                    ":op/assn_mod_l",
+                    "std:op/assn_mod_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), true}, {Type::Int64(), false}},
@@ -1041,70 +1041,70 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__assn_pow__",
             {
                 {
-                    ":op/assn_pow_i",
+                    "std:op/assn_pow_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), true}, {Type::Int32(), false}},
                         TupleType::cell(Type::Int32())),
                 },
                 {
-                    ":op/assn_pow_l",
+                    "std:op/assn_pow_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), true}, {Type::Int64(), false}},
                         TupleType::cell(Type::Int64())),
                 },
                 {
-                    ":op/assn_pow_f",
+                    "std:op/assn_pow_f",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float32(), true}, {Type::Float32(), false}},
                         TupleType::cell(Type::Float32())),
                 },
                 {
-                    ":op/assn_pow_d",
+                    "std:op/assn_pow_d",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float64(), true}, {Type::Float64(), false}},
                         TupleType::cell(Type::Float64())),
                 },
                 {
-                    ":op/assn_pow_c",
+                    "std:op/assn_pow_c",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex64(), true}, {Type::Complex64(), false}},
                         TupleType::cell(Type::Complex64())),
                 },
                 {
-                    ":op/assn_pow_c_i",
+                    "std:op/assn_pow_c_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex64(), true}, {Type::Int32(), false}},
                         TupleType::cell(Type::Complex64())),
                 },
                 {
-                    ":op/assn_pow_c_l",
+                    "std:op/assn_pow_c_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex64(), true}, {Type::Int64(), false}},
                         TupleType::cell(Type::Complex64())),
                 },
                 {
-                    ":op/assn_pow_z",
+                    "std:op/assn_pow_z",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex128(), true}, {Type::Complex128(), false}},
                         TupleType::cell(Type::Complex128())),
                 },
                 {
-                    ":op/assn_pow_z_i",
+                    "std:op/assn_pow_z_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex128(), true}, {Type::Int32(), false}},
                         TupleType::cell(Type::Complex128())),
                 },
                 {
-                    ":op/assn_pow_z_l",
+                    "std:op/assn_pow_z_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex128(), true}, {Type::Int64(), false}},
@@ -1116,7 +1116,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__assn_and__",
             {
                 {
-                    ":op/assn_and",
+                    "std:op/assn_and",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Bool(), true}, {Type::Bool(), false}},
@@ -1127,7 +1127,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__assn_or__",
             {
                 {
-                    ":op/assn_or",
+                    "std:op/assn_or",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Bool(), true}, {Type::Bool(), false}},
@@ -1139,7 +1139,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__and__",
             {
                 {
-                    ":op/and",
+                    "std:op/and",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Bool(), false}, {Type::Bool(), false}},
@@ -1150,7 +1150,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__or__",
             {
                 {
-                    ":op/or",
+                    "std:op/or",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Bool(), false}, {Type::Bool(), false}},
@@ -1162,70 +1162,70 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__eq__",
             {
                 {
-                    ":op/eq_i",
+                    "std:op/eq_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), false}, {Type::Int32(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/eq_l",
+                    "std:op/eq_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), false}, {Type::Int64(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/eq_f",
+                    "std:op/eq_f",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float32(), false}, {Type::Float32(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/eq_d",
+                    "std:op/eq_d",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float64(), false}, {Type::Float64(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/eq_b",
+                    "std:op/eq_b",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Bool(), false}, {Type::Bool(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/eq_s",
+                    "std:op/eq_s",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::String(), false}, {Type::String(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/eq_bytes",
+                    "std:op/eq_bytes",
                     StaticFuncTypeResolver::create(
                         {},
                         {{BytesType::get(), false}, {BytesType::get(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/eq_c",
+                    "std:op/eq_c",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex64(), false}, {Type::Complex64(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/eq_z",
+                    "std:op/eq_z",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex128(), false}, {Type::Complex128(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/eq",
+                    "std:op/eq",
                     DynamicFuncTypeResolver::create(
                         {{0, {}}, {2, {false, false}}},
                         "(a: T, b: T) => bool, T an array, tuple or struct of comparable parts",
@@ -1263,7 +1263,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                 // overload to resolve through and is a located compile-time error (a `==` written
                 // with a tolerance is the case that needs it -- struct_equality.cml).
                 {
-                    ":op/ne",
+                    "std:op/ne",
                     DynamicFuncTypeResolver::create(
                         {{0, {}}, {2, {false, false}}},
                         "(a: T, b: T) => bool, T an array, tuple or struct of comparable parts",
@@ -1303,35 +1303,35 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__lt__",
             {
                 {
-                    ":op/lt_i",
+                    "std:op/lt_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), false}, {Type::Int32(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/lt_l",
+                    "std:op/lt_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), false}, {Type::Int64(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/lt_f",
+                    "std:op/lt_f",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float32(), false}, {Type::Float32(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/lt_d",
+                    "std:op/lt_d",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float64(), false}, {Type::Float64(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/lt_s",
+                    "std:op/lt_s",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::String(), false}, {Type::String(), false}},
@@ -1343,35 +1343,35 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__le__",
             {
                 {
-                    ":op/le_i",
+                    "std:op/le_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), false}, {Type::Int32(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/le_l",
+                    "std:op/le_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), false}, {Type::Int64(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/le_f",
+                    "std:op/le_f",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float32(), false}, {Type::Float32(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/le_d",
+                    "std:op/le_d",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float64(), false}, {Type::Float64(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/le_s",
+                    "std:op/le_s",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::String(), false}, {Type::String(), false}},
@@ -1383,35 +1383,35 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__gt__",
             {
                 {
-                    ":op/gt_i",
+                    "std:op/gt_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), false}, {Type::Int32(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/gt_l",
+                    "std:op/gt_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), false}, {Type::Int64(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/gt_f",
+                    "std:op/gt_f",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float32(), false}, {Type::Float32(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/gt_d",
+                    "std:op/gt_d",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float64(), false}, {Type::Float64(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/gt_s",
+                    "std:op/gt_s",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::String(), false}, {Type::String(), false}},
@@ -1423,35 +1423,35 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__ge__",
             {
                 {
-                    ":op/ge_i",
+                    "std:op/ge_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), false}, {Type::Int32(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/ge_l",
+                    "std:op/ge_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), false}, {Type::Int64(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/ge_f",
+                    "std:op/ge_f",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float32(), false}, {Type::Float32(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/ge_d",
+                    "std:op/ge_d",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float64(), false}, {Type::Float64(), false}},
                         Type::Bool()),
                 },
                 {
-                    ":op/ge_s",
+                    "std:op/ge_s",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::String(), false}, {Type::String(), false}},
@@ -1464,56 +1464,56 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__add__",
             {
                 {
-                    ":op/add_i",
+                    "std:op/add_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), false}, {Type::Int32(), false}},
                         Type::Int32()),
                 },
                 {
-                    ":op/add_l",
+                    "std:op/add_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), false}, {Type::Int64(), false}},
                         Type::Int64()),
                 },
                 {
-                    ":op/add_f",
+                    "std:op/add_f",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float32(), false}, {Type::Float32(), false}},
                         Type::Float32()),
                 },
                 {
-                    ":op/add_d",
+                    "std:op/add_d",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float64(), false}, {Type::Float64(), false}},
                         Type::Float64()),
                 },
                 {
-                    ":op/add_s",
+                    "std:op/add_s",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::String(), false}, {Type::String(), false}},
                         Type::String()),
                 },
                 {
-                    ":op/add_bytes",
+                    "std:op/add_bytes",
                     StaticFuncTypeResolver::create(
                         {},
                         {{BytesType::get(), false}, {BytesType::get(), false}},
                         BytesType::get()),
                 },
                 {
-                    ":op/add_c",
+                    "std:op/add_c",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex64(), false}, {Type::Complex64(), false}},
                         Type::Complex64()),
                 },
                 {
-                    ":op/add_z",
+                    "std:op/add_z",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex128(), false}, {Type::Complex128(), false}},
@@ -1525,42 +1525,42 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__sub__",
             {
                 {
-                    ":op/sub_i",
+                    "std:op/sub_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), false}, {Type::Int32(), false}},
                         Type::Int32()),
                 },
                 {
-                    ":op/sub_l",
+                    "std:op/sub_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), false}, {Type::Int64(), false}},
                         Type::Int64()),
                 },
                 {
-                    ":op/sub_f",
+                    "std:op/sub_f",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float32(), false}, {Type::Float32(), false}},
                         Type::Float32()),
                 },
                 {
-                    ":op/sub_d",
+                    "std:op/sub_d",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float64(), false}, {Type::Float64(), false}},
                         Type::Float64()),
                 },
                 {
-                    ":op/sub_c",
+                    "std:op/sub_c",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex64(), false}, {Type::Complex64(), false}},
                         Type::Complex64()),
                 },
                 {
-                    ":op/sub_z",
+                    "std:op/sub_z",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex128(), false}, {Type::Complex128(), false}},
@@ -1572,42 +1572,42 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__mul__",
             {
                 {
-                    ":op/mul_i",
+                    "std:op/mul_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), false}, {Type::Int32(), false}},
                         Type::Int32()),
                 },
                 {
-                    ":op/mul_l",
+                    "std:op/mul_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), false}, {Type::Int64(), false}},
                         Type::Int64()),
                 },
                 {
-                    ":op/mul_f",
+                    "std:op/mul_f",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float32(), false}, {Type::Float32(), false}},
                         Type::Float32()),
                 },
                 {
-                    ":op/mul_d",
+                    "std:op/mul_d",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float64(), false}, {Type::Float64(), false}},
                         Type::Float64()),
                 },
                 {
-                    ":op/mul_c",
+                    "std:op/mul_c",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex64(), false}, {Type::Complex64(), false}},
                         Type::Complex64()),
                 },
                 {
-                    ":op/mul_z",
+                    "std:op/mul_z",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex128(), false}, {Type::Complex128(), false}},
@@ -1619,42 +1619,42 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__div__",
             {
                 {
-                    ":op/div_i",
+                    "std:op/div_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), false}, {Type::Int32(), false}},
                         Type::Int32()),
                 },
                 {
-                    ":op/div_l",
+                    "std:op/div_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), false}, {Type::Int64(), false}},
                         Type::Int64()),
                 },
                 {
-                    ":op/div_f",
+                    "std:op/div_f",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float32(), false}, {Type::Float32(), false}},
                         Type::Float32()),
                 },
                 {
-                    ":op/div_d",
+                    "std:op/div_d",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float64(), false}, {Type::Float64(), false}},
                         Type::Float64()),
                 },
                 {
-                    ":op/div_c",
+                    "std:op/div_c",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex64(), false}, {Type::Complex64(), false}},
                         Type::Complex64()),
                 },
                 {
-                    ":op/div_z",
+                    "std:op/div_z",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex128(), false}, {Type::Complex128(), false}},
@@ -1666,14 +1666,14 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__mod__",
             {
                 {
-                    ":op/mod_i",
+                    "std:op/mod_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), false}, {Type::Int32(), false}},
                         Type::Int32()),
                 },
                 {
-                    ":op/mod_l",
+                    "std:op/mod_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), false}, {Type::Int64(), false}},
@@ -1684,28 +1684,28 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__pow__",
             {
                 {
-                    ":op/pow_i",
+                    "std:op/pow_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int32(), false}, {Type::Int32(), false}},
                         Type::Int32()),
                 },
                 {
-                    ":op/pow_l",
+                    "std:op/pow_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Int64(), false}, {Type::Int64(), false}},
                         Type::Int64()),
                 },
                 {
-                    ":op/pow_f",
+                    "std:op/pow_f",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float32(), false}, {Type::Float32(), false}},
                         Type::Float32()),
                 },
                 {
-                    ":op/pow_d",
+                    "std:op/pow_d",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Float64(), false}, {Type::Float64(), false}},
@@ -1715,42 +1715,42 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                 // squaring form (an integer literal exponent becomes a complex literal, and
                 // the two give the same bits — see the runtime's complexPower).
                 {
-                    ":op/pow_c",
+                    "std:op/pow_c",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex64(), false}, {Type::Complex64(), false}},
                         Type::Complex64()),
                 },
                 {
-                    ":op/pow_c_i",
+                    "std:op/pow_c_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex64(), false}, {Type::Int32(), false}},
                         Type::Complex64()),
                 },
                 {
-                    ":op/pow_c_l",
+                    "std:op/pow_c_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex64(), false}, {Type::Int64(), false}},
                         Type::Complex64()),
                 },
                 {
-                    ":op/pow_z",
+                    "std:op/pow_z",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex128(), false}, {Type::Complex128(), false}},
                         Type::Complex128()),
                 },
                 {
-                    ":op/pow_z_i",
+                    "std:op/pow_z_i",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex128(), false}, {Type::Int32(), false}},
                         Type::Complex128()),
                 },
                 {
-                    ":op/pow_z_l",
+                    "std:op/pow_z_l",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex128(), false}, {Type::Int64(), false}},
@@ -1763,7 +1763,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__idx__",
             {
                 {
-                    ":op/idx_arr",
+                    "std:op/idx_arr",
                     // `t[i]` (design principles 5.4): the position the second word names on the
                     // dimension the third word names, 0 -- the first dimension -- when the call
                     // writes no third word. A position drops that dimension, so the result is
@@ -1772,7 +1772,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                     // The axis is the trailing word so that a two-word call is exactly the first
                     // dimension's position: `t[i]` lowers to that node, and the module
                     // declarations of `__idx__` take that many parameters (the
-                    // `#op(':op/idx_arr')` declarations under test/cases/compile/native among
+                    // `#op('std:op/idx_arr')` declarations under test/cases/compile/native among
                     // them), so a call of two words must stay the call it is -- its third word
                     // is the declaration's default, filled before this rule sees it.
                     std::make_shared<StaticCheckedResolver>(
@@ -1796,7 +1796,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         staticIndexRejection),
                 },
                 {
-                    ":op/idx_take",
+                    "std:op/idx_take",
                     // `t[idx]` with an int array takes the positions the indices name, in that
                     // order, along the dimension the third word names, 0 -- the first dimension
                     // -- when the call writes no third word (design principles 5.4; the `take`
@@ -1824,7 +1824,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         }),
                 },
                 {
-                    ":op/idx_str",
+                    "std:op/idx_str",
                     DynamicFuncTypeResolver::create(
                         {{0, {}}, {2, {false, false}}},
                         "(str: string, index: int) => string",
@@ -1841,7 +1841,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__not__",
             {
                 {
-                    ":op/not",
+                    "std:op/not",
                     StaticFuncTypeResolver::create({}, {{Type::Bool(), false}}, Type::Bool()),
                 },
             }),
@@ -1849,30 +1849,30 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__neg__",
             {
                 {
-                    ":op/neg_i",
+                    "std:op/neg_i",
                     StaticFuncTypeResolver::create({}, {{Type::Int32(), false}}, Type::Int32()),
                 },
                 {
-                    ":op/neg_l",
+                    "std:op/neg_l",
                     StaticFuncTypeResolver::create({}, {{Type::Int64(), false}}, Type::Int64()),
                 },
                 {
-                    ":op/neg_f",
+                    "std:op/neg_f",
                     StaticFuncTypeResolver::create({}, {{Type::Float32(), false}}, Type::Float32()),
                 },
                 {
-                    ":op/neg_d",
+                    "std:op/neg_d",
                     StaticFuncTypeResolver::create({}, {{Type::Float64(), false}}, Type::Float64()),
                 },
                 {
-                    ":op/neg_c",
+                    "std:op/neg_c",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex64(), false}},
                         Type::Complex64()),
                 },
                 {
-                    ":op/neg_z",
+                    "std:op/neg_z",
                     StaticFuncTypeResolver::create(
                         {},
                         {{Type::Complex128(), false}},
@@ -1884,11 +1884,11 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__inv__",
             {
                 {
-                    ":op/inv_i",
+                    "std:op/inv_i",
                     StaticFuncTypeResolver::create({}, {{Type::Int32(), false}}, Type::Int32()),
                 },
                 {
-                    ":op/inv_l",
+                    "std:op/inv_l",
                     StaticFuncTypeResolver::create({}, {{Type::Int64(), false}}, Type::Int64()),
                 },
             }),
@@ -1923,7 +1923,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "extent_of",
             {
                 {
-                    ":op/extent_of",
+                    "std:op/extent_of",
                     extentOfResolver(),
                 },
             }),
@@ -1971,7 +1971,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__iter__",
             {
                 {
-                    ":struct/iter_str",
+                    "std:struct/iter_str",
                     DynamicFuncTypeResolver::create(
                         {{0, {}}, {1, {false}}},
                         "<> (s: string) => string[]",
@@ -2001,16 +2001,16 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                 {
                     // The function form of the same slice node the subscript lowers to; see
                     // coreSliceFunctionResolver for the calls each of the two answers.
-                    ":op/slice_sub",
+                    "std:op/slice_sub",
                     coreSliceFunctionResolver(),
                 },
                 {
                     // The same slice over a string's code points or a Bytes' bytes: one axis, 0.
-                    ":op/slice_str",
+                    "std:op/slice_str",
                     stringSliceResolver(),
                 },
                 {
-                    ":op/slice_bytes",
+                    "std:op/slice_bytes",
                     bytesSliceResolver(),
                 },
             }),
@@ -2018,7 +2018,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__slice__",
             {
                 {
-                    ":op/slice_sub",
+                    "std:op/slice_sub",
                     // `t[a..b]`, `t[range(a, b, s)]`, `t[..b]`, `t[a..]`, `t[..]`: the slice of the
                     // first
                     // dimension a subscript writes (design principles 5.4). The call is the
@@ -2045,11 +2045,11 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         staticSliceRejection),
                 },
                 {
-                    ":op/slice_str",
+                    "std:op/slice_str",
                     stringSliceResolver(),
                 },
                 {
-                    ":op/slice_bytes",
+                    "std:op/slice_bytes",
                     bytesSliceResolver(),
                 },
             }),
@@ -2065,7 +2065,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__copy_arr__",
             {
                 {
-                    ":struct/copy_arr",
+                    "std:struct/copy_arr",
                     DynamicFuncTypeResolver::create(
                         {{0, {}}, {1, {false}}},
                         "(arr: T[]) => T[]",
@@ -2086,7 +2086,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             "__append_owned__",
             {
                 {
-                    ":struct/append_arr_owned",
+                    "std:struct/append_arr_owned",
                     DynamicFuncTypeResolver::create(
                         {{1, {false}}, {1, {false}}},
                         "<value: T> (xs: T[]) => T[]",
@@ -2109,13 +2109,13 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         // with effects below: the counters are not a function of the arguments.
         OperatorGroup::create(
             "std::mem::blocks",
-            {{":op/mem_blocks", StaticFuncTypeResolver::create({}, {}, memBlocksStructType())}}),
+            {{"std:op/mem_blocks", StaticFuncTypeResolver::create({}, {}, memBlocksStructType())}}),
         // ======= Macros =======
         OperatorGroup::create(
             "__cmp__",
             {
                 {
-                    ":macro/cmp",
+                    "std:macro/cmp",
                     DynamicFuncTypeResolver::create(
                         {{0, {}}, {2, {false, false}}},
                         "(lhs: (arg1: T1, arg2: T2, ...) => R, rhs: (arg: R) => U) => U",

@@ -33,10 +33,10 @@ const gir = JSON.parse(input.stdout)
 const graph = gir.graphs.find((g) => g.name === 'snapshots')
 assert(graph, 'the snapshots graph is in the dump')
 const only = (label) => graph.nodes.filter((n) => n.label === label)
-const copying = only(':struct/append_arr')
-const inPlace = only(':struct/append_arr_owned')
+const copying = only('std:struct/append_arr')
+const inPlace = only('std:struct/append_arr_owned')
 assert(copying.length === 1, `one copying append, got ${copying.length}`)
 assert(inPlace.length === 1, `one in-place append, got ${inPlace.length}`)
-assert(only(':struct/copy_arr').length === 1, 'the in-place state still starts from its private copy')
+assert(only('std:struct/copy_arr').length === 1, 'the in-place state still starts from its private copy')
 }
 """

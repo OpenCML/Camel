@@ -228,7 +228,7 @@ bool readLoopStates(
                                             ? function->nodeBodyAs<rt::GCOperBody>(zipped)
                                             : nullptr;
             const std::span<const gc_node_ref_t> zipInputs = function->normInputsOf(zipped);
-            if (zipOper == nullptr || zipOper->uri() != ":struct/zip" || zipInputs.size() != 2) {
+            if (zipOper == nullptr || zipOper->uri() != "std:struct/zip" || zipInputs.size() != 2) {
                 why = "the loop's element is a pair and its array is not the zip of the values and "
                       "their tangents";
                 return false;
@@ -1889,7 +1889,7 @@ SplitGraph cutLoopGraph(
                 // so its rounds are the array's length, and the tape has one element for each.
                 draft.setInsertRegion(0);
                 const gc_node_ref_t rounds =
-                    draft.addOperNode(Type::Int64(), nullptr, ":struct/len_arr");
+                    draft.addOperNode(Type::Int64(), nullptr, "std:struct/len_arr");
                 draft.setNormInputs(rounds, std::span<const gc_node_ref_t>(&tapePort, 1));
                 draft.setInsertRegion(region);
                 const gc_node_ref_t tangentRead =

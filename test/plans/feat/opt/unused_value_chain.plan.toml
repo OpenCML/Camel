@@ -86,12 +86,12 @@ verify_script = '''
   seen.add(id);
   for(const s of preds.get(id)||[]) work.push(s);
  }
- const prints=g.nodes.filter(n=>n.label===':io/println');
+ const prints=g.nodes.filter(n=>n.label==='std:io/println');
  assert(prints.length===2,'an effect was dropped: '+prints.length+' prints left');
  assert(prints.every(n=>seen.has(n.id)),'a print is no longer reached from the exit, so it does not run');
  assert(byId.get(g.exit).kind==='GATE','the block value gate is gone; the value became the graph result');
  assert(g.edges.some(e=>e.target===g.exit&&(e.kind==='control'||e.kind==='sync')),'the terminal gate lost the chain it carries');
- assert(!g.nodes.some(n=>n.label===':op/add_l'||n.label===':op/sub_l'),'the unread value was kept whole instead of removed');
+ assert(!g.nodes.some(n=>n.label==='std:op/add_l'||n.label==='std:op/sub_l'),'the unread value was kept whole instead of removed');
 }
 '''
 

@@ -30,7 +30,7 @@ func hasInt(n: Node) => bool {
 func isIntAdd(n: Node) => bool {
     return match op(n) {
         case null => false
-        case o => op_name(o)->starts_with<':op/add'>
+        case o => op_name(o)->starts_with<'std:op/add'>
     }
 }
 

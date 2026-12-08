@@ -6,6 +6,7 @@
 #include "camel/core/context/frame.h"
 #include "camel/core/effect_trace.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/execute/pass/params.h"
 #include "camel/profile/operators.h"
@@ -232,12 +233,58 @@ std::optional<operator_t> ExecutorManager::find(const std::string &uri) const {
         }
         return op;
     };
+    bool coreProtocolMissed = false;
     {
         std::shared_lock lock(loadedExecutorsMutex);
         auto itExec = loadedExecutors.find(protocol);
         if (itExec != loadedExecutors.end()) {
-            return traced(itExec->second->find(uri.substr(pos + 1)));
+            if (auto op = itExec->second->find(uri.substr(pos + 1))) {
+                return traced(op);
+            }
+            // The core's operators are answered on the protocol the core takes, and their
+            // executor is the built-in one, which is registered under the empty name a core URI
+            // was written with: `std` is one module name, and its operators are filed in two
+            // places by kind (`std:op/…` in the built-in executor, `std:cxx::…` in the std
+            // library's), so a name the first does not answer is asked of the second here rather
+            // than spelled a second way at the call site.
+            if (protocol == camel::core::kCoreOperatorProtocol) {
+                if (auto itCore = loadedExecutors.find(""); itCore != loadedExecutors.end()) {
+                    return traced(itCore->second->find(uri.substr(pos + 1)));
+                }
+                // The built-in executor is loaded on first use like a module's, and the prelude's
+                // declarations are read while the module that owns it is still loading: it is not
+                // there to ask yet. The load below asks it; a name it does not answer is still
+                // "no operator", not "an operator nobody had to implement".
+                coreProtocolMissed = true;
+            } else {
+                return std::nullopt;
+            }
         }
+    }
+    if (coreProtocolMissed) {
+        static std::mutex coreLoadMutex;
+        std::lock_guard loadLock(coreLoadMutex);
+        {
+            std::shared_lock lock(loadedExecutorsMutex);
+            if (auto itCore = loadedExecutors.find(""); itCore != loadedExecutors.end()) {
+                return traced(itCore->second->find(uri.substr(pos + 1)));
+            }
+        }
+        if (!factoryRegistered("")) {
+            return std::nullopt;
+        }
+        try {
+            if (!context_ || !context_->importModule("")) {
+                return std::nullopt;
+            }
+        } catch (const camel::core::error::Diagnostic &) {
+            return std::nullopt; // no such module: the operator stays unknown
+        }
+        std::shared_lock lock(loadedExecutorsMutex);
+        if (auto itCore = loadedExecutors.find(""); itCore != loadedExecutors.end()) {
+            return traced(itCore->second->find(uri.substr(pos + 1)));
+        }
+        return std::nullopt;
     }
     if (!factoryRegistered(protocol)) {
         // An operator of a module the program has not imported: the global `exit` is implemented in

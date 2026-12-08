@@ -44,8 +44,8 @@ verify_script = '''
    M.set(id,v);return v};return JSON.stringify(W(g.exit))};
  const tl=T(G('left')),tr=T(G('right'));
  assert(tl===tr,'the two spellings are different graphs:\n'+tl+'\n'+tr);
- assert(tl.split(':op/add_d').length-1===1,'left: expected one add, got '+tl);
- assert(tl.split(':op/mul_d').length-1===1,'left: expected one multiply, got '+tl);
+ assert(tl.split('std:op/add_d').length-1===1,'left: expected one add, got '+tl);
+ assert(tl.split('std:op/mul_d').length-1===1,'left: expected one multiply, got '+tl);
  assert(tl.includes('"l":"6.0"'),'left: coefficient six missing');
  assert(!tl.includes('"l":"3.0"')&&!tl.includes('"l":"2.0"'),'left: an old coefficient survived');
 }
@@ -66,8 +66,8 @@ verify_script = '''
    M.set(id,v);return v};return JSON.stringify(W(g.exit))};
  const tl=T(G('left')),tr=T(G('right'));
  assert(tl===tr,'the two spellings are different graphs:\n'+tl+'\n'+tr);
- assert(tl.split(':op/add_d').length-1===1,'left: expected one add, got '+tl);
- assert(tl.split(':op/mul_d').length-1===1,'left: expected one multiply, got '+tl);
+ assert(tl.split('std:op/add_d').length-1===1,'left: expected one add, got '+tl);
+ assert(tl.split('std:op/mul_d').length-1===1,'left: expected one multiply, got '+tl);
  assert(tl.includes('"l":"6.0"'),'left: coefficient six missing');
 }
 '''
@@ -88,7 +88,7 @@ verify_script = '''
    M.set(id,v);return v};return JSON.stringify(W(g.exit))};
  const tl=T(G('left')),tr=T(G('right'));
  assert(tl===tr,'the two spellings are different graphs under safe_fp:\n'+tl+'\n'+tr);
- assert(tl.split(':op/mul_d').length-1===1,'left: expected one multiply, got '+tl);
+ assert(tl.split('std:op/mul_d').length-1===1,'left: expected one multiply, got '+tl);
  assert(tl.includes('"l":"6.0"'),'left: coefficient six missing');
 }
 '''
@@ -108,8 +108,8 @@ verify_script = '''
    const v={k:n.kind,l:n.label,t:n.outputType,i:[...(I.get(id)||new Map()).keys()].sort((a,b)=>a-b).map(i=>W(I.get(id).get(i)))};
    M.set(id,v);return v};return JSON.stringify(W(g.exit))};
  const s=T(G('subtract')),q=T(G('divide'));
- assert(s.split(':op/sub_d').length-1===1,'subtract was commuted: '+s);
- assert(q.split(':op/div_d').length-1===1,'divide was commuted: '+q);
+ assert(s.split('std:op/sub_d').length-1===1,'subtract was commuted: '+s);
+ assert(q.split('std:op/div_d').length-1===1,'divide was commuted: '+q);
  assert(s.includes('"l":"0.0"'),'subtract lost its zero: '+s);
 }
 '''
@@ -720,7 +720,7 @@ verify_script = '''
 ({input,assert})=>{
  const g=JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0];
 // four of the gradient and the scale of the inlined draw
- assert(g.nodes.filter(n=>[':op/add_d',':op/mul_d'].includes(n.label)).length===5,'gradient did not simplify');
+ assert(g.nodes.filter(n=>['std:op/add_d','std:op/mul_d'].includes(n.label)).length===5,'gradient did not simplify');
  for(const label of ['2.0','6.0','rand:next_key','rand:seed'])assert(g.nodes.filter(n=>n.label===label).length===1,label+' missing or duplicated');
 }
 '''
@@ -736,7 +736,7 @@ verify_script = '''
 ({input,assert})=>{
  const g=JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0];
 // four of the gradient and the scale of the inlined draw
- assert(g.nodes.filter(n=>[':op/add_d',':op/mul_d'].includes(n.label)).length===5,'gradient did not simplify');
+ assert(g.nodes.filter(n=>['std:op/add_d','std:op/mul_d'].includes(n.label)).length===5,'gradient did not simplify');
  for(const label of ['2.0','6.0','rand:next_key','rand:seed'])assert(g.nodes.filter(n=>n.label===label).length===1,label+' missing or duplicated');
 }
 '''
@@ -864,14 +864,14 @@ verify_script = '''
   }
   return [...out].map(byId);
  };
- const muls=nodes.filter(n=>n.label===':op/mul_d');
+ const muls=nodes.filter(n=>n.label==='std:op/mul_d');
  assert(muls.length===2,'the two scaled calls were not folded into products: '+muls.length);
- assert(!nodes.some(n=>n.label===':op/add_d'),'the doubled product was not folded');
+ assert(!nodes.some(n=>n.label==='std:op/add_d'),'the doubled product was not folded');
  assert(nodes.some(n=>n.label==='0.2'),'coefficient 0.2 missing');
  // The product is read only after the print it is ordered after, whichever kind carries the wait.
  for(const m of muls){
   const waits=orderedAfter(m);
-  assert(waits.some(w=>w.label===':io/println'),'the rewritten product is read before the effect it was ordered after');
+  assert(waits.some(w=>w.label==='std:io/println'),'the rewritten product is read before the effect it was ordered after');
  }
  // The two calls are ordered against each other, and the order lands on the statements: each calls'
  // print is a chain statement, so the second call's product waits on a print the first one's product
@@ -880,7 +880,7 @@ verify_script = '''
  // reads the prints and not the sums.
  const orderedApart=(a,b)=>{
   const waitedByA=new Set(orderedAfter(a).map(w=>w.id));
-  return orderedAfter(b).some(w=>w.label===':io/println'&&!waitedByA.has(w.id));
+  return orderedAfter(b).some(w=>w.label==='std:io/println'&&!waitedByA.has(w.id));
  };
  assert(orderedApart(muls[0],muls[1])||orderedApart(muls[1],muls[0]),'the two calls are not ordered against each other: neither call waits on an effect the other does not');
 }
@@ -1011,7 +1011,7 @@ verify_script = '''
 ({input,assert})=>{
  const d=JSON.parse(input.normalized.stdout);
  const g=name=>{const v=d.graphs.find(g=>g.name===name);assert(v,'missing '+name);return v};
- const ops=name=>g(name).nodes.filter(n=>n.label.startsWith(':op/')||n.label.startsWith('tensor:')).length;
+ const ops=name=>g(name).nodes.filter(n=>n.label.startsWith('std:op/')||n.label.startsWith('tensor:')).length;
  for(const name of ['int_zero','int_sub_self','div_one','neg_neg'])
    assert(ops(name)===0,name+': law did not fire ('+ops(name)+' operators left)');
  // The two array laws leave a function that is the identity, and its caller then takes the value

@@ -143,24 +143,24 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         add("tensor:sum", Kind::WholeReduction, "sum_all");
         add("tensor:mean", Kind::WholeReduction, "mean_all");
         // The core view declaration takes the source, axis, start, end, step and written mask.
-        add(":op/slice_sub", Kind::CoreSlice, "reindex", DType::F32, 0b111110);
+        add("std:op/slice_sub", Kind::CoreSlice, "reindex", DType::F32, 0b111110);
         add(":op/atof", Kind::ArrayConversion);
         for (const char *uri : {":op/atoi", ":op/atol", ":op/atod", ":op/atobf", ":op/atof6"})
             add(uri, Kind::UnsupportedArrayConversion);
         add(":op/ltod", Kind::IntegerToDouble, "cast_i64_f64");
         add(":op/ftod", Kind::FloatToDouble);
         add(":op/dtof", Kind::DoubleToFloat);
-        add(":op/add_d", Kind::ScalarArithmetic, "scalar_add", DType::F64);
-        add(":op/sub_d", Kind::ScalarArithmetic, "scalar_sub", DType::F64);
-        add(":op/mul_d", Kind::ScalarArithmetic, "scalar_mul", DType::F64);
-        add(":op/div_d", Kind::ScalarArithmetic, "scalar_div", DType::F64);
-        add(":op/neg_d", Kind::ScalarArithmetic, "scalar_neg", DType::F64);
+        add("std:op/add_d", Kind::ScalarArithmetic, "scalar_add", DType::F64);
+        add("std:op/sub_d", Kind::ScalarArithmetic, "scalar_sub", DType::F64);
+        add("std:op/mul_d", Kind::ScalarArithmetic, "scalar_mul", DType::F64);
+        add("std:op/div_d", Kind::ScalarArithmetic, "scalar_div", DType::F64);
+        add("std:op/neg_d", Kind::ScalarArithmetic, "scalar_neg", DType::F64);
         add("math:sqrt_d", Kind::ScalarArithmetic, "scalar_sqrt", DType::F64);
-        add(":op/add_f", Kind::ScalarArithmetic, "scalar_add");
-        add(":op/sub_f", Kind::ScalarArithmetic, "scalar_sub");
-        add(":op/mul_f", Kind::ScalarArithmetic, "scalar_mul");
-        add(":op/div_f", Kind::ScalarArithmetic, "scalar_div");
-        add(":op/neg_f", Kind::ScalarArithmetic, "scalar_neg");
+        add("std:op/add_f", Kind::ScalarArithmetic, "scalar_add");
+        add("std:op/sub_f", Kind::ScalarArithmetic, "scalar_sub");
+        add("std:op/mul_f", Kind::ScalarArithmetic, "scalar_mul");
+        add("std:op/div_f", Kind::ScalarArithmetic, "scalar_div");
+        add("std:op/neg_f", Kind::ScalarArithmetic, "scalar_neg");
         return table;
     }();
     const auto found = lowerings.find(oper);
@@ -1346,7 +1346,7 @@ class Compiler {
                             throw std::runtime_error(
                                 "a member read's member has to be known when specializing");
                         size_t index = 0;
-                        if (uri == ":op/access_key") {
+                        if (uri == "std:op/access_key") {
                             const auto *key = std::get_if<std::string>(&*member.constant);
                             if (key == nullptr)
                                 throw std::runtime_error(

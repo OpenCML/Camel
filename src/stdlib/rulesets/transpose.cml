@@ -1166,7 +1166,7 @@ func index_into::<T>(x: T[], i: int) => T {
 }
 
 /// `xs` with `delta` added at position `i`: the write a transposed read needs. Private to this module.
-#op(':tangent/scatter_add_arr')
+#op('std:tangent/scatter_add_arr')
 func scatter_into::<T>(xs: T[], i: int, delta: T) => T[] panic
 
 /// `n` zeros of the cotangent's own element type, in a rank-one array: the base a transposed read
@@ -1187,7 +1187,7 @@ func zeros_of::<T>(ct: T, n: int) => T[] when is_float::<T>() {
 /// `n` zeros of an element that is not a number, in a rank-one array: a record's members are zeroed one
 /// by one, and an array member takes the shape of the cotangent's own member. The cotangent is the
 /// witness of that shape, so the zeros read nothing of the array the cotangent comes back through.
-#op(':tangent/zeros_n')
+#op('std:tangent/zeros_n')
 func zeros_n::<T>(ct: T, n: int) => T[] panic
 
 /// The base a transposed read of one element scatters into, at any element type: the zeros of
@@ -1251,12 +1251,12 @@ export rule idx_arr_t::<T, X, I, A>(xs: X, i: I, at: A) when is_float::<T>() { i
 /// (`#op`), not a function with a body, because the third word is an operand the law receives rather
 /// than a written dimension -- a subscript spells an axis by where its dots are.
 /// @example index_into_axis([[1.0, 2.0], [3.0, 4.0]], 0, 1)    // [1.0, 3.0]
-#op(':op/idx_arr')
+#op('std:op/idx_arr')
 func index_into_axis::<T>(x: T[...], i: int, at: int) => T[...] panic
 
 /// `xs` with `delta` added at position `i` along `at`: the write a transposed read on a dimension
 /// that is not the first needs. Private to this module, like `scatter_into` above.
-#op(':tangent/scatter_add_arr')
+#op('std:tangent/scatter_add_arr')
 func scatter_into_axis::<T>(xs: T[...], i: int, delta: T[...], at: int) => T[...] panic
 
 /// The transpose of `xs[.., i]`: `ct` at position `i` along the named dimension, zero everywhere
@@ -1273,7 +1273,7 @@ export rule idx_arr_axis_t::<T, I, A, E>(xs: T[...], i: I, axis: A, extents: E)
 // ---- the transpose rule of a copy of an array ----
 
 /// A copy of an array (`:struct/copy_arr`), declared privately for this ruleset.
-#op(':struct/copy_arr')
+#op('std:struct/copy_arr')
 func copy_arr::<T>(xs: T[...]) => T[...] panic
 
 /// The cotangent of a copy is the cotangent: nothing moved.
@@ -1288,11 +1288,11 @@ export rule copy_arr_t::<T, X>(xs: X) { copy_arr(xs) => func (ct: T[...]) {
 // core's own `:tangent/init_arr` and `:tangent/last_arr`, declared privately for this ruleset.
 
 /// All but the last element of the cotangent of an appended array.
-#op(':tangent/init_arr')
+#op('std:tangent/init_arr')
 func init_of::<T>(dy: T[]) => T[] panic
 
 /// The last element of the cotangent of an appended array.
-#op(':tangent/last_arr')
+#op('std:tangent/last_arr')
 func last_of::<T>(dy: T[]) => T panic
 
 /// The cotangents of `xs->append<value>`: the array's, and the value's.
@@ -1309,7 +1309,7 @@ export rule append_t::<T, X, V>(xs: X, value: V) { append<value>(xs) => func (ct
 
 /// The core's slice node, six words, declared privately for this ruleset: the slice of the cotangent
 /// each part of a join receives.
-#op(':op/slice_sub')
+#op('std:op/slice_sub')
 func slice::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: int) => T[...] panic
 
 /// The cotangents of `concat_stated(a, b, axis, ea, eb)`: the slice of `ct` that is `a`'s and the slice that is
@@ -1349,12 +1349,12 @@ export rule reshape_stated_t::<T, X, D, E>(t: X, shape: D, extents: E) when is_f
 // the law reads that word and builds `like` from it: the same arrangement as `take_stated`.
 
 /// The reverse of a slice, declared privately for this ruleset: `like` is the parent's shape.
-#op(':tangent/scatter_slice_arr')
+#op('std:tangent/scatter_slice_arr')
 func scatter_slice::<T>(dx: T[...], like: T[...], axis: int, start: int, end: int, step: int, written: int) => T[...] panic
 
 /// `slice(t, axis, start, end, step, written, extents)`: the call form of `:op/slice_sub` with the
 /// parent's extents stated as a seventh word, and the left side this rule is filed under.
-#op(':op/slice_sub')
+#op('std:op/slice_sub')
 func slice_stated::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: int, extents: int[]) => T[...] panic
 
 /// The cotangent of `slice_stated(t, axis, start, end, step, written, extents)`: `ct` placed back at the
@@ -1380,7 +1380,7 @@ export rule slice_stated_t::<T, X, A, B, E, S, W, L>(t: X, axis: A, start: B, en
 // so it can be declared here, privately, like `scatter_into` above.
 
 /// `take(t, indices)`'s adjoint: `dy` added back at the rows the indices name, along the first axis.
-#op(':tangent/scatter_take_arr')
+#op('std:tangent/scatter_take_arr')
 func scatter_rows::<T>(xs: T[...], indices: int[...], delta: T[...], axis: int) => T[...] panic
 
 /// `n` zeros of the cotangent's own element type, in the shape the forward half stated: the base a
@@ -1621,7 +1621,7 @@ export rule pow_d_t(x: float, y: float) { pow_d(x, y) => func (ct: float) {
 //
 // The engine's rule for this operator is not the same rule as the array one and it is narrower:
 // `lib/std/builtin/operators/derivative.cpp#powVjp` refuses a non-constant exponent by name
-// ("Derivative of ':op/pow_d' requires a constant exponent") and answers the base's cotangent
+// ("Derivative of 'std:op/pow_d' requires a constant exponent") and answers the base's cotangent
 // only -- `dy * (n * a ^ (n - 1))`. The grouping is that one: the slope `w * x ^ (w - 1)` is
 // built first and the cotangent multiplies it, which is the same product `pow_d_t` writes above
 // and is not the same register as `ct * w * x ^ (w - 1)`.

@@ -21,7 +21,7 @@ expect_stdout_exact = "[2]\n2\n2\n[2]\n"
 [[tests]]
 name = "index"
 args = ["--arg", "mode=1", "${case}", "${backend}"]
-expect_stderr_contains = ["RuntimeDiag::HostArrayAccess", "Host operator ':op/idx_arr'", "CUDA device 7", "host_array_access.cml:11:33"]
+expect_stderr_contains = ["RuntimeDiag::HostArrayAccess", "Host operator 'std:op/idx_arr'", "CUDA device 7", "host_array_access.cml:11:33"]
 
 [[tests]]
 name = "print"

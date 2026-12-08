@@ -62,7 +62,7 @@ struct RuleKey {
 /// words, instead of being derivable. The list is printed (`ruleKeyExceptionLines`) wherever the
 /// ruleset index is reported: an exception that nobody reads is the same as a wrong answer.
 struct RuleKeyException {
-    std::string uri;   // the operator, e.g. ":op/idx_arr"
+    std::string uri;   // the operator, e.g. "std:op/idx_arr"
     std::string head;  // the spelling its rule's left side is written with, e.g. "index_into"
     uint32_t arity = 0;
     std::string why; // why the key cannot be derived, in one sentence

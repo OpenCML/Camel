@@ -39,23 +39,23 @@ namespace {
 struct F64 {
     static Type *type() { return Type::Float64(); }
     static slot_t value(double v) { return toSlot<Float64>(v); }
-    static constexpr std::string_view add = ":op/add_d";
-    static constexpr std::string_view sub = ":op/sub_d";
-    static constexpr std::string_view mul = ":op/mul_d";
-    static constexpr std::string_view div = ":op/div_d";
-    static constexpr std::string_view neg = ":op/neg_d";
-    static constexpr std::string_view pow = ":op/pow_d";
+    static constexpr std::string_view add = "std:op/add_d";
+    static constexpr std::string_view sub = "std:op/sub_d";
+    static constexpr std::string_view mul = "std:op/mul_d";
+    static constexpr std::string_view div = "std:op/div_d";
+    static constexpr std::string_view neg = "std:op/neg_d";
+    static constexpr std::string_view pow = "std:op/pow_d";
 };
 
 struct F32 {
     static Type *type() { return Type::Float32(); }
     static slot_t value(double v) { return toSlot<Float32>(static_cast<Float32>(v)); }
-    static constexpr std::string_view add = ":op/add_f";
-    static constexpr std::string_view sub = ":op/sub_f";
-    static constexpr std::string_view mul = ":op/mul_f";
-    static constexpr std::string_view div = ":op/div_f";
-    static constexpr std::string_view neg = ":op/neg_f";
-    static constexpr std::string_view pow = ":op/pow_f";
+    static constexpr std::string_view add = "std:op/add_f";
+    static constexpr std::string_view sub = "std:op/sub_f";
+    static constexpr std::string_view mul = "std:op/mul_f";
+    static constexpr std::string_view div = "std:op/div_f";
+    static constexpr std::string_view neg = "std:op/neg_f";
+    static constexpr std::string_view pow = "std:op/pow_f";
 };
 
 // The two narrow widths are floats too, and a float's tangent space is itself: a space asks them
@@ -64,13 +64,13 @@ struct F32 {
 struct BF16 {
     static Type *type() { return Type::BFloat16(); }
     static slot_t value(double v) { return halfFromFloat<BFloat16>(static_cast<float>(v)); }
-    static constexpr std::string_view add = ":op/add_bf";
+    static constexpr std::string_view add = "std:op/add_bf";
 };
 
 struct F16 {
     static Type *type() { return Type::Float16(); }
     static slot_t value(double v) { return halfFromFloat<Float16>(static_cast<float>(v)); }
-    static constexpr std::string_view add = ":op/add_f6";
+    static constexpr std::string_view add = "std:op/add_f6";
 };
 
 template <typename F>
@@ -186,11 +186,11 @@ void appendArrayVjp(VjpBuilder &b, const VjpCall &call) {
     const auto *tangentArray = tt::as_ptr<type::ArrayType>(tangentType);
     const auto dy            = *b.gradientOf(call.output);
     const std::array<vjp_node_t, 1> split{dy};
-    b.accumulateGradient(call.inputs[0], b.addOper(tangentType, ":tangent/init_arr", split));
+    b.accumulateGradient(call.inputs[0], b.addOper(tangentType, "std:tangent/init_arr", split));
     if (!call.withInputs.empty()) {
         b.accumulateGradient(
             call.withInputs[0],
-            b.addOper(tangentArray->elemType(), ":tangent/last_arr", split));
+            b.addOper(tangentArray->elemType(), "std:tangent/last_arr", split));
     }
 }
 
@@ -226,15 +226,14 @@ void idxArrayVjp(VjpBuilder &b, const VjpCall &call) {
     }
     const auto dy = b.gradientOf(call.output);
     const std::array<vjp_node_t, 1> zeroInputs{call.inputs[0]};
-    const vjp_node_t zero =
-        b.addOper(tangentType, ":tangent/zeros_arr", zeroInputs);
+    const vjp_node_t zero = b.addOper(tangentType, "std:tangent/zeros_arr", zeroInputs);
     std::vector<vjp_node_t> scatterInputs{zero, call.inputs[1], *dy};
     if (call.inputs.size() > 2) {
         scatterInputs.push_back(call.inputs[2]);
     }
     b.accumulateGradient(
         call.inputs[0],
-        b.addOper(tangentType, ":tangent/scatter_add_arr", scatterInputs));
+        b.addOper(tangentType, "std:tangent/scatter_add_arr", scatterInputs));
 }
 
 // y = t[idx]: the positions the indices name, taken along the axis the call names, 0 -- the first
@@ -261,13 +260,14 @@ void idxTakeArrayVjp(VjpBuilder &b, const VjpCall &call) {
     }
     const auto dy = b.gradientOf(call.output);
     const std::array<vjp_node_t, 1> zeroInputs{call.inputs[0]};
-    const vjp_node_t zero = b.addOper(tangentType, ":tangent/zeros_arr", zeroInputs);
+    const vjp_node_t zero = b.addOper(tangentType, "std:tangent/zeros_arr", zeroInputs);
     std::vector<vjp_node_t> scatter{zero, call.inputs[1], *dy};
     if (call.inputs.size() > 2) {
         scatter.push_back(call.inputs[2]);
     }
     b.accumulateGradient(
-        call.inputs[0], b.addOper(tangentType, ":tangent/scatter_take_arr", scatter));
+        call.inputs[0],
+        b.addOper(tangentType, "std:tangent/scatter_take_arr", scatter));
 }
 
 // `staticInt(b, n)`: an int constant of the gradient graph, for a fixed argument a rule emits.
@@ -291,20 +291,18 @@ void concatArrayVjp(VjpBuilder &b, const VjpCall &call) {
         return;
     }
     const std::array<vjp_node_t, 1> xs{call.inputs[0]};
-    const vjp_node_t split = b.addOper(Type::Int64(), ":struct/len_arr", xs);
+    const vjp_node_t split = b.addOper(Type::Int64(), "std:struct/len_arr", xs);
     const std::array<vjp_node_t, 1> upstream{*dy};
-    const vjp_node_t end = b.addOper(Type::Int64(), ":struct/len_arr", upstream);
+    const vjp_node_t end = b.addOper(Type::Int64(), "std:struct/len_arr", upstream);
     // The mask of a slice: bit 0 the end, bit 1 the start. The prefix writes both bounds; the
     // suffix starts at len(xs) and ends at the upstream gradient's own length. A slice node's
     // second argument is the axis, and both halves are rank-1: 0.
     const std::array<vjp_node_t, 6> prefix{
         *dy, staticInt(b, 0), staticInt(b, 0), split, staticInt(b, 1), staticInt(b, 3)};
-    b.accumulateGradient(
-        call.inputs[0], b.addOper(tangentType, ":op/slice_sub", prefix));
+    b.accumulateGradient(call.inputs[0], b.addOper(tangentType, "std:op/slice_sub", prefix));
     const std::array<vjp_node_t, 6> suffix{
         *dy, staticInt(b, 0), split, end, staticInt(b, 1), staticInt(b, 2)};
-    b.accumulateGradient(
-        call.inputs[1], b.addOper(tangentType, ":op/slice_sub", suffix));
+    b.accumulateGradient(call.inputs[1], b.addOper(tangentType, "std:op/slice_sub", suffix));
 }
 
 // A slice of an array — the subscript `xs[a:b:s]` and the call `slice(xs, axis, a, b, s)`
@@ -336,7 +334,8 @@ void scatterSliceArray(
     const std::array<vjp_node_t, 7> inputs{
         *dy, call.inputs[0], axis, start, end, step, written};
     b.accumulateGradient(
-        call.inputs[0], b.addOper(tangentType, ":tangent/scatter_slice_arr", inputs));
+        call.inputs[0],
+        b.addOper(tangentType, "std:tangent/scatter_slice_arr", inputs));
 }
 
 // `xs[a:b:s]` and `slice(xs, axis, a, b, s)`: the value, the axis, the two bounds, the step and
@@ -415,7 +414,7 @@ void scatterAddArrayVjp(VjpBuilder &b, const VjpCall &call) {
             if (call.inputs.size() > 3) {
                 gather.push_back(call.inputs[3]);
             }
-            b.accumulateGradient(call.inputs[2], b.addOper(element, ":op/idx_arr", gather));
+            b.accumulateGradient(call.inputs[2], b.addOper(element, "std:op/idx_arr", gather));
         }
     }
 }
@@ -441,7 +440,8 @@ void scatterTakeArrayVjp(VjpBuilder &b, const VjpCall &call) {
                 take.push_back(call.inputs[3]);
             }
             b.accumulateGradient(
-                call.inputs[2], b.addOper(b.nodeType(call.inputs[2]), ":op/idx_take", take));
+                call.inputs[2],
+                b.addOper(b.nodeType(call.inputs[2]), "std:op/idx_take", take));
         }
     }
 }
@@ -465,7 +465,7 @@ void scatterSliceArrayVjp(VjpBuilder &b, const VjpCall &call) {
                 call.inputs[6]};
             b.accumulateGradient(
                 call.inputs[0],
-                b.addOper(b.nodeType(call.inputs[0]), ":op/slice_sub", slice));
+                b.addOper(b.nodeType(call.inputs[0]), "std:op/slice_sub", slice));
         }
     }
 }
@@ -538,7 +538,7 @@ vjp_node_t tangentAggregateOf(
     inputs.reserve(size + 1);
     inputs.push_back(b.addStatic(toSlot<Object *>(empty), tangent));
     inputs.insert(inputs.end(), fields.begin(), fields.end());
-    return b.addOper(tangent, ":op/fill", inputs);
+    return b.addOper(tangent, "std:op/fill", inputs);
 }
 
 vjp_node_t zeroTangentOf(VjpBuilder &b, Type *primal, vjp_node_t primalNode);
@@ -706,7 +706,7 @@ void castVjp(VjpBuilder &b, const VjpCall &call) {
         return;
     }
     const std::array<vjp_node_t, 1> inputs{*dy};
-    b.accumulateGradient(call.inputs[0], b.addOper(back, ":op/cast", inputs));
+    b.accumulateGradient(call.inputs[0], b.addOper(back, "std:op/cast", inputs));
 }
 
 template <typename F> void registerFloatRules(DerivativeRegistry &registry) {
@@ -748,40 +748,40 @@ void registerBuiltinDerivatives() {
     // A conversion between two tensor types is one operator now, not a node kind, and the four
     // float-width rules above are the same conversion written narrower: the rule reads the input's
     // type for the way back instead of being filed under a URI per pair of widths.
-    registry.setRule(":op/cast", castVjp);
-    registry.setRule(":op/idx_arr", idxArrayVjp);
+    registry.setRule("std:op/cast", castVjp);
+    registry.setRule("std:op/idx_arr", idxArrayVjp);
     // `t[idx]` takes whole slabs along the axis it names, so its adjoint scatters them back into
     // the array's gradient along the same axis.
-    registry.setRule(":op/idx_take", idxTakeArrayVjp);
+    registry.setRule("std:op/idx_take", idxTakeArrayVjp);
     // A slice of an array is a range of positions, so its adjoint is the range scatter of the
     // tangent array: the gradient of the elements the slice took goes back to their places.
-    registry.setRule(":op/slice_sub", sliceSubArrayVjp);
-    registry.setRule(":struct/concat_arr", concatArrayVjp);
-    registry.setRule(":struct/append_arr", appendArrayVjp);
+    registry.setRule("std:op/slice_sub", sliceSubArrayVjp);
+    registry.setRule("std:struct/concat_arr", concatArrayVjp);
+    registry.setRule("std:struct/append_arr", appendArrayVjp);
     // The form the loop-state rewrite uses (Builder::markLoopStateInPlace): the same call, so
     // the same rule - it reads the output's gradient and never the array's own value.
-    registry.setRule(":struct/append_arr_owned", appendArrayVjp);
+    registry.setRule("std:struct/append_arr_owned", appendArrayVjp);
     // The in-place form of a rebinding (`Builder::inPlaceRebindingOf`): an append whose appended
     // value is still the call's with input, so the value's gradient is the same last element.
     // The appended array is a value too: its gradient is the tail of the output's gradient.
     // The private copy a rewritten loop starts from is the identity on values: its gradient is
     // the gradient of the array it copied, unchanged.
-    registry.setRule(":struct/copy_arr", identityVjp);
+    registry.setRule("std:struct/copy_arr", identityVjp);
     // The tangent operators a first-order array gradient is built from: their rules are the
     // second-order rules of the array kind (see the block above). `:tangent/zeros_arr` has no
     // gradient to pass on: its values are the zero tangents of the elements of its input, so the
     // only thing it takes from that input is its length.
-    registry.setRule(":tangent/add_arr", addTangentArrayVjp);
-    registry.setRule(":tangent/zeros_arr", noGradient);
-    registry.setRule(":tangent/scatter_add_arr", scatterAddArrayVjp);
-    registry.setRule(":tangent/scatter_slice_arr", scatterSliceArrayVjp);
-    registry.setRule(":tangent/scatter_take_arr", scatterTakeArrayVjp);
+    registry.setRule("std:tangent/add_arr", addTangentArrayVjp);
+    registry.setRule("std:tangent/zeros_arr", noGradient);
+    registry.setRule("std:tangent/scatter_add_arr", scatterAddArrayVjp);
+    registry.setRule("std:tangent/scatter_slice_arr", scatterSliceArrayVjp);
+    registry.setRule("std:tangent/scatter_take_arr", scatterTakeArrayVjp);
     // A member read: the gradient of the member goes back to that member's place in the
     // aggregate's gradient, and the other members get the zero tangent (see the block above).
     // `:op/access` and `:op/access_key` are one read spelled two ways, and the rule reads which
     // member by the constant operand the call was written with, not by which URI it holds.
-    registry.setRule(":op/access", memberReadVjp);
-    registry.setRule(":op/access_key", memberReadVjp);
+    registry.setRule("std:op/access", memberReadVjp);
+    registry.setRule("std:op/access_key", memberReadVjp);
 
     registry.setTangentSpace(TypeCode::Float64, floatTangentSpace<F64>());
     registry.setTangentSpace(TypeCode::Float32, floatTangentSpace<F32>());
@@ -790,13 +790,13 @@ void registerBuiltinDerivatives() {
     // Arrays have no entry of their own either: their tangent is the array of their elements'
     // tangents, and adding two of them is elementwise (design principles 9.9).
     TangentSpace arraySpace;
-    arraySpace.addUri       = ":tangent/add_arr";
-    arraySpace.zerosLikeUri = ":tangent/zeros_arr";
+    arraySpace.addUri       = "std:tangent/add_arr";
+    arraySpace.zerosLikeUri = "std:tangent/zeros_arr";
     // One position's gradient goes back to its place by slot: the core's arrays hold their
     // elements one slot each, and a position on a deeper dimension takes the slab along it, which
     // the same scatter places (`:tangent/scatter_add_arr(base, i, delta[, axis])`, save that the
     // reverse loop scatters the element a round took, the first dimension's, so it writes no
     // axis).
-    arraySpace.scatterUri = ":tangent/scatter_add_arr";
+    arraySpace.scatterUri = "std:tangent/scatter_add_arr";
     registry.setTangentSpace(TypeCode::Array, std::move(arraySpace));
 }

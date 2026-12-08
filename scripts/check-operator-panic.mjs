@@ -15,7 +15,7 @@
  *      keyword written beside `pure` and `uses` (`src/stdlib/**\/*.cml`);
  *   2. the C++ entrance, `CppRegistration`'s second argument, which is required and has no default
  *      (`src/kernel/ops/include/camel/ops/operator_record.h`), written as a call with literals;
- *   3. the same entrance written as a table of `CppPanicStatement` entries, `{":op/add_i", false}`,
+ *   3. the same entrance written as a table of `CppPanicStatement` entries, `{"std:op/add_i", false}`,
  *      which a loop hands to `CppRegistration` (`src/stdlib/std/builtin/executors/builtin_semantics.cpp`).
  *      A table is read by its entry type, because the type is what says that a boolean beside a
  *      URI is the `panic` answer and not some other flag. The URIs and the answers are literals in

@@ -189,7 +189,7 @@
         {
           "id": "g1n1",
           "kind": "OPER",
-          "label": ":op/tag_is_error",
+          "label": "std:op/tag_is_error",
           "origin": "<ORIGIN>",
           "outputType": "bool",
           "roles": [],
@@ -227,7 +227,7 @@
         {
           "id": "g1n3",
           "kind": "OPER",
-          "label": ":op/tag_error_value",
+          "label": "std:op/tag_error_value",
           "origin": "<ORIGIN>",
           "outputType": "string",
           "region": "g1r2",
@@ -303,7 +303,7 @@
           ],
           "id": "g1n6",
           "kind": "OPER",
-          "label": ":io/println",
+          "label": "std:io/println",
           "origin": "<ORIGIN>",
           "outputType": "void",
           "roles": [

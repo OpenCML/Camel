@@ -699,9 +699,9 @@ void meanVjp(VjpBuilder &b, const VjpCall &call) {
         const bool narrow        = dyType != nullptr && dyType->code() == type::TypeCode::Float32;
         const vjp_node_t share   = narrow ? b.addOper(
                                                 type::Type::Float32(),
-                                                ":op/div_f",
+                                                "std:op/div_f",
                                                 std::array<vjp_node_t, 2>{*dy, atWidth})
-                                          : addFloatOper(b, ":op/div_d", {*dy, atWidth});
+                                          : addFloatOper(b, "std:op/div_d", {*dy, atWidth});
         b.accumulateGradient(x, addTensorOperFor(b, x, "tensor:broadcast_like", {share, x}));
     }
 }

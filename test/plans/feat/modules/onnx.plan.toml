@@ -420,7 +420,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "export_import_order"
-desc = "Importing onnx before tensor keeps a single tensor module (one operator registry), so inference still knows shapes: the export of the layer_norm/matmul graph reaches emission and writes a model. The lowering of `layer_norm` leaves a keeper in the graph, and what it leaves is a `GATE` -- one data port, one sync predecessor (design principles 3.3, edges.cn.md 5.3) -- which the export carries as the plain value it forwards, so the purity check no longer refuses the program. Until the keeper operator `:op/keep` was removed this case was the record of an exporter defect: the purity check read `impure operator ':op/keep'` and no model was written. What it pins now is the pair: the program says `exported`, exits 0, and leaves a model on disk that the importer reads back."
+desc = "Importing onnx before tensor keeps a single tensor module (one operator registry), so inference still knows shapes: the export of the layer_norm/matmul graph reaches emission and writes a model. The lowering of `layer_norm` leaves a keeper in the graph, and what it leaves is a `GATE` -- one data port, one sync predecessor (design principles 3.3, edges.cn.md 5.3) -- which the export carries as the plain value it forwards, so the purity check no longer refuses the program. Until the keeper operator `:op/keep` was removed this case was the record of an exporter defect: the purity check read `impure operator 'std:op/keep'` and no model was written. What it pins now is the pair: the program says `exported`, exits 0, and leaves a model on disk that the importer reads back."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_import_order.cml"
 args = ["${case}"]
@@ -434,7 +434,7 @@ const out = input.normalized.stdout
 const err = input.normalized.stderr + input.normalized.stdout
 assert(out.includes('exported'), `an accepted export must say it exported: ${out}`)
 assert(input.exit_code === 0, `the export must succeed: exit ${input.exit_code}, ${err}`)
-assert(!err.includes(':op/keep'), `no keeper operator may reach the exporter: ${err}`)
+assert(!err.includes('std:op/keep'), `no keeper operator may reach the exporter: ${err}`)
 const model = `${input.test_tmp}/export_import_order.onnx`
 assert(fs.existsSync(model), 'an accepted export must write the model')
 assert(fs.statSync(model).size > 0, 'the model must not be empty')
@@ -1156,7 +1156,7 @@ const refused = diags.filter((x) => x.data && x.data.name === 'RuntimeDiag::Tran
 assert(refused.length === 1, `expected exactly one TranslationRefused, got ${refused.length} of ${diags.length} diagnostic(s)`)
 const d = refused[0]
 assert(d.data.name === 'RuntimeDiag::TranslationRefused' && d.data.stage === 'pass:onnx::export_model', `unexpected diagnostic ${d.data.name} at stage ${d.data.stage}`)
-assert(d.message.includes("impure operator ':io/println' cannot be exported"), `unexpected message: ${d.message}`)
+assert(d.message.includes("impure operator 'std:io/println' cannot be exported"), `unexpected message: ${d.message}`)
 assert(d.range.start.line === 11 && d.range.start.character === 4 && d.range.end.character > d.range.start.character, `unexpected range ${JSON.stringify(d.range)}`)
 assert(!fs.existsSync(path.join(input.test_tmp, 'pass_export_ctrl_effect.onnx')), 'a refused export must not write a model')
 }
@@ -1187,7 +1187,7 @@ const refused = diags.filter((x) => x.data && x.data.name === 'RuntimeDiag::Tran
 assert(refused.length === 1, `expected exactly one TranslationRefused, got ${refused.length} of ${diags.length} diagnostic(s)`)
 const d = refused[0]
 assert(d.data.name === 'RuntimeDiag::TranslationRefused' && d.data.stage === 'pass:onnx::export_model', `unexpected diagnostic ${d.data.name} at stage ${d.data.stage}`)
-assert(d.message.includes("impure operator ':io/println' cannot be exported"), `unexpected message: ${d.message}`)
+assert(d.message.includes("impure operator 'std:io/println' cannot be exported"), `unexpected message: ${d.message}`)
 assert(d.range.start.line === 11 && d.range.start.character === 4, `unexpected range ${JSON.stringify(d.range)}`)
 assert(!fs.existsSync(path.join(input.test_tmp, 'pass_export_ctrl_effect_callee.onnx')), 'a refused export must not write a model')
 }
@@ -2683,7 +2683,7 @@ expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
 expect_diagnostic_code = "0x0400000B"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 5
-expect_output_contains = ["impure operator ':io/println' cannot be exported", "the program is translated as a whole: its parameters are the model's inputs, its result the outputs"]
+expect_output_contains = ["impure operator 'std:io/println' cannot be exported", "the program is translated as a whole: its parameters are the model's inputs, its result the outputs"]
 expect_output_not_contains = ["onnx::export_model: wrote", ":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
@@ -3371,7 +3371,7 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
 expect_diagnostic_line = 16
 expect_diagnostic_column = 5
-expect_output_contains = ["impure operator ':io/println' cannot be exported"]
+expect_output_contains = ["impure operator 'std:io/println' cannot be exported"]
 expect_output_not_contains = ["PassInternalError", "did not settle", "defect of the compiler"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
@@ -3408,14 +3408,14 @@ envs = ["ONNX_OUT=${test_tmp}/export_collect_reverse.onnx"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::UnhandledError"
 expect_diagnostic_code = "0x04000051"
-expect_output_contains = ["':tangent/last_arr': the cotangent of an appended array is one-dimensional, this one has rank 2", "ExportUnsupported"]
+expect_output_contains = ["'std:tangent/last_arr': the cotangent of an appended array is one-dimensional, this one has rank 2", "ExportUnsupported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 async ({ input, assert }) => {
 const path = await import('path')
 const fs = await import('fs')
 const text = input.normalized.output
-assert(text.includes("':tangent/last_arr': the cotangent of an appended array is one-dimensional, this one has rank 2"), 'the refusal must name the operator that stops there and say why: ' + text)
+assert(text.includes("'std:tangent/last_arr': the cotangent of an appended array is one-dimensional, this one has rank 2"), 'the refusal must name the operator that stops there and say why: ' + text)
 assert(text.includes('ExportUnsupported'), 'the refusal must be the error value of the export_model call')
 assert(!text.includes('has no ONNX lowering at opset'), 'the generic message would send the reader after a lowering that cannot exist: ' + text)
 assert(!text.includes('PassInternalError') && !text.includes('no tensor element of type'), 'the shape is a diagnostic, not an internal error: ' + text)

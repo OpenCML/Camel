@@ -477,13 +477,13 @@ Value lowerSliceSub(const LowerContext &ctx) {
     if (!ctx.has(3)) {
         throw ExportError(
             std::format(
-                "':op/slice_sub': a slice node has at least 4 words (value, axis, start, end), "
+                "'std:op/slice_sub': a slice node has at least 4 words (value, axis, start, end), "
                 "this one has {}",
                 ctx.size()));
     }
     const auto facts = ctx.facts(0);
     if (!facts.shape) {
-        throw ExportError("':op/slice_sub' of a tensor of unknown rank is not supported");
+        throw ExportError("'std:op/slice_sub' of a tensor of unknown rank is not supported");
     }
     const int64_t rank   = static_cast<int64_t>(facts.shape->size());
     const int64_t rawAt  = ctx.constInt(1);
@@ -491,13 +491,15 @@ Value lowerSliceSub(const LowerContext &ctx) {
     if (at < 0 || at >= rank) {
         throw ExportError(
             std::format(
-                "':op/slice_sub': the axis {} is out of range for rank {}", rawAt, rank));
+                "'std:op/slice_sub': the axis {} is out of range for rank {}",
+                rawAt,
+                rank));
     }
     // A step that is not a constant would change the result's rank at run time, which no ONNX
     // Slice can do; a zero step is refused where the program is written, so it cannot be here.
     const int64_t step = ctx.has(4) ? ctx.constInt(4) : 1;
     if (step == 0) {
-        throw ExportError("':op/slice_sub': a slice step must not be 0");
+        throw ExportError("'std:op/slice_sub': a slice step must not be 0");
     }
     const int64_t written    = ctx.has(5) ? ctx.constInt(5) : 3;
     const bool wroteStart    = (written & 2) != 0;
@@ -629,7 +631,8 @@ Value lowerScatterSliceArr(const LowerContext &ctx) {
     if (ctx.size() < 7) {
         throw ExportError(
             std::format(
-                "':tangent/scatter_slice_arr': a scatter node has seven words (the gradient, the "
+                "'std:tangent/scatter_slice_arr': a scatter node has seven words (the gradient, "
+                "the "
                 "value the slice came from, the axis, the two bounds, the step and the mask), this "
                 "one has {}",
                 ctx.size()));
@@ -637,7 +640,7 @@ Value lowerScatterSliceArr(const LowerContext &ctx) {
     const auto facts = ctx.facts(1);
     if (!facts.shape) {
         throw ExportError(
-            "':tangent/scatter_slice_arr' of a value of unknown rank is not supported");
+            "'std:tangent/scatter_slice_arr' of a value of unknown rank is not supported");
     }
     const int64_t rank  = static_cast<int64_t>(facts.shape->size());
     const int64_t rawAt = ctx.constInt(2);
@@ -645,13 +648,13 @@ Value lowerScatterSliceArr(const LowerContext &ctx) {
     if (at < 0 || at >= rank) {
         throw ExportError(
             std::format(
-                "':tangent/scatter_slice_arr': the axis {} is out of range for rank {}",
+                "'std:tangent/scatter_slice_arr': the axis {} is out of range for rank {}",
                 rawAt,
                 rank));
     }
     const int64_t step = ctx.constInt(5);
     if (step == 0) {
-        throw ExportError("':tangent/scatter_slice_arr': a slice step must not be 0");
+        throw ExportError("'std:tangent/scatter_slice_arr': a slice step must not be 0");
     }
     const bool wroteStart = (ctx.constInt(6) & 2) != 0;
     // The element type of the gradient is the element type of the value the slice came from: the
@@ -913,14 +916,17 @@ Value lowerArrayIndex(const LowerContext &ctx) {
         // them from the value it reads.
         const auto facts = ctx.facts(0);
         if (!facts.shape) {
-            throw ExportError("':op/idx_arr' of a tensor of unknown rank is not supported");
+            throw ExportError("'std:op/idx_arr' of a tensor of unknown rank is not supported");
         }
         const int64_t rank  = static_cast<int64_t>(facts.shape->size());
         const int64_t rawAt = ctx.constInt(2);
         const int64_t at    = rawAt < 0 ? rawAt + rank : rawAt;
         if (at < 0 || at >= rank) {
             throw ExportError(
-                std::format("':op/idx_arr': the axis {} is out of range for rank {}", rawAt, rank));
+                std::format(
+                    "'std:op/idx_arr': the axis {} is out of range for rank {}",
+                    rawAt,
+                    rank));
         }
         tensor::StaticShape shape = *facts.shape;
         shape.erase(shape.begin() + static_cast<std::ptrdiff_t>(at));
@@ -1128,12 +1134,12 @@ Value lowerTangentScatterAddArr(const LowerContext &ctx) {
     const auto facts = ctx.facts(0);
     if (!facts.shape || facts.shape->empty()) {
         throw ExportError(
-            "':tangent/scatter_add_arr' of an array of unknown rank is not supported");
+            "'std:tangent/scatter_add_arr' of an array of unknown rank is not supported");
     }
     if (facts.shape->size() != 1) {
         throw ExportError(
             std::format(
-                "':tangent/scatter_add_arr' into an array of rank {}: this exporter writes the "
+                "'std:tangent/scatter_add_arr' into an array of rank {}: this exporter writes the "
                 "positions of a rank-1 array as one index each, and a scatter into a higher rank "
                 "adds "
                 "a whole slab whose ONNX indices are one coordinate tuple per element",
@@ -1141,14 +1147,14 @@ Value lowerTangentScatterAddArr(const LowerContext &ctx) {
     }
     if (!facts.dtype) {
         throw ExportError(
-            "':tangent/scatter_add_arr' of an array whose element type the model cannot state");
+            "'std:tangent/scatter_add_arr' of an array whose element type the model cannot state");
     }
     Emitter &e               = ctx.emitter();
     const auto index         = ctx.facts(1);
     const bool indexIsScalar = index.shape.has_value() && index.shape->empty();
     if (!indexIsScalar) {
         throw ExportError(
-            "':tangent/scatter_add_arr' at a position that is not one integer: this exporter "
+            "'std:tangent/scatter_add_arr' at a position that is not one integer: this exporter "
             "writes one position per node");
     }
     // `ScatterElements` takes the indices and the update in the data's rank: one position and one
@@ -1510,14 +1516,14 @@ Value lowerArrayTake(const LowerContext &ctx) {
     // inference would compute them.
     const auto facts = ctx.facts(0);
     if (!facts.shape) {
-        throw ExportError("':op/idx_take' of a tensor of unknown rank is not supported");
+        throw ExportError("'std:op/idx_take' of a tensor of unknown rank is not supported");
     }
     const int64_t rank  = static_cast<int64_t>(facts.shape->size());
     const int64_t rawAt = ctx.has(2) ? ctx.constInt(2) : 0;
     const int64_t at    = rawAt < 0 ? rawAt + rank : rawAt;
     if (at < 0 || at >= rank) {
         throw ExportError(
-            std::format("':op/idx_take': the axis {} is out of range for rank {}", rawAt, rank));
+            std::format("'std:op/idx_take': the axis {} is out of range for rank {}", rawAt, rank));
     }
     const auto indicesFacts = ctx.facts(1);
     const std::optional<int64_t> count =
@@ -1572,7 +1578,8 @@ LoweringRegistry::LoweringRegistry() {
     add("tensor:erf", sameTypeOp("Erf", 1));
     add("tensor:where", lowerWhere);
     // A type name applied to an array is the core's conversion (src/builtin/operators/array_convert.h).
-    for (const char *uri : {":op/atoi", ":op/atol", ":op/atof", ":op/atod", ":op/atobf", ":op/atof6"}) {
+    for (const char *uri :
+         {":op/atoi", ":op/atol", ":op/atof", ":op/atod", ":op/atobf", ":op/atof6"}) {
         add(uri, lowerCast);
     }
 
@@ -1618,45 +1625,45 @@ LoweringRegistry::LoweringRegistry() {
     // Builtin scalar operators (only reached when an operand depends on the model input).
     for (const char *suffix : {"i", "l", "f", "d"}) {
         const std::string t(suffix);
-        add(":op/add_" + t, scalarOp("Add", 2));
-        add(":op/sub_" + t, scalarOp("Sub", 2));
-        add(":op/mul_" + t, scalarOp("Mul", 2));
-        add(":op/div_" + t, scalarOp("Div", 2));
-        add(":op/neg_" + t, scalarOp("Neg", 1));
-        add(":op/lt_" + t, scalarCompare("Less", false));
-        add(":op/le_" + t, scalarCompare("LessOrEqual", false));
-        add(":op/gt_" + t, scalarCompare("Greater", false));
-        add(":op/ge_" + t, scalarCompare("GreaterOrEqual", false));
-        add(":op/eq_" + t, scalarCompare("Equal", false));
+        add("std:op/add_" + t, scalarOp("Add", 2));
+        add("std:op/sub_" + t, scalarOp("Sub", 2));
+        add("std:op/mul_" + t, scalarOp("Mul", 2));
+        add("std:op/div_" + t, scalarOp("Div", 2));
+        add("std:op/neg_" + t, scalarOp("Neg", 1));
+        add("std:op/lt_" + t, scalarCompare("Less", false));
+        add("std:op/le_" + t, scalarCompare("LessOrEqual", false));
+        add("std:op/gt_" + t, scalarCompare("Greater", false));
+        add("std:op/ge_" + t, scalarCompare("GreaterOrEqual", false));
+        add("std:op/eq_" + t, scalarCompare("Equal", false));
         // `!=` is `!(==)`: a scalar comparison's negation exports as `Equal` followed by `Not`,
         // so the table has one row for the equality and one for the negation, and none for a
         // not-equal node.
     }
-    add(":op/and", scalarOp("And", 2));
-    add(":op/or", scalarOp("Or", 2));
-    add(":op/not", scalarOp("Not", 1));
+    add("std:op/and", scalarOp("And", 2));
+    add("std:op/or", scalarOp("Or", 2));
+    add("std:op/not", scalarOp("Not", 1));
     for (const char *from : {"i", "l", "f", "d"}) {
         for (const char *to : {"i", "l", "f", "d"}) {
-            add(std::format(":op/{}to{}", from, to), lowerScalarCast);
+            add(std::format("std:op/{}to{}", from, to), lowerScalarCast);
         }
     }
-    add(":op/idx_arr", lowerArrayIndex);
+    add("std:op/idx_arr", lowerArrayIndex);
     // The take of an integer array, the second index form a subscript writes (design principles
     // 5.4): `t[idx]` is the take along the first dimension, `m[:, idx]` the same take along the
     // dimension it names, both one Gather.
-    add(":op/idx_take", lowerArrayTake);
+    add("std:op/idx_take", lowerArrayTake);
     // The core's own slice: the node `t[a:b:s]` and `slice(t, axis, a, b, s)` both build, for
     // any rank, any axis and any element type. It is the only slice the language has, so every
     // slice in a program reaches this lowering.
-    add(":op/slice_sub", lowerSliceSub, 10);
+    add("std:op/slice_sub", lowerSliceSub, 10);
     // The same operator's adjoint, which a training step's backward pass builds (the scatter is
     // the reverse of the forward slice, not a gradient operator of ONNX). It writes the positions
     // with `ScatterND` and computes them with `Range`, opset 11 operators, whose columns are
     // broadcast with an `Unsqueeze` that takes its axes as an input (opset 13).
-    add(":tangent/scatter_slice_arr", lowerScatterSliceArr, 13);
+    add("std:tangent/scatter_slice_arr", lowerScatterSliceArr, 13);
     // The zero tangent of an array: the array's shape stated as a value, filled with zeros of its
     // element type. It is what a reverse pass starts from before scattering a read's gradient back.
-    add(":tangent/zeros_arr", tangentZerosArrOp(), 9);
+    add("std:tangent/zeros_arr", tangentZerosArrOp(), 9);
     // The accumulator a reverse pass writes through: `delta` added into `base` at one position,
     // which is `ScatterElements`' `reduction="add"` -- an opset 16 operator, and the reason the
     // registration below names 16 rather than the 13 the other scatters take.

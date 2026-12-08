@@ -39,13 +39,13 @@ const inputs = (g, id, kind) =>
 const isConstant = (n) =>
     n.kind === 'DATA' &&
     (/^-?[0-9]+(\.[0-9]+)?$/.test(n.label) || n.label === 'true' || n.label === 'false' || /^'.*'$/.test(n.label))
-const isOperation = (n) => n.kind === 'OPER' && !n.label.startsWith(':io/') && !n.label.startsWith(':var/')
+const isOperation = (n) => n.kind === 'OPER' && !n.label.startsWith('std:io/') && !n.label.startsWith('std:var/')
 
 const main = graph('main')
 
 //// 1. the division over constants is left as written, where the function returns it.
 
-const division = main.nodes.find((n) => n.label === ':op/div_l')
+const division = main.nodes.find((n) => n.label === 'std:op/div_l')
 assert(
     division,
     'the division over constants is gone: the pass folded a constant expression that can only fault, ' +
@@ -67,10 +67,10 @@ assert(
 //// 2. the product beside it was replaced by the constant it computes.
 
 assert(
-    main.nodes.some((n) => n.label === ':op/mul_l') === false,
+    main.nodes.some((n) => n.label === 'std:op/mul_l') === false,
     "the product over two constants is still there: the round gave up on the node it could not replace",
 )
-const prints = main.nodes.filter((n) => n.label === ':io/println')
+const prints = main.nodes.filter((n) => n.label === 'std:io/println')
 assert(prints.length === 1, `the graph 'main' has ${prints.length} prints, not the one the source wrote`)
 const printed = inputs(main, prints[0].id, 'normal')
 assert(printed.length > 0, 'the print reads nothing')

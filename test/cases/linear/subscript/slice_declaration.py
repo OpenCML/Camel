@@ -29,7 +29,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[3]
 PROGRAM = HERE / "slice_positions.cml"
-SLICE = ":op/slice_sub"
+SLICE = "std:op/slice_sub"
 
 sys.path.insert(0, str(REPO_ROOT / "test" / "tools"))
 from camel_arg import camel_from_argv  # noqa: E402

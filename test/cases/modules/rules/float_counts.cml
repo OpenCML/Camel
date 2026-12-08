@@ -30,11 +30,11 @@ func countOf::<F>(p: F, function: string, operator: string) => int spelling {
 }
 
 export func report::<F>(p: F) => F! spelling sync {
-    println('combine', countOf(p, 'combine', ':op/add_d'), countOf(p, 'combine', ':op/mul_d'))
-    println('mixed', countOf(p, 'mixed', ':op/add_d'), countOf(p, 'mixed', ':op/mul_d'))
-    println('chain', countOf(p, 'chain', ':op/add_d'), countOf(p, 'chain', ':op/mul_d'))
-    println('double', countOf(p, 'double', ':op/add_d'), countOf(p, 'double', ':op/mul_d'))
-    println('granted_mixed', countOf(p, 'granted_mixed', ':op/add_d'), countOf(p, 'granted_mixed', ':op/mul_d'))
-    println('granted_chain', countOf(p, 'granted_chain', ':op/add_d'), countOf(p, 'granted_chain', ':op/mul_d'))
+    println('combine', countOf(p, 'combine', 'std:op/add_d'), countOf(p, 'combine', 'std:op/mul_d'))
+    println('mixed', countOf(p, 'mixed', 'std:op/add_d'), countOf(p, 'mixed', 'std:op/mul_d'))
+    println('chain', countOf(p, 'chain', 'std:op/add_d'), countOf(p, 'chain', 'std:op/mul_d'))
+    println('double', countOf(p, 'double', 'std:op/add_d'), countOf(p, 'double', 'std:op/mul_d'))
+    println('granted_mixed', countOf(p, 'granted_mixed', 'std:op/add_d'), countOf(p, 'granted_mixed', 'std:op/mul_d'))
+    println('granted_chain', countOf(p, 'granted_chain', 'std:op/add_d'), countOf(p, 'granted_chain', 'std:op/mul_d'))
     return p
 }

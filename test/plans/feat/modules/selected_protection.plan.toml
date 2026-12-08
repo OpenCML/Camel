@@ -401,7 +401,7 @@ tier = "slow"
 case = "../../../cases/modules/selected_protection/effect.cml"
 args = ["${case}", "policy::direct", "order=false", "faults=false", "std::jgir", "std::nop"]
 expect_exit = 0
-expect_output_contains = [":io/println"]
+expect_output_contains = ["std:io/println"]
 
 [[tests]]
 name = "dead_write.direct.answer"

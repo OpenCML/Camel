@@ -212,11 +212,11 @@ const Program *foldTypeOf(
     return program;
 }
 
-/// The console a case prints to. `println` in the prelude is `#op(':io/println')`
+/// The console a case prints to. `println` in the prelude is `#op('std:io/println')`
 /// (stdlib/prelude.cml), so a node with this uri is the program's own write of `stdout` and a node
 /// this file adds with the same uri writes it too: one resource, two writers, which is what the
 /// order check is about.
-constexpr const char *kPrintUri = ":io/println";
+constexpr const char *kPrintUri = "std:io/println";
 
 /// Where the program prints, and the graph the question belongs in: the check is per graph, so the
 /// splice goes where the write it conflicts with is. The search is the program's and not the root's
@@ -228,7 +228,7 @@ struct ConsoleWrite {
 };
 
 /// Whether `ref` is a node of `graph` that writes the console. `println` in the prelude is
-/// `#op(':io/println')` (stdlib/prelude.cml), so a node that names that operator writes `stdout`,
+/// `#op('std:io/println')` (stdlib/prelude.cml), so a node that names that operator writes `stdout`,
 /// and a node this file adds with the same uri writes it too: one resource, two writers. The
 /// question is the node's operator, asked of the graph's face, rather than a payload read.
 bool writesTheConsole(const camel::graph::GraphView &graph, gc_node_ref_t ref) {
@@ -410,7 +410,7 @@ gc_node_ref_t spliceCopyBetweenArms(
     auto &draft                  = transaction.edit();
     const GCNode *replaced       = arms.graph->node(arms.firstResult);
     camel::core::type::Type *type = replaced != nullptr ? replaced->dataType() : nullptr;
-    const gc_node_ref_t copy     = draft.addOperNode(type, nullptr, ":op/copy");
+    const gc_node_ref_t copy     = draft.addOperNode(type, nullptr, "std:op/copy");
     draft.setNormInputs(copy, std::span<const gc_node_ref_t>(&from, 1));
     draft.setNodeRegion(copy, arms.firstArm);
     // The branch reads the result of each arm after its selector.
@@ -490,7 +490,7 @@ LoopBodyRead findLoopBodyRead(const Program &program) {
                         continue;
                     }
                     const auto *oper = graph->nodeBodyAs<GCOperBody>(input);
-                    if (oper != nullptr && std::string_view(oper->uri()).rfind(":op/", 0) == 0) {
+                    if (oper != nullptr && std::string_view(oper->uri()).rfind("std:op/", 0) == 0) {
                         found.place      = ref;
                         found.outerValue = input;
                         break;
@@ -518,7 +518,7 @@ gc_node_ref_t spliceRead(
     if (read == nullptr || read->dataType() == nullptr) {
         return kInvalidNodeRef;
     }
-    const gc_node_ref_t copy = draft.addOperNode(read->dataType(), nullptr, ":op/copy");
+    const gc_node_ref_t copy = draft.addOperNode(read->dataType(), nullptr, "std:op/copy");
     draft.setNormInputs(copy, std::span<const gc_node_ref_t>(&from, 1));
     draft.setNodeRegion(copy, region);
     std::vector<gc_node_ref_t> inputs(
@@ -1608,7 +1608,7 @@ void buildSumGraph(GraphDraftGroup &group, const char *name, bool hole) {
     const gc_node_ref_t port = draft.addPortNode(camel::core::type::Type::Int32(), 0);
     draft.appendNormPort(port);
     const gc_node_ref_t sum =
-        draft.addOperNode(camel::core::type::Type::Int32(), nullptr, ":op/add_i");
+        draft.addOperNode(camel::core::type::Type::Int32(), nullptr, "std:op/add_i");
     const std::array<gc_node_ref_t, 2> inputs{port, hole ? kInvalidNodeRef : port};
     draft.setNormInputs(sum, std::span<const gc_node_ref_t>(inputs.data(), inputs.size()));
     draft.setExitNode(sum);
@@ -2154,7 +2154,7 @@ OperSelectionTestPass::apply(const camel::runtime::Program *program, std::ostrea
             session.edit(owner).edit().retargetOperNodeForTest(
                 chosen,
                 group,
-                camel::core::OperatorTable::instance().intern(":op/add_l"));
+                camel::core::OperatorTable::instance().intern("std:op/add_l"));
             out << "oper_selection: wrong: the write published it (no refusal)\n" << std::flush;
         } catch (const std::runtime_error &refused) {
             out << "oper_selection: wrong: refused: " << refused.what() << '\n' << std::flush;

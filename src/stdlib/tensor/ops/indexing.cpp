@@ -1151,7 +1151,7 @@ void registerCoreSliceIndexing() {
     // answers itself). A record declared before keeps its facts: the indexing joins that same
     // record, one minor version up (facts added to what the version declares, design 4.1).
     auto &table                       = camel::core::OperatorTable::instance();
-    const auto id                     = table.lookup(":op/slice_sub");
+    const auto id                     = table.lookup("std:op/slice_sub");
     const OperatorSemantics *declared = id ? table.semantics(*id) : nullptr;
     if (declared != nullptr && declared->indexing) {
         return; // published already: this runs where the module's operators are registered
@@ -1160,12 +1160,12 @@ void registerCoreSliceIndexing() {
     if (declared != nullptr) {
         record = *declared;
     } else {
-        record.key = OperatorKey::of(":op/slice_sub");
+        record.key = OperatorKey::of("std:op/slice_sub");
     }
     record.key.minor = std::max<uint16_t>(record.key.minor, 1);
     record.indexing  = indexingFrom(sliceIndexing);
     try {
-        table.declareSemantics(":op/slice_sub", std::move(record));
+        table.declareSemantics("std:op/slice_sub", std::move(record));
     } catch (const std::invalid_argument &e) {
         // A rejected declaration is a defect of this module: say so with the module's name.
         throw std::logic_error("module tensor: " + std::string(e.what()));

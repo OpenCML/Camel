@@ -124,7 +124,7 @@ async function pool(items, width, worker) {
 }
 
 // The reason a program was refused, with the names and numbers masked: `std::cml cannot print
-// main: the operator ':io/println'` and the same sentence about `:op/add_d` are one family, and so
+// main: the operator 'std:io/println'` and the same sentence about `:op/add_d` are one family, and so
 // are `128 bytes, over max_literal_bytes (64)` and its siblings.
 function reasonOf(text) {
     const match = text.match(/error\[[^\]]*(CmlUnsupportedConstruct|CmlBigConstant)\]:\s*(.+)/)

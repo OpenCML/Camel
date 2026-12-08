@@ -316,7 +316,7 @@ verify_script = """
     assert(tape, 'the program must export the make_tape graph')
     const pair = node(tape, tape.exit)
     assert(pair, 'the tape graph must have an exit node')
-    assert(pair.label === ':op/fill', 'the tape must construct the result tuple')
+    assert(pair.label === 'std:op/fill', 'the tape must construct the result tuple')
     const pullback = operand(tape, pair, 'normal', 2)
     const saved = operand(tape, pullback, 'context', 0)
     const twice = named('twice')
@@ -412,7 +412,7 @@ kind = "behavior"
 case = "../../../cases/modules/tiles/i64_slice_resident.cml"
 args = ["--devices", "cpu", "--arg", "on_device=false", "${case}", "tiles::compile", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ['"kernels":1', '"logical_bytes":72', '":op/slice_sub@1.1"', "[9007199254740993, -9007199254740995, -7]\n[-9007199254740995, -7]"]
+expect_stdout_contains = ['"kernels":1', '"logical_bytes":72', '"std:op/slice_sub@1.1"', "[9007199254740993, -9007199254740995, -7]\n[-9007199254740995, -7]"]
 timeout_ms = 10000
 
 [[tests]]
@@ -459,7 +459,7 @@ kind = "negative"
 case = "../../../cases/modules/tiles/reject_effect.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["unsupported or effectful operator ':io/println'"]
+expect_output_contains = ["unsupported or effectful operator 'std:io/println'"]
 verify_script = """
 ({ input, assert }) => {
 assert(!input.stdout.includes('BODY MUST NOT EXECUTE'), 'compilation executed an effect')
@@ -473,7 +473,7 @@ kind = "negative"
 case = "../../../cases/modules/tiles/branch_effect.cml"
 args = ["--devices", "cpu", "${case}"]
 expect_exit = 1
-expect_output_contains = ["unsupported or effectful operator ':io/println'"]
+expect_output_contains = ["unsupported or effectful operator 'std:io/println'"]
 verify_script = """
 ({ input, assert }) => {
 assert(!input.stdout.includes('effect must not run'), 'specialization executed a selected effect')
@@ -1711,7 +1711,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::GraphNoDeviceProgram"
 expect_diagnostic_code = "0x040001AA"
-expect_output_contains = ["'tiles:source' has no device program for 'noisy'", "unsupported or effectful operator ':io/println'"]
+expect_output_contains = ["'tiles:source' has no device program for 'noisy'", "unsupported or effectful operator 'std:io/println'"]
 expect_output_not_contains = ["RuntimeDiag::RuntimeError", "BODY MUST NOT EXECUTE"]
 timeout_ms = 30000
 
@@ -1964,7 +1964,7 @@ kind = "behavior"
 case = "../../../cases/modules/tiles/escaped_capture_write.cml"
 args = ["--devices", "cpu", "--arg", "n=4", "${case}", "tiles::compile", "std::gir", "std::fvm"]
 expect_exit = 0
-expect_stdout_contains = [":op/set_index", "20.0\n18.0\n30.0"]
+expect_stdout_contains = ["std:op/set_index", "20.0\n18.0\n30.0"]
 verify_script = """
 ({ input, assert }) => {
     const lines = input.stdout.split(String.fromCharCode(10))
@@ -1976,7 +1976,7 @@ verify_script = """
            lines.some(line => line.includes(port + ' -> ' + retain) && line.includes('type="NORM"')),
            'the second capture must be the retained original x')
     const maker = node('label="maker", type="FUNC"')
-    const writer = node('label=":op/set_index", type="OPER"')
+    const writer = node('label="std:op/set_index", type="OPER"')
     const original = lines.find(line => line.includes(' -> ' + maker) && line.includes('type="NORM"'))?.trim().split(' ')[0]
     assert(original && lines.some(line => line.includes(original + ' -> ' + writer) && line.includes('type="NORM"')),
            'maker and the value-producing indexed assignment must read the same original array')

@@ -7,7 +7,7 @@ digraph GraphIR {
         tooltip="() => int uses var console";
         O01 [label="EXIT", type="EXIT", style=dashed, shape=circle];
         N00 [label="Hello,\nCamel!", type="DATA", shape=circle, style=solid, value_type="string", tooltip="Hello, Camel!"];
-        N01 [label=":io/p\nrintln", type="OPER", shape=diamond, style=solid, value_type="string", tooltip=":io/println"];
+        N01 [label="std:io/p\nrintln", type="OPER", shape=diamond, style=solid, value_type="string", tooltip="std:io/println"];
         N02 [label="0", type="DATA", shape=circle, style=solid, value_type="int", tooltip="0"];
         N03 [label="GATE", type="GATE", shape=diamond, style=dashed, value_type="int", tooltip="GATE"];
         N03 -> O01 [label="0", type="EXIT", style=solid];

@@ -123,8 +123,8 @@ kind = "behavior"
 case = "../../../cases/compile/equality/negates_the_whole_comparison.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["label=\":op/eq\"", "label=\":op/not\""]
-expect_output_not_contains = ["label=\":op/ne\""]
+expect_stdout_contains = ["label=\"std:op/eq\"", "label=\"std:op/not\""]
+expect_output_not_contains = ["label=\"std:op/ne\""]
 [[tests]]
 name = "equality.collections_compare_by_content"
 desc = "A map and a set are compared by content -- same entries, same members, in any order -- and their `!=` is the negation of that comparison; the four back ends agree."
@@ -147,5 +147,5 @@ kind = "behavior"
 case = "../../../cases/compile/equality/collections_compare_by_content.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["label=\":coll/eq\"", "label=\":op/not\""]
+expect_stdout_contains = ["label=\"std:coll/eq\"", "label=\"std:op/not\""]
 expect_output_not_contains = ["coll/neq"]

@@ -11,9 +11,9 @@
 func main() sync {
     let n = 16
     let nums = (1 .. (n + 1))->to_array()
-    let actual = pairwise_fold(nums, func (acc: int, item: int) => int {
+    let actual = reduce(nums, func (acc: int, item: int) => int {
         acc + item
-    })
+    }, 0)
     let expected = n * (n + 1) / 2
 
     'sum = {}'->format<actual>->println

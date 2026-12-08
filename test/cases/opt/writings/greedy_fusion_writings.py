@@ -305,7 +305,7 @@ def main():
             "changes_the_graph: the transform left the canonical form alone, so every `same graph` "
             "below would be a `true` about nothing"
         )
-    elif ":op/mul" not in report:
+    elif "std:op/mul" not in report:
         failures.append(
             "changes_the_graph: the two forms differ, but the difference names no multiplication, "
             "so what the transform changed is not the pair it is supposed to choose"
@@ -357,7 +357,7 @@ def main():
                 failures.append(f"{name}: exit {code} for a `false` verdict")
             if "symmetric difference" not in report:
                 failures.append(f"{name}: a `false` without the symmetric difference")
-            if ":op/mul" not in report:
+            if "std:op/mul" not in report:
                 failures.append(
                     f"{name}: the two forms differ, and the difference names no multiplication, so "
                     f"it is not the choice of pair that parts them"

@@ -636,9 +636,9 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
                 stated ? 1 : 0,
                 stated.value_or(1.0));
         };
-        printCost("declared_eight", ":op/div_i");
+        printCost("declared_eight", "std:op/div_i");
         printCost("declared_one", blocks.front().uri);
-        printCost("silent", ":op/add_i");
+        printCost("silent", "std:op/add_i");
     }
     os << std::format("BLOCK_BODY store blocks={}\n", context_->blockPrograms().size());
     // How much of the naming work was done and how much came from the cache: a body with function

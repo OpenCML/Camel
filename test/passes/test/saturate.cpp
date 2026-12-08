@@ -41,7 +41,7 @@ namespace {
 template <typename T>
 std::vector<Rule> rulesFor(const char *suffix, camel::core::type::Type *type, uint16_t &nextId) {
     const auto find = [&](const char *name) {
-        const auto id = OperatorTable::instance().lookup(std::string(":op/") + name + "_" + suffix);
+        const auto id = OperatorTable::instance().lookup(std::string("std:op/") + name + "_" + suffix);
         return id ? *id : camel::core::kNoOper;
     };
     const auto add = find("add"), mul = find("mul");
@@ -199,8 +199,8 @@ void printOperatorCounts(
             }
             const auto uri = graph->nodeBodyAs<GCOperBody>(ref)->uri();
             waits += chainStandsAt(*graph, ref) ? 1 : 0;
-            adds += uri.starts_with(":op/add_");
-            muls += uri.starts_with(":op/mul_");
+            adds += uri.starts_with("std:op/add_");
+            muls += uri.starts_with("std:op/mul_");
         }
         os << "SATURATE " << name << " add=" << adds << " mul=" << muls << " waits=" << waits
            << "\n";

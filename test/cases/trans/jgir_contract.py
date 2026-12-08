@@ -87,7 +87,7 @@ assert duplicate.returncode == 0, duplicate.stderr
 found_duplicate = False
 for g in json.loads(duplicate.stdout)["graphs"]:
     for n in g["nodes"]:
-        if n["kind"] == "OPER" and n["label"] == ":op/add_l":
+        if n["kind"] == "OPER" and n["label"] == "std:op/add_l":
             inputs = [e for e in g["edges"] if e["target"] == n["id"] and e["kind"] == "normal"]
             assert len(inputs) == 2 and inputs[0]["source"] == inputs[1]["source"]
             assert {e["targetIndex"] for e in inputs} == {0, 1}

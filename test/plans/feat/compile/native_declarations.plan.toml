@@ -54,7 +54,7 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n')
-const operands = lines.filter((l) => l.includes('label=":op/idx_arr"'))
+const operands = lines.filter((l) => l.includes('label="std:op/idx_arr"'))
 assert(operands.length >= 2, `expected the index operator, got ${operands.length}`)
 assert(operands.some((l) => l.includes('value_type="int"')), `no int instance: ${operands.join(' | ')}`)
 assert(operands.some((l) => l.includes('value_type="string"')), `no string instance: ${operands.join(' | ')}`)
@@ -505,14 +505,14 @@ verify_script = """
 ({ input, assert }) => {
   const lines = input.normalized.stdout.split('\n')
   const opers = (uri) => lines.filter((l) => l.includes(`label="${uri}"`) && l.includes('type="OPER"'))
-  const pairs = opers(':op/sub_i').concat(opers(':op/add_l'))
-  assert(pairs.some((l) => l.includes('label=":op/sub_i"') && l.includes('value_type="i32"')),
+  const pairs = opers('std:op/sub_i').concat(opers('std:op/add_l'))
+  assert(pairs.some((l) => l.includes('label="std:op/sub_i"') && l.includes('value_type="i32"')),
     `no i32 subtraction: ${pairs.join(' | ')}`)
-  assert(pairs.some((l) => l.includes('label=":op/add_l"') && l.includes('value_type="int"')),
+  assert(pairs.some((l) => l.includes('label="std:op/add_l"') && l.includes('value_type="int"')),
     `no int addition: ${pairs.join(' | ')}`)
   const mismatched = pairs.filter((l) =>
-    (l.includes('label=":op/sub_i"') && l.includes('value_type="int"')) ||
-    (l.includes('label=":op/add_l"') && l.includes('value_type="i32"')))
+    (l.includes('label="std:op/sub_i"') && l.includes('value_type="int"')) ||
+    (l.includes('label="std:op/add_l"') && l.includes('value_type="i32"')))
   assert(mismatched.length === 0, `an operator of another element type was reached: ${mismatched.join(' | ')}`)
 }
 """

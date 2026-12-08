@@ -1129,20 +1129,19 @@ The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., x
 
 - Example: `[1, 2, 3]->fold<func (acc: int, x: int) => int { acc + x }, 0>` gives `6`
 
-#### `pairwise_fold`
+#### `reduce`
 
 ```camel
-pairwise_fold: (xs: T[], op: (a: T, b: T) => T) => T when is_array::<T[]>()
+reduce: (xs: T[], op: (a: T, b: T) => T, unit: T) => T when is_array::<T[]>()
 ```
 
 The elements combined by op as a balanced tree the number of elements fixes: the two halves of
-the array are combined on their own and then combined. The tree is the same on every back end,
-so the result is, floats included; op need not be associative, and the result then differs from
-the left to right of `fold`. The calls on the two halves do not depend on each other.
-A pairwise fold has no initial value, so an array of no elements has no result.
+the array are reduced on their own and then combined, and an empty array gives unit. The tree is
+the same on every back end, so the result is, floats included; op need not be associative, and
+the result then differs from the left to right of `fold`. The calls on the two halves do not
+depend on each other.
 
-- Failure: fault `InvalidArgument` when the array has no elements..
-- Example: `pairwise_fold([1, 2, 3, 4], func (a: int, b: int) => int { a + b })` gives `10`
+- Example: `reduce([1, 2, 3, 4], func (a: int, b: int) => int { a + b }, 0)` gives `10`
 
 #### `foreach`
 
@@ -1740,7 +1739,7 @@ written `#leaf` (`tag leaf on type`, design principles 6.2) is a leaf as a whole
 is made of: the tag is how a program says that a value of the type is one thing to walk, and
 not a place where its fields live.
 
-`tree_paths`, `tree_map`, `tree_fold` and `tree_unzip` are written here, with `match type`,
+`tree_paths`, `tree_map`, `tree_reduce` and `tree_unzip` are written here, with `match type`,
 `static for`/`static loop`, `fields`, `indices`, `typeof` and rest parameters: the walk is
 expanded at each call into ordinary access and fill nodes, with no function of its own per
 leaf type. Each exported function recurses itself. `unzip_at` stays: it is not a hand-off but
@@ -1782,16 +1781,16 @@ is that of the first tree.
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `tree_map<func (x: int) => int { x + 1 }>({ a: 1, b: (2, 3) })` gives `{ a: 2, b: (3, 4) }`
 
-#### `tree_fold`
+#### `tree_reduce`
 
 ```camel
-tree_fold: <f: (acc: R, leaf: A) => R> (t: T, init: R) => R
+tree_reduce: <f: (acc: R, leaf: A) => R> (t: T, init: R) => R
 ```
 
 Folds the leaves from the first to the last with f, starting from init.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `tree_fold<func (acc: int, x: int) => int { acc + x }>({ a: 1, b: (2, 3) }, 0)` gives `6`
+- Example: `tree_reduce<func (acc: int, x: int) => int { acc + x }>({ a: 1, b: (2, 3) }, 0)` gives `6`
 
 #### `tree_unzip`
 

@@ -53,7 +53,7 @@ static const std::vector<oper_group_ptr_t> &getOperatorGroups() {
             "begin",
             {
                 {
-                    ":profiler/begin",
+                    "std:profiler/begin",
                     StaticFuncTypeResolver::create({}, {}, Type::Void()),
                 },
             }),
@@ -61,7 +61,7 @@ static const std::vector<oper_group_ptr_t> &getOperatorGroups() {
             "end",
             {
                 {
-                    ":profiler/end",
+                    "std:profiler/end",
                     StaticFuncTypeResolver::create({}, {}, Type::Void()),
                 },
             }),
@@ -69,7 +69,7 @@ static const std::vector<oper_group_ptr_t> &getOperatorGroups() {
             "instant",
             {
                 {
-                    ":profiler/instant",
+                    "std:profiler/instant",
                     StaticFuncTypeResolver::create({}, {}, Type::Void()),
                 },
             }),
@@ -77,7 +77,7 @@ static const std::vector<oper_group_ptr_t> &getOperatorGroups() {
             "enable",
             {
                 {
-                    ":profiler/enable",
+                    "std:profiler/enable",
                     StaticFuncTypeResolver::create({}, {}, Type::Void()),
                 },
             }),

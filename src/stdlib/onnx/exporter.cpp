@@ -547,7 +547,7 @@ core::OperId operIdOf(const graph::GraphView &g, graph::NodeRef ref) {
 /// its id, and nowhere else.
 camel::core::OperId concatArrOper() {
     static const camel::core::OperId id =
-        camel::core::OperatorTable::instance().intern(":struct/concat_arr");
+        camel::core::OperatorTable::instance().intern("std:struct/concat_arr");
     return id;
 }
 

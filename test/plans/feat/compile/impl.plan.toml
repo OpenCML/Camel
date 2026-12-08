@@ -22,8 +22,8 @@ verify_script = """
 const out = input.normalized.stdout
 const kernel = out.match(/label=":op\/add_l"/g) || []
 assert(kernel.length === 1, `expected one :op/add_l OPER, got ${kernel.length}:\n${out}`)
-assert(!out.includes(':op/sub_l'), `the body is in the ordinary dump:\n${out}`)
-assert(!out.includes(':op/neg_l'), `the body is in the ordinary dump:\n${out}`)
+assert(!out.includes('std:op/sub_l'), `the body is in the ordinary dump:\n${out}`)
+assert(!out.includes('std:op/neg_l'), `the body is in the ordinary dump:\n${out}`)
 // The caller's graph: everything the dump prints under `label="main"`, to the end of that
 // cluster.
 const start = out.indexOf('label="main"')
@@ -181,8 +181,8 @@ async ({ input, assert }) => {
     assert(out.includes('cpu  :op/add_l') && out.includes('cpu  :op/sub_l'), `the profile names neither path:\n${out}`)
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
-    assert(calls[':op/add_l'] === 4, `the kernel ran ${calls[':op/add_l']} times, not four:\n${out}`)
-    assert(calls[':op/sub_l'] === 8, `the body ran ${calls[':op/sub_l']} sub operators, not eight:\n${out}`)
+    assert(calls['std:op/add_l'] === 4, `the kernel ran ${calls['std:op/add_l']} times, not four:\n${out}`)
+    assert(calls['std:op/sub_l'] === 8, `the body ran ${calls['std:op/sub_l']} sub operators, not eight:\n${out}`)
 }
 """
 timeout_ms = 60000
@@ -199,8 +199,8 @@ verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
     const count = s => out.split(s).length - 1
-    assert(count('label=":op/add_l", type="OPER"') === 4, `expected four kernel OPERs:\n${out}`)
-    assert(count('label=":op/sub_l", type="OPER"') === 2, `expected the body's two OPERs:\n${out}`)
+    assert(count('label="std:op/add_l", type="OPER"') === 4, `expected four kernel OPERs:\n${out}`)
+    assert(count('label="std:op/sub_l", type="OPER"') === 2, `expected the body's two OPERs:\n${out}`)
     assert(count('label="CALL", type="CALL"') === 5, `expected four body CALLs plus the entry CALL:\n${out}`)
     assert(out.includes('label="Function(graph=add, tupleSlots=0)", type="DATA"'), `no function value of add:\n${out}`)
     assert(out.includes('label="add";'), `the body graph is not in the dump:\n${out}`)
@@ -225,7 +225,7 @@ verify_script = """
     const nodes = lines.filter(l => l.startsWith('IMPL node add '))
     assert(nodes.length === 5, `expected five body nodes, got ${nodes.length}`)
     assert(nodes.some(l => l.includes('OPER :op/sub_l')), `the body has no sub operator: ${nodes.join(' | ')}`)
-    assert(!nodes.some(l => l.includes(':op/add_l')), `the kernel is inside the body: ${nodes.join(' | ')}`)
+    assert(!nodes.some(l => l.includes('std:op/add_l')), `the kernel is inside the body: ${nodes.join(' | ')}`)
 }
 """
 
@@ -247,7 +247,7 @@ verify_script = """
     const nodes = lines.filter(l => l.startsWith('IMPL node impl_cross_module_lib::add '))
     assert(nodes.length === 5, `expected five body nodes, got ${nodes.length}`)
     assert(nodes.some(l => l.includes('OPER :op/sub_l')), `the body has no sub operator: ${nodes.join(' | ')}`)
-    assert(!nodes.some(l => l.includes(':op/add_l')), `the kernel is inside the body: ${nodes.join(' | ')}`)
+    assert(!nodes.some(l => l.includes('std:op/add_l')), `the kernel is inside the body: ${nodes.join(' | ')}`)
 }
 """
 
@@ -292,8 +292,8 @@ async ({ input, assert }) => {
     if (!counted) return
     const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
-    assert(calls[':op/add_l'] === 1, `the kernel ran ${calls[':op/add_l']} times, not once:\n${out}`)
-    assert((calls[':op/sub_l'] ?? 0) === 0, `the body ran ${calls[':op/sub_l']} times on a direct call:\n${out}`)
+    assert(calls['std:op/add_l'] === 1, `the kernel ran ${calls['std:op/add_l']} times, not once:\n${out}`)
+    assert((calls['std:op/sub_l'] ?? 0) === 0, `the body ran ${calls['std:op/sub_l']} times on a direct call:\n${out}`)
 }
 """
 timeout_ms = 60000
@@ -348,8 +348,8 @@ async ({ input, assert }) => {
     assert(out.split('\n')[0] === 'kernel=-4 body=42', `the values changed:\n${out}`)
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
-    assert(calls[':op/sub_l'] === 1, `the wrong kernel ran ${calls[':op/sub_l']} times, not once:\n${out}`)
-    assert(calls[':op/add_l'] === 1, `the body ran ${calls[':op/add_l']} times, not once:\n${out}`)
+    assert(calls['std:op/sub_l'] === 1, `the wrong kernel ran ${calls['std:op/sub_l']} times, not once:\n${out}`)
+    assert(calls['std:op/add_l'] === 1, `the body ran ${calls['std:op/add_l']} times, not once:\n${out}`)
 }
 """
 timeout_ms = 60000
@@ -407,8 +407,8 @@ async ({ input, assert }) => {
     assert(out.split('\n')[0] === 'kernel=-4 body=42', `the values changed:\n${out}`)
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
-    assert(calls[':op/sub_l'] === 1, `the wrong kernel ran ${calls[':op/sub_l']} times, not once:\n${out}`)
-    assert(calls[':op/add_l'] === 1, `the body ran ${calls[':op/add_l']} times, not once:\n${out}`)
+    assert(calls['std:op/sub_l'] === 1, `the wrong kernel ran ${calls['std:op/sub_l']} times, not once:\n${out}`)
+    assert(calls['std:op/add_l'] === 1, `the body ran ${calls['std:op/add_l']} times, not once:\n${out}`)
 }
 """
 timeout_ms = 60000
@@ -425,8 +425,8 @@ verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
     const count = s => out.split(s).length - 1
-    assert(count('label=":op/sub_l", type="OPER"') === 1, `expected one kernel OPER:\n${out}`)
-    assert(count('label=":op/add_l", type="OPER"') === 1, `expected one body OPER:\n${out}`)
+    assert(count('label="std:op/sub_l", type="OPER"') === 1, `expected one kernel OPER:\n${out}`)
+    assert(count('label="std:op/add_l", type="OPER"') === 1, `expected one body OPER:\n${out}`)
     assert(count('label="CALL", type="CALL"') === 2, `expected the body CALL and the entry CALL:\n${out}`)
     assert(out.includes('label="Function(graph=add, tupleSlots=0)", type="DATA"'), `no function value of add:\n${out}`)
     assert(out.includes('label="add";'), `the body graph is not in the dump:\n${out}`)
@@ -486,8 +486,8 @@ verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
     const count = s => out.split(s).length - 1
-    const kernel = 'label=":op/div_d", type="OPER"'
-    const body = 'label=":op/mul_d", type="OPER"'
+    const kernel = 'label="std:op/div_d", type="OPER"'
+    const body = 'label="std:op/mul_d", type="OPER"'
     // outer (a direct call of the tagged function) and main (a direct call of the same) are one
     // kernel OPER each; the tagged function's body is not among them.
     assert(count(kernel) === 2, `expected two kernel OPERs (outer and main), got ${count(kernel)}`)
@@ -608,10 +608,10 @@ async ({ input, assert }) => {
     assert(out.split('\n')[0] === 'at=7 kernel=42 body=42', `the values changed:\n${out}`)
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
-    assert(calls[':op/add_l'] === 1, `the kernel ran ${calls[':op/add_l']} times, not once:\n${out}`)
-    assert(!calls[':op/sub_l'] && !calls[':op/neg_l'], `the int instance's body ran too: ${JSON.stringify(calls)}`)
-    assert(calls[':op/sub_i'] >= 1, `the instance with no executor did not run its body: ${JSON.stringify(calls)}`)
-    assert(calls[':op/idx_arr'] === 1, `the generic kernel ran ${calls[':op/idx_arr']} times, not once`)
+    assert(calls['std:op/add_l'] === 1, `the kernel ran ${calls['std:op/add_l']} times, not once:\n${out}`)
+    assert(!calls['std:op/sub_l'] && !calls['std:op/neg_l'], `the int instance's body ran too: ${JSON.stringify(calls)}`)
+    assert(calls['std:op/sub_i'] >= 1, `the instance with no executor did not run its body: ${JSON.stringify(calls)}`)
+    assert(calls['std:op/idx_arr'] === 1, `the generic kernel ran ${calls['std:op/idx_arr']} times, not once`)
 }
 """
 timeout_ms = 60000
@@ -659,11 +659,11 @@ async ({ input, assert }) => {
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
     const shown = JSON.stringify(calls)
-    assert(calls[':op/add_i'] === 1, `the i32 instance of 'add' ran its kernel ${calls[':op/add_i']} times, not once: ${shown}`)
-    assert(calls[':op/sub_i'] === 1, `the i32 instance of 'flipped' ran its kernel ${calls[':op/sub_i']} times, not once: ${shown}`)
-    assert(calls[':op/sub_l'] >= 1, `the int instance of 'add' did not run its body: ${shown}`)
-    assert(calls[':op/add_l'] >= 1, `the int instance of 'flipped' did not run its body: ${shown}`)
-    assert(!calls[':op/neg_i'], `the i32 instance of 'add' ran its body too: ${shown}`)
+    assert(calls['std:op/add_i'] === 1, `the i32 instance of 'add' ran its kernel ${calls['std:op/add_i']} times, not once: ${shown}`)
+    assert(calls['std:op/sub_i'] === 1, `the i32 instance of 'flipped' ran its kernel ${calls['std:op/sub_i']} times, not once: ${shown}`)
+    assert(calls['std:op/sub_l'] >= 1, `the int instance of 'add' did not run its body: ${shown}`)
+    assert(calls['std:op/add_l'] >= 1, `the int instance of 'flipped' did not run its body: ${shown}`)
+    assert(!calls['std:op/neg_i'], `the i32 instance of 'add' ran its body too: ${shown}`)
 }
 """
 timeout_ms = 60000
@@ -681,11 +681,11 @@ verify_script = """
     const out = input.normalized.stdout
     const count = s => out.split(s).length - 1
     const oper = uri => `label="${uri}", type="OPER"`
-    assert(count(oper(':op/add_i')) === 1, `expected one ':op/add_i' OPER (the i32 instance of 'add'), got ${count(oper(':op/add_i'))}:\\n${out}`)
-    assert(count(oper(':op/sub_i')) === 1, `expected one ':op/sub_i' OPER (the i32 instance of 'flipped'), got ${count(oper(':op/sub_i'))}:\\n${out}`)
-    assert(count(oper(':op/sub_l')) >= 1, `the int instance of 'add' is not the body's subtraction:\\n${out}`)
-    assert(count(oper(':op/add_l')) >= 1, `the int instance of 'flipped' is not the body's addition:\\n${out}`)
-    assert(count(oper(':op/neg_i')) === 0, `the i32 instance of 'add' has its body in the program:\\n${out}`)
+    assert(count(oper('std:op/add_i')) === 1, `expected one 'std:op/add_i' OPER (the i32 instance of 'add'), got ${count(oper('std:op/add_i'))}:\\n${out}`)
+    assert(count(oper('std:op/sub_i')) === 1, `expected one 'std:op/sub_i' OPER (the i32 instance of 'flipped'), got ${count(oper('std:op/sub_i'))}:\\n${out}`)
+    assert(count(oper('std:op/sub_l')) >= 1, `the int instance of 'add' is not the body's subtraction:\\n${out}`)
+    assert(count(oper('std:op/add_l')) >= 1, `the int instance of 'flipped' is not the body's addition:\\n${out}`)
+    assert(count(oper('std:op/neg_i')) === 0, `the i32 instance of 'add' has its body in the program:\\n${out}`)
 }
 """
 
@@ -712,7 +712,7 @@ verify_script = """
     const out = input.normalized.stdout
     assert(out.split('\n')[0] === 'armed=42 body=42', `the run under the tool changed:\n${out}`)
     const err = input.normalized.stderr
-    for (const uri of [':op/add_i', ':op/sub_i']) {
+    for (const uri of ['std:op/add_i', 'std:op/sub_i']) {
         assert(!err.includes(`EXPANDED ${uri}`), `${uri} was expanded:\n${err}`)
     }
 }
@@ -774,8 +774,8 @@ async ({ input, assert }) => {
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
     const shown = JSON.stringify(calls)
-    assert(calls[':op/sub_i'] === 1, `the i32 instance ran its arm ${calls[':op/sub_i']} times, not once: ${shown}`)
-    assert(calls[':op/add_l'] === 1, `the int instance ran its arm ${calls[':op/add_l']} times, not once: ${shown}`)
+    assert(calls['std:op/sub_i'] === 1, `the i32 instance ran its arm ${calls['std:op/sub_i']} times, not once: ${shown}`)
+    assert(calls['std:op/add_l'] === 1, `the int instance ran its arm ${calls['std:op/add_l']} times, not once: ${shown}`)
 }
 """
 timeout_ms = 60000

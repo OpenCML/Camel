@@ -34,13 +34,13 @@ func isInt32(n: Node, value: int) => bool {
 }
 
 func isAdd(text: string) => bool {
-    return text == ':op/add_l' || text == ':op/add_i'
+    return text == 'std:op/add_l' || text == 'std:op/add_i'
 }
 func isSub(text: string) => bool {
-    return text == ':op/sub_l' || text == ':op/sub_i'
+    return text == 'std:op/sub_l' || text == 'std:op/sub_i'
 }
 func isMul(text: string) => bool {
-    return text == ':op/mul_l' || text == ':op/mul_i'
+    return text == 'std:op/mul_l' || text == 'std:op/mul_i'
 }
 
 /// Whether the constant node `n` is the neutral element `value` (0 or 1) of an operation on

@@ -9,7 +9,7 @@ digraph GraphIR {
             N01 [label="b", type="PORT", param_name="b", param_kind="normal", param_index="1", value_type="int", origin=7, span="1:19-1:25", srcfile="<ROOT>/test/cases/consistency/logical/graph_if.cml"];
             N02 [label="BRCH", type="BRCH", origin=9294, span="2:11-2:37", srcfile="<ROOT>/test/cases/consistency/logical/graph_if.cml", value_type="bool"];
             N03 [label="1", type="DATA", origin=9297, span="2:25-2:26", srcfile="<ROOT>/test/cases/consistency/logical/graph_if.cml", value_type="int"];
-            N04 [label=":op/gt_l", type="OPER", origin=9298, span="2:23-2:24", srcfile="<ROOT>/test/cases/consistency/logical/graph_if.cml", value_type="bool"];
+            N04 [label="std:op/gt_l", type="OPER", origin=9298, span="2:23-2:24", srcfile="<ROOT>/test/cases/consistency/logical/graph_if.cml", value_type="bool"];
             N05 [label="false", type="DATA", origin=9300, span="2:32-2:37", srcfile="<ROOT>/test/cases/consistency/logical/graph_if.cml", value_type="bool"];
             F02 -> N00 [label="0", type="NORM_PORT"];
             F02 -> N01 [label="1", type="NORM_PORT"];

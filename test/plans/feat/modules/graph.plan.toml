@@ -334,7 +334,7 @@ verify_script = '''
  const d=JSON.parse(input.normalized.stdout);
  const g=name=>{const v=d.graphs.find(g=>g.name===name);assert(v,'missing '+name);return v};
  const ops=name=>g(name).nodes.filter(n=>n.kind==='OPER').map(n=>n.label);
- for(const [name,add] of [['five64',':op/add_l'],['five32',':op/add_i']]){
+ for(const [name,add] of [['five64','std:op/add_l'],['five32','std:op/add_i']]){
   const o=ops(name);
   assert(o.length===1&&o[0]===add,name+': '+o.join(',')+' (the five identities did not all go)');
   assert(g(name).nodes.every(n=>n.kind!=='DATA'),name+': a neutral operand constant survived dce');
@@ -356,7 +356,7 @@ verify_script = '''
  const d=JSON.parse(input.normalized.stdout);
  const g=name=>{const v=d.graphs.find(g=>g.name===name);assert(v,'missing '+name);return v};
  const ops=name=>g(name).nodes.filter(n=>n.kind==='OPER').map(n=>n.label);
- for(const [name,add] of [['five64',':op/add_l'],['five32',':op/add_i']]){
+ for(const [name,add] of [['five64','std:op/add_l'],['five32','std:op/add_i']]){
   const o=ops(name);
   assert(o.length===1&&o[0]===add,name+': '+o.join(',')+' (the library did not apply the five)');
   assert(g(name).nodes.every(n=>n.kind!=='DATA'),name+': a neutral operand constant survived dce');
@@ -395,10 +395,10 @@ verify_script = '''
  const g=d.graphs.find(g=>g.name==='other');assert(g,'missing other');
  const ops=g.nodes.filter(n=>n.kind==='OPER').map(n=>n.label);
  const count=l=>ops.filter(x=>x===l).length;
- assert(count(':op/mul_l')===1,'x*0 was simplified by the neutral mode');
- assert(count(':op/sub_l')===1,'x-x was simplified by the neutral mode');
- assert(count(':op/div_l')===1,'x/1 was simplified by the neutral mode');
- assert(count(':op/neg_l')===2,'-(-x) was simplified by the neutral mode');
+ assert(count('std:op/mul_l')===1,'x*0 was simplified by the neutral mode');
+ assert(count('std:op/sub_l')===1,'x-x was simplified by the neutral mode');
+ assert(count('std:op/div_l')===1,'x/1 was simplified by the neutral mode');
+ assert(count('std:op/neg_l')===2,'-(-x) was simplified by the neutral mode');
 }
 '''
 timeout_ms = 20000
@@ -417,10 +417,10 @@ verify_script = '''
  const g=d.graphs.find(g=>g.name==='other');assert(g,'missing other');
  const ops=g.nodes.filter(n=>n.kind==='OPER').map(n=>n.label);
  const count=l=>ops.filter(x=>x===l).length;
- assert(count(':op/mul_l')===1,'the library did not fold the four laws into the product');
- assert(count(':op/sub_l')===0,'x-x survived the library');
- assert(count(':op/div_l')===0,'x/1 survived the library');
- assert(count(':op/neg_l')===0,'-(-x) survived the library');
+ assert(count('std:op/mul_l')===1,'the library did not fold the four laws into the product');
+ assert(count('std:op/sub_l')===0,'x-x survived the library');
+ assert(count('std:op/div_l')===0,'x/1 survived the library');
+ assert(count('std:op/neg_l')===0,'-(-x) survived the library');
 }
 '''
 timeout_ms = 20000
@@ -445,7 +445,7 @@ verify_script = '''
 ({input,assert})=>{
  const d=JSON.parse(input.normalized.stdout);
  const g=d.graphs.find(g=>g.name==='anchor');assert(g,'missing anchor');
- const add=g.nodes.find(n=>n.label===':op/add_l');
+ const add=g.nodes.find(n=>n.label==='std:op/add_l');
  assert(add,'the neutral mode simplified the graph\'s named node');
  assert(g.exit===add.id,'the anchor graph exits at a node other than the add');
 }
@@ -465,7 +465,7 @@ verify_script = '''
 ({input,assert})=>{
  const d=JSON.parse(input.normalized.stdout);
  const g=d.graphs.find(g=>g.name==='anchor');assert(g,'missing anchor');
- assert(!g.nodes.some(n=>n.label===':op/add_l'),'the rule engine kept the named add');
+ assert(!g.nodes.some(n=>n.label==='std:op/add_l'),'the rule engine kept the named add');
  const x=g.nodes.find(n=>n.kind==='PORT');assert(x,'missing the port');
  assert(g.exit===x.id,'the graph does not exit at the port');
 }
@@ -1031,7 +1031,7 @@ kind = "behavior"
 case = "../../../cases/modules/graph_handles_compare.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["label=\"graph:eq\"", "label=\":op/not\""]
+expect_stdout_contains = ["label=\"graph:eq\"", "label=\"std:op/not\""]
 expect_output_not_contains = ["graph:ne"]
 
 [[tests]]

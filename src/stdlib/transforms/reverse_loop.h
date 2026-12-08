@@ -70,13 +70,16 @@ reverseFirstRound(camel::runtime::GraphTransaction &transaction, const ReverseRo
     camel::runtime::gc_node_ref_t count = rounds.value;
     if (rounds.source == ReverseRoundCount::Source::TapeLength) {
         const std::array<camel::runtime::gc_node_ref_t, 1> tape{rounds.tape};
-        count =
-            reverse_loop_detail::addOperNode(transaction, Type::Int64(), ":struct/len_arr", tape);
+        count = reverse_loop_detail::addOperNode(
+            transaction,
+            Type::Int64(),
+            "std:struct/len_arr",
+            tape);
     }
     const std::array<camel::runtime::gc_node_ref_t, 2> begin{
         count,
         reverse_loop_detail::addInt(transaction, 1)};
-    return reverse_loop_detail::addOperNode(transaction, Type::Int64(), ":op/sub_l", begin);
+    return reverse_loop_detail::addOperNode(transaction, Type::Int64(), "std:op/sub_l", begin);
 }
 
 /// The condition region of a reverse counting loop: one more round while the round index -- the
@@ -99,7 +102,7 @@ inline void buildReverseCondRegion(
         reverse_loop_detail::addInt(transaction, 0)};
     draft.setRegionResult(
         region,
-        reverse_loop_detail::addOperNode(transaction, Type::Bool(), ":op/ge_l", compare));
+        reverse_loop_detail::addOperNode(transaction, Type::Bool(), "std:op/ge_l", compare));
     draft.setInsertRegion(0);
 }
 

@@ -23,7 +23,7 @@ namespace {
 
 using namespace camel::runtime;
 
-constexpr std::string_view kPrintUri = ":io/println";
+constexpr std::string_view kPrintUri = "std:io/println";
 
 /// Every standard ambient use of the program, as `name (way)`, counted.
 std::map<std::string, size_t> ambientUses(const camel::runtime::Program *program) {

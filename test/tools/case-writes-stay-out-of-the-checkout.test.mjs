@@ -6,7 +6,7 @@
  *
  * `onnx::export_model` is a translation pass, and it refuses an output path that is a value rather
  * than a constant of the graph (`the output path of onnx.export_model is a value computed by
- * ':str/format', not a constant of the graph; name the model file`), so
+ * 'std:str/format', not a constant of the graph; name the model file`), so
  * `test/cases/modules/onnx/ort_const_under_as.cml` writes `affine.onnx` beside the process's current
  * directory and cannot choose one of its own. What keeps such a model out of the checkout is the
  * host: every harness starts a case program in a directory of its own -- the sweep's worker makes

@@ -180,14 +180,14 @@ std::vector<oper_group_ptr_t> getTaggedOperatorGroups() {
         // ======= Lowering targets of ??, !!, -> and the match patterns =======
         OperatorGroup::create(
             "__is_null__",
-            {{":op/tag_is_null",
+            {{"std:op/tag_is_null",
               opening(
                   "(value: T?) => bool",
                   TupleType::Tag::Nullable,
                   [](TupleType *) { return Type::Bool(); })}}),
         OperatorGroup::create(
             "__null_value__",
-            {{":op/tag_null_value",
+            {{"std:op/tag_null_value",
               opening(
                   "(value: T?) => T",
                   TupleType::Tag::Nullable,
@@ -197,35 +197,35 @@ std::vector<oper_group_ptr_t> getTaggedOperatorGroups() {
         // declare this name; the machine the compiler builds writes the call.
         OperatorGroup::create(
             "__unwrap__",
-            {{":op/tag_unwrap",
+            {{"std:op/tag_unwrap",
               opening(
                   "(value: T?) => T",
                   TupleType::Tag::Nullable,
                   [](TupleType *type) { return type->payloadType(); })}}),
         OperatorGroup::create(
             "__is_error__",
-            {{":op/tag_is_error",
+            {{"std:op/tag_is_error",
               opening(
                   "(value: T!) => bool",
                   TupleType::Tag::Fallible,
                   [](TupleType *) { return Type::Bool(); })}}),
         OperatorGroup::create(
             "__error_value__",
-            {{":op/tag_error_value",
+            {{"std:op/tag_error_value",
               opening(
                   "(value: T!) => T",
                   TupleType::Tag::Fallible,
                   [](TupleType *type) { return type->payloadType(); })}}),
         OperatorGroup::create(
             "__error_info__",
-            {{":op/tag_error_info",
+            {{"std:op/tag_error_info",
               opening(
                   "(value: T!) => Error",
                   TupleType::Tag::Fallible,
                   [](TupleType *) -> Type * { return errorType(); })}}),
         OperatorGroup::create(
             "__throw__",
-            {{":op/tag_throw",
+            {{"std:op/tag_throw",
               StaticFuncTypeResolver::create(
                   {},
                   {{errorType(), false}},
@@ -235,7 +235,7 @@ std::vector<oper_group_ptr_t> getTaggedOperatorGroups() {
         // argument (GIR builder, visitLinkNode).
         OperatorGroup::create(
             "error",
-            {{":op/error_new",
+            {{"std:op/error_new",
               DynamicFuncTypeResolver::create(
                   {{0, {}}, {-1, {}}},
                   "(kind: string, message: string) => Error",
@@ -266,7 +266,7 @@ std::vector<oper_group_ptr_t> getTaggedOperatorGroups() {
         // position keep meaning the same call.
         OperatorGroup::create(
             "fail",
-            {{":op/fail",
+            {{"std:op/fail",
               DynamicFuncTypeResolver::create(
                   {{0, {}}, {-1, {}}},
                   "(kind: string, message: string) => never",
@@ -296,7 +296,7 @@ std::vector<oper_group_ptr_t> getTaggedOperatorGroups() {
                   })}}),
         // The marked call itself, the body of the value `attempt(f)` gives. No program writes
         // this name: the builder synthesises the call (Builder::attemptFunctionValue), and the
-        // schedulers run the node it resolves to themselves (":mark/...").
+        // schedulers run the node it resolves to themselves ("std:mark/...").
         OperatorGroup::create(
             camel::execute::kFaultIsolationOperatorName,
             {{std::string(camel::execute::kFaultIsolationUri),

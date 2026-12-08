@@ -75,7 +75,7 @@ args = ["${case}", "std::cxx::cse", "std::gir", "std::nop"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-const muls = input.normalized.stdout.split('\n').filter((l) => l.includes('label=":op/mul_d"'))
+const muls = input.normalized.stdout.split('\n').filter((l) => l.includes('label="std:op/mul_d"'))
 assert(muls.length === 2, `expected 2 products after cse, got ${muls.length}`)
 assert(muls.filter((l) => l.includes('numeric="contract"')).length === 1, 'one product has contract')
 assert(muls.filter((l) => !l.includes('numeric=')).length === 1, 'one product has none')

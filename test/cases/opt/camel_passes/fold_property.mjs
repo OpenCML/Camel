@@ -40,7 +40,7 @@ const isConstant = (n) =>
     n.kind === 'DATA' &&
     (/^-?[0-9]+(\.[0-9]+)?$/.test(n.label) || n.label === 'true' || n.label === 'false' || /^'.*'$/.test(n.label))
 // An operation the pass evaluates: a pure one. `:io/println` and the var operations are effects.
-const isOperation = (n) => n.kind === 'OPER' && !n.label.startsWith(':io/') && !n.label.startsWith(':var/')
+const isOperation = (n) => n.kind === 'OPER' && !n.label.startsWith('std:io/') && !n.label.startsWith('std:var/')
 const overConstants = (g, n) => {
     const operands = normal(g, n.id)
     return operands.length > 0 && operands.every(isConstant)
@@ -61,7 +61,7 @@ for (const g of doc.graphs) {
 
 /// The value a graph prints: what its `:io/println` reads.
 const printedValue = (g) => {
-    const prints = g.nodes.filter((n) => n.label === ':io/println')
+    const prints = g.nodes.filter((n) => n.label === 'std:io/println')
     assert(prints.length === 1, `the graph '${g.name}' has ${prints.length} prints, not the one the source wrote`)
     const operands = normal(g, prints[0].id)
     assert(operands.length > 0, `the print of '${g.name}' reads nothing`)
@@ -80,8 +80,8 @@ prints('compare', 'true')
 //// 3. the operations over the parameter are untouched.
 
 const live = graph('live')
-const liveProducts = live.nodes.filter((n) => n.label === ':op/mul_l')
-const liveAdditions = live.nodes.filter((n) => n.label === ':op/add_l')
+const liveProducts = live.nodes.filter((n) => n.label === 'std:op/mul_l')
+const liveAdditions = live.nodes.filter((n) => n.label === 'std:op/add_l')
 assert(liveProducts.length === 1, `the graph 'live' has ${liveProducts.length} products, not the one the source wrote`)
 assert(liveAdditions.length === 1, `the graph 'live' has ${liveAdditions.length} additions, not the one the source wrote`)
 assert(

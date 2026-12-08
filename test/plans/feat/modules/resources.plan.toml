@@ -131,7 +131,7 @@ const pairOf = (a, b) => pairs.find((l) => {
   return p.includes(a) && p.includes(b)
 })
 const seeds = nodeIds('rand:seed')
-const prints = nodeIds(':io/println')
+const prints = nodeIds('std:io/println')
 assert(seeds.length === 1 && prints.length >= 2, `nodes: ${nodes.join(' | ')}`)
 assert(!out.includes(' external ordered') && !out.includes(' external unordered'), 'a conflict is judged by resource alone: every pair says `resource`')
 for (const s of seeds) for (const p of prints) assert(!pairOf(s, p), `the generator and the console are different resources: ${s} ${p}`)
@@ -222,7 +222,7 @@ const nodeIds = (uri) => nodes.filter((l) => l.includes(` ${uri}: `)).map((l) =>
 const ids = (l) => l.split(' ').slice(3, 5).map(Number)
 const seeds = nodeIds('rand:seed')
 const exists = nodeIds('fs:exists')
-const prints = nodeIds(':io/println')
+const prints = nodeIds('std:io/println')
 assert(seeds.length === 1 && exists.length === 2 && prints.length === 2, `nodes: ${nodes.join(' | ')}`)
 const joined = (a, b) => pairs.filter((l) => { const p = ids(l); return p.includes(a) && p.includes(b) })
 const meets = (set, x) => set.includes(x)
@@ -260,10 +260,10 @@ const byUri = new Map(ops.map((o) => [o.uri, o]))
 // operator to read one). `:op/assn_owned` went the same way with the cell it wrote into; an
 // append on a loop state is `:struct/append_arr_owned`, which this case's program does not have.
 const expect = {
-  ':op/assn_l': 'write variable norm 0 whole; result same 0',
-  ':op/assn_add_l': 'rmw variable norm 0 whole; result same 0',
-  ':io/println': 'write ambient console; external',
-  ':io/eprintln': 'write ambient console; external',
+  'std:op/assn_l': 'write variable norm 0 whole; result same 0',
+  'std:op/assn_add_l': 'rmw variable norm 0 whole; result same 0',
+  'std:io/println': 'write ambient console; external',
+  'std:io/eprintln': 'write ambient console; external',
   'io:input': 'rmw ambient console; write ambient console; external',
   'fs:read_bytes': 'read ambient fs; external',
   'fs:write_bytes': 'rmw ambient fs; external',
@@ -311,9 +311,9 @@ for (const old of ['io:stdout', 'io:stdin', 'io:stderr', 'time:clock', 'process:
   assert(!names.has(old), `old resource name ${old} is back`)
 // One operator of each kind, so a name cannot move between operators unnoticed.
 const expect = {
-  ':io/print': 'write ambient console; external',
-  ':io/println': 'write ambient console; external',
-  ':io/eprintln': 'write ambient console; external',
+  'std:io/print': 'write ambient console; external',
+  'std:io/println': 'write ambient console; external',
+  'std:io/eprintln': 'write ambient console; external',
   'io:input': 'rmw ambient console; write ambient console; external',
   'io:has_input': 'read ambient console; external',
   'io:set_terminal_raw_mode': 'write ambient console; external',

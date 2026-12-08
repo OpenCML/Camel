@@ -25,44 +25,44 @@ const assert = (condition, message) => {
 
 const EXPECTED = {
     default: {
-        strict: [':op/mul_d(x,6.0)'],
-        underflow_sensitive: [':op/mul_d(x,0.2)'],
-        strict_coefficients: [':op/mul_d(x,8.0)'],
-        relaxed_coefficients: [':op/mul_d(x,8.0)'],
+        strict: ['std:op/mul_d(x,6.0)'],
+        underflow_sensitive: ['std:op/mul_d(x,0.2)'],
+        strict_coefficients: ['std:op/mul_d(x,8.0)'],
+        relaxed_coefficients: ['std:op/mul_d(x,8.0)'],
         mixed_permissions: [
-            ':op/add_d(:op/mul_d(x,3.0),:op/mul_d(x,5.0))',
-            ':op/mul_d(x,3.0)',
-            ':op/mul_d(x,5.0)',
+            'std:op/add_d(:op/mul_d(x,3.0),:op/mul_d(x,5.0))',
+            'std:op/mul_d(x,3.0)',
+            'std:op/mul_d(x,5.0)',
         ],
-        integer_coefficients: [':op/mul_l(x,8)'],
-        integer_chain: [':op/mul_l(x,6)'],
-        shared_product: [':io/println(:op/mul_d(x,3.0))', ':op/mul_d(x,3.0)', ':op/mul_d(x,6.0)'],
-        strict32: [':op/mul_f(x,6.0)'],
-        integer32: [':op/mul_i(x,8)'],
+        integer_coefficients: ['std:op/mul_l(x,8)'],
+        integer_chain: ['std:op/mul_l(x,6)'],
+        shared_product: ['std:io/println(:op/mul_d(x,3.0))', 'std:op/mul_d(x,3.0)', 'std:op/mul_d(x,6.0)'],
+        strict32: ['std:op/mul_f(x,6.0)'],
+        integer32: ['std:op/mul_i(x,8)'],
     },
     safe: {
-        strict: [':op/mul_d(x,6.0)'],
-        underflow_sensitive: [':op/mul_d(:op/mul_d(x,0.1),2.0)', ':op/mul_d(x,0.1)'],
+        strict: ['std:op/mul_d(x,6.0)'],
+        underflow_sensitive: ['std:op/mul_d(:op/mul_d(x,0.1),2.0)', 'std:op/mul_d(x,0.1)'],
         strict_coefficients: [
-            ':op/add_d(:op/mul_d(x,3.0),:op/mul_d(x,5.0))',
-            ':op/mul_d(x,3.0)',
-            ':op/mul_d(x,5.0)',
+            'std:op/add_d(:op/mul_d(x,3.0),:op/mul_d(x,5.0))',
+            'std:op/mul_d(x,3.0)',
+            'std:op/mul_d(x,5.0)',
         ],
         relaxed_coefficients: [
-            ':op/add_d(:op/mul_d(x,3.0),:op/mul_d(x,5.0))',
-            ':op/mul_d(x,3.0)',
-            ':op/mul_d(x,5.0)',
+            'std:op/add_d(:op/mul_d(x,3.0),:op/mul_d(x,5.0))',
+            'std:op/mul_d(x,3.0)',
+            'std:op/mul_d(x,5.0)',
         ],
         mixed_permissions: [
-            ':op/add_d(:op/mul_d(x,3.0),:op/mul_d(x,5.0))',
-            ':op/mul_d(x,3.0)',
-            ':op/mul_d(x,5.0)',
+            'std:op/add_d(:op/mul_d(x,3.0),:op/mul_d(x,5.0))',
+            'std:op/mul_d(x,3.0)',
+            'std:op/mul_d(x,5.0)',
         ],
-        integer_coefficients: [':op/mul_l(x,8)'],
-        integer_chain: [':op/mul_l(x,6)'],
-        shared_product: [':io/println(:op/mul_d(x,3.0))', ':op/mul_d(x,3.0)', ':op/mul_d(x,6.0)'],
-        strict32: [':op/mul_f(x,6.0)'],
-        integer32: [':op/mul_i(x,8)'],
+        integer_coefficients: ['std:op/mul_l(x,8)'],
+        integer_chain: ['std:op/mul_l(x,6)'],
+        shared_product: ['std:io/println(:op/mul_d(x,3.0))', 'std:op/mul_d(x,3.0)', 'std:op/mul_d(x,6.0)'],
+        strict32: ['std:op/mul_f(x,6.0)'],
+        integer32: ['std:op/mul_i(x,8)'],
     },
 }
 
@@ -117,5 +117,5 @@ assert(
     relaxed.every((n) => n.numeric === 'reassociate'),
     'permissions changed',
 )
-const product = graphOf('strict').nodes.find((n) => n.label === ':op/mul_d')
+const product = graphOf('strict').nodes.find((n) => n.label === 'std:op/mul_d')
 assert(product.origin && product.source, 'consumer source lost')

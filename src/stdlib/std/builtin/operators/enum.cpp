@@ -168,21 +168,21 @@ std::vector<oper_group_ptr_t> getEnumOperatorGroups() {
     const std::vector<oper_group_ptr_t> groups = {
         OperatorGroup::create(
             "__enum_make__",
-            {{":enum/make",
+            {{"std:enum/make",
               std::make_shared<EnumOpTypeResolver>(
                   EnumOpTypeResolver::Kind::Make,
                   "(tag: int, ...fields: T) => E",
                   0)}}),
         OperatorGroup::create(
             "__enum_tag__",
-            {{":enum/tag",
+            {{"std:enum/tag",
               std::make_shared<EnumOpTypeResolver>(
                   EnumOpTypeResolver::Kind::Tag,
                   "(value: E) => int",
                   1)}}),
         OperatorGroup::create(
             "__enum_field__",
-            {{":enum/field",
+            {{"std:enum/field",
               std::make_shared<EnumOpTypeResolver>(
                   EnumOpTypeResolver::Kind::Field,
                   "(tag: int, index: int, value: E) => T",

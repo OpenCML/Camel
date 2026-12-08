@@ -33,7 +33,7 @@ const normal = (g, id) =>
 const valueUsers = (g, id) => g.edges.filter((e) => e.source === id && e.kind === 'normal')
 
 const chain = graph('chain')
-const dead = chain.nodes.filter((n) => n.label === ':op/mul_l' && valueUsers(chain, n.id).length === 0)
+const dead = chain.nodes.filter((n) => n.label === 'std:op/mul_l' && valueUsers(chain, n.id).length === 0)
 assert(
     dead.length === 1,
     `the graph 'chain' has ${dead.length} products nobody reads, not the one the inlining leaves behind`,
@@ -50,6 +50,6 @@ assert(
 const kept = graph('kept')
 // `chain`'s dead product is in the same graph now (both functions were inlined into their caller), so
 // the products counted are those some node reads: `kept`'s alone.
-const keptProducts = kept.nodes.filter((n) => n.label === ':op/mul_l' && valueUsers(kept, n.id).length > 0)
+const keptProducts = kept.nodes.filter((n) => n.label === 'std:op/mul_l' && valueUsers(kept, n.id).length > 0)
 assert(keptProducts.length === 1, `the graph 'kept' has ${keptProducts.length} products, not the one the source wrote`)
 assert(keptProducts.length === 1 && valueUsers(kept, keptProducts[0].id).length > 0, "the product of 'kept' has no user before the sweep")

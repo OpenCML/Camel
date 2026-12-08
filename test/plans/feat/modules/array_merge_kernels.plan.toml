@@ -60,6 +60,6 @@ case = "../../../cases/para/core/merge_sort_small.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["label=\"array:merge_sorted_l\""]
-expect_stdout_not_contains = [":struct/concat_arr"]
+expect_stdout_not_contains = ["std:struct/concat_arr"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

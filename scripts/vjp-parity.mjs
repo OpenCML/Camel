@@ -153,8 +153,8 @@ const WRITTEN_OPERATIONS = [
 // reduction's name with the axis and the flag in `<>` (`sum<axis, keepdims>(xs)`), so their laws
 // are filed under `sum` at the one operand the parentheses carry.
 const RULE_KEY_EXCEPTIONS = [
-    { uri: ':op/idx_arr', head: 'index_into', arity: 2 },
-    { uri: ':struct/concat_arr', head: 'concat_arr', arity: 2 },
+    { uri: 'std:op/idx_arr', head: 'index_into', arity: 2 },
+    { uri: 'std:struct/concat_arr', head: 'concat_arr', arity: 2 },
     { uri: 'tensor:argmax_axis', head: 'argmax', arity: 1 },
     { uri: 'tensor:argmin_axis', head: 'argmin', arity: 1 },
     { uri: 'tensor:max_axis', head: 'max', arity: 1 },
@@ -779,11 +779,11 @@ function keyOfUri(uri, library, conversions) {
             return { head: exception.head, arity: exception.arity }
         }
     }
-    if (uri.startsWith(':op/')) {
+    if (uri.startsWith('std:op/')) {
         // The name *inside* the namespace: `:op/add_d` gives `add_d`. The type suffix is whatever
         // follows the first `_`, so the operation is `add`; the prefix's own colon is not the
         // separator `nameOf` cuts at, which is why the namespace is stripped first.
-        const inside = uri.slice(':op/'.length)
+        const inside = uri.slice('std:op/'.length)
         const underscore = inside.indexOf('_')
         const operation = underscore === -1 ? inside : inside.slice(0, underscore)
         const written = WRITTEN_OPERATIONS.find((entry) => entry.name === operation)
@@ -1475,7 +1475,7 @@ const resultTypes = new Map() // operator URI -> the type its declaration states
             }
         }
         // The core's operators are declared as a URI beside a type resolver whose last argument is
-        // the answer: `{":op/ge_d", StaticFuncTypeResolver::create(<params>, Type::Bool())}`.
+        // the answer: `{"std:op/ge_d", StaticFuncTypeResolver::create(<params>, Type::Bool())}`.
         for (const resolver of text.matchAll(
             /"(:op\/[A-Za-z0-9_]+)"\s*,\s*StaticFuncTypeResolver::create\(([\s\S]*?)\)\s*,\s*\n?\s*\}/g
         )) {
@@ -1494,7 +1494,7 @@ const resultTypes = new Map() // operator URI -> the type its declaration states
         for (const definition of text.matchAll(/#define\s+([A-Za-z_][A-Za-z0-9_]*)\(([A-Za-z_][A-Za-z0-9_]*)\)([\s\S]*?)(?=\n(?!#)|$)/g)) {
             const body = definition[3]
             const stem = definition[2]
-            const suffixes = [...body.matchAll(new RegExp(`":op/"\\s*${stem}\\s*"(_[a-z0-9]+)"`, 'g'))].map(
+            const suffixes = [...body.matchAll(new RegExp(`"std:op/"\\s*${stem}\\s*"(_[a-z0-9]+)"`, 'g'))].map(
                 (one) => one[1]
             )
             const types = [...body.matchAll(/Type::([A-Za-z0-9_]+)\(\)/g)].map((one) => one[1])

@@ -32,7 +32,7 @@ const constants = (g, label) => g.nodes.filter((n) => n.kind === 'DATA' && n.lab
 
 // `shared`: `let a = x * 7; let b = x * 7; return a + b` — two products, over two separate `7`s.
 const shared = graph('shared')
-const sharedProducts = shared.nodes.filter((n) => n.label === ':op/mul_l')
+const sharedProducts = shared.nodes.filter((n) => n.label === 'std:op/mul_l')
 assert(sharedProducts.length === 2, `the graph 'shared' has ${sharedProducts.length} products, not the two the source wrote`)
 const sevenOf = (product) => normal(shared, product.id).find((n) => n.label === '7')
 const sevens = sharedProducts.map(sevenOf)
@@ -46,7 +46,7 @@ assert(
 const literals = graph('literals')
 const literalsSevens = constants(literals, '7')
 assert(literalsSevens.length === 2, `the graph 'literals' has ${literalsSevens.length} constants of 7, not the two the source wrote`)
-const literalsProducts = literals.nodes.filter((n) => n.label === ':op/mul_l')
+const literalsProducts = literals.nodes.filter((n) => n.label === 'std:op/mul_l')
 assert(literalsProducts.length === 1, `the graph 'literals' has ${literalsProducts.length} products, not the one the source wrote`)
 const literalsOperands = normal(literals, literalsProducts[0].id)
 assert(
@@ -59,7 +59,7 @@ assert(
 // one over the parameter, one over the sum the rebinding made. The `3` they both read is written
 // twice, and that is the duplicate this entry is about here.
 const written = graph('written')
-const writtenProducts = written.nodes.filter((n) => n.label === ':op/mul_l')
+const writtenProducts = written.nodes.filter((n) => n.label === 'std:op/mul_l')
 assert(writtenProducts.length === 2, `the graph 'written' has ${writtenProducts.length} products, not the two the source wrote`)
 const firstOperand = (product) => normal(written, product.id)[0]
 const firstOperands = writtenProducts.map(firstOperand)
@@ -70,7 +70,7 @@ assert(
 const valueRead = (n) => (n.kind === 'PORT' ? 'the parameter' : n.label)
 const readShapes = firstOperands.map(valueRead).sort()
 assert(
-    readShapes.join(' ; ') === ':op/add_l ; the parameter',
+    readShapes.join(' ; ') === 'std:op/add_l ; the parameter',
     `the two products of 'written' do not read the parameter and the value the rebinding made: ${readShapes.join(' ; ')}`,
 )
 const threes = constants(written, '3')

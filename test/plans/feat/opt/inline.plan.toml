@@ -43,7 +43,7 @@ verify_script = """
         const edge = graph.edges.find(e => e.target === id && e.kind === 'normal')
         return edge ? label(edge.source) : undefined
     }
-    const prints = graph.nodes.filter(n => n.label === ':io/println')
+    const prints = graph.nodes.filter(n => n.label === 'std:io/println')
     const printOf = value => prints.find(n => valueOf(n.id) === String(value))
     const before = printOf(1)
     const body = [printOf(101), printOf(102)]
@@ -97,7 +97,7 @@ verify_script = """
     // forwards a value, so every gate besides the exit has a sync wait.
     assert(gates.some(n => n.id === graph.exit), 'the result gate is missing')
     assert(gates.filter(n => n.id !== graph.exit).every(n => graph.edges.some(e => e.kind === 'sync' && e.target === n.id)), 'a gate that waits for nothing remained')
-    assert(graph.nodes.filter(n => n.label === ':io/println').length === 4, 'all four prints must remain')
+    assert(graph.nodes.filter(n => n.label === 'std:io/println').length === 4, 'all four prints must remain')
 }
 """
 timeout_ms = 10000

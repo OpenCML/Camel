@@ -7,7 +7,7 @@
 // The two reads of xs[0] each send a range scatter back into the parameter's gradient, so the
 // gradient graph accumulates them with `tangent/add_arr`. Differentiating that graph is what
 // needs the rule: with it the outer pass reads 14; without it the build refuses with
-// "no derivative rule for operator ':tangent/add_arr'" (exit 1) instead of dropping a gradient.
+// "no derivative rule for operator 'std:tangent/add_arr'" (exit 1) instead of dropping a gradient.
 import { grad } from autodiff
 
 with <xs: float[]>

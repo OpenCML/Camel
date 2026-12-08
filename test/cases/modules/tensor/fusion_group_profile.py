@@ -403,7 +403,7 @@ def main() -> int:
         reference = rows_by_uri(fvm)
         delta = 0
         for uri, row in reference.items():
-            if uri.startswith(":op/"):
+            if uri.startswith("std:op/"):
                 continue  # the loop's condition: std::fvm makes it an instruction, not a call
             delta += row["calls"] - rows.get(uri, {}).get("calls", 0)
         check(

@@ -462,7 +462,7 @@ case = "../../../cases/trans/cml/nullable_null.cml"
 args = ["${case}", "std::cml", "std::nop"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::CmlUnsupportedConstruct"
-expect_output_contains = ["':op/tag_is_null'"]
+expect_output_contains = ["'std:op/tag_is_null'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -524,7 +524,7 @@ verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
 const nodes = doc.graphs.flatMap((g) => g.nodes)
-const calls = nodes.filter((n) => n.label === ':struct/range')
+const calls = nodes.filter((n) => n.label === 'std:struct/range')
 assert(calls.length >= 2, `no :struct/range node among ${JSON.stringify(nodes.map((n) => n.label).slice(0, 24))}`)
 for (const call of calls) {
     assert(call.outputType === 'Range', `${call.label} at origin ${call.origin} is ${call.outputType}`)

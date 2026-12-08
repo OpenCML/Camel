@@ -53,7 +53,7 @@ func nodesIn(d: Graph, function: string) => Node[] spelling {
 func mulsOf::<F>(p: F, function: string) => int spelling {
     return view d = p {
         let muls = nodesIn(d, function)->filter<func (n: Node) => bool {
-            opText(n) == ':op/mul_l'
+            opText(n) == 'std:op/mul_l'
         }>
         loop total = 0 for n in muls do total + 1
     }

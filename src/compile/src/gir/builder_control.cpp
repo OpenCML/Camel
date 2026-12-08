@@ -134,14 +134,14 @@ node_handle_t Builder::enterNodeOf(
             .atOrigin(origin != nullptr ? origin->origin() : camel::source::kInvalidOriginId)
             .commit(
                 "the built-in operator 'enter' has no group: the prelude's #op declaration of "
-                "':op/enter' did not load");
+                "'std:op/enter' did not load");
         throw BuildAbortException();
     }
     if (source == nullptr || target == nullptr) {
         diags_->of(SemanticDiag::OperatorSignatureUnresolved)
             .atOrigin(origin != nullptr ? origin->origin() : camel::source::kInvalidOriginId)
             .commit(
-                ":op/enter",
+                "std:op/enter",
                 source == nullptr ? std::string("the type of the value it enters")
                                   : std::string("the type it enters"));
         throw BuildAbortException();
@@ -200,14 +200,14 @@ Builder::conversionNodeOf(node_handle_t value, Type *target, const GCT::node_ptr
             .atOrigin(origin != nullptr ? origin->origin() : camel::source::kInvalidOriginId)
             .commit(
                 "the built-in operator 'cast' has no group: the prelude's #op declaration of "
-                "':op/cast' did not load");
+                "'std:op/cast' did not load");
         throw BuildAbortException();
     }
     if (source == nullptr || target == nullptr) {
         diags_->of(SemanticDiag::OperatorSignatureUnresolved)
             .atOrigin(origin != nullptr ? origin->origin() : camel::source::kInvalidOriginId)
             .commit(
-                ":op/cast",
+                "std:op/cast",
                 source == nullptr ? std::string("the type of the value it reads")
                                   : std::string("the type it produces"));
         throw BuildAbortException();
@@ -5356,14 +5356,14 @@ void Builder::markLoopStateInPlaceOne(
         [&](node_handle_t row, node_handle_t at, node_handle_t consumer) {
             for (node_handle_t user : usersOfNode(row)) {
                 const std::string uri = uriOf(user);
-                if (uri == ":struct/len_arr") {
+                if (uri == "std:struct/len_arr") {
                     if (!ordered(user)) {
                         return false;
                     }
                     continue;
                 }
                 const auto ins = normInputsOf(user);
-                if (uri == ":op/idx_arr") {
+                if (uri == "std:op/idx_arr") {
                     if (ins.size() != 2 || nodeDraftOf(user)->ref(ins.front()) != row) {
                         return false;
                     }
@@ -5422,13 +5422,13 @@ void Builder::markLoopStateInPlaceOne(
                     continue; // another arm's update of the same version: one holder per arm
                 }
                 const std::string uri = uriOf(user);
-                if (uri == ":struct/len_arr") {
+                if (uri == "std:struct/len_arr") {
                     if (!ordered(user)) {
                         return false;
                     }
                     continue;
                 }
-                if (uri != ":op/idx_arr") {
+                if (uri != "std:op/idx_arr") {
                     if (value == port) {
                         continue; // the holders of the state port are counted against the arms
                                   // below
@@ -5481,7 +5481,7 @@ void Builder::markLoopStateInPlaceOne(
         size_t holders = 0;
         for (node_handle_t user : usersOfNode(port)) {
             const std::string uri = uriOf(user);
-            if (uri != ":struct/len_arr" && uri != ":op/idx_arr") {
+            if (uri != "std:struct/len_arr" && uri != "std:op/idx_arr") {
                 ++holders;
             }
         }

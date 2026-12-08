@@ -78,7 +78,7 @@ bool ruleCallsArgumentAt(const resolver_ptr_t &resolver, bool with, size_t index
 }
 
 } // namespace
-// The entering operator (`prelude.cml`, `#op(':op/enter')`), whose id the compiler resolved once
+// The entering operator (`prelude.cml`, `#op('std:op/enter')`), whose id the compiler resolved once
 // (`camel::core::constructedOperators`). It is asked by id rather than by URI because the question
 // is about a **call the program wrote** against the one `Builder::castNodeTo` writes itself: both
 // are the same operator, and the builder decides what the call means by comparing that identity.

@@ -7,7 +7,7 @@
  * When a file is named with `std::profile effect_trace="<file>"`, every operator that is not
  * registered as pure in OperatorTable appends one JSON line when it is called:
  *
- *   {"seq":0,"uri":":io/println","stage":"run",
+ *   {"seq":0,"uri":"std:io/println","stage":"run",
  *    "origin":{"file":"a.cml","line":12,"col":5},"payload_sha1":"...",
  *    "payload":"string=hello|||"}
  *

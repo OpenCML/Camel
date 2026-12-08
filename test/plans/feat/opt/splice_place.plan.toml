@@ -254,7 +254,7 @@ verify_script = """
         out.get(e[1]).push(e)
     }
     // Every graph is drawn in its own cluster and the definition of a spliced function is nested in the caller's, so a node of the caller's block is one cluster deep and a node of the definition is two.
-    const prints = [...nodes].filter(([, n]) => n.label === ':io/println' && n.depth === 1).map(([id]) => id)
+    const prints = [...nodes].filter(([, n]) => n.label === 'std:io/println' && n.depth === 1).map(([id]) => id)
     assert(prints.length === 6, `expected the six spliced copies of \`check\`, found ${prints.length}: ${prints.join(' ')}`)
     for (const id of prints) {
         const preds = (into.get(id) || []).filter((e) => e[4] === 'SYNC')

@@ -178,7 +178,7 @@ def main():
             "the two writings are two canonical forms before any pass runs, so this case is "
             "measuring the front end and not the transform"
         )
-    muls_before = plain_l.count(b":op/mul_")
+    muls_before = plain_l.count(b"std:op/mul_")
     say(f"multiplications before the pass: {muls_before}")
     if muls_before < 4:
         failures.append(
@@ -202,7 +202,7 @@ def main():
                 "the two writings are two canonical forms after greedy::fuse: the transform read "
                 "an order that depends on how the program was written"
             )
-        muls_after = fused_l.count(b":op/mul_")
+        muls_after = fused_l.count(b"std:op/mul_")
         say(f"multiplications after the pass: {muls_after}")
         if muls_after >= muls_before:
             failures.append(

@@ -8,7 +8,7 @@
  * node holds the OperId of the operator it calls instead of the URI text, and everything a
  * pass may ask about an operator without running it is a field of its entry:
  *
- *   uri            ":op/add_l", "tensor:matmul"
+ *   uri            "std:op/add_l", "tensor:matmul"
  *   traits         what the operator's module declared about it (OperatorTraits)
  *   type rule      **not** a field of this table: a type rule belongs to the context whose
  *                  declarations wrote it (`Context::registerResolver`, `Context::resolverOf`), and
@@ -115,23 +115,23 @@ namespace camel::core {
 /// `__iter__`, whose overloads are chosen by the operand types) has no one id and is referred
 /// to by the name of its group.
 namespace oper {
-inline constexpr OperId SetField      = 1;  // ":op/set_field"
-inline constexpr OperId SetIndex      = 2;  // ":op/set_index"
-inline constexpr OperId TagIsNull     = 3;  // ":op/tag_is_null"
-inline constexpr OperId TagNullValue  = 4;  // ":op/tag_null_value"
-inline constexpr OperId TagIsError    = 5;  // ":op/tag_is_error"
-inline constexpr OperId TagErrorValue = 6;  // ":op/tag_error_value"
-inline constexpr OperId TagErrorInfo  = 7;  // ":op/tag_error_info"
-inline constexpr OperId TagThrow      = 8;  // ":op/tag_throw"
-inline constexpr OperId EnumMake      = 9;  // ":enum/make"
-inline constexpr OperId EnumTag       = 10; // ":enum/tag"
-inline constexpr OperId EnumField     = 11; // ":enum/field"
-inline constexpr OperId CopyArray     = 12; // ":struct/copy_arr"
-inline constexpr OperId AppendOwned   = 13; // ":struct/append_arr_owned"
-inline constexpr OperId MacroCmp      = 14; // ":macro/cmp"
+inline constexpr OperId SetField      = 1;  // "std:op/set_field"
+inline constexpr OperId SetIndex      = 2;  // "std:op/set_index"
+inline constexpr OperId TagIsNull     = 3;  // "std:op/tag_is_null"
+inline constexpr OperId TagNullValue  = 4;  // "std:op/tag_null_value"
+inline constexpr OperId TagIsError    = 5;  // "std:op/tag_is_error"
+inline constexpr OperId TagErrorValue = 6;  // "std:op/tag_error_value"
+inline constexpr OperId TagErrorInfo  = 7;  // "std:op/tag_error_info"
+inline constexpr OperId TagThrow      = 8;  // "std:op/tag_throw"
+inline constexpr OperId EnumMake      = 9;  // "std:enum/make"
+inline constexpr OperId EnumTag       = 10; // "std:enum/tag"
+inline constexpr OperId EnumField     = 11; // "std:enum/field"
+inline constexpr OperId CopyArray     = 12; // "std:struct/copy_arr"
+inline constexpr OperId AppendOwned   = 13; // "std:struct/append_arr_owned"
+inline constexpr OperId MacroCmp      = 14; // "std:macro/cmp"
 /// The plain form `append` writes; its in-place form is `AppendOwned`. The compiler writes both
 /// itself, so both are named once here and no reader spells the URI to recognise them.
-inline constexpr OperId Append          = 15; // ":struct/append_arr"
+inline constexpr OperId Append          = 15; // "std:struct/append_arr"
 inline constexpr OperId kWellKnownCount = 16; // kNoOper included
 } // namespace oper
 
@@ -145,37 +145,37 @@ inline constexpr OperId kWellKnownCount = 16; // kNoOper included
  * than a node's id; a reader that has the node compares the id.
  */
 namespace uri {
-inline constexpr std::string_view StructAppendArr      = ":struct/append_arr";
-inline constexpr std::string_view StructAppendArrOwned = ":struct/append_arr_owned";
-inline constexpr std::string_view StructLenArr         = ":struct/len_arr";
-inline constexpr std::string_view TangentScatterAddArr = ":tangent/scatter_add_arr";
-inline constexpr std::string_view TangentInitArr       = ":tangent/init_arr";
-inline constexpr std::string_view TangentLastArr       = ":tangent/last_arr";
-    /// The operators the JIT reads out of a bytecode's operand and compares by id: the element
-    /// read and write a round of a loop runs most, the in-place form of the write, and the
-    /// integer-to-float widening. A backend has no declaration in scope to resolve, and the
-    /// operand may name another form of the operator, so it asks the table for the id of the one
-    /// it means; the names live here with the table, and no reader spells one (architecture,
-    /// section 7).
-    inline constexpr std::string_view IndexArr          = ":op/idx_arr";
-    inline constexpr std::string_view SetIndex           = ":op/set_index";
-    inline constexpr std::string_view SetIndexInPlace    = ":op/set_index_in_place";
-    inline constexpr std::string_view IntToFloat         = ":op/ltod";
-    /// The conversions and the two-operand arithmetic a backend recognises by name when it
-    /// lowers a recipe: it keys its table by an operator, so the letters are this table's,
-    /// not the backend's. `IntToFloat` above is the same kind of name for `:op/ltod`.
-    inline constexpr std::string_view FloatToDouble  = ":op/ftod";
-    inline constexpr std::string_view DoubleToFloat  = ":op/dtof";
-    inline constexpr std::string_view MultiplyDouble = ":op/mul_d";
-    inline constexpr std::string_view SubtractDouble = ":op/sub_d";
-    inline constexpr std::string_view AddInt64       = ":op/add_l";
-    inline constexpr std::string_view SubInt64       = ":op/sub_l";
-    inline constexpr std::string_view EqualsInt64    = ":op/eq_l";
-    inline constexpr std::string_view LessThanInt64  = ":op/lt_l";
-    /// `:op/tag_unwrap`: the projection of a `T?` that faults where a null arrives.
-    inline constexpr std::string_view TagUnwrap = ":op/tag_unwrap";
-    /// `:io/println`: the print an effect-carrying test graph writes.
-    inline constexpr std::string_view Println = ":io/println";
+inline constexpr std::string_view StructAppendArr      = "std:struct/append_arr";
+inline constexpr std::string_view StructAppendArrOwned = "std:struct/append_arr_owned";
+inline constexpr std::string_view StructLenArr         = "std:struct/len_arr";
+inline constexpr std::string_view TangentScatterAddArr = "std:tangent/scatter_add_arr";
+inline constexpr std::string_view TangentInitArr       = "std:tangent/init_arr";
+inline constexpr std::string_view TangentLastArr       = "std:tangent/last_arr";
+/// The operators the JIT reads out of a bytecode's operand and compares by id: the element
+/// read and write a round of a loop runs most, the in-place form of the write, and the
+/// integer-to-float widening. A backend has no declaration in scope to resolve, and the
+/// operand may name another form of the operator, so it asks the table for the id of the one
+/// it means; the names live here with the table, and no reader spells one (architecture,
+/// section 7).
+inline constexpr std::string_view IndexArr        = "std:op/idx_arr";
+inline constexpr std::string_view SetIndex        = "std:op/set_index";
+inline constexpr std::string_view SetIndexInPlace = "std:op/set_index_in_place";
+inline constexpr std::string_view IntToFloat      = ":op/ltod";
+/// The conversions and the two-operand arithmetic a backend recognises by name when it
+/// lowers a recipe: it keys its table by an operator, so the letters are this table's,
+/// not the backend's. `IntToFloat` above is the same kind of name for `:op/ltod`.
+inline constexpr std::string_view FloatToDouble  = ":op/ftod";
+inline constexpr std::string_view DoubleToFloat  = ":op/dtof";
+inline constexpr std::string_view MultiplyDouble = "std:op/mul_d";
+inline constexpr std::string_view SubtractDouble = "std:op/sub_d";
+inline constexpr std::string_view AddInt64       = "std:op/add_l";
+inline constexpr std::string_view SubInt64       = "std:op/sub_l";
+inline constexpr std::string_view EqualsInt64    = "std:op/eq_l";
+inline constexpr std::string_view LessThanInt64  = "std:op/lt_l";
+/// `:op/tag_unwrap`: the projection of a `T?` that faults where a null arrives.
+inline constexpr std::string_view TagUnwrap = "std:op/tag_unwrap";
+/// `:io/println`: the print an effect-carrying test graph writes.
+inline constexpr std::string_view Println = "std:io/println";
 } // namespace uri
 
 /**
@@ -226,21 +226,21 @@ const ConstructedOperators &constructedOperators();
 /// The URIs of the ids in namespace `oper`, indexed by id (index 0, kNoOper, is empty).
 inline constexpr std::string_view kWellKnownOperatorUris[oper::kWellKnownCount] = {
     "",
-    ":op/set_field",
-    ":op/set_index",
-    ":op/tag_is_null",
-    ":op/tag_null_value",
-    ":op/tag_is_error",
-    ":op/tag_error_value",
-    ":op/tag_error_info",
-    ":op/tag_throw",
-    ":enum/make",
-    ":enum/tag",
-    ":enum/field",
-    ":struct/copy_arr",
-    ":struct/append_arr_owned",
-    ":macro/cmp",
-    ":struct/append_arr",
+    "std:op/set_field",
+    "std:op/set_index",
+    "std:op/tag_is_null",
+    "std:op/tag_null_value",
+    "std:op/tag_is_error",
+    "std:op/tag_error_value",
+    "std:op/tag_error_info",
+    "std:op/tag_throw",
+    "std:enum/make",
+    "std:enum/tag",
+    "std:enum/field",
+    "std:struct/copy_arr",
+    "std:struct/append_arr_owned",
+    "std:macro/cmp",
+    "std:struct/append_arr",
 };
 
 /// The numbering is dense and fixed: an id is the index of its URI in this list. The assertion
@@ -451,7 +451,7 @@ class OperatorTable {
 
     // ---- Declarations (module load time) --------------------------------------------------
 
-    /// Declares (or replaces) the traits of `uri`, e.g. "tensor:matmul" or ":op/add_i".
+    /// Declares (or replaces) the traits of `uri`, e.g. "tensor:matmul" or "std:op/add_i".
     void set(std::string_view uri, OperatorTraits traits);
 
     /// Declares the purity of the operators `protocol:name`, one `{name, pure}` each. Every
@@ -607,11 +607,11 @@ class OperatorTable {
     ///
     /// Two declarations answer it, both written where the operator is registered: the call shape of
     /// the operator itself (`stdlib/prelude.cml` declares `export func append::<T>(xs: T[])` with
-    /// `#op(':struct/append_arr')`, so `append` is a fact of that declaration and not of the URI's
-    /// tail; `array:sort_i` answers `sort_i` the same way, as does the loop-state append, which
-    /// states its own shape `:struct/append_arr_owned`), and for a form a program cannot write, the
-    /// operator that form stands for (`plainForm`), whose call shape is then the name: the program
-    /// wrote the plain call, and the verdict is the form's.
+    /// `#op('std:struct/append_arr')`, so `append` is a fact of that declaration and not of the
+    /// URI's tail; `array:sort_i` answers `sort_i` the same way, as does the loop-state append,
+    /// which states its own shape `:struct/append_arr_owned`), and for a form a program cannot
+    /// write, the operator that form stands for (`plainForm`), whose call shape is then the name:
+    /// the program wrote the plain call, and the verdict is the form's.
     std::string writtenName(std::string_view uri) const;
 
     /// Declares that the operator `uri` may return one of its operands, changed in place, when

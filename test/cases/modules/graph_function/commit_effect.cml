@@ -59,7 +59,7 @@ func isConstant(n: Node) => bool {
 func isPrint(n: Node) => bool spelling {
     return match op(n) {
         case null => false
-        case o => op_name(o) == ':io/println'
+        case o => op_name(o) == 'std:io/println'
     }
 }
 

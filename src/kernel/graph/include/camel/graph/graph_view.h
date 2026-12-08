@@ -405,13 +405,6 @@ class GraphView {
     virtual bool contains(NodeRef ref) const = 0;
 
     virtual NodeKind kindOf(NodeRef ref) const = 0;
-    /// The kind of the node at `ref`, and `std::nullopt` for a place that holds none: the draft's
-    /// placeholder and a removed place are not nodes here (the paragraph above `contains` says so),
-    /// and `kindOf` answers the nearest kind for them because there is no tenth kind. A reader that
-    /// has to tell such a place from a DATA node asks this once -- asking `contains` and then
-    /// `kindOf` is the same lookup made twice -- and the place it answers nothing for is where that
-    /// reader's own default belongs.
-    virtual std::optional<NodeKind> kindOfNode(NodeRef ref) const = 0;
     /// The type of the node's value, nullptr when it has none. Types are interned, so both adapters
     /// answer the same pointer for the same type.
     virtual const camel::core::type::Type *typeOf(NodeRef ref) const = 0;

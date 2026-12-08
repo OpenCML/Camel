@@ -12,7 +12,7 @@
 // function of w that reads only the length of a slice has derivative 0.0 and second derivative
 // 0.0 -- beside the real 20 and 10, which a pass that returned nothing would not print. Without
 // the rule the build refuses with "no derivative rule for operator
-// ':tangent/scatter_slice_arr'" (exit 1).
+// 'std:tangent/scatter_slice_arr'" (exit 1).
 
 import { grad } from autodiff
 

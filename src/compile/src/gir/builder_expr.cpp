@@ -1109,7 +1109,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         // the kernel the program named with the body it wrote beside it. The shape is
         // `impl_cross_module_disagreement_lib`: it exports `#impl(sub_kernel) func add(a, b)`, and
         // the built-in layer holds a group of the same spelling -- the prelude's
-        // `#op(':coll/set_add') export func add::<T>(s: Set<T>)`, whose one rule the built-in
+        // `#op('std:coll/set_add') export func add::<T>(s: Set<T>)`, whose one rule the built-in
         // group named `add` holds. Joined, the direct call `add(19, 23)` answered with the body's
         // `a + b` (42) instead of the tagged kernel's `a - b` (-4), on all four back ends.
         const bool implBody =

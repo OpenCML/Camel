@@ -71,14 +71,14 @@ int selfCheck() {
     Registry &registry = Registry::instance();
 
     // ---- identity --------------------------------------------------------------------------
-    const OperId copyId = registry.intern(":test/copy");
+    const OperId copyId = registry.intern("std:test/copy");
     check(
-        copyId != camel::ops::kNoOper && registry.intern(":test/copy") == copyId,
+        copyId != camel::ops::kNoOper && registry.intern("std:test/copy") == copyId,
         "intern answers one id for one URI, and the second intern answers the same id");
 
     const Record *copy = registry.find(copyId);
     check(
-        copy != nullptr && uriOf(copy) == ":test/copy",
+        copy != nullptr && uriOf(copy) == "std:test/copy",
         "find(id) answers the record whose key is that URI");
     check(
         copy != nullptr && copy->mayFault() && !copy->panic.stated(),
@@ -86,14 +86,14 @@ int selfCheck() {
         "fail");
 
     // ---- the C++ entrance states `panic`, and a reader reads it ------------------------------
-    CppRegistration cloner(":test/copy", false);
+    CppRegistration cloner("std:test/copy", false);
     cloner.pure().kernel(&kernelA);
     const OperId registered = registry.registerOperator(cloner);
     check(registered == copyId, "registerOperator answers the id the URI already had");
     check(registry.kernel(registered) == static_cast<void *>(&kernelA), "the kernel the "
         "registration handed over is the one Registry::kernel(id) hands back");
 
-    copy = registry.find(":test/copy");
+    copy = registry.find("std:test/copy");
     check(
         copy != nullptr && copy->panic.stated() && copy->panic.byCpp && !copy->panic.byCamel,
         "the record remembers that the C++ entrance is the one that stated `panic`");
@@ -106,7 +106,7 @@ int selfCheck() {
         "`pure()` reaches the record: the effect is read as Pure from the empty `uses` clause");
 
     // ---- the other answer, and the two entrances disagreeing --------------------------------
-    CppRegistration failing(":test/scale", true);
+    CppRegistration failing("std:test/scale", true);
     failing.pure().kernel(&kernelB);
     const OperId failingId = registry.registerOperator(failing);
     check(
@@ -118,7 +118,7 @@ int selfCheck() {
 
     bool refusedDisagreement = false;
     try {
-        registry.declare(registered, statementOf(":test/copy", true));
+        registry.declare(registered, statementOf("std:test/copy", true));
     } catch (const std::invalid_argument &refusal) {
         refusedDisagreement =
             std::string_view(refusal.what()).find("panic") != std::string_view::npos;
@@ -134,7 +134,7 @@ int selfCheck() {
     check(registry.epoch() == before + 1, "complete publishes the record and moves the epoch");
     bool refusedAfterComplete = false;
     try {
-        registry.declare(registered, statementOf(":test/copy", false));
+        registry.declare(registered, statementOf("std:test/copy", false));
     } catch (const std::invalid_argument &) {
         refusedAfterComplete = true;
     }
@@ -143,8 +143,8 @@ int selfCheck() {
     // ---- a key read back from outside the process ------------------------------------------
     // A cache written by an older process records the key it was computed for; this process
     // satisfies it while the major versions are equal and this process's minor is not lower.
-    registry.intern(camel::core::sem::OperatorKey::of(":test/versioned", 1, 2));
-    camel::core::sem::OperatorKey cached = camel::core::sem::OperatorKey::of(":test/versioned", 1, 0);
+    registry.intern(camel::core::sem::OperatorKey::of("std:test/versioned", 1, 2));
+    camel::core::sem::OperatorKey cached = camel::core::sem::OperatorKey::of("std:test/versioned", 1, 0);
     check(
         registry.bind(cached).has_value(),
         "bind accepts a key of the same major version whose minor version this process has passed");
@@ -154,7 +154,7 @@ int selfCheck() {
         "bind refuses a key whose major version this process does not have");
 
     check(
-        registry.find(":test/nobody") == nullptr && !registry.lookup(":test/nobody").has_value(),
+        registry.find("std:test/nobody") == nullptr && !registry.lookup("std:test/nobody").has_value(),
         "an operator nobody interned is not found, by id or by URI");
 
     std::cout << "oprecord self-check: " << (failures == 0 ? "passed" : "failed") << "\n";

@@ -193,7 +193,7 @@ TailLoop tailLoopOf(
     if (recursive == 1) {
         // The `if` takes the first arm when its condition holds, so a function that recurses in the
         // second arm keeps going while the condition does not.
-        const gc_node_ref_t negated = draft.addOperNode(Type::Bool(), nullptr, ":op/not");
+        const gc_node_ref_t negated = draft.addOperNode(Type::Bool(), nullptr, "std:op/not");
         draft.setNormInputs(negated, std::span<const gc_node_ref_t>(&keepGoing, 1));
         keepGoing = negated;
     }

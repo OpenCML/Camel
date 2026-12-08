@@ -467,7 +467,7 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
 expect_diagnostic_line = 12
 expect_diagnostic_column = 12
-expect_output_contains = [":mark/isolate"]
+expect_output_contains = ["std:mark/isolate"]
 expect_output_not_contains = ["Segmentation fault", "dumped core"]
 # Slow layer: over the 2 s the fast layer allows -- 5.96 s of
 # child wall clock.
@@ -483,7 +483,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::RuntimeError"
 expect_diagnostic_line = 15
-expect_output_contains = ["no derivative rule for operator ':op/tag_error_value'"]
+expect_output_contains = ["no derivative rule for operator 'std:op/tag_error_value'"]
 expect_output_not_contains = ["Segmentation fault", "dumped core"]
 # Slow layer: over the 2 s the fast layer allows -- 3.90 s of
 # child wall clock.

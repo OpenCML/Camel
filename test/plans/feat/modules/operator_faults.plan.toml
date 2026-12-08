@@ -35,7 +35,7 @@ for (const uri of never) {
   assert(Array.isArray(op.semantics.faults), `${uri} declares no fault list, expected the empty one`)
   assert(op.semantics.faults.length === 0, `${uri} declares ${JSON.stringify(op.semantics.faults)}, expected []`)
 }
-const divisor = [':op/div_i', ':op/div_l', ':op/mod_i', ':op/mod_l']
+const divisor = ['std:op/div_i', 'std:op/div_l', 'std:op/mod_i', 'std:op/mod_l']
 for (const uri of divisor) {
   const op = byUri.get(uri)
   assert(op && op.semantics, `${uri} has no semantics`)
@@ -46,10 +46,10 @@ for (const uri of divisor) {
 // `pow_bf` is declared through the trait alone, so it has no record at all; `tensor`'s `sum` has a
 // record whose `faults` member is absent, which is the third state: not checked, so read it
 // conservatively (the `declared_traits` probes ask for that reading from the other side).
-const pow = byUri.get(':op/pow_bf')
+const pow = byUri.get('std:op/pow_bf')
 assert(pow, 'operator :op/pow_bf is not listed')
-assert(pow.semantics === undefined, ':op/pow_bf declares through the trait, so it should carry no record')
-assert(JSON.stringify(byUri.get(':op/mul_i').semantics.faults) === '[]', ':op/mul_i should carry the empty list')
+assert(pow.semantics === undefined, 'std:op/pow_bf declares through the trait, so it should carry no record')
+assert(JSON.stringify(byUri.get('std:op/mul_i').semantics.faults) === '[]', 'std:op/mul_i should carry the empty list')
 const undeclared = byUri.get('tensor:sum')
 assert(undeclared, 'operator tensor:sum is not listed')
 assert(undeclared.semantics, 'tensor:sum has no semantics')

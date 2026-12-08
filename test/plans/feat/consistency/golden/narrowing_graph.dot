@@ -6,10 +6,10 @@ digraph GraphIR {
             F02 [label="ARGS", type="ARGS"];
             O02 [label="EXIT", type="EXIT"];
             N00 [label="s", type="PORT", param_name="s", param_kind="normal", param_index="0", value_type="string?", origin=5, span="1:17-1:27", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml"];
-            N01 [label=":op/tag_is_null", type="OPER", origin=9297, span="2:11-5:5", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="bool"];
+            N01 [label="std:op/tag_is_null", type="OPER", origin=9297, span="2:11-5:5", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="bool"];
             N02 [label="0", type="DATA", origin=9299, span="3:21-3:22", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="int"];
-            N03 [label=":op/tag_null_value", type="OPER", origin=9302, span="4:8-4:24", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="string"];
-            N04 [label=":struct/len_str", type="OPER", origin=9304, span="4:18-4:21", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="int"];
+            N03 [label="std:op/tag_null_value", type="OPER", origin=9302, span="4:8-4:24", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="string"];
+            N04 [label="std:struct/len_str", type="OPER", origin=9304, span="4:18-4:21", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="int"];
             N05 [label="BRCH", type="BRCH", origin=9305, span="2:11-5:5", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="int"];
             F02 -> N00 [label="0", type="NORM_PORT"];
             N05 -> O02 [label="0", type="EXIT"];
@@ -23,7 +23,7 @@ digraph GraphIR {
         O01 [label="EXIT", type="EXIT"];
         N06 [label="abc", type="DATA", origin=9308, span="9:16-9:21", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="string"];
         N07 [label="len_or_zero", type="FUNC", origin=9310, span="9:4-9:22", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="int"];
-        N08 [label=":op/enter", type="OPER", origin=9309, span="9:16-9:21", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="string?"];
+        N08 [label="std:op/enter", type="OPER", origin=9309, span="9:16-9:21", srcfile="<ROOT>/test/cases/consistency/narrowing/graph_match.cml", value_type="string?"];
         N07 -> O01 [label="0", type="EXIT"];
         N08 -> N07 [label="0|0", type="NORM"];
         N06 -> N08 [label="0|0", type="NORM"];

@@ -8,7 +8,7 @@ The operator a `var` binding's copy calls is the language's, not a name in the p
 
 [[tests]]
 name = "plain.nvm"
-desc = "A `var` binding's copy, with nothing named `copy` in scope: the program keeps its value and the copy is a call of ':op/copy' resolved from the built-in group (nvm)"
+desc = "A `var` binding's copy, with nothing named `copy` in scope: the program keeps its value and the copy is a call of 'std:op/copy' resolved from the built-in group (nvm)"
 kind = "behavior"
 case = "../../../cases/compile/copy_identity/plain.cml"
 args = ["${case}", "${run_nvm}"]
@@ -19,7 +19,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "plain.fvm"
-desc = "A `var` binding's copy, with nothing named `copy` in scope: the program keeps its value and the copy is a call of ':op/copy' resolved from the built-in group (fvm)"
+desc = "A `var` binding's copy, with nothing named `copy` in scope: the program keeps its value and the copy is a call of 'std:op/copy' resolved from the built-in group (fvm)"
 kind = "behavior"
 case = "../../../cases/compile/copy_identity/plain.cml"
 args = ["${case}", "${run_fvm}"]

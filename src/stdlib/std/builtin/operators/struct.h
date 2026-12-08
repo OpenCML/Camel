@@ -34,7 +34,7 @@ slot_t __range_ints__(ArgsView &with, ArgsView &norm, camel::core::context::Cont
 // The URI of that array form. It is spelled here, beside the operator's definition and its executor
 // entry (`builtin.cpp`), because it is the one place the operator is defined; a rule, a transform
 // or a printer that needs it reads this name instead of writing the URI again.
-constexpr const char *kRangeIntsUri = ":range/ints";
+constexpr const char *kRangeIntsUri = "std:range/ints";
 // The subscript forms of design principles 5.4: `t[a:b:s]`, `t[i]` (on the axis it names, which
 // is the first one when it names none), `t[idx]` and `last(t)`.
 slot_t __slice_sub__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);

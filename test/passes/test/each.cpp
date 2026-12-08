@@ -237,7 +237,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             // What the round computes: `element * 2` where the results are collected, and again
             // `element * 2` where the results are kept -- the kept value is the round's result, so
             // the two joins differ in the region that decides, not in the value the round makes.
-            const gc_node_ref_t round      = draft.addOperNode(elementType, nullptr, ":op/mul_i");
+            const gc_node_ref_t round      = draft.addOperNode(elementType, nullptr, "std:op/mul_i");
             const gc_node_ref_t operands[] = {elementPort, two};
             draft.setNormInputs(round, std::span<const gc_node_ref_t>(operands, 2));
             draft.setRegionResult(body, round);
@@ -254,7 +254,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
                 draft.setNodeRegion(condIndexPort, cond);
                 const gc_node_ref_t condPorts[] = {condElementPort, condIndexPort};
                 draft.setRegionPorts(cond, std::span<const gc_node_ref_t>(condPorts, 2));
-                verdict = draft.addOperNode(camel::core::type::Type::Bool(), nullptr, ":op/gt_i");
+                verdict = draft.addOperNode(camel::core::type::Type::Bool(), nullptr, "std:op/gt_i");
                 const gc_node_ref_t condOperands[] = {condElementPort, limit};
                 draft.setNormInputs(verdict, std::span<const gc_node_ref_t>(condOperands, 2));
                 draft.setRegionResult(cond, verdict);
@@ -275,7 +275,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             // A statement reads the node's value: a node nothing reads and that writes nothing is
             // a node a commit drops, and the documents below are about the node the commit keeps.
             const gc_node_ref_t shown =
-                draft.addOperNode(camel::core::type::Type::Void(), nullptr, ":io/println");
+                draft.addOperNode(camel::core::type::Type::Void(), nullptr, "std:io/println");
             // The statement is one of the graph's body statements, where the case's own statement
             // is: not inside the repetition whose value it prints.
             draft.setNodeRegion(shown, 0);
@@ -389,7 +389,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         draft.setRegionPorts(body, std::span<const gc_node_ref_t>(ports, 2));
         // The round's value, and nothing else: this phase is about the payload, so the body makes
         // one node from the element's own port (no effect, no constant to materialize).
-        const gc_node_ref_t round      = draft.addOperNode(elementType, nullptr, ":op/mul_i");
+        const gc_node_ref_t round      = draft.addOperNode(elementType, nullptr, "std:op/mul_i");
         const gc_node_ref_t operands[] = {elementPort, elementPort};
         draft.setNormInputs(round, std::span<const gc_node_ref_t>(operands, 2));
         draft.setRegionResult(body, round);
@@ -401,7 +401,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         // A statement reads the node's value: a node nothing reads and that writes nothing is a
         // node a commit drops, and this phase is about the node the commit keeps.
         const gc_node_ref_t shown =
-            draft.addOperNode(camel::core::type::Type::Void(), nullptr, ":io/println");
+            draft.addOperNode(camel::core::type::Type::Void(), nullptr, "std:io/println");
         draft.setNodeRegion(shown, 0);
         draft.setNormInputs(shown, std::span<const gc_node_ref_t>(&each, 1));
         // The statement writes the console, as the two the phase above added do: it is ordered
@@ -415,7 +415,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             if (root->node(ref)->kind != camel::runtime::GCNodeKind::Oper) {
                 continue;
             }
-            if (root->nodeBodyAs<camel::runtime::GCOperBody>(ref)->uri() == ":io/println") {
+            if (root->nodeBodyAs<camel::runtime::GCOperBody>(ref)->uri() == "std:io/println") {
                 earlierWrites.push_back(ref);
             }
         }
@@ -478,7 +478,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         const uint64_t writeOrigin = positionOf(*published->root());
         draft.setInsertRegion(eachBody);
         const gc_node_ref_t write =
-            draft.addOperNode(camel::core::type::Type::Void(), nullptr, ":io/println");
+            draft.addOperNode(camel::core::type::Type::Void(), nullptr, "std:io/println");
         draft.setNodeOrigin(write, writeOrigin);
         draft.setInsertRegion(around);
         os << "EACH_WRITE body=" << eachBody << " write=" << write << " position=" << writeOrigin

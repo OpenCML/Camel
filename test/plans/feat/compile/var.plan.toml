@@ -463,8 +463,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const text = input.normalized.stdout
-assert(!text.includes(':var/new'), `the name written inside the arm is a value, so the graph holds no :var/new: ${text.slice(0, 400)}`)
-assert(!text.includes(':var/get'), `and no read of a cell either: ${text.slice(0, 400)}`)
+assert(!text.includes('std:var/new'), `the name written inside the arm is a value, so the graph holds no :var/new: ${text.slice(0, 400)}`)
+assert(!text.includes('std:var/get'), `and no read of a cell either: ${text.slice(0, 400)}`)
 }
 """
 timeout_ms = 30000
@@ -510,8 +510,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const text = input.normalized.stdout
-assert(!text.includes(':var/new'), `both x are values, so the graph holds no :var/new: ${text.slice(0, 400)}`)
-assert(!text.includes(':var/get'), `and no read of a cell either: ${text.slice(0, 400)}`)
+assert(!text.includes('std:var/new'), `both x are values, so the graph holds no :var/new: ${text.slice(0, 400)}`)
+assert(!text.includes('std:var/get'), `and no read of a cell either: ${text.slice(0, 400)}`)
 }
 """
 timeout_ms = 30000
@@ -689,7 +689,7 @@ assert(body !== undefined, `the loop has a body region: ${JSON.stringify(regions
 assert(typeof body.result === 'string', `the body region hands a value back: ${JSON.stringify(body)}`)
 assert(entry.length === 2, `the entry value and the declared state are the head's two inputs: ${JSON.stringify(entry)}`)
 assert(entry.includes(body.result) === false, `the back edge is the body's value and not the entry value (${body.result}): ${JSON.stringify(entry)}`)
-const varNodes = nodes.map((n) => String(n.label || '')).filter((l) => l.indexOf(':var/') === 0)
+const varNodes = nodes.map((n) => String(n.label || '')).filter((l) => l.indexOf('std:var/') === 0)
 assert(varNodes.length === 0, `the head carries a value, so the graph holds no cell operator: ${varNodes.join(', ')}`)
 }
 """
@@ -716,7 +716,7 @@ const loops = nodes.filter((n) => n.kind === 'LOOP')
 assert(loops.length === 1, `one loop head: ${loops.length}`)
 const entry = edges.filter((e) => e.target === loops[0].id && e.kind === 'normal').map((e) => e.source)
 assert(entry.length === 3, `the declared state and the two written names: ${JSON.stringify(entry)}`)
-const varNodes = nodes.map((n) => String(n.label || '')).filter((l) => l.indexOf(':var/') === 0)
+const varNodes = nodes.map((n) => String(n.label || '')).filter((l) => l.indexOf('std:var/') === 0)
 assert(varNodes.length === 0, `neither name is a cell: ${varNodes.join(', ')}`)
 }
 """

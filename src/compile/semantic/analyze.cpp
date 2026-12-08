@@ -892,7 +892,7 @@ class ModelBuilder {
                     ext.signatures.push_back(signature);
                 }
                 if (ext.module.empty()) {
-                    // The path of ":mod/name" names the module the operator lives in.
+                    // The path of "std:mod/name" names the module the operator lives in.
                     if (camel::core::isCoreOperatorUri(uri)) {
                         const std::string_view path = camel::core::coreOperatorPath(uri);
                         const size_t slash          = path.find('/');

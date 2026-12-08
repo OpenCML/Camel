@@ -21,14 +21,14 @@ for export in ("rgir", "gir", "argir", "agir"):
         assert any(row.get("param_name") == name and row.get("param_kind") == kind and row.get("param_index") == index for row in rows), (export, name, kind)
     # An aggregate is the operator that builds it (`:op/fill`), and a closure is a BIND node.
     for value_type in ("int[]", "(int, int)", "{ value: int, size: int }"):
-        assert any(row.get("type") == "OPER" and row.get("label", "").replace("\\n", "") == ":op/fill" and row.get("value_type") == value_type for row in rows), (export, value_type)
+        assert any(row.get("type") == "OPER" and row.get("label", "").replace("\\n", "") == "std:op/fill" and row.get("value_type") == value_type for row in rows), (export, value_type)
     assert any(row.get("type") == "BIND" and row.get("value_type") == "() => int[] pure" for row in rows), (export, "closure")
     for kind, value_type in (("DATA", "int[]"), ("OPER", "bool"), ("CALL", "int[]"), ("FUNC", "int[]"), ("BRCH", "int[]")):
         assert any(row.get("type") == kind and row.get("value_type") == value_type for row in rows), (export, kind, value_type)
     # A member read is the operator that reads the member, and its row carries that operator's URI
     # as the label: `:op/access` reads an element by position, `:op/access_key` a field by name. A
     # rich dump wraps a long label over two lines inside the DOT string.
-    assert any(row.get("label", "").replace("\\n", "") in (":op/access", ":op/access_key") and row.get("value_type") == "int" for row in rows), (export, "member read", "int")
+    assert any(row.get("label", "").replace("\\n", "") in ("std:op/access", "std:op/access_key") and row.get("value_type") == "int" for row in rows), (export, "member read", "int")
     assert not any(row.get("type") in ("ARGS", "EXIT") and row.get("value_type") for row in rows), "synthetic boundaries must not claim a node value type"
     loops = subprocess.run([EXE, str(ROOT / "test/cases/linear/loops/captures.cml"), "std::" + export], capture_output=True, text=True, env=env, cwd=ROOT)
     assert loops.returncode == 0, loops.stderr

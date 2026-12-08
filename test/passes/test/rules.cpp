@@ -197,9 +197,9 @@ const camel::runtime::Program *run(
                 continue;
             }
             const auto uri = graph->nodeBodyAs<GCOperBody>(ref)->uri();
-            adds += uri.starts_with(":op/add_");
-            muls += uri.starts_with(":op/mul_");
-            divs += uri.starts_with(":op/div_");
+            adds += uri.starts_with("std:op/add_");
+            muls += uri.starts_with("std:op/mul_");
+            divs += uri.starts_with("std:op/div_");
         }
         os << "RULES " << name << " add=" << adds << " mul=" << muls << " div=" << divs << "\n";
     }

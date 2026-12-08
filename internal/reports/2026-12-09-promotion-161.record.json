@@ -1,14 +1,14 @@
 {
   "kind": "promotion",
-  "promotion": 164,
-  "tip": "42e013fde402b6968fcc6ff1a31bc7e9cb2cb6a7",
+  "promotion": 161,
+  "tip": "ac62aa76270cfaa024d39c7242de568fa441f017",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
-    "read": "fvm",
-    "why": "default (fvm)",
-    "note": "1117 entries of the fast layer declare more than one back end (3777 copies); the reading names fvm, so the other copies are not read",
+    "read": "all",
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/fastvm_stats.cpp (fvm) changed)",
+    "note": "1117 entries of the fast layer declare more than one back end (3777 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1117,
     "copies": 3777,
     "names": [
@@ -319,7 +319,6 @@
       "test/plans/feat/modules/stdlib_values.plan.toml",
       "test/plans/feat/modules/stream_library.plan.toml",
       "test/plans/feat/modules/tensor.plan.toml",
-      "test/plans/feat/modules/tensor/axis_negative.plan.toml",
       "test/plans/feat/modules/tensor/bounds.plan.toml",
       "test/plans/feat/modules/tensor/comparison.plan.toml",
       "test/plans/feat/modules/tensor/compound_assign.plan.toml",
@@ -363,8 +362,6 @@
       "test/plans/feat/opt/equal_branch.plan.toml",
       "test/plans/feat/opt/fault_preservation.plan.toml",
       "test/plans/feat/opt/figure1_pipeline.plan.toml",
-      "test/plans/feat/opt/fold_nonfinite.plan.toml",
-      "test/plans/feat/opt/fold_source.plan.toml",
       "test/plans/feat/opt/fold_warning.plan.toml",
       "test/plans/feat/opt/gate_value.plan.toml",
       "test/plans/feat/opt/generic.plan.toml",
@@ -390,7 +387,6 @@
       "test/plans/feat/opt/rule_branch.plan.toml",
       "test/plans/feat/opt/savepoint.plan.toml",
       "test/plans/feat/opt/screens.plan.toml",
-      "test/plans/feat/opt/special_values.plan.toml",
       "test/plans/feat/opt/splice_place.plan.toml",
       "test/plans/feat/opt/struct_keyed_access.plan.toml",
       "test/plans/feat/opt/sync_chain.plan.toml",
@@ -450,7 +446,6 @@
       "test/plans/feat/tools/portability.plan.toml",
       "test/plans/feat/tools/selfchecks.plan.toml",
       "test/plans/feat/tools/selftest.plan.toml",
-      "test/plans/feat/tools/unitcache.plan.toml",
       "test/plans/feat/trans/annotated_dump.plan.toml",
       "test/plans/feat/trans/canon_order.plan.toml",
       "test/plans/feat/trans/canonical_opt_export.plan.toml",
@@ -478,50 +473,87 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 450,
-    "hash": "816824eb8d4879255a881da6158c7f109ec016a228447a12aad2afe8adf251c5"
+    "count": 445,
+    "hash": "0b8593d8f762f7d5a45e1c0c7e79a4f904272aeca03dde1c0e89d42cb1279f30"
   },
   "jobs": 8,
-  "measured_at": "2026-12-09T07:18:22.257Z",
+  "measured_at": "2026-12-08T23:53:18.499Z",
   "readings": {
-    "total": 5519,
-    "pass": 5378,
-    "fail": 85,
-    "skip": 50,
-    "known": 3,
-    "crashed": 0,
+    "total": 8161,
+    "pass": 7964,
+    "fail": 112,
+    "skip": 75,
+    "known": 5,
+    "crashed": 1,
     "hung": 0,
     "load_induced": 0,
-    "unmeasured": 3
+    "unmeasured": 5
   },
   "comparison": {
-    "against": "2026-12-09-promotion-163-reds.tsv",
+    "against": "2026-12-09-promotion-160-reds.tsv",
     "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 23,
-    "known_by_card": [],
-    "red_names_file": "internal/reports/2026-12-09-promotion-164-reds.tsv"
+    "vanished_reds": 0,
+    "known_by_card": [
+      {
+        "case": "consistency.attempt attempt.library.inline_opt.fvm",
+        "card": "C-1204-214"
+      },
+      {
+        "case": "consistency.attempt attempt.library.inline_opt.jit",
+        "card": "C-1204-214"
+      },
+      {
+        "case": "consistency.attempt attempt.library.inline_opt.nvm",
+        "card": "C-1204-214"
+      },
+      {
+        "case": "consistency.attempt attempt.library.inline_opt.prl",
+        "card": "C-1204-214"
+      },
+      {
+        "case": "runtime.timed timed.prl",
+        "card": "C-1204-265"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-09-promotion-161-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 4,
+    "count": 8,
     "run_alone": true,
     "limit_factor": 2,
     "green": [],
     "still_red_not_timeout": [
       {
+        "case": "para.core/bootstrap_medians.nvm",
+        "reason": "the re-run ended fail"
+      },
+      {
         "case": "para.core/bootstrap_medians.fvm",
-        "reason": "the re-run ended notcomparable"
+        "reason": "the re-run ended fail"
+      },
+      {
+        "case": "para.core/bootstrap_medians.prl",
+        "reason": "the re-run ended fail"
       },
       {
         "case": "modules.std/array.sort_reference",
         "reason": "timed out again at the doubled limit"
       },
       {
+        "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.nvm",
+        "reason": "timed out again at the doubled limit"
+      },
+      {
         "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.fvm",
+        "reason": "timed out again at the doubled limit"
+      },
+      {
+        "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.jit",
         "reason": "timed out again at the doubled limit"
       },
       {
@@ -535,7 +567,12 @@
     "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
     "hung_cpu_share": 0.25,
     "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
-    "crashed": [],
+    "crashed": [
+      {
+        "case": "consistency.comprehension/each.race_with_a_function_value_arm_takes_one_of_the_arms.prl",
+        "signal": "SIGSEGV"
+      }
+    ],
     "hung": [],
     "load_induced": [],
     "unmeasured": [
@@ -544,7 +581,15 @@
         "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
       },
       {
+        "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.nvm",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
         "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.fvm",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
+        "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.jit",
         "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
       },
       {
@@ -553,12 +598,12 @@
       }
     ]
   },
-  "red_table": "internal/reports/2026-12-09-promotion-164-reds.tsv",
-  "red_table_rows": 85,
-  "durations_file": "internal/reports/2026-12-09-promotion-164-durations.tsv",
-  "durations_on": "record/promotion-164-42e013fde402",
-  "next_promotion_compares_against": "internal/reports/2026-12-09-promotion-164-reds.tsv",
+  "red_table": "internal/reports/2026-12-09-promotion-161-reds.tsv",
+  "red_table_rows": 112,
+  "durations_file": "internal/reports/2026-12-09-promotion-161-durations.tsv",
+  "durations_on": "record/promotion-161-ac62aa76270c",
+  "next_promotion_compares_against": "internal/reports/2026-12-09-promotion-161-reds.tsv",
   "pushed_as": "develop",
-  "develop_before": "5b02b663d9469f41e10f8d54c7531147147d0635",
-  "pushed_develop_sha": "42e013fde402b6968fcc6ff1a31bc7e9cb2cb6a7"
+  "develop_before": "11112ea604d344aff5f99ae31dc37c7dd37be55f",
+  "pushed_develop_sha": "ac62aa76270cfaa024d39c7242de568fa441f017"
 }

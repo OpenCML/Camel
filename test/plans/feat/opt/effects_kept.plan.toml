@@ -306,7 +306,7 @@ tier = "slow"
 # forwarding" -- but a gate with no data user forwards nothing: it was the last reader of the
 # `reduce`, and dissolving it took the effect's only place in the chain with it:
 #
-#     graph 'main' has effect node 36 (':mark/reduce_arr') with neither a read of its value nor a
+#     graph 'main' has effect node 36 ('std:mark/reduce_arr') with neither a read of its value nor a
 #     place in its chain
 #
 # The gate still goes; the place it held goes to what it read, so the code that used to wait on the
@@ -538,7 +538,7 @@ verify_script = '''
   assert(holders.length === 1, 'expected one graph with a branch: ' + holders.map(g => g.name))
   const graph = holders[0]
   const branch = graph.nodes.find(n => n.kind === 'BRCH')
-  const prints = graph.nodes.filter(n => n.kind === 'OPER' && (String(n.label).includes(':io/println') || String(n.label).includes('debug:print')))
+  const prints = graph.nodes.filter(n => n.kind === 'OPER' && (String(n.label).includes('std:io/println') || String(n.label).includes('debug:print')))
   assert(prints.length === 2, 'expected the body print and the arm print: ' + JSON.stringify(prints.map(n => n.label)))
   const statement = prints.find(n => n.region === undefined)
   assert(statement !== undefined, 'no print stands in the body block: ' + JSON.stringify(prints.map(n => [n.id, n.region])))

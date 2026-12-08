@@ -7,7 +7,7 @@ func plus_zero(x: int) => int {
 func is_add(n: Node) => bool {
     return match op(n) {
         case null => false
-        case o => op_name(o) == ':op/add_l'
+        case o => op_name(o) == 'std:op/add_l'
     }
 }
 

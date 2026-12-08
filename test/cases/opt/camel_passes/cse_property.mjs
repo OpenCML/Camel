@@ -52,7 +52,7 @@ const isConstant = (n) =>
 // An operation that computes a value: not one that reads or writes a variable, and not one that
 // reaches the outside (`:io/`), which the pass leaves alone for the same reason.
 const isOperation = (n) =>
-    n.kind === 'OPER' && !n.label.startsWith(':var/') && !n.label.startsWith(':io/') && !n.label.startsWith(':op/assn')
+    n.kind === 'OPER' && !n.label.startsWith('std:var/') && !n.label.startsWith('std:io/') && !n.label.startsWith('std:op/assn')
 
 const signature = (g, n) =>
     [n.kind, n.label, n.outputType, normal(g, n.id).map((m) => m.id).join(','), withs(g, n.id).map((m) => m.id).join(',')].join('|')
@@ -81,7 +81,7 @@ for (const g of doc.graphs) {
 // rather than the values if it made those two one node. The `3` both products read is the
 // duplicate the source wrote, and the count says it is one value here.
 const written = graph('written')
-const writtenProducts = written.nodes.filter((n) => n.label === ':op/mul_l')
+const writtenProducts = written.nodes.filter((n) => n.label === 'std:op/mul_l')
 assert(
     writtenProducts.length === 2,
     `the two products over the two values of 'written' are not two nodes: ${writtenProducts.length}`,
@@ -107,7 +107,7 @@ assert(
 /// The graph's one product, which the guard then asks about: its two operands are one node.
 const oneProduct = (name) => {
     const g = graph(name)
-    const products = g.nodes.filter((n) => n.label === ':op/mul_l')
+    const products = g.nodes.filter((n) => n.label === 'std:op/mul_l')
     assert(products.length === 1, `the graph '${name}' has ${products.length} products, not the one the source wrote`)
     return products[0]
 }
@@ -115,7 +115,7 @@ const oneProduct = (name) => {
 // `shared`: `let a = x * 7; let b = x * 7; return a + b` — one product, and the sum reads it twice.
 const shared = graph('shared')
 const sharedProduct = oneProduct('shared')
-const sharedSums = shared.nodes.filter((n) => n.label === ':op/add_l')
+const sharedSums = shared.nodes.filter((n) => n.label === 'std:op/add_l')
 assert(sharedSums.length === 1, `the graph 'shared' has ${sharedSums.length} sums, not the one the source wrote`)
 const sharedOperands = normal(shared, sharedSums[0].id)
 assert(
@@ -137,7 +137,7 @@ assert(
 )
 
 const apart = graph('apart')
-const apartSums = apart.nodes.filter((n) => n.label === ':op/add_l')
+const apartSums = apart.nodes.filter((n) => n.label === 'std:op/add_l')
 assert(apartSums.length === 2, `the graph 'apart' has ${apartSums.length} sums, not the two the source wrote`)
 const constantOf = (sum) => normal(apart, sum.id).filter(isConstant).map((n) => n.label)
 const wrote = apartSums.map(constantOf).map((labels) => labels.join(',')).sort()

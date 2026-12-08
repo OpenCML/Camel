@@ -203,17 +203,6 @@ NodeKind DraftGraphAdapter::kindOf(NodeRef ref) const {
     return viewKind(head == nullptr ? GCNodeKind::Dead : head->kind);
 }
 
-std::optional<NodeKind> DraftGraphAdapter::kindOfNode(NodeRef ref) const {
-    if (!holdsPlace(ref)) {
-        return std::nullopt;
-    }
-    const DraftNodeHeader *head = graph_->header(sourceOf(ref));
-    if (!viewHasNode(head)) {
-        return std::nullopt;
-    }
-    return viewKind(head->kind);
-}
-
 const camel::core::type::Type *DraftGraphAdapter::typeOf(NodeRef ref) const {
     const DraftNodeHeader *head = graph_->header(sourceOf(ref));
     if (head == nullptr) {

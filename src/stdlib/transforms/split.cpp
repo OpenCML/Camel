@@ -1985,7 +1985,7 @@ bool buildForwardBranch(
         if (plan.plain || face == nullptr || face->kind != rt::GCNodeKind::Data) {
             return copy;
         }
-        const gc_node_ref_t again = draft.addOperNode(face->dataType(), nullptr, ":op/copy");
+        const gc_node_ref_t again = draft.addOperNode(face->dataType(), nullptr, "std:op/copy");
         draft.setNormInputs(again, std::span<const gc_node_ref_t>(&copy, 1));
         return again;
     };
@@ -2066,7 +2066,7 @@ bool buildForwardBranch(
         // An arm with nothing to keep hands on the condition itself: it is the arm that ran.
         gc_node_ref_t variant = conditionCopy;
         if (!plan.fieldless) {
-            variant = draft.addOperNode(plan.residualType, nullptr, ":enum/make");
+            variant = draft.addOperNode(plan.residualType, nullptr, "std:enum/make");
             draft.setNormInputs(variant, std::span<const gc_node_ref_t>(made.data(), made.size()));
         }
         std::vector<gc_node_ref_t> yields;
@@ -2081,7 +2081,7 @@ bool buildForwardBranch(
                         plan.memberTypes[j],
                         rt::kGCNodeFlagConstant);
                     const gc_node_ref_t again =
-                        draft.addOperNode(plan.memberTypes[j], nullptr, ":op/copy");
+                        draft.addOperNode(plan.memberTypes[j], nullptr, "std:op/copy");
                     draft.setNormInputs(again, std::span<const gc_node_ref_t>(&constant, 1));
                     yields.push_back(again);
                     continue;
@@ -2133,9 +2133,9 @@ bool buildBackwardBranch(
     };
     gc_node_ref_t isFirst = enumPort;
     if (!plan.fieldless) {
-        const gc_node_ref_t tag = draft.addOperNode(Type::Int64(), nullptr, ":enum/tag");
+        const gc_node_ref_t tag = draft.addOperNode(Type::Int64(), nullptr, "std:enum/tag");
         draft.setNormInputs(tag, std::span<const gc_node_ref_t>(&enumPort, 1));
-        isFirst = draft.addOperNode(Type::Bool(), nullptr, ":op/eq_l");
+        isFirst = draft.addOperNode(Type::Bool(), nullptr, "std:op/eq_l");
         const std::array<gc_node_ref_t, 2> compared{tag, constant(0)};
         draft.setNormInputs(
             isFirst,
@@ -2174,7 +2174,7 @@ bool buildBackwardBranch(
         for (size_t k = 0; k < plan.fields[i].size(); ++k) {
             const gc_node_ref_t field = plan.fields[i][k];
             const gc_node_ref_t read =
-                draft.addOperNode(plan.fieldTypes[i][k], nullptr, ":enum/field");
+                draft.addOperNode(plan.fieldTypes[i][k], nullptr, "std:enum/field");
             const std::array<gc_node_ref_t, 3> at{
                 constant(static_cast<int64_t>(i)),
                 constant(static_cast<int64_t>(k)),
@@ -2204,7 +2204,7 @@ bool buildBackwardBranch(
             gc_node_ref_t made = half.copyOf[source];
             if (half.source->node(source) != nullptr &&
                 half.source->node(source)->kind == rt::GCNodeKind::Data) {
-                const gc_node_ref_t copy = draft.addOperNode(type, nullptr, ":op/copy");
+                const gc_node_ref_t copy = draft.addOperNode(type, nullptr, "std:op/copy");
                 draft.setNormInputs(copy, std::span<const gc_node_ref_t>(&made, 1));
                 made = copy;
             }

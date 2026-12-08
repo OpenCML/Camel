@@ -25,7 +25,7 @@
   {
    "elementwise": false,
    "graph": "main",
-   "operators": ":op/access, :op/access_key, tensor:multiply, tensor:subtract, :op/fill, :op/add_l",
+   "operators": "std:op/access, :op/access_key, tensor:multiply, tensor:subtract, :op/fill, :op/add_l",
    "origin": "L0",
    "reason": "no device region covers this loop, and its body could not be one kernel even then: the body calls a function. It runs in the host interpreter.",
    "tensor": false
@@ -48,7 +48,7 @@
    "calls": 1,
    "device": "cpu",
    "ns": 0,
-   "uri": ":io/println"
+   "uri": "std:io/println"
   },
   {
    "alloc_blocks": 0,
@@ -58,7 +58,7 @@
    "calls": 3,
    "device": "cpu",
    "ns": 0,
-   "uri": ":op/add_l"
+   "uri": "std:op/add_l"
   },
   {
    "alloc_blocks": 0,
@@ -88,7 +88,7 @@
    "calls": 4,
    "device": "cpu",
    "ns": 0,
-   "uri": ":op/lt_l"
+   "uri": "std:op/lt_l"
   },
   {
    "alloc_blocks": 0,
@@ -98,7 +98,7 @@
    "calls": 1,
    "device": "cpu",
    "ns": 0,
-   "uri": ":str/format"
+   "uri": "std:str/format"
   },
   {
    "alloc_blocks": 0,

@@ -247,7 +247,7 @@ timeout_ms = 20000
 # body does: the pass writes `5.0` and the two products *after* the place the outer product holds,
 # so a walk in id order meets `(x * 5.0) * 2.0` before the `5.0` inside it and refuses with the
 # reading `REINTERP vmap function=h skip=body construct=- uri=:op/mul_d asked=1 found=1` --
-# `transforms: vmap has no rule for ':op/mul_d' (an operand was not lifted)`, which is the red this
+# `transforms: vmap has no rule for 'std:op/mul_d' (an operand was not lifted)`, which is the red this
 # entry goes to when the order half is taken away again (measured on this branch with
 # `dependencyOrderOf` swapped back for `0 .. nodeCount()` in `vmap.cpp#buildVmapGraph`).
 [[tests]]

@@ -1,7 +1,7 @@
 import { with_grad } from autodiff
 import { reshape, zeros, sum, abs } from tensor
 import { Device, upload, download, run_preferred_resident } from tiles
-import { tree_map, tree_fold, tree_unzip } from tree
+import { tree_map, tree_reduce, tree_unzip } from tree
 
 type Model = { weight: f32[...], nested: (f32[...], f32[...]) }
 func initialize() => Model {
@@ -14,7 +14,7 @@ func loss() => float {
     let squared = tree_map<func (x: f32[...]) => float {
         float(sum(x * x))
     }>(p)
-    return tree_fold<func (a: float, b: float) => float {
+    return tree_reduce<func (a: float, b: float) => float {
         a + b
     }>(squared, 0.0)
 }

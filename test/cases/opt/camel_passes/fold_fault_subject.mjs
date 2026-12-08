@@ -49,8 +49,8 @@ const returned = (g) => {
 
 //// 1. the returned value is the division over two constants.
 
-const division = main.nodes.find((n) => n.label === ':op/div_l')
-assert(division, "the corpus no longer holds the division ':op/div_l' the pass cannot replace")
+const division = main.nodes.find((n) => n.label === 'std:op/div_l')
+assert(division, "the corpus no longer holds the division 'std:op/div_l' the pass cannot replace")
 const divisionOperands = inputs(main, division.id, 'normal')
 assert(
     divisionOperands.length === 2 && divisionOperands.every(isConstant),
@@ -64,8 +64,8 @@ assert(
 
 //// 2. beside it, an operation over two constants that the round does replace.
 
-const product = main.nodes.find((n) => n.label === ':op/mul_l')
-assert(product, "the corpus no longer holds the product ':op/mul_l' the pass replaces")
+const product = main.nodes.find((n) => n.label === 'std:op/mul_l')
+assert(product, "the corpus no longer holds the product 'std:op/mul_l' the pass replaces")
 const productOperands = inputs(main, product.id, 'normal')
 assert(
     productOperands.length === 2 && productOperands.every(isConstant),
@@ -74,7 +74,7 @@ assert(
 
 //// 3. one round holds both: the fallible division precedes the print, whose value the product gives.
 
-const println = main.nodes.find((n) => n.label === ':io/println')
+const println = main.nodes.find((n) => n.label === 'std:io/println')
 assert(println, 'the corpus no longer holds the print the division precedes')
 assert(
     inputs(main, println.id, 'sync').some((n) => n.id === division.id),
