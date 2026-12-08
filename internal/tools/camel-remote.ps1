@@ -3585,10 +3585,14 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
         }
         # The plan runs as its own process (`camel-run plan` executes this file), so it takes the
         # test slot itself and gives it back when it ends: a slot taken at the run's start cannot be
-        # inherited across that boundary, and one held by the caller would keep a build slot idle for
-        # the length of a plan. The slot is one for the whole plan -- the cases under it are children
-        # of this one command and never take slots of their own; the old per-case tickets are gone and
-        # must not come back.
+        # inherited across that boundary. The slot is one for the whole plan -- the cases under it are
+        # children of this one command and never take slots of their own; the old per-case tickets are
+        # gone and must not come back.
+        #
+        # The build slot is a different matter and is held through this stage: the plan reads the
+        # tree that slot owns, so a run given the slot would delete the tree under a live plan. The
+        # price is that a build slot stays idle for the length of the plan; a reader/writer lock on
+        # the same file would cost the same, because the lock a slot is, is that file.
         $testSlotHead = @"
 
 # --- the test slot ------------------------------------------------------------------------
@@ -5361,10 +5365,10 @@ echo "[camel-remote] run name: $runName"
 export R
 # Which slots this run holds, said every time that answer changes. Said once, here, before any slot is
 # taken, the line always reads none/none, and the tool consumes it (it becomes the registry row's
-# slots) so nobody sees it either way. A run's slots change twice -- the build slot at the build, the
-# test slot at the plan -- so the same line is said at those two points. It is written out twice rather
-# than as a shell function because the plan's half runs in a bash of its own, where a function of this
-# script does not exist.
+# slots) so nobody sees it either way. A run's slots change twice -- the build slot at the run's last
+# stage, the test slot at the plan -- so the same line is said at those two points. It is written out
+# twice rather than as a shell function because the plan's half runs in a bash of its own, where a
+# function of this script does not exist.
 phase_mark synced
 echo '__CAMEL_REMOTE_SYNCED__'
 # --- the run is alive, and which slots it holds -----------------------------
@@ -5798,8 +5802,12 @@ build_started_s=`$(date +%s)
     export CAMEL_GATE_BUILD_SECONDS=`$(awk "BEGIN{printf \"%.1f\", `$build_ms/1000}")
     echo "BUILD_SECONDS=`$CAMEL_GATE_BUILD_SECONDS"
     echo "BUILD_EXIT=`$code"
-release_slot 7
-echo "[camel-remote] build slot returned"
+# The build slot is not given back with the build. Every stage after this line -- the tree-state
+    # check, the plan, the gpu observation, the checkers and the readings' packing -- reads the tree
+    # this build wrote, and the run that takes this slot deletes that tree and copies another one in
+    # its place (`rm -rf` then tar, in the build block above). A build that ends and a plan that is
+    # still reading must not be two runs on one tree, so the slot goes back at the end of this script,
+    # where the readings are in.
     # Whether the cache carried this build: its hit rate, size and evictions, on one line.
     if [ "`${CAMEL_USE_CCACHE:-}" = 1 ]; then
         echo "[camel-remote] ccache after build: `$(ccache -s 2>/dev/null | grep -iE 'hits|cache size|cleanups' | tr -s ' ' | paste -sd ';' -)"
@@ -6041,6 +6049,14 @@ if [ -n "`$run_leftovers" ]; then
     # two tees that copy this run's streams are process substitutions: each one ends only when this
     # shell closes its end, which it does two lines below, so a bare `wait` here never returns.
     wait `$run_leftovers 2>/dev/null
+fi
+# The plan, the gpu observation and the checkers have read the tree this build wrote, and the
+# readings are packed: the slot that owns that tree can go to the next run now. This is the release
+# point, not the build's own end, for the reason the build block gives. A `-NoBuild` run never took
+# the slot, so nothing is closed for it.
+if [ -n "`${CAMEL_SLOT_BUILD_INDEX:-}" ]; then
+    release_slot 7
+    echo "[camel-remote] build slot returned"
 fi
 echo "__CAMEL_REMOTE_EXIT__=`$code"
 # The exit builtin ends the shell, not the two descriptors the tees are reading: bash keeps its own end
