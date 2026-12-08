@@ -234,6 +234,12 @@ const machinePathAlternatives = ['\\b[A-Z]:\\\\(?:Temp|Projects)\\\\', '\\bCamel
 const handoverAlternative = 'internal/(questions|plans|reports|reviews|archive)/|internal/(inbox|lanes|backlog)\\.md';
 const namedCommitAlternatives = ['\\bcommit\\s+[0-9a-f]{6,40}\\b', '`(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}`'];
 
+// The past-tense clause with a verb that is not `be`, named here because the commit messages drop it
+// (see `messagePattern`) and a comment keeps it: a message says what changed, so the state a line has
+// left is its subject matter, while a comment describing that state points at something the reader of
+// the code cannot see.
+const pastClauseAlternative = '(?<!\\b(?:is|are|was|were|am|be|been|being|get|gets|getting)\\s)\\bused to [A-Za-z]';
+
 const alternatives = [
     handoverAlternative,
     '\\bruling of 20\\d\\d',
@@ -280,6 +286,13 @@ const alternatives = [
     // the phrase that names a past state points at something the reader cannot see.
     '曾经|原本|暂时|当时',
     '\\bused to be\\b',
+    // The same idiom with a past-tense verb that is not `be`: a clause about what a piece of the
+    // program did while it loaded names a state the code has left, just as the idiom above does. The
+    // passive is a different sentence -- an answer that is what refuses a module says what the answer
+    // is for today -- so a form of `be` or `get` in front of the phrase takes it out of this shape.
+    // The `be` form above stays refused whatever stands in front of it: that is the idiom itself, not
+    // a passive of `use`.
+    pastClauseAlternative,
     // A schedule in the words the handover pages use for one: a list still open, a date that has not
     // arrived, a document's section named as a constraint.
     '未定清单|到那时',
@@ -351,7 +364,13 @@ const ownerPattern = build([stageAlternative, ...laneAlternatives]);
 // history is the commit message." So those two spellings are dropped here and refused in a comment
 // only. The general handover pointer goes with them: a message names the page, and the page itself
 // is read as a file.
-const messagePattern = build([handoverAlternative, internalPointerAlternative, ...namedCommitAlternatives]);
+//
+// The past-tense clause goes with them for the same reason: "the loader registered on the first ask,
+// it did this while the library loaded before" is what a message is for -- the change and the state it
+// left -- where the same sentence in a comment is read by someone looking for the code as it is now.
+// It is dropped from the message pattern alone: a comment and a test plan's field value still refuse
+// it, because those are written about the present.
+const messagePattern = build([handoverAlternative, internalPointerAlternative, ...namedCommitAlternatives, pastClauseAlternative]);
 
 // A merge lands with a trailer line that states where the lane was read: `Lane-Reading:` names the
 // tree, the build and the host, and `Owner-Rule-Change:` names the rule the branch was cut for.
