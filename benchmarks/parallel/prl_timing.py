@@ -70,7 +70,6 @@ from __future__ import annotations
 
 import argparse
 import ctypes
-import ctypes.wintypes as wintypes
 import hashlib
 import json
 import os
@@ -85,8 +84,19 @@ from dataclasses import asdict, dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
 IS_WIN = os.name == "nt"
+if IS_WIN:
+    # Only imported on Windows: `ctypes.wintypes` raises on any other platform, and this instrument
+    # runs on the build host (Linux) as well -- the pin, the priority class and the power plan are
+    # the Windows-only parts, each used under its own `if IS_WIN` test below.
+    import ctypes.wintypes as wintypes
 DURATION_LINE = re.compile(r"(?i)second|duration|elapsed|\btook\b|\bms\b|: *[0-9.]+ *s\b")
-STATS_LINE = re.compile(r"^\[(taskflow|prl-join)\]")
+STATS_LINE = re.compile(r"^\[(taskflow|prl-join)")
+# The one diagnostic a build can leak into a run's stream: `[camel] live-version-holders: ...` is
+# the tool reporting its own version-holder counts, not the program's output, and it can appear in
+# one run and not the next (it is printed by the process at exit). One class, named as it is written,
+# and not "every line that starts with [camel]": a program's own line that happens to start that way
+# is output and must still be compared.
+BUILD_DIAGNOSTIC_LINE = re.compile(r"^\[camel\] live-version-holders:")
 
 # The five programs of the spec's reading discipline (5. P0, "读数的做法") and the sizes that are
 # compiled into them: fib(30), `each` over 64 elements, 8e6 values, 16 x 2e6 samples, 16 workers.
@@ -444,6 +454,8 @@ def digest_of(path: str, want_stats: bool) -> Tuple[str, List[str]]:
             if STATS_LINE.search(line):
                 if want_stats and "gc:" not in line:
                     stats.append(line.strip())
+                continue
+            if BUILD_DIAGNOSTIC_LINE.search(line):
                 continue
             if DURATION_LINE.search(line):
                 continue

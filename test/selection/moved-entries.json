@@ -37,6 +37,20 @@
       "merged": true
     },
     {
+      "old": "consistency.comprehension/each.race_with_a_function_value_arm_gives_the_first_round",
+      "new": "consistency.comprehension/each.race_with_a_function_value_arm_takes_one_of_the_arms",
+      "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+      "split": false,
+      "derived": true
+    },
+    {
+      "old": "consistency.comprehension/each.effect_joins_follow_the_word",
+      "new": "consistency.comprehension/each.effectful_rounds_value_follows_the_join",
+      "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+      "split": false,
+      "derived": true
+    },
+    {
       "old": "compile.diag_json/warnings_none_stderr_empty",
       "new": "compile.diag_json/warnings_none_an_empty_report",
       "split": false,

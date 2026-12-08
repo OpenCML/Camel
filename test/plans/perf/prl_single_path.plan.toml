@@ -1,0 +1,32 @@
+id = "perf.prl_single_path"
+order = 414
+tier = "milestone"
+tags = ["perf", "para", "prl"]
+
+# The construction spec's P0 card: one reading instrument for the three prl timing numbers
+# (`internal/work/release-0-3-0/prl-single-path-spec.cn.md`, "P0 量具"). This entry is the channel
+# that makes the instrument run on the build host, not a speed reading: iron law 22 -- the build
+# machine decides right and wrong, the workstation window decides fast and slow -- so every number
+# the entry prints is a build-host reading whose `[load]` line and gate verdict say "不可比", and
+# nothing here asserts a ratio. The real timing table (nine runs, two clusters, pinned to a quiet
+# window) is taken on the workstation line; this entry is sized to the runner's cap instead: pure
+# test time is capped at 30 minutes (`test/tools/run-tests.mjs`: `TEST_CAP_MINUTES = 30`, not a user
+# option), and the full nine-run two-cluster reading over the five programs and six configurations
+# does not fit that cap on a shared host -- it was capped at 1800 s on 12-07. Five runs in one
+# cluster does fit, and it is what this entry asks for.
+[[tests]]
+name = "p0_baseline"
+desc = "The P0 instrument reaches the build host and starts real runs: `benchmarks/parallel/prl_timing.py --p0` runs the spec's five programs (`fib(30)`, `map_heavy`, `merge_sort`, `mc_pi`, `asian_mc`) on `std::fvm` and on `std::prl` at 1, 2, 4, 8 and 16 threads, five runs each in one cluster, writing every sample to `out/p0/` and printing per program and configuration the run count, minimum, median, CPU time, thread count, load and exit, then T_S, T_1, T_P and the three ratios. The entry asserts the instrument ran and the table has those columns -- the `[equivalence]` line and the samples are the proof that `std::prl` was really started, not skipped -- and it asserts no speed: this is the build host, whose numbers say right or wrong and not fast or slow, and the `[load]` line and the gate verdict say the window is not comparable. Five runs instead of the spec's nine is the runner's 30-minute cap, not a measurement choice; the nine-run two-cluster table is the workstation line's."
+kind = "behavior"
+tool = "python"
+case = "../../../benchmarks/parallel/prl_timing.py"
+args = ["${case}", "--p0", "--runs", "5", "--clusters", "1", "--json", "out/p0/p0-baseline.json", "--out", "out/p0/p0-baseline.md"]
+expect_exit = 0
+expect_stdout_contains = ["[gate] verdict=", "T_S=", "T_1=", "T_1/T_S=", "T_S/T_P=", "cpu med", "load med"]
+normalizers = ["normalize_newlines"]
+# Five programs times six configurations times six samples (one warm-up and five timed): on a quiet
+# host this is minutes, well inside the 30-minute cap, and far more than any layer with a two-second
+# budget. The bound is set above the runner's cap on purpose -- on a shared host the cap is what ends
+# this case, and a capped case is an environment reading rather than a failure -- so this entry's own
+# timeout is never the thing that fires. It starts nothing on a fast or slow layer.
+timeout_ms = 5400000
