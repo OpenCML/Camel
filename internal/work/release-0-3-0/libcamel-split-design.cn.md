@@ -57,8 +57,8 @@ Camel 主打静态类型，类型主要参与编译期构图，运行时不靠�
 - 块与行数：内核六块（`kernel_utils`、`kernel_core`、`kernel_ops`、`kernel_facts`、`kernel_graph`、`kernel_runtime`）134,727；`parse` 18,046；`compile` 70,919；`lib_std`（`src/stdlib/std` 下 17 个目录）80,595；`tools` 块里的剖析器 2,881 与 `camel-cli` 的代码生成器 1,714。标准库的 33 个模块各是一个 `.cmo`，不在 `libcamel` 里；模块之间的依赖写在各模块 `CMakeLists.txt` 的 `LINK_MODULES` 里。
 - 谁链接它：全部工具、`.cmo`、测试模块 `test.cmo`、Python 绑定。`std::cpp` 生成的程序大多不链接它；经桥的程序链接整个 `libcamel`，今天只有一个（`test/tools/cppexec/bridged.txt` 里的 `re:test`）。
 - Windows 上的导出表每次链接前生成：取各依赖目标对象文件里未定义的符号与 `libcamel` 定义的符号的交集（`CMakeLists.txt:155-172`、`:455-490`，`cmake/generate_libcamel_exports.mjs`）；生成不了的手写在 `cmake/libcamel_exports_manual.def`，其中一条是桥的 `camel::standalone::bridge::call`。工具在 Windows 上延迟装载 `libcamel.dll`（`src/tools/libcamel_tool.cmake:56`）。
-- 登记靠静态对象在库装载时构造：`src/stdlib` 下 55 处文件级的 `PassKernel` 常量；遍内核表与它的查找（`src/kernel/execute/executor.cpp:83,336`）；源码模块装载器（`src/compile/src/module_source.cpp:118`）；遍声明读取器（`src/parse/src/pass_declarations.cpp:260`）；图调用槽（`src/stdlib/std/nvm/nodevm.cpp:1191`）；内建模块工厂（`src/stdlib/std/builtin/modules/factories.cpp:28`）；遍调用算子（`src/stdlib/std/exec/pass_call_operator.cpp:237`）；两个事实种类（`src/kernel/facts/facts.cpp:1791`、`src/kernel/facts/control_regions.cpp:190`）。
-- 构建不强制层次：`CAMEL_LAYOUT_TRANSITIONAL` 默认开（`layout-blocks.cmake:22`），每个块拿到全部包含根，仓库根本身也是包含根（`#include "src/stdlib/std/nvm/nodevm.h"` 这样的写法编得过）。守层次的是只报告的脚本 `scripts/check-layer-includes.mjs`，按路径前缀分十层，基线 64（`scripts/guards-baseline.json:9`）。
+- 登记靠静态对象在库装载时构造：遍内核表与它的查找（`src/kernel/execute/executor.cpp:83,336`）；源码模块装载器（`src/compile/src/module_source.cpp:118`）；遍声明读取器（`src/parse/src/pass_declarations.cpp:260`）；图调用槽（`src/stdlib/std/nvm/nodevm.cpp:1191`）；内建模块工厂（`src/stdlib/std/builtin/modules/factories.cpp:28`）；遍调用算子（`src/stdlib/std/exec/pass_call_operator.cpp:237`）；两个事实种类（`src/kernel/facts/facts.cpp:1791`、`src/kernel/facts/control_regions.cpp:190`）。
+- 构建不强制层次：`CAMEL_LAYOUT_TRANSITIONAL` 默认开（`layout-blocks.cmake:22`），每个块拿到全部包含根，仓库根本身也是包含根（`#include "src/stdlib/std/nvm/nodevm.h"` 这样的写法编得过）。守层次的是只报告的脚本 `scripts/check-layer-includes.mjs`，按路径前缀分十层，基线 55（`scripts/guards-baseline.json:9`）。
 
 ### 2.2 `standalone` 是什么
 
@@ -73,8 +73,8 @@ Camel 主打静态类型，类型主要参与编译期构图，运行时不靠�
 
 | 种类 | 个数 | 位置 | 处理 |
 |---|---|---|---|
-| 内核头文件里出现编译器的类型名 | 3 个头 | `camel/core/context/context.h:53-54,174,563-566`（`SemanticRecorder`）；`camel/core/module/module.h:26-27,76`（`DraftGraphBuilder` 作模块的图载荷）；`camel/runtime/graph.h:96`（前置声明 `compile::gir`） | S1 改成不透明 |
-| 内建算子与 `std` 包含工具目录下的剖析器 | 9 条，3 个文件 | 内建算子的 `modules/profiler.cpp`（4）、`operators/profiler.cpp`（3），`std/fvm/gotovm.cpp`（2） | S1 剖析器进内核 |
+| 内核头文件里出现编译器的类型名 | 0 个头 | `camel/core/context/context.h:158,547`（语义记录器是不透明的 `void *`）；`camel/core/module/module.h:75`（模块的图载荷是 `shared_ptr<void>`）；`camel/runtime/graph.h` 不再前置声明 `compile::gir` | S1 改成不透明（已成立） |
+| 内建算子与 `std` 包含工具目录下的剖析器 | 9 条，3 个文件 | 内建算子的 `modules/profiler.cpp`（4）、`operators/profiler.cpp`（3），`std/fvm/gotovm.cpp`（2） | S1 剖析器进内核（已成立） |
 | 内建算子包含 `std` 的头 | 4 条，4 个文件 | `builtin/executors/builtin.cpp:8`、`builtin/operators/tagged.cpp:24`（`fault_isolation.h`）；`builtin/operators/struct.cpp:17`（`graph_runtime_support.h`）；`builtin/executors/std_pass_call.cpp:9`（`pass_call.h`） | S1 逐个切开（第 3.1 节） |
 | `std` 与 `tiles` 包含模块 `transforms` 的 `node_operator.h` | 8（`std` 2，`tiles` 6） | `std/cxx/opt/generic/generic.cpp:42`、`std/cml/cml.cpp:48`、`tiles/src/` 下 6 个文件；这个头 40 行，只包含内核的头 | S1 挪进内核 |
 | `compiler` 包含 `std` 的 `fault_isolation.h` | 5 | `src/compile` 下 5 个文件 | S1 `fault_isolation` 整份回内核（即排期第 2 周"`fault_isolation.h` 回内核"一项；内建算子进内核也要它先回） |
@@ -244,7 +244,7 @@ Camel 主打静态类型，类型主要参与编译期构图，运行时不靠�
 
 **怎样做**：
 
-- **一种登记一个宏**：遍内核、执行器工厂、内建模块工厂、图调用槽、遍调用算子、事实种类、编译器服务，每个宏写明它的键。55 处 `PassKernel` 与第 2.1 节列的其余静态对象都改成这些宏。
+- **一种登记一个宏**：遍内核、执行器工厂、内建模块工厂、图调用槽、遍调用算子、事实种类、编译器服务，每个宏写明它的键。`PassKernel` 已是宏（`check-pass-kernel-registrations` 读 0，两张 `.generated.*` 表已入库），第 2.1 节列的其余静态对象也都改成这些宏。
 - **登记表按块与模块生成并入库**：`scripts/gen-registrations.mjs` 按块表与模块的根，从每块、每个模块的源码里收集宏，生成它的 `registrations.gen.cpp`，放在它目录的根上，照 `core/error/diagnostics/messages` 的先例入库：构建时重新生成并与入库的那份比，不一致就失败。三块与模块用同一个宏、同一个生成器、同一条守卫。
 - **安装入口**：C 链接、带名字，所以能静态链在同一个程序里（今天 32 个模块各定义一个同名的 `camel_module_create`，`camel/core/module/dynamic.h:30`，静态链在一起会重名）。入口先装它在代码上依赖的块，再逐条调自己的登记表；重复调用无害，装过的直接返回。
   - **内核三个**：`camel_install_kernel` 只装每个程序都要的（内存、类型的基础、故障出口、入口实参）；`camel_install_builtin` 登记内建算子（`""` 与 `array` 协议的执行器工厂、前奏与调试构建的 `profiler` 内建模块）；`camel_install_kernel_analysis` 装只有分析与编译要的（那两个事实种类）。封闭部署只调第一个：生成的代码直接调内建算子的执行函数，用不着它们的登记，链接内核的静态库时也就不会被登记拖进全部内建算子与事实的代码（`src/kernel/facts` 的 `.cpp` 约 2,300 行与它们引到的分析）。
@@ -388,21 +388,21 @@ Camel 主打静态类型，类型主要参与编译期构图，运行时不靠�
 ### S1 清残留：内建算子进内核，内核与 `std` 不提编译器，错位的引用归位（第 1 周末至第 2 周初）
 
 - **内容**：
-  1. 内核头里编译器的类型名换成不透明的：`Context` 的 `SemanticRecorder *`（`context.h:53-54,174,563-566`）照同一页 `graphBuildSession()` 的写法；`Module::graph_payload_t`（`module.h:26-27,76`）同样处理；`graph.h:96` 的前置声明删去。编译器一侧在用处转回自己的类型。
+  1. 内核头里编译器的类型名换成不透明的：`Context` 的 `SemanticRecorder *`（`context.h:158,547`）照同一页 `graphBuildSession()` 的写法；`Module::graph_payload_t`（`module.h:26-27,76`）同样处理；`graph.h:96` 的前置声明删去。编译器一侧在用处转回自己的类型。
   2. `intAbs` 进 `camel/utils/int_div.h`，`math/operators.cpp` 不包含 `standalone/num.h`。
-  3. `src/tools/profiler/{advanced,analysis,core,tracers}` 挪进 `src/kernel/profile/`，改第 2.3 节那 9 条包含。
-  4. `src/stdlib/transforms/node_operator.h` 挪进内核（与它包含的 `camel/runtime/node_operator.h` 同处），改 8 条包含。
+  3. `src/tools/profiler/{advanced,analysis,core,tracers}` 挪进 `src/kernel/profile/`，改第 2.3 节那 9 条包含（已成立）。
+  4. `src/stdlib/transforms/node_operator.h` 挪进内核（与它包含的 `camel/runtime/node_operator.h` 同处），引用它的 20 个文件随之改包含（`autodiff`、`std/cml`、`std/cxx/opt/generic`、`tiles` 6 个、`transforms` 11 个）。
   5. `fault_isolation.h` 与 `std/exec/fault_isolation.cpp` 整份挪进内核的 `execute`，改 `compiler` 的 5 条与内建算子、各执行器的包含（第 3.1 节"前提"第 1 条）。
   6. `writeRuntimeFillSlots` 挪进内核的 `core/rtdata`，声明进内核的公开头，改它的六处调用（同上第 2 条）。
-  7. `std_pass_call.{h,cpp}` 挪进 `std/exec`，`std` 协议执行器的登记从 `builtin/modules/globals.cpp:2242-2243` 挪进 `std` 的 `installPassCallOperator`（同上第 3 条）。这一条做完，内核对 `std` 的包含少一条；内核安装对 `std` 的三条调用边留到 S2 的 `camel_install_std`。
+  7. `std_pass_call.{h,cpp}` 挪进 `std/exec`，`std` 协议执行器的登记从 `builtin/modules/globals.cpp:2242-2243` 挪进 `std` 的 `installPassCallOperator`（同上第 3 条）。这一条做完，内核对 `std` 的包含少一条；内核安装对 `std` 的三条调用边留到 S2 的 `camel_install_std`。`declareStdPassCallTraits()` 留在 `globals.cpp`（它要在算子表固定之前登记，挪到安装期会在启动时失败）。`std` 的执行器经内核里一张进程级的执行器工厂表交给内核：表由内核持有，`std` 在安装时经 `setInstalledExecutorFactory` 填一次，安装完成后表固定，再登记被拒绝；内核只经这张表取执行器，不调用 `std`。
   8. `src/stdlib/std/builtin` 其余部分挪进 `src/kernel/builtin`；生成的代码与模块要调的算子声明（含 `debug` 用的 `operators/io.h`）进 `src/kernel/builtin/include/`；`layout-blocks.cmake` 与源文件列表随之改，`std/cpp/operator_rules.cpp` 那条包含改路径。这一条只挪目录、改包含，不改行为；第 5—7 条先做，挪完内核对 `std` 的包含是 0。
   9. `x64_encoder.h` 挪进 `std` 的公开头 `src/stdlib/std/fvm/include/camel/jit/x64_encoder.h`，`tiles/src/host_jit.cpp:13` 与 JIT 后端（`x64_backend.h`、`mir_encode.h`）改包含。放在 `std` 而不放进 `tiles`：`std` 的 JIT 与 `tiles` 的宿主 JIT 共用它，挪进 `tiles` 则 `std` 要么包含模块（第 3.4 节第 3 条不许），要么另留一份——一个指令编码器两份实现，正是第 1.1 节说的那种重复；它只有头，`tiles` 包含它不多出对 `std` 对象的链接。
-  10. 模块对 `std` 非公开头的其余包含：`std/cxx/opt/generic/rewrite.h` 挪进 `std/cxx/opt/include/camel/passes/opt/`（与模块已在用的 `generic.h`、`inline.h` 同处）；`jit` 模块要的 `fastVmRunningPass()` 与 `FastVMSchedPass::invoke` 由 `std/fvm/include/` 下一个窄的公开头声明，`jit/src/module.cpp` 不包含 `fastvm.h`。`rewrite` 的两条 `nodevm.h` 留给规则引擎那条线（第 5.2 节）。
-  11. 图的四个读视图（`graph_view.h`、`gc_graph_view.h`、`callee_graph_of.h`、`draft_view.h`）挪进 `src/kernel/graph/include/camel/graph/`，改 59 条包含。
+  10. 模块对 `std` 非公开头的其余包含：`graph` 模块（`txn.cpp`）要的改写接口由新的公开头 `std/cxx/opt/include/camel/passes/opt/rewrite.h` 声明，只声明它真正用到的名字：`MergeKey`、`mergeKeyOf` 与它调用的三个改写函数（与模块已在用的 `generic.h`、`inline.h` 同处）；`jit` 模块要的 `fastVmRunningPass()` 与 `FastVMSchedPass::invoke` 由新的公开头 `std/fvm/include/camel/fvm/schedule.h` 声明，只露 `jit` 用到的部分：`fastVmRunningPass()` 与 `FastVMSchedPass` 的四个成员（`invoke`、`ensureJitCodeFor`、`jitRefusalOf` 与返回类型 `JitRefusal`），基类与各个 driver 不露，`jit/src/module.cpp` 不包含 `fastvm.h`。`rewrite` 的两条 `nodevm.h` 留给规则引擎那条线（第 5.2 节）。
+  11. 图的四个读视图（`graph_view.h`、`gc_graph_view.h`、`callee_graph_of.h`、`draft_view.h`）挪进 `src/kernel/graph/include/camel/graph/`，全树 134 条包含改成 `camel/graph/...`。
   12. `LINK_MODULES`：`autodiff` 加 `transforms`，`pyplot` 加 `python`；`src/stdlib/verify` 挪进 `src/stdlib/rewrite/verify/`。
   13. `src/tools/codegen/source/generator.cpp` 编进 `camel-cli`。
   14. 去掉库对 `gtest` 的链接（`camel_layout_block_links` 给每块都链了 `gtest::gtest`；`src/` 里没有包含 gtest）。
-- **判据与读数**：`check-layer-includes` 从 64 降到 50（`stdlib → tools` 9 条、`compile → stdlib` 5 条消失）；内核与 `std` 的文件里（注释之外）`camel::compile`、`camel::parse` 的出现为 0（今天 7 行，在第 2.3 节那 3 个头里）；按第 3.4 节第 3 条的分法读（S3 的守卫之前用一个只报告的读数脚本），内核（含内建算子）到 `std`、`compiler` 到 `std`、`std` 到模块、模块到 `std` 非公开头（`rewrite` 两条除外）、测试模块以外的模块到内核非公开头、没写进 `LINK_MODULES` 的模块间包含都是 0；内建算子挪进内核后，内核内部机制各层到内建算子的包含是 0；快层与挪动之前结果相同。
+- **判据与读数**：`check-layer-includes` 从 55 降到 50（`compile → stdlib` 的 5 条消失：`gct/builder_expr.cpp`、`gir/builder_call.cpp`、`gir/builder_composition.cpp`、`gir/builder_operator_writes.cpp`、`gir/builder_operators.cpp` 对 `camel/execute/fault_isolation.h` 的包含，第 5 条一并做完即到 50；`stdlib → tools` 的 9 条已改）；内核与 `std` 的文件里（注释之外）`camel::compile`、`camel::parse` 的出现为 0（今天 7 行，在第 2.3 节那 3 个头里）；按第 3.4 节第 3 条的分法读（S3 的守卫之前用一个只报告的读数脚本），内核（含内建算子）到 `std`、`compiler` 到 `std`、`std` 到模块、模块到 `std` 非公开头（`rewrite` 两条除外）、测试模块以外的模块到内核非公开头、没写进 `LINK_MODULES` 的模块间包含都是 0；内建算子挪进内核后，内核内部机制各层到内建算子的包含是 0；快层与挪动之前结果相同。
 - **依赖**：无。与语义层半边同改 `context.h`，改动只有几行，谁先合谁后变基；第 8 条挪 `ops.cpp` 等文件，与改它们的车道（整数细则、浮点除以零）见第 5.2 节。
 - **区** ①⑧（第 9 条碰 `tiles` 的一行包含，⑤）。
 
@@ -411,7 +411,7 @@ Camel 主打静态类型，类型主要参与编译期构图，运行时不靠�
 - **为什么**：第 3.6、3.7 节。
 - **内容**：
   1. `cmake/components.json` 第一版：三行与模块的根，格式按第 3.4 节。这一步只有登记表生成器读它；构建与守卫读它在 S3。
-  2. 第 3.6 节的登记宏；55 处 `PassKernel` 与第 2.1 节列的其余静态对象改成宏；`scripts/gen-registrations.mjs` 生成并入库三块与各模块的登记表；内核的三个入口、`camel_install_std`、`camel_install_compiler`；模块的 `camel_module_create_<模块名>`，`.cmo` 的 `camel_module_create` 转调它，`load()` 调登记表。
+  2. 第 3.6 节的登记宏；第 2.1 节列的其余静态对象改成宏（`PassKernel` 已是宏，守卫读 0，两张 `.generated.*` 表已入库）；`scripts/gen-registrations.mjs` 生成并入库三块与各模块的登记表；内核的三个入口、`camel_install_std`、`camel_install_compiler`；模块的 `camel_module_create_<模块名>`，`.cmo` 的 `camel_module_create` 转调它，`load()` 调登记表。
   3. 编译器服务：把源码模块装载器（`userdef.cpp:345-347`，`module_source.cpp:118` 登记）与遍声明读取器（`src/kernel/execute/pass_declarations.cpp:177-179`，`src/parse/src/pass_declarations.cpp:260` 登记）合成内核里的一个接口，由 `camel_install_compiler` 登记。"这个进程里没有编译器"今天只是 `userdef.cpp:85-97` 的内部错误，先把它做成有自己的码、可断言的出口。
   4. 编译器的提供者与装载锁（第 3.7 节第 1 条）；`camel::boot()` 装内核与 `std`、交提供者（第 3.6 节）。宿主启动时调它：第 4.5 节第一条的各工具与 Python 绑定的初始化。`--time-phases` 加 `compiler_load` 一项。
 - **判据与读数**：
