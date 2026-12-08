@@ -146,13 +146,17 @@ Check 'the table has rows' ($checkers.Count -gt 5) "$($checkers.Count)"
 
 $block = Get-CamelCheckerBlock -Name 'check-doc-links' -Spec $checkers['check-doc-links'] -VerifyTag 'latest' -Jobs 8 -RemoteScratch '/tmp/s'
 Check 'the doc-links header names its script and argument' ($block.Contains("echo '[camel-remote] --- check check-doc-links: node scripts/check-doc-links.mjs --citations ---'")) $block
-Check 'the doc-links command is the script and not a bare interpreter' ($block -match 'run-quiet -- node scripts/check-doc-links\.mjs --citations < /dev/null 2>&1') $block
+# The command is the script it names, run under `timeout` with standard input closed; `run-quiet`
+# was the prefix of an arrangement this tool no longer has, and an assertion that keeps it names a
+# shape no row can have. The block's own words are what these lines read: the header, the command,
+# and the file the output is teed into.
+Check 'the doc-links command is the script and not a bare interpreter' ($block -match 'timeout 2400 node scripts/check-doc-links\.mjs --citations < /dev/null > "\$out" 2>&1') $block
 Check 'a wall checker feeds checkfail' ($block.Contains('checkfail=$c')) $block
 
 
 $bare = @($checkers.Keys | Where-Object {
         $block = Get-CamelCheckerBlock -Name $_ -Spec $checkers[$_] -VerifyTag 'latest' -Jobs 8 -RemoteScratch '/tmp/s'
-        $block -notmatch 'run-quiet -- \S+ \S+' -or $block -notmatch '< /dev/null'
+        $block -notmatch 'timeout 2400 \S+ \S+.*< /dev/null > "\$out" 2>&1' -or $block -notmatch '< /dev/null'
     })
 Check 'every row of the table gives a command with a script and no input' ($bare.Count -eq 0) ($bare -join ', ')
 

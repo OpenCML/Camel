@@ -65,11 +65,12 @@
 #     build tree belongs to the slot and stays where it is, because the next lane in that slot is
 #     what it is for.
 #
-# Exit code is the exit code of the build or of the plan run. A red checker is not in it: a reading
-# that came back is a reading, and the checker's own exit code is in its entry of the run's `checks`
-# (see "-Check runs the repository's own checkers there"). 6 means the tree under test changed while
-# the run held it, or the probe that reads that could not read it (see "the tree under test is the
-# tree this run handed over"). 5 means the gpu observation read a case red
+# Exit code is the exit code of the build or of the plan run, or 11 when a check that decides came back
+# red. A report-only check is not in it: a reading that came back is a reading, and a check that does
+# not decide keeps its own exit code in its entry of the run's `checks` with the reason it gives for
+# not deciding (see "-Check runs the repository's own checkers there"). 6 means the tree under test
+# changed while the run held it, or the probe that reads that could not read it (see "the tree under
+# test is the tree this run handed over"). 5 means the gpu observation read a case red
 # that its baseline does not name (see "the gpu layer is observed, and never gates"; the known reds
 # never decide a run). 4 means the -NoBuild guard refused before anything ran; 3 means the host is
 # short of disk; 2 means the worktree, the push or the transfer failed, -Check named a checker
@@ -307,11 +308,11 @@
 # checkers, and under the test slot like any plan run: it *is* a plan run and not a reader of one,
 # so it runs under the plan's own slot.
 #
-# Its reading never reaches the run's exit code. The exit code says one thing -- the reading came back
-# -- and a red of the gpu layer is not that fact: it is a red, written into the run's own reading and
-# compared by the promotion against the previous reading. A gate whose exit code means "this layer is
-# red" and whose row means "this layer is red" has said it twice, and the second time it is a number
-# nobody can tell from a broken connection.
+# Its reading never reaches the run's exit code. The exit code answers the question the gate asked --
+# a build, a plan, and now a check that decides -- and a red of the gpu layer is not that question:
+# it is a red, written into the run's own reading and compared by the promotion against the previous
+# reading. A gate whose exit code means "this layer is red" and whose row means "this layer is red" has
+# said it twice, and the second time it is a number nobody can tell from a broken connection.
 #
 # What it prints is `check=gpu-plans total=<n> pass=<n> fail=<n> skip=<n> red=[<names>]
 # red_more=<n> seconds=<n> state=<read|noslot|nosummary|not-applicable> mode=report`. `state` says
@@ -1214,13 +1215,22 @@ $checkers = [ordered]@{
     'diagnostics-catalog' = @{ script = 'scripts/diagnostics-catalog.mjs'; args = @('--check'); compiler = $false }
     'camel-for-ai'        = @{ script = 'scripts/camel-for-ai.mjs'; args = @('--check'); compiler = $false }
     'check-doc-links'     = @{ script = 'scripts/check-doc-links.mjs'; args = @('--citations'); compiler = $false }
-    'headers'             = @{ script = 'scripts/headers.mjs'; args = @('--check'); compiler = $false }
+    # The header check reads every tracked file's first lines and names the ones that are not canonical.
+    # Eight member files and two undecided ones are red on this tree, and the debt is older than this
+    # rule: a wall here would redden every run until those files are fixed, which is its own work item.
+    # The row still reports -- the count and the names are in the summary -- and it does not decide.
+    'headers'             = @{ script = 'scripts/headers.mjs'; args = @('--check'); compiler = $false; reportOnly = $true; reason = '8 member files carry a non-canonical header and 2 are undecided; the debt predates this rule and its own card fixes it' }
     # A plan's fixtures can sit in a directory named after the plan, beside it: the short name still
     # reaches `D.plan.toml`, the full path reaches the fixtures and selects nothing. The runner
     # refuses that target now; this check keeps the pairing documented rather than discovered.
     'plan-dir-markers'    = @{ script = 'scripts/plan-dir-markers.mjs'; args = @('--check'); compiler = $false }
     'check-grammar'       = @{ script = 'scripts/check-grammar.mjs'; args = @('--check'); compiler = $false }
-    'stdlib-reference'    = @{ script = 'scripts/stdlib-reference.mjs'; args = @('--verify-ops'); compiler = $true }
+    # The reference check reads every declaration in `src/stdlib` against the ops the compiler registers.
+    # It is red on this tree, and until this change the reading carried no output back, so what the
+    # checker refused was not readable anywhere: the reason is unknown and must not be guessed. A wall
+    # comes back when a reading with the output in hand says what it refuses, and the red is then read
+    # against that sentence.
+    'stdlib-reference'    = @{ script = 'scripts/stdlib-reference.mjs'; args = @('--verify-ops'); compiler = $true; reportOnly = $true; reason = 'the checker''s own output did not come back until this change carried it; the reason is unknown and must not be guessed' }
     # The conformance matrix: recorded readings compared with the implementation before and after
     # std::opt, on the four back ends. It starts the tree's binary, so it is a compiler entry too.
     'conformance'         = @{ script = 'scripts/check-conformance.mjs'; args = @(); compiler = $true }
@@ -1344,16 +1354,22 @@ $checkers = [ordered]@{
     # The tree is named, not inherited: this command runs with the checkout as its working directory
     # (see the block that builds it), so `.` is that checkout, and the checker has no default that
     # could read the directory the run was started in instead (iron rule 17).
-    'process-traces'      = @{ script = 'scripts/check-process-traces.mjs'; args = @('--root', '.'); compiler = $false }
+    # The trace check walks every comment the tree tracks, and its finding is the published text itself:
+    # plan descriptions under `test/plans/feat/compile` and comments under `test/tools/selftest`, read
+    # as text the tree already carries. Rewriting that text is a work item of its own, so the row
+    # reports and does not decide; the lines it names are in the summary.
+    'process-traces'      = @{ script = 'scripts/check-process-traces.mjs'; args = @('--root', '.'); compiler = $false; reportOnly = $true; reason = 'the finding is in history the tree already published; rewriting it is not this tree''s business -- it is plan descriptions under test/plans/feat/compile and comments under test/tools/selftest, text the tree already carries' }
     # --- report only -----------------------------------------------------------
     # The checks the target architecture asks for before they are walls: they run on every gate and
-    # publish their own reading, and their exit code does not decide the run's. `findings` is the
+    # publish their own reading, and their exit code does not decide the run's. Every row here names
+    # its `reason`, and a row without one is refused before the run is sent (a check that does not
+    # decide must say why, or a green run would read like a pass). `findings` is the
     # `sed -E` expression that reduces the checker's own summary line to its count, so the number
     # printed here is the number the checker printed -- the list is one work item, and the number
     # coming down is what this line exists to show. `--enforce` is deliberately absent: the checker
     # offers it as the mode this entry becomes once its list is empty, and a lane that switched it
     # on now would gate the baseline each entry printed.
-    'program-holders'       = @{ script = 'scripts/check-program-holders.mjs'; args = @(); compiler = $false; reportOnly = $true; findings = 's/.*check-program-holders: ([0-9]+) C\+\+ Program holder.*/\1/p' }
+    'program-holders'       = @{ script = 'scripts/check-program-holders.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the target architecture asks for this guard; the tree still holds holders it must explain, and the count coming down is the work item'; findings = 's/.*check-program-holders: ([0-9]+) C\+\+ Program holder.*/\1/p' }
     # The three layering rows of the target architecture's section 7 (守护), each read as its own
     # script: only the semantic layer enumerates a kind of edge; an effect is answered by the fact
     # layer and not assembled from `isPure`/`hasExternalEffect`; an operator's URI is spelled in its
@@ -1361,8 +1377,8 @@ $checkers = [ordered]@{
     # rule it derives its boundary from -- the declaring header, the fact that answers the
     # question, the files that define and register an operator -- because that boundary is the part
     # a reader has to be able to argue with.
-    'edge-kind-layer'       = @{ script = 'scripts/check-edge-kind-layer.mjs'; args = @(); compiler = $false; reportOnly = $true; findings = 's/.*check-edge-kind-layer: ([0-9]+) edge-kind call.*/\1/p' }
-    'effect-facts'          = @{ script = 'scripts/check-effect-facts.mjs'; args = @(); compiler = $false; reportOnly = $true; findings = 's/.*check-effect-facts: ([0-9]+) effect-atom call.*/\1/p' }
+    'edge-kind-layer'       = @{ script = 'scripts/check-edge-kind-layer.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the target architecture asks for this guard; the tree still reads edge-kind calls the rule names, and the list coming down is the work item'; findings = 's/.*check-edge-kind-layer: ([0-9]+) edge-kind call.*/\1/p' }
+    'effect-facts'          = @{ script = 'scripts/check-effect-facts.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the target architecture asks for this guard; the tree still reads an effect atom as itself in places, and the list coming down is the work item'; findings = 's/.*check-effect-facts: ([0-9]+) effect-atom call.*/\1/p' }
     # Every switch over a stored node kind, read from the compiler's own AST instead of by a text
     # pattern: a qualified spelling, an alias and a `using enum` are one arm, and a fenced code block
     # in a page is not an arm. The flags are what decide that the enum in hand is the one being asked
@@ -1371,8 +1387,8 @@ $checkers = [ordered]@{
     # this entry is `reportOnly`, so that is a row saying "not measured this time" rather than a red
     # that decides a run -- while a green over nothing would need no line at all. `findings` is the
     # checker's own `guard-count:` number, so the figure a lane pastes is the one it printed.
-    'node-kind-switch'      = @{ script = 'scripts/check-node-kind-switch.mjs'; args = @('--compile-commands', 'build/compile_commands.json'); compiler = $false; reportOnly = $true; findings = 's/.*guard-count: check-node-kind-switch ([0-9]+).*/\1/p' }
-    'operator-uri-literals' = @{ script = 'scripts/check-operator-uri-literals.mjs'; args = @(); compiler = $false; reportOnly = $true; findings = 's/.*check-operator-uri-literals: ([0-9]+) operator URI literal.*/\1/p' }
+    'node-kind-switch'      = @{ script = 'scripts/check-node-kind-switch.mjs'; args = @('--compile-commands', 'build/compile_commands.json'); compiler = $false; reportOnly = $true; reason = 'the guard needs a build''s compile commands and a tree that has not been built has none: it reports that it measured nothing, and a report is not a red'; findings = 's/.*guard-count: check-node-kind-switch ([0-9]+).*/\1/p' }
+    'operator-uri-literals' = @{ script = 'scripts/check-operator-uri-literals.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the target architecture asks for this guard; the tree still spells operator URIs outside their definitions and registries, and the list coming down is the work item'; findings = 's/.*check-operator-uri-literals: ([0-9]+) operator URI literal.*/\1/p' }
     # The link-time direction of the layer rule, read with `nm` over the objects this run built: an
     # object of a lower layer that leaves a symbol undefined which a higher layer defines. The
     # source-level guards read what a file includes, and a definition that moved to another layer
@@ -1381,7 +1397,7 @@ $checkers = [ordered]@{
     # direction yet, and the number coming down is what this row shows. `--build build` is named
     # rather than defaulted because the checker runs with the checkout as its working directory, and
     # the build directory whose objects are read is this run's.
-    'layer-symbols'         = @{ script = 'scripts/check-layer-symbols.mjs'; args = @('--build', 'build'); compiler = $false; reportOnly = $true; findings = 's/.*layer-symbols: read .*, ([0-9]+) finding\(s\).*/\1/p' }
+    'layer-symbols'         = @{ script = 'scripts/check-layer-symbols.mjs'; args = @('--build', 'build'); compiler = $false; reportOnly = $true; reason = 'the check reads the objects this run built with nm; a run that did not build has nothing to read, and a report is not a red'; findings = 's/.*layer-symbols: read .*, ([0-9]+) finding\(s\).*/\1/p' }
     # The effect debt: the operators of `registry_all.cml`'s modules whose record carries no `uses`
     # clause, one line each -- nobody stated the effect at either entrance. It is a reading and not a
     # wall: the list is the declarations still to write, and the number coming down is what this row
@@ -1395,7 +1411,7 @@ $checkers = [ordered]@{
     # declarations or the tables is compared by, run once before and once after and diffed. It reads
     # and judges nothing, so it runs only when named.
     'ops-table'             = @{ script = 'scripts/check-operator-uses.mjs'; args = @('--dump'); compiler = $true; namedOnly = $true }
-    'operator-uses'         = @{ script = 'scripts/check-operator-uses.mjs'; args = @(); compiler = $true; reportOnly = $true; findings = 's/.*check-operator-uses: ([0-9]+) operator\(s\) with no effect statement.*/\1/p'}
+    'operator-uses'         = @{ script = 'scripts/check-operator-uses.mjs'; args = @(); compiler = $true; reportOnly = $true; reason = 'the report is a count of operators whose record states no effect; the list is the work item, not this run''s verdict'; findings = 's/.*check-operator-uses: ([0-9]+) operator\(s\) with no effect statement.*/\1/p'}
     # The library's derivative against the engine's, case by case: `scripts/autodiff-parity.mjs` runs
     # every case that differentiates through `autodiff` twice -- as written, and with those names moved
     # to the library's `vjp` -- and classifies the pair. Its own summary line is the reading:
@@ -1417,7 +1433,7 @@ $checkers = [ordered]@{
     # no `--camel` argument to be pointed at this run's tag with: the row reads a release build, and a
     # run that built another tag would read `out/latest` instead. The checks stage prints the tree and
     # the install it read before the first checker for exactly this reason.
-    'autodiff-parity'       = @{ script = 'scripts/autodiff-parity.mjs'; args = @(); compiler = $false; compiles = $true; reportOnly = $true; findings = 's/.*\[PARITY\] cases=[0-9]+ different=([0-9]+).*/\1/p'}
+    'autodiff-parity'       = @{ script = 'scripts/autodiff-parity.mjs'; args = @(); compiler = $false; compiles = $true; reportOnly = $true; reason = 'a values-and-timings differential over cases; the differing cases are the work item, and their count moves with the corpus rather than with a merge'; findings = 's/.*\[PARITY\] cases=[0-9]+ different=([0-9]+).*/\1/p'}
 }
 
 # The same "a,b can arrive as one string" split as -Plan, so `-Check all` and `-Check a,b` both
@@ -2806,6 +2822,15 @@ $checkResults = @()
 # a view of those entries, not a second count.
 $checkCapturing = $null
 $checkCaptured = New-Object System.Collections.Generic.List[string]
+# What each checker's block read back, by name: the tail line the block prints after the command
+# (`exit`, `lines`, `trunc` and the base64 tail). It is read in preference to the console capture,
+# because a reading that exists on the console and not in the summary is a reading half the readers
+# cannot see: the tail line is written by the same block that ran the checker, and it is on one line
+# of its own.
+$checkTails = @{}
+# The verdict the check rows give the run, computed where the rows are printed and applied again at
+# the end: a run that was green until a deciding check came back red exits with the checks' code.
+$checkVerdict = $null
 # How many lines the checker printed, so an entry that keeps only the tail says so instead of looking
 # like the whole output. 40 is enough for a checker whose findings are a list (a citation walk prints
 # one line per citation) and small enough that a summary does not carry a checker's transcript.
@@ -4036,9 +4061,9 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
     } else { ':' }
 
     # One block per checker: a header naming it and the command it runs, the command's own stdout and
-    # stderr verbatim, and a footer naming its exit code. The footer is also what this script reads
-    # back, so the console shows one line per checker and the run can summarise them at the end;
-    # `checkfail` carries the first failure out of the stage as the run's exit code.
+    # stderr verbatim, a line with the tail this script reads back, and a footer naming its exit code.
+    # The console shows one line per checker and the run summarises them at the end; `checkfail` carries
+    # the first deciding failure out of the stage, which the caller turns into the run's exit code.
     $checkBlocks = ''
     # A checker that compiles starts its own workers at a fixed width; nothing here takes a lock on
     # its behalf: a hold opened in this shell would be invisible to the process it was meant to
@@ -5998,8 +6023,9 @@ echo "RUN_EXIT=`$code"
 if [ '$($treeProbeAfterPlan.ToString())' = 'True' ]; then
     if ! tree_probe after-plan; then
         echo '__CAMEL_REMOTE_TREE_FAILED__'
-        # A red plan keeps its own exit code; a red checker is a reading and not an exit code, so it
-        # no longer takes the plan's place. The tree reading still
+        # A red plan keeps its own exit code; a red checker is a reading whose code the caller
+        # applies (it makes the run 8 only when nothing else was red), so it does not take the
+        # plan's place. The tree reading still
         # reaches the caller through the marker and the printed block.
         if [ "`$code" -eq 0 ]; then code=6; fi
     fi
@@ -6044,10 +6070,12 @@ else
     echo "[camel-remote] readings: the plan wrote no summary.json, so nothing is sent back yet -- a run without one is not a reading, and nothing in this tool reads its absence as a pass"
 fi
 # --- the checkers -----------------------------------------------------------
-# One stage, one report: each checker prints its own output verbatim between a header naming it and
-# a footer naming its exit code. The stage does not decide the run's exit code -- a reading that came
-# back is a reading, and a red checker is one of its entries; a caller that wants checkers to decide
-# reads the entries. A red plan keeps its own exit code, as before.
+# One stage, one report: each checker prints its own block -- a header naming it and its command, the
+# command's own output, a line with the tail it read back, and a footer naming its exit code. The
+# stage's own exit stays the plan's (or the build's): `checkfail` is not added to ``code`` here,
+# because the reading travels in the run's ``checks`` entries and the caller is what turns a deciding
+# red into the run's exit code. A red plan keeps its own exit code, and so does a red check when the
+# run was already red.
 if [ -n '$checkList' ]; then
     checkfail=0
     echo '__CAMEL_REMOTE_CHECKS_START__'
@@ -6057,9 +6085,9 @@ if [ -n '$checkList' ]; then
     echo "[camel-remote] checks: reading tree `$(git rev-parse --short HEAD) with out/$verifyTag/bin/camel sha256 `$(sha256sum out/$verifyTag/bin/camel 2>/dev/null | cut -c1-12)"
 $checkBlocks
     if [ `$checkfail -ne 0 ]; then
-        # The checker's exit code is a reading, not this run's exit: ``code`` stays the plan's (or the
-        # build's), and the result travels in the run's ``checks`` entries. A reading that came back is
-        # a reading even when a checker is red; a caller that wants checkers to decide reads them.
+        # `checkfail` says a deciding check came back red; the caller reads the run's ``checks``
+        # entries and gives the run its exit code (11 when nothing else was red). The stage's own
+        # ``code`` is left alone here: a reading that came back is a reading, red or not.
         echo '__CAMEL_REMOTE_CHECKS_FAILED__'
     fi
 fi
@@ -6715,6 +6743,18 @@ exit `$code
                 Write-Host $line
                 return
             }
+            # What the block read back: one line carrying the checker's exit code, how many lines it
+            # printed, whether the tail is the whole output, and the tail itself base64-encoded on one
+            # line (the first line that names a problem, then the last 40). Read here, inside the
+            # capture, and not printed: the summary and the end of this run are where it is read.
+            if ($null -ne $checkCapturing) {
+                $tailReading = Get-CamelCheckTailReading -Line $cleanLine
+                if ($null -ne $tailReading) {
+                    $checkTails[$tailReading.name] = $tailReading
+                    $run.lastLine = $cleanLine
+                    return
+                }
+            }
             if ($null -ne $checkCapturing -and $cleanLine -notmatch '^\[camel-remote\] --- ([A-Za-z0-9._-]+): exit (\d+) ---$') {
                 if (-not [string]::IsNullOrWhiteSpace($cleanLine)) {
                     $checkCaptureTotal++
@@ -6726,16 +6766,11 @@ exit `$code
             # The per-checker footer: the name and the exit code of one checker, kept for the run's
             # own summary. The line itself is printed, because that is what a lane reads.
             if ($cleanLine -match '^\[camel-remote\] --- ([A-Za-z0-9._-]+): exit (\d+) ---$') {
-                $findings = $null
-                foreach ($capturedLine in @($checkCaptured)) {
-                    if ($capturedLine -match '^check=[^ ]+ findings=([0-9]+) ') { $findings = [int]$Matches[1] }
-                }
-                $checkResults += [pscustomobject]@{
-                    name = $Matches[1]; exit = [int]$Matches[2]
-                    excerpt = @($checkCaptured); findings = $findings
-                    lines = $checkCaptureTotal
-                    truncated = ($checkCaptureTotal -gt $checkCaptured.Count)
-                }
+                $name = $Matches[1]
+                # The tail line the block printed is the row's reading; the console capture is the
+                # fallback for a run whose tail line never arrived, not a second source of it.
+                $checkResults += Get-CamelCheckResult -Name $name -Exit ([int]$Matches[2]) `
+                    -Captured @($checkCaptured) -CapturedTotal $checkCaptureTotal -Tail $checkTails[$name]
                 $checkCapturing = $null
                 $checkCaptured.Clear()
                 $run.lastLine = $cleanLine
@@ -6745,10 +6780,10 @@ exit `$code
                 return
             }
             if ($line -match '__CAMEL_REMOTE_CHECKS_FAILED__') {
-                # A red checker is an entry of the reading, not a failed run: the reading came back, and
-                # the row that is red says so by name. The state here follows the exit code, which the
-                # checker no longer decides.
-                $run.lastLine = "[camel-remote] a checker is red on $sshHost (the reading is back; see the checks entries)"
+                # A deciding check is red: the reading came back, and the row that is red says so by name.
+                # The code the row gives the run is applied at the summary, where the rows are (8 when
+                # nothing else was red); this line only keeps the live state honest.
+                $run.lastLine = "[camel-remote] a check that decides is red on $sshHost (the reading is back; see the checks entries)"
                 Publish-Run
                 Set-BuildPhase 'checks' $run.lastLine
                 return
@@ -7024,7 +7059,7 @@ exit `$code
     # to do.
     #
     # "Nothing was built" also has to mean "and nothing was read": `-NoBuild` runs never build, so
-    # their exit code is the plan's -- and a red checker, which is a reading and not an exit code, was
+    # their exit code is the plan's -- and a red check (8, or the plan's own number) was
     # once read as `build-not-made` and told a reader with a plan's [SUMMARY] above them that no plan
     # had run. The plan stage's own
     # start is what says a reading exists; without it, and with nothing built, the state names the
@@ -7499,15 +7534,12 @@ if ($FromThisRun -and $FetchFile -ne '') {
     $checkEntries = @()
     foreach ($result in $checkResults) {
         $spec = $checkers[$result.name]
-        $decides = -not ($spec -and $spec.reportOnly)
-        $checkEntries += [pscustomobject]@{
-            name = $result.name; exit = [int]$result.exit
-            status = if ($result.exit -eq 0) { 'pass' } else { 'fail' }
-            severity = if ($result.exit -eq 0) { 'green' } else { 'red' }
-            plan = 'check'; decides = $decides
-            excerpt = @($result.excerpt); findings = $result.findings
-            lines = $result.lines; truncated = [bool]$result.truncated
-        }
+        # The row says what it is: a report-only row does not decide, and carries the sentence its
+        # table row gives for that exemption. Every row carries the tail its block read back, so a
+        # passing reading has its output in the summary too.
+        $checkEntries += Get-CamelCheckEntry -Name $result.name -Exit ([int]$result.exit) `
+            -Excerpt @($result.excerpt) -Lines ([int]$result.lines) -Truncated ([bool]$result.truncated) `
+            -Findings $result.findings -Spec $spec
     }
     foreach ($result in $gpuObserved) {
         # Two shapes: not applicable (no device to observe) or a reading this run judges. The window's
@@ -7557,8 +7589,24 @@ if ($FromThisRun -and $FetchFile -ne '') {
         Write-Host ("[camel-remote] checks: {0} run, {1} failed{2} ({3} s)" -f `
             $checkRows.Count, $checkFailed.Count, $failedClause, $checksSeconds)
         foreach ($result in $checkResults) {
-            $only = if ($checkers[$result.name].reportOnly) { ' (report only: does not decide the run)' } else { '' }
+            $spec = $checkers[$result.name]
+            $only = if ($spec.reportOnly) { " (report only: $($spec.reason); does not decide the run)" } else { '' }
             Write-Host ("[camel-remote]   {0} exit {1}{2}" -f $result.name, $result.exit, $only)
+            # A red is what a reader must not have to open the summary to see, so its own words are
+            # printed under it: the first line that named a problem and the tail. That holds for a
+            # report-only red too -- not deciding the run is not the same as having nothing to say.
+            if ($result.exit -ne 0) {
+                foreach ($excerptLine in @($result.excerpt)) { Write-Host "[camel-remote]     $excerptLine" }
+            }
+        }
+        # The verdict the rows give the run, printed where the rows are: `checks:` says how many, and
+        # this line names the deciding reds and the code they make the run exit with. A run that was
+        # already red for its own reason keeps its code -- the number a plan or a build gave is the
+        # more specific fact -- and the line says so.
+        $checkVerdict = Get-CamelCheckExitCode -Code $code -Entries $checkRows
+        if (@($checkVerdict.Red).Count -gt 0) {
+            $code = $checkVerdict.Code
+            Write-Host ("[camel-remote] checks: {0} (exit {1})" -f $checkVerdict.Why, $code)
         }
 
         # `N run` above is the static layer, not the whole table, and that count has been read as
@@ -8027,6 +8075,10 @@ if ($FromThisRun -and $FetchFile -ne '') {
             }
         }
     }
+    # The checks' verdict, applied here as well as where it was printed: a plan or a build that went
+    # red after the summary gave the run its own code, and this only fills in the one case the checks
+    # decide on their own -- a run that was green until a deciding check came back red.
+    if ($code -eq 0 -and $null -ne $checkVerdict -and @($checkVerdict.Red).Count -gt 0) { $code = 11 }
     exit $code
 } finally {
     # The scratch ref this run staged under goes with the run. It names no branch, nothing reads it

@@ -53,7 +53,7 @@ description: Camel 项目里一条实现车道（子代理）要遵守的一切�
 - **只跑你改动涉及的**：`-Plan` 用正斜杠全路径，多份用逗号连成一个字符串；要点名条目用 `-Entry 'a,b'`（同时给 `-Plan`），名字从 `node test/tools/run-tests.mjs --list-cases <计划> --tier <层>` 取，形如 `planId/条目名.后端`；或 `-Changed`（快层加改动选中的慢层）。`matched no entry` 先怀疑名字，再查条目的 `build` 是否含这次的构建、`-Tier` 层里有没有它。临时探针用单独的临时计划文件并显式写 `build`，跑完撤掉。
 - **只量提交**：工具量的是已提交的树（`measuring: the commit alone`），先提交再量，看 `[provenance] tip` 是不是刚提交的 sha。
 - **一条车道同一时刻一条运行**，排不上不后台自动重试。起跑就把输出落盘、记下 PID（`Start-Process … -WindowStyle Hidden`，`*> <日志>`）；PID 还活着就不起第二条。不用管道截断或过滤判词行，要短看就先 `Tee-Object` 存全文。
-- **怎么读结果**：计划红看 `[SUMMARY]` 的 `fail`；checker 红看取回的 `summary.json` 里 `checks[]` 中 `status=fail`（`decides=true` 才决定）——只有 checker 红的那趟也是 `exit 0`，不按退出码判红。没有 `[SUMMARY] total:` 就是没跑。`state=noslot`、拿不到树锁、构建失败后跑出的东西都不是读数。每趟计划之后会追加一段 GPU 观测（只报告，不决定）：被机器拒绝的用例（显存被占、设备不在）既不算红也不算绿。
+- **怎么读结果**：计划红看 `[SUMMARY]` 的 `fail`；checker 红看取回的 `summary.json` 里 `checks[]` 中 `status=fail`（`decides=true` 才决定）。`decides=true` 的红给这趟 `exit 11`（计划/构建已经红了就保留那个更具体的码），`checks:` 那行会点名是哪几条；`decides=false` 的是表里写了 `reason` 的“只报告”，它红也不改退出码，理由在 summary 的 `reason` 字段和那行 `(report only: …; does not decide the run)` 里。看 checker 说了什么读 `excerpt`（首错行 + 末 40 行，`truncated` 说是不是全部）。没有 `[SUMMARY] total:` 就是没跑。`state=noslot`、拿不到树锁、构建失败后跑出的东西都不是读数。每趟计划之后会追加一段 GPU 观测（只报告，不决定）：被机器拒绝的用例（显存被占、设备不在）既不算红也不算绿。
 - **树锁被占（exit 4）**：先看持锁的是不是你自己某次本机已结束、宿主还活着的运行（宿主上 `/tmp/camel-remote-<树>-…/run.sh`）——本机 kill 不停宿主运行，按 PID 整棵收掉；持锁 pid 已不在就同一条命令加 `-QueueOnTreeLock`。锁文件只 `cat`、不删。锁按检出路径的叶名建，换锁就是换一棵叶名不同的树。
 - **构建机只判对错，不量时间**；超时先单独重跑一次再判。`cpu/wall` 跨时段不可比。
 - **改前读数**：同一棵树里 `git checkout <基> -- <那几个文件>` 构建、跑，量完 `git checkout HEAD -- <那几个文件>` 复原，`git status --porcelain` 回到空；不为它另建树。

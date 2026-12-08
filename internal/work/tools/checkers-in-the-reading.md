@@ -29,6 +29,22 @@ whether checkers were green now sees 0 and would lose the red unless it reads `c
 | `internal/tools/perf-gate.mjs`, `internal/tools/camel-test.ps1`, `internal/tools/camel-remote-live.ps1`, `internal/tools/camel-remote-cleanup*.ps1`, `internal/tools/camel-remote-fetch.ps1`, `internal/tools/w6-freeze-night-dry-run.ps1`, `scripts/release-gate.mjs`, `scripts/hooks/pre-push` | mention the wrapper in prose, or run only build, clean, fetch or a dry-run command string; none reads a checker's code | unaffected |
 | `test/cases/tools/camel_remote_entry/wrapper_default.mjs` | resolves the wrapper with `--print-wrapper` and never runs a plan | unaffected |
 
+## The code answers it now, for the checks that decide
+
+A check that decides sets the run's exit code to 8 when it comes back red, and the `checks:` line
+names which one; a run that was already red for the build's or a plan's own reason keeps that code and
+the line still names the check. A check that should not decide says so on its own row -- `reportOnly`
+with a `reason`, refused when the reason is missing -- and its red changes no code. So the question
+this page asked ("who reads the code?") now has both halves in the code: the code says a build, a
+plan, or a deciding check went red, and `checks[]` says which check and what it printed. A reader that
+wants to know whether a *checker* was red still reads the rows; a reader that stops at the code no
+longer misses it.
+
+What made that safe to say: every row's output travels back on one line of its own (the first line
+that names a problem, then the last 40, base64), so the row's `excerpt` no longer depends on the
+console capture that the previous arrangement left empty. The gpu observation is still outside the
+code: its row decides the reading and never the run.
+
 ## The reading to keep
 
 A command's code answers "did the reading come back". The `checks:` lines and `checks[]` answer "what
