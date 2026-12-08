@@ -17,12 +17,11 @@
 ;       is test/plans/feat/trans/cpp.plan.toml, which links every program it translates.
 ;
 ;   camel::core::rtdata::printSlotCapped
-;       The frame log's capped printer. Its only caller is the inline Frame::get /
-;       FrameView::get in include/camel/core/context/frame.h, inside EXEC_WHEN_DEBUG, so a Release
-;       object names it only if something else does, and a Debug object names it only while that
-;       template instantiation is emitted. The scan finds it in a Debug build (where the resulting
-;       list matches the old hand-written one), but it is listed here so the exported surface is
-;       the same in both configurations and does not hinge on an inline call site.
+;       The frame log's capped printer. Its inline caller is Frame::get in
+;       include/camel/core/context/frame.h, inside EXEC_WHEN_DEBUG, so a Release object names it
+;       only if something else does; the frame log in src/kernel/runtime/writings.cpp calls it from
+;       inside libcamel, which names no import. It is listed here so the exported surface is the
+;       same in both configurations and does not hinge on an inline call site.
 ;
 ; One symbol per line. The generator checks every entry against the symbols libcamel defines in
 ; the configuration being linked and fails with the entry named when it is not defined there.

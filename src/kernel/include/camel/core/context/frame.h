@@ -22,7 +22,6 @@ namespace mm     = camel::core::mm;
 
 class FramePool;
 class TaskflowFramePool;
-class FrameView;
 class ActiveFrameStore;
 
 /// The frame log prints at most this many elements of an array; above the limit the line
@@ -317,7 +316,6 @@ class Frame : public rtdata::Object {
   private:
     friend class FramePool;
     friend class TaskflowFramePool;
-    friend class FrameView;
     // The store of the frames of activations that can be suspended: it allocates one the way the
     // pool allocates its own (`ActiveFrameStore` below).
     friend class ActiveFrameStore;
@@ -341,67 +339,6 @@ class Frame : public rtdata::Object {
     ::Tuple *staticArea_;                    // Borrowed static area owned by the graph carrier.
     const type::TupleType *dynamicAreaType_; // `layout_->runtimeDataType`, kept for the hot reads.
     slot_t dynamicArea_[];                   // Flexible tail storage for dynamic slots.
-};
-
-class FrameView {
-  public:
-    FrameView(const Frame *frame)
-        : staticArea_(frame->staticArea_), staticDataType_(frame->staticDataLayout()),
-          dynamicArea_(const_cast<slot_t *>(frame->dynamicArea_)) {}
-
-    template <typename T> T get(data_idx_t index) const {
-        GUARD(index != 0, "Data index is invalid.");
-        T res;
-        if (index > 0) {
-            size_t idx = static_cast<size_t>(index);
-            EXEC_WHEN_DEBUG({
-                GUARD(
-                    dynamicArea_[idx] != mm::kDebugUninitializedSlot &&
-                        dynamicArea_[idx] != DeadSlot,
-                    std::format("Accessing uninitialized slot: idx = {}", index));
-            });
-            res = rtdata::fromSlot<T>(dynamicArea_[idx]);
-        } else { // Static area
-            size_t idx = static_cast<size_t>(-index);
-            EXEC_WHEN_DEBUG({
-                GUARD(
-                    idx < staticArea_->size(),
-                    std::format(
-                        "Invalid static data index, idx = {}, size = {}",
-                        idx,
-                        staticArea_->size()));
-            });
-            res = staticArea_->get<T>(idx);
-        }
-        return res;
-    }
-
-    template <typename T> void set(data_idx_t index, T value) {
-        if (index == 0) {
-            (void)value;
-            return;
-        }
-        if (index > 0) {
-            size_t idx        = static_cast<size_t>(index);
-            dynamicArea_[idx] = rtdata::toSlot(value);
-        } else { // Static area
-            size_t idx = static_cast<size_t>(-index);
-            EXEC_WHEN_DEBUG({
-                GUARD(
-                    idx < staticArea_->size(),
-                    std::format(
-                        "Invalid static data index, idx = {}, size = {}",
-                        idx,
-                        staticArea_->size()));
-            });
-            staticArea_->set<T>(idx, value, staticDataType_);
-        }
-    }
-
-  private:
-    ::Tuple *staticArea_;
-    const type::TupleType *staticDataType_;
-    slot_t *dynamicArea_;
 };
 
 static_assert(sizeof(camel::runtime::GCGraph *) == sizeof(void *));
