@@ -391,7 +391,7 @@ Camel 主打静态类型，类型主要参与编译期构图，运行时不靠�
   1. 内核头里编译器的类型名换成不透明的：`Context` 的 `SemanticRecorder *`（`context.h:158,547`）照同一页 `graphBuildSession()` 的写法；`Module::graph_payload_t`（`module.h:26-27,76`）同样处理；`graph.h:96` 的前置声明删去。编译器一侧在用处转回自己的类型。
   2. `intAbs` 进 `camel/utils/int_div.h`，`math/operators.cpp` 不包含 `standalone/num.h`。
   3. `src/tools/profiler/{advanced,analysis,core,tracers}` 挪进 `src/kernel/profile/`，改第 2.3 节那 9 条包含（已成立）。
-  4. `src/stdlib/transforms/node_operator.h` 挪进内核（与它包含的 `camel/runtime/node_operator.h` 同处），改 8 条包含。
+  4. `src/stdlib/transforms/node_operator.h` 挪进内核（与它包含的 `camel/runtime/node_operator.h` 同处），引用它的 20 个文件随之改包含（`autodiff`、`std/cml`、`std/cxx/opt/generic`、`tiles` 6 个、`transforms` 11 个）。
   5. `fault_isolation.h` 与 `std/exec/fault_isolation.cpp` 整份挪进内核的 `execute`，改 `compiler` 的 5 条与内建算子、各执行器的包含（第 3.1 节"前提"第 1 条）。
   6. `writeRuntimeFillSlots` 挪进内核的 `core/rtdata`，声明进内核的公开头，改它的六处调用（同上第 2 条）。
   7. `std_pass_call.{h,cpp}` 挪进 `std/exec`，`std` 协议执行器的登记从 `builtin/modules/globals.cpp:2242-2243` 挪进 `std` 的 `installPassCallOperator`（同上第 3 条）。这一条做完，内核对 `std` 的包含少一条；内核安装对 `std` 的三条调用边留到 S2 的 `camel_install_std`。
