@@ -239,11 +239,16 @@ namespace camel::runtime::detail {
 /// scope that header declares it in -- not `camel::execute`, whose members are the executor's own.
 ///
 /// The `std` protocol's executor is registered here as well, beside the operator that answers its
-/// calls and the traits those calls are declared with. The protocol is the standard library's own:
-/// no module owns it, so no module's load registers it, and a host that never loads the module
-/// which would otherwise have carried the table still has the protocol. Registering it is what
-/// makes a pass a program names as a value resolve at all -- the executor is the table
-/// `std:cxx::cse` and its family are answered from.
+/// calls. The protocol is the standard library's own: no module owns it, so no module's load
+/// registers it, and a host that never loads the module which would otherwise have carried the
+/// table still has the protocol. Registering it is what makes a pass a program names as a value
+/// resolve at all -- the executor is the table `std:cxx::cse` and its family are answered from.
+///
+/// The traits of those calls are declared by the module's load instead, after its table of kernels
+/// (`GlobalsBuiltinModule::load`), and by `Executor::find` for a call answered on demand. They
+/// cannot be declared here: the declaration is checked against the kernels, and this entry runs
+/// before any module loads, so a call to it from here stops the process on the first URI of the
+/// list -- the kernels are filed twenty lines above that check's own home, not above this one.
 void installPassCallOperator() {
     ::setPassCallOperator(&camel::execute::passCallOperator);
     ::setInstalledExecutorFactory(
@@ -251,7 +256,6 @@ void installPassCallOperator() {
         [](camel::core::context::context_ptr_t ctx) -> ::executor_ptr_t {
             return std::make_shared<::Executor>(ctx, ::getStdProtocolOpsMap());
         });
-    ::declareStdPassCallTraits();
 }
 
 } // namespace camel::runtime::detail
