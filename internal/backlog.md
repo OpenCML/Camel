@@ -4452,3 +4452,9 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **三处不改、留作残渣**（本轮不动，动它们要重算事实缓存与黄金值）：① `NodeKey.kind`（`writings.cpp:338`）继续用存储编号——改视图编号只会让 `NodeKeyHash` 与键全变、无语义收益；② `fact_persist:78`、`block_form:279` 把 `node.kind` 数值直接哈希；③ `canonical.cpp:691` 的 `'A' + static_cast<int>(node->kind)` 字符算术。
   **同列但 census 不数的读点（下一批）**：`writings.cpp` 6 处 `==`（`:73/:81/:310/:427/:435/:591`）、`graph.h:1206`、`node_operator.h:36`（`payload_detail::kindOf` 被 `:249/:280/:326/:429/:463` 用）。
   **两个实测坑**：① `viewKindOf(Dead)` 答 `Data`，只有 `contains()` 区分，7 个带 `Data` 臂的 switch 必须先判；最硬的是 `ownContentHash` 的 `for (ref = 0; ref < nodeCount(); ++ref)` **遍历含 Dead 的全槽位**，不加守卫会把 static area 哈希进去 ⇒ **事实缓存内容哈希会变**，要单独给“同一程序两棵树哈希同值”的读数；② 只迁 switch 而哈希行不改，文件仍读那列 ⇒ **别在交回里写“该文件已迁完”**。
+
+- **`C-1208-370`（12-08，工具缺陷）：`camel-remote-checkers.ps1:326` 在 `-UpdateGolden -UpdateAstHashes` 组合下 `$reading_record` 为 null，`Add-Member` 崩，`[provenance]`/`TREE_STATE` 块不打印**。
+  **现象**（`lane-enter-shape` 第 1 趟末尾实测）：`TOOL_RC=1`、`internal/tools/camel-remote-checkers.ps1:326 → Add-Member: 无法将自变量绑定到参数 'InputObject'，因为它为 null`。**生成物已正确回到树里**（`24 rewritten on the host, 1 written here, 23 already identical, 0 left stale`），**崩的只是末尾的读数记录**，于是那一趟少了 `[provenance]`/`TREE_STATE` 两块——**读数页上表现为“没有 provenance”，真因是记录对象没建起来**。
+  **危害**：少了这两块，读这次数的人无法判断“树干不干净”，只能靠猜；今晚已经因此把一趟好读数当成“无 provenance ⇒ 不采信”。
+  **修法（元层，归决策者）**：`-UpdateGolden -UpdateAstHashes` 这条路要有自己的记录对象（或在无记录时打印 `provenance: not recorded (this mode builds no reading record)`），**不要 `Add-Member` 到 null 上崩掉整趟**。
+  **判据（修好后）**：同一命令跑完 `TOOL_RC=0` 且 `[provenance]`/`TREE_STATE` 两块都在；`-UpdateGolden` 与普通读数两条路各一次。
