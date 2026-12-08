@@ -998,7 +998,7 @@ timeout_ms = 120000
 [[tests]]
 name = "selfchecks.review_tools"
 tier = "fast"
-desc = "`test/tools/review-tools.test.mjs`: `scripts/check-generated.mjs` derives what it regenerates and compares from `scripts/generated-files.json` and stops on a record it cannot read, `${backend}` of the autodiff tools is the runner's expansion with the one default of `test/vars.toml`, the traces check reads `.txt` comments, the negative-test count names the plans it could not read and exits non-zero, and the back-end list is an answer, null for no limit, or an error."
+desc = "`test/tools/review-tools.test.mjs`: `scripts/check-generated.mjs` derives what it regenerates and compares from `scripts/generated-files.json` and stops on a record it cannot read, a copy that carries the modules its generator imports compares a file and says the tree agrees while one that is short such a file is the check being unable to run, named with the path (`cannot run: missing <path>`) and not as a run that produced no comparison, `${backend}` of the autodiff tools is the runner's expansion with the one default of `test/vars.toml`, the traces check reads `.txt` comments, the negative-test count names the plans it could not read and exits non-zero, and the back-end list is an answer, null for no limit, or an error."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/review-tools.test.mjs"

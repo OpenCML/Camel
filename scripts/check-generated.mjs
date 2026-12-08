@@ -44,8 +44,13 @@
 // Exit status: 0 when every artifact that belongs to this gate agrees with its generator (the ones it
 // names but does not own are printed as such and are not part of that count); 1 when one or more are
 // stale, with the summary naming the commands in the order they must run; 2 when nothing was compared
-// or a comparison could not be made (a generator that failed, an input the tree does not have), with
-// what stopped it. A run that compared nothing is not a pass.
+// or a comparison could not be made, with what stopped it. A run that compared nothing is not a pass.
+//
+// Two ways of comparing nothing are said in different words on purpose. A generator that failed is a
+// run that did not produce a comparison. A copy that is short a file the generator needs is this check
+// being unable to run at all, and its words are `cannot run: missing <path>`, naming the piece: a
+// reader told "a run that did not produce a comparison has no stale count to report" goes looking for
+// a generator bug, and the thing that is broken is the gauge.
 //
 //   node scripts/check-generated.mjs            # compare every artifact this machine can regenerate
 //   node scripts/check-generated.mjs --keep     # the same, leaving the temporary copy behind
@@ -76,11 +81,17 @@ const LIBRARY_DIRS = ['lib', 'stdlib']
 // What the node generators read. A directory is copied whole, so a module or a source file added
 // to it is read by the next run without this list naming it; a file is named where copying the
 // directory around it would carry the rest of the tree for nothing. A generator that grows an input
-// outside these entries fails loudly (`no such file under <copy>`) instead of comparing against a
-// copy it could not read.
+// outside these entries fails as this check being unable to run, and the line names the file
+// (`cannot run: missing <path>`) instead of reporting a comparison it never made.
 const SHADOW_DIRS = [
     ...LIBRARY_DIRS,
     path.join(SOURCE_ROOT, 'parse'),
+    // The generators live here, with the helpers they import and the scripts they spawn:
+    // `stdlib-reference.mjs` imports `./lib/child-process.mjs` and `./install-stamp.mjs`, and that one
+    // runs `build-info.js`, which needs `common.js` beside it. Copied whole rather than named a file at
+    // a time, because a list of files goes stale the next time a generator grows an import -- and the
+    // run then stops on a copy it cannot complete instead of reporting the tree's state.
+    'scripts',
     // The pass kernel tables are collected from every `.cpp` and `.h` under the kernel and the
     // standard library. The library's whole tree is what LIBRARY_DIRS copies (`stdlib/`, the `.cml`
     // sources and the C++ beside them); the kernel's is not, and a source file the copy left out
@@ -94,10 +105,6 @@ const SHADOW_FILES = [
     'docs/reference/camel-for-ai-diagnostics.md',
     'docs/reference/camel-for-ai-stdlib-signatures.md',
     'docs/language/02_lexical.md',
-    'scripts/stdlib-reference.mjs',
-    'scripts/camel-for-ai.mjs',
-    'scripts/generate-pass-kernel-registry.mjs',
-    'scripts/install-stamp.mjs',
     'test/tools/camel-arg.mjs',
 ]
 
@@ -223,7 +230,7 @@ function usage(message) {
 function copyInto(shadow, rel) {
     const source = path.join(ROOT, rel)
     const target = path.join(shadow, rel)
-    if (!fs.existsSync(source)) return `${rel}: the tree does not have it`
+    if (!fs.existsSync(source)) return { rel, problem: `${rel}: the tree does not have it` }
     fs.mkdirSync(path.dirname(target), { recursive: true })
     fs.cpSync(source, target, { recursive: true })
     return null
@@ -239,10 +246,39 @@ function makeShadow() {
     return { shadow, missing }
 }
 
+/**
+ * The piece of the copy a generator said it could not find, as a path inside the copy, or null when
+ * its output names none. Node names a module it cannot resolve as a `file://` URL or as a path after
+ * `Cannot find module`, and a generator that opens an input by hand names it after `ENOENT`; a path
+ * the copy does have is not the missing piece (the loader names the importing file too), so it is
+ * passed over. This is the difference between a comparison that was not made and a gauge that cannot
+ * run: the copy being short a file is the second, however loudly the generator prints it.
+ */
+function missingFromCopy(output, shadow) {
+    const candidates = []
+    for (const found of output.matchAll(/file:\/\/[^\s'")]+/g)) {
+        try {
+            candidates.push(fileURLToPath(found[0]))
+        } catch {
+            /* a URL that is not a path this platform can open names nothing to look for */
+        }
+    }
+    for (const found of output.matchAll(/(?:Cannot find module|no such file or directory, (?:open|stat|access)) '([^']+)'/g)) {
+        candidates.push(path.isAbsolute(found[1]) ? found[1] : path.join(shadow, 'scripts', found[1]))
+    }
+    for (const candidate of candidates) {
+        const rel = path.relative(shadow, candidate)
+        if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue
+        if (fs.existsSync(candidate)) continue
+        return rel.split(path.sep).join('/')
+    }
+    return null
+}
+
 function runGenerator(shadow, regeneration) {
     const script = path.join(shadow, regeneration.script)
     if (!fs.existsSync(script)) {
-        return { ok: false, output: `${regeneration.script}: the copy does not have it` }
+        return { ok: false, missing: regeneration.script, output: `${regeneration.script}: the copy does not have it` }
     }
     const result = spawnSync(process.execPath, [script, ...regeneration.argv], {
         cwd: shadow,
@@ -311,29 +347,52 @@ function main(argv) {
     }
 
     const { shadow, missing } = makeShadow()
-    const fail = (lines) => {
+    // Two endings, because two things went wrong. `finish` prints the detail and closes the copy;
+    // what differs is the last line, which is the verdict a reader carries away.
+    const finish = (verdicts, lines) => {
         for (const one of [].concat(lines)) console.log(`[${NAME}] ${one}`)
         if (keep) console.log(`[${NAME}] the copy is at ${shadow}`)
         else fs.rmSync(shadow, { recursive: true, force: true })
-        console.log(`[${NAME}] refusing: a run that did not produce a comparison has no stale count to report`)
+        for (const one of [].concat(verdicts)) console.log(`[${NAME}] ${one}`)
         return 2
     }
+    const fail = (lines) =>
+        finish('refusing: a run that did not produce a comparison has no stale count to report', lines)
+    const cannotRun = (pieces, lines) =>
+        finish([].concat(pieces).map((one) => `cannot run: missing ${one}`), lines)
     if (missing.length > 0) {
-        return fail([
-            ...missing.map((one) => `an input of the generators is not in the tree: ${one}`),
-            `the copy is built from ${SHADOW_DIRS.concat(SHADOW_FILES).join(', ')}`,
-        ])
+        return cannotRun(
+            missing.map((one) => one.rel),
+            [
+                ...missing.map((one) => `an input of the generators is not in the tree: ${one.problem}`),
+                `the copy is built from ${SHADOW_DIRS.concat(SHADOW_FILES).join(', ')}`,
+            ],
+        )
     }
     console.log(`[${NAME}] the generators are running in ${shadow}, a copy of what they read; the tree is read only`)
 
     const produced = []
     for (const regeneration of REGENERATIONS) {
         const run = runGenerator(shadow, regeneration)
+        if (run.missing) {
+            return cannotRun(run.missing, [
+                `\`${regeneration.command}\` reads ${run.missing}, and the copy does not have it`,
+                `the copy is built from ${SHADOW_DIRS.concat(SHADOW_FILES).join(', ')}`,
+            ])
+        }
         if (!run.ok) {
-            return fail([
+            const short = missingFromCopy(run.output, shadow)
+            const said = [
                 `\`${regeneration.command}\` could not produce ${regeneration.produces.join(', ')} (${run.reason})`,
                 ...run.output.split('\n').slice(-6).map((one) => `  ${one}`),
-            ])
+            ]
+            if (short) {
+                return cannotRun(short, [
+                    ...said,
+                    `the copy is built from ${SHADOW_DIRS.concat(SHADOW_FILES).join(', ')}: a file a generator imports or reads belongs in that list, as a directory where one is copied whole`,
+                ])
+            }
+            return fail(said)
         }
         for (const rel of regeneration.produces) produced.push(rel)
     }

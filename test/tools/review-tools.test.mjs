@@ -66,6 +66,45 @@ try {
         check('a command that is not `node <script>` stops it too', notNode.status === 2 && /not a `node <script/.test(notNode.stdout), notNode.stdout)
     }
 
+    // ---- a copy short of a file is this check being unable to run ---------------------------
+    // Two trees that differ in one thing: the module the generator imports. The whole one compares;
+    // the short one cannot, and must say which piece is missing rather than that a run produced no
+    // comparison -- a reader of the second sentence goes looking for a generator bug.
+    {
+        const treeOf = (name, generator) => {
+            const tree = path.join(tmp, name)
+            fs.cpSync(scripts(), path.join(tree, 'scripts'), { recursive: true })
+            for (const dir of ['src/stdlib', 'src/parse', 'src/kernel']) fs.mkdirSync(path.join(tree, dir), { recursive: true })
+            for (const rel of ['docs/stdlib-reference.md', 'docs/reference/camel-for-ai.md', 'docs/reference/camel-for-ai-diagnostics.md', 'docs/reference/camel-for-ai-stdlib-signatures.md', 'docs/language/02_lexical.md']) {
+                put(path.join(name, rel), 'a page the copy carries\n')
+            }
+            put(path.join(name, 'test/tools/camel-arg.mjs'), '// the default install, which this copy never asks for\n')
+            put(path.join(name, 'scripts/install-stamp.mjs'), generator)
+            put(path.join(name, 'scripts/generated-files.json'), JSON.stringify({
+                generated: [{ file: 'out.txt', from: 'the stub generator', regenerate: 'node scripts/install-stamp.mjs --write' }],
+            }))
+            put(path.join(name, 'out.txt'), 'written by the stub\n')
+            return tree
+        }
+        const writing = "import fs from 'node:fs'\nimport { spawnSync } from './lib/child-process.mjs'\nif (spawnSync) fs.writeFileSync('out.txt', 'written by the stub\\n')\n"
+        const whole = treeOf('copy-whole', writing)
+        const ran = node([path.join(whole, 'scripts', 'check-generated.mjs')], whole)
+        check(
+            'a copy that carries what its generator imports compares the file and says the tree agrees',
+            ran.status === 0 && /ok out\.txt: .*the same bytes as the tree's copy/.test(ran.stdout),
+            ran.stdout + ran.stderr,
+        )
+        const short = treeOf('copy-short', "import './lib/vendor/stamp.mjs'\n")
+        const stopped = node([path.join(short, 'scripts', 'check-generated.mjs')], short)
+        check(
+            'a copy missing a module its generator imports is this check being unable to run, named with the path',
+            stopped.status === 2 &&
+                /cannot run: missing scripts\/lib\/vendor\/stamp\.mjs/.test(stopped.stdout) &&
+                !/did not produce a comparison/.test(stopped.stdout),
+            stopped.stdout + stopped.stderr,
+        )
+    }
+
     // ---- ${backend} and the default are the runner's and vars.toml's --------------------------
     {
         const scope = await load('lib', 'plan-scope.mjs')
