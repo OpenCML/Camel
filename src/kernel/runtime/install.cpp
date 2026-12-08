@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/runtime/install.h"
+#include "camel/core/module/source_loader.h"
 
 #include "camel/execute/pass_kernels.kernel.generated.h"
 #include "camel/utils/log.h"
 
+#include <atomic>
 #include <cstddef>
 #include <mutex>
 
@@ -13,6 +15,7 @@ namespace camel::runtime::detail {
 
 namespace {
 std::once_flag kernelOnce;
+std::atomic<bool> kernelInstalledFlag{false};
 } // namespace
 
 void installKernelTable() {
@@ -30,9 +33,19 @@ void installKernelTable() {
         // stderr: a check compares what a case writes, and a registry reporting on every invocation
         // would change that.
         CAMEL_LOG_INFO_S("install", "runtime table: {} kernel(s)", kernels);
+        // Set last, after the registrations above: a reader that sees `true` sees a filled table.
+        kernelInstalledFlag.store(true, std::memory_order_release);
     });
 }
 
+bool isKernelInstalled() { return kernelInstalledFlag.load(std::memory_order_acquire); }
+
 } // namespace camel::runtime::detail
+
+namespace camel::core::module {
+
+bool kernelInstalled() { return ::camel::runtime::detail::isKernelInstalled(); }
+
+} // namespace camel::core::module
 
 extern "C" void camel_install_kernel() { ::camel::runtime::detail::installKernelTable(); }
