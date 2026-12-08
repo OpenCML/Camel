@@ -4464,3 +4464,12 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **已有读数**：值位置那条成立且带位置——`match_type_tag_undeclared.cml:9:9: [Error]: No tag 'leaf' is declared. (name=SemanticDiag::TagUndeclared, code=0x03000162)`，`expect_diagnostic_line = 9` 本轮 PASS。
   **危害**：同一个错误在两种位置一个报一个不报，写文档的人会以为“类型位置不检查”，实际是**缺口**。
   **修法（未做）**：把 `TagUndeclared` 的判定放到两处共用的解析处，或类型层也走 GIR 那条诊断；**归设计口径**（`D-1205-085` 类），先记缺口。
+
+- **`C-1208-373`（12-08，工具缺陷 · 重要）：`camel-run.sh install` 走 `wsl.exe bash -lc` 时装进了**本机 WSL 的家目录**，构建宿主从来没被装过——宿主上跑的 `camel-run`/`host-slots.sh` 一直是陈旧版本**。
+  **实测**（合并位 19:26 与 19:27 两次 install 对照）：
+  - 19:26 那次 `installed … at …` 落在 `/home/kogler/camel-work/bin`（**本机 WSL**）；
+  - 真正跑 run 的宿主是 `tangshan88` 上的 `/home/zjwei/camel-work/bin`，上面 `camel-run` = `5f21366bbf`（**disk-gate 之前的版本**）、`host-slots.sh` = `b068e4fbc091`（**与尖上的 `83d64dc77030` 不是同一份**）；
+  - 19:27 按宿主路径直装才有用：`installed 71e753448 (camel-run be005a3c64, host-slots 83d64dc77030) … at …(from /home/zjwei/camel-work/merge-seat-1/internal/tools/host; 2 file(s) replaced)`。
+  **危害两条**：① **`host-slots.sh` 是槽位实现**，宿主上跑的是旧版，**槽的行为（是否允许两条 run 同时进 build 槽）与我们读到的不是同一份代码**——今晚两次“两条 run 同时占 build 槽”（`merge-seat-1` 与 `front-end-small-b`）很可能由此而来，不只是排期失误；② **“我装过了”这句在账上是假的**，往后任何“装了新版所以行为已变”的结论都不成立。
+  **判据（以后每次 install 都要报）**：宿主上 `sha256sum ~/camel-work/bin/{camel-run,host-slots.sh}`，两条应分别等于尖上对应文件的内容 sha；并在日志里留 `installed <sha> (camel-run …, host-slots …) at … (from <path>; N file(s) replaced)` 原文。
+  **附带纠正**：**盘闸不在 `camel-run` 里**，在 `internal/tools/camel-remote.ps1`（L543 参数 `-MinFreeGb = 5`、L5045 日志 `host: N GB free (a run needs '5' GB)`），它由**发起 run 的那棵树**执行 ⇒ 宿主 `camel-run` 里 `grep -c MinFreeGb` = 0 是**设计如此**，不能用来判“盘闸是否生效”。
