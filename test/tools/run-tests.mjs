@@ -3459,6 +3459,12 @@ function sameDiagnosticFile(reported, wanted) {
 async function validateTest(test, result, context) {
     const failures = []
     const scope = context.scope || {}
+    // Which kind of check said no, for the row's `red_reason`: the three below are about how the
+    // process ended (`exit` -- the code or the signal the entry expected), and the checks after them
+    // are about what it said (`assertion` -- a golden, a substring, a diagnostic, a verify script).
+    // The first failure is the one that decides, and it is also the one the row quotes, so the word
+    // is set by whichever check pushes first and left alone after that.
+    let kind = 'assertion'
     // A process ends one of two ways, and a plan says which it expects: an exit code, or a signal
     // that killed it. `expect_signal` is the second and it stands in place of the exit assertion
     // rather than joining it, because a killed process has no exit code at all (`exitCode` is null):
@@ -3470,9 +3476,11 @@ async function validateTest(test, result, context) {
     if (test.expect_signal !== undefined) {
         if (signalNumberOf(result.signal) !== expectedSignalNumber(test.expect_signal)) {
             failures.push(`expected signal ${String(test.expect_signal)}, got ${describeExit(result)}`)
+            kind = 'exit'
         }
     } else if (typeof test.expect_exit === 'number' && result.exitCode !== test.expect_exit) {
         failures.push(`expected exit ${test.expect_exit}, got ${describeExit(result)}`)
+        kind = 'exit'
     } else if (typeof test.expect_exit !== 'number' && test.expect_exit !== 'script' && !result.timedOut && result.exitCode !== 0) {
         // The default the schema documents -- `expectedSignalNumber` above says it in one sentence,
         // "an entry that says nothing is asserting it" -- was not the default this check applied: it
@@ -3485,6 +3493,7 @@ async function validateTest(test, result, context) {
             `exited ${describeExit(result)}, and this entry says nothing about the exit code: an entry ` +
             'expects the ordinary end of a process unless it writes `expect_exit`',
         )
+        kind = 'exit'
     }
     for (const rawNeedle of test.expect_stdout_contains || []) {
         const needle = expandTextTokens(rawNeedle, scope)
@@ -3742,6 +3751,7 @@ async function validateTest(test, result, context) {
     if (result.verification && !result.verification.ok) {
         failures.push(...verifyFailureLines(result.verification))
     }
+    failures.kind = failures.length > 0 ? kind : null
     return failures
 }
 
@@ -4054,6 +4064,9 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // in the layer had at least four times its own CPU time of room under its timeout, so no bound
     // in the layer is read differently in a green run than it was before this rule.
     let notComparable = null
+    // Set where the margin rule's sentence becomes the failure, so the reason below is read from the
+    // rule that made it rather than inferred from the row's own numbers.
+    let marginFailed = false
     // The host figures are read where the reading is judged, and recorded with it: a verdict
     // quoted months later without the load it was taken under is a number without its window
     // (`loadClassOf`, `readLoadInputs`).
@@ -4069,7 +4082,10 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
             endedUnreported: reportsItself && (raw.signal !== null || raw.timedOut || raw.exitCode !== 0),
             load,
         })
-        if (margin.failure) failures.push(margin.failure)
+        if (margin.failure) {
+            failures.push(margin.failure)
+            marginFailed = true
+        }
         if (margin.notComparable) notComparable = margin.notComparable
         if (margin.skipped) {
             // Recorded on the test, so a reader of this run's records sees that its bound was never
@@ -4082,7 +4098,22 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // right, its own field counts it, and `isRedStatus` does not. A real failure still wins -- the
     // margin verdict only reaches here when nothing else failed.
     const status = failures.length === 0 ? (notComparable ? 'notcomparable' : 'pass') : 'fail'
-    return { ...result, failures, status, notComparable, load: loadRecord }
+    // Why this case is red, in one word, decided here and nowhere else, because this is where each
+    // fact is still a fact: the bound's (`timedOut` -- the runner ended the child, whatever the
+    // platform reports for that kill), the signal's (the child died of one), the margin rule's (its
+    // sentence is the failure), and otherwise the kind of check that said no, which `validateTest`
+    // puts on the failures (`exit` for how the process ended, `assertion` for what it said). A
+    // timed-out child is often reported as signalled too, so the bound is read first: saying
+    // "signal" there would name the kill the runner itself sent.
+    let redReason = null
+    if (failures.length > 0) {
+        if (result.timedOut === true) redReason = 'timeout'
+        else if (result.signal !== null && result.signal !== undefined) redReason = 'signal'
+        else if (marginFailed) redReason = 'cpu-margin'
+        else if (logContext.options.compileOnly) redReason = 'exit'
+        else redReason = failures.kind === 'exit' ? 'exit' : 'assertion'
+    }
+    return { ...result, failures, status, notComparable, load: loadRecord, redReason }
 }
 
 /**
@@ -5560,6 +5591,10 @@ function runnerErrorResult(casePath, message) {
         cpuMarginBasis: null,
         failures: [`runner error: ${message}`],
         status: 'fail',
+        // The case never started: a precondition probe, a product this build does not have, a plan
+        // that would not parse, or the runner's own error. Its reason is the runner's, not the
+        // case's, and a red table that called it an assertion would send a reader to the case.
+        redReason: 'runner',
         casePath,
     }
 }
@@ -5683,6 +5718,22 @@ function slotTiming(entry, clock, marks, windows) {
         tier: testTier(entry.plan, entry.test),
         status: entry.outcome ? entry.outcome.status : 'fail',
         red: isRedStatus(entry.outcome ? entry.outcome.status : 'fail'),
+        // Why the case is red, in one word, and the first line its failure carried, verbatim: the
+        // run's own account of the verdict, written where the verdict was made. The enum is the whole
+        // set of ways this runner says no -- `assertion` (a check about what the case said: a golden,
+        // a substring, a diagnostic, a verify script), `cpu-margin` (the margin rule's own sentence),
+        // `timeout` (the bound ended it), `signal` (a signal ended it: the summary's "killed by a
+        // signal"), `exit` (a check about how the process ended: its code or the signal the entry
+        // expected, and a compile-only sweep's compiler among them) and `runner` (the case never
+        // started: a precondition, a missing product, a plan that would not parse). Null on a case
+        // that is not red, because a green one has no reason to give. A reader of a red table takes
+        // both from here rather than dividing a CPU figure by a timeout and calling the answer a
+        // diagnosis.
+        red_reason: result && typeof result.redReason === 'string' ? result.redReason : null,
+        first_failure:
+            entry.outcome && Array.isArray(entry.outcome.failures) && entry.outcome.failures.length > 0
+                ? entry.outcome.failures[0]
+                : null,
         // How long the case waited for a permit before it started, apart from its duration: `child_ms` and
         // the timeout start when the case had its slot. The wait is the run's own semaphore -- a case that
         // declares more threads than the run's width waits for that many permits -- and nothing waits for

@@ -253,7 +253,38 @@ fs.appendFileSync(process.argv[2], 'cleaned\\n')
 `,
 )
 
-const row = (plan, test, status, extra = {}) => ({ plan, plan_path: `test/plans/${plan}.plan.toml`, test, tier: 'fast', status, red: isRedStatus(status), timed_out: false, child_ms: 10, slot_ms: 12, ...extra })
+// One `test_timings` row. A red one carries the two cells the runner writes for it -- the reason it
+// decided, in one word, and the first line its failure carried -- because the promotion reads those
+// and nothing else; a fixture that left them out would be a record published before those cells
+// existed, which is a different reading on purpose (`rowOfOldRecord` below).
+const row = (plan, test, status, extra = {}) => {
+    const one = { plan, plan_path: `test/plans/${plan}.plan.toml`, test, tier: 'fast', status, red: isRedStatus(status), timed_out: false, child_ms: 10, slot_ms: 12, ...extra }
+    if (!one.red || one.red_reason !== undefined) return one
+    if (one.timed_out === true) return { ...one, red_reason: 'timeout', first_failure: `expected exit 0, got timeout after ${one.timeout_ms || 30000} ms` }
+    if (one.signal) return { ...one, red_reason: 'signal', first_failure: `exited signal ${one.signal}, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes \`expect_exit\`` }
+    return { ...one, red_reason: 'assertion', first_failure: 'verification exited 1' }
+}
+// The shape of a record published before the runner wrote the reason cells: no `red_reason`, no
+// `first_failure`, and plenty else for arithmetic to work from. A reading that recomputes the class
+// from these would answer, so a reading that answers `not-recorded` is the one that does not guess.
+const rowOfOldRecord = (plan, test, extra = {}) => ({
+    plan,
+    plan_path: `test/plans/${plan}.plan.toml`,
+    test,
+    tier: 'fast',
+    status: 'fail',
+    red: true,
+    timed_out: false,
+    child_ms: 10,
+    slot_ms: 12,
+    verify_ms: 54,
+    cpu_ms: 1584.884,
+    timeout_ms: 6000,
+    cpu_limit_ms: 1500,
+    cpu_margin_x: 0.946,
+    cpu_margin_basis: 'timeout_margin',
+    ...extra,
+})
 const BASE_ROWS = [
     row('p', 'ok', 'pass'),
     row('p', 'old_red', 'fail'),
@@ -425,7 +456,7 @@ if (want('worker')) {
     check('the readings count the final verdicts of the layer', record.readings?.total === 5 && record.readings.pass === 2 && record.readings.fail === 1 && record.readings.skip === 1 && record.readings.known === 1, JSON.stringify(record.readings))
     const reds = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8') : ''
     const durations = files['promotion-5-durations.tsv'] ? fs.readFileSync(files['promotion-5-durations.tsv'], 'utf8') : ''
-    check('the red table holds plan id and case, and the durations hold every case', reds === '# 2 failed in this layer; 1 taken in as known; 1 left in this table\n# plan\ttest\tclass\tevidence\np\told_red\texit\tstatus=fail\n' && durations.split('\n').filter((l) => l && !l.startsWith('#')).length === 5, `${JSON.stringify(reds)} / ${durations.split('\n').length} lines`)
+    check('the red table holds plan id and case, and the durations hold every case', reds === '# 2 failed in this layer; 1 taken in as known; 1 left in this table\n# plan\ttest\tclass\tevidence\np\told_red\tassertion\tverification exited 1\n' && durations.split('\n').filter((l) => l && !l.startsWith('#')).length === 5, `${JSON.stringify(reds)} / ${durations.split('\n').length} lines`)
     check('the lock is free and no publish happened', !fs.existsSync(path.join(s.state, 'promotion', 'lock')) && !fs.existsSync(s.file('published.json')))
 }
 
@@ -651,7 +682,7 @@ const byCard = (job, files) => {
         'a gpu red beside a layer red: the observation is skipped and the layer red is still refused',
         job.verdict === 'new red' &&
             (job.newReds || []).join() === 'p brand_new' &&
-            reds.split('\n').some((line) => line === 'p\tbrand_new\texit\tstatus=fail') &&
+            reds.split('\n').some((line) => line === 'p\tbrand_new\tassertion\tverification exited 1') &&
             !reds.split('\n').some((line) => line.startsWith('gpu\t')) &&
             !/gpu observation/.test(reds),
         `${job.verdict} ${JSON.stringify(job.newReds)} ${JSON.stringify(reds)} ${job.error ?? ''}`,
@@ -952,22 +983,89 @@ if (want('compare')) {
 // ---- 2c''. every red line says why it is red, and the table says what it is a part of
 if (want('compare')) {
 {
+    // The margin rule's own sentence, as the runner prints it, and the first line a failed
+    // verification arrives with (`verifyFailureLines`: `verification exited <code>`, then its
+    // output on the next line). Both are the runner's shapes, quoted, not composed here: the table's
+    // evidence cell is the run's own first line, so a fixture with a line invented here would not be
+    // testing the copy.
+    const MARGIN_SENTENCE =
+        'used 1585 ms of CPU against a 6000 ms timeout, below the 4x margin: the bound is the work\'s own time, ' +
+        'not a bound (raise it with a stated reason, or make the test do less). The wall clock read 1674 ms, ' +
+        'which on a shared host is the neighbours\''
+    const ASSERTION_SENTENCE = 'verification exited 1'
+    // The five numbers below are one real row from the 158-case reading: `cpu_ms 1584.884` against
+    // `timeout_ms 6000` is `cpu_ms * 4 > timeout_ms`, so arithmetic on the row alone calls it a
+    // margin -- and the runner that made the verdict called it an assertion. Reading the class out of
+    // the numbers is how the same red came to have two names.
+    const onTheLine = { verify_ms: 54, cpu_ms: 1584.884, timeout_ms: 6000, cpu_limit_ms: 1500, cpu_margin_x: 0.946, cpu_margin_basis: 'timeout_margin' }
     const rows = [
         ...BASE_ROWS.slice(0, 4),
         row('q', 'slow', 'pass'),
-        row('r', 'late', 'fail', { timed_out: true, child_ms: 400, cpu_ms: 3 }),
+        rowOfOldRecord('r', 'old_record'),
+        row('r', 'late', 'fail', { timed_out: true, child_ms: 400, cpu_ms: 3, timeout_ms: 30000 }),
         row('r', 'killed', 'fail', { signal: 'SIGSEGV' }),
-        row('r', 'asserted', 'fail', { verify_ms: 12 }),
-        row('r', 'plain', 'fail'),
+        row('r', 'asserted', 'fail', { verify_ms: 12, red_reason: 'assertion', first_failure: ASSERTION_SENTENCE }),
+        row('r', 'on_the_line', 'fail', { ...onTheLine, red_reason: 'assertion', first_failure: ASSERTION_SENTENCE }),
+        row('r', 'margin', 'fail', { ...onTheLine, red_reason: 'cpu-margin', first_failure: MARGIN_SENTENCE }),
+        row('r', 'plain', 'fail', { red_reason: 'exit', first_failure: 'exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`' }),
     ]
     const s = scenario({ rows })
     promote('start', s.args)
     const { job } = await until(s, ended)
     const files = reportsOf(job)
     const table = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8').split('\n') : []
-    const wanted = ['p\told_red\texit\tstatus=fail', 'r\tasserted\tassertion\tverify_ms=12, status=fail', 'r\tkilled\tsignal\tsignal=SIGSEGV', 'r\tlate\ttimeout\ttimed_out=true', 'r\tplain\texit\tstatus=fail']
-    check('each red line carries its class and the field the class was read from', wanted.every((line, i) => table[i + 2] === line), JSON.stringify(table))
-    check('the table opens with the denominator: failed in the layer, taken in as known, left', table[0] === '# 6 failed in this layer; 1 taken in as known; 5 left in this table', table[0])
+    // plan/case -> { class, evidence }: the two cells, in the order the table writes them. The
+    // evidence cell may itself hold a tab (a failure line can), so the rest of the line is one cell.
+    const cells = new Map(
+        table
+            .filter((line) => line && !line.startsWith('#') && line.split('\t').length >= 3)
+            .map((line) => {
+                const [plan, test, cls, ...rest] = line.split('\t')
+                return [`${plan}/${test}`, { cls, evidence: rest.join('\t') }]
+            }),
+    )
+    check(
+        'each red line takes its class and its evidence from the run\'s own two cells',
+        cells.get('r/late')?.cls === 'timeout' &&
+            cells.get('r/late')?.evidence === 'expected exit 0, got timeout after 30000 ms' &&
+            cells.get('r/killed')?.cls === 'signal' &&
+            cells.get('r/killed')?.evidence === 'exited signal SIGSEGV, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`' &&
+            cells.get('r/plain')?.cls === 'exit' &&
+            cells.get('r/plain')?.evidence === 'exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`',
+        JSON.stringify([...cells]),
+    )
+    check(
+        'a real assertion is an assertion, and its line is the sentence the run printed',
+        cells.get('r/asserted')?.cls === 'assertion' && cells.get('r/asserted')?.evidence === ASSERTION_SENTENCE,
+        JSON.stringify(cells.get('r/asserted')),
+    )
+    check(
+        'a case the margin rule made red is a cpu-margin, quoting its sentence',
+        cells.get('r/margin')?.cls === 'cpu-margin' && cells.get('r/margin')?.evidence === MARGIN_SENTENCE,
+        JSON.stringify(cells.get('r/margin')),
+    )
+    check(
+        // The case the arithmetic could not separate: 1584.884 ms of CPU against a 6000 ms timeout.
+        // It is an assertion, because the run that judged it said so, and the row's numbers say
+        // nothing about which rule the failure came from.
+        'an assertion that also sits inside the margin line stays an assertion: the class is the run\'s word, not arithmetic',
+        cells.get('r/on_the_line')?.cls === 'assertion' &&
+            cells.get('r/on_the_line')?.evidence === ASSERTION_SENTENCE &&
+            cells.get('r/on_the_line')?.cls !== 'cpu-margin',
+        JSON.stringify(cells.get('r/on_the_line')),
+    )
+    check(
+        'a record written before the reason cells says so, in words, instead of being worked out',
+        cells.get('r/old_record')?.cls === 'not-recorded' && cells.get('r/old_record')?.evidence === 'the record predates the reason column',
+        JSON.stringify(cells.get('r/old_record')),
+    )
+    // A record older than the reason column has no such column, and it answers `not-recorded`.
+    check(
+        'and the fields it does carry are not read as a substitute for the cells',
+        !['assertion', 'cpu-margin', 'timeout', 'signal', 'exit'].includes(cells.get('r/old_record')?.cls || ''),
+        JSON.stringify(cells.get('r/old_record')),
+    )
+    check('the table opens with the denominator: failed in the layer, taken in as known, left', table[0] === '# 9 failed in this layer; 1 taken in as known; 8 left in this table', table[0])
 }
 
 }
@@ -1567,7 +1665,8 @@ if (want('compare')) {
         )
         check(
             'the crash keeps its class in the table, so a reader of the table sees what killed it',
-            /^r\tcrashed\tsignal\tsignal=SIGSEGV$/m.test(reds) && /^r\twaiting\ttimeout\ttimed_out=true$/m.test(reds),
+            /^r\tcrashed\tsignal\texited signal SIGSEGV, and this entry says nothing about the exit code/m.test(reds) &&
+                    /^r\twaiting\ttimeout\texpected exit 0, got timeout after 30000 ms$/m.test(reds),
             JSON.stringify(reds),
         )
     }

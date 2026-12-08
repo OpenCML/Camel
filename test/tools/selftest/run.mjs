@@ -2002,6 +2002,63 @@ if (noCpuReading) {
         problems.push(`the roster does not name the case and the window it was withheld for: ${unreadable.output}`)
     }
 }
+// The reason each red row gives, and the sentence beside it. The runner decides why a case is red
+// where the verdict is made -- the margin rule knows when its own sentence is the failure, and the
+// runner knows when it ended the child itself rather than the signal the platform reports for that
+// kill -- and writes that word (`red_reason`) and the failure's first line (`first_failure`) into the
+// row. The promotion's red table reads those two cells and nothing else, so a row that stopped
+// carrying them would leave a reader unable to say why anything is red without working it out again
+// from durations and counts. Each class below is read off the run that makes a case red that way;
+// where this host cannot make one (no CPU reading for the margin, no signals to report) the class is
+// not judged here, for the reason the `[SKIP]` above gives, and the line below says how many were.
+const rowOfRun = (run, plan, test) => {
+    const name = runDirOf(run.pid)
+    if (!name) return { problem: `no log directory for ${test} (${logRoot})` }
+    try {
+        const record = JSON.parse(fs.readFileSync(path.join(logRoot, name, 'summary.json'), 'utf8'))
+        const row = (record.test_timings || []).find((one) => one.plan === plan && one.test === test)
+        return row ? { row } : { problem: `no row for ${plan}/${test} in ${name}` }
+    } catch (error) {
+        return { problem: `the record of ${test} could not be read (${error.message})` }
+    }
+}
+{
+    const judged = []
+    const wantReason = (label, run, plan, test, cls, sentence) => {
+        const got = rowOfRun(run, plan, test)
+        if (got.problem) return problems.push(`${label}: ${got.problem}`)
+        if (got.row.red_reason !== cls) {
+            return problems.push(`${label}: the row says ${JSON.stringify(got.row.red_reason)}, expected ${cls}`)
+        }
+        if (!sentence.test(got.row.first_failure || '')) {
+            return problems.push(`${label}: the row's first failure is ${JSON.stringify(got.row.first_failure)}`)
+        }
+        judged.push(cls)
+    }
+    wantReason('reason of a timeout', twiceRun, 'selftest.timeout_twice', 'timeout.twice', 'timeout', /timeout after \d+ ms/)
+    if (!noCpuReading) {
+        wantReason('reason of a margin red', tightBound, 'selftest.load_class.tight', 'tight_bound', 'cpu-margin', /below the 4x margin/)
+    }
+    if (!IS_WINDOWS) {
+        wantReason('reason of a signal', signal, 'selftest.signal', 'wrong_signal', 'signal', /signal SIGABRT/)
+        // An entry that expected a death and got an exit: the check that said no is about how the
+        // process ended, so it is an `exit`, and its sentence names the expectation not met.
+        wantReason('reason of an exit', signal, 'selftest.signal', 'exit_instead', 'exit', /expected signal/)
+    }
+    // A green case gives no reason and no sentence, so an unstated red is not confused with a green.
+    const green = rowOfRun(signal, 'selftest.signal', IS_WINDOWS ? 'abrt_as_exit' : 'abrt')
+    if (green.problem) {
+        problems.push(`reason of a green row: ${green.problem}`)
+    } else if (green.row.red_reason !== null || green.row.first_failure !== null) {
+        problems.push(
+            `reason of a green row: ${JSON.stringify([green.row.red_reason, green.row.first_failure])}, expected null and null`
+        )
+    }
+    console.log(
+        `[red-reason] ${judged.length} class(es) judged from the rows: ${judged.join(', ') || 'none'}` +
+            (IS_WINDOWS ? '; the margin and signal classes are not judged on this host' : '')
+    )
+}
 // The two readings themselves, printed and not only asserted: a check that says "pass" about a
 // verdict nobody saw is the shape that let a third state exist in a sentence and not in a run. One
 // line per run, each the runner's own summary line, so the gate's record of this case carries them.
