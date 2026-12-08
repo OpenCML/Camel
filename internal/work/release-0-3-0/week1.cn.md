@@ -42,7 +42,7 @@
 |---|---|---|
 | `constas` 与 `has_aux` | 普通参数的 `constas`：`prelude.cml:1042` `with <constas at: int>`、`token_kinds.def:36` `KwConstas`、错误文本 `gct/builder.cpp:1721` | **类型函数收编译期值参数**：`typevalue.h:15` 只在注释里提到 `GradShape<F, const has_aux>`，实现未落 |
 | `#nondeterministic` | 登表：`src/kernel/core/tags.cpp:82` `add("nondeterministic", sem::kNonDeterministic, on);` | **无确定版即诊断**：调用点缺确定版时今天不报（`task-167` 在做） |
-| 时钟到达 | `now()`：`src/stdlib/time.cml:20` `export func now()` | **`until` 原语与运行时定时表**未做（`until` 今天只是 `rules.cml:572` 的规则名） |
+| 时钟到达 | `now()`：`src/stdlib/time.cml:18` `export func now() => float uses var clock`（资源表 `resources.plan.toml:324` `'time:now': 'write ambient clock; external'`） | **`until` 原语与运行时定时表**未做：`until` 今天只是 `src/stdlib/rules.cml:572` 的重写定点**函数** `export func until::<F>(f: F) => Run<F>!`，不是等待原语；`src` 里 `timer` 只有 `profile/allocation.h:8` 一句注释，`src/kernel` 只有性能剖析的 `phase_timer.h`。**目标语言已写全在 `docs/language/04_execution_model.md:238-245`**（`until(t)` 不早于 t、等待由运行时持有不占执行单元、`sleep`/`ticks`/`with_timeout`、未用等待给警告、虚拟时钟），代码一件没有 —— 这件事是**实现一份已定稿的规格**，不是发明语义 |
 | 流的核心 S1 | `nvm/nodevm.cpp:492` `run(NodeWalk &walk)`、`:890` `WalkAnswer::Yielded` | **FramePool 与 GC 骨架未验**：`stream_runtime.h:44` 自己写着 "no front end builds a producer … no scheduler reads it"；**没有 GC 痕迹钩子** ⇒ 结构在、行为未跑到 |
 | `.cmc` 读回 | `src/compile/src/cache/unit_cache.cpp:203` `UnitCacheReading readUnitCache(`、`:200` `__cmc__/<stem>.cmc` | **只到骨架**；两处链接层上行依赖（`execPlanOf`、`graphCaller`）未做 |
 | 库拆分 S1 | 只到 profile 头 | `CMakeLists.txt:109` **仍是单个 `add_library(libcamel SHARED …)`**；`builtin` 仍在 `std/builtin/*`；`fault_isolation.h` 仍在 `std/exec/include`；`src/tools/profiler` 只剩 2 个文件 |

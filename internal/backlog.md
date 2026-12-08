@@ -4859,3 +4859,111 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
 - 判据（待 `task-228` 落地后定）：`declaration_evaluator` 的 `mismatches` 只降不升；四个算子的既有绿不回退；若有新红，先报读数再判“同一笔收”还是“另开一笔”。
 - 顺手扫过、判为不致命：`src/kernel/core/mm/growable.cpp:141-144`（注释声明“在一个段与上限之内”，`std::max(bytes, blockBytes)` 可顶到段上限之上，只多占内存、不越界读）——**不立案**。
 - 扫描边界（只读，未改一行）：搜了全部已跟踪 `src/**`；`test/tools/**`、`test/cases/**`、`internal/**`、`scripts/**`、`docs/**` 未搜。“查过且干净”的清单里包括 17 处 `std::clamp`（全双侧）、17 处声明了范围的 `std::min/max`（只 growable 一处假注释）、`draw/pick/choose` 类函数、按字面取模索引的三张表；`range.cpp:24` 看着像无符号下溢，实为 `:17` 早退保护。
+
+- **`C-1209-008`（12-09，工具层）：`install` 的安装面只列两个脚本，与“宿主本地会不会直接执行某个脚本”没有对齐**。
+  **读数**（`merge-seat-1` 在批 15 落尖 `b3d078c06` 之后现取）：`version b3d078c06`、秒数 1 s、`changed/unchanged = unchanged`、`INSTALL_EXIT=0`；`internal/tools/host/camel-run.sh` 写死两行（对现尖 `99e5ddcdb6` 逐字读得，行号无偏移）：`L86 COMMIT_SELF='internal/tools/host/camel-run.sh'`、`L87 COMMIT_SLOTS='internal/tools/host-slots.sh'`；配套 `L276 commit_bytes "$here" "$sha" "$COMMIT_SELF" > "$take/camel-run"`、`L277 commit_bytes "$here" "$sha" "$COMMIT_SLOTS" > "$take/host-slots.sh"`、`L295 cp "$src" "$dst.tmp" && chmod 755 "$dst.tmp" && mv -f "$dst.tmp" "$dst" || die "install failed at $dst"` ⇒ **安装面就是这两个 path，`camel-remote.ps1` 与 `reclaim-runs.sh` 都不在其中**。⇒ **批 15 改的 `internal/tools/camel-remote.ps1` 不在安装清单里**；宿主 `~/camel-work/bin` 那份是 **12-03** 的旧副本（sha256 `1797debe…` vs 尖上 `7be34189…`），`reclaim-runs.sh` 在宿主 `~/camel-work/bin/` 下**不存在**（只在宿主 checkout 的 `internal/tools/`）。
+  **为什么这次不构成故障**：`camel-remote.ps1` **从发起树读**——`lane-cmc-readback` 在 02:21 用它自己树上的新版本真跑成功，打出新代码才有的 `[camel-remote] readings: reclaimed 191 director(ies) (3954 MB) and 16 large file(s) (53 MB)`，`cleanup.log` +207 行、`df` 掉 3.74 GiB。⇒ **“装不装到宿主”与 `camel-remote.ps1` 无关**；缺口只对**被宿主本地直接执行的脚本**成立。
+  **两问待决策者定**：① 安装面要不要扩到 `camel-remote.ps1` + `reclaim-runs.sh`（工具行为，元层）；② 若“宿主本地执行”是我方流程的既定情形，则宿主 `~/camel-work/bin` 需要 `reclaim-runs.sh`。
+  **另一件（同一批 install 暴露）**：尖上的“配置了宿主却落本机就拒绝”这一条**没有观察到任何拒绝**——plain install（不带 `CAMEL_RUN_INSTALL_ANY_REF`）直接成功；但**要让宿主 HEAD 等于尖，仍需从宿主 mirror 推临时 ref + `checkout FETCH_HEAD`**（宿主裸仓没有 `integration` 分支）。⇒ **“拒绝”与“绕法”是两件事，分开记：拒绝原文没有，绕法仍在。**
+  **处置**：不手工拷产物进宿主 `~/camel-work/bin`（那是越界）；等决策者定安装面，再按定论改（改也归决策者那层）。
+
+- **`C-1209-009`（12-09，工具层）：回收批带进两处未转义的变量引用，其一在可执行文本里**。
+  **读数**：`internal/tools/camel-remote-run-script.test.ps1` 在现尖 `b3d078c064` 上是 **`27 checks, 1 failed`**，失败句 `every variable the script interpolates is one this file binds — interpolated but never assigned: HOME, slot_dir`。**改前改后都是 `27/1`**（`lane-misc` 改注释前后各量一次）⇒ **不是注释枝带来的，是回收批带来的**。
+  **两处**：① `internal/tools/camel-remote.ps1:5131`（**行为**）：`reclaim_readings "`$HOME/…/.readings" … '$HOME/$($cfg.hostWorkRoot)/.records'` —— 第一个参数转义了，**最后一个参数的 `$HOME` 没转义**，PowerShell 在本机把 `$HOME` 换成 Windows 家目录 ⇒ **宿主拿到 `C:\Users\…` 开头的 `.records` 路径**；② `internal/tools/camel-remote.ps1:5373`（注释）：双反引号包着 `$slot_dir` 但 `$` 没转义 ⇒ 宿主读到空串；正确形状照该文件 `6108` 行（三反引号 + `` `$ ``）。
+  **口径**：**“这条红在我改之前就有”要拿两次读数说**（改前 `27/1`、改后 `27/1`），不能只说“不是我的”——这次就是两次读数，所以直接采信。
+  **另一条同夜教训**：`task-210` 那 68 条注释反引号（1667 行 here-string 体内）改完 `parse errors: 0`、`bash -n` PASS、**非注释行为 0**；这类“只改注释”的枝要交“与旧交付逐条对照”（本次 `63 逐字复现 + 5 新增 / 0 不同`），否则读不出有没有缩水。
+
+- **`C-1209-010`（12-09，工具层，元层归决策者）：`check-generated.mjs` 把生成器放进一个没有 install 的副本树，判据① 因此销不掉**。
+  **读数**（位二在尖 `99e5ddcdb6` 上、跑完一次普通 run 盖章 `build-info.json` 之后，在宿主 `.slots/build-0` 上量）：
+```
+[check-generated] `node scripts/stdlib-reference.mjs --write` could not produce docs/stdlib-reference.md (exit 2)
+[check-generated]     the install measured: /tmp/check-generated-eF1BK8/out/latest
+[check-generated]     [camel-remote] -NoBuild refused: out/latest has no build-info.json.
+refusing: a run that did not produce a comparison has no stale count to report
+EXIT=2
+```
+  **根因**：副本树的 `SHADOW_DIRS` 只复制库目录 + `src/parse` + `scripts`，**`out/` 不在副本里**；生成器于是去副本里找 `out/latest`，找不到 install 章 ⇒ `-NoBuild` 拒绝。真树的 `.slots/build-0/out/latest/build-info.json` 是存在的。
+  **修法（一行级，但改的是“工具怎么决定”，归决策者）**：`scripts/stdlib-reference.mjs` 已支持 `--camel <path>`（`:16/:92`），`check-generated.mjs` spawn 生成器时应传 **`--camel <ROOT>/out/latest`**（或把 `CAMEL_HOME` 设成原树的绝对 install），而不是让它在副本里找相对 `out/latest`。
+  **第二半（判词）**：`refusing: a run that did not produce a comparison…` 与 `cannot run: missing <路径>` **该并成一处**——副本缺 install 属于“**不能跑**”，不是“没有比较”；`missingFromCopy()` 只认绝对 `file://`/ENOENT 路径，而这里消息里写的是相对的 `out/latest`，所以漏归。
+  **口径**：**“进了但没验成”的批按“已落尖、验收未完”记账，不判完成**；不为了让判据变绿去换 `-AsMerge`/换副本/换 `CAMEL_HOME` 猜读数。
+
+- **`C-1209-012`（12-09，S1 收尾遗留）：`test/passes/test/deadwrite.cpp:19` 还写着搬家前的仓根相对包含路径**。
+  **读数**：`#include "src/stdlib/std/cxx/opt/generic/rewrite.h"` 在现尖 `7f2ee5f853` 上原样存在；`view-include-paths` 那枝（`116 files +137/−137`）**没动它**——正确的家是 `camel/passes/opt/rewrite.h`（同一批 `s1-moves` 的搬家结果，`:`+`txn.cpp` 等 10 个冲突文件都按这个新家改写）。
+  **口径**：**“顺手改了”会把干净的读数弄脏**——`lane-ssa-tail` 报“非我这枝引入、不塞进来”是对的，卡记下来另派，不并进那条 include 枝。
+
+- **`C-1209-013`（12-09，工具层）：生成的 `plan.sh` 把作者的一条注释劈成两条命令**。
+  **读数**：`internal/tools/camel-remote.ps1:3643-3644` 在**双引号 here-string** 里写了被单反引号包住的 `none`，PowerShell 把 `` `n `` 当换行 ⇒ 注释被劈开，`one` / `one.` 成为真命令。三次跑（03:09:22 / 03:11:29 / 03:13:23，同一棵树）每次都多两行：
+```
+/tmp/camel-remote-…/plan.sh: line 25: one: command not found
+/tmp/camel-remote-…/plan.sh: line 27: one.: command not found
+```
+  **判词**：**结果不受影响**（碎片是注释，落在 `if flock … then` 里执行失败即过，选择结果 5 条/3 条正确），**但量具把作者的注释变成了命令**——与 `C-1209-011` 同族（“生成脚本里的东西被当代码”），只是那条管**插值**、这条管**转义**。出处 `6544f1b8c3`（在尖上）。
+  **修法**：转义照该文件 `:5373` 的既有形状；**性质判据**：任何可展开 here-string 的注释行，**渲染后与作者写的是不是同一行**（判据不是“有没有致错”）。**宿主那半（真跑 `-Plan` 的 stderr 不再有那两行）归下一批读数，不算在本笔验收里。**
+  **实测覆盖 6 条，不是 2 条**（`lane-misc` 刷全 6 个可展开 here-string 的 **657** 行注释）：你点名的两条是 `` `n ``（真把注释劈开、第二截 `one forever: …` 成命令），另 **4 条是 `` `r ``**（`resident_graph_transfers`、`read`、`retention_days=2`、`rm -rf`）——**今天不致错**（CR 留在注释文本里、bash 读到 LF 为止），但作者的字面文本同样被改写。⇒ **这条判据要按“渲染结果”判，不能按“有没有变成命令”判**。读数：改前渲染 **41 行**、首词是 `one`/`one.` 的行 **2** 条、文本含 CR `True`；改后 **39 行**、首词 `one` **0** 条、CR `False`；工具侧 **7 行改动全是注释**（`changed lines that are not comments: 0`）。
+  - **`C-1209-015`（12-09，工具/钩子层，归决策者）：过程痕迹那条钩子把“注释里解释旧行为”判成过程痕迹，整枝被拒**。
+  **读数**：`lane/release-0-3-0-promote-cpu-margin @ 06de5da3de` 两次被 `pre-push` 拒，`merged 0 / builds 0 / pushed nothing`：
+```
+its added lines carry process traces, which the pre-push hook refuses:
+test\tools\promote.test.mjs:1063: // field the class used to be derived from. It answers `not-recorded` anyway.
+commit c752444b6a: The two-line note beside the check recounted which class the field used to be derived from…
+```
+  **机制（位二实测两次）**：钩子扫的是**这批要合的所有提交里新增的所有行 + 提交 message** ⇒ **老注释仍在历史里，“补一笔提交”清不掉它**，必须**改写 `06de5da3de` 那笔本身**。位二按授权补的 `c752444b6a`（1 文件 +1/−2）已把 ref 移回 `06de5da3de`、未推、无引用。
+  **判词**：那两行注释写的是“这个字段以前从哪几个字段推导”，**是在解释测试语义、不是在记过程**；按 “used to be / anyway” 这类词组判，**误报面偏大**（会拦“注释里描述旧行为”的正常写法）。**收不收窄归决策者**；在他定之前按“改写那笔提交”办，**不动钩子**，也不在这枝上跟钩子较劲。
+  **代价**：`red_reason` 列缺席本轮晋级（下一次补），这一枝的落尖推迟。
+
+- **`C-1209-025`（12-09，量具层，归决策者）：两个 GIR 打印面都不含 operator 的静态实参，所以“某个实参是不是编译期常量”不可读**。
+  **读数**（同一棵树 `front-end-small-b @ f7e774415e`、同一用例 `test/cases/modules/autodiff/tensor_grad_check.cml`）：
+  - `std::gir`：`tensor:sum_axis` 节点行只有 `label/type/origin/span/srcfile/value_type`，**没有 `axis` 属性、也没有常量/静态标记**；枝上与基版两份 DOT **逐字节相同**（`Get-FileHash` 相等、181471 字节）。
+  - `std::jgir canonical=true`：JSON 里该节点只有 `"op": "tensor:sum_axis@1.1"`，**无 `arguments`/`statics`/`axis` 字段**；全文搜 `static|const` 与 `"axis"` 均无匹配。
+  - `std::agir` 按定义只在 `gir/rgir` 上加 boundary role，**不碰 statics**，故未试。
+  **判词**：一个实参是编译期常量还是运行时值，是规则选择（`operatorGroups`/`indexAt`）与常量传播的核心事实，**现有两个打印器都读不到**。归决策者：要么让 `jgir` 写出 statics（它有 JSON 结构，最省），要么给一条“打印某节点实参/常量属性”的读数入口。**在它修好之前，这类问题只能用“逐个换回文件”的对照实验回答**（一次只改一个变量），不能用打印面回答。
+
+- **`C-1209-023`（12-09，量具层，归决策者）：`-UpdateGolden` 只带回 `*/golden/*` 的文件，落在别处的快照写出来了却报 0，看不出差别**。
+  **读数**：一条车道三次调 `-UpdateGolden` 都得到 `goldens: 0 rewritten on the host, 0 written here`，而计划里确实写了 `golden=`（值分别是 `branch.dot`、`r0probe2/branch.dot`）；第三次还把 `kind` 写成 `behavior`（`run-tests.mjs:3645` 只在 `kind === 'snapshot'` 里写 golden，所以那次本来就不写）。
+  **根因（源码原文）**：`internal/tools/camel-remote.ps1:3989` 的取回清单是 `find "$R" ... -type f -path '*/golden/*' -newer "$gmarker"` ⇒ **只收路径里含 `/golden/` 的文件**；`test/tools/run-tests.mjs:3648` 把 `golden` 相对计划目录解析。⇒ **`golden` 的值必须落在名为 `golden/` 的目录里**，否则宿主上写了、清单里没有、报 0。
+  **判词**：`0 rewritten` 是**两件事共用的读数**——“确实没有要改的”与“改了但位置不在 `golden/` 下所以没带回”。第二种应当有自己的诊断（“the golden was written at <path>, which is not under a `golden/` directory; it cannot come back”）。**归决策者**（元层）；在修之前，`golden = "golden/<名>"` 是唯一可用写法。
+
+- **`C-1209-022`（12-09，量具层，归决策者）：失败用例的全量输出留在宿主，本树取不回、工具也没有取回开关**。
+  **读数**（`hostname KOGLER-WORKSTATION`、树 `front-end-small-b @ f7e774415e`）：跑一条故意失败的临时条目后，运行器打出 `[INFO] full output: test/results/log/20261209_035948_30320_ftho/fail/tmp-241/tmp241.gir/ (stdout.txt, stderr.txt, output.txt, meta.json)`，而**本树 `Test-Path` 该目录 = False**（`test/results/log/` 下只有 12-08 的旧目录）；在 `camel-remote.ps1` 里按 `Read|Fetch|Pull|Get|Result|Keep|Sync` 找 `[switch]` 参数，**一个都没有**。
+  **代价**：想读一次 `std::gir` 的 DOT，就只能走**快照 golden 回写**这条侧路（`-UpdateGolden` 会把 rewritten 的快照写到本地树，这是今晚两次成功取到 DOT 的唯一通道）。**合法的取读数路径，靠的是一件本意是“更新期望值”的开关**——这就是量具形状不对。
+  **判词**：失败用例的全量输出属于读数本身，应有**只读取回**的通道（一个 `-Fetch`/`-Log` 开关，或把 `log/` 目录镜像回来）。**归决策者**；在他定之前，走 golden 回写那条侧路，并且**必须证明建了又删干净**（`porcelain -uall` = 0）。
+  **注意**：这条与 `C-1209-019`（没有跑任意命令的口）、`C-1209-017`（CHECK 输出不回传）是**同一族**——三条都在“读不到的读数”上，建议一起修。
+
+- **`C-1209-021`（12-09，闸门层，归决策者）：新判词规则（CHECK 非零即红）一落，快层会先撞上三条“尖上本来就红”的检查**。
+  **读数**（`lane-misc` 在一次性树 `f582febc9d` 上逐行取的检查器自身退出码；本机缺 z3/python3/nm/install 的标“需宿主”，不算树的事实）：
+  - **`headers` exit=1**：`8 of 2218 member files have a header that is not canonical + 2 files undecided` ⇒ **既存债**（8 个文件 + 2 待定）。
+  - **`process-traces` exit=1**：报的是**已发布历史里的**过程痕迹（“the host, the refactor step, the lane name …”）⇒ 改它要重写已发布历史，不归这棵树。
+  - **`stdlib-reference` exit=1**（宿主，今夜）：**它的输出一直没回传**（见 `C-1209-017`）⇒ 原因未知。
+  **裁**：三条**全部“只报告 + 写理由 + 立卡”**，理由分别是“8 个成员文件 header 不规范、2 个待定，既存债、由本卡修”“痕迹在已发布历史里，重写历史不归这棵树”“检查器自己的话在这张卡修好之前回不来，原因不许猜”。**不修、也不当新红收下**——快层在修好前不该红，但事实要在 summary 里看得见。**撤掉“只报告”的条件**：`headers` 那 8+2 修完、`process-traces` 的判定范围改成只扫本次新增、`stdlib-reference` 的输出能回传且原因判明。
+  **机制**：表的行上加 `reportOnly = $true; reason = '<一句>'`，**缺 reason 在发往宿主前就拒**；`summary.json.checks[]` 带 `reason`，控制台写 `(report only: <理由>; does not decide the run)`；有决定权的 CHECK 红改退出码 **`6`** 并点名（不动 5 与 4）。
+
+- **`C-1209-019`（12-09，量具层，归决策者）：车道在宿主上没有“跑一条任意 camel 命令”的口子**。
+  **读数**：`internal/tools/camel-remote.ps1` 只暴露 `-Plan` / `-Entry` / `-Check` / `-Generate`。要做一次 `camel <文件> std::gir std::nop` 的对拍（比较同一输入在改动前后的 DOT），**车道只能临时加一个计划条目**，跑完再删，并得用“临时 checkout 基版文件”的办法取改动前那一面。
+  **代价**：① 动测试目录，删不净就是污染（本次按 R0 的清洁合同办：`porcelain -uall` 必须空）；② 两次运行、两份读数写成一条临时量具；③ 想做的是一次**只读**的形态对拍，却要经过“写计划 → 跑 → 删”三道手续。
+  **判词**：这是**量具不够用**，不是车道用错。给一个只读的“跑这条命令、把 stdout 带回来”的口子（或让 `-Plan` 之外支持 `-Cmd`），能省掉每一条要读 DOT/日志的车道的临时计划与删除动作。**归决策者定**；在他定之前按临时计划条目办，且必须能证明“建了又删干净”。
+  **规则（决策者 `D-1207-363` 原话归纳）**：**同一晚两次晋级逐条配对的 5203 个共同用例里，CPU 涨到 3 倍以上、且 ≥300 ms 的那 683 条**；分组形如 `opt.screens 77`、`transforms 75`、`modules.onnx 56`。
+  **为什么要有这张卡**：“683”原先只是我一份归因里的一个数，**换个检出去查根本找不到出处**（三份 `record.json` 里 `683` 0 处、唯一 durations 表按 `plan_id` 无 683 组、`683 条|683 rows` 全树 0 命中）——**数不在仓库里就不算可复现**。所以把它落成“规则 + 两次晋级 id + 名单 tsv”，谁都能重算。
+  **要交的东西**：① 那份归因的原文（路径与原句）与它用的两次晋级 id；② 按同一规则**在台阶两侧那对晋级上重算**的条数（**若不是 683 就报实际数与差别，不许调规则凑数**）；③ 发射到 `internal/reports/` 的 tsv（`plan_id / case / before_cpu_ms / after_cpu_ms / ratio`）；④ 每 plan 分组计数。
+  **验收怎么读**：门槛用例 + 从这份名单按固定规则抽 20 条，两侧（`afee5bd09d` 与 `7f2ee5f853`）各读 `cpu_ms` 与 `cpu/child`，**只取 pass 态**、缺项说缺；`gemm_budget.cli_{one,four,eight,sixteen}` 的墙钟与 CPU 用 `/usr/bin/time` 外套（它的 `verify_script` 只校验七个字段、**不吃墙钟**）。**替代总体只能作先行读数，最终验收对的是这份名单。**
+
+- **`C-1209-017`（12-09，量具层，归决策者）：`--verify-ops` 失败时不回传它自己的输出**。
+  **读数**：`lane-enter-shape` 在 `-Check stdlib-reference`（即 `node scripts/stdlib-reference.mjs --verify-ops`）上**两次 exit 1**，而**工具一行输出都没回来**——计划阶段非绿时 `summary.json` 不回传，控制台只剩 `exit 1`。⇒ **“取不到”被当成“没有变化”的风险正好落在这种地方**（铁律 13：读不到 ≠ 没变化）。
+  **判词**：检查器的**失败输出属于读数本身**，非绿时必须回传（哪怕几十行）；现在的形状让车道无法判断它嫌什么，只能等计划转绿——**那等于把“先看清再修”变成“先猜再验”**。
+  **第二版证据（更硬，绿树上取的，12-09 03:48）**：计划整场 **`exit 0`（绿）**、读数正常写回 `test/results/fetched/20261209_034842_42340_tbhx/summary.json`，那一行的原文是 **`CHECK stdlib-reference exit=1 output=`**——**`output` 字段为空**，同场 `CHECK check-doc-links exit=0 output=` 也空。⇒ **不是“计划非绿所以不回 summary”，是检查器把失败输出本身丢了**；车道据此拒绝猜原因（原话“这是推测，不是读数”）。
+  **决策者裁定（`D-1207-364`，批，且多一件）**：**①** 检查器输出**无论成败都回传**进 summary（至少失败时末 N 行 + 首个错误行），**`output` 不许是空**；**②** 同一份读数里 `CHECK stdlib-reference exit=1` 而整场 `exit 0`，**检查失败没有让这一趟变红，这本身是缺陷**——每个 CHECK 要么计入判词（**非零即红**），要么在计划里**显式标“只报告”并写理由**，**不许默认吞掉**。派工具车道一笔做两件，自测：**一个必失败的 CHECK → 整场非绿、summary 里有它的输出**。
+  **落法**：`task-240`（misc 工具车道）。我加一道闸：**落笔前先交“表面清单”**——枚举现有带 CHECK 的计划、用改动跑一遍、逐个报“哪个计划/哪条 CHECK/现在 exit 几/该修、该标只报告、还是当新红收下”；**这份清单没经我点头不许落尖**（一笔能让快层整片变红，那是发布闸的事）。
+
+- **`C-1209-016`（12-09，读数口径，协调者自己的一条错）：把“代码证据”当“验收读数”递上去**。
+  **实例**：GEMM 池预算那笔，我交的是代码路径证据（`init.h` 的 “the thread count is the run's own number: `-t`”、`gemm.cpp` 的 `if (!insideParallelRegion() && !tHeldAtOne) applyLibraryThreads(...)`、`OneLibraryThread` 的小批量钉一线程）+ 一处记录里的测量；决策者 `D-1207-361` 驳回：要 **门槛用例 + 683 条同类抽 20 条的 `cpu_ms` 与 `cpu/child`（pass 态）对照台阶前**、**`gemm_budget` 真做 GEMM 的墙钟与 CPU**、**每条标 hostname 与尖**。
+  **口径（以后照此）**：**凡决策者写“验收读数”，只交“哪个尖、哪台机、什么命令、什么数字”**；代码引用一律降级为附注，且不许用“注释里写了什么”替代“跑出来是什么”。`task-238` 已派只读测量补齐。
+
+- **`C-1209-014`（12-09，语义/诊断层，归决策者）：同一个情形给了两种诊断码**。
+  **读数**：array 的六条轴归约（`array.cml:244/253/261/269/278/288`）拒绝负数轴的路径是 `tensor:sum_axis` 等 → `src/stdlib/tensor/kernels/reduce.cpp:124-148`，抛 **`InvalidArgument`**（`the axis N is negative: an axis is a position counted from 0`）；而 `src/stdlib/tensor/signatures/tensor.cml:177` 对**同一情形**写的是 **`RuntimeError`**。
+  **未判**：哪种才对——按铁律 18 属“要决定工具/语义行为”，车道不判、报决策者。
+  **附带更正一张卡**：`C-1209-005` 里“走 `axisKernel` → `normalizedAxis`”是错的（`array.cml:24` 从 `tensor` 导入这六个算子），**真正的守卫是 `reduce.cpp:124-148`**；结论不变（语言层确实拒绝负数轴）。
+
+- **`C-1209-026`（12-09，晋级，归决策者）：160 全快层出现一条新红 `runtime.graph_draft_ledger.never_rises`，而这条用例早先是被当作 `tier=slow` 移出快层的**。
+  **读数（160 的账，原样）**：`readings: total 8158 / pass 7965 / fail 107 / skip 75 / known 5 / crashed 1 / hung 0 / unmeasured 5`；`comparison.against = 159 reds.tsv`、**`new_reds: 1`**、`vanished_reds: 2`、`attributed_reds: 0`、**`unattributed_reds = ["runtime.graph_draft_ledger runtime.graph_draft_ledger.never_rises"]`**；红表该行原文 `runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	status=fail`。**159 那边这条不在红表里**（`comparison` 自己给的）⇒ 是本轮新红。
+  **与旧卡的关系**：`DEF-graph-draft-ledger` 记过它“`feat/runtime` 整目录 17/18 红、8 entered / 1 left、连跑两次都红”；`C-1204-202` 记过它“**护栏被搬出 fast 层之后就没人看了**：这条 entry 在 `19c65dd11e` 里随 `registry.*` 一起按 `tier=slow` 移出快层”。**两卡都在，所以发布闸“新红都有卡”这一条成立**；但**“一条 slow 条目为什么又被快层选中并失败”没人回答**。
+  **未判（先查不改）**：① `test/plans/feat/runtime/graph_draft_ledger.plan.toml` 里这条的 `tier` 现在是什么、谁改的（`git log -S` 一次就够）；② 若无改 tier，则是**选择规则**把 slow 条目带进了 `-Tier fast`（那就是量具缺陷，按铁律 18 归决策者）；③ 若确实回了 fast，按旧卡 `8 entered / 1 left` 的计数差去查是哪个改动让“没涨”。
+  **候选来源（不据此判、只用来二分起点）**：160 的 `merges_in_range` 里与图编辑/读数保留有关的四处——`7f2ee5f853` readings-own-run、`b3d078c064` readings-reclaim-retention、`2311500ca1` view-include-paths、`cc9c4a0dc7` libcamel-registrations。
