@@ -4816,3 +4816,11 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **性质**：不是判据问题，是**编译器在这条输入上真的崩了**——输入形状＝“某个模块的 `.cml` 里用 `#op('std:…')` 声明一个核心实现的算子”。
   **为什么仍然要修**：`D-1207-349` 已把这条路封住（核心算子只由核心声明一次，D3），**但“拒”必须是诊断，不能是崩溃**——今天它拒得住是因为先拒了；哪天有别的入口把这条输入放进来，崩的就是用户。
   **处置**：单独一格修（要复现：构造最小 `.cml` → 期望 `exit 1` + `NativeDeclarationForeignOperator`，实际 `rc=139`），**不并入改名收尾那一笔**。修复判据：同一输入 `exit 1`、诊断名与行号对、无信号终止。
+
+- **`C-1209-002`（12-09 凌晨，D3“核心算子只由核心声明一次”的真实体量：不是删 19 行，是要动编译器族分派）：**
+  **落点已找到，无需自创模块**：`docs/design/release/modules/libraries.cn.md:64` 说 **`std` 模块只放核心自带的遍、在 `std.cml` 里声明**（新开 `std.xxx` 反而违规）；`:63` 说 **前奏是“默认可见的那一个单位、被每个单位隐式导入”，前奏的声明就是内建函数签名**；`:57` 说“一个事实只写一处” ⇒ **核心算子的唯一声明处 = `src/stdlib/prelude.cml`**。
+  **现状两条（尖 `9376763104`）**：`rulesets/jvp.cml` + `transpose.cml` 的 19 行 ⇒ **11 个唯一 URI**，其中 **4 个前奏已声明**（`op/idx_arr`、`op/idx_take`、`op/slice_sub`、`struct/concat_arr`），**7 个前奏没声明**（`struct/copy_arr` 与 6 条 `tangent/…`：`init_arr`/`last_arr`/`scatter_add_arr`/`scatter_slice_arr`/`scatter_take_arr`/`zeros_n`）。
+  **为什么“已声明过的”规则集还要私下一份**：`rulesets/jvp.cml:521` 的注释写着「It is declared under the operator's own name and not as `concat`… **A family cannot read the prelude's declaration.**」⇒ **私有副本的理由不是“核心没声明”，而是“泛型族读不到前奏的声明”**。
+  **⇒ 真正的活儿两步**：① **前奏补 7 条核心声明**；② **让泛型族能读前奏的声明**（编译器族分派的一处改动，与 `aa874c9ef1`、`task-219` 同一片机制）。之后才能删那 19 行、让 `jvp`/`transpose` 只 `import` 前奏。
+  **另有一条冲突**：`test/cases/compile/tags/nondeterministic_granted.cml:11`、`…needs_grant.cml:12` 的 `#op(':op/sub_l')` **整个意义就是“一个模块私下声明自己的 nondeterministic 内核”**——若“核心只声明一次”，这两条用例的前提就没了；**它们属 `aa874c9ef1`/`task-219` 的面**，随那条一起处置。
+  **因此**：4'' 静置在 `C-1209-002` 下等 ② 做完；先做 `task-219`（新红 A，且是同一片机制），顺带把 ② 的一次性改动定下来。
