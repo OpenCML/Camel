@@ -4606,3 +4606,16 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
       没有一个是今晚车道碰过的文件（新加的 fill.h、挪过的两个头都不在名单里）
   ```
   **性质**：**基上的存量红**，不是新增。写进卡是为了下次有人看到这两条红时别去翻今晚的批。**该修不该修、什么时候修，归决策者判**（前者是包含面残留，后者是头文件规范面）。
+
+- **`C-1208-382` 根因补齐（12-08 夜，宿主/本机同因）**：`scripts/check-generated.mjs` 的 `SHADOW_DIRS = [...LIBRARY_DIRS, 'src/parse', 'src/kernel']`（`LIBRARY_DIRS = ['lib','stdlib']` 映射到 `src/`），而 `SHADOW_FILES` 只逐个复制生成器脚本；**`scripts/stdlib-reference.mjs:73` 有 `import { spawn, spawnSync } from './lib/child-process.mjs'`，拷贝集里没有 `scripts/lib/`**（`scripts/camel-for-ai.mjs:84`、`scripts/install-stamp.mjs:23` 同样）⇒ **与平台无关，宿主上同一套拷贝逻辑必然同样 exit 2**。修法：`SHADOW_DIRS` 加 `scripts/lib`。**归工具主人，车道只报不修。**
+
+- **`C-1208-388`（12-08 夜，今晚引入的真红：`nodevm.cpp` 丢了一行 copyright）**：
+  ```
+  src/stdlib/std/nvm/nodevm.cpp 今天头两行：// SPDX-License-Identifier: MIT / （空行）
+  03ba3d5df3（“The readers ask the graph which kind a node is…”）之前头两行：
+      // Copyright (c) the OpenCML Organization
+      // SPDX-License-Identifier: MIT
+  全仓扫描 1362 个 .cpp/.h/.hpp/.cml/.cc（排除 third_party）：头 3 行有 SPDX 无 copyright 的 = 只有这 1 个
+  ```
+  **性质**：`headers.mjs --check` 的 8 条非规范头里，**只有这一条是今晚引入的**（其余 7 条是 12-07/12-08 的脚本文件，属既有面）。**已派修补（只补一行）**，并核“全仓同类计数 = 0”。
+  **另一条不是红**：`headers.mjs` 的 2 条 `undecided`（`test/fixtures/census-six-switches.cpp`、`census-unreadable-unit.cpp`，原文 `undecided: .cpp is not a language the header rules cover`）是**规则缺口**（手写 fixture 的 `.cpp` 要不要纳入头规则），归决策者口径，不修。
