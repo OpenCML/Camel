@@ -11,17 +11,19 @@
  * alias or through `using enum`, and it counts a fenced code block in a markdown page as arms of a
  * switch. A spelling is not the property being asked about.
  *
- * So the matcher is a matcher on the AST, where the compiler has already resolved aliases and
- * namespaces away:
+ * So the census reads the AST the compiler builds, where aliases and namespaces are already
+ * resolved:
  *
  *   switch   a `switch` whose condition's type, desugared, is the stored-kind enum
  *   arm      a `case` whose constant is an enumerator of that enum
  *   default  a `default` inside such a switch
  *
- * `hasUnqualifiedDesugaredType` is what makes "however it was spelled" true: a bare name, a
- * qualified name, an alias, and `using enum` all reach the same canonical type, so one matcher
- * answers for all four. The old text guard and its baseline are deleted rather than kept beside
- * this one: two truths about one invariant drift apart.
+ * The dump is `-Xclang -ast-dump=json` from the compiler the unit is built with, so "however it was
+ * spelled" is the compiler's own answer: a bare name, a qualified name, an alias and `using enum`
+ * all reach the same canonical type. One reader, not two: a matcher and a dump would be two grammars
+ * for one invariant, and the reader this replaced answered from the part of an AST it had built
+ * after a diagnostic -- a smaller number wearing the census's name. The old text guard and its
+ * baseline are deleted rather than kept beside this one, for the same reason.
  *
  * --- input -----------------------------------------------------------------
  *   `compile_commands.json`, written by the build (`CMakeLists.txt` sets
@@ -41,15 +43,14 @@
  *   then the totals and a `guard-count:` line, the shape `scripts/guards-baseline.json` reads.
  *
  * --- what a unit is worth when the reader stumbled ----------------------------------------------
- * A `clang-query` that hands back part of an AST **still exits 0**: it prints `error:` lines for
- * what it could not parse and answers the matcher from the part it built. A census that reads that
- * answer as "the file holds this many switches" reports a number smaller than the tree's and calls
- * it the tree's -- the shape of a guard that is quiet because it is blind. So a unit is counted only
- * when the reader finished without a diagnostic; when it did not, the unit is *unreadable*: it is
- * named with the reader's own first few `error:` lines, it is left out of every count, `guard-count:`
- * is not printed at all, and the exit is 2 (a reading that could not be taken, never a green).
- * `N unit(s): X read, Y without GCNodeKind, Z unreadable` says which of the three states each unit
- * reached, so a run that read nothing cannot look like a run that found nothing.
+ * A unit is counted only when three things hold: the compiler exited zero, its stderr carries no
+ * `error:` line, and the JSON it printed parses whole. Any of the three failing makes the unit
+ * *unreadable*: it is named with the reader's own first few `error:` lines, it is left out of every
+ * count, `guard-count:` is not printed at all, and the exit is 2 (a reading that could not be taken,
+ * never a green). `N unit(s): X read, Y without GCNodeKind, Z unreadable` says which of the three
+ * states each unit reached, so a run that read nothing cannot look like a run that found nothing.
+ * The third one is not decoration: a dump cut off mid-write is not valid JSON, and a reader that
+ * answered from the prefix would be the guard that is quiet because it is blind.
  *
  * --- usage -----------------------------------------------------------------
  *   node scripts/check-node-kind-switch.mjs --compile-commands <compile_commands.json>
@@ -58,14 +59,14 @@
  *   node scripts/check-node-kind-switch.mjs --sample <file.cpp>
  *
  * `--enforce` exits 1 when a switch sits outside its home. Exit 2 is a reading that could not be
- * taken -- no table, no compile commands, no clang-query, a unit that will not parse -- never a
- * green. `--all-units` reads every unit the build names instead of only those whose text mentions
- * the enum; the mention filter is a time saver, and a reading taken with it says so.
+ * taken -- no table, no compile commands, no clang, a unit that will not parse -- never a green.
+ * `--all-units` reads every unit the build names instead of only those whose text mentions the enum;
+ * the mention filter is a time saver, and a reading taken with it says so.
  */
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync, spawnSync } from './lib/child-process.mjs'
+import { execFileSync, spawn } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { loadOwnership, TABLE_PATH } from './lib/home-ownership.mjs'
 
@@ -112,18 +113,32 @@ const ownership = (() => {
     }
 })()
 
-const SWITCH = `switchStmt(hasCondition(hasType(hasUnqualifiedDesugaredType(enumType(hasDeclaration(enumDecl(hasName("${STORED_KIND_ENUM}"))))))))`
-const MATCHER = `stmt(anyOf(caseStmt(hasAncestor(${SWITCH}.bind("switch"))), defaultStmt(hasAncestor(${SWITCH}.bind("switch")))))`
+const STORED_KIND_TYPE = new RegExp(`\\b${STORED_KIND_ENUM}\\b`)
 
-function queryDriver() {
-    const candidate = process.env.CML_CLANG_QUERY || 'clang-query'
-    try {
-        const version = execFileSync(candidate, ['--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
-        const line = version.split('\n').find((entry) => entry.includes('LLVM')) ?? version.split('\n')[0]
-        return { driver: candidate, version: line.trim() }
-    } catch {
-        die(`no clang-query found ('${candidate}'); set CML_CLANG_QUERY to the clang-query to read the AST with`)
+/**
+ * The compiler whose AST is read: the build's own. `-Xclang -ast-dump=json` turns one unit into the
+ * tree this census counts, with the flags `compile_commands.json` holds for that unit, so what is
+ * read is what is compiled. One reader: a second one would be a second grammar for the same
+ * question, and the reader this replaced answered from the part of an AST it had built after a
+ * diagnostic -- a smaller number that looked like the tree's.
+ */
+function compilerDriver() {
+    const candidates = [process.env.CML_CLANG, 'clang-23', 'clang', 'clang++'].filter(
+        (name) => typeof name === 'string' && name !== '',
+    )
+    for (const candidate of candidates) {
+        try {
+            const version = execFileSync(candidate, ['--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+            const line = version.split('\n').find((entry) => /\bversion\b/.test(entry)) ?? version.split('\n')[0]
+            return { driver: candidate, version: line.trim() }
+        } catch {
+            continue
+        }
     }
+    die(
+        'no clang found (tried CML_CLANG, clang-23, clang, clang++): the AST is read with the build\'s own ' +
+            'compiler, and none is here -- this is not "no switches", it is no reading',
+    )
 }
 
 /**
@@ -165,7 +180,24 @@ function localFlagsOf(entry, hostRoot) {
     return output
 }
 
-/** A path clang-query reported, as this tree names it; null when it is outside the scanned roots. */
+/**
+ * A path the reader reported for one node, as this tree names it; null when the node is not in this
+ * tree at all. A path inside the tree is taken as it is -- absolute, or relative to the tree, which is
+ * how a unit named on the command line appears in its own `loc` -- and a path from another checkout
+ * is cut at its first scanned root. What is left is a standard-library or compiler header: not this
+ * tree's code, and not a row in its census.
+ */
+function relOfNode(reported, hostRoot) {
+    const raw = String(reported).split('\\').join('/')
+    const local = path.isAbsolute(raw) ? raw : path.resolve(ROOT, raw)
+    const rel = path.relative(ROOT, local).split(path.sep).join('/')
+    // On Windows a path on another drive has no relative form and comes back absolute; that is not a
+    // path inside this tree either.
+    if (!rel.startsWith('..') && !path.isAbsolute(rel)) return rel
+    return relOfReported(raw, hostRoot)
+}
+
+/** A path from another checkout, cut at its first scanned root; null when there is none. */
 function relOfReported(reported, hostRoot) {
     const raw = String(reported).split('\\').join('/')
     for (const scanned of ownership.scannedRoots) {
@@ -191,25 +223,6 @@ function relOf(entry) {
 }
 
 /**
- * One unit, one pass. Every match binds the switch it belongs to, so the arms and the distinct
- * switches come out together; whether a match is an arm or a `default` is decided by the source
- * text at the match's own line, which is what the matcher already selected for.
- */
-/** Source lines of a file a match reported, read once. */
-const lineCache = new Map()
-function readLinesOf(rel) {
-    if (lineCache.has(rel)) return lineCache.get(rel)
-    let lines = []
-    try {
-        lines = fs.readFileSync(path.resolve(ROOT, rel), 'utf8').split('\n')
-    } catch {
-        lines = []
-    }
-    lineCache.set(rel, lines)
-    return lines
-}
-
-/**
  * The lines of the reader's stderr that say the parse did not finish. `warning:` is not one of them:
  * a warning is a reading that happened and a complaint about it. The two shapes clang prints are
  * `<file>:<line>:<col>: error: ...` and a bare `fatal error: ...`; both start at a line's own text,
@@ -217,94 +230,310 @@ function readLinesOf(rel) {
  */
 function parseErrorsIn(stderrText) {
     return String(stderrText ?? '')
+        // A diagnostic's `error:` is not at the start of a line when the compiler coloured it, and a
+        // colour code in front of the word made this miss exactly the diagostics it exists to find:
+        // measured, `\u001b[0m\u001b[0;1;31mfatal error: ...` matched nothing at all.
         .split('\n')
-        .map((line) => line.trimEnd())
+        .map((line) => line.replace(/\u001b\[[0-9;]*m/g, '').trimEnd())
         .filter((line) => /^(?:.*?:\d+:\d+: )?(?:fatal )?error:/.test(line))
         .slice(0, 3)
 }
 
-function readUnit(entry, driver) {
-    const { rel, hostRoot } = relOf(entry)
-    const file = path.resolve(ROOT, rel)
-    let source = ''
-    try {
-        source = fs.readFileSync(file, 'utf8')
-    } catch {
-        return null
-    }
-    const sourceLines = source.split('\n')
-    const flags = localFlagsOf(entry, hostRoot)
-    let used = flags
-    let text = null
-    let trouble = null
-    for (let attempt = 0; attempt < 12; attempt += 1) {
-        const run = spawnSync(driver, ['-c', `m ${MATCHER}`, file, '--', ...used], {
-            encoding: 'utf8',
-            maxBuffer: 1 << 28,
+/**
+ * One unit's switches, read from the compiler's own JSON AST.
+ *
+ * The unit is compiled with the flags `compile_commands.json` holds for it -- the same flags the
+ * build uses, with `-c`, `-o` and the dependency-file words taken out so nothing is written -- plus
+ * `-fsyntax-only -Xclang -ast-dump=json`. Three things decide whether that dump is the unit's:
+ *
+ *   exit    a parse error leaves the compiler exiting non-zero, unlike a matcher that answered from
+ *           the part of an AST it had built;
+ *   stderr  `error:` and `fatal error:` say what stopped it, and a `warning:` does not;
+ *   closure every object the document opened has to close, with no string left open. That is the
+ *           structural half of "it parses": a dump cut off mid-write leaves an object open, and a
+ *           reader that answered from the prefix would be a smaller number wearing the census's
+ *           name.
+ *
+ * The document is counted as it arrives rather than held whole: one unit of this tree dumps more than
+ * a gigabyte of JSON, and reading that into one string fails in this runtime
+ * (`ERR_STRING_TOO_LONG`) before anything can parse it. The scan is the parser here -- a `switch`
+ * counts when a type printed inside it names the enum, and its arms are the `case`/`default`
+ * statements whose nearest enclosing switch it is.
+ *
+ * Switches are reported under the file their own `loc` names, the way the reader does: a switch
+ * written in a header is the header's, so the row for a unit is the code written in it and the
+ * headers get rows of their own. A path outside the scanned roots (the standard library, the
+ * compiler's own headers) is not this tree's code and is not counted.
+ */
+function runReaderOnce(driver, file, flags, unitRel, hostRoot, switchAt) {
+    return new Promise((resolve) => {
+        const run = spawn(driver, [file, ...flags, '-fsyntax-only', '-fno-color-diagnostics', '-Xclang', '-ast-dump=json'], {
             stdio: ['ignore', 'pipe', 'pipe'],
         })
-        const complaint = String(run.stderr ?? '')
-        if (run.status === 0) {
-            // The reader finished, but "finished" is not "read": with a diagnostic it hands back the
-            // AST it built up to the error, and a matcher answered from that part is a smaller number
-            // that would be reported as the tree's own.
-            const errors = parseErrorsIn(complaint)
-            if (errors.length === 0) {
-                text = String(run.stdout ?? '')
-                break
-            }
-            trouble = {
-                why: 'the reader reported a diagnostic and returned the part of the AST it built',
-                diagnostics: errors,
-            }
-            break
-        }
-        const unsupported = complaint.match(/unsupported option '([^']+)'/)
-        if (unsupported !== null) {
-            used = used.filter((flag) => flag !== unsupported[1])
-            continue
-        }
-        const errors = parseErrorsIn(complaint)
-        trouble = {
-            why:
-                `the reader exited ${run.status ?? 'without a status'}` +
-                (run.error ? ` (${run.error.message})` : ''),
-            diagnostics: errors.length > 0 ? errors : [complaint.trim().split('\n').slice(0, 3).join(' | ')],
-        }
-        break
-    }
-    if (trouble !== null) return { rel, unreadable: { rel, ...trouble } }
-    if (text === null) {
-        return { rel, unreadable: { rel, why: 'the compiler would not take the flags', diagnostics: [] } }
-    }
+        const switches = new Map()
+        const frames = []
+        let complaint = ''
+        let ordinal = 0
+        // clang prints `loc.file` only where the file changes, so the file in force is carried from
+        // node to node and a node without one inherits it.
+        let currentFile = null
+        let sawObject = false
+        let inString = false
+        let escaped = false
+        let token = ''
+        let lastString = null
+        let pendingKey = null
+        let digits = ''
 
-    const switches = new Map()
-    let pendingRoot = null
-    for (const line of text.split('\n')) {
-        const root = line.match(/^(.*):(\d+):(\d+): note: "root" binds here$/)
-        if (root !== null) {
-            pendingRoot = { path: root[1], line: Number(root[2]), col: Number(root[3]) }
-            continue
+        // Which object a frame is: the key that introduced it. A node's location is `"loc": {...}` when
+        // the node is in a macro and `"range": {"begin": {...}}` otherwise (measured on clang 22: every
+        // `loc` in a plain unit is empty and every line lives under `range.begin`), and its type is
+        // `"type": {...}`. Without knowing which object a key belongs to, a `file` seen anywhere
+        // inside a switch was taken for the switch's own file.
+        const takeValue = (key, value) => {
+            const top = frames[frames.length - 1]
+            if (key === 'kind') {
+                if (top !== undefined) top.kind = value
+                return
+            }
+            if (key === 'file' || key === 'line' || key === 'col') {
+                if (top === undefined) return
+                const owner = top.owner
+                const node =
+                    owner === 'loc'
+                        ? frames[frames.length - 2]
+                        : owner === 'begin' || owner === 'end'
+                          ? frames[frames.length - 3]
+                          : undefined
+                if (node === undefined) return
+                if (key === 'file') {
+                    currentFile = value
+                    node.where = value
+                } else if (key === 'line') {
+                    if (node.line === null) node.line = Number(value)
+                } else if (node.column === null) {
+                    node.column = Number(value)
+                }
+                return
+            }
+            // The condition's type, however the matrix wrote it: `qualType` for the spelling, the
+            // desugared one for what it means when an alias stood in the way. Exactly two values are
+            // taken, because they are the two keys of the condition's own `"type"` object; without
+            // that cap a switch over something else collected a `GCNodeKind` seen anywhere in its
+            // body and counted itself as a switch over the enum (measured: eleven where six are).
+            if (key === 'qualType' || key === 'desugaredQualType') {
+                if (top === undefined || top.owner !== 'type') return
+                for (let at = frames.length - 2; at >= 0; at -= 1) {
+                    const frame = frames[at]
+                    if (frame.kind !== 'SwitchStmt') continue
+                    if (frame.condition.length < 2) frame.condition.push(value)
+                    return
+                }
+            }
         }
-        const bound = line.match(/^(.*):(\d+):(\d+): note: "switch" binds here$/)
-        if (bound === null) continue
-        if (pendingRoot === null) continue
-        const boundRel = relOfReported(bound[1], hostRoot) ?? rel
-        const rootRel = relOfReported(pendingRoot.path, hostRoot) ?? boundRel
-        const rootSource = rootRel === rel ? sourceLines : readLinesOf(rootRel)
-        const text_ = (rootSource[pendingRoot.line - 1] ?? '').slice(Math.max(0, pendingRoot.col - 1)).trim()
-        const perFileOfSwitch = switches.get(boundRel) ?? new Map()
-        const item = perFileOfSwitch.get(`${bound[2]}:${bound[3]}`) ?? { line: Number(bound[2]), arms: 0, hasDefault: false }
-        if (!/(^|[^\w:])case\b/.test(text_)) item.hasDefault = true
-        else item.arms += 1
-        perFileOfSwitch.set(`${bound[2]}:${bound[3]}`, item)
-        switches.set(boundRel, perFileOfSwitch)
-        pendingRoot = null
-    }
-    return { rel, switches }
+        const countArm = (isDefault) => {
+            for (let at = frames.length - 1; at >= 0; at -= 1) {
+                if (frames[at].kind !== 'SwitchStmt') continue
+                if (isDefault) frames[at].hasDefault = true
+                else frames[at].arms += 1
+                return
+            }
+        }
+
+        run.stdout.setEncoding('utf8')
+        run.stdout.on('data', (chunk) => {
+            const text = String(chunk)
+            for (let index = 0; index < text.length; index += 1) {
+                const character = text[index]
+                if (inString) {
+                    if (escaped) {
+                        token += character
+                        escaped = false
+                        continue
+                    }
+                    if (character === '\\') {
+                        escaped = true
+                        continue
+                    }
+                    if (character !== '"') {
+                        token += character
+                        continue
+                    }
+                    inString = false
+                    if (pendingKey !== null) {
+                        takeValue(pendingKey, token)
+                        pendingKey = null
+                    } else {
+                        lastString = token
+                    }
+                    token = ''
+                    continue
+                }
+                if (character === '"') {
+                    inString = true
+                    token = ''
+                    continue
+                }
+                // Whitespace is not content: stepping over it here is what keeps the key of a value
+                // pending across the space in `"kind": "SwitchStmt"`.
+                if (character === ' ' || character === '\n' || character === '\r' || character === '\t') continue
+                // A number is a value too: without this, `"offset": 1` leaves its key pending and
+                // the next string is read as that key's value, so `"file"` never becomes the key of
+                // its own path and no switch has a file of its own.
+                if (character >= '0' && character <= '9' && pendingKey !== null) {
+                    digits += character
+                    continue
+                }
+                if (digits !== '') {
+                    takeValue(pendingKey, digits)
+                    pendingKey = null
+                    digits = ''
+                }
+                // `true`, `false` and `null` are values too, and a key left pending by one of them
+                // makes the next string look like that key's value: `"isImplicit": true` followed by
+                // `"loc": { ... }` then reads `loc` as the value of `isImplicit`, and no object is
+                // known to be a location any more. A delimiter with the key still pending is the only
+                // trace such a literal leaves.
+                if (pendingKey !== null && (character === ',' || character === '}' || character === ']')) {
+                    pendingKey = null
+                }
+                if (character === '{' || character === '[') {
+                    // The key that named this object or array is finished; what follows is its
+                    // contents, whose first string is a key -- not the value of the key that opened
+                    // it. Without this, `"type": { "qualType": ... }` reads `qualType` as the value
+                    // of `type` and the condition's type is never seen. The key is kept on the frame
+                    // so a `file` inside `"loc"` is known to be a location's, not a node's.
+                    const openedBy = pendingKey
+                    pendingKey = null
+                    lastString = null
+                    if (character === '[') continue
+                    sawObject = true
+                    frames.push({
+                        owner: openedBy,
+                        kind: null,
+                        line: null,
+                        column: null,
+                        where: null,
+                        inherited: currentFile,
+                        condition: [],
+                        arms: 0,
+                        hasDefault: false,
+                    })
+                    continue
+                }
+                if (character === '}') {
+                    const frame = frames.pop()
+                    if (frame === undefined) {
+                        resolve({
+                            failure: 'the reader did not hand back a whole document',
+                            diagnostics: ['the JSON closes an object that never opened'],
+                        })
+                        return
+                    }
+                    if (frame.kind === 'SwitchStmt') {
+                        if (frame.condition.some((name) => STORED_KIND_TYPE.test(name))) {
+                            // The switch's own location names the file when the file changed;
+                            // otherwise the file in force when the switch opened is the one it is
+                            // written in.
+                            const reported = frame.where ?? frame.inherited
+                            // A path outside this tree is the standard library or the compiler's own
+                            // headers: not this tree's code, and not a row in its census -- unless the
+                            // unit's own source has a `switch` on the line the switch names, which is
+                            // what a switch written in the unit looks like when the dump reaches it
+                            // straight from a header.
+                            let where = reported === null ? unitRel : relOfNode(reported, hostRoot)
+                            if (where === null && switchAt(frame.line ?? 0)) where = unitRel
+                            if (where !== null) {
+                                const perFile = switches.get(where) ?? new Map()
+                                // One key per source site: a switch inside an instantiated template
+                                // reaches the dump once per instantiation, and the census asks how
+                                // many places enumerate the kinds, not how often they were compiled.
+                                const key =
+                                    frame.line === null ? `site-${ordinal}` : `${frame.line}:${frame.column}`
+                                perFile.set(key, {
+                                    line: frame.line ?? 0,
+                                    arms: frame.arms,
+                                    hasDefault: frame.hasDefault,
+                                })
+                                switches.set(where, perFile)
+                            }
+                            ordinal += 1
+                        }
+                    } else if (frame.kind === 'CaseStmt') countArm(false)
+                    else if (frame.kind === 'DefaultStmt') countArm(true)
+                    continue
+                }
+                if (character === ':') {
+                    pendingKey = lastString
+                    lastString = null
+                }
+            }
+        })
+        run.stderr.setEncoding('utf8')
+        run.stderr.on('data', (chunk) => {
+            complaint += String(chunk)
+        })
+        run.on('error', (error) => {
+            resolve({ failure: `the compiler could not be started (${error.message})`, diagnostics: [] })
+        })
+        run.on('close', (code) => {
+            const errors = parseErrorsIn(complaint)
+            const rejected = complaint.match(/(?:unknown argument|unsupported option)[: ]+'([^']+)'/)
+            // A flag this compiler refuses is dropped and the unit retried: the flags come from a
+            // database another compiler wrote.
+            if (rejected !== null && code !== 0) {
+                resolve({ rejectedFlag: rejected[1] })
+                return
+            }
+            if (!sawObject || frames.length !== 0 || inString) {
+                resolve({ failure: 'the reader did not hand back a whole document', diagnostics: errors })
+                return
+            }
+            if (code !== 0 || errors.length > 0) {
+                resolve({
+                    failure:
+                        `the reader exited ${code}; the document it printed describes the part of the ` +
+                        'AST it built, not the unit',
+                    diagnostics: errors,
+                })
+                return
+            }
+            resolve({ switches })
+        })
+    })
 }
 
-const { driver, version } = queryDriver()
+async function readUnit(entry, driver) {
+    const { rel, hostRoot } = relOf(entry)
+    const file = path.resolve(ROOT, rel)
+    let sourceLines = []
+    try {
+        sourceLines = fs.readFileSync(file, 'utf8').split('\n')
+    } catch {
+        // The compile commands can name a file from another checkout; its absence here is not the
+        // reader stumbling, and the unit was never part of this reading.
+        return null
+    }
+    // A switch the dump places in a system header while the unit's own line has a `switch` is the
+    // unit's: a switch written in the unit's source sometimes arrives with the header as its
+    // predecessor in the dump and no location of its own. Reading the line settles it.
+    const switchAt = (line) => line > 0 && /\bswitch\s*\(/.test(sourceLines[line - 1] ?? '')
+    let used = localFlagsOf(entry, hostRoot).filter((word) => word !== file && word !== rel)
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+        const outcome = await runReaderOnce(driver, file, used, rel, hostRoot, switchAt)
+        if (outcome.rejectedFlag !== undefined) {
+            used = used.filter((flag) => flag !== outcome.rejectedFlag)
+            continue
+        }
+        if (outcome.failure !== undefined) {
+            return { rel, unreadable: { rel, why: outcome.failure, diagnostics: outcome.diagnostics ?? [] } }
+        }
+        return { rel, switches: outcome.switches }
+    }
+    return { rel, unreadable: { rel, why: 'the compiler would not take the flags', diagnostics: [] } }
+}
+
+const { driver, version } = compilerDriver()
 
 const units = (() => {
     if (sample !== null) {
@@ -346,7 +575,7 @@ for (const entry of units) {
         }
         if (!text.includes(STORED_KIND_ENUM)) continue
     }
-    const result = readUnit(entry, driver)
+    const result = await readUnit(entry, driver)
     // A unit whose source is not in this tree was never part of this reading: the compile commands
     // can name a file from another checkout, and its absence here is not the reader stumbling.
     if (result === null) continue
