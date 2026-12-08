@@ -521,6 +521,22 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
             table.set(uri, *traits);
         }
     }
+    // The permission tags a declaration carries are a fact of the declaration, like `#macro`: the
+    // declaration is where a module says which permissions its implementation uses (design
+    // principles 10.5, contract 6: `nondeterministic` says the result may change with the
+    // schedule, and the definite implementation stays the spec). A declaration that has a body
+    // hands them to the module where the body ends (builder.cpp, visitDeclNode); this one is
+    // body-less and is built here, so without this the tags would be resolved and then dropped
+    // where the declaration is read, and a reader of the declaration would see none of them.
+    if (funcType != nullptr) {
+        const std::string signature =
+            camel::core::isOverloadableOperatorGroup(name) ? funcType->toString() : std::string{};
+        camel::core::tag::attachPermissionsToDeclaration(
+            *module_,
+            Reference(name),
+            signature,
+            tagFactsOf(gct, camel::core::tag::Func).permissions);
+    }
     // How a call of this operator is written is a fact of this declaration, so it is recorded
     // here rather than worked out again from the URI's spelling by whoever prints the call: the
     // name is the function's (a tag may name the operator differently, and the function's name is
