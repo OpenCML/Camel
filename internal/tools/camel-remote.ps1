@@ -5904,7 +5904,7 @@ if [ -n "`$run_leftovers" ]; then
     wait `$run_leftovers 2>/dev/null
 fi
 echo "__CAMEL_REMOTE_EXIT__=`$code"
-# `exit` closes the shell but not the two descriptors the tees are reading: bash keeps its own end
+# The exit builtin ends the shell, not the two descriptors the tees are reading: bash keeps its own end
 # open while it waits for them, they never see EOF, and the session the caller holds stays open with
 # the checkout lock on it. Closing them here lets each tee end on its own.
 exec 1>&- 2>&-
