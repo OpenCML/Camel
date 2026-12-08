@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 156,
-  "tip": "4779bb0fcc710a259d79eeaf794a73962348ad51",
+  "promotion": 159,
+  "tip": "d3a5587f7389f34da1b5d5518a352f2dc2afd980",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/prl/taskflow.cpp (prl) changed)",
+    "why": "all (because src/stdlib/std/fvm/include/camel/fvm/schedule.h (fvm), src/stdlib/jit/src/module.cpp (jit), src/stdlib/std/cpp/fault_sites.h (cpp), src/stdlib/std/cpp/include/camel/standalone/hof.h (cpp), src/stdlib/std/cpp/standalone_bridge.cpp (cpp), src/stdlib/std/cxx/opt/generic/rewrite.h (cxx) and 3 more changed)",
     "note": "1117 entries of the fast layer declare more than one back end (3777 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1117,
     "copies": 3777,
@@ -474,41 +474,30 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 445,
-    "hash": "c3c20135510f1c04181113756ae80095df302b752c80351b7ac82b4bb7985620"
+    "hash": "f5e61e71ce6fb5cdf5ca667bd0bd263a31e6a8ae190c4ab136e4ccdcdc669be2"
   },
   "jobs": 8,
-  "measured_at": "2026-12-08T10:34:54.739Z",
+  "measured_at": "2026-12-08T18:12:20.889Z",
   "readings": {
-    "total": 8151,
-    "pass": 7961,
-    "fail": 112,
-    "skip": 72,
-    "known": 5
+    "total": 8158,
+    "pass": 7966,
+    "fail": 107,
+    "skip": 75,
+    "known": 5,
+    "crashed": 1,
+    "hung": 0,
+    "load_induced": 0,
+    "unmeasured": 5
   },
   "comparison": {
-    "against": "2026-12-08-promotion-155-reds.tsv",
-    "new_reds": 1,
+    "against": "2026-12-08-promotion-158-reds.tsv",
+    "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "consistency.comprehension each.race_with_a_function_value_arm_takes_one_of_the_arms.prl"
-    ],
-    "vanished_reds": 5,
-    "known_by_card": [
-      {
-        "case": "modules.json_value json.gc.default.fvm",
-        "card": "env-load-1208"
-      },
-      {
-        "case": "modules.json_value json.gc.generational.fvm",
-        "card": "C-1208-300"
-      },
-      {
-        "case": "modules.json_value json.gc.generational.nvm",
-        "card": "C-1208-300"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-08-promotion-156-reds.tsv"
+    "unattributed_reds": [],
+    "vanished_reds": 4,
+    "known_by_card": [],
+    "red_names_file": "internal/reports/2026-12-09-promotion-159-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -552,30 +541,48 @@
       }
     ]
   },
-  "red_table": "internal/reports/2026-12-08-promotion-156-reds.tsv",
-  "red_table_rows": 112,
-  "durations_file": "internal/reports/2026-12-08-promotion-156-durations.tsv",
-  "durations_on": "record/promotion-156-4779bb0fcc71",
-  "next_promotion_compares_against": "internal/reports/2026-12-08-promotion-156-reds.tsv",
-  "new_red_names": [
-    "consistency.comprehension each.race_with_a_function_value_arm_takes_one_of_the_arms.prl"
-  ],
-  "merges_in_range": [
-    "4779bb0fcc Merge the batch built at 227962c62eb5: lane/release-0-3-0-execution-order-524",
-    "43c6ae5a0e Merge lane/release-0-3-0-disk-gate into integration",
-    "6e1f065285 Merge lane/release-0-3-0-trace-record-pages into integration",
-    "b6d02c7caf generated files checked and regenerated on the merged tree",
-    "6c9fd9b481 Merge lane/prl-each-handle-probe into integration",
-    "6348a9427c Merge lane/prl-each-race into integration",
-    "cc8d235c1c Merge lane/prl-call-safepoint into integration",
-    "e4801fc82a the tree the batch pushes is checked and regenerated",
-    "3eba8d0efd Merge lane/release-0-3-0-merge-batch-split into integration",
-    "543114b813 Merge record/promotion-155-c965327f074b into integration",
-    "fd7c3fa7b6 Arrive the card table rows for the sixteen reds the promotion found"
-  ],
-  "cards_read_at": "645d928348fc6c5ec1b237151aab0761ca896bce",
+  "host_fate": {
+    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
+    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
+    "hung_cpu_share": 0.25,
+    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
+    "crashed": [
+      {
+        "case": "consistency.comprehension/each.race_with_a_function_value_arm_takes_one_of_the_arms.prl",
+        "signal": "SIGSEGV"
+      }
+    ],
+    "hung": [],
+    "load_induced": [],
+    "unmeasured": [
+      {
+        "case": "modules.std/array.sort_reference",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
+        "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.nvm",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
+        "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.fvm",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
+        "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.jit",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual",
+        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
+      }
+    ]
+  },
+  "red_table": "internal/reports/2026-12-09-promotion-159-reds.tsv",
+  "red_table_rows": 107,
+  "durations_file": "internal/reports/2026-12-09-promotion-159-durations.tsv",
+  "durations_on": "record/promotion-159-d3a5587f7389",
+  "next_promotion_compares_against": "internal/reports/2026-12-09-promotion-159-reds.tsv",
   "pushed_as": "develop",
-  "develop_before": "c965327f074b50ecba957fc8d8334a1f1433e95d",
-  "pushed_develop_sha": "4779bb0fcc710a259d79eeaf794a73962348ad51",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "d4f6b7e5d91efe0745d493d1b3cde749f37806fd",
+  "pushed_develop_sha": "d3a5587f7389f34da1b5d5518a352f2dc2afd980"
 }
