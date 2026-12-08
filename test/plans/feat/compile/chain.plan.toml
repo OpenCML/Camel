@@ -102,7 +102,7 @@ desc = "A `sync` block inside a function that the caller's `sync` block calls: o
 kind = "behavior"
 tool = "camel"
 case = "../../../../test/cases/compile/chain/inline_sync_first.cml"
-args = ["std::jgir", "canonical=true", "std::nop"]
+args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
 expect_exit = 0
 timeout_ms = 120000
 
@@ -112,6 +112,6 @@ desc = "The other writing of the same shape: the caller prints before the call o
 kind = "behavior"
 tool = "camel"
 case = "../../../../test/cases/compile/chain/inline_sync_second.cml"
-args = ["std::jgir", "canonical=true", "std::nop"]
+args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
 expect_exit = 0
 timeout_ms = 120000
