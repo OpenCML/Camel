@@ -14,6 +14,7 @@
 #include "transpose/walk_member.h"
 
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
