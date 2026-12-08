@@ -2115,10 +2115,9 @@ class Builder {
     bool typeCarriesTag(camel::core::type::Type *type, camel::core::tag::TagId tagId) const;
     /// The answer of a tag pattern for the type layer: true, false, or nothing when this build
     /// cannot say (a name it cannot resolve). Installed for as long as this build compiles
-    /// (TagScope).
-    std::optional<bool> caseTagAnswer(
-        const std::string &tag, camel::core::type::Type *subject,
-        const camel::core::type::type_bindings_t &bindings);
+    /// (TagScope). The subject arrives substituted and with no type variable in it, so no bindings
+    /// come with it (typevar.h `TypeCaseTagEvaluator`).
+    std::optional<bool> caseTagAnswer(const std::string &tag, camel::core::type::Type *subject);
     /// Makes this builder the one the type layer asks whether a type carries a tag, and puts the
     /// previous one back when it goes out of scope. Beside GuardScope and for the same reason: the
     /// type layer selects a `match type` case with no builder in hand.
@@ -2126,11 +2125,8 @@ class Builder {
       public:
         explicit TagScope(Builder &self) : previous_(camel::core::type::typeCaseTagEvaluator()) {
             camel::core::type::typeCaseTagEvaluator() =
-                [&self](
-                    const std::string &tag,
-                    camel::core::type::Type *subject,
-                    const camel::core::type::type_bindings_t &bindings) {
-                    return self.caseTagAnswer(tag, subject, bindings);
+                [&self](const std::string &tag, camel::core::type::Type *subject) {
+                    return self.caseTagAnswer(tag, subject);
                 };
         }
         ~TagScope() { camel::core::type::typeCaseTagEvaluator() = previous_; }

@@ -333,9 +333,10 @@ bool Builder::typeCarriesTag(Type *type, camel::core::tag::TagId tagId) const {
     return camel::core::attr::valueOf(facts, tag->key) != camel::core::attr::kNoValue;
 }
 
-std::optional<bool>
-Builder::caseTagAnswer(const std::string &tag, Type *subject, const type_bindings_t &bindings) {
-    (void)bindings;
+std::optional<bool> Builder::caseTagAnswer(const std::string &tag, Type *subject) {
+    // No bindings are needed to answer: the type layer asks once the subject is substituted and
+    // holds no type variable, so the answer is the declaration's own fact (typevar.h
+    // `TypeCaseTagEvaluator`).
     const std::optional<camel::core::tag::TagId> tagId = tagNamed(tag);
     if (!tagId.has_value()) {
         // A name this build cannot resolve is not an answer: the match waits rather than deciding
