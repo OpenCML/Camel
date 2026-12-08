@@ -268,6 +268,83 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             }
         };
 
+        // One rule's first match at a root, with everything the application of it needs: the
+        // bindings, the control inputs the match read (what the replacement has to wait for), the
+        // operator terms the left side read below its root (what may leave the chain with it) and
+        // the remainder of the last match taken, which the caller's deletion guards ask about.
+        struct RootMatch {
+            const Rule *rule = nullptr;
+            std::vector<gc_node_ref_t> bind;
+            std::vector<gc_node_ref_t> waits;
+            std::vector<gc_node_ref_t> terms;
+            MatchRemainder remainder;
+        };
+        // The first match of a rule at a root whose condition holds, or nothing. This is the one
+        // place a rule is matched at a root: the round asks it, and anything else that has to know
+        // whether a rule matches here asks the same question here.
+        const auto matchRuleAt = [&](gc_node_ref_t node,
+                                     camel::core::sem::PermissionMask context,
+                                     const Rule &rule) -> std::optional<RootMatch> {
+            // The first match of the rule whose condition holds.
+            std::vector<Item> work{{&rule.lhs, node}};
+            std::vector<gc_node_ref_t> bind(varCount, kInvalidNodeRef);
+            std::vector<uint8_t> bound(varCount, 0);
+            std::vector<gc_node_ref_t> matchedWaits;
+            // The operator terms the left side read below its root. The replacement takes
+            // the left side's place, and the terms it no longer reads have to leave the
+            // block's chain with it (below, before the place is handed over).
+            std::vector<gc_node_ref_t> matchedTerms;
+            // A statement of a `sync` block is ordered by the statement written before it, and
+            // that edge is a sync edge (docs/design/effects/edges.cn.md 1.5); a control input
+            // is the other kind of wait such a statement carries, and one taken from the node
+            // already sits in `matchedWaits`. Both are "everything the match read that ordered
+            // it" (below): a law over data inputs
+            // is sound whatever the node is ordered after, and the writing that replaces it
+            // must not be moved across an effect, whichever kind of wait named that effect.
+            for (gc_node_ref_t wait : draft_.waitInputsOf(node)) {
+                if (std::find(matchedWaits.begin(), matchedWaits.end(), wait) ==
+                    matchedWaits.end()) {
+                    matchedWaits.push_back(wait);
+                }
+            }
+            std::optional<std::vector<gc_node_ref_t>> chosen;
+            std::optional<std::vector<gc_node_ref_t>> chosenWaits;
+            std::optional<std::vector<gc_node_ref_t>> chosenTerms;
+            MatchRemainder remainder;
+            std::optional<MatchRemainder> chosenRemainder;
+            matchFrom(
+                context,
+                work,
+                0,
+                bind,
+                bound,
+                &matchedWaits,
+                &matchedTerms,
+                !ordered_,
+                [&] {
+                    if (!chosen &&
+                        (!rule.when || rule.when(Match{*this, node, bind, remainder}))) {
+                        chosen          = bind;
+                        chosenWaits     = matchedWaits;
+                        chosenTerms     = matchedTerms;
+                        chosenRemainder = remainder;
+                        return true;
+                    }
+                    return false;
+                },
+                &remainder);
+            if (!chosen) {
+                return std::nullopt;
+            }
+            RootMatch found;
+            found.rule      = &rule;
+            found.bind      = std::move(*chosen);
+            found.waits     = std::move(*chosenWaits);
+            found.terms     = std::move(*chosenTerms);
+            found.remainder = *chosenRemainder;
+            return found;
+        };
+
         for (; stats.rounds < maxRounds;) {
             ++stats.rounds;
             size_t appliedInRound = 0;
@@ -299,62 +376,19 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     if ((rule.needs & ~context) != 0) {
                         continue;
                     }
-                    // The first match of the rule whose condition holds.
-                    std::vector<Item> work{{&rule.lhs, node}};
-                    std::vector<gc_node_ref_t> bind(varCount, kInvalidNodeRef);
-                    std::vector<uint8_t> bound(varCount, 0);
-                    std::vector<gc_node_ref_t> matchedWaits;
-                    // The operator terms the left side read below its root. The replacement takes
-                    // the left side's place, and the terms it no longer reads have to leave the
-                    // block's chain with it (below, before the place is handed over).
-                    std::vector<gc_node_ref_t> matchedTerms;
-                    // A statement of a `sync` block is ordered by the statement written before it, and
-                    // that edge is a sync edge (docs/design/effects/edges.cn.md 1.5); a control input
-                    // is the other kind of wait such a statement carries, and one taken from the node
-                    // already sits in `matchedWaits`. Both are "everything the match read that ordered
-                    // it" (below): a law over data inputs
-                    // is sound whatever the node is ordered after, and the writing that replaces it
-                    // must not be moved across an effect, whichever kind of wait named that effect.
-                    for (gc_node_ref_t wait : draft_.waitInputsOf(node)) {
-                        if (std::find(matchedWaits.begin(), matchedWaits.end(), wait) ==
-                            matchedWaits.end()) {
-                            matchedWaits.push_back(wait);
-                        }
-                    }
-                    std::optional<std::vector<gc_node_ref_t>> chosen;
-                    std::optional<std::vector<gc_node_ref_t>> chosenWaits;
-                    std::optional<std::vector<gc_node_ref_t>> chosenTerms;
-                    MatchRemainder remainder;
-                    std::optional<MatchRemainder> chosenRemainder;
-                    matchFrom(
-                        context,
-                        work,
-                        0,
-                        bind,
-                        bound,
-                        &matchedWaits,
-                        &matchedTerms,
-                        !ordered_,
-                        [&] {
-                            if (!chosen &&
-                                (!rule.when || rule.when(Match{*this, node, bind, remainder}))) {
-                                chosen          = bind;
-                                chosenWaits     = matchedWaits;
-                                chosenTerms     = matchedTerms;
-                                chosenRemainder = remainder;
-                                return true;
-                            }
-                            return false;
-                        },
-                        &remainder);
-                    if (!chosen) {
+                    const std::optional<RootMatch> found = matchRuleAt(node, context, rule);
+                    if (!found) {
                         continue;
                     }
                     // The caller selects which local deletion guards veto discarded bindings.
                     // Matching, numeric permissions and structural repair remain independent.
-                    if (dropsProtected(rule, *chosen, chosenRemainder.value_or(MatchRemainder{}))) {
+                    if (dropsProtected(rule, found->bind, found->remainder)) {
                         continue;
                     }
+                    const std::vector<gc_node_ref_t> &chosen{found->bind};
+                    const std::vector<gc_node_ref_t> &chosenWaits{found->waits};
+                    const std::vector<gc_node_ref_t> &chosenTerms{found->terms};
+                    const MatchRemainder &chosenRemainder{found->remainder};
                     const auto *h = draft_.header(node);
                     DraftNodeInit base;
                     base.dataType              = h->dataType;
@@ -368,7 +402,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     try {
                         made = build(
                             rule.rhs,
-                            Match{*this, node, *chosen, chosenRemainder.value_or(MatchRemainder{})},
+                            Match{*this, node, chosen, chosenRemainder},
                             base);
                     } catch (const RuleSkipped &) {
                         // The right side was abandoned partway through building it (a constant of the
@@ -386,8 +420,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     // sound whatever the node is ordered after, but the engine must not move the
                     // computation across an effect, so the writing that replaces it waits for all of
                     // them (design principles 3.3, 3.4).
-                    const std::vector<gc_node_ref_t> waits =
-                        chosenWaits.value_or(std::vector<gc_node_ref_t>{});
+                    const std::vector<gc_node_ref_t> &waits = chosenWaits;
                     // A node that already existed cannot be made to wait without risking a cycle.
                     if (!waits.empty() && made < before) {
                         abandonApplication(mark);
@@ -405,7 +438,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                         step->round  = stats.rounds;
                         step->matched.push_back(node);
                         step->matchedText.push_back(nodeText(transaction(), node));
-                        for (gc_node_ref_t bound : *chosen) {
+                        for (gc_node_ref_t bound : chosen) {
                             if (bound == kInvalidNodeRef ||
                                 std::find(step->matched.begin(), step->matched.end(), bound) !=
                                     step->matched.end()) {
@@ -473,8 +506,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     // plain unread-node one and no guard is asked about it: what a rewrite erases
                     // is the pass's to decide (design principles :684).
                     {
-                        const std::vector<gc_node_ref_t> leftSide =
-                            chosenTerms.value_or(std::vector<gc_node_ref_t>{});
+                        const std::vector<gc_node_ref_t> &leftSide = chosenTerms;
                         const auto sitsInLeftSide = [&](gc_node_ref_t at) {
                             return at == node || std::find(leftSide.begin(), leftSide.end(), at) !=
                                                      leftSide.end();
