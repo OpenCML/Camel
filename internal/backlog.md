@@ -4508,3 +4508,21 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **处置**：两条都**只打存档标签、不落尖、不删枝**（`wip/loop-slot-builder-2-0699123f`、`wip/loop-readers-delete-73bec40c`）；**开一条“loop 面重解”的活给一个车主**（谁领谁做，别两条各解一遍：同一组头文件、同一处语义，分两次解就是两份真相）。
   **判据（接手人）**：`merge-tree --write-tree <尖> <枝>` rc=0；`diff --stat <merge-base>..HEAD` 只剩该枝自己的面；`check-process-traces` 对自己范围干净；生成面不手改。**两枝一起解时，先解 `loop-slot-builder-2`（它 5 笔、内容是“位置取参的 loop 报缺参”“body 不交接时报而不是解引用”“删掉六个没人调的读者”），再看 `loop-readers-delete` 的“收集 loop 的值是它的状态与收集到的数组”是否被它吸收**——若吸收，第二条整体作废，不硬合。
   **今晚的账**：`unmerged lane/` 里 loop 面占两条，都不挡分支闸（<20），但**都超过 12 小时上限**，所以必须有一条“判了它”的记录——本卡就是那条记录：**判“等一个车主重解”，不是“无用”**。
+
+- **`C-1208-380`（12-08 夜，座位 run 不应答 `-Cancel`：取消被强杀、合并位把 `exit 1` 当成真红）：**
+  **读数（`lane-misc` 的 B 侧与 registry 原文）**：
+  ```
+  [camel-remote] -Cancel: asked run 54656-20261208212203 (pid 54656, phase building) to stop: it ends itself and reports state=cancelled (exit 10)
+  [camel-remote] -Cancel: run 54656-20261208212203 did not answer within 30 s; ending it as before, and recording that as cancelled-forced
+  registry: phase=cancelled-forced state=cancelled-forced exit=(null) done=11/868
+  ```
+  ⇒ **应答支未取、只取到强制支**；座位日志里**通篇没有** `a -Cancel asked this run to stop (…)` 那行 ⇒ 那个 run 没读请求文件。
+  **对照（同一台机、同一 `stateDir`、同在 `phase building` 发请求）**：19:41 的**车道 run**（`-Build debug`）应答支成立（`a -Cancel asked this run to stop … state=cancelled … exit 10`，53/868 停）；21:22 的**座位 run**（`-Reserved -Kind merge`）不应答 ⇒ **差别只在座位 run**。请求路径两侧都核过（`camel-remote.ps1:6936` 用 `$cfg.stateDir`、B 侧 `:2330` 同一个 `$cfg`，三棵树 stateDir 相同），轮询是非阻塞文件尾随（`:1716`）⇒ 不是“被阻塞读卡住”。
+  **后果（比读数本身重要）**：**强制支下 exit 就是 1**，合并位 `--red-exit` 读到的正是 1 ⇒ 当真红 ⇒ **自动 `build (the integration tip itself)`、会去二分**，“取消 = 编不过”的老混淆原样重演，**“不丢车道”的结论拿不到**。
+  **归属**：`camel-remote.ps1` / `camel-run` 是**工具面**（铁律 18）⇒ 不派车道修、不手工绕过；本卡只记读数与对照，等决策者判“修哪一侧、要不要复验”。**复验的正确形状**（若他批）：请求写出后 2 s 内读 run 的 stdout，抓有没有那行 `a -Cancel asked this run to stop`，把“没读”坐实——不是再跑一次取消就算。
+  **连带**：`cancel-two-phase @ f0fe75b8fb` **继续按住、不落**（读数② 未取到不是它的错）；两条小车 `traces-cases`/`traces-bench` 不受影响，随批 1 落。
+
+- **`C-1208-381`（12-08 夜，两件“派工前没在基上量读数”的事，一并记）：**
+  **① `libcamel` 注册表拆分（S2）**：派工写的判据是“55 处 `PassKernel` 静态对象改宏”，**基上已经做完**——`check-pass-kernel-registrations --list-all` 报 `0 object(s) register a pass while the library loads`、`ceiling in the baseline: 0`、`CAMEL_PASS_KERNEL(` 65 处、`registerPassKernel(` 17 处、四件生成面已在库 ⇒ **这条活是“已经做完的活”**（铁律 19 最后一问）。真正还缺的是：`camel_install_kernel/std/compiler` 三个入口、`camel::boot()`、`scripts/gen-registrations.mjs`（现只有窄的 `generate-pass-kernel-registry.mjs`）、编译器服务合并（`module_source.cpp:118` + 两处 `pass_declarations`）、`--time-phases compiler_load`（全树 **0 命中**）、`camel_module_create_<名>` 转调（39 处）⇒ **按这个序做**。
+  **② 同一件活的第二个读数是设计面**：`docs/design/architecture` 的 S2 示例与本树不符两处（`src/kernel/builtin` 属 S1 未进内核、`src/stdlib/std/fvm/include` 本树不存在）；**按树写、不改设计文档**，记缺陷待设计者修。
+  **教训**：判据要在派工前量一次；**判据若在基上已经成立，这条活不是干活的地方**。今晚两次（本条与 `loop-slot-builder-2` 的 12 小时上限）都是“先量再派”省下来的。
