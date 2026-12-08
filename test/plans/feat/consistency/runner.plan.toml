@@ -9,7 +9,7 @@ desc = "The plan runner's back-end matrix (backends, backends_agree, known_fail,
 
 [[tests]]
 name = "runner.backend_matrix"
-desc = "Runs the runner on a fixture plan whose tests pass, fail and are known to fail on purpose, and checks the status of each."
+desc = "Runs the runner on a fixture plan whose tests pass, fail and are known to fail on purpose, and checks the status of each, and that a red row carries why it is red -- the class the runner decided at the verdict and the failure's first line -- while a green row carries neither."
 kind = "behavior"
 tool = "node"
 case = "../../../tools/selftest/run.mjs"

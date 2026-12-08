@@ -588,7 +588,16 @@ total without names is how the wrong thing gets optimized. `test_timings` is one
 with all of those intervals and its `at` marks relative to the start of the run, the plan that ran
 it (`plan`, the name every record uses, and `plan_path`), and its own CPU figure -- `cpu_ms`, with
 `cpu_reason` where the host read none, so the per-test cost is in the record the timing questions
-are already asked of. The run prints one `[SLOT]` line with the ratio and the totals. A `[PHASES]` line follows it with the slot time of the phases before and after a child and the cases each counts: pre-spawn (scratch, prep, spawn), validation, probes, and the serial cases with the time they locked the others out. A case takes no token of its own (see "The host's tokens" below), so `token take 0 per case` stands where the take once was, and the cost of the lease -- the wait for the first token, and the time and number of the helper calls -- is beside it. With a pool, the `[TOKEN]` line says what the lease held: its average and largest holding against `--jobs`, how often it grew, shrank for the share and gave back at the tail.
+are already asked of. A red row also says why it is red: `red_reason`, one of `assertion` (a check about
+what the case said: a golden, a substring, a diagnostic, a verify script), `cpu-margin` (the margin
+rule's own sentence), `timeout` (the bound ended it), `signal` (a signal ended it), `exit` (a check
+about how the process ended: its code, or the signal the entry expected) and `runner` (the case never
+started), decided where the verdict was made -- the margin rule knows when its own sentence
+is the failure, and the runner knows when it ended the child itself, which a platform also reports
+as a signal -- together with `first_failure`, the first line the failure carried, verbatim. A reader
+of a red table takes both from here rather than dividing a CPU figure by a timeout and calling the
+quotient a diagnosis; both are null on a case that is not red, and a record written before them has
+neither field. The run prints one `[SLOT]` line with the ratio and the totals. A `[PHASES]` line follows it with the slot time of the phases before and after a child and the cases each counts: pre-spawn (scratch, prep, spawn), validation, probes, and the serial cases with the time they locked the others out. A case takes no token of its own (see "The host's tokens" below), so `token take 0 per case` stands where the take once was, and the cost of the lease -- the wait for the first token, and the time and number of the helper calls -- is beside it. With a pool, the `[TOKEN]` line says what the lease held: its average and largest holding against `--jobs`, how often it grew, shrank for the share and gave back at the tail.
 
 Each of those records also carries the case's own cost in the currency the case spends: `cpu_ms`
 is the CPU time (user + system) the kernel charged this case's process tree, read by the wrapper
