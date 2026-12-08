@@ -1,0 +1,27 @@
+/**
+ * A value the program computes names no implementation of `grad`: `has_aux` is read where the call
+ * is compiled, because the value decides which implementation the call reaches.
+ *
+ * The parameter of `choose` is a value of the calling program, not a value of the declaration, so
+ * the call inside `choose` names neither the split implementation nor the plain one, and is
+ * refused. This is the same rule `constas` has everywhere (design principles 5.4: a value enters a
+ * type only through a parameter that names it, and it is a value the compiler reads), and the
+ * diagnostic says it in those words.
+ *
+ * The wording is part of the pin: it names `has_aux` and says what it has to be.
+ */
+import { grad } from autodiff
+
+with <w: float>
+func loss(x: float) => float {
+    return w * x
+}
+
+func choose(flag: bool) sync {
+    let written = grad(loss, flag)<2.0>(1.0)
+    println(written)
+}
+
+func main() sync {
+    choose(true)
+}

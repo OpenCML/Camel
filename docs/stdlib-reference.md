@@ -8771,8 +8771,9 @@ for: the first element is the loss and the second is anything the caller wants c
 a norm). The pair is split, the first element is differentiated and the second is handed back
 unchanged: `grad(f, has_aux: true)` gives `(gradient, aux)` and
 `with_grad(f, has_aux: true)` gives `((value, aux), gradient)`, which are JAX's orders.
-The argument has to be the constant `true` -- a call has one result type, so whether the pair is
-split cannot follow a value -- and `has_aux: false` is refused with the plain call to write.
+The argument names which implementation the call reaches: `true` splits the pair, and `false` is
+the plain transform written out -- the same one `grad(f)` gives. It has to be a compile-time
+value, because which implementation a call reaches is settled where the call is compiled.
 
 The gradient has the type of the parameter it is the gradient of: a struct gives a struct of
 gradients, a tuple a tuple, an array of floats an array of the same element type and shape, a
@@ -8841,6 +8842,25 @@ let loss_grad = grad(func <w: float>(x: float) { (w * x, x) }, has_aux: true)
 ```
 - Gives: `(2.0, 2.0): the derivative, then the auxiliary value handed back`
 
+#### `grad`
+
+```camel
+grad: (f: F, has_aux: bool) => Gradient<F> when is_function::<F>()
+```
+
+The plain transform written with its value: `has_aux: false` is the same transform `grad(f)`
+gives -- the pair is not split -- and `true` is the split form above. The value names which
+implementation of the name the call reaches, and each one has its own URI; it is read where the
+call is compiled, so a value the program computes names neither.
+
+- Example:
+
+```camel
+let loss_grad = grad(func <w: float>(x: float) { w * x }, has_aux: false)
+    loss_grad<3.0>(2.0)
+```
+- Gives: `2.0: the same gradient the one-parameter call gives`
+
 #### `with_grad`
 
 ```camel
@@ -8875,6 +8895,23 @@ let step = with_grad(func <w: float>(x: float) { (w * x, x + 1.0) }, has_aux: tr
     step<3.0>(2.0)
 ```
 - Gives: `((6.0, 3.0), 2.0): the pair, then the derivative`
+
+#### `with_grad`
+
+```camel
+with_grad: (f: F, has_aux: bool) => ValueAndGradient<F> when is_function::<F>()
+```
+
+The plain transform of the pair above, written with its value: `has_aux: false` is the same
+transform `with_grad(f)` gives -- a pair result is not split -- and `true` is the pair form.
+
+- Example:
+
+```camel
+let step = with_grad(func <w: float>(x: float) { w * x }, has_aux: false)
+    step<3.0>(2.0)
+```
+- Gives: `(6.0, 2.0): the value, then the derivative, as the one-parameter call`
 
 <a id="laws"></a>
 

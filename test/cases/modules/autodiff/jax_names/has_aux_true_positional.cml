@@ -1,0 +1,31 @@
+/**
+ * `has_aux: true` written by position: the value is the second parameter's, so `grad(f, true)` is
+ * the same call as `grad(f, has_aux: true)`.
+ *
+ * The name stands for two implementations and the value says which one the call reaches. A named
+ * argument and a positional one are two ways to write the same value (design principles 4.4), so
+ * the two calls answer the same pair, in the same order: `(gradient, aux)` for `grad`.
+ *
+ * The point is 3 and the pair is `(w * w, w + 10.0)`, so the three quantities differ: value 9.0,
+ * auxiliary 13.0, gradient 6.0. The positional call answering `(6.0, 13.0)` is what says it
+ * reached the split implementation, not the plain one.
+ */
+import { grad, with_grad } from autodiff
+
+with <w: float>
+func loss(x: float) => (float, float) {
+    return (w * w, w + x)
+}
+
+func main() sync {
+    let positional = grad(loss, true)<3.0>(2.0)
+    let named = grad(loss, has_aux: true)<3.0>(2.0)
+    let stepped = with_grad(loss, true)<3.0>(2.0)
+    let same = positional.0 == named.0 && positional.1 == named.1
+    println('has_aux_true_positional')
+    println('positional grad={} aux={}'->format<positional.0, positional.1>)
+    println('named grad={} aux={}'->format<named.0, named.1>)
+    println('same={}'->format<same>)
+    let inner = stepped.0
+    println('step value={} aux={} grad={}'->format<inner.0, inner.1, stepped.1>)
+}
