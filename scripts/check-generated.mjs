@@ -98,6 +98,13 @@ const SHADOW_DIRS = [
     // would be a table with fewer kernels in it -- a comparison that looks like a stale file and is
     // a short copy. The copy is also where the generator writes the tables.
     path.join(SOURCE_ROOT, 'kernel'),
+    // The generators' own shared modules. A generator script is copied as one file
+    // (`SHADOW_FILES`), and today all three generators import `./lib/child-process.mjs` from beside
+    // themselves: without this entry the copy holds the scripts and not the module they load, and
+    // every one of them stops at its first import instead of generating anything. Copied as the
+    // directory rather than file by file, so a helper added under `scripts/lib` is read by the next
+    // run without this list naming it.
+    'scripts/lib',
 ]
 const SHADOW_FILES = [
     'docs/stdlib-reference.md',
@@ -291,6 +298,45 @@ function runGenerator(shadow, regeneration) {
     return { ok: false, output, reason }
 }
 
+/**
+ * The directory the copy lacks, when a generator stopped on an import it could not resolve.
+ *
+ * The copy holds what `SHADOW_DIRS` and `SHADOW_FILES` name, so a generator that reads a directory
+ * neither names stops at its first `import`, with `ERR_MODULE_NOT_FOUND` and a URL inside the copy.
+ * The stack alone names a module node could not load and leaves a reader to work out that the answer
+ * is a directory to add above; the directory is named here instead, with the file that imports it and
+ * the entry that would hold it. The failure above it stays the generator's own report.
+ *
+ * Only a path inside the copy is diagnosed: a module the copy lacks somewhere else in the tree, or a
+ * package name, is the generator's business and is left to the six lines the caller prints.
+ */
+function missingImportOf(shadow, output) {
+    for (const found of output.matchAll(/(?:url: '|Cannot find module ')(file:\/\/[^']+)'/g)) {
+        let absolute
+        try {
+            absolute = fileURLToPath(found[1])
+        } catch {
+            continue
+        }
+        const rel = path.relative(shadow, absolute)
+        if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue
+        if (fs.existsSync(path.join(shadow, rel))) continue
+        const relUrl = rel.split(path.sep).join('/')
+        const dir = path.posix.dirname(relUrl)
+        if (dir === '.') {
+            return (
+                `the copy does not hold ${relUrl}, which a generator imports: it is a file, so ` +
+                `SHADOW_FILES must name it`
+            )
+        }
+        return (
+            `the copy does not hold ${dir}: ${relUrl} is imported from there, and SHADOW_DIRS names no ` +
+            `directory above it -- add '${dir}' to SHADOW_DIRS`
+        )
+    }
+    return null
+}
+
 /** The first byte where two readings part, as a line number a reader can open. */
 function firstDifference(want, got) {
     const shared = Math.min(want.length, got.length)
@@ -382,12 +428,14 @@ function main(argv) {
         }
         if (!run.ok) {
             const short = missingFromCopy(run.output, shadow)
+            const lacking = missingImportOf(shadow, run.output)
             const said = [
                 `\`${regeneration.command}\` could not produce ${regeneration.produces.join(', ')} (${run.reason})`,
+                ...(lacking ? [lacking] : []),
                 ...run.output.split('\n').slice(-6).map((one) => `  ${one}`),
             ]
-            if (short) {
-                return cannotRun(short, [
+            if (short || lacking) {
+                return cannotRun(short ?? lacking, [
                     ...said,
                     `the copy is built from ${SHADOW_DIRS.concat(SHADOW_FILES).join(', ')}: a file a generator imports or reads belongs in that list, as a directory where one is copied whole`,
                 ])
