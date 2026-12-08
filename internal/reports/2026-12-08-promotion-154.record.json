@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 151,
-  "tip": "c82df5fd34dd207192989262f4b2f3b98f4b2097",
+  "promotion": 154,
+  "tip": "1161fe8a95184e4df90a15b7a503952e53960334",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/bcdump.cpp (fvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/jit/dump/asmdump.cpp (fvm), src/stdlib/std/fvm/jit/dump/bindump.cpp (fvm) and 30 more changed)",
-    "note": "1097 entries of the fast layer declare more than one back end (3702 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1097,
-    "copies": 3702,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/include/camel/execute/loop_driver.h (exec), src/stdlib/std/exec/include/camel/execute/loop_frame.h (exec), src/stdlib/std/exec/include/camel/execute/stream_runtime.h (exec) changed)",
+    "note": "1117 entries of the fast layer declare more than one back end (3777 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1117,
+    "copies": 3777,
     "names": [
       "fvm",
       "inline_fvm",
@@ -168,7 +168,7 @@
       "test/plans/feat/consistency/attempt.plan.toml",
       "test/plans/feat/consistency/cleanup.plan.toml",
       "test/plans/feat/consistency/comprehension.plan.toml",
-      "test/plans/feat/consistency/comprehension_fallback_reason.plan.toml",
+      "test/plans/feat/consistency/comprehension_ordered.plan.toml",
       "test/plans/feat/consistency/declared_type.plan.toml",
       "test/plans/feat/consistency/entering.plan.toml",
       "test/plans/feat/consistency/entry.plan.toml",
@@ -295,6 +295,7 @@
       "test/plans/feat/modules/pass_as_value.plan.toml",
       "test/plans/feat/modules/pass_not_found.plan.toml",
       "test/plans/feat/modules/pass_params_defaults.plan.toml",
+      "test/plans/feat/modules/placement_fact.plan.toml",
       "test/plans/feat/modules/random.plan.toml",
       "test/plans/feat/modules/random_reference.plan.toml",
       "test/plans/feat/modules/random_shuffle_kernels.plan.toml",
@@ -471,138 +472,115 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 443,
-    "hash": "c54b7fe2cc11fc3f22a7ec0422cf744787efc580e8ea11e21bc6630c31fd0f60"
+    "count": 444,
+    "hash": "51b1d495dac864d380afa5020eee4c4cffb48499705e44346fa6277ef092ea51"
   },
   "jobs": 8,
-  "measured_at": "2026-12-07T14:04:21.448Z",
+  "measured_at": "2026-12-08T04:54:43.730Z",
   "readings": {
-    "total": 8046,
-    "pass": 7900,
-    "fail": 79,
-    "skip": 61,
+    "total": 8151,
+    "pass": 7971,
+    "fail": 102,
+    "skip": 72,
     "known": 5
   },
   "comparison": {
-    "against": "2026-12-07-promotion-150-reds.tsv",
-    "new_reds": 0,
-    "not_judged_twice": 1,
+    "against": "2026-12-08-promotion-153-reds.tsv",
+    "new_reds": 1,
+    "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 4,
-    "known_by_card": [
-      {
-        "case": "compile.with_defaults with_defaults.rule_call",
-        "card": "C-1207-524"
-      },
-      {
-        "case": "compile.with_defaults with_defaults.rule_value",
-        "card": "C-1207-524"
-      },
-      {
-        "case": "consistency.comprehension each.effect_joins_follow_the_word.prl",
-        "card": "C-1207-525"
-      },
-      {
-        "case": "consistency.comprehension each.race_with_a_function_value_arm_gives_the_first_round.prl",
-        "card": "C-1207-525"
-      },
-      {
-        "case": "consistency.entering entering.fallback_chain.jit",
-        "card": "C-1204-259"
-      },
-      {
-        "case": "consistency.entering entering.fallback_chain.nvm",
-        "card": "C-1204-259"
-      },
-      {
-        "case": "consistency.entering entering.fallback_chain.prl",
-        "card": "C-1204-259"
-      },
-      {
-        "case": "consistency.entry entry.error_json.jit",
-        "card": "C-1204-260"
-      },
-      {
-        "case": "consistency.entry entry.error_json.nvm",
-        "card": "C-1204-260"
-      },
-      {
-        "case": "consistency.entry entry.error_json.prl",
-        "card": "C-1204-260"
-      },
-      {
-        "case": "modules.autodiff_library_forward autodiff.library_forward_rules_group_a.nvm",
-        "card": "C-1204-263"
-      },
-      {
-        "case": "modules.definitions kernels_expanded.jit",
-        "card": "C-1204-280"
-      },
-      {
-        "case": "modules.definitions kernels_expanded.nvm",
-        "card": "C-1204-280"
-      },
-      {
-        "case": "modules.definitions kernels_expanded.prl",
-        "card": "C-1204-280"
-      },
-      {
-        "case": "modules.naive_in_expert_out train_step.loss.jit",
-        "card": "C-1204-281"
-      },
-      {
-        "case": "modules.naive_in_expert_out train_step.loss.nvm",
-        "card": "C-1204-281"
-      },
-      {
-        "case": "opt.camel_optimize camel_optimize.rules_default_empty_accepted",
-        "card": "C-1207-524"
-      },
-      {
-        "case": "opt.each_node callee_write_is_taken",
-        "card": "C-1207-525"
-      },
-      {
-        "case": "transforms jvp_laws.a_gradient_reaches_three_that_were_missing.nvm",
-        "card": "C-1204-287"
-      }
+    "unattributed_reds": [
+      "consistency.comprehension each.race_counts_the_rounds_it_starts.parallel.prl"
     ],
-    "red_names_file": "internal/reports/2026-12-07-promotion-151-reds.tsv"
+    "vanished_reds": 1,
+    "known_by_card": [],
+    "red_names_file": "internal/reports/2026-12-08-promotion-154-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 0,
+    "count": 8,
     "run_alone": true,
     "limit_factor": 2,
     "green": [],
-    "still_red_not_timeout": []
+    "still_red_not_timeout": [
+      {
+        "case": "para.core/bootstrap_medians.nvm",
+        "reason": "the re-run ended fail"
+      },
+      {
+        "case": "para.core/bootstrap_medians.fvm",
+        "reason": "the re-run ended fail"
+      },
+      {
+        "case": "modules.json_value/json.gc.default.prl",
+        "reason": "timed out again at the doubled limit"
+      },
+      {
+        "case": "modules.std/array.sort_reference",
+        "reason": "timed out again at the doubled limit"
+      },
+      {
+        "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.nvm",
+        "reason": "timed out again at the doubled limit"
+      },
+      {
+        "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.fvm",
+        "reason": "timed out again at the doubled limit"
+      },
+      {
+        "case": "modules.ddpm_primitives/tiles.mixed_matmul.source.jit",
+        "reason": "timed out again at the doubled limit"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual",
+        "reason": "timed out again at the doubled limit"
+      }
+    ]
   },
-  "accepted_missing_cases": [
-    "opt.each_node/callee_write_is_refused",
-    "trans.cml/comprehension_prints_as_the_call_it_expands_to"
+  "red_table": "internal/reports/2026-12-08-promotion-154-reds.tsv",
+  "red_table_rows": 102,
+  "durations_file": "internal/reports/2026-12-08-promotion-154-durations.tsv",
+  "durations_on": "record/promotion-154-1161fe8a9518",
+  "next_promotion_compares_against": "internal/reports/2026-12-08-promotion-154-reds.tsv",
+  "new_red_names": [
+    "consistency.comprehension each.race_counts_the_rounds_it_starts.parallel.prl"
   ],
-  "not_judgeable_twice": {
-    "count": 1,
-    "names": [
-      "runtime.timed timed.prl"
-    ],
-    "excused_in": [
-      149,
-      150
-    ],
-    "reread": {
-      "reread_by": "nothing: no --reread-command was given"
-    },
-    "sentence": "[not-judgeable-twice] 1 case(s) excused as not comparable in promotions 149 and 150, and no comparable window could read them here: runtime.timed/timed.prl -- listed in the record, and not exempt a third time."
-  },
-  "red_table": "internal/reports/2026-12-07-promotion-151-reds.tsv",
-  "red_table_rows": 79,
-  "durations_file": "internal/reports/2026-12-07-promotion-151-durations.tsv",
-  "durations_on": "record/promotion-151-c82df5fd34dd",
-  "next_promotion_compares_against": "internal/reports/2026-12-07-promotion-151-reds.tsv",
+  "merges_in_range": [
+    "1161fe8a95 generated files checked and regenerated on the merged tree",
+    "768b52f4fa Merge lane/release-0-3-0-loop-pairs into integration",
+    "b5ba96fe4a Merge the batch built at cfdce2a56f26: lane/release-0-3-0-reclaim",
+    "bfc6393acf integration: counting a self-test's problems, and two rule-table semantics that read the wrong way",
+    "3b374333ac Merge seat2-wlfix2 into integration",
+    "6abccd513d integration: raising a count is not clearing the red",
+    "ba9cfaabc9 Merge the batch built at cc06e55262d4: lane/release-0-3-0-tool-self-checks",
+    "f9554d90e1 integration: the four host fates and the reading the runner cannot take yet",
+    "c1626f0ed2 Merge the batch built at ef5e93ecc489: lane/release-0-3-0-tool-self-checks",
+    "52324e4a42 integration: the reading disciplines and the cards the lanes handed back",
+    "b5253724b4 Merge lane/release-0-3-0-selftest-matrix into integration",
+    "ebd5f5e1e7 Merge the batch built at 442f0367daf9: lane/release-0-3-0-moved-entries",
+    "05b48e07fa Merge the batch built at a4003cc47dec: lane/release-0-3-0-gpu-plans-reason",
+    "388f25b060 integration: the cards tonight's audits wrote down",
+    "7df8dbaa73 Merge the batch built at bb911202abd3: lane/release-0-3-0-collection-count",
+    "f458aea55a integration: the two cards and the reading rules written while the gate was shut",
+    "d2d2feaf06 Merge lane/release-0-3-0-citation-fixture into integration",
+    "f6849a43bd Merge lane/release-0-3-0-traces-test-tools into integration",
+    "d4caa0571c docs: two readings from tonight's migrations, and the heap-starvation correction",
+    "d98590ab73 Merge lane/release-0-3-0-trace-word-list into integration",
+    "67f94085e2 Merge the docs branch: one card for the heap starvation, and a rule for re-runs",
+    "4641e6cb2f Merge the batch built at f3185f297256: lane/release-0-3-0-atomic-placement",
+    "10aba06528 Merge record/promotion-153-d8b80fa48e09 into integration",
+    "a7eabfbf40 Merge the docs branch: the night's cards and the reading rule they came from",
+    "eb19e2d607 generated files checked and regenerated on the merged tree",
+    "3493b69089 Merge lane/release-0-3-0-collection-count into integration",
+    "d4a31a1cda Merge lane/release-0-3-0-each-strings into integration",
+    "21688e6f17 Merge the batch built at 8101004a49e5: lane/release-0-3-0-panel-dispatch-check",
+    "5e84186137 Merge the technical pages that keep an observation's date and drop who decided it",
+    "334b5bc8cb Merge the pages that describe the target shape without saying who decided it"
+  ],
+  "cards_read_at": "e12a2444bec9e9e5065d482217514d4c7c8fb7ff",
   "pushed_as": "develop",
-  "develop_before": "4f4952755c4f357d07e82e63f804bef700a92235",
-  "pushed_develop_sha": "c82df5fd34dd207192989262f4b2f3b98f4b2097"
+  "develop_before": "d8b80fa48e0988bd79cd9774df40578b58068220",
+  "pushed_develop_sha": "1161fe8a95184e4df90a15b7a503952e53960334",
+  "published_by": "promote.mjs publish, after the measurement"
 }
