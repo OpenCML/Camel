@@ -1,0 +1,24 @@
+/**
+ * `race` stops once a round has answered: the rounds not started are abandoned, so the number that
+ * began is fewer than the number the space names. The count is the program's own -- a round prints
+ * one line when its body begins, and the program prints how many rounds the space names -- so the
+ * reading is of the program and not of the clock.
+ *
+ * Round 0 answers at once and the later rounds burn, so the answer is round 0's on every back end.
+ * Which later rounds had already begun when the answer was published is the scheduler's, so a run
+ * reads the count as "fewer than the space's rounds" rather than as one number.
+ */
+
+func burn(n: int) => int {
+    return (loop s = 0, i = 0 while i < n do (s + i, i + 1)).0
+}
+
+func main() sync {
+    let xs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
+    println('rounds ' + string(len(xs)))
+    println(race for i in xs do {
+        println('start ' + string(i))
+        let s = burn(20000 * i)
+        i + 100
+    })
+}

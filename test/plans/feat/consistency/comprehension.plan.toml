@@ -674,3 +674,106 @@ expect_output_contains = ["LOOP for"]
 expect_output_not_contains = ["to_array", "range/ints", "[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+# The two stops of the one-round joins, as values and as counts. `race` answers the first round that
+# hands out a value, and an error value is a value: a fault is the one thing that is not one, and
+# `each.race_reports_the_earlier_round` reads that half. `find` and `race` also stop *starting*
+# rounds once a round has answered; the count below is the program's own, so the reading is of the
+# program rather than of the clock.
+[[tests]]
+cores = 1
+name = "each.race_an_error_value_is_a_value"
+desc = "A round that hands out an error value has answered: the error value is an ordinary value, so it wins the race when it is the first answer. Two lines, each answered by the arm that answers at once -- round 0 of the same program with the two arms' costs swapped -- and each read back as what the round handed out: the error's kind, and the number. `race` takes one round's result, so its value is a `T?`; `T` is `int!` here and the value is an `int!?`, whose outer form is the null and whose inner one is the error. On one thread `fastest` falls back to `first`, so the first round that answers is round 0 and a run that read an error value as no answer would print the other arm's line."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_error_value_is_a_value.cml"
+backends = ["nvm", "fvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "error Early\nvalue 7\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+cores = 1
+name = "each.find_counts_the_rounds_it_starts"
+desc = "`find` stops at the lowest round that answers, so the rounds above it never start. The count is the program's own: a round prints `start i` when its condition is asked and the program prints `rounds 32` for the space it walks, so both numbers come from the same run. On one thread every back end is ordered and the four rounds that began are the whole reading -- rounds 4 to 31 did not start, and the answer is round 3's."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_counts_the_rounds_it_starts.cml"
+backends = ["nvm", "fvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "rounds 32\nstart 0\nstart 1\nstart 2\nstart 3\n3\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+cores = 8
+name = "each.find_counts_the_rounds_it_starts.parallel"
+desc = "The same program at eight threads: which rounds had already begun when the answer was published is the scheduler's, so the entry reads the count instead of the lines -- every `start` line is a round of the space, no round began twice, there are fewer of them than the `rounds` the program prints, and the answer is the round that answered. That is the early stop read as a count of the program's own lines, not as a duration."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_counts_the_rounds_it_starts.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+const rounds = lines.filter(l => /^rounds [0-9]+$/.test(l))
+assert(rounds.length === 1, `the space's count is printed ${rounds.length} time(s), expected once: ${lines.join(' | ')}`)
+const total = Number(rounds[0].slice(7))
+const starts = lines.filter(l => /^start [0-9]+$/.test(l))
+assert(starts.length > 0, 'no round printed that it began')
+assert(starts.length < total, `${starts.length} round(s) began, which is not fewer than the ${total} the space names`)
+const began = new Set(starts.map(l => l.slice(6)))
+assert(began.size === starts.length, `a round printed that it began twice: ${starts.join(' | ')}`)
+for (const i of began) assert(Number(i) < total, `a started round is ${i}, outside the space's ${total}`)
+assert(lines.filter(l => l === '3').length === 1, `the answer is printed ${lines.filter(l => l === '3').length} time(s), expected once`)
+}
+"""
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+cores = 1
+name = "each.race_counts_the_rounds_it_starts"
+desc = "`race` stops once a round has answered, and the rounds it did not start are abandoned. The count is the program's own: a round prints `start i` when its body begins and the program prints `rounds 32` for the space it walks, so both numbers come from the same run. On one thread `fastest` falls back to `first`: round 0 answers at once and no other round begins, which is one started round of the thirty-two."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_counts_the_rounds_it_starts.cml"
+backends = ["nvm", "fvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "rounds 32\nstart 0\n100\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+cores = 8
+name = "each.race_counts_the_rounds_it_starts.parallel"
+desc = "The same program at eight threads: the rounds already running when the answer was published are the scheduler's, so the entry reads the count instead of the lines -- every `start` line is a round of the space, no round began twice, there are fewer of them than the `rounds` the program prints, and the answer is round 0's 100. A race that had run the whole space would print as many `start` lines as the space names."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_counts_the_rounds_it_starts.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+const rounds = lines.filter(l => /^rounds [0-9]+$/.test(l))
+assert(rounds.length === 1, `the space's count is printed ${rounds.length} time(s), expected once: ${lines.join(' | ')}`)
+const total = Number(rounds[0].slice(7))
+const starts = lines.filter(l => /^start [0-9]+$/.test(l))
+assert(starts.length > 0, 'no round printed that it began')
+assert(starts.length < total, `${starts.length} round(s) began, which is not fewer than the ${total} the space names`)
+const began = new Set(starts.map(l => l.slice(6)))
+assert(began.size === starts.length, `a round printed that it began twice: ${starts.join(' | ')}`)
+for (const i of began) assert(Number(i) < total, `a started round is ${i}, outside the space's ${total}`)
+assert(lines.filter(l => l === '100').length === 1, `the answer is printed ${lines.filter(l => l === '100').length} time(s), expected once`)
+}
+"""
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
