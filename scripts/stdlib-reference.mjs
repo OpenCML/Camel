@@ -3243,8 +3243,6 @@ const EXCEPTIONS = {
                 'the element type comes from the file, so the declaration writes `T[...]` and this rule answers `int32[...]`',
             'load_npy (tensor:load_npy_i64)#result':
                 'the element type comes from the file, so the declaration writes `T[...]` and this rule answers `int64[...]`',
-            'remat (transforms:remat)#result':
-                'the rule answers the argument\'s own type (`(f: F) => F`), which the declaration writes `F`; this rule states `float` for the two-parameter function it was asked about',
         },
         'declaration states a generic application': {
         },
@@ -3291,8 +3289,6 @@ const EXCEPTIONS = {
                 'parameter 1 is `(...) => any`, a function type whose positions are not spelled',
             'timed (time:timed)#parameter':
                 'parameter 1 is `(x: T) => R`, a function type whose positions name type variables; the declaration writes the same `(x: T) => R`, and this checker does not compare a function type',
-            'remat (transforms:remat)#parameter':
-                'parameter 1 is `(float, float) => float`, a function type the declaration writes as a bare `F`',
             'split (transforms:split)#parameter':
                 'parameter 1 is `(float, float) => (float, float)`, a function type the declaration writes as a bare `F`',
             'split_transpose (transforms:split_transpose)#parameter':
@@ -3323,13 +3319,11 @@ const EXCEPTIONS = {
     }
 }
 
-// The numbers used to count every overload of the tree, the operators a merge brought in included:
-// `transforms:remat`'s declaration writes the type variable (`f: F` in, `F` out) while the operator
-// states the function type the call gets (`((float, float) => float) => (float, float) => float`), so
-// neither side can be read from the other, and the tree either has that operator or it does not. That
-// is now said by the member `remat (transforms:remat)#result` being on the list or not: a tree that
-// has not merged the operator finds no such member, and the failure names it instead of counting one
-// fewer in a class.
+// The member tables are compared with the run's own members in both directions: a member the table
+// names that the run does not produce, and a member the run produces that the table does not name, are
+// each reported by name rather than counted as one fewer (or one more) in a class. No entry can
+// outlive the declaration it described without the reading saying so, which is why the tables are kept
+// to what the tree still has.
 //
 // The examples that do not compile, by the kind of diagnostic that stopped them, and the examples a
 // `@example-fragment` marker calls "not compiled" that the checker compiles anyway. Both are member
