@@ -303,7 +303,8 @@ slot_t __array_numel__(ArgsView &, ArgsView &norm, Context &) {
     return toSlot(static_cast<Int64>(norm.arrayValue(0)->numel()));
 }
 
-/// `array:dim`: the extent of one axis; a negative axis counts from the last.
+/// `array:dim`: the extent of one axis; the axis is a position counted from 0, so a negative one is
+/// refused rather than counted from the last (`normalizedAxis` above).
 slot_t __array_dim__(ArgsView &with, ArgsView &norm, Context &) {
     const Array *input = norm.arrayValue(0);
     const size_t axis  = normalizedAxis(with.get<Int64>(0), input->rank(), "array.dim");
