@@ -171,7 +171,7 @@ verify_script = '''
  };
  const prints=g.nodes.filter(n=>n.label==='std:io/println');
  const printOf=label=>prints.find(n=>{const v=printedValue(n);return v&&v.label===label});
- const held=printOf('held'),middle=printOf('middle'),last=printOf(':op/dtod');
+ const held=printOf('held'),middle=printOf('middle'),last=printOf('std:op/dtod');
  const result=prints.find(n=>![held,middle,last].includes(n));
  assert(prints.length===4&&held&&middle&&last&&result,'effect/value lost');
  // The prints keep the source's order: an edge of the chain or of order from one to the next,

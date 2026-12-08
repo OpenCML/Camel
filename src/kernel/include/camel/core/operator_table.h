@@ -160,12 +160,12 @@ inline constexpr std::string_view TangentLastArr       = "std:tangent/last_arr";
 inline constexpr std::string_view IndexArr        = "std:op/idx_arr";
 inline constexpr std::string_view SetIndex        = "std:op/set_index";
 inline constexpr std::string_view SetIndexInPlace = "std:op/set_index_in_place";
-inline constexpr std::string_view IntToFloat      = ":op/ltod";
+inline constexpr std::string_view IntToFloat      = "std:op/ltod";
 /// The conversions and the two-operand arithmetic a backend recognises by name when it
 /// lowers a recipe: it keys its table by an operator, so the letters are this table's,
-/// not the backend's. `IntToFloat` above is the same kind of name for `:op/ltod`.
-inline constexpr std::string_view FloatToDouble  = ":op/ftod";
-inline constexpr std::string_view DoubleToFloat  = ":op/dtof";
+/// not the backend's. `IntToFloat` above is the same kind of name for `std:op/ltod`.
+inline constexpr std::string_view FloatToDouble  = "std:op/ftod";
+inline constexpr std::string_view DoubleToFloat  = "std:op/dtof";
 inline constexpr std::string_view MultiplyDouble = "std:op/mul_d";
 inline constexpr std::string_view SubtractDouble = "std:op/sub_d";
 inline constexpr std::string_view AddInt64       = "std:op/add_l";
@@ -248,11 +248,11 @@ inline constexpr std::string_view kWellKnownOperatorUris[oper::kWellKnownCount] 
 static_assert(oper::SetField == 1 && oper::AppendOwned == 13 && oper::Append == 15);
 
 /**
- * The types a conversion of the language reads and writes: `:op/itod` is an i32 going into a
+ * The types a conversion of the language reads and writes: `std:op/itod` is an i32 going into a
  * float. Both are written where the operator is registered (the builtin executor's conversion
  * table), which is the one place that knows what the operator is; a reader asks the operator
- * table for them instead of reading the letters of the URI (`:op/dtod` ends in `d`, `:op/var/get`
- * does not, and a variable read whose result is a float converts nothing).
+ * table for them instead of reading the letters of the URI (`std:op/dtod` ends in `d`,
+ * `:op/var/get` does not, and a variable read whose result is a float converts nothing).
  */
 struct ConversionTypes {
     type::TypeCode source = type::TypeCode::Void;
@@ -817,7 +817,7 @@ class OperatorTable {
     /// declaration of the same URI adds to the first: the argument count is the smallest either
     /// asks for, a form without `with` parameters wins (that is the one shape every call can be
     /// written in), and the name is the first declaration's, since one operator may be declared
-    /// under two spellings (`:op/itol` is both `int` and `i64`).
+    /// under two spellings (`std:op/itol` is both `int` and `i64`).
     void declareCallForm(std::string_view uri, const CallForm &form);
 
     /// Records that a module exported the operator `uri`: a program of that module may write the

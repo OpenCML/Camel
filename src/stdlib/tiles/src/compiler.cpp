@@ -144,12 +144,13 @@ const OperatorLowering *operatorLowering(core::OperId oper) {
         add("tensor:mean", Kind::WholeReduction, "mean_all");
         // The core view declaration takes the source, axis, start, end, step and written mask.
         add("std:op/slice_sub", Kind::CoreSlice, "reindex", DType::F32, 0b111110);
-        add(":op/atof", Kind::ArrayConversion);
-        for (const char *uri : {":op/atoi", ":op/atol", ":op/atod", ":op/atobf", ":op/atof6"})
+        add("std:op/atof", Kind::ArrayConversion);
+        for (const char *uri :
+             {"std:op/atoi", "std:op/atol", "std:op/atod", "std:op/atobf", "std:op/atof6"})
             add(uri, Kind::UnsupportedArrayConversion);
-        add(":op/ltod", Kind::IntegerToDouble, "cast_i64_f64");
-        add(":op/ftod", Kind::FloatToDouble);
-        add(":op/dtof", Kind::DoubleToFloat);
+        add("std:op/ltod", Kind::IntegerToDouble, "cast_i64_f64");
+        add("std:op/ftod", Kind::FloatToDouble);
+        add("std:op/dtof", Kind::DoubleToFloat);
         add("std:op/add_d", Kind::ScalarArithmetic, "scalar_add", DType::F64);
         add("std:op/sub_d", Kind::ScalarArithmetic, "scalar_sub", DType::F64);
         add("std:op/mul_d", Kind::ScalarArithmetic, "scalar_mul", DType::F64);
@@ -2245,7 +2246,7 @@ class Compiler {
             auto *type = tensor::ops::tensorOf(*source.dtype, tensor::knownShape(*extents));
             return {.type = type, .tensor = append(std::move(n))};
         }
-        // A type name applied to an array is the core's conversion (`:op/atof` and its kin), no
+        // A type name applied to an array is the core's conversion (`std:op/atof` and its kin), no
         // module's definition. Converting to the element type the input already has does nothing;
         // any other element type would have to convert, which this backend cannot represent, so
         // the region stays on the CPU, where the kernel converts.

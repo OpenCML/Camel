@@ -692,8 +692,10 @@ void meanVjp(VjpBuilder &b, const VjpCall &call) {
         // pullback shares the gradient out in f32, not in the f64 the count is written in. The
         // count is narrowed to dy's width and the division uses that width's operator, so an f32
         // mean does not divide an f32 gradient by an f64 count as if it were f64.
-        const vjp_node_t count =
-            addFloatOper(b, ":op/ltod", {b.addOper(Type::Int64(), "tensor:numel", std::array{x})});
+        const vjp_node_t count = addFloatOper(
+            b,
+            "std:op/ltod",
+            {b.addOper(Type::Int64(), "tensor:numel", std::array{x})});
         const vjp_node_t atWidth = floatGradientAtWidth(b, *dy, count);
         const type::Type *dyType = b.nodeType(*dy);
         const bool narrow        = dyType != nullptr && dyType->code() == type::TypeCode::Float32;
@@ -728,7 +730,7 @@ void meanAxisVjp(VjpBuilder &b, const VjpCall &call) {
     if (auto dy = b.gradientOf(call.output)) {
         const vjp_node_t extent = addFloatOper(
             b,
-            ":op/ltod",
+            "std:op/ltod",
             {b.addOper(Type::Int64(), "tensor:dim", std::array{call.inputs[0], call.inputs[1]})});
         b.accumulateGradient(
             call.inputs[0],
@@ -763,7 +765,7 @@ void meanAxisStatedVjp(VjpBuilder &b, const VjpCall &call) {
         addTensorOperFor(b, x, "tensor:expand_axis", {*dy, x, axis, keepDims});
     const std::array<vjp_node_t, 2> dimInputs{x, axis};
     const vjp_node_t extent =
-        addFloatOper(b, ":op/ltod", {b.addOper(Type::Int64(), "tensor:dim", dimInputs)});
+        addFloatOper(b, "std:op/ltod", {b.addOper(Type::Int64(), "tensor:dim", dimInputs)});
     b.accumulateGradient(x, addTensorOper(b, "tensor:divide", {expanded, extent}));
 }
 

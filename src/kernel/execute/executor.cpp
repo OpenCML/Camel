@@ -273,18 +273,22 @@ std::optional<operator_t> ExecutorManager::find(const std::string &uri) const {
         if (!factoryRegistered("")) {
             return std::nullopt;
         }
-        try {
-            if (!context_ || !context_->importModule("")) {
-                return std::nullopt;
-            }
-        } catch (const camel::core::error::Diagnostic &) {
-            return std::nullopt; // no such module: the operator stays unknown
-        }
-        std::shared_lock lock(loadedExecutorsMutex);
+        // The built-in executor is the core's own: its factory is registered when the module that
+        // owns it loads, and that load is under way while the prelude's declarations are read, so
+        // asking the module to import rather than building the executor from the factory would
+        // answer "already loading" and leave every core URI unimplemented. Build it here.
+        std::unique_lock coreLock(loadedExecutorsMutex);
         if (auto itCore = loadedExecutors.find(""); itCore != loadedExecutors.end()) {
             return traced(itCore->second->find(uri.substr(pos + 1)));
         }
-        return std::nullopt;
+        auto itCoreFact = executorFactories.find("");
+        if (itCoreFact == executorFactories.end()) {
+            return std::nullopt;
+        }
+        auto itCore = loadedExecutors.emplace("", itCoreFact->second()).first;
+        itCore->second->setProtocol("");
+        installPassKernels(*itCore->second, "");
+        return traced(itCore->second->find(uri.substr(pos + 1)));
     }
     if (!factoryRegistered(protocol)) {
         // An operator of a module the program has not imported: the global `exit` is implemented in

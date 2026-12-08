@@ -12,8 +12,8 @@
  *
  *   LOOKUP <family> <head>/<arity> -> <rule> | no rule | no such family
  *
- * A question with no field (`:op/itod`) asks the other half of the same reading: the key a rule of
- * that operator is looked up under, which is read off the operator itself
+ * A question with no field (`std:op/itod`) asks the other half of the same reading: the key a rule
+ * of that operator is looked up under, which is read off the operator itself
  * (`camel/core/forward.h#ruleKeyOf`), and `none` when it has no key at all:
  *
  *   KEY <uri> -> <head>/<arity> | none

@@ -445,47 +445,47 @@ Rules buildRules() {
     r["std:op/or"]  = infix("||");
 
     // ---- Numbers between types (cast.cpp) ----
-    r[":op/itoi"] = identity();
-    r[":op/ltol"] = identity();
-    r[":op/ftof"] = identity();
-    r[":op/dtod"] = identity();
-    r[":op/atos"] = runtimeFunction("toText");
-    r[":op/itol"] = cast("int64_t");
-    r[":op/itof"] = cast("float");
-    r[":op/ltof"] = cast("float");
-    r[":op/dtof"] = cast("float");
-    r[":op/itod"] = cast("double");
-    r[":op/ltod"] = cast("double");
-    r[":op/ftod"] = cast("double");
-    r[":op/ltoi"] =
+    r["std:op/itoi"] = identity();
+    r["std:op/ltol"] = identity();
+    r["std:op/ftof"] = identity();
+    r["std:op/dtod"] = identity();
+    r["std:op/atos"] = runtimeFunction("toText");
+    r["std:op/itol"] = cast("int64_t");
+    r["std:op/itof"] = cast("float");
+    r["std:op/ltof"] = cast("float");
+    r["std:op/dtof"] = cast("float");
+    r["std:op/itod"] = cast("double");
+    r["std:op/ltod"] = cast("double");
+    r["std:op/ftod"] = cast("double");
+    r["std:op/ltoi"] =
         checkedConversion("narrow", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
-    r[":op/ftoi"] =
+    r["std:op/ftoi"] =
         checkedConversion("truncate", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
-    r[":op/dtoi"] =
+    r["std:op/dtoi"] =
         checkedConversion("truncate", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
-    r[":op/ftol"] =
+    r["std:op/ftol"] =
         checkedConversion("truncate", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
-    r[":op/dtol"] =
+    r["std:op/dtol"] =
         checkedConversion("truncate", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
-    r[":op/stoi"] = checkedTextConversion(
+    r["std:op/stoi"] = checkedTextConversion(
         "integerFromText",
         "int32_t",
         "i32",
         "an integer",
         camel::core::integerRangeReason<int32_t>("i32"));
-    r[":op/stol"] = checkedTextConversion(
+    r["std:op/stol"] = checkedTextConversion(
         "integerFromText",
         "int64_t",
         "int",
         "an integer",
         camel::core::integerRangeReason<int64_t>("int"));
-    r[":op/stof"] = checkedTextConversion(
+    r["std:op/stof"] = checkedTextConversion(
         "floatFromText",
         "float",
         "f32",
         "a number",
         camel::core::floatRangeReason<float>("f32"));
-    r[":op/stod"] = checkedTextConversion(
+    r["std:op/stod"] = checkedTextConversion(
         "floatFromText",
         "double",
         "float",
@@ -499,36 +499,36 @@ Rules buildRules() {
     // the type the program wrote is the precision it asked for. The compute precision of the type
     // is f32, which is what a static_cast of these values goes through; the widening directions
     // are exact, and a value beyond the type is an infinity as it is for f32 (no fault).
-    r[":op/bftobf"] = identity();
-    r[":op/f6tof6"] = identity();
+    r["std:op/bftobf"] = identity();
+    r["std:op/f6tof6"] = identity();
     for (const char *from : {"i", "l", "f", "d"}) {
         r[std::format("std:op/{}tobf", from)] = cast("rt::BF16");
         r[std::format("std:op/{}tof6", from)] = cast("rt::F16");
     }
-    r[":op/bftof"] = cast("float");
-    r[":op/f6tof"] = cast("float");
-    r[":op/bftod"] = cast("double");
-    r[":op/f6tod"] = cast("double");
-    r[":op/bftoi"] =
+    r["std:op/bftof"] = cast("float");
+    r["std:op/f6tof"] = cast("float");
+    r["std:op/bftod"] = cast("double");
+    r["std:op/f6tod"] = cast("double");
+    r["std:op/bftoi"] =
         checkedConversion("truncate", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
-    r[":op/f6toi"] =
+    r["std:op/f6toi"] =
         checkedConversion("truncate", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
-    r[":op/bftol"] =
+    r["std:op/bftol"] =
         checkedConversion("truncate", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
-    r[":op/f6tol"] =
+    r["std:op/f6tol"] =
         checkedConversion("truncate", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
-    r[":op/stobf"] = halfFromTextRule("rt::BF16", "bf16");
-    r[":op/stof6"] = halfFromTextRule("rt::F16", "f16");
+    r["std:op/stobf"] = halfFromTextRule("rt::BF16", "bf16");
+    r["std:op/stof6"] = halfFromTextRule("rt::F16", "f16");
     // A number to a complex value, and a complex value to the other width (cast.cpp, the c64
     // and c128 groups of globals.cpp): the imaginary part of a number is zero.
-    r[":op/ctoc"] = identity();
-    r[":op/ztoz"] = identity();
+    r["std:op/ctoc"] = identity();
+    r["std:op/ztoz"] = identity();
     for (const char *from : {"i", "l", "f", "d"}) {
         r[std::format("std:op/{}toc", from)] = complexFromReal("float");
         r[std::format("std:op/{}toz", from)] = complexFromReal("double");
     }
-    r[":op/ztoc"] = complexFromComplex("float");
-    r[":op/ctoz"] = complexFromComplex("double");
+    r["std:op/ztoc"] = complexFromComplex("float");
+    r["std:op/ctoz"] = complexFromComplex("double");
 
     // ---- Strings (ops.cpp __builtin__add_ss__, __builtin__idx__; struct.cpp) ----
     r["std:op/add_s"]            = infix("+");
@@ -1561,12 +1561,12 @@ Rules buildRules() {
     // here, so it is refused the way the other array operators refuse a shape they were not
     // written for.
     for (const auto &[uri, element] :
-         {std::pair<const char *, const char *>{":op/atoi", "int32_t"},
-          {":op/atol", "int64_t"},
-          {":op/atof", "float"},
-          {":op/atod", "double"},
-          {":op/atobf", "rt::BF16"},
-          {":op/atof6", "rt::F16"}}) {
+         {std::pair<const char *, const char *>{"std:op/atoi", "int32_t"},
+          {"std:op/atol", "int64_t"},
+          {"std:op/atof", "float"},
+          {"std:op/atod", "double"},
+          {"std:op/atobf", "rt::BF16"},
+          {"std:op/atof6", "rt::F16"}}) {
         r[uri] = {
             [element](OperatorCall &c) -> std::optional<std::string> {
                 const ArrayType *value = asArrayType(c.normType(0));

@@ -68,7 +68,7 @@
    "calls": 3,
    "device": "cpu",
    "ns": 0,
-   "uri": ":op/dtof"
+   "uri": "std:op/dtof"
   },
   {
    "alloc_blocks": 0,
@@ -78,7 +78,7 @@
    "calls": 3,
    "device": "cpu",
    "ns": 0,
-   "uri": ":op/ftod"
+   "uri": "std:op/ftod"
   },
   {
    "alloc_blocks": 0,

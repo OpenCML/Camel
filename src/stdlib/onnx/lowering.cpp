@@ -1579,7 +1579,12 @@ LoweringRegistry::LoweringRegistry() {
     add("tensor:where", lowerWhere);
     // A type name applied to an array is the core's conversion (src/builtin/operators/array_convert.h).
     for (const char *uri :
-         {":op/atoi", ":op/atol", ":op/atof", ":op/atod", ":op/atobf", ":op/atof6"}) {
+         {"std:op/atoi",
+          "std:op/atol",
+          "std:op/atof",
+          "std:op/atod",
+          "std:op/atobf",
+          "std:op/atof6"}) {
         add(uri, lowerCast);
     }
 

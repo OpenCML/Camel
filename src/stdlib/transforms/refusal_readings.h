@@ -134,7 +134,7 @@ struct RefusalReading {
     RefusalReading(std::string_view transform_, std::string_view function_, RefusalCause cause_)
         : transform(transform_), function(function_), cause(cause_) {}
 
-    /// The operator the refusal names (`uri=:op/ltod`).
+    /// The operator the refusal names (`uri=std:op/ltod`).
     RefusalReading &atUri(std::string_view value) {
         uri = value;
         return *this;

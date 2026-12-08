@@ -666,7 +666,7 @@ function readEngine() {
             }
             // The loop form, which both registrations use for a list of names:
             // `for (std::string_view name : {"lt", "le", ...}) { setVjp(defs, name, ...) }` and
-            // `for (const char *uri : {":op/atoi", ...}) { registry.setRule(uri, ...) }`. One
+            // `for (const char *uri : {"std:op/atoi", ...}) { registry.setRule(uri, ...) }`. One
             // registration writes the rule once, so each name in the list is a row.
             const loops = []
             for (const loop of text.matchAll(

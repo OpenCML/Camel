@@ -3324,7 +3324,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "grad_scalar_width.macro.fvm"
-desc = "The same f32 scalar widths when std::macro builds the gradient ahead of time and the FastVM runs it: the :op/dtof conversion the rules add is in the compiled gradient graph too, and the numbers are the same bits."
+desc = "The same f32 scalar widths when std::macro builds the gradient ahead of time and the FastVM runs it: the std:op/dtof conversion the rules add is in the compiled gradient graph too, and the numbers are the same bits."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_scalar_width.cml"
 args = ["${case}", "std::macro", "${run_fvm}"]

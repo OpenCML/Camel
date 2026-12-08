@@ -48,17 +48,17 @@ slot_t __atof6__(ArgsView &with, ArgsView &norm, Context &ctx) {
 const char *arrayConversionUri(TypeCode target) {
     switch (target) {
     case TypeCode::Int32:
-        return ":op/atoi";
+        return "std:op/atoi";
     case TypeCode::Int64:
-        return ":op/atol";
+        return "std:op/atol";
     case TypeCode::Float32:
-        return ":op/atof";
+        return "std:op/atof";
     case TypeCode::Float64:
-        return ":op/atod";
+        return "std:op/atod";
     case TypeCode::BFloat16:
-        return ":op/atobf";
+        return "std:op/atobf";
     case TypeCode::Float16:
-        return ":op/atof6";
+        return "std:op/atof6";
     default:
         return "";
     }

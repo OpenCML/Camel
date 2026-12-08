@@ -678,8 +678,8 @@ void arrayConvertVjp(VjpBuilder &b, const VjpCall &call) {
         b.addOper(input, arrayConversionUri(array->elemTypeCode()), inputs));
 }
 
-void dtofVjp(VjpBuilder &b, const VjpCall &call) { convertVjp<F64>(b, call, ":op/ftod"); }
-void ftodVjp(VjpBuilder &b, const VjpCall &call) { convertVjp<F32>(b, call, ":op/dtof"); }
+void dtofVjp(VjpBuilder &b, const VjpCall &call) { convertVjp<F64>(b, call, "std:op/ftod"); }
+void ftodVjp(VjpBuilder &b, const VjpCall &call) { convertVjp<F32>(b, call, "std:op/dtof"); }
 
 // The conversion the operator `:op/cast` performs. The value it makes has the type the node is
 // declared with, so the way back is the same operator with the input's own type: a conversion
@@ -737,12 +737,17 @@ void registerBuiltinDerivatives() {
     auto &registry = DerivativeRegistry::instance();
     registerFloatRules<F64>(registry);
     registerFloatRules<F32>(registry);
-    registry.setRule(":op/dtod", identityVjp);
-    registry.setRule(":op/ftof", identityVjp);
-    registry.setRule(":op/dtof", dtofVjp);
-    registry.setRule(":op/ftod", ftodVjp);
+    registry.setRule("std:op/dtod", identityVjp);
+    registry.setRule("std:op/ftof", identityVjp);
+    registry.setRule("std:op/dtof", dtofVjp);
+    registry.setRule("std:op/ftod", ftodVjp);
     for (const char *uri :
-         {":op/atoi", ":op/atol", ":op/atof", ":op/atod", ":op/atobf", ":op/atof6"}) {
+         {"std:op/atoi",
+          "std:op/atol",
+          "std:op/atof",
+          "std:op/atod",
+          "std:op/atobf",
+          "std:op/atof6"}) {
         registry.setRule(uri, arrayConvertVjp);
     }
     // A conversion between two tensor types is one operator now, not a node kind, and the four

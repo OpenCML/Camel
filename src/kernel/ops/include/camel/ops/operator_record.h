@@ -201,7 +201,7 @@ struct HandsOnValue {
 };
 
 /**
- * The types a conversion of the language reads and writes: `:op/itod` is an i32 going into a
+ * The types a conversion of the language reads and writes: `std:op/itod` is an i32 going into a
  * float. Both are stated where the operator is registered, which is the one place that knows
  * what the operator is; a reader asks the record instead of reading the letters of the URI.
  */

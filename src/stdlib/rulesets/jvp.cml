@@ -1871,8 +1871,8 @@ export rule jvp_bf16_from_string(x: string) { bf16(x) => func () {
 // ---- the forward rules of the conversions of a whole array ----
 //
 // `float(xs)`, `f32(xs)`, `f16(xs)` and `bf16(xs)` on an array convert every element, and they are
-// the same operator as the scalar conversions above under the other operand (`:op/atod`, `:op/atof`,
-// `:op/atof6`, `:op/atobf`, the array form of each destination). The law is the scalar one over the
+// the same operator as the scalar conversions above under the other operand (`std:op/atod`, `std:op/atof`,
+// `std:op/atof6`, `std:op/atobf`, the array form of each destination). The law is the scalar one over the
 // array: the conversion is linear, so the tangent of the converted array is the conversion of the
 // source array's tangent, and the result keeps the source's extents because the conversion changes
 // the element type and nothing else. An array of integers has no tangent space and is not answered.

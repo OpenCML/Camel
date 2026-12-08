@@ -256,15 +256,15 @@ vjp_node_t floatGradientAtWidth(VjpBuilder &builder, vjp_node_t value, vjp_node_
     if (valueCode == gradientCode) {
         return gradient;
     }
-    // The two conversions that exist: :op/dtof is float64 -> f32 (result f32), :op/ftod is
+    // The two conversions that exist: std:op/dtof is float64 -> f32 (result f32), std:op/ftod is
     // f32 -> float64 (result float64). Both are differentiable themselves.
     if (valueCode == type::TypeCode::Float32 && gradientCode == type::TypeCode::Float64) {
         const std::array<vjp_node_t, 1> inputs{gradient};
-        return builder.addOper(type::Type::Float32(), ":op/dtof", inputs);
+        return builder.addOper(type::Type::Float32(), "std:op/dtof", inputs);
     }
     if (valueCode == type::TypeCode::Float64 && gradientCode == type::TypeCode::Float32) {
         const std::array<vjp_node_t, 1> inputs{gradient};
-        return builder.addOper(type::Type::Float64(), ":op/ftod", inputs);
+        return builder.addOper(type::Type::Float64(), "std:op/ftod", inputs);
     }
     return gradient;
 }
@@ -311,7 +311,7 @@ vjp_node_t tensorCastTo(VjpBuilder &builder, vjp_node_t value, vjp_node_t gradie
         return builder.addOper(valueType, "tensor:cast_like", inputs);
     }
     // A scalar value: the gradient is a number of the value's own width, converted with the two
-    // scalar conversions the graph has (`:op/dtof`, `:op/ftod`).
+    // scalar conversions the graph has (`std:op/dtof`, `std:op/ftod`).
     return floatGradientAtWidth(builder, value, gradient);
 }
 

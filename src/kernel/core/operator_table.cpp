@@ -522,7 +522,7 @@ void OperatorTable::declareCallForm(std::string_view uri, const CallForm &form) 
             continue;
         }
         // The name of the first declaration stands. One operator may be declared under two
-        // spellings (`:op/itol` is both `int` and `i64`); a reader of the graph has one text to
+        // spellings (`std:op/itol` is both `int` and `i64`); a reader of the graph has one text to
         // write and either is the operator, and the first declaration is the one the language
         // documents it under.
         existing.minArgs   = std::min(existing.minArgs, form.minArgs);

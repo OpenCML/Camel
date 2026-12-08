@@ -848,7 +848,7 @@ void registerBuiltinOperatorTraits() {
     // where the operator is registered, and at no second place.
     for (const ConversionRegistration &conversion : kConversions) {
         registry.declareConversion(
-            std::string(":") + conversion.name,
+            std::string(camel::core::kCoreOperatorProtocol) + ":" + conversion.name,
             {conversion.source, conversion.target});
     }
     // The fault-isolation node calls the function it is given, and its result depends on

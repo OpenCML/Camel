@@ -23,8 +23,8 @@ operators (device, calls, total, first call, mean after the first, share of oper
  allocation: time (share of the row), allocator calls, block payloads, payload bytes)
  cpu :io/println 1 <time> <time> - <pct> <time> (<pct>) 0 0 <bytes>
  cpu :op/add_l 3 <time> <time> <time> <pct> <time> (<pct>) 0 0 <bytes>
- cpu :op/dtof 3 <time> <time> <time> <pct> <time> (<pct>) 0 0 <bytes>
- cpu :op/ftod 3 <time> <time> <time> <pct> <time> (<pct>) 0 0 <bytes>
+ cpu std:op/dtof 3 <time> <time> <time> <pct> <time> (<pct>) 0 0 <bytes>
+ cpu std:op/ftod 3 <time> <time> <time> <pct> <time> (<pct>) 0 0 <bytes>
  cpu :op/lt_l 4 <time> <time> <time> <pct> <time> (<pct>) 0 0 <bytes>
  cpu :str/format 1 <time> <time> - <pct> <time> (<pct>) 1 0 <bytes>
  cpu autodiff:with_grad 1 <time> <time> - <pct> <time> (<pct>) 16 0 <bytes>

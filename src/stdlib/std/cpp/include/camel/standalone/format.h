@@ -204,7 +204,7 @@ inline void appendText(std::string &out, const Error &e) {
 /// the graph view, and what a generated program prints is the value, not the node.
 template <typename S> void appendText(std::string &out, const Fn<S> &f) { out += f.text(); }
 
-/// `string(x)` (:op/itos, :op/ltos, :op/ftos, :op/dtos, :op/atos): the text of `x`.
+/// `string(x)` (:op/itos, :op/ltos, :op/ftos, :op/dtos, std:op/atos): the text of `x`.
 template <typename T> Str toText(const T &value) {
     std::string out;
     appendText(out, value);

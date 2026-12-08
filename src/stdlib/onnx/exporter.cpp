@@ -2628,11 +2628,11 @@ Evaluator::LoopEmission Evaluator::emitLoopScanning(
             }
             // The column's element type is the loop's own declaration, not whatever width the last
             // rule happened to answer with (design principles 9.9: a gradient has the width of the
-            // value it belongs to). `float(sum(...))` -- `:op/ftod` -- makes the cotangent float64
-            // while the loop collects f32; the program says f32, so one round's value is narrowed
-            // to the declaration here, on the way into the scan output, with the one conversion the
-            // graph has. This is the narrowing `floatGradientAtWidth` makes in the pullback,
-            // applied at the boundary where the model states its types.
+            // value it belongs to). `float(sum(...))` -- `std:op/ftod` -- makes the cotangent
+            // float64 while the loop collects f32; the program says f32, so one round's value is
+            // narrowed to the declaration here, on the way into the scan output, with the one
+            // conversion the graph has. This is the narrowing `floatGradientAtWidth` makes in the
+            // pullback, applied at the boundary where the model states its types.
             TensorFacts column = given;
             if (scan.facts.dtype && *scan.facts.dtype != *given.dtype) {
                 const std::string declared = elemTypeName(elemTypeOf(*scan.facts.dtype));

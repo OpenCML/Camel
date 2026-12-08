@@ -654,8 +654,9 @@ template <typename T> Array<T> flatten(const Array<T> &xs) {
     return out;
 }
 
-/// A type name applied to an array (:op/atoi, :op/atol, :op/atof, :op/atod): every element
-/// converted by the C++ conversion, which is what the runtime's does (core/array_convert.h).
+/// A type name applied to an array (std:op/atoi, std:op/atol, std:op/atof, std:op/atod): every
+/// element converted by the C++ conversion, which is what the runtime's does
+/// (core/array_convert.h).
 template <typename To, typename From> Array<To> convertArray(const Array<From> &xs) {
     Array<To> out;
     out.reserve(xs.size());

@@ -87,15 +87,15 @@ export rule neg_t::<T>(x: T) when is_float::<T>() { -x => func (ct: T) {
 /// so its transpose is the same conversion read backwards -- the cotangent of the result carried
 /// into the width of `x`. One law for every float width, the way `jvp_float_from_float`
 /// (`lib/rulesets/jvp.cml`) is one law for every float width. `float`'s own case is the cotangent
-/// itself, because `:op/dtod` converts a value to the width it already has and the pullback the core
+/// itself, because `std:op/dtod` converts a value to the width it already has and the pullback the core
 /// writes for it is the identity (`lib/std/builtin/operators/derivative.cpp`:
-/// `registry.setRule(":op/dtod", identityVjp)`).
+/// `registry.setRule("std:op/dtod", identityVjp)`).
 ///
 /// It was written for `float` alone (`dtod_t::<T>(x: T) when is_same::<T, float>()`), and a program
 /// that converts an `f32` to a double -- `float(sum(err * err))`, the loss in every
-/// `examples/case-study` program -- then met this family at `:op/ftod` and was refused:
+/// `examples/case-study` program -- then met this family at `std:op/ftod` and was refused:
 ///
-///     the rule the index filed for `:op/ftod` was written for another shape: the rule takes
+///     the rule the index filed for `std:op/ftod` was written for another shape: the rule takes
 ///     (float), and the operator has (f32)
 ///
 /// The index files a rule under the head of its left side and that head's operand count and reads
