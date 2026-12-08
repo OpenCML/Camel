@@ -886,13 +886,15 @@ update: (opt: Sgd, params: P, grads: G, state: SgdState) => (P, SgdState)
 update: (opt: Adam, params: P, grads: G, state: AdamState<P>) => (P, AdamState<P>)
 ```
 
-**`autodiff`** — import { ... } from autodiff — 4 name(s)
+**`autodiff`** — import { ... } from autodiff — 6 name(s)
 
 ```text
 grad: (f: F) => Gradient<F> when is_function::<F>()
 grad: (f: F, has_aux: bool) => GradientAndAux<F> when is_function::<F>()
+grad: (f: F, has_aux: bool) => Gradient<F> when is_function::<F>()
 with_grad: (f: F) => ValueAndGradient<F> when is_function::<F>()
 with_grad: (f: F, has_aux: bool) => ValueAndGradientAndAux<F> when is_function::<F>()
+with_grad: (f: F, has_aux: bool) => ValueAndGradient<F> when is_function::<F>()
 ```
 
 **`laws`** — import { ... } from laws — 15 name(s)
