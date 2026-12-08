@@ -221,6 +221,124 @@ Check 'the script interpolates the names a run cannot do without' `
      ($interpolated -contains 'verifyTag') -and ($interpolated -contains 'checkBlocks')) `
     ($interpolated | Sort-Object -Unique) -join ', '
 
+# --- a comment is text, not a template ----------------------------------------------------
+# The check above stops at a name this file never assigns. A comment that interpolates a name it does
+# assign passes it, and the host then receives this run's value in the middle of a sentence: the run
+# script's own sentence `# Each slot is a file under `$slot_dir` held with `flock`` reached the host as
+# `# Each slot is a file under  held with `flock`` -- the name was unbound that time, which is the only
+# reason the check above saw it. So the property is read as text, and it is a property of every
+# expandable here-string in the tool, not of the run script alone (a comment in the gpu block goes to
+# the host the same way): a comment line is compared with the line the template wrote, and a difference
+# is this run's value landing in a sentence -- never a wording preference.
+function ResolveHereStringEscapes {
+    param([string]$Text)
+    $one = $Text.Replace('``', [string][char]1)
+    $one = $one -replace '`\r?\n', [char]10
+    $one = [regex]::Replace($one, '`(.)', '$1')
+    return $one.Replace([string][char]1, '`')
+}
+
+# The comment lines of one expandable here-string that carry an interpolation, each with the two
+# versions a reader needs: the line as the template wrote it (escapes resolved, names left as names)
+# and the line as the host receives it (each name replaced by `<name>`, which is where this run's value
+# lands). A comment line with no interpolation gives the same bytes on both sides and is not reported.
+function InterpolatedCommentLines {
+    param($HereString)
+    $raw = $HereString.Extent.Text
+    $start = $raw.IndexOf("`n") + 1
+    $end = $raw.LastIndexOf("`n" + '"@')
+    if ($end -le $start) { return @() }
+    $text = $raw.Substring($start, $end - $start)
+    $offset = $HereString.Extent.StartOffset + $start
+    $found = @()
+    foreach ($node in $HereString.NestedExpressions) {
+        $at = $node.Extent.StartOffset - $offset
+        if ($at -lt 0 -or $at -gt $text.Length) { continue }
+        $found += @{ Start = $at; End = $node.Extent.EndOffset - $offset; Source = $node.Extent.Text }
+    }
+    $lines = [regex]::Split($text, "\r?\n")
+    $lineStarts = @(0) + @([regex]::Matches($text, "\r?\n") | ForEach-Object { $_.Index + $_.Length })
+    $offenders = @()
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $lineStart = $lineStarts[$i]
+        $lineEnd = $lineStart + $lines[$i].Length
+        if ($lines[$i] -notmatch '^\s*#') { continue }
+        $onLine = @($found | Where-Object { $_.Start -ge $lineStart -and $_.Start -lt $lineEnd })
+        if ($onLine.Count -eq 0) { continue }
+        $written = ResolveHereStringEscapes $lines[$i]
+        $sent = $lines[$i]
+        foreach ($mark in ($onLine | Sort-Object { $_.Start } -Descending)) {
+            $a = $mark.Start - $lineStart
+            $b = $mark.End - $lineStart
+            $sent = $sent.Substring(0, $a) + '<' + $mark.Source + '>' + $sent.Substring($b)
+        }
+        $offenders += [pscustomobject]@{
+            ToolLine   = $HereString.Extent.StartLineNumber + 1 + $i
+            ScriptLine = $i + 1
+            Written    = $written
+            Sent       = ResolveHereStringEscapes $sent
+        }
+    }
+    return $offenders
+}
+
+$expandable = @($toolAst.FindAll({
+            param($node)
+            ($node -is [System.Management.Automation.Language.ExpandableStringExpressionAst]) -and
+            ($node.StringConstantType.ToString() -eq 'DoubleQuotedHereString')
+        }, $true))
+Check 'the tool has the expandable here-strings this check reads' ($expandable.Count -ge 2) "found $($expandable.Count)"
+# A here-string whose own terminator is not found would be skipped in silence, and a skipped
+# here-string is a comment nobody checked: so the body of each one is read, or said to be unreadable.
+$readable = @($expandable | Where-Object { $_.Extent.Text.IndexOf("`n" + '"@') -gt 0 })
+Check 'every expandable here-string is read as a body by this check' `
+    ($readable.Count -eq $expandable.Count) "$($readable.Count) of $($expandable.Count) readable"
+$interpolatingComments = @($expandable | ForEach-Object { InterpolatedCommentLines $_ })
+Check 'no comment line of an expandable here-string interpolates anything' ($interpolatingComments.Count -eq 0) `
+    (($interpolatingComments | ForEach-Object {
+                "camel-remote.ps1:$($_.ToolLine) (line $($_.ScriptLine) of that here-string): " +
+                "the template writes [$($_.Written)]; the host receives [$($_.Sent)]"
+            }) -join "`n")
+
+# The check has to be able to fail, and on both shapes the file has had: a comment naming a variable
+# this file never assigns (the slot sentence, before its `$` was escaped) and a comment naming one it
+# *does* assign -- which the check above cannot see at all. The second is the one that says this check
+# is about the text and not about the binding.
+$hereStringOf = {
+    param([string]$Text)
+    $tokens = $null
+    $errors = $null
+    $parsed = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$tokens, [ref]$errors)
+    return @($parsed.FindAll({
+                param($node)
+                ($node -is [System.Management.Automation.Language.ExpandableStringExpressionAst]) -and
+                ($node.StringConstantType.ToString() -eq 'DoubleQuotedHereString')
+            }, $true))[0]
+}
+$unboundFixture = & $hereStringOf @'
+$x = @"
+# build. Each slot is a file under ``$slot_dir`` held with ``flock``: the kernel drops a
+"@
+'@
+$boundFixture = & $hereStringOf @'
+$verifyTag = 'r7f2ee5f853'
+$x = @"
+# the tag this run pushed is ``$verifyTag``
+"@
+'@
+$unboundCaught = @(InterpolatedCommentLines $unboundFixture)
+$boundCaught = @(InterpolatedCommentLines $boundFixture)
+Check 'a comment naming a variable this file never assigns is caught, with the line and both versions' `
+    ($unboundCaught.Count -eq 1 -and $unboundCaught[0].ScriptLine -eq 1 -and
+     $unboundCaught[0].Written -match 'under `\$slot_dir` held' -and
+     $unboundCaught[0].Sent -match 'under `<\$slot_dir>` held') `
+    (($unboundCaught | ForEach-Object { "the template writes [$($_.Written)]; the host receives [$($_.Sent)]" }) -join "`n")
+Check 'a comment naming a variable this file does assign is caught too, which the binding check cannot do' `
+    ($boundCaught.Count -eq 1 -and $bound.Contains('verifyTag') -and
+     $boundCaught[0].Written -match '\$verifyTag' -and $boundCaught[0].Sent -match '<\$verifyTag>') `
+    ("the name is bound here: " + $bound.Contains('verifyTag') + "; " +
+        (($boundCaught | ForEach-Object { "the template writes [$($_.Written)]; the host receives [$($_.Sent)]" }) -join "`n"))
+
 # --- the generated script, resolved and parsed by bash ------------------------------------
 # Each interpolation stands in as one word (which is what an empty one would not be), the
 # PowerShell escapes are resolved the way the engine resolves them, and what is left is the text the
