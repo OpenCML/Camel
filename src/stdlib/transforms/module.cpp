@@ -7,11 +7,11 @@
 
 #include "module.h"
 
+#include "camel/runtime/node_operator_view.h"
 #include "first_with_as_param_operator.h"
 #include "jvp.h"
 #include "jvp_operator.h"
 #include "loop_pairs.h"
-#include "node_operator.h"
 #include "reinterp_operator.h"
 #include "split.h"
 #include "split_operator.h"

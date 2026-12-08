@@ -41,11 +41,11 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
+#include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/number_text.h"
 #include "graph/graph_view.h"
-#include "src/stdlib/transforms/node_operator.h"
 
 #include <algorithm>
 #include <cctype>

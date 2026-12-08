@@ -68,8 +68,8 @@ struct Term {
              ///< overflow; `abs(INT_MIN)` is `INT_MIN`
     };
 
-    Kind kind    = Kind::Constant;
-    Width width  = Width::Int64;
+    Kind kind   = Kind::Constant;
+    Width width = Width::Int64;
     /// `Constant`: the value as its two's complement bits, `width` bits wide.
     uint64_t value = 0;
     /// `Parameter`: its position among the rule's own parameters.

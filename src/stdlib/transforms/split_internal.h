@@ -17,9 +17,9 @@
 #include <functional>
 #include "split.h"
 
+#include "camel/runtime/node_operator_view.h"
 #include "jvp.h"
 #include "lift.h"
-#include "node_operator.h"
 #include "refusal_readings.h"
 #include "walk_stop.h"
 

@@ -14,8 +14,8 @@
 
 #include "transpose.h"
 
+#include "camel/runtime/node_operator_view.h"
 #include "lift.h"
-#include "node_operator.h"
 
 #include "camel/core/context/context.h"
 #include "camel/core/type/base.h"

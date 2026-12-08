@@ -7,8 +7,8 @@
 
 #include "graph/graph_view.h"
 
+#include "camel/runtime/node_operator_view.h"
 #include "law_readings.h"
-#include "node_operator.h"
 #include "node_order.h"
 #include "refusal_readings.h"
 #include "rule_expand.h"

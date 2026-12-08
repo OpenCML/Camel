@@ -7,7 +7,7 @@
 
 #include "graph/graph_view.h"
 
-#include "node_operator.h"
+#include "camel/runtime/node_operator_view.h"
 
 #include "camel/core/derivative.h"
 #include "camel/core/mm.h"

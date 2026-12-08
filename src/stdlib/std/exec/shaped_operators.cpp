@@ -17,6 +17,7 @@
 
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/core/rtdata/fill.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
@@ -134,7 +135,7 @@ slot_t runConstruction(
         }
         slots = placed;
     }
-    writeRuntimeFillSlots(made, type, slots, values);
+    camel::core::rtdata::writeRuntimeFillSlots(made, type, slots, values);
     frame.set(node.node->dataIndex, made);
     return camel::core::rtdata::toSlot(made);
 }
