@@ -12,6 +12,7 @@
  * the readings were taken would be answered by editing the reading.
  *
  *   node scripts/check-layer-symbols.mjs [--build <dir>] [--limit <n>]
+ *   node scripts/check-layer-symbols.mjs --layers      print the layer order and exit
  *
  * The objects come from a CMake build directory (`build/` by default); without one there is nothing
  * to read and the script exits 2 rather than reporting "no findings" over no measurement. Exit 0
@@ -23,16 +24,20 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { LAYER_NAMES } from './check-layer-includes.mjs'
 
 const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 
-/** The layers from the bottom up, in the order a target may depend on the ones before it. */
-const LAYERS = [
-    { name: 'kernel', root: 'src/kernel' },
-    { name: 'parse', root: 'src/parse' },
-    { name: 'compile', root: 'src/compile' },
-    { name: 'stdlib', root: 'src/stdlib' },
-]
+/**
+ * The layers from the bottom up, in the order a target may depend on the ones before it. The order is
+ * the includes check's own list, so a layer added there is a layer here: the subset is the names that
+ * are a directory of their own under `src/` (the kernel's parts are inside `src/kernel`, and `tools`
+ * is not part of the library this reads).
+ */
+const LAYERS = LAYER_NAMES.filter((name) => name !== 'tools' && fs.existsSync(path.join(repoRoot, 'src', name))).map((name) => ({
+    name,
+    root: `src/${name}`,
+}))
 
 function usage(message) {
     process.stderr.write(`check-layer-symbols: ${message}\n`)
@@ -43,6 +48,11 @@ let buildDir = path.join(repoRoot, 'build')
 let limit = 40
 const argv = process.argv.slice(2)
 for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--layers') {
+        // The order this check reads, printed from the list it now imports: two tools, one order.
+        process.stdout.write(`check-layer-symbols: layers ${LAYERS.map((one) => one.name).join(' ')}\n`)
+        process.exit(0)
+    }
     if (argv[i] === '--build') {
         if (i + 1 >= argv.length) usage('--build needs a directory')
         buildDir = path.resolve(argv[++i])

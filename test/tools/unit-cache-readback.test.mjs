@@ -14,8 +14,8 @@
  * moved.
  *
  * Run with `node test/tools/unit-cache-readback.test.mjs`. It needs an install (this tree's
- * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 0, because a machine that never
- * built the tree has nothing to measure.
+ * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
+ * built the tree has measured nothing and a check that answers nothing must not read as a pass.
  */
 
 import { spawnSync } from 'node:child_process'
@@ -31,8 +31,8 @@ const camel =
     path.join(repoRoot, 'out', 'latest', 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')
 
 if (!fs.existsSync(camel)) {
-    process.stdout.write(`unit-cache-readback: no camel binary at ${camel}, nothing measured\n`)
-    process.exit(0)
+    process.stdout.write(`unit-cache-readback: no camel binary at ${camel}, so nothing was measured and nothing is judged\n`)
+    process.exit(3)
 }
 const home = path.dirname(path.dirname(camel))
 
