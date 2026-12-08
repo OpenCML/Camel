@@ -829,3 +829,11 @@ C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `pre
 11. **`builds 0` 的意思是"这批没改动任何构建输入"，不是"少了编译"**：`disk-gate` 改的是运行脚本与 install 的 ccache 上限（不在 CMake/源码读取面），批里 `builds 0`，但它照旧跑了生成物与一致性检查。**判"要不要单独一批"要问"它是否落在构建输入面"，不是"它改没改 `src/`"。**
 12. **`ast_hashes.txt` 这类 golden 在合并批里是"宿主构建上重生成 + 格式化"，不是手工值**：批的日志会三行连着写 `generated …`、`formatted …`、`the tree that is pushed carries every generated file current`。**看到这三行，`--check` 就是批自己的读数**，不需要再手工重算。
 13. **判一条超龄的枝"不落尖"，依据只能是逐字比对**：一条等了 12 小时的枝，与尖上后来的提交撞同一句措辞，靠文件名、靠提交标题都判不出"撞的是新内容还是同一句的另一种说法"。**逐字贴出两段原文之后再判**；判完先存档（本地 `wip/` 标签）、枝不删（删枝要等车主交回或明说不要）。
+
+### 2026-12-08 晚（合并位二） 晋级 156 的账：卡表落行才是机制
+
+- **发布**：`published 4779bb0fcc71 to origin/develop`（起点 `c965327f07`，快进），`[card] publish: 1 of 1 new red(s) owned by a card read at 645d928348fc; 0 unowned`。被评树 `4779bb0fcc71`，日志 `[SUMMARY] total: 8151, pass: 7961, fail: 112, skip: 72, skipped by build: 43, known failures: 5, not comparable: 1, timed out: 5 (of 8 first-pass timeouts), killed by a signal: 1, re-run: 8, re-run passed: 0`；`[records] 2026-12-08-promotion-156: 8151 cases, 112 red, 1 new, 0/8 re-run timeouts green`。
+- **上一轮的 16 条一条都没再出现**，而它们只是在 `fd7c3fa7b6` 上进过卡表、没有一行被改过代码 ⇒ **让"新红"不重复的机制是"卡表落行"，不是"开了卡"**。今晚两轮验证：`C-1208-348` 一次（155 发布前）、那 16 条一次（156）。工作项/backlog 里的编号 publish 读不到，它读的是 `internal/reports/<date>-promotion-reds-cards.tsv` 在**要构建的那颗尖**上的行。
+- **唯一新红**：`consistency.comprehension each.race_with_a_function_value_arm_takes_one_of_the_arms.prl`，由 `C-1208-366` 认领；来源最可能是 `execution-order-524`（`4779bb0fcc`，动 `src/stdlib/std/prl/taskflow.cpp`）。归因的名称点名两跑排在别条车道的窗口之后。
+- **`timed out 5 (of 8 first-pass timeouts)`、`killed by a signal 1` 记作"单次读数、未复测"**，`re-run 8 / re-run passed 0` 同；不写成"已修"或"已排除"。`op_record.uses_reach_the_record` 的 `…/.slots/test/…` 读不到仍是**单次、未复现**（卡 `C-1208-361`）。
+- **记录面那一笔不是重复**：先落的一笔只带了 reds 与 record 的改名，**没有带 `-durations.tsv`**；把这枝再合一次补上的正是那份 per-case 时间（+8152 行）。判"记录面是否重复落"要看**文件在不在尖上**，不看提交标题里有没有同名合并。
