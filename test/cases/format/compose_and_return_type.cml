@@ -1,7 +1,7 @@
-// The notation the author gave on 2026-11-23: a result type follows `=>`, a named type argument
-// is written `A: int`, and the composition is `f <> g` (design principles 4.2, 4.4 and 5.9).
-// The formatter writes all three, spaces `..` and `<>` like every binary operator (4.1), and
-// keeps a slice's `..` tight, because that one is a separator inside `[ ]`.
+// A result type follows `=>`, a named type argument is written `A: int`, and the composition is
+// `f <> g` (design principles 4.2, 4.4 and 5.9). The formatter writes all three, spaces `..` and
+// `<>` like every binary operator (4.1). It keeps a slice's `..` tight, because that one is a
+// separator inside `[ ]`.
 
 func inc(x: int) => int {
     return x + 1
