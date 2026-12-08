@@ -351,6 +351,15 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             // The roots this round asks: every candidate the first time, and after that only what
             // the previous round's changes could have reached (`pending`, ascending).
             const std::vector<gc_node_ref_t> &roots = stats.rounds == 1 ? candidates : pending;
+            // The collection pass: every match this round will consider is found before any is
+            // applied (rewrite design, one round). A root contributes the matches of every rule
+            // that names its operator, in the bucket's order, so that the apply pass can try them
+            // in the order the first-match walk used to.
+            struct RootCandidates {
+                gc_node_ref_t node = kInvalidNodeRef;
+                std::vector<RootMatch> matches;
+            };
+            std::vector<RootCandidates> plan;
             for (const gc_node_ref_t node : roots) {
                 if (!draft_.alive(node) || !takesPart(node)) {
                     continue;
@@ -358,8 +367,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                 ++stats.visited;
                 // The root of a match is the node itself, and a rule names one operator at that
                 // root, so a node that is not an operator term -- or whose operator no rule names
-                // -- has nothing to answer. The bucket keeps the set's order, so the first rule
-                // that matches here is the one that matched when every rule was tried.
+                // -- has nothing to answer.
                 const auto *head = draft_.header(node);
                 if (head->kind != GCNodeKind::Oper) {
                     continue;
@@ -371,24 +379,54 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                 }
                 const camel::core::sem::PermissionMask context = contextOf(node);
                 matchPerms_                                    = head->permissions;
+                RootCandidates entry;
+                entry.node = node;
                 for (uint32_t ruleAt : bucket->second) {
                     const Rule &rule = rules[ruleAt];
                     if ((rule.needs & ~context) != 0) {
                         continue;
                     }
-                    const std::optional<RootMatch> found = matchRuleAt(node, context, rule);
+                    std::optional<RootMatch> found = matchRuleAt(node, context, rule);
                     if (!found) {
+                        continue;
+                    }
+                    entry.matches.push_back(std::move(*found));
+                }
+                if (!entry.matches.empty()) {
+                    plan.push_back(std::move(entry));
+                }
+            }
+            // The apply pass: the collected matches in the order the collection found them, each
+            // re-checked against the draft as it stands now -- the applications before it may have
+            // changed the terms it read -- and skipped, for a later round to find again, when it
+            // does not hold any more (rewrite design, one round). A match that is applied ends its
+            // root, as the first match that applied always did.
+            for (RootCandidates &entry : plan) {
+                if (!draft_.alive(entry.node)) {
+                    continue;
+                }
+                const gc_node_ref_t node = entry.node;
+                matchPerms_               = draft_.header(node)->permissions;
+                const camel::core::sem::PermissionMask context = contextOf(node);
+                for (RootMatch &match : entry.matches) {
+                    const Rule &rule = *match.rule;
+                    // The re-check: the same rule, matched again at the same root. What it
+                    // binds now is what the application uses -- the applications before it may
+                    // have changed the terms its left side reads -- and a rule that does not
+                    // match any more is skipped, for a later round to find whatever is there then.
+                    const std::optional<RootMatch> again = matchRuleAt(node, context, rule);
+                    if (!again) {
                         continue;
                     }
                     // The caller selects which local deletion guards veto discarded bindings.
                     // Matching, numeric permissions and structural repair remain independent.
-                    if (dropsProtected(rule, found->bind, found->remainder)) {
+                    if (dropsProtected(rule, again->bind, again->remainder)) {
                         continue;
                     }
-                    const std::vector<gc_node_ref_t> &chosen{found->bind};
-                    const std::vector<gc_node_ref_t> &chosenWaits{found->waits};
-                    const std::vector<gc_node_ref_t> &chosenTerms{found->terms};
-                    const MatchRemainder &chosenRemainder{found->remainder};
+                    const std::vector<gc_node_ref_t> &chosen{again->bind};
+                    const std::vector<gc_node_ref_t> &chosenWaits{again->waits};
+                    const std::vector<gc_node_ref_t> &chosenTerms{again->terms};
+                    const MatchRemainder &chosenRemainder{again->remainder};
                     const auto *h = draft_.header(node);
                     DraftNodeInit base;
                     base.dataType              = h->dataType;
