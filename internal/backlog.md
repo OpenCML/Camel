@@ -4686,3 +4686,26 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   ```
   **性质**：**记录页被写坏**，不是代码缺陷；但这说明**写这些页的那条路径会把 `0` 变成 NUL**——**根因没定位**（今晚没再复现）。**下次谁再看到记录页里有怪字符，先按字节查 0x00。**
   **另**：全仓 `.npy` 夹具（37 个）与图片/字体里有 NUL 是**它们的正常内容**，不是事故——扫描时别把它们算进来。
+
+- **`C-1208-395`（12-08 夜，宿主上有 21 小时前留下的孤儿进程占着探针槽锁）：**
+  ```
+  宿主 tangshan88：pid 3975961  ppid 1（孤儿）  起于 2026-12-08 00:58，已跑 21h16m
+    bash -c eval "$(CAMEL_SLOT_DIR='/home/zjwei/hs-probe/slots' bash /home/zjwei/camel-work/bin/host-slots.sh take build --print-fd)" …
+  占的锁：/home/zjwei/hs-probe/slots/build-1.lock（0 字节，00:58 建）
+  ```
+  **性质**：`hs-probe/` 是**探针**目录（不是真 `.slots/`），所以它今晚没有挡过合并批；但它**证明 `take` 失败/中断路径会留下持锁的孤儿**，而探针目录没人回收。**真槽 `.slots` 里没有 `.lock` 文件**（锁是目录级 flock），所以“看不看得见持锁者”取决于 lock 的形态。
+  **处置**：报决策者（工具主人）；我的默认做法是**只报不杀**（它不占真槽，且杀别人的孤儿要按铁律 11 用记录过的 PID）。
+  另：`merge-seat-2` 树里有三条**陈旧 `HELD` 记录**（最新 11:09，`pid=809461 since=2026-12-08T03:08:51Z`，11 小时前），已让合并位核“陈旧记录会不会影响 `-Cancel` 判定”，不影响就不动。
+
+- **`C-1208-396`（12-08 夜，`core-operator-uri` 只改了一半协议名，合并批在宿主重生成一步拦下）：**
+  ```
+  宿主 .err:
+    error[SemanticDiag::NativeDeclarationNotLoaded]: The declaration 'i32' names the operator ':op/bftoi',
+      which no loaded module implements.  --> /tmp/camel-doc-lib-T1vVLs/prelude.cml:638:1
+    error[SemanticDiag::ImportedModuleHasErrors]: Cannot import module 'prelude': it has errors
+      at registeredOperators (scripts/stdlib-reference.mjs:2288)
+  读数：lane 侧 prelude.cml  `std:op/` 119 行、`#op(':op/…')` 75 行；尖（未改）`std:op/` 0 行、`#op(':op/…')` 194 行
+  注册侧已统一到 camel::core::kCoreOperatorProtocol（= "std"，operator_names.h:59）：builtin.cpp:497/748、builtin_semantics.cpp:605、globals.h:22
+  ```
+  **性质**：**改名不完整**——注册侧全走 `std:`，prelude 那 75 条仍声明 `:op/…` ⇒ 声明找不到实现；文档生成器加载 `prelude` 撞第一条（`:op/bftoi`）就停。**`builds 1` 的 468 s 记成本，不进红账。**
+  **处置**：批已挂起等车主补齐 prelude 并**在自己树上跑一次 `stdlib-reference`** 再交回；判据是 `registeredOperators` 能走完 + `grep -c` 前后两列 + 全 `src/stdlib` 的 `#op(':op/` 残留数。
