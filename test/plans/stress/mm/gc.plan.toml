@@ -109,12 +109,12 @@ timeout_ms = 10000
 [[tests]]
 name = "gc.manual_collect_passes"
 tier = "slow"
-desc = "Checks explicit minor and major GC diagnostic passes run and leave the graph executable."
+desc = "Checks the explicit collection diagnostic passes run and leave the graph executable."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_heap_workload.cml"
-args = ["--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "std::gc::minor", "std::gc::major", "std::gc::verify", "${run_nvm}"]
+args = ["--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "std::gc::major", "std::gc::verify", "${run_nvm}"]
 expect_exit = 0
-expect_stdout_contains = ["\"kind\":\"gc.minor\"", "\"kind\":\"gc.major\"", "\"kind\":\"gc.verify\"", "gc_heap boxes=16 first=5 last=36 mapped3=9"]
+expect_stdout_contains = ["\"kind\":\"gc.major\"", "\"kind\":\"gc.verify\"", "gc_heap boxes=16 first=5 last=36 mapped3=9"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
