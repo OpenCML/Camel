@@ -4526,3 +4526,17 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **① `libcamel` 注册表拆分（S2）**：派工写的判据是“55 处 `PassKernel` 静态对象改宏”，**基上已经做完**——`check-pass-kernel-registrations --list-all` 报 `0 object(s) register a pass while the library loads`、`ceiling in the baseline: 0`、`CAMEL_PASS_KERNEL(` 65 处、`registerPassKernel(` 17 处、四件生成面已在库 ⇒ **这条活是“已经做完的活”**（铁律 19 最后一问）。真正还缺的是：`camel_install_kernel/std/compiler` 三个入口、`camel::boot()`、`scripts/gen-registrations.mjs`（现只有窄的 `generate-pass-kernel-registry.mjs`）、编译器服务合并（`module_source.cpp:118` + 两处 `pass_declarations`）、`--time-phases compiler_load`（全树 **0 命中**）、`camel_module_create_<名>` 转调（39 处）⇒ **按这个序做**。
   **② 同一件活的第二个读数是设计面**：`docs/design/architecture` 的 S2 示例与本树不符两处（`src/kernel/builtin` 属 S1 未进内核、`src/stdlib/std/fvm/include` 本树不存在）；**按树写、不改设计文档**，记缺陷待设计者修。
   **教训**：判据要在派工前量一次；**判据若在基上已经成立，这条活不是干活的地方**。今晚两次（本条与 `loop-slot-builder-2` 的 12 小时上限）都是“先量再派”省下来的。
+
+- **`C-1208-378` 补记（12-08 夜，读完死点后：**标签推不动不是被拒，是钩子在 tag 这条路上停住；而补推入口对已发布的 job 也无效**）：**
+  **① 三次失败的原文一致**（`worker.log`）：`the tag push, try 1/2/3 of 3: the publish-tag step ran past its limit of 120 s and its process tree was ended`，最后一句 `develop is afc3d3ba7291, but the tag promotion/157 did not reach origin: push it by hand, or the next promotion counts from the reports directory`。
+  **② 补推入口被封**：`node scripts/promote.mjs publish --job 20261208-122653-afc3d3ba` ⇒ `[verdict] refused: it already published afc3d3ba7291`、`… is not published: it already published afc3d3ba7291`——**它发现该 job 已 publish 过，直接拒绝、连 tag 段都没进**（所以“157 可补推”这条假设不成立）。
+  **③ 死点（比“失败”有用）**：每次 try 里钩子只输出两行就停住，再没有 `To github.com …`：
+  ```
+  [publish-tag] git -C "D:\Projects\Camel-wt\merge-seat-1" push origin refs/tags/promotion/157
+  process-traces: refs/tags/promotion/157 adds no non-merge commit no remote holds; nothing judged
+  moved-entries: refs/tags/promotion/157 reads afc3d3ba72…..afc3d3ba72… (ls-remote tip 0000000000000000…, integration afc3d3ba72)
+  ```
+  之后 120 s 无新行、无报错 ⇒ **卡在钩子后续检查或真正的网络推送，不是被拒**。**对照**：同一晚 record 分支的推送在同一棵树上几十行、几秒完成 ⇒ **差异点是“推的是 tag 不是 branch”**。
+  **④ 可检验的假设（不做结论）**：`moved-entries` 对 tag 拿到 `tip 0000…`（远端没有该 tag）与 `integration afc3d3ba72`；若它之后有检查要读“远端 tip 与本地的范围”，对 tag 会退化成等一个不可满足的条件。**验证办法是给钩子加一个 tag 形状的自测（把 `refs/tags/…` 喂进 stdin），不是靠重推。**
+  **⑤ 现状**：远端有 `150…153`，缺 **`130`/`154`/`155`/`156`/`157`**；本地 `promotion/157 = afc3d3ba72…` 存在。**没有手工推标签**（铁律：标签是“读了哪颗尖”的唯一机器可读记录，手工推会绕过发布入口）。
+  **⑥ 记录面那一笔不是手推的**：`d539d7ffad` 是这轮 job 自己推的——`[publish-records] git … push origin d539d7ffad…:refs/heads/integration`、`[publish] the records of promotion 157 landed on integration as d539d7ffad9f`；`develop` 没被带上去（仍 `afc3d3ba72`），符合“develop 只在发布时快进”。
