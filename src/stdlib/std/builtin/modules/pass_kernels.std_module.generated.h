@@ -38,7 +38,6 @@ void camelRegisterPass_gcBlocksKernel(); // src/stdlib/std/gc/gc_passes.cpp
 void camelRegisterPass_gcConfigKernel(); // src/stdlib/std/gc/gc_passes.cpp
 void camelRegisterPass_gcForeignResourceKernel(); // src/stdlib/std/gc/gc_passes.cpp
 void camelRegisterPass_gcMajorKernel(); // src/stdlib/std/gc/gc_passes.cpp
-void camelRegisterPass_gcMinorKernel(); // src/stdlib/std/gc/gc_passes.cpp
 void camelRegisterPass_gcPoisonKernel(); // src/stdlib/std/gc/gc_passes.cpp
 void camelRegisterPass_gcRememberedSetKernel(); // src/stdlib/std/gc/gc_passes.cpp
 void camelRegisterPass_gcSnapshotKernel(); // src/stdlib/std/gc/gc_passes.cpp
@@ -81,7 +80,7 @@ void camelRegisterPass_typeIdentityKernel(); // src/stdlib/std/selftest/selftest
 namespace std_module {
 
 /// The number of kernels this table carries.
-constexpr std::size_t kernelCount() { return 61; }
+constexpr std::size_t kernelCount() { return 60; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from the std module's load entry (GlobalsBuiltinModule::load); the kernels register nothing while the library loads.
