@@ -292,87 +292,92 @@ class Walker {
             memo.emplace(ref, h.h);
             return h.h;
         }
-        switch (node->kind) {
-        case GCNodeKind::Oper: {
-            const camel::core::OperId oper = graph.nodeBodyAs<GCOperBody>(ref)->oper;
-            const auto &table              = camel::core::OperatorTable::instance();
-            h.str(table.uri(oper));
-            const std::optional<camel::core::OperatorTraits> traits = table.find(oper);
-            h.u64(camel::core::operatorTraitBits(traits));
-            break;
-        }
-        case GCNodeKind::Bind:
-            // The target graph is named by an id of the program, which is not part of a block's
-            // content; the number of captures is.
-            h.u64(graph.withInputsOf(ref).size());
-            break;
-        case GCNodeKind::Data: {
-            if (node->dataIndex < 0 && graph.staticArea() != nullptr) {
-                const camel::core::type::Type *type = node->dataType();
-                // The bits of the slot, read as the value: for a constant the static area holds the
-                // value itself, and this reads it, it does not name where it was put.
-                const slot_t bits = graph.staticArea()->get<slot_t>(size_t(-node->dataIndex));
-                if (type != nullptr && type->isGCTraced() &&
-                    type->code() == camel::core::type::TypeCode::Function) {
-                    // A constant that is a function value has no text, so its content is read as
-                    // what it holds: the canonical form of the callee, and then its captures, each
-                    // by the rules this walk reads a constant by -- a block's identity is its
-                    // content and its place in the canonical form, and the captures are part of
-                    // what a function value is.
-                    h.str("function");
-                    const bool comparable = hashFunctionContent(h, bits);
-                    // Where in the canonical walk this constant sits: a constant's identity is the
-                    // structure's, and a position in the walk the structure fixes is part of it,
-                    // while the slot it was allocated in is not.
-                    h.u64(static_cast<uint64_t>(dataOrdinals_.back()++));
-                    if (!comparable) {
-                        // Content that cannot be read -- a capture that is an identity, or a
-                        // closure that reaches itself -- is not compared with anything: the name
-                        // keeps the position and says so, so two such blocks are never merged on a
-                        // claim that their contents are equal. That is what "not in the content
-                        // dedup" means here, and it is a decision, not a fallback: a wrong merge is
-                        // worse than a missed one.
-                        h.str("not-comparable");
-                    }
-                } else if (type != nullptr && type->isGCTraced()) {
-                    if (auto *object =
-                            camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(bits)) {
-                        std::ostringstream text;
-                        object->print(text, type);
-                        h.str(text.str());
+        // `viewKindOf(Dead)` answers `Data`: a place the graph removed holds no kind in the view,
+        // so it is turned away here rather than read as a constant by the `Data` arm below.
+        if (graph.view().contains(ref)) {
+            switch (graph.view().kindOf(ref)) {
+            case camel::graph::NodeKind::Oper: {
+                const camel::core::OperId oper = graph.nodeBodyAs<GCOperBody>(ref)->oper;
+                const auto &table              = camel::core::OperatorTable::instance();
+                h.str(table.uri(oper));
+                const std::optional<camel::core::OperatorTraits> traits = table.find(oper);
+                h.u64(camel::core::operatorTraitBits(traits));
+                break;
+            }
+            case camel::graph::NodeKind::Bind:
+                // The target graph is named by an id of the program, which is not part of a block's
+                // content; the number of captures is.
+                h.u64(graph.withInputsOf(ref).size());
+                break;
+            case camel::graph::NodeKind::Data: {
+                if (node->dataIndex < 0 && graph.staticArea() != nullptr) {
+                    const camel::core::type::Type *type = node->dataType();
+                    // The bits of the slot, read as the value: for a constant the static area holds
+                    // the value itself, and this reads it, it does not name where it was put.
+                    const slot_t bits = graph.staticArea()->get<slot_t>(size_t(-node->dataIndex));
+                    if (type != nullptr && type->isGCTraced() &&
+                        type->code() == camel::core::type::TypeCode::Function) {
+                        // A constant that is a function value has no text, so its content is read
+                        // as what it holds: the canonical form of the callee, and then its
+                        // captures, each by the rules this walk reads a constant by -- a block's
+                        // identity is its content and its place in the canonical form, and the
+                        // captures are part of what a function value is.
+                        h.str("function");
+                        const bool comparable = hashFunctionContent(h, bits);
+                        // Where in the canonical walk this constant sits: a constant's identity is
+                        // the structure's, and a position in the walk the structure fixes is part
+                        // of it, while the slot it was allocated in is not.
+                        h.u64(static_cast<uint64_t>(dataOrdinals_.back()++));
+                        if (!comparable) {
+                            // Content that cannot be read -- a capture that is an identity, or a
+                            // closure that reaches itself -- is not compared with anything: the
+                            // name keeps the position and says so, so two such blocks are never
+                            // merged on a claim that their contents are equal. That is what "not in
+                            // the content dedup" means here, and it is a decision, not a fallback:
+                            // a wrong merge is worse than a missed one.
+                            h.str("not-comparable");
+                        }
+                    } else if (type != nullptr && type->isGCTraced()) {
+                        if (auto *object =
+                                camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(
+                                    bits)) {
+                            std::ostringstream text;
+                            object->print(text, type);
+                            h.str(text.str());
+                        } else {
+                            h.str("null");
+                        }
                     } else {
-                        h.str("null");
+                        h.u64(static_cast<uint64_t>(bits));
                     }
-                } else {
-                    h.u64(static_cast<uint64_t>(bits));
                 }
+                break;
             }
-            break;
-        }
-        case GCNodeKind::Func:
-        case GCNodeKind::Call: {
-            if (GCGraph *callee = program_.calleeOf(graph, ref)) {
-                // By the callee's form and never by its name: a function's name is spelling.
-                h.u64(hashGraph(callee));
+            case camel::graph::NodeKind::Func:
+            case camel::graph::NodeKind::Call: {
+                if (GCGraph *callee = program_.calleeOf(graph, ref)) {
+                    // By the callee's form and never by its name: a function's name is spelling.
+                    h.u64(hashGraph(callee));
+                }
+                break;
             }
-            break;
-        }
-        case GCNodeKind::Loop: {
-            // All three fields of the payload are the loop: its form, where its elements come
-            // from, and how many values it collects. Its body and condition are regions of this
-            // graph and their nodes are hashed with it; these three are the loop's own bytes, and
-            // leaving two of them out is half a fingerprint.
-            const auto *body = graph.nodeBodyAs<GCLoopRef>(ref);
-            h.u64(static_cast<uint64_t>(body->kind));
-            h.u64(static_cast<uint64_t>(body->iterableForm));
-            h.u64(body->collectionCount);
-            break;
-        }
-        case GCNodeKind::Brch:
-            h.u64(graph.nodeBodyAs<GCBrchBody>(ref)->armCount);
-            break;
-        default:
-            break;
+            case camel::graph::NodeKind::Loop: {
+                // All three fields of the payload are the loop: its form, where its elements come
+                // from, and how many values it collects. Its body and condition are regions of this
+                // graph and their nodes are hashed with it; these three are the loop's own bytes,
+                // and leaving two of them out is half a fingerprint.
+                const auto *body = graph.nodeBodyAs<GCLoopRef>(ref);
+                h.u64(static_cast<uint64_t>(body->kind));
+                h.u64(static_cast<uint64_t>(body->iterableForm));
+                h.u64(body->collectionCount);
+                break;
+            }
+            case camel::graph::NodeKind::Brch:
+                h.u64(graph.nodeBodyAs<GCBrchBody>(ref)->armCount);
+                break;
+            default:
+                break;
+            }
         }
         memo.emplace(ref, 0);
         std::vector<gc_node_ref_t> children;

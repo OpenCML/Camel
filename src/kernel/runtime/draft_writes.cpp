@@ -16,6 +16,8 @@
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/graph_txn.h"
 
+#include "graph/graph_view.h"
+
 #include <algorithm>
 #include <mutex>
 #include <optional>
@@ -72,26 +74,27 @@ bool isVarParam(const type::FunctionType *funcType, bool isWith, size_t index) {
 /// Only `isWrittenInPlace` below asks it: the question is about one argument, the answer a pass
 /// wants is about one value, so the finer one stays here rather than on the draft's surface.
 bool isWrittenArgument(const GraphDraft &draft, gc_node_ref_t user, bool isWith, size_t index) {
-    const DraftNodeHeader *h = draft.header(user);
-    if (!h) {
+    // `viewKindOf(Dead)` answers `Data`, and a place the draft removed is not a node of the view:
+    // it is asked about first, so the arms below are reached only by nodes that hold a kind.
+    if (!draft.view().contains(user)) {
         return false;
     }
-    switch (h->kind) {
-    case GCNodeKind::Oper: {
+    switch (draft.view().kindOf(user)) {
+    case camel::graph::NodeKind::Oper: {
         const auto *body = reinterpret_cast<const GCOperBody *>(draft.payloadOf(user).data());
         // The operator's resource declaration is the truth (design principles 3.3); its
         // signature's `var` parameters are checked against it when it is registered.
         return camel::core::OperatorTable::instance().writesOperand(body->oper, isWith, index);
     }
-    case GCNodeKind::Func: {
+    case camel::graph::NodeKind::Func: {
         const auto *callee = draft.calleeGraphOf(user);
         return callee && isVarParam(callee->funcType(), isWith, index);
     }
-    case GCNodeKind::Loop:
+    case camel::graph::NodeKind::Loop:
         // The With inputs are the captures of the loop's graphs: a variable among them may be
         // written by the body. The Norm inputs (the array, the first values) are values.
         return isWith;
-    case GCNodeKind::Call: {
+    case camel::graph::NodeKind::Call: {
         // The first with input is the callee; the others are its with arguments.
         const auto withInputs = draft.withInputsOf(user);
         if (withInputs.empty() || (isWith && index == 0)) {
