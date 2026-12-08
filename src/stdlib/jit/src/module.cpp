@@ -23,7 +23,7 @@
 #include "src/stdlib/jit/src/compile_pass.h"
 #include "src/stdlib/jit/src/jit_exec.h"
 
-#include "src/stdlib/std/fvm/fastvm.h"
+#include "camel/fvm/schedule.h"
 
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
