@@ -29,7 +29,6 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/enum.h"
-#include "camel/passes/opt/inline.h"
 #include "camel/runtime/branch_draft.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_inline.h"
