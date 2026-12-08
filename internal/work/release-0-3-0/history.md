@@ -864,3 +864,14 @@ C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `pre
 - **`node_operator.h` 的命名分歧留档**：未落那条判 `node_operator_transforms.h`（8/9 读者是来拿算子读法），已落那条用 `node_operator_view.h`（强调“给读者看的那一面”）；两条理由都成立，以已落为准。
 - **`check-doc-links` 的前提被纠正**：它**早就在核符号**（`--citations`，932/932 verified）；洞只在“限定名只看最后一个分量”。加严后全尖只有 2 条真死名（`jvp.cpp:3299`、`split.cpp:241` 的 `nodevm.cpp#NodeVM::call`，而 `nodevm.cpp` 里没有 `NodeVM`）。替换按量到的写：`nodevm.cpp#NodeVMSchedPass::run`（`nodevm.h:32` 声明、`nodevm.cpp:491` 定义、`780-784` 读第一个 `with` 输入）。
 - **树的归属串过一次**：回收车道的提交 `f010a231af` 落在了另一条车道刚起的枝上（两车与 `fault-isolation` 共用过 `transforms-skeleton`）。处置：`branch -f lane/release-0-3-0-readings-reclaim-retention f010a231af` 归位、被误落的枝复位到 `bdd1434d12`；此后每条车道只用自己那棵树。
+
+### 2026-12-09 凌晨（协调者） 晋级 158 发布；批 4'' 三轮；两条新红定因
+
+- **晋级 158 发布**：`develop` 从 `afc3d3ba72` → **`d4f6b7e5d9`**（与测量尖逐字相等、`--is-ancestor develop integration` 为真）。账：`8158 例 / 红 111 / 新红 2 / 消失 0 / 0-of-8 重跑转绿`；`5` 例判不了（宿主没拿到 CPU 读数）、1 例 SIGSEGV 是旧红。**publish 第一次被拒**，原文 “no card on **the integration tip it would build on** owns …” ⇒ **它读的是它要建的那颗尖的卡表**；把两行推上尖后第二次一次过。**新红认领的时序＝卡表先到尖、再 publish。**
+- **`promotion/158` 标签没推上 origin**（与 157 同形）：判成 `new red` 就没有 tag，发布了也可能没推。**不手工推、不修工具**，只记账。
+- **批 4'' 三轮红，是同一件事的三层**：① `NativeDeclarationNotLoaded`（`:op/bftoi` 名字没改到）② `std:op/itol`（注册侧错位：执行器工厂已搬到运行时安装入口）③ **`NativeDeclarationForeignOperator`（改名划过界**：`rulesets/jvp.cml` 8 行 + `transpose.cml` 11 行被一并加上 `std:`，判成“两个模块声明同一算子”）。判据固化：**只有跨模块共享那张表里的算子带 `std:`，本模块声明自己实现的留在自己的协议里**（期望 `#op('std:` 计数 prelude 236 / rulesets 0 / 0 / std.cml 7）；排查顺序 **表里有没有 → 短路有没有兜 → 工厂在哪一层 → 哪些文件该带前缀**。
+- **两条新红的归因都不在车道身上**：`permissions.nondeterministic_needs_grant` —— 尖上 `exit 0`、stderr 空、`ungranted=-4` 说明内核真跑了 ⇒ **`#nondeterministic` 这个事实没到调用点**（功能没写完，`builder_call.cpp` 读到 `false`）。`grad_unexpanded_specialize.macro_simplify.nvm` —— **不是断言红，是 CPU 余量红**（答案全对、verify 通过），`class=assertion` 是 `promote.mjs` 凡 `verify_ms>0` 一律这么写的误名。
+- **CPU 余量这条的台阶查清了**：晋级 131 第二趟（尖 `f555af72`）`cpu_ms` 126.708 → 1063.539（8.4×）、`cpu/child` 0.90 → 6.43，而**墙钟没涨**（197.6 → 196.0）⇒ **多出来的线程在空转**。步前 107 趟 125.6–210、步后 49 趟中位 716.1、最高 1584.9，**1500 的余量线落在带内**，136 与 158 两次越线、137 擦线过。**决策者裁：不加余量**（4 倍余量正是抓空转的报警），挂归因卡下当已知红、不挡发布；**同一颗提交两次读数可差 1.75×**（1204 vs 2104）。
+- **`undefined reference to camel::boot()` 的真因**：不是反向依赖——`add_library(libcamel SHARED ${CAMEL_LAYOUT_ALL_OBJECTS})`，`lib_std` 是编进 libcamel 的块对象库；**块源按 `src/stdlib/std` 的子目录 glob，块自己的顶层目录没有任何 glob 命名**，新文件 `install.cpp` 坐在那里 ⇒ 全树没有 `boot()` 的定义。修法 +3 行 glob。
+- **`task-7`（55 处转宏）在尖上已成立**：`src` 下旧写法 `git grep` 归零，55/62 的账是“文件级 55 + 写在声明下一行的 6 + 内核 `std:run` 1”，生成表即权威名单。`test/**` 还有 117 处是**测试模块自己的遍**，等模块表进生成器时一起转，不硬转。
+- **回收读数**：整根 dry **2268 目录 / 47,376 MB**，结构是**同一批 189 个旧 run 被复制进 12 份阅读**（每份 3,948 MB）；第一批把函数根收窄到那一份阅读跑（`189 目录/3948 MB + 16 文件/53 MB`，`16×12 = 192` 与 production dry 对上），**读数逐份一致才放下一批**。
