@@ -33,6 +33,10 @@
  *   node scripts/promote.mjs publish --job <id> [--state-dir <dir>] [--no-verify-publish]
  *   node scripts/promote.mjs run --job <id> --state-dir <dir>        (what `start` launches)
  *
+ * A promotion is started in a seat tree checked out at the measured commit; the main checkout is not
+ * used to start one -- it is refused when its verdict tools are not the measured commit's, naming the
+ * files that differ.
+ *
  * `publish` is the publish step of a finished job that was started without --publish, run on the
  * reading the job already has instead of measuring again. It publishes what `start --publish` would
  * have, with the job's own publish command and settings, and refuses (exit 2, one sentence) a job
@@ -62,7 +66,9 @@
  *                           `--list-cases` prints it (default: the runner over test/plans and the perf and
  *                           stress directories the tree has); tells a case that left the layer from one that is gone
  *   --accept-missing <names>  comma-separated `plan/case` names that the previous reading had and
- *                           this one may lack because they were deleted on purpose; the record lists them
+ *                           this one may lack, confirmed by the caller on the spot: the record lists
+ *                           them. A name the tree's `test/selection/moved-entries.json` declares
+ *                           removed needs no argument -- that file already says the entry left
  *   --cleanup <command>     drops the remote run of {worktree}; used when a job ends abnormally
  *   --publish-command <c>   publishes {sha} to develop from {worktree}
  *   --publish-worktree <p>  the tree the publish runs in (default: mergeWorktree of the local settings)
@@ -899,6 +905,24 @@ function movedEntries(tree) {
 }
 
 /**
+ * The names the tree's own `test/selection/moved-entries.json` declares removed, `old full name ->
+ * why`. One declaration, one reading: the table already says an entry left and why, so a promotion
+ * that reads the `new` half of it (a rename) has no reason to make the operator repeat the `removed`
+ * half on the command line. A row with both a `new` name and `removed` is a contradiction the table's
+ * own check refuses; here it is read as a move, because a successor is the stronger statement.
+ */
+function removedEntries(tree) {
+    const file = path.join(tree, 'test', 'selection', 'moved-entries.json')
+    const removed = new Map()
+    if (!fs.existsSync(file)) return removed
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8'))
+    for (const entry of doc.entries || []) {
+        if (entry.old && entry.removed === true && !entry.new) removed.set(entry.old, String(entry.why || '').trim())
+    }
+    return removed
+}
+
+/**
  * Every case the plan tree of `tree` holds, whatever tier or kind it is filed under, as the plan
  * runner lists them (`--list-cases`: its own plan loading, sweeps and tier filter, so there is no
  * second reading of the tree here). The default asks for `--tier all` over the whole tree and over
@@ -1270,20 +1294,45 @@ async function runWorker(flags) {
     updateJob(dir, { worker: { pid: process.pid, start: startTimeOf(process.pid) } })
 
     let ended = false
-    const abnormal = (why) => {
+    // Which phase the worker is in, kept here so the line a signal writes can name it: `job.json` is
+    // written by several steps, and the one thing a process that is about to die cannot do is read
+    // them back.
+    let phaseNow = null
+    const abnormal = (why, ending) => {
         if (ended) return
         ended = true
         const job = readJob(dir)
         children.killAll()
         if (job && !TERMINAL.has(job.phase)) {
             cleanupRemote(dir, job)
-            updateJob(dir, { phase: 'failed', failedPhase: job.phase, error: why, endedAt: new Date().toISOString(), children: [] })
+            updateJob(dir, {
+                phase: 'failed',
+                failedPhase: job.phase,
+                error: why,
+                endedAt: new Date().toISOString(),
+                children: [],
+                // What the signal path adds: which phase it was in, which signal, when, and what it had
+                // running. `phase: failed` alone says the job did not finish, not where it stopped.
+                ...(ending ? { ended: ending } : {}),
+            })
         }
         releaseLock(lockDir, id)
     }
     for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
         process.on(signal, () => {
-            abnormal(`worker received ${signal}`)
+            // Written before the exit, because the exit is what loses it: a worker ended by a signal
+            // used to leave its log's last line as whatever the phase was doing, and the phase in
+            // `job.json` as the one that never advanced -- so where it died could only be inferred by
+            // counting which sections the log lacked.
+            const live = [...children.live.values()]
+            const ending = {
+                signal,
+                phase: phaseNow || 'none',
+                at: new Date().toISOString(),
+                child: live.length ? live.map((one) => `${one.pid}${one.label ? ` (${one.label})` : ''}`).join(', ') : 'none',
+            }
+            appendLog(dir, `[ended] phase=${ending.phase} signal=${ending.signal} at=${ending.at} child=${ending.child}`)
+            abnormal(`worker received ${signal}`, ending)
             process.exit(2)
         })
     }
@@ -1296,6 +1345,7 @@ async function runWorker(flags) {
 
     const beat = setInterval(() => updateJob(dir, {}), config.heartbeatInterval * 1000)
     const setPhase = (phase) => {
+        phaseNow = phase
         appendLog(dir, `[phase] ${phase}`)
         const job = readJob(dir)
         updateJob(dir, { phase, phases: { ...(job?.phases || {}), [phase]: { startedAt: new Date().toISOString() } } })
@@ -1474,6 +1524,11 @@ async function runWorker(flags) {
         // (they left the layer), and cases found again under a new name.
         const leftLayer = []
         const renamedCases = []
+        // Cases the tree's own table declares removed, with the reason it gives: they are not absent
+        // from the reading, they are gone from the tree on purpose, and the reading is complete without
+        // them. Kept as `{ case, why }` so the record can say who left and why, the way `--accept-missing`
+        // names the ones the caller confirmed.
+        const declaredRemoved = []
         // The plan tree's layer for each case, as the runner lists it: what tells a red of a layer this
         // reading adds (a first reading of it) from a red of a layer both readings held (new).
         let inTree = new Map()
@@ -1503,8 +1558,14 @@ async function runWorker(flags) {
             // an entry name carries dots of its own (`editview.block_type_not_a_function`). A hit on the
             // two-part name gets its back end put back, because the entry moved and its copies did not.
             const moved = movedEntries(tree)
+            const removed = removedEntries(tree)
             const movedTo = (name) => movedTarget(moved, name, runner.isBackEndName)
-            const lost = absent.filter((name) => {
+            // The declaration is read before anything else: a name the tree says it removed is gone on
+            // purpose, whatever else the reading could call it.
+            const declaredRemovedNames = absent.filter((name) => removed.has(name))
+            for (const name of declaredRemovedNames) declaredRemoved.push({ case: name, why: removed.get(name) })
+            const undeclared = absent.filter((name) => !removed.has(name))
+            const lost = undeclared.filter((name) => {
                 const to = movedTo(name)
                 if (to && present.has(to.replace('/', '\t'))) {
                     renamedCases.push(`${name} -> ${to}`)
@@ -1528,9 +1589,13 @@ async function runWorker(flags) {
                     return false
                 })
             }
-            if (leftLayer.length || renamedCases.length) {
-                appendLog(dir, `[absent] ${renamedCases.length} found under a new name, ${leftLayer.length} left this layer (still in the plan tree), ${gone.length} gone`)
+            if (leftLayer.length || renamedCases.length || declaredRemoved.length) {
+                appendLog(
+                    dir,
+                    `[absent] ${renamedCases.length} found under a new name, ${leftLayer.length} left this layer (still in the plan tree), ${declaredRemoved.length} removed by the tree's own declaration, ${gone.length} gone`,
+                )
                 for (const entry of leftLayer) appendLog(dir, `[absent] left the layer: ${entry.case}${entry.now === entry.case ? '' : ` (now ${entry.now})`}, tier ${entry.tier || '?'}`)
+                for (const entry of declaredRemoved) appendLog(dir, `[absent] removed by declaration: ${entry.case} -- ${entry.why || 'the table gives no reason'}`)
             }
             absent.length = 0
             absent.push(...gone)
@@ -1538,7 +1603,7 @@ async function runWorker(flags) {
                 const shown = absent.slice(0, 40).join(', ')
                 problems.push(
                     `${absent.length} case(s) of promotion ${previous.n}'s reading are absent from this one: ${shown}${absent.length > 40 ? `, and ${absent.length - 40} more` : ''}` +
-                        ' (deleted on purpose? name them with --accept-missing)' + (listingFailed ? `; ${listingFailed}, so no case could be told to have left the layer` : ''),
+                        ' (deleted on purpose? name them with --accept-missing, or declare the removal in test/selection/moved-entries.json -- a name that table already declares removed needs no argument)' + (listingFailed ? `; ${listingFailed}, so no case could be told to have left the layer` : ''),
                 )
             }
         }
@@ -1851,6 +1916,7 @@ async function runWorker(flags) {
                 : {}),
             ...(renamedCases.length ? { renamed_cases: renamedCases } : {}),
             ...(leftLayer.length ? { left_this_layer_cases: leftLayer } : {}),
+            ...(declaredRemoved.length ? { declared_removed_cases: declaredRemoved } : {}),
             red_table: `${config.reports}/${redsName}`,
             red_table_rows: red.size,
             // The path inside the record branch, and the branch that carries it: the times are not in
@@ -2245,7 +2311,7 @@ async function publishLater(flags) {
     if (!reap(root, id)) fail(2, `no job '${id}' under ${root}`)
     // The lock is the running job's own while it runs; a job that is not finished is refused first.
     const early = readJob(dir)
-    if (early.phase !== 'done') refuse(`it is not finished (phase ${early.phase})`)
+    if (early.phase !== 'done') refuse(`it is not finished (phase ${early.phase}${early.ended ? `: the worker was ended by ${early.ended.signal} in phase ${early.ended.phase}` : ''})`)
 
     const got = acquireLock(lockDir, { jobId: id, pid: process.pid, start: startTimeOf(process.pid) }, holderAlive(root))
     if (!got.ok) fail(3, `a promotion is running (${got.holder?.jobId ?? 'its lock is being taken'}): node scripts/promote.mjs status ${got.holder?.jobId ?? ''}`.trim())
@@ -2270,7 +2336,37 @@ async function publishLater(flags) {
         } catch {
             record = null
         }
-        const unaccepted = job.newReds || []
+        const measuredNew = job.newReds || []
+        // The measurement judged its reds against the card table of the tip it measured, which cannot
+        // hold the card written after that reading. The publish reads the same table on the integration
+        // tip it is about to build on, so a card written since the reading counts here, and the sha it
+        // was read at is written into the record: whether a red had a card, and where that card was
+        // read, are both checkable afterwards.
+        let unaccepted = measuredNew
+        let cardsReadAt = null
+        let cardsError = null
+        if (measuredNew.length > 0) {
+            const read = cardsAtPublish(config, repo, dir)
+            if (read.error) cardsError = read.error
+            else {
+                cardsReadAt = read.sha
+                const caseRunner = await import('../test/tools/run-tests.mjs')
+                const cardOfCase = cardsByCase(read.rows, caseRunner.isBackEndName)
+                // The job names a red the way a record reads it (`plan test`), and the card functions
+                // take the key a table is written with (`plan<TAB>test`): one conversion, once, here.
+                const measured = measuredNew.map((one) => String(one).replace(' ', '\t'))
+                const sayKey = (key) => String(key).replace('\t', ' ')
+                const judged = knownByCardOf(measured.slice().sort(), cardOfCase, caseRunner.isBackEndName)
+                for (const row of judged.knownByCard) {
+                    appendLog(dir, `[card] publish: ${sayKey(row.case)}: known by the card ${row.card} read at ${read.sha.slice(0, 12)}`)
+                }
+                appendLog(
+                    dir,
+                    `[card] publish: ${measured.length - judged.newReds.length} of ${measured.length} new red(s) owned by a card read at ${read.sha.slice(0, 12)}; ${judged.newReds.length} unowned`,
+                )
+                unaccepted = judged.newReds.map(sayKey)
+            }
+        }
         let previous = null
         if (record) {
             try {
@@ -2307,7 +2403,8 @@ async function publishLater(flags) {
         const why =
             job.published ? `it already published ${job.published.sha.slice(0, 12)}`
             : notWhole ? 'its reading is not a complete reading of the whole fast layer (no usable promotion record)'
-            : unaccepted.length > 0 ? `it found ${unaccepted.length} new red(s)`
+            : cardsError ? cardsError
+            : unaccepted.length > 0 ? `it found ${unaccepted.length} new red(s), and no card on the integration tip it would build on owns ${unaccepted.join(', ')}`
             : previous.error ? previous.error
             : previous.n > 0 && layerChange(previous, record.tier).refusal ? layerChange(previous, record.tier).refusal
             : notFastForward(config, repo, developBefore, tip)
@@ -2319,7 +2416,7 @@ async function publishLater(flags) {
             // What `start --publish` writes into the record at the same point.
             fs.writeFileSync(
                 recordPath,
-                JSON.stringify({ ...record, pushed_as: config.develop, develop_before: developBefore, pushed_develop_sha: tip, published_by: 'promote.mjs publish, after the measurement' }, null, 2) + '\n',
+                JSON.stringify({ ...record, cards_read_at: cardsReadAt, pushed_as: config.develop, develop_before: developBefore, pushed_develop_sha: tip, published_by: 'promote.mjs publish, after the measurement' }, null, 2) + '\n',
             )
             const children = new Children(dir)
             const values = { worktree: job.paths.tree, tip, jobs: config.jobs, repo, remote: config.remote, develop: config.develop, sha: tip }
@@ -2372,14 +2469,52 @@ function promotionCardRows(repo, tip, dir, reports) {
         .map((line) => line.trim())
         .filter((line) => CARD_TABLE_NAME.test(line))
         .sort()
-    if (files.length === 0) return []
+    if (files.length === 0) {
+        appendLog(dir, `[card] the card table read at ${String(tip).slice(0, 12)}: ${reports} holds no card table`)
+        return []
+    }
     const file = files[files.length - 1]
     const text = git(repo, ['show', `${tip}:${reports}/${file}`], { allowFailure: true })
     if (!text) return []
     const { rows, refused } = parseCardTable(text)
     for (const why of refused) appendLog(dir, `[card] ${file} refused: ${why}`)
-    if (rows.length > 0) appendLog(dir, `[card] ${rows.length} card statement(s) from ${reports}/${file}`)
+    appendLog(dir, `[card] the card table read at ${String(tip).slice(0, 12)}: ${reports}/${file}, ${rows.length} statement(s)`)
     return rows
+}
+
+/**
+ * The card table at the integration tip a publish builds on, and the sha it was read at, or the
+ * reason it could not be read. A card is written after the reading that finds the red, so the table
+ * that answers "does anything own this red" on the publish is the one on the tip develop is about to
+ * be built on, not the one the measured tree carried. The same table and the same reading as the
+ * measurement uses: only the ref changes. A table that cannot be read is a refusal and not an empty
+ * table -- counting every red as new because the table was missing would look like a card that was
+ * never written.
+ */
+function cardsAtPublish(config, repo, dir) {
+    const remote = config.remote || 'origin'
+    const ref = `${remote}/integration`
+    if (config.fetch) {
+        const fetched = git(repo, ['fetch', '--quiet', remote, `integration:refs/remotes/${remote}/integration`], { allowFailure: true })
+        if (fetched === null) return { error: `the card table at ${ref} could not be read: fetching integration from ${remote} failed` }
+    }
+    const sha = git(repo, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { allowFailure: true })
+    if (!sha) return { error: `the card table at ${ref} could not be read: ${ref} names no commit here` }
+    const listing = git(repo, ['ls-tree', '--name-only', `${sha}:${config.reports}`], { allowFailure: true })
+    if (!listing) return { error: `the card table at ${ref} (${sha.slice(0, 12)}) could not be read: it has no ${config.reports} directory` }
+    const files = listing
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => CARD_TABLE_NAME.test(line))
+        .sort()
+    if (files.length === 0) return { error: `the card table at ${ref} (${sha.slice(0, 12)}) could not be read: ${config.reports} holds no card table` }
+    const file = files[files.length - 1]
+    const text = git(repo, ['show', `${sha}:${config.reports}/${file}`], { allowFailure: true })
+    if (!text) return { error: `the card table at ${ref} (${sha.slice(0, 12)}) could not be read: ${config.reports}/${file} did not come back` }
+    const { rows, refused } = parseCardTable(text)
+    for (const why of refused) appendLog(dir, `[card] ${file} refused: ${why}`)
+    appendLog(dir, `[card] the card table read on the publish at ${ref} ${sha.slice(0, 12)}: ${config.reports}/${file}, ${rows.length} statement(s)`)
+    return { sha, rows, file }
 }
 
 // ---------------------------------------------------------------- dispatch

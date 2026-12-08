@@ -29,7 +29,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { isRedStatus } from './run-tests.mjs'
 import { execFileSync, spawn, spawnSync } from '../../scripts/lib/child-process.mjs'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { acquireLock, killJobProcesses, startTimeOf } from '../../scripts/lib/job.mjs'
 import { killProcessTree } from './kill-tree.mjs'
@@ -282,9 +282,13 @@ function scenario(overrides) {
     return { dir, args, state: path.join(dir, 'state'), file: (name) => path.join(dir, name) }
 }
 
-function promote(sub, args, extra = []) {
+function promote(sub, args, extra = [], env = null) {
     const started = Date.now()
-    const run = spawnSync(process.execPath, [tool, sub, ...extra, ...args], { encoding: 'utf8', timeout: 60000 })
+    const run = spawnSync(process.execPath, [tool, sub, ...extra, ...args], {
+        encoding: 'utf8',
+        timeout: 60000,
+        env: env ? { ...process.env, ...env } : process.env,
+    })
     return { code: run.status, out: String(run.stdout || ''), err: String(run.stderr || ''), ms: Date.now() - started }
 }
 
@@ -861,6 +865,56 @@ if (want('compare')) {
 }
 
 }
+// ---- 2c'''. a removal the tree's own table declares needs no argument on the command line
+if (want('compare')) {
+{
+    // One declaration, one reading: the table already names a removal with its reason, so a promotion
+    // that reads its rename half reads this half too, instead of asking the operator to say the same
+    // thing again on the command line.
+    const declaring = path.join(root, 'repo-declared-removed')
+    fs.cpSync(repo, declaring, { recursive: true })
+    write(
+        path.join(declaring, 'test/selection/moved-entries.json'),
+        JSON.stringify({
+            entries: [
+                { old: 'q/slow', new: 'q/slow_renamed', plan: 'test/plans/q.plan.toml', split: false },
+                { old: 'q/skipped', removed: true, why: 'the entry it ran left the tree and has no successor' },
+            ],
+        }),
+    )
+    const declaringTip = commitAll(declaring, 'declare an entry removed')
+    const s = scenario({ repo: declaring, tip: declaringTip, rows: BASE_ROWS.filter((r) => r.test !== 'skipped') })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    const declaredFiles = reportsOf(job)
+    const declaredRecord = declaredFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(declaredFiles['promotion-5.record.json'], 'utf8')) : {}
+    const declaredList = declaredRecord.declared_removed_cases || []
+    check(
+        'a case the moved-entries table declares removed is let through without an argument',
+        job.phase === 'done' && declaredList.length === 1 && declaredList[0].case === 'q/skipped',
+        `${job.phase} ${job.error} ${JSON.stringify(declaredList)}`,
+    )
+    check(
+        'and the record carries the reason the table gives for it',
+        /has no successor/.test(declaredList[0]?.why || ''),
+        JSON.stringify(declaredList),
+    )
+    // The other half of the pair: the same reading against a tree that declares nothing is refused,
+    // and the refusal keeps pointing at --accept-missing -- the argument stays for the case no table
+    // can speak for.
+    const plain = scenario({ rows: BASE_ROWS.filter((r) => r.test !== 'skipped') })
+    promote('start', plain.args)
+    const refusedDeclared = await until(plain, ended)
+    check(
+        'a case nothing declares removed is still refused, and the refusal keeps the argument hint',
+        refusedDeclared.job.phase === 'failed' &&
+            /q\/skipped/.test(refusedDeclared.job.error || '') &&
+            /--accept-missing/.test(refusedDeclared.job.error || ''),
+        `${refusedDeclared.job.phase} ${refusedDeclared.job.error}`,
+    )
+}
+}
+
 // ---- 2c''. every red line says why it is red, and the table says what it is a part of
 if (want('compare')) {
 {
@@ -981,6 +1035,17 @@ if (want('publish')) {
     const readRecord = (job) => JSON.parse(fs.readFileSync(reportsOf(job)['promotion-5.record.json'], 'utf8'))
     const refusedWith = (run, pattern) => run.code === 2 && pattern.test(run.err) && run.err.trim().split('\n').length === 1
     const lockFree = (s) => !fs.existsSync(path.join(s.state, 'promotion', 'lock'))
+    // The card table the publish reads: on the integration tip, as it is in this tree -- written after
+    // the reds it names were found, which is why the publish reads it there and not on the measured
+    // tree. The commit is made on this repository and the branch leaves the measured tip where it was.
+    const integrationCards = (() => {
+        const at = git(repo, ['rev-parse', 'HEAD'])
+        write(path.join(repo, 'internal/reports/2026-11-27-promotion-reds-cards.tsv'), '# plan\tentry\titem\np\told_red\tC-1204-214\n')
+        const sha = commitAll(repo, 'the card table of the reds that are known')
+        git(repo, ['reset', '--quiet', '--hard', at])
+        git(repo, ['update-ref', 'refs/remotes/origin/integration', sha])
+        return sha
+    })()
 
     {
         const { s, job } = await finished()
@@ -1397,6 +1462,144 @@ fs.writeFileSync(
         /\[not-judgeable\] re-read: p\/excused pass/.test(log2),
         log2.split('\n').filter((line) => line.includes('not-judgeable')).join(' / '),
     )
+}
+
+// ---- 11. the publish reads the card table at the integration tip it builds on
+if (want('publish')) {
+    // A card is written after the reading that finds the red, so the table the publish reads is the one
+    // on the integration tip, not the one the measured tree carried: the same table and the same
+    // reading as the measurement, on the ref develop is about to be built from. The reading here finds
+    // a red the previous table does not list, and the card for it lands on integration afterwards, the
+    // way a card is actually written.
+    const cardsRepo = path.join(root, 'repo-cards-at-publish')
+    fs.cpSync(repo, cardsRepo, { recursive: true })
+    const integrationWith = (rowsText, message) => {
+        write(path.join(cardsRepo, 'internal/reports/2026-12-01-promotion-reds-cards.tsv'), '# plan\tentry\titem\n' + rowsText)
+        const sha = commitAll(cardsRepo, message)
+        git(cardsRepo, ['update-ref', 'refs/remotes/origin/integration', sha])
+        return sha
+    }
+    const newRedRows = [...BASE_ROWS, row('p', 'brand_new', 'fail')]
+    const publishOf = async (overrides) => {
+        const s = scenario({ ...overrides, repo: cardsRepo })
+        promote('start', s.args)
+        const { job } = await until(s, ended)
+        const run = promote('publish', ['--repo', cardsRepo, '--state-dir', s.state, '--job', job.id])
+        const after = status(s)
+        const record = fs.existsSync(reportsOf(after)['promotion-5.record.json'])
+            ? JSON.parse(fs.readFileSync(reportsOf(after)['promotion-5.record.json'], 'utf8'))
+            : null
+        return { s, job, run, after, record }
+    }
+    {
+        const cardSha = integrationWith('p\tbrand_new\tC-1207-244\n', 'a card for the new red, written after the reading')
+        const { s, job, run, record } = await publishOf({ rows: newRedRows })
+        check('a red the measurement found new publishes once the integration tip carries its card', run.code === 0, run.err)
+        // Both reads in one log: the measurement's on the measured tip, the publish's on integration.
+        const jobLog = path.join(s.state, 'promotion', job.id, 'worker.log')
+        const log = fs.existsSync(jobLog) ? fs.readFileSync(jobLog, 'utf8') : ''
+        const logLines = log.split('\n')
+        const measureRead = logLines.find((line) => line.includes('[card] the card table read at ')) || ''
+        const publishRead = logLines.find((line) => line.includes('read on the publish at origin/integration')) || ''
+        check(
+            "the measurement read the measured tip's table and the publish read the integration tip's",
+            measureRead.includes(tip.slice(0, 12)) && publishRead.includes(cardSha.slice(0, 12)),
+            measureRead + ' / ' + publishRead,
+        )
+        check('the record names the sha the card table was read at', record?.cards_read_at === cardSha, `${record?.cards_read_at} / ${cardSha}`)
+    }
+    {
+        integrationWith('p\tother_red\tC-1207-245\n', 'a card for another red')
+        const { run } = await publishOf({ rows: newRedRows })
+        check(
+            'a new red no card owns is still refused, and the refusal names it',
+            run.code === 2 && /new red/.test(run.err) && /brand_new/.test(run.err),
+            run.err,
+        )
+    }
+    {
+        // A table that cannot be read is a refusal and not an empty table: counting every red as new
+        // because the table was missing looks like a card that was never written, which is the one
+        // thing this step must not say.
+        write(path.join(cardsRepo, 'README.md'), 'no reports here\n')
+        git(cardsRepo, ['rm', '--quiet', '-r', 'internal/reports'])
+        const noTable = commitAll(cardsRepo, 'an integration tip with no reports directory')
+        git(cardsRepo, ['update-ref', 'refs/remotes/origin/integration', noTable])
+        const { run } = await publishOf({ rows: newRedRows })
+        check(
+            'an integration tip with no card table refuses and says the table could not be read',
+            run.code === 2 && /card table/.test(run.err) && /could not be read/.test(run.err),
+            run.err,
+        )
+    }
+}
+
+// ---- 12. a worker that is ended says which phase it was in and what ended it
+if (want('ended')) {
+{
+    // The normal end is the control: the sections a finished job writes are there, and `job.json`
+    // says nothing about an ending -- an empty `ended` would be a second way of saying "it finished".
+    const s = scenario({ rows: BASE_ROWS })
+    promote('start', [...s.args, '--publish'])
+    const { job } = await until(s, ended)
+    const log = fs.readFileSync(path.join(s.state, 'promotion', job.id, 'worker.log'), 'utf8')
+    check(
+        'a run that finishes leaves the sections it wrote and no [ended] line',
+        job.phase === 'done' && /\[records\]/.test(log) && /\[done\]/.test(log) && !/\[ended\]/.test(log),
+        `${job.phase} ${log.split('\n').filter((line) => /\[(records|done|ended)\]/.test(line)).join(' / ')}`,
+    )
+    const finished = JSON.parse(fs.readFileSync(path.join(s.state, 'promotion', job.id, 'job.json'), 'utf8'))
+    check('and job.json records no ending at all', finished.ended === undefined, JSON.stringify(finished.ended ?? null))
+}
+{
+    // A worker ended while it measures. The signal is emitted in-process because this host has no
+    // delivery that runs a handler (Windows ends a process with TerminateProcess, so nothing it
+    // registered can run); on the build host the same handler receives the real SIGTERM. The probe
+    // is the shim's own `process.on('exit')`, so the code the worker ended on is read from inside
+    // the process rather than assumed.
+    const probe = path.join(root, 'signal-probe.txt')
+    fs.rmSync(probe, { force: true })
+    const shim = path.join(root, 'signal-shim.mjs')
+    write(
+        shim,
+        `import fs from 'node:fs'\n` +
+            `const probe = process.env.PROMOTE_SIGNAL_PROBE\n` +
+            `const isWorker = process.argv.includes('run') && process.argv.some((arg) => arg.endsWith('promote.mjs'))\n` +
+            `if (probe && isWorker) {\n` +
+            `  process.on('exit', (code) => fs.appendFileSync(probe, 'exit ' + code + '\\n'))\n` +
+            `  setTimeout(() => process.emit(process.env.PROMOTE_SIGNAL_NAME || 'SIGTERM'), Number(process.env.PROMOTE_SIGNAL_AFTER_MS || '4000'))\n` +
+            `}\n`,
+    )
+    const s = scenario({ layerMs: 30000 })
+    promote('start', s.args, [], {
+        NODE_OPTIONS: '--import=' + pathToFileURL(shim).href,
+        PROMOTE_SIGNAL_PROBE: probe,
+        PROMOTE_SIGNAL_AFTER_MS: '4000',
+    })
+    const { job } = await until(s, (one) => one.phase === 'failed', 60000)
+    const log = fs.readFileSync(path.join(s.state, 'promotion', job.id, 'worker.log'), 'utf8')
+    const endedLine = log.split('\n').find((line) => line.includes('[ended]')) || ''
+    check(
+        'a worker ended while it measures writes where it stopped before it exits',
+        job.phase === 'failed' && /\[ended\] phase=measure signal=SIGTERM at=\S+ child=/.test(endedLine),
+        `${job.phase} ${endedLine || log.split('\n').slice(-3).join(' / ')}`,
+    )
+    const recorded = JSON.parse(fs.readFileSync(path.join(s.state, 'promotion', job.id, 'job.json'), 'utf8'))
+    check(
+        'and the job keeps the signal, the phase and the moment it ended',
+        recorded.ended?.signal === 'SIGTERM' && recorded.ended?.phase === 'measure' && typeof recorded.ended?.at === 'string' && typeof recorded.ended?.child === 'string',
+        JSON.stringify(recorded.ended ?? null),
+    )
+    const probed = fs.existsSync(probe) ? fs.readFileSync(probe, 'utf8').trim() : ''
+    check('the worker ended on a code that is not 0', probed !== '' && !/^exit 0$/m.test(probed), probed || '(no exit code written)')
+    // The ending is not a completion: the publish still refuses the job, and now says what ended it.
+    const again = promote('publish', ['--repo', repo, '--state-dir', s.state, '--job', job.id])
+    check(
+        'and publish still refuses a job that was ended, naming the ending',
+        again.code === 2 && /is not published/.test(again.err) && /not finished/.test(again.err) && /SIGTERM/.test(again.err),
+        again.err,
+    )
+}
 }
 
 const failed = checks.filter((c) => !c.holds)
