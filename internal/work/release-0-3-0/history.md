@@ -818,3 +818,9 @@ C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `pre
 4. **`-CancelCheckout <checkout>` 按 worktree 匹配**，会把**正等着这个 checkout 的 run** 一起结束（`lane-editview` 因此白等 26 分钟）。判据补第 ④ 条：**锁记录里的 named run 与本机存活 run 必须是同一笔**，否则不得用 `-CancelCheckout`；要取消只取消自己那笔 run id。
 
 **同行的一条纪律**：工具文件的修复（`run-script-comment@96a5866daf`）落尖后**必须报"装到哪个尖 + 两个脚本 sha"**（本次：尖 `37ebecb970`、`camel-run 5f21366b…`、`host-slots 83d64dc7…`、`unchanged`），否则两个合并位之间会出现 `tool-version-skew`。
+
+5. **宿主"空不空"只有一个读数算数：`host-slots.sh status` 的占用行与 `HOST_OVERLAP_START`，不是 `pgrep run.sh`**。`pgrep -fa "run\.sh"` 会把"自己这一趟"（临时目录名里带 pid 与时间戳）列出来，看起来像第二条 run；一名合并位靠 run name 比对才认出是自己的。同理，**"槽空" ≠ "机器空"**：批量删盘（`rm -rf`）在飞的时候起 run，会和删除抢盘，读数带上与改动无关的慢。
+6. **层不会跟着 `--entry` 走**：命名 `*.plan.toml` 为目标时，层取 runner 默认 `fast`；`--entry` 点的是 `slow` 条目就报 `[PLAN ERROR] --entry named N entries not in the 'fast' layer … selected 0 entries` 并 `RUN_EXIT=2`（构建本身 `BUILD_EXIT=0`）。**必须显式 `-Tier slow`**；`-Tier all` 是整层，不是它的同义词。同一件事的第二个坑：**`-Entry` 要写 `--list-cases` 的规范名**（`<planId>/<条目名>.<backend>`），短名会 `matched no entry`。
+7. **`git diff A B` 在分叉点不同时，会把"枝上没有的那笔已落改动"算成删除**：一名合并位据此报"这一笔 40 文件"，而 `git show --stat` 与 `git diff <共同基> <枝>` 都是 5 文件。正确读法是**同基比较**或 `git diff A...B`（三点取合并基）。**读数一旦来源写错，结论会反**——今晚这一条差点让别人的改动混进钩子批。
+8. **`provenance` 的 `dirty: N files` 只报数量、不报路径**，于是"这趟作废"判得出、"谁改的"判不出。今晚两次不同来源的脏树都只能这样记。
+9. **放位被拒 `exit 3 not yours to release`** 是因为 lease 的 holder 名带 `$PID`；按工具自己的说明用 `CAMEL_SLOT_HOLDER` 标回取位时的 holder 再放，**不要等 lease 过期**。
