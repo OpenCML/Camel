@@ -6,10 +6,10 @@
  * A layer includes only layers below it.
  *
  * Architecture section 3 ("分层与内核接口") and section 7 ("守护", row "层次: 引用检查") say the
- * layers are one-way: utils, core, ops, graph, facts, the kernel's runtime and execution, then
- * parse, compile, the standard library, and last the tools. An `#include "..."` that reaches from a
- * file into a layer above it is an upward edge, and each one is a place where the lower layer
- * cannot be built or understood without the higher one.
+ * layers are one-way: utils, core, ops, graph, facts, the kernel's runtime and execution, the
+ * kernel's builtin operators, then parse, compile, the standard library, and last the tools. An
+ * `#include "..."` that reaches from a file into a layer above it is an upward edge, and each one
+ * is a place where the lower layer cannot be built or understood without the higher one.
  *
  * This script reads every `#include "..."` under `src/`, maps the including file and the file it
  * resolves to onto a layer by path prefix (the one table, `LAYERS`, below), and reports each edge
@@ -17,10 +17,10 @@
  * counted and left alone. Two files of the same layer may include each other: the table is a total
  * order of layers, and what lies inside one layer is not this check's question.
  *
- * Within `src/kernel/` the finer layers (utils < core < ops < graph < facts < the rest) are the
- * architecture's order of section 3. The rest of the kernel (`runtime`, `execute`, `profile`, the
- * public `include/camel/runtime` and `include/camel/execute` headers) is one layer, so the edges
- * the table cannot call upward are the ones it does not see; the figure is a floor.
+ * Within `src/kernel/` the finer layers (utils < core < ops < graph < facts < builtin < the rest)
+ * are the architecture's order of section 3. The rest of the kernel (`runtime`, `execute`,
+ * `profile`, the public `include/camel/runtime` and `include/camel/execute` headers) is one layer,
+ * so the edges the table cannot call upward are the ones it does not see; the figure is a floor.
  *
  * **The table is the author's to change.** It is mechanical, and when the architecture moves a
  * directory to another layer, this table is the one place to edit.
@@ -51,6 +51,7 @@ export const LAYER_NAMES = [
     'graph',
     'facts',
     'kernel',
+    'builtin',
     'parse',
     'compile',
     'stdlib',
@@ -72,6 +73,7 @@ export const LAYERS = [
     ['src/kernel/ops/', 'ops'],
     ['src/kernel/graph/', 'graph'],
     ['src/kernel/facts/', 'facts'],
+    ['src/kernel/builtin/', 'builtin'],
     ['src/kernel/', 'kernel'],
     ['src/parse/', 'parse'],
     ['src/compile/', 'compile'],
