@@ -4805,3 +4805,14 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   - **`grad_unexpanded_specialize.macro_simplify.nvm` 是门槛线上的显形例**（它只是唯一 `timeout_ms=6000`、让 1500 线落在带内的那一条；158 那读里 CPU 更高的还有 1393 / 1297 / 1232 ms 三条）。它的无 pass 兄弟 `…reference` 在 131 之后每次 24–45 ms、`cpu/child` 0.5–0.6 ⇒ **钱花在 pass 执行**。
   - **没有新增并发原语**：`git log -S` 查 `std::thread`/`this_thread::yield`/`pthread_create`/`hardware_concurrency` 在 131 区间 `src` 上**各 0 笔**（唯一沾边的是 `2c5e3ec9d5`，把 prl join 从 yield 空转改成 `BlockingWaitScope`，是**去掉**空转）⇒ 没有“新开一个池”可点名；能站住的说法是**既有池在这条路径上被真正用起来**。
   - **处置（`D-1207-345`）**：**(a)** 本卡范围如上扩；**(b) 不排二分**（负责人规矩：不撤合并、不二分），改两步：① 只读列出两笔合并 `0cb8ef5745`、`550498a39c` 里碰 pass 执行目标 / 执行器选择 / 线程池创建与等待方式的改动；② 同一条用例在现尖上以“编译期 pass 走 `std::nvm`”与默认各跑一次（经 `camel-remote` 在构建机、报 hostname），**`cpu/child` 回 ≤1 即机制坐实**；坐实后按“编译期 pass 执行不该起空转的线程池”修在产出处，**不回退那两笔**；**(c)** 不加余量。
+
+- **`C-1209-001`（12-09 凌晨，编译器缺陷：放宽“模块可声明核心算子”后，`native.core_protocol_refused` 不是判红而是 `SIGSEGV`）：**
+  **读数**（`lane-witness` 在放宽内核规则那一版上实测，宿主）：
+  ```
+  [FAIL] native.core_protocol_refused      108.91 ms
+  [INFO] expected exit 1, got signal SIGSEGV (rc=139, 108.91 ms)
+  [INFO] expected diagnostic SemanticDiag::NativeDeclarationForeignOperator, 0x03000181
+  ```
+  **性质**：不是判据问题，是**编译器在这条输入上真的崩了**——输入形状＝“某个模块的 `.cml` 里用 `#op('std:…')` 声明一个核心实现的算子”。
+  **为什么仍然要修**：`D-1207-349` 已把这条路封住（核心算子只由核心声明一次，D3），**但“拒”必须是诊断，不能是崩溃**——今天它拒得住是因为先拒了；哪天有别的入口把这条输入放进来，崩的就是用户。
+  **处置**：单独一格修（要复现：构造最小 `.cml` → 期望 `exit 1` + `NativeDeclarationForeignOperator`，实际 `rc=139`），**不并入改名收尾那一笔**。修复判据：同一输入 `exit 1`、诊断名与行号对、无信号终止。
