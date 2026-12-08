@@ -113,9 +113,30 @@ const CUDA_AWARE_MODULES = [
           * and the runner's default hides the machine's cards from all of them: none names a device, so
           * none needs `cuda_devices = true`. The number is the population the freeze was measured on; the eight are
           * what the plans added since.
+ *
+ * 46 -> 53: seven probes of the ONNX library's own surface joined the same plan
+ * (feat/modules/onnx.plan.toml went 34 -> 41 of the examined population): ort_array_fold,
+ * ort_each_map_dynamic, ort_each_if, ort_each_map, ort_library_gradient, ort_library_in_build and
+ * ort_absent_refuses. The other five plans kept their counts (autodiff 5, onnx_cc_backward 1,
+ * onnx_loop_collect 3, writings 1, step_counts 2). Each of the seven is CPU-only in the way of its
+ * neighbours -- providers=["CPUExecutionProvider"] on a model it exports and compares, and
+ * ort_absent_refuses is the reading that a missing library is refused before a device is asked for
+ * -- so none names a device and the runner's default hides the machine's cards from all of them.
+ * 17 -> 34: the five plans under test/plans/gpu/ became fifteen, and their Python tests went
+ * 16 -> 33; the thirty-fourth is `resident_graph_transfers` of
+ * test/plans/stress/gpu/tiles_regions.plan.toml, which is tagged gpu as well and was the
+ * seventeenth before (16 + 1 = 17, 33 + 1 = 34). The seventeen that joined the five plans: c2 two
+ * (c2_training_cpu_cuda, incremental_batch_and_loss), profile two (explicit_device_synchronization,
+ * type_only_parameter_upload), tiles six (dynamic_gpu_shapes, projected_closures, adam_tree,
+ * f32_gemm_dispatch, label_loss_and_faults, take_rows), tiles_transfer two
+ * (recursive_resident_input, private_pullback_host_observation), and one each of gelu
+ * (gelu_operators), hotspot (rodinia_hotspot_recurrence), layer_norm (layer_norm_operators),
+ * softmax (softmax_operators) and transformer (one_sgd_update). The plans that joined the directory
+ * without a Python test of their own (block_residency, range_metadata, tiles_shapes,
+ * host_scalar_conversion) are in the layer by their other cases only and do not move this number.
  */
-    export const EXPECTED_EXAMINED = 46
-export const EXPECTED_DEVICE_LAYER = 17
+    export const EXPECTED_EXAMINED = 53
+export const EXPECTED_DEVICE_LAYER = 34
 
 function walkPlanFiles(dir, out = []) {
     let entries
