@@ -6,7 +6,7 @@
 
 1. **基线写死并核对。** 比较的两边各读一次 `out/latest/build-info.json`；基线那一边不是
    `baseline.json` 里那个提交的干净构建，就 exit 2。**拿错基线是唯一一种「看起来是绿」的失败。**
-2. **一行读数**，带着取数的 sha：`[GATE 2.1 view] baseline=2576db796 lane=<sha> cases=<n>
+2. **一行读数**，带着取数的 sha：`[GATE 2.1 view] baseline=<sha> lane=<sha> cases=<n>
    output_differ=<n> graph_differ=<n> differences=<n> unmeasurable=<n> verdict=GREEN|RED`。
    条目验收要的是 `differences`。
 3. **测不到不许报绿。** 语料选空、某一边整片报错、找不到 `[TOTAL]` 行，一律 exit 2 并说原因。
@@ -35,7 +35,7 @@ ssh 88zjwei "cd ~/camel-work/<树> && node test/tools/diff-gate/gate.mjs --gate 
 [GATE 2.3 nodes] baseline=2576db796 lane=32140cf82 cases=27 output_differ=0 graph_differ=0 differences=0 unmeasurable=0 verdict=GREEN
 ```
 
-红的样子（同一条 `32140cf82` 上人为造的一次改动：`std::gir` 的端口节点多印一个 `style=bold`，
+红的样子（在同一个基线上人为造一次改动：`std::gir` 的端口节点多印一个 `style=bold`，
 `__op_println__` 在行尾多写一个 `!`）：
 
 ```
@@ -66,8 +66,8 @@ ssh 88zjwei "cd ~/camel-work/<树> && node test/tools/diff-gate/gate.mjs --gate 
 
 ## 基线是怎么来的（一次性，不是每车道一次）
 
-`baseline.commit = 2576db796` 的 Release install 从一条已经建过它的检出拷一份出来，**放在
-`~/camel-work/` 之外**（`/home/zjwei/camel-baseline/df2-base`）：那个根是闸门的工作根，一次运行会
+`baseline.commit` 指的那个提交的 Release install 从一条已经建过它的检出拷一份出来，**放在
+闸门的工作根之外**：那个工作根在一次运行时会
 删掉「本地工作树已经不在了」的检出，而基线 install 不是检出，不能被当成检出清掉。
 
 ```bash

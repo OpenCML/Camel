@@ -144,11 +144,10 @@ checks it on every generated and every reduced program:
    A pipeline may decline: a located diagnostic of a pass before anything ran is the outcome
    `REFUSED` and is not a finding.
 8. **A closure does not carry a `var` out of the call that declares it** (3.5, rule two; the
-   front end's `SemanticDiag::ClosureCaptureEscapes`). The author withdrew that rule on
-   2026-11-16: a closure captures a value, so leaving the call with it is legal, and the front end
-   refuses the write instead (`SemanticDiag::ClosureAssignsCapturedName`, design principles 3.5,
-   197). `model.escape_violations` stays as it is and is now a filter of the shape rather than a
-   check of a rule: it still keeps every generated and reduced program away from the two ways such
+   front end's `SemanticDiag::ClosureCaptureEscapes`). The rule is withdrawn: a closure captures a
+   value, so leaving the call with it is legal, and the front end refuses the write instead
+   (`SemanticDiag::ClosureAssignsCapturedName`, design principles 3.5, 197). `model.escape_violations`
+   stays as it is and is now a filter of the shape rather than a check of a rule: it still keeps every generated and reduced program away from the two ways such
    a closure used to leave -- as the result of the call whose cell it holds, and handed to a callee
    whose result can carry a function -- which is why the corpora carry no program of those shapes
    even though they compile. The
@@ -259,7 +258,7 @@ the rewrite sequence it was found with and under `std::cxx::inline`, `std::opt`,
   `ifnoelse` writes (`generate.VERSION` 3, with `comprehension`, `nullable` and `partial`).
   `generate.VERSION` 5 adds `append` and `opover` (design principles 11.3).
   `generate.VERSION` 6 adds `loop` (design principles 3.10). Seeds 1-100 under `--matrix full`:
-  10100 cells, all agree with the reference (2026-10-15, `lane/loop`).
+  10100 cells, all agree with the reference.
   `generate.VERSION` 8 writes the state a closure may not carry out of its call as a counter
   called inside that call and as a chain of values, instead of a factory that returns the
   closure (the front end refuses the factory since design principles 3.5, rule two).
@@ -288,7 +287,7 @@ the rewrite sequence it was found with and under `std::cxx::inline`, `std::opt`,
   seed the optimizer broke last is also read on its own in a fast-layer entry (`progen_seed_4`),
   so its reading appears on every merge; the crash it exercised is gone
   (`test/cases/opt/inline/loop_wait_after_inline.cml` is its 25-line reduction).
-- **A seed number is not a program.** `generate.VERSION` 7 -> 8 (`0ddbb92af`, "existing seeds are
+- **A seed number is not a program.** `generate.VERSION` 7 -> 8 ("existing seeds are
   other programs") re-pointed every seed at another program, so a finding recorded as "seed 26"
   alone names nothing a later version generates: the record survives, the program it named does
   not. Every record of a seed therefore carries the generator version with it -- the plan's
