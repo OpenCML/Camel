@@ -1707,20 +1707,31 @@ function main() {
     // (`scripts/lib/build-scope.mjs` reads that closure statically), and `package.json` can swap an
     // entry point. A batch that touches none of those -- a change to a test tool or to a host-side
     // tool, say -- would be compiled into the same tree it already had, so the compile buys nothing.
-    // The files that send a batch to a build are printed with the set each was found in.
-    const buildHits = pagesOnly ? [] : buildTouch(batchFiles, seat)
+    // The files that send a batch to a build are printed with the set each was found in. A scope that
+    // could not be read makes every file a hit and says which file was missed: the answer "no build"
+    // is only given when the scope was read in full.
+    const buildReading = pagesOnly ? { hits: [], unreadable: [] } : buildTouch(batchFiles, seat)
+    const buildHits = buildReading.hits
     const buildSkipped = merged.length > 0 && !pagesOnly && buildHits.length === 0
-    const generatorsTouched = pagesOnly || generatorTouch(batchFiles, seat).length > 0
+    const generatorReading = pagesOnly ? { files: [], unreadable: [] } : generatorTouch(batchFiles, seat)
+    const generatorsTouched = pagesOnly || generatorReading.files.length > 0
+    const unreadableText = (unreadable) => unreadable.map((one) => `${one.file} (${one.reason})`).join(', ')
     if (pagesOnly) {
         process.stdout.write(`merge-batch: the batch changes only pages and internal records (${batchFiles.length} file(s)); landing it as a documentation merge -- nothing is built and no plan is read\n`)
     } else if (merged.length > 0) {
-        if (buildSkipped) {
+        if (buildReading.unreadable.length > 0) {
+            process.stdout.write(`merge-batch: compile: the build's scope could not be read (${unreadableText(buildReading.unreadable)}); every changed file is taken as reaching the build\n`)
+        } else if (buildSkipped) {
             process.stdout.write(`merge-batch: no compile: none of the batch's ${batchFiles.length} file(s) is a path the build reads or a script the build runs\n`)
         } else {
             const listed = buildHits.slice(0, 8).map((one) => `${one.file} (${one.set})`)
             process.stdout.write(`merge-batch: compile: ${buildHits.length} of the batch's ${batchFiles.length} file(s) reach the build: ${listed.join(', ')}${buildHits.length > 8 ? ', ...' : ''}\n`)
         }
-        if (!generatorsTouched) process.stdout.write(`merge-batch: the batch changes no generator script; the generated-file step is skipped\n`)
+        if (generatorReading.unreadable.length > 0) {
+            process.stdout.write(`merge-batch: the generated-file step runs: its own scope could not be read (${unreadableText(generatorReading.unreadable)})\n`)
+        } else if (!generatorsTouched) {
+            process.stdout.write(`merge-batch: the batch changes no generator script; the generated-file step is skipped\n`)
+        }
     }
 
     let buildSeconds = 0

@@ -18,6 +18,12 @@
  * The generated-file step is asked the same question from the other side: which scripts write the
  * files `scripts/generated-files.json` lists. A batch that touched none of them, and none of the
  * scripts they load, changed no generator, so the step's answer cannot have moved and it is skipped.
+ *
+ * Every reading says whether it is complete. A script the walk cannot read, and the list of generated
+ * files when it is missing, leave the reading open: the files it would have named are unknown, and
+ * unknown is not "none". The caller is given those in `unreadable`, and it answers "a build is needed"
+ * and says why -- a scope that quietly came out empty would skip the compile it was asked about, and
+ * skipping is the answer that looks like a pass.
  */
 
 import fs from 'node:fs'
@@ -64,23 +70,27 @@ function resolveRelative(root, fromFile, spec) {
 }
 
 /**
- * The entry points together with every file they reach through a relative specifier. A file that
- * cannot be read stops the walk there rather than failing: the set is used to decide whether to skip
- * a build, and an unreadable script is a reason to say yes (a build would run it) -- the caller's
- * reading keeps the entry point itself, which is enough to send the batch to a build.
+ * The entry points together with every file they reach through a relative specifier, and the files
+ * the walk could not read.
+ *
+ * A file that cannot be read stops the walk there rather than failing: what it loads is unknown, and
+ * a set that leaves those files out says a build does not read them. The entry stays in the set (a
+ * build would run it) and the gap is reported to the caller, which reads an open scope as "build".
  */
 export function scriptClosure(root, entries) {
     const seen = new Set()
+    const unreadable = []
     const queue = [...entries]
     while (queue.length) {
         const file = queue.pop()
         if (seen.has(file)) continue
         seen.add(file)
         const full = path.join(root, file)
-        let text = ''
+        let text
         try {
             text = fs.readFileSync(full, 'utf8')
-        } catch {
+        } catch (error) {
+            unreadable.push({ file, reason: error.code || 'unreadable' })
             continue
         }
         for (const spec of specifiers(text)) {
@@ -88,52 +98,65 @@ export function scriptClosure(root, entries) {
             if (resolved && !seen.has(resolved)) queue.push(resolved)
         }
     }
-    return seen
+    return { files: seen, unreadable }
 }
 
 const buildSets = new Map()
 
-/** The paths a build reads or runs, as one set: what the stamp hashes, the scripts it runs, package.json. */
+/** The paths a build reads or runs, as one set, and the entries the reading could not follow. */
 export function buildSensitivePaths(root) {
     const key = path.resolve(root)
     const cached = buildSets.get(key)
     if (cached) return cached
-    const set = new Set(BUILD_SCRIPT_ENTRIES)
-    for (const one of scriptClosure(root, BUILD_SCRIPT_ENTRIES)) set.add(one)
-    set.add('package.json')
-    buildSets.set(key, set)
-    return set
+    const closure = scriptClosure(root, BUILD_SCRIPT_ENTRIES)
+    const files = new Set(BUILD_SCRIPT_ENTRIES)
+    for (const one of closure.files) files.add(one)
+    files.add('package.json')
+    const reading = { files, unreadable: closure.unreadable }
+    buildSets.set(key, reading)
+    return reading
 }
 
 /**
  * The changed files a build would see, each with the set it was found in: 'build-input' (a root or a
- * root file the stamp hashes), 'build-script' (an entry point or a file one of them loads), or
- * 'package.json'. Empty means no build could tell the difference -- the seat may skip the compile.
+ * root file the stamp hashes), 'build-script' (an entry point or a file one of them loads),
+ * 'package.json', or 'scope-unreadable' when the scope itself could not be read.
+ *
+ * Empty hits means no build could tell the difference -- the seat may skip the compile. That answer
+ * is only given when the scope was read in full: with a file unread, every changed file is a hit and
+ * `unreadable` names what was missed.
  */
 export function buildTouch(files, root) {
-    const sensitive = buildSensitivePaths(root)
+    const reading = buildSensitivePaths(root)
+    if (reading.unreadable.length > 0) {
+        return { hits: files.map((file) => ({ file, set: 'scope-unreadable' })), unreadable: reading.unreadable }
+    }
     const hits = []
     for (const file of files) {
         if (BUILD_INFO_ROOT_FILES.includes(file)) hits.push({ file, set: 'build-input' })
         else if (BUILD_INFO_ROOTS.includes(file.split('/')[0])) hits.push({ file, set: 'build-input' })
         else if (file === 'package.json') hits.push({ file, set: 'package.json' })
-        else if (sensitive.has(file)) hits.push({ file, set: 'build-script' })
+        else if (reading.files.has(file)) hits.push({ file, set: 'build-script' })
     }
-    return hits
+    return { hits, unreadable: [] }
 }
 
 const generatorSets = new Map()
 
-/** The scripts that write the generated files: each entry's own commands, and what those load. */
+/** The scripts that write the generated files, and the list the reading could not be made from. */
 export function generatorPaths(root) {
     const key = path.resolve(root)
     const cached = generatorSets.get(key)
     if (cached) return cached
     const set = new Set([GENERATED_LIST])
+    const unreadable = []
     let list = []
     try {
         list = JSON.parse(fs.readFileSync(path.join(root, GENERATED_LIST), 'utf8')).generated ?? []
-    } catch {
+    } catch (error) {
+        // The list is the reading: without it the scripts that write the generated files are unknown,
+        // not absent, so the step cannot be skipped on this answer.
+        unreadable.push({ file: GENERATED_LIST, reason: error.code || 'unreadable' })
         list = []
     }
     const scripts = new Set()
@@ -148,17 +171,20 @@ export function generatorPaths(root) {
     }
     for (const one of scripts) {
         set.add(one)
-        for (const loaded of scriptClosure(root, [one])) set.add(loaded)
+        for (const loaded of scriptClosure(root, [one]).files) set.add(loaded)
     }
-    generatorSets.set(key, set)
-    return set
+    const reading = { files: set, unreadable }
+    generatorSets.set(key, reading)
+    return reading
 }
 
 /**
  * The changed files that are a generator or something a generator loads. Empty means the generated
- * files cannot have gone stale for a reason this batch brought -- the step may be skipped.
+ * files cannot have gone stale for a reason this batch brought -- the step may be skipped. A list
+ * that could not be read returns every changed file, with `unreadable` naming the list.
  */
 export function generatorTouch(files, root) {
-    const sensitive = generatorPaths(root)
-    return files.filter((file) => sensitive.has(file))
+    const reading = generatorPaths(root)
+    if (reading.unreadable.length > 0) return { files: [...files], unreadable: reading.unreadable }
+    return { files: files.filter((file) => reading.files.has(file)), unreadable: [] }
 }
