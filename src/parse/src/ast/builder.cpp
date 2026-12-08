@@ -7,6 +7,8 @@
 
 #include "builder_internal.h"
 
+#include "camel/parse/resource_clause.h"
+
 namespace camel::parse::ast {
 
 // The build in progress, defined here once for every unit (builder_internal.h declares them).
@@ -779,32 +781,18 @@ Value Builder::visitResourceClause(cst::ResourceClause context) {
     node_ptr_t clauseNode = createNodeAs<ResourceClauseLoad>();
     setNodeTokenRangeByContext(clauseNode, context);
     auto clause = unwrapNodeAs<ResourceClauseLoad>(clauseNode);
-    // The clause's tokens run together without white space or comments: a leading `pure` is the
-    // word, while `uses pure` (a parameter of that name) starts with `uses`. The parser reads
-    // both words so that `pure uses fs` is reported where it is written (PureAndUses) rather
-    // than as a syntax error. `spelling` is read the same way and is written before the rest
-    // (design principles 9.5), so the prefix is read here too -- and `uses spelling` names a
-    // resource of that name, which starts with `uses`.
-    //
-    // `panic` is read the same way and stands beside `pure` (design principles 3.9): it is a word
-    // with no list, so nothing follows it to read. The run stops at `uses`, which keeps `uses
-    // panic` a resource named `panic` rather than this word, and it keeps the reading of a clause
-    // to the words the parser consumes before the list.
-    std::string clauseText = context->text();
-    if (clauseText.starts_with("spelling")) {
-        clause->setSpelling(true);
-        clauseText = clauseText.substr(std::string_view("spelling").size());
+    // The clause's words (`spelling`, `pure`, `panic`) are read by the clause component
+    // (`readClauseWords`), which is the one place that tells them apart: the tokens run together
+    // without white space, so a leading `pure` is the word while `uses pure` names a resource of
+    // that name, and `panic` stands beside `pure` (design principles 3.9) with no list to follow.
+    // This visit builds the node out of what that reading gives it and then reads the entries.
+    const ClauseWords words = readClauseWords(context->text());
+    clause->setSpelling(words.spelling);
+    if (words.pure) {
+        clause->setPure(true);
     }
-    for (;;) {
-        if (clauseText.starts_with("pure")) {
-            clause->setPure(true);
-            clauseText = clauseText.substr(std::string_view("pure").size());
-        } else if (clauseText.starts_with("panic")) {
-            clause->setPanic(true);
-            clauseText = clauseText.substr(std::string_view("panic").size());
-        } else {
-            break;
-        }
+    if (words.panic) {
+        clause->setPanic(true);
     }
     for (const auto entry : context->all<cst::UsesEntry>()) {
         // One resource, and whether it is written with `var` (design principles 3.3): the entry

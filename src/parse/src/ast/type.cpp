@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/parse/ast/type.h"
+#include "camel/parse/resource_clause.h"
 #include "camel/utils/str.h"
 
 namespace camel::parse::ast {
@@ -105,29 +106,24 @@ const std::string ResourceClauseLoad::toString() const {
 }
 
 const std::string ResourceClauseLoad::geneCode() const {
+    // The clause as it is written: the reading spells the resources, and the two words that are not
+    // resources -- `spelling` first, `panic` last, after what they are declared beside -- are the
+    // reading's own flags rather than part of the resource set.
+    const ClauseReading reading = readResourceClause(this, {});
+    const std::string spelled   = spellResourceClause(reading.clause, {});
     std::string result;
-    if (spelling_) {
+    if (reading.spelling) {
         result = "spelling";
-        if (pure_ || panic_ || !uses_.empty()) {
+        if (!spelled.empty() || reading.panic) {
             result += " ";
         }
     }
-    if (pure_) {
-        result += "pure";
-        if (panic_) {
-            result += " panic";
+    result += spelled;
+    if (reading.panic) {
+        if (!result.empty()) {
+            result += " ";
         }
-        return result;
-    }
-    if (!uses_.empty()) {
-        result += "uses ";
-        for (size_t i = 0; i < uses_.size(); ++i) {
-            result += (i > 0 ? ", " : "") + std::string(uses_[i].write ? "var " : "") +
-                      uses_[i].resource.toString();
-        }
-    }
-    if (panic_) {
-        result += (spelling_ || !uses_.empty() ? " " : "") + std::string("panic");
+        result += "panic";
     }
     return result;
 }
