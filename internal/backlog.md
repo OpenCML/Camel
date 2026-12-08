@@ -4203,3 +4203,6 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   1. `loop.h` 新增纯值结构 **`LoopLayout`**（`stateCount`/`collectionCount` + `stateValueIndex`/`collectionValueIndex`/`valueComponentCount`/`bodyStateResultIndex`/`bodyCollectionResultIndex`）；2. `LoopView` 持一个、访问器转给它；3. `exec_plan.cpp` 建 `ExecLoop` 时（图与结点都在作用域）**从 `LoopView` 拷 `LoopLayout` 进去**，`LoopShape` 带着它；4. `loop_driver` 的 `:222`→`collectionValueIndex(c)`、`:244`→`bodyStateResultIndex(j)`、`:250`→`bodyCollectionResultIndex(c)`。
   **执行层不持图、不逐轮建 view，速度不变；成对形态落地时只改 `LoopLayout` 那几行。** `op-semantics:1068` 那句**不改**——“经它取位置”的“它”就是这份布局。
   **判据**：`loop_driver` 无手算 `k+c`；相关计划读数一位不变（改前改后逐字对条）；**`LoopShape` 不再自留 `stateCount`/`collectionCount` 两个散字段**（并进 layout，所有读取点改读 `shape.layout.*`，改前列全）。
+- **痕迹计数必须连着 `scanned N files` 报，否则同 sha 也不同树（12-08 量出机制）**：`check-process-traces --root` 只扫固定目录与固定扩展名；同一棵树 `b4fd97d609`，**tracked-only 读 `1272 @ 9124 files, 264428 lines`**，而合并位那棵 `--root` 里带着 **1476 个未跟踪的已扫描扩展名文件**（`test/results/` 的运行输出一类），读成 **`1276 @ 10600 files, 264621 lines`**。⇒ **两个数不可互相减**；`-4` 不是谁的错，是**两棵树**。
+  **规矩**：①读数一律贴头行 `process traces in comments: N (scanned M files, K comment lines)`；②报之前说清 `--root` 那棵树是否 pristine、有无未跟踪文件；③**跨枝降幅只在同一把尺子、同一棵树的前后两读之间算**。
+  ⇒ 今晚同一主题第四次（前三次：两棵树 / 两个字段 / 两把尺子），**这次把机制量了出来**。
