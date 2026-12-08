@@ -127,7 +127,7 @@ import { readingProblems } from './lib/promotion-reading.mjs'
 import { nextPromotionNumber } from './lib/promotion-number.mjs'
 import { dropOldPromotionRecords } from './lib/promotion-retention.mjs'
 import { commitDurationsOnBranch } from './lib/durations-commit.mjs'
-import { landRecords } from './lib/records-landing.mjs'
+import { landRecords, mergeRecordsOntoTip } from './lib/records-landing.mjs'
 import {
     Children,
     TERMINAL,
@@ -2514,7 +2514,7 @@ async function publish({ config, repo, tip, dir, out, names, promotion, recordBr
             const carries = spawnSync('git', ['-C', repo, 'merge-base', '--is-ancestor', tip, read], { encoding: 'utf8' }).status === 0
             return { tip: read, carries }
         },
-        mergeOnto: (on) => mergeRecordsOntoTip({ tree, on, recordCommit, recordBranch }),
+        mergeOnto: (on) => mergeRecordsOntoTip({ tree, on, recordCommit, recordBranch, reports: config.reports }),
         push: (sha) =>
             settled(`git -C "${tree}" push ${config.remote} ${sha}:refs/heads/integration`, {
                 label: 'publish-records',
@@ -2551,40 +2551,11 @@ async function publish({ config, repo, tip, dir, out, names, promotion, recordBr
 }
 
 /**
- * The records-only merge for `integration`: on `on`, whose first parent is `on` and whose second parent
- * is the record commit.
- *
- * `--no-ff` is not decoration: merging the record commit onto `on` would otherwise be a fast-forward,
- * and a fast-forward is not an arrival the push hook takes. The records are new files only, so the
- * merge takes no side in what the rest of the tree says.
- *
- * Answers `{ sha }` or `{ said }` -- the git lines that refused the merge -- so a refused merge and a
- * made one are told apart by the caller.
+ * The records-only merge for `integration` lives in `scripts/lib/records-landing.mjs` beside the
+ * landing that drives it (`mergeRecordsOntoTip`): one place that makes the arrival, and the place
+ * the test drives on a repository without a remote. It takes the record and the red list and no
+ * per-case times -- see that function for what the merge refuses.
  */
-function mergeRecordsOntoTip({ tree, on, recordCommit, recordBranch }) {
-    git(tree, ['checkout', '--quiet', '--detach', on])
-    const mergeRun = spawnSync(
-        'git',
-        [
-            '-C',
-            tree,
-            '-c',
-            'commit.gpgsign=false',
-            'merge',
-            '--no-ff',
-            '--no-edit',
-            '-m',
-            `Merge ${recordBranch} into integration`,
-            recordCommit,
-        ],
-        { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
-    )
-    if (mergeRun.status !== 0) {
-        git(tree, ['merge', '--abort'], { allowFailure: true })
-        return { said: (mergeRun.stderr || mergeRun.error?.message || '').trim() }
-    }
-    return { sha: git(tree, ['rev-parse', 'HEAD']) }
-}
 
 // ---------------------------------------------------------------- publish later
 

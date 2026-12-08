@@ -29,6 +29,10 @@
  * decides whether a promotion may publish.
  */
 
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+
 /** How many times the records are merged and pushed before the landing is left to the merge seat. */
 export const RECORD_LANDING_ATTEMPTS = 5
 
@@ -44,6 +48,70 @@ function lastLines(said) {
         .split(/\r?\n/)
         .filter(Boolean)
     return lines.length ? lines.slice(-3).join(' / ') : ''
+}
+
+/** The per-case times of a reading: a file whose name says it is durations, wherever it sits. */
+const DURATIONS_FILE = /-durations\.tsv$/
+
+/** Run git in `cwd` and answer what it printed; a failure is a value when `allowFailure`. */
+function git(cwd, args, allowFailure = false) {
+    const run = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    if (run.status !== 0 && !allowFailure) {
+        throw new Error(`git ${args.join(' ')} exited ${run.status}: ${(run.stderr || run.error?.message || '').trim()}`)
+    }
+    return run.status === 0 ? String(run.stdout ?? '').trim() : ''
+}
+
+/**
+ * The records-only merge for `integration`: a merge whose first parent is `on` and whose second
+ * parent is `recordCommit`, carrying the record and the red list and nothing else.
+ *
+ * `--no-ff` is not decoration: merging the record commit onto `on` would otherwise be a
+ * fast-forward, and a fast-forward is not an arrival the push hook takes.
+ *
+ * The merge takes the record and the red list and no per-case times: a `-durations.tsv` the merge
+ * would add is taken out of the merged tree before the commit is made, so the table stays where
+ * `durationsOn`/`durationsTextOf` read it (`git show <branch>:<path>`) and never enters the tree.
+ * Anything else the merge would add is refused, and the refusal is a value: a records landing that
+ * brings a change the build reads is not the arrival the hook asks for -- that arrival needs a
+ * build record and belongs to the merge seat.
+ *
+ * Answers `{ sha }` or `{ said }` -- the git lines that refused the merge -- so a refused merge and
+ * a made one are told apart by the caller.
+ */
+export function mergeRecordsOntoTip({ tree, on, recordCommit, recordBranch, reports = 'internal/reports' }) {
+    git(tree, ['checkout', '--quiet', '--detach', on])
+    const merge = spawnSync(
+        'git',
+        ['-C', tree, '-c', 'commit.gpgsign=false', 'merge', '--no-ff', '--no-commit', recordCommit],
+        { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+    )
+    if (merge.status !== 0) {
+        git(tree, ['merge', '--abort'], true)
+        return { said: (merge.stderr || merge.error?.message || '').trim() }
+    }
+    if (!git(tree, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD'], true)) {
+        // Nothing to join: the tip already holds the record commit, so there is no merge to make and
+        // the commit that answered would not be one (its first parent would be the tip itself).
+        git(tree, ['merge', '--abort'], true)
+        return { said: `${on.slice(0, 12)} already carries ${recordCommit.slice(0, 12)}: there is no records-only merge to make` }
+    }
+    const added = git(tree, ['diff', '--cached', '--name-only', '--diff-filter=A']).split('\n').filter(Boolean)
+    const outside = added.filter((file) => !file.startsWith(`${reports}/`))
+    if (outside.length > 0) {
+        git(tree, ['merge', '--abort'], true)
+        const named = outside.slice(0, 3).join(', ') + (outside.length > 3 ? ', ...' : '')
+        return { said: `the merge would add ${outside.length} path(s) outside ${reports}/: ${named} -- a records landing carries the record and the red list only` }
+    }
+    const durations = added.filter((file) => DURATIONS_FILE.test(file))
+    if (durations.length > 0) {
+        // Out of the index and out of the checkout: a file git keeps in the tree but leaves on disk is
+        // a file the next `git status` calls untracked, and the tree a publish pushes is read clean.
+        git(tree, ['rm', '--quiet', '--cached', '--', ...durations])
+        for (const file of durations) fs.rmSync(path.join(tree, file), { force: true })
+    }
+    git(tree, ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', `Merge ${recordBranch} into integration`])
+    return { sha: git(tree, ['rev-parse', 'HEAD']) }
 }
 
 /**
