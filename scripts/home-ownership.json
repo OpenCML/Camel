@@ -25,7 +25,20 @@
       "reason": "the enum's numbers are declared here and its kinds are tabled in src/kernel/graph/node_kind_table.h, which answers what a kind's ports, regions, letter and groups are; a switch over the stored kind belongs to that family, however the source spelled it"
     }
   },
-  "knownOutside": {},
+  "knownOutside": {
+    "src/kernel/runtime/draft.cpp": {
+      "reason": "GraphDraft's own record is the draft column: `DraftNodeHeader.kind` is declared in camel/runtime/draft.h and written by `GraphDraft::noteNodeKind` here, so this switch states the numbering instead of reading another module's.",
+      "migration": "none: the file defines the column, so the row ends when the draft's storage moves out of `GraphDraft`, not when a reader changes"
+    },
+    "src/kernel/runtime/graph_edges.cpp": {
+      "reason": "a fragment of `graph.cpp` (the `splits` row above says its edge bookkeeping and control decisions were split out of the class that declares the payload), so `checkNode` reads the state the class it belongs to declares.",
+      "migration": "none: the fragment states the class's own storage, so the row ends with the split and not with a reader change"
+    },
+    "src/kernel/include/camel/runtime/node_kind.h": {
+      "reason": "the payload's own table: what each stored kind answers about itself (growth slack, carried references, effect, fault source); a reader of the view cannot answer growth slack, effect or fault source.",
+      "migration": "none: the payload's facts are stated with the payload; the row ends only if the view takes those facts over"
+    }
+  },
   "directoryHomes": {
     "src/kernel/runtime": {
       "home": "src/kernel/runtime",

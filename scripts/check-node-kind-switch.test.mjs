@@ -68,6 +68,9 @@ test('a unit whose six switches are known is counted six, arms thirteen', { skip
     assert.match(run.stderr, /1 unit\(s\): 1 read, 0 without GCNodeKind, 0 unreadable/)
     assert.match(run.stdout, /test\/fixtures\/census-six-switches\.cpp: 6 switch\(es\), 13 arm\(s\)/)
     assert.match(run.stdout, /guard-count: check-node-kind-switch 13/)
+    // The exceptions are stated as a count even when there are none: a line that appeared only when
+    // the table had rows would let an excused file pass for a fixed one.
+    assert.match(run.stdout, /home exceptions: 0 files \/ 0 places/)
 })
 
 test('with no compiler at all the check says so instead of counting nothing', () => {

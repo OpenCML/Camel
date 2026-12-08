@@ -624,6 +624,12 @@ const outside = rows.filter(([file]) => !ownership.inEnumHome(file, STORED_KIND_
 const known = outside.filter(([file]) => ownership.knownOutsideOf(file) !== null)
 const newOutside = outside.filter(([file]) => ownership.knownOutsideOf(file) === null)
 /**
+ * The arms the recorded exceptions account for, counted so that the reading says how big the debt
+ * is instead of leaving it to a smaller total: a total that drops because a file was excused looks
+ * exactly like a total that dropped because a file was fixed.
+ */
+const knownArms = known.reduce((sum, [, entry]) => sum + armsOf(entry), 0)
+/**
  * Whether the reading covers the tree: one unreadable unit is enough to make every total below a
  * number about the part that was read, said as if it were about the tree. The rows and the unit
  * census are still printed -- they are true statements about what happened -- but the counts are
@@ -694,6 +700,7 @@ if (asJson) {
         )
         console.log(`${NAME}: home is ${TABLE_PATH} (the split, directory and enum table; see the file comment)`)
         console.log(`${NAME}: ${known.length} known-outside row(s), ${newOutside.length} new one(s)`)
+        console.log(`${NAME}: home exceptions: ${known.length} files / ${knownArms} places`)
         console.log(`guard-count: ${NAME} ${totals.arms}`)
         console.log(`guard-count-raw: ${NAME} ${rawTotals.arms}`)
     }
