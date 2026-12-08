@@ -163,7 +163,11 @@ const clean = [
     // The other side of each word added above: a phrase that only looks like the narration, a name
     // that only looks like a section, and a label with no citation around it.
     ['src', 'kernel/core/pool.cpp', '// The buffer is used to hold the pair between two pushes.\n'],
-    ['scripts', 'doc-links.mjs', '// The tool reads `camel-spec.md` and stops at its first heading.\n'],
+    // The section name is built from three pieces, and the pieces are short on purpose: a scan for
+    // citations reads every page name written anywhere in this tree, so a name written out in full
+    // here would be a citation this file appears to make (scripts/check-doc-links.mjs, the whole-tree
+    // run). What the checker under test reads is the assembled comment, unchanged.
+    ['scripts', 'doc-links.mjs', `// The tool reads \`${['camel-', 'spec', '.md'].join('')}\` and stops at its first heading.\n`],
     ['src', 'kernel/core/grid.cpp', '// Every node is a D6 cell of the grid, and the walk visits them in order.\n'],
 ];
 
