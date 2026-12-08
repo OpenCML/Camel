@@ -397,8 +397,8 @@ Camel 主打静态类型，类型主要参与编译期构图，运行时不靠�
   7. `std_pass_call.{h,cpp}` 挪进 `std/exec`，`std` 协议执行器的登记从 `builtin/modules/globals.cpp:2242-2243` 挪进 `std` 的 `installPassCallOperator`（同上第 3 条）。这一条做完，内核对 `std` 的包含少一条；内核安装对 `std` 的三条调用边留到 S2 的 `camel_install_std`。
   8. `src/stdlib/std/builtin` 其余部分挪进 `src/kernel/builtin`；生成的代码与模块要调的算子声明（含 `debug` 用的 `operators/io.h`）进 `src/kernel/builtin/include/`；`layout-blocks.cmake` 与源文件列表随之改，`std/cpp/operator_rules.cpp` 那条包含改路径。这一条只挪目录、改包含，不改行为；第 5—7 条先做，挪完内核对 `std` 的包含是 0。
   9. `x64_encoder.h` 挪进 `std` 的公开头 `src/stdlib/std/fvm/include/camel/jit/x64_encoder.h`，`tiles/src/host_jit.cpp:13` 与 JIT 后端（`x64_backend.h`、`mir_encode.h`）改包含。放在 `std` 而不放进 `tiles`：`std` 的 JIT 与 `tiles` 的宿主 JIT 共用它，挪进 `tiles` 则 `std` 要么包含模块（第 3.4 节第 3 条不许），要么另留一份——一个指令编码器两份实现，正是第 1.1 节说的那种重复；它只有头，`tiles` 包含它不多出对 `std` 对象的链接。
-  10. 模块对 `std` 非公开头的其余包含：`std/cxx/opt/generic/rewrite.h` 挪进 `std/cxx/opt/include/camel/passes/opt/`（与模块已在用的 `generic.h`、`inline.h` 同处）；`jit` 模块要的 `fastVmRunningPass()` 与 `FastVMSchedPass::invoke` 由 `std/fvm/include/` 下一个窄的公开头声明，`jit/src/module.cpp` 不包含 `fastvm.h`。`rewrite` 的两条 `nodevm.h` 留给规则引擎那条线（第 5.2 节）。
-  11. 图的四个读视图（`graph_view.h`、`gc_graph_view.h`、`callee_graph_of.h`、`draft_view.h`）挪进 `src/kernel/graph/include/camel/graph/`，改 59 条包含。
+  10. 模块对 `std` 非公开头的其余包含：`graph` 模块要的 `mergeKeyOf` 由新的公开头 `std/cxx/opt/include/camel/passes/opt/rewrite.h` 声明，它只声明这一个函数（与模块已在用的 `generic.h`、`inline.h` 同处）；`jit` 模块要的 `fastVmRunningPass()` 与 `FastVMSchedPass::invoke` 由新的公开头 `std/fvm/include/camel/fvm/schedule.h` 声明，只露 `jit` 用到的部分，能只露自由函数就不露类，`jit/src/module.cpp` 不包含 `fastvm.h`。`rewrite` 的两条 `nodevm.h` 留给规则引擎那条线（第 5.2 节）。
+  11. 图的四个读视图（`graph_view.h`、`gc_graph_view.h`、`callee_graph_of.h`、`draft_view.h`）挪进 `src/kernel/graph/include/camel/graph/`，全树 134 条包含改成 `camel/graph/...`。
   12. `LINK_MODULES`：`autodiff` 加 `transforms`，`pyplot` 加 `python`；`src/stdlib/verify` 挪进 `src/stdlib/rewrite/verify/`。
   13. `src/tools/codegen/source/generator.cpp` 编进 `camel-cli`。
   14. 去掉库对 `gtest` 的链接（`camel_layout_block_links` 给每块都链了 `gtest::gtest`；`src/` 里没有包含 gtest）。
