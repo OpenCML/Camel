@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
-const COPIES = ['scripts/check-moved-entries.mjs', 'scripts/lib/plan-entry-text.mjs']
+const COPIES = ['scripts/check-moved-entries.mjs', 'scripts/lib/plan-entry-text.mjs', 'scripts/lib/child-process.mjs']
 const MAP = 'test/selection/moved-entries.json'
 
 let checks = 0
@@ -109,6 +109,16 @@ function commit(dir, message) {
     git(dir, 'add', '-A')
     git(dir, 'commit', '-q', '-m', message)
     return git(dir, 'rev-parse', 'HEAD')
+}
+
+/** Run the registration half of the checker: the batch's rows against the names it removes. */
+function runReg(dir, before, after) {
+    const ran = spawnSync(process.execPath, [path.join(dir, 'scripts/check-moved-entries.mjs'), '--before', before, '--after', after, '--only-registration'], {
+        cwd: dir,
+        encoding: 'utf8',
+        windowsHide: true,
+    })
+    return { code: ran.status, out: `${ran.stdout}${ran.stderr}` }
 }
 
 try {
@@ -205,6 +215,34 @@ try {
         const after = commit(dir, 'and a new entry arrives with a source')
         const r = run(dir, base, after)
         check('an added row naming a source: refused, exit 1', r.code === 1 && r.out.includes('an added entry has no source'), `${r.code} ${r.out}`)
+    }
+// 8. The registration half: a batch that declares the entry it removes is let through.
+    {
+        const { dir, base, removed } = scenario()
+        const r = runReg(dir, base, removed)
+        check(
+            'a removal the batch declares: registration passes, exit 0',
+            r.code === 0 && r.out.includes('every entry this batch removes or renames is declared'),
+            `${r.code} ${r.out}`,
+        )
+    }
+    // 9. The registration half: the same removal with no row is refused, and the line names the
+    //    entry and both rows it could write.
+    {
+        const { dir, base, write } = scenario()
+        write(MAP, mapText([]))
+        const silent = commit(dir, 'the entry leaves with nothing said')
+        const r = runReg(dir, base, silent)
+        check(
+            'a removal with no row: refused, exit 1, and the entry is named',
+            r.code === 1 && r.out.includes('gone/leaves: this batch removes or renames it') && r.out.includes('removed": true'),
+            `${r.code} ${r.out}`,
+        )
+        check(
+            'the refusal says which file the row goes in and how many names went undeclared',
+            r.out.includes('test/selection/moved-entries.json') && r.out.includes('1 entry(s) removed or renamed with no row'),
+            r.out,
+        )
     }
 } finally {
     for (const dir of made) fs.rmSync(dir, { recursive: true, force: true })
