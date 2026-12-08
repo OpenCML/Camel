@@ -13,16 +13,15 @@ python test/tools/progen/progen.py findings          # re-runs every finding, 3 
 ```
 
 prints, per finding, whether it still fails as recorded. All 33 failed on every run when this
-was written (2026-10-11, branch `lane/gen`, Linux container, release build). The test plan
+was written (Linux container, release build). The test plan
 `feat/opt/progen` runs a batch of seeds that pass and, since the fixes below, the findings
 recorded as fixed (`progen.py fixed`: key `fixed` of `findings.json`, each on the four
 schedulers under the rewrite sequence it was found with, `std::cxx::inline`, `std::opt`,
 `std::cxx::inline std::cxx::dce`, `std::opt` and `std::cxx::specialize`). The other findings are
 in no test.
 
-**Fixed since**: F24 (branch `lane/capacity`), F25 to F31 and F33, the other failures without
-any pass (branch `lane/frontend-fixes`), and the findings of cause C1 (branch `lane/simplify-fixes`). Their rows
-name the commit; each has a test in the default set, and `progen.py findings` reports them as
+**Fixed**: F24, F25 to F31 and F33, the other failures without
+any pass, and the findings of cause C1. Each has a test in the default set, and `progen.py findings` reports them as
 "does not fail". Findings traced to a cause but not fixed say so in their row; see "Root causes"
 below. For the others, **nothing was fixed, and the compiler code was not read to confirm a
 cause** (except where a source file is named). The "class" column is a judgement from the symptom and the
@@ -31,7 +30,7 @@ taken for one value; branch arms; macro operands inlined early; unbounded growth
 "(other)" where none fits. Two findings of one class may have one cause, and one reduced
 program may hide a second defect.
 
-## Fixed (branch `lane/inline-fixes`)
+## Fixed
 
 Twenty findings of progen had three causes (A to C; D is a fourth defect found by hand). A to C are about what a branch arm is to the schedulers:
 when an arm is taken they run the nodes that run after the arm's head and not after the JOIN,
@@ -39,7 +38,7 @@ as one range of the linear order, and everything else of the graph unconditional
 BRCH. The findings were read against the graphs (`std::rgir`, `std::topo_node_seq`) before and after the
 pass; the status column of the tables names the cause.
 
-- **A** (`e82fa21e`, `src/runtime/draft_inline.cpp`). The splice hands the control predecessors
+- **A** (`src/runtime/draft_inline.cpp`). The splice hands the control predecessors
   of a call (the BRCH whose arm the call is, the statement before it) to the entry roots of the
   body. SYNC and GATE nodes were not roots. A callee that had itself been inlined into starts
   with the entry SYNC of that splice, so it had no root: the predecessors went to the callee's
@@ -48,21 +47,21 @@ pass; the status column of the tables names the cause.
   branch its JOIN was in, so that skipping its arm skipped statements of the enclosing sync
   block or the taken arm (F04, F09, F10, F12, F19) or left a value unset (F14, F15, F16, F32), or the
   layout could not be executed at all (F20, F21, F22).
-- **B** (`ac9a55a1`, `src/runtime/draft_inline.cpp`). A call can be inside an arm through an
+- **B** (`src/runtime/draft_inline.cpp`). A call can be inside an arm through an
   argument only (it has no control predecessor). Nodes of its body that read no parameter then
   had nothing that kept them in the arm. F05: a branch on a constant of a pure callee left the
   arm while its JOIN stayed. F06: the body waited on the BRCH but not on the arm's head (the
   head was the operator computing an argument the callee ignores), and was not run.
-- **C** (`ff52c85b`, `src/passes/opt/generic/rewrite.cpp`). `replaceNode` gives the users of a
+- **C** (`src/passes/opt/generic/rewrite.cpp`). `replaceNode` gives the users of a
   removed node the ordered nodes its value came from. It walked through an arm's head that is
   a pure node to the BRCH, so the users waited on the BRCH and no longer on the head (F08, F13:
   `std::cxx::dce` after `std::cxx::inline` removed the unused conversion after the head).
 
-- **D** (`ca28e0b8`, `src/runtime/draft_inline.cpp`). `tryResolveStaticValue`, which finds the
+- **D** (`src/runtime/draft_inline.cpp`). `tryResolveStaticValue`, which finds the
   constant an argument is so that specialization can bind it, looked through CAST nodes: the
   constant under `i as float` was bound without being converted (F35, found by hand).
 
-**F17** and **F36** were in the JIT back end and are fixed on branch `lane/jit-fixes` (see
+**F17** and **F36** were in the JIT back end and are fixed (see
 "Fixed in the JIT" below).
 
 F12 and F19 (found with `std::opt`, which runs the same inliner) have cause A: the
@@ -84,7 +83,7 @@ No cell is bad after that was not bad before. The cell left is seed 944 (generat
 under `std::cxx::inline std::jit` (`L8 -nan` where `L8 -2` is expected; the other schedulers print
 `-2`). It has since been reduced to F37 and has the cause of F17.
 
-## Fixed in the JIT (branch `lane/jit-fixes`)
+## Fixed in the JIT
 
 The JIT compiles a graph made of arithmetic, branches and calls to itself, which is what
 `std::cxx::inline` leaves of a small recursive function. Its findings had two causes, and the encoder turned out to have more defects of the second kind
@@ -105,10 +104,10 @@ than the findings showed:
   bits, values without a register silently dropped, self tail calls reading another
   activation's frame).
 
-## Fixed (branch `lane/opt-hardening`)
+## Fixed
 
 What a branch arm is was a convention every rewrite and every back end kept on its own. It is
-now a stated invariant, checked whenever a graph is committed (`27ba80a3`;
+now a stated invariant, checked whenever a graph is committed (
 `docs/technical/17_graph_rewrite_api_contracts.md`, 4.1; `src/runtime/branch_arms.cpp`): every
 node that runs because of a BRCH belongs to exactly one arm, an arm being what its tail depends
 on between the BRCH and the JOIN. A graph that breaks it is an internal error of the pass that
@@ -118,26 +117,25 @@ without passes), and it costs 1 to 2 ms per compilation of the benchmark models.
 
 Four more causes, each with one commit and one archived finding:
 
-- **E** (`7f1b3f05`, `src/execute/graph_runtime_support.cpp`; F38). The parallel scheduler
+- **E** (`src/execute/graph_runtime_support.cpp`; F38). The parallel scheduler
   refills the frame in place for a self tail call and wrote the parameters one argument after
   the other: `r(0, a)` stored 0 into `a` and then read `a` for the second parameter. The graph
   was right. Inlining exposes it, because it turns the recursive call of an arm's graph into a
   self tail call. Seed 5362.
-- **F** (`fda8ac4f`, same file; F39). The execution order collected the code of a branch by
+- **F** (same file; F39). The execution order collected the code of a branch by
   walking users from the BRCH and visited what that code reads. Users can be dead (an inlined
   callee that ignores an argument leaves the argument's inner branch unused), and visiting
   their inputs laid out dead code: a BRCH without its JOIN, at which every back end lost its
   way (the rest of the graph skipped, or the order entered again and again). The graphs were
   right. Seeds 5321, 166, 249 and 426, and 9, 49 and 148 at size 4. Seed 426 passed until
-  cause B was fixed (bisected: good at `d4cb17b9`, bad from `4a091ca6` on, with `380924bf`
-  good as well): keeping an inlined body inside the arm of its call also keeps its dead nodes
+  cause B was fixed: keeping an inlined body inside the arm of its call also keeps its dead nodes
   hanging off that arm, which is what this walk tripped over. Neither commit was wrong alone.
-- **G** (`553d3bd8`, `src/runtime/draft_inline.cpp`; F40). A callee that executes nothing (it
+- **G** (`src/runtime/draft_inline.cpp`; F40). A callee that executes nothing (it
   returns a constant or an argument) has no entry root, and its result waited on nothing of
   what the call had waited on. Where the call was the tail of an arm, the tail became a value
   outside the branch and what computed the arguments was left in no arm. Seed 108 at size 4
   (it never returned on the node VM and the parallel scheduler).
-- **H** (`29198bff`, `src/passes/opt/inline/engine.cpp`; F41). The users of an inlined call
+- **H** (`src/passes/opt/inline/engine.cpp`; F41). The users of an inlined call
   are made to wait on what its arguments were computed from. For a call that was the tail of
   an arm the user is the JOIN, which then waited on code of the arm that no tail depended on.
   Found by the check alone: seeds 7113, 7176, 7317, 7347, 7359, 7533 and 7555 were internal
@@ -145,7 +143,7 @@ Four more causes, each with one commit and one archived finding:
   programs printed the right output (the stray code is laid out behind the last arm and
   happens to be entered or skipped as needed).
 
-`f1e577ce` keeps the control uses of a parameter when a callee is spliced (they were dropped
+The splice keeps the control uses of a parameter (they were dropped
 with the PORT; no program is known that this broke).
 
 Not done, with the reason:
@@ -166,9 +164,8 @@ exporter's search for the branch around a request, and by a part of the parallel
 that nothing calls) takes the control users of a BRCH for the heads of its arms. That holds
 for the graphs of the front end only.
 
-Before and after, each set run on both builds (before: `a3554607`, the trunk these commits
-were made on; after: the branch rebased on `4e14dee7`, which also brought the fixes of the JIT
-line). `cross` has 41 cells per program, `quick` 33. "bad" counts silent mismatches, hangs and
+Before and after, each set run on both builds (before: without these commits; after: with them and the
+fixes of the JIT line). `cross` has 41 cells per program, `quick` 33. "bad" counts silent mismatches, hangs and
 unlocated errors; cells not run after four hangs of a program are listed apart.
 
 | set | matrix | programs | before: OK / legal refusal / bad / not run (programs with a bad cell) | after |
@@ -180,21 +177,21 @@ unlocated errors; cells not run after four hangs of a program are listed apart.
 | seeds 201-400 at size 4, not used before | quick | 200 | 6529 / 52 / 18 / 1 (6: 204, 208, 305, 339, 370, 372) | 6548 / 52 / 0 / 0 (none) |
 
 Of the bad cells before, those on `std::jit` alone (seeds 5254, 7016, 47, 187, 204, 208, 305,
-370, 372) are the JIT line's. With these commits on `a3554607`, before the JIT fixes were
-merged, only cells on `std::jit` were left (all of those seeds but 370), and seed 187 had two
+370, 372) are the JIT line's. With these commits and before the JIT fixes,
+only cells on `std::jit` were left (all of those seeds but 370), and seed 187 had two
 more of them (`std::opt` and `std::macro std::opt` on `std::jit`, which passed before; the
 bytecode VM, which runs the same bytecode, printed the expected output). Cause by program: E
 5362; F 166, 249, 426, 5321 and 9, 49, 148 at size 4 (each passes with E and F alone and not
 with E alone); G 108 at size 4. Seeds 975 (bad on `std::prl` only, as E is), 7550 and 339 at
 size 4 pass since these commits and were not reduced.
 
-The default test set on `d944ff79` with these commits: 2275 tests, 2265 pass, 10 skipped, none
-fails. (On `4e14dee7`, 1969 tests: `gc_pacing.growth_25_prl` failed in one full run on a loaded
+The default test set with these commits: 2275 tests, 2265 pass, 10 skipped, none
+fails. (A run of 1969 tests: `gc_pacing.growth_25_prl` failed in one full run on a loaded
 machine and passed three times alone.) The five sets above were not run again after the last
 rebase.
 
 Graph sizes of the benchmark models after `std::cxx::inline`, `std::opt` and
-`std::macro std::opt` (`std::stats`), before and after on `a3554607`: the same
+`std::macro std::opt` (`std::stats`), before and after: the same
 number of graphs and branches for mlp, lenet, gru, resnet and transformer, 6 more nodes each
 (the GATE on a constant arm, cause G) and 33 to 39 fewer edges.
 
@@ -249,7 +246,7 @@ or run the program: F25 (three programs; two were reduced, the third was matched
 only), F31 (four) and F33 (two). No disagreement was a wrong reference. Earlier self-check
 runs over seeds 1-1500 (before the batches) agreed on 1499; the one failure was F25.
 
-**Larger programs, without passes** (2026-10-12, branch `lane/function-values`, matrix
+**Larger programs, without passes** (matrix
 `reference`: the run without passes against the reference, one cell per program).
 
 | seeds | `--size` | lines per program (mean) | programs | agree | bad |
@@ -263,7 +260,7 @@ An earlier run of seeds 1-200 at size 4 had five programs that failed without a 
 `map`, the shape of F25), seed 110 ended in "live DREF" (the symptom of F31) and seed 27 in
 "Function of type 'void' cannot be called" (the symptom of F33). All five pass on this branch,
 before and after its own changes; the commit that fixed them was not bisected (F25, F31 and F33
-were fixed in `60f20e76`, and the five have their symptoms). No new finding came out of these
+were fixed, and the five have their symptoms). No new finding came out of these
 batches, so nothing is archived for them.
 
 Seen in the same session and not reduced: seed 249 at the default size under the `quick` matrix
@@ -303,8 +300,8 @@ standard passes; failures without any pass. "all" under schedulers means `std::n
 | F32 | `fold_inline_match_arm_value.cml` | `std::cxx::fold std::cxx::inline` | all | `L4 0 3 a` | `L4 0 0 a` (a pure function; no effect, no variable) | branch arm | fixed (A, e82fa21e) |
 | F36 | `inline_jit_second_call.cml` | `std::cxx::inline` | jit | `1`, `1`, `11` | `1`, `2`, `17` (found by hand: a self-tail-recursive function, right on its first call, wrong on later ones) | (other) wrong value after inlining | fixed (J-B) |
 | F35 | `opt_cast_argument_value.cml` | `std::opt`, `std::opt`, `std::cxx::specialize` | all | `7.5`, `17.25`, `10.75` | `0.5`, `-1.75`, `7.75` (found by hand: an argument written `i as float`) | (other) wrong value after a rewrite | fixed (D, ca28e0b8) |
-| F38 | `inline_prl_tail_call_arguments.cml` | `std::cxx::inline` | prl | `L4 0 6` | `L4 0 0` (a self tail call with its parameters permuted; nvm, fvm and jit print 6) | (other) wrong value after inlining | fixed (E, 7f1b3f05) |
-| F39 | `opt_dead_branch_laid_out.cml` | `std::opt`, `std::cxx::inline` | all | an empty line | nothing on nvm and prl; on fvm and jit the unreduced program repeats its first lines until memory is exhausted | branch arm | fixed (F, fda8ac4f) |
+| F38 | `inline_prl_tail_call_arguments.cml` | `std::cxx::inline` | prl | `L4 0 6` | `L4 0 0` (a self tail call with its parameters permuted; nvm, fvm and jit print 6) | (other) wrong value after inlining | fixed (E) |
+| F39 | `opt_dead_branch_laid_out.cml` | `std::opt`, `std::cxx::inline` | all | an empty line | nothing on nvm and prl; on fvm and jit the unreduced program repeats its first lines until memory is exhausted | branch arm | fixed (F) |
 | F42 | `fold_joined_arm_slot.cml` | `std::cxx::fold` (also with `cse`, and `macro` + `fold` + `cse` + `dce`) | all | `1.0` | `6.5937273290103e-310`: the arms `null` and `1.0` join to `float?`; the node of the arm kept a slot typed `float`, which the users of the JOIN read once the pass pruned the branch (a front-end defect the pass exposed; found by the `nullable` feature, 2 of 600 programs, seeds 7001-7600 on the full matrix) | branch arm | fixed (gir: a slot of the joined type) |
 
 ### Faults and crashes after a standard pass
@@ -318,14 +315,14 @@ standard passes; failures without any pass. "all" under schedulers means `std::n
 | F22 | `specialize_inline_crash.cml` | `std::cxx::specialize std::cxx::inline` | all | an empty line | segmentation fault | (other) crash after a rewrite | fixed (A, e82fa21e) |
 | F23 | `simplify_crash.cml` | `std::opt` | all | nothing | segmentation fault | (other) crash after a rewrite | passes since A-C; see the note below; the schedulers also misread the arm (cause C1, 741b8705) |
 | F34 | `opt_permanent_space.cml` | `std::cxx::specialize std::opt` | all (the pass fails before any scheduler runs) | nothing, exit 0 | `PassInternalError`: "Permanent space exhausted (32 MB of types and layouts)", no position, exit 1 | unbounded growth (a query that allocates; cause C3) | open: cause C3 |
-| F40 | `opt_rootless_callee_arm_tail.cml` | `std::opt`, `std::opt` | all (the pass fails) | nothing, exit 0 | `PassInternalError` of the branch-arm check, "GATE ... belongs to no arm"; before the check the unreduced program (seed 108, size 4) hung on nvm and prl | branch arm | fixed (G, 553d3bd8) |
-| F41 | `opt_argument_wait_on_join.cml` | `std::opt`, `std::opt` | all (the pass fails) | nothing, exit 0 | `PassInternalError` of the branch-arm check, "BRCH ... belongs to no arm"; before the check the program printed the right output | branch arm | fixed (H, 29198bff) |
+| F40 | `opt_rootless_callee_arm_tail.cml` | `std::opt`, `std::opt` | all (the pass fails) | nothing, exit 0 | `PassInternalError` of the branch-arm check, "GATE ... belongs to no arm"; before the check the unreduced program (seed 108, size 4) hung on nvm and prl | branch arm | fixed (G) |
+| F41 | `opt_argument_wait_on_join.cml` | `std::opt`, `std::opt` | all (the pass fails) | nothing, exit 0 | `PassInternalError` of the branch-arm check, "BRCH ... belongs to no arm"; before the check the program printed the right output | branch arm | fixed (H) |
 
 ### Without any pass
 
 | id | program | schedulers | expected | actual | class | status |
 |---|---|---|---|---|---|---|
-| F24 | `const_graph_capacity.cml` | all, and every pipeline | `a` | `std::bad_alloc`, no position, exit 1, before the first pass | unbounded growth (capacity) | fixed (branch `lane/capacity`; regression test `capacity.f24_const_graphs`) |
+| F24 | `const_graph_capacity.cml` | all, and every pipeline | `a` | `std::bad_alloc`, no position, exit 1, before the first pass | unbounded growth (capacity) | fixed (regression test `capacity.f24_const_graphs`) |
 | F25 | `nested_function_value_crash.cml` | nvm, fvm, jit crash; prl prints something else | `[1]` | segmentation fault | (other) crash | fixed (a42941f8) |
 | F26 | `string_of_bool_crash.cml` | all | `true` | segmentation fault | (other) crash | fixed (edc8f2ea) |
 | F27 | `string_ordering.cml` | all | four lines `true` | four lines `false` | (other) operator not implemented | fixed (db5e452c) |
@@ -384,8 +381,8 @@ Read from the graphs (`std::rgir` after each step of the smallest failing sequen
 `std::opt` is rounds of `std::opt` (specialize, devirtualize, inline), fold and dce; it
 does not run cse.
 
-- **C1: an arm is looked for from its head only (F06, F07, F08, F11, F13, F23). Fixed in
-  `741b8705`** (regression tests: plan `feat/opt/progen_simplify`). The
+- **C1: an arm is looked for from its head only (F06, F07, F08, F11, F13, F23). Fixed**
+  (regression tests: plan `feat/opt/progen_simplify`). The
   schedulers run a taken arm as the range from its entry to its tail, and
   `resolveRuntimeBranchArmEntry` (`src/execute/graph_runtime_support.cpp`) found the entry among
   what follows the arm's recorded head. After inlining, an arm's nodes wait on the BRCH directly,
@@ -434,7 +431,7 @@ does not run cse.
   With it F12 and F19 pass on all four schedulers, and over seeds 1-1000 (20 cells per program:
   no pass, fold, dce, and 17 with `std::cxx::inline`, `std::opt` or `std::opt`) 19,988 of
   20,000 cells agree, 6 are located refusals, and one program is left with a bad cell: seed 299,
-  a silent mismatch under `std::cxx::specialize std::cxx::inline` (not reduced). After `741b8705` alone
+  a silent mismatch under `std::cxx::specialize std::cxx::inline` (not reduced). After that fix alone
   34 programs have a bad cell (44 before it), so C2 is also behind most of what was filed under
   `std::cxx::inline`. The default test set was not run with the change.
 - **C3: asking whether a value is written allocates in the space that is never freed (F34). Not
