@@ -226,6 +226,23 @@ args = ["${case}", "std::prl diag=true"]
 expect_exit = 0
 expect_output_contains = ["evaluated node by node: it has a loop", "32\n10"]
 
+# ---- Probes for the reach of what the block way keeps away ----
+
+# These two are readings, not a promise yet: they ask whether a repetition that reads a `state::Ref`
+# it was handed as a parameter -- with no Atomic region anywhere in the graph -- still reaches the
+# parallel scheduler's block way, and what its answer is. They are red when the reference is lost
+# there, and green when the containment's reach is the whole shape.
+
+[[tests]]
+name = "atomic.each_collects_a_handle_read"
+desc = "A round with no call and no Atomic region: `println(each for round in [0] do state::get(counter))` reads the reference `main` holds and the repetition collects the value. Nothing in the body is a tail call, so the repetition is one the parallel scheduler may hand to blocks, and the round reads `counter` from the frame the block was given. Prints `[7]` when that frame has the reference."
+kind = "behavior"
+case = "../../../cases/effects/each_collects_a_handle_read.cml"
+backends = ["prl"]
+args = ["${case}", "${backend}"]
+expect_exit = 0
+expect_stdout_contains = ["[7]"]
+
 [[tests]]
 name = "atomic.each_reads_a_parameter_ref"
 desc = "A round whose body is the read alone, of the `state::Ref` its function was handed, with no Atomic region anywhere: the round runs in a block, and the slot it reads is the one the parameter's port stands for -- a slot no node of the round writes, so the block's frame gets it carried. Prints `[7]`; a null operand here is the `state:` reading a reference the type says is there."
