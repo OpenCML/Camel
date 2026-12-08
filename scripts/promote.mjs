@@ -1290,20 +1290,45 @@ async function runWorker(flags) {
     updateJob(dir, { worker: { pid: process.pid, start: startTimeOf(process.pid) } })
 
     let ended = false
-    const abnormal = (why) => {
+    // Which phase the worker is in, kept here so the line a signal writes can name it: `job.json` is
+    // written by several steps, and the one thing a process that is about to die cannot do is read
+    // them back.
+    let phaseNow = null
+    const abnormal = (why, ending) => {
         if (ended) return
         ended = true
         const job = readJob(dir)
         children.killAll()
         if (job && !TERMINAL.has(job.phase)) {
             cleanupRemote(dir, job)
-            updateJob(dir, { phase: 'failed', failedPhase: job.phase, error: why, endedAt: new Date().toISOString(), children: [] })
+            updateJob(dir, {
+                phase: 'failed',
+                failedPhase: job.phase,
+                error: why,
+                endedAt: new Date().toISOString(),
+                children: [],
+                // What the signal path adds: which phase it was in, which signal, when, and what it had
+                // running. `phase: failed` alone says the job did not finish, not where it stopped.
+                ...(ending ? { ended: ending } : {}),
+            })
         }
         releaseLock(lockDir, id)
     }
     for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
         process.on(signal, () => {
-            abnormal(`worker received ${signal}`)
+            // Written before the exit, because the exit is what loses it: a worker ended by a signal
+            // used to leave its log's last line as whatever the phase was doing, and the phase in
+            // `job.json` as the one that never advanced -- so where it died could only be inferred by
+            // counting which sections the log lacked.
+            const live = [...children.live.values()]
+            const ending = {
+                signal,
+                phase: phaseNow || 'none',
+                at: new Date().toISOString(),
+                child: live.length ? live.map((one) => `${one.pid}${one.label ? ` (${one.label})` : ''}`).join(', ') : 'none',
+            }
+            appendLog(dir, `[ended] phase=${ending.phase} signal=${ending.signal} at=${ending.at} child=${ending.child}`)
+            abnormal(`worker received ${signal}`, ending)
             process.exit(2)
         })
     }
@@ -1316,6 +1341,7 @@ async function runWorker(flags) {
 
     const beat = setInterval(() => updateJob(dir, {}), config.heartbeatInterval * 1000)
     const setPhase = (phase) => {
+        phaseNow = phase
         appendLog(dir, `[phase] ${phase}`)
         const job = readJob(dir)
         updateJob(dir, { phase, phases: { ...(job?.phases || {}), [phase]: { startedAt: new Date().toISOString() } } })
@@ -2281,7 +2307,7 @@ async function publishLater(flags) {
     if (!reap(root, id)) fail(2, `no job '${id}' under ${root}`)
     // The lock is the running job's own while it runs; a job that is not finished is refused first.
     const early = readJob(dir)
-    if (early.phase !== 'done') refuse(`it is not finished (phase ${early.phase})`)
+    if (early.phase !== 'done') refuse(`it is not finished (phase ${early.phase}${early.ended ? `: the worker was ended by ${early.ended.signal} in phase ${early.ended.phase}` : ''})`)
 
     const got = acquireLock(lockDir, { jobId: id, pid: process.pid, start: startTimeOf(process.pid) }, holderAlive(root))
     if (!got.ok) fail(3, `a promotion is running (${got.holder?.jobId ?? 'its lock is being taken'}): node scripts/promote.mjs status ${got.holder?.jobId ?? ''}`.trim())

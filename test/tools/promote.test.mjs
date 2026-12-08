@@ -29,7 +29,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { isRedStatus } from './run-tests.mjs'
 import { execFileSync, spawn, spawnSync } from '../../scripts/lib/child-process.mjs'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { acquireLock, killJobProcesses, startTimeOf } from '../../scripts/lib/job.mjs'
 import { killProcessTree } from './kill-tree.mjs'
@@ -282,9 +282,13 @@ function scenario(overrides) {
     return { dir, args, state: path.join(dir, 'state'), file: (name) => path.join(dir, name) }
 }
 
-function promote(sub, args, extra = []) {
+function promote(sub, args, extra = [], env = null) {
     const started = Date.now()
-    const run = spawnSync(process.execPath, [tool, sub, ...extra, ...args], { encoding: 'utf8', timeout: 60000 })
+    const run = spawnSync(process.execPath, [tool, sub, ...extra, ...args], {
+        encoding: 'utf8',
+        timeout: 60000,
+        env: env ? { ...process.env, ...env } : process.env,
+    })
     return { code: run.status, out: String(run.stdout || ''), err: String(run.stderr || ''), ms: Date.now() - started }
 }
 
@@ -1528,6 +1532,74 @@ if (want('publish')) {
             run.err,
         )
     }
+}
+
+// ---- 12. a worker that is ended says which phase it was in and what ended it
+if (want('ended')) {
+{
+    // The normal end is the control: the sections a finished job writes are there, and `job.json`
+    // says nothing about an ending -- an empty `ended` would be a second way of saying "it finished".
+    const s = scenario({ rows: BASE_ROWS })
+    promote('start', [...s.args, '--publish'])
+    const { job } = await until(s, ended)
+    const log = fs.readFileSync(path.join(s.state, 'promotion', job.id, 'worker.log'), 'utf8')
+    check(
+        'a run that finishes leaves the sections it wrote and no [ended] line',
+        job.phase === 'done' && /\[records\]/.test(log) && /\[done\]/.test(log) && !/\[ended\]/.test(log),
+        `${job.phase} ${log.split('\n').filter((line) => /\[(records|done|ended)\]/.test(line)).join(' / ')}`,
+    )
+    const finished = JSON.parse(fs.readFileSync(path.join(s.state, 'promotion', job.id, 'job.json'), 'utf8'))
+    check('and job.json records no ending at all', finished.ended === undefined, JSON.stringify(finished.ended ?? null))
+}
+{
+    // A worker ended while it measures. The signal is emitted in-process because this host has no
+    // delivery that runs a handler (Windows ends a process with TerminateProcess, so nothing it
+    // registered can run); on the build host the same handler receives the real SIGTERM. The probe
+    // is the shim's own `process.on('exit')`, so the code the worker ended on is read from inside
+    // the process rather than assumed.
+    const probe = path.join(root, 'signal-probe.txt')
+    fs.rmSync(probe, { force: true })
+    const shim = path.join(root, 'signal-shim.mjs')
+    write(
+        shim,
+        `import fs from 'node:fs'\n` +
+            `const probe = process.env.PROMOTE_SIGNAL_PROBE\n` +
+            `const isWorker = process.argv.includes('run') && process.argv.some((arg) => arg.endsWith('promote.mjs'))\n` +
+            `if (probe && isWorker) {\n` +
+            `  process.on('exit', (code) => fs.appendFileSync(probe, 'exit ' + code + '\\n'))\n` +
+            `  setTimeout(() => process.emit(process.env.PROMOTE_SIGNAL_NAME || 'SIGTERM'), Number(process.env.PROMOTE_SIGNAL_AFTER_MS || '4000'))\n` +
+            `}\n`,
+    )
+    const s = scenario({ layerMs: 30000 })
+    promote('start', s.args, [], {
+        NODE_OPTIONS: '--import=' + pathToFileURL(shim).href,
+        PROMOTE_SIGNAL_PROBE: probe,
+        PROMOTE_SIGNAL_AFTER_MS: '4000',
+    })
+    const { job } = await until(s, (one) => one.phase === 'failed', 60000)
+    const log = fs.readFileSync(path.join(s.state, 'promotion', job.id, 'worker.log'), 'utf8')
+    const endedLine = log.split('\n').find((line) => line.includes('[ended]')) || ''
+    check(
+        'a worker ended while it measures writes where it stopped before it exits',
+        job.phase === 'failed' && /\[ended\] phase=measure signal=SIGTERM at=\S+ child=/.test(endedLine),
+        `${job.phase} ${endedLine || log.split('\n').slice(-3).join(' / ')}`,
+    )
+    const recorded = JSON.parse(fs.readFileSync(path.join(s.state, 'promotion', job.id, 'job.json'), 'utf8'))
+    check(
+        'and the job keeps the signal, the phase and the moment it ended',
+        recorded.ended?.signal === 'SIGTERM' && recorded.ended?.phase === 'measure' && typeof recorded.ended?.at === 'string' && typeof recorded.ended?.child === 'string',
+        JSON.stringify(recorded.ended ?? null),
+    )
+    const probed = fs.existsSync(probe) ? fs.readFileSync(probe, 'utf8').trim() : ''
+    check('the worker ended on a code that is not 0', probed !== '' && !/^exit 0$/m.test(probed), probed || '(no exit code written)')
+    // The ending is not a completion: the publish still refuses the job, and now says what ended it.
+    const again = promote('publish', ['--repo', repo, '--state-dir', s.state, '--job', job.id])
+    check(
+        'and publish still refuses a job that was ended, naming the ending',
+        again.code === 2 && /is not published/.test(again.err) && /not finished/.test(again.err) && /SIGTERM/.test(again.err),
+        again.err,
+    )
+}
 }
 
 const failed = checks.filter((c) => !c.holds)
