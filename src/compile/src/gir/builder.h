@@ -2019,6 +2019,17 @@ class Builder {
     /// The kernel of the one graph `graph`, when it is an `#impl` body an executor was found
     /// for (a generic function's instance, adoptImplKernel).
     std::optional<ImplKernel> implKernelOfGraph(const compile_graph_ptr_t &graph) const;
+    /// The kernel whose group is `ops`, when that group is an `#impl` function's: a call that
+    /// resolves in the group reaches the kernel, and what the declaration grants is read from the
+    /// record here (design principles 10.4, 10.5).
+    std::optional<ImplKernel> implKernelOfGroup(const oper_group_ptr_t &ops) const;
+    /// Refuses `gct`, a call of `kernel`, when the kernel's declaration grants `nondeterministic`
+    /// and the code the call is written in does not (design principles 10.5, contract 6): the tag
+    /// grants to the code it marks (7.5). One question, asked wherever a call is bound to a
+    /// kernel, so a generic instance and a non-generic function's direct call -- the same use of
+    /// the permission -- are judged the same way. Does nothing inside an `#impl` body, whose calls
+    /// stay calls of the semantic graph.
+    void checkNondeterministicImplementation(const ImplKernel &kernel, const GCT::node_ptr_t &gct);
     /// The name the function of the `#impl` kernel group `ops` is declared under, or an empty
     /// string when `ops` is not such a group: what a message about a call that resolves in the
     /// kernel says, in place of the kernel's own name (design principles 10.4).
