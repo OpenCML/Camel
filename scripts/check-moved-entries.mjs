@@ -54,7 +54,7 @@ const LAYERS = new Set(['fast', 'slow', 'milestone'])
 
 function usage(message) {
     console.error(`check-moved-entries: ${message}`)
-    console.error('usage: node scripts/check-moved-entries.mjs --before <ref> --after <ref> [--map <path>]')
+    console.error('usage: node scripts/check-moved-entries.mjs --before <ref> --after <ref> [--map <path>] [--only-registration]')
     process.exit(2)
 }
 
@@ -170,10 +170,12 @@ function main(argv) {
     let before = null
     let after = null
     let mapPath = MAP_PATH
+    let onlyRegistration = false
     for (let i = 0; i < argv.length; i += 1) {
         if (argv[i] === '--before') before = argv[++i]
         else if (argv[i] === '--after') after = argv[++i]
         else if (argv[i] === '--map') mapPath = argv[++i]
+        else if (argv[i] === '--only-registration') onlyRegistration = true
         else usage(`unknown argument '${argv[i]}'`)
     }
     if (!before || !after) usage('both --before and --after are required')
@@ -197,6 +199,33 @@ function main(argv) {
     const a = readTree(before)
     const b = readTree(after)
     const problems = []
+
+    // The registration check is the half a batch can fail without the map being wrong: a name the
+    // tree held before and does not hold after is a removal or a rename, and each of them has to be
+    // a row of the map this batch adds. A batch that declares nothing is the case this exists for --
+    // the run that comes later cannot tell a deliberate removal from a lost entry, so the push is
+    // where the name is still in hand.
+    if (onlyRegistration) {
+        const declared = new Map()
+        for (const entry of map) {
+            if (typeof entry.old === 'string' && entry.old !== '') declared.set(entry.old, entry)
+        }
+        for (const name of a.byName.keys()) {
+            if (b.byName.has(name)) continue
+            if (declared.has(name)) continue
+            const row = `{"old": ${JSON.stringify(name)}, "new": "<the name it now has>", "plan": "<the plan file that holds it>", "split": false}`
+            const gone = `{"old": ${JSON.stringify(name)}, "removed": true, "why": "<one sentence: why it left>"}`
+            problems.push(
+                `${name}: this batch removes or renames it and ${mapPath} declares no row for it -- write ${row} if it moved, or ${gone} if it is gone, in this batch's commits`,
+            )
+        }
+        for (const problem of problems) console.log(`[moved-entries] ${problem}`)
+        console.log(
+            `[moved-entries] ${problems.length === 0 ? 'every entry this batch removes or renames is declared' : `${problems.length} entry(s) removed or renamed with no row`} ` +
+                `(${a.total} entries before, ${b.total} after, ${map.length} row(s) this batch adds)`,
+        )
+        return problems.length === 0 ? 0 : 1
+    }
 
     const splits = map.filter((entry) => entry.split === true).length
     const merges = map.filter((entry) => entry.merged === true).length
