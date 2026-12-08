@@ -236,9 +236,6 @@ namespace gc {
     /// Verifies the allocator's heap and fails with the issues it finds.
     export func verify::<F>(f: F) => F! when is_function::<F>()
     
-    /// Runs a minor collection and prints its result.
-    export func minor::<F>(f: F) => F! when is_function::<F>()
-    
     /// Runs a major collection and prints its result.
     export func major::<F>(f: F) => F! when is_function::<F>()
     
@@ -482,4 +479,4 @@ namespace cxx {
 export func run::<F>(f: F) => F! when is_function::<F>()
 
 /// The garbage collector, written by its old spellings: one entry each for the snapshot, the
-/// verifier, the minor and major collections and the readings/dumps beside them. The functions are
+/// verifier, the major collection and the readings/dumps beside them. The functions are

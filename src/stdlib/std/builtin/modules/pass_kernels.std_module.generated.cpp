@@ -36,7 +36,6 @@ std::size_t installAll() {
     camelRegisterPass_gcConfigKernel();
     camelRegisterPass_gcForeignResourceKernel();
     camelRegisterPass_gcMajorKernel();
-    camelRegisterPass_gcMinorKernel();
     camelRegisterPass_gcPoisonKernel();
     camelRegisterPass_gcRememberedSetKernel();
     camelRegisterPass_gcSnapshotKernel();

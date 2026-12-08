@@ -91,18 +91,6 @@ class GcVerifyPass final : public GraphIRPass {
     }
 };
 
-class GcMinorPass final : public GraphIRPass {
-  public:
-    explicit GcMinorPass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
-
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
-        camel::core::mm::autoSpace().minorGC();
-        os << "{\"ok\":true,\"kind\":\"gc.minor\"}\n";
-        return program;
-    }
-};
-
 class GcMajorPass final : public GraphIRPass {
   public:
     explicit GcMajorPass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
@@ -259,7 +247,6 @@ using camel::execute::makePass;
 
 CAMEL_PASS_KERNEL(gcSnapshotKernel, "std:gc::snapshot", makePass<GcSnapshotPass>());
 CAMEL_PASS_KERNEL(gcVerifyKernel, "std:gc::verify", makePass<GcVerifyPass>());
-CAMEL_PASS_KERNEL(gcMinorKernel, "std:gc::minor", makePass<GcMinorPass>());
 CAMEL_PASS_KERNEL(gcMajorKernel, "std:gc::major", makePass<GcMajorPass>());
 CAMEL_PASS_KERNEL(gcConfigKernel, "std:gc::config", makePass<GcConfigPass>());
 CAMEL_PASS_KERNEL(gcSummaryKernel, "std:gc::summary", makePass<GcSummaryPass>());
