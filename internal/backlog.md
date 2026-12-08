@@ -4440,3 +4440,8 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **判掉的依据不是"冲突多"，而是逐字比对后的内容方向**：该枝把具体证据换成泛称——`docs/technical/57_python_bindings.md` 里「基线提交是 `578d43f3b`（`origin/develop`）」被改成「基线是 `origin/develop` 的尖」，表格里「`git ls-tree 578d43f3b -- bindings` 输出为空」被改成「`bindings/` 目录不存在」；`50_pyplot_cpython_init.md` 里「主机 `88zjwei`」被删、「上一版本页」被改成「上一版页」。**尖上保留着可复核的具体证据，这一枝把它抹平** ⇒ 落它等于降级。
   **处置**：本地存档 `wip/traces-docs-manual-2-b96d9abc`（指向 `b96d9abc47`），本地枝已删、远端没有。**若日后要其中某一句改法，从标签取单句，不整枝复活。**
   **口径**：判一条旧枝"要不要"，**除了看冲突与规模，还要看它的改动方向对不对**——同一主题在尖上已有更晚的写法时，旧枝可能"看起来更简洁"，实际是把证据删了。
+
+- **`C-1208-368`（12-08，量具）：`check-node-kind-switch.mjs --sample <不存在的路径>` 印 `comparable 0 switch(es)` 并 `exit 0`——调试开关上的假绿**。
+  **现象**（`lane-ssa-tail` 换底时顺带读到，未修）：`--sample` 指向一个不在树上的路径时，脚本报 `comparable 0 switch(es) … 0 file(s)` 且退出码 0。**树读法那条路对"文件不在树上"是明文排除的**（`scripts/check-node-kind-switch.mjs:579`：「A unit whose source is not in this tree was never part of this reading…its absence here is not the reader stumbling」），所以这不是同一个洞，是 `--sample` 自己的入口没有判"路径不存在 ⇒ 这不是一次读数"。
+  **危害**：谁用 `--sample` 探一个打错的名字，会看到"0 处不可比、通过"——**正好是拿它当证据时最想看到的那种绿**。
+  **修法（小）**：`--sample` 的路径先判存在，不在就按"这不是一次读数"报错退出（非 0）。**归元层（检查脚本），由决策者定**；本卡只记现象与最小修法。
