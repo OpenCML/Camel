@@ -682,6 +682,32 @@ class CommitCheckWalks {
     std::unique_ptr<Impl> impl_;
 };
 
+/// Which part of an each-family node a region stands in.
+enum class EachFamilyPart {
+    /// No each-family node around the region, or another control region between them.
+    None,
+    /// The body of an EACH: where its rounds run.
+    Body,
+    /// The condition of an EACH: runs in every round too, before the round.
+    Condition,
+};
+
+/// Where `region` stands, looked for through the regions around it: the nearest each-family node
+/// and the part of it the region is in. A region that only records where nodes came from (`Inline`,
+/// `Block`) is looked through; another control region ends the walk.
+///
+/// The two questions asked of this are not the same one, which is why the answer is the place and
+/// not yes-or-no. A resource access in either part happens in the rounds that run side by side, so
+/// `exclusiveUse` takes both `Body` and `Condition`. An `atomic` block is a property of the EACH
+/// and is written after its `do`, which puts it in the body alone: source text cannot spell a block
+/// in a condition, so one there is a rewrite that moved it, and the placement rule takes `Body`
+/// only.
+struct EachFamilyPlacement {
+    uint32_t region     = 0;
+    EachFamilyPart part = EachFamilyPart::None;
+};
+EachFamilyPlacement eachFamilyPlacement(const GCGraph &graph, uint32_t region);
+
 /// Whether node `node` of `graph` is in the body (or the condition) of an each-family node, looked
 /// for through the regions around it: an EACH says its rounds have no order among them, so every
 /// node of its body is in a place two rounds share. This is the answer the commit gives
