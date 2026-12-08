@@ -40,6 +40,17 @@
  *     `<path>: <switches> switch(es), <arms> arm(s), default <yes|no|mixed>, home <yes|no>`
  *   then the totals and a `guard-count:` line, the shape `scripts/guards-baseline.json` reads.
  *
+ * --- what a unit is worth when the reader stumbled ----------------------------------------------
+ * A `clang-query` that hands back part of an AST **still exits 0**: it prints `error:` lines for
+ * what it could not parse and answers the matcher from the part it built. A census that reads that
+ * answer as "the file holds this many switches" reports a number smaller than the tree's and calls
+ * it the tree's -- the shape of a guard that is quiet because it is blind. So a unit is counted only
+ * when the reader finished without a diagnostic; when it did not, the unit is *unreadable*: it is
+ * named with the reader's own first few `error:` lines, it is left out of every count, `guard-count:`
+ * is not printed at all, and the exit is 2 (a reading that could not be taken, never a green).
+ * `N unit(s): X read, Y without GCNodeKind, Z unreadable` says which of the three states each unit
+ * reached, so a run that read nothing cannot look like a run that found nothing.
+ *
  * --- usage -----------------------------------------------------------------
  *   node scripts/check-node-kind-switch.mjs --compile-commands <compile_commands.json>
  *   node scripts/check-node-kind-switch.mjs --compile-commands <...> --enforce
@@ -54,7 +65,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from './lib/child-process.mjs'
+import { execFileSync, spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { loadOwnership, TABLE_PATH } from './lib/home-ownership.mjs'
 
@@ -198,6 +209,20 @@ function readLinesOf(rel) {
     return lines
 }
 
+/**
+ * The lines of the reader's stderr that say the parse did not finish. `warning:` is not one of them:
+ * a warning is a reading that happened and a complaint about it. The two shapes clang prints are
+ * `<file>:<line>:<col>: error: ...` and a bare `fatal error: ...`; both start at a line's own text,
+ * so a diagnostic quoted inside a note is not counted twice.
+ */
+function parseErrorsIn(stderrText) {
+    return String(stderrText ?? '')
+        .split('\n')
+        .map((line) => line.trimEnd())
+        .filter((line) => /^(?:.*?:\d+:\d+: )?(?:fatal )?error:/.test(line))
+        .slice(0, 3)
+}
+
 function readUnit(entry, driver) {
     const { rel, hostRoot } = relOf(entry)
     const file = path.resolve(ROOT, rel)
@@ -211,25 +236,47 @@ function readUnit(entry, driver) {
     const flags = localFlagsOf(entry, hostRoot)
     let used = flags
     let text = null
+    let trouble = null
     for (let attempt = 0; attempt < 12; attempt += 1) {
-        try {
-            text = execFileSync(driver, ['-c', `m ${MATCHER}`, file, '--', ...used], {
-                encoding: 'utf8',
-                maxBuffer: 1 << 28,
-                stdio: ['ignore', 'pipe', 'pipe'],
-            })
-            break
-        } catch (error) {
-            const complaint = String(error.stderr ?? '')
-            const unsupported = complaint.match(/unsupported option '([^']+)'/)
-            if (unsupported === null) {
-                const message = complaint.trim().split('\n').slice(0, 3).join(' | ')
-                throw new Error(`${rel}: the AST would not parse: ${message}`)
+        const run = spawnSync(driver, ['-c', `m ${MATCHER}`, file, '--', ...used], {
+            encoding: 'utf8',
+            maxBuffer: 1 << 28,
+            stdio: ['ignore', 'pipe', 'pipe'],
+        })
+        const complaint = String(run.stderr ?? '')
+        if (run.status === 0) {
+            // The reader finished, but "finished" is not "read": with a diagnostic it hands back the
+            // AST it built up to the error, and a matcher answered from that part is a smaller number
+            // that would be reported as the tree's own.
+            const errors = parseErrorsIn(complaint)
+            if (errors.length === 0) {
+                text = String(run.stdout ?? '')
+                break
             }
-            used = used.filter((flag) => flag !== unsupported[1])
+            trouble = {
+                why: 'the reader reported a diagnostic and returned the part of the AST it built',
+                diagnostics: errors,
+            }
+            break
         }
+        const unsupported = complaint.match(/unsupported option '([^']+)'/)
+        if (unsupported !== null) {
+            used = used.filter((flag) => flag !== unsupported[1])
+            continue
+        }
+        const errors = parseErrorsIn(complaint)
+        trouble = {
+            why:
+                `the reader exited ${run.status ?? 'without a status'}` +
+                (run.error ? ` (${run.error.message})` : ''),
+            diagnostics: errors.length > 0 ? errors : [complaint.trim().split('\n').slice(0, 3).join(' | ')],
+        }
+        break
     }
-    if (text === null) throw new Error(`${rel}: the compiler would not take the flags`)
+    if (trouble !== null) return { rel, unreadable: { rel, ...trouble } }
+    if (text === null) {
+        return { rel, unreadable: { rel, why: 'the compiler would not take the flags', diagnostics: [] } }
+    }
 
     const switches = new Map()
     let pendingRoot = null
@@ -286,6 +333,8 @@ const units = (() => {
 })()
 
 const perFile = new Map()
+const unreadable = []
+const census = { read: 0, withoutEnum: 0 }
 for (const entry of units) {
     const rel = relOf(entry).rel
     if (!allUnits && sample === null) {
@@ -297,13 +346,19 @@ for (const entry of units) {
         }
         if (!text.includes(STORED_KIND_ENUM)) continue
     }
-    let result
-    try {
-        result = readUnit(entry, driver)
-    } catch (error) {
-        die(error.message)
+    const result = readUnit(entry, driver)
+    // A unit whose source is not in this tree was never part of this reading: the compile commands
+    // can name a file from another checkout, and its absence here is not the reader stumbling.
+    if (result === null) continue
+    if (result.unreadable !== undefined) {
+        unreadable.push(result.unreadable)
+        continue
     }
-    if (result === null || result.switches.size === 0) continue
+    census.read += 1
+    if (result.switches.size === 0) {
+        census.withoutEnum += 1
+        continue
+    }
     for (const [fileRel, switchMap] of result.switches) {
         const merged = perFile.get(fileRel) ?? new Map()
         for (const [key, item] of switchMap) merged.set(key, item)
@@ -339,6 +394,16 @@ const rawTotals = summarise(raw)
 const outside = rows.filter(([file]) => !ownership.inEnumHome(file, STORED_KIND_ENUM))
 const known = outside.filter(([file]) => ownership.knownOutsideOf(file) !== null)
 const newOutside = outside.filter(([file]) => ownership.knownOutsideOf(file) === null)
+/**
+ * Whether the reading covers the tree: one unreadable unit is enough to make every total below a
+ * number about the part that was read, said as if it were about the tree. The rows and the unit
+ * census are still printed -- they are true statements about what happened -- but the counts are
+ * withheld and the exit is 2.
+ */
+const incomplete = unreadable.length > 0
+const unitCensus =
+    `${NAME}: ${units.length} unit(s): ${census.read} read, ` +
+    `${census.withoutEnum} without ${STORED_KIND_ENUM}, ${unreadable.length} unreadable`
 
 if (asJson) {
     console.log(
@@ -346,6 +411,8 @@ if (asJson) {
             {
                 compiler: version,
                 table: TABLE_PATH,
+                units: { total: units.length, ...census, unreadable: unreadable.length },
+                unreadable: unreadable.map((unit) => ({ unit: unit.rel, why: unit.why, diagnostics: unit.diagnostics })),
                 files: rows.map(([file, entry]) => ({
                     file,
                     switches: entry.size,
@@ -354,8 +421,7 @@ if (asJson) {
                     home: ownership.inEnumHome(file, STORED_KIND_ENUM),
                     knownOutside: ownership.knownOutsideOf(file),
                 })),
-                comparable: totals,
-                raw: rawTotals,
+                ...(incomplete ? { incomplete: true } : { comparable: totals, raw: rawTotals }),
                 newOutside: newOutside.map(([file]) => file),
             },
             null,
@@ -376,18 +442,35 @@ if (asJson) {
         console.log(`${file}: known outside the home (${row.migration}): ${row.reason}`)
     }
     for (const [file] of newOutside) console.log(`${file}: outside the home and not recorded as known`)
-    console.log(
-        `${NAME}: comparable ${totals.switches} switch(es) over ${STORED_KIND_ENUM}, ${totals.arms} arm(s), ` +
-            `${totals.files} file(s), read with ${version}${allUnits ? '' : ' (units whose text mentions the enum)'}`,
-    )
-    console.log(
-        `${NAME}: raw ${rawTotals.switches} switch(es), ${rawTotals.arms} arm(s), ${rawTotals.files} file(s) ` +
-            '(every switch, the single-arm files included)',
-    )
-    console.log(`${NAME}: home is ${TABLE_PATH} (the split, directory and enum table; see the file comment)`)
-    console.log(`${NAME}: ${known.length} known-outside row(s), ${newOutside.length} new one(s)`)
-    console.log(`guard-count: ${NAME} ${totals.arms}`)
-    console.log(`guard-count-raw: ${NAME} ${rawTotals.arms}`)
+    // The units the reader did not finish, named with its own words, before any total: whoever reads
+    // this output has to be able to see which files the numbers below would have been missing.
+    for (const unit of unreadable) {
+        console.error(`${NAME}: unreadable: ${unit.rel}: ${unit.why}`)
+        for (const line of unit.diagnostics) console.error(`${NAME}:   ${line}`)
+    }
+    console.error(unitCensus)
+    if (incomplete) {
+        console.error(
+            `${NAME}: the census is not the tree's: no count reported and exit 2 ` +
+                '(a reading that missed a unit cannot say how many arms the tree holds)',
+        )
+    } else {
+        console.log(
+            `${NAME}: comparable ${totals.switches} switch(es) over ${STORED_KIND_ENUM}, ${totals.arms} arm(s), ` +
+                `${totals.files} file(s), read with ${version}${allUnits ? '' : ' (units whose text mentions the enum)'}`,
+        )
+        console.log(
+            `${NAME}: raw ${rawTotals.switches} switch(es), ${rawTotals.arms} arm(s), ${rawTotals.files} file(s) ` +
+                '(every switch, the single-arm files included)',
+        )
+        console.log(`${NAME}: home is ${TABLE_PATH} (the split, directory and enum table; see the file comment)`)
+        console.log(`${NAME}: ${known.length} known-outside row(s), ${newOutside.length} new one(s)`)
+        console.log(`guard-count: ${NAME} ${totals.arms}`)
+        console.log(`guard-count-raw: ${NAME} ${rawTotals.arms}`)
+    }
 }
+
+if (incomplete) process.exitCode = 2
+else if (enforce) process.exitCode = newOutside.length > 0 ? 1 : 0
 
 if (enforce) process.exitCode = newOutside.length > 0 ? 1 : 0
