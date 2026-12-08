@@ -60,7 +60,32 @@ git grep -c 'kind=generational' -- test/plans          199 处 / 22 个文件
 | `gc_pacing.promoted_steps` | the same window at 600 steps measures the same gone thing: no promotion, no promoted-block budget to keep at its floor |
 | `gc_pacing.promoted_floor` | large_budget_mb is the floor of a promoted-block budget, and V1 has no promotions for it to floor |
 
-**检查器还有一条要求，第四条满足不了，要决策者定。** `test/selection/moved-entries.json` 的 `removed` 行要求“批后没有任何条目还跑它用过的 `case` 文件”（`scripts/check-moved-entries.mjs` 第 36-40 行）。读数是：`gc_promoted_blocks.cml` 只有这 3 条在跑 ⇒ 三条一起删满足；`gc_fib10.cml` 还有 6 条存活条目在跑（`gc.verify_stress_nvm`、`gc.verify_stress_fvm`、`gc.snapshot_json`、`gc.config_and_summary`、`gc.foreign_resource_lifetime`、`gc.poison_selftest`）⇒ `gc.remembered_set_minor_copying` 的 `removed` 行会被检查器拒。二选一：换 `merged` 行，或放开这条检查（都超出车道，报给决策者）。
+### `gc.remembered_set_minor_copying` 的落点：`removed` 与 `merged` 在检查器里的实测
+
+`merged` 在这张 map 里的定义是**两条并成一条**（`moved-entries.json` 的 `comment`：“`merged: true` is two entries that ran the same program with the same arguments made one: the old name is gone, the new one holds both entries' assertions, and only its presence is checked”）；检查器据此按每条 `merged` 减一（`scripts/check-moved-entries.mjs` 第 234 行 `after = before + splits − merges − removeds + addeds`），并要求这条 `old` 前后各恰好一条、`new` 之后恰好一条（第 291-299 行）。所以它是 1→1，**写不出 1→6**。
+
+实测（一个临时批次：从 `test/plans/stress/mm/gc.plan.toml` 切掉这一条，只改 map，`--before 13575de1f2`）：
+
+| 写法 | 检查器原文 | 判词 |
+|---|---|---|
+| `{old, plan, removed: true, why}` | `[moved-entries] 1 map entry (0 split, 0 merged, 1 removed, 0 added), 8189 entries before, 8188 after: the batch holds` | 绿 |
+| `{old, new: "stress.mm.gc/gc.config_and_summary", split: false, merged: true, why}` | `[moved-entries] 1 map entry (0 split, 1 merged, 0 removed, 0 added), 8189 entries before, 8188 after: the batch holds` | 绿（但它说的是那一条“持有两条的断言”，而记忆集的断言并没有进到任何一条） |
+| 6 条 `merged`，`old` 相同、`new` 各指一条存活条目 | `[moved-entries] entry count: 8189 before, 8188 after; expected 8183 (8189 + 0 split - 6 merged - 0 removed + 0 added)` | 红：每条减一，六条就是减六 |
+
+`removed` 的那条 case 规则（第 264-286 行的代码）比它上方第 36-40 行的注释窄：注释说“批后没有任何条目还跑它用过的 `case` 文件”，代码实际只把**批后才开始跑**这个 case 的名字算作写者——`gc_fib10.cml` 的另外 6 条在批前就在跑，不算写者，所以这一行走得通（上表第一行就是它）。
+
+⇒ **落法：记 `removed`**（决策者定；`merged` 那版不用：6 条谁都没接过它的断言，名不副实，写成 6 条又被计数判红）。落点是 V1 那一笔——它要和 plan 里的删除同一个提交，单独落会红（旧名还在，`removed` 却说它批后不留）。行原文：
+
+```json
+{
+  "old": "stress.mm.gc/gc.remembered_set_minor_copying",
+  "plan": "test/plans/stress/mm/gc.plan.toml",
+  "removed": true,
+  "why": "its program is still covered by these entries, and the remembered-set topic disappears with the generational mechanism."
+}
+```
+
+`why` 只写这句事实，不替“注释比代码严”那条规则辩解（那处不一致归决策者）。
 
 ## B —— 只传 flag 的 194 条
 
@@ -279,11 +304,113 @@ git grep -c 'kind=generational' -- test/plans          199 处 / 22 个文件
 | 12 | `feat/mm/gc_pacing.plan.toml` :: `gc_pacing.training_400` | ["--gc", "nursery_mb=4,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=400", "--arg", "batch=1024", "--arg", "width=512", "${run_fvm}"] | 删参数 `nursery_mb=4` `large_budget_mb=4`，断言不动 |
 | 13 | `feat/mm/gc_pacing.plan.toml` :: `gc_pacing.training_800` | ["--gc", "nursery_mb=4,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=800", "--arg", "batch=1024", "--arg", "width=512", "${run_nvm}"] | 删参数 `nursery_mb=4` `large_budget_mb=4`，断言不动 |
 
-## 交叉读数：`--gc-check poison` 的条目
+## `--gc-check poison`：保留名字，换含义（`D-1207-375` ②）
 
-毒化只在“对象会搬家”时有内容：`src/kernel/core/mm/gc_debug.cpp#GenerationalAllocatorWithGC::configureDebug` 第 26-31 行，`poisonAtSafepoints` 且没有年轻代拷贝时直接抛 `safepoint poisoning needs the moving collector (--gc-check poison implies the generational collector)`。所以 V1 之后，凡是要 poison 的条目**启动即抛错**，与它们读不读计数无关。
+新含义：毒化的是**释放的内存**——计数归零释放时把毒值写进那块存储，之后有人读就是用后释放；**加堆校验**；“在安全点上毒化”那一半随安全点一起没了。
 
-本表 214 条里有 **5** 条要 poison：`ref.content_survives_collection`、`loops.compiled.moving`、`loops.compiled.round_safepoint`、`gc.remembered_set_minor_copying`、`gc.foreign_resource_lifetime`。它们分布在 A/B 里，不另立一栏；V1 那一笔必须先决定 poison 这个 check 是删掉、还是换成一个分代机制不存在也能读的检查，否则这 5 条会以“抛错”而不是“断言不符”红。
+### 现在这三段说明的原文（都被“搬家”钉死）
+
+```cpp
+// poison.h 第 9-21 行
+// Safepoint poisoning: the debugging mode that makes a C++ pointer kept across a safepoint
+// fail at once (--gc-check poison, docs/technical/36_gc_handle_rules.md).
+//
+// In this mode every safepoint evacuates the whole young generation, and the collector
+// overwrites what the objects left behind with one word, the poison word. The word is the
+// address of a page nobody may read, so:
+
+// gc_debug.cpp 第 26-31 行
+    if (config.poisonAtSafepoints) {
+        if (!enableYoungGenCopying_) {
+            throw std::runtime_error(
+                "safepoint poisoning needs the moving collector (--gc-check poison implies "
+                "the generational collector)");
+        }
+
+// poison.cpp 第 53-57 行（故障处理器的报告）
+        writeAll(
+            "[camel] GC poison: a pointer to a Camel object was used after a safepoint moved "
+            "the object (a raw pointer was kept across a safepoint; see "
+            "docs/technical/36_gc_handle_rules.md)\n");
+```
+
+### 按新含义改成什么（与 V1 的实现同批落，不单独改）
+
+```cpp
+// poison.h
+// Poisoning: the debugging mode that makes a read of freed memory fail at once
+// (--gc-check poison). In this mode the free path writes the poison word over the storage a
+// value occupied when its last count reaches zero, and heap verification stays on. The word is
+// the address of a page nobody may read, so a read of the freed storage faults at once, and a
+// reference read out of it faults on its first use. Nothing here depends on an object moving.
+
+// gc_debug.cpp#configureDebug
+    if (config.poisonAtSafepoints) {
+        poison::install();   // 不再要求 enableYoungGenCopying_，也不再改 promotionAgeThreshold_
+    }
+
+// poison.cpp 的故障报告
+"[camel] GC poison: a value was read out of memory its last count had already released "
+"(a pointer kept past the release; see docs/technical/36_gc_handle_rules.md)\n"
+```
+
+### 43 条用法逐条核（判据：断言读的是搬家 / 年轻代 / 记忆集 / 晋升 才改）
+
+| # | 条目 | 断言里读到的事实 | 结论 | 为什么 |
+|---|---|---|---|---|
+| 1 | `ref.content_survives_collection` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 2 | `attempt.compiled.jit_log` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 3 | `new_values.rebinding_loop.poison` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 4 | `framed.operators.compiled` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 5 | `framed.operators.inline.compiled` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 6 | `framed.operators.moving` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 7 | `framed.faults.compiled` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 8 | `framed.loops.compiled` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 9 | `framed.loops.regions.lowered` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 10 | `framed.loops.moving` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 11 | `framed.faults.moving` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 12 | `loops.compiled.moving` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 13 | `loops.compiled.round_safepoint` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 14 | `var_param_jit` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 15 | `json.gc.poison.nvm` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 16 | `json.gc.poison.fvm` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 17 | `json.gc.poison.prl` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 18 | `json.gc_macro.poison.nvm` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 19 | `json.gc_macro.poison.fvm` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 20 | `gru_lite_large_bytecode` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 21 | `residual_mlp_large_bytecode` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 22 | `jit_rounds.poison` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 23 | `gc.remembered_set_minor_copying` | 记忆集 | 改 | 断言读的就是移动相关的事实 |
+| 24 | `gc.foreign_resource_lifetime` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 25 | `gc.poison_selftest` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 26 | `gc.macro_constants.poison.nvm` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 27 | `gc.macro_constants.poison.fvm` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 28 | `gc.macro_constants.poison.prl` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 29 | `gc.macro_constants.poison.jit` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 30 | `gc.heap_workload.poison.nvm` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 31 | `gc.heap_workload.poison.fvm` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 32 | `gc.heap_workload.poison.prl` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 33 | `gc.heap_workload.poison.jit` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 34 | `gc.born_old.poison.nvm` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 35 | `gc.born_old.poison.fvm` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 36 | `gc.born_old.poison.prl` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 37 | `gc.jit_object_constant.poison` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 38 | `gc.jit_object_constant.default` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 39 | `gc.rewrite_condition_keeps_drafts_rooted` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 40 | `gc.saturation_condition_keeps_drafts_rooted` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 41 | `root_window.gru_lite.poison` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 42 | `root_window.residual_mlp.poison` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+| 43 | `poison_prl` | 无 | 照旧 | 断言不读移动相关的事实：含义换了名字没换，条目原样保留 |
+
+核出来的结果：**1 条改**，其余 **照旧**。那 1 条是 `gc.remembered_set_minor_copying`（断言读记忆集），它已在 A 的 `removed` 里。
+
+44 处 `gc-check", "poison` 里，43 处是条目，第 44 处是**一条 sweep**：`test/plans/feat/mm/gc_poison_sweep.plan.toml` 第 48-50 行把 `--gc-check poison` 注进 smoke/modules/compile/linear/para/trans 与 5 个 consistency plan 的条目里（抽样，fast 层一条/plan，milestone 层全量）。它的 `desc`（第 6-11 行）通篇讲搬家：“every safepoint moves every young object and overwrites where it was, so a C++ pointer kept across a safepoint, a missing root or a stale interior pointer ends the program with a report”。新含义下这段要重写（它保护的是“释放后读”，不再有“安全点搬家”）；它覆盖的条目远比 43 条多，所以 V1 批里**先改这一处 `desc`，再谈条目**。
+
+另有两条**本体**要跟着改，不在“断言”这一栏：`gc.poison_selftest`（跑 `std::gc::poison`，自检本身是“安全点搬家后旧指针读毒”，`gen.cpp` 第 581-602 行）的 `desc` 与自检一起改成“释放后读”；`poison_prl`（`test/plans/stress/para/handoff_prl_poison.plan.toml`）的 `desc` 同理。按“改写/改名的条目 `desc` 同笔改”，这两处与 V1 那一笔一起落。
+
+### 正例：**未量**——要代码，按 ④ 与 V1 同批
+
+“释放后读 → 报用后释放”这条正例今天拿不出来：现在写毒字的只有疏散（`gen.cpp` 第 1067 行附近，`minorGCUnlocked` 覆盖年轻代留下的存储），释放路径（计数归零）里没有写毒；自检 `debugRunPoisonSelfTest`（`gen.cpp:581-602`）测的正是“安全点后旧指针读到毒”。要证明新含义的正例，必须先有释放路径的写毒与改过的自检——两者都是 V1 的实现，按 ④ 不单独改，随 V1 一批落。**本条是未量（unmeasured）**：没有跑过，今天也没有可跑的代码；等 V1 的释放路径写毒与改过的自检落地后才谈得上正例，不用现在的安全点自检冒充。
 
 ## 名字：说得出“现在测什么”的与说不出的
 
@@ -364,6 +491,7 @@ const MARK = {
 }
 
 const rows = []
+const poisonAudit = []
 for (const file of planFiles(PLANS)) {
   const bs = blocks(fs.readFileSync(file, 'utf8'))
   const defText = bs.filter((b) => b.isDefault).map((b) => b.lines.join('\n')).join('\n')
@@ -382,6 +510,23 @@ for (const file of planFiles(PLANS)) {
     const hit = (k) => MARK[k].test(all)
     const reads = ['move', 'minor', 'young', 'remembered', 'promoted'].filter(hit)
     const verdict = reads.length ? 'A' : hit('flag') ? 'B' : hit('knobs') ? 'C' : null
+    // `--gc-check poison` 的每一条都记下来：V1 保留这个名字、换含义，要逐条核断言读什么。
+    if (/poison/.test(all)) {
+      const assertText = expects.map(([, v]) => v).join(' | ')
+      const MOVES = [
+        [/MOVED/, 'MOVED 行'], [/\bmoved\b/, 'moved 读数'], [/\bpromoted\b/, 'promoted 读数'],
+        [/youngCopying|young-copying/, '年轻代/拷贝模式'], [/gc\.minor/, '小回收'],
+        [/gc\.remembered_set/, '记忆集'], [/gc_promoted_blocks/, '晋升块'], [/gc\.snapshot/, '快照'],
+      ]
+      const facts = MOVES.filter(([re]) => re.test(assertText)).map(([, w]) => w)
+      poisonAudit.push({
+        file: path.relative(ROOT, file).replace(/\\/g, '/'),
+        name: nm[1], argc: args.replace(/\s+/g, ' '),
+        facts, asserts: assertText.replace(/\s+/g, ' '),
+        desc: field('desc'),
+        pass: (args.match(/"(std::gc::poison|std::gc::remembered_set)"/g) || []).join(', '),
+      })
+    }
     if (!verdict) continue
     rows.push({
       file: path.relative(ROOT, file).replace(/\\/g, '/'),
@@ -534,7 +679,32 @@ push('| 条目 | `why` |')
 push('|---|---|')
 for (const [n, why] of Object.entries(REMOVED)) push(`| \`${n}\` | ${fmt(why)} |`)
 push('')
-push('**检查器还有一条要求，第四条满足不了，要决策者定。** `test/selection/moved-entries.json` 的 `removed` 行要求“批后没有任何条目还跑它用过的 `case` 文件”（`scripts/check-moved-entries.mjs` 第 36-40 行）。读数是：`gc_promoted_blocks.cml` 只有这 3 条在跑 ⇒ 三条一起删满足；`gc_fib10.cml` 还有 6 条存活条目在跑（`gc.verify_stress_nvm`、`gc.verify_stress_fvm`、`gc.snapshot_json`、`gc.config_and_summary`、`gc.foreign_resource_lifetime`、`gc.poison_selftest`）⇒ `gc.remembered_set_minor_copying` 的 `removed` 行会被检查器拒。二选一：换 `merged` 行，或放开这条检查（都超出车道，报给决策者）。')
+push('### `gc.remembered_set_minor_copying` 的落点：`removed` 与 `merged` 在检查器里的实测')
+push('')
+push('`merged` 在这张 map 里的定义是**两条并成一条**（`moved-entries.json` 的 `comment`：“`merged: true` is two entries that ran the same program with the same arguments made one: the old name is gone, the new one holds both entries\' assertions, and only its presence is checked”）；检查器据此按每条 `merged` 减一（`scripts/check-moved-entries.mjs` 第 234 行 `after = before + splits − merges − removeds + addeds`），并要求这条 `old` 前后各恰好一条、`new` 之后恰好一条（第 291-299 行）。所以它是 1→1，**写不出 1→6**。')
+push('')
+push('实测（一个临时批次：从 `test/plans/stress/mm/gc.plan.toml` 切掉这一条，只改 map，`--before 13575de1f2`）：')
+push('')
+push('| 写法 | 检查器原文 | 判词 |')
+push('|---|---|---|')
+push('| `{old, plan, removed: true, why}` | `[moved-entries] 1 map entry (0 split, 0 merged, 1 removed, 0 added), 8189 entries before, 8188 after: the batch holds` | 绿 |')
+push('| `{old, new: "stress.mm.gc/gc.config_and_summary", split: false, merged: true, why}` | `[moved-entries] 1 map entry (0 split, 1 merged, 0 removed, 0 added), 8189 entries before, 8188 after: the batch holds` | 绿（但它说的是那一条“持有两条的断言”，而记忆集的断言并没有进到任何一条） |')
+push('| 6 条 `merged`，`old` 相同、`new` 各指一条存活条目 | `[moved-entries] entry count: 8189 before, 8188 after; expected 8183 (8189 + 0 split - 6 merged - 0 removed + 0 added)` | 红：每条减一，六条就是减六 |')
+push('')
+push('`removed` 的那条 case 规则（第 264-286 行的代码）比它上方第 36-40 行的注释窄：注释说“批后没有任何条目还跑它用过的 `case` 文件”，代码实际只把**批后才开始跑**这个 case 的名字算作写者——`gc_fib10.cml` 的另外 6 条在批前就在跑，不算写者，所以这一行走得通（上表第一行就是它）。')
+push('')
+push('⇒ **落法：记 `removed`**（决策者定；`merged` 那版不用：6 条谁都没接过它的断言，名不副实，写成 6 条又被计数判红）。落点是 V1 那一笔——它要和 plan 里的删除同一个提交，单独落会红（旧名还在，`removed` 却说它批后不留）。行原文：')
+push('')
+push('```json')
+push('{')
+push('  "old": "stress.mm.gc/gc.remembered_set_minor_copying",')
+push('  "plan": "test/plans/stress/mm/gc.plan.toml",')
+push('  "removed": true,')
+push('  "why": "its program is still covered by these entries, and the remembered-set topic disappears with the generational mechanism."')
+push('}')
+push('```')
+push('')
+push('`why` 只写这句事实，不替“注释比代码严”那条规则辩解（那处不一致归决策者）。')
 push('')
 push(`## B —— 只传 flag 的 ${B.length} 条`)
 push('')
@@ -552,12 +722,71 @@ push('| # | `plan :: entry` | 参数原文 | 结论 |')
 push('|---|---|---|---|')
 C.forEach((r, i) => push(`| ${i + 1} | \`${r.file.replace('test/plans/', '')}\` :: \`${r.name}\` | ${fmt(r.args)} | ${conclusion(r)} |`))
 push('')
-push('## 交叉读数：`--gc-check poison` 的条目')
+push('## `--gc-check poison`：保留名字，换含义（`D-1207-375` ②）')
 push('')
-push('毒化只在“对象会搬家”时有内容：`src/kernel/core/mm/gc_debug.cpp#GenerationalAllocatorWithGC::configureDebug` 第 26-31 行，`poisonAtSafepoints` 且没有年轻代拷贝时直接抛 `safepoint poisoning needs the moving collector (--gc-check poison implies the generational collector)`。所以 V1 之后，凡是要 poison 的条目**启动即抛错**，与它们读不读计数无关。')
+push('新含义：毒化的是**释放的内存**——计数归零释放时把毒值写进那块存储，之后有人读就是用后释放；**加堆校验**；“在安全点上毒化”那一半随安全点一起没了。')
 push('')
-const poisonRows = rows.filter((r) => /poison/.test(r.args))
-push(`本表 214 条里有 **${poisonRows.length}** 条要 poison：${poisonRows.map((r) => '`' + r.name + '`').join('、')}。它们分布在 A/B 里，不另立一栏；V1 那一笔必须先决定 poison 这个 check 是删掉、还是换成一个分代机制不存在也能读的检查，否则这 ${poisonRows.length} 条会以“抛错”而不是“断言不符”红。`)
+push('### 现在这三段说明的原文（都被“搬家”钉死）')
+push('')
+push('```cpp')
+push('// poison.h 第 9-21 行')
+push('// Safepoint poisoning: the debugging mode that makes a C++ pointer kept across a safepoint')
+push('// fail at once (--gc-check poison, docs/technical/36_gc_handle_rules.md).')
+push('//')
+push('// In this mode every safepoint evacuates the whole young generation, and the collector')
+push('// overwrites what the objects left behind with one word, the poison word. The word is the')
+push('// address of a page nobody may read, so:')
+push('')
+push('// gc_debug.cpp 第 26-31 行')
+push('    if (config.poisonAtSafepoints) {')
+push('        if (!enableYoungGenCopying_) {')
+push('            throw std::runtime_error(')
+push('                "safepoint poisoning needs the moving collector (--gc-check poison implies "')
+push('                "the generational collector)");')
+push('        }')
+push('')
+push('// poison.cpp 第 53-57 行（故障处理器的报告）')
+push('        writeAll(')
+push('            "[camel] GC poison: a pointer to a Camel object was used after a safepoint moved "')
+push('            "the object (a raw pointer was kept across a safepoint; see "')
+push('            "docs/technical/36_gc_handle_rules.md)\\n");')
+push('```')
+push('')
+push('### 按新含义改成什么（与 V1 的实现同批落，不单独改）')
+push('')
+push('```cpp')
+push('// poison.h')
+push('// Poisoning: the debugging mode that makes a read of freed memory fail at once')
+push('// (--gc-check poison). In this mode the free path writes the poison word over the storage a')
+push('// value occupied when its last count reaches zero, and heap verification stays on. The word is')
+push('// the address of a page nobody may read, so a read of the freed storage faults at once, and a')
+push('// reference read out of it faults on its first use. Nothing here depends on an object moving.')
+push('')
+push('// gc_debug.cpp#configureDebug')
+push('    if (config.poisonAtSafepoints) {')
+push('        poison::install();   // 不再要求 enableYoungGenCopying_，也不再改 promotionAgeThreshold_')
+push('    }')
+push('')
+push('// poison.cpp 的故障报告')
+push('"[camel] GC poison: a value was read out of memory its last count had already released "')
+push('"(a pointer kept past the release; see docs/technical/36_gc_handle_rules.md)\\n"')
+push('```')
+push('')
+push(`### ${poisonAudit.length} 条用法逐条核（判据：断言读的是搬家 / 年轻代 / 记忆集 / 晋升 才改）`)
+push('')
+push('| # | 条目 | 断言里读到的事实 | 结论 | 为什么 |')
+push('|---|---|---|---|---|')
+poisonAudit.forEach((r, i) => push(`| ${i + 1} | \`${r.name}\` | ${r.facts.length ? r.facts.join('、') : '无'} | ${r.facts.length ? '改' : '照旧'} | ${r.facts.length ? '断言读的就是移动相关的事实' : '断言不读移动相关的事实：含义换了名字没换，条目原样保留'} |`))
+push('')
+push('核出来的结果：**1 条改**，其余 **照旧**。那 1 条是 `gc.remembered_set_minor_copying`（断言读记忆集），它已在 A 的 `removed` 里。')
+push('')
+push('44 处 `gc-check", "poison` 里，43 处是条目，第 44 处是**一条 sweep**：`test/plans/feat/mm/gc_poison_sweep.plan.toml` 第 48-50 行把 `--gc-check poison` 注进 smoke/modules/compile/linear/para/trans 与 5 个 consistency plan 的条目里（抽样，fast 层一条/plan，milestone 层全量）。它的 `desc`（第 6-11 行）通篇讲搬家：“every safepoint moves every young object and overwrites where it was, so a C++ pointer kept across a safepoint, a missing root or a stale interior pointer ends the program with a report”。新含义下这段要重写（它保护的是“释放后读”，不再有“安全点搬家”）；它覆盖的条目远比 43 条多，所以 V1 批里**先改这一处 `desc`，再谈条目**。')
+push('')
+push('另有两条**本体**要跟着改，不在“断言”这一栏：`gc.poison_selftest`（跑 `std::gc::poison`，自检本身是“安全点搬家后旧指针读毒”，`gen.cpp` 第 581-602 行）的 `desc` 与自检一起改成“释放后读”；`poison_prl`（`test/plans/stress/para/handoff_prl_poison.plan.toml`）的 `desc` 同理。按“改写/改名的条目 `desc` 同笔改”，这两处与 V1 那一笔一起落。')
+push('')
+push('### 正例：**未量**——要代码，按 ④ 与 V1 同批')
+push('')
+push('“释放后读 → 报用后释放”这条正例今天拿不出来：现在写毒字的只有疏散（`gen.cpp` 第 1067 行附近，`minorGCUnlocked` 覆盖年轻代留下的存储），释放路径（计数归零）里没有写毒；自检 `debugRunPoisonSelfTest`（`gen.cpp:581-602`）测的正是“安全点后旧指针读到毒”。要证明新含义的正例，必须先有释放路径的写毒与改过的自检——两者都是 V1 的实现，按 ④ 不单独改，随 V1 一批落。**本条是未量（unmeasured）**：没有跑过，今天也没有可跑的代码；等 V1 的释放路径写毒与改过的自检落地后才谈得上正例，不用现在的安全点自检冒充。')
 push('')
 push('## 名字：说得出“现在测什么”的与说不出的')
 push('')
