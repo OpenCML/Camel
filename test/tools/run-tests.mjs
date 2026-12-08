@@ -2563,7 +2563,17 @@ function printRunSummary(summary, transcript, knownCounts = null) {
     // The two ways a failing run ends without an exit code, counted apart. They are printed only
     // when one happened, so a green run's summary keeps its shape -- and a red one says which of
     // the two it was without the reader having to look at the individual failures.
-    const timedOut = summary.timedOut > 0 ? `, timed out: ${summary.timedOut}` : ''
+    //
+    // `timed out` is the cases that were still red on a timeout when the runner stopped asking: it is
+    // a part of `fail`, and its own count never includes a case the second attempt answered another
+    // way. The batch it is a part of is the one given a second attempt (`re-run`, three fields to the
+    // right), so the number says which batch it is out of -- two numbers about timeouts on one line,
+    // four characters apart, and a reader with nothing saying how they relate reads them as a
+    // disagreement.
+    const timedOut =
+        summary.timedOut > 0
+            ? `, timed out: ${summary.timedOut}${summary.rerun > 0 ? ` (of ${summary.rerun} first-pass timeouts)` : ''}`
+            : ''
     const crashed = summary.crashed > 0 ? `, killed by a signal: ${summary.crashed}` : ''
     // The states a second attempt was given, as its own two fields and never inside `pass`:
     // `pass` answers "how many cases are green", and a case that passed on its second attempt IS
