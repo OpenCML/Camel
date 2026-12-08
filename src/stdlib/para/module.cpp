@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The unordered counterparts of `foreach` and `reduce`. Both are built-in element calls: the
- * operator of each is the `:mark/...` URI its declaration carries, and the builtin executor runs
- * it (src/builtin/executors/builtin.cpp). So the module registers no operator, has no kernel, no
- * executor and no resource of its own, and its whole content is `stdlib/para.cml`, the declaration
- * module beside it (design principles 6.4). `rendezvous`, the one operator that did have a kernel
- * here, left for `test_support`.
+ * The module declares nothing: the unordered counterparts of `foreach` and `reduce` that it used to
+ * hold are written by the program itself, as an `each` (the design names the old spelling in
+ * `docs/design/repetition/README.cn.md`). It registers no operator, has no kernel, no executor and
+ * no resource of its own, and its whole content is `stdlib/para.cml`, the declaration module beside
+ * it (design principles 6.4), which is now a page of text. It stays registered so that `import
+ * para` resolves and the standard library's module list keeps its row; `rendezvous`, the one
+ * operator that did have a kernel here, left for `test_support`.
  */
 
 #include "module.h"

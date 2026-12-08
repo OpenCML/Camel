@@ -3186,16 +3186,16 @@ The result of '{0}' is not used, and '{0}' changes nothing: it returns a new val
 The operations of the standard library return new values and leave their arguments as they were: after 'let ys = xs->append<5>', 'xs' is unchanged. To change a variable, bind it to the result, 'xs = xs->append<5>', as 'x = x + 1' does for a number.
 ```
 
-**Example** (`test/cases/compile/native/para_unordered_pure_result.cml`, run as `camel test/cases/compile/native/para_unordered_pure_result.cml`)
+**Example** (`test/cases/compile/var_closure/err_discarded_result_of_a_captured_name.cml`, run as `camel test/cases/compile/var_closure/err_discarded_result_of_a_captured_name.cml`)
 
 ```camel
-import { abs } from math
-import { unordered_foreach } from para
-
 func main() sync {
-    unordered_foreach<func (item: int) {
-        abs(item)
-    }>([-1, 2])
+    var xs = [1, 2, 3]
+    let f = func () sync {
+        len(xs)
+        len(xs)
+    }
+    println(f())
 }
 ```
 

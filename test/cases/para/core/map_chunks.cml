@@ -1,6 +1,6 @@
 /**
- * map, filter and unordered_foreach over arrays large enough for the parallel scheduler to hand
- * the elements out in chunks to several workers, with element functions of three kinds: a few
+ * map, filter and `each` over arrays large enough for the parallel scheduler to hand the elements
+ * out in chunks to several workers, with element functions of three kinds: a few
  * built-in operators (the calling thread starts alone and asks for help), a recursion (helpers
  * from the start), and a call of a module operator. Whatever the chunks were and whoever ran
  * them, element i of a result comes from element i of the input, every element runs exactly
@@ -8,7 +8,6 @@
  */
 
 import { sqrt } from math
-import { unordered_foreach } from para
 
 func collatz_steps(n: int, steps: int) => int {
     return if n == 1 then steps
@@ -51,10 +50,8 @@ func main() sync {
     }>
     println('edge', len(none), one)
     
-    // `unordered_foreach` drops what its element function gives, so the function is written for its
-    // effects and nothing here is printed.
-    unordered_foreach<func (x: int) sync {
-        let _ = x
-    }>(0 .. 5000)
+    // An `each` over a range this long is handed out in chunks too; the value it builds is thrown
+    // away and nothing here is printed.
+    each for x in 0 .. 5000 do x
     println('done')
 }

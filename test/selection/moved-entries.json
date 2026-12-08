@@ -2390,6 +2390,37 @@
         "plan": "test/plans/feat/modules/onnx.plan.toml",
         "added": true,
         "why": "The values half of the same case: the exported model of a comprehension with an `if` runs on ONNX Runtime for the same three bounds and is compared, value by value, with the values the interpreter printed for the same program."
+      },
+      {
+        "old": "compile.native_declarations/native.para_declaration_import",
+        "removed": true,
+        "why": "设计页删掉了这两个写法：`para.cml` 不再声明 `unordered_foreach` 和 `unordered_reduce`，这条用例跑的程序（`para_declaration_import.cml`）连同它读的声明一起没了，而 `each` 与 `reduce` 的检查落在语言自己的用例上"
+      },
+      {
+        "old": "compile.native_declarations/native.para_unordered_wrong_arity",
+        "removed": true,
+        "why": "设计页删掉了这两个写法：被拒绝的那两个重载是 `unordered_foreach` 的声明，声明没了，没有可报的候选表，`each` 的元数由语法而不是声明决定"
+      },
+      {
+        "old": "compile.native_declarations/native.para_unordered_wrong_type",
+        "removed": true,
+        "why": "设计页删掉了这两个写法：这条钉的是 `unordered_foreach` 的 `when is_same::<R, Range>()` 条件，条件随声明一起没了，`each` 的迭代空间由语法检查"
+      },
+      {
+        "old": "compile.native_declarations/native.para_unordered_pure_result",
+        "removed": true,
+        "why": "设计页删掉了这两个写法：这条钉的是 `unordered_foreach` 声明的 `(item: T) => void` 回调，声明没了，而 `each` 的体本来就是值，`UnusedPureResult` 不适用"
+      },
+      {
+        "old": "compile.native_declarations/native.para_unordered_reduce_callback_arity",
+        "removed": true,
+        "why": "设计页删掉了这两个写法：这条钉的是 `unordered_reduce` 声明里回调的两个参数，声明没了，归约的回调由 `reduce` 的签名给出"
+      },
+      {
+        "new": "mm.writings/rules.from_functions_absent",
+        "plan": "test/plans/feat/mm/writings.plan.toml",
+        "added": true,
+        "why": "这条没有旧入口可搬：它跑的程序是新写的（`rules_int_absent.cml`），钉的是「保留按声明、不按名字」的另一半——模块没声明 `fault_case`，那一趟就找不到它的图，`test::rules` 照常跑完并报整数写法缺席。按新增记 +1。"
       }
       ]
 }

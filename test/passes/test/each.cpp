@@ -564,7 +564,29 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         draft.setInsertRegion(eachBody);
         gc_node_ref_t call = kInvalidNodeRef;
         try {
-            call = draft.addFuncNode(callee->id(), callee->funcType());
+            // A call's node is the value the call hands on, not the function it calls: the node's
+            // data type is the callee's exit type (`checkCall`, src/kernel/runtime/graph_edges.cpp:
+            // "What the call is: the value it hands on, the callee's exit type"). A FUNC node made
+            // with the whole function type is refused by that invariant, and the refusal names the
+            // call rather than the write this case is about.
+            call = draft.addFuncNode(callee->id(), callee->funcType()->loweredExitType());
+            // And the arguments it passes: a FUNC node passes one value per ordinary port of the
+            // callee, typed as the port is -- the check compares the arguments to exactly those
+            // ports (`checkCall` reads `callee->normPorts()`), so a call with no argument is a
+            // refusal about the call and not about the write this case is about. The callee here is
+            // a writer the case found, and a writer that takes no parameter is called with none.
+            std::vector<gc_node_ref_t> arguments;
+            for (const gc_node_ref_t port : callee->normPorts()) {
+                const GCNode *portNode = callee->node(port);
+                arguments.push_back(draft.materializeStaticValue(
+                    camel::core::rtdata::toSlot<int32_t>(1),
+                    portNode != nullptr && portNode->dataType() != nullptr
+                        ? portNode->dataType()
+                        : camel::core::type::Type::Int()));
+            }
+            if (!arguments.empty()) {
+                draft.setNormInputs(call, arguments);
+            }
         } catch (const std::exception &error) {
             os << "EACH_CALLEE add-threw " << error.what() << "\n";
             return published;

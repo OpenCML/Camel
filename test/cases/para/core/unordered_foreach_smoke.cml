@@ -1,8 +1,14 @@
 /**
- * Smoke-checks unordered_foreach can be parsed and executed by the available schedulers.
+ * Smoke-checks a repetition with no order among its rounds can be parsed and executed by the
+ * available schedulers. It used to call `unordered_foreach`, a library function that said the same
+ * thing; `each` says it at the loop (`docs/design/repetition/README.cn.md`, where the design names
+ * the old spelling and says what it is written as), and the scheduler reads it from the node.
+ *
+ * The round gives `0` because an `each` is a value built from what its rounds give. The design makes
+ * a `void` body's value `void` (that page's table, last row) and the front end does not accept that
+ * spelling yet, so the array this builds is thrown away.
  */
 
-import { unordered_foreach } from para
 import { pi_hits } from sim
 
 func main() sync {
@@ -10,14 +16,12 @@ func main() sync {
     let samples_per_worker = 1000000
     let base_seed = 20260504
     let jobs = (0 .. workers)->to_array()
-    
-    unordered_foreach<func (i: int) sync {
+
+    each for i in jobs do {
         let hits = pi_hits(samples_per_worker, base_seed + i * 7919)
         if hits < 0 then {
             println('unexpected negative hits')
-        } else {
-            ''
         }
-    }>(jobs)
-    
+        0
+    }
 }

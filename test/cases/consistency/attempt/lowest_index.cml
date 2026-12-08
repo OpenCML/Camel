@@ -6,9 +6,12 @@
  *
  * Every fault here is an index out of range whose message names the index, which tells the
  * elements apart: element x of the first map reads tbl[x + 10], and so on.
+ *
+ * The last one is an `each` whose rounds all fault at once; its function is `each_faults` because
+ * `each` is a keyword now, and a round gives `0` because an `each` is a value built from what its
+ * rounds give (the design makes a `void` body's value `void`, which the front end does not accept
+ * yet).
  */
-
-import { unordered_foreach } from para
 
 func tbl() => int[] {
     return [1, 2, 3]
@@ -44,8 +47,11 @@ func kept() => int[] {
 func nested() => int[][] {
     return (0 .. 16)->map<row>
 }
-func each() => int sync {
-    (0 .. 64)->unordered_foreach<show>
+func each_faults() => int sync {
+    each for x in 0 .. 64 do {
+        show(x)
+        0
+    }
     return 0
 }
 
@@ -73,7 +79,7 @@ func main() sync {
         case error e => e.message
         case v => 'no fault'
     })
-    let f = attempt(each)()
+    let f = attempt(each_faults)()
     println(match f {
         case error e => e.message
         case v => 'no fault'

@@ -4894,10 +4894,10 @@ class CmlPrinter {
             // A module operator is written qualified (`tensor::sum`), which is the only spelling
             // that names one operator without depending on what else the printed file imports: a
             // bare `sum` is the language's own function as well, and a bare `tanh` is `math`'s.
-            // Which module that is comes from `moduleNameOf`, not from the URI's prefix:
-            // `:mark/...` is where `unordered_reduce` is implemented and `para` is where it is
-            // declared. An operator of the core (`:io/println`, `:op/add_l`) has no module to
-            // qualify with and keeps its plain name.
+            // Which module that is comes from `moduleNameOf`, not from the URI's prefix: an
+            // operator whose URI is `:mark/...` is declared by a module of the standard library,
+            // and the answer is that module rather than `mark`. An operator of the core
+            // (`:io/println`, `:op/add_l`) has no module to qualify with and keeps its plain name.
             const std::string owner = moduleNameOf(uri);
             name = owner.empty() ? callForm->name : owner + "::" + callForm->name;
         } else if (

@@ -596,9 +596,9 @@ func caller(x: Tensor<f32, const [8, 3]>, w: Tensor<f32, const [3, 4]>) => float
 
 `loss` 里的 `matmul` 节点有 (a)：Tiles 可以做 Split-K 或树形累加；没有 (b)，不能用 FMA（除非 Q7 定为 FMA 链是 `matmul` 的规范算法）；没有 (d)，不能用 TF32 的 Tensor Core。
 
-### 6.6 `unordered_reduce`
+### 6.6 以函数值作 `combine` 的归约算子
 
-`para` 模块的 `unordered_reduce<f, initial>(xs)` 现在用 Camel 写成：数组为空得 `initial`，否则是 `f(initial, reduce(xs, f, initial))`，`reduce` 是按元素个数固定的二分合并树【读码：`src/stdlib/para.cml#unordered_reduce`】。签名的文档说"合并顺序不固定，所以 f 应当可结合可交换"。它不再是带归约律的内置算子；下面是函数值作 `combine` 的归约算子在本协议里的读法。
+`para` 模块曾把这种算子写成 Camel 函数，与 `unordered_foreach` 一起删掉了（两者都是程序自己能写出来的东西：重复用 `each`，归约用 `reduce`；见 `docs/design/repetition/README.cn.md`）。剩下的读法对任何声明为 `order = Unordered` 的归约算子都成立：签名说"合并顺序不固定，所以 f 应当可结合可交换"。
 
 在本协议里：一个以函数值作 `combine` 的归约算子，它的声明是一条 `ReductionLaw`，`combine` 是传入的函数值（`Custom`），`order = Unordered`。它对这次归约的作用**等同于节点上的许可 (a)**，但它来自算子本身（程序选择了这个算子），不来自许可列，也不是"模块替调用者扩大许可"——调用它就是程序写下的授予。它**不**授予 `f` 内部的任何东西：`f` 是被调函数，其中的加乘仍按规范算法，`f` 自己的标注才算数。初值 `initial` 只参与一次，所以律不要求它是单位元。
 

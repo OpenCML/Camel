@@ -242,11 +242,20 @@ class Program final : public camel::core::rtdata::Object {
         }
         return bodies;
     }
-    /// The graphs that hold what this program holds: its root, the semantic body of each `#impl`
-    /// function, the graph of each type specialization, and the graphs a static entry table names.
-    /// A graph only one of these reaches is still read on demand (design principles 10.4), so this
-    /// is the one list of holders -- a commit asks each of them whether it reaches a graph before
-    /// taking it away, and a consumer that looks inside a graph reads what they hold here.
+    /// The graphs that hold what this program holds: its root, the graphs the module declares
+    /// inside that root, the semantic body of each `#impl` function, the graph of each type
+    /// specialization, and the graphs a static entry table names. A graph only one of these reaches
+    /// is still read on demand (design principles 10.4), so this is the one list of holders -- a
+    /// commit asks each of them whether it reaches a graph before taking it away, and a consumer
+    /// that looks inside a graph reads what they hold here.
+    ///
+    /// A declaration of the module is a graph of its own that nothing has to call: the module holds
+    /// it because the module wrote it. The compiler makes every top-level function graph inside the
+    /// module root and registers it there as a nested graph of that root (`createCompileGraph`,
+    /// src/compile/src/gir/builder_helpers.h), so the root's nested graphs are the module's
+    /// declarations -- the entry is one of them, and a function no call reaches (`fault_case` in
+    /// mm/writings) is another. Reading them off the root rather than off a call walk is what makes
+    /// a declaration a root of what the program keeps: only deleting the declaration takes it away.
     std::vector<GCGraph *> holders() const {
         std::vector<GCGraph *> holders;
         std::unordered_set<const GCGraph *> seen;
@@ -256,6 +265,11 @@ class Program final : public camel::core::rtdata::Object {
             }
         };
         add(root_);
+        if (root_ != nullptr) {
+            for (GCGraph *declared : subGraphs(*root_)) {
+                add(declared);
+            }
+        }
         for (GCGraph *graph : byId_) {
             if (graph == nullptr) {
                 continue;

@@ -730,7 +730,7 @@ fc598c75a6555a6c ok src/stdlib/math.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
 e5ac0f8ac779eb20 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
-3bbb62fc105c0866 ok src/stdlib/para.cml
+3c13f3c3b645b4ec ok src/stdlib/para.cml
 156d93a3b69eac55 ok src/stdlib/perf.cml
 5ca34497219bc175 ok src/stdlib/prelude.cml
 0a2356410c7e5b3c ok src/stdlib/process.cml
@@ -1672,12 +1672,7 @@ b12ba4b7c89f1195 ok test/cases/compile/native/onnx_result_type.cml
 b79dd4bbf95536df ok test/cases/compile/native/operator_uri_invalid.cml
 5c8d05d2cda406ea ok test/cases/compile/native/overlap.cml
 d2a4a8853b7a90e5 ok test/cases/compile/native/para_arity.cml
-5d4ad0e2f41d2550 ok test/cases/compile/native/para_declaration_import.cml
 0296ad0f7ff4c549 ok test/cases/compile/native/para_type.cml
-60c259d41162f304 ok test/cases/compile/native/para_unordered_arity.cml
-fd68e99f53020c5d ok test/cases/compile/native/para_unordered_pure_result.cml
-f7ba3657eb491020 ok test/cases/compile/native/para_unordered_reduce_callback_arity.cml
-2f49ed6da66e0b36 ok test/cases/compile/native/para_unordered_type.cml
 53b0b3ff1d6062c8 ok test/cases/compile/native/pass_shaped_unimplemented.cml
 e647733b2b70ff83 ok test/cases/compile/native/private.cml
 11f894647f456006 ok test/cases/compile/native/private_import.cml
@@ -2768,7 +2763,7 @@ c043a35322663980 ok test/cases/consistency/attempt/forms.cml
 7cb912cbe25f363f ok test/cases/consistency/attempt/in_macro.cml
 c8323ffad27ef4b7 ok test/cases/consistency/attempt/kinds.cml
 3ee21b251ca3078e ok test/cases/consistency/attempt/library.cml
-d6998873cc25f4db ok test/cases/consistency/attempt/lowest_index.cml
+fb61662715fe6389 ok test/cases/consistency/attempt/lowest_index.cml
 ce8931de8401715d ok test/cases/consistency/attempt/many.cml
 8ba59b4b977b8929 ok test/cases/consistency/attempt/nested.cml
 aaf86a2923c8f9ea ok test/cases/consistency/attempt/not_isolated_exit.cml
@@ -3479,6 +3474,7 @@ bcb70896658b0213 ok test/cases/mm/writings/chains.cml
 ccde508be9ab98e8 ok test/cases/mm/writings/congruence.cml
 26821e508335abc5 ok test/cases/mm/writings/empty.cml
 9e54b356f091f27a ok test/cases/mm/writings/rules_int.cml
+b4ad5f47487cd081 ok test/cases/mm/writings/rules_int_absent.cml
 ea676c43f41e23ee ok test/cases/mm/writings/saturate_draw.cml
 94bdd37b3e083e39 ok test/cases/modules/bytes_fault_from_array.cml
 381a92a32815a267 ok test/cases/modules/bytes_invalid_utf8.cml
@@ -5116,7 +5112,7 @@ d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
 03423a028903fff9 ok test/cases/para/core/file_chunk_hash.cml
 c481ba6ed942d399 ok test/cases/para/core/independent_pair_fork.cml
 bfa9997ea08e6452 ok test/cases/para/core/keep_keeps_every_round.cml
-cb9abedda8fc04fc ok test/cases/para/core/map_chunks.cml
+5467783045874fb2 ok test/cases/para/core/map_chunks.cml
 da969897f7686242 ok test/cases/para/core/map_ordered_effects.cml
 5f0c69b5dbc4fc05 ok test/cases/para/core/map_result_order.cml
 1bcc2824bb9a8952 ok test/cases/para/core/merge_sort.cml
@@ -5132,9 +5128,9 @@ c1655e8080940de2 ok test/cases/para/core/ref_after_each_read.cml
 a8aef4eefc782f95 ok test/cases/para/core/ref_after_each_write.cml
 f1b7ba6eee0311fe ok test/cases/para/core/scalar_recursion_inline.cml
 1d6dcb9b1cd90f2e ok test/cases/para/core/sync_order_with_tasks.cml
-2a9c966c4d2abfdb ok test/cases/para/core/unordered_foreach_smoke.cml
-d0f8f9aea47853c1 ok test/cases/para/core/unordered_foreach_timing.cml
-fbbfe7f5afc6d954 ok test/cases/para/core/unordered_reduce_sum.cml
+064e88113b097ac6 ok test/cases/para/core/unordered_foreach_smoke.cml
+343be3a7366d9d27 ok test/cases/para/core/unordered_foreach_timing.cml
+f697a93d3426762b ok test/cases/para/core/unordered_reduce_sum.cml
 35544b4a37b5e718 ok test/cases/para/exec_pred/branch.cml
 c32fe34775f9bf9e ok test/cases/para/exec_pred/fault.cml
 df0f577f1b7018cc ok test/cases/para/exec_pred/io.cml

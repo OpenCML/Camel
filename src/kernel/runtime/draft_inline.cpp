@@ -1410,28 +1410,58 @@ gc_node_ref_t resolveValueCandidate(
 /// like something the caller always has, and the commit refuses the graph by that name.
 ///
 /// A value in the region the call is in, or in a region around it, already runs whenever the caller
-/// does and is returned unchanged: a body's value read inside an arm is not below the arm. A region
-/// whose owner is gone is a value this cannot place, and answers nothing.
-gc_node_ref_t exitThroughNestedControlRegions(
+/// does and is returned unchanged: a body's value read inside an arm is not below the arm. The two
+/// ways the walk can stop are different facts and are answered differently: an answer in the body
+/// is one this cannot place from a call deeper in an arm (the call keeps its shape), while a
+/// control region whose owner is gone is a region table the draft's own rules do not build
+/// (`retireRegion` and `dissolveRegionsOf` clear the owner and mark the region Dead, and
+/// `controlRegionOf` never answers a Dead one), so it is reported instead of being read as "cannot
+/// inline".
+struct RegionExit {
+    /// The node the caller may read, or `kInvalidNodeRef` when the answer is not one this can
+    /// place.
+    gc_node_ref_t node = kInvalidNodeRef;
+    /// The control region that stopped the walk when the table is broken, `0` when it is sound: a
+    /// region id is never 0 for a control region (0 is the body).
+    uint32_t broken = 0;
+    /// The owner that region records, for the report: `kInvalidNodeRef` when the chain was longer
+    /// than the table instead (a region cannot own a chain of regions longer than the table).
+    gc_node_ref_t brokenOwner = kInvalidNodeRef;
+};
+
+RegionExit exitThroughNestedControlRegions(
     const GraphDraft &draft, gc_node_ref_t value, uint32_t intoControl) {
     gc_node_ref_t current = value;
-    // The regions a graph can nest are finite, so the walk ends: the guard is the cost of a
-    // malformed region table, not a licence to loop.
-    for (size_t steps = 0; current != kInvalidNodeRef && steps < 64; ++steps) {
+    // The walk climbs one control region per step and each one names the node it belongs to, so the
+    // chain is at most as long as the draft's region table. The bound is that length and not a
+    // number of hops a program may exceed: a program nests as deep as the parser allows
+    // (`parser_impl.h`, `kMaxDepth`), and a cap below that would answer "this call cannot be
+    // inlined" for a program whose answer is simply deep.
+    const size_t bound = draft.regionCount();
+    for (size_t steps = 0; current != kInvalidNodeRef; ++steps) {
         const uint32_t here = controlRegionOf(draft, current);
         if (here == intoControl || draft.regionWithin(here, intoControl)) {
-            return current;
+            return RegionExit{current, 0, kInvalidNodeRef};
+        }
+        if (here == 0) {
+            // The answer is in the body and the call is not: nothing of the callee's runs inside
+            // the region the caller reads it in, so the call keeps its shape.
+            return RegionExit{};
+        }
+        if (steps >= bound) {
+            // Longer than the table it climbs: the owner chain names a region twice over.
+            return RegionExit{kInvalidNodeRef, here, kInvalidNodeRef};
         }
         const GCRegion &region = draft.region(here);
         if (!isControlRegionKind(region.kind) || region.owner == kInvalidNodeRef) {
-            return kInvalidNodeRef;
+            return RegionExit{kInvalidNodeRef, here, region.owner};
         }
         current = region.owner;
     }
-    return kInvalidNodeRef;
+    return RegionExit{};
 }
 
-gc_node_ref_t resolveInlineValueExit(
+RegionExit resolveInlineValueExit(
     const GraphTransaction &transaction, const DraftGraphCloneResult &cloned,
     const GCGraph *calleeGraph, const GraphTransaction *calleeTransaction,
     std::span<const gc_node_ref_t> boundActualInputs, uint32_t intoControl) {
@@ -1453,17 +1483,24 @@ gc_node_ref_t resolveInlineValueExit(
         if (gc_node_ref_t resolved = resolveValueCandidate(transaction, current, boundActualInputs);
             resolved != kInvalidNodeRef) {
             // The answer is the caller's, so it is read where the caller is: a value the callee
-            // computed inside a repetition leaves through that repetition's owner.
-            resolved = exitThroughNestedControlRegions(transaction.graph(), resolved, intoControl);
-            if (resolved != kInvalidNodeRef) {
-                return resolved;
+            // computed inside a repetition leaves through that repetition's owner. A broken region
+            // table stops the whole answer here rather than moving on to the next candidate: the
+            // three candidates are the same body's answer, and a table that cannot place one cannot
+            // place the others.
+            const RegionExit exit =
+                exitThroughNestedControlRegions(transaction.graph(), resolved, intoControl);
+            if (exit.broken != 0) {
+                return exit;
+            }
+            if (exit.node != kInvalidNodeRef) {
+                return exit;
             }
         }
     }
-    return kInvalidNodeRef;
+    return RegionExit{};
 }
 
-gc_node_ref_t resolveInlineCtrlExit(
+RegionExit resolveInlineCtrlExit(
     const GraphTransaction &transaction, const DraftGraphCloneResult &cloned,
     const GCGraph *calleeGraph, const GraphTransaction *calleeTransaction,
     std::span<const gc_node_ref_t> boundActualInputs, uint32_t intoControl) {
@@ -1479,14 +1516,14 @@ gc_node_ref_t resolveInlineCtrlExit(
             calleeTransaction,
             boundActualInputs);
         if (!draft.alive(current)) {
-            return kInvalidNodeRef;
+            return RegionExit{};
         }
         // The completion the caller waits on is the caller's as well: a body that finishes inside a
         // repetition finishes when that repetition does, and the node the region around it waits on
         // is the repetition's owner.
         return exitThroughNestedControlRegions(draft, current, intoControl);
     }
-    return kInvalidNodeRef;
+    return RegionExit{};
 }
 
 } // namespace
@@ -2619,13 +2656,24 @@ DraftInlineResult inlineCallableInDraft(
         }
     }
 
-    result.valueExit = resolveInlineValueExit(
+    const RegionExit valueExit = resolveInlineValueExit(
         transaction,
         cloned,
         calleeGraph,
         calleeTransaction,
         boundActualInputs,
         callBlockRegion);
+    GUARD(
+        valueExit.broken == 0,
+        std::format(
+            "Runtime inline cannot leave the region table of the caller while inlining callee "
+            "'{}': "
+            "region {} is a control region whose owner is {}. A draft never keeps a control region "
+            "whose owner is gone.",
+            calleeGraph ? calleeGraph->name() : "<null>",
+            valueExit.broken,
+            valueExit.brokenOwner));
+    result.valueExit = valueExit.node;
     if (result.valueExit == kInvalidNodeRef) {
         return DraftInlineResult{};
     }
@@ -2641,13 +2689,24 @@ DraftInlineResult inlineCallableInDraft(
                 "<draft>",
                 calleeGraph ? calleeGraph->name() : "<null>"));
     }
-    result.ctrlExit = resolveInlineCtrlExit(
+    const RegionExit ctrlExit = resolveInlineCtrlExit(
         transaction,
         cloned,
         calleeGraph,
         calleeTransaction,
         boundActualInputs,
         callBlockRegion);
+    GUARD(
+        ctrlExit.broken == 0,
+        std::format(
+            "Runtime inline cannot leave the region table of the caller while inlining callee "
+            "'{}': "
+            "region {} is a control region whose owner is {}. A draft never keeps a control region "
+            "whose owner is gone.",
+            calleeGraph ? calleeGraph->name() : "<null>",
+            ctrlExit.broken,
+            ctrlExit.brokenOwner));
+    result.ctrlExit = ctrlExit.node;
     if (result.ctrlExit == kInvalidNodeRef) {
         result.ctrlExit = result.valueExit;
     }
