@@ -875,3 +875,15 @@ C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `pre
 - **`undefined reference to camel::boot()` 的真因**：不是反向依赖——`add_library(libcamel SHARED ${CAMEL_LAYOUT_ALL_OBJECTS})`，`lib_std` 是编进 libcamel 的块对象库；**块源按 `src/stdlib/std` 的子目录 glob，块自己的顶层目录没有任何 glob 命名**，新文件 `install.cpp` 坐在那里 ⇒ 全树没有 `boot()` 的定义。修法 +3 行 glob。
 - **`task-7`（55 处转宏）在尖上已成立**：`src` 下旧写法 `git grep` 归零，55/62 的账是“文件级 55 + 写在声明下一行的 6 + 内核 `std:run` 1”，生成表即权威名单。`test/**` 还有 117 处是**测试模块自己的遍**，等模块表进生成器时一起转，不硬转。
 - **回收读数**：整根 dry **2268 目录 / 47,376 MB**，结构是**同一批 189 个旧 run 被复制进 12 份阅读**（每份 3,948 MB）；第一批把函数根收窄到那一份阅读跑（`189 目录/3948 MB + 16 文件/53 MB`，`16×12 = 192` 与 production dry 对上），**读数逐份一致才放下一批**。
+
+### 2026-12-09 00:00–00:45（协调者） CPU 台阶坐实是库池空转；改名收尾改成 D3
+
+- **CPU 台阶坐实，机制不是执行器而是 GEMM 库池**：把编译期默认执行目标临时换成 `nvm` 后 `cpu/child` 仍 **7.12**（默认 9.66）⇒ **执行器切换被否**；131 区间 `kRunPassDefaultTarget`/`passes.run`/`constructPass` 与 `"std::fvm"|"std::nvm"|…` 两处 `-G` 搜索**各 0 笔**。真正的线是 `tensor/module.cpp:185 setNumThreads(threadLimit())` → `parallel.cpp:290` → **`openblas_set_num_threads(32)`**（此前固定 1）：**装载期就按硬件核数起 32 条线程、空闲自旋** ⇒ 电荷涨、墙钟不动；`compile.*`/`parse.*` 不加载这些模块 ⇒ 仍为 0。**剂量关系**：库池 1 线程 `cpu/child 0.96`、8 线程 3.84、32 线程 9.66；`gemm_budget.cli_eight` 8 线程 vs 1 线程 **墙钟只省 4%（噪声级）、CPU 多 1076 ms**。
+- **修法（`task-223`，枝 `493a22bc4f`，9 文件 +120/−56）**：池只在**真发库乘积**那一刻按**本进程预算**起（`-t`，没给就是 1），装载期不动；`OPENBLAS_THREAD_TIMEOUT=1` 限空闲自旋。**验收**：三个 pass 用例 `cpu/child` 4.34/2.85/7.43 → **0.96/0.96/0.95**、`gemm_budget.cli_eight` 3.65→1.43 **且墙钟 453→396 ms**；`opt`+`tensor` 快速层两侧同数（1389 条、627 pass、**19 fail 两侧同名单**）⇒ **零新增红**；那 19 条**全部已在晋级 158 的红表里**。
+- **`promote` 的 `class` 改由 runner 写、promote 只读**（`D-1207-348`）：原方案在 promote 里按 `cpu_ms*4>timeout_ms` 复刻 runner 的 `TIMEOUT_MARGIN`＝第二份真相，且分不开“断言红又恰好压线”；改为 `run-tests.mjs` 在每行写下**判红原因枚举 + 首个 failure 原文**，老记录缺列写 `the record predates the reason column`、不落回自己重算。`f73a635135` 作废不合。
+- **`check-generated` 的假拒修掉（`task-222`，枝 `dc471a2485`）**：副本缺 `scripts/lib` ⇒ 报成“没产生比较”。改为**整个 `scripts/` 目录进副本**（补目录不补文件），判词分成两句：缺件报 `cannot run: missing <路径>`。**判据①（现尖直跑 exit 0）移到宿主闸上读**——副本建在 `os.tmpdir()`、不带 `out/`，本地结构上到不了 0。
+- **改名收尾从 D2 改判 D3**：`rulesets/jvp.cml:502` 与 `transpose.cml:1275` 那 19 行 = **11 个唯一 URI**，4 个前奏已声明、7 个没有；已声明过的还要私下一份，注释写着 **“A family cannot read the prelude's declaration.”** ⇒ D3 不是删 19 行，而是**① 前奏补 7 条 ② 让泛型族能读前奏的声明**（`C-1209-002`）。4'' 静置。**放宽内核规则那一版会让 `native.core_protocol_refused` 直接 SIGSEGV**（`rc=139`）⇒ 崩溃本身另开卡 `C-1209-001`：**拒必须是诊断，不能是崩溃**。
+- **新红 A 的真因是“路上没有检查点”**：插桩三坐标证明挂权限对（`mask=0x100`）、记标志对（`flag=1`）、但调用点那句检查**一次都没执行**；`implKernelOfGraph` 只有泛型实例化与显式类型实参两个使用点，**非泛型直调走 `addCallNodeOf`，编译期没有 kernel 检查点** ⇒ `NondeterministicImplementationNotGranted` 原本只对泛型路径存在。
+- **两处测具假绿进口径**：① **失败态读数看起来正常**（宿主残留 ⇒ 秒失败、`cpu/child 0.93`），只认 pass 态；② **`git status --porcelain -u normal` 永远输出空**（`normal` 被当 pathspec，`-u` 的可选值必须连着写）——一条车道此前的“porcelain 0”是空读数。
+- **合并位改令牌制**：批 16 前两趟撞车白烧 **1087.7 s**（第三趟成）。算过账：并行撞车与串行耗时相同、但多烧一趟编译并抬高 load ⇒ 同一时刻只一只手落批，令牌由协调者发、落成报 `TOKEN RELEASED`。
+- **本地枝清理**：删 20 条已并入 `develop` 的枝（每条删前重核 `rev-list --count` = 0、且不在任何工作树），协调者另删自己 10 条文档批枝；`512 → 503`。
