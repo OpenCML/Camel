@@ -96,6 +96,14 @@ export const GUARDS = [
         'check-pass-kernel-registrations',
         'pass kernels registered by an object constructed while the library loads',
     ],
+    // The kinds of a plan item in the parallel scheduler's walk: each has to say, in its case body,
+    // what it does about the GC region -- leave it, take a safepoint, or hold it on purpose. Zero is
+    // the whole invariant, so a kind added without an answer is a new finding (the one gap this
+    // guard was written after: `Call` neither left nor polled).
+    [
+        'check-prl-item-disposition',
+        'item kinds of `runItems` that do not say what they do about the GC region',
+    ],
     // The two counts of the internal tree, from one measurement (`check-internal-size`): the third
     // element names the script when it is not the guard's own name. These two are caps, not
     // baselines: `_caps` in the numbers file names them (see the doc above).

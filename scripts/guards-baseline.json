@@ -7,6 +7,7 @@
     "check-effect-facts": 0,
     "check-operator-uri-literals": 380,
     "check-pass-kernel-registrations": 0,
+    "check-prl-item-disposition": 0,
     "check-layer-includes": 55,
     "check-internal-files": 300,
     "check-internal-lines": 85000
