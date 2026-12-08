@@ -4434,3 +4434,42 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **最重要的正面读数**：**155 那 16 条一条也没再出现** ⇒ 卡表落行的做法生效（`promotion-reds-cards.tsv` 16 行读到了）；这条因此是**真新红**，不是基线问题。
   **最可能的来源**：`promote` 点名的合并里有 `4779bb0fcc`（`execution-order-524`，15 文件、动 `taskflow.cpp`）——**race 的取值规则正是那笔的主题**；归因时先看它，再看 `6c9fd9b481`（`prl-each-handle-probe`）。
   **处置**：落卡带红发布（本卡即认领）；归因随后（点名跑该条目在 `43c6ae5a0e` 与本尖两次对比）。
+
+- **`C-1208-367`（12-08，合并队列）：一条等 12.8 小时的文档枝，判不落尖——它删掉的是尖上留着的证据**。
+  **读数**：`lane/release-0-3-0-traces-docs-manual-2 @ b96d9abc47`（4 笔、merge-base `87226c7826`、落后 337 笔、真实改动 28 文件 +60/−72、12 条冲突全在 `docs/technical/*.md`）。
+  **判掉的依据不是"冲突多"，而是逐字比对后的内容方向**：该枝把具体证据换成泛称——`docs/technical/57_python_bindings.md` 里「基线提交是 `578d43f3b`（`origin/develop`）」被改成「基线是 `origin/develop` 的尖」，表格里「`git ls-tree 578d43f3b -- bindings` 输出为空」被改成「`bindings/` 目录不存在」；`50_pyplot_cpython_init.md` 里「主机 `88zjwei`」被删、「上一版本页」被改成「上一版页」。**尖上保留着可复核的具体证据，这一枝把它抹平** ⇒ 落它等于降级。
+  **处置**：本地存档 `wip/traces-docs-manual-2-b96d9abc`（指向 `b96d9abc47`），本地枝已删、远端没有。**若日后要其中某一句改法，从标签取单句，不整枝复活。**
+  **口径**：判一条旧枝"要不要"，**除了看冲突与规模，还要看它的改动方向对不对**——同一主题在尖上已有更晚的写法时，旧枝可能"看起来更简洁"，实际是把证据删了。
+
+- **`C-1208-368`（12-08，量具）：`check-node-kind-switch.mjs --sample <不存在的路径>` 印 `comparable 0 switch(es)` 并 `exit 0`——调试开关上的假绿**。
+  **现象**（`lane-ssa-tail` 换底时顺带读到，未修）：`--sample` 指向一个不在树上的路径时，脚本报 `comparable 0 switch(es) … 0 file(s)` 且退出码 0。**树读法那条路对"文件不在树上"是明文排除的**（`scripts/check-node-kind-switch.mjs:579`：「A unit whose source is not in this tree was never part of this reading…its absence here is not the reader stumbling」），所以这不是同一个洞，是 `--sample` 自己的入口没有判"路径不存在 ⇒ 这不是一次读数"。
+  **危害**：谁用 `--sample` 探一个打错的名字，会看到"0 处不可比、通过"——**正好是拿它当证据时最想看到的那种绿**。
+  **修法（小）**：`--sample` 的路径先判存在，不在就按"这不是一次读数"报错退出（非 0）。**归元层（检查脚本），由决策者定**；本卡只记现象与最小修法。
+
+- **`C-1208-369`（12-08，事项目标）：node-kind 目标能到“census 口径下的 0”，到不了“存储列在外读 = 0”——三处明账残渣**。
+  **实测归类**（基 `03ba3d5df3`，`lane-ssa-tail` 只读核完）：`src/kernel/runtime/*.cpp` 43 处 = 读冻结图那列 29（`fact_persist` 8、`block_form` 7、`rules` 6、`canonical` 4、`graph_edges` 4）+ 读草案那列 14（`draft_types` 5、`draft_writes` 4、`writings` 4、`draft.cpp` 1）。
+  **只有 2 文件 5 处是真定义者**（`draft.cpp` 1：`GraphDraft` 写自己那一列；`graph_edges.cpp` 4：`graph.cpp` 的 splits 明写它是同一类的片段）⇒ **例外只给这两个**，读数里必须印 `home exceptions: 2 files / 5 places`；其余 38 处按甲迁（凡有 `Data` 臂的 switch 先问 `contains`，否则 `Dead` 会从 `default:` 掉进 `Data` 臂）。
+  **三处不改、留作残渣**（本轮不动，动它们要重算事实缓存与黄金值）：① `NodeKey.kind`（`writings.cpp:338`）继续用存储编号——改视图编号只会让 `NodeKeyHash` 与键全变、无语义收益；② `fact_persist:78`、`block_form:279` 把 `node.kind` 数值直接哈希；③ `canonical.cpp:691` 的 `'A' + static_cast<int>(node->kind)` 字符算术。
+  **同列但 census 不数的读点（下一批）**：`writings.cpp` 6 处 `==`（`:73/:81/:310/:427/:435/:591`）、`graph.h:1206`、`node_operator.h:36`（`payload_detail::kindOf` 被 `:249/:280/:326/:429/:463` 用）。
+  **两个实测坑**：① `viewKindOf(Dead)` 答 `Data`，只有 `contains()` 区分，7 个带 `Data` 臂的 switch 必须先判；最硬的是 `ownContentHash` 的 `for (ref = 0; ref < nodeCount(); ++ref)` **遍历含 Dead 的全槽位**，不加守卫会把 static area 哈希进去 ⇒ **事实缓存内容哈希会变**，要单独给“同一程序两棵树哈希同值”的读数；② 只迁 switch 而哈希行不改，文件仍读那列 ⇒ **别在交回里写“该文件已迁完”**。
+
+- **`C-1208-370`（12-08，工具缺陷）：`camel-remote-checkers.ps1:326` 在 `-UpdateGolden -UpdateAstHashes` 组合下 `$reading_record` 为 null，`Add-Member` 崩，`[provenance]`/`TREE_STATE` 块不打印**。
+  **现象**（`lane-enter-shape` 第 1 趟末尾实测）：`TOOL_RC=1`、`internal/tools/camel-remote-checkers.ps1:326 → Add-Member: 无法将自变量绑定到参数 'InputObject'，因为它为 null`。**生成物已正确回到树里**（`24 rewritten on the host, 1 written here, 23 already identical, 0 left stale`），**崩的只是末尾的读数记录**，于是那一趟少了 `[provenance]`/`TREE_STATE` 两块——**读数页上表现为“没有 provenance”，真因是记录对象没建起来**。
+  **危害**：少了这两块，读这次数的人无法判断“树干不干净”，只能靠猜；今晚已经因此把一趟好读数当成“无 provenance ⇒ 不采信”。
+  **修法（元层，归决策者）**：`-UpdateGolden -UpdateAstHashes` 这条路要有自己的记录对象（或在无记录时打印 `provenance: not recorded (this mode builds no reading record)`），**不要 `Add-Member` 到 null 上崩掉整趟**。
+  **判据（修好后）**：同一命令跑完 `TOOL_RC=0` 且 `[provenance]`/`TREE_STATE` 两块都在；`-UpdateGolden` 与普通读数两条路各一次。
+
+- **`C-1208-372`（12-08，缺口）：**类型位置**的未声明标签不报 `TagUndeclared`**，只判“undecided”**。
+  **现象来源**（`lane-enter-shape` 交回 §7.1）：`src/compile/src/sema/typevar.cpp` 的注释写着类型层对未声明标签“undecided”，**不报诊断**；值位置的诊断在 GIR `visitTypeMatchNode`。所以 `case #leaf` 写在**类型位置**时，`registry.tsv` 里那条 `semantic TagUndeclared 0x000162 error No tag '{0}' is declared.`（附 help：标签有自己的空间、不是值，要么 import 声明它的模块、要么 `tag {0} on ...` 声明）**不会出现**。
+  **已有读数**：值位置那条成立且带位置——`match_type_tag_undeclared.cml:9:9: [Error]: No tag 'leaf' is declared. (name=SemanticDiag::TagUndeclared, code=0x03000162)`，`expect_diagnostic_line = 9` 本轮 PASS。
+  **危害**：同一个错误在两种位置一个报一个不报，写文档的人会以为“类型位置不检查”，实际是**缺口**。
+  **修法（未做）**：把 `TagUndeclared` 的判定放到两处共用的解析处，或类型层也走 GIR 那条诊断；**归设计口径**（`D-1205-085` 类），先记缺口。
+
+- **`C-1208-373`（12-08，工具缺陷 · 重要）：`camel-run.sh install` 走 `wsl.exe bash -lc` 时装进了**本机 WSL 的家目录**，构建宿主从来没被装过——宿主上跑的 `camel-run`/`host-slots.sh` 一直是陈旧版本**。
+  **实测**（合并位 19:26 与 19:27 两次 install 对照）：
+  - 19:26 那次 `installed … at …` 落在 `/home/kogler/camel-work/bin`（**本机 WSL**）；
+  - 真正跑 run 的宿主是 `tangshan88` 上的 `/home/zjwei/camel-work/bin`，上面 `camel-run` = `5f21366bbf`（**disk-gate 之前的版本**）、`host-slots.sh` = `b068e4fbc091`（**与尖上的 `83d64dc77030` 不是同一份**）；
+  - 19:27 按宿主路径直装才有用：`installed 71e753448 (camel-run be005a3c64, host-slots 83d64dc77030) … at …(from /home/zjwei/camel-work/merge-seat-1/internal/tools/host; 2 file(s) replaced)`。
+  **危害两条**：① **`host-slots.sh` 是槽位实现**，宿主上跑的是旧版，**槽的行为（是否允许两条 run 同时进 build 槽）与我们读到的不是同一份代码**——今晚两次“两条 run 同时占 build 槽”（`merge-seat-1` 与 `front-end-small-b`）很可能由此而来，不只是排期失误；② **“我装过了”这句在账上是假的**，往后任何“装了新版所以行为已变”的结论都不成立。
+  **判据（以后每次 install 都要报）**：宿主上 `sha256sum ~/camel-work/bin/{camel-run,host-slots.sh}`，两条应分别等于尖上对应文件的内容 sha；并在日志里留 `installed <sha> (camel-run …, host-slots …) at … (from <path>; N file(s) replaced)` 原文。
+  **附带纠正**：**盘闸不在 `camel-run` 里**，在 `internal/tools/camel-remote.ps1`（L543 参数 `-MinFreeGb = 5`、L5045 日志 `host: N GB free (a run needs '5' GB)`），它由**发起 run 的那棵树**执行 ⇒ 宿主 `camel-run` 里 `grep -c MinFreeGb` = 0 是**设计如此**，不能用来判“盘闸是否生效”。
