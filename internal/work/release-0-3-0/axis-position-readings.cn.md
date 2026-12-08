@@ -130,7 +130,21 @@ ninja: build stopped: subcommand failed.
 FAILED: [code=1] src/stdlib/tiles/Release/tiles-async-check
 ```
 
-这个符号在这棵树里**一处都没有**（`git grep -n 'indexAt'` 在 `src`、`test` 下无命中），所以引用它的对象不是这棵树编出来的：同一构建 footprint（`f55bcf71a30a_promotion/145_1425_ge6af2883b6b`）在同一台宿主上被别的车道同时用一个较新的树写过。判据 4 那次同 footprint 的构建是干净的（先 `-Clean` 过一次），判据 5 这次又被写脏。**这是宿主构建目录的共享/竞态问题，不是改动本身**；重读要再 `-Clean` 后重跑。
+这个符号在这棵树里**一处都没有**（`git grep -n 'indexAt'` 在 `src`、`test` 下无命中），所以引用它的对象不是这棵树编出来的：同一构建 footprint（`f55bcf71a30a_promotion/145_1425_ge6af2883b6b`）在同一台宿主上被别的车道同时用一个较新的树写过。判据 4 那次同 footprint 的构建是干净的（先 `-Clean` 过一次），判据 5 这次又被写脏。**这是宿主构建目录的共享/竞态问题，不是改动本身**。
+
+按 Lead 的裁定重试了一次（只一次）：先 `-Clean`（removed 388 MB），再一次同命令。结果同一个 footprint、同一个符号、同一对可执行文件、`BUILD_EXIT=1`（run `20261209_071032_25516_qppx`，build 32.7 s，只有链接那一步重跑）：
+
+```
+FAILED: [code=1] src/stdlib/tiles/Release/tiles-plan-check
+/home/zjwei/camel-eval/conda/envs/clang/bin/x86_64-conda-linux-gnu-ld: Release/libcamel.so: undefined reference to `OperatorGroup::indexAt(unsigned long, camel::core::type::FunctionType*, std::span<camel::core::type::StaticArg const, 18446744073709551615ul>) const'
+FAILED: [code=1] src/stdlib/tiles/Release/tiles-async-check
+BUILD_EXIT=1
+```
+
+同一个诊断第二次出现，按 Lead 的判定停手，不许第三次。**判据 5 按“未读（构建竞态）”交回**，缺的这一条与原因由 Lead 写在合并卡上。这里只补两条踩坑，免得下一个人重走：
+
+- `-Entry` 的 plan id 是 `stated_extents`，不是 `compile.stated_extents`（错写时 runner 报 `--entry matched no entry`）。
+- 这条 entry 在 `slow` 层：要 `-Tier slow`，否则报 `named 1 entry not in the 'fast' layer`。工具默认 `fast`。
 
 ## 口径
 
