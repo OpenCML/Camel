@@ -11,11 +11,11 @@ type Point = { x: float, y: float }
 type Open = { x: float, y: float }
 
 func point(x: float, y: float) => Point {
-    return Point { x: x, y: y }
+    return { x: x, y: y }
 }
 
 func open(x: float, y: float) => Open {
-    return Open { x: x, y: y }
+    return { x: x, y: y }
 }
 
 func main() sync {

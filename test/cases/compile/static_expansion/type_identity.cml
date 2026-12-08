@@ -1,7 +1,7 @@
 /**
  * A `match type` case may name a type, not only a shape. Identity is exact: `int` and `float`
- * are different cases, `f32` is not `float`, `i32` is not `int`, and `#leaf` still selects
- * every scalar that no identity case named (design principles 5.5).
+ * are different cases, `f32` is not `float`, `i32` is not `int`, and `_` takes every
+ * type that no identity case named (design principles 5.5).
  */
 
 func kind::<T>(x: T) => string {
@@ -10,7 +10,7 @@ func kind::<T>(x: T) => string {
         case i32 => 'i32'
         case float => 'float'
         case f32 => 'f32'
-        case #leaf => 'leaf'
+        case _ => 'other'
     }
 }
 

@@ -7,7 +7,7 @@ func classified::<T>(t: T) {
     return match type T {
         case struct => 1
         case tuple => 'two'
-        case #leaf => true
+        case _ => true
     }
 }
 
@@ -15,7 +15,7 @@ func classified::<T>(t: T) {
 func inside::<T>(t: T) => int {
     let x = match type T {
         case struct => 8
-        case #leaf => {
+        case _ => {
             return 7
         }
     }

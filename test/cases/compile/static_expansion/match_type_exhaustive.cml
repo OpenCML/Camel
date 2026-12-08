@@ -1,4 +1,4 @@
-/** No `#leaf` or `_`: matching an `int` selects no case. */
+/** No `_`: matching an `int` selects no case. */
 func only_composite::<T>(t: T) => int {
     return match type T {
         case struct => 1

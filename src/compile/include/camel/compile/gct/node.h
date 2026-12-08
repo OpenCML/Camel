@@ -661,7 +661,7 @@ class Node {
         }
         /// The tag names, `tagCount` of them, after the types.
         const std::string **tags() const {
-            return reinterpret_cast<const std::string **>(types() + typeCount);
+            return static_cast<const std::string **>(static_cast<void *>(types() + typeCount));
         }
     };
 

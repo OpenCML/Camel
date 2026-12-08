@@ -1,11 +1,11 @@
-/** `#leaf` selects every type, so the case after it can never be selected. */
-func after_leaf::<T>(t: T) => int {
+/** `_` selects every type, so the case after it can never be selected. */
+func after_catch_all::<T>(t: T) => int {
     return match type T {
-        case #leaf => 1
+        case _ => 1
         case struct => 2
     }
 }
 
 func main() sync {
-    println(after_leaf(1))
+    println(after_catch_all(1))
 }
