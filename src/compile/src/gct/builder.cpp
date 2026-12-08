@@ -24,6 +24,7 @@
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
 #include "camel/parse/ast/type.h"
+#include "camel/parse/resource_clause.h"
 #include "camel/utils/escape.h"
 #include "camel/utils/number_text.h"
 #include "camel/utils/scope.h"
@@ -46,6 +47,7 @@ namespace camel::compile::gct {
 
 // The resource model of a function type (design effects plan 2.2, 3.1): short, as `Type` is.
 namespace sem = camel::core::sem;
+namespace res = camel::core::sem::resource;
 
 Reference defaultImportNamespace(const std::string &path);
 
@@ -1218,7 +1220,22 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
         // No clause: a type that promises nothing about resources (Generic).
         return signature;
     }
-    signature.spelling = clause->spelling();
+    // What the clause says -- which words it writes and which form it takes -- is read in one place
+    // (parse::readResourceClause). What a signature does with that reading (which entries become
+    // parameters, which become ambient accesses, and which promises they make) is the signature's
+    // own business and stays below.
+    std::vector<std::string_view> clauseParameters;
+    clauseParameters.reserve(built->withTypesCount() + built->normTypesCount());
+    for (size_t i = 0; i < built->withTypesCount() + built->normTypesCount(); ++i) {
+        const bool isWith = i < built->withTypesCount();
+        if (isWith ? built->withIsConstasAt(i)
+                   : built->normIsConstasAt(i - built->withTypesCount())) {
+            continue;
+        }
+        clauseParameters.push_back(std::string_view(built->argNameAt(i)));
+    }
+    const parse::ClauseReading reading = parse::readResourceClause(clause, clauseParameters);
+    signature.spelling                 = reading.spelling;
     // A clause that writes a capability and nothing else (`f! spelling`, `f(): T panic`) declares
     // that capability without promising anything about the rest: the same reading as a declaration
     // that writes no clause at all, which promises nothing (Generic). Otherwise the word could only
@@ -1228,7 +1245,7 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
     // a promise about effects: an operator that faults may still write `console` (design principles
     // 3.9), and the resources a declaration publishes stay the operator's own (design effects plan
     // 2.2).
-    if ((clause->spelling() || clause->panic()) && !clause->pure() && clause->uses().empty()) {
+    if ((reading.spelling || reading.panic) && reading.clause.form() == res::ClauseForm::Open) {
         return signature;
     }
     signature.mode = sem::ResourceSignature::Mode::Concrete;
@@ -1236,7 +1253,7 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
         diags_->of(SemanticDiag::PureAndUses).at(clause->tokenRange()).commit(built->toString());
         throw BuildAbortException();
     }
-    if (clause->pure()) {
+    if (reading.clause.isPure()) {
         // `pure` promises no write (design effects plan 4.3, step 5; design principles 3.3: a read
         // is a dependency and not an effect, so what the body reads keeps the promise). The
         // signature published here is the empty one, because the reads are the function's own
