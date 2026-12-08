@@ -29,7 +29,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ITEMS = path.resolve(HERE, '../internal/tools/camel-oversight/items.js')
-const { STAGES, HOUR, readAll, readItem, fsSource, gitSource, attachHands, bindingRows, handsFrom, unrecordedDispatches, span } = await import(
+const { STAGES, HOUR, readAll, readItem, fsSource, gitSource, attachHands, bindingRows, handsFrom, span } = await import(
     pathToFileURL(ITEMS).href
 )
 
@@ -181,12 +181,6 @@ async function runCheck(options) {
     console.log(`work: ${ids.length} item(s) read`)
 }
 
-// The `{ item, id }` dispatches whose item's history does not name them, one line each.
-function unrecordedLines(item, dispatches) {
-    const missing = unrecordedDispatches(item.history, dispatches.filter((entry) => entry.item === item.id))
-    return missing.map((one) => `${one.id}（事项 ${one.item}）`)
-}
-
 async function runList(options) {
     const { git, source, now, channel } = await load(options)
     let { rows, ids, broken } = await readAll(git, source, LINES, now)
@@ -203,14 +197,7 @@ async function runList(options) {
     // is there -- so this asks the item list, not the rows.
     const known = new Set(ids)
     const outside = [...new Set(reading.dispatches.map((entry) => entry.item))].filter((item) => !known.has(item))
-    const ledger = new Map()
-    for (const row of rows) {
-        const item = await readItem(source, row.id)
-        if (!item) continue
-        ledger.set(row.id, unrecordedLines(item, reading.dispatches))
-    }
     if (options.json) {
-        for (const row of rows) if (ledger.has(row.id)) row.unrecorded = ledger.get(row.id)
         console.log(JSON.stringify({ handsFrom: options.state ? options.state : channel.file, rows, dispatchesOutsideOpen: outside }, null, 2))
         return
     }
@@ -224,9 +211,7 @@ async function runList(options) {
         const stay = row.stayMs === null ? '?' : span(row.stayMs)
         const branches = row.branchTexts.length ? row.branchTexts.join(' | ') : '无分支'
         const over = row.overrun.length ? `  !! ${row.overrun.join('；')}` : ''
-        const lost = ledger.get(row.id) ?? []
-        const unrecorded = lost.length ? `  !! 派工未落账：${lost.join('、')}` : ''
-        console.log(`${flag} ${row.id.padEnd(width)}  ${row.stage}  ${OWNERS[row.owner] ?? '?'}${hands}  ${stay}  ${branches}${over}${unrecorded}`)
+        console.log(`${flag} ${row.id.padEnd(width)}  ${row.stage}  ${OWNERS[row.owner] ?? '?'}${hands}  ${stay}  ${branches}${over}`)
     }
     if (outside.length > 0) console.log(`派工落在 internal/work 里没有的编号上：${outside.sort().join('、')}`)
     // A file that does not parse is named where it stands -- file, line, column, and the start of the
@@ -255,9 +240,8 @@ async function runShow(options, id) {
     const reading = channelReading(channel, ids)
     if (options.state) view = attachHands([view], holdersFrom(options.state))[0]
     else if (channel.file) view = attachHands([view], reading.hands)[0]
-    const lost = unrecordedLines(item, reading.dispatches)
     if (options.json) {
-        console.log(JSON.stringify({ ...view, itemToml: item.raw, history: item.history, unrecorded: lost }, null, 2))
+        console.log(JSON.stringify({ ...view, itemToml: item.raw, history: item.history }, null, 2))
         return
     }
     console.log('== item.toml ==')
@@ -267,7 +251,6 @@ async function runShow(options, id) {
     else if (channel.file) console.log(`经手人：${view.hands.length ? view.hands.join('、') : '无'}（${channel.file}）`)
     else console.log('经手人：没有通道日志')
     if (view.overrun.length) console.log(`!! ${view.overrun.join('；')}`)
-    if (lost.length > 0) console.log(`!! 派工未落账：${lost.join('、')} —— 把它写进 history.md`)
     if (!view.branchTexts.length) console.log('（无分支）')
     for (const text of view.branchTexts) console.log(text)
     console.log('\n== history.md ==')
