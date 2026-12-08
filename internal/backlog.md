@@ -4619,3 +4619,35 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   ```
   **性质**：`headers.mjs --check` 的 8 条非规范头里，**只有这一条是今晚引入的**（其余 7 条是 12-07/12-08 的脚本文件，属既有面）。**已派修补（只补一行）**，并核“全仓同类计数 = 0”。
   **另一条不是红**：`headers.mjs` 的 2 条 `undecided`（`test/fixtures/census-six-switches.cpp`、`census-unreadable-unit.cpp`，原文 `undecided: .cpp is not a language the header rules cover`）是**规则缺口**（手写 fixture 的 `.cpp` 要不要纳入头规则），归决策者口径，不修。
+
+- **`C-1208-389`（12-08 夜，两条“量具没有名字可点”的路线缺口）：**
+  ```
+  ① check-std-includes 不在 camel-remote 的 -Check 表里；唯一被授权路径是 gate-static，
+     而 gate-static 今天在“计划盘点”那一段就 exit 1（[gate] the inventory has 13 problem(s)，13 条全是慢层/计划归属），
+     整份日志里没有 "std includes" 这一行 ⇒ 它根本没跑到第 138 项。
+  ② check-generated 也不在表里，只能按脚本原命令跑（宿主上同样 exit 2）。
+  ```
+  **后果**：这两项今晚都只能靠车道“按原命令手工跑”，读数可信但**不能被点名复现**；`gate-static` 的前置红（13 条盘点问题）挡住它后面的所有项。**归决策者**（工具主人）。**默认修法**：`-Check` 表加两行（`std-includes`、`generated`，与 `headers` 同形），并让 `gate-static` 的盘点失败不吞掉后面各项（分段跑、分项报）。
+
+- **`C-1208-390`（12-08 夜，S0 判据的基线读数：内核块对 std 的层循环今天有 4 个点）：**
+  **读数**（宿主 `.slots/build-1` @ `d7302325ab`，`check-layer-symbols --build build`，报告式 exit 0）：
+  ```
+  layer-symbols: read 2455 object(s), 42913 camel:: use(s), 12 finding(s)
+  layer-symbols:   compile -> stdlib: 3        ← 同一条 × 三种配置
+  layer-symbols:   kernel  -> stdlib: 9        ← 三条 × 三种配置
+  ```
+  **12 条 = 4 个 (对象, 符号) 对 × Debug/RelWithDebInfo/Release 三份配置**，四个点是：
+  ① `compile` 的 `builder_operators.cpp.o` 用 `camel::execute::attemptFunctionType`，定义在 `stdlib/std/exec/fault_isolation.cpp.o`；
+  ②③④ `kernel/runtime/install.cpp.o` 用 `detail::installGraphCaller()` / `installPassCallOperator()` / `installStdModuleFactories()`，分别定义在 `stdlib/std/nvm/nodevm.cpp.o`、`stdlib/std/exec/pass_call_operator.cpp.o`、`stdlib/std/builtin/modules/factories.cpp.o`。
+  **意义**：这就是 S0 那条判据（“内核对象的未定义符号里没有 std 或 compiler 定义的”）的**基线：今天 4 个圆**；`fault_isolation` 那条随批 8 消失，另三条随 S1-6/S1-7（批 5）与 S2 的安装入口消失。**S1 落完之后要重量一次，读数应为 0**——这是那条判据第一次拿到可比的数。
+  **注意**：`--build` 读的是构建目录的 `nm`，**本机不可量**（`no nm on PATH`），只能在宿主上跑。
+
+- **`C-1208-391`（12-08 夜，`check-std-includes` 的 14 条：基上存量、可机械修）：**
+  ```
+  std includes: read 1479 source file(s); 14 missing header(s) in 5 of 1479 files
+  全在 src/stdlib/transforms/transpose/members/：
+    access.cpp(2) call_func.cpp(2) fill.cpp(3) loop.cpp(5) oper.cpp(1)
+  最近改动：e5c6ea15e3(12-05) ×4、775876f7d0(12-06) ×1  ⇒ 不是今晚引入
+  ```
+  **性质**：真红（可移植性：今天能编过是靠标准库传递包含的运气），**可机械修**（脚本自带 `--fix`）。宿主与本机读数逐字一致。
+  **处置**：等决策者一句话；我的默认是“排一条小车用 `--fix` 补，再人工核这 5 个文件的 diff 只有加包含行”。
