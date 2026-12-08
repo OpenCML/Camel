@@ -4288,3 +4288,25 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
 
 - **`C-1208-328`（12-08）：改输出行文却不改"断言这行文"的地方 = 一次被合进去的漏改**。`7eeb937acd` 给运行器的 `[SUMMARY]` 在 `timed out: 1` 后加了 ` (of 1 first-pass timeouts)`，**而 `test/tools/selftest/run.mjs:1775` 的期望仍是旧字符串** ⇒ 自检在尖上永远红。**代价不是"数字错一位"，是"自检永远红着，于是没人再看它"。**
   **判据**：①**改输出格式的提交，必须在同一提交里改所有断言该输出的地方**（这条漏改说明"同一件事被拆到两个提交"没有检查）；②判"这条红是不是尖上就红的"用 `git merge-base --is-ancestor <提交> origin/integration` —— **是尖上就红的，说明它是一次已合入的漏改，不是手上这批带来的**。
+
+- **`C-1208-331`（12-08）：压笔会把旧注释带进新的提交窗口，于是过程痕迹判据由绿转红**。`lane-ssa-tail` 压成三笔后跑 `check-process-traces-commits` 报 `exit 1`：
+  ```
+  [traced] 30d4570213c5 …
+           process traces in comments: 1 in the lines added by 93084f11a1..30d4570213
+           src/kernel/runtime/core_facts.cpp:301: // below this line used to be reached only for …
+  ```
+  **同一句在原来的提交里不触发**（那一笔的 diff 不含它），**压笔后落进某一笔的"新增行"就被判**。⇒ **压笔前绿的、压笔后红的，且原因与内容无关，只与"哪一行落进哪个窗口"有关。**
+  **判据**：**压笔之后必须重跑 `check-process-traces-commits`**；注释只写"现在做什么"，不写"以前是什么"（`used to be` / `was` / `no longer` 一律改掉）。**已写进 `internal/work/release-0-3-0/standing-rulings.cn.md`。**
+
+- **`C-1208-332`（12-08）：「一个能解释现象的故事」不是读数——同一晚三次猜错的共同形状**。
+  1. 三次整文件冲突先归因"CRLF 写坏"：**枝尖干净，CRLF 只在中间某一笔**（逐笔 `git grep -P '\r$'` 才看见）；
+  2. `check-process-traces-commits` 判 `exit 1` 先归因"宿主镜像里的脚本是旧副本"：**其实是那笔里一句 `used to be …`**（车道读了原文，我没读）；
+  3. 据代码推断"卡在 `runLinearBody` 的节点循环"：**第 5 趟在三处该留痕的地方都没留痕**，推断被否。
+  ⇒ **对策**：**先问"哪一条读数在两个解释下会不同"，把那条测出来，再选解释**；三个故事都能解释的现象**按"未定"报**。**"没有痕迹"是读数**（排除一整类解释），**"读不到"是零读数**。
+
+- **`C-1208-333`（12-08，管线）：跑测试的那条通道被别的活改脏时，读数就不只是代码的读数**。`lane-ssa-tail` 的工作树里出现三个非本枝的改动（`internal/tools/camel-remote.ps1`、`internal/backlog.md`、`internal/tools/gpu-plans.exceptions.txt`）。**`camel-remote.ps1` 正是跑测试的入口** ⇒ 它脏着，"代码 + 一个不明版本的跑法"合在一起出读数。
+  **处置（当轮）**：**先把三处 `git diff` 存到仓库外（`D:\Temp\ssa-tree-dirty.patch`）、再 `git checkout --` 还原、`porcelain` 核空，然后跑**——**存档让"万一是别人的活"可原样贴回**，还原让读数只对代码成立。
+  **判据**：**跑读数前 `git status --porcelain` 必须为空；不为空时先问"脏的是不是跑测试的通道"，是就先存档再还原，不是可以带着跑但要写清哪几处脏。**
+
+- **`C-1208-334`（12-08，prl）：超时用例的 `cpu_ms` 永远是 null——不是没取到，是这条路径上取不到**。`test/tools/child-cpu.mjs` 头注释自述：命令被 `SIGKILL` 之后，**报告 `cpu_ms` 的 wrapper 会把同一信号举给自己**（为了把命令自己的 `signal` 原样留在记录里），于是**它永远没机会写那行 JSON** ⇒ `cpu/wall` 算不出来 ⇒ **按 `D-1207-293` 的判法，每一条超时都落 `unmeasured`，一条都不判红也不派人**。
+  **形状**：**这不是"比值未出"，是超时这一支对规则关着**。三条路：(a1) 杀之前对进程树读 `/proc/<pid>/stat` 求和（运行器里新增一处读数）；(a2) 超时只杀命令本身、让 wrapper 活着 reap 再自杀（读数天然带 rusage，代价是"杀整棵树"的收尾规则）；(b) 认下超时一律 `unmeasured`，靠"有别的证据不降级"那半。**三条都是动量具，已报决策者；在他裁之前超时落 `unmeasured`、大声记一行、既不判红也不判绿。**
