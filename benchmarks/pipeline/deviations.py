@@ -49,7 +49,7 @@ FLAGGED = ["D2", "D4", "D5", "D7"]
 REPORTING = "D9"
 BASE9 = "frozen+D1-D9"                       # the default rule set before D10 and R1
 LATER = {"D10": (BASE9 + "+D10", BASE9 + "+D11+R1"),     # revision: (alone, the newest without it)
-         "D11": (BASE9 + "+D11", BASE9 + "+D10+R1"),     # the order of pure reads (2026-10-07)
+         "D11": (BASE9 + "+D11", BASE9 + "+D10+R1"),     # the order of pure reads
          "R1": (BASE9 + "+R1", BASE9 + "+D10+D11")}
 
 

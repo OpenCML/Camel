@@ -6,7 +6,7 @@
 // back out (design principles 3.5): a closure captures the VALUE a name had when it was made, not
 // the name, so it can hold state but it cannot write it. The shape this example used to show -- a
 // factory returning a closure that increments its own `var count` -- is still a compile error, and
-// the report has moved from the escape to the assignment (the author's ruling of 2026-11-16):
+// the report attaches to the assignment, not the escape (the rule):
 //
 //     func make_counter(): () => int {
 //         var count = 0

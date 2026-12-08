@@ -68,8 +68,8 @@ this difference.
 The regression `test/cases/modules/tiles/matmul_rounding.cml` computes a two-term
 dot product: `-1 + (1 + 2^-23) * (1 - 2^-23)`. Separate f32 rounding produces
 positive zero; fused accumulation produces `-2^-46`, observed as
-`-1.4210854715202004e-14`. The earlier separate-rounding implementation in
-`f2749f17` is superseded by the rule: matmul itself specifies an
+`-1.4210854715202004e-14`. The earlier separate-rounding implementation
+is superseded by the rule: matmul itself specifies an
 increasing-k FMA chain from +0. Tiles therefore emits `fmaf` with one accumulator
 across all K tiles, skipping padded K entries. A 34-term regression crosses two
 tile boundaries and distinguishes the continuous chain (1) from independent
@@ -101,8 +101,7 @@ Today's implementation produces the canonical quiet NaN for extrema and relu,
 f32 `0x7fc00000` / f64 `0x7ff8000000000000`, whatever the input's sign or
 payload. Tiles implements the f32 case; the merged CPU extrema implementation
 answers the same way on the tested platforms. A NaN's payload and signalling bit
-are not part of the value (design principles, floating point; the author's ruling
-of 2026-11-23), so no promise is made to carry either through: a check compares
+are not part of the value (design principles, floating point), so no promise is made to carry either through: a check compares
 whether a value is a NaN, and the canonical pattern a test writes says only which
 cells are NaNs. This does not extend to unrelated arithmetic operations.
 

@@ -33,7 +33,7 @@ showcase/c3-char-transformer/
 
 ## 模型
 
-`train.cml` 按作者 2026-11-02 14:00 的原文写：
+`train.cml` 按原文写：
 
 - **嵌入查表**：`take(m.emb, window)`，`emb` 是 `[V, D]`，一个窗口取出每位置的 D 个数；
 - **位置**：`+ m.pos`，每位置一行；

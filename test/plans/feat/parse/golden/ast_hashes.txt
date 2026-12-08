@@ -645,7 +645,7 @@ a4b0270a816dd6d1 ok examples/cli/exit_status.cml
 d4dfd9abfca8b186 ok examples/data/validate_input.cml
 9aff61fe78afa072 ok examples/files/json_config.cml
 c7b55e4391fda3f6 ok examples/files/read_write.cml
-b767471f468fd3b7 ok examples/functions/closures.cml
+6d347a0e53ca3078 ok examples/functions/closures.cml
 c963ddfa59371a4b ok examples/functions/generic_helpers.cml
 cb796ea2b3408a49 ok examples/ml/export_onnx.cml
 c70250f791f133fb ok examples/ml/train_linear.cml
@@ -669,8 +669,8 @@ f2c58744215199eb ok showcase/c1-linear-logistic/train.cml
 5fd0a674032c4621 ok showcase/c3-char-transformer/block_forward.cml
 50fb97f27be7ef97 ok showcase/c3-char-transformer/block_library_grad.cml
 d9c9f4485358688b ok showcase/c3-char-transformer/block_train.cml
-5f8e4ed55b56958e ok showcase/c3-char-transformer/forward.cml
-ba3f79526154e298 ok showcase/c3-char-transformer/train.cml
+52a0686c6c68e7fc ok showcase/c3-char-transformer/forward.cml
+3804444a58538617 ok showcase/c3-char-transformer/train.cml
 246ba31706c6611c ok showcase/c3-char-transformer/grow/grad_first_step.cml
 1cae85acfa6432f2 ok showcase/c3-char-transformer/grow/grad_first_step_stage4.cml
 cdb0b9bfca93665c ok showcase/c3-char-transformer/grow/params_after_20_steps.cml

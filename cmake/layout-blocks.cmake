@@ -11,7 +11,7 @@
 # `kernel_core` and `scripts/layout-move.mjs` does not emit them. Regenerate only after the three
 # rows are in the table and `LAYERS`, `deriveRoots` and `treesFor` know the names.
 #
-# 2026-11-22: the `src/` prefixes in this file were applied BY HAND, not by that generator -- it
+# The `src/` prefixes in this file are applied BY HAND, not by that generator -- it
 # stopped working when `src/stdlib/` was carved out of the move table, so there is nothing left to
 # regenerate with. The prefix is mechanical: `src/kernel/`, `src/parse/`, `src/compile/`, `src/bindings/python/` and
 # `tools/` became `src/...`, and `src/stdlib/...` became `src/stdlib/...` (`src/stdlib/<module>/` keeps its name as
@@ -414,7 +414,7 @@ function(camel_layout_add_blocks)
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
         endif()
         if(_block STREQUAL "lib_module")
-            # `test/passes/test` was globbed here until 2026-11-25: its test-only passes were
+            # `test/passes/test` is not globbed here: its test-only passes were
             # compiled into libcamel, so the library carried the whole `test::` channel and every
             # symbol one of those passes needed became an export of libcamel. They are `test.cmo`
             # now (test/passes/test/CMakeLists.txt, entered from the top-level CMakeLists.txt), and
@@ -428,7 +428,7 @@ function(camel_layout_add_blocks)
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
         endif()
         if(_block STREQUAL "unplaced")
-            # Not recursive, and that is the whole change of 2026-11-22: `src/` is now the umbrella
+            # Not recursive: `src/` is the umbrella
             # the blocks were moved under, so `GLOB_RECURSE` over it collected every block's sources
             # into a second object library and the link of libcamel failed on duplicate symbols. A
             # source is unplaced when it sits directly in `src/`; anything under `src/<block>/` is

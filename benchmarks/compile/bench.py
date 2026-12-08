@@ -847,7 +847,7 @@ def cmd_check(_args) -> int:
             problems.append("the Markdown report misses a section")
         # The option as a user writes it: bare (the report goes to stderr) and with a file,
         # in front of a program that then runs as without it. `main` here declares `=> int`, and
-        # a declared return type is the ask to write the value (design principles 9.8, 2026-11-26):
+        # a declared return type is the ask to write the value (design principles 9.8):
         # the driver writes `main`'s value at the boundary as one output effect, after the
         # program's own output. So the run gives two lines -- `25` from the program's `println`
         # and `0` from `main`'s `return 0` -- and the second one is that write, not a second
