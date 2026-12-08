@@ -4838,3 +4838,21 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   `#op(':op/sub_l')` + `#nondeterministic` + 无体 `func sub_kernel(a: int, b: int) => int`，随后 `#impl(sub_kernel)` 把 `flipped` 的内核指给它。
   ⇒ **`#op(...)` 这一行就是“模块私下声明一个核心算子”**，而这正是 D3 要取消的形状；改成 `std:` 拼法后被判 `NativeDeclarationForeignOperator`（`std` 是核心的协议，别的模块声明即拒），保留裸 `:` 又因注册表只有 `std:` 记录而 `NotLoaded`。
   ⇒ **D3 下这两条用例的写法要变**：模块不再声明核心算子，只写 `#nondeterministic` 与 `#impl`，由前奏声明 `op/sub_l`（若前奏确有声明）；`needs_grant` 的四条验收串里含 `"op/sub_l"`，**改名后仍要能打出这个名字**。这条与 `task-219` 的验收互锁，动之前先核前奏有没有 `op/sub_l` 的声明。
+
+### 12-09 夜间新增（负轴＝位置的漏账，两处）
+
+**C-1209-005 · 取样器画到合法范围外，负轴在 12-07 之后成了故障**
+- 现象：`rules.accuracy_check_compares_error` / `rules.accuracy_library_passes_the_check` 在 158 红表里，`stderr: softmax: axis -1 is out of range for a rank-1 tensor`。
+- 真因：`e54fb4eedb`（12-07，“轴是从 0 起的位置，最后一维写 `rank - 1`”）把负轴定成故障（`normalizeAxis` 删掉折负、`axisOrLast` 改 `rank-1`、加了钉住拒绝的用例），**漏了取样器**——`src/stdlib/rewrite/module.cpp:4244-4251` 仍从 `kAxisCycle[] = {0,1,2,-1}` 画、`std::min<int64_t>(axis, rank-1)` 不夹下界，秩 1 时画到 -1；而它头顶 `:4112-4113` 的注释写的是“从该张量秩的合法范围内取样”。**用例本身一个字都没写 -1**（写的是 `softmax<axis>(x)`）。
+- 判据（派给 `lane-witness`）：两条红 PASS；`states_sum_axis_negative_axis_refused` 仍 PASS；整份 `test/plans/feat/modules/rules.plan.toml` 无新红；`porcelain` 干净、一笔。
+- 同笔漏网（一并收）：`tensor.cml:73/:282`、`reduce.h:49` 三处措辞仍把 `-1` 说成“最后一维”（改后与实现一致）；`docs/stdlib-reference.md` 交给生成器重生成，不手改。`array_axis.cpp:306`/`array.cml:306` 的同一条措辞**留给后续单子**，不并进这一笔。
+- 计划期望 `rules.plan.toml:1307/:1347` 的 `axes -1 0 1 2` 要改成不含 -1：**它编码的是旧行为**，提交说明须写明这一点。
+
+**C-1209-006 · 同一句话的第二个答案：声明侧仍折负数（已有红，317 处不一致）**
+- 声明侧 `src/stdlib/tensor/ops/indexing.cpp:59-66` 仍 `if (axis < 0) axis += r;`，注释写 “negative counts from the end”；内核侧 `src/stdlib/tensor/kernels/reduce.cpp:137-141/142-148` 写的是**拒**。⇒ 同一句话两个相反答案。
+- 取值点：`src/stdlib/tensor/passes/index_eval.cpp:961`（六个轴归约登记在 `:1334-1339`）；逃逸值 `-1` 及任意负数轴：声明解析成 `rank-1` 并建出合法实例，内核拒绝。
+- 已红有账：`modules.index_semantics/declaration_evaluator`，`EVAL_MISMATCH op=tensor:sum_axis (i64[2], -1, false): the kernel faults, the declaration does not`，`EVAL … mismatches=317`；该条在 `promotion-157-reds` 里，不是新红。
+- 静默的同族（同一负数画法、今天绿只因两边都还在折）：`layout_ops.cpp:47-59`（`normalizeAxisOrThrow`）与 `index_eval.cpp:927`（`expand_axis`）/`:852`（`permute`）/`:900`（`unsqueeze`，两端故意越界、成对拒绝，属正当用法）。⇒ **只把内核拉齐会让 `expand_axis`/`unsqueeze`/`permute`/`transpose` 长出同款红，生成器一行都不用改**；所以要收就两边一起收。
+- 判据（待 `task-228` 落地后定）：`declaration_evaluator` 的 `mismatches` 只降不升；四个算子的既有绿不回退；若有新红，先报读数再判“同一笔收”还是“另开一笔”。
+- 顺手扫过、判为不致命：`src/kernel/core/mm/growable.cpp:141-144`（注释声明“在一个段与上限之内”，`std::max(bytes, blockBytes)` 可顶到段上限之上，只多占内存、不越界读）——**不立案**。
+- 扫描边界（只读，未改一行）：搜了全部已跟踪 `src/**`；`test/tools/**`、`test/cases/**`、`internal/**`、`scripts/**`、`docs/**` 未搜。“查过且干净”的清单里包括 17 处 `std::clamp`（全双侧）、17 处声明了范围的 `std::min/max`（只 growable 一处假注释）、`draw/pick/choose` 类函数、按字面取模索引的三张表；`range.cpp:24` 看着像无符号下溢，实为 `:17` 早退保护。
