@@ -15,7 +15,7 @@
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 #include "tiles/device.h"
 #include "tiles/internal/adam_decomposition.h"
 #include "tiles/internal/closure_targets.h"

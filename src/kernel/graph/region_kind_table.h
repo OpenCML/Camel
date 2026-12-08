@@ -18,8 +18,8 @@
 
 #pragma once
 
+#include "camel/graph/graph_view.h"
 #include "camel/graph/stored_kinds.h"
-#include "graph/graph_view.h"
 
 namespace camel::graph {
 

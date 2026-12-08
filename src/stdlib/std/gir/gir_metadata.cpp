@@ -6,8 +6,8 @@
 #include "camel/passes/trans/gir_metadata.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/func.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/resources.h"
-#include "graph/graph_view.h"
 #include <format>
 #include <sstream>
 using namespace std;

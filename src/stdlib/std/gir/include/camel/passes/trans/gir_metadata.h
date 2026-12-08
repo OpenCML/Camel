@@ -4,9 +4,9 @@
 // Shared semantic labels and types for the DOT and JSON GIR exporters.
 
 #pragma once
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
-#include "graph/graph_view.h"
 #include <string>
 #include <string_view>
 namespace camel::passes::gir {

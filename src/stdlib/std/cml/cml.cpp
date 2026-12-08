@@ -45,7 +45,7 @@
 #include "camel/runtime/oper_shape.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/number_text.h"
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include <algorithm>
 #include <cctype>

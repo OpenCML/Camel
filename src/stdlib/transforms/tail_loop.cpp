@@ -9,7 +9,7 @@
  */
 
 #include "tail_loop.h"
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include "split_internal.h"
 

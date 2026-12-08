@@ -31,9 +31,9 @@
 
 #pragma once
 
+#include "camel/graph/graph_view.h"
 #include "camel/graph/stored_kind_name.h"
 #include "camel/graph/stored_kinds.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <array>

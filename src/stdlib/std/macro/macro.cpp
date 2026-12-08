@@ -17,7 +17,7 @@
 #include <string_view>
 
 #include "camel/execute/pass/registration.h"
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 namespace {
 

@@ -12,7 +12,7 @@
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/tree.h"
 #include "camel/runtime/node_operator_view.h"
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 #include "loop_pairs.h"
 #include "refusal_readings.h"
 #include "split_internal.h"

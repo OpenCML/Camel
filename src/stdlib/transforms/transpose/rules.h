@@ -16,8 +16,8 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/type/base.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/graph.h"
-#include "graph/graph_view.h"
 
 #include <cstddef>
 #include <functional>

@@ -12,7 +12,7 @@
  */
 
 #include "jvp_operator.h"
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include "jvp.h"
 #include "readings.h"

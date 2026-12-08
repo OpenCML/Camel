@@ -12,8 +12,8 @@
 
 #pragma once
 
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/node_operator.h"
-#include "graph/graph_view.h"
 
 #include <vector>
 

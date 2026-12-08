@@ -13,6 +13,7 @@
 #include "camel/core/source/ids.h"
 #include "camel/core/source/manager.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/graph/gc_graph_view.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_roles.h"
@@ -21,7 +22,6 @@
 #include "camel/runtime/writings.h"
 #include "camel/utils/scope.h"
 #include "camel/utils/type.h"
-#include "graph/gc_graph_view.h"
 
 #include <format>
 #include <iomanip>

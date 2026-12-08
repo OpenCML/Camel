@@ -5,7 +5,7 @@
 #include "camel/runtime/graph.h"
 #include "reinterp_walk.h"
 
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include "camel/runtime/node_operator_view.h"
 #include "law_readings.h"

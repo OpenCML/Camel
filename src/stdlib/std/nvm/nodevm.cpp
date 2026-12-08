@@ -21,6 +21,7 @@
 #include "camel/execute/operator_call.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/execute/shaped_operators.h"
+#include "camel/graph/graph_view.h"
 #include "camel/profile/operators.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/formal_slot.h"
@@ -29,7 +30,6 @@
 #include "camel/runtime/loop.h"
 #include "camel/utils/log.h"
 #include "execute/graph_caller.h"
-#include "graph/graph_view.h"
 #include "nodevm.h"
 
 #include "camel/core/context/frame.h"

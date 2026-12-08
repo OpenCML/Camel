@@ -25,7 +25,7 @@
  * nodes here at all: `contains` is false and the id is a gap between two numbers.
  */
 
-#include "graph/gc_graph_view.h"
+#include "camel/graph/gc_graph_view.h"
 #include "camel/runtime/oper_shape.h"
 #include "graph/node_kind_table.h"
 #include "graph/region_kind_table.h"

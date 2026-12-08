@@ -20,7 +20,7 @@
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/resources.h"
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 #include "tiles/device.h"
 #include "tiles/internal/capability.h"
 #include "tiles/internal/closure_targets.h"

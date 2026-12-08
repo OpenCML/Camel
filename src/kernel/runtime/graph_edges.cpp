@@ -28,6 +28,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/typevar.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/cycle.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_exit_type.h"
@@ -38,7 +39,6 @@
 #include "camel/runtime/program.h"
 #include "camel/runtime/type_agreement.h"
 #include "camel/utils/assert.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <array>

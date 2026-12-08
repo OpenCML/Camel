@@ -28,15 +28,15 @@
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/composite.h"
+#include "camel/graph/callee_graph_of.h"
+#include "camel/graph/draft_view.h"
+#include "camel/graph/gc_graph_view.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
-#include "graph/callee_graph_of.h"
 #include "graph/consistency.h"
-#include "graph/draft_view.h"
-#include "graph/gc_graph_view.h"
 #include "runtime/graph_build.h"
 
 #include <cstdio>

@@ -11,9 +11,9 @@
 
 #include "camel/core/rtdata/base.h"
 #include "camel/execute/shaped_operators.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/oper_shape.h"
-#include "graph/graph_view.h"
 #include "graph/node_kind_table.h"
 
 #include <format>

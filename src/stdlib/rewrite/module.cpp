@@ -50,6 +50,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/graph/graph.h"
+#include "camel/graph/graph_view.h"
 #include "camel/passes/opt/static_access.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/draft_inline.h"
@@ -61,7 +62,6 @@
 #include "camel/runtime/writings.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/phase_timer.h"
-#include "graph/graph_view.h"
 #include "src/stdlib/std/nvm/nodevm.h"
 #include "verify/translate.h"
 

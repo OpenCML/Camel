@@ -22,7 +22,7 @@
  * length: it is here twice because the two representations store the same two kinds.
  */
 
-#include "graph/draft_view.h"
+#include "camel/graph/draft_view.h"
 #include "graph/node_kind_table.h"
 #include "graph/region_kind_table.h"
 

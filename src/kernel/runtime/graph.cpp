@@ -15,6 +15,8 @@
 #include "camel/facts/arrangeable.h"
 #include "camel/facts/control_regions.h"
 #include "camel/facts/facts.h"
+#include "camel/graph/draft_view.h"
+#include "camel/graph/gc_graph_view.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/exec_plan.h"
@@ -24,8 +26,6 @@
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/region_roots.h"
-#include "graph/draft_view.h"
-#include "graph/gc_graph_view.h"
 #include "graph/node_kind_table.h"
 #include "runtime/graph_build.h"
 

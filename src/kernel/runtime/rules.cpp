@@ -8,7 +8,7 @@
 #include "camel/core/error/runtime.h"
 #include "camel/core/operator.h"
 #include "camel/execute/executor.h"
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include <algorithm>
 #include <format>

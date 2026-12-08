@@ -22,6 +22,7 @@
 #include "camel/execute/operator_call.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/execute/shaped_operators.h"
+#include "camel/graph/graph_view.h"
 #include "camel/profile/operators.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/atomic_region.h"
@@ -29,7 +30,6 @@
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <array>

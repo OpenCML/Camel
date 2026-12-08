@@ -6,7 +6,7 @@
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/diagnostics/render.h"
 #include "camel/core/source/manager.h"
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include <array>
 #include <format>

@@ -17,8 +17,8 @@
 #pragma once
 
 #include "camel/core/operator_semantics.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/graph.h"
-#include "graph/graph_view.h"
 
 #include <functional>
 #include <iosfwd>

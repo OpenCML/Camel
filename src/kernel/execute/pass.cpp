@@ -53,7 +53,7 @@
 using namespace camel::core::error;
 using namespace camel::core::context;
 #include "camel/execute/pass/detail/resolve.h"
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 using ::camel::execute::ResolvedPass;
 

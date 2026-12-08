@@ -41,6 +41,7 @@
 #include "camel/execute/executor.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/shaped_operators.h"
+#include "camel/graph/graph_view.h"
 #include "camel/passes/macro/macro.h"
 #include "camel/passes/opt/config.h"
 #include "camel/passes/opt/generic.h"
@@ -55,7 +56,6 @@
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/assert.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <cstdlib>

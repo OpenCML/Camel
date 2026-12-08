@@ -12,10 +12,10 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/graph/draft_view.h"
+#include "camel/graph/gc_graph_view.h"
 #include "camel/runtime/draft.h"
 #include "camel/utils/assert.h"
-#include "graph/draft_view.h"
-#include "graph/gc_graph_view.h"
 
 #include <algorithm>
 #include <format>

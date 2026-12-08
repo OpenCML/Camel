@@ -20,10 +20,10 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/intern.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
-#include "graph/graph_view.h"
 
 #include <format>
 #include <stdexcept>

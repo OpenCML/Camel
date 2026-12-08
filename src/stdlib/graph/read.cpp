@@ -31,6 +31,7 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/resolver.h"
+#include "camel/graph/graph_view.h"
 #include "camel/ops/operator_record.h"
 #include "camel/runtime/canonical.h"
 #include "camel/runtime/core_facts.h"
@@ -43,7 +44,6 @@
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/assert.h"
-#include "graph/graph_view.h"
 
 #include <algorithm>
 #include <map>

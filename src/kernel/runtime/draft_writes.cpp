@@ -16,7 +16,7 @@
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/graph_txn.h"
 
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 
 #include <algorithm>
 #include <mutex>

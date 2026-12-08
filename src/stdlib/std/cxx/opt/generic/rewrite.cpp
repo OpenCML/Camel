@@ -13,12 +13,12 @@
 #include "camel/runtime/cycle.h"
 
 #include "camel/core/operator_traits.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/draft_writes.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/utils/log.h"
-#include "graph/graph_view.h"
 
 #include "camel/core/type/intern.h"
 

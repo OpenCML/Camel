@@ -22,7 +22,7 @@
 #include "camel/runtime/fact_persist.h"
 #include "camel/runtime/facts.h"
 #include "camel/runtime/reachable.h"
-#include "graph/graph_view.h"
+#include "camel/graph/graph_view.h"
 #include "execute/camel_pass.h"
 
 using camel::passes::test::anchorNode;

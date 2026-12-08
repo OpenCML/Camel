@@ -33,8 +33,8 @@
  * it did before.
  */
 
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/draft.h"
-#include "graph/graph_view.h"
 
 #include <cstdint>
 #include <span>
