@@ -118,7 +118,7 @@ class SiteTable {
         std::string filled = {}, const std::string &named = {});
 
     /// `file.cml:line:col` of `d`'s range, the file without its directory (as an error value
-    /// names it, src/execute/fault_isolation.cpp).
+    /// names it, src/kernel/execute/fault_isolation.cpp).
     static std::string locationOf(const camel::core::error::Diagnostic &d);
 
     camel::core::context::context_ptr_t context_;
