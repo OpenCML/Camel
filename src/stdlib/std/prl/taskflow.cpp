@@ -2099,6 +2099,17 @@ void TaskflowExecSchedPass::runItems(
                 joinPendingCall(plan, items[call.item], frame, region, call);
             }
         }
+        // What each kind does about the GC region while it runs, one sentence each. A kind added
+        // here has to say it too: `scripts/check-prl-item-disposition.mjs` reads the answer out of
+        // the case body, and a kind whose body says nothing about the region is a gap and not a
+        // default (`Call` was the one kind that neither left nor polled, so a walk of
+        // back-to-back calls held the region for a whole run).
+        //   Leaf        enters for the node and leaves after it when the plan says the operator can
+        //               run long (`item.leaveAfter`);
+        //   Call        holds the region across the call and takes a safepoint at its boundary;
+        //   NativeCall  an operator of a module: leaves the region for it, always;
+        //   Mark        the scheduler runs the element calls itself: leaves the region for them;
+        //   Branch      takes a safepoint at the arm boundary and enters for the arm.
         switch (item.kind) {
         case ItemKind::Leaf: {
             if (item.afterTail && tailNode.load(std::memory_order_acquire) != kInvalidNodeRef) {
@@ -2146,6 +2157,14 @@ void TaskflowExecSchedPass::runItems(
                 }
             }
             (void)executeCallNodeWithRows(graph, item.node, frame, region, item.nextWaits);
+            // The region was held across the call and its value is read from the frame here, so the
+            // wait for a collector goes at the call's boundary, where every live value of this
+            // thread sits in a frame: the same safepoint the graph boundary (`evalGraph`) and a
+            // loop round
+            // (`runLinearBody`) take, written the way the `Branch` case below writes it -- it
+            // leaves the region only when a collector wants it empty, and comes straight back.
+            region.safepoint("taskflow call boundary");
+            region.enter();
             break;
         case ItemKind::NativeCall:
             if (item.afterTail && tailNode.load(std::memory_order_acquire) != kInvalidNodeRef) {
@@ -3257,6 +3276,13 @@ void TaskflowExecSchedPass::joinPendingCall(
     // parked waiters and a queue nothing runs.
     slot_t value = NullSlot;
     try {
+        // The caller waits for the piece it handed out with its region still held, and a region
+        // held across a wait is what a cooperative stop cannot get past. The wait is announced
+        // (`mm::BlockingWaitScope`, the scheduler's hooks): the region is left for it and
+        // re-entered after it, so a caller that waits is not what stops the world. The callee's
+        // frame is the root that keeps the value alive until it is copied into the caller's frame
+        // below, which is why leaving the region for the wait is safe.
+        camel::core::mm::BlockingWaitScope wait;
         value = pending.value.get();
     } catch (...) {
         taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
