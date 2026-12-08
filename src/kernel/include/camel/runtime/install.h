@@ -38,6 +38,11 @@ void camel_install_kernel();
 /// operator a pipeline's pass call is answered with. Called by `camel::boot()`.
 void camel_install_std();
 
+/// Installs the compiler: the registrations the compile layer contributes to the kernel.
+/// Called by `camel::boot()`, and through the provider the kernel holds, by anything that wants a
+/// module written in Camel loaded.
+void camel_install_compiler();
+
 } // extern "C"
 
 namespace camel::runtime {

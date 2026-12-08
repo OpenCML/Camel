@@ -3,10 +3,10 @@ order = 1016
 tier = "fast"
 tags = ["feat", "modules", "runtime", "install", "diagnostic"]
 
-# `camel::runtime::install()` is the entry that registers what the runtime library contributes: the
-# executor layer's pass store and lookup, the builtin module factories (the one the empty name
-# stands for among them), the graph call slot and the pass-call operator. Nothing registers while
-# the library loads, so a host that uses the runtime without calling it has none of those, and the
+# `camel::boot()` is the entry that registers what the runtime library contributes: the kernel's
+# pass kernels, the executor layer's pass store and lookup, the builtin module factories (the one
+# the empty name stands for among them), the graph call slot and the pass-call operator. Nothing
+# registers while the library loads, so a host that uses the runtime without calling it has none of those, and the
 # first context it makes has no builtin module for a program's names to be imported from -- which
 # used to be a null module the first load dereferenced. These two entries are the same host
 # (`camel-installcheck`, whose steps live in one function), run with and without the call, so the
@@ -15,7 +15,7 @@ tags = ["feat", "modules", "runtime", "install", "diagnostic"]
 
 [[tests]]
 name = "install_diag.missing_install_reports"
-desc = "A host that never calls `camel::runtime::install()` creates a context and asks it for the builtin module the empty name stands for. The attempt gets one diagnostic of its own code -- `SemanticDiag::RuntimeNotInstalled`, `0x03000235` -- whose message names the call the host owes, and the process exits 1: no null module, no terminate, no assertion, no segmentation fault, and nothing on standard output, so the report is the whole of what the attempt produced."
+desc = "A host that never calls `camel::boot()` creates a context and asks it for the builtin module the empty name stands for. The attempt gets one diagnostic of its own code -- `SemanticDiag::RuntimeNotInstalled`, `0x03000235` -- whose message names the call the host owes, and the process exits 1: no null module, no terminate, no assertion, no segmentation fault, and nothing on standard output, so the report is the whole of what the attempt produced."
 kind = "negative"
 tool = "camel-installcheck"
 case = "../../../../test/tools/installcheck/main.cpp"
@@ -23,14 +23,14 @@ args = []
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RuntimeNotInstalled"
 expect_diagnostic_code = "0x03000235"
-expect_stderr_contains = ["The runtime of this process was not installed", "a host calls camel::runtime::install() at startup"]
+expect_stderr_contains = ["The runtime of this process was not installed", "a host calls camel::boot() at startup"]
 expect_output_not_contains = ["terminate", "Assertion", "Segmentation", "SIGSEGV", "bad_optional_access"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
 
 [[tests]]
 name = "install_diag.installed_host_runs_the_same_steps"
-desc = "The same host calls `camel::runtime::install()` first and then runs the same steps: the context is made, the builtin module the empty name stands for is there, and the process exits 0. Only the call at the start differs from the entry above, so a pass here is the entry's doing and not a second program's."
+desc = "The same host calls `camel::boot()` first and then runs the same steps: the context is made, the builtin module the empty name stands for is there, and the process exits 0. Only the call at the start differs from the entry above, so a pass here is the entry's doing and not a second program's."
 kind = "behavior"
 tool = "camel-installcheck"
 case = "../../../../test/tools/installcheck/main.cpp"

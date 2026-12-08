@@ -115,7 +115,7 @@ module_ptr_t asModule(UserDefinedModule &module) { return module.shared_from_thi
 /// diagnostics, the graph -- stays the kernel's.
 class SourceModuleFrontEnd final : public SourceModuleLoader {
   public:
-    SourceModuleFrontEnd() { registerSourceModuleLoader(this); }
+    SourceModuleFrontEnd() = default;
 
     Attached attach(UserDefinedModule &module, const std::shared_ptr<void> &source) override {
         auto frontEnd = std::make_shared<UserDefinedModuleFrontEnd>();
@@ -513,6 +513,17 @@ const void *UserDefinedModuleAccess::constructionTree(const UserDefinedModule &m
 }
 
 } // namespace camel::core::module::detail
+
+// The compiler's installation entry: what used to happen while the library loaded happens when a
+// host asks for it, once. A host that never asks never registers a loader, and every module then
+// reports that this build has no compiler for it.
+extern "C" void camel_install_compiler() {
+    static std::once_flag once;
+    std::call_once(once, [] {
+        camel::core::module::registerSourceModuleLoader(
+            &camel::core::module::detail::theSourceModuleLoader);
+    });
+}
 
 // ---- What the tools read of a module's front end ------------------------------------------
 
