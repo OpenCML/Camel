@@ -2202,8 +2202,10 @@ if ($DryRun -and ($Clean -or $Cancel)) {
 }
 if ($Clean) {
     # The reading's save point, from the one function the run script also uses (`$saveReadings`): what
-    # the checkout holds is copied beside it before the checkout is removed.
-    $cleanSaveReadings = New-CamelSaveReadingsCommand -LogRoot '"$d/test/results/log"' -ReadingsRoot '"$root/.readings"'
+    # the checkout holds is copied beside it before the checkout is removed. `-EveryRun` is this
+    # caller's alone -- the checkout is going, so every run directory still in it is worth saving -- and
+    # a plain run cannot inherit it by leaving a parameter out.
+    $cleanSaveReadings = New-CamelSaveReadingsCommand -LogRoot '$d/test/results/log' -ReadingsRoot '$root/.readings' -EveryRun
     $cleanScript = @"
 : "`${HOME:=`$(getent passwd "`$(id -un)" | cut -d: -f6)}"
 root=`$HOME/$($cfg.hostWorkRoot)
@@ -4920,8 +4922,11 @@ backfill_records() {
     # `camel-remote-fetch.ps1#New-CamelSaveReadingsCommand`): the run directories this run wrote are
     # saved beside the checkout, so a reading is still there after the scratch and the checkout are
     # gone -- and the ones an earlier run left in `test/results/log` are not copied along with them.
+    # The paths are bare shell expressions and the function quotes them; quoting them here as well is
+    # what reached the shell as a literal `"$R/.readings-newer-than"`, which `-nt` answered "true" for
+    # (a path that never exists) and which copied the whole log on every run.
     # Inserted as a variable, so the bash it carries is exactly as that function wrote it.
-    $saveReadings = New-CamelSaveReadingsCommand -LogRoot '"$R/test/results/log"' -ReadingsRoot '"$readings"' -Newer '"$R/.readings-newer-than"'
+    $saveReadings = New-CamelSaveReadingsCommand -LogRoot '$R/test/results/log' -ReadingsRoot '$readings' -RunId $runName -Newer '$R/.readings-newer-than'
 
     $remoteScript = @"
 set -u
@@ -6077,15 +6082,17 @@ if [ -n "`${symlinked_install:-}" ]; then
     rm -f "`$R/out/$verifyTag"
     echo "[camel-remote] out/${verifyTag}: the symlink to `$install_found is removed with this run (until the next build, this checkout's out/$verifyTag is empty)"
 fi
-# --- everything this checkout holds, taken before the scratch goes ----------------------------
+# --- this run's reading again, before the scratch goes ----------------------------------------
 # The checkers, the gpu observation and the generated-file step all write into the same run
 # directory, and each of them can rewrite a name the plan already used (a case's ``.out`` is the one a
 # ``fail=136`` run lost). The plan's copy is in ``plan/``; everything the later stages wrote is saved
 # in ``late/`` beside it, so both are readable and neither is the last writer's alone.
 #
-# The save walks every run directory in the checkout and not just this run's: the gpu observation
-# starts runner invocations of its own (each with its own run id), and a save that took only this
-# run left those behind in the checkout, where the next ``git clean`` or a ``-Clean`` removed them.
+# The save takes this run's directory (by the run id) and a post-stage run's directory -- the gpu
+# observation starts runner invocations of its own, each with its own run id -- told apart from the
+# history the checkout still holds by a file written after the stamp this run touches before its plan.
+# The directory's own mtime cannot do that: a checkout that has been cleaned and re-created gives every
+# run directory the "now" mtime, and a filter on it copied the whole log into each run's reading.
 # One rule for both callers -- this stage and ``-Clean`` -- so "where a reading lives" has one answer:
 # ``~/<workroot>/.readings/<run id>/{plan,late}/``.
 $saveReadings
