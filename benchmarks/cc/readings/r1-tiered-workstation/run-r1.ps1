@@ -4,7 +4,7 @@
 # samples the machine's load at each of those lines and writes the CSV plus a meta beside it, so the
 # two tables and the load series are one artefact.
 #
-#   pwsh -NoProfile -File D:\Temp\r1repro\run-r1.ps1 -Camel <install>\bin\camel.exe
+#   pwsh -NoProfile -File run-r1.ps1 -Camel <install>\bin\camel.exe
 #
 # The load instrument is the one the other windows used: one one-second sample of
 # `\Processor(_Total)\% Processor Time` (that is `cpu_pct`), plus the queue length (`load1`). The
