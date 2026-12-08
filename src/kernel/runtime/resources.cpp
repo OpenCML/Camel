@@ -2937,12 +2937,11 @@ bool roundsOverlap(const Program &program, const GCGraph &graph, gc_node_ref_t o
     return reading.writes && !reading.conflicts;
 }
 
-bool nodeInEachFamilyBody(const GCGraph &graph, gc_node_ref_t node) {
+EachFamilyPlacement eachFamilyPlacement(const GCGraph &graph, uint32_t region) {
     // An EACH says its rounds have no order among them -- whoever wrote it and whichever words --
-    // so every node inside its body (or its condition, which runs in every round too) is in a place
-    // two rounds share with nothing that orders them. The regions around the node are walked to
-    // find one.
-    uint32_t region = graph.nodeRegion(node);
+    // so every node inside it is in a place two rounds share with nothing that orders them, and its
+    // condition runs in every round too. Which part it is in is kept: the two questions asked of
+    // this answer want different parts (the header says which and why).
     for (uint32_t steps = 0;
          region != 0 && region < graph.regionCount() && steps <= graph.regionCount();
          ++steps) {
@@ -2950,12 +2949,24 @@ bool nodeInEachFamilyBody(const GCGraph &graph, gc_node_ref_t node) {
         if (one == nullptr) {
             break;
         }
-        if (one->kind == GCRegionKind::EachBody || one->kind == GCRegionKind::EachCond) {
-            return true;
+        if (one->kind == GCRegionKind::EachBody) {
+            return EachFamilyPlacement{.region = region, .part = EachFamilyPart::Body};
+        }
+        if (one->kind == GCRegionKind::EachCond) {
+            return EachFamilyPlacement{.region = region, .part = EachFamilyPart::Condition};
+        }
+        if (isControlRegionKind(one->kind)) {
+            break;
         }
         region = one->parent;
     }
-    return false;
+    return EachFamilyPlacement{};
+}
+
+bool nodeInEachFamilyBody(const GCGraph &graph, gc_node_ref_t node) {
+    // Both parts are places the rounds run: a condition runs in every round, and an access there is
+    // as concurrent as one in the body.
+    return eachFamilyPlacement(graph, graph.nodeRegion(node)).part != EachFamilyPart::None;
 }
 
 std::optional<CommitViolation> exclusiveOutsideAtomic(
