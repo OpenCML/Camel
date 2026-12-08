@@ -6,9 +6,9 @@
 #     all gone from the process table, and the pid its checkout's lock record names (when there is
 #     a lock record) is gone too;
 #   * anything else is ALIVE and is not touched: not by age, not by silence, not by a stale `.out`;
-#   * a pair with no `.pids` file, and a directory with no lock file, is judged ALIVE. A missing
-#     record says nothing, so the conservative answer is "not finished" and it is listed instead
-#     of removed;
+#   * a pair with no `.pids` file is judged by the evidence that is left, not by the missing file: no
+#     running pid and no checkout lock held by its run means it ENDED, and it is removed -- its run
+#     deletes the record as it finishes. A missing record is not evidence that something still runs;
 #   * `unclaimed` directories (no lock file, past the retention) are printed one line each with
 #     path, size and last modification -- printed every pass, never removed, never stored, so the
 #     list cannot become one more thing needing reclaiming;
