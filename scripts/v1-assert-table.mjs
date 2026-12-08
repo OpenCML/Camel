@@ -1,11 +1,11 @@
 // 生成 internal/work/release-0-3-0/v1-assert-table.cn.md：V1 前要改的条目表，按“断言内容”切。
 //
-// 口径（决策者的判据，D-1207-369 裁定、D-1207-373 过表）：不看名字，看断言内容——
+// 口径：不看名字，看断言内容——
 //   A：期望输出或 verify 里读到“移动 / 晋升 / 年轻代 / 记忆集 / 小回收计数” ⇒ 钉分代行为；
 //   B：只是传 `--gc kind=generational` 去跑别的功能 ⇒ 删 flag，断言一字不动；
 //   C：用 `nursery_mb=`/`growth_percent=`/`large_budget_mb=` 这类分代参数选/调收集器、断言不读数。
 //
-// 跑法：node v1-assert-table.mjs [仓库根]（本脚本放在 internal/work/release-0-3-0/ 里时，省略参数即可）
+// 跑法：node scripts/v1-assert-table.mjs [仓库根]（本脚本在 scripts/ 里，省略参数时仓库根取它的上一级）
 //   读 test/plans 整棵树；输出写到标准输出，重定向即成页（见文件末尾）。
 //   本脚本不 import 仓库里的任何东西，只用 Node 自带的 fs / path / url。
 import fs from 'node:fs'
@@ -13,7 +13,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const ROOT = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(here, '../../..')
+const ROOT = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(here, '..')
 const PLANS = path.join(ROOT, 'test/plans')
 
 function* planFiles(dir) {
@@ -103,7 +103,7 @@ for (const file of planFiles(PLANS)) {
 const SEG = /^(generational|promoted|young|minor|copying|remembered|moving)$/i
 const planId = (file) => file.replace('test/plans/', '').replace(/\.plan\.toml$/, '').replace(/\//g, '.')
 
-// 决策者 D-1207-373 ①：这 4 条的主题随分代机制一起消失，标 removed，why 写“谁把主题带走”。
+// 这 4 条的主题随分代机制一起消失，标 removed，why 写“谁把主题带走”。
 const REMOVED = {
   'gc.remembered_set_minor_copying': 'the remembered set goes with the write barrier; after V1 a value is never copied between spaces, so an old object holding a young child is not a case that can exist',
   'gc_pacing.promoted_fvm': 'there are no promotions to pace: a value is not copied from a young space to an old one, so a promoted-block budget bounds nothing',
@@ -357,7 +357,9 @@ const fams = new Map()
 for (const r of pending) { const d = decisions.get(r); if (!fams.has(d.why)) fams.set(d.why, []); fams.get(d.why).push(r.name) }
 for (const [why, names] of fams) push(`- ${why} —— ${names.length} 条：${names.map((n) => '`' + n + '`').join('、')}`)
 push('')
-push('## 附：生成本页的脚本')
+push('## 附：生成本页的脚本（`scripts/v1-assert-table.mjs`）')
+push('')
+push('本页由下面这份脚本生成，脚本住在 `scripts/` 里（它是工具，不是页）：`node scripts/v1-assert-table.mjs` 把整页写到标准输出。本附是生成时的源码副本，改脚本要两处一起改。')
 push('')
 // 四个反引号开栏：脚本自己含三反引号的围栏行，三反引号会被它截断；这一行直接用原文，不过 § 的转换。
 push('````js')
