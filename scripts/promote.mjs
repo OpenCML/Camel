@@ -101,7 +101,10 @@
  *   --no-verify-publish     do not read the remote's develop back after the publish command
  *
  * `summary.json` is the plan runner's own file: `test_timings[]` rows with `plan`, `plan_path`,
- * `test`, `status` (the case's final verdict), `timed_out`, `signal` (the signal that ended the case,
+ * `test`, `status` (the case's final verdict), `red_reason` (one word for why it is red, and
+ * `first_failure`, the failure's first line verbatim -- the runner's own account, and the only source
+ * of the red table's class and evidence columns; a record written before those cells existed carries
+ * neither and is reported as such), `timed_out`, `signal` (the signal that ended the case,
  * where one did), `rerun` (present on a case that timed out and was re-run: `{first_timed_out,
  * first_signal, status}`), `child_ms` and `slot_ms`.
  *
@@ -1060,19 +1063,30 @@ function parseRedTable(text) {
 }
 
 /**
- * Why a red case is red, read from the fields its summary row already holds and nothing else, so
- * that environment and code can be told apart at a glance. The first line that holds decides:
- * the child was ended at its limit (`timeout`); a signal took the child away (`signal`, with the
- * name the host gave it); a verify script ran and the case failed (`assertion`); any other failure
- * (`exit`). `evidence` names the field and its value. A death by a signal is its own class: it is a
- * different answer from a case that ran and said something wrong, which is why the row carries the
- * signal at all.
+ * Why a red case is red, copied out of the two cells the run wrote for it and decided nowhere else.
+ *
+ * The runner decides this where the verdict is made: its margin rule knows when its own sentence is
+ * the failure, and it knows when it ended the child itself rather than the signal the platform
+ * reports for that kill. The row carries the answer (`red_reason`, one word out of a closed set) and
+ * the first failure line verbatim (`first_failure`). This function adds no judgement to either: it
+ * copies the run's word into the class cell and the run's sentence into the evidence cell.
+ *
+ * It used to work the class out from the fields the row had -- a verify script ran and the case
+ * failed, so `assertion`; the CPU figure was large against the timeout, so `cpu-margin`. That was a
+ * second copy of the runner's rules, kept in another file: two places to change, and it answered
+ * `cpu-margin` for an assertion that also happened to sit near its bound, which is one red given two
+ * names by two readers. The rule is the runner's; a reader of its record takes the answer.
+ *
+ * A record written before those cells existed has neither, and is said to have neither rather than
+ * guessed at: `not-recorded`, with the reason in words. Recomputing would be that second copy again,
+ * on a row whose run may have used a rule this file no longer knows.
  */
 function redClass(row) {
-    if (row.timed_out === true) return { cls: 'timeout', evidence: 'timed_out=true' }
-    if (row.signal !== undefined && row.signal !== null && row.signal !== '') return { cls: 'signal', evidence: `signal=${row.signal}` }
-    if (typeof row.verify_ms === 'number' && row.verify_ms > 0) return { cls: 'assertion', evidence: `verify_ms=${row.verify_ms}, status=${row.status}` }
-    return { cls: 'exit', evidence: `status=${row.status}` }
+    if (row && typeof row.red_reason === 'string' && row.red_reason !== '') {
+        const sentence = typeof row.first_failure === 'string' && row.first_failure !== '' ? row.first_failure : null
+        return { cls: row.red_reason, evidence: sentence === null ? `status=${row.status}` : sentence }
+    }
+    return { cls: 'not-recorded', evidence: 'the record predates the reason column' }
 }
 
 /**

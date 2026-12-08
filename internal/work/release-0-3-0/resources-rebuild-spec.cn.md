@@ -1,6 +1,24 @@
 # 资源效应系统重建规格
 
-本稿是资源效应系统从底层重建的施工规格。语义以 `docs/design/release/principles.cn.md` 3.3、5.2 为准，修订面见 `resources-revision.cn.md`，专题见 `docs/design/release/evaluation/resources.cn.md`、`effect-facts.cn.md`。现状的读数在第 1 节，行号取自 `integration` 的 `d7302325ab`。
+本稿是资源效应系统从底层重建的施工规格。语义以 `docs/design/release/principles.cn.md` 3.3、5.2 为准，修订面见 `resources-revision.cn.md`，专题见 `docs/design/release/evaluation/resources.cn.md`、`effect-facts.cn.md`。现状的读数在第 1 节。**锚点是符号名，行号只作参考**：本稿行号读自 `integration` 的 `d7302325ab`；2026-12-09 对着 `a2e95f0eba` 重读时有 12 处漂移，逐条记在下面（**按符号名读，不按行号读**）。
+
+## 0.0 重读记录（2026-12-09，对着 `a2e95f0eba`）
+
+仍然成立的：`core/resource_semantics.h` 的 `ResourceModifiers`/`ResourceSpec`/`ResourceSignature`/`Mode`（文件在公开层 `src/kernel/include/camel/core/`）；`builder_resources.cpp` 的 `measureInferredResources`/`orderEffectsOnOneResource`/`checkInferredResources`/`readUnknownValue`；`gct/builder.cpp` 的 `resourceSignatureOf`；`builder_modules.cpp` 的 `NativeResourceMismatch`；§0 的删除目标（`exclusive`、`graph::draft`、`graph.Draft`、`standardResourceNames`、`isWriteOfProgramState`、`resource_transition.h` 的“implemented twice”注释）都还在，没被谁提前删；§3 的前提已满足（`camel/runtime/node_operator_view.h` 在，`src/stdlib/transforms/node_operator.h` 已不在，四个视图头已在 `src/kernel/graph/include/camel/graph/`）。
+
+漂移的 12 处（页上写法 → 现尖）：
+1. `reachOfCall`：页 `:1175` → `builder_resources.cpp:571`。
+2. `"$resources:"` 隐藏绑定：页 `builder_generics.cpp:2130-2155` → 现 `:1551`。
+3. `type/composite/func.h:399` **不存在**（该头现 387 行）；`func.h` 的 `resources_`、`func.cpp` 的相等比较要按符号重新定位。
+4. 行数：`gir/builder_resources.cpp` 页 2009 → 1947；`runtime/resources.cpp` 页 3419 → 3253（后者页上“六项提交检查”未给符号名，R1/R2 要重新点名）。
+5. `test/cases/effects` 页 79 例 → 现 **81 例**。
+6. 页“约 340 个含 `uses`/`pure`/`resource` 的用例”：按关键字在 `test/cases/**/*.cml` 数到 **312**，口径不同，R0 要重数，不拿 340 当基线。
+7. `parser.cpp:1313` → 文件已拆，现 `src/parse/src/syntax/parser.cpp`（`parser_type.cpp` 同目录）。
+8. `resource_transition.h` 实际路径 = `src/compile/include/camel/compile/gir/resource_transition.h`（编译层公开头），不是“内核 `gir/` 旁”。
+9. 页首原写“行号取自 `d7302325ab`”，尖已到 `a2e95f0eba` ⇒ 本页改为**锚点写符号名**。
+10. `ResourceClass` 现 **6 档**（`Unknown`/`Variable`/`Object`/`Foreign`/`Ambient`/`Handle`），页 §0 只提 `Variable`/`Object`；“`Ref` 归句柄”要对着 `Handle` 与 `Object` 两档判，不是删一个枚举值。
+11. 诊断条数：`registry.tsv` 里资源/原子相关现有 **44 条**（页按 11+4+6+8=29 拆），R1 的“新诊断登记”按现表重数。
+12. 迁移面：`ResourceSignature` 的读者 **42 个文件**、`declareResources` **38**、`ResourceModifiers` **13**，比页上“约 45 处构造点”要按现尖重数。
 
 ## 0. 为什么重建，而不是在现有机制上改
 
