@@ -4434,6 +4434,9 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **最重要的正面读数**：**155 那 16 条一条也没再出现** ⇒ 卡表落行的做法生效（`promotion-reds-cards.tsv` 16 行读到了）；这条因此是**真新红**，不是基线问题。
   **最可能的来源**：`promote` 点名的合并里有 `4779bb0fcc`（`execution-order-524`，15 文件、动 `taskflow.cpp`）——**race 的取值规则正是那笔的主题**；归因时先看它，再看 `6c9fd9b481`（`prl-each-handle-probe`）。
   **处置**：落卡带红发布（本卡即认领）；归因随后（点名跑该条目在 `43c6ae5a0e` 与本尖两次对比）。
+  **更正（12-09 夜间复核，协调者）**：上一句“动 `taskflow.cpp`”与那条合并本身的文件面不符——`4779bb0fcc` 有三个父（`4779bb0fcc^1` + `43c6ae5a0e` + `227962c62e`），`git diff 4779bb0fcc^1 4779bb0fcc --name-only` 是 **16 个文件、无 `taskflow.cpp`、无任何 loop 文件**（`operator_names.h`、`operator_semantics.cpp`、`operator_table.cpp`、`mm.h`/`mm.cpp`、`gir/builder_modules.cpp`、`camel-cli/main.cpp`、`std/builtin/modules/globals.h` 等）。**上面“层 `all`”那句里的 `taskflow.cpp` 变更来自本次晋级的别的合并**，别把两个候选混成一个。另一候选 `6c9fd9b481`（`prl-each-handle-probe`）仍然有效。
+  **12-09 晋级 159 的读数（同一张卡）**：这条红在 159 仍在（`records: 8158 cases, 107 red, 0 new`），且 159 的 `crashed=1` 就是它——`a signal ended it (signal=SIGSEGV) -- a red of its own, not a timeout` ⇒ **它是“带红发布”里唯一一条崩溃型红**；口径差（铁律 5“崩溃清零才发布” vs 工具“崩溃算红、有主即可发”）已报决策者。
+  **与本夜另一条 SIGSEGV 的关系**：**不是同族**。`718c4dfd1e`（loop 的值＝状态＋收集数组）的文件面是 `runtime/loop.cpp`、`loop.h`、`exec_plan.h`、`builder_control.cpp`、`loop_driver.h`、`loop_frame.h`、`onnx/exporter.cpp`，与本卡候选**几乎不相交** ⇒ 症状相同不等于缺陷相同，判同族要看文件面交叠。
 
 - **`C-1208-367`（12-08，合并队列）：一条等 12.8 小时的文档枝，判不落尖——它删掉的是尖上留着的证据**。
   **读数**：`lane/release-0-3-0-traces-docs-manual-2 @ b96d9abc47`（4 笔、merge-base `87226c7826`、落后 337 笔、真实改动 28 文件 +60/−72、12 条冲突全在 `docs/technical/*.md`）。
