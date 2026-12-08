@@ -25,17 +25,17 @@ size_t parameterNamed(std::span<const std::string_view> parameters, std::string_
 /// The text of one key inside an `atLeast` clause: a resource by the name it was written under, a
 /// resource variable by the name its parameter has. A handle cannot be named this way -- a clause
 /// that lists resources names names, not origins -- so it spells as the representation's own text.
-std::string
-spelledKey(const core::sem::ResourceKey &key, std::span<const std::string_view> parameters) {
+std::string spelledKey(
+    const core::sem::resource::ResourceKey &key, std::span<const std::string_view> parameters) {
     switch (key.kind()) {
-    case core::sem::ResourceKeyKind::External:
+    case core::sem::resource::ResourceKeyKind::External:
         return std::string(key.qualifiedName());
-    case core::sem::ResourceKeyKind::Parameter:
+    case core::sem::resource::ResourceKeyKind::Parameter:
         if (key.parameterIndex() < parameters.size()) {
             return std::string(parameters[key.parameterIndex()]);
         }
         return key.toString();
-    case core::sem::ResourceKeyKind::Handle:
+    case core::sem::resource::ResourceKeyKind::Handle:
         return key.toString();
     }
     return key.toString();
@@ -55,7 +55,7 @@ ClauseReading readResourceClause(
 
     // `pure` is "only *" and says everything about resources there is to say.
     if (written->pure()) {
-        reading.clause = core::sem::ResourceClause::pure();
+        reading.clause = core::sem::resource::ResourceClause::pure();
         return reading;
     }
 
@@ -67,29 +67,31 @@ ClauseReading readResourceClause(
         return reading;
     }
 
-    core::sem::ResourceSet required;
+    core::sem::resource::ResourceSet required;
     for (const ast::ResourceClauseLoad::Uses &use : uses) {
         const std::string name     = use.resource.toString();
         const size_t index         = parameterNamed(parameters, name);
-        core::sem::ResourceKey key = index == kNoParameter
-                                         ? core::sem::ResourceKey::external(name)
-                                         : core::sem::ResourceKey::parameter(index);
+        core::sem::resource::ResourceKey key =
+            index == kNoParameter ? core::sem::resource::ResourceKey::external(name)
+                                  : core::sem::resource::ResourceKey::parameter(index);
         required.add(
-            core::sem::Access{
+            core::sem::resource::Access{
                 std::move(key),
-                use.write ? core::sem::AccessKind::Write : core::sem::AccessKind::Read,
+                use.write ? core::sem::resource::AccessKind::Write
+                          : core::sem::resource::AccessKind::Read,
                 std::nullopt});
     }
-    reading.clause = core::sem::ResourceClause::atLeast(std::move(required));
+    reading.clause = core::sem::resource::ResourceClause::atLeast(std::move(required));
     return reading;
 }
 
 std::string spellResourceClause(
-    const core::sem::ResourceClause &clause, std::span<const std::string_view> parameters) {
+    const core::sem::resource::ResourceClause &clause,
+    std::span<const std::string_view> parameters) {
     switch (clause.form()) {
-    case core::sem::ClauseForm::Open:
+    case core::sem::resource::ClauseForm::Open:
         return {};
-    case core::sem::ClauseForm::AtLeast: {
+    case core::sem::resource::ClauseForm::AtLeast: {
         // "At least nothing" promises nothing, which is what writing no clause says: it spells as
         // no clause rather than as an entry-less `uses`.
         if (clause.required().empty()) {
@@ -97,19 +99,19 @@ std::string spellResourceClause(
         }
         std::string text = "uses ";
         bool first       = true;
-        for (const core::sem::Access &access : clause.required().accesses()) {
+        for (const core::sem::resource::Access &access : clause.required().accesses()) {
             if (!first) {
                 text += ", ";
             }
             first = false;
-            if (access.kind == core::sem::AccessKind::Write) {
+            if (access.kind == core::sem::resource::AccessKind::Write) {
                 text += "var ";
             }
             text += spelledKey(access.key, parameters);
         }
         return text;
     }
-    case core::sem::ClauseForm::Only:
+    case core::sem::resource::ClauseForm::Only:
         // The representation's own spellings already read as source text: `pure`, or `only [*]`,
         // `only [handle]`, `only [console]`, `only [{direction=readonly}]`.
         return clause.toString();

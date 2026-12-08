@@ -27,6 +27,10 @@
  * carries its direction, the default decorum of a write to it, and its tags (ResourceFacts), and a
  * selector's properties are read against those.
  *
+ * The types live in camel::core::sem::resource because camel::core::sem already names the index
+ * access of an operand (`Access`, `AccessKind` in index_semantics.h): two concepts, two
+ * sub-namespaces.
+ *
  * Nothing in this header reads the graph or the tables: it is the shape, and the analysis, the
  * records and the sort order that use it come in the steps after this one. Equalities and printing
  * are here so that those steps have one spelling of a set to compare and to print.
@@ -43,6 +47,7 @@
 #include <vector>
 
 namespace camel::core::sem {
+namespace resource {
 
 /// The direction a resource's declaration gives it (spec 2.1, "方向与规律分开").
 enum class Direction : uint8_t {
@@ -244,4 +249,5 @@ class ResourceClause {
     std::vector<Selector> selectors_;
 };
 
+} // namespace resource
 } // namespace camel::core::sem

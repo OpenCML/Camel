@@ -7,6 +7,7 @@
 #include <utility>
 
 namespace camel::core::sem {
+namespace resource {
 namespace {
 
 std::string join(const std::vector<std::string> &parts, std::string_view separator) {
@@ -368,4 +369,5 @@ std::string ResourceClause::toString() const {
     return "open";
 }
 
+} // namespace resource
 } // namespace camel::core::sem

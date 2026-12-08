@@ -37,7 +37,7 @@ namespace camel::parse {
 /// A clause as the one representation reads it, plus the two words that belong to the clause but
 /// name no access (`panic`, `spelling`).
 struct ClauseReading {
-    core::sem::ResourceClause clause;
+    core::sem::resource::ResourceClause clause;
     bool panic    = false;
     bool spelling = false;
 };
@@ -57,6 +57,7 @@ ClauseReading readResourceClause(
 /// clause is written with the representation's own spellings of its selectors (`only [*]`), which
 /// is the form the grammar reads back once it grows to the selector list.
 std::string spellResourceClause(
-    const core::sem::ResourceClause &clause, std::span<const std::string_view> parameters);
+    const core::sem::resource::ResourceClause &clause,
+    std::span<const std::string_view> parameters);
 
 } // namespace camel::parse
