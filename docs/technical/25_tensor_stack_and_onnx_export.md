@@ -711,9 +711,9 @@ before and 20,224 kB after (median of three `/usr/bin/time -v` runs; the ranges
 20,224-20,736). The 31 threads cost about 1 MB, the touched page of each stack
 and bookkeeping, not the 8 MB each stack reserves: what they spend is cores.
 
-**How the number used to be chosen.** Commit `e11a4e64c`, which introduced the
-system-CBLAS path, capped the library's pool at `min(-t, 4)` from three points
-measured in one process at 1024^3: 404 ms at one thread, 142 ms at four, 693 ms
+**How the number used to be chosen.** The system-CBLAS path capped the
+library's pool at `min(-t, 4)` from three points measured in one process at
+1024^3: 404 ms at one thread, 142 ms at four, 693 ms
 at 32. Two and eight threads were never measured, and the 32-thread point was
 taken on this shared host under other agents' load, where a pool as wide as the
 logical-thread count is the worst case. There was no correctness reason for the
