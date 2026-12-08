@@ -689,29 +689,33 @@ class CanonicalWalk {
         const GCNode *node = graph_.node(ref);
         std::string key;
         key += static_cast<char>('A' + static_cast<int>(node->kind));
-        switch (node->kind) {
-        case GCNodeKind::Oper:
-            key += ':';
-            key += std::string(graph_.nodeBodyAs<GCOperBody>(ref)->uri());
-            break;
-        case GCNodeKind::Data:
-            key += ':';
-            key += constantText(ref);
-            break;
-        case GCNodeKind::Port:
-            key += static_cast<char>('0' + static_cast<int>(role_[ref]));
-            break;
-        case GCNodeKind::Loop:
-            // All three fields of the payload are the loop's content: two loops that differ in any
-            // of them are not the same node.
-            key += static_cast<char>('0' + static_cast<int>(graph_.loopKindOf(ref)));
-            key += '/';
-            key += static_cast<char>('0' + static_cast<int>(graph_.loopIterableFormOf(ref)));
-            key += '/';
-            key += std::to_string(graph_.loopCollectionCountOf(ref));
-            break;
-        default:
-            break;
+        // `viewKindOf(Dead)` answers `Data`: only live nodes are keyed, so the place a removed node
+        // leaves behind is turned away here rather than read as a constant by the `Data` arm below.
+        if (graph_.view().contains(ref)) {
+            switch (graph_.view().kindOf(ref)) {
+            case camel::graph::NodeKind::Oper:
+                key += ':';
+                key += std::string(graph_.nodeBodyAs<GCOperBody>(ref)->uri());
+                break;
+            case camel::graph::NodeKind::Data:
+                key += ':';
+                key += constantText(ref);
+                break;
+            case camel::graph::NodeKind::Port:
+                key += static_cast<char>('0' + static_cast<int>(role_[ref]));
+                break;
+            case camel::graph::NodeKind::Loop:
+                // All three fields of the payload are the loop's content: two loops that differ in
+                // any of them are not the same node.
+                key += static_cast<char>('0' + static_cast<int>(graph_.loopKindOf(ref)));
+                key += '/';
+                key += static_cast<char>('0' + static_cast<int>(graph_.loopIterableFormOf(ref)));
+                key += '/';
+                key += std::to_string(graph_.loopCollectionCountOf(ref));
+                break;
+            default:
+                break;
+            }
         }
         key += '=';
         key += typeText(ref);

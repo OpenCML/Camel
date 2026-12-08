@@ -17,6 +17,8 @@
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/oper_shape.h"
 
+#include "graph/graph_view.h"
+
 #include <algorithm>
 #include <functional>
 #include <optional>
@@ -154,23 +156,28 @@ memberReadResultType(const GraphDraft &draft, const camel::runtime::MemberRead &
 }
 
 std::optional<type::Type *> nodeResultType(const GraphDraft &draft, gc_node_ref_t id) {
+    // `viewKindOf(Dead)` answers `Data`, so the place a removed node leaves behind is asked about
+    // first: it is not a node of the view and no arm below may answer a type for it.
+    if (!draft.view().contains(id)) {
+        return std::nullopt;
+    }
     const auto *h = draft.header(id);
-    switch (h->kind) {
-    case GCNodeKind::Data: {
+    switch (draft.view().kindOf(id)) {
+    case camel::graph::NodeKind::Data: {
         const auto value = staticSlotOf(draft, id);
         if (!value || !h->dataType) {
             return std::nullopt;
         }
         return camel::core::ValueTypeRefinerRegistry::instance().refine(*value, h->dataType);
     }
-    case GCNodeKind::Oper:
+    case camel::graph::NodeKind::Oper:
         // A member read's type is the member's, which the operator's signature cannot say (its
         // result is a type variable the `with` argument settles).
         if (const auto read = camel::runtime::memberReadOf(draft, id)) {
             return memberReadResultType(draft, *read);
         }
         return operResultType(draft, id);
-    case GCNodeKind::Gate: {
+    case camel::graph::NodeKind::Gate: {
         // The **first** input is the value a gate forwards (design principles 3.1).
         // The inputs after it are the reads the gate takes, whose types are not its own --
         // exactly what a copy (asked above by its shape) does, and what the schedulers and the
@@ -178,7 +185,7 @@ std::optional<type::Type *> nodeResultType(const GraphDraft &draft, gc_node_ref_
         const auto inputs = draft.normInputsOf(id);
         return inputs.empty() ? std::nullopt : std::optional(typeOf(draft, inputs.front()));
     }
-    case GCNodeKind::Brch: {
+    case camel::graph::NodeKind::Brch: {
         // The arms' values follow the selector in the branch's norm inputs.
         const auto inputs = draft.normInputsOf(id);
         if (inputs.size() < 2) {
@@ -193,7 +200,7 @@ std::optional<type::Type *> nodeResultType(const GraphDraft &draft, gc_node_ref_
         }
         return first;
     }
-    case GCNodeKind::Func: {
+    case camel::graph::NodeKind::Func: {
         const auto *calleeGraph = draft.calleeGraphOf(id);
         const auto *callee      = calleeGraph ? calleeGraph->funcType() : nullptr;
         if (!callee || !callee->hasExitType()) {

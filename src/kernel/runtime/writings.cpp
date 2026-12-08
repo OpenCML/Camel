@@ -6,6 +6,7 @@
 #include "camel/runtime/writings.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/reachable.h"
+#include "graph/node_kind_table.h"
 #include "writings_internal.h"
 
 #include "camel/core/operator_table.h"
@@ -251,13 +252,14 @@ bool readsWrittenSlot(
 /// Whether a node of this shape computes its value from its data inputs alone, apart from the
 /// nodes it reads. A control input is not part of this question: it orders the node, it does not
 /// make the value different (design principles 3.3, 3.4), so a pure computation with a
-/// control input is a pure computation still.
+/// control input is a pure computation still. The kind asked about is the view's: the caller reads
+/// it from the node, and a removed place has none there (`viewHasNode`).
 bool shapeTakesPart(
-    const GraphTransaction &transaction, GCNodeKind kind, gc_slot_idx_t dataIndex, const Type *type,
-    std::span<const std::byte> payload) {
+    const GraphTransaction &transaction, camel::graph::NodeKind kind, gc_slot_idx_t dataIndex,
+    const Type *type, std::span<const std::byte> payload) {
     const auto &draft = transaction.graph();
     switch (kind) {
-    case GCNodeKind::Data: {
+    case camel::graph::NodeKind::Data: {
         if (dataIndex >= 0) {
             return false;
         }
@@ -269,7 +271,7 @@ bool shapeTakesPart(
         ty             = ty != nullptr ? ty : type;
         return ty != nullptr && !camel::core::type::isGCTraced(ty->code());
     }
-    case GCNodeKind::Oper:
+    case camel::graph::NodeKind::Oper:
         return payload.size() >= sizeof(GCOperBody) &&
                camel::core::OperatorTable::instance().mayBeRecomputed(
                    reinterpret_cast<const GCOperBody *>(payload.data())->oper);
@@ -302,7 +304,7 @@ uint8_t DraftWritings::shapeOf(gc_node_ref_t node) {
         bool yes      = h != nullptr && draft_.alive(node) &&
                         shapeTakesPart(
                             transaction(),
-                            h->kind,
+                            draft_.view().kindOf(node),
                             h->dataIndex,
                             h->dataType,
                             draft_.payloadOf(node)) &&
@@ -327,22 +329,24 @@ bool DraftWritings::takesPart(gc_node_ref_t node) { return shapeOf(node) == 1; }
 
 namespace {
 
-/// The key of a node of the given parts; `canonOf` names the class of an input.
+/// The key of a node of the given parts; `canonOf` names the class of an input. `kind` is the
+/// view's, which decides the payload below; `key.kind` is the stored numbering and the caller sets
+/// it, because a key is compared by the numbering the fact file and the programs agree on.
 template <typename CanonOf>
 NodeKey makeKey(
-    const GraphTransaction &transaction, GCNodeKind kind, camel::core::sem::PermissionMask perms,
-    uint32_t region, const Type *type, gc_slot_idx_t dataIndex, std::span<const std::byte> payload,
+    const GraphTransaction &transaction, camel::graph::NodeKind kind,
+    camel::core::sem::PermissionMask perms, uint32_t region, const Type *type,
+    gc_slot_idx_t dataIndex, std::span<const std::byte> payload,
     std::span<const gc_node_ref_t> norm, std::span<const gc_node_ref_t> with, CanonOf &&canonOf) {
     const auto &draft = transaction.graph();
     NodeKey key;
-    key.kind   = static_cast<uint8_t>(kind);
     key.perms  = perms;
     key.region = region;
     // The type the key states is the one the constant's bits are read with; the key itself
     // records its canonical id (NodeKey::typeId).
     const Type *keyType = type;
     switch (kind) {
-    case GCNodeKind::Data: {
+    case camel::graph::NodeKind::Data: {
         const auto index = static_cast<size_t>(-dataIndex);
         const slot_t v   = draft.staticSlots()[index];
         if (const Type *ty = draft.staticSlotTypes()[index]) {
@@ -351,7 +355,7 @@ NodeKey makeKey(
         key.payload = constantPayload(v, keyType);
         break;
     }
-    case GCNodeKind::Oper: {
+    case camel::graph::NodeKind::Oper: {
         const auto oper = reinterpret_cast<const GCOperBody *>(payload.data())->oper;
         key.payload.assign(reinterpret_cast<const char *>(&oper), sizeof(oper));
         break;
@@ -407,7 +411,7 @@ void DraftWritings::index(gc_node_ref_t node) {
     const auto *h                                  = draft_.header(node);
     NodeKey key                                    = makeKey(
         transaction(),
-        h->kind,
+        draft_.view().kindOf(node),
         h->permissions,
         draft_.nodeRegion(node),
         h->dataType,
@@ -416,6 +420,9 @@ void DraftWritings::index(gc_node_ref_t node) {
         draft_.normInputsOf(node),
         draft_.withInputsOf(node),
         [&](gc_node_ref_t in) { return store_.canon(context, in); });
+    // The view decides the payload; the key's own kind stays the stored numbering, which is what a
+    // key is compared by (a NodeKey outlives the view that made it).
+    key.kind = static_cast<uint8_t>(h->kind);
     // An associative-commutative chain is one value however the program ordered or bracketed it,
     // so its key is not the written inputs but the flattened multiset of its terms' canonical ids,
     // ascending (rewrite design 6, and the canonical form the plan fixes: the same-operator terms
@@ -586,13 +593,16 @@ gc_node_ref_t DraftWritings::lookupOrAdd(
     std::span<const gc_node_ref_t> with) {
     auto &ix = *index_;
     std::optional<NodeKey> key;
+    // The node is not in the draft yet, so there is no view to ask about it: the fold the adapters
+    // apply is asked of the table, which answers a stored kind in the view's vocabulary.
+    const camel::graph::NodeKind shapeKind = camel::graph::viewKindOf(init.kind);
     if (!greedy_ &&
-        shapeTakesPart(transaction(), init.kind, init.dataIndex, init.dataType, init.payload) &&
+        shapeTakesPart(transaction(), shapeKind, init.dataIndex, init.dataType, init.payload) &&
         !(init.kind == GCNodeKind::Oper &&
           readsWrittenSlot(norm, with, [&](gc_node_ref_t in) { return writtenInPlace(in); }))) {
         key = makeKey(
             transaction(),
-            init.kind,
+            shapeKind,
             init.permissions,
             init.region,
             init.dataType,
@@ -603,6 +613,8 @@ gc_node_ref_t DraftWritings::lookupOrAdd(
             [&](gc_node_ref_t in) {
                 return store_.canon(policy_.effective(init.permissions), in);
             });
+        // The key keeps the stored numbering (see `makeKey`).
+        key->kind = static_cast<uint8_t>(init.kind);
         if (auto found = ix.byKey.find(*key); found != ix.byKey.end()) {
             return found->second;
         }

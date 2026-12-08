@@ -84,15 +84,20 @@ class SideReader {
 
     /// Only constants and `const` parameters below it (and at least one operator or constant).
     bool constantOnly(gc_node_ref_t ref) const {
+        // `viewKindOf(Dead)` answers `Data`; a place the graph removed is asked about first, so it
+        // cannot be taken for a constant by the `Data` arm below.
+        if (!graph_.view().contains(ref)) {
+            return false;
+        }
         const GCNode *node = graph_.node(ref);
-        switch (node->kind) {
-        case GCNodeKind::Data:
+        switch (graph_.view().kindOf(ref)) {
+        case camel::graph::NodeKind::Data:
             return node->dataIndex < 0;
-        case GCNodeKind::Port: {
+        case camel::graph::NodeKind::Port: {
             const auto index = portIndex(ref);
             return index && isConstParam(*index);
         }
-        case GCNodeKind::Oper: {
+        case camel::graph::NodeKind::Oper: {
             const KernelArguments arguments = kernelArgumentsOf(graph_, ref);
             for (gc_node_ref_t in : arguments.norm) {
                 if (!constantOnly(in)) {
@@ -112,9 +117,14 @@ class SideReader {
     }
 
     Pattern term(gc_node_ref_t ref) {
+        // Same fold as above: a removed place answers `Data` through `viewKindOf`, so it is turned
+        // away before an arm can read it as a constant.
+        if (!graph_.view().contains(ref)) {
+            fail("has a term that is not an operator, a constant or a parameter");
+        }
         const GCNode *node = graph_.node(ref);
-        switch (node->kind) {
-        case GCNodeKind::Port: {
+        switch (graph_.view().kindOf(ref)) {
+        case camel::graph::NodeKind::Port: {
             const auto index = portIndex(ref);
             if (!index) {
                 fail("reads a port that is not a parameter");
@@ -126,7 +136,7 @@ class SideReader {
             return !right_ && isConstParam(*index) ? patConst(*index, node->dataType())
                                                    : patVar(*index, node->dataType());
         }
-        case GCNodeKind::Data: {
+        case camel::graph::NodeKind::Data: {
             if (node->dataIndex >= 0) {
                 fail("reads a value that is not a constant");
             }
@@ -136,7 +146,7 @@ class SideReader {
             }
             return patLiteral(graph_.staticSlots()[index], node->dataType());
         }
-        case GCNodeKind::Oper: {
+        case camel::graph::NodeKind::Oper: {
             // The arguments in kernel order: an operator that takes its with-arguments after the
             // ordinary ones (`softmax<axis>(x)`) is the pattern `softmax(x, axis)`.
             const KernelArguments arguments = kernelArgumentsOf(graph_, ref);
