@@ -1772,7 +1772,11 @@ const twiceLines = statusLines(twiceRun.output)
 if (twiceLines.join(' | ') !== 'FAIL timeout.twice') {
     problems.push(`re-run: the twice case's verdict moved (${twiceLines.join(', ') || 'none'})`)
 }
-if (!twiceRun.output.includes('[SUMMARY] total: 1, pass: 0, fail: 1, timed out: 1, re-run: 1, re-run passed: 0')) {
+if (
+    !twiceRun.output.includes(
+        '[SUMMARY] total: 1, pass: 0, fail: 1, timed out: 1 (of 1 first-pass timeouts), re-run: 1, re-run passed: 0'
+    )
+) {
     problems.push(`re-run: unexpected summary for the twice case (${summaryLine(twiceRun.output)})`)
 }
 if (twiceRun.status !== 1) {
