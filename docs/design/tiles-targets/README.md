@@ -1,6 +1,6 @@
 # Tiles multi-target compilation
 
-Status: architecture direction accepted by the user on 2026-10-16; concrete public
+Status: architecture direction accepted; concrete public
 signatures and implementation remain in progress. Placement is the `#gpu` label, which `tiles::compile` reads;
 target descriptors remain pending. This extends the approved
 [Tiles route](../tiles-route/README.cn.md), preserving its graph semantics and

@@ -537,7 +537,7 @@ the old ignored `src/parse/antlr/` directory would compile those outputs into `l
 that never had that directory builds the same with the filter deleted. It stays because deleting it
 costs such a checkout its build and buys this tree nothing.
 
-**The two guards that were dead have gone** (2026-11-02): the ignore rules in `.gitignore` and the
+**The two guards that were dead have gone**: the ignore rules in `.gitignore` and the
 skip pattern in `scripts/check-std-includes.mjs`. Nothing can generate those paths any more, so both
 only made a reader think a parser generator was still in the build.
 

@@ -222,7 +222,7 @@ GIR 是最终执行图，不再保留树结构。其主要抽象是：
 | GCT | GIR | 说明 |
 |------|------|------|
 | `DATA` | `DataNode` 或 `DataNode + FillNode` | 复合值未解析时变成 `FILL` |
-| `DREF` | 直接解析或暂时 `DrefNode` | `DREF` 最终不应留在 finalized graph |
+| `DREF` | 直接解析，或先解析成 `DrefNode` | `DREF` 最终不应留在 finalized graph |
 | `LINK` | `OPER / FUNC / CALL` 及对应输入边 | 一个调用表达式可能变成一簇节点 |
 | `WITH` | 给目标节点补 `With` 输入边 | 不触发调用 |
 | `ACCS` | `AccsNode` | 访问目标值 |

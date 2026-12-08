@@ -335,7 +335,7 @@ to the elements *after* the smallest faulting index: an element before it still 
 would have run first on a back end that takes the elements in order. So the fault reported is
 the one `std::nvm` and `std::fvm` report, on every run (`lowest_index.cml`, and
 `faults/parallel_lowest_index.cml` for a fault that ends the run). The author ruled this the
-rule on 2026-10-31 (3.6), not an implementation detail: "同一输入同一输出" counts for more than
+rule (3.6), not an implementation detail: "同一输入同一输出" counts for more than
 stopping as early as possible, what runs in addition is only elements below the reported index,
 and 3.6 does not order effects between elements, so no program can tell.
 `partial_fault.cml` pins it: one element faults at once while the elements below it are still
@@ -396,7 +396,7 @@ fault, would make an isolated fault cost a full collection).
   a compile-time error (8), reported at the call. Without `std::macro` the function is an
   ordinary one. Where the callee *is* a macro function the evaluation succeeds instead: the
   closure is a value, and calling it reaches the marked node through a graph value rather than
-  meeting it in the macro's own body. That last case is not covered by the 2026-10-26 ruling and
+  meeting it in the macro's own body. That last case is not covered by that ruling and
   is reported to the author as a question; the case as the plan writes it (a lambda callee) is
   the compile-time error above.
 - **Autodiff and ONNX export.** Each refuses with a located diagnostic, with no change to them:

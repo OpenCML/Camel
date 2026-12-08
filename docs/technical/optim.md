@@ -1,6 +1,6 @@
 # 模块 `optim`：写在 Camel 里的优化器
 
-`optim` 是用 Camel 写的模块（`lib/optim/optim.cml`），把优化器变成值：`sgd`、`adam`、`adamw` 各是一个值，学习率表也是一个值，两个纯函数 `init` / `update` 把一个参数树推进一步。形状取自 Optax（`init(opt, params)` 给状态、`update(opt, params, grads, state)` 给 `(params, state)`），每一步的算术取自 `nn` 原来的原生优化器与融合内核 `lib/tensor/kernels/update.h`：本模块在同样的输入、同样的学习率表上给出与它们**逐位相同**的轨迹，写明的 f64 张量叶子也在内——原生路径原来把它窄化成 f32，2026-10-23 已按「缺口」第 3 条改正，现在两边都留在写下的元素类型上。逐个名字的签名与例子见 [`docs/stdlib-reference.md`](../stdlib-reference.md) 的 `optim` 一节，那一节由 `lib/optim/optim.cml` 生成。
+`optim` 是用 Camel 写的模块（`lib/optim/optim.cml`），把优化器变成值：`sgd`、`adam`、`adamw` 各是一个值，学习率表也是一个值，两个纯函数 `init` / `update` 把一个参数树推进一步。形状取自 Optax（`init(opt, params)` 给状态、`update(opt, params, grads, state)` 给 `(params, state)`），每一步的算术取自 `nn` 原来的原生优化器与融合内核 `lib/tensor/kernels/update.h`：本模块在同样的输入、同样的学习率表上给出与它们**逐位相同**的轨迹，写明的 f64 张量叶子也在内——原生路径原来把它窄化成 f32，已按「缺口」第 3 条改正，现在两边都留在写下的元素类型上。逐个名字的签名与例子见 [`docs/stdlib-reference.md`](../stdlib-reference.md) 的 `optim` 一节，那一节由 `lib/optim/optim.cml` 生成。
 
 设计稿（`docs/design/stdlib/README.cn.md`）第 3 节把它列在标准库布局的“数值与 AI”里，第 5 节又把 `optim` 列在官方扩展库的第一档（单独维护、单独发布）：今天它在 `stdlib/`，与它建立在之上的 `tree` 放在一起，将来随打包方式移动。
 

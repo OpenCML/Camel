@@ -619,7 +619,7 @@ has ruled since, which say so.
    node of the line.
 2. `line-step-order`: the next line in execution order, or in the text. **Ruled** (design
    principles 12.1): in execution order.
-3. `step-over-tail-call`: **Ruled 2026-10-16**: F10 runs until the chain returns to the
+3. `step-over-tail-call`: F10 runs until the chain returns to the
    caller; F11 enters the callee at its first executable location. Breakpoints still apply.
 4. `tail-call-stack`: show the stack as it is, marking replaced frames (recommended), or keep
    a shadow record of replaced callers for display.

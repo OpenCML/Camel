@@ -54,3 +54,14 @@
 - 拆库按三块加模块（负责人已定，`docs/design-principles-log.cn.md` 末条）：小内核（含内建算子，单独一块）、一个粗粒度的 `std`（执行器、共用件与标准的遍）、单独的 `compiler`，领域库照模块走；三块写在 `cmake/components.json`，模块的依赖留在各自的 `LINK_MODULES`；每块与每个模块自己的登记表与安装入口；部署静态链接只带被调用的对象，宿主启动装内核与 `std`，`compiler` 第一次用到时装，模块 `import` 时装。设计稿 `libcamel-split-design.cn.md` 已按此写好，审过后按它第 5 节派；S2（55 处转宏、按块与模块生成登记表）照做；"两个库"的 CMake 拆分不开工。
 - `internal/` 超了行数上限（守卫读数 90,644 行，上限 85,000）：按 `internal/collab/dead-tree-criteria.md` 清理（完成的待办行留 7 天、按日期的报告留 14 天、晋级记录留最近 3 次），不抬上限。
 - 规格：`streams-core-spec.cn.md`、`value-repr-spec.cn.md`、`prl-single-path-spec.cn.md`、`libcamel-split-design.cn.md`，都在本目录。
+
+### 读数纪律：痕迹计数连着文件数与树状态一起报（12-08，`D-1207-282` ③）
+
+`check-process-traces --root` 只扫固定目录与固定扩展名，而 `--root` 那棵树里可能有**未跟踪**的、扩展名在扫描范围内的文件（`test/results/` 的运行输出一类）。量出来的实例：同一棵树 `b4fd97d609`，tracked-only 读 **`1272 @ 9124 files, 264428 lines`**，带上 1476 个未跟踪文件读 **`1276 @ 10600 files, 264621 lines`**。
+
+三条：
+1. **读数一律贴头行** `process traces in comments: N (scanned M files, K comment lines)`；
+2. **报之前说清 `--root` 那棵树是否 pristine**、有没有未跟踪的已扫描扩展名文件；
+3. **跨枝降幅只在同一把尺子、同一棵树的前后两读之间算**；`-4` 这种差不是谁的错，是两棵树。
+
+判据：一条"降了多少"若没有配对的 `scanned N files` 与树状态，算未完成。

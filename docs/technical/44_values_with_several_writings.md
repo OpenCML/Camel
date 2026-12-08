@@ -116,7 +116,7 @@ equivalences are dropped. The `CostModel` is an interface the kernel defines and
 the cost of a writing is the function value the pipeline names (`rewrite::extract cost=...`, a
 Camel function `(n: Node, inputs: float[]) => float`), and the hook receives the node and a
 `CostContext` (draft and context) so a target can read facts. The kernel keeps no table of models
-by name, no built-in that judges a writing dear, and extracts by no name of its own (D-1123-78).
+by name, no built-in that judges a writing dear, and extracts by no name of its own.
 
 **What extraction keeps** is the retention boundary of the design (graph store 3.5 and 3.6,
 design principles 3.1): extraction does not decide which side effects happen, so it keeps every
