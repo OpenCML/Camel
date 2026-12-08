@@ -347,7 +347,7 @@ L370: #if ENABLE_FASTVM_JIT          ← 类型在 #if 之外，两种构建里�
 eturn 0\ ⇒ 该行记"跳过"，不判绿。 |
 | ③ 同树同计划 \-Jobs 16\ 前后两行 | **不可比**。同树（\c7edb50518\ 两次一致、status 空）、同计划 \eat.modules.tiles\（68 条）：两次都是 \68/65/0/3\；\wall 2.1 → 2.3 s\、\SPLIT total 17.1 → 17.3 s\、\pre-spawn 20.0 → 21.9 s\、\	okenWaitSeconds 0.9 → 1.0\、\queued 0\。两次 \[load]\ 为 \14.71→16.87\ 与 \16.88→22.68\，都带 \1m load > 8\ 警告（\loadAtStart\ 15.73 vs 23.09、间隔 5 s）⇒ 0.2 s 是宿主负载噪声。 |
 
-**判据的实质进展不在 install 上**：\	okenWaitSeconds\ 由旧 runner 的 \209.4\ 降到 \ .9–1.0\、\queued\ 由 \79\ 降到 \ \，来自已合入的新 runner 与已换的 taker。install 那一步因零字节差**无可测收益**；要写"install 的收益"，需先有 \camel-run.sh\/\host-tokens.sh\ 的实质改动，届时在宿主 \install\ 后立即跑同一对照。
+**判据的实质进展不在 install 上**：\	okenWaitSeconds\ 由旧 runner 的 \209.4\ 降到 \0.9–1.0\、\queued\ 由 \79\ 降到 \0\，来自已合入的新 runner 与已换的 taker。install 那一步因零字节差**无可测收益**；要写"install 的收益"，需先有 \camel-run.sh\/\host-tokens.sh\ 的实质改动，届时在宿主 \install\ 后立即跑同一对照。
 ## 2026-11-30T21:20+08:00 协调者：交接
 合并队列审计（19 条枝 × 七列，只读）：13 条有 .lane 的 commit= 与枝尖**全部一致**、19 条**真 D 全 0**、6 条缺 .lane（ssa-default-path、ar-paths-field-root、module-ref、misc-cmake-verify-deps、onnx-append-reverse、dit-block-g）。两个口径被纠正：.lane 里**没有 	ip 字段，只有 commit=**（key=value 行格式）；D 要按 merge-base 口径算（origin/integration..枝尖 的 D 是"尖多"，rebase 会消掉，另立一列）。
 
@@ -534,7 +534,7 @@ node scripts/diagnostics-catalog.mjs --check --root <树>                    →
 **成因**：上游 `689d7e6fec` 注册两条 `RuntimeDiag`（`DeclaredSignatureMismatch`、`DeclaredEffectExceeded`，45→47）、改了 `docs/diagnostics.md`，**但没重生成 `docs/reference/camel-for-ai-diagnostics.md`**。
 **关键判断**：第三页**必须与另两页一起修**——只修两页时，再跑一次 `--write` 必然又写第三页 ⇒ **幂等判据不可能成立**，交付的是一个"跑两次还脏"的状态。
 **另一处口径更正**：`dm/each-syntax` 上的 `dee488e0b6` 是"本枝新增 1 条 + 上游 2 条"，不是"本枝新增的那条"。
-> **时间戳更正（2026-12-01 03:38 记）**：本页 2026-12-01 有若干条记录的时间戳写成了  4:22– 5:35，**实际发生在 03:2x–03:3x**（我读错了时钟，多写了一到两个小时）。条目内容与读数不受影响；以 git log 的时间为准。
+> **时间戳更正（2026-12-01 03:38 记）**：本页 2026-12-01 有若干条记录的时间戳写成了 04:22–05:35，**实际发生在 03:2x–03:3x**（我读错了时钟，多写了一到两个小时）。条目内容与读数不受影响；以 git log 的时间为准。
 
 ## 2026-12-01 晋级读的是哪几路：**104 只读 fvm 一路（5053 条），105 读 `all`（7463 条）**
 

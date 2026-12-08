@@ -151,17 +151,22 @@ recognising the state and giving the loop a slot for the appended values
 
 ```
 value        (state_0 … state_{k-1}, T_0[] … T_{s-1}[])
-body result  (next_state_0 … next_state_{k-1}, v_0 … v_{s-1}),  v_c : T_c
+body result  (next_state_0 … next_state_{k-1},
+              present_0, v_0, …, present_{s-1}, v_{s-1}),  present_c : bool, v_c : T_c
 ```
 
-The count is in the node because with `k = 2` the value `(state, array)` is otherwise
-indistinguishable from two states of which the second is an array. `s = 0` is exactly the old
-shape (the value when `k = 1`, the k-tuple when `k > 1`). `LoopView` exposes
-`collectionCount`, `valueIsTuple`, `valueComponentCount`, `stateValueIndex`,
-`collectionValueIndex`, `collectionArrayType`, `collectionElemType`,
-`bodyResultType`, `bodyStateResultIndex`, `bodyCollectionResultIndex`, and the free helpers
-`loopValueComponent`, `loopStateValue`, `loopCollectedValue`; the validation requires the value tuple to be the state types followed by
-the array types and the body's exit to be the state types followed by their element types.
+A round says whether it added a value, so a collecting slot costs two components of the
+body's result and one of the value. The count is in the node because with `k = 2` the value
+`(state, array)` is otherwise indistinguishable from two states of which the second is an
+array. `s = 0` is exactly the old shape (the value when `k = 1`, the k-tuple when `k > 1`).
+`LoopView` exposes `collectionCount`, `valueIsTuple`, `valueComponentCount`,
+`roundComponentCount`, `collectionValueIndex`, `collectionArrayType`, `collectionElemType`,
+`bodyResultType`, `bodyCollectionPresentIndex`, `bodyCollectionResultIndex`; where a component
+sits is one `LoopLayout`'s answer (`src/kernel/include/camel/runtime/loop.h`), which the view
+and the executor's `LoopShape` both carry -- the value counts `k + s`, a round's result
+`k + 2s` -- so no reader adds an offset itself. The validation requires the value tuple to be
+the state types followed by the array types, and the body's exit to be the state types
+followed by one `(bool, T_c)` pair per slot.
 
 ### 3.2 The tape of a differentiated loop
 

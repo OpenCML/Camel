@@ -4496,3 +4496,246 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **归属查不到**：问过 `lane-prl-each` 与 `lane-streams`（都用 `git branch --contains` / `git worktree list` 原文证明不是自己的）；`history.md` 与 `D:\Temp` 的笔记里也没有这两条枝的经手记录。⇒ **没有车主可点名**。
   **处置**：**授权位二（合并批）代写这 4 行**，硬条件三条——① 只许动 `test/selection/moved-entries.json`；② 写前必须自己 `grep` 核实每个入口名在该枝的 `test/plans/**` 里确实存在、且 `--before` 树上没有，`plan` 写实际所在的那份 plan 文件路径；③ 提交消息写明“由合并批代写、因为这两条枝交回时漏了声明面”，批日志留本卡号。判据是 `4 map entries (0 split, 0 merged, 0 removed, 4 added), 8185 before, 8189 after: the batch holds`。
   **教训（第三次出现）**：`leaf-pattern` 漏声明面被钩子在推的那步拦；这次两枝又漏，但**它们 `merge-tree` 都是 rc=0** ⇒ **“能干净合”不等于“选择记录对得上”**；两条独立的枝各自干净、合起来仍可能让计数对不上。**车道交回前的固定自检应有两条：`check-moved-entries --before <基> --after HEAD` 与 `merge-tree` 各一次**，缺第一条的那次交回按未完成处理（铁律 15）。
+
+- **`C-1208-378`（12-08 夜，晋级标签连续四轮没推到远端）：远端只有 `promotion/150`…`promotion/153` 四个标签，本地有 `promotion/150`…`promotion/157` 八个 ⇒ `154`、`155`、`156`、`157` 全部缺失。**
+  **读数**：`git ls-remote --tags origin 'promotion/15*'` 只回 150/151/152/153；`git tag -l 'promotion/15*'` 回 150…157。晋级 157 的出账里写着：“`tag promotion/157` 的 push 第一次跑了 120 s 被限时结束（`publish-tag` 子进程，try 1 of 3）”——**不是这一轮的事，是从 154 起每轮都这样**。
+  **为什么会漏而不响**：标签推送是发布流程的**最后一步且不挡 `develop` 快进**（157 的 `develop` 已在 13:06:30 推上去、`origin/develop is afc3d3ba72` 13:09:10 确认），所以“发布成功”的判据（`develop` 前进了）成立，而**标签失败只写在 worker 日志里**，没人读。
+  **处置**：① **不手工 `git push` 标签**——标签是“这一轮读了哪颗尖”的唯一机器可读记录，手工推会绕过发布入口；② 先查 `promote.mjs` 有没有 tag 重试入口（`publish --job` 或单独子命令），有就按它补推 154–157，没有就记为元层缺陷、由决策者决定加不加重试；③ **判据**：补推后 `ls-remote --tags` 与本地 `tag -l` 这 8 个 sha 逐个相等。
+  **顺带一条正面的读数**：157 `verdict: no new red`，`total 8154 / pass 7960 / fail 105 / skip 75 / skipped by build 43 / known failures 5 / not comparable 9 / timed out 5 (of 8 first-pass) / killed by a signal 1 / re-run 8 / re-run passed 0`，`measure 39m28s`、`total 46m50s`；记录面 `record/promotion-157-afc3d3ba7291` 已推（`18c007a59c`），**要作为 records-only merge 落尖**。
+
+- **`C-1208-379`（12-08 夜，loop 面三条枝同时卡在同样四个头文件上，需要同一个车主重解）：**
+  **读数**：`lane/release-0-3-0-loop-slot-builder-2 @ 0699123fbe`（5 笔、ahead 5、**behind 302**、**无工作树、无经手人**、末笔 `2026-12-08 09:09`，交回已等 12.1 小时）；对现尖 `d539d7ffad` 的 `merge-tree` **rc=1**，冲突四处：`src/kernel/include/camel/runtime/exec_plan.h`、`…/runtime/loop.h`、`src/stdlib/std/exec/include/camel/execute/loop_driver.h`、`…/execute/loop_frame.h`。**这与 `loop-readers-delete @ 73bec40cd9` 的四处冲突逐个同名** ⇒ **不是两条枝各自的问题，是 loop 面今天被改过之后，这两条旧交付都要重解同一组头文件。**
+  **处置**：两条都**只打存档标签、不落尖、不删枝**（`wip/loop-slot-builder-2-0699123f`、`wip/loop-readers-delete-73bec40c`）；**开一条“loop 面重解”的活给一个车主**（谁领谁做，别两条各解一遍：同一组头文件、同一处语义，分两次解就是两份真相）。
+  **判据（接手人）**：`merge-tree --write-tree <尖> <枝>` rc=0；`diff --stat <merge-base>..HEAD` 只剩该枝自己的面；`check-process-traces` 对自己范围干净；生成面不手改。**两枝一起解时，先解 `loop-slot-builder-2`（它 5 笔、内容是“位置取参的 loop 报缺参”“body 不交接时报而不是解引用”“删掉六个没人调的读者”），再看 `loop-readers-delete` 的“收集 loop 的值是它的状态与收集到的数组”是否被它吸收**——若吸收，第二条整体作废，不硬合。
+  **今晚的账**：`unmerged lane/` 里 loop 面占两条，都不挡分支闸（<20），但**都超过 12 小时上限**，所以必须有一条“判了它”的记录——本卡就是那条记录：**判“等一个车主重解”，不是“无用”**。
+
+- **`C-1208-380`（12-08 夜，座位 run 不应答 `-Cancel`：取消被强杀、合并位把 `exit 1` 当成真红）：**
+  **读数（`lane-misc` 的 B 侧与 registry 原文）**：
+  ```
+  [camel-remote] -Cancel: asked run 54656-20261208212203 (pid 54656, phase building) to stop: it ends itself and reports state=cancelled (exit 10)
+  [camel-remote] -Cancel: run 54656-20261208212203 did not answer within 30 s; ending it as before, and recording that as cancelled-forced
+  registry: phase=cancelled-forced state=cancelled-forced exit=(null) done=11/868
+  ```
+  ⇒ **应答支未取、只取到强制支**；座位日志里**通篇没有** `a -Cancel asked this run to stop (…)` 那行 ⇒ 那个 run 没读请求文件。
+  **对照（同一台机、同一 `stateDir`、同在 `phase building` 发请求）**：19:41 的**车道 run**（`-Build debug`）应答支成立（`a -Cancel asked this run to stop … state=cancelled … exit 10`，53/868 停）；21:22 的**座位 run**（`-Reserved -Kind merge`）不应答 ⇒ **差别只在座位 run**。请求路径两侧都核过（`camel-remote.ps1:6936` 用 `$cfg.stateDir`、B 侧 `:2330` 同一个 `$cfg`，三棵树 stateDir 相同），轮询是非阻塞文件尾随（`:1716`）⇒ 不是“被阻塞读卡住”。
+  **后果（比读数本身重要）**：**强制支下 exit 就是 1**，合并位 `--red-exit` 读到的正是 1 ⇒ 当真红 ⇒ **自动 `build (the integration tip itself)`、会去二分**，“取消 = 编不过”的老混淆原样重演，**“不丢车道”的结论拿不到**。
+  **归属**：`camel-remote.ps1` / `camel-run` 是**工具面**（铁律 18）⇒ 不派车道修、不手工绕过；本卡只记读数与对照，等决策者判“修哪一侧、要不要复验”。**复验的正确形状**（若他批）：请求写出后 2 s 内读 run 的 stdout，抓有没有那行 `a -Cancel asked this run to stop`，把“没读”坐实——不是再跑一次取消就算。
+  **连带**：`cancel-two-phase @ f0fe75b8fb` **继续按住、不落**（读数② 未取到不是它的错）；两条小车 `traces-cases`/`traces-bench` 不受影响，随批 1 落。
+
+- **`C-1208-381`（12-08 夜，两件“派工前没在基上量读数”的事，一并记）：**
+  **① `libcamel` 注册表拆分（S2）**：派工写的判据是“55 处 `PassKernel` 静态对象改宏”，**基上已经做完**——`check-pass-kernel-registrations --list-all` 报 `0 object(s) register a pass while the library loads`、`ceiling in the baseline: 0`、`CAMEL_PASS_KERNEL(` 65 处、`registerPassKernel(` 17 处、四件生成面已在库 ⇒ **这条活是“已经做完的活”**（铁律 19 最后一问）。真正还缺的是：`camel_install_kernel/std/compiler` 三个入口、`camel::boot()`、`scripts/gen-registrations.mjs`（现只有窄的 `generate-pass-kernel-registry.mjs`）、编译器服务合并（`module_source.cpp:118` + 两处 `pass_declarations`）、`--time-phases compiler_load`（全树 **0 命中**）、`camel_module_create_<名>` 转调（39 处）⇒ **按这个序做**。
+  **② 同一件活的第二个读数是设计面**：`docs/design/architecture` 的 S2 示例与本树不符两处（`src/kernel/builtin` 属 S1 未进内核、`src/stdlib/std/fvm/include` 本树不存在）；**按树写、不改设计文档**，记缺陷待设计者修。
+  **教训**：判据要在派工前量一次；**判据若在基上已经成立，这条活不是干活的地方**。今晚两次（本条与 `loop-slot-builder-2` 的 12 小时上限）都是“先量再派”省下来的。
+
+- **`C-1208-378` 补记（12-08 夜，读完死点后：**标签推不动不是被拒，是钩子在 tag 这条路上停住；而补推入口对已发布的 job 也无效**）：**
+  **① 三次失败的原文一致**（`worker.log`）：`the tag push, try 1/2/3 of 3: the publish-tag step ran past its limit of 120 s and its process tree was ended`，最后一句 `develop is afc3d3ba7291, but the tag promotion/157 did not reach origin: push it by hand, or the next promotion counts from the reports directory`。
+  **② 补推入口被封**：`node scripts/promote.mjs publish --job 20261208-122653-afc3d3ba` ⇒ `[verdict] refused: it already published afc3d3ba7291`、`… is not published: it already published afc3d3ba7291`——**它发现该 job 已 publish 过，直接拒绝、连 tag 段都没进**（所以“157 可补推”这条假设不成立）。
+  **③ 死点（比“失败”有用）**：每次 try 里钩子只输出两行就停住，再没有 `To github.com …`：
+  ```
+  [publish-tag] git -C "D:\Projects\Camel-wt\merge-seat-1" push origin refs/tags/promotion/157
+  process-traces: refs/tags/promotion/157 adds no non-merge commit no remote holds; nothing judged
+  moved-entries: refs/tags/promotion/157 reads afc3d3ba72…..afc3d3ba72… (ls-remote tip 0000000000000000…, integration afc3d3ba72)
+  ```
+  之后 120 s 无新行、无报错 ⇒ **卡在钩子后续检查或真正的网络推送，不是被拒**。**对照**：同一晚 record 分支的推送在同一棵树上几十行、几秒完成 ⇒ **差异点是“推的是 tag 不是 branch”**。
+  **④ 可检验的假设（不做结论）**：`moved-entries` 对 tag 拿到 `tip 0000…`（远端没有该 tag）与 `integration afc3d3ba72`；若它之后有检查要读“远端 tip 与本地的范围”，对 tag 会退化成等一个不可满足的条件。**验证办法是给钩子加一个 tag 形状的自测（把 `refs/tags/…` 喂进 stdin），不是靠重推。**
+  **⑤ 现状**：远端有 `150…153`，缺 **`130`/`154`/`155`/`156`/`157`**；本地 `promotion/157 = afc3d3ba72…` 存在。**没有手工推标签**（铁律：标签是“读了哪颗尖”的唯一机器可读记录，手工推会绕过发布入口）。
+  **⑥ 记录面那一笔不是手推的**：`d539d7ffad` 是这轮 job 自己推的——`[publish-records] git … push origin d539d7ffad…:refs/heads/integration`、`[publish] the records of promotion 157 landed on integration as d539d7ffad9f`；`develop` 没被带上去（仍 `afc3d3ba72`），符合“develop 只在发布时快进”。
+
+- **`C-1208-382`（12-08 夜，量具自缺陷：`check-generated.mjs` 的临时拷贝缺一条 `scripts/lib/child-process.mjs`，于是它永远拒跑）：**
+  **读数**（两条车道在同一晚各自撞到同一形状）：
+  ```
+  [check-generated] `node scripts/stdlib-reference.mjs --write` could not produce docs/stdlib-reference.md (exit 1)
+  [check-generated]   code: 'ERR_MODULE_NOT_FOUND', url: 'file:///D:/Temp/check-generated-<tmp>/scripts/lib/child-process.mjs'
+  [check-generated] refusing: a run that did not produce a comparison has no stale count to report   (exit 2)
+  ```
+  该文件**在树里存在**（`git ls-files` 有，尖 `d88abaec1f` 引入）⇒ **不是比对失败，是量具自己的拷贝清单缺一条**（它把 `scripts/` 拷到临时目录时漏了这个新文件）。
+  **口径**：按“不是比对失败就不记红”记**未取到**，不记红、不改这个量具（钩子/闸门/量具归决策者，铁律 18）。
+  **影响面**：凡是要跑 `check-generated` 的车道，今晚都少一项只读检查；生成面的正确性暂时只能靠“合并批重生成 + 批日志三行”。**这也解释了为什么两条车道都写“未取到”而不是“通过”** —— 别把“未取到”读成绿。
+
+- **`C-1208-383`（12-08 夜，合并工具：`merge-batch` 的 prefix 构建只给判词、不留编译器错误行，判词不可复核）：**
+  **现象**：一批里一条枝被丢下，判词只有一句
+  ```
+  merge-batch: dropping lane/release-0-3-0-rules-engine-foundation
+    lane/release-0-3-0-rules-engine-foundation: the build fails with it (found by building prefixes of the batch)
+  builds 2, 464.4 s
+  ```
+  整份批日志（`D:\Temp\seat2-read2b.log`，1760+ 行）里 **`error:` / `FAILED:` / `undefined reference` 一条都没有**——**判词说“构建失败”，日志里没有失败的那一行**。
+  **后果**：车主在**两个尖**（换底后的 `144b571d2e`、被拒的确切 pin `309ecb030e`）上用 Debug 各编一次，**两次都 `BUILD_EXIT=0`、0 条 ` error:`**，改的那个文件连 warning 都没有 ⇒ **判词与被拒的事实对不上，且没有任何人能复核**。今晚因此白烧两次整层编译（384.3 s + 36.6 s）与车主一整轮。
+  **本轮查到的树记录**（供工具侧定位）：
+  ```
+  host-slots-guard: build in …/merge-seat-2 is inside a slot (kind=? index=?)
+  [camel-remote] build tree: /home/zjwei/camel-work/.slots/build-0        ← 两趟构建共用同一个槽树
+  [STEP] Footprint 56d68de760ac_promotion/145_1293_g90c3df28f04 stamped …  ← 批前缀
+  [STEP] Footprint c6061d0463a8_promotion/145_1291_gd539d7ffad9 stamped …  ← 尖探针
+  [STEP] Stamped out/debug/build-info.json: d539d7ffad (clean), 1492 source files …
+  merge-batch: build (the integration tip itself) exit 0 in 396.5 s
+  ```
+  **两个可能的方向（没有证据选哪个，工具侧定）**：① 槽树并发——两趟构建共用 `.slots/build-0`，若另有 run 同时清/写它，prefix 那趟会“失败”但没有编译错误；② prefix 构建的失败判定读错了退出码或读错了那一棵树的 `build-info`。
+  **正确做法（无论哪个方向）**：**判词必须带走证据**——丢一条枝时，日志要留下失败那一行（至少 `BUILD_EXIT`、失败的 TU、`error:` 原文或“没有错误行，退出码 N”），否则“the build fails”对车主不可复核，等于**无法申辩的判决**。
+  **本条不改工具**（合并工具归决策者，铁律 18）；车道按“待重测”处理，协调者排受控重测（单独一批、只这条枝、日志留全）。
+
+- **`C-1208-384`（12-08 夜，工具：宿主 mirror 里没有 `integration` 分支，install 的“取现尖”在宿主上走不通）：**
+  **读数**（座位在 `tangshan88` 上装 `bdd1434d12` 时撞到）：install 的常规取尖路径在宿主 mirror 上找不到 `integration` ⇒ 只能用 `CAMEL_RUN_INSTALL_ANY_REF=1` 并**先推一个临时 ref 到宿主 mirror** 才装得上。
+  **性质**：这与决策者 12-08 裁定的“install 必须按 camel-gate 配置装到宿主、配置了宿主却落在本机就拒绝”是同一件事的两面；**按默认判为“由那条工具改动覆盖”，不另立工作项**，除非决策者说不是。
+  **记录价值**：① 今晚 `task-191` 的安装读数是**旧工具读数**（装了 `bdd1434d1` 的 `camel-run`+`host-slots.sh`，**没动 `out/latest/bin/camel`**）；② 宿主那个二进制是 `revision 3632974008`（`v0.2.52`，14:03 建）⇒ **“最小用例跑通”只证明宿主二进制可跑，不证明尖上的编译器能跑**；③ 那套绕法在工具改动落下后**应整段删除**，别留成习惯。
+
+- **`C-1208-385`（12-08 夜，设计面：S1-10 要的两个公开头在树里不存在，于是两条模块侧包含只能保留）：**
+  **读数**（S1-11/10 车道交付时给出，`src` 全量 `git grep`）：
+  ```
+  ① src/stdlib/graph/txn.cpp:52  #include "src/stdlib/std/cxx/opt/generic/rewrite.h"
+     它要的 camel::passes::generic::mergeKeyOf 只在这个私有头里声明（全树仅此一处命中）
+     设计要的公开头 std/cxx/opt/include/camel/passes/opt/rewrite.h 不存在
+     （该目录现有 config.h / constant_bytes.h / generic.h / inline.h / static_access.h）
+  ② src/stdlib/jit/src/module.cpp:26  #include "src/stdlib/std/fvm/fastvm.h"
+     用 fastVmRunningPass()（声明仅在 std/fvm/fastvm.h:186）与 FastVMSchedPass::invoke
+     src/stdlib/std/fvm/include/ 目录不存在
+  ```
+  **性质**：**不是车道没做，是公开头不在树里**——设计页 :400 说“jit 模块要的 fastvm 那部分进窄的公开头”，但那个目录还没建。两条包含因此保留，是全 `src/stdlib` 里仅有的两条仓根相对包含。
+  **处置**：转设计者（页要补两个名字：`camel/passes/opt/rewrite.h`、`std/fvm/include/camel/...` 里声明的两个符号）；谁开这两个头、由哪条活做，等页定。**在此之前不要把这两条当“未完成”记在车道账上。**
+
+- **`C-1208-386`（12-08 夜，闸门：`scripts/vjp-parity.mjs` 自 `memberReadOf` 搬走后一直在读空集）：**
+  **来源**：S1-4 那条车道（`s1-moves`）在改包含时发现——它把 `vjp-parity` 的读者路径改到新头，但**没修**这道守卫本身：`memberReadOf` 已搬去 `src/kernel/include/camel/runtime/node_operator.h:461`，而 `vjp-parity.mjs` 仍从老位置读，于是**它扫到的是空集、永远绿**。
+  **性质**：与 `C-1208-382`（`check-generated` 的临时拷贝漏文件 ⇒ 永远 exit 2）、`C-1208-383`（合并判词不留错误行）同类：**量具失效但不报警**。闸门归决策者。
+  **处置**：交决策者；修法是“从符号现在的位置读”，并加一条自检（读到的条数为 0 时要报“读不到”而不是“通过”——铁律 13）。
+
+- **`C-1208-387`（12-08 夜，两处“基上就已存在”的静态检查红，不属于今晚任何车道）：**
+  ```
+  node scripts/check-std-includes.mjs  → exit 1，14 missing header(s) in 5 files
+      全在 src/stdlib/transforms/transpose/members/（基上就有，今晚的车道没让它变多也没变少）
+  node scripts/headers.mjs --check     → exit 1，8 个非规范头 + 2 个 undecided
+      没有一个是今晚车道碰过的文件（新加的 fill.h、挪过的两个头都不在名单里）
+  ```
+  **性质**：**基上的存量红**，不是新增。写进卡是为了下次有人看到这两条红时别去翻今晚的批。**该修不该修、什么时候修，归决策者判**（前者是包含面残留，后者是头文件规范面）。
+
+- **`C-1208-382` 根因补齐（12-08 夜，宿主/本机同因）**：`scripts/check-generated.mjs` 的 `SHADOW_DIRS = [...LIBRARY_DIRS, 'src/parse', 'src/kernel']`（`LIBRARY_DIRS = ['lib','stdlib']` 映射到 `src/`），而 `SHADOW_FILES` 只逐个复制生成器脚本；**`scripts/stdlib-reference.mjs:73` 有 `import { spawn, spawnSync } from './lib/child-process.mjs'`，拷贝集里没有 `scripts/lib/`**（`scripts/camel-for-ai.mjs:84`、`scripts/install-stamp.mjs:23` 同样）⇒ **与平台无关，宿主上同一套拷贝逻辑必然同样 exit 2**。修法：`SHADOW_DIRS` 加 `scripts/lib`。**归工具主人，车道只报不修。**
+
+- **`C-1208-388`（12-08 夜，今晚引入的真红：`nodevm.cpp` 丢了一行 copyright）**：
+  ```
+  src/stdlib/std/nvm/nodevm.cpp 今天头两行：// SPDX-License-Identifier: MIT / （空行）
+  03ba3d5df3（“The readers ask the graph which kind a node is…”）之前头两行：
+      // Copyright (c) the OpenCML Organization
+      // SPDX-License-Identifier: MIT
+  全仓扫描 1362 个 .cpp/.h/.hpp/.cml/.cc（排除 third_party）：头 3 行有 SPDX 无 copyright 的 = 只有这 1 个
+  ```
+  **性质**：`headers.mjs --check` 的 8 条非规范头里，**只有这一条是今晚引入的**（其余 7 条是 12-07/12-08 的脚本文件，属既有面）。**已派修补（只补一行）**，并核“全仓同类计数 = 0”。
+  **另一条不是红**：`headers.mjs` 的 2 条 `undecided`（`test/fixtures/census-six-switches.cpp`、`census-unreadable-unit.cpp`，原文 `undecided: .cpp is not a language the header rules cover`）是**规则缺口**（手写 fixture 的 `.cpp` 要不要纳入头规则），归决策者口径，不修。
+
+- **`C-1208-389`（12-08 夜，两条“量具没有名字可点”的路线缺口）：**
+  ```
+  ① check-std-includes 不在 camel-remote 的 -Check 表里；唯一被授权路径是 gate-static，
+     而 gate-static 今天在“计划盘点”那一段就 exit 1（[gate] the inventory has 13 problem(s)，13 条全是慢层/计划归属），
+     整份日志里没有 "std includes" 这一行 ⇒ 它根本没跑到第 138 项。
+  ② check-generated 也不在表里，只能按脚本原命令跑（宿主上同样 exit 2）。
+  ```
+  **后果**：这两项今晚都只能靠车道“按原命令手工跑”，读数可信但**不能被点名复现**；`gate-static` 的前置红（13 条盘点问题）挡住它后面的所有项。**归决策者**（工具主人）。**默认修法**：`-Check` 表加两行（`std-includes`、`generated`，与 `headers` 同形），并让 `gate-static` 的盘点失败不吞掉后面各项（分段跑、分项报）。
+
+- **`C-1208-390`（12-08 夜，S0 判据的基线读数：内核块对 std 的层循环今天有 4 个点）：**
+  **读数**（宿主 `.slots/build-1` @ `d7302325ab`，`check-layer-symbols --build build`，报告式 exit 0）：
+  ```
+  layer-symbols: read 2455 object(s), 42913 camel:: use(s), 12 finding(s)
+  layer-symbols:   compile -> stdlib: 3        ← 同一条 × 三种配置
+  layer-symbols:   kernel  -> stdlib: 9        ← 三条 × 三种配置
+  ```
+  **12 条 = 4 个 (对象, 符号) 对 × Debug/RelWithDebInfo/Release 三份配置**，四个点是：
+  ① `compile` 的 `builder_operators.cpp.o` 用 `camel::execute::attemptFunctionType`，定义在 `stdlib/std/exec/fault_isolation.cpp.o`；
+  ②③④ `kernel/runtime/install.cpp.o` 用 `detail::installGraphCaller()` / `installPassCallOperator()` / `installStdModuleFactories()`，分别定义在 `stdlib/std/nvm/nodevm.cpp.o`、`stdlib/std/exec/pass_call_operator.cpp.o`、`stdlib/std/builtin/modules/factories.cpp.o`。
+  **意义**：这就是 S0 那条判据（“内核对象的未定义符号里没有 std 或 compiler 定义的”）的**基线：今天 4 个圆**；`fault_isolation` 那条随批 8 消失，另三条随 S1-6/S1-7（批 5）与 S2 的安装入口消失。**S1 落完之后要重量一次，读数应为 0**——这是那条判据第一次拿到可比的数。
+  **注意**：`--build` 读的是构建目录的 `nm`，**本机不可量**（`no nm on PATH`），只能在宿主上跑。
+
+- **`C-1208-391`（12-08 夜，`check-std-includes` 的 14 条：基上存量、可机械修）：**
+  ```
+  std includes: read 1479 source file(s); 14 missing header(s) in 5 of 1479 files
+  全在 src/stdlib/transforms/transpose/members/：
+    access.cpp(2) call_func.cpp(2) fill.cpp(3) loop.cpp(5) oper.cpp(1)
+  最近改动：e5c6ea15e3(12-05) ×4、775876f7d0(12-06) ×1  ⇒ 不是今晚引入
+  ```
+  **性质**：真红（可移植性：今天能编过是靠标准库传递包含的运气），**可机械修**（脚本自带 `--fix`）。宿主与本机读数逐字一致。
+  **处置**：等决策者一句话；我的默认是“排一条小车用 `--fix` 补，再人工核这 5 个文件的 diff 只有加包含行”。
+
+- **`C-1208-392`（12-08 夜，构建机整盘只读测量的结论：**“1.2T 在 home 以外”这个前提不成立**）**
+  读数（`tangshan88`，22:01，**量时有 run 在跑**，load 40.98；只读、零提权）：
+  ```
+  df -P -h /        : /dev/sdd2 1.8T 1.4T 307G 82%  /
+  du -xsb /*  前 15 : /home 824G(883702919377) /opt 24G /var 24G /mnt 22G /tmp 20G /usr 19G /root 591M
+  du -xsb /home/*   : ycheng 248G  zjwei 190G  zcwang 115G  rrshi 58G  lycheng 55G  xmshi 44G …
+  zjwei 一层        : camel-work 82G  projects 27G  camel-eval 27G
+  可疑项            : /var/lib/docker 4KB  /var/lib/containerd 4KB  /var/log 6.0G  /tmp 20G  /usr/local 4.7G
+  inode            : / 24% 用，剩 9007 万 —— 不是瓶颈
+  另一块盘          : /dev/sdc 11T 9.1T 88% /mnt/data3（**不是我们的盘，不动**）
+  ```
+  **三条要改的说法**：① home 不是 176G，**`/home` 一共 824G**，我们（`zjwei`）**190G**，另约 **634G 是别的账号**；② home 以外的大头只有 `/opt 24G`、`/var 24G`、`/mnt 22G`、`/tmp 20G`、`/usr 19G`；③ **`du` 合计约 998G，而 `df` 报 Used 1.4T ⇒ 约 0.4T 未落位**——已排除别的文件系统（`-x` 挡住）、inode、权限（`du` 被拒 3305 行，多为 `/home/xmshi/tmp/v37_upload/*`，故别人家尺寸是下限）。**最可能的形状是“已删除但被进程打开的文件”或文件系统保留**，要 `lsof +L1` 一类口径才能落位，**需要 sudo（无免密，未提权）**。
+  **注**：`zjwei` 的 `camel-work` 20 点记 108G、22 点读 82G——**两个时刻不同，中间的 `-Clean`/存档变化不是我做的**，只记事实。
+  **处置**：报决策者（转负责人）；**0.4T 要不要落位、用不用 sudo，归负责人**。
+
+- **`C-1208-393`（12-08 夜，`nodevm.cpp` 含一个裸 NUL 字节，整个文件被当 binary）：**
+  ```
+  src/stdlib/std/nvm/nodevm.cpp 第 776 行注释里有一个 0x00：
+    "// stored kind is -- a removed place would be named ␀ there instead of the 255 it"
+  引入者：03ba3d5df3（同一笔也丢掉了第一行 copyright）——前一笔 a2e14fbf58 无 NUL。
+  后果：任何按文本处理的工具（edit / diff 的文本态 / 某些语言服务器）在这个文件上行为不同；
+        lane 改它时只能按字节插一行。
+  ```
+  **处置**：已派把该字符换成 ASCII 的 `NUL`（与句意一致，不再让文件成 binary），并先扫全仓“含 NUL 的文件数”。
+
+- **`C-1208-394`（12-08 夜，`internal/work/*/history.md` 里有 24 个 NUL 字节顶替了数字 `0`，**已在协调者的文档枝上修好**）：**
+  ```
+  9 个记录页共 24 个 0x00，位置全在“本该是数字 0”的地方：
+    ␀4:22 / ␀5:35（时间戳）  ␀x3C  ␀x0FFF5555  ␀xfffff  ␀x4=CPU  ␀x000223  ␀x000224  ␀6_expressions.md  ␀e8aaf9943  \␀.9  \␀\
+  同一批页里还能看到“本该是 \t 的地方写成了真 TAB” ⇒ 像是被某个“解释转义”的脚本/编辑器重写过一遍。
+  已修的提交：文档枝 f2d9ed9ee6（9 文件 +63/−63，逐行核过“每个被改的行只差 NUL→0”；字节比对 150573 → 150573，仅 2 处不同）
+  ```
+  **性质**：**记录页被写坏**，不是代码缺陷；但这说明**写这些页的那条路径会把 `0` 变成 NUL**——**根因没定位**（今晚没再复现）。**下次谁再看到记录页里有怪字符，先按字节查 0x00。**
+  **另**：全仓 `.npy` 夹具（37 个）与图片/字体里有 NUL 是**它们的正常内容**，不是事故——扫描时别把它们算进来。
+
+- **`C-1208-395`（12-08 夜，宿主上有 21 小时前留下的孤儿进程占着探针槽锁）：**
+  ```
+  宿主 tangshan88：pid 3975961  ppid 1（孤儿）  起于 2026-12-08 00:58，已跑 21h16m
+    bash -c eval "$(CAMEL_SLOT_DIR='/home/zjwei/hs-probe/slots' bash /home/zjwei/camel-work/bin/host-slots.sh take build --print-fd)" …
+  占的锁：/home/zjwei/hs-probe/slots/build-1.lock（0 字节，00:58 建）
+  ```
+  **性质**：`hs-probe/` 是**探针**目录（不是真 `.slots/`），所以它今晚没有挡过合并批；但它**证明 `take` 失败/中断路径会留下持锁的孤儿**，而探针目录没人回收。**真槽 `.slots` 里没有 `.lock` 文件**（锁是目录级 flock），所以“看不看得见持锁者”取决于 lock 的形态。
+  **处置**：报决策者（工具主人）；我的默认做法是**只报不杀**（它不占真槽，且杀别人的孤儿要按铁律 11 用记录过的 PID）。
+  另：`merge-seat-2` 树里有三条**陈旧 `HELD` 记录**（最新 11:09，`pid=809461 since=2026-12-08T03:08:51Z`，11 小时前），已让合并位核“陈旧记录会不会影响 `-Cancel` 判定”，不影响就不动。
+
+- **`C-1208-396`（12-08 夜，`core-operator-uri` 只改了一半协议名，合并批在宿主重生成一步拦下）：**
+  ```
+  宿主 .err:
+    error[SemanticDiag::NativeDeclarationNotLoaded]: The declaration 'i32' names the operator ':op/bftoi',
+      which no loaded module implements.  --> /tmp/camel-doc-lib-T1vVLs/prelude.cml:638:1
+    error[SemanticDiag::ImportedModuleHasErrors]: Cannot import module 'prelude': it has errors
+      at registeredOperators (scripts/stdlib-reference.mjs:2288)
+  读数：lane 侧 prelude.cml  `std:op/` 119 行、`#op(':op/…')` 75 行；尖（未改）`std:op/` 0 行、`#op(':op/…')` 194 行
+  注册侧已统一到 camel::core::kCoreOperatorProtocol（= "std"，operator_names.h:59）：builtin.cpp:497/748、builtin_semantics.cpp:605、globals.h:22
+  ```
+  **性质**：**改名不完整**——注册侧全走 `std:`，prelude 那 75 条仍声明 `:op/…` ⇒ 声明找不到实现；文档生成器加载 `prelude` 撞第一条（`:op/bftoi`）就停。**`builds 1` 的 468 s 记成本，不进红账。**
+  **处置**：批已挂起等车主补齐 prelude 并**在自己树上跑一次 `stdlib-reference`** 再交回；判据是 `registeredOperators` 能走完 + `grep -c` 前后两列 + 全 `src/stdlib` 的 `#op(':op/` 残留数。
+
+- **`C-1208-395` 更正（12-08 22:20 实测，`lane-prl-each` 在宿主上的读数）：**
+  ```
+  ps 3975961 完整 args：bash -c eval "$(CAMEL_SLOT_DIR='/home/zjwei/hs-probe/slots' bash /home/zjwei/camel-work/bin/host-slots.sh take build --print-fd)"; { echo … > /home/zjwei/hs-probe/a; }; while :; do sleep 3600; done
+  /proc/3975961/fd → 只有 /dev/null + 两条 pipe：【没有 build-1.lock 的 fd】
+  fuser -v build-1.lock 空；/proc/locks 无 build 条目；lsof 无持有者
+  ```
+  **⇒ 我原先那句“占着锁 21 小时”是错的口径**：探针留下的**是一个 0 字节锁文件 + 一个空转进程**，**锁并没有被任何进程持有**（它拿到槽位后没把 fd 继承进 `sleep` 循环，fd 一关 flock 就放了）。所以**真槽从未被它挡过**，这一点今晚所有排期判断都不必改。
+  **已处置（决策者令）**：`kill -TERM 3975961`（rc=0，5 秒后 `ps` 空、无子进程、未用 KILL）→ `rm -rf /home/zjwei/hs-probe`（rc=0；删前 `find --maxdepth 2` 全文只有 `a` 与 `slots/build-1.lock`）；**真槽 `.slots/build-{0,1,2}` 的 mtime 前后逐字一致**、`.readings` 未碰。
+  **遗留**：`pid 568734 sleep 3600`（`ppid 1`，起于 21:58:47，探针 `while :; do sleep 3600; done` 的最后一个 sleep）**22:58:47 自行退出**；按授权只杀 3975961，没有动它。
+  **要开给工具车道的那条仍然成立**：`take` 的中断路径会留下**锁文件与空转进程**（即使锁本身没被持有）——`task-205` 的判据要**同时**证明“无孤儿进程”与“锁文件不留/锁已放”，不能只验一个。
+
+- **`C-1208-395` 补充（12-08 22:23 溯源，`lane-prl-each`，只读）：那个探针是手搓的，而且抄错了；设计上本来就有正确形态。**
+  ```
+  仓库里搜 hs-probe / CAMEL_SLOT_DIR / take build --print-fd / CAMEL_SLOT_KIND
+  （internal/work、backlog.md、internal/reports、internal/collab）→ 全 0 命中（两处 CAMEL_SLOT_KIND 属别的卡）
+  ⇒ 它不是任何脚本生成的：是某人手敲的一次性自测
+  三条“手敲”证据：
+    ① 全树唯一 `while :; do sleep 3600` 在 internal/tools/host-slots.sh:232，带 `9>&-`；探针那行不带，还多写 `>/home/zjwei/hs-probe/a`
+    ② 最接近的回显是 internal/tools/host/camel-run.sh:374 `kind=$CAMEL_SLOT_KIND index=$CAMEL_SLOT_INDEX`；探针写 `idx=` 且加 `pid=$$`
+    ③ 取到 index 1 ⇒ 模拟的是 lane 位（host-slots.sh:87-106；camel-run.sh:372 “slot 0 is the merge seat's”）
+  设计上已有的正确形态：
+    internal/tools/host-slots.sh:224-232  `hold)` “hold a slot until this process is killed; for a check, not for a run”；:229-232 说明关掉 9 号 fd 后 kill -9 即刻还槽
+    自检收尾形态：host-slots.sh:184-185（mktemp -d + trap rm -rf）、camel-run.sh:336/460、host-slots.test.ps1:69/96
+  探针的 /home/zjwei/hs-probe/slots 正是 camel-run.sh:339 的 $root/slots 形状，但把 mktemp 换成固定家目录名、且没有 rm -rf
+  ```
+  **⇒ 结论**：属“临时自测目录，该清未清”；**该写进判据的是“探针目录用完即删”（mktemp + 收尾），不是“该有回收”**。**为什么锁没被持有**：`eval "$(… take --print-fd)"` 的 **fd 9 活在命令替换的子 shell 里，子 shell 一退锁就放了** —— 所以“锁放了、锁文件与进程还在”是**同一个错法的两半**，不能只验一半。
+  **推测（未作结论）**：`hold`/`self_test` 是 12-07 才进树（`12d558dc9f`、`98f17fe400`），而宿主当时还是旧版（本卡前段 `C-1208-373` 那条）⇒ 00:58 那次很可能**因缺 `hold` 才手搓**。
+  **那次自测的结论没有任何一页记它**：最接近的 `internal/reports/2026-12-08-promotion-152.cn.md:3`（“量于 00:51”）该页槽/锁 0 命中；`release-0-3-0/history.md:577` 是同题结论但无探针记录。
+  **已转成判据**（`task-205` 五条）：① `-INT` 后锁已释放**且**无孤儿；② 正常 `take`/`release` 回归不变；③ 反例“别人仍拿得到”；④ **锁文件不留**；⑤ **探针/自检目录一律 `mktemp -d` + 收尾删除，不许固定家目录名**。

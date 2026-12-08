@@ -337,7 +337,7 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 - `fannkuch`：实测**先报 `:40:9`** 的 LoopInArm（`perm1`），`:41:9` 的 var-argument 在其后 ⇒ 该条目 `desc`/`expect_diagnostic_line`/`expect_output_contains` 三样一起对齐到 **line 40 / LoopInArm 句**。
 **`builder_ssa.cpp` 接缝的口径（定案）**：`base` 段（`names.size() >= 2` 的拒绝）＝**公共祖先、已废弃**（integration 已删，多声明分支改按 tuple 携带）⇒ **不保留**；保留的是"integration 的 tuple 携带"与"该笔的 `writesInAnArm`"两段并存。
 **`-d` 后装的边界**：`-d` 装前须在新尖上重换底，且 `builder_control.cpp`/`builder_ssa.cpp` 的接缝**要重新读两侧**，不复用今天的解法（今天这棵树已变）。
-> **时间戳更正（2026-12-01 03:38 记）**：本页 2026-12-01 有若干条记录的时间戳写成了  4:22– 5:35，**实际发生在 03:2x–03:3x**（我读错了时钟，多写了一到两个小时）。条目内容与读数不受影响；以 git log 的时间为准。
+> **时间戳更正（2026-12-01 03:38 记）**：本页 2026-12-01 有若干条记录的时间戳写成了 04:22–05:35，**实际发生在 03:2x–03:3x**（我读错了时钟，多写了一到两个小时）。条目内容与读数不受影响；以 git log 的时间为准。
 
 ## 2026-12-01T03:46:00+08:00 `D-1201-054`：`rebinding_loop` 的接受面收窄**不认**——那是这条枝的回退
 
