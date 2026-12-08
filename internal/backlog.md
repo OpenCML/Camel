@@ -4798,3 +4798,10 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   - **判据（写进“链接错误”这类活）**：**在对象库拼装的结构里，`undefined reference` 先查“源清单有没有 glob 到这个目录/文件”，再怀疑依赖方向**；查证方法是一行 `add_library` 看目标到底由什么组成。
   - **修法**：只补 glob（1 文件 +3 行）。判据：`Linking CXX shared library libcamel.so` + `BUILD_EXIT=0` + `install_diag` 两条过 + `check-layer-includes` 等于基线 + `check-moved-entries` 前后相等。
   - **顺带一条提交消息禁区**：**不要写“哪道闸 skip 了哪枝”“哪张卡”这类流程叙述**，只写构建事实（与“不写日期路径、不写卡号、不写车道代号”同源）。
+
+- **`C-1208-405` 扩卡（12-09 00:25，`D-1207-345` (a)）：范围从“一条用例”改为“编译期跑 pass 的 CPU 回归，约 13% 用例”。**
+  - **读数**：同一晚两次晋级（`e71c4905` → `f555af72`）**逐条配对 5203 个共同用例**：CPU 涨到 3 倍以上且 ≥300 ms 的 **683 条（13%）**，该组**中位 CPU 117.7 → 598.4 ms（+408%）**、**中位墙钟 141.8 → 175.2 ms（+24%）**（同对读全层中位墙钟 46.1 → 53.5，+16%，即负载漂移）⇒ **只多 CPU、不多墙钟**。
+  - **按计划**（≥2 倍条数）：`opt.screens` 0→77、`transforms` 0→75、`modules.onnx` 0→56、`modules.rules` 0→28、`modules.autodiff_library_reverse` 0→25、`consistency.faults_optimized` 0→21、`compile.rulesets` 0→17、`opt.generic` 0→13、`modules.tiles` 0→12、`modules.autodiff` 0→11。**反面对照**：`compile.*`、`parse.*`、`consistency.*`、`linear.*`、`probe.*` 同一对读**仍为 0**。⇒ **涨的集合正好是“编译期要跑 pass 程序”（opt/rules/transforms/screens/rulesets）的计划**，纯 build+print 的不动。
+  - **`grad_unexpanded_specialize.macro_simplify.nvm` 是门槛线上的显形例**（它只是唯一 `timeout_ms=6000`、让 1500 线落在带内的那一条；158 那读里 CPU 更高的还有 1393 / 1297 / 1232 ms 三条）。它的无 pass 兄弟 `…reference` 在 131 之后每次 24–45 ms、`cpu/child` 0.5–0.6 ⇒ **钱花在 pass 执行**。
+  - **没有新增并发原语**：`git log -S` 查 `std::thread`/`this_thread::yield`/`pthread_create`/`hardware_concurrency` 在 131 区间 `src` 上**各 0 笔**（唯一沾边的是 `2c5e3ec9d5`，把 prl join 从 yield 空转改成 `BlockingWaitScope`，是**去掉**空转）⇒ 没有“新开一个池”可点名；能站住的说法是**既有池在这条路径上被真正用起来**。
+  - **处置（`D-1207-345`）**：**(a)** 本卡范围如上扩；**(b) 不排二分**（负责人规矩：不撤合并、不二分），改两步：① 只读列出两笔合并 `0cb8ef5745`、`550498a39c` 里碰 pass 执行目标 / 执行器选择 / 线程池创建与等待方式的改动；② 同一条用例在现尖上以“编译期 pass 走 `std::nvm`”与默认各跑一次（经 `camel-remote` 在构建机、报 hostname），**`cpu/child` 回 ≤1 即机制坐实**；坐实后按“编译期 pass 执行不该起空转的线程池”修在产出处，**不回退那两笔**；**(c)** 不加余量。
