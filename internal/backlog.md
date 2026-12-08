@@ -4540,3 +4540,14 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **④ 可检验的假设（不做结论）**：`moved-entries` 对 tag 拿到 `tip 0000…`（远端没有该 tag）与 `integration afc3d3ba72`；若它之后有检查要读“远端 tip 与本地的范围”，对 tag 会退化成等一个不可满足的条件。**验证办法是给钩子加一个 tag 形状的自测（把 `refs/tags/…` 喂进 stdin），不是靠重推。**
   **⑤ 现状**：远端有 `150…153`，缺 **`130`/`154`/`155`/`156`/`157`**；本地 `promotion/157 = afc3d3ba72…` 存在。**没有手工推标签**（铁律：标签是“读了哪颗尖”的唯一机器可读记录，手工推会绕过发布入口）。
   **⑥ 记录面那一笔不是手推的**：`d539d7ffad` 是这轮 job 自己推的——`[publish-records] git … push origin d539d7ffad…:refs/heads/integration`、`[publish] the records of promotion 157 landed on integration as d539d7ffad9f`；`develop` 没被带上去（仍 `afc3d3ba72`），符合“develop 只在发布时快进”。
+
+- **`C-1208-382`（12-08 夜，量具自缺陷：`check-generated.mjs` 的临时拷贝缺一条 `scripts/lib/child-process.mjs`，于是它永远拒跑）：**
+  **读数**（两条车道在同一晚各自撞到同一形状）：
+  ```
+  [check-generated] `node scripts/stdlib-reference.mjs --write` could not produce docs/stdlib-reference.md (exit 1)
+  [check-generated]   code: 'ERR_MODULE_NOT_FOUND', url: 'file:///D:/Temp/check-generated-<tmp>/scripts/lib/child-process.mjs'
+  [check-generated] refusing: a run that did not produce a comparison has no stale count to report   (exit 2)
+  ```
+  该文件**在树里存在**（`git ls-files` 有，尖 `d88abaec1f` 引入）⇒ **不是比对失败，是量具自己的拷贝清单缺一条**（它把 `scripts/` 拷到临时目录时漏了这个新文件）。
+  **口径**：按“不是比对失败就不记红”记**未取到**，不记红、不改这个量具（钩子/闸门/量具归决策者，铁律 18）。
+  **影响面**：凡是要跑 `check-generated` 的车道，今晚都少一项只读检查；生成面的正确性暂时只能靠“合并批重生成 + 批日志三行”。**这也解释了为什么两条车道都写“未取到”而不是“通过”** —— 别把“未取到”读成绿。
