@@ -290,6 +290,9 @@ const rule = (id) => RULES.find((r) => r.id === id)
         ...text.matchAll(/^\s*import\s+['"]([^'"]+)['"]/gm),
         ...text.matchAll(/^\s*import\s+[\s\S]*?\sfrom\s+['"]([^'"]+)['"]/gm),
         ...text.matchAll(/^\s*export\s+[\s\S]*?\sfrom\s+['"]([^'"]+)['"]/gm),
+        // The dynamic form is the same failure in another syntax: `import(pathToFileURL(...))` names an
+        // absolute URL and is fine, so only a literal in the parenthesis is taken.
+        ...text.matchAll(/import\s*\(\s*['"]([^'"]+)['"]/g),
     ].map((m) => m[1])
     const offenders = []
     for (const file of ['rules.js', 'measure.js', 'items.js']) {
