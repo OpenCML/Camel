@@ -2640,8 +2640,18 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             };
             // What the round writes: the condition's and the body's nodes. The loop node's own
             // slot is not one of them -- its value is carried in from before the loop.
+            //
+            // A port node is not one of them either, and that is not a detail: a port declares what
+            // the round is given; it neither runs nor belongs to a round's work (exec_plan.cpp says
+            // this where it measures a loop's ranges). The slot standing for a port's own value is
+            // the value the round reads from outside, so it is always carried: counting it as a
+            // slot written in the round left the block's frame holding the null slot there, and the
+            // round then read no reference where the graph said a reference was.
             const auto writtenInRound = [&](camel::runtime::gc_data_idx_t slotIdx) {
                 for (size_t i = loop.begin; i < loop.position; ++i) {
+                    if (requireNode(graph, plan.topo[i])->kind == GCNodeKind::Port) {
+                        continue;
+                    }
                     if (loopSlot(i) == slotIdx) {
                         return true;
                     }

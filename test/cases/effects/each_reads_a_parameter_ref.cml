@@ -1,0 +1,24 @@
+/**
+ * A round that reads the reference its function was handed, with no call in the round and no Atomic
+ * region: the body is the read alone, so the block way takes it, and the value the round reads is
+ * the slot the parameter's port stands for. Prints `[7]`.
+ *
+ * A positive guard, not a reproduction: this case passes with and without the change that skips a
+ * port node where the round's writes are gathered, because here the parameter's own port stands
+ * before the loop's range and the slot is carried either way. What it pins is the distinction the
+ * change turns on, read from one slot table: the slots a **port** stands for are the ones whose
+ * knowing moved when a port stopped counting as a writer, and no slot a node of the round writes
+ * moved with them. The shape that did not pass -- the null operand in a `state:` read -- is a block
+ * in an `each` body, where the port stands inside the range.
+ */
+
+import state
+
+func read_one_round(counter: state::Ref<int>) => int[] sync {
+    each for round in [0] do state::get(counter)
+}
+
+func main() sync {
+    let counter = state::ref(7)
+    println(read_one_round(counter))
+}
