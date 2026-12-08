@@ -15,7 +15,7 @@
 // `pass_kernels.<id>.generated.cpp` (the definition of `installAll()`).
 //
 // **One table per loader.** A table is compiled into whatever the kernels' sources are compiled
-// into, and its `installAll()` is called by that loader: `camel::runtime::install()` walks the
+// into, and its `installAll()` is called by that loader: `camel_install_kernel()` walks the
 // table of the library's own sources, and a module's table is walked by the module's own load
 // entry (`load()` for a built-in module, `camel_module_create` for a `.cmo`). The two cannot be one
 // table: a table naming kernels from another library does not link, and a module's kernels are not
@@ -48,7 +48,7 @@ const TABLES = [
         root: 'src/kernel',
         header: 'src/kernel/include/camel/execute/pass_kernels.kernel.generated.h',
         source: 'src/kernel/execute/pass_kernels.kernel.generated.cpp',
-        called: 'camel::runtime::install()',
+        called: 'camel_install_kernel()',
     },
     {
         id: 'std_module',

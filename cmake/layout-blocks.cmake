@@ -385,6 +385,9 @@ function(camel_layout_add_blocks)
         endif()
         if(_block STREQUAL "lib_std")
             file(GLOB_RECURSE _sources
+                # The block's own directory: this is where its installation entry lives
+                # (src/stdlib/std/install.cpp), and the globs below name subdirectories only.
+                "${PROJECT_SOURCE_DIR}/src/stdlib/std/*.cpp"
                 "${PROJECT_SOURCE_DIR}/src/stdlib/std/builtin/*.cpp"
                 "${PROJECT_SOURCE_DIR}/src/stdlib/std/cml/*.cpp"
                 "${PROJECT_SOURCE_DIR}/src/stdlib/std/cml/include/camel/passes/trans/cml/*.cpp"

@@ -150,7 +150,7 @@ Runtime &runtime() {
         // The program this bridge is linked into is the host here: it calls the runtime's install
         // entry before the context is built, so the builtin module factories and the kernels are
         // there without a constructor of the library having run.
-        camel::runtime::install();
+        camel::boot();
         auto dir = camel::utils::getExecutableDirectory();
         if (dir.empty()) {
             dir = std::filesystem::current_path();

@@ -3,31 +3,54 @@
 
 #pragma once
 
-namespace camel::runtime {
+// The C installation entries of the two blocks, and the host's start-up entry (S2 of the split
+// design, `internal/work/release-0-3-0/libcamel-split-design.cn.md` 3.6).
+//
+// One entry per block, not one for the library: an entry that registers everything references
+// everything, so a static link keeps every translation unit the entry named, including the ones a
+// closed program never calls. `camel_install_kernel` is what a closed program calls; a host that
+// runs programs written in Camel calls `camel::boot()`, which installs `std` over the kernel.
+//
+// Every entry is idempotent: the second call registers nothing further and does not fail.
+// Registration is single-threaded by design (it happens at a block's or a module's load phase), so
+// the first caller's thread is the one that registers.
 
-/// Registers what the runtime library contributes: the pass kernels its sources declare, and the
-/// things a host needs before a program can run (S2 of the split design,
-/// `internal/work/release-0-3-0/libcamel-split-design.cn.md`).
+namespace camel {
+
+/// The host's start-up entry: installs the kernel and `std`.
 ///
-/// Nothing registers while the library loads. The kernels are functions the build step
-/// `scripts/generate-pass-kernel-registry.mjs` collected from the `CAMEL_PASS_KERNEL` macros, and
-/// this entry walks the table it wrote; the executor layer's store, the builtin module factories,
-/// the graph caller and the pass-call operator are registered by the calls below, each defined in
-/// the block that owns the thing. A static library therefore contributes everything it was compiled
-/// with, whether or not anything referenced it by name, and this file is the whole of what a host
-/// gets: a reader of it sees every registration, in order.
-///
-/// **Reentrant.** A host calls it at startup, in its own entry point and after
-/// `camel::ScopedRuntime` has set the runtime up; the second call registers nothing further and
-/// does not fail. Registration is single-threaded by the design's own rule (registration happens at
-/// the load phase of a module), so the first caller's thread is the one that registers.
-void install();
+/// Not in the kernel: a host that installs only the kernel (a closed program) must not link `std`,
+/// so the entry that names `std` lives where `std` does (`src/stdlib/std/install.cpp`). That keeps
+/// the layer direction: the kernel does not name `std`.
+void boot();
+
+} // namespace camel
+
+extern "C" {
+
+/// Installs the kernel: the executor layer's pass-kernel store and lookup, and the pass kernels the
+/// kernel's own sources declare. What every program needs, and nothing that only an analysis or a
+/// compiler needs.
+void camel_install_kernel();
+
+/// Installs `std`: the kernel first (it depends on it), then the standard library's contributed
+/// registrations -- the builtin module factories, the graph caller the node VM answers, and the
+/// operator a pipeline's pass call is answered with. Called by `camel::boot()`.
+void camel_install_std();
+
+} // extern "C"
+
+namespace camel::runtime {
 
 namespace detail {
 
 /// The executor layer's half: its pass-kernel store answers the kernel's lookups, and that store is
 /// where a pass is filed. Defined in `src/kernel/execute/executor.cpp`.
 void installExecutorLayer();
+
+/// The kernel's own table of pass kernels, walked once. Defined in
+/// `src/kernel/runtime/install.cpp`.
+void installKernelTable();
 
 /// The builtin module factories the standard library carries: the default module and the profiler.
 /// Defined in `src/stdlib/std/builtin/modules/factories.cpp`.

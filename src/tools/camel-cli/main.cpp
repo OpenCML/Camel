@@ -1236,7 +1236,7 @@ int main(int argc, char *argv[]) {
     // The runtime library installs what it contributes here, at startup, and not while it
     // loads: a pass registers from this entry (`camel/runtime/install.h`, S2 of the split
     // design), so a static library contributes every kernel it was compiled with.
-    camel::runtime::install();
+    camel::boot();
     phase::enableFromEnvironment();
     installCpuReport();
     // The command line is UTF-8 from here on: on Windows `wmain` is what receives it as UTF-16,

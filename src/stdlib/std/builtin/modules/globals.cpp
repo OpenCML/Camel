@@ -2229,7 +2229,7 @@ bool GlobalsBuiltinModule::load() {
     // The standard module's own table of pass kernels: the passes whose C++ side is the standard
     // library's, written as `CAMEL_PASS_KERNEL` macros in `src/stdlib/std` and collected by the
     // build step into `pass_kernels.std_module.generated.h`, beside this entry. It is called here,
-    // by the entry that loads this module, and not by `camel::runtime::install()`: a kernel
+    // by the entry that loads this module, and not by `camel::boot()`: a kernel
     // belongs to whoever loads it, and these are the standard module's (split design, S2). Once
     // per process, not once per instance: `load()` runs for each context a host builds, and the
     // kernel registry is the process's.

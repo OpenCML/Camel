@@ -187,7 +187,7 @@ int runWorkerMode(int argc, char *argv[]) {
     camel::ScopedRuntime camelRuntime;
     // A worker compiles and runs a program in this process, so it is a host: the runtime's entry is
     // called here, in the process that builds the context.
-    camel::runtime::install();
+    camel::boot();
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     std::setvbuf(stderr, nullptr, _IONBF, 0);
 
