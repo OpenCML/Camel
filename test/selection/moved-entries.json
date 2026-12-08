@@ -2453,6 +2453,30 @@
         "plan": "test/plans/feat/modules/ckpt.plan.toml",
         "added": true,
         "why": "这条没有旧入口可搬：它跑的程序是新写的（`tree_leaf_tag.cml`），钉的是 `tree` 导出的 `leaf` 标签经真实模块路径生效——打了标签的结构是一片叶子、不被走进字段，没打标签的同形结构照常被走进。按新增记 +1。"
+      },
+      {
+        "new": "compile.tag_permissions/permissions.nondeterministic_needs_grant",
+        "plan": "test/plans/feat/compile/tag_permissions.plan.toml",
+        "added": true,
+        "why": "这条没有旧入口可搬：它跑的程序是新写的负向用例（`nondeterministic_needs_grant.cml`），钉的是「调用声明带 `#nondeterministic` 的实现，要在调用处授予该权限」——不授予就被拒（`NondeterministicImplementationNotGranted`），消息里点名函数、算子与权限。按新增记 +1。"
+      },
+      {
+        "new": "compile.tag_permissions/permissions.nondeterministic_granted",
+        "plan": "test/plans/feat/compile/tag_permissions.plan.toml",
+        "added": true,
+        "why": "这条没有旧入口可搬：它跑的程序是新写的正向用例（`nondeterministic_granted.cml`），钉的是同一个调用放在 `#nondeterministic` 函数体里就被允许、并且真跑到声明点名的那个实现（打印的是内核那次减法）。按新增记 +1。"
+      },
+      {
+        "new": "compile.constas/constas_struct_value",
+        "plan": "test/plans/feat/compile/constas.plan.toml",
+        "added": true,
+        "why": "这条没有旧入口可搬：它跑的程序是新写的（`constas_struct_value.cml`），钉的是「由标量拼成的 struct 可以当编译期常量用」这一条的正向面。按新增记 +1。"
+      },
+      {
+        "new": "compile.constas/constas_map_not_value",
+        "plan": "test/plans/feat/compile/constas.plan.toml",
+        "added": true,
+        "why": "这条没有旧入口可搬：它跑的程序是新写的负向用例（`err_constas_map_not_value.cml`），钉的是同一集的另一面——map 不是编译期常量，拒绝要按名说出来。按新增记 +1。"
       }
       ]
 }
