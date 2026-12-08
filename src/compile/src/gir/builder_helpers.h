@@ -283,17 +283,6 @@ inline bool walksBefore(const node_handle_t &left, const node_handle_t &right) {
     return left.id < right.id;
 }
 
-/// The same order for the tables keyed by the graph itself: a graph's identity is the epoch of the
-/// draft it builds (the draft's `epoch`), never the address of its builder.
-inline bool walksBeforeGraph(const DraftGraphBuilder *left, const DraftGraphBuilder *right) {
-    if (left == nullptr || right == nullptr) {
-        return left != nullptr;
-    }
-    const uint64_t leftEpoch  = left->transaction().graph().epoch();
-    const uint64_t rightEpoch = right->transaction().graph().epoch();
-    return leftEpoch < rightEpoch;
-}
-
 /// The id of the operator an OPER node stands for, `kNoOper` for a node that names none: a node of
 /// another kind, or an OPER node whose payload carries no body. It answers on any node.
 ///
@@ -826,37 +815,12 @@ inline bool nodeTakesAnOrder(node_handle_t node) {
     return !camel::facts::nodeIsFreelyArrangeable(*nodeDraftOf(node), nodeIdOf(node));
 }
 
-/// Whether an edge that says "after" and not "value" says anything at all: two different nodes of
-/// one graph, and one is not already the other's data input. Only the exact, local skip: the
-/// predecessor is already a direct data input of the target, so the edge would say nothing new.
-/// This is the question a control edge stands in for an owed data edge asks (docs/design/effects/
-/// edges.cn.md 5.6): there the value is already taken, so the edge only repeats the order.
-/// This is not a count of users and cannot be one. Whether a value is shared -- whether the storage
-/// of the value a variable holds may be reused by an update -- is decided by the execution plan
-/// from the graph itself: a reader that keeps the value ends the proof, and an edge that
-/// only orders carries no use (design
-/// principles 3.3, 3.4). The transitive reduction over such edges lives in `std::cxx::order`;
-/// measured that adding or removing one changes no decision.
-inline bool chainEdgeSaysSomething(node_handle_t from, node_handle_t to) {
-    return linkCheek(from, to) && !hasDirectDataDependency(from, to);
-}
-
 /// Whether a `sync` block's chain has to name this pair. A statement follows the one written before
 /// it even when it also reads that statement's value: the data edge orders, but only the sync edge
 /// says the statement occupies its own chain place. Pure, infallible computations stay off the
 /// chain. `runtime::isChainStatement` is the same classification the seal check reads.
 inline bool chainLinkSaysSomething(node_handle_t from, node_handle_t to) {
     return linkCheek(from, to) && camel::runtime::isChainStatement(*nodeDraftOf(to), nodeIdOf(to));
-}
-
-/// Whether a wait that stands in for the data edge a pair is still owed says anything: the same
-/// relation the chain sites ask, under the name those sites write it under
-/// (docs/design/effects/README.cn.md 5.5). A statement of a `sync` block asks
-/// `chainLinkSaysSomething` instead: on the chain the edge also carries "used", so the one shape
-/// where the target would otherwise have no place of its own keeps it
-/// (docs/design/effects/edges.cn.md 5.3).
-inline bool shouldAddSyncCtrlLink(node_handle_t from, node_handle_t to) {
-    return chainEdgeSaysSomething(from, to);
 }
 
 /// Whether `value` already reads what `producer` produced: the producer is a direct data input of
