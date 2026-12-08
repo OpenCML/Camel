@@ -4791,3 +4791,10 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   - **过线只有两行**：136（1514.393）、158（1584.884）；137 是 1461.619 擦线过。**1500 的余量线落在步后这条带里**，所以即便归因修好前，这条会继续偶发越线。
   - **处置（决策者裁）**：**① 不加余量**——4 倍余量这道检查正是为抓空转设的，加了就把缺陷藏起来；**② 这条挂本卡下当已知红、不挡发布**（卡表里仍由 `C-1208-402` 的行认领），**修好后余量自然回来**；**③ 归因先排碰 `std/exec`、`std/prl`、线程池、GC 的提交**（131 区间 24 笔非 merge 提交）。
   - **两条口径（实测，防下次误判）**：**同一颗提交两次读数可差 1.75×**（`4779bb0f`：晋级 09:56 读到 1204.262，`-Jobs 4` 复读到 2104 ms）⇒ “CPU 时间不随负载变”不成立；**`class=assertion` 是误名**（`promote.mjs` 凡 `verify_ms>0` 一律写 `assertion`，136/158 两次都是 CPU 越线而答案全对）。
+
+- **`C-1208-406`（12-09 00:15，`undefined reference to camel::boot()` 的教训：先核布局，再谈依赖方向）：**
+  - **现象**：批 7（`libcamel-install-entries`）在合并位被 skip，`RelWithDebInfo/libcamel.so: undefined reference to 'camel::boot()'`。**我当时的判读“`libcamel` 反向依赖 `lib_std`”是错的**。
+  - **真因**：块源按 `src/stdlib/std` 的**子目录**逐个 glob（`cmake/layout-blocks.cmake:387-391`），**块自己的顶层目录 `src/stdlib/std/*.cpp` 没有任何 glob 命名它**；新文件 `install.cpp` 坐在那里 ⇒ **全树没有 `boot()` 的定义**。`CMakeLists.txt:109 add_library(libcamel SHARED ${CAMEL_LAYOUT_ALL_OBJECTS})`——**`lib_std` 是编进 libcamel 的块对象库、不是邻居库** ⇒ 这是**符号缺席**，不是两边互指。
+  - **判据（写进“链接错误”这类活）**：**在对象库拼装的结构里，`undefined reference` 先查“源清单有没有 glob 到这个目录/文件”，再怀疑依赖方向**；查证方法是一行 `add_library` 看目标到底由什么组成。
+  - **修法**：只补 glob（1 文件 +3 行）。判据：`Linking CXX shared library libcamel.so` + `BUILD_EXIT=0` + `install_diag` 两条过 + `check-layer-includes` 等于基线 + `check-moved-entries` 前后相等。
+  - **顺带一条提交消息禁区**：**不要写“哪道闸 skip 了哪枝”“哪张卡”这类流程叙述**，只写构建事实（与“不写日期路径、不写卡号、不写车道代号”同源）。
