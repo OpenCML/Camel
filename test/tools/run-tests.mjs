@@ -761,6 +761,49 @@ function camelInstall(options) {
     return path.dirname(path.dirname(camelBinary(options)))
 }
 
+// The library a case's passes come from, in the words the compiler refused it with: `its library
+// 'opt' does not compile: <the first diagnostic>`. The runner does not work out which library a pass
+// belongs to -- `std::opt`'s is `opt`, and that map lives in the compiler
+// (`DefinitionStore::library`) -- it reads the name out of the refusal the case's own output already
+// carries, which is the same truth one step later and needs no second table to keep in step.
+const LIBRARY_REFUSAL = /its library '([^']+)' does not compile(?:: ([^\n]*))?/
+
+/**
+ * The library a case's output names as not compiling, with the first diagnostic beside it, or null.
+ *
+ * Read from the whole output and from the failures the verdict was given: a case whose assertions are
+ * about its own graph prints the refusal on its way out, and a case whose first assertion failed on
+ * that refusal carries it in its failure line. Both are the same sentence, so both are asked.
+ */
+function libraryRefusalOf(outcome) {
+    if (!outcome || !outcome.result) return null
+    const result = outcome.result
+    const text = [
+        result.stdout || '',
+        result.stderr || '',
+        Array.isArray(outcome.failures) ? outcome.failures.join('\n') : '',
+    ].join('\n')
+    const match = LIBRARY_REFUSAL.exec(text)
+    if (!match) return null
+    const diagnostic = (match[2] || '').trim()
+    // The compiler's sentence for the refusal can run on into the error-value's advice; the line under
+    // the case is a reading of it, not a copy of the whole transcript, so it is cut the way every other
+    // diagnostic line here is (`firstDiagnosticLine`).
+    const first = diagnostic.length > 300 ? `${diagnostic.slice(0, 300)}...` : diagnostic
+    return { library: match[1], diagnostic: first || null }
+}
+
+/** The first line of a compiler's refusal that names what is wrong, else its first non-empty line. */
+function firstDiagnosticLine(text) {
+    const lines = String(text)
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line !== '')
+    const named = lines.find((line) => /(^|\])error\b|^error\[|^\[ERROR\]/.test(line))
+    const line = named || lines[0] || ''
+    return line.length > 300 ? `${line.slice(0, 300)}...` : line
+}
+
 // Whether this build's `std::jit` compiles a function to native code.
 //
 // The JIT has one code generator, for x86-64 (`cmake/Options.cmake`: ENABLE_FASTVM_JIT is on for
@@ -2029,7 +2072,12 @@ function printStatusLine(status, name, metric = '') {
                         // under what load (`printDetailLines`), and the tag is in `transcript.mjs`'s
                         // `CASE_LINE` so the transcript's own count holds it.
                         ? `${COLORS.yellow}[NOTCOMPARABLE]${COLORS.reset}`
-                        : `${COLORS.red}[FAIL]${COLORS.reset}`
+                        // The case the compiler never let start, for the same reason and with the same
+                        // shape: neither green nor red, a tag of its own so no grep reads it as either,
+                        // and the library named on the line and in the sentence under it.
+                        : status === 'notrun'
+                            ? `${COLORS.yellow}[NOTRUN]${COLORS.reset}`
+                            : `${COLORS.red}[FAIL]${COLORS.reset}`
     const left = `${label} ${name}`
     if (!metric) {
         console.log(left)
@@ -2460,7 +2508,10 @@ function summaryTotal(summary) {
         summary.skip +
         summary.xfail +
         (summary.capped || 0) +
-        (summary.notcomparable || 0)
+        (summary.notcomparable || 0) +
+        // The cases a broken library left unasked: a verdict with a line of its own in the transcript,
+        // so the count the summary is checked against holds them like every other case line.
+        (summary.notrun || 0)
     )
 }
 
@@ -2525,6 +2576,16 @@ function mergeReadingKnownCounts(options, outcome) {
 function printRunSummary(summary, transcript, knownCounts = null) {
     const total = summaryTotal(summary)
     const skipped = summary.skip > 0 ? `, skip: ${summary.skip}` : ''
+    // A library that did not compile before the run started, and the cases it left unasked: two numbers
+    // beside `fail` and not inside it, because a broken library is one red and N cases that never
+    // measured anything. Printed only when one happened, so a run whose libraries all compile keeps the
+    // shape it had -- the same rule every other optional field on this line follows.
+    const libraryReds = Array.isArray(summary.libraryReds) ? summary.libraryReds : []
+    const libraries =
+        libraryReds.length > 0
+            ? `, library: ${libraryReds.length} not compiling (${libraryReds.map((row) => row.library).join(', ')})`
+            : ''
+    const notRun = (summary.notrun || 0) > 0 ? `, not run: ${summary.notrun}` : ''
     // The part of `skip` that is the build's: an entry that declares which builds it is worth running
     // on (`build = [...]`) is skipped on any other build, with its reason. Printed beside `skip` and
     // only when there are some, so a green run's summary keeps the shape it had. It is a breakdown of
@@ -2595,7 +2656,7 @@ function printRunSummary(summary, transcript, knownCounts = null) {
         : ''
     const line =
         `${COLORS.cyan}[SUMMARY]${COLORS.reset} total: ${total}, pass: ${summary.pass}, fail: ${summary.fail}${against}` +
-        `${skipped}${skippedByBuild}${capped}${notSelected}${ranAsWritten}${known}${notComparable}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
+        `${skipped}${skippedByBuild}${capped}${notSelected}${ranAsWritten}${known}${notComparable}${timedOut}${crashed}${rerun}${libraries}${notRun}${staleAllowedMark()}`
     console.log(line)
     // The same line, without its colour, closes the transcript: the file then states the total its
     // own lines were counted under, so a reader of the file alone -- `transcript.mjs --check` -- can
@@ -6185,6 +6246,17 @@ async function executePlans(plans, options, sharedVars, logDir) {
     const verifications = new Slots(options.jobs)
     const summary = {
         pass: 0, fail: 0, skip: 0, xfail: 0, timedOut: 0, crashed: 0,
+        // The cases the compiler never let start: the library their passes come from did not compile,
+        // and the case's own output named it (`libraryRefusalOf`). Neither green nor red, counted in
+        // the total like every other verdict, and printed as its own field -- folding them into `fail`
+        // would make one broken library look like N broken cases, and into `skip` would say the plan
+        // chose not to run them.
+        notrun: 0,
+        // The libraries of this run's install that did not compile before it started, one row each
+        // (`preflightLibraries`): the run is red on these even when every case it could still ask
+        // passed. Empty on a run whose libraries all compile, which is why the summary line prints
+        // nothing about them then.
+        libraryReds: [],
         // How many of the skips are the build's, not the host's: an entry that declares
         // `build = [...]` and is read on another build is skipped with its reason and counted here as
         // well, so the number is a part of `skip` and is printed beside it (`skipped by build: N`).
@@ -6300,6 +6372,28 @@ async function executePlans(plans, options, sharedVars, logDir) {
             if (source) printDetailLines([source])
             printDetailLines([outcome.reason])
             return
+        }
+        // A case the compiler refused because a library its passes come from does not compile never
+        // asked its own question: the verdict belongs to the library, and the case is "not run" -- not
+        // a red of its own (one broken library is not N broken cases) and not a skip (the plan did not
+        // choose to leave it out). The library is named from the case's own refusal
+        // (`libraryRefusalOf`), so `std::opt`'s red is filed under `opt` without this runner owning a
+        // table of which pass lives in which library.
+        if (outcome.status === 'fail') {
+            const refusal = libraryRefusalOf(outcome)
+            if (refusal) {
+                outcome.status = 'notrun'
+                outcome.library = refusal.library
+                summary.notrun++
+                const sentence =
+                    `未跑：库 ${refusal.library} 编不过` +
+                    (refusal.diagnostic ? `（第一条诊断：${refusal.diagnostic}）` : '')
+                transcript.caseLine(printStatusLine('notrun', test.name, `库 ${refusal.library} 编不过`))
+                const source = sweepSourceLine(test)
+                if (source) printDetailLines([source])
+                printDetailLines([sentence])
+                return
+            }
         }
         summary[outcome.status]++
         // The third answer's own row, with the figures that decided it: the count says how many
@@ -7220,6 +7314,15 @@ async function main() {
     }
     const treeBefore = treeNested ? null : await treeBeforeReading
     const outcome = await executePlans(plans, options, sharedVars, logDir)
+    if (libraryPreflight.reds.length > 0) {
+        outcome.summary.libraryReds = libraryPreflight.reds
+        // The compile is part of what this run cost, and it is not a case's time: the figures travel
+        // in the record, not on the `[SUMMARY]` line (which counts verdicts).
+        outcome.summary.libraryPreflight = {
+            files: libraryPreflight.files,
+            ms: Math.round(libraryPreflight.ms),
+        }
+    }
     // Both readings before `stop()`: it closes the watchers and forgets how many there were, and
     // the number is what says the walk found the tree instead of watching nothing.
     const treeWatched = treeWatch ? treeWatch.watched() : 0
@@ -7475,7 +7578,13 @@ async function main() {
     // second: `could not ask` is not `there is nothing` (test/tools/tree-guard.mjs#judgeTree).
     // `nothingStarted` keeps the 2 it always had, and the transcript verdict below can only raise
     // this to 2: neither is 1, because neither is a measurement that came out wrong.
-    let exitCode = nothingStarted ? 2 : outcome.summary.fail > 0 || treeVerdict.failed === true ? 1 : 0
+    //
+    // A library that did not compile is a red of the run like a failed case: the cases it reached
+    // measured nothing, and a run whose libraries are broken is not a reading of the tree whatever its
+    // remaining cases say. `fail` does not count them (they are `not run`), so the red is asked for
+    // here by name.
+    const libraryRed = (outcome.summary.libraryReds || []).length > 0
+    let exitCode = nothingStarted ? 2 : outcome.summary.fail > 0 || libraryRed || treeVerdict.failed === true ? 1 : 0
     // A case that got no token is a reading that is missing, and a gate that reads exit 0 or 1 as
     // "the run finished" must not take it for either: the run is incomplete, exit 2, whatever else it
     // found (the cases that did run keep their own verdicts above).

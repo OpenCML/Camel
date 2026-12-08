@@ -39,9 +39,12 @@ export const TRANSCRIPT_NAME = 'transcript.txt'
  * counted verdict. `NOTOKEN` is a verdict too: a case that never started for want of a token,
  * counted in the total beside the others. `NOTCOMPARABLE` is the third state
  * (`test/tools/load-comparable.mjs#loadClassOf`): a case the host's scheduling left unread,
- * counted in the total and in the summary's own field, and neither green nor red.
+ * counted in the total and in the summary's own field, and neither green nor red. `NOTRUN` is the
+ * case the run could not ask at all -- the compiler refused the library its passes come from, and
+ * the case's own output says which (`test/tools/run-tests.mjs#libraryRefusalOf`): a part of the
+ * total like the others, counted in the summary's own field, and neither green nor red.
  */
-export const CASE_LINE = /^\[(PASS|FAIL|SKIP|XFAIL|NOTOKEN|CAPPED|NOTCOMPARABLE)] /
+export const CASE_LINE = /^\[(PASS|FAIL|SKIP|XFAIL|NOTOKEN|CAPPED|NOTCOMPARABLE|NOTRUN)] /
 
 /**
  * How many case lines `text` holds. The count the check is made of, as a pure function.
