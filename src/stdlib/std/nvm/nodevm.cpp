@@ -345,7 +345,7 @@ std::optional<camel::core::OperId> yieldOperatorId() {
     // Once per process: the table is built before any graph runs, so an answer it does not have now
     // it will not have later. No answer is an answer here -- a table without the operator has no
     // node carrying it, so nothing to compare against and nothing to hand out; that is the state of
-    // every program this tree can run today, where the operator is not registered yet.
+    // every program this tree can run, where the operator is not registered.
     static const std::optional<camel::core::OperId> id =
         camel::core::OperatorTable::instance().lookup(camel::runtime::kYieldOperatorUri);
     return id;
@@ -383,7 +383,7 @@ slot_t NodeVMSchedPass::call(
         // A walk that stopped with work left is an activity: `Yielded` handed an element out and
         // has more when next pulled. It keeps the frames a paused producer stopped in -- a pool is
         // last in, first out, and a paused producer outlives the frames opened after it, so they
-        // cannot come from the pool (streams-core-spec 180) -- and this run holds it. Letting the
+        // cannot come from the pool -- and this run holds it. Letting the
         // activity go is what frees them: one destructor, one exit, whether the run ended or the
         // activity was abandoned.
         if (outcome.answer != WalkAnswer::Done) {
@@ -873,12 +873,12 @@ loop_start: {
             } break;
 
             case GCNodeKind::Oper: {
-                // `std:op/yield` is the operator the interpreter answers itself
-                // (streams-core-spec 1.2, 3.5): the element handed out is the value its first
-                // input -- the construction's local resource port -- holds, the walk stops just
-                // past this node, and the answer says so. No front end builds one yet, so this arm
-                // answers nothing today; when one does, the walk keeps its frame and `call` leaves
-                // it to whoever drives the walk (a suspended walk's frame is not the pool's).
+                // `std:op/yield` is the operator the interpreter answers itself: the element handed
+                // out is the value its first input -- the construction's local resource port --
+                // holds, the walk stops just past this node, and the answer says so. No front end
+                // builds one, so this arm answers nothing; when one does, the walk keeps its frame
+                // and `call` leaves it to whoever drives the walk (a suspended walk's frame is not
+                // the pool's).
                 if (const std::optional<camel::core::OperId> yield = yieldOperatorId();
                     yield.has_value() &&
                     currRuntimeGraph->nodeBodyAs<GCOperBody>(nodeRef)->oper == *yield) {

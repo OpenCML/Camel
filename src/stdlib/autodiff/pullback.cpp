@@ -276,9 +276,9 @@ Type *typeOf(const rt::GraphTransaction &transaction, gc_node_ref_t node) {
 
 /// A node's kind, asked of the graph's view: the one answer to "what kind is this node".
 ///
-/// The read used to be the stored record's `kind` field. That field is the representation's answer,
-/// and its numbers are not the kind's: the stored enum keeps the numbers of the kinds it has
-/// dropped, so `static_cast<int>` of it is a number no reader outside the representation may
+/// The view does not read the stored record's `kind` field: that field is the representation's
+/// answer, and its numbers are not the kind's -- the stored enum keeps the numbers of the kinds it
+/// has dropped, so `static_cast<int>` of it is a number no reader outside the representation may
 /// compare or print. The view answers in `camel::graph::NodeKind` -- ten kinds, and the draft's
 /// four-kind spelling of an operator node folded into `Oper` (`graph_view.h`, `kindOf`). It answers
 /// `Data` for a place that holds a record but is not a node of the graph (`graph_view.h`,
@@ -718,10 +718,10 @@ bool hasTangentType(Type *type) { return machineryTangentTypeOf(type) != nullptr
 
 /// The slots of the pair a differentiated call's forward graph hands back: the value the call's
 /// users keep naming, and the closure the gradient runs (design principles 9.9). One name for a
-/// contract that used to be implicit: every reader takes the pair apart by these, so that a shape
-/// carrying more than the two -- a value the pullback's forward graph hands back for a tape --
-/// makes the compiler find the readers that were left behind. `firstResidualSlot` is where such a
-/// slot would start; today nothing fills it, so the pair is exactly two slots wide.
+/// contract every reader relies on: it takes the pair apart by these, so that a shape carrying
+/// more than the two -- a value the pullback's forward graph hands back for a tape -- makes the
+/// compiler find the readers that were left behind. `firstResidualSlot` is where such a slot would
+/// start; nothing fills it, so the pair is exactly two slots wide.
 struct PairShape {
     static constexpr size_t valueSlot         = 0;
     static constexpr size_t pullbackSlot      = 1;
@@ -4248,9 +4248,9 @@ void Backward::visit(gc_node_ref_t node) {
     case camel::graph::NodeKind::Each:
         // An EACH is no more taped than a LOOP that was not rewritten, and the same reasoning says
         // no gradient can reach it: reaching this arm is a defect in the rewrite, as for the LOOP
-        // arm above. It used to be the `default:` here, which is why its number was the stored
-        // enum's; this arm and the nine above are the view's ten kinds, and the number printed is
-        // the view's.
+        // arm above. This arm is listed rather than reached through `default:`, so its number is
+        // the view's: this arm and the nine above are the view's ten kinds, and the number printed
+        // is the view's.
         fail(
             std::format(
                 "cannot differentiate through node kind {}",
