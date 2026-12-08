@@ -194,3 +194,14 @@ switch-gaps exit 4 (checkout held by another run; … load (min 1m) 43.65)
 两条：
 - **`state=noslot` / `exit 4` = 没量到**，既非红也非绿。占用者常是**自己上一轮留下的 staging run**（路径里带自己的树名）；收它用工具自带的 `-Cancel -CancelCheckout <树名>`，**不按进程名 kill**。
 - **成对读数必须在 `1m load ≤ 8` 的窗口里各跑一次，两次的 `[load]` 行都贴**。负载 40 以上的窗口里比较两棵树，**得到的差可能全是别人的构建**；`cpu_ms` 与 `SIGXCPU` 在这种窗口里不可比，**不是"倾向某个结论"，是读数无效**。拿不到安静窗口就等——**宁可晚，不要一个不可比的数**。
+
+### 同一窗口重跑不是第二个读数（12-08，`D-1207-292`/`293`）
+
+晋级对超时用例"在晋级自己的槽里 `--jobs 1` 重跑一次"，本意是换个条件再判。**但 `--jobs 1` 只减少自己的并行，减不了别人的车道给的负载**：今晚六条超时"两趟都超时"，两趟都在**负载 24–27** 的同一窗口里——**那是同一个条件跑了两遍，是一次读数**。
+
+**判别量是 `cpu_ms / wall_ms`（子进程 rusage）**：
+- **墙钟长、CPU 极低** ⇒ **挂住**（等锁、等 GC 区、死循环在等）⇒ 真红，挂卡；
+- **墙钟长、CPU 也高** ⇒ **真在干活、被压慢** ⇒ 负载所致，不判、不派人；
+- **取不到 rusage**（`cpu_reading: absent`）⇒ **`unmeasured`，不判红也不判绿**——别让"取不到"落到"看起来像红"上（铁律 13）。
+
+**「有别的证据的不降级」**：`json.gc.default.prl` 的 stderr 明写 `a thread has been inside a GC region for at least 500 ms`、`no collection for 32 polls in a row` ⇒ 挂住，卡照留；`tiles.mixed_matmul.source.jit` 平时 0.2 s、那次 15 s 被杀 ⇒ 卡照留。**"比值未出"只让"没有其它证据的那几条"停在不可判，不让有证据的那几条也降级。**
