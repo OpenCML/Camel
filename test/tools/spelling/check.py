@@ -129,7 +129,7 @@ LINT_EXEMPT = {
     "scripts/law-cotangent-ports.mjs": "its probes are read back by its own signature reader",
 }
 
-# The five forms, written the way the ruling writes them. The formatter must hand them back
+# The five forms, written the way the design writes them. The formatter must hand them back
 # unchanged (it may reindent): the check is that it invents none of the old ones.
 FIXTURE = """func make(base: int) => (x: int) => int {
     return func (x: int) => int { x + base }

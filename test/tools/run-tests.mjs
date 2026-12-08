@@ -1592,7 +1592,7 @@ function parseArgs(argv) {
             // named an option this checkout does not have -- normally because the caller is newer
             // than the tree it was pointed at -- and pushing it as a target made `walkPlans` stat
             // `.../--list-cases` and throw ENOENT, which every consumer reads as "this selection
-            // could not be read". Measured: a lane cut at 0beeecb9fb, before this tree
+            // could not be read". Measured: a tree cut before this one
             // had `--list-cases`, answered the host's `[RUNNER, ...targets, '--list-cases',
             // '--tier', fast]` with a stack trace and exit 1, and `scripts/selection-cases.mjs`
             // reported `the plan loader refused this selection (exit 1)` -- a version mismatch
@@ -4676,7 +4676,7 @@ export function negativeSweepLine(counts) {
  * of reported as a plan this layer started nothing in. Six plans in this tree carry `tier = "feat"`;
  * their 96 tests have always run fast, and the accounting is the only reading that said otherwise.
  * `scripts/tier-report.mjs` prints how many entries reached a layer by which of these answers, so
- * "fast" no longer hides whether it was decided or defaulted (iron rule 6).
+ * "fast" no longer hides whether it was decided or defaulted.
  *
  * Exported because the plan inventory (`scripts/plan-inventory.mjs`) and the layer report ask the
  * same question: a second copy of this rule would drift from it.
@@ -6499,7 +6499,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
                         // `known_fail_msg` reads it, and it has to read the first part: an entry with
                         // a verification script is judged by two programs, and `verifyFailureLines`
                         // carries the second one's text here (`verification output: ...`). Measured
-                        // on the gate host at 1e01eaa0a9, by narrowing this column to the case's own
+                        // on the gate host, by narrowing this column to the case's own
                         // output and running every plan that carries a pin: the two pins of
                         // `feat.linear.effects_model_edges` stopped matching (`CTRL edge(s)`,
                         // `CTRL input(s)` -- both are lines their verifiers print), and every other

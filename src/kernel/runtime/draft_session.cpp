@@ -1780,11 +1780,12 @@ const Program *RuntimeGraphDraftSession::runCommit(
     if (!runtimeRoot_) {
         return nullptr;
     }
-    // RQ1-R7's "commit" part: how long a graph version takes to become a Program, timed where every
-    // commit starts and not per call site. A profile build reports it as the phase `commit`, which
-    // `--time-phases` writes beside the other phases; a Release build carries no phase here, so the
-    // reader finds the key only in the build that can measure it (`camel/profile/build_mode.h`).
-    // Opening it after the guard keeps a commit that does nothing out of the reading.
+    // The "commit" part of the phase table: how long a graph version takes to become a Program,
+    // timed where every commit starts and not per call site. A profile build reports it as the
+    // phase `commit`, which `--time-phases` writes beside the other phases; a Release build
+    // carries no phase here, so the reader finds the key only in the build that can measure it
+    // (`camel/profile/build_mode.h`). Opening it after the guard keeps a commit that does nothing
+    // out of the reading.
     std::optional<camel::utils::phase::Scope> commitPhase;
     if constexpr (camel::profile::kProfile) {
         commitPhase.emplace("commit");

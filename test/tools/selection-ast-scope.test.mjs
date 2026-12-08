@@ -10,7 +10,7 @@
  *
  * It also reads the three routes a change takes to a selection -- the runner's `--changed`, its
  * `--as-merge`, and the merge seat's `selectedPlans` -- for a `.cml` added under benchmarks/ (the smoke plan
- * and the AST record's plan both) and for one under internal/ (neither).
+ * and the AST record's plan both) and for one outside both (neither).
  *
  * Exit: 0 when every check holds, 1 when one does not.
  */

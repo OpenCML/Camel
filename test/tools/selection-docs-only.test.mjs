@@ -3,8 +3,8 @@
 
 // A change that touches only documents still has to select a plan.
 //
-// The failure this pins down is not a slow selection, it is an absent one: `internal/backlog.md`
-// and `internal/plans/` matched no rule, so `plansForChanges` returned null for a change made of
+// The failure this pins down is not a slow selection, it is an absent one: a record page
+// and a plan page matched no rule, so `plansForChanges` returned null for a change made of
 // those files and `--changed` widened to the whole fast layer while the merge side reported that
 // the merge selected no plan. A documentation merge could then be run against a layer three
 // hundred plans wide, or not measured at all -- and a merge that cannot be measured cannot be

@@ -1341,7 +1341,7 @@ Arrangeable termsOfOperator(camel::ops::OperId oper) {
         // no write, and this says no resource the clause reads is one a write reaches. A clause
         // that reads a draft's writable `Handle` is still pure and is still not freely
         // arrangeable -- one question, two bits, each with its own one statement
-        // (`internal/collab/pure-and-footprint-two-bits.md`).
+        // recorded where the question is asked.
         //
         // This is the answer for a caller that holds **only an operator** (`operatorArrangeable`:
         // the chain predicate of a graph, a listing). It is asked of the table because that caller

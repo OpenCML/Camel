@@ -2180,7 +2180,7 @@ void resolvePlaceForks(GraphDraft &draft) {
     // ones included"). Walking four of the five kinds was not a narrowing that stayed safe: a chain
     // end whose only way back to the statement runs along an order edge -- the edge a write to a
     // `var` leaves on the read before it, the edge a spliced body leaves on the statement after the
-    // call -- looked free when it was not. `rc04_seed72` (test/cases/opt/adb67e081) is the program
+    // call -- looked free when it was not. A case in the tree is the program
     // that showed it: the move closed a cycle through the chain end's order input, and the seal
     // then reported a cycle of inputs -- the wrong defect, at the wrong node -- where the truth was
     // that the statement has no place in that chain, and refusing the move leaves a graph the pass

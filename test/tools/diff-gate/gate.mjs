@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The two merge conditions of stage 2, as **one command each**, so that a lane can answer "did I
+ * The two merge conditions of the gate, as **one command each**, so that a lane can answer "did I
  * change behaviour?" without a reader in the loop:
  *
  *   node test/tools/diff-gate/gate.mjs --gate view      # item 2.1, the view
@@ -22,7 +22,7 @@
  *   * **one line that can be read by a program or a person.**  Everything else the comparison
  *     prints is detail; the last line is the reading:
  *
- *       [GATE 2.1 view] baseline=2576db796 lane=<sha> cases=34 output_differ=0 graph_differ=0 \
+ *       [GATE 2.1 view] baseline=<commit> lane=<sha> cases=34 output_differ=0 graph_differ=0 \
  *       differences=0 unmeasurable=0 verdict=GREEN
  *
  *     `differences` is the number the item is accepted on ("差分工具比对无差异").  Exit is 0 when it
@@ -137,7 +137,7 @@ function parseArguments(argv) {
  * An install root, read through the stamp the build writes into it (`scripts/collect-out.js`,
  * `writeBuildInfo`).  The stamp is what makes the baseline check possible at all: without it a
  * directory named `df2-base` is a hope, with it the gate can say "this baseline side is the build
- * of 2576db796, clean" before it compares anything.
+ * of the recorded commit, clean" before it compares anything.
  */
 function installOf(root, role) {
     const dir = path.resolve(root)

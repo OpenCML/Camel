@@ -39,7 +39,7 @@ const namesARule = (hit) => SHAPES.some((shape) => shape.test(hit))
 
 const hitsOf = (reason) => reason.slice(reason.indexOf(': ') + 2).split('; ')
 
-// A `.cml` change: the front-end AST record reads every `.cml` of the repository outside internal/,
+// A `.cml` change: the front-end AST record reads every `.cml` outside the record dirs,
 // which is what the every-file rule is for.
 const astReason = plansForChanges(['benchmarks/rq2/x.cml'])
 const astHits = astReason ? hitsOf(astReason.reasons[0]) : []

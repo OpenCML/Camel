@@ -101,7 +101,8 @@ Today's implementation produces the canonical quiet NaN for extrema and relu,
 f32 `0x7fc00000` / f64 `0x7ff8000000000000`, whatever the input's sign or
 payload. Tiles implements the f32 case; the merged CPU extrema implementation
 answers the same way on the tested platforms. A NaN's payload and signalling bit
-are not part of the value (design principles, floating point), so no promise is made to carry either through: a check compares
+are not part of the value (design principles, floating point), so no promise is made
+to carry either through: a check compares
 whether a value is a NaN, and the canonical pattern a test writes says only which
 cells are NaNs. This does not extend to unrelated arithmetic operations.
 

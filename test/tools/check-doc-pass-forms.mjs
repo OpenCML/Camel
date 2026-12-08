@@ -63,7 +63,7 @@
  *   * A specification written in Camel source (`f->std::opt<safe_fp: true>`) is the source
  *      spelling of a named argument, which the rule kept; only the command line changed.
  *   * `CHANGELOG.md` and the record directories are history: an entry states the release it
- *     belongs to, and `internal/` quotes the old spelling to say what happened. They are not
+ *     belongs to, and a note beside them quotes the old spelling to say what happened. They are not
  *     scanned, and every entry of that list is asserted to still be in the tree, so a class cannot
  *     keep excusing pages it no longer describes. The release log was `changes.log` until the file
  *     itself became `CHANGELOG.md`; the entry has to follow the file, because an exclusion holding
