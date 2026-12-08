@@ -226,7 +226,7 @@ TRANSFORMER4 = ModelSpec(
     weights=[spec for block in ("b1", "b2", "b3", "b4") for spec in _tf_block_weights(block)],
 )
 
-# E5-W1 upscaled variants (2026-10-02, second review): same model families scaled
+# E5-W1 upscaled variants: same model families scaled
 # into the kernel-dominated regime (single step >= 5-10 ms on the reference CPU
 # setup), to check whether the Camel-vs-PyTorch ratio from the small, dispatch-
 # overhead-dominated workloads holds at kernel scale.

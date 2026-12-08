@@ -836,7 +836,7 @@ def main() -> int:
     parser.add_argument("--trials", type=int, default=3)
     parser.add_argument("--reps", type=int, default=20)
     # Time the steady state, as for PyTorch. (FastVM once retained intermediates longer than
-    # NodeVM and needed many steps to reach steady state; since ec34de33 it polls the GC
+    # NodeVM and needed many steps to reach steady state; it polls the GC
     # slow-path flag at every call boundary and matches NodeVM's peak RSS, but warmup=40
     # keeps the measurement on the same footing as the torch baseline.)
     parser.add_argument("--warmup", type=int, default=40)

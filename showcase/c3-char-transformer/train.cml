@@ -1,6 +1,6 @@
 // C3 -- a character-level Transformer trained through the library's own reverse transform.
 //
-// The author's S2 (2026-11-02 14:00): "a small character-level Transformer (two layers, multi-head
+// The author's S2: "a small character-level Transformer (two layers, multi-head
 // attention, softmax, layer_norm, residual connections, embedding lookup, causal mask), trained
 // with the library-level `grad`".  Library-level means `stdlib/vjp.cml` -- the `vjp`/`grad` the
 // standard library writes in Camel as `transpose(split(reinterp<jvp>(f)))`, not the engine's
@@ -23,7 +23,7 @@
 //   update        one Adam step of the parameter tree against that loss (nn.adam)
 //
 // `transpose(split(reinterp<jvp>(f)))` reads a function's *parameters*: `vjp(f)(...xs)` gives
-// `(y, pullback)` and `pullback(ct)` gives one cotangent per parameter (ruling 2026-11-02 11:30).
+// `(y, pullback)` and `pullback(ct)` gives one cotangent per parameter (ruling).
 // So the loss takes the model as its first parameter -- `window_loss(m, window, targets)` -- and
 // the gradient is `pullback(1.0).0`, a value of the model's own type.  The model is a struct of
 // tensors: its zero tangent is a struct of zero tensors and its cotangent a struct of tensors.

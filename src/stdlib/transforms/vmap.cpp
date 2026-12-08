@@ -949,7 +949,7 @@ VmapGraph buildVmapGraph(
     // true of the walk and says nothing about the program. What the condition of the loop is
     // computed from is the fact that decides how far a batched loop has to go -- the same number of
     // rounds at every row, or the slowest row with the finished rows masked out (the decision of
-    // 2026-12-02 recorded in `docs/design/program-transforms/README.cn.md`) -- and neither shape is
+    // recorded in `docs/design/program-transforms/README.cn.md`) -- and neither shape is
     // built yet. The three sentences below say which shape this loop would need and that it is not
     // built; they are a reading of the tier as it stands, not a statement that the design forbids
     // the loop.
