@@ -1,8 +1,8 @@
 /**
- * `find` stops at the lowest round that answers: the rounds above it never start. The count is the
- * program's own -- a round prints one line when its condition is asked, and the program prints how
- * many rounds the space names -- so "fewer rounds began than the space has" is a reading of the
- * program and not of the clock.
+ * `find` stops at the lowest round that answers: the rounds above it never start. The program prints
+ * nothing but its answer -- the count is the scheduler's own line, `[taskflow] each '<graph>' at
+ * origin <n>: <started> of <rounds> round(s) started, <blocks> block(s), first`, which
+ * `std::prl diag=true` writes to stderr, and the entry that runs this case reads the stop there.
  *
  * The space is the thirty-two rounds `xs`, and round 3 is the one whose condition holds. The space is
  * wide on purpose: a block of rounds already running when the answer is published cannot be stopped,
@@ -11,12 +11,10 @@
  */
 
 func asked(i: int) => bool {
-    println('start ' + string(i))
     return i == 3
 }
 
 func main() sync {
     let xs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
-    println('rounds ' + string(len(xs)))
     println(find for x in xs if asked(x) do x)
 }
