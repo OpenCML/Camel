@@ -92,6 +92,7 @@ description: Camel 项目里一条实现车道（子代理）要遵守的一切�
   - `node scripts/check-process-traces-commits.mjs --root <你的树> --base origin/integration` 退出 0；
   - `node scripts/check-doc-links.mjs` 无断链。
 - **枝要干净**：一个事项一条枝；不提交只改生成物的提交（`scripts/generated-files.json` 列的那些由合并工具统一重生成，红了在交回里写一句"待合并时重生成"）；不提交读数页、记录页。同一件事的中间态合成一两笔，每笔写清做了什么、为什么；整理用非交互的 `git commit --fixup` 加 `git rebase --autosquash`，压前压后 `git diff` 必须为空；不 `reset --soft` 到会移动的引用。
+- **`internal/` 的每一页都要占一个守卫位**：`check-internal-files` 的上限是 300、`check-internal-lines` 是 85000（尖上已到 296 与 84625）。读数的正经去处是**交回**；确实需要落页时，**追加到该事项已有的那一页**，不要每次交付新开一页。要新开页（换主题、换读者）先报协调者——守卫红了是整队的红，不是你那一条的。
 - **提交说明**用单引号 here-string 写进文件再 `git commit -F <文件>`（反引号会被 PowerShell 吃掉），提交后单独跑 `git log -1 --format='%h %s'` 核对；不接 `| Select-Object`。amend 之后报新的 sha。
 - **报告**（不超过 12 行）：① 被问到的那件事的读数（必答项放第一行）② 改了什么（文件与函数）③ 改后读数 ④ `[SUMMARY]` 与真退出码，逐项写 ⑤ 阳性对照：证明没顺手放宽别的 ⑥ 提交 sha 与 `git diff --numstat` ⑦ 卡在哪，含"这件事不存在"这类结论。数字带四样（哪个群体、哪个时刻、哪个来源、哪个前提），写 `total / pass / fail / known` 带标签；两棵树上的 `[SUMMARY]` 不相加；`skip` 不等于 `pass`。改了结论当轮写"我撤回那句"并给出否掉它的读数。
 
