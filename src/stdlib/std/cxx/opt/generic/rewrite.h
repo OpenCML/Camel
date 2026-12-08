@@ -10,6 +10,7 @@
 #include "camel/core/context/context.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/operator_table.h"
+#include "camel/passes/opt/rewrite.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
@@ -31,17 +32,9 @@ namespace camel::passes::generic {
 
 using camel::runtime::gc_node_ref_t;
 
-/// The identity of an expression for the merge of two: its operator, its type, what it reads (past
-/// the gates that only forward), the region it stands in and the numeric permissions it was
-/// granted. The permissions are part of the key: two otherwise identical operations granted
-/// different permissions (design principles 7.5) may compute different bits, and merging them
-/// would give one of them permissions it was not granted, or take some away. They are not merged
-/// (docs/design/op-semantics 6.4). The node attributes are not part of the key: each attribute's
-/// key says whether two nodes that differ in it may become one and what the one keeps
-/// (attr::merge).
-using MergeKey = std::tuple<
-    std::string, camel::core::type::Type *, std::vector<gc_node_ref_t>, std::vector<gc_node_ref_t>,
-    std::vector<uint64_t>, uint8_t>;
+/// `MergeKey` and the declaration of `mergeKeyOf` are the module's public header
+/// (`camel/passes/opt/rewrite.h`); the definition of the template is here, where the walk it opens
+/// is.
 
 namespace merge_key_detail {
 
@@ -259,12 +252,8 @@ void noteSweepRemoval(camel::runtime::GCNodeKind kind);
 size_t sweepRemovalsOf(camel::runtime::GCNodeKind kind);
 void resetSweepRemovals();
 
-/// True unless `id` anchors the graph (exit, output, return, or a branch-arm head/tail).
-bool isReplaceable(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id);
-
-/// True when `to` is reachable from `from` along value or control edges (to is downstream).
-bool reaches(
-    const camel::runtime::GraphTransaction &transaction, gc_node_ref_t from, gc_node_ref_t to);
+/// `isReplaceable`, `reaches` and `replaceNode` are declared in the module's public header
+/// (`camel/passes/opt/rewrite.h`), with the reasoning behind each, and defined in this module.
 
 /**
  * The ordered nodes `id`'s value is computed from: walking up its value inputs, and the control
@@ -326,19 +315,6 @@ bool readsNoWrittenSlot(const camel::runtime::GraphTransaction &transaction, gc_
 gc_node_ref_t keepThroughValue(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t removed, gc_node_ref_t value,
     const std::function<bool(gc_node_ref_t)> &alsoGoing = {});
-
-/**
- * Replaces node `id` by `replacement` (or just removes it when `replacement` is invalid, which
- * requires `id` to have no value users) and erases it. Ordering is preserved: every user of
- * `id`, value or control, inherits `id`'s control predecessors, because a pure node on a
- * control chain still orders its dependents after the effects before it, and the ordered nodes
- * `id`'s value was computed from (calls, effects, gates that wait), because reading a value
- * orders code after its producer and a constant replacing it would not. This cannot create a
- * cycle (predecessors run before `id`, which runs before its users). The caller must ensure
- * `replacement` is not downstream of `id` (see reaches()).
- */
-void replaceNode(
-    camel::runtime::GraphTransaction &transaction, gc_node_ref_t id, gc_node_ref_t replacement);
 
 /**
  * True when `id` stands in a block's chain: one judgement of what a place in a chain is, asked by

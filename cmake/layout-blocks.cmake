@@ -105,6 +105,7 @@ set(CAMEL_LAYOUT_BLOCK_lib_std_ROOTS
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/exec
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/exec/include
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/fvm
+    ${PROJECT_SOURCE_DIR}/src/stdlib/std/fvm/include
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/gc
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/gir
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/gir/dot
@@ -258,6 +259,7 @@ set(CAMEL_LAYOUT_CATCHALL_ROOTS
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/exec
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/exec/include
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/fvm
+    ${PROJECT_SOURCE_DIR}/src/stdlib/std/fvm/include
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/gc
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/gir
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/gir/dot
