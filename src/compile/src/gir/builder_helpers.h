@@ -741,12 +741,11 @@ inline bool nodeStandsForItsRegion(node_handle_t node) {
         return false;
     }
     const runtime::GCNodeKind kind = nodeKindOf(node);
-    // The three kinds that own regions answer the same question: an each's rounds have no order
-    // among them, and the region it stands for is still a statement of the graph, so the order that
-    // would reach a node of its body is written on the each (design principles 9.7: a pass never
-    // changes which effects run).
-    if (kind != runtime::GCNodeKind::Brch && kind != runtime::GCNodeKind::Loop &&
-        kind != runtime::GCNodeKind::Each) {
+    // The kinds that own regions answer the same question: an each's rounds have no order among
+    // them, and the region it stands for is still a statement of the graph, so the order that would
+    // reach a node of its body is written on the each (design principles 9.7: a pass never changes
+    // which effects run). The kind table says which kinds those are (`ownsControlRegions`).
+    if (!runtime::ownsControlRegions(kind)) {
         return false;
     }
     const auto *draft = nodeDraftOf(node);

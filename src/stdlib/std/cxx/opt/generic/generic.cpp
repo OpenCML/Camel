@@ -1504,16 +1504,21 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
                 continue; // it already follows something in the chain
             }
             const auto *nextHeader = view.header(next);
-            // Only a statement waits. A branch, a loop and an each stand for what runs inside them,
-            // so the place they hold is the region's, and a sync edge this repair ended on one of
-            // them would state a link between a statement and a region owner rather than between
-            // two statements of one block; a plain GATE takes its wait from the block or the region
-            // it hands on. The kinds are spelled out because `carriesOrdering` answers "yes" for
-            // all four, while whether a sync edge may *end* on one is `canEndSyncEdge`'s answer
-            // (`is_chain_statement` of a node that still owns a region), and a rewrite that spliced
-            // a region away takes that answer with it: this repair is not the writer that decides.
-            if (nextHeader->kind == GCNodeKind::Brch || nextHeader->kind == GCNodeKind::Loop ||
-                nextHeader->kind == GCNodeKind::Each || nextHeader->kind == GCNodeKind::Gate ||
+            // Only a statement waits. A node that owns a region stands for what runs inside it, so
+            // the place it holds is the region's, and a sync edge this repair ended on one would
+            // state a link between a statement and a region owner rather than between two
+            // statements of one block; a plain GATE takes its wait from the block or the region it
+            // hands on. Which kinds own a region is the kind table's answer
+            // (`ownsControlRegions`); this repair also refuses to end on a GATE, which owns none:
+            // the repair hands the wait on through it rather than making it the statement that
+            // waits, so the GATE is a rule of this repair and not a kind that owns a region.
+            // `carriesOrdering` answers "yes" for all of them (the two sentences above), so it is
+            // the second gate here: whether a sync edge may *end* on one is `canEndSyncEdge`'s
+            // answer (`is_chain_statement` of a node that still owns a region), and a rewrite that
+            // spliced a region away takes that answer with it -- this repair is not the writer that
+            // decides.
+            if (camel::runtime::ownsControlRegions(nextHeader->kind) ||
+                nextHeader->kind == GCNodeKind::Gate ||
                 !camel::runtime::carriesOrdering(view, next)) {
                 continue;
             }

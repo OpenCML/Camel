@@ -1924,16 +1924,11 @@ bool waitsOnAnyEdge(const GraphDraft &draft, gc_node_ref_t from, gc_node_ref_t t
 
 /// A region owner has no computation of its own to order. An incoming wait is written on the owner;
 /// the code in its arms or parts is reached through its control region, not by an edge into it.
-///
-/// `Each` is one of these: an EACH's body and condition are regions of the graph, exactly as a
-/// LOOP's parts are (`draft_regions.cpp` reads a node's regions for `Loop` and `Each` alike), so a
-/// spliced EACH keeps the wait itself and nothing orders the code in its body from outside. Leaving
-/// it out made the inliner treat a spliced EACH as an ordinary node of the body: it took an order
-/// edge the region owner must not take, and the comprehension inside an inlined function then
-/// reached the runtime unplanned (`loop_frame.h` refused the iteration space).
-bool nodeOwnsRegions(GCNodeKind kind) {
-    return kind == GCNodeKind::Brch || kind == GCNodeKind::Loop || kind == GCNodeKind::Each;
-}
+/// An `Each` is one of these (`draft_regions.cpp` reads a node's regions for `Loop` and `Each`
+/// alike): a spliced EACH keeps the wait itself, and an EACH treated as an ordinary node of the
+/// body took an order edge the region owner must not take -- the comprehension inside an inlined
+/// function then reached the runtime unplanned (`loop_frame.h` refused the iteration space). Which
+/// kinds own regions is the kind table's answer, read through `ownsControlRegions` (`graph.h`).
 
 /// Whether the draft declares `id` a port: one of the graph's own parameters (`normPorts`,
 /// `withPorts`), one of the values it captures (`closureNodes`), or a form port of a region
@@ -1961,7 +1956,7 @@ bool declaredPort(const GraphDraft &draft, gc_node_ref_t id) {
 bool splicedBodyNeedsOrder(const GraphTransaction &transaction, gc_node_ref_t id) {
     const auto &draft             = transaction.graph();
     const DraftNodeHeader *header = draft.header(id);
-    if (header == nullptr || header->kind == GCNodeKind::Dead || nodeOwnsRegions(header->kind)) {
+    if (header == nullptr || header->kind == GCNodeKind::Dead || ownsControlRegions(header->kind)) {
         return false;
     }
     return !camel::facts::nodeIsFreelyArrangeable(draft, id);
@@ -2022,9 +2017,9 @@ void addSpliceOrderEdges(
     for (gc_node_ref_t id = static_cast<gc_node_ref_t>(slotsBefore); id < draft.nodeSlotCount();
          ++id) {
         const DraftNodeHeader *header = draft.header(id);
-        // The same question `nodeOwnsRegions` answers, asked of a live node: one list, so that a
+        // The same question `ownsControlRegions` answers, asked of a live node: one list, so that a
         // kind that gains a region (EACH did) cannot be in one copy and missing from the other.
-        const bool ownsRegion = header != nullptr && nodeOwnsRegions(header->kind);
+        const bool ownsRegion = header != nullptr && ownsControlRegions(header->kind);
         if (!draft.alive(id) || (!ownsRegion && !splicedBodyNeedsOrder(transaction, id)) ||
             controlRegionOf(draft, id) != blockRegion) {
             continue;
