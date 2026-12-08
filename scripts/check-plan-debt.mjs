@@ -6,7 +6,7 @@
 // a case is red today, on a case that runs green.
 //
 // A change cleaned six such sentences out of `test/plans/`. The two plans were
-// written on 2026-11-04 at 21:52 and 22:29 as *work owed*, the fixes
+// written as *work owed*, the fixes
 // landed hours later in the passes and not in the tests,
 // and the plan text was never revised against them, so it went on describing the world before the
 // fix: "RED TODAY, expected to be fixed" over five cases that had been green since. Cleaning those

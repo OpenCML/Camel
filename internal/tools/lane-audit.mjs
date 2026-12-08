@@ -50,7 +50,7 @@
  * develop" are not the same reading.
  *
  * "Contained in the base" is not "already published", and the difference is the one mistake that has
- * already cost this project work: on 2026-11-24 six lane branches were deleted whose content lived on
+ * already cost this project work: six lane branches were deleted whose content lived on
  * a single unmerged branch, and three of them were written up as done. A rehearsal tree is built on
  * one machine and is not on the remote yet -- the one measured here is 162 commits ahead of
  * `origin/develop` -- so every row also records whether `origin/develop` holds it, and a bucket 1 row

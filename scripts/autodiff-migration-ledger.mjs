@@ -238,7 +238,7 @@ const rowByName = new Map(rows.map((row) => [row.relative, row]))
 
 // A run of nothing is not a run where nothing passes, and a dead binary looks exactly like a clean
 // refusal -- six cases that expect exit 1 and pin no output "pass" against a compiler that never
-// started (measured 2026-11-02, a shell without LD_LIBRARY_PATH). So the detector is not the count:
+// started (measured in a shell without LD_LIBRARY_PATH). So the detector is not the count:
 // if no case produced an exit code, and if any run failed to start the binary, the instrument is not
 // moving, and an instrument that is not moving does not report a number. `pass` is printed as `n/a`,
 // the reason is said out loud, and the process exits non-zero so a gate cannot carry the number on.

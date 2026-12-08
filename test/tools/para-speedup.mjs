@@ -55,7 +55,7 @@
 //     serial-only run reds both lines (speedup 1.08, cores 0.47), and the core line is the one that
 //     cannot be fooled by a faster single thread.
 //   * the CPU time of each side is **reported, not gated**. Child CPU time is the work number (the
-//      2026-10-23 rule), but a ceiling on it would be a number taken from one quiet host's day,
+//      rule), but a ceiling on it would be a number taken from one quiet host's day,
 //      which is exactly the stored-baseline measurement. Both sides cost the same
 //     CPU time here (31,660.0 ms against 32,040.0 ms): that agreement is the evidence that the ratio
 //     compares the same work, and it is printed for a reader rather than asserted.

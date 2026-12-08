@@ -153,7 +153,7 @@
  * hashes all 227 probes on every invocation (`probes.py`), so `--update --only
  * test/cases/parse/constructs/enum.cml` re-hashes 228 lines and rewrites the whole table from them
  * -- it replaces one row and keeps the rest, and it does not read one file. Measured on the build
- * host on 2026-11-22: `wrote ... re-hashed 228 line(s), kept 4255 recorded line(s) of the 4483`
+ * host: `wrote ... re-hashed 228 line(s), kept 4255 recorded line(s) of the 4483`
  * (228 = the 227 probes + the one file; the row count changed by exactly one, `git diff --numstat`
  * read `1 1` -- the globs narrow what is re-hashed, not what is written).
  * That is the semantics inherited from `check.py`, and it is why `--update` here always names its
@@ -480,7 +480,7 @@ const CHECK = 'test/tools/parsecheck/check.py'
 if (update) {
     if (changed === null && only.length === 0) {
         // The bulk form, refused at the door. `check.py` allows it only with `--drop`, and it is
-        // what took 4,400 lines to 4,393 on 2026-11-17: a tree that is missing another lane's
+        // what took 4,400 lines to 4,393: a tree that is missing another lane's
         // `.cml` files rewrites their rows away, and the loss surfaces a layer later as
         // `frontend.ast_snapshot` red on a tree nobody touched (`agents/test.md`).
         refuse([

@@ -183,7 +183,7 @@ function remove(full, report) {
  *     `run.json` carrying a pid) is left alone and reported instead: what this module does not understand is not its to delete.
  *   * a directory whose `summary.json` records failed tests is kept whatever its age: that
  *     directory is the whole output of those tests, and a green run may have its twelve-line tail
- *     pruned while a red one is the record someone has to read (2026-11-02, the day two
+ *     pruned while a red one is the record someone has to read (the day two
  *     conclusions were drawn from a truncated fragment).
  *   * a scratch root goes when its run is gone and the root has not been touched for
  *     `scratchKeepMs`, so the root of the run that just failed is still there to read.

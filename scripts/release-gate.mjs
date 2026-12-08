@@ -140,7 +140,7 @@ const STATIC_CHECKS = [
     // (scripts/guards-baseline.json) and a count above it is reported as a new finding.
     { name: 'architecture guards: each section-7 count against its baseline (report-only)', args: ['scripts/guards.mjs'] },
     // The wheel tags a release may upload: `cp310-abi3-<platform>` with the interop extension and
-    // `py3-none-<platform>` without it (the rule, carried out 2026-11-02;
+    // `py3-none-<platform>` without it (the rule;
     // `scripts/check_wheel_tags.py --ruling`). It reads what `npm run pypi:rollup`
     // left in dist/pypi/ and prints a SKIPPED banner -- naming that command -- when the gate was
     // not run after a wheel build: this gate does not build wheels, and a fabricated pass here
@@ -154,7 +154,7 @@ const STATIC_CHECKS = [
     // reporting a proof it never took.
     // `--require-solver` is the difference between a check and a line that prints a reason and
     // exits 0: without a solver every rule is unproved, and a gate that cannot tell that from
-    // "every rule holds" is worse than no gate (see the audit of 2026-11-03). The host that runs
+    // "every rule holds" is worse than no gate (see the audit). The host that runs
     // the gate has Z3 at $HOME/.local/bin/z3, so this is reachable where it matters, and a host
     // without one now says so instead of passing.
     { name: 'rule library: every rule holds under its own numeric licence', args: ['scripts/rule-proofs.mjs', '--require-solver'] },

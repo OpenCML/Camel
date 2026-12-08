@@ -21,7 +21,7 @@
  * have a reference coming back there. The two are read together and not compared: an operator over
  * integers packs nothing to give back, so `with-give < marked` says what the programs are, not what
  * the plan missed. What a non-zero `with-give` buys is a counted position a back end can be caught
- * being short by, which is what the four-back-end readings of 2026-11-16 are taken on.
+ * being short by, which is what the four-back-end readings are taken on.
  *
  * followed by one `PLAN_REFS_BAD <case>` line per unbalanced graph. Exit 1 if anything is unbalanced
  * or a compiled case printed no table.

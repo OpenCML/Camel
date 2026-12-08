@@ -5,7 +5,7 @@
 /**
  * The old-tree probe: "the tool is newer than the tree" as something reproducible and assertable.
  *
- * On 2026-11-24 the host called `test/tools/run-tests.mjs --list-cases` on a lane cut before that
+ * The host called `test/tools/run-tests.mjs --list-cases` on a lane cut before that
  * option existed. The word became a target, `walkPlans` stat'ed `.../--list-cases`, and the run died
  * with a stack trace; `scripts/selection-cases.mjs` reported it as `the plan loader refused this
  * selection`, and the gate read it as a change that selects no plan. Two seats then gave two

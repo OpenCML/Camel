@@ -43,7 +43,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-# The transforms moved with the module: `src/stdlib/transforms/` since the 2026-11-22 move,
+# The transforms moved with the module: `src/stdlib/transforms/` since the move,
 # `modules/transforms` while it lived beside `Camel/CMakeLists.txt`. Either answers, so this check
 # reads whichever tree it is run in.
 TRANSFORMS = next(

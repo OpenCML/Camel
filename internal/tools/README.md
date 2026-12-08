@@ -328,7 +328,7 @@ everything else by construction:
 
 ```bash
 # a run creates and records
-run=$(bash internal/tools/camel-cleanup.sh init my-lane --purpose "replay of the 2026-11-23 gate" \
+run=$(bash internal/tools/camel-cleanup.sh init my-lane --purpose "replay of a gate" \
         | awk -F'\t' '$1=="runId"{print $2}')
 bash internal/tools/camel-cleanup.sh add "$run" ~/camel-work/tmp/$run/replay --kind replay-tree
 
@@ -350,7 +350,7 @@ named and left, and `-Clean` is the explicit way to reclaim it.
 "No process inside" is one snapshot of `/proc` per sweep — one `ls -l /proc/*/cwd /proc/*/exe`, which
 is 3544 links in 88 ms on the build host — not two `readlink` forks per host process per candidate
 directory. The old shape made one candidate cost the host's process count times two forks: 7.0 s per
-candidate and 290 s for a forty-candidate sweep on 2026-11-25, rising with every process anyone else
+candidate and 290 s for a forty-candidate sweep, rising with every process anyone else
 started, and stale enough by the last candidate that the reading was minutes old. The snapshot is
 taken at the first candidate that needs it; a sweep whose process table cannot be read at all keeps
 every checkout and says so, rather than reading "I could not look" as "nothing is using it". What
@@ -459,7 +459,7 @@ baseline (the remote was unreachable when it started) is exit 2. `-Repo` or the 
   `camel-gate-state.ps1#Publish-CamelGateState`: one atomic rename over the old document, a short
   retry while a reader has the file open, and then a warning and a dropped update — never an
   exception, and never the run's exit code. `camel-build.ps1` and `camel-test.ps1` used to write
-  through `Move-Item -Force`, which on 2026-11-25 threw ERROR_ALREADY_EXISTS from a progress line
+  through `Move-Item -Force`, which threw ERROR_ALREADY_EXISTS from a progress line
   after `cmake --build` had finished and reported a completed build as exit 1.
 - a run's line carries the slots as the run read them on the host: `slots` (`<build>/<test>`, the
   indexes it holds, `none` for a kind it does not — printed by the host as `HOST_SLOTS_HELD=`) and
@@ -514,7 +514,7 @@ Two git-ignored things `git worktree add` copies neither of, and the second one 
 **The settings file.** `camel-gate.local.json` is git-ignored, so a run in the new tree stops with
 exit 2 **before** it transfers anything -- it never reaches the host, so nothing is queued and no
 slot is taken. That failure looks like a lane that has not started, which is what three lanes looked
-like on 2026-11-23 until one of them said so.
+until one of them said so.
 
 **The hooks directory.** `core.hooksPath` is `.husky/_`, a path **relative to the worktree that is
 pushing**, so every worktree needs its own `.husky/_` and only the tree husky last ran in has one.

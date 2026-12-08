@@ -318,7 +318,7 @@ if (blindMode) {
       })
     }
   }
-  // Ordered by what the line does with the graph, and counted that way too. On 2026-11-24 one of
+  // Ordered by what the line does with the graph, and counted that way too. One of
   // these was a real defect -- `test/cases/opt/pass_written/check.mjs` counted a JSON document whose
   // programs then ran, and the plan was red -- and it was one `std::jgir` among seventeen `std::nvm`
   // and friends. A list that does not separate them is read as either all-scary or all-noise, and

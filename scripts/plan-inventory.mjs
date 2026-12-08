@@ -63,7 +63,7 @@ export const FAST_TARGETS = ['test/plans']
 // measurement line names them itself; the stress plans (`test/plans/stress/`) are in none either, and
 // are read only when someone names one.
 //
-// The list grew on 2026-11-24 with the 261 cases the first full fast-layer record measured over
+// The list grew with the 261 cases the first full fast-layer record measured over
 // 2 s (the reading kept in this repository's history, appendix B): a case is out of the
 // developer loop but still worth reading, so it says `tier = "slow"` and its file is named here,
 // because naming the file is what makes the release gate run it. A `slow` test outside these
@@ -704,12 +704,12 @@ const INDEX_FILES = new Set(['test/plan-selection.json'])
 // Where a reference counts: the compiler, the standard library, the modules, the tools, the tests
 // and the scripts -- the paths a gate or a plan reads a case through. A document or a report that
 // *describes* a measurement is not a reader of the workload it measured, and neither is the
-// benchmark pipeline, which is a harness of its own outside the plans. The 2026-11-22 move put every
+// benchmark pipeline, which is a harness of its own outside the plans. The move put every
 // block under `src/` (`src/kernel/`, `src/parse/`, `src/compile/`, `src/stdlib/`, `src/tools/`); the
 // layout move before it split `src/` and `include/` into four blocks and the library (`lib/`, which
 // also took `stdlib/` and `modules/`). The old names stay in the list so a checkout of any of the
 // three layouts is read the same way. `src/` is one root and not five: it holds every block since the
-// 2026-11-22 move, and listing `src/` beside `src/kernel/` would count every file of the compiler
+// move, and listing `src/` beside `src/kernel/` would count every file of the compiler
 // twice (the walk returns a list per root, and the same file under two roots is two entries).
 // The exemplars sit under `test/exemplars/`, inside `test/`, so the `test/` root reads them and
 // they are not a root of their own; the `exemplars/` name stays in the legacy set so a checkout of an

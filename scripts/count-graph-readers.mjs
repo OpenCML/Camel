@@ -9,7 +9,7 @@
 //   3a            how many places still read `GCGraph` / `GraphDraft` directly, per directory
 //   kinds-to-oper how many `Kind::Cast|Copy|Fill|Accs` references and `add*Node` builder calls
 //
-// Both were typed by hand into dispatch notes and backlog rows, and on 2026-11-24 a dispatch named
+// Both were typed by hand into dispatch notes and backlog rows, and a dispatch named
 // `src/stdlib/std/onnx` and `src/stdlib/std/tiles` -- directories that do not exist; the real ones
 // are `src/stdlib/onnx` and `src/stdlib/tiles`. `git grep -cE '...' <rev> -- <missing path>`
 // prints nothing and exits 1. So does `git grep` finding no match. The two are opposite facts --

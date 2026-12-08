@@ -40,12 +40,12 @@ import { scanDirs, ENGINE_PARTS } from './lib/source-roots.mjs'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 // The blocks the layout map files the sources under (`docs/design/architecture/layout-map.cn.md`,
 // tables A and B): the four source roots and `tools/`, every one of them under `src/` since the
-// 2026-11-22 move. The flat `src/`, `include/`, `modules/` and `stdlib/` of the tree before the move
+// move. The flat `src/`, `include/`, `modules/` and `stdlib/` of the tree before the move
 // are gone, and naming them here would be a scan of nothing.
 //
 // A root that is not there is **not** left out. This list used to filter itself with `existsSync`,
 // which reads "the root is gone" as "there is nothing wrong under the root": with `tools/` moved
-// away on 2026-11-22 the run printed `std includes: 1188 files, every standard header used is
+// away the run printed `std includes: 1188 files, every standard header used is
 // reached through its includes` and exited 0 -- 95 files dropped out of the scan and out of the
 // sentence, and the line claimed the tree had been checked. So the five are spelled here, and
 // `main` refuses (exit 2) when one of them is not in the tree, naming the root and the directory it

@@ -3,7 +3,7 @@
 # `camel-build.ps1` and `camel-test.ps1` publish `build-state.json` / `test-state.json` for the desk
 # panel, and the panel and other agents read those files constantly. The files are advisory --
 # `internal/tools/README.md`, "The panel's files": a locked or unwritable file never fails a build or
-# a plan -- but each helper wrote through `Move-Item -Force`, and on 2026-11-25 that threw
+# a plan -- but each helper wrote through `Move-Item -Force`, and that threw
 # ERROR_ALREADY_EXISTS (183, "cannot create a file when that file already exists") while a reader had
 # the destination open. The exception escaped from a progress line AFTER `cmake --build` had finished,
 # and the helper exited 1 on a build that `cmake --build . -- -n` reported as `ninja: no work to do`:

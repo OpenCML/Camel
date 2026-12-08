@@ -2438,7 +2438,7 @@ function countsAgree(declared, registered) {
 // The name at the head of a parameter (`key: K`, `...rest: U...`, `args?: (...)`, `var n: int`) is
 // what a named argument binds to, so the names on the two sides have to be the same ones at the
 // same positions -- the counts alone agree while the names drift (
-// 2026-10-24: `--verify-ops` compares the whole signature, not only the number of parameters).
+// `--verify-ops` compares the whole signature, not only the number of parameters).
 
 const BRACKETS = { '(': ')', '[': ']', '{': '}', '<': '>' }
 
