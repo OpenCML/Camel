@@ -123,7 +123,7 @@ The keys, and what each decides:
 | `sshHost` | The ssh alias or host name the gate connects to. Also what the panel shows for a host run. |
 | `sshExe`, `scpExe` | The ssh and scp programs. Default: `ssh` and `scp` from `PATH`. |
 | `stateDir` | The directory holding `build-state.json`, `test-state.json` and `run-registry.jsonl` — the three files the panel reads. |
-| `hostWorkRoot` | On the host, the directory below `$HOME` that holds one checkout per worktree name. |
+| `hostWorkRoot` | On the host, the directory below `$HOME` that holds one checkout per worktree name (that lane's sources) and, under `.slots/build-<slot>/`, one build tree per build slot: `build/` and `out/` belong to the slot, not to the lane, and every lane that takes that slot builds in it. |
 | `hostBareRepo` | On the host, the bare repository a run pushes its staging branch to. |
 | `hostClangEnv`, `hostBuildEnv`, `hostBenchEnv` | On the host, the three toolchain prefixes the run puts on `PATH`. |
 | `hostLocalBin` | On the host, the extra prefix of the run's `PATH`. |
@@ -156,7 +156,7 @@ altogether, so an unchanged re-run costs one build pass and the plan.
 | `-Path <worktree>` | Required. The worktree to send. Its branch name and its directory name decide the staging ref and the host checkout. |
 | `-Plan <target>[,...]` | One plan file or plan directory per element; a shorthand target such as `smoke` also works. Empty means "build only". A target that names no plan is refused here, before the push, with the path as it was typed and the plans nearest to it -- it is never widened into the whole fast layer. |
 | `-Entry <pattern>[,...]` | Narrow a run of named plans to the entries the patterns name (`<plan id>/<name>` or the bare name, `*` for any run of characters). A pattern that names nothing is refused by the runner with the entries nearest to it, and starts nothing: a narrowing that selects nothing is never a run of the rest. The layer is applied before the names, so a correctly spelled entry of another layer selects nothing here and is refused by name, with the layer it belongs to and the `-Tier` that reads it -- not with a missing `[SUMMARY]`. |
-| `-Jobs <n>` | The plan runner's parallel width. Default 16. |
+| `-Jobs <n>` | The plan runner's parallel width. Default 8. |
 | `-Tier <name>` | The runner's tier (`fast`, `slow`, `debug`). `debug` also makes a `-NoBuild` run check the debug install. |
 | `-Build release\|debug\|profile` | The build kind, and the spelling a reading's header prints: `release` is `Release`, `debug` is `Debug`, `profile` is `RelWithDebInfo`. Default `profile` -- the merge gate reads the diagnostics, and a Release-only gate read every one of them compiled out. A reading that names no build says `(-Build profile)` in its header, so a lane that means a Release reading has to say so. |
 | `-Config Release\|Debug\|RelWithDebInfo` | The configuration named directly instead of through `-Build`. Naming both is refused when they disagree: one build, two names for it. |
@@ -169,7 +169,7 @@ altogether, so an unchanged re-run costs one build pass and the plan.
 | `-UpdateAstHashes` | Re-record the front-end AST snapshot: runs `test/tools/parsecheck/check.py snapshot --update` on the host, before the plan, and writes `test/plans/feat/parse/golden/ast_hashes.txt` back into this tree. It is the only way a new `.cml` case reaches that record, because `-UpdateGolden` cannot (`frontend.ast_snapshot` is `tool = "python"` and the runner never passes it `--update`). Name the parse plan beside it to verify the record in the same call. The write-back refuses a record that loses a row whose `.cml` file this tree still has, and refuses a bulk re-record (no `-AstOnly`) that loses any row, so a re-record taken on a tree that is missing another lane's files cannot delete their rows. |
 | `-AstOnly <glob>[,...]` | With `-UpdateAstHashes`: name the cases the re-record rewrites. Commas split the list, so `-AstOnly 'a.cml,b.cml'` -- including what `pwsh -File` makes of `'a','b'` -- is two globs; repeating the parameter is a PowerShell binding error, and has to be written as one of those two forms. A glob that names no `.cml` of this tree is exit 2 before the push: a narrowing that selects nothing is a bulk re-record, which is exactly what the flag exists to prevent. |
 | `-AstDrop <path>[,...]` | With `-UpdateAstHashes`: a recorded path whose row this re-record may lose (a case that really is deleted). Each name is printed as it is dropped, and a name that no row was dropped for is printed too. Without it the write-back refuses the drop. |
-| `-Clean` | Delete this worktree's host checkout, build directory included, and stop. Refuses (exit 3) what lives beside the checkouts: a bare repository, and the cleanup root's own bookkeeping (`tmp/`, `.records/`). A reading is not part of the checkout: every run directory the checkout holds is copied into `~/<workroot>/.readings/<run id>/late/` first (the same save point the run writes), so the reading is still readable after the checkout it was taken in is gone. |
+| `-Clean` | Delete this worktree's host checkout -- its sources -- and stop. What a build wrote is not in the checkout: `build/` and `out/` belong to the slot the build ran in (`~/<workroot>/.slots/build-<slot>/`), and nothing reclaims those: there are three of them, one per build slot, and each is the cache the next lane in that slot reads. Refuses (exit 3) what lives beside the checkouts: a bare repository, and the cleanup root's own bookkeeping (`tmp/`, `.records/`). A reading is not part of the checkout: every run directory the checkout holds is copied into `~/<workroot>/.readings/<run id>/late/` first (the same save point the run writes), so the reading is still readable after the checkout it was taken in is gone. |
 | `-StackTrace` | Diagnostic build with assertion stack traces. Its readings do not decide green or red. |
 | `-FinishTimeoutSeconds <n>` | How long the *close* of a finished run waits, in seconds. Default 600. It counts silence after the plan's own last line (`[SPLIT]`) and nothing before it, so a quiet plan is never cut; a close that misses it keeps every reading and reports exit 7. |
 | `-StateDir <dir>` | Override the settings file's `stateDir`. |
@@ -366,7 +366,7 @@ descriptor dies -- a killed run gives its slot back with no lease, no expiry and
 daemon, no ticket, no queue file, and nothing to recover after a crash.
 
 Slot 0 of each kind is kept for the work that must not wait behind a lane: the merge seat, a
-promotion, a bisect step, a revert. Those ask for it with `-ReservedSlot` (the script's `--reserved`);
+promotion, a bisect step, a revert. Those ask for it with `-Reserved` (the script's `--reserved`);
 a lane asks without and is offered slots 1 and 2 only, so a lane run can never sit in front of the
 work everyone else waits on. When every slot a caller may take is held, the caller waits, first come
 first served, and is served when one is let go (`CAMEL_SLOT_POLL`, 5 s).

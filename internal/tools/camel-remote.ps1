@@ -29,20 +29,29 @@
 #   * streams every line back, splits the run's clock into transfer / build / plan, publishes each
 #     phase to the panel's state files, and exits with the build's or the plan's own exit code.
 #
-# The host keeps one checkout per worktree name, so its build directory stays incremental. Three
-# things keep that affordable, and they matter more as the number of worktrees grows:
+# The host keeps one checkout per worktree name for its **sources**, and one tree per **build slot**
+# for the `build/` and `out/` that a build writes (`~/<workroot>/.slots/build-<slot>/`, three of them,
+# shared by the lanes). A checkout holds no build output, so it is cheap to keep, and a slot's tree is
+# the build directory every lane that takes that slot reuses: `cmake` records the absolute path of the
+# source directory in its cache, so a slot's tree is always filled at the same path and the sources
+# are copied into it before the build. Three things keep that affordable, and they matter more as the
+# number of worktrees grows:
 #
 #   * a run whose tree is clean, whose checkout already sits on that exact commit AND whose host
 #     checkout is itself clean skips the checkout and the patch entirely -- an unchanged re-run
 #     costs one ninja pass and the plan; a host checkout left dirty by an earlier run is reset and
 #     re-patched instead, because otherwise the run silently measures the earlier run's sources;
-#   * at the start of each run the host removes the checkouts whose worktree no longer exists here
-#     (each one holds a 130-220 MB build directory), prunes day-old scratch directories under /tmp,
-#     prints the free space it has, and refuses to build under 5 GB. Under that threshold it also
-#     reclaims the checkouts no run has touched for six hours (see `reclaim_idle_checkouts`), because the
-#     alternative is that every lane waits on one lane's finished build. What it never reclaims is a
-#     checkout a run holds or is inside, a `merge-seat-*` checkout, or anything the disk guard's own
-#     bookkeeping lives in; `-DryRun` prints that list and removes nothing.
+#   * at the start of each run the host removes the checkouts whose worktree no longer exists here,
+#     prunes day-old scratch directories under /tmp, prints the free space it has, and refuses to
+#     build under 5 GB. Under that threshold it also reclaims the checkouts no run has touched for
+#     six hours (see `reclaim_idle_checkouts`), because the alternative is that every lane waits on
+#     one lane's finished build. What it never reclaims is a checkout a run holds or is inside, a
+#     `merge-seat-*` checkout, or anything the disk guard's own bookkeeping lives in; `-DryRun`
+#     prints that list and removes nothing.
+#
+#     A checkout now holds sources only: the 130-220 MB of `build/` is in a slot's tree, and there are
+#     three of those by construction. Nothing sweeps a slot's tree -- it is the cache the next lane in
+#     that slot reads, and reclaiming it would reclaim the very thing this layout exists to keep.
 #
 #     A checkout is removed only when the readings agree: for the sweep above, this machine's
 #     `git worktree list` answered and does not name it, no directory of that name is left beside
@@ -50,7 +59,9 @@
 #     per-checkout lock is free, no process's cwd or executable is inside it, it was not written in
 #     the last ten minutes). A reading that failed is never read as "gone": the run then removes
 #     nothing and says why. `internal/tools/camel-remote-cleanup.test.ps1` is the proof of that;
-#   * `-Clean` drops one checkout by name when a task is finished.
+#   * `-Clean` drops one checkout by name when a task is finished. It drops that lane's sources; the
+#     build tree belongs to the slot and stays where it is, because the next lane in that slot is
+#     what it is for.
 #
 # Exit code is the exit code of the build or of the plan run. A red checker is not in it: a reading
 # that came back is a reading, and the checker's own exit code is in its entry of the run's `checks`
@@ -716,7 +727,7 @@ param(
     # caller says which of its own runs may not wait, so a renamed seat tree cannot silently drop to
     # a lane slot. A run that does not pass it may never hold slot 0, which is also what keeps a
     # lane run from sitting in front of the work everyone else waits on.
-    [switch]$ReservedSlot,
+    [switch]$Reserved,
     # Wait for this run's checkout when another run holds it, instead of stopping at once.
     #
     # Two runs on one worktree cannot share it: the second one's build replaces `out/latest`
@@ -945,8 +956,8 @@ if (-not $ApprovedBy -and ($fullSuite -or @($Plan | Where-Object { $_ -match '(^
 $readingKind = if ($Kind) { $Kind } elseif ($AsMerge) { 'merge' } else { 'lane' }
 # This invocation's run name, made once so the host script and the fetch after it agree on it.
 $runName = New-CamelRunName
-# 1 for a run the caller declared may not queue behind a lane (see -ReservedSlot).
-$reservedSlotFlag = if ($ReservedSlot) { 1 } else { 0 }
+# 1 for a run the caller declared may not queue behind a lane (see -Reserved).
+$reservedFlag = if ($Reserved) { 1 } else { 0 }
 # Where a `-FromThisRun` fetch lands in this tree: under a directory named after this run, keeping the
 # run's relative path as its tail, so two cases of one run cannot overwrite each other and the path
 # says which run the file came from. A path without the run in it was the same for every run, and a
@@ -1921,7 +1932,7 @@ if ($astProblems.Count -gt 0) {
 $planTargetsText = ''
 # This run's slot class, for the reading's [budget] line: a run in the reserved slot (the merge
 # seat, a promotion) is not narrowed by this tool, and the line has to say which class it was.
-$budgetKind = if ($ReservedSlot) { 'reserved' } else { 'lane' }
+$budgetKind = if ($Reserved) { 'reserved' } else { 'lane' }
 $planIsGpuPlan = $false
 if ($Changed -and $Plan.Count -gt 0) {    # `-Changed` selects the plans the change touches and the plan stage runs that selection, not the
     # `-Plan` list (`$runPlan` below). Saying which of the two is being read is the whole point here.
@@ -3574,7 +3585,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
 
 # --- the test slot ------------------------------------------------------------------------
 slot_dir="`${CAMEL_SLOT_DIR:-`$HOME/camel-slots}"
-reserved_slot='$reservedSlotFlag'
+reserved_slot='$reservedFlag'
 mkdir -p "`$slot_dir" 2>/dev/null || true
 slot_first=1
 [ "`$reserved_slot" = 1 ] && slot_first=0
@@ -3586,7 +3597,18 @@ while :; do
         if flock -n 9; then
             CAMEL_SLOT_INDEX=`$slot_try
             export CAMEL_SLOT_KIND=test CAMEL_SLOT_INDEX CAMEL_SLOT_HELD=1
+            # The scratch follows the test slot, not the lane: the runner's own directories are
+            # written under it, and two runs of one lane that hold two test slots must not read each
+            # other's half-written case. Printed because the path is the reading -- an exported
+            # variable nobody prints cannot be pasted into a report.
+            export CAMEL_TEST_TMP="`$HOME/$($cfg.hostWorkRoot)/.slots/test-tmp-`$CAMEL_SLOT_INDEX"
             echo "[camel-remote] test slot `$slot_try"
+            # The plan's half of the reading. The test slot's own name in this block is
+            # `CAMEL_SLOT_INDEX` -- it is the one slot this child holds -- and reading
+            # `CAMEL_SLOT_TEST_INDEX` here would print `none` forever: that name is set by nothing
+            # in this child, which is why the second half of this line used to arrive as `none`.
+            echo "HOST_SLOTS_HELD=`${CAMEL_SLOT_BUILD_INDEX:-none}/`${CAMEL_SLOT_INDEX:-none}"
+            echo "[camel-remote] plan scratch: `$CAMEL_TEST_TMP"
             slot_taken=1
             break
         fi
@@ -5165,7 +5187,10 @@ echo "[camel-remote] libstdc++: a current build carries libs/libstdc++.so.6 and 
 # only known after the pool has handed it out: a flat 24 for every run is how two lawful builds filled
 # 48 compile jobs on a 32-core host (load 88).
 export CAMEL_HOME="`$R/out/latest"
-export CAMEL_TEST_TMP="`$HOME/$($cfg.hostWorkRoot)/$name-test-tmp"
+# The plan's scratch is not named here: it follows the **test slot** (see "the test slot" below), so
+# two runs of one lane in two test slots write their scratch under different roots and neither reads
+# the other's half-written case. Naming it per checkout here was the one name a slot tree could not
+# be shared across, which is why it went.
 # A failed test's own output is echoed to the console only under this variable
 # (test/tools/run-tests.mjs: printFailedOutput). Without it a red gate prints nothing but
 # "expected exit 0, got 1", so the gate hands back a red with no reason in it -- 
@@ -5254,12 +5279,12 @@ export CAMEL_PATCH_SHA256='$patchHash'
 # held lock when the last holder dies, so a run that is killed -- a lane's own timeout, a
 # reboot -- gives its slots back with no lease, no expiry and nothing to reap.
 #
-# Slot 0 of each kind is the reserved one. A run started with ``-ReservedSlot`` (the merge
+# Slot 0 of each kind is the reserved one. A run started with ``-Reserved`` (the merge
 # seat, a promotion, a bisect step, a revert) starts at 0; every other run starts at 1 and
 # may never take 0, so a lane cannot sit in front of the work everyone else waits on. When
 # a run finds all the slots it may take held, it waits, first come first served.
 slot_dir="`${CAMEL_SLOT_DIR:-`$HOME/camel-slots}"
-reserved_slot='$reservedSlotFlag'
+reserved_slot='$reservedFlag'
 mkdir -p "`$slot_dir" 2>/dev/null || true
 slot_first() {
     if [ "`$reserved_slot" = 1 ]; then echo 0; else echo 1; fi
@@ -5319,7 +5344,12 @@ echo "[camel-remote] run name: $runName"
 # to ``cd /``, and every plan dies with ``Cannot find module '/scripts/test.js'`` -- a reading that looks
 # like a broken tree rather than a variable that did not travel (measured, 2026-11-24).
 export R
-echo "HOST_SLOTS_HELD=`${CAMEL_SLOT_BUILD_INDEX:-none}/`${CAMEL_SLOT_TEST_INDEX:-none}"
+# Which slots this run holds, said every time that answer changes. Said once, here, before any slot is
+# taken, the line always reads `none/none`, and the tool consumes it (it becomes the registry row's
+# `slots`) so nobody sees it either way. A run's slots change twice -- the build slot at the build, the
+# test slot at the plan -- so the same line is said at those two points. It is written out twice rather
+# than as a shell function because the plan's half runs in a bash of its own, where a function of this
+# script does not exist.
 phase_mark synced
 echo '__CAMEL_REMOTE_SYNCED__'
 # --- the run is alive, and which slots it holds -----------------------------
@@ -5366,7 +5396,11 @@ if [ '$NoBuild' = 'True' ]; then
     install_found=''
     install_searched=''
     own_real=`$(cd "out/$verifyTag" 2>/dev/null && pwd -P)
-    for cand in "out/$verifyTag" "`$HOME/camel-work"/*/out/"$verifyTag"; do
+    # A `-NoBuild` run reads an install some build wrote. A build now writes it into its slot's tree
+    # (`~/<workroot>/.slots/build-<slot>/out/<tag>`), so that is a third place to look beside this
+    # tree's own `out/<tag>` and the checkouts' -- and the search has to cover it, or a lane asking
+    # for the install the last build in its slot wrote would be told there is none.
+    for cand in "out/$verifyTag" "`$HOME/camel-work"/*/out/"$verifyTag" "`$HOME/camel-work/.slots"/build-*/out/"$verifyTag"; do
         cand_real=`$(cd "`$cand" 2>/dev/null && pwd -P)
         # This tree's own out/<tag> under its absolute name is the same candidate, not a second one.
         if [ -n "`$cand_real" ] && [ -n "`$own_real" ] && [ "`$cand_real" = "`$own_real" ] && [ "`$cand" != "out/$verifyTag" ]; then
@@ -5561,6 +5595,10 @@ if [ '$NoBuild' != 'True' ]; then
     # Where the build's time goes, so a slow build arrives with its cause: ccache writes this run's
     # own statistics log (concurrent runs share the cache, so the cache's global counters cannot say
     # what one run did), and the generator's log gains one line per step this build ran.
+    # The log is written beside the **checkout**, not in the slot's tree: this line runs before the slot
+    # tree is filled (see "the slot's tree" below), so `$R` still names the checkout here, and the tool
+    # that reads the log looks for it under the checkout it transferred to. A slot's tree is copied over
+    # by the next lane in that slot, so a log left there would be read by nobody.
     export CCACHE_STATSLOG="`$R/.camel-build-ccache.log"
     rm -f "`$CCACHE_STATSLOG"
     ninja_log="`$R/build/.ninja_log"
@@ -5581,6 +5619,7 @@ if [ '$NoBuild' != 'True' ]; then
     fi
     echo "HOST_BUILD_JOBS=`$build_width"
     take_slot build 7
+    echo "HOST_SLOTS_HELD=`${CAMEL_SLOT_BUILD_INDEX:-none}/`${CAMEL_SLOT_TEST_INDEX:-none}"
     # The guard, called from inside the slot it was just given: this is the reading that says a stage
     # started through the pump is allowed, and the same call from a bare shell on the host is refused
     # (`scripts/host-slots-guard.sh`).
@@ -5588,6 +5627,47 @@ if [ '$NoBuild' != 'True' ]; then
         echo "[camel-remote] the build was refused by the guard: it is not running in a slot" >&2
         exit 3
     fi
+    # --- the slot's tree ------------------------------------------------------
+    # A build directory belongs to the slot, not to the lane's checkout: `cmake` records the absolute
+    # path of the source directory in its cache, so a build directory can only be reused by sources at
+    # that same path. So a slot keeps the tree it builds, at `~/<workroot>/.slots/build-<slot>/`: the
+    # lane's checkout is copied there -- everything but the two directories that are the slot's own,
+    # `build/` and `out/` -- and the rest of this run continues in the copy. What survives from the
+    # previous lane in this slot is `build/` and `out/`; `ccache` turns its compiles into hits.
+    #
+    # The copy is `tar`, not `rsync`: tar is on this host for certain (a run's untracked files already
+    # travel through it) and rsync is not installed everywhere here.
+    slot_tree="`$HOME/$($cfg.hostWorkRoot)/.slots/build-`${CAMEL_SLOT_BUILD_INDEX:-unknown}"
+    if [ "`$slot_tree" = "`$HOME/$($cfg.hostWorkRoot)/.slots/build-unknown" ]; then
+        echo "[camel-remote] the build slot did not say its index, so there is no slot tree to build in" >&2
+        exit 2
+    fi
+    echo "[camel-remote] build tree: `$slot_tree"
+    mkdir -p "`$slot_tree" || exit 2
+    # Everything in the slot tree that is not the slot's own build or install goes: the previous
+    # lane's sources, its test results (saved to the readings beside the checkouts when that run
+    # ended), and whatever a killed run left. `build/` and `out/` stay -- they are what the slot is.
+    for slot_entry in "`$slot_tree"/*; do
+        [ -e "`$slot_entry" ] || continue
+        case "`$slot_entry" in
+            "`$slot_tree/build"|"`$slot_tree/out") ;;
+            *) rm -rf "`$slot_entry" ;;
+        esac
+    done
+    # Which tar it is, and whether it takes --exclude, is said here rather than discovered halfway
+    # through a slot tree on a host that has another one.
+    echo "[camel-remote] copying the checkout into the slot tree with: `$(tar --version 2>/dev/null | head -n 1)"
+    tar -C "`$R" -cf - --exclude=./build --exclude=./out . | tar -C "`$slot_tree" -xf - ||
+        { echo '[camel-remote] the slot tree could not be copied from the checkout; nothing was built or planned'; exit 2; }
+    # The three names that used the checkout by path now name the slot's tree: the root the build and
+    # the plan run in, the install this run reads, and the cache's base (the source sits at the same
+    # relative place in every slot tree, so a file hashes the same whatever the lane's checkout is).
+    R="`$slot_tree"
+    export R
+    cd "`$R" || exit 2
+    export CAMEL_HOME="`$R/out/latest"
+    [ -n "`${CCACHE_BASEDIR:-}" ] && export CCACHE_BASEDIR="`$R"
+    phase_mark slot-tree
     # A cache remembers absolute paths, and this checkout can be one build older than the file such a
     # path names: a launcher the tree no longer carries stays in `build/CMakeCache.txt`, configure reads
     # the cached value instead of asking again, and nothing consults the wrapper until a unit is linked
