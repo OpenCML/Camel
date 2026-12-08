@@ -19,8 +19,9 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | Name | What the compiler says |
 |---|---|
 
-**Internal — errors** (`InternalDiag`) — 1
+**Internal — errors** (`InternalDiag`) — 2
 
+| `KernelNotInstalled` | This process has no kernel installed: a host calls camel::boot() before it builds a context. |
 | `UnknownInternalError` | An error has occurred: {0}. |
 
 **Lexical — errors** (`LexicalDiag`) — 5
@@ -315,7 +316,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `ExportedFunctionNeedsResultType` | The exported function '{0}' writes no return type. |
 | `ValueWhereTypeRequired` | The name '{0}' is a value, not a type: {1}. |
 | `BodyGivesNoValue` | The body of '{0}' gives no value, and the function declares '{1}'. |
-| `RuntimeNotInstalled` | The runtime of this process was not installed: a host calls camel::runtime::install() at startup, before the first context and before any module is loaded. |
+| `RuntimeNotInstalled` | The runtime of this process was not installed: a host calls camel::boot() at startup, before the first context and before any module is loaded. |
 
 **Semantic — warnings** (`SemanticDiag`) — 14
 
