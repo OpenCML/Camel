@@ -745,8 +745,9 @@ if (want('worker')) {
     const s = scenario({ layerMs: 120000 })
     promote('start', s.args)
     const pids = await waitForPids(s)
-    const job = status(s)
-    hardKill(job.worker.pid)
+    const job = await waitForWorker(s)
+    check('the worker is recorded before it is killed', Boolean(job.worker?.pid), `${job.phase} ${JSON.stringify(job.worker ?? null)}`)
+    if (job.worker?.pid) hardKill(job.worker.pid)
     await sleep(500)
     // Where a child dies with the parent that started it (Windows puts children in a job object that
     // ends them), the hard kill leaves nothing to clean up; elsewhere the stub and its grandchild
