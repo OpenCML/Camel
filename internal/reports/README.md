@@ -5,10 +5,12 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：3 页（`<日期>-<主题>.cn.md`）
+## 索引：5 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-12-08 | [`2026-12-08-array-reduction-counts-replacement.cn`](2026-12-08-array-reduction-counts-replacement.cn.md) — `array_reduction_kernels` 的 50 / 1：测的是什么，删 `:mark/*_arr` 之后从哪读 |
+| 2026-12-08 | [`2026-12-08-prl-each-two-spellings-inventory.cn`](2026-12-08-prl-each-two-spellings-inventory.cn.md) — two-spellings（B7 ④）依赖清单：`unordered_foreach`、`unordered_reduce`、`:mark/*_arr` |
 | 2026-12-08 | [`2026-12-08-promotion-152.cn`](2026-12-08-promotion-152.cn.md) — 晋级 152：`e6cbbdcfbc` 发布，新增红 0 |
 | 2026-12-07 | [`2026-12-07-libcamel-pass-kernels.cn`](2026-12-07-libcamel-pass-kernels.cn.md) — libcamel 的 pass 登记表：一个宏、两条表、四条登记 |
 | 2026-12-07 | [`2026-12-07-prl-each-carry-order.cn`](2026-12-07-prl-each-carry-order.cn.md) — prl-each：EACH 携带顺序，写下的词不再回退（交回） |

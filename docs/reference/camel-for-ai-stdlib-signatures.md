@@ -657,14 +657,6 @@ replace: <pattern: string, new: string> (text: string) => string
 split: <pattern: string> (text: string) => string[]
 ```
 
-**`para`** — import { ... } from para — 3 name(s)
-
-```text
-unordered_foreach: <f: (item: T) => void> (xs: T[]) => void when is_array::<T[]>()
-unordered_foreach: <f: (item: int) => void> (r: R) => void when is_same::<R, Range>()
-unordered_reduce: <f: (acc: T, item: T) => T, initial: T> (xs: T[]) => T when is_array::<T[]>()
-```
-
 **`test_support`** — import { ... } from test_support — 6 name(s)
 
 ```text
