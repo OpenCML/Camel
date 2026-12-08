@@ -96,7 +96,7 @@ A loop node is the one node whose empty `accesses` is a statement rather than an
 condition and body are regions of the same graph
 (`src/kernel/runtime/resources.cpp#Resolver::loop`), so the nodes inside them are walked like any
 other and they say what the loop touches. A loop node that also aggregated its own body would state
-one effect fact twice, which `D-1128-182` ② forbids; making it aggregate is a change to
+one effect fact twice, which is forbidden; making it aggregate is a change to
 `resourcesOf`, and with it to what the fact layer reads — another card, not this document's shape.
 
 ## Canonical documents (version 2)

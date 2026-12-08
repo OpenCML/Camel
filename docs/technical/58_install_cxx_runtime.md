@@ -6,7 +6,7 @@ an older distribution ships, and the loader refuses a binary whose version requi
 it finds does not satisfy. This note records what the install does about it, why the sentence is written
 when the install is, and what the size costs.
 
-The ruling it implements (language author, 2026-11-03 18:55) is "A, plus the C sentence": an install
+What it implements is "A, plus the C sentence": an install
 finds its own runtime, no caller exports anything, and a runtime that is too old ends the run with
 one sentence that says what is missing, what is there, and what to do.
 

@@ -80,7 +80,7 @@ Two rules follow, and code on a query or probe path has to keep them:
   tuple type (`draftStaticDataType` in `kernel/runtime/draft_session.cpp`) instead of creating an
   equal one for the size computation and another for the encoding.
 
-Since 2026-10-13/14 (graph data model, migration step 2) the type table
+Since graph data model migration step 2, the type table
 (`kernel/include/camel/core/type/intern.h`) shares types at the constructor instead of at each
 caller:
 

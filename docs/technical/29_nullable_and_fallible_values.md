@@ -111,8 +111,7 @@ does not change behaviour as long as the result is used only inside the arm.
 builds unwraps its own state slot with, where the compiler has already read the tag. A null there
 is `RuntimeDiag::NullSlotUnwrapped` — an internal error of the compiler, which is never isolated
 by `attempt` — rather than the zero slot, because a zero slot is a value of the right shape and
-the reader could not tell a slot that was never written from one that holds zero (the ruling of
-2026-11-18, `96714f465`; the reasoning is
+the reader could not tell a slot that was never written from one that holds zero (the reasoning is
 the review record).
 
 **Putting a value into the form: a call of `:op/cast`.** `TupleType::castSlotFrom` allocates the box.
