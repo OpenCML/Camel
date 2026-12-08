@@ -4411,3 +4411,11 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **16 条**：`modules.graph regions_after_inlining`、`modules.graph_facts rewrite_inline`、`modules.tiles resident_opaque_capture_pair`、`opt.algebra library.laws.graph`、`opt.camel_inline_order_edge camel_inline.two_call_sites.order_edge_and_boundary`、`opt.camel_optimize camel_optimize.rounds.{by_camel,by_cpp,max_rounds,one_round_is_not_enough}`、`opt.camel_passes camel_passes.{cse.after_inline.by_cpp,dce.by_cpp}`、`opt.cxx_isolation cxx_isolation.inline_figure1.by_cpp`、`opt.generic {fold_cast.failing_is_kept,simplify_growth_budget.table_is_not_an_owner}`、`opt.splice_place nn_grad_check.spliced_body_chain_is_one_chain`、`trans.pass_dump dump_after_each_pass`。
   **范围**：`promote` 点名的合并在 `37ebecb970..c965327f07`（`c965327f07` 生成物、`718834475c` 合 `prl-each-no-fallback`、`37ebecb970` 合 `run-script-comment`）；但 155 与 154 之间差的是 **73 笔**，所以**这 16 条最可能来自那 73 笔里的、而不是最后一笔**。
   **处置**：① 先按"已认领"记（本卡），**发布不因它停**；② 归因派一条只做这件事的车道：在 `develop 1161fe8a95` 与尖上各跑这 16 条点名（`-Entry` 点名，不是整层），先分"154 基线漏记"与"真新红"，再对 `37ebecb970..c965327f07` 逐笔 `--range` 二分；③ 不许为了让它们变绿改语义。
+
+- **`C-1208-363`（12-08，工具）：`camel-remote.ps1` 缺 `-Path` 时**静默挂起等人敲键**，不是报错**。
+  **现象**：`pwsh -File internal/tools/camel-remote.ps1 …` 不带 `-Path` 时**不报错、不输出**，停在交互式 mandatory 提示上等输入；外部症状是"本地进程 CPU 冻结（0.78 s）、无子进程、宿主无 `run.sh`、`.out` 0 字节"。一名合并位为此烧了 25 分钟，并一度按"宿主卡住/等槽"排查。
+  **根因**：`-Path` 是 `Mandatory = $true`（`L472`），`-File` 模式下 PowerShell 仍发起交互式提示，而该进程没有 stdin。
+  **处置**（工具面，归决策者那层）：非交互模式下缺必填参数**直接写 stderr 并 `exit 2`**，不发起提示。**过渡口径**：① 派工模板与文档一律写全 `-Path`（`merge-batch.mjs:173` 就是这么调的）；② 判"起不来"先看 **`.out` 是否 0 字节 + 本地进程是否 CPU 冻结**——两者同时出现就是"在等人敲键"。
+- **`C-1208-364`（12-08，流程）：卡要"开"，还要"落行"——`promote` 读的是尖上的卡表，不是 backlog**。
+  **现象**：16 条新红已开卡 `C-1208-362`（backlog 有完整描述），`promote.mjs publish` 仍拒：`refused: it found 16 new red(s), and no card on the integration tip it would build on owns …`。因为 publish 读的是 **`internal/reports/2026-12-06-promotion-reds-cards.tsv`**（`plan<TAB>entry<TAB>item`），`backlog` 里的卡不算。今晚同一形状两次（`C-1208-348` 一次、`C-1208-362` 一次）。
+  **处置**：① 卡一旦要"带着发"，**必须在同一轮把行落进那张表并推上 integration**；② 表在 `internal/reports/` 属文档面、单写者是协调者，所以合并位遇到这种拒绝，**报"要哪 16 行"给协调者**，不要自己改表；③ 落表走文档批的合并形状（`tmp` 从尖起、`--no-ff` 合、`Lane-Reading: docs-only`），推完再让合并位重发 `publish`。
