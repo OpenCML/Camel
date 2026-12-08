@@ -240,13 +240,6 @@ export const CONTEXT_KEYWORDS = [
         evidence: ['if (camel::parse::ast::typeCaseKindOfWord(word).has_value()) {'],
     },
     {
-        word: 'leaf',
-        group: 'type',
-        zh: '`match type` 的 `case` 模式里，`#` 之后的 `leaf`（`case #leaf =>`）',
-        en: 'in a `match type` case pattern: the `leaf` after a `#` (`case #leaf =>`)',
-        evidence: ['if (cur_ == TK::Identifier && tree_.tokens().text(pos_) == "leaf") {'],
-    },
-    {
         word: 'error',
         group: 'type',
         zh: '`match` 的 `case` 模式里，失败的那个 `T!` 取出来的错误：两个词的写法 `error e`',

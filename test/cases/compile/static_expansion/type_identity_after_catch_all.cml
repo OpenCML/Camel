@@ -1,0 +1,14 @@
+/**
+ * An identity pattern after `_` can never be selected: `_` already selected every type.
+ */
+
+func after_catch_all::<T>(t: T) => int {
+    return match type T {
+        case _ => 1
+        case int => 2
+    }
+}
+
+func main() sync {
+    println(after_catch_all(1))
+}

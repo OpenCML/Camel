@@ -859,6 +859,17 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
             // take a subject the guard was written to decide (`FamilyOf<int>` answered `int[5]`,
             // the default, while `is_numeric::<int>` was never asked).
             bool undecided        = false;
+            // The bindings a guard or a tag is answered with: the ones this substitution has,
+            // then the ones an earlier substitution recorded while it could not ask.
+            const auto effectiveBindings = [&](const type_bindings_t &binds) {
+                type_bindings_t effective = binds;
+                for (const auto &entry : match->pendingGuardBindings()) {
+                    if (findTypeBinding(effective, entry.first) == nullptr) {
+                        effective.push_back(entry);
+                    }
+                }
+                return effective;
+            };
             const auto guardHolds = [&](size_t arm, const type_bindings_t &binds) {
                 const std::shared_ptr<const TypeCaseGuard> &guard = match->armGuard(arm);
                 if (guard == nullptr) {
@@ -874,13 +885,8 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
                 // bindings the match carries are the ones an earlier substitution recorded while
                 // it could not run the predicate (a match with nothing left to bind is not
                 // substituted again).
-                type_bindings_t effective = binds;
-                for (const auto &entry : match->pendingGuardBindings()) {
-                    if (findTypeBinding(effective, entry.first) == nullptr) {
-                        effective.push_back(entry);
-                    }
-                }
-                const std::optional<bool> answer = evaluate(guard, subject, effective);
+                const std::optional<bool> answer =
+                    evaluate(guard, subject, effectiveBindings(binds));
                 if (!answer.has_value()) {
                     undecided = true;
                     return false;
@@ -912,6 +918,35 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
                     }
                 }
                 bool selected = (match->armShapes(arm) & shapes) != 0;
+                if (!selected) {
+                    // A tag pattern selects the types whose declaration carries the tag, and that
+                    // is a fact this layer does not read: the build answers it
+                    // (`typeCaseTagEvaluator`). An answer nobody has given yet leaves the arm
+                    // unchosen and the match waiting, as an unsettled guard does.
+                    for (const std::string &tag : match->armTags(arm)) {
+                        const TypeCaseTagEvaluator &ask = typeCaseTagEvaluator();
+                        if (!ask) {
+                            undecided = true;
+                            break;
+                        }
+                        const std::optional<bool> answer =
+                            ask(tag, subject, effectiveBindings(bindings));
+                        if (!answer.has_value()) {
+                            // A tag the build cannot name is no answer, so the arm is not taken and
+                            // the match waits. The name is read where the module's imports are
+                            // known -- the build's `visitTypeMatchNode`, which reports a name that
+                            // is no tag -- and a tag written in a type position reaches no such
+                            // reader: this layer is the only place it is seen, and here it is only
+                            // undecided.
+                            undecided = true;
+                            break;
+                        }
+                        if (*answer) {
+                            selected = true;
+                            break;
+                        }
+                    }
+                }
                 for (Type *identity : match->armIdentities(arm)) {
                     Type *pattern = substituteTypeVars(identity, bindings);
                     selected |= !containsTypeVar(pattern) && typeEquals(subject, pattern);
@@ -928,16 +963,16 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
             for (Type *param : match->paramsSpan()) {
                 params.push_back(substituteTypeVars(param, bindings));
             }
-            // A case a guard decided may be the one this substitution could not take, because the
-            // predicate is not a type: it needs a build that runs Camel, and this one may have
-            // none. The bindings are kept with the match -- they are the last thing that knows
-            // what `T` is once the type function is applied -- and the build that runs the
-            // predicate reads them (typevar.h, `typeCaseGuardEvaluator`).
-            bool guarded = false;
+            // A case a guard decided, or one whose tag only a build can answer, may be the one this
+            // substitution could not take, because neither is a type: they need a build that runs
+            // Camel. The bindings are kept with the match -- they are the last thing that knows
+            // what `T` is once the type function is applied -- and the build that answers reads
+            // them (typevar.h, `typeCaseGuardEvaluator`, `typeCaseTagEvaluator`).
+            bool waitsForBuild = false;
             for (size_t arm = 0; arm < match->armCount(); ++arm) {
-                guarded |= match->armGuard(arm) != nullptr;
+                waitsForBuild |= match->armGuard(arm) != nullptr || !match->armTags(arm).empty();
             }
-            if (guarded) {
+            if (waitsForBuild) {
                 return match->withPendingGuardBindings(
                     std::span<Type *const>(params.data(), params.size()),
                     bindings);

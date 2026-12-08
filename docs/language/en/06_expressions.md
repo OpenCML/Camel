@@ -450,7 +450,7 @@ An operation that may fail returns `T!`, handled with `!!`, `->` and `case error
 
 ### 6.8.3 `match type`
 
-`match type` selects a branch by the **shape or the identity of a type**, for generic functions (design principles 5.5): `T` is concrete when the function is instantiated, the compiler builds only the selected branch, and the other branches are neither built nor type-checked (their names are still resolved).
+`match type` selects a branch by the **shape, the tag or the identity of a type**, for generic functions (design principles 5.5): `T` is concrete when the function is instantiated, the compiler builds only the selected branch, and the other branches are neither built nor type-checked (their names are still resolved).
 
 ```
 match type type {
@@ -470,12 +470,13 @@ match type type {
 }
 ```
 
-- `struct` selects a structure; `tuple` selects an **ordinary** tuple; `array` selects every array type, whatever its elements (still a leaf for `#leaf` when no earlier case takes it); `func` selects a function type; `nullable` selects every `T?`, `fallible` every `T!`, `map` every map and `set` every set (each still a leaf for `#leaf` when no earlier case takes it); `#leaf` selects every other type (scalars, `string`, arrays, functions, `T?`, `T!`, cells, ...). `struct` and `tuple` are the two shapes of an [R3 inner node](../../design/generic-structure/README.cn.md): `T?` and `T!` are tagged tuples and, like mutable cells, fall into `#leaf`, not `tuple`.
+- `struct` selects a structure; `tuple` selects an **ordinary** tuple; `array` selects every array type, whatever its elements; `func` selects a function type; `nullable` selects every `T?`, `fallible` every `T!`, `map` every map and `set` every set. `struct` and `tuple` are the two shapes of an [R3 inner node](../../design/generic-structure/README.cn.md): `T?` and `T!` are tagged tuples and are not `tuple`. These words are the whole set of shapes: a scalar, a `string`, an array, a function, a `T?`, a `T!`, a map, a set and a cell have no shape word of their own.
+- `#tag` is a **tag pattern** (design principles 6.2): it selects the types whose **declaration carries that tag** (the declaration writes `tag name on type`), for example the `leaf` tag `tree` declares and exports: `case #leaf` selects the types whose declaration writes `#leaf`. A tag is written as a name, which may be qualified (`case #tree::leaf`); a tag nobody declares is `SemanticDiag::TagUndeclared`.
 - A type written in the pattern is an **identity pattern**: `case int`, `case Json`, `case MyStruct`, `case T`. Identity is **exact**: `case float` does not select `int` (`float` and `f64` are the same type, and so are `int` and `i64`; `int` and `i32` are not); `case f32` does not select `f64`; `case MyStruct` selects the declared name, not another structure with the same fields; `case T` substitutes the binding of `T` at the instantiation, so it selects exactly that type. Shapes and identities share one case and one `|` (`case tuple | MyStruct`), judged in the order written: a type an earlier case already selects is `SemanticDiag::StaticMatchPatternCannotMatch` in a later identity pattern.
-- `_` selects everything, like `#leaf`, and is the fallback spelling; both must be the last case. `case struct | tuple` selects either shape. `case int` before `case #leaf` is normal; after `#leaf`/`_` it is `SemanticDiag::StaticMatchUnreachableCase`.
+- `_` selects everything and is the fallback spelling; it must be the last case. `case struct | tuple` selects either shape, and a tag shares the `|` with shapes (`case struct | #leaf`). `case int` before `case _` is normal; after `_` it is `SemanticDiag::StaticMatchUnreachableCase`.
 - The type after `match type` is a type position: a `(` there is always the start of a type, so `match type () { ... }` matches the empty tuple type; a function type takes one more pair of parentheses, `match type ((x: int) => int) { ... }`. The pattern after `case` is a type position too, with the same rule: `case (int, int)` and `case ()` are tuples, and a function type is written `case ((x: int) => int)`.
 - The type name in an identity pattern is resolved here: an unknown name is `SemanticDiag::UnresolvedTypeReference`; `void` and a `typeof` expression are not a type identity, and are `SemanticDiag::StaticMatchPatternCannotMatch`. Writing the same type twice in one case is also `StaticMatchPatternCannotMatch`.
-- With no matching case the error is `SemanticDiag::StaticMatchNotExhaustive`; a case after `#leaf`/`_` is `SemanticDiag::StaticMatchUnreachableCase`. The construct compares concrete type names: `case int` or `case MyStruct` is part of it, and a scalar is named directly.
+- With no matching case the error is `SemanticDiag::StaticMatchNotExhaustive`; a case after `_` is `SemanticDiag::StaticMatchUnreachableCase`. The construct compares concrete type names: `case int` or `case MyStruct` is part of it, and a scalar is named directly.
 - The selected branch becomes straight-line code at that position; the graph has no branch node. Its value is the value of the `match type`, and an empty branch has type `void`.
 - A generic function may omit its return type: each instance gets it from the selected branch (return-type inference). A recursive call that comes back to the **same type instance** while that instance's return type is still unknown reports `SemanticDiag::GenericInstantiationCycle`; recursion with strictly smaller type arguments finishes the child instance first as usual.
 
@@ -484,11 +485,14 @@ match type type {
 **Type packs.** `ParamsOf<F>` and `WithOf<F>` are the ordinary and the `with` parameters of a function type, as a type pack; `ResultOf<F>` is its result type. `...` written before a type expression expands it once for each member of the packs it uses: `(...ParamsOf<F>)` is the tuple of the parameters of `F`, and `(...ElementOf<A>)` takes the element type of each member of `A`. The packs one expansion uses must have the same length, else it is `SemanticDiag::TypeFunctionNotApplicable`, whose message names each pack and its length. A declaration writes `::<...A>` at its head and its rest parameter as `...xs: ...A`; the call binds `A` to the pack of the types of the rest arguments, and `when ...pred::<A>()` says that every member of the pack satisfies `pred`. `zip` is declared this way: `zip::<...A>(...xs: ...A): (...ElementOf<A>)[] when ...is_array::<A>()`. A pack is taken apart too, by the rule the value level's `match` has (design principles 5.6): the case of `type Head<P> = match type P { case (W, ...Rest) => W }` binds, by position, the members it writes out, and `...Rest` binds what is left after them; `Rest` is a pack of its own, so `(...Rest)` expands it back into a tuple. The empty pack selects no case that writes a member out, because it has no first member to give that name, and a type computed from it is `SemanticDiag::TypeFunctionNotApplicable` where the program uses it, naming the pack that was empty.
 
 ```cml
+tag leaf on type   // a tag is declared, or written through the module that exports it: `#tree::leaf`
+
 func duplicate::<T>(t: T) {
     return match type T {
         case struct => (t, t)
         case tuple  => (t, t)
-        case #leaf  => (t, t)
+        case #leaf  => (t, t)   // a type whose declaration carries `leaf` is one leaf
+        case _      => (t, t)
     }
 }
 ```

@@ -139,13 +139,16 @@ enum class BranchKind : uint8_t { Cond, NullThen, ErrorThen, LogicalAnd, Logical
 enum class CaseType : uint8_t { Value, True, Else, Bind, Error, Enum };
 
 /// What a `match type` case selects, in the same order as the AST (design principles 5.5, R3).
-/// Struct, Tuple, Func, Leaf and Wildcard are shapes and a TCASE holds a mask of them:
+/// Struct, Tuple, Func and Wildcard are shapes and a TCASE holds a mask of them:
 /// `case struct | tuple` selects either. Identity (`case int`, `case T`) is not a shape: the
-/// TCASE holds the type to compare the subject with, exactly, in a separate list.
+/// TCASE holds the type to compare the subject with, exactly, in a separate list. A tag pattern
+/// (`case #leaf`) names no shape either: the TCASE holds the tag's name in a list of its own
+/// (design principles 6.2).
 enum class TypeCaseKind : uint8_t {
-    Struct   = 0,
-    Tuple    = 1,
-    Leaf     = 2,
+    Struct = 0,
+    Tuple  = 1,
+    /// The number 2 belonged to the retired shape word `#leaf`, and the numbering of the other
+    /// shapes is the one the type layer reads (`typeCaseBit`, `typeShapeBits`). It stays out.
     Wildcard = 3,
     Func     = 4,
     Identity = 5,
@@ -153,7 +156,10 @@ enum class TypeCaseKind : uint8_t {
     Nullable = 7,
     Fallible = 8,
     Map      = 9,
-    Set      = 10
+    Set      = 10,
+    /// A tag pattern (`case #leaf`): not a bit, and a TCASE keeps the name in a list of its own,
+    /// which `Node::typeCaseTagAt` reads.
+    Tag = 11
 };
 inline constexpr uint16_t typeCaseBit(TypeCaseKind kind) {
     return static_cast<uint16_t>(1u << static_cast<uint8_t>(kind));

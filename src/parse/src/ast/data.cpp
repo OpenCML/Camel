@@ -76,8 +76,6 @@ std::string to_string(TypeCaseKind kind) {
         return "struct";
     case TypeCaseKind::Tuple:
         return "tuple";
-    case TypeCaseKind::Leaf:
-        return "#leaf";
     case TypeCaseKind::Wildcard:
         return "_";
     case TypeCaseKind::Func:
@@ -94,6 +92,9 @@ std::string to_string(TypeCaseKind kind) {
         return "set";
     case TypeCaseKind::Identity:
         return "type";
+    case TypeCaseKind::Tag:
+        // The name is the pattern's, not the kind's: `TypeCaseLoad::geneCode` writes it.
+        return "#tag";
     default:
         ASSERT(false, "Unknown TypeCaseKind");
         return "unknown";
@@ -229,9 +230,13 @@ const std::string TypeCaseLoad::geneCode() const {
             result += " | ";
         }
         const TypeCasePattern &pattern = patterns_[i];
-        result += pattern.kind == TypeCaseKind::Identity && pattern.type != nullptr
-                      ? pattern.type->load()->geneCode()
-                      : to_string(pattern.kind);
+        if (pattern.kind == TypeCaseKind::Identity && pattern.type != nullptr) {
+            result += pattern.type->load()->geneCode();
+        } else if (pattern.kind == TypeCaseKind::Tag) {
+            result += "#" + pattern.tag;
+        } else {
+            result += to_string(pattern.kind);
+        }
     }
     return result + " =>";
 }

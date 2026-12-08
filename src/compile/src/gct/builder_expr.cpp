@@ -2131,13 +2131,29 @@ node_ptr_t Builder::visitMatchType(const AST::node_ptr_t &ast) {
         const auto &caseLoad = caseAst->loadAs<AST::TypeCaseLoad>();
         uint16_t patterns    = 0;
         std::vector<Type *> identities;
+        std::vector<std::string> tags;
         bool catchAll        = false;
         bool unreachableSeen = false;
-        // A guarded `_` or `#leaf` selects the types its predicate holds for, so a case after it
-        // is reachable (design principles 5.5).
+        // A guarded `_` selects the types its predicate holds for, so a case after it is
+        // reachable (design principles 5.5).
         const bool guarded = AST::typeCaseGuardOf(caseAst) != nullptr;
         for (const AST::TypeCasePattern &pattern : caseLoad->patterns()) {
             const GCT::TypeCaseKind kind = static_cast<GCT::TypeCaseKind>(pattern.kind);
+            if (kind == GCT::TypeCaseKind::Tag) {
+                // A tag pattern selects the types whose declaration carries the tag. The case keeps
+                // the name as it is written: what the name stands for is read where the module's
+                // imports are known (gir/builder_static.cpp reports a name that is no tag there).
+                // The same name written twice in one case selects nothing extra, as a shape word
+                // written twice does not.
+                if (catchAll && !unreachableSeen) {
+                    diags_->of(SemanticDiag::StaticMatchUnreachableCase)
+                        .at(caseAst->load()->tokenRange())
+                        .commit("this case");
+                    unreachableSeen = true;
+                }
+                tags.push_back(pattern.tag);
+                continue;
+            }
             if (kind == GCT::TypeCaseKind::Identity) {
                 Type *patternType = visitType(pattern.type);
                 if (patternType == nullptr) {
@@ -2167,7 +2183,7 @@ node_ptr_t Builder::visitMatchType(const AST::node_ptr_t &ast) {
                     }
                 }
                 if (catchAll && !unreachableSeen) {
-                    // `#leaf` and `_` select every type, so nothing after them can be selected.
+                    // `_` selects every type, so nothing after it can be selected.
                     diags_->of(SemanticDiag::StaticMatchUnreachableCase)
                         .at(caseAst->load()->tokenRange())
                         .commit("this case");
@@ -2177,12 +2193,11 @@ node_ptr_t Builder::visitMatchType(const AST::node_ptr_t &ast) {
                 continue;
             }
             patterns |= typeCaseBit(kind);
-            if (!guarded &&
-                (kind == GCT::TypeCaseKind::Leaf || kind == GCT::TypeCaseKind::Wildcard)) {
+            if (!guarded && kind == GCT::TypeCaseKind::Wildcard) {
                 catchAll = true;
             }
         }
-        node_ptr_t caseNode = tree_->makeTypeCase(patterns, identities);
+        node_ptr_t caseNode = tree_->makeTypeCase(patterns, identities, tags);
         setOriginFromAst(
             context_,
             caseNode,

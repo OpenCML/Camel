@@ -49,13 +49,15 @@ enum class DataType {
 };
 
 /// What a `match type` case selects (design principles 5.5, R3): the shape of a type
-/// (a structure, an ordinary tuple, a function, an array, a `T?`, a `T!`, a map, a set, every leaf,
-/// or anything) or its identity
-/// (`case int`, `case MyStruct`, `case T`).
+/// (a structure, an ordinary tuple, a function, an array, a `T?`, a `T!`, a map, a set, or
+/// anything), the tag its declaration carries (`case #leaf`, design principles 6.2), or its
+/// identity (`case int`, `case MyStruct`, `case T`).
 enum class TypeCaseKind : uint8_t {
-    Struct   = 0,
-    Tuple    = 1,
-    Leaf     = 2,
+    Struct = 0,
+    Tuple  = 1,
+    /// The number 2 belonged to the retired shape word `#leaf`; it is kept out so that the
+    /// numbers of the other shapes, which reach the type layer as bits (`typeCaseBit`), do not
+    /// shift. A tag pattern is not a shape and occupies no bit (see `tag`).
     Wildcard = 3,
     Func     = 4,
     Identity = 5,
@@ -63,7 +65,10 @@ enum class TypeCaseKind : uint8_t {
     Nullable = 7,
     Fallible = 8,
     Map      = 9,
-    Set      = 10
+    Set      = 10,
+    /// A tag pattern (`case #leaf`): the name in `TypeCasePattern::tag`, which selects the types
+    /// whose declaration carries that tag.
+    Tag = 11
 };
 
 std::string to_string(TypeCaseKind kind);
@@ -219,17 +224,19 @@ class TypeMatchLoad : public DataLoad {
 };
 
 /// One pattern of a `match type` case. `kind` is a shape, or Identity with the type written
-/// in `type` (a TypeLoad): `case int`, `case f32[..]`, `case T`.
+/// in `type` (a TypeLoad): `case int`, `case f32[..]`, `case T`. A Tag pattern names no type:
+/// `tag` holds the tag's name as written, plain or qualified (`leaf`, `tree::leaf`).
 struct TypeCasePattern {
     TypeCaseKind kind = TypeCaseKind::Wildcard;
     node_ptr_t type; // Identity only
+    std::string tag; // Tag only
 };
 
 /// One case of `match type`; the body is child [0], and a guard written `when c` is child [1].
 /// The patterns are kept in the load because
-/// they are shapes and types, not expressions: the shapes select a kind, and an identity
-/// pattern keeps the type it names so the graph builder can resolve it (and report an unknown
-/// name) where the declaration is read.
+/// they are shapes, tags and types, not expressions: a shape selects a kind, a tag pattern keeps
+/// the tag's name, and an identity pattern keeps the type it names so the graph builder can
+/// resolve it (and report an unknown name) where the declaration is read.
 class TypeCaseLoad : public DataLoad {
   public:
     explicit TypeCaseLoad(std::vector<TypeCasePattern> patterns)

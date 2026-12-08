@@ -2089,6 +2089,37 @@ class Builder {
     std::optional<bool> caseGuardAnswer(
         const std::shared_ptr<const camel::core::type::TypeCaseGuard> &guard,
         camel::core::type::Type *subject, const camel::core::type::type_bindings_t &bindings) const;
+    /// Whether the declaration of `type` carries the tag `tagId`: the fact is written where the
+    /// type is declared, so a type declared in another module answers in that module's facts. A
+    /// type with no declaration -- a builtin scalar, a tuple, an array -- carries no tag.
+    bool typeCarriesTag(camel::core::type::Type *type, camel::core::tag::TagId tagId) const;
+    /// The answer of a tag pattern for the type layer: true, false, or nothing when this build
+    /// cannot say (a name it cannot resolve). Installed for as long as this build compiles
+    /// (TagScope).
+    std::optional<bool> caseTagAnswer(
+        const std::string &tag, camel::core::type::Type *subject,
+        const camel::core::type::type_bindings_t &bindings);
+    /// Makes this builder the one the type layer asks whether a type carries a tag, and puts the
+    /// previous one back when it goes out of scope. Beside GuardScope and for the same reason: the
+    /// type layer selects a `match type` case with no builder in hand.
+    class TagScope {
+      public:
+        explicit TagScope(Builder &self) : previous_(camel::core::type::typeCaseTagEvaluator()) {
+            camel::core::type::typeCaseTagEvaluator() =
+                [&self](
+                    const std::string &tag,
+                    camel::core::type::Type *subject,
+                    const camel::core::type::type_bindings_t &bindings) {
+                    return self.caseTagAnswer(tag, subject, bindings);
+                };
+        }
+        ~TagScope() { camel::core::type::typeCaseTagEvaluator() = previous_; }
+        TagScope(const TagScope &)            = delete;
+        TagScope &operator=(const TagScope &) = delete;
+
+      private:
+        camel::core::type::TypeCaseTagEvaluator previous_;
+    };
     /// Makes this builder the one the type layer asks for case guards, and puts the previous one
     /// back when it goes out of scope. Nested builds (a predicate's instance inside the selection
     /// that asks for it) each answer for themselves.
@@ -3318,7 +3349,10 @@ class Builder {
         const char *originKind);
     /// `t.[key]`: the field or tuple element is chosen at compile time.
     node_handle_t visitStaticAccessNode(const GCT::node_ptr_t &gct);
-    bool typeCaseMatches(Type *subject, const GCT::node_ptr_t &caseNode) const;
+    /// Whether the case `caseNode` selects `subject`: its shapes, the tags its declaration carries,
+    /// and the types it names by identity. Reading a tag's name needs the module's imports, so this
+    /// is not a const question even though it changes nothing.
+    bool typeCaseMatches(Type *subject, const GCT::node_ptr_t &caseNode);
 
     /// Whether a name read in a case body that is not selected names something. It walks the
     /// same layers as visitDRefNode, but builds no node and checks no type (step 1, Q10).

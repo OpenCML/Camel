@@ -3,7 +3,10 @@
 
 /**
  * The parameter-tree library written in Camel (design principles 13.5): a tree is a value made
- * of nested structs and tuples, and everything else is a leaf.
+ * of nested structs and tuples, and everything else is a leaf. A type whose declaration is
+ * written `#leaf` (`tag leaf on type`, design principles 6.2) is a leaf as a whole, whatever it
+ * is made of: the tag is how a program says that a value of the type is one thing to walk, and
+ * not a place where its fields live.
  *
  * `tree_paths`, `tree_map`, `tree_reduce` and `tree_unzip` are written here, with `match type`,
  * `static for`/`static loop`, `fields`, `indices`, `typeof` and rest parameters: the walk is
@@ -22,13 +25,20 @@
  * root's own path is the empty string. The path values are ordinary strings, so the result is
  * the same tree with a `string` at every leaf.
  */
+/// The tag a declaration writes to be a leaf: `tag leaf on type` in the module that declares the
+/// type (design principles 6.2). It is this module's to declare and export, so that a program
+/// names it as `tree::leaf` or, importing this module's tags, as `#leaf`.
+export tag leaf on type
+
 /// The path of every leaf, as a tree of the same shape. `here` is the path of `t` itself; the
 /// caller leaves it out.
 /// @example tree_paths({ a: 1, b: (2, 3) })    // { a: 'a', b: ('b.0', 'b.1') }
 export func tree_paths::<T>(t: T, here: string = '') {
     return match type T {
+        // A type the program marked `leaf` is one leaf, however it is built.
+        case #leaf => here
         // `T { ... }`: the result has the field names and the kind of `T`, and a string at each
-        // one. The old spelling needed one branch for structs and one for tuples.
+        // one.
         case struct | tuple => T { static for n, _ in fields T do tree_paths(t.[n], dotted(here, n)) }
         case _ => here
     }
@@ -47,6 +57,7 @@ func dotted(a: string, b: string) => string {
 with <f: F>
 export func tree_map::<T, F>(t: T, ...ts) {
     return match type T {
+        case #leaf => f(t, ...(static for j in indices ts do ts.[j]))
         case struct | tuple => T { static for n, _ in fields T do tree_map<f>(t.[n], ...(static for j in indices ts do ts.[j].[n])) }
         case _ => f(t, ...(static for j in indices ts do ts.[j]))
     }
@@ -57,6 +68,7 @@ export func tree_map::<T, F>(t: T, ...ts) {
 with <f: (acc: R, leaf: A) => R>
 export func tree_reduce::<T, R, A>(t: T, init: R) => R {
     return match type T {
+        case #leaf => f(init, t)
         case struct | tuple => static loop a = init for n, _ in fields T do tree_reduce<f>(t.[n], a)
         case _ => f(init, t)
     }
@@ -80,6 +92,7 @@ func first_field::<T>() => string {
 /// (a fold of `first_field`), used as the key of both trees.
 func first_leaf::<R, S>(r: R, s: S) {
     return match type S {
+        case #leaf => r
         case struct | tuple => first_leaf(r.[first_field::<S>()], s.[first_field::<S>()])
         case _ => r
     }
@@ -88,6 +101,7 @@ func first_leaf::<R, S>(r: R, s: S) {
 /// The tree of one component of the leaf tuples: `j` names the component everywhere.
 func unzip_at::<R, S>(r: R, s: S, constas j: string) {
     return match type S {
+        case #leaf => r.[j]
         case struct | tuple => S { static for n, _ in fields S do unzip_at(r.[n], s.[n], j) }
         case _ => r.[j]
     }

@@ -76,6 +76,14 @@ std::string typePatternText(const GCT::node_ptr_t &caseNode) {
         }
         text += entry.word;
     }
+    // A tag pattern is written the way the program writes it, `#leaf`: it is not one of the shape
+    // words and has no place in that table.
+    for (size_t i = 0; i < caseNode->typeCaseTagCount(); ++i) {
+        if (!text.empty()) {
+            text += " | ";
+        }
+        text += "#" + caseNode->typeCaseTagAt(i);
+    }
     for (size_t i = 0; i < caseNode->typeCaseTypeCount(); ++i) {
         if (!text.empty()) {
             text += " | ";
@@ -495,7 +503,7 @@ void Builder::walkStaticBodyNames(
     }
 }
 
-bool Builder::typeCaseMatches(Type *subject, const GCT::node_ptr_t &caseNode) const {
+bool Builder::typeCaseMatches(Type *subject, const GCT::node_ptr_t &caseNode) {
     const uint16_t patterns = caseNode->typeCasePatterns();
     const bool isStruct     = subject->code() == TypeCode::Struct;
     const bool isTuple      = subject->code() == TypeCode::Tuple && tree::isInternal(subject);
@@ -511,8 +519,13 @@ bool Builder::typeCaseMatches(Type *subject, const GCT::node_ptr_t &caseNode) co
     if (isTuple && (patterns & typeCaseBit(GCT::TypeCaseKind::Tuple)) != 0) {
         return true;
     }
-    if ((patterns & typeCaseBit(GCT::TypeCaseKind::Leaf)) != 0 && !isStruct && !isTuple) {
-        return true;
+    // A tag pattern selects the types whose declaration carries the tag (design principles 6.2),
+    // and the fact is read where that declaration is written.
+    for (size_t i = 0; i < caseNode->typeCaseTagCount(); ++i) {
+        const std::optional<camel::core::tag::TagId> tagId = tagNamed(caseNode->typeCaseTagAt(i));
+        if (tagId.has_value() && typeCarriesTag(subject, *tagId)) {
+            return true;
+        }
     }
     // An identity pattern is exact -- `case float` does not select `int`, `case f32` does
     // not select `f64` -- except for an open-rank array: `T[..]` selects an array of any
@@ -589,17 +602,30 @@ node_handle_t Builder::visitTypeMatchNode(const GCT::node_ptr_t &gct) {
             const auto &caseNode = gct->at(i + 1);
             GUARD(caseNode->type() == GCT::NodeKind::TCASE, "A case of match type is a TCASE.");
             const uint16_t patterns = caseNode->typeCasePatterns();
-            // A guarded `_` or `#leaf` selects the types its predicate holds for, not every type,
-            // so a case written after it is reachable (design principles 5.5).
+            // A guarded `_` selects the types its predicate holds for, not every type, so a case
+            // written after it is reachable (design principles 5.5). A tag pattern selects nothing
+            // of the sort: it selects the types a declaration marked, so a case after it may
+            // still be needed.
             const bool guarded = tree_->caseGuardOf(caseNode) != nullptr;
             const bool catchesAll =
-                !guarded && (patterns & (typeCaseBit(GCT::TypeCaseKind::Leaf) |
-                                         typeCaseBit(GCT::TypeCaseKind::Wildcard))) != 0;
+                !guarded && (patterns & typeCaseBit(GCT::TypeCaseKind::Wildcard)) != 0;
             if (catchesAll && i + 1 < caseCount) {
                 diags_->of(SemanticDiag::StaticMatchUnreachableCase)
                     .atOrigin(caseNode->origin())
                     .commit(typePatternText(caseNode));
                 throw BuildAbortException();
+            }
+            // A tag pattern selects the types whose declaration carries the tag, so each name has
+            // to name a tag this module declares or imports (design principles 6.2). The name is
+            // kept as written until here: the module tree builds types without resolving imports.
+            for (size_t k = 0; k < caseNode->typeCaseTagCount(); ++k) {
+                const std::string &tag = caseNode->typeCaseTagAt(k);
+                if (!tagNamed(tag).has_value()) {
+                    diags_->of(SemanticDiag::TagUndeclared)
+                        .atOrigin(caseNode->origin())
+                        .commit(tag);
+                    throw BuildAbortException();
+                }
             }
             // An identity pattern must name a type by the time the case is selected: a type
             // variable of the pattern that the instance does not bind cannot match anything.
@@ -635,7 +661,7 @@ node_handle_t Builder::visitTypeMatchNode(const GCT::node_ptr_t &gct) {
                     throw BuildAbortException();
                 }
                 // A shape an earlier case selects covers whole families: `case struct` before
-                // `case Point` makes the latter dead, exactly as `case #leaf` before it does.
+                // `case Point` makes the latter dead.
                 const bool isStruct = pattern->code() == TypeCode::Struct;
                 const bool isTuple =
                     pattern->code() == TypeCode::Tuple && tree::isInternal(pattern);

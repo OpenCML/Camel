@@ -91,6 +91,27 @@ inline TypeCaseGuardEvaluator &typeCaseGuardEvaluator() {
     return evaluator;
 }
 
+/**
+ * What answers a tag pattern of a `match type` case (`case #leaf => ...`, design principles 6.2).
+ * Whether a type carries a tag is the declaration's fact -- the tag registry and the module that
+ * declares the type -- and this layer reads neither; the build does, and installs this evaluator
+ * for as long as it is compiling, exactly as it installs `typeCaseGuardEvaluator`. Keeping the
+ * answer here rather than in the type layer is also what makes the two answers one: the build that
+ * asks about a type in a type function is the build that selects the case in a body.
+ *
+ * The answer is true (the type carries the tag), false (it does not, and the match goes on with
+ * the case written after it), or nothing when no build can answer -- which leaves the `match type`
+ * waiting, as an unsettled guard does, rather than taking a case the program did not ask for.
+ */
+using TypeCaseTagEvaluator = std::function<std::optional<bool>(
+    const std::string &tag, Type *subject, const type_bindings_t &bindings)>;
+
+/// The evaluator in force on this thread; empty outside a build.
+inline TypeCaseTagEvaluator &typeCaseTagEvaluator() {
+    static thread_local TypeCaseTagEvaluator evaluator;
+    return evaluator;
+}
+
 /// A parameter of a type function that takes a compile-time value rather than a type (design
 /// principles 5.4, 5.6): the name the body reads where an extent stands, the type the declaration
 /// gives it, and the value a use takes when it leaves the position out (design principles 4.4).

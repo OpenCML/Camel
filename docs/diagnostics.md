@@ -4483,7 +4483,7 @@ No case of this 'match type' selects the type '{0}'.
 **Help**
 
 ```text
-The cases name shapes: 'struct', 'tuple', 'func', '#leaf' (every type that is not a structure or an ordinary tuple, including 'T?' and 'T!'), '_' for every type, and a type's identity ('int', 'MyStruct', T). Add the case for this type, or end with '#leaf' or '_'.
+The cases name shapes: 'struct', 'tuple', 'func', 'array', 'nullable', 'fallible', 'map', 'set', '_' for every type, a tag its declaration carries ('#leaf'), and a type's identity ('int', 'MyStruct', T). Add the case for this type, or end with '_'.
 ```
 
 **Example** (`test/cases/compile/static_expansion/match_type_exhaustive.cml`, run as `camel test/cases/compile/static_expansion/match_type_exhaustive.cml`)
@@ -4518,21 +4518,21 @@ The case '{0}' selects every type the cases after it could select.
 **Help**
 
 ```text
-'#leaf' and '_' select every type, so they must be the last case of a 'match type'. An identity pattern that repeats a type an earlier case already selects is the same kind of dead case.
+'_' selects every type, so it must be the last case of a 'match type'. An identity pattern that repeats a type an earlier case already selects is the same kind of dead case.
 ```
 
 **Example** (`test/cases/compile/static_expansion/match_type_unreachable.cml`, run as `camel test/cases/compile/static_expansion/match_type_unreachable.cml`)
 
 ```camel
-func after_leaf::<T>(t: T) => int {
+func after_catch_all::<T>(t: T) => int {
     return match type T {
-        case #leaf => 1
+        case _ => 1
         case struct => 2
     }
 }
 
 func main() sync {
-    println(after_leaf(1))
+    println(after_catch_all(1))
 }
 ```
 

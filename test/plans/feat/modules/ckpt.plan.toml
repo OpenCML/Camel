@@ -33,6 +33,16 @@ expect_stdout_exact = "{ w: w, block: (block.0, block.1) }\n(3.0, 4.0, 5.0)\n{ w
 timeout_ms = 10000
 
 [[tests]]
+name = "tree_leaf_tag_makes_a_type_one_leaf"
+desc = "The `leaf` tag `tree` declares and exports is what says a type is one leaf of the tree: a structure whose declaration writes `#tree::leaf` is not walked into (`tree_paths` gives the path of the value itself), and the same structure without the tag is walked field by field."
+kind = "behavior"
+case = "../../../cases/modules/tree_leaf_tag.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "whole\n{ x: whole.x, y: whole.y }\n"
+timeout_ms = 10000
+
+[[tests]]
 name = "tree_is_a_camel_library_not_a_native_module"
 desc = "The dead-code guard: `inspect --ops` on a program importing both names lists `tree_leaves` among the operators of the native `ckpt` module, no operator of a module `tree`, and none of the three tree operations the library now expands from its Camel bodies. A surviving native `tree.cmo` would be listed here (and would shadow `stdlib/tree.cml` in the same directory)."
 kind = "behavior"

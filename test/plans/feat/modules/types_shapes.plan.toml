@@ -6,7 +6,7 @@ desc = "The shapes `match type` names beside struct, tuple and func (array, null
 
 [[tests]]
 name = "types_shapes.values"
-desc = "Each shape word selects exactly its family (an array of any rank, `T?`, `T!`, a map, a set), a struct, a tuple and a function keep theirs, a scalar is a leaf, `#leaf` still takes every type no shape took, and the predicates agree. Four schedulers."
+desc = "Each shape word selects exactly its family (an array of any rank, `T?`, `T!`, a map, a set), a struct, a tuple and a function keep theirs, a scalar is a leaf, `_` takes every type no shape took, and the predicates agree. Four schedulers."
 kind = "behavior"
 case = "../../../cases/modules/types/shapes.cml"
 args = ["${case}", "${backend}"]
