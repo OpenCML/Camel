@@ -4319,3 +4319,19 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   - `unmeasured`：超时但宿主**没有 CPU 读数**（`cpu_reason` 说明为什么）⇒ **既不判红也不判绿**，记录与日志各留一句。
   **这条的形状**：**拆成四类之前，"真挂住"在晋级里没有眼睛**——所有被宿主结束的东西只有一条路：看起来像失败或看起来像超时。**现在 `crashed` 与 `hung` 有了名字和各自的挡线，而 `hung` 能不能真被看见取决于 `C-1208-334` 那条缺口（超时取不到 `cpu_ms` ⇒ 只能落 `unmeasured`）**——**所以那张卡比这张更重要。**
   **记录一处"说明与实现对不上"**：这个入口的 `desc` 与卡的旧措辞仍写着 `SIGXCPU` / "resource limit passed on rerun" 那套词，**与实际落地的四种读法不符**；已按实际口径改写（见上），**旧词全删**——`SIGXCPU` 这条推理早已由 `C-1208-...` 更正过（`24` 是"被杀条数"，不是"信号 24"，全树没有 `RLIMIT_CPU`）。
+
+- **`C-1208-337`（12-08，自测）：「尖上自检红 11 项」不存在——那 11 行 `[FAIL]` 是自测有意造出来的绿；真判词是 `--- problems ---` 之后 5 条**。合并位报"11 项红"，我据此开卡；三条机械证据把它拆掉：
+  1. **`(Select-String 'expected exit' test/tools/selftest/run.mjs).Count → 0`** ⇒ 他贴的 `[INFO] expected exit 0, got exit 1` **不可能是判词**，那是运行器逐条用例的日志层；
+  2. **输出里 `[FAIL]` 恰好 11 行，是设计出来的**：`2 strict + 6 knownfail`（`<invalid plan>`）`+ failing_pass + ends_arrived + waits_on`，**每一行都由 `run.mjs:529/532/1544/477/489` 断言必须存在**；
+  3. **真判词只在输出末尾 `--- problems ---` 之下**，实测 **5 条**。
+  **⇒ 两条归纳作废**："11 项红"与"8 条同源"（`no_msg` 的一处措辞改动只会产生 **1** 条判词 `known_fail gate: missing-msg was not refused by name`，**"措辞变了"与"八条"互斥**）。
+  **5 条的真身**：`plan-selection` 2（`3 tracked file(s) match no rule`、`19 plan file(s) no case path selects`）、`cuda visibility` 2（`53 vs 46`、`34 vs 17`）、`a tight bound under a quiet host (load 3 of 8) is a red, not exit 0` 1。
+  **读法（写进 `standing-rulings` 同族）**：**"自检红了几条"只数 `problems` 数组，不数输出里的 `[FAIL]` 行**——**一个自检的输出里同时有"它判定的红"和"它故意造的失败"，两者的词形一模一样。**
+- **`C-1208-338`（12-08，自测）第 5 条判词：`a tight bound under a quiet host … is a red, not exit 0`**。夹具 `test/tools/selftest/margin/tight.plan.toml`（`timeout_ms=1600`、8 worker × 400 ms CPU、`TIMEOUT_MARGIN=4`）；`run.mjs:1876-1881` 用 `CAMEL_RUNNER_LOAD_FOR_SELFTEST='3'`、`CAMEL_RUNNER_NPROC_FOR_SELFTEST='8'` **把宿主数字钉死**（注释：the claim is the runner's and not the host's）⇒ **它不依赖构建机负载，不属"量具进频繁流程"**。
+  **`exit 0` 只可能是四格之一**：① `entries: 1 started` + `[PASS]`/`[CPU] ≤ 400 ms` ⇒ **运行器把 8 个 worker 的 CPU 合计读漏了（量具缺陷，修 `run-tests.mjs`、不动期望）**；② `entries: 1 started` 但无 `tight_bound` 行 ⇒ **运行器吞了判词**；③ `entries: 0 started`（有/无 `left out by layer`）⇒ 层过滤或计划读出 0 条；④ 任一 `skipped:`（读不到 CPU / 进程没报 CPU）⇒ 判据在这台宿主上不成立。
+  **未定之前的纪律**：**这一条不许猜**——取 `[reading] selection: … entries: N started` 原文才能分；**"我没取到那份 `[CPU]` 读数"要说出来，不能拿"应该读漏了"顶上**（车道自己的话，交回里照此写）。
+- **`C-1208-339`（12-08，测试选择）：`--changed` 的规则表有两处语义会被想当然写错**，都是车道读 `test/runner.mjs` 读出来的：
+  1. **`also` 会解析 `ownCases` 然后忽略它**（`:368` 解析、`:699` 无条件 `names.add`）⇒ 写成 `also: [{plan, ownCases: true}]` 的实际效果是"**任何该目录下的改动都选上这份计划**"，正是这条规则当初要消灭的噪声；要"只在改到自己用例时才选上"，**只能走 `plans[]`**（`:708` 才有 `selectionPlanRunsFile` 过滤）。
+  2. **`planForDirectory` 对目录规则是"首个匹配即 `return`"**（`:481-511`），不是最具体优先 ⇒ **新增一条更窄的目录规则会把基础规则在该路径上的镜像结果与 `also` 一起顶掉**；文件规则层是另一段顺序执行（`:686` 首个匹配即用），**两层相加、不互相顶**。
+  **⇒ 处置**：要窄化选择，一律加**文件规则 + 精确用例路径**（同族写法见 `test/cases/modules/tensor/fusion_group_profile.py` 那几条），**不动 `directoryRules`**。
+- **`C-1208-340`（12-08，读数口径）：一次 grep 的模式本身就是判据的一部分**。第 5 条判词的关键半句在 `[reading] selection: …; entries: N started … left out by layer …` 里，而 **`tight_bound` 三个字不在这一行**（只有计划路径）⇒ **按夹具名去筛会把决定性的那半句漏掉**。**对策**：取"某条判词的决定性原文"时，先在代码里找到打印它的那一处（`selectionLine`），**按那一处会打印的字段去筛**，不按现象名字去筛。
