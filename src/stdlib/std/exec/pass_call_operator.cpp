@@ -3,6 +3,8 @@
 
 #include "camel/execute/pass_call.h"
 
+#include "std_pass_call.h"
+
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/base.h"
@@ -235,6 +237,21 @@ namespace camel::runtime::detail {
 /// call with this operator (`camel/execute/executor.h`, `setPassCallOperator`), and it is handed
 /// over here, when a host says the runtime is installed. The setter is the kernel's, at the global
 /// scope that header declares it in -- not `camel::execute`, whose members are the executor's own.
-void installPassCallOperator() { ::setPassCallOperator(&camel::execute::passCallOperator); }
+///
+/// The `std` protocol's executor is registered here as well, beside the operator that answers its
+/// calls and the traits those calls are declared with. The protocol is the standard library's own:
+/// no module owns it, so no module's load registers it, and a host that never loads the module
+/// which would otherwise have carried the table still has the protocol. Registering it is what
+/// makes a pass a program names as a value resolve at all -- the executor is the table
+/// `std:cxx::cse` and its family are answered from.
+void installPassCallOperator() {
+    ::setPassCallOperator(&camel::execute::passCallOperator);
+    ::setInstalledExecutorFactory(
+        "std",
+        [](camel::core::context::context_ptr_t ctx) -> ::executor_ptr_t {
+            return std::make_shared<::Executor>(ctx, ::getStdProtocolOpsMap());
+        });
+    ::declareStdPassCallTraits();
+}
 
 } // namespace camel::runtime::detail

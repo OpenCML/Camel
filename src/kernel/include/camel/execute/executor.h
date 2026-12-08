@@ -68,6 +68,21 @@ void setPassCallOperator(operator_t op);
 using executor_ptr_t     = std::shared_ptr<Executor>;
 using executor_factory_t = std::function<executor_ptr_t()>;
 
+/// A factory for a protocol's executor that is registered once for the process and takes the
+/// context it is building the executor for: a module's own registration captures its context (it
+/// runs inside that context's load), while a protocol the runtime itself answers is registered
+/// before any context exists and has to be handed one.
+using installed_executor_factory_t =
+    std::function<executor_ptr_t(camel::core::context::context_ptr_t ctx)>;
+
+/// Registers the executor factory of `protocol` for every context this process builds: the
+/// runtime's install entry calls this, before a host builds a context, for the protocols the
+/// library answers itself (the standard library's `std`). A context with no factory of its own for
+/// the protocol takes this one the first time the protocol is asked for, so a host that never loads
+/// the module which would otherwise have registered it still has the protocol. One registration per
+/// protocol: the first one stands, and the install entry runs once (`camel::runtime::install`).
+void setInstalledExecutorFactory(std::string protocol, installed_executor_factory_t factory);
+
 class ExecutorManager {
   private:
     camel::core::context::context_ptr_t context_;

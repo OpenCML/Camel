@@ -105,9 +105,25 @@ operator_t &installedPassCallOperator() {
     return op;
 }
 
+/// The executor factories the runtime installs for every context, by protocol
+/// (`setInstalledExecutorFactory`). Filled once, by the install entry, before a host builds a
+/// context -- so the map is written before anything reads it and needs no lock of its own; a
+/// context reads it when it is asked for a protocol it has no factory of its own for, and files the
+/// factory into its own map then.
+std::map<std::string, installed_executor_factory_t> &installedExecutorFactories() {
+    static std::map<std::string, installed_executor_factory_t> factories;
+    return factories;
+}
+
 } // namespace
 
 void setPassCallOperator(operator_t op) { installedPassCallOperator() = op; }
+
+void setInstalledExecutorFactory(std::string protocol, installed_executor_factory_t factory) {
+    // The first registration of a protocol stands: the install entry runs once, and a second call
+    // (a host that installs twice) must not replace what the first one filed.
+    installedExecutorFactories().emplace(std::move(protocol), std::move(factory));
+}
 
 std::optional<operator_t> Executor::find(const std::string &uri) {
     auto it = opsMap_.find(uri);
@@ -145,7 +161,12 @@ std::string Executor::getNameOfAnOperator(const operator_t &op) {
 
 bool ExecutorManager::factoryRegistered(const std::string &protocol) const {
     std::shared_lock lock(loadedExecutorsMutex);
-    return executorFactories.find(protocol) != executorFactories.end();
+    if (executorFactories.find(protocol) != executorFactories.end()) {
+        return true;
+    }
+    // A protocol the runtime installs for every context has a factory without this context having
+    // registered one; `find` files it into this context's map the first time it is asked for.
+    return installedExecutorFactories().find(protocol) != installedExecutorFactories().end();
 }
 
 void ExecutorManager::registerExecutorFactory(std::string name, executor_factory_t fact) {
@@ -160,7 +181,19 @@ void ExecutorManager::registerExecutorFactory(std::string name, executor_factory
     // (which would decide the protocol's owner by accident). It stops the process where the second
     // registration happens, while both names are still known.
     const std::string owner = context_ != nullptr ? context_->loadingModuleName() : std::string();
-    const auto first        = executorFactoryOwners.find(name);
+    // A protocol the runtime installs itself is answered by that factory whatever a module asks
+    // for: registering a second one here would file a factory that is never built. It is the same
+    // mistake the check below reports, with the other owner, so it stops the process the same way.
+    if (installedExecutorFactories().find(name) != installedExecutorFactories().end()) {
+        std::fprintf(
+            stderr,
+            "protocol `%s` is registered by the runtime, and `%s` registers it again\n",
+            name.c_str(),
+            owner.c_str());
+        std::fflush(stderr);
+        std::abort();
+    }
+    const auto first = executorFactoryOwners.find(name);
     if (first != executorFactoryOwners.end()) {
         std::fprintf(
             stderr,
@@ -222,14 +255,26 @@ std::optional<operator_t> ExecutorManager::find(const std::string &uri) const {
         }
     }
     std::unique_lock lock(loadedExecutorsMutex);
-    auto itFact = executorFactories.find(protocol);
-    if (itFact == executorFactories.end()) {
-        return std::nullopt;
-    }
     auto itExec = loadedExecutors.find(protocol);
     if (itExec == loadedExecutors.end()) {
+        // The factory this context uses: the one a module registered with it, or -- when it has
+        // none -- the one the runtime installs for every context (`setInstalledExecutorFactory`).
+        // The second is handed the context it is building for, and its executor is this context's
+        // from then on, loaded once like any other: nothing is filed back into the map a module's
+        // registration writes, because this method answers questions rather than registering.
+        executor_ptr_t made;
+        if (const auto itFact = executorFactories.find(protocol);
+            itFact != executorFactories.end()) {
+            made = itFact->second();
+        } else if (
+            const auto itInstalled = installedExecutorFactories().find(protocol);
+            itInstalled != installedExecutorFactories().end()) {
+            made = itInstalled->second(context_);
+        } else {
+            return std::nullopt;
+        }
         CAMEL_LOG_INFO_S("ExecMgr", "Loading executor for protocol <{}>", protocol);
-        itExec = loadedExecutors.emplace(protocol, itFact->second()).first;
+        itExec = loadedExecutors.emplace(protocol, std::move(made)).first;
         // The executor now knows the protocol it answers for, and installs that protocol's pass
         // kernels: a pass written in C++ is a native operator of this protocol.
         itExec->second->setProtocol(protocol);

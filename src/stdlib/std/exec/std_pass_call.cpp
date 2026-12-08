@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-#include "builtin/executors/std_pass_call.h"
+#include "std_pass_call.h"
 
 #include "camel/core/operator_table.h"
 #include "camel/execute/pass/base.h"
