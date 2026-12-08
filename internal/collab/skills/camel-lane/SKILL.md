@@ -35,7 +35,7 @@ description: Camel 项目里一条实现车道（子代理）要遵守的一切�
 - **先读 `docs/design-principles.cn.md`**：它是规范，与代码、文档、测试冲突时以它为准，冲突记为缺陷；它没写或列为未定的交语言作者，你只选"怎么做到"，不选"要求什么"。`docs/design/**` 写的是目标设计：与代码不一致时报决策者，不改回现状。
 - **架构四个唯一**（`docs/design/architecture/README.cn.md`）：不造第二份真相；不按名字或 URI 字符串开特例；后端不自己推语义；内核不为一个库加字段。补几十处调用点保护等于改判据；某个属性"不见了"，去找产生端。
 - **不计兼容**：旧写法删干净，不留别名与"旧名 → 新名"的诊断；改名就把调用点、文档、生成表、用例一起改。改语法时先改 production 注释再 `node scripts/check-grammar.mjs --write`，文档里教旧写法的地方一起迁。
-- **不留过程痕迹**：注释、用例描述、目录名、提交说明里不写日期、车道名、派工号、晋级号、提交哈希、主机名、角色、`internal/reports` 这类交接目录路径。把"为什么"写成一般事实；出处写进交回。引用符号写 `path#Symbol`（`file#Class::member`），不写 `path:line`。
+- **不留过程痕迹**：注释、用例描述、目录名、提交说明里不写日期、车道名、派工号、晋级号、提交哈希、主机名、角色、`internal/reports` 这类交接目录路径。把"为什么"写成一般事实；出处写进交回。引用符号写 `path#Symbol`（`file#Class::member`），不写 `path:line`。**提交说明里也不写审查页、计划页的路径与"第 8、9 条"这类条目号**——页名带日期、条目号是派工编号，两者都按过程痕迹判；改成"the retention rule and the candidate table each get one holder"这种说事本身的写法。**被判拒的那一版不要留着当第二版的基础**：改正文再提交，不把旧正文的措辞搬回来。
 - **搜之前先按语义搜**：报"缺某个接口/符号"前，按语义词搜、读"Replaces …"一类替代注释、读那张头的公开面，仍找不到才报，附上搜过的词与 `git grep` 原文。证"没人调"要搜调用点，范围含 `src/stdlib/**`、`examples/**`、`test/cases/**`。动 `GraphView` 这类公共面是最后手段。
 - **照现成写法抄**：类型名照现成用例写（`float` 是 64 位，单精度 `f32`，实数字面量没有 `f` 后缀）；调成员前看它是字段还是方法；库里的 `/// @example` 一行一条、各自编译，跨模块名字靠模块自己的 `import`。
 - **改代码用编辑工具一处一次**：批量字符串替换没有"没命中"的报错；脚本替换前先数锚点，不为 1 就按行号改、先打印原文核对。不整份重写文件（会改行尾）；`git diff --numstat` 接近全文件就停下查。
@@ -92,6 +92,7 @@ description: Camel 项目里一条实现车道（子代理）要遵守的一切�
   - `node scripts/check-process-traces-commits.mjs --root <你的树> --base origin/integration` 退出 0；
   - `node scripts/check-doc-links.mjs` 无断链。
 - **枝要干净**：一个事项一条枝；不提交只改生成物的提交（`scripts/generated-files.json` 列的那些由合并工具统一重生成，红了在交回里写一句"待合并时重生成"）；不提交读数页、记录页。同一件事的中间态合成一两笔，每笔写清做了什么、为什么；整理用非交互的 `git commit --fixup` 加 `git rebase --autosquash`，压前压后 `git diff` 必须为空；不 `reset --soft` 到会移动的引用。
+- **`internal/` 的每一页都要占一个守卫位**：`check-internal-files` 的上限是 300、`check-internal-lines` 是 85000（尖上已到 296 与 84625）。读数的正经去处是**交回**；确实需要落页时，**追加到该事项已有的那一页**，不要每次交付新开一页。要新开页（换主题、换读者）先报协调者——守卫红了是整队的红，不是你那一条的。
 - **提交说明**用单引号 here-string 写进文件再 `git commit -F <文件>`（反引号会被 PowerShell 吃掉），提交后单独跑 `git log -1 --format='%h %s'` 核对；不接 `| Select-Object`。amend 之后报新的 sha。
 - **报告**（不超过 12 行）：① 被问到的那件事的读数（必答项放第一行）② 改了什么（文件与函数）③ 改后读数 ④ `[SUMMARY]` 与真退出码，逐项写 ⑤ 阳性对照：证明没顺手放宽别的 ⑥ 提交 sha 与 `git diff --numstat` ⑦ 卡在哪，含"这件事不存在"这类结论。数字带四样（哪个群体、哪个时刻、哪个来源、哪个前提），写 `total / pass / fail / known` 带标签；两棵树上的 `[SUMMARY]` 不相加；`skip` 不等于 `pass`。改了结论当轮写"我撤回那句"并给出否掉它的读数。
 
