@@ -220,6 +220,24 @@ expect_stdout_contains = ["hook-checker-contract: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
+# The base the moved-entries half of the push hook reads a batch from. It runs the hook's own
+# `--judge-base` and then the checker over what it answered, so both readings the push depends on are
+# this entry's subject: a fast-forward batch that drops an entry with no row is still refused, and a
+# branch that forked before the remote gained an entry is not refused for it. The second reading is
+# the refusal that started this: read from the remote's tip, the same two refs are refused.
+[[tests]]
+name = "selfchecks.pre_push_judge_base"
+tier = "slow"
+desc = "The base a batch of plan entries is read from, over throwaway repositories: `--judge-base` answers the remote's tip when the pushed tip descends from it and the fork point otherwise, a fast-forward that removes an entry with no row still fails the registration check, and a branch that forked before the remote gained an entry passes it -- the same two refs read from the remote's tip fail, which is the control."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/pre-push-judge-base.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["pre-push-judge-base: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
 # Not a file of its own name: the switch is how this tool answers about itself, and it printed
 # 11 checks with nothing startable by a gate before this entry existed.
 [[tests]]
