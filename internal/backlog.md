@@ -4496,3 +4496,9 @@ C-1204-87 | **构建没链上 CBLAS：`library` 路径就是 builtin `sgemm`（D
   **归属查不到**：问过 `lane-prl-each` 与 `lane-streams`（都用 `git branch --contains` / `git worktree list` 原文证明不是自己的）；`history.md` 与 `D:\Temp` 的笔记里也没有这两条枝的经手记录。⇒ **没有车主可点名**。
   **处置**：**授权位二（合并批）代写这 4 行**，硬条件三条——① 只许动 `test/selection/moved-entries.json`；② 写前必须自己 `grep` 核实每个入口名在该枝的 `test/plans/**` 里确实存在、且 `--before` 树上没有，`plan` 写实际所在的那份 plan 文件路径；③ 提交消息写明“由合并批代写、因为这两条枝交回时漏了声明面”，批日志留本卡号。判据是 `4 map entries (0 split, 0 merged, 0 removed, 4 added), 8185 before, 8189 after: the batch holds`。
   **教训（第三次出现）**：`leaf-pattern` 漏声明面被钩子在推的那步拦；这次两枝又漏，但**它们 `merge-tree` 都是 rc=0** ⇒ **“能干净合”不等于“选择记录对得上”**；两条独立的枝各自干净、合起来仍可能让计数对不上。**车道交回前的固定自检应有两条：`check-moved-entries --before <基> --after HEAD` 与 `merge-tree` 各一次**，缺第一条的那次交回按未完成处理（铁律 15）。
+
+- **`C-1208-378`（12-08 夜，晋级标签连续四轮没推到远端）：远端只有 `promotion/150`…`promotion/153` 四个标签，本地有 `promotion/150`…`promotion/157` 八个 ⇒ `154`、`155`、`156`、`157` 全部缺失。**
+  **读数**：`git ls-remote --tags origin 'promotion/15*'` 只回 150/151/152/153；`git tag -l 'promotion/15*'` 回 150…157。晋级 157 的出账里写着：“`tag promotion/157` 的 push 第一次跑了 120 s 被限时结束（`publish-tag` 子进程，try 1 of 3）”——**不是这一轮的事，是从 154 起每轮都这样**。
+  **为什么会漏而不响**：标签推送是发布流程的**最后一步且不挡 `develop` 快进**（157 的 `develop` 已在 13:06:30 推上去、`origin/develop is afc3d3ba72` 13:09:10 确认），所以“发布成功”的判据（`develop` 前进了）成立，而**标签失败只写在 worker 日志里**，没人读。
+  **处置**：① **不手工 `git push` 标签**——标签是“这一轮读了哪颗尖”的唯一机器可读记录，手工推会绕过发布入口；② 先查 `promote.mjs` 有没有 tag 重试入口（`publish --job` 或单独子命令），有就按它补推 154–157，没有就记为元层缺陷、由决策者决定加不加重试；③ **判据**：补推后 `ls-remote --tags` 与本地 `tag -l` 这 8 个 sha 逐个相等。
+  **顺带一条正面的读数**：157 `verdict: no new red`，`total 8154 / pass 7960 / fail 105 / skip 75 / skipped by build 43 / known failures 5 / not comparable 9 / timed out 5 (of 8 first-pass) / killed by a signal 1 / re-run 8 / re-run passed 0`，`measure 39m28s`、`total 46m50s`；记录面 `record/promotion-157-afc3d3ba7291` 已推（`18c007a59c`），**要作为 records-only merge 落尖**。
