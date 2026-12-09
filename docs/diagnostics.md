@@ -10448,7 +10448,15 @@ This wait is used by nothing: no value reads the moment it gives, and it is not 
 A wait is used in one of two ways: a value reads the moment it gives, or the wait is a statement of a 'sync' block, where the statements after it run after it. A wait that is neither is not executed (design principles 3.3). Remove it, or use it: bind what it gives, or write it in a 'sync' block.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/effects/unused_wait_warns.cml`, run as `camel test/cases/effects/unused_wait_warns.cml std::nvm`)
+
+```camel
+import { now, until } from time
+
+func main() {
+    until(now() + 0.01)
+}
+```
 
 ## Run time and passes (`RuntimeDiag`)
 

@@ -318,7 +318,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `BodyGivesNoValue` | The body of '{0}' gives no value, and the function declares '{1}'. |
 | `RuntimeNotInstalled` | The runtime of this process was not installed: a host calls camel::boot() at startup, before the first context and before any module is loaded. |
 
-**Semantic — warnings** (`SemanticDiag`) — 14
+**Semantic — warnings** (`SemanticDiag`) — 15
 
 | `ExitInUnusedBranch` | This '{0}' gives the value of the '{1}' it is in, and nothing uses that value: it does not leave the function. |
 | `UnusedFallibleValue` | This value has type '{0}' and nothing uses it: an error it holds is lost{1}. |
@@ -334,6 +334,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `StatementAfterFail` | This statement cannot run: the 'fail' written before it never returns. |
 | `UnusedAssignedValue` | The value this assignment stores is never read. |
 | `AtomicListedUntouched` | '{0}' is in the list of this 'atomic' block but nothing in the block touches it. |
+| `UnusedWait` | This wait is used by nothing: no value reads the moment it gives, and it is not a statement of a 'sync' block. |
 
 **Run time and passes — errors** (`RuntimeDiag`) — 53
 
