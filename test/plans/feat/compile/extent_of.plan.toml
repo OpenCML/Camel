@@ -75,6 +75,18 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "extent_of.negative_axis_is_not_folded"
+desc = "A negative axis is not a position (design principles 5.4), and a type that states every extent does not make it one: `dim<-1>` on a `f32[2, 3]` value is the call the fold declines, so it stays in the graph and is refused when the program runs -- `Invalid argument of 'tensor:dim': the axis -1 is negative: an axis is a position counted from 0.` -- after `dim<0>` has printed 2. One call, one message, whether or not the type states the extents."
+kind = "negative"
+case = "../../../cases/compile/transforms/extent_of_negative_axis.cml"
+args = ["${case}", "std::opt", "std::nvm"]
+expect_exit = 1
+expect_stdout_contains = ["dim0=2"]
+expect_stderr_contains = ["Invalid argument of 'tensor:dim': the axis -1 is negative: an axis is a position counted from 0."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "extent_of.an_array_of_arrays_answers_its_own_extent"
 desc = "`float[2][3]` is an array of arrays -- `T[m, n]` is the rank-2 spelling (`docs/language/03_data_model.md`, 3.1; design principles 5.4) -- so it is a rank-1 array of three `float[2]` values and `extent_of::<float[2][3]>()` answers `[3]`: the type's own extent, which is the list `shape` answers for a value of that type. The two answers the number must not drift to are pinned by name: the innermost dimension `[2]` (another type) and the rank-2 shape `[2, 3]` (`float[2, 3]`, the other type). Asserted per position (`len`, `[0]`) and as a whole, in both directions."
 kind = "behavior"

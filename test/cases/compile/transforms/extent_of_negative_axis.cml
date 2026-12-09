@@ -1,0 +1,15 @@
+// A negative axis is not a position, and a type that states every extent does not make it one.
+//
+//     t: f32[2, 3]   ->   dim<0>(t) = 2   dim<-1>(t)
+//     Invalid argument of 'tensor:dim': the axis -1 is negative: an axis is a position counted from 0.
+//
+// Every extent is in the type, so `dim<0>` folds to a constant; `dim<-1>` is the call the fold
+// declines, and the operator it leaves behind is refused when the program runs -- the same
+// sentence, one message, whether or not the type states the extents.
+import { dim, zeros } from tensor
+
+func main() sync {
+    let t = zeros::<f32>([2, 3])
+    println(`dim0={}`->format<dim<0>(t)>)
+    println(dim<-1>(t))
+}
