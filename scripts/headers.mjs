@@ -963,6 +963,7 @@ function main(argv) {
         console.log(
             `headers: every one of ${members.length} member files carries the two-line header (${summary(byKind)})`
         )
+        console.log(`guard-count: headers 0`)
         return
     }
     if (wrong.length) {
@@ -973,6 +974,12 @@ function main(argv) {
     if (undecided.length) {
         console.log(`headers: ${undecided.length} files are undecided; name the language in the rules or deny it`)
     }
+    // The two lists are one debt: a header that is not canonical and a file whose language nobody
+    // named are both a file the rule cannot pass. The sentence states the total, and the line below
+    // carries it in the shape the gate and `scripts/guards.mjs` parse.
+    const debt = wrong.length + undecided.length
+    console.log(`headers: ${debt} file(s) the rule cannot pass (${wrong.length} not canonical, ${undecided.length} undecided)`)
+    console.log(`guard-count: headers ${debt}`)
     process.exit(1)
 }
 

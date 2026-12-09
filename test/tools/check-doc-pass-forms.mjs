@@ -1207,6 +1207,7 @@ if (problems.length > 0) {
         `FAIL the pages teach a pass spelling the command line refuses: ${problems.length} ` +
             `problem(s) in ${files.length} page(s); the first is the line above`
     )
+    console.log(`guard-count: check-doc-pass-forms ${problems.length}`)
     process.exit(1)
 }
 // The property, not the count: a green run has read every distinct specification through the real
@@ -1217,6 +1218,9 @@ if (parsed !== distinct.length) {
         `FAIL the parser decided ${parsed} of ${distinct.length} specification(s): ` +
             `${distinct.length - parsed} were neither refused nor read through the probe`
     )
+    // Not a zero: this run measured nothing it can count, and a count of zero would read as a clean
+    // tree. The word says the reading is missing, and the gate carries it as unread rather than 0.
+    console.log(`guard-count: check-doc-pass-forms unread`)
     process.exit(1)
 }
 
@@ -1229,3 +1233,4 @@ console.log(
         `${invocationsRun} parser invocation(s) for ${distinct.length} specification(s), ` +
         `${((Date.now() - STARTED_AT) / 1000).toFixed(1)} s`
 )
+console.log(`guard-count: check-doc-pass-forms 0`)

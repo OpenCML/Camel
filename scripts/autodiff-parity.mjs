@@ -313,6 +313,10 @@ if (tsvPath) fs.writeFileSync(tsvPath, `${tsv}\n`, 'utf8')
 const counts = new Map()
 for (const r of rows) counts.set(r.cls, (counts.get(r.cls) || 0) + 1)
 console.log(`[PARITY] cases=${rows.length} ` + ORDER.map((c) => `${c}=${counts.get(c) || 0}`).join(' '))
+// The one number this reading is watched for: the cases the engine and the library answer
+// differently, in the shape `scripts/guards.mjs` and the gate parse. `[PARITY]` above carries the
+// whole population and every class it was split into; this line is the debt alone.
+console.log(`guard-count: autodiff-parity ${counts.get('different') || 0}`)
 for (const r of rows.filter((x) => x.cls === 'different' || x.cls === 'different-text')) {
     const known = KNOWN_DIFFERENCES.get(r.case)
     console.log(`${r.cls}\t${r.case}\t${r.detail}${known ? `\tknown: ${known}` : ''}`)

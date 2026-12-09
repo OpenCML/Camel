@@ -4453,8 +4453,14 @@ if (mode === '--write' || mode === '--verify-doc') {
     // the list cannot grow or shrink without someone writing down which place moved.
     const mismatched = exceptionProblems(found)
     for (const problem of mismatched) console.log(problem)
+    // One number for a caller that reads only a count: the differences the two sides state plus the
+    // exception-table drift, since both are a place where the reference and the tree disagree. It is
+    // printed before either refusal below and again on the agreement path, and never in place of the
+    // lines that say which member moved -- the number is the reading, the names are the diagnosis.
+    const countOfDebt = (n) => `guard-count: stdlib-reference ${n}`
     if (problems.length > 0) {
         console.log(`${problems.length} difference(s) between the declarations and the registered operators`)
+        console.log(countOfDebt(problems.length))
         process.exit(1)
     }
     if (mismatched.length > 0) {
@@ -4466,6 +4472,7 @@ if (mode === '--write' || mode === '--verify-doc') {
             `${mismatched.length} exception problem(s) between the run and EXCEPTIONS: a member that entered, ` +
                 'one that left, or one that carries no class -- each is named above',
         )
+        console.log(countOfDebt(mismatched.length))
         process.exit(1)
     }
     // What the run compared its own lists with, so a reader of a green run sees the size of the table
@@ -4497,6 +4504,7 @@ if (mode === '--write' || mode === '--verify-doc') {
         list.length > 0 ? `; ${list.length} overload(s) with types this checker cannot read are listed above` : ''
     console.log(`the declared result type agrees with the operator's own for ${resultsCompared} of them${left(unchecked)}`)
     console.log(`the declared parameter types fit what the operator takes for ${paramsCompared} of them${left(paramsUnchecked)}`)
+    console.log(countOfDebt(0))
 } else {
     console.log(USAGE)
     process.exit(2)

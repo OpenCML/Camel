@@ -179,6 +179,10 @@ if (sorted.length) {
 console.log(
   `[${NAME}] check-operator-uses: ${sorted.length} operator(s) with no effect statement at either entrance`,
 )
+// The debt this report is watched for, in the one shape `scripts/guards.mjs` and the gate parse:
+// the operators whose declaration still says nothing, not the disagreement count below it (that one
+// is a different reading, and its own sentence).
+console.log(`guard-count: check-operator-uses ${sorted.length}`)
 if (disagreed.length) {
   console.log(
     `[${NAME}] check-operator-uses: ${disagreed.length} operator(s) whose declaration and record disagree`,

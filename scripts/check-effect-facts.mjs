@@ -292,6 +292,10 @@ function main(argv) {
             `${places.size} file(s); ${scanned.length} source file(s) scanned`,
     )
     console.log(`guard-count: ${NAME} ${findings.length}`)
+    // The guard above counts what a file assembles *outside* the fact layer. The gate's reading is
+    // the other number on the sentence: the atoms still read as themselves, where a fact-layer answer
+    // exists and is not asked for. Two counts, two names, because they are two different debts.
+    console.log(`guard-count: ${NAME}-readings ${readings.length}`)
     if (enforce && findings.length > 0) {
         console.error(
             `${NAME}: a file outside the fact layer assembles an operator's effect from its atoms: the ` +

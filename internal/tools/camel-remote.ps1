@@ -1468,13 +1468,21 @@ $checkers = [ordered]@{
     # The checks the target architecture asks for before they are walls: they run on every gate and
     # publish their own reading, and their exit code does not decide the run's. Every row here names
     # its `reason`, and a row without one is refused before the run is sent (a check that does not
-    # decide must say why, or a green run would read like a pass). `findings` is the
-    # `sed -E` expression that reduces the checker's own summary line to its count, so the number
-    # printed here is the number the checker printed -- the list is one work item, and the number
-    # coming down is what this line exists to show. `--enforce` is deliberately absent: the checker
-    # offers it as the mode this entry becomes once its list is empty, and a lane that switched it
-    # on now would gate the baseline each entry printed.
-    'program-holders'       = @{ script = 'scripts/check-program-holders.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the target architecture asks for this guard; the tree still holds holders it must explain, and the count coming down is the work item'; findings = 's/.*check-program-holders: ([0-9]+) C\+\+ Program holder.*/\1/p' }
+    # decide must say why, or a green run would read like a pass).
+    #
+    # No row writes down how to read the checker's output. Each checker prints one line
+    # `guard-count: <name> <n>` -- the shape `scripts/guards.mjs` already reads, one number per
+    # guard and zero when the tree holds none -- and the gate reduces that line and nothing else:
+    # `guard` names the line when it is not the script's own name (one script that prints two counts
+    # names the second one), and the expression is built from it where the blocks are built, so this
+    # table cannot hold a second copy of a sentence a checker does not print. A checker that printed
+    # no such line has not measured anything, and the row says `unknown` rather than a zero this run
+    # did not observe.
+    #
+    # `--enforce` is deliberately absent: the checker offers it as the mode this entry becomes once
+    # its list is empty, and a lane that switched it on now would gate the baseline each entry
+    # printed.
+    'program-holders'       = @{ script = 'scripts/check-program-holders.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the target architecture asks for this guard; the tree still holds holders it must explain, and the count coming down is the work item' }
     # The three layering rows of the target architecture's section 7 (守护), each read as its own
     # script: only the semantic layer enumerates a kind of edge; an effect is answered by the fact
     # layer and not assembled from `isPure`/`hasExternalEffect`; an operator's URI is spelled in its
@@ -1482,8 +1490,8 @@ $checkers = [ordered]@{
     # rule it derives its boundary from -- the declaring header, the fact that answers the
     # question, the files that define and register an operator -- because that boundary is the part
     # a reader has to be able to argue with.
-    'edge-kind-layer'       = @{ script = 'scripts/check-edge-kind-layer.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the target architecture asks for this guard; the tree still reads edge-kind calls the rule names, and the list coming down is the work item'; findings = 's/.*check-edge-kind-layer: ([0-9]+) edge-kind call.*/\1/p' }
-    'effect-facts'          = @{ script = 'scripts/check-effect-facts.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the target architecture asks for this guard; the tree still reads an effect atom as itself in places, and the list coming down is the work item'; findings = 's/.*check-effect-facts: ([0-9]+) effect-atom call.*/\1/p' }
+    'edge-kind-layer'       = @{ script = 'scripts/check-edge-kind-layer.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the target architecture asks for this guard; the tree still reads edge-kind calls the rule names, and the list coming down is the work item' }
+    'effect-facts'          = @{ script = 'scripts/check-effect-facts.mjs'; args = @(); compiler = $false; reportOnly = $true; guard = 'check-effect-facts-readings'; reason = 'the target architecture asks for this guard; the tree still reads an effect atom as itself in places, and the list coming down is the work item' }
     # Every switch over a stored node kind in the units the run's change reaches, read from the
     # compiler's own AST instead of by a text
     # pattern: a qualified spelling, an alias and a `using enum` are one arm, and a fenced code block
@@ -1498,8 +1506,8 @@ $checkers = [ordered]@{
     # headers the change touches, from the run's base sha, and a change with no C++ file in it ends
     # in seconds with zero units. The whole-tree reading is the checker run by hand.
     # `compiles` gives this one the run's job count: it starts one clang per translation unit it reads.
-    'node-kind-switch'      = @{ script = 'scripts/check-node-kind-switch.mjs'; args = @('--compile-commands', 'build/compile_commands.json', '--changed-since', '{base}'); compiler = $false; compiles = $true; env = @{ CML_NODE_KIND_SWITCH_CACHE = '$HOME/.cache/camel/check-node-kind-switch' }; reportOnly = $true; reason = 'the guard needs a build''s compile commands and a tree that has not been built has none: it reports that it measured nothing, and a report is not a red'; findings = 's/.*guard-count-changed: check-node-kind-switch ([0-9]+).*/\1/p' }
-    'operator-uri-literals' = @{ script = 'scripts/check-operator-uri-literals.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the target architecture asks for this guard; the tree still spells operator URIs outside their definitions and registries, and the list coming down is the work item'; findings = 's/.*check-operator-uri-literals: ([0-9]+) operator URI literal.*/\1/p' }
+    'node-kind-switch'      = @{ script = 'scripts/check-node-kind-switch.mjs'; args = @('--compile-commands', 'build/compile_commands.json', '--changed-since', '{base}'); compiler = $false; compiles = $true; env = @{ CML_NODE_KIND_SWITCH_CACHE = '$HOME/.cache/camel/check-node-kind-switch' }; reportOnly = $true; reason = 'the guard needs a build''s compile commands and a tree that has not been built has none: it reports that it measured nothing, and a report is not a red' }
+    'operator-uri-literals' = @{ script = 'scripts/check-operator-uri-literals.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the target architecture asks for this guard; the tree still spells operator URIs outside their definitions and registries, and the list coming down is the work item' }
     # The link-time direction of the layer rule, read with `nm` over the objects this run built: an
     # object of a lower layer that leaves a symbol undefined which a higher layer defines. The
     # source-level guards read what a file includes, and a definition that moved to another layer
@@ -1508,7 +1516,7 @@ $checkers = [ordered]@{
     # direction yet, and the number coming down is what this row shows. `--build build` is named
     # rather than defaulted because the checker runs with the checkout as its working directory, and
     # the build directory whose objects are read is this run's.
-    'layer-symbols'         = @{ script = 'scripts/check-layer-symbols.mjs'; args = @('--build', 'build'); compiler = $false; reportOnly = $true; reason = 'the check reads the objects this run built with nm; a run that did not build has nothing to read, and a report is not a red'; findings = 's/.*layer-symbols: read .*, ([0-9]+) finding\(s\).*/\1/p' }
+    'layer-symbols'         = @{ script = 'scripts/check-layer-symbols.mjs'; args = @('--build', 'build'); compiler = $false; reportOnly = $true; reason = 'the check reads the objects this run built with nm; a run that did not build has nothing to read, and a report is not a red' }
     # The effect debt: the operators of `registry_all.cml`'s modules whose record carries no `uses`
     # clause, one line each -- nobody stated the effect at either entrance. It is a reading and not a
     # wall: the list is the declarations still to write, and the number coming down is what this row
@@ -1522,7 +1530,7 @@ $checkers = [ordered]@{
     # declarations or the tables is compared by, run once before and once after and diffed. It reads
     # and judges nothing, so it runs only when named.
     'ops-table'             = @{ script = 'scripts/check-operator-uses.mjs'; args = @('--dump'); compiler = $true; namedOnly = $true }
-    'operator-uses'         = @{ script = 'scripts/check-operator-uses.mjs'; args = @(); compiler = $true; reportOnly = $true; reason = 'the report is a count of operators whose record states no effect; the list is the work item, not this run''s verdict'; findings = 's/.*check-operator-uses: ([0-9]+) operator\(s\) with no effect statement.*/\1/p'}
+    'operator-uses'         = @{ script = 'scripts/check-operator-uses.mjs'; args = @(); compiler = $true; reportOnly = $true; reason = 'the report is a count of operators whose record states no effect; the list is the work item, not this run''s verdict'}
     # The library's derivative against the engine's, case by case: `scripts/autodiff-parity.mjs` runs
     # every case that differentiates through `autodiff` twice -- as written, and with those names moved
     # to the library's `vjp` -- and classifies the pair. Its own summary line is the reading:
@@ -1544,7 +1552,7 @@ $checkers = [ordered]@{
     # no `--camel` argument to be pointed at this run's tag with: the row reads a release build, and a
     # run that built another tag would read `out/latest` instead. The checks stage prints the tree and
     # the install it read before the first checker for exactly this reason.
-    'autodiff-parity'       = @{ script = 'scripts/autodiff-parity.mjs'; args = @(); compiler = $false; compiles = $true; reportOnly = $true; reason = 'a values-and-timings differential over cases; the differing cases are the work item, and their count moves with the corpus rather than with a merge'; findings = 's/.*\[PARITY\] cases=[0-9]+ different=([0-9]+).*/\1/p'}
+    'autodiff-parity'       = @{ script = 'scripts/autodiff-parity.mjs'; args = @(); compiler = $false; compiles = $true; reportOnly = $true; reason = 'a values-and-timings differential over cases; the differing cases are the work item, and their count moves with the corpus rather than with a merge'}
 }
 
 # The same "a,b can arrive as one string" split as -Plan, so `-Check all` and `-Check a,b` both
@@ -4350,6 +4358,22 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
         # run's own slot: the count of our processes on the host is the slots' business and not each
         # checker's. A checker that started outside a slot would be the one path where that count went
         # above it, every run, silently -- which is what `scripts/host-slots-guard.sh` refuses.
+        # A `reportOnly` row's number is the checker's own `guard-count:` line, and the expression that
+        # reduces it is built here rather than written in the table: the row names the line (`guard`,
+        # defaulting to the script's name without its extension) and nothing else, so a checker that
+        # changes its sentence cannot leave the gate reading a sentence that no longer exists. A
+        # reading of a change carries its number as `guard-count-changed:` (the whole tree's line is
+        # what the baseline reads, and printing it in that mode would be a number about another
+        # population), so both shapes are read here and neither is guessed. The expression is
+        # anchored at both ends, so `guard-count-raw:` and the `-changed-raw:` variant are other
+        # lines and not this one, and a checker that printed no line at all yields no number -- which
+        # the block reports as `unknown`, never as a zero this run did not measure.
+        if ($checkerSpec.reportOnly) {
+            $guardName = [string]$checkerSpec['guard']
+            if (-not $guardName) { $guardName = [IO.Path]::GetFileNameWithoutExtension([string]$checkerSpec.script) }
+            $checkerSpec['guard'] = $guardName
+            $checkerSpec['findings'] = 's/^guard-count(-changed)?: {0} ([0-9]+)[[:space:]]*$/\2/p' -f ([regex]::Escape($guardName))
+        }
         $checkBlocks += Get-CamelCheckerBlock -Name $checkName -Spec $checkerSpec `
             -VerifyTag $verifyTag -Jobs $Jobs -RemoteScratch $remoteScratch -ChangedBase $checkBaseSha
     }
