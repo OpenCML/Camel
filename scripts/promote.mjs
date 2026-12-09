@@ -1190,12 +1190,41 @@ function durationsOn(ref, reports) {
 }
 
 /**
+ * The back ends a record's `backends.read` names: `null` for every back end (`all`), the list for a
+ * comma-joined answer, `undefined` when the record says nothing about it (a promotion recorded before
+ * the reading named its back ends, which is compared as it always was).
+ */
+function backendsOfRecord(record) {
+    const text = record?.backends?.read
+    if (typeof text !== 'string' || !text.trim()) return undefined
+    if (text.trim() === 'all') return null
+    return text.split(',').map((name) => name.trim()).filter(Boolean)
+}
+
+/**
+ * Whether a promotion that read `had` holds every case a reading of `wanted` holds. Both are a list
+ * of back ends or `null` for all of them; `had` of `undefined` is unknown and is taken to cover.
+ */
+function backendsCover(had, wanted) {
+    if (had === undefined || had === null) return true
+    if (wanted === null) return false
+    return wanted.every((name) => had.includes(name))
+}
+
+/**
  * The previous promotion, read from `ref`: its number, red table and (when it has one) record. Its
  * per-case times are a reading and are kept on that promotion's record branch, so they are read from
  * there when `ref` does not hold them; a branch that cannot be found is said once through `log` and
  * the comparison is made without them (`cases: null` -- not judged, not "no case went missing").
+ *
+ * `reading` is the back ends this reading reads (a list, or `null` for all of them). The promotion
+ * compared against is the newest one whose record read at least those back ends: a promotion that read
+ * fvm alone holds no row of nvm, jit or prl, and every red this reading finds there would be called
+ * new. When no promotion read that much, the newest is used and `baselineNote` says which back ends
+ * it lacks, so the reds there are counted as new on purpose and in the open. `latest` is the number of
+ * the newest table whichever was chosen.
  */
-function previousPromotion(repo, ref, reports, { remote = null, log = () => {} } = {}) {
+function previousPromotion(repo, ref, reports, { remote = null, log = () => {}, reading = undefined } = {}) {
     const listing = git(repo, ['ls-tree', '-r', '--name-only', ref, '--', reports], { allowFailure: true })
     if (listing === null) throw new Error(`the tree ${ref} could not be listed`)
     const tables = new Map()
@@ -1221,43 +1250,70 @@ function previousPromotion(repo, ref, reports, { remote = null, log = () => {} }
                 `write its table first (the newest table is promotion ${n})`,
         )
     }
-    if (n === 0) return { n: 0, names: new Set(), table: null, tip: null, cases: null }
-    const table = tables.get(n)
+    if (n === 0) return { n: 0, latest: 0, names: new Set(), table: null, tip: null, cases: null, baselineNote: null }
+    const readRecord = (k) => {
+        if (!records.has(k)) return null
+        try {
+            return JSON.parse(git(repo, ['show', `${ref}:${records.get(k).file}`]))
+        } catch {
+            return null
+        }
+    }
+    const latest = n
+    let chosen = n
+    let baselineNote = null
+    if (reading !== undefined) {
+        const newestFirst = [...tables.keys()].sort((a, b) => b - a)
+        const covering = newestFirst.find((k) => backendsCover(backendsOfRecord(readRecord(k)), reading))
+        const sayBackends = (list) => (list === null ? 'all' : list.join(','))
+        if (covering !== undefined) {
+            chosen = covering
+            if (covering !== latest) {
+                const skipped = newestFirst.filter((k) => k > covering).map((k) => `promotion ${k} read ${sayBackends(backendsOfRecord(readRecord(k)))}`)
+                baselineNote = `baseline is promotion ${covering}: ${skipped.join('; ')}, which does not cover this reading's back ends (${sayBackends(reading)})`
+            }
+        } else {
+            const had = backendsOfRecord(readRecord(latest))
+            const lacking = reading === null ? 'every back end it did not read' : reading.filter((name) => !(had ?? []).includes(name)).join(',')
+            baselineNote = `baseline only read ${sayBackends(had)}, which does not cover ${lacking}; reds on ${lacking} count as new`
+        }
+        if (baselineNote) log(`[baseline] ${baselineNote}`)
+    }
+    const baseline = chosen
+    const table = tables.get(baseline)
     const names = parseRedTable(git(repo, ['show', `${ref}:${table.file}`]))
     let tip = null
     // The whole record of that promotion, when there is one: the tip, the tier, and the cases it measured.
     let recordDoc = null
     // Records written before the tier was read from the summary all measured the fast layer.
     let tier = 'fast'
-    if (records.has(n)) {
-        try {
-            const record = JSON.parse(git(repo, ['show', `${ref}:${records.get(n).file}`]))
+    {
+        const record = readRecord(baseline)
+        if (record) {
             recordDoc = record
             tip = record.tip || null
             if (typeof record.tier === 'string' && record.tier) tier = record.tier
-        } catch {
-            tip = null
         }
     }
     // Every case that promotion measured, with its plan id: what this reading has to still hold.
     let cases = null
-    const inRef = durationFiles.get(n) || null
+    const inRef = durationFiles.get(baseline) || null
     if (inRef) {
         cases = parseRedTable(git(repo, ['show', `${ref}:${inRef}`]))
     } else {
-        const branch = recordBranchOf(repo, remote, n, tip)
+        const branch = recordBranchOf(repo, remote, baseline, tip)
         const file = branch ? durationsOn({ repo, branch }, reports) : null
         if (file) {
             cases = parseRedTable(git(repo, ['show', `${branch}:${file}`]))
         } else {
             log(
-                `[durations] promotion ${n}'s per-case times are not in ${ref}` +
+                `[durations] promotion ${baseline}'s per-case times are not in ${ref}` +
                     `${branch ? ` nor on its record branch ${branch}` : ' and it has no record branch that could be found'}: ` +
                     'the cases it measured are not compared (nothing is called new or vanished for want of them)',
             )
         }
     }
-    return { n, names, table: table.base, tip, cases, tier, record: recordDoc }
+    return { n: baseline, latest, baselineNote, names, table: table.base, tip, cases, tier, record: recordDoc }
 }
 
 function readSummary(file) {
@@ -1593,6 +1649,7 @@ async function runWorker(flags) {
             previous = previousPromotion(repo, reportsRef, config.reports, {
                 remote: config.remote,
                 log: (line) => appendLog(dir, line),
+                reading: reading.list ?? null,
             })
         } catch (error) {
             previousError = error
@@ -2048,7 +2105,7 @@ async function runWorker(flags) {
             read: (args) => git(repo, args, { allowFailure: true }) ?? '',
             remote: config.remote,
             develop: config.develop,
-            tables: previous.n,
+            tables: previous.latest ?? previous.n,
         })
         const promotion = numbering.number
         appendLog(
@@ -2061,6 +2118,7 @@ async function runWorker(flags) {
             promotion,
             promotionNumber: numbering.from,
             comparedWith: previous.table || 'nothing (no earlier promotion)',
+            baselineNote: previous.baselineNote ?? null,
             newReds: newReds.map(display),
             mergesInRange: merges,
             // Travels to `publish`: a publish that would say nothing about cases excused twice is
@@ -2119,7 +2177,7 @@ async function runWorker(flags) {
                   measured_at: new Date().toISOString(),
                   unread: true,
                   unread_note: unreadNote,
-                  comparison: { against: previous.table || 'nothing (no earlier promotion)' },
+                  comparison: { against: previous.table || 'nothing (no earlier promotion)', baseline_note: previous.baselineNote ?? null },
               }
             : {
             kind: 'promotion',
@@ -2140,6 +2198,7 @@ async function runWorker(flags) {
             readings,
             comparison: {
                 against: previous.table || 'nothing (no earlier promotion)',
+                baseline_note: previous.baselineNote ?? null,
                 new_reds: newReds.length,
                 // The cases nobody judged twice: not reds (a window that cannot be found is not a
                 // red), but not silent either. A third exemption has to be said, and this count is
@@ -2642,6 +2701,7 @@ async function publishLater(flags) {
                 previous = previousPromotion(repo, config.reportsRef || tip, config.reports, {
                     remote: config.remote,
                     log: (line) => appendLog(dir, line),
+                    reading: backendsOfRecord(record),
                 })
             } catch (error) {
                 previous = { error: error.message }

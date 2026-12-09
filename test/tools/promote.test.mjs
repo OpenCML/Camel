@@ -163,6 +163,20 @@ write(
 write(path.join(gpuRepo, 'internal/reports/2026-11-25-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip: first }))
 const gpuTip = commitAll(gpuRepo, 'reports of promotion 5, which carries the gpu cases')
 
+// Two repositories whose previous promotions read different back ends. Promotion 5 read fvm alone and
+// holds a smaller red table than promotion 4; in the first repository promotion 4 read every back end,
+// in the second it read fvm as well.
+function backendsRepo(name, backendsOf4) {
+    const dir = path.join(root, name)
+    fs.cpSync(repo, dir, { recursive: true })
+    write(path.join(dir, 'internal/reports/2026-11-25-promotion-5-reds.tsv'), 'p\told_red\n')
+    write(path.join(dir, 'internal/reports/2026-11-25-promotion-5.record.json'), JSON.stringify({ kind: 'promotion', promotion: 5, tip: first, backends: { read: 'fvm' } }))
+    write(path.join(dir, 'internal/reports/2026-11-24-promotion-4.record.json'), JSON.stringify({ kind: 'promotion', promotion: 4, tip: first, backends: { read: backendsOf4 } }))
+    return { dir, tip: commitAll(dir, 'promotions 5 (fvm) and 4 (' + backendsOf4 + ')') }
+}
+const coveredRepo = backendsRepo('repo-backends-all', 'all')
+const narrowRepo = backendsRepo('repo-backends-fvm', 'fvm')
+
 // ---- the stubs: one for the layer, one for the publish
 write(
     path.join(stubs, 'treemaker.mjs'),
@@ -1148,6 +1162,32 @@ if (want('compare')) {
     check('a failed job frees the lock and cleans the remote run', !fs.existsSync(path.join(s.state, 'promotion', 'lock')) && fs.existsSync(s.file('cleanup.log')))
 }
 
+}
+if (want('compare')) {
+{
+    // This reading reads every back end. Promotion 5 read fvm alone, so the baseline is promotion 4, which read all.
+    const s = scenario({ repo: coveredRepo.dir, tip: coveredRepo.tip })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    const recordFile = reportsOf(job)['promotion-6.record.json']
+    const record = recordFile ? JSON.parse(fs.readFileSync(recordFile, 'utf8')) : { comparison: {} }
+    check(
+        'the baseline is the newest promotion that read every back end this reading reads, not the newest one',
+        job.phase === 'done' && /promotion-4-reds\.tsv$/.test(job.comparedWith || '') && /promotion 4: promotion 5 read fvm/.test(job.baselineNote || '') && record.comparison.against === job.comparedWith,
+        job.phase + ' ' + job.comparedWith + ' ' + job.baselineNote + ' ' + (job.error ?? ''),
+    )
+}
+{
+    // Neither earlier promotion read every back end: the newest is used, and the note says what it lacks.
+    const s = scenario({ repo: narrowRepo.dir, tip: narrowRepo.tip })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    check(
+        'with no promotion reading every back end, the newest is the baseline and the note says what it lacks',
+        job.phase === 'done' && /promotion-5-reds\.tsv$/.test(job.comparedWith || '') && /baseline only read fvm, which does not cover every back end it did not read/.test(job.baselineNote || ''),
+        job.phase + ' ' + job.comparedWith + ' ' + job.baselineNote + ' ' + (job.error ?? ''),
+    )
+}
 }
 // ---- 9. a start reads the layer itself, on the tip, and says so
 if (want('cancel')) {
