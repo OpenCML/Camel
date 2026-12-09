@@ -169,6 +169,7 @@ inline constexpr std::string_view TangentLastArr       = ":tangent/last_arr";
     inline constexpr std::string_view MultiplyDouble = ":op/mul_d";
     inline constexpr std::string_view SubtractDouble = ":op/sub_d";
     inline constexpr std::string_view AddInt64       = ":op/add_l";
+    inline constexpr std::string_view SubInt64       = ":op/sub_l";
     inline constexpr std::string_view EqualsInt64    = ":op/eq_l";
     inline constexpr std::string_view LessThanInt64  = ":op/lt_l";
     /// `:op/tag_unwrap`: the projection of a `T?` that faults where a null arrives.
