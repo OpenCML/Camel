@@ -32,7 +32,7 @@
  * `src/solo.txt` is there.
  *
  * With `--atomic` the same failing batch is not taken apart: it stops with the reason and the line that
- * says the batch is atomic, nothing is pushed, and no lane is retried on its own. Without it, the run
+ * says the batch is atomic, nothing is pushed, the seat is put back on the commit the run started on, and no lane is retried on its own. Without it, the run
  * says which branches it is about to merge and push one by one before the first retry.
  *
  * Exit: 0 when every check holds, 1 when one does not.
@@ -188,14 +188,14 @@ const filesOf = (rev) => git(remote, ['ls-tree', '-r', '--name-only', rev]).spli
 
 // --- the same batch with --atomic: not taken apart, nothing pushed ----------------------------------
 const atomicBefore = remoteTip()
+const atomicStart = git(seat, ['rev-parse', 'HEAD'])
 const atomic = run(['topic/good', 'topic/bad'], ['--push', '--atomic'])
 check('an atomic batch whose step fails exits non-zero', atomic.status !== 0, atomic.out)
 check('it prints the reason and says the batch is atomic and was not pushed lane by lane', /the generated-file step on the host failed/.test(atomic.out) && /this batch is atomic: it was not taken apart and no lane was pushed on its own/.test(atomic.out), atomic.out)
 check('it does not enter the split: no split line, no retry, no per-lane result', !/merge-batch: split:/.test(atomic.out) && !atomic.out.includes('will merge ') && atomic.split === null, atomic.out)
 check('nothing was pushed', remoteTip() === atomicBefore && (atomic.result === null || atomic.result.pushed === false), `${atomicBefore} -> ${remoteTip()}`)
-// The failed step leaves its files in the seat; the next run needs the committed tree.
-git(seat, ['checkout', '--quiet', '--force', '--detach', 'origin/integration'])
-git(seat, ['clean', '-fdq'])
+check('the seat is reset to the commit the run started on, with the line saying so', atomic.out.includes(`merge-batch: atomic: the seat: the seat is reset to ${atomicStart.slice(0, 12)}`), atomic.out)
+check('the seat is clean afterwards, so the next run is not refused for a dirty tree', git(seat, ['rev-parse', 'HEAD']) === atomicStart && git(seat, ['status', '--porcelain', '--untracked-files=all']) === '', git(seat, ['status', '--porcelain', '--untracked-files=all']))
 
 // --- two lanes, the generated-file step failing with no lane to name ------------------------------
 // The merged tree makes the host step fail, and no prefix of the chain does: the search has no lane to

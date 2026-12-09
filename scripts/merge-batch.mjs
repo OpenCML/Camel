@@ -110,7 +110,9 @@
  *                                   build, a check, a generated file or a reading that fails, a lane
  *                                   that cannot be merged and a lane the build names all stop the run
  *                                   (non-zero, nothing pushed) with the reason and a line saying the
- *                                   batch is atomic and was not pushed lane by lane. Without it a
+ *                                   batch is atomic and was not pushed lane by lane; the seat is put back
+ *                                   on the commit the run started from (`resetSeatTo`) so the next run
+ *                                   on it is not refused for a dirty tree. Without it a
  *                                   failure that names no lane is retried one lane at a time (a split),
  *                                   and the run says so, naming the lanes, before the first retry.
  *        [--allow-revert]           merge a lane whose files are behind the tip's on purpose (see
@@ -223,6 +225,9 @@ const STOP_FILE = '.merge-batch-stop'
 // The commit the seat was on when the run started: what a stop puts it back on.
 let runStart = ''
 
+// Set while an atomic failure puts the seat back, so a failure of that reset does not start another.
+let resettingAtomicSeat = false
+
 // What the run knows about its batch once the lanes are merged, so that a stop later on can say, in
 // the result line, which lane it blames. Null until then.
 let batchState = null
@@ -272,6 +277,12 @@ function fail(code, why, attribution) {
     }
     if (code !== 0 && batchArgs?.atomic && batchState) {
         process.stderr.write('merge-batch: this batch is atomic: it was not taken apart and no lane was pushed on its own\n')
+        // The step that failed leaves its files in the seat; the next run on it needs the committed tree.
+        // Not after a batch that did land (exit 8): its tip is what the seat holds.
+        if (code !== 8 && !resettingAtomicSeat) {
+            resettingAtomicSeat = true
+            resetSeatTo(runStart, 'the seat', 'atomic')
+        }
     }
     process.exit(code)
 }
