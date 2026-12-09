@@ -519,11 +519,45 @@ void Builder::rejectRedeclaredFunction(
             throw BuildAbortException();
         }
     }
+    // A graph this block pre-registered stands for a declaration of the block, and the declaration
+    // is what says which graph of the name it is: `registerOrdinaryFunctionGraphs` reads a type
+    // before the body is built, so the resources the body writes are not in it yet. The i-th
+    // declaration of a name takes the i-th placeholder of that name; a placeholder the declaration
+    // computed the same type for is the declaration's graph as it stands, and one whose type the
+    // declaration has since made different publishes the declaration's own type -- a call, and the
+    // duplicate check below, read the type the declaration declares.
+    compile_graph_ptr_t ownGraph;
+    if (const auto pre = preRegisteredGraphs_.find(name); pre != preRegisteredGraphs_.end()) {
+        if (!pre->second.empty()) {
+            ownGraph = pre->second.front();
+            pre->second.erase(pre->second.begin());
+            if (pre->second.empty()) {
+                preRegisteredGraphs_.erase(pre);
+            }
+            if (ownGraph->funcType() != funcType &&
+                ownGraph->funcType()->toString() != funcType->toString()) {
+                ownGraph->setFuncType(funcType);
+            }
+        }
+    }
     auto graphs = graphScope_->get(name, false);
     if (!graphs.has_value()) {
         return;
     }
+    // The placeholders still waiting for their declarations are not declarations yet: the `when`
+    // condition of one is recorded when its declaration is walked, and the check below reads it
+    // from there. Two declarations of one name are compared after both have said what they are,
+    // so a placeholder of the one or of the other is skipped here.
+    std::unordered_set<const DraftGraphBuilder *> placeholders;
+    for (const auto &[pendingName, pendingGraphs] : preRegisteredGraphs_) {
+        for (const auto &pending : pendingGraphs) {
+            placeholders.insert(pending.get());
+        }
+    }
     for (const auto &graph : *graphs.value()) {
+        if (graph == ownGraph || placeholders.contains(graph.get())) {
+            continue;
+        }
         if (graph->funcType() == funcType) {
             return; // this very function, declared ahead
         }
@@ -548,6 +582,9 @@ void Builder::rejectRedeclaredFunction(
         return true;
     };
     for (const auto &graph : *graphs.value()) {
+        if (graph == ownGraph || placeholders.contains(graph.get())) {
+            continue;
+        }
         if (sameParameters(graph->funcType(), funcType)) {
             // Two declarations of one name with the same parameters are told apart by their
             // conditions, if they write any: `when` is the applicability condition of an
@@ -1111,6 +1148,10 @@ void Builder::registerOrdinaryFunctionGraphs(const GCT::node_ptr_t &exec) {
     if (exec == nullptr || currGraph_ != rootGraph_) {
         return;
     }
+    // The declarations of the block this registration belongs to have not been walked yet, so
+    // nothing of an earlier block is still a placeholder (a declaration that aborted leaves one
+    // behind, and a graph of another block is never the graph of one here).
+    preRegisteredGraphs_.clear();
     for (size_t i = 0; i < exec->size(); ++i) {
         const auto &child = exec->at(i);
         if (child->type() != GCT::NodeKind::FUNC || child->nativeDeclaration()) {
@@ -1128,6 +1169,10 @@ void Builder::registerOrdinaryFunctionGraphs(const GCT::node_ptr_t &exec) {
             tt::as_ptr<FunctionType>(boundType(type)),
             name,
             parameterPortOrigins(context_, child));
+        // The graph is a placeholder until the declaration that owns it is walked: it is in the
+        // scope now so that a default read above finds it, and the declaration takes it back
+        // (`declareFunction`) instead of making a second graph of the same name and type.
+        preRegisteredGraphs_[name].push_back(currGraph_);
         leaveScope();
     }
 }
