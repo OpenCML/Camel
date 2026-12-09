@@ -4843,7 +4843,7 @@ cfa392dc1d5096de ok test/cases/opt/adb67e081/rc04_seed72.cml
 4ec01fa3a7b1b596 ok test/cases/opt/adb67e081/rc04_seed72_within_call.cml
 0746523cb0cbc466 ok test/cases/opt/adb67e081/rc05_seed104.cml
 898271b113104a97 ok test/cases/opt/algebra_rules/agreement.cml
-9529703588256163 ok test/cases/opt/algebra_rules/divergence.cml
+aab9105ef20f346d ok test/cases/opt/algebra_rules/divergence.cml
 1af67b9e49ea728c ok test/cases/opt/algebra_rules/library_only.cml
 ba3c8129e258b6ae ok test/cases/opt/algebra_rules/measure.cml
 5b156f18540f9748 ok test/cases/opt/algebra_rules/shared_term.cml

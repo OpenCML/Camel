@@ -31,7 +31,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 # Every entry runs the same corpus through both sides with the same pass list, and the measurement is
 # the difference between the two results.
 #
-# The rule  settled what a difference
+# The ruling settled what a difference
 # means, and this file is read under it: `std::cxx::algebra` and `rules::simplify` are the same thing
 # (the reference mode is the `neutral_only` subset of the C++ side that remains), and the library's
 # default numeric grant is design principles 7.3's default -- which allows `reassociate` and
@@ -40,8 +40,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 # (`rule-conditions-and-policy` items 2 and 3): the one left in this corpus is the anchored form --
 # the C++ pass's `isReplaceable` refuses to rewrite the graph's exit, output and returned value,
 # while the engine rewrites the matched node and moves the anchor onto the replacement, as the
-# rule's item 3 says the engine must. The effect refusal below is decreed the same way, as a local
-# subgraph check before a rule is applied (`rule-drops-effect`).
+# rule's item 3 says the engine must. The observation below is kept because that is what a write to
+# an `observed` resource means (design principles 3.1), not because a rule's right side is examined.
 #
 #   `by_cpp`     the reference side of this tree, recorded as a golden: its graph (`std::gir` /
 #                `std::jgir`) and its table.
@@ -162,16 +162,13 @@ compare_fields = ["exit_code", "stdout_normalized"]
 # Two of them, and they are the anchored forms: the C++ pass's `isReplaceable` refuses the graph's
 # exit, output and returned value, so `anchor_add` and `anchor_mul32` keep their operation as the
 # named node there; the engine rewrites the matched node and moves the anchor onto the replacement,
-# which is what the rule gives the engine as its job and not as a rule condition
-#, so those
-# two graphs exit at the port the rule's right side wrote. `effect_mul_zero` was a third difference
-# and is an agreement now: the engine check the rule's `rule-drops-effect` decrees (before a rule is
-# applied, the subgraph the pattern variables its right side does not use bound is examined, and an
-# effect node, or a node carrying a sync or order edge, there refuses the application) refuses the
-# match that used to drop the print. `library_runs` and `differs` below pin that agreement, and a
-# rule or an engine change that drops a live effect again turns them red. The check is in this tree --
-# `dropsOrdered`/`pureComputation` in src/runtime/writings.cpp -- so the correct five-line expectation
-# below passes rather than being marked a known failure.
+# which is what the rule gives the engine as its job and not as a rule condition, so those two graphs
+# exit at the port the rule's right side wrote. `effect_mul_zero` is an agreement: `debug::print`
+# writes to the library's `channel` resource, declared `observed` -- the write enters no resource set,
+# orders nothing and a differential test compares nothing of it, but a pass must not delete it or
+# merge two of them into one (design principles 3.1 and the `observed` resource modifier) -- so the
+# product stands with the observation as its operand. `library_runs` and `differs` below pin that
+# agreement, and a rule or a pass that drops the observation again turns them red.
 
 [[tests]]
 name = "algebra_rules.divergence.by_cpp"
@@ -184,7 +181,7 @@ golden = "./golden/algebra_rules.divergence.cpp.jgir"
 
 [[tests]]
 name = "algebra_rules.divergence.differs"
-desc = "The rule library's graph against the reference mode's, every graph examined. `anchor_add` and `anchor_mul32` are the difference the rule leaves open and this entry holds to the relation, not to a size: the reference keeps the operation as the graph's exit, its output and its returned value (its `isReplaceable` refuses to rewrite those three nodes) and that exit reads the port and the neutral constant, while the rule engine rewrites the matched node and moves the anchor onto what the rule's right side wrote, which for `x + 0 => x` is the port -- the operation and its constant are gone from the graph, not merely unreached. That is the handover the rule makes the engine's job and not a rule condition, and the same rewriting of a return expression the `rules` lane holds (`coefficients` and `chain` fold there). `effect_mul_zero` is not a difference any more: the engine refuses the match whose right side would drop the print (design principles 9.7, the same rule's `rule-drops-effect`). `pairs.mjs` examines all four graphs; no node count is pinned."
+desc = "The rule library's graph against the reference mode's, every graph examined. `anchor_add` and `anchor_mul32` are the difference the rule leaves open and this entry holds to the relation, not to a size: the reference keeps the operation as the graph's exit, its output and its returned value (its `isReplaceable` refuses to rewrite those three nodes) and that exit reads the port and the neutral constant, while the rule engine rewrites the matched node and moves the anchor onto what the rule's right side wrote, which for `x + 0 => x` is the port -- the operation and its constant are gone from the graph, not merely unreached. That is the handover the rule makes the engine's job and not a rule condition, and the same rewriting of a return expression the `rules` lane holds (`coefficients` and `chain` fold there). `effect_mul_zero` is not a difference any more: the product stands with the observation as its operand, because a write to an `observed` resource enters no resource set, orders nothing and is still never deleted or merged by a pass (design principles 3.1 and the resource modifier `observed`). `pairs.mjs` examines all four graphs; no node count is pinned."
 case = "../../../cases/opt/algebra_rules/divergence.cml"
 args = ["${case}", "rules::simplify", "std::cxx::dce values_only=true", "std::jgir", "std::nop"]
 verify_script_path = "../../../cases/opt/algebra_rules/pairs.mjs"
@@ -192,7 +189,7 @@ verify_script_path = "../../../cases/opt/algebra_rules/pairs.mjs"
 [[tests]]
 name = "algebra_rules.divergence.source_runs"
 tier = "slow"
-desc = "The corpus with no pass: `println(5)` is read by the product, so it runs and 5 is printed before the 0 the product computes."
+desc = "The corpus with no pass: `debug::print(5)` is read by the product, so it runs and the observation reaches the standard error before the console gets the 0 the product computes."
 case = "../../../cases/opt/algebra_rules/divergence.cml"
 args = ["${case}", "std::nvm"]
 expect_stdout_exact = "7\n9\n0\n0\n"
@@ -201,7 +198,7 @@ expect_stderr_contains = ["[divergence.cml:31:13] 5"]
 [[tests]]
 name = "algebra_rules.divergence.cxx_runs"
 tier = "slow"
-desc = "The legacy side keeps every effect the source runs: the reference mode has no `x * 0` law, so the product stands and 5 is printed, exactly as without the pass."
+desc = "The legacy side keeps every effect the source runs: the reference mode has no `x * 0` law, so the product stands and the observation runs, exactly as without the pass."
 case = "../../../cases/opt/algebra_rules/divergence.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "std::nvm"]
 expect_stdout_exact = "7\n9\n0\n0\n"
@@ -210,7 +207,7 @@ expect_stderr_contains = ["[divergence.cml:31:13] 5"]
 [[tests]]
 name = "algebra_rules.divergence.library_runs"
 tier = "slow"
-desc = "The library keeps the effect, so it agrees with the source and with the C++ side on this corpus. `int_mul_zero` is still in the library and still applies `x * 0 => 0` to `println(5) * 0`, and the engine refuses that match because the part the right side drops is a call, not a pure computation: design principles 9.7, a rewrite does not change which effects run -- a rule whose right side drops part of what its left side matched applies only when the dropped part is pure computation, and the rule engine checks this in one place ... for example `x * 0 => 0` does not apply to `println(5) * 0`. The refusal is `dropsOrdered`/`pureComputation` in src/runtime/writings.cpp, so the rewrite that used to print four lines prints five, and a future rule or engine change that drops the print again turns this red. This entry used to pin the opposite (a measured violation, `7\n9\n0\n0\n`); the rule calls that writing a defect into the spec and says the entry should have carried the correct five lines and been marked a known failure until the engine refuses. With the refusal in this tree the five lines pass, so the entry is green and carries no mark."
+desc = "The library keeps the observation, so it agrees with the source and with the C++ side on this corpus. `int_mul_zero` is still in the library and still rewrites `x * 0 => 0`; what makes the product stand is the write `debug::print` makes to the library's `channel` resource, declared `observed`: the write enters no resource set, orders nothing and a differential test compares nothing of it, but a pass must not delete it or merge two of them into one (design principles 3.1 and the `observed` resource modifier). The console carries the four lines the program prints and `expect_stderr_contains` holds the observation with the place the call was written, so a rule or a pass that drops the observation again turns this red."
 case = "../../../cases/opt/algebra_rules/divergence.cml"
 args = ["${case}", "rules::simplify", "std::nvm"]
 expect_stdout_exact = "7\n9\n0\n0\n"
