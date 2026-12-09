@@ -7,6 +7,7 @@
 #include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/operator.h"
+#include "camel/core/rtdata/axis.h"
 #include "camel/core/rtdata/bytes.h"
 #include "camel/core/rtdata/fill.h"
 #include "camel/core/rtdata/tagged.h"
@@ -405,18 +406,15 @@ SliceRange sliceRange(
     return range;
 }
 
-/// The axis a slice names, read as the position it is: an axis counts from the end when it is
-/// negative, `-1` being the last one. A value does not have the axis is a fault.
+/// The axis a slice names, read by `rtdata/axis.h`: a position counted from 0, and a fault when the
+/// value is not one. `-1` is not a position, so a call that means the last dimension writes its
+/// index rather than counting back from the end.
 Int64 sliceAxis(const Array *arr, Int64 axisArg) {
-    const auto rank  = static_cast<Int64>(arr->rank());
-    const Int64 axis = axisArg < 0 ? axisArg + rank : axisArg;
-    if (axis < 0 || axis >= rank) {
-        throwRuntimeFault(
-            RuntimeDiag::InvalidArgument,
-            "[]",
-            std::format("a slice axis must be between 0 and {}, not {}", rank - 1, axisArg));
-    }
-    return axis;
+    return static_cast<Int64>(requireAxis(
+        axisArg,
+        arr->rank(),
+        [&](const std::string &why) { throwRuntimeFault(RuntimeDiag::InvalidArgument, "[]", why); },
+        camel::core::rtdata::axisInputShape(arr->shapeSpan())));
 }
 
 /// The flat index in the parent of the element at flat index `flat` of a slice of `axis`: every
@@ -440,20 +438,16 @@ Int64 parentIndexOfSlice(
     return parent;
 }
 
-/// The axis an index node names, read the way a slice's is (`sliceAxis`): the position it is,
-/// counting from the end when it is negative, `-1` being the last one, and a fault when the value
-/// does not have it. A subscript names the axis of every written dimension, and the one it leaves
-/// out is 0 -- the first dimension, which is what `t[i]` is (design principles 5.4).
+/// The axis an index node names, read the way a slice's is (`sliceAxis`, `rtdata/axis.h`): a
+/// position counted from 0 and a fault when the value is not one. A subscript names the axis of
+/// every written dimension, and the one it leaves out is 0 -- the first dimension, which is what
+/// `t[i]` is (design principles 5.4).
 Int64 indexAxis(const Array *arr, Int64 axisArg) {
-    const auto rank  = static_cast<Int64>(arr->rank());
-    const Int64 axis = axisArg < 0 ? axisArg + rank : axisArg;
-    if (axis < 0 || axis >= rank) {
-        throwRuntimeFault(
-            RuntimeDiag::InvalidArgument,
-            "[]",
-            std::format("an index axis must be between 0 and {}, not {}", rank - 1, axisArg));
-    }
-    return axis;
+    return static_cast<Int64>(requireAxis(
+        axisArg,
+        arr->rank(),
+        [&](const std::string &why) { throwRuntimeFault(RuntimeDiag::InvalidArgument, "[]", why); },
+        camel::core::rtdata::axisInputShape(arr->shapeSpan())));
 }
 
 /// How a fault names the dimension an index was read on: the first one is what a position on it

@@ -33,6 +33,7 @@
 #include "camel/core/math/mean.h"
 #include "camel/core/math/minmax.h"
 #include "camel/core/operator.h"
+#include "camel/core/rtdata/axis.h"
 #include "camel/core/rtdata/bytes.h"
 #include "camel/core/rtdata/half.h"
 #include "camel/core/type.h"
@@ -60,21 +61,6 @@ namespace {
     throwRuntimeFault(RuntimeDiag::InvalidArgument, where, message);
 }
 
-/// The axis as an index: a position counted from 0. A negative axis is refused rather than
-/// resolved to one counted from the last: the library used to spell "the last dimension" as
-/// `axis = -1`, and a call that means a dimension has to say which one (design principles 5.4).
-size_t normalizedAxis(Int64 axis, size_t rank, const char *where) {
-    const auto extent = static_cast<Int64>(rank);
-    if (axis < 0) {
-        refuse(
-            where,
-            std::format("the axis {} is negative: an axis is a position counted from 0", axis));
-    }
-    if (axis >= extent) {
-        refuse(where, std::format("the axis {} is outside the rank {}", axis, rank));
-    }
-    return static_cast<size_t>(axis);
-}
 
 /// An array viewed as [outer, extent, inner] around one axis.
 struct AxisSplit {
@@ -275,7 +261,11 @@ template <typename T> slot_t reduceAxis(Reduce op, ArgsView &norm, bool keepdims
 
 template <Reduce op> slot_t axisKernel(ArgsView &, ArgsView &norm, Context &) {
     const Array *input = norm.arrayValue(0);
-    const size_t axis  = normalizedAxis(norm.get<Int64>(1), input->rank(), nameOf(op));
+    const size_t axis  = camel::core::rtdata::requireAxis(
+        norm.get<Int64>(1),
+        input->rank(),
+        [&](const std::string &why) { refuse(nameOf(op), why); },
+        camel::core::rtdata::axisInputShape(input->shapeSpan()));
     const bool keep    = norm.get<Bool>(2);
     return dispatchNumeric(input, nameOf(op), [&](auto tag) {
         return reduceAxis<decltype(tag)>(op, norm, keep, axis);

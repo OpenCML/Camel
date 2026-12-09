@@ -13,6 +13,7 @@
 #include "../interop.h"
 #include "../kernels/layout.h"
 #include "camel/core/error/runtime.h"
+#include "camel/core/rtdata/axis.h"
 #include "camel/core/type/composite/array.h"
 #include "catalog.h"
 #include "support.h"
@@ -45,18 +46,10 @@ bool fullyKnown(const std::optional<StaticShape> &shape) {
 }
 
 int64_t normalizeAxisOrThrow(int64_t axis, size_t rank) {
-    const auto r = static_cast<int64_t>(rank);
-    if (axis < 0) {
-        axis += r;
-    }
-    if (axis < 0 || axis >= r) {
-        throw ShapeError(
-            std::format(
-                "axis {} is out of range for a rank-{} tensor",
-                axis < 0 ? axis - r : axis,
-                rank));
-    }
-    return axis;
+    return static_cast<int64_t>(
+        camel::core::rtdata::requireAxis(axis, rank, [&](const std::string &why) {
+            throw ShapeError(why);
+        }));
 }
 
 // shape(t) -> int[]

@@ -6,6 +6,7 @@
  */
 
 #include "gradient.h"
+#include "camel/core/rtdata/axis.h"
 #include "shape_rules.h"
 
 #include "cpu.h"
@@ -408,11 +409,12 @@ Array *fill(double value, TypeCode dtype, std::span<const int64_t> shape, mm::IA
 Array *expandAxis(
     const Array *g, std::span<const int64_t> shape, int64_t axis, bool keepDims,
     mm::IAllocator &allocator) {
-    const auto rank = static_cast<int64_t>(shape.size());
-    const int64_t a = axis < 0 ? axis + rank : axis;
-    if (a < 0 || a >= rank) {
-        throw std::invalid_argument("reduction gradient axis out of range");
-    }
+    const auto rank = static_cast<size_t>(shape.size());
+    const auto a    = camel::core::rtdata::requireAxis(
+        axis,
+        rank,
+        [&](const std::string &why) { throw std::invalid_argument(why); },
+        camel::core::rtdata::axisInputShape(shape));
     Shape reduced(shape.begin(), shape.end());
     reduced[static_cast<size_t>(a)] = 1;
     const Array *kept        = keepDims ? g : reshape(g, reduced, allocator);

@@ -14,6 +14,7 @@
 #include "builtin/operators/struct.h"
 #include "builtin/operators/tagged.h"
 #include "camel/core/context/context.h"
+#include "camel/core/rtdata/axis.h"
 #include "camel/core/slice.h"
 #include "camel/core/type/bytes.h"
 #include "camel/core/type/composite/array.h"
@@ -194,29 +195,29 @@ std::optional<int64_t> constantArg(static_args_t statics, size_t index) {
 /// tensor module must keep working (design principles 5.4: the same narrowing `t[idx]` already
 /// has on this line, where a rank-2 array is refused by the core).
 
-/// The extent the type states for `axis` of `type`, when it states one: a negative axis counts
-/// from the end and `-1` is the last axis. `std::nullopt` when the type does not state the extent
-/// (an open rank, or an extent only the run knows), which is the kernel's to read.
+/// The extent the type states for `axis` of `type`, when it states one. `std::nullopt` when the
+/// type does not state the extent (an open rank, or an extent only the run knows), which is the
+/// kernel's to read, and when `axis` is not a position among its dimensions (`rtdata/axis.h`):
+/// the kernel refuses that axis, and a type nobody can state is the honest answer here.
 std::optional<int64_t> staticAxisExtent(Type *type, int64_t axis) {
     const ArrayType *array = asArrayType(type);
     if (array == nullptr || array->anyRank() || array->rank() == 0) {
         return std::nullopt;
     }
-    const auto rank = static_cast<int64_t>(array->rank());
-    const int64_t at = axis < 0 ? axis + rank : axis;
-    if (at < 0 || at >= rank) {
+    const std::optional<size_t> at = axisIndex(axis, array->rank());
+    if (!at) {
         return std::nullopt;
     }
-    const ExtentForm &form = array->extents()[static_cast<size_t>(at)];
+    const ExtentForm &form = array->extents()[*at];
     return form.isConstant() ? std::optional<int64_t>(form.constant()) : std::nullopt;
 }
 
 /// The axis an index call names: the word it writes when it writes one, and 0 when it does not.
 /// 0 is the first dimension, which is what `t[i]` names and what a two-word call is (design
 /// principles 5.4). The word is the third one, so a call that writes it says which dimension it
-/// takes the position on; a negative axis counts from the end, as the kernel reads it. Nothing is
-/// answered for a word that is not a constant of the call, and the call's other words are read
-/// whether or not this one is.
+/// takes the position on, and a negative one is refused where it is read (`rtdata/axis.h`).
+/// Nothing is answered for a word that is not a constant of the call, and the call's other words
+/// are read whether or not this one is.
 std::optional<int64_t> indexCallAxis(const type_vec_t &norm, static_args_t statics) {
     if (norm.size() <= 2) {
         return 0;
@@ -292,13 +293,13 @@ std::optional<Type *> indexPositionResultType(const type_vec_t &norm, static_arg
             std::vector<ExtentForm>(
                 static_cast<size_t>(rank > 0 ? rank - 1 : 0), ExtentForm::unknown()));
     }
-    const int64_t at = *axis < 0 ? *axis + rank : *axis;
-    if (at < 0 || at >= rank) {
+    const std::optional<size_t> at = axisIndex(*axis, static_cast<size_t>(rank));
+    if (!at) {
         // The value has no such dimension: the read faults with the core's own wording, and the
         // type it would have had is the value's own.
         return asItIs();
     }
-    return array->elementAlongAxis(static_cast<size_t>(at));
+    return array->elementAlongAxis(*at);
 }
 
 /// The type `t[idx]` gives (design principles 5.4): the value's type with the dimension the axis
@@ -344,14 +345,14 @@ std::optional<Type *> indexTakeResultType(const type_vec_t &norm, static_args_t 
             arr->elemType(),
             std::vector<ExtentForm>(static_cast<size_t>(rank), ExtentForm::unknown()));
     }
-    const int64_t at = *axis < 0 ? *axis + rank : *axis;
-    if (at < 0 || at >= rank) {
+    const std::optional<size_t> at = axisIndex(*axis, static_cast<size_t>(rank));
+    if (!at) {
         // The value has no such dimension: the read faults with the core's own wording, and the
         // type it would have had is the value's own.
         return asItIs();
     }
     std::vector<ExtentForm> extents(arr->extents().begin(), arr->extents().end());
-    extents[static_cast<size_t>(at)] = length;
+    extents[*at] = length;
     return ArrayType::create(arr->elemType(), extents);
 }
 
@@ -564,8 +565,8 @@ std::optional<Type *> sliceResultType(const type_vec_t &norm, static_args_t stat
     if (!axis) {
         return unknown();
     }
-    const int64_t at = *axis < 0 ? *axis + rank : *axis;
-    if (at < 0 || at >= rank) {
+    const std::optional<size_t> at = axisIndex(*axis, static_cast<size_t>(rank));
+    if (!at) {
         // The axis is not one the value has: the call faults at the axis it wrote (the kernel's
         // own wording names the range), and the type it would have had is the value's own.
         return ArrayType::create(elem, std::vector<ExtentForm>(array->extents().begin(),
@@ -573,8 +574,7 @@ std::optional<Type *> sliceResultType(const type_vec_t &norm, static_args_t stat
     }
     std::vector<ExtentForm> extents(array->extents().begin(), array->extents().end());
     const std::optional<int64_t> length = staticSliceLength(norm, statics, *axis);
-    extents[static_cast<size_t>(at)] =
-        length ? ExtentForm::constant(*length) : ExtentForm::unknown();
+    extents[*at] = length ? ExtentForm::constant(*length) : ExtentForm::unknown();
     return ArrayType::create(elem, extents);
 }
 

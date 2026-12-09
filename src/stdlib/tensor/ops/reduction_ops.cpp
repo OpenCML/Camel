@@ -47,6 +47,7 @@
 
 #include "../kernels/normalization.h"
 #include "../kernels/reduce.h"
+#include "camel/core/rtdata/axis.h"
 
 #include "camel/core/error/runtime.h"
 #include "camel/core/operator_table.h"
@@ -574,13 +575,13 @@ std::optional<Type *> softmaxInfer(const InferContext &ctx) {
     const auto axis =
         ctx.has(1) ? ctx.constInt(1) : rank.transform([](int64_t r) { return r - 1; });
     if (rank && axis) {
-        if (*axis < 0 || *axis >= *rank) {
-            throw ShapeError(
-                std::format(
-                    "axis {} is out of range for the rank-{} input {}",
-                    *axis,
-                    *rank,
-                    formatShape(*shape)));
+        // The default this operator states is `rank - 1` (a position), so only a written axis
+        // reaches here, and `rtdata/axis.h` refuses a negative one.
+        if (const auto why = camel::core::rtdata::axisRefusal(
+                *axis,
+                static_cast<size_t>(*rank),
+                formatShape(*shape))) {
+            throw ShapeError(*why);
         }
     }
     return tensorOf(

@@ -18,6 +18,19 @@ tool = "node"
 case = "../../../../tools/axis-negative-by-backend.mjs"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["[negative_sum_axis.cml] [cpp-run] exit=", "[negative_max_axis.cml] [cpp-run] exit=", "[negative_sum_axis_rank_one.cml] [cpp-run] exit=", "[negative_dim.cml] [cpp-run] exit=", "[tensor_dim_negative.cml] [cpp-run] exit=", "[dim_positions.cml] [cpp-run] exit=", "[nonnegative_axes.cml] [cpp-run] exit=", "[nonnegative_sum.cml] [cpp-run] exit=", "[outside_rank_axis.cml] [std::cpp] exit="]
+expect_stdout_contains = ["[negative_sum_axis.cml] [std::cpp] exit=1", "[negative_max_axis.cml] [std::cpp] exit=1", "[negative_sum_axis_rank_one.cml] [std::cpp] exit=1", "[negative_dim.cml] [cpp-run] exit=", "[tensor_dim_negative.cml] [cpp-run] exit=", "[dim_positions.cml] [cpp-run] exit=", "[nonnegative_axes.cml] [cpp-run] exit=", "[nonnegative_sum.cml] [cpp-run] exit=", "[outside_rank_axis.cml] [std::cpp] exit="]
 normalizers = ["normalize_newlines"]
 timeout_ms = 300000
+
+# The refusal itself, on one back end: a layout operator reads the axis the program wrote as the
+# position it is, and the sentence it stops with is the one every reader of an axis gives for a
+# negative one -- `unsqueeze<-1>` names no position rather than counting back from the last.
+[[tests]]
+name = "layout_axis_negative_refused"
+desc = "`unsqueeze<-1>` on a rank-2 value is refused as a negative axis, not read as the last axis: the run stops at the call with `the axis -1 is negative: an axis is a position counted from 0`."
+kind = "negative"
+case = "../../../../cases/modules/tensor/axis_negative/layout_axis_negative.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 1
+expect_stderr_contains = ["the axis -1 is negative: an axis is a position counted from 0"]
+timeout_ms = 20000

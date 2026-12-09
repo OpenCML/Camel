@@ -16,6 +16,7 @@
  * `__fact`) have no callable Camel name, so they stay exported from here.
  */
 
+#include "camel/core/rtdata/axis.h"
 #include "camel/core/type/native.h"
 #include "checkreport.h"
 #include "pass_kernels.rewrite.generated.h"
@@ -2698,23 +2699,18 @@ RefValue refBinary(
 /// interpreter's kernel uses (modules/tensor/kernels/reduce.cpp, `reduceAxis`): a call that means a
 /// dimension has to say which one (design principles 5.4).
 size_t refReductionAxis(int64_t axis, size_t rank) {
-    if (axis < 0) {
-        throw std::invalid_argument(
-            "the axis " + std::to_string(axis) +
-            " is negative: an axis is a position counted from 0");
-    }
-    if (axis >= static_cast<int64_t>(rank)) {
-        throw std::invalid_argument(
-            "axis " + std::to_string(axis) + " is out of range for a rank-" + std::to_string(rank) +
-            " tensor");
-    }
-    return static_cast<size_t>(axis);
+    return camel::core::rtdata::requireAxis(axis, rank, [&](const std::string &why) {
+        throw std::invalid_argument(why);
+    });
 }
 
 /// The axis a softmax over `rank` dimensions names, as a 0-based index: `-1` is the last axis here,
-/// which is the operator's own default (`softmax` and `log_softmax` are stated with `axis = -1`),
-/// so a negative axis is read from the last one and not refused. That is the acceptance these two
-/// operators have and a reduction does not.
+/// which is the operator's own *stated default* (`softmax` and `log_softmax` are declared with
+/// `axis = -1`), so the value this reference sees when the program wrote no axis is -1 and is read
+/// from the last one. It is not an acceptance of a written negative: a program that writes `-1`
+/// is refused before this reference runs, by the operator's own reading of its axis
+/// (`modules/tensor/ops/reduction_ops.cpp#softmaxInfer` and the kernel's `normalizeAxis`), and
+/// "the default is -1" is not "the caller wrote -1".
 size_t refSoftmaxAxis(int64_t axis, size_t rank) {
     int64_t normalized = axis < 0 ? axis + static_cast<int64_t>(rank) : axis;
     if (normalized < 0 || normalized >= static_cast<int64_t>(rank)) {
