@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 159,
-  "tip": "d3a5587f7389f34da1b5d5518a352f2dc2afd980",
+  "promotion": 162,
+  "tip": "580a232c6b8ac01c6986d53701e67a04faaca055",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/include/camel/fvm/schedule.h (fvm), src/stdlib/jit/src/module.cpp (jit), src/stdlib/std/cpp/fault_sites.h (cpp), src/stdlib/std/cpp/include/camel/standalone/hof.h (cpp), src/stdlib/std/cpp/standalone_bridge.cpp (cpp), src/stdlib/std/cxx/opt/generic/rewrite.h (cxx) and 3 more changed)",
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/cpp/include/camel/standalone/array.h (cpp), src/stdlib/std/cpp/operator_rules.cpp (cpp) changed)",
     "note": "1117 entries of the fast layer declare more than one back end (3777 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1117,
     "copies": 3777,
@@ -319,6 +319,7 @@
       "test/plans/feat/modules/stdlib_values.plan.toml",
       "test/plans/feat/modules/stream_library.plan.toml",
       "test/plans/feat/modules/tensor.plan.toml",
+      "test/plans/feat/modules/tensor/axis_negative.plan.toml",
       "test/plans/feat/modules/tensor/bounds.plan.toml",
       "test/plans/feat/modules/tensor/comparison.plan.toml",
       "test/plans/feat/modules/tensor/compound_assign.plan.toml",
@@ -362,6 +363,8 @@
       "test/plans/feat/opt/equal_branch.plan.toml",
       "test/plans/feat/opt/fault_preservation.plan.toml",
       "test/plans/feat/opt/figure1_pipeline.plan.toml",
+      "test/plans/feat/opt/fold_nonfinite.plan.toml",
+      "test/plans/feat/opt/fold_source.plan.toml",
       "test/plans/feat/opt/fold_warning.plan.toml",
       "test/plans/feat/opt/gate_value.plan.toml",
       "test/plans/feat/opt/generic.plan.toml",
@@ -387,6 +390,7 @@
       "test/plans/feat/opt/rule_branch.plan.toml",
       "test/plans/feat/opt/savepoint.plan.toml",
       "test/plans/feat/opt/screens.plan.toml",
+      "test/plans/feat/opt/special_values.plan.toml",
       "test/plans/feat/opt/splice_place.plan.toml",
       "test/plans/feat/opt/struct_keyed_access.plan.toml",
       "test/plans/feat/opt/sync_chain.plan.toml",
@@ -446,6 +450,7 @@
       "test/plans/feat/tools/portability.plan.toml",
       "test/plans/feat/tools/selfchecks.plan.toml",
       "test/plans/feat/tools/selftest.plan.toml",
+      "test/plans/feat/tools/unitcache.plan.toml",
       "test/plans/feat/trans/annotated_dump.plan.toml",
       "test/plans/feat/trans/canon_order.plan.toml",
       "test/plans/feat/trans/canonical_opt_export.plan.toml",
@@ -473,16 +478,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 445,
-    "hash": "f5e61e71ce6fb5cdf5ca667bd0bd263a31e6a8ae190c4ab136e4ccdcdc669be2"
+    "count": 450,
+    "hash": "058f930e44eb510eed07846fee615990174a32691d8143286133130ad9dd9548"
   },
   "jobs": 8,
-  "measured_at": "2026-12-08T18:12:20.889Z",
+  "measured_at": "2026-12-09T04:05:39.300Z",
   "readings": {
-    "total": 8158,
-    "pass": 7966,
-    "fail": 107,
-    "skip": 75,
+    "total": 8169,
+    "pass": 7976,
+    "fail": 101,
+    "skip": 73,
     "known": 5,
     "crashed": 1,
     "hung": 0,
@@ -490,14 +495,14 @@
     "unmeasured": 5
   },
   "comparison": {
-    "against": "2026-12-08-promotion-158-reds.tsv",
+    "against": "2026-12-09-promotion-161-reds.tsv",
     "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 4,
+    "vanished_reds": 11,
     "known_by_card": [],
-    "red_names_file": "internal/reports/2026-12-09-promotion-159-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-09-promotion-162-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -549,7 +554,7 @@
     "crashed": [
       {
         "case": "consistency.comprehension/each.race_with_a_function_value_arm_takes_one_of_the_arms.prl",
-        "signal": "SIGSEGV"
+        "signal": "SIGABRT"
       }
     ],
     "hung": [],
@@ -577,12 +582,12 @@
       }
     ]
   },
-  "red_table": "internal/reports/2026-12-09-promotion-159-reds.tsv",
-  "red_table_rows": 107,
-  "durations_file": "internal/reports/2026-12-09-promotion-159-durations.tsv",
-  "durations_on": "record/promotion-159-d3a5587f7389",
-  "next_promotion_compares_against": "internal/reports/2026-12-09-promotion-159-reds.tsv",
+  "red_table": "internal/reports/2026-12-09-promotion-162-reds.tsv",
+  "red_table_rows": 101,
+  "durations_file": "internal/reports/2026-12-09-promotion-162-durations.tsv",
+  "durations_on": "record/promotion-162-580a232c6b8a",
+  "next_promotion_compares_against": "internal/reports/2026-12-09-promotion-162-reds.tsv",
   "pushed_as": "develop",
-  "develop_before": "d4f6b7e5d91efe0745d493d1b3cde749f37806fd",
-  "pushed_develop_sha": "d3a5587f7389f34da1b5d5518a352f2dc2afd980"
+  "develop_before": "ac62aa76270cfaa024d39c7242de568fa441f017",
+  "pushed_develop_sha": "580a232c6b8ac01c6986d53701e67a04faaca055"
 }
