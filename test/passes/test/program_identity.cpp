@@ -222,6 +222,7 @@ using camel::execute::makePass;
 using camel::execute::PassKernel;
 
 /// The test-only pass this file implements, under the name its header declares.
-const PassKernel programIdentityKernel(kProgramIdentityTestPass, makePass<ProgramIdentityTestPass>());
 
 } // namespace
+CAMEL_PASS_KERNEL(programIdentityKernel, kProgramIdentityTestPass, camel::execute::makePass<ProgramIdentityTestPass>());
+

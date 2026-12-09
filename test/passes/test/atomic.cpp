@@ -309,6 +309,9 @@ namespace {
 using camel::execute::makePass;
 using camel::execute::PassKernel;
 
-const PassKernel atomicKernel(kAtomicTestPass, makePass<AtomicTestPass>());
 
 } // namespace
+
+
+// The kernels this file implements, registered by the table the module's load entry walks.
+CAMEL_PASS_KERNEL(atomicKernel, kAtomicTestPass, camel::execute::makePass<AtomicTestPass>());

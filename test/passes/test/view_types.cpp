@@ -160,6 +160,7 @@ using camel::execute::makePass;
 using camel::execute::PassKernel;
 
 /// The test-only pass this file implements, under the name its header declares.
-const PassKernel viewTypesKernel(kViewTypesTestPass, makePass<ViewTypesTestPass>());
 
 } // namespace
+CAMEL_PASS_KERNEL(viewTypesKernel, kViewTypesTestPass, camel::execute::makePass<ViewTypesTestPass>());
+

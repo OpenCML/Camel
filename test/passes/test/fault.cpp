@@ -381,11 +381,11 @@ using camel::execute::PassKernel;
 
 /// The test-only passes this file implements. Each name is the constant its own header
 /// declares, so the name a pipeline writes and the class that answers it are one fact.
-const PassKernel dropCallArgumentKernel(kDropCallArgumentPass, makePass<DropCallArgumentTestPass>());
-const PassKernel leakBranchArmKernel(kLeakBranchArmPass, makePass<LeakBranchArmTestPass>());
-const PassKernel shareBranchArmKernel(kShareBranchArmPass, makePass<ShareBranchArmTestPass>());
-const PassKernel orderOnlyEffectKernel(kOrderOnlyEffectPass, makePass<OrderOnlyEffectTestPass>());
-const PassKernel recalleeArityKernel(kRecalleeArityPass, makePass<RecalleeArityTestPass>());
-const PassKernel recalleeTypeKernel(kRecalleeTypePass, makePass<RecalleeTypeTestPass>());
 
 } // namespace
+CAMEL_PASS_KERNEL(dropCallArgumentKernel, kDropCallArgumentPass, camel::execute::makePass<DropCallArgumentTestPass>());
+CAMEL_PASS_KERNEL(leakBranchArmKernel, kLeakBranchArmPass, camel::execute::makePass<LeakBranchArmTestPass>());
+CAMEL_PASS_KERNEL(shareBranchArmKernel, kShareBranchArmPass, camel::execute::makePass<ShareBranchArmTestPass>());
+CAMEL_PASS_KERNEL(orderOnlyEffectKernel, kOrderOnlyEffectPass, camel::execute::makePass<OrderOnlyEffectTestPass>());
+CAMEL_PASS_KERNEL(recalleeArityKernel, kRecalleeArityPass, camel::execute::makePass<RecalleeArityTestPass>());
+CAMEL_PASS_KERNEL(recalleeTypeKernel, kRecalleeTypePass, camel::execute::makePass<RecalleeTypeTestPass>());

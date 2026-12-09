@@ -385,7 +385,7 @@ using camel::execute::PassKernel;
 
 /// The test-only passes this file implements. Each name is the constant its own header
 /// declares, so the name a pipeline writes and the class that answers it are one fact.
-const PassKernel retypeTrivialKernel(kRetypeTrivialTestPass, makePass<RetypeTrivialTestPass>());
-const PassKernel retypeEnumKernel(kRetypeEnumTestPass, makePass<RetypeEnumTestPass>());
 
 } // namespace
+CAMEL_PASS_KERNEL(retypeTrivialKernel, kRetypeTrivialTestPass, camel::execute::makePass<RetypeTrivialTestPass>());
+CAMEL_PASS_KERNEL(retypeEnumKernel, kRetypeEnumTestPass, camel::execute::makePass<RetypeEnumTestPass>());

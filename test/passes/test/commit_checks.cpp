@@ -2175,26 +2175,25 @@ using camel::execute::PassKernel;
 
 /// The test-only passes this file implements. Each name is the constant its own header declares, so
 /// the name a pipeline writes and the class that answers it are one fact.
-const PassKernel foldFunctionTypeKernel(kFoldFunctionTypeTestPass, makePass<FoldFunctionTypeTestPass>());
-const PassKernel camelCommitChecksKernel(kCamelCommitChecksTestPass, makePass<CamelCommitChecksTestPass>());
-const PassKernel commitOrderKernel(kCommitOrderTestPass, makePass<CommitOrderTestPass>());
-const PassKernel commitEffectKernel(kCommitEffectTestPass, makePass<CommitEffectTestPass>());
-const PassKernel commitUneditedKernel(kCommitUneditedTestPass, makePass<CommitUneditedTestPass>());
-const PassKernel commitLegalSpliceKernel(kCommitLegalSpliceTestPass, makePass<CommitLegalSpliceTestPass>());
-const PassKernel valueRetypeTwiceKernel(kValueRetypeTwiceTestPass, makePass<ValueRetypeTwiceTestPass>());
-const PassKernel commitExitRegionKernel(kCommitExitRegionTestPass, makePass<CommitExitRegionTestPass>());
-const PassKernel commitCycleKernel(kCommitCycleTestPass, makePass<CommitCycleTestPass>());
-const PassKernel commitAncestorKernel(kCommitAncestorTestPass, makePass<CommitAncestorTestPass>());
-const PassKernel commitTierKernel(kCommitTierTestPass, makePass<CommitTierTestPass>());
-const PassKernel commitInPlaceKernel(kCommitInPlaceTestPass, makePass<CommitInPlaceTestPass>());
-const PassKernel commitSiblingArmKernel(kCommitSiblingArmTestPass, makePass<CommitSiblingArmTestPass>());
-const PassKernel commitLoopBodyReadKernel(kCommitLoopBodyReadTestPass, makePass<CommitLoopBodyReadTestPass>());
-const PassKernel commitPortTypeKernel(kCommitPortTypeTestPass, makePass<CommitPortTypeTestPass>());
-const PassKernel commitMadeGraphPortsKernel(kCommitMadeGraphPortsTestPass, makePass<CommitMadeGraphPortsTestPass>());
-const PassKernel commitMadeGraphOrderKernel(kCommitMadeGraphOrderTestPass, makePass<CommitMadeGraphOrderTestPass>());
-const PassKernel commitDanglingInputKernel(
-    kCommitDanglingInputTestPass, makePass<CommitDanglingInputTestPass>());
-const PassKernel addParamKernel(kAddParamTestPass, makePass<AddParamTestPass>());
-const PassKernel operSelectionKernel(kOperSelectionTestPass, makePass<OperSelectionTestPass>());
 
 } // namespace
+CAMEL_PASS_KERNEL(foldFunctionTypeKernel, kFoldFunctionTypeTestPass, camel::execute::makePass<FoldFunctionTypeTestPass>());
+CAMEL_PASS_KERNEL(camelCommitChecksKernel, kCamelCommitChecksTestPass, camel::execute::makePass<CamelCommitChecksTestPass>());
+CAMEL_PASS_KERNEL(commitOrderKernel, kCommitOrderTestPass, camel::execute::makePass<CommitOrderTestPass>());
+CAMEL_PASS_KERNEL(commitEffectKernel, kCommitEffectTestPass, camel::execute::makePass<CommitEffectTestPass>());
+CAMEL_PASS_KERNEL(commitUneditedKernel, kCommitUneditedTestPass, camel::execute::makePass<CommitUneditedTestPass>());
+CAMEL_PASS_KERNEL(commitLegalSpliceKernel, kCommitLegalSpliceTestPass, camel::execute::makePass<CommitLegalSpliceTestPass>());
+CAMEL_PASS_KERNEL(valueRetypeTwiceKernel, kValueRetypeTwiceTestPass, camel::execute::makePass<ValueRetypeTwiceTestPass>());
+CAMEL_PASS_KERNEL(commitExitRegionKernel, kCommitExitRegionTestPass, camel::execute::makePass<CommitExitRegionTestPass>());
+CAMEL_PASS_KERNEL(commitCycleKernel, kCommitCycleTestPass, camel::execute::makePass<CommitCycleTestPass>());
+CAMEL_PASS_KERNEL(commitAncestorKernel, kCommitAncestorTestPass, camel::execute::makePass<CommitAncestorTestPass>());
+CAMEL_PASS_KERNEL(commitTierKernel, kCommitTierTestPass, camel::execute::makePass<CommitTierTestPass>());
+CAMEL_PASS_KERNEL(commitInPlaceKernel, kCommitInPlaceTestPass, camel::execute::makePass<CommitInPlaceTestPass>());
+CAMEL_PASS_KERNEL(commitSiblingArmKernel, kCommitSiblingArmTestPass, camel::execute::makePass<CommitSiblingArmTestPass>());
+CAMEL_PASS_KERNEL(commitLoopBodyReadKernel, kCommitLoopBodyReadTestPass, camel::execute::makePass<CommitLoopBodyReadTestPass>());
+CAMEL_PASS_KERNEL(commitPortTypeKernel, kCommitPortTypeTestPass, camel::execute::makePass<CommitPortTypeTestPass>());
+CAMEL_PASS_KERNEL(commitMadeGraphPortsKernel, kCommitMadeGraphPortsTestPass, camel::execute::makePass<CommitMadeGraphPortsTestPass>());
+CAMEL_PASS_KERNEL(commitMadeGraphOrderKernel, kCommitMadeGraphOrderTestPass, camel::execute::makePass<CommitMadeGraphOrderTestPass>());
+CAMEL_PASS_KERNEL(commitDanglingInputKernel, kCommitDanglingInputTestPass, camel::execute::makePass<CommitDanglingInputTestPass>());
+CAMEL_PASS_KERNEL(addParamKernel, kAddParamTestPass, camel::execute::makePass<AddParamTestPass>());
+CAMEL_PASS_KERNEL(operSelectionKernel, kOperSelectionTestPass, camel::execute::makePass<OperSelectionTestPass>());
