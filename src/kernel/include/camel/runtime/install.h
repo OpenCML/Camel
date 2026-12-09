@@ -52,10 +52,6 @@ void installExecutorLayer();
 /// `src/kernel/runtime/install.cpp`.
 void installKernelTable();
 
-/// The graph caller the node VM answers: a pass written in Camel runs a program's graph through it.
-/// Defined in `src/stdlib/std/nvm/nodevm.cpp`.
-void installGraphCaller();
-
 /// The operator a pipeline's pass call is answered with, handed to the executor layer that files
 /// the pass kernels. Defined in `src/stdlib/std/exec/pass_call_operator.cpp`.
 void installPassCallOperator();

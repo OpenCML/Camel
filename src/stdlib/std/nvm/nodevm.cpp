@@ -1278,14 +1278,9 @@ slot_t callOnReferenceExecutor(
 
 } // namespace
 
-namespace camel::runtime::detail {
-
-/// The runtime's install entry, not a constructor: the pipeline can run a pass written in Camel
-/// without naming the executor it runs on (camel/execute/pass/detail/graph_caller.h) because the
-/// caller below is handed over here, when a host says the runtime is installed -- a static link
-/// that did not pull this file in leaves the slot empty instead of leaving a constructor uncalled.
-/// What is here is the caller, which is what `std::nvm` owns; the slot the pipeline reads it back
-/// from is the kernel's (src/kernel/execute/graph_caller.cpp), set through the header's interface.
-void installGraphCaller() { camel::execute::detail::setGraphCaller(&callOnReferenceExecutor); }
-
-} // namespace camel::runtime::detail
+// The caller this unit owns, registered by `camel_install_std()` walking the std block's
+// registration table (src/stdlib/std/registrations.gen.cpp): the macro and the table are what say
+// the slot is answered, so a static link that does not take this file leaves the table unable to
+// link rather than a slot that stays empty. The slot the pipeline reads the caller back from is the
+// kernel's (src/kernel/execute/graph_caller.cpp).
+CAMEL_GRAPH_CALLER(callOnReferenceExecutor)

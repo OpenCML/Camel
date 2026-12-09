@@ -165,6 +165,20 @@ add_custom_target(
     VERBATIM)
 add_dependencies(camel_layout_blocks camel_pass_kernels_check)
 
+# Every other registration kind is a macro in the translation unit that owns the thing, and each
+# block's table (`registrations.gen.h` / `.cpp`, at the block's root) is written from those macros:
+# the graph caller today, the remaining kinds as each is turned into one. Nothing registers while a
+# library loads, so a table that no longer matches the macros is the only thing that can go missing
+# -- and it is refused here, before any block compiles, rather than as a slot that stays empty.
+find_program(CAMEL_REGISTRATIONS_NODE NAMES node nodejs REQUIRED)
+add_custom_target(
+    camel_registrations_check
+    COMMAND "${CAMEL_REGISTRATIONS_NODE}" "${PROJECT_SOURCE_DIR}/scripts/gen-registrations.mjs" --check
+    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+    COMMENT "Checking the generated registration tables against the registration macros"
+    VERBATIM)
+add_dependencies(camel_layout_blocks camel_registrations_check)
+
 # The target name already carries "lib": without this, the Unix prefix produces liblibcamel.so,
 # which the scripts (scripts/common.js: libName) do not find, so out/latest/libs stays empty and
 # the tools only run through the build-tree runpath.

@@ -44,3 +44,25 @@ void setGraphCaller(GraphCaller caller);
 GraphCaller graphCaller();
 
 } // namespace camel::execute::detail
+
+/// A graph caller, registered by its unit's install entry and not while the library loads.
+///
+/// `setGraphCaller` above is the interface; this macro is the fact that says who answers it. It is
+/// written in the translation unit that implements the caller, so the table that walks it names a
+/// file the linker has a reason to take: the table calls the function this macro defines, so a
+/// static link keeps the translation unit, and a caller whose file the link drops cannot be named
+/// by the table at all.
+///
+/// `scripts/gen-registrations.mjs` reads every use of it and writes the unit's
+/// `registrations.gen.cpp` (design 3.6: one macro per registration kind, one table per block or
+/// module, walked by that unit's own entry). The slot is one, so a unit writes this macro once: a
+/// second use in the same unit is a check failure rather than a caller that silently loses.
+///
+///     CAMEL_GRAPH_CALLER(callOnReferenceExecutor)
+///
+/// The macro defines `camel::graph_callers::camelGraphCaller_<name>()`, which returns the function
+/// the name stands for; it defines nothing that runs while the library loads.
+#define CAMEL_GRAPH_CALLER(fn)                                                                     \
+    namespace camel::graph_callers {                                                               \
+    ::camel::execute::detail::GraphCaller camelGraphCaller_##fn() { return &fn; }                  \
+    }
