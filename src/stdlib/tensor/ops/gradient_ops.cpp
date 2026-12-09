@@ -451,30 +451,36 @@ std::vector<OpDef> gradientOps() {
             }
             return camel::core::rtdata::toSlot(static_cast<camel::core::rtdata::Int64>(count));
         }});
-    defs.push_back(OpDef{
-        .name          = "dim",
-        .exports       = {"dim"},
-        .params        = {{"t", ParamKind::TensorLike}, {"axis", ParamKind::Int}},
-        .resultDoc     = "int",
-        .infer         = intScalar,
-        .kernel        = &positionally<dimKernel>,
-        .traits        = {},
-        .withAfterNorm = true,
-        .ordinaryParams = 1,
-        .foldFromTypes = [](const InferContext &ctx, mm::IAllocator &) -> std::optional<slot_t> {
-            const auto shape = ctx.facts(0).shape;
-            const auto axisArg = ctx.constInt(1);
-            if (!shape || !axisArg) {
-                return std::nullopt;
-            }
-            const auto rank = static_cast<int64_t>(shape->size());
-            const int64_t axis = *axisArg < 0 ? *axisArg + rank : *axisArg;
-            if (axis < 0 || axis >= rank || !(*shape)[static_cast<size_t>(axis)].has_value()) {
-                return std::nullopt;
-            }
-            return camel::core::rtdata::toSlot(
-                static_cast<camel::core::rtdata::Int64>(*(*shape)[static_cast<size_t>(axis)]));
-        }});
+    defs.push_back(
+        OpDef{
+            .name           = "dim",
+            .exports        = {"dim"},
+            .params         = {{"t", ParamKind::TensorLike}, {"axis", ParamKind::Int}},
+            .resultDoc      = "int",
+            .infer          = intScalar,
+            .kernel         = &positionally<dimKernel>,
+            .traits         = {},
+            .withAfterNorm  = true,
+            .ordinaryParams = 1,
+            // The axis is a position counted from 0, and a negative one is refused when the
+            // operator runs (`dimKernel`, "an axis is a position counted from 0"). The fold
+            // declines it rather than reading it from the last extent: an answer here would be the
+            // same call answered two ways, by whether the type states the extents.
+            .foldFromTypes = [](const InferContext &ctx,
+                                mm::IAllocator &) -> std::optional<slot_t> {
+                const auto shape   = ctx.facts(0).shape;
+                const auto axisArg = ctx.constInt(1);
+                if (!shape || !axisArg || *axisArg < 0) {
+                    return std::nullopt;
+                }
+                const auto rank = static_cast<int64_t>(shape->size());
+                if (*axisArg >= rank || !(*shape)[static_cast<size_t>(*axisArg)].has_value()) {
+                    return std::nullopt;
+                }
+                return camel::core::rtdata::toSlot(
+                    static_cast<camel::core::rtdata::Int64>(
+                        *(*shape)[static_cast<size_t>(*axisArg)]));
+            }});
 
     // sum_to(t, at) is `::<T>(t: T[..], at: int[])`: a tensor and the extents its leading-axis
     // reduction answers at. The target is the list itself -- a plain `int[]`, not another tensor
