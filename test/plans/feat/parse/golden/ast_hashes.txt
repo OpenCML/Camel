@@ -2799,6 +2799,8 @@ c54ea4b7b647a64b ok test/cases/consistency/comprehension/each_forms.cml
 90857619059ab918 ok test/cases/consistency/comprehension/each_names_stay_names.cml
 bdf6bf08658e6f3d ok test/cases/consistency/comprehension/each_over_map.cml
 e55e4230fe7ec6d4 ok test/cases/consistency/comprehension/each_over_string.cml
+be64b23e9ffd3e75 ok test/cases/consistency/comprehension/each_vs_for_over_map.cml
+e6f1dc96b0896810 ok test/cases/consistency/comprehension/each_vs_for_over_string.cml
 3dc1e8ff8f46f1f2 ok test/cases/consistency/comprehension/each_zip_unequal.cml
 f2bb9f4c4a749edd ok test/cases/consistency/comprehension/err_condition_type.cml
 0369fcca76f7e991 ok test/cases/consistency/comprehension/err_each_body_gives_no_value.cml
@@ -4192,6 +4194,8 @@ d9072638ca8c690a ok test/cases/modules/rewrite_function/ordered.cml
 1317fc7f679c61bf ok test/cases/modules/rewrite_function/ordered_explain.cml
 51514d3d1a663755 ok test/cases/modules/rewrite_function/ordered_type_error.cml
 59bdb4c0025a56c1 ok test/cases/modules/rewrite_function/simp_target.cml
+8908c3e14f55095a ok test/cases/modules/rules/abandoned_match.cml
+c9b8e15faa0d2cf7 ok test/cases/modules/rules/abandoned_match_target.cml
 49bfbddc40966437 ok test/cases/modules/rules/accuracy_counts.cml
 fa4a7f04bc49bd16 ok test/cases/modules/rules/accuracy_guard_target.cml
 2968fd16bdf4ab6e ok test/cases/modules/rules/accuracy_licence_target.cml
