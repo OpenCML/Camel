@@ -763,7 +763,7 @@ b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
 babb0b5990d00e8d ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
-e3a780319d38df4c ok src/stdlib/rulesets/transpose.cml
+aa432da2c37f75c8 ok src/stdlib/rulesets/transpose.cml
 4ff6140d662b7610 ok src/stdlib/rulesets/vmap.cml
 ed0d8e78c9b5b9bf no src/stdlib/tensor/signatures/tensor.cml
 e8f8a7dd6fa0eb20 ok src/stdlib/tiles/signatures/tiles.cml
@@ -2412,7 +2412,7 @@ a4f84544f9ff8a0d ok test/cases/compile/transforms/matmul_transpose_vector_rhs.cm
 8142db236253bea1 ok test/cases/compile/transforms/maximum_gradient_both_legs.cml
 d40aceafea66c018 ok test/cases/compile/transforms/mean_axis1_keepdims_gradient_reads_the_row_length.cml
 dd4e4da25f0b63fb ok test/cases/compile/transforms/mean_axis_last_through_the_engine.cml
-467650ad236d95f4 ok test/cases/compile/transforms/mean_axis_last_through_the_library.cml
+691ceeb8ef22f4a8 ok test/cases/compile/transforms/mean_axis_last_through_the_library.cml
 460a6ecf401a6527 ok test/cases/compile/transforms/mean_axis_two_lanes.cml
 3c56704109b3c184 ok test/cases/compile/transforms/min_gradient_both_legs.cml
 19446d00d4607cab ok test/cases/compile/transforms/minimum_gradient_both_legs.cml
@@ -2568,7 +2568,7 @@ f410cb0316cc62ec ok test/cases/compile/transforms/vmap_closure_over_a_batch.cml
 68d9037d7ca38277 ok test/cases/compile/transforms/vmap_conversion_is_an_element.cml
 34826848f5bcec70 ok test/cases/compile/transforms/vmap_elementwise.cml
 30aaaa5c18ff28e5 ok test/cases/compile/transforms/vmap_function_value.cml
-ea2ff19a53f28e9d ok test/cases/compile/transforms/vmap_layout_ops.cml
+37f913ae7b06a568 ok test/cases/compile/transforms/vmap_layout_ops.cml
 269605bd5bf8bcbd ok test/cases/compile/transforms/vmap_loop_count_from_row.cml
 903eb99b1c8c3f29 ok test/cases/compile/transforms/vmap_matmul.cml
 0c72ad31074fdeec ok test/cases/compile/transforms/vmap_n2_batch_vs_loop.cml
@@ -3603,7 +3603,7 @@ b29c2756730c406d ok test/cases/modules/autodiff/library_axis_reduction_flag_omit
 b297a1e0560553ee ok test/cases/modules/autodiff/library_branch_tuple.cml
 8964dc6ffbfea382 ok test/cases/modules/autodiff/library_captured_var_written.cml
 3cde3b1980c9910a ok test/cases/modules/autodiff/library_captured_vars_three.cml
-4496587ca1f2aa37 ok test/cases/modules/autodiff/library_concat_both_legs.cml
+599158afcc282251 ok test/cases/modules/autodiff/library_concat_both_legs.cml
 8573cfd3e6860c8f ok test/cases/modules/autodiff/library_constant_operators.cml
 2b35d3a3141bdbe4 ok test/cases/modules/autodiff/library_conv2d_both_legs.cml
 d450e8b0cace9234 ok test/cases/modules/autodiff/library_data_dependent_loop.cml
@@ -3696,7 +3696,7 @@ a9c5a4e595d75c68 ok test/cases/modules/autodiff/loop_grad_sum.cml
 c2e8a375e4a014e7 ok test/cases/modules/autodiff/loop_grad_tuple_state.cml
 7d196de746b912c2 ok test/cases/modules/autodiff/loop_grad_zero_rounds.cml
 3e21d8d7ae4c2907 ok test/cases/modules/autodiff/loop_residual_grad.cml
-4f658d136cd2f739 ok test/cases/modules/autodiff/macro_round_lifetime_gc.cml
+5c41653003848e05 ok test/cases/modules/autodiff/macro_round_lifetime_gc.cml
 adc997097611e44f ok test/cases/modules/autodiff/math_erf.cml
 61969638987783b8 ok test/cases/modules/autodiff/math_sqrt.cml
 cf00e49160268ef0 ok test/cases/modules/autodiff/nn_grad_check.cml
@@ -4538,6 +4538,7 @@ c4092d8f2f330c07 ok test/cases/modules/tensor/whole_extrema_on_an_empty_tensor.c
 5fb43c1347fe60ca ok test/cases/modules/tensor/whole_reduction_rounding.cml
 30eea2174b84c308 ok test/cases/modules/tensor/with_after_norm.cml
 67295193c32263c1 ok test/cases/modules/tensor/axis_negative/dim_positions.cml
+dd437b62b2b8d53d ok test/cases/modules/tensor/axis_negative/layout_axis_negative.cml
 3edff3bbbb78abf2 ok test/cases/modules/tensor/axis_negative/negative_dim.cml
 cb150e751c2aaa3d ok test/cases/modules/tensor/axis_negative/negative_max_axis.cml
 17f1e332a4268f22 ok test/cases/modules/tensor/axis_negative/negative_sum_axis.cml
