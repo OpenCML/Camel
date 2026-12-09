@@ -503,7 +503,7 @@ slot_t __json_decode_as__(ArgsView &with, ArgsView &norm, Context &ctx) {
         // case (see `__json_kind__`) -- has nothing to read. A program can write that value, so
         // what refuses it is a fault of the program and not the compiler's: `InvalidArgument`
         // names the operator and the argument it cannot take (design principles 3.9, the same
-        // item `array:dim` states). The sentence goes in the detail as well: a fold reports what
+        // item `tensor:dim` states). The sentence goes in the detail as well: a fold reports what
         // it caught through `what()`.
         const JsonValue *value = fromSlot<JsonValue *>(norm.slot(0));
         if (value == nullptr) {

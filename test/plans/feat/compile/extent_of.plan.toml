@@ -14,7 +14,7 @@ desc = "What `extent_of` is today: `dim<axis>` answers one dimension's length of
 
 [[tests]]
 name = "extent_of.stated_shape_numbers"
-desc = "`t: f32[2, 3]` answers `shape(t) = [2, 3]`, `dim<0> = 2`, `dim<1> = 3`, `dim<-1> = 3` (a negative axis counts from the last one) and `numel = 6`. The numbers a law would build zeros from, read off a value whose type states all of them."
+desc = "`t: f32[2, 3]` answers `shape(t) = [2, 3]`, `dim<0> = 2`, `dim<1> = 3` and `numel = 6`, an axis being a position counted from 0. The numbers a law would build zeros from, read off a value whose type states all of them."
 kind = "behavior"
 case = "../../../cases/compile/transforms/extent_of_stated_shape.cml"
 args = ["${case}", "${backend}"]
