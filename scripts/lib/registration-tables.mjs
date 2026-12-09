@@ -73,7 +73,12 @@ function sourcesUnder(dir, out) {
         if (entry.isDirectory()) sourcesUnder(path.relative(ROOT, child).split(path.sep).join('/'), out)
         else if (/\.(cpp|h)$/.test(entry.name)) {
             const rel = path.relative(ROOT, child).split(path.sep).join('/')
-            if (rel.includes('pass_kernels.') || rel.includes('registrations.gen.')) continue
+            if (
+                    rel.includes('pass_kernels.') ||
+                    rel.includes('registrations.gen.') ||
+                    rel.includes('registrations.kernel.generated.')
+                )
+                    continue
             out.push(rel)
         }
     }
@@ -195,6 +200,43 @@ export function executorFactoriesUnder(dir) {
     return found
 }
 
+/// One `CAMEL_PASS_CALL_OPERATOR(name, fn)` at the head of a line: the macro names the operator the
+/// unit answers a pass call with, so the name is the whole of the fact.
+export const PASS_CALL_OPERATOR = /^[ \t]*CAMEL_PASS_CALL_OPERATOR\(\s*([A-Za-z_]\w*)\s*,/gm
+
+/// One `CAMEL_FACT_KIND(namespace, name, ...)` at the head of a line: the macro names the namespace
+/// whose code owns the kind (the generated table declares and calls `<namespace>::<name>()`) and the
+/// accessor the unit's own code calls; the registration expression after them is the kind itself.
+export const FACT_KIND = /^[ \t]*CAMEL_FACT_KIND\(\s*([A-Za-z_]\w*(?:::\w+)*)\s*,\s*([A-Za-z_]\w*)\s*,/gm
+
+/// The pass call operators (`CAMEL_PASS_CALL_OPERATOR`) the sources under `dir` write, with the
+/// file each is written in. The slot holds one operator, so a unit writes the macro at most once.
+export function passCallOperatorsUnder(dir) {
+    const found = []
+    for (const rel of sourcesUnder(dir, [])) {
+        const text = fs.readFileSync(path.join(ROOT, rel), 'utf8')
+        PASS_CALL_OPERATOR.lastIndex = 0
+        let match
+        while ((match = PASS_CALL_OPERATOR.exec(text)) !== null)
+            found.push({ name: match[1], file: rel })
+    }
+    return found
+}
+
+/// The kinds of fact (`CAMEL_FACT_KIND`) the sources under `dir` write, with the namespace and the
+/// accessor each names and the file it is written in.
+export function factKindsUnder(dir) {
+    const found = []
+    for (const rel of sourcesUnder(dir, [])) {
+        const text = fs.readFileSync(path.join(ROOT, rel), 'utf8')
+        FACT_KIND.lastIndex = 0
+        let match
+        while ((match = FACT_KIND.exec(text)) !== null)
+            found.push({ namespace: match[1], name: match[2], file: rel })
+    }
+    return found
+}
+
 /// One `CAMEL_BUILTIN_MODULE(...)` at the head of a line, without the global flag: the collector
 /// reads a file line by line so that it also sees the preprocessor condition the macro sits in.
 const BUILTIN_MODULE_LINE = /^[ \t]*CAMEL_BUILTIN_MODULE\(\s*([A-Za-z_]\w*)\s*,\s*"([^"]*)"\s*,/
@@ -253,6 +295,24 @@ export function builtinModulesUnder(dir) {
     return found
 }
 
+/// Where a block's registration table sits when the block's own root is not an include root. The
+/// kernel's table is reached as `camel/registrations.kernel.generated.h` from the block's install
+/// entry, so it lives under the block's include tree and carries the name the block's other generated
+/// table carries (`pass_kernels.kernel.generated.h`) rather than the module convention
+/// `registrations.gen.*`: a bare `registrations.gen.h` would also resolve, under
+/// `CAMEL_LAYOUT_TRANSITIONAL`, through another block's include root.
+const BLOCK_TABLE_PATHS = {
+    kernel: {
+        header: 'src/kernel/include/camel/registrations.kernel.generated.h',
+        source: null,
+        // The kernel has three entries (design 3.6) and this table belongs to the second: the kinds of
+        // fact a pass, an analysis or `camel inspect --facts` reads are installed by the analysis
+        // entry, not by `camel_install_kernel()`, which a closed program calls and which must not
+        // pull the facts block in.
+        called: 'camel_install_kernel_analysis()',
+    },
+}
+
 /// The units that carry a `registrations.gen.*` table (design 3.6): every block and every module
 /// whose sources write a registration kind no pass-kernel table carries -- the graph caller, the
 /// executor factory and the built-in module factory today. A block has to have one directory to put
@@ -264,7 +324,13 @@ export function registrationUnits(table) {
     for (const component of table.components ?? []) {
         const dir = component.dirs?.length === 1 ? component.dirs[0] : null
         if (!dir || !fs.existsSync(path.join(ROOT, dir))) continue
-        const unit = registrationUnitOf(dir, component.name, `camel_install_${component.name}()`)
+        const paths = BLOCK_TABLE_PATHS[component.name] ?? null
+        const unit = registrationUnitOf(
+            dir,
+            component.name,
+            paths?.called ?? `camel_install_${component.name}()`,
+            paths
+        )
         if (unit) units.push(unit)
     }
     for (const root of table.modules?.roots ?? []) {
@@ -288,11 +354,25 @@ export function registrationUnits(table) {
 /// One unit's files and the registrations its sources write into them. The table exists when the
 /// unit writes at least one kind this file collects: an empty one would name a loader that registers
 /// nothing, and the point of the table is what the loader does carry.
-function registrationUnitOf(dir, id, called) {
+///
+/// `paths` says where a block's table sits when the block's own root is not an include root: the
+/// kernel's table is included as `camel/...` from the block's install entry, so it sits under the
+/// block's include tree with the same name the other kernel generated table carries rather than at
+/// the block root as `registrations.gen.*`. A module's root is an include root, so a module's table
+/// keeps the conventional name.
+function registrationUnitOf(dir, id, called, paths = null) {
     const graphCallers = graphCallersUnder(dir)
     const executorFactories = executorFactoriesUnder(dir)
     const builtinModules = builtinModulesUnder(dir)
-    if (graphCallers.length === 0 && executorFactories.length === 0 && builtinModules.length === 0)
+    const passCallOperators = passCallOperatorsUnder(dir)
+    const factKinds = factKindsUnder(dir)
+    if (
+        graphCallers.length === 0 &&
+        executorFactories.length === 0 &&
+        builtinModules.length === 0 &&
+        passCallOperators.length === 0 &&
+        factKinds.length === 0
+    )
         return null
     return {
         id,
@@ -301,12 +381,16 @@ function registrationUnitOf(dir, id, called) {
         // block table would give it, `<id>_module`, and the source that calls the table spells that.
         namespaceId: CPP_KEYWORDS.has(id) ? `${id}_module` : id,
         root: dir,
-        header: `${dir}/registrations.gen.h`,
-        source: `${dir}/registrations.gen.cpp`,
+        header: paths?.header ?? `${dir}/registrations.gen.h`,
+        // `null` is a block whose table is one header: the install entry is its only includer, and an
+        // inline definition needs no translation unit of its own.
+        source: paths && 'source' in paths ? paths.source : `${dir}/registrations.gen.cpp`,
         called,
         graphCallers,
         executorFactories,
         builtinModules,
+        passCallOperators,
+        factKinds,
     }
 }
 
@@ -321,7 +405,15 @@ export function registrationsOutsideUnits(units) {
         GRAPH_CALLER.lastIndex = 0
         EXECUTOR_FACTORY.lastIndex = 0
         BUILTIN_MODULE.lastIndex = 0
-        if (!GRAPH_CALLER.test(text) && !EXECUTOR_FACTORY.test(text) && !BUILTIN_MODULE.test(text))
+        PASS_CALL_OPERATOR.lastIndex = 0
+        FACT_KIND.lastIndex = 0
+        if (
+            !GRAPH_CALLER.test(text) &&
+            !EXECUTOR_FACTORY.test(text) &&
+            !BUILTIN_MODULE.test(text) &&
+            !PASS_CALL_OPERATOR.test(text) &&
+            !FACT_KIND.test(text)
+        )
             continue
         if (!roots.some((r) => under(rel, r))) outside.push(rel)
     }

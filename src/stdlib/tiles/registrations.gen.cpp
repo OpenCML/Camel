@@ -18,4 +18,13 @@ namespace camel::registrations::tiles {
     return executorFactoryCount();
 }
 
+::std::size_t installFactKinds() {
+    ::camel::tiles::compiledScopeKind();
+    ::camel::tiles::invocationTemplateKind();
+    ::camel::tiles::queuedRegionKind();
+    ::camel::tiles::shapeParametersKind();
+    ::camel::tiles::kernel::hostImageKind();
+    return factKindCount();
+}
+
 } // namespace camel::registrations::tiles

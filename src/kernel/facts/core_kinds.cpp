@@ -24,6 +24,7 @@
  */
 
 #include "camel/facts/core_kinds.h"
+#include "camel/facts/registration.h"
 
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/operator_instance.h"
@@ -38,8 +39,9 @@ using camel::runtime::fact::NodeInstance;
 using camel::runtime::fact::Reorder;
 using camel::runtime::fact::TensorShape;
 
-KindId shapeKind() {
-    static const KindId id = registerKind<TensorShape>(Kind<TensorShape>{
+CAMEL_FACT_KIND(
+    camel::facts, shapeKind,
+    ::camel::facts::registerKind<TensorShape>(::camel::facts::Kind<TensorShape>{
         .key     = "core.shape",
         .owner   = "core",
         .version = 1,
@@ -54,8 +56,8 @@ KindId shapeKind() {
         .dependence = Dependence::Reported,
         // Adding nodes or edges cannot change the shape a node's type states.
         .monotone = false,
-        .compute  = [](std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog &log)
-            -> std::optional<TensorShape> {
+        .compute  = [](std::span<const Anchor> anchors, const GraphAccess &graphs,
+                       ReadLog &log) -> std::optional<TensorShape> {
             if (anchors.size() != 1 || anchors[0].graph == nullptr ||
                 anchors[0].node == kWholeGraph || !graphs.view) {
                 return std::nullopt;
@@ -93,12 +95,11 @@ KindId shapeKind() {
                 return std::optional<std::string>(camel::runtime::fact::encodeShape(shape));
             },
         .decode = camel::runtime::fact::decodeShape,
-    });
-    return id;
-}
+    }));
 
-KindId permissionsKind() {
-    static const KindId id = registerKind<int>(Kind<int>{
+CAMEL_FACT_KIND(
+    camel::facts, permissionsKind,
+    ::camel::facts::registerKind<int>(::camel::facts::Kind<int>{
         .key     = "core.permissions",
         .owner   = "core",
         .version = 1,
@@ -117,8 +118,8 @@ KindId permissionsKind() {
         .dependence = Dependence::Reported,
         // Adding nodes or edges cannot change what a node was granted.
         .monotone = false,
-        .compute  = [](std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog &log)
-            -> std::optional<int> {
+        .compute  = [](std::span<const Anchor> anchors, const GraphAccess &graphs,
+                       ReadLog &log) -> std::optional<int> {
             if (anchors.size() != 1 || anchors[0].graph == nullptr ||
                 anchors[0].node == kWholeGraph || !graphs.view) {
                 return std::nullopt;
@@ -169,12 +170,11 @@ KindId permissionsKind() {
             }
             return value;
         },
-    });
-    return id;
-}
+    }));
 
-KindId instanceKind() {
-    static const KindId id = registerKind<NodeInstance>(Kind<NodeInstance>{
+CAMEL_FACT_KIND(
+    camel::facts, instanceKind,
+    ::camel::facts::registerKind<NodeInstance>(::camel::facts::Kind<NodeInstance>{
         .key     = "core.instance",
         .owner   = "core",
         .version = 1,
@@ -185,8 +185,8 @@ KindId instanceKind() {
         // Reported: it reads the node and the operator's record, and says so below.
         .dependence = Dependence::Reported,
         .monotone   = false,
-        .compute    = [](std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog &log)
-            -> std::optional<NodeInstance> {
+        .compute    = [](std::span<const Anchor> anchors, const GraphAccess &graphs,
+                         ReadLog &log) -> std::optional<NodeInstance> {
             if (anchors.size() != 1 || anchors[0].graph == nullptr ||
                 anchors[0].node == kWholeGraph || !graphs.view) {
                 return std::nullopt;
@@ -259,12 +259,11 @@ KindId instanceKind() {
         // compare it against; what an instance's text is across processes is that step's question.
         .encode = {},
         .decode = {},
-    });
-    return id;
-}
+    }));
 
-KindId reorderKind() {
-    static const KindId id = registerKind<Reorder>(Kind<Reorder>{
+CAMEL_FACT_KIND(
+    camel::facts, reorderKind,
+    ::camel::facts::registerKind<Reorder>(::camel::facts::Kind<Reorder>{
         .key     = "core.reorder",
         .owner   = "core",
         .version = 1,
@@ -275,8 +274,8 @@ KindId reorderKind() {
         // Reported: it reads the node, its operator's record and its permissions, and says so.
         .dependence = Dependence::Reported,
         .monotone   = false,
-        .compute    = [](std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog &log)
-            -> std::optional<Reorder> {
+        .compute    = [](std::span<const Anchor> anchors, const GraphAccess &graphs,
+                         ReadLog &log) -> std::optional<Reorder> {
             if (anchors.size() != 1 || anchors[0].graph == nullptr ||
                 anchors[0].node == kWholeGraph || !graphs.view) {
                 return std::nullopt;
@@ -328,7 +327,5 @@ KindId reorderKind() {
                 return std::optional<std::string>(camel::runtime::fact::encodeReorder(reorder));
             },
         .decode = camel::runtime::fact::decodeReorder,
-    });
-    return id;
-}
+    }));
 } // namespace camel::facts

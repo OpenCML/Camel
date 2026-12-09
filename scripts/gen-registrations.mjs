@@ -71,10 +71,13 @@ function registrationFiles(unit) {
     const callers = unit.graphCallers
     const factories = unit.executorFactories ?? []
     const builtins = unit.builtinModules ?? []
+    const passCalls = unit.passCallOperators ?? []
+    const factKinds = unit.factKinds ?? []
 
     const includes = ['#include <cstddef>']
     if (callers.length > 0) includes.push('#include "camel/execute/pass/detail/graph_caller.h"')
     if (factories.length > 0) includes.push('#include "camel/core/context/context.h"')
+    if (factKinds.length > 0) includes.push('#include "camel/facts/facts.h"')
 
     // A factory the source writes under `#ifndef NDEBUG` is a debug build's factory, so the table
     // carries the same condition: the generated file is compiled on its own, and a condition left
@@ -124,6 +127,28 @@ ${builtins.map((b) => guarded(`void camelBuiltinModule_${b.name}(); // ${b.file}
 
 `
 
+    const passCallBlock =
+        passCalls.length === 0
+            ? ''
+            : `namespace camel::pass_call_operators {
+
+// The function each CAMEL_PASS_CALL_OPERATOR of this table defines: it hands the operator that
+// answers a pass call to the kernel.
+${passCalls.map((c) => `void camelPassCallOperator_${c.name}(); // ${c.file}`).join('\n')}
+
+} // namespace camel::pass_call_operators
+
+`
+
+    const factKindBlock =
+        factKinds.length === 0
+            ? ''
+            : `// The accessor each CAMEL_FACT_KIND of this table defines, declared in the namespace its code
+// lives in: the registration runs when the install entry calls it, not while the library loads.
+${factKinds.map((k) => `namespace ${k.namespace} {\n::camel::facts::KindId ${k.name}(); // ${k.file}\n} // namespace ${k.namespace}`).join('\n\n')}
+
+`
+
     const callerDecl =
         callers.length === 0
             ? ''
@@ -166,20 +191,50 @@ constexpr ::std::size_t builtinModuleFactoryCount() { return ${builtins.length};
 
 `
 
-    const header = `${banner(unit)}
+    const passCallDecl =
+        passCalls.length === 0
+            ? ''
+            : `/// The number of pass call operators this table carries.
+constexpr ::std::size_t passCallOperatorCount() { return ${passCalls.length}; }
+
+/// Hands the pass call operator over, and returns how many this table carried. Called from
+/// ${unit.called}; nothing here registers while the library loads.
+::std::size_t installPassCallOperators();
+
+`
+
+    const factKindDecl =
+        factKinds.length === 0
+            ? ''
+            : `/// The number of fact kinds this table carries.
+constexpr ::std::size_t factKindCount() { return ${factKinds.length}; }
+
+/// Registers every fact kind this table carries, in the order the macros are written, and returns how
+/// many that was. Called from ${unit.called}; nothing here registers while the library loads.
+::std::size_t installFactKinds();
+
+`
+
+    // A block's table can be one header: it has a single includer (the block's install entry), and
+    // the block's build globs do not see a source file added to them without a fresh configure, while
+    // an inline definition in the header this entry includes needs none. A module's table keeps its
+    // pair: a module's table is walked by its `load`, in the module's own translation unit.
+    const headerOnly = unit.source === null
+    const inlinePrefix = headerOnly ? 'inline ' : ''
+
+    const headerHead = `${banner(unit)}
 #pragma once
 
 ${includes.join('\n\n')}
 
-${callerBlock}${factoryBlock}${builtinBlock}namespace camel::registrations::${unit.namespaceId} {
+${callerBlock}${factoryBlock}${builtinBlock}${passCallBlock}${factKindBlock}namespace camel::registrations::${unit.namespaceId} {
 
-${callerDecl}${factoryDecl}${builtinDecl}} // namespace camel::registrations::${unit.namespaceId}
-`
+${callerDecl}${factoryDecl}${builtinDecl}${passCallDecl}${factKindDecl}`
 
     const callerInstall =
         callers.length === 0
             ? ''
-            : `::std::size_t installGraphCallers() {
+            : `${inlinePrefix}::std::size_t installGraphCallers() {
 ${callers.map((c) => `    ::camel::execute::detail::setGraphCaller(::camel::graph_callers::camelGraphCaller_${c.name}());`).join('\n')}
     return graphCallerCount();
 }
@@ -189,7 +244,7 @@ ${callers.map((c) => `    ::camel::execute::detail::setGraphCaller(::camel::grap
     const factoryInstall =
         factories.length === 0
             ? ''
-            : `::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx) {
+            : `${inlinePrefix}::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx) {
 ${factories.map((f) => `    ::camel::executor_factories::camelExecutorFactory_${f.name}(ctx);`).join('\n')}
     return executorFactoryCount();
 }
@@ -199,21 +254,56 @@ ${factories.map((f) => `    ::camel::executor_factories::camelExecutorFactory_${
     const builtinInstall =
         builtins.length === 0
             ? ''
-            : `::std::size_t installBuiltinModuleFactories() {
+            : `${inlinePrefix}::std::size_t installBuiltinModuleFactories() {
 ${builtins.map((b) => guarded(`    ::camel::builtin_modules::camelBuiltinModule_${b.name}();`, b.guarded)).join('\n')}
     return builtinModuleFactoryCount();
 }
 
 `
 
-    const source = `${banner(unit)}
-#include "registrations.gen.h"
+    const passCallInstall =
+        passCalls.length === 0
+            ? ''
+            : `${inlinePrefix}::std::size_t installPassCallOperators() {
+${passCalls.map((c) => `    ::camel::pass_call_operators::camelPassCallOperator_${c.name}();`).join('\n')}
+    return passCallOperatorCount();
+}
+
+`
+
+    const factKindInstall =
+        factKinds.length === 0
+            ? ''
+            : `${inlinePrefix}::std::size_t installFactKinds() {
+${factKinds.map((k) => `    ::${k.namespace}::${k.name}();`).join('\n')}
+    return factKindCount();
+}
+
+`
+
+    const installs = `${callerInstall}${factoryInstall}${builtinInstall}${passCallInstall}${factKindInstall}`
+
+    // The header the source includes. A module's table sits beside the source that walks it, so the name
+    // is the bare file name; a block's table sits under the block's include tree and is reached by the
+    // path that root gives it, the way the block's other generated table is.
+    const headerInclude = unit.header.includes('/include/')
+        ? unit.header.slice(unit.header.indexOf('/include/') + '/include/'.length)
+        : path.posix.basename(unit.header)
+
+    const source = headerOnly
+        ? null
+        : `${banner(unit)}
+#include "${headerInclude}"
 
 namespace camel::registrations::${unit.namespaceId} {
 
-${callerInstall}${factoryInstall}${builtinInstall}} // namespace camel::registrations::${unit.namespaceId}
+${installs}} // namespace camel::registrations::${unit.namespaceId}
 `
 
+    // A block's table carries its definitions here, inside the namespace the declarations are in; a
+    // module's table leaves them to the source that includes this header.
+    const close = `} // namespace camel::registrations::${unit.namespaceId}\n`
+    const header = `${headerHead}${headerOnly ? installs : ''}${close}`
     return { header, source }
 }
 
@@ -276,6 +366,8 @@ for (const { unit } of renderedUnits) {
             `${String(unit.graphCallers.length).padStart(3)} graph caller(s)  ` +
             `${String(unit.executorFactories.length).padStart(3)} executor factor(y/ies)  ` +
             `${String((unit.builtinModules ?? []).length).padStart(3)} builtin module factor(y/ies)  ` +
+            `${String((unit.passCallOperators ?? []).length).padStart(3)} pass call operator(s)  ` +
+            `${String((unit.factKinds ?? []).length).padStart(3)} fact kind(s)  ` +
             `called from ${unit.called}`
     )
 }
@@ -292,15 +384,14 @@ if (problems.length > 0) process.exit(1)
 
 let stale = 0
 const written = [
-    ...rendered.map(({ table, header, source }) => [
+    ...rendered.flatMap(({ table, header, source }) => [
         [table.header, header],
         [table.source, source],
     ]),
-    ...renderedUnits.map(({ unit, header, source }) => [
-        [unit.header, header],
-        [unit.source, source],
-    ]),
-].flat()
+    ...renderedUnits.flatMap(({ unit, header, source }) =>
+        source === null ? [[unit.header, header]] : [[unit.header, header], [unit.source, source]]
+    ),
+]
 for (const [rel, text] of written) {
     const full = path.join(ROOT, rel)
     if (check) {

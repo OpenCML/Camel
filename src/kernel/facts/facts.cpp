@@ -32,6 +32,7 @@
  */
 
 #include "camel/facts/facts.h"
+#include "camel/facts/registration.h"
 
 #include "camel/facts/arrangeable.h"
 #include "camel/facts/core_values.h"
@@ -1748,8 +1749,9 @@ std::string toString(const Arrangeable &arrangeable) {
     return out;
 }
 
-KindId arrangeableKind() {
-    static const KindId id = registerKind<Arrangeable>(Kind<Arrangeable>{
+CAMEL_FACT_KIND(
+    camel::facts, arrangeableKind,
+    ::camel::facts::registerKind<Arrangeable>(::camel::facts::Kind<Arrangeable>{
         .key        = "core.arrangeable",
         .owner      = "core",
         .version    = 1,
@@ -1757,8 +1759,8 @@ KindId arrangeableKind() {
         .scope      = Scope::Node,
         .dependence = Dependence::Reported,
         .monotone   = false,
-        .compute    = [](std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog &log)
-            -> std::optional<Arrangeable> {
+        .compute    = [](std::span<const Anchor> anchors, const GraphAccess &graphs,
+                         ReadLog &log) -> std::optional<Arrangeable> {
             if (anchors.size() != 1 || anchors[0].graph == nullptr ||
                 anchors[0].node == kWholeGraph || !graphs.view) {
                 return std::nullopt;
@@ -1776,18 +1778,6 @@ KindId arrangeableKind() {
             -> std::optional<Arrangeable> { return andTerms(left, right); },
         .print     = [](const Arrangeable &arrangeable) { return toString(arrangeable); },
         .anchorsIn = {},
-    });
-    return id;
-}
+    }));
 
-} // namespace camel::facts
-
-namespace camel::facts {
-namespace {
-// Registered when the library loads, not on the first reader's call. A kind that exists only
-// after somebody has asked for it is a kind `registeredKinds` cannot name, so `computeAll` never
-// fills it and `camel inspect --facts` prints a table with this kind missing -- and a missing
-// kind reads the same as a graph that has none.
-[[maybe_unused]] const KindId kArrangeableKind = arrangeableKind();
-} // namespace
 } // namespace camel::facts

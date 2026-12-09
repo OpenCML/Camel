@@ -3,6 +3,7 @@
 
 #include "camel/runtime/install.h"
 #include "camel/core/module/source_loader.h"
+#include "camel/runtime/exec_plan_store.h"
 #include "camel/std/install.h"
 
 #include "registrations.gen.h"
@@ -37,8 +38,20 @@ extern "C" void camel_install_std() {
         // until they move into `src/kernel/builtin`, and the calls below are what installs them.
         // The order is the design's (3.6): the kernel's entries first, then `std`'s own.
         camel_install_builtin();
+        // The kernel's analysis kinds (`core.shape` and its family): the registrations below answer
+        // questions about a graph with them, and `camel inspect --facts` names them, so the
+        // kernel's kinds are installed before `std` hands over anything that answers one.
+        camel_install_kernel_analysis();
         camel::registrations::std::installBuiltinModuleFactories();
         camel::registrations::std::installGraphCallers();
+        camel::registrations::std::installPassCallOperators();
+        camel::registrations::std::installFactKinds();
+        // The execution plan's kind is `std`'s (the plan is computed here) and the kernel reads it
+        // back through `camel::runtime::setExecPlanKind`: the table has just registered the kind,
+        // so its id is stated here, once, instead of by an object that ran while the library
+        // loaded. A reader before this point finds no kind and says so (`execPlanOf` in
+        // camel/runtime/exec_plan_store.h), which is the contract: no `std`, no `std.execPlan`.
+        camel::runtime::setExecPlanKind(camel::runtime::execPlanFactKind());
         camel::runtime::detail::installPassCallOperator();
     });
 }

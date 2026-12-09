@@ -15,6 +15,8 @@
 
 #include "camel/core/context/context.h"
 
+#include "camel/facts/facts.h"
+
 namespace camel::executor_factories {
 
 // The function each CAMEL_EXECUTOR_FACTORY of this table defines: it registers its protocol on the
@@ -22,6 +24,28 @@ namespace camel::executor_factories {
 void camelExecutorFactory_tiles(::camel::core::context::context_ptr_t ctx); // src/stdlib/tiles/src/module.cpp
 
 } // namespace camel::executor_factories
+
+// The accessor each CAMEL_FACT_KIND of this table defines, declared in the namespace its code
+// lives in: the registration runs when the install entry calls it, not while the library loads.
+namespace camel::tiles {
+::camel::facts::KindId compiledScopeKind(); // src/stdlib/tiles/src/compiled_scope.cpp
+} // namespace camel::tiles
+
+namespace camel::tiles {
+::camel::facts::KindId invocationTemplateKind(); // src/stdlib/tiles/src/compiled_scope.cpp
+} // namespace camel::tiles
+
+namespace camel::tiles {
+::camel::facts::KindId queuedRegionKind(); // src/stdlib/tiles/src/compiled_scope.cpp
+} // namespace camel::tiles
+
+namespace camel::tiles {
+::camel::facts::KindId shapeParametersKind(); // src/stdlib/tiles/src/compiled_scope.cpp
+} // namespace camel::tiles
+
+namespace camel::tiles::kernel {
+::camel::facts::KindId hostImageKind(); // src/stdlib/tiles/src/host_jit.cpp
+} // namespace camel::tiles::kernel
 
 namespace camel::registrations::tiles {
 
@@ -31,5 +55,12 @@ constexpr ::std::size_t executorFactoryCount() { return 1; }
 /// Registers, on `ctx`, every executor factory this table carries, and returns how many that was.
 /// Called from the tiles module's load entry (camel_module_create_tiles()); nothing here registers while the library loads.
 ::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx);
+
+/// The number of fact kinds this table carries.
+constexpr ::std::size_t factKindCount() { return 5; }
+
+/// Registers every fact kind this table carries, in the order the macros are written, and returns how
+/// many that was. Called from the tiles module's load entry (camel_module_create_tiles()); nothing here registers while the library loads.
+::std::size_t installFactKinds();
 
 } // namespace camel::registrations::tiles
