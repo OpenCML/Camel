@@ -16,11 +16,15 @@
  *     digest -
  *     imports -
  *     compiler -
+ *     record 96
  *     payload 0
  *
  * The first line is the magic and the container version, in that order. The fields then name the
  * keys a unit is valid under; `-` is a key nobody computed, and `payload` counts the bytes of the
- * unit that follow the header -- a container that counts none carries nothing to load.
+ * unit that follow the header -- a container that counts none carries nothing to load. `record`
+ * counts the bytes of the unit's record, which follow the blank line and come before the unit's
+ * own bytes; a container written by this tree counts a record and no unit, which is the
+ * `RecordOnly` answer.
  *
  * The source's `digest` is `camel::utils::sha256Hex` of the file's bytes, and the reader computes
  * it only when the size or the time moved: a file that was touched, copied or checked out again
@@ -37,7 +41,9 @@
 #include "camel/utils/phase_timer.h"
 #include "camel/utils/sha256.h"
 
+#include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -46,6 +52,7 @@
 #include <sstream>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace camel::compile::cache {
 namespace {
@@ -160,12 +167,85 @@ UnitCacheReading miss(UnitCacheOutcome outcome, std::string detail) {
     return reading;
 }
 
+/// One field of the record, with the three characters that would end or split a line written as
+/// `%25`, `%0A` and `%0D`. A warning is a compiler's sentence and may hold anything; a record is
+/// lines, and a record that a warning could turn into two records is not one.
+std::string escapeField(const std::string &text) {
+    std::string escaped;
+    escaped.reserve(text.size());
+    for (const char character : text) {
+        switch (character) {
+        case '%':
+            escaped += "%25";
+            break;
+        case '\n':
+            escaped += "%0A";
+            break;
+        case '\r':
+            escaped += "%0D";
+            break;
+        default:
+            escaped += character;
+            break;
+        }
+    }
+    return escaped;
+}
+
+int hexDigit(char character) {
+    if (character >= '0' && character <= '9') {
+        return character - '0';
+    }
+    if (character >= 'A' && character <= 'F') {
+        return character - 'A' + 10;
+    }
+    if (character >= 'a' && character <= 'f') {
+        return character - 'a' + 10;
+    }
+    return -1;
+}
+
+/// The inverse of `escapeField`. False for an escape this format never writes, which the caller
+/// answers as a record it cannot read.
+bool unescapeField(const std::string &text, std::string &field) {
+    field.clear();
+    field.reserve(text.size());
+    for (std::size_t index = 0; index < text.size(); ++index) {
+        if (text[index] != '%') {
+            field += text[index];
+            continue;
+        }
+        if (index + 2 >= text.size()) {
+            return false;
+        }
+        const int high = hexDigit(text[index + 1]);
+        const int low  = hexDigit(text[index + 2]);
+        if (high < 0 || low < 0) {
+            return false;
+        }
+        field += static_cast<char>(high * 16 + low);
+        index += 2;
+    }
+    return true;
+}
+
+/// A suffix that tells two writes of the same unit apart, so the temporary file one of them is
+/// writing is never the one the other renames into place.
+std::uint64_t temporarySuffix() {
+    static std::atomic<std::uint64_t> counter{0};
+    const auto ticks =
+        static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+    return ticks ^ (counter.fetch_add(1, std::memory_order_relaxed) << 32);
+}
+
 } // namespace
 
 std::string_view outcomeName(UnitCacheOutcome outcome) {
     switch (outcome) {
     case UnitCacheOutcome::Hit:
         return "hit";
+    case UnitCacheOutcome::RecordOnly:
+        return "recordonly";
     case UnitCacheOutcome::Disabled:
         return "disabled";
     case UnitCacheOutcome::NoFile:
@@ -341,11 +421,229 @@ UnitCacheReading readUnitCache(const UnitCacheKeys &keys) {
     if (!parseNumber(fieldOf(fields, "payload"), payload)) {
         return miss(UnitCacheOutcome::Unreadable, "the payload count is not a number");
     }
-    if (payload <= 0) {
-        return miss(UnitCacheOutcome::Unreadable, "the file holds a header and no unit");
+
+    // The record, when the container carries one, sits between the header and the unit's own bytes.
+    // A container without the field is one written before the record existed, or by hand; it is
+    // read as a unit and no record, which is what it is.
+    UnitRecord record;
+    bool recordPresent = false;
+    if (fields.find("record") != fields.end()) {
+        std::int64_t recordBytes = 0;
+        if (!parseNumber(fieldOf(fields, "record"), recordBytes) || recordBytes < 0) {
+            return miss(UnitCacheOutcome::Unreadable, "the record count is not a number");
+        }
+        if (recordBytes > 0) {
+            std::string text(static_cast<std::size_t>(recordBytes), '\0');
+            if (!input.read(text.data(), recordBytes)) {
+                return miss(UnitCacheOutcome::Unreadable, "the file ends inside the record");
+            }
+            if (!parseUnitRecord(text, record)) {
+                return miss(
+                    UnitCacheOutcome::Unreadable,
+                    "the record is not one this format writes");
+            }
+            recordPresent = true;
+        }
     }
 
-    return miss(UnitCacheOutcome::Hit, "the cached unit is valid under every key");
+    UnitCacheReading reading;
+    reading.record        = std::move(record);
+    reading.recordPresent = recordPresent;
+    if (payload > 0) {
+        reading.outcome = UnitCacheOutcome::Hit;
+        reading.detail  = "the cached unit is valid under every key";
+        return reading;
+    }
+    if (recordPresent) {
+        // What this tree writes: every key agrees and the unit's record is there, and the frozen
+        // body that a load would need is not written by any compiler yet.
+        reading.outcome = UnitCacheOutcome::RecordOnly;
+        reading.detail  = "the keys agree and the record is there; this build writes no unit body";
+        return reading;
+    }
+    return miss(UnitCacheOutcome::Unreadable, "the file holds a header and no unit");
+}
+
+std::string renderUnitRecord(const UnitRecord &record) {
+    std::ostringstream text;
+    text << "unit " << escapeField(record.unit) << '\n';
+    text << "interface "
+         << (record.interfaceFingerprint.empty() ? std::string("-")
+                                                 : escapeField(record.interfaceFingerprint))
+         << '\n';
+    text << "top-segments " << record.topLevelSegments << '\n';
+    text << "function-graphs " << record.functionGraphs << '\n';
+    std::vector<std::string> instances = record.genericInstances;
+    std::sort(instances.begin(), instances.end());
+    instances.erase(std::unique(instances.begin(), instances.end()), instances.end());
+    for (const std::string &instance : instances) {
+        text << "instance " << escapeField(instance) << '\n';
+    }
+    for (const std::string &warning : record.warnings) {
+        text << "warning " << escapeField(warning) << '\n';
+    }
+    return text.str();
+}
+
+bool parseUnitRecord(std::string_view text, UnitRecord &record) {
+    UnitRecord parsed;
+    bool sawUnit      = false;
+    bool sawInterface = false;
+    bool sawSegments  = false;
+    bool sawGraphs    = false;
+    std::size_t start = 0;
+    while (start < text.size()) {
+        std::size_t end = text.find('\n', start);
+        if (end == std::string_view::npos) {
+            end = text.size();
+        }
+        std::string line(text.substr(start, end - start));
+        start = end + 1;
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (line.empty()) {
+            continue;
+        }
+        const std::size_t space = line.find(' ');
+        if (space == std::string::npos || space == 0) {
+            return false;
+        }
+        const std::string name  = line.substr(0, space);
+        const std::string value = line.substr(space + 1);
+        std::string field;
+        if (name == "unit") {
+            if (!unescapeField(value, field)) {
+                return false;
+            }
+            parsed.unit = std::move(field);
+            sawUnit     = true;
+        } else if (name == "interface") {
+            if (value != "-") {
+                if (!unescapeField(value, field)) {
+                    return false;
+                }
+                parsed.interfaceFingerprint = std::move(field);
+            }
+            sawInterface = true;
+        } else if (name == "top-segments" || name == "function-graphs") {
+            std::int64_t number = 0;
+            if (!parseNumber(value, number) || number < 0) {
+                return false;
+            }
+            if (name == "top-segments") {
+                parsed.topLevelSegments = static_cast<std::uint32_t>(number);
+                sawSegments             = true;
+            } else {
+                parsed.functionGraphs = static_cast<std::uint32_t>(number);
+                sawGraphs             = true;
+            }
+        } else if (name == "instance") {
+            if (!unescapeField(value, field)) {
+                return false;
+            }
+            parsed.genericInstances.push_back(std::move(field));
+        } else if (name == "warning") {
+            if (!unescapeField(value, field)) {
+                return false;
+            }
+            parsed.warnings.push_back(std::move(field));
+        } else {
+            return false;
+        }
+    }
+    if (!sawUnit || !sawInterface || !sawSegments || !sawGraphs) {
+        return false;
+    }
+    record = std::move(parsed);
+    return true;
+}
+
+UnitCacheWrite writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record) {
+    UnitCacheWrite result;
+    if (!enabled()) {
+        result.detail = "the switch is off";
+        return result;
+    }
+    const std::string path = unitCachePath(keys.source);
+    if (path.empty()) {
+        result.detail = "the unit has no source path to cache beside";
+        return result;
+    }
+    const std::string recordText = renderUnitRecord(record);
+    try {
+        const std::filesystem::path target = camel::utils::pathFromUtf8(path);
+        std::error_code error;
+        std::filesystem::create_directories(target.parent_path(), error);
+        if (error) {
+            result.detail = "the cache directory cannot be created";
+            return result;
+        }
+        std::ostringstream header;
+        header << kMagic << ' ' << kFormatVersion << '\n';
+        header << "graph " << keys.graphFormatVersion << '\n';
+        header << "options " << keys.optionsHash << '\n';
+        header << "size " << keys.sourceSize << '\n';
+        header << "mtime " << keys.sourceModifiedTicks << '\n';
+        header << "digest " << (keys.sourceDigest.empty() ? std::string("-") : keys.sourceDigest)
+               << '\n';
+        header << "imports "
+               << (keys.importsFingerprint.empty() ? std::string("-") : keys.importsFingerprint)
+               << '\n';
+        header << "compiler "
+               << (keys.compilerFingerprint.empty() ? std::string("-") : keys.compilerFingerprint)
+               << '\n';
+        header << "record " << recordText.size() << '\n';
+        // The unit's own bytes: no compiler in this tree freezes a unit yet, so the count is what
+        // `kNoPayload` names and the reader answers `RecordOnly`.
+        header << "payload " << kNoPayload << '\n';
+
+        const std::filesystem::path temporary =
+            target.parent_path() /
+            (target.filename().string() + ".tmp." + std::to_string(temporarySuffix()));
+        {
+            std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
+            if (!output.good()) {
+                result.detail = "the temporary file cannot be opened";
+                return result;
+            }
+            output << header.str() << '\n' << recordText;
+            output.flush();
+            if (!output.good()) {
+                output.close();
+                std::error_code ignored;
+                std::filesystem::remove(temporary, ignored);
+                result.detail = "the container cannot be written";
+                return result;
+            }
+        }
+        std::filesystem::rename(temporary, target, error);
+        if (error) {
+            std::error_code ignored;
+            std::filesystem::remove(temporary, ignored);
+            result.detail = "the container cannot be renamed into place";
+            return result;
+        }
+        result.written = true;
+        return result;
+    } catch (const std::exception &) {
+        result.written = false;
+        result.detail  = "the container cannot be written";
+        return result;
+    }
+}
+
+bool unitIsCacheable(bool isEntry) { return !isEntry; }
+
+std::vector<std::string> warningsToReplay(const UnitCacheReading &reading) {
+    if (!reading.recordPresent) {
+        return {};
+    }
+    if (reading.outcome != UnitCacheOutcome::Hit &&
+        reading.outcome != UnitCacheOutcome::RecordOnly) {
+        return {};
+    }
+    return reading.record.warnings;
 }
 
 UnitCacheKeys keysForUnit(const std::string &source) {

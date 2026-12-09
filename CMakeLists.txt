@@ -440,6 +440,7 @@ add_subdirectory(test/tools/parsecheck)
 add_subdirectory(test/tools/oprecord)
 add_subdirectory(test/tools/facts)
 add_subdirectory(test/tools/installcheck)
+add_subdirectory(test/tools/unitcache)
 camel_layout_append_catchall()
 
 # ---------------------------------------------------------------------------------------------
