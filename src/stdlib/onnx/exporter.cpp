@@ -6108,7 +6108,15 @@ Model exportBound(
                     exactTypeOf(captured->get<slot_t>(i), fn->tupleType()->typeAt(i)));
             }
         }
-        camel::runtime::bindFunctionCall(session.rootDraft(), fn, inputTypes, captureTypes, true);
+        // `bindCaptures` above is what binds the captures, and it only runs when the caller
+        // supplied their values: with no examples the draft still carries the closure formals, and
+        // this call is the one that has to hand them their values.
+        camel::runtime::bindFunctionCall(
+            session.rootDraft(),
+            fn,
+            inputTypes,
+            captureTypes,
+            !captures.empty());
         prepared = session.commit();
     }
     std::unordered_map<slot_t, std::string> names;
