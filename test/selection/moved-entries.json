@@ -3390,6 +3390,24 @@
         "plan": "test/plans/feat/consistency/comprehension.plan.toml",
         "added": true,
         "why": "One map walked by `for` and by `each` prints the same pairs -- keys, a condition on the value, the count of rounds -- and both answer the empty map. This is the only entry that walks a map with `for` at all: the earlier map entry runs `each` alone, so nothing read that the two agree, and nothing read that a `for` loop over a map runs."
+      },
+      {
+        "new": "modules.rules/rules.abandoned_match_alone",
+        "plan": "test/plans/feat/modules/rules.plan.toml",
+        "added": true,
+        "why": "A rule matches `x + 0` and then abandons the application, so the root it matched stays as it was: the run reports zero rewrites and the program prints what it printed. This is the ending where no other rule fires at the root."
+      },
+      {
+        "new": "modules.rules/rules.abandoned_match_baseline_zero",
+        "plan": "test/plans/feat/modules/rules.plan.toml",
+        "added": true,
+        "why": "The baseline the other two readings are compared against: `x + 0` becomes `x` in one rewrite, with no abandoned match involved."
+      },
+      {
+        "new": "modules.rules/rules.abandoned_match_tries_the_next_rule_at_the_root",
+        "plan": "test/plans/feat/modules/rules.plan.toml",
+        "added": true,
+        "why": "An abandoned match does not end the root: the next rule at the same root still applies and the run reports one rewrite, where an implementation that dropped the root after the abandoned match reports none."
       }
       ]
 }
