@@ -2,6 +2,6 @@ title = "效应声明与包含：12 例 PassEffectContainment 拒收的归因与
 owner = "coordinator"
 stage = "等冻结"
 since = "2026-12-01T11:17+08:00"
-branches = ["lane/effect-declarations-pass-value-uses"]
+branches = []
 criteria = ["PassEffectContainment 在 12 例上不再拒收（或给出作者裁定的例外）", "默认降级与 ssa 降级图字节相同、判词相同", "影响面以建版扫描给出，不用估计"]
 links = []

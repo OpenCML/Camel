@@ -2,6 +2,6 @@ title = "并发写法：each 家族的 find/race 与原子块"
 owner = "coordinator"
 stage = "等冻结"
 since = "2026-12-01T04:12+08:00"
-branches = ["lane/find-race-lowering", "dm/access-atomic", "dm/each-syntax", "dm/each-syntax-2", "dm/core-each-concurrency"]
+branches = ["dm/access-atomic"]
 criteria = ["find-race-lowering：进 integration", "find-race-lowering：find/race 在 nvm/fvm 上跑通", "atomic-block：原子块在并行调度器上取锁、内联后锁保留", "atomic-block：控制台与文件写在并行下整条写出"]
 links = ["internal/plans/2026-11-30-concurrency-implementation.cn.md"]

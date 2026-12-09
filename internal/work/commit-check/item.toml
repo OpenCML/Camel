@@ -2,6 +2,6 @@ title = "编辑块与提交检查：块身份、区域端口、只走改到的�
 owner = "coordinator"
 stage = "完成"
 since = "2026-11-30T19:55+08:00"
-branches = ["lane/block-identity", "lane/edit-block-g", "lane/editview-commit", "lane/editview-p3-m1", "lane/docs-snippets-compile", "lane/editview-block-type", "lane/graph-draft-ledger-jit", "lane/stdlib-registry"]
+branches = []
 criteria = ["iv-block-commit：六条红清零：ast_record_changed/ast_record/ast_snapshot、nullable_argument_not_plain/.generic、fusion_group.profile.none", "iv-block-commit：换底到当轮 integration 后进车", "iv-block-commit：nullable 两条守卫与 fusion_group 的期望一字不许改", "iv-region-port：regions_ensure_refused（--tier debug, SIGABRT）在 Debug 产物上跑出判据读数，或写'未复核：主机无 Debug 产物'", "iv-region-port：区域参数端口本身在 Release 快层无新增红（对当时红表逐名比 0）", "block-identity：块身份按内容，有钉住的用例", "commit-walk：这条枝进 integration", "struct-keyed-access：这条枝进 integration"]
 links = ["docs/design/graph-editing/README.cn.md"]
