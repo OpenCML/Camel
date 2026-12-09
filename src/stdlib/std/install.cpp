@@ -5,11 +5,19 @@
 #include "camel/core/module/source_loader.h"
 #include "camel/std/install.h"
 
+#include "registrations.gen.h"
+
 #include <mutex>
 
 // The standard library's installation entry (S2 of the split design, 3.6). It installs the kernel
 // first -- `std` depends on it -- and then the registrations `std` contributes, each made by a call
 // in the translation unit that owns the thing, so nothing in them runs while the library loads.
+//
+// What `std` registers that is not a pass kernel is walked from the block's own table
+// (`registrations.gen.cpp`, written by scripts/gen-registrations.mjs from the registration macros
+// and compared against them at build time): the graph caller here, and the other kinds as each is
+// turned into a macro. The table is generated from the macros rather than written down, so a
+// caller whose macro no table carries is a check failure and not a slot that stays empty.
 //
 // This file is also where `camel::boot()` is implemented, because the entry that installs `std`
 // must name `std` and the kernel must not.
@@ -25,8 +33,12 @@ extern "C" void camel_install_std() {
     // `camel_install_kernel()` first registers only what is left.
     std::call_once(stdOnce, [] {
         camel_install_kernel();
+        // The kernel's second entry, empty today: the builtin operators' registrations are `std`'s
+        // until they move into `src/kernel/builtin`, and the two calls below are what installs
+        // them. The order is the design's (3.6): the kernel's entries first, then `std`'s own.
+        camel_install_builtin();
         camel::runtime::detail::installStdModuleFactories();
-        camel::runtime::detail::installGraphCaller();
+        camel::registrations::std::installGraphCallers();
         camel::runtime::detail::installPassCallOperator();
     });
 }

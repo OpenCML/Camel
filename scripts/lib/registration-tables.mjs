@@ -22,6 +22,9 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 /// One `CAMEL_PASS_KERNEL(name, uri, ...)` at the head of a line: the macro is the whole of the fact.
 export const MACRO = /^[ \t]*CAMEL_PASS_KERNEL\(\s*([A-Za-z_]\w*)\s*,/gm
 
+/// One `CAMEL_GRAPH_CALLER(name)` at the head of a line: the macro is the whole of the fact.
+export const GRAPH_CALLER = /^[ \t]*CAMEL_GRAPH_CALLER\(\s*([A-Za-z_]\w*)\s*\)/gm
+
 const GRID = path.join(ROOT, 'cmake', 'components.json')
 
 function blockTable() {
@@ -44,7 +47,7 @@ function sourcesUnder(dir, out) {
         if (entry.isDirectory()) sourcesUnder(path.relative(ROOT, child).split(path.sep).join('/'), out)
         else if (/\.(cpp|h)$/.test(entry.name)) {
             const rel = path.relative(ROOT, child).split(path.sep).join('/')
-            if (rel.includes('pass_kernels.')) continue
+            if (rel.includes('pass_kernels.') || rel.includes('registrations.gen.')) continue
             out.push(rel)
         }
     }
@@ -134,4 +137,60 @@ export function allTables() {
 /// The directory a table's sources live under, for the "a macro outside every table" check.
 export function tableRoots(tables) {
     return tables.map((t) => t.root)
+}
+
+/// The graph callers (`CAMEL_GRAPH_CALLER`) the sources under `dir` write, with the file each is
+/// written in. A graph caller is one registration kind, and it is not a pass kernel: its facts are
+/// collected apart, into the block's `registrations.gen.*` table.
+export function graphCallersUnder(dir) {
+    const found = []
+    for (const rel of sourcesUnder(dir, [])) {
+        const text = fs.readFileSync(path.join(ROOT, rel), 'utf8')
+        GRAPH_CALLER.lastIndex = 0
+        let match
+        while ((match = GRAPH_CALLER.exec(text)) !== null) found.push({ name: match[1], file: rel })
+    }
+    return found
+}
+
+/// The units that carry a `registrations.gen.*` table (design 3.6): every block of the block table
+/// whose sources write a registration kind no pass-kernel table carries -- today the graph caller.
+/// A block has to have one directory to put the file at its root: `compiler` is two (`src/parse`
+/// and `src/compile`), so it carries no table until a block root is written down for it.
+export function registrationUnits(table) {
+    const units = []
+    for (const component of table.components ?? []) {
+        const dir = component.dirs?.length === 1 ? component.dirs[0] : null
+        if (!dir || !fs.existsSync(path.join(ROOT, dir))) continue
+        const graphCallers = graphCallersUnder(dir)
+        if (graphCallers.length === 0) continue
+        units.push({
+            id: component.name,
+            root: dir,
+            header: `${dir}/registrations.gen.h`,
+            source: `${dir}/registrations.gen.cpp`,
+            called: `camel_install_${component.name}()`,
+            graphCallers,
+        })
+    }
+    return units
+}
+
+/// The files under `src` that write a graph caller macro outside every unit root: a caller its
+/// unit's entry does not walk, which is the failure the macro exists to make impossible.
+export function graphCallersOutsideUnits(units) {
+    const roots = units.map((u) => u.root)
+    const outside = []
+    for (const rel of sourcesUnder('src', [])) {
+        const text = fs.readFileSync(path.join(ROOT, rel), 'utf8')
+        GRAPH_CALLER.lastIndex = 0
+        if (!GRAPH_CALLER.test(text)) continue
+        if (!roots.some((r) => under(rel, r))) outside.push(rel)
+    }
+    return outside
+}
+
+/// Every `registrations.gen.*` unit the tree carries, in the order they are written.
+export function allUnits() {
+    return registrationUnits(blockTable())
 }

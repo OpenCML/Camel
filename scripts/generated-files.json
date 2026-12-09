@@ -79,6 +79,18 @@
             "from": "the CAMEL_PASS_KERNEL macros under src/stdlib/std"
         },
         {
+            "file": "src/stdlib/std/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_GRAPH_CALLER macros under src/stdlib/std"
+        },
+        {
+            "file": "src/stdlib/std/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_GRAPH_CALLER macros under src/stdlib/std"
+        },
+        {
             "file": "internal/reports/README.md",
             "regenerate": "node scripts/reports-index.mjs --write",
             "check": "node scripts/reports-index.mjs --check"
