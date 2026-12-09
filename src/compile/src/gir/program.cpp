@@ -73,30 +73,7 @@ class Builder::UnitContext {
           calleeAllowed_(builder.genericCalleeAllowed_), lastSynced_(builder.lastSyncedNode_),
           refOrigin_(builder.refOrigin_), namespacePath_(builder.namespacePath_),
           usingFrames_(builder.usingFrames_) {
-        builder.unit_                 = &unit;
-        builder.module_               = unit.module;
-        builder.diags_                = unit.diags;
-        builder.tree_                 = unit.tree;
-        builder.currGraph_            = builder.program_->rootGraph_;
-        builder.nodeScope_            = unit.nodeScope;
-        builder.graphScope_           = unit.graphScope;
-        builder.decoratedScope_       = unit.decoratedScope;
-        builder.templateScope_        = unit.templateScope;
-        builder.typeBindings_         = {};
-        builder.instantiationDepth_   = 0;
-        builder.synced_               = false;
-        builder.varied_               = false;
-        builder.declaresVariable_     = false;
-        builder.genericCalleeAllowed_ = false;
-        builder.lastSyncedNode_       = {};
-        builder.namespacePath_.clear();
-        // The `using namespace` of the module's top level are in force everywhere in it.
-        builder.usingFrames_.clear();
-        if (unit.tree != nullptr && unit.tree->root() != nullptr) {
-            if (const auto *usings = unit.tree->usingsOf(unit.tree->root())) {
-                builder.usingFrames_.push_back(usings);
-            }
-        }
+        builder.enterUnitTopLevel(unit);
     }
     ~UnitContext() {
         self_.unit_                 = unit_;
@@ -148,7 +125,7 @@ std::vector<std::string> namespacesOf(const std::string &name) { return Referenc
 } // namespace
 
 bool Builder::inModule(
-    const camel::core::module::module_ptr_t &module, const std::function<void()> &body) {
+    const camel::core::module::module_ptr_t &module, const std::function<void(Builder &)> &body) {
     const auto unit = program_->units_.find(module.get());
     if (unit == program_->units_.end()) {
         return false;
@@ -157,7 +134,7 @@ bool Builder::inModule(
     // The sides of a rule are functions of the module's top level: no decorator is around them
     // (language reference 7.6), as for the declarations built above.
     AttrScope attrs(currentAttrs_, camel::core::attr::kNoAttrs);
-    body();
+    body(*this);
     return true;
 }
 
@@ -221,6 +198,46 @@ bool familyCallsOnlyItsCallee(const std::string &family) {
 
 std::string Builder::qualifiedName(const ModuleUnit &unit, const std::string &name) {
     return unit.entry ? name : std::format("{}::{}", unit.module->name(), name);
+}
+
+Builder &Builder::builderFor(ModuleUnit &unit) {
+    auto &slot = program_->unitBuilders_[&unit];
+    if (!slot) {
+        slot = std::unique_ptr<Builder>(new Builder(*program_, context_, unit));
+    }
+    return *slot;
+}
+
+Builder::Builder(ProgramState &program, const context_ptr_t &context, ModuleUnit &unit)
+    : context_(camel::core::context::Context::handleOf(context)), program_(&program) {
+    enterUnitTopLevel(unit);
+}
+
+void Builder::enterUnitTopLevel(ModuleUnit &unit) {
+    unit_                 = &unit;
+    module_               = unit.module;
+    diags_                = unit.diags;
+    tree_                 = unit.tree;
+    currGraph_            = program_->rootGraph_;
+    nodeScope_            = unit.nodeScope;
+    graphScope_           = unit.graphScope;
+    decoratedScope_       = unit.decoratedScope;
+    templateScope_        = unit.templateScope;
+    typeBindings_         = {};
+    instantiationDepth_   = 0;
+    synced_               = false;
+    varied_               = false;
+    declaresVariable_     = false;
+    genericCalleeAllowed_ = false;
+    lastSyncedNode_       = {};
+    namespacePath_.clear();
+    // The `using namespace` of the module's top level are in force everywhere in it.
+    usingFrames_.clear();
+    if (unit.tree != nullptr && unit.tree->root() != nullptr) {
+        if (const auto *usings = unit.tree->usingsOf(unit.tree->root())) {
+            usingFrames_.push_back(usings);
+        }
+    }
 }
 
 Builder &Builder::of(const context_ptr_t &context) {
@@ -829,9 +846,10 @@ std::string Builder::shownName(const TopLevelDeclaration &declaration) const {
 void Builder::reportValueCycle(const TopLevelDeclaration &declaration) {
     // The chain from where the declaration started to be built to the reference that asks
     // for it again, each with where it is declared.
-    const auto start = std::find(buildStack_.begin(), buildStack_.end(), &declaration);
+    const auto start =
+        std::find(program_->buildStack_.begin(), program_->buildStack_.end(), &declaration);
     std::string chain;
-    for (auto it = start; it != buildStack_.end(); ++it) {
+    for (auto it = start; it != program_->buildStack_.end(); ++it) {
         const std::string where = sourceLocationOf((*it)->gct->origin());
         chain += shownName(**it) + (where.empty() ? "" : " (" + where + ")") + " -> ";
     }
@@ -840,7 +858,7 @@ void Builder::reportValueCycle(const TopLevelDeclaration &declaration) {
     // whose node would need itself.
     const TopLevelDeclaration *value = &declaration;
     if (declaration.graph != nullptr) {
-        for (auto it = start; it != buildStack_.end(); ++it) {
+        for (auto it = start; it != program_->buildStack_.end(); ++it) {
             if ((*it)->graph == nullptr) {
                 value = *it;
                 break;
@@ -867,7 +885,7 @@ void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
         break;
     }
     declaration.state = BuildState::Building;
-    buildStack_.push_back(&declaration);
+    program_->buildStack_.push_back(&declaration);
     UnitContext context(*this, *declaration.unit);
     // A declaration of the top level: no decorator is around it (language reference 7.6).
     AttrScope attrs(currentAttrs_, camel::core::attr::kNoAttrs);
@@ -895,11 +913,11 @@ void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
             }
         }
         claimRootNodes(firstNode);
-        buildStack_.pop_back();
+        program_->buildStack_.pop_back();
         throw;
     }
     claimRootNodes(firstNode);
-    buildStack_.pop_back();
+    program_->buildStack_.pop_back();
 }
 
 void Builder::reportTopLevelValueEffect(const TopLevelDeclaration &declaration, size_t firstNode) {
@@ -945,8 +963,9 @@ void Builder::ensureFunctionBuilt(const compile_graph_ptr_t &graph) {
     case BuildState::Building: {
         // A recursive use, fine in itself; but a value that started to be built since the
         // function did is needed by the function's body and needs the function: a cycle.
-        const auto at = std::find(buildStack_.begin(), buildStack_.end(), &declaration);
-        for (auto it = at; it != buildStack_.end(); ++it) {
+        const auto at =
+            std::find(program_->buildStack_.begin(), program_->buildStack_.end(), &declaration);
+        for (auto it = at; it != program_->buildStack_.end(); ++it) {
             if ((*it)->graph == nullptr) {
                 reportValueCycle(declaration);
             }
@@ -957,7 +976,7 @@ void Builder::ensureFunctionBuilt(const compile_graph_ptr_t &graph) {
         break;
     }
     declaration.state = BuildState::Building;
-    buildStack_.push_back(&declaration);
+    program_->buildStack_.push_back(&declaration);
     {
         UnitContext context(*this, *declaration.unit);
         AttrScope attrs(currentAttrs_, camel::core::attr::kNoAttrs);
@@ -973,7 +992,7 @@ void Builder::ensureFunctionBuilt(const compile_graph_ptr_t &graph) {
             declaration.state = BuildState::Failed;
         }
     }
-    buildStack_.pop_back();
+    program_->buildStack_.pop_back();
 }
 
 bool Builder::buildTopLevelValueNamed(const std::string &name) {

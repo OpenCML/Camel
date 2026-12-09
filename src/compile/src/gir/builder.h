@@ -258,8 +258,9 @@ class Builder {
     /// way, long after the module was built, because a body build resolves names as the module
     /// does. Answers false when this builder declared no such module; the state is restored
     /// whatever `body` does, exception or not.
-    bool
-    inModule(const camel::core::module::module_ptr_t &module, const std::function<void()> &body);
+    bool inModule(
+        const camel::core::module::module_ptr_t &module,
+        const std::function<void(Builder &)> &body);
 
   private:
     // ---- The modules of the program ----
@@ -459,9 +460,6 @@ class Builder {
         const ModuleUnit *unit = nullptr;
     };
 
-    // What is being built on demand, outermost first: a top-level value or function. A value
-    // asked for while it is in here depends on itself (ModuleValueCycle).
-    std::vector<TopLevelDeclaration *> buildStack_;
     // Where the name being resolved is written: a diagnostic about what resolving it found
     // (a cycle, a late capture) is reported there.
     camel::source::origin_id_t refOrigin_ = camel::source::kInvalidOriginId;
@@ -639,6 +637,19 @@ class Builder {
     /// of this class, where the types it holds (the top-level values, the kernel and rule tables)
     /// are already declared.
     struct ProgramState;
+    /// The builder of `unit`: one of its own, made the first time the unit's own work is done on
+    /// it. It holds what that unit's build keeps (see ProgramState::unitBuilders_), so that the
+    /// unit can be built without the builder of the unit that asked for it lending its state.
+    Builder &builderFor(ModuleUnit &unit);
+    /// A builder of one unit of `program` (see builderFor): it shares the program's state and its
+    /// "where it is" is the unit's top level from the start.
+    Builder(
+        ProgramState &program, const camel::core::context::context_ptr_t &context,
+        ModuleUnit &unit);
+    /// Puts this builder at the top level of `unit`: its tree, diagnostics and scopes, the root
+    /// graph as the graph being built, nothing of an enclosing construct in force, and the `using
+    /// namespace` of the module's top level in force everywhere in it.
+    void enterUnitTopLevel(ModuleUnit &unit);
     std::unique_ptr<ProgramState> programStorage_;
     ProgramState *program_ = nullptr;
     camel::core::module::module_ptr_t module_;
@@ -4563,6 +4574,19 @@ class Builder {
             WhenResult>
             declaredWhenAnswers_;
         std::unordered_map<node_handle_t, TopLevelValue> topLevelValues_;
+        // What is being built on demand, outermost first: a top-level value or function. A value
+        // asked for while it is in here depends on itself (ModuleValueCycle). It is the program's,
+        // not a unit's: a value of one unit is built on demand while another unit's build asks for
+        // it, so the stack a cycle shows up on crosses the units -- a per-unit stack would not see
+        // the far end of such a cycle at all.
+        std::vector<TopLevelDeclaration *> buildStack_;
+        // ---- A builder per unit ----
+        // What a unit's own build keeps is the unit's, not the program's: its tree, its
+        // diagnostics, its scopes, the graph being built. A builder of its own holds exactly that,
+        // so the unit's build never lends the state of the unit that asked for it. Made on first
+        // use (builderFor) and alive as long as the program: a unit's graphs outlive the build that
+        // made them.
+        std::unordered_map<const ModuleUnit *, std::unique_ptr<Builder>> unitBuilders_;
     };
 };
 

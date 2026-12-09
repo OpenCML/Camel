@@ -855,13 +855,14 @@ bool Builder::instantiateRuleTemplates(
     // generic-rule-instantiation-set-and-predicate), and `why` is all that is kept of the attempt.
     std::string said;
     const GCT::node_ptr_t origin = lhsTemplate->func;
-    const bool inModule          = this->inModule(lhsTemplate->module, [&] {
-        SpeculativeInstantiation quiet(*this);
-        lhs  = instantiateGeneric(lhsTemplate, bindings, extents, constas, origin);
-        rhs  = lhs != nullptr ? instantiateGeneric(rhsTemplate, bindings, extents, constas, origin)
-                              : nullptr;
+    const bool inModule          = this->inModule(lhsTemplate->module, [&](Builder &in) {
+        SpeculativeInstantiation quiet(in);
+        lhs  = in.instantiateGeneric(lhsTemplate, bindings, extents, constas, origin);
+        rhs  = lhs != nullptr
+                   ? in.instantiateGeneric(rhsTemplate, bindings, extents, constas, origin)
+                   : nullptr;
         when = lhs != nullptr && rhs != nullptr && whenTemplate != nullptr
-                   ? instantiateGeneric(whenTemplate, bindings, extents, constas, origin)
+                   ? in.instantiateGeneric(whenTemplate, bindings, extents, constas, origin)
                    : nullptr;
         // What the bodies said, read while the scope still holds it: it is the reason the attempt
         // is remembered by, and nobody hears it where it was said.
@@ -930,10 +931,10 @@ RuleConditionAt Builder::ruleConditionVerdict(
     // `generic-rule-instantiation-set-and-predicate`).
     WhenResult verdict;
     std::string said;
-    const bool inModule = this->inModule(whenTemplate->module, [&] {
-        SpeculativeInstantiation quiet(*this);
+    const bool inModule = this->inModule(whenTemplate->module, [&](Builder &in) {
+        SpeculativeInstantiation quiet(in);
         try {
-            verdict = evaluateWhenCondition(
+            verdict = in.evaluateWhenCondition(
                 whenTemplate->func->at(1),
                 whenTemplate->funcType,
                 bindings,
