@@ -3,7 +3,7 @@
  * semantics of, so the tag is refused at the tag (ImplOnBodylessDeclaration).
  */
 
-#op(':op/add_l')
+#op('std:op/add_l')
 #impl(add_kernel)
 func add_kernel(a: int, b: int) => int
 

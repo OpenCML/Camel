@@ -4,17 +4,17 @@
  * is decided when the instance is made (: one operator, per-type executors).
  *
  * `at` declares its kernel with the function's own type parameters, so every instance of it has
- * an executor: `at([7, 8, 9], 0)` is one OPER of `:op/idx_arr`.
+ * an executor: `at([7, 8, 9], 0)` is one OPER of `std:op/idx_arr`.
  *
  * `add` declares a kernel with one fixed rule, `(int, int) => int`, so only `add<int>` has an
- * executor: that call is one OPER of `:op/add_l`, and no node of the body runs. `add<i32>` has
+ * executor: that call is one OPER of `std:op/add_l`, and no node of the body runs. `add<i32>` has
  * no executor (the rule does not accept `i32`), so that instance runs the body — which is the
- * semantics, and gives the same value — through `:op/sub_i` and `:op/neg_i`. `std::profile`
- * counts the two paths apart: one `:op/add_l`, no `:op/sub_l` at all, and the `i32` body's own
+ * semantics, and gives the same value — through `std:op/sub_i` and `std:op/neg_i`. `std::profile`
+ * counts the two paths apart: one `std:op/add_l`, no `std:op/sub_l` at all, and the `i32` body's own
  * operators.
  */
 
-#op(':op/idx_arr')
+#op('std:op/idx_arr')
 func idx_kernel::<T>(xs: T[], i: int) => T
 
 #impl(idx_kernel)
@@ -22,7 +22,7 @@ func at::<T>(xs: T[], i: int) => T {
     return xs[i]
 }
 
-#op(':op/add_l')
+#op('std:op/add_l')
 func add_kernel(a: int, b: int) => int
 
 #impl(add_kernel)

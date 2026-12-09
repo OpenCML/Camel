@@ -1,6 +1,6 @@
 /**
  * A declaration that names another module's operator is refused where it is written, and the
- * report says which operator and which declaration: `:op/idx_arr` is the core's, so a test module
+ * report says which operator and which declaration: `std:op/idx_arr` is the core's, so a test module
  * cannot declare it under a name of its own. The pair below would have been one call entered from
  * two generic declarations -- the collision the name alone cannot separate (design principles 4.3,
  * 5.1) -- and it is the first of the pair that the refusal names, not the second: the module

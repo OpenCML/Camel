@@ -12,7 +12,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "impl.ordinary_call"
-desc = "`std::gir` shows exactly one OPER of the kernel's URI (`test_support:op/impl_ordinary_add_l`) for the call of the `#impl` function, and none of the body's nodes (`:op/sub_l`, `:op/neg_l`): the ordinary pipeline treats the function as the kernel, not as a body to inline."
+desc = "`std::gir` shows exactly one OPER of the kernel's URI (`test_support:op/impl_ordinary_add_l`) for the call of the `#impl` function, and none of the body's nodes (`std:op/sub_l`, `std:op/neg_l`): the ordinary pipeline treats the function as the kernel, not as a body to inline."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_ordinary.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -84,7 +84,7 @@ for (let i = 0; i < expanded.length; ++i) {
 
 [[tests]]
 name = "impl.differential"
-desc = "The kernel path (`add_via_kernel`, one OPER of :op/add_l) and the body path (`add_via_body`, a CALL of the Camel body) compute the same values; the tolerance is zero and every printed difference is 0."
+desc = "The kernel path (`add_via_kernel`, one OPER of std:op/add_l) and the body path (`add_via_body`, a CALL of the Camel body) compute the same values; the tolerance is zero and every printed difference is 0."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_differential.cml"
 args = ["${case}", "${backend}"]
@@ -143,7 +143,7 @@ expect_stdout_exact = "opt kernel=42 body=42 diff=0\n"
 
 [[tests]]
 name = "impl.agreement"
-desc = "The same function `impl_agreement` in one program: the direct calls are OPERs of the kernel `test_support:op/impl_agreement_add_l`, the calls through the function value `by_body = impl_agreement` are CALLs of the semantic body graph (`:op/sub_l` in `a - (0 - b)`). Both paths take the same four inputs and print the same values, on every back end."
+desc = "The same function `impl_agreement` in one program: the direct calls are OPERs of the kernel `test_support:op/impl_agreement_add_l`, the calls through the function value `by_body = impl_agreement` are CALLs of the semantic body graph (`std:op/sub_l` in `a - (0 - b)`). Both paths take the same four inputs and print the same values, on every back end."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_agreement.cml"
 args = ["${case}", "${backend}"]
@@ -154,7 +154,7 @@ expect_stdout_exact = "kernel=42,2,0,1 body=42,2,0,1\n"
 
 [[tests]]
 name = "impl.agreement.paths"
-desc = "In the run that printed equal values, `std::profile` counts four calls of the kernel's `test_support:op/impl_agreement_add_l` and eight calls of the body's `:op/sub_l`: both paths ran, and the equality is not the equality of one path with itself. A compiler that ran the body for both calls would count 0 and 16; one that ran the kernel for both would count 8 and 0."
+desc = "In the run that printed equal values, `std::profile` counts four calls of the kernel's `test_support:op/impl_agreement_add_l` and eight calls of the body's `std:op/sub_l`: both paths ran, and the equality is not the equality of one path with itself. A compiler that ran the body for both calls would count 0 and 16; one that ran the kernel for both would count 8 and 0."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_agreement.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
@@ -180,7 +180,7 @@ async ({ input, assert }) => {
     const out = input.normalized.stdout
     const line = out.split('\n')[0]
     assert(line === 'kernel=42,2,0,1 body=42,2,0,1', `the values changed:\n${out}`)
-    assert(out.includes('cpu  test_support:op/impl_agreement_add_l') && out.includes('cpu  :op/sub_l'), `the profile names neither path:\n${out}`)
+    assert(out.includes('cpu  test_support:op/impl_agreement_add_l') && out.includes('cpu  std:op/sub_l'), `the profile names neither path:\n${out}`)
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
     assert(calls['test_support:op/impl_agreement_add_l'] === 4, `the kernel ran ${calls['test_support:op/impl_agreement_add_l']} times, not four:\n${out}`)
@@ -192,7 +192,7 @@ timeout_ms = 60000
 [[tests]]
 name = "impl.agreement.gir"
 tier = "slow"
-desc = "`std::gir` shows the split of the same function: four `test_support:op/impl_agreement_add_l` OPERs from the direct calls, a `Function(graph=impl_agreement)` value, four CALLs of it, and the body graph `add` with its two `:op/sub_l` nodes. There is no `FUNC` node: the kernel call is an operator and the body call is a call of the function value."
+desc = "`std::gir` shows the split of the same function: four `test_support:op/impl_agreement_add_l` OPERs from the direct calls, a `Function(graph=impl_agreement)` value, four CALLs of it, and the body graph `add` with its two `std:op/sub_l` nodes. There is no `FUNC` node: the kernel call is an operator and the body call is a call of the function value."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_agreement.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -213,7 +213,7 @@ verify_script = """
 [[tests]]
 name = "impl.agreement.expansion"
 tier = "slow"
-desc = "`test::impl` reads Program::implBodies: the semantic body of the same function is retained as one graph marked body=yes, with the body's five nodes (two `:op/sub_l`) and none of the kernel's `:op/add_l`. The body is the graph a consumer that asks to look inside gets."
+desc = "`test::impl` reads Program::implBodies: the semantic body of the same function is retained as one graph marked body=yes, with the body's five nodes (two `std:op/sub_l`) and none of the kernel's `std:op/add_l`. The body is the graph a consumer that asks to look inside gets."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_agreement.cml"
 args = ["${case}", "test::impl"]
@@ -237,7 +237,7 @@ verify_script = """
 
 [[tests]]
 name = "impl.cross_module.direct"
-desc = "A function whose body lives in another module and is only ever called directly from this one: the direct call compiles to that module's kernel, so nothing reachable from `main` names the body graph, yet the body is still the semantics of the function (design principles 10.4) and `test::impl` must list it through Program::implBodies, marked body=yes and holding the body's `:op/sub_l`, not the kernel. The check names the graph, so a count that includes another graph cannot pass it."
+desc = "A function whose body lives in another module and is only ever called directly from this one: the direct call compiles to that module's kernel, so nothing reachable from `main` names the body graph, yet the body is still the semantics of the function (design principles 10.4) and `test::impl` must list it through Program::implBodies, marked body=yes and holding the body's `std:op/sub_l`, not the kernel. The check names the graph, so a count that includes another graph cannot pass it."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_cross_module.cml"
 args = ["${case}", "test::impl"]
@@ -271,7 +271,7 @@ expect_stdout_exact = "kernel=42\n"
 [[tests]]
 name = "impl.cross_module.paths"
 tier = "slow"
-desc = "The direct cross-module call runs the kernel once and the retained body zero times: `std::profile` counts one `:op/add_l` and no `:op/sub_l`. A fix that ran the body on the direct call, or ran it twice, would move these counts."
+desc = "The direct cross-module call runs the kernel once and the retained body zero times: `std::profile` counts one `std:op/add_l` and no `std:op/sub_l`. A fix that ran the body on the direct call, or ran it twice, would move these counts."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_cross_module.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
@@ -364,7 +364,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "impl.disagreement"
-desc = "The same body `a + b` with the real `:op/sub_l` kernel as its implementation: the direct call prints -4, the body path prints 42. The agreement test above expects the two to be equal, so this case is the observation that makes that expectation a check rather than a tautology; this test pins the disagreement itself."
+desc = "The same body `a + b` with the real `std:op/sub_l` kernel as its implementation: the direct call prints -4, the body path prints 42. The agreement test above expects the two to be equal, so this case is the observation that makes that expectation a check rather than a tautology; this test pins the disagreement itself."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_disagreement.cml"
 args = ["${case}", "${backend}"]
@@ -386,7 +386,7 @@ verify_script = """
 
 [[tests]]
 name = "impl.disagreement.paths"
-desc = "The same profile check applied to the wrong kernel: one `:op/sub_l` call is the kernel path and one `:op/add_l` call is the body path. The paths are distinguishable even when their values are not equal, so the profile cannot be a count of the same operator twice."
+desc = "The same profile check applied to the wrong kernel: one `std:op/sub_l` call is the kernel path and one `std:op/add_l` call is the body path. The paths are distinguishable even when their values are not equal, so the profile cannot be a count of the same operator twice."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_disagreement.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
@@ -422,7 +422,7 @@ timeout_ms = 60000
 [[tests]]
 name = "impl.disagreement.gir"
 tier = "slow"
-desc = "`std::gir` of the wrong kernel: the direct call is one `:op/sub_l` OPER, and the body of the same function is the one `:op/add_l` in the `add` graph behind the function value. The builder checked the signature and accepted this kernel; only the differential comparison can see the difference."
+desc = "`std::gir` of the wrong kernel: the direct call is one `std:op/sub_l` OPER, and the body of the same function is the one `std:op/add_l` in the `add` graph behind the function value. The builder checked the signature and accepted this kernel; only the differential comparison can see the difference."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_disagreement.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -443,7 +443,7 @@ verify_script = """
 
 [[tests]]
 name = "impl.grad.body"
-desc = "Design principles 10.4 on the reverse pass: a direct call of an `#impl` function is one OPER of its kernel, and the kernel is execution, not meaning, so autodiff differentiates the body and the kernel's registered derivative rule does not take part. `t` is `a * b` tagged with the `:op/div_d` kernel, whose registered rule gives 1/b = 0.5 at (4.0, 2.0) where the body's derivative is b = 2.0; `outer` calls `t` by name from inside the differentiated function, so the call site is that kernel OPER. The forward run shows the kernel really ran and is not the body (2.0 against 8.0), the dump shows the call still is one `:op/div_d` OPER, and the derivative is 2.0: one number decides both questions, since a rule read at the call site would print 0.5. The untagged twin is the same call of the same body, which 10.4 requires to differentiate the same way."
+desc = "Design principles 10.4 on the reverse pass: a direct call of an `#impl` function is one OPER of its kernel, and the kernel is execution, not meaning, so autodiff differentiates the body and the kernel's registered derivative rule does not take part. `t` is `a * b` tagged with the `std:op/div_d` kernel, whose registered rule gives 1/b = 0.5 at (4.0, 2.0) where the body's derivative is b = 2.0; `outer` calls `t` by name from inside the differentiated function, so the call site is that kernel OPER. The forward run shows the kernel really ran and is not the body (2.0 against 8.0), the dump shows the call still is one `std:op/div_d` OPER, and the derivative is 2.0: one number decides both questions, since a rule read at the call site would print 0.5. The untagged twin is the same call of the same body, which 10.4 requires to differentiate the same way."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_grad_body.cml"
 args = ["${case}", "${backend}"]
@@ -455,7 +455,7 @@ verify_script = """
     const out = input.normalized.stdout
     const forward = out.match(/^impl_grad_body forward kernel=([^ ]+) body=([^ ]+)$/m)
     assert(forward, `no forward line:\\n${out}`)
-    // The kernel ran and is not the body: one `:op/div_d` of 4.0 and 2.0 against a product.
+    // The kernel ran and is not the body: one `std:op/div_d` of 4.0 and 2.0 against a product.
     assert(Number(forward[1]) === 2, `the kernel did not run as the kernel: ${forward[1]}`)
     assert(Number(forward[2]) === 8, `the body is not the product: ${forward[2]}`)
     const grad = out.match(/^impl_grad_body grad direct=([^ ]+) plain=([^ ]+) value=([^ ]+)$/m)
@@ -573,7 +573,7 @@ expect_diagnostic_code = "0x030001DB"
 expect_diagnostic_line = 12
 expect_diagnostic_column = 2
 expect_output_contains = ["The kernel 'add_kernel' of the '#impl' function 'add' has the signature (a: int, b: int) => int, but the function has (a: float, b: float) => float."]
-expect_stderr_contains = ["names the operator ':op/add_l_missing', which no loaded module implements", "is no body-less declaration"]
+expect_stderr_contains = ["names the operator 'std:op/add_l_missing', which no loaded module implements", "is no body-less declaration"]
 
 [[tests]]
 name = "impl.kernel_has_body"
@@ -601,7 +601,7 @@ expect_stdout_exact = "at=7 kernel=42 body=42\n"
 
 [[tests]]
 name = "impl.generic_executor.paths"
-desc = "In that run `std::profile` counts the kernel path and the body path of `add` apart: one `:op/add_l` (the `int` instance), not one `:op/sub_l` (the `int` instance's body did not run), and at least one `:op/sub_i` (the `i32` instance had no executor and ran the body). A compiler that ran the body for both instances would show sub/neg for both; one that ran the kernel for both could not, since no rule of the declaration accepts `i32`."
+desc = "In that run `std::profile` counts the kernel path and the body path of `add` apart: one `std:op/add_l` (the `int` instance), not one `std:op/sub_l` (the `int` instance's body did not run), and at least one `std:op/sub_i` (the `i32` instance had no executor and ran the body). A compiler that ran the body for both instances would show sub/neg for both; one that ran the kernel for both could not, since no rule of the declaration accepts `i32`."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_generic.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
@@ -638,7 +638,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "impl.kernel_arms"
-desc = "The arms of a generic kernel are its own applicability condition (design principles 4.4, 10.4): `add_kernel::<T>` and `sub_kernel::<T>` name `:op/add_i` and `:op/sub_i`, which compute on `i32`, and both are narrowed to that element type by `when is_armed::<T>()`; `flipped`'s kernel computes a subtraction where its body computes an addition, so the two paths of one function print different numbers. The `i32` instances take the kernels (42 and -4); the `int` instances are outside the conditions, have no executor, and run the bodies (42 and 42). A compiler that bound a kernel by name alone adopts `:op/add_i` and `:op/sub_i` for `int` as well and prints the kernels' answers there, which is what the second line pins."
+desc = "The arms of a generic kernel are its own applicability condition (design principles 4.4, 10.4): `add_kernel::<T>` and `sub_kernel::<T>` name `std:op/add_i` and `std:op/sub_i`, which compute on `i32`, and both are narrowed to that element type by `when is_armed::<T>()`; `flipped`'s kernel computes a subtraction where its body computes an addition, so the two paths of one function print different numbers. The `i32` instances take the kernels (42 and -4); the `int` instances are outside the conditions, have no executor, and run the bodies (42 and 42). A compiler that bound a kernel by name alone adopts `std:op/add_i` and `std:op/sub_i` for `int` as well and prints the kernels' answers there, which is what the second line pins."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_kernel_arms.cml"
 args = ["${case}", "${backend}"]
@@ -649,7 +649,7 @@ expect_stdout_exact = "armed=42/-4\nbody=42/42\n"
 
 [[tests]]
 name = "impl.kernel_arms.paths"
-desc = "The same run under `std::profile`: which executor each instance chose is the counts. One `:op/add_i` and one `:op/sub_i` — the `i32` instances' kernels, once each — and the `int` instances' bodies in their place (`:op/sub_l` for `add`, whose body is `a - (0 - b)`, and `:op/add_l` for `flipped`), with no `:op/neg_i`: the `i32` instance of `add` never ran its body. A compiler that adopted a kernel outside its condition counts `:op/add_i` and `:op/sub_i` twice and no body operator at all; one that never bound a kernel counts neither `:op/add_i` nor `:op/sub_i`."
+desc = "The same run under `std::profile`: which executor each instance chose is the counts. One `std:op/add_i` and one `std:op/sub_i` — the `i32` instances' kernels, once each — and the `int` instances' bodies in their place (`std:op/sub_l` for `add`, whose body is `a - (0 - b)`, and `std:op/add_l` for `flipped`), with no `std:op/neg_i`: the `i32` instance of `add` never ran its body. A compiler that adopted a kernel outside its condition counts `std:op/add_i` and `std:op/sub_i` twice and no body operator at all; one that never bound a kernel counts neither `std:op/add_i` nor `std:op/sub_i`."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_kernel_arms.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
@@ -691,7 +691,7 @@ timeout_ms = 60000
 [[tests]]
 name = "impl.kernel_arms.structure"
 tier = "slow"
-desc = "The graph side of the same case: each `i32` call site is one OPER of its kernel's URI (`:op/add_i`, `:op/sub_i`), and each `int` call site is a call of a body graph, whose operators (`:op/sub_l` for `add`, `:op/add_l` for `flipped`) are the only body nodes the ordinary dump reaches. The `i32` instances' own body graphs are nested entries the dump skips, so no `:op/neg_i` appears: the instance's condition is answered where the instance is built, and a run-time choice or a widened kernel would move these counts."
+desc = "The graph side of the same case: each `i32` call site is one OPER of its kernel's URI (`std:op/add_i`, `std:op/sub_i`), and each `int` call site is a call of a body graph, whose operators (`std:op/sub_l` for `add`, `std:op/add_l` for `flipped`) are the only body nodes the ordinary dump reaches. The `i32` instances' own body graphs are nested entries the dump skips, so no `std:op/neg_i` appears: the instance's condition is answered where the instance is built, and a run-time choice or a widened kernel would move these counts."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_kernel_arms.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -711,7 +711,7 @@ verify_script = """
 
 [[tests]]
 name = "impl.kernel_arms.agreement"
-desc = "The arms rule with a kernel that agrees with its body, which is the shape the array reductions need: `add_kernel::<T>` names `:op/add_i` and its own condition narrows it to `i32`, so `add<i32>` takes the kernel and `add<int>` has no executor and runs the body `a - (0 - b)`. Both paths are 42, so this case says nothing about which one ran by itself — the profile and dump cases above do that — and it is the vehicle of the measurement below, whose value must not depend on the answer."
+desc = "The arms rule with a kernel that agrees with its body, which is the shape the array reductions need: `add_kernel::<T>` names `std:op/add_i` and its own condition narrows it to `i32`, so `add<i32>` takes the kernel and `add<int>` has no executor and runs the body `a - (0 - b)`. Both paths are 42, so this case says nothing about which one ran by itself — the profile and dump cases above do that — and it is the vehicle of the measurement below, whose value must not depend on the answer."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_kernel_arms_agreement.cml"
 args = ["${case}", "${backend}"]
@@ -722,7 +722,7 @@ expect_stdout_exact = "armed=42 body=42\n"
 
 [[tests]]
 name = "impl.kernel_arms.agreement.expansion"
-desc = "The measurement `test::expand_definitions` gives on this case. The tool expands every OPER node whose operator declares a `Definition` — a runtime record of a module and a function of it to compile and check (`camel/runtime/definitions.h`) — and a kernel declares none: its semantics is the compiler's Camel body (`Program::implBodies`, `kGraphFlagImplBody`), which names no module and no function to compile and no `Definition` in the operator's semantics. So the tool reports no `EXPANDED` line for `:op/add_i` and this run is the ordinary one: the `i32` instance still runs its kernel and the `int` instance still runs its body. The value is 42 either way, which is why the assertion is the value and not a count: the acceptance 'the kernel and the body agree' is read here whichever path the run takes, and today the run is the kernel's — the reading is in the tool's stderr (`EXPANDED`/`NOT EXPANDED`), which names no operator of this program. The agreement is proved by `impl.agreement` and `impl.differential` (the same body written without the tag, in one program, both paths counted); extending this tool to kernels would need a second expansion path over an in-program graph, since a kernel's body is kept as a nested entry that `Program::traceGraphs` skips, so an expanded call has to make it a callee as well."
+desc = "The measurement `test::expand_definitions` gives on this case. The tool expands every OPER node whose operator declares a `Definition` — a runtime record of a module and a function of it to compile and check (`camel/runtime/definitions.h`) — and a kernel declares none: its semantics is the compiler's Camel body (`Program::implBodies`, `kGraphFlagImplBody`), which names no module and no function to compile and no `Definition` in the operator's semantics. So the tool reports no `EXPANDED` line for `std:op/add_i` and this run is the ordinary one: the `i32` instance still runs its kernel and the `int` instance still runs its body. The value is 42 either way, which is why the assertion is the value and not a count: the acceptance 'the kernel and the body agree' is read here whichever path the run takes, and today the run is the kernel's — the reading is in the tool's stderr (`EXPANDED`/`NOT EXPANDED`), which names no operator of this program. The agreement is proved by `impl.agreement` and `impl.differential` (the same body written without the tag, in one program, both paths counted); extending this tool to kernels would need a second expansion path over an in-program graph, since a kernel's body is kept as a nested entry that `Program::traceGraphs` skips, so an expanded call has to make it a callee as well."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_kernel_arms_agreement.cml"
 args = ["${case}", "test::expand_definitions", "std::nvm"]
@@ -740,7 +740,7 @@ verify_script = """
 
 [[tests]]
 name = "impl.kernel_arms.plain"
-desc = "The same rule where the function is not generic: `#impl` matches the kernel by signature, so the condition of a kernel declaration is read for a concrete signature too, and a rule that applies nowhere leaves the instance without an executor. `sub_kernel` names `:op/sub_l` (`a - b`) and says `when false`, so the direct call of `twisted` runs the body `a + b` and prints 42; binding the kernel by name alone would print -4 there. The call through the function value is the semantic body either way (design principles 10.4), so the two paths agree at 42, and the first number is the one that moves."
+desc = "The same rule where the function is not generic: `#impl` matches the kernel by signature, so the condition of a kernel declaration is read for a concrete signature too, and a rule that applies nowhere leaves the instance without an executor. `sub_kernel` names `std:op/sub_l` (`a - b`) and says `when false`, so the direct call of `twisted` runs the body `a + b` and prints 42; binding the kernel by name alone would print -4 there. The call through the function value is the semantic body either way (design principles 10.4), so the two paths agree at 42, and the first number is the one that moves."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_kernel_arms_plain.cml"
 args = ["${case}", "${backend}"]
@@ -753,7 +753,7 @@ expect_stdout_exact = "direct=42 value=42\n"
 
 [[tests]]
 name = "impl.when_arms_disjoint"
-desc = "Two declarations of one kernel name whose `when` conditions exclude each other are overloads, one family of element types each (design principles 4.4): `arms_kernel` is declared twice with the same generic signature, `when is_arm_i32::<T>()` and `when is_arm_int::<T>()`, and `combine` tags it with `#impl`. Each instance takes the rule whose condition holds for its element type -- `i32` runs `:op/sub_i` and prints -4, `int` runs `:op/add_l` and prints 42 -- and `float` satisfies neither, so that instance has no executor and runs the body `a * b`, whose 437 no rule of the declaration can produce. Each number can only come from its own path, so the three lines say which executor each instance chose; a compiler that refused the pair as `SemanticDiag::NativeDeclarationOverlap` compiles nothing, and one that bound a kernel by name alone could not tell the two arms apart."
+desc = "Two declarations of one kernel name whose `when` conditions exclude each other are overloads, one family of element types each (design principles 4.4): `arms_kernel` is declared twice with the same generic signature, `when is_arm_i32::<T>()` and `when is_arm_int::<T>()`, and `combine` tags it with `#impl`. Each instance takes the rule whose condition holds for its element type -- `i32` runs `std:op/sub_i` and prints -4, `int` runs `std:op/add_l` and prints 42 -- and `float` satisfies neither, so that instance has no executor and runs the body `a * b`, whose 437 no rule of the declaration can produce. Each number can only come from its own path, so the three lines say which executor each instance chose; a compiler that refused the pair as `SemanticDiag::NativeDeclarationOverlap` compiles nothing, and one that bound a kernel by name alone could not tell the two arms apart."
 kind = "behavior"
 case = "../../../cases/compile/native/when_arms_disjoint.cml"
 args = ["${case}", "${backend}"]
@@ -765,7 +765,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "impl.when_arms_disjoint.paths"
-desc = "The same run under `std::profile`: each arm is the executor of its own element type and of no other. `:op/sub_i` once is the `i32` instance's rule and `:op/add_l` once is the `int` instance's; the `float` instance runs neither, and its body's product is the third line. A compiler that took one rule for both families counts one of the two arms twice, and one that gave the instance an executor outside its condition counts an arm for `float` as well."
+desc = "The same run under `std::profile`: each arm is the executor of its own element type and of no other. `std:op/sub_i` once is the `i32` instance's rule and `std:op/add_l` once is the `int` instance's; the `float` instance runs neither, and its body's product is the third line. A compiler that took one rule for both families counts one of the two arms twice, and one that gave the instance an executor outside its condition counts an arm for `float` as well."
 kind = "behavior"
 case = "../../../cases/compile/native/when_arms_disjoint.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
@@ -829,7 +829,7 @@ expect_output_contains = ["The tag 'impl' takes 1 parameter(s), but 0 argument(s
 
 [[tests]]
 name = "impl.grad.body_ambiguous_kernel"
-desc = "Two `#impl` functions of one program naming one kernel: `t` is `a * b` and `u` is `a + b`, and a call of the tagged function is one OPER of `:op/div_d` with nothing at the call site saying which body it means. Nothing else in the language forbids the sharing, and a kernel implements one function (design principles 10.4), so autodiff refuses at the call rather than taking one body's derivative or the kernel's rule; the refusal names both functions so the mistake is repairable. The same two-body program without the tag differentiates both bodies without a word."
+desc = "Two `#impl` functions of one program naming one kernel: `t` is `a * b` and `u` is `a + b`, and a call of the tagged function is one OPER of `std:op/div_d` with nothing at the call site saying which body it means. Nothing else in the language forbids the sharing, and a kernel implements one function (design principles 10.4), so autodiff refuses at the call rather than taking one body's derivative or the kernel's rule; the refusal names both functions so the mistake is repairable. The same two-body program without the tag differentiates both bodies without a word."
 kind = "negative"
 case = "../../../cases/compile/native/impl_grad_ambiguous_kernel.cml"
 args = ["${case}", "${run_nvm}"]

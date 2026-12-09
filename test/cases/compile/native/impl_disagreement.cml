@@ -1,6 +1,6 @@
 /**
  * The assumption of the agreement case, deliberately broken: `add` is the same Camel body
- * `a + b`, but its tag names the real `:op/sub_l` kernel. A direct call runs that kernel and
+ * `a + b`, but its tag names the real `std:op/sub_l` kernel. A direct call runs that kernel and
  * prints -4 where the body path prints 42. The differential test pins the difference, so it
  * cannot pass by checking that both paths merely ran or merely exited 0.
  *
@@ -9,7 +9,7 @@
  * catch it.
  */
 
-#op(':op/sub_l')
+#op('std:op/sub_l')
 func sub_kernel(a: int, b: int) => int
 
 #impl(sub_kernel)
