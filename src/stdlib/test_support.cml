@@ -116,6 +116,15 @@ func impl_disagreement_kernel::<T>(a: T, b: T) => T panic
 export func impl_disagreement::<T>(a: T, b: T) => T {
     return b
 }
+/// The kernel of the compile fixture of impl.disagreement: the C++ subtract, a kernel that does not
+/// agree with the body the fixture tags.
+#op('test_support:op/impl_disagreement_compile_sub_l')
+func impl_disagreement_compile_kernel(a: int, b: int) => int panic
+
+#impl(impl_disagreement_compile_kernel)
+export func impl_disagreement_compile(a: int, b: int) => int {
+    return a + b
+}
 
 /// The kernel of impl_generic_add: the same C++ add, under the operator name that fixture reads.
 #op('test_support:op/impl_generic_add_l')
@@ -127,69 +136,110 @@ export func impl_generic_add::<T>(a: T, b: T) => T {
     return a + b
 }
 
-/// The kernel of impl_kernel_arms_add: the same C++ add at the integer the arms fixture uses.
+/// The predicates the arms fixtures use: `i32` alone, and `int` alone.
+func is_arm_i32::<T>() => bool {
+    return match type T {
+        case i32 => true
+        case _ => false
+    }
+}
+
+func is_arm_int::<T>() => bool {
+    return match type T {
+        case int => true
+        case _ => false
+    }
+}
+
+/// The kernel of impl_kernel_arms_add: the C++ add, an arm of a generic kernel whose own condition
+/// narrows it to `i32`, so the `i32` instance takes it and the `int` instance runs the body.
 #op('test_support:op/impl_kernel_arms_add_i')
-func impl_kernel_arms_add_kernel(a: int, b: int) => int panic
+func impl_kernel_arms_add_kernel::<T>(a: T, b: T) => T when is_arm_i32::<T>()
 
 #impl(impl_kernel_arms_add_kernel)
-export func impl_kernel_arms_add(a: int, b: int) => int {
-    return a + b
+export func impl_kernel_arms_add::<T>(a: T, b: T) => T {
+    return a - (0 - b)
 }
 
-/// The kernel of impl_kernel_arms_sub: the C++ subtract, the other arm of the same fixture.
+/// The kernel of impl_kernel_arms_sub: the C++ subtract, the other arm of the same fixture, under
+/// the same condition.
 #op('test_support:op/impl_kernel_arms_sub_i')
-func impl_kernel_arms_sub_kernel(a: int, b: int) => int panic
+func impl_kernel_arms_sub_kernel::<T>(a: T, b: T) => T when is_arm_i32::<T>()
 
 #impl(impl_kernel_arms_sub_kernel)
-export func impl_kernel_arms_sub(a: int, b: int) => int {
-    return a - b
+export func impl_kernel_arms_sub::<T>(a: T, b: T) => T {
+    return a + b
 }
 
-/// The kernel of impl_kernel_arms_plain: the C++ subtract, which the plain arm calls.
+/// The kernel of impl_kernel_arms_plain: the C++ subtract under a condition that holds nowhere, so
+/// the instance has no executor and the body is the semantics.
 #op('test_support:op/impl_kernel_arms_plain_sub_l')
-func impl_kernel_arms_plain_kernel::<T>(a: T, b: T) => T panic
+func impl_kernel_arms_plain_kernel(a: int, b: int) => int when false
 
 #impl(impl_kernel_arms_plain_kernel)
-export func impl_kernel_arms_plain::<T>(a: T, b: T) => T {
-    return a - b
+export func impl_kernel_arms_plain(a: int, b: int) => int {
+    return a + b
 }
 
-/// The kernel of impl_kernel_arms_agreement: the C++ add at the integer the fixture calls it with.
+/// The kernel of impl_kernel_arms_agreement: the C++ add, narrowed to the type the fixture calls it
+/// with, and the body computes the same thing.
 #op('test_support:op/impl_kernel_arms_agreement_add_i')
-func impl_kernel_arms_agreement_kernel(a: int, b: int) => int panic
+func impl_kernel_arms_agreement_kernel::<T>(a: T, b: T) => T when is_arm_i32::<T>()
 
 #impl(impl_kernel_arms_agreement_kernel)
-export func impl_kernel_arms_agreement(a: int, b: int) => int {
-    return a + b
+export func impl_kernel_arms_agreement::<T>(a: T, b: T) => T {
+    return a - (0 - b)
 }
 
+/// A declaration of this module that it exports: the fixtures of the compile layer reach a
+/// declaration's group through it, and one of them tags it as another module's kernel.
+#op('test_support:op/at_add_l')
+export func at::<T>(a: T, b: T) => T panic
+
+/// The module's own wrapper around `at`, which an importer reaches instead of the declaration.
+export func second::<T>(a: T, b: T) => T {
+    return at(a, b)
+}
+
+/// A declaration of this module that it does not export: a private operator of it, which only the
+/// module's own code may mean.
+#op('test_support:op/at_private_add_l')
+func at_private::<T>(a: T, b: T) => T panic
+
+/// The exported wrapper around the private operator.
+export func second_private::<T>(a: T, b: T) => T {
+    return at_private(a, b)
+}
+/// The kernel of impl_generic_fixed: a declaration with one fixed rule, so only the `int` instance
+/// of the generic function has an executor.
+#op('test_support:op/impl_generic_fixed_add_l')
+func impl_generic_fixed_kernel(a: int, b: int) => int panic
+
+#impl(impl_generic_fixed_kernel)
+export func impl_generic_fixed::<T>(a: T, b: T) => T {
+    return a - (0 - b)
+}
 /// The kernel of impl_pass_optimizer: the C++ add the optimizer fixture folds around.
 #op('test_support:op/impl_pass_optimizer_add_l')
-func impl_pass_optimizer_kernel::<T>(a: T, b: T) => T panic
+func impl_pass_optimizer_kernel(a: int, b: int) => int panic
 
 #impl(impl_pass_optimizer_kernel)
-export func impl_pass_optimizer::<T>(a: T, b: T) => T {
-    return a + b
+export func impl_pass_optimizer(a: int, b: int) => int {
+    return a - (0 - b)
 }
 
-/// The kernel of when_arms_disjoint_sub: the C++ subtract, the arm the fixture selects by its when.
+/// The kernel of when_arms_disjoint: two declarations of one kernel name whose conditions exclude
+/// each other, one arm of the C++ subtract for `i32` and one of the C++ add for `int`.
 #op('test_support:op/when_arms_disjoint_sub_i')
-func when_arms_disjoint_sub_kernel(a: int, b: int) => int panic
+func when_arms_disjoint_kernel::<T>(a: T, b: T) => T when is_arm_i32::<T>()
 
-#impl(when_arms_disjoint_sub_kernel)
-export func when_arms_disjoint_sub(a: int, b: int) => int {
-    return a - b
-}
-
-/// The kernel of when_arms_disjoint_add: the C++ add, the other arm of the same fixture.
 #op('test_support:op/when_arms_disjoint_add_l')
-func when_arms_disjoint_add_kernel::<T>(a: T, b: T) => T panic
+func when_arms_disjoint_kernel::<T>(a: T, b: T) => T when is_arm_int::<T>()
 
-#impl(when_arms_disjoint_add_kernel)
-export func when_arms_disjoint_add::<T>(a: T, b: T) => T {
-    return a + b
+#impl(when_arms_disjoint_kernel)
+export func when_arms_disjoint::<T>(a: T, b: T) => T {
+    return a * b
 }
-
 /// The kernel of nondeterministic_sub: the C++ subtract the granted fixture runs under its grant.
 #op('test_support:op/nondeterministic_sub_l')
 func nondeterministic_sub_kernel::<T>(a: T, b: T) => T panic
@@ -235,22 +285,40 @@ export func tag_below_sub::<T>(a: T, b: T) => T {
     return a - b
 }
 
-/// The kernel of impl_grad_body: the C++ divide whose body the gradient fixture differentiates.
+/// The kernel of impl_grad_body: the C++ divide whose body the gradient fixture differentiates; the
+/// body is the product, so the kernel's answer and the body's answer differ.
 #op('test_support:op/impl_grad_body_div_d')
-func impl_grad_body_kernel(a: f64, b: f64) => f64 panic
+func impl_grad_body_kernel(a: float, b: float) => float panic
 
 #impl(impl_grad_body_kernel)
-export func impl_grad_body(a: f64, b: f64) => f64 {
+export func impl_grad_body(a: float, b: float) => float {
+    return a * b
+}
+
+/// The kernel of impl_grad_body_library: the same divide and the same product body, under the name
+/// the library fixture reads.
+#op('test_support:op/impl_grad_body_library_div_d')
+func impl_grad_body_library_kernel(a: float, b: float) => float panic
+
+/// The kernel of impl_grad_body_ambiguous: one kernel, two bodies. Both bodies are semantics of the
+/// same operator, and the program that asks which one is the derivative has no answer.
+#op('test_support:op/impl_grad_body_ambiguous_div_d')
+func impl_grad_body_ambiguous_kernel(a: float, b: float) => float panic
+
+#impl(impl_grad_body_ambiguous_kernel)
+export func impl_grad_body_ambiguous_first(a: float, b: float) => float {
+    return a * b
+}
+
+#impl(impl_grad_body_ambiguous_kernel)
+export func impl_grad_body_ambiguous_second(a: float, b: float) => float {
     return a / b
 }
 
-/// The kernel of impl_grad_body_library: the same divide, under the name the library fixture reads.
-#op('test_support:op/impl_grad_body_library_div_d')
-func impl_grad_body_library_kernel(a: f64, b: f64) => f64 panic
 
 #impl(impl_grad_body_library_kernel)
-export func impl_grad_body_library(a: f64, b: f64) => f64 {
-    return a / b
+export func impl_grad_body_library(a: float, b: float) => float {
+    return a * b
 }
 
 /// The kernel of impl_body_within: the divide whose body sits within the declaration, the shape that fixture pins.
