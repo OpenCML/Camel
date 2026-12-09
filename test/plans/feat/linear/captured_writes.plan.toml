@@ -290,12 +290,30 @@ assert(
 )
 // (b) The read written after `modify` takes the value the call returned, by a data edge: assigning
 // a `var` is not an effect and the final value of a `var` parameter is one of the call's results
-// (docs/design-principles.cn.md 3.1), so the value is what orders the two.
-const reads = [...text.matchAll(/(N[0-9A-F]+) \[label=":op\/access", type="OPER"/g)].map((m) => m[1])
+// (docs/design-principles.cn.md 3.1), so the value is what orders the two. The name the node carries
+// is the operator's URI as the core registers it (`std:op/access`, `operator_names.h`).
+const reads = [...text.matchAll(/(N[0-9A-F]+) \[label="std:op\/access", type="OPER"/g)].map((m) => m[1])
 assert(reads.length > 0, 'the read written after modify is an access node')
 assert(
     reads.some((r) => edges.some((e) => e.pred === modify && e.user === r && e.type === 'NORM')),
     'the read after modify takes the value the call returned by a data edge (' + modify + ' -> ' + reads.join(', ') + ')'
+)
+// The value the call returns is one its body fills: `x += 10` and `return 0` leave the callee as the
+// tuple a `std:op/fill` builds (design principles 3.1, 3.5), so what crosses the call is one value
+// and the write itself is the callee's business -- there is no place at the call site where the
+// caller's read could be attached instead.
+const typeOf = (id) => {
+    const line = text.split('\n').find((l) => l.trim().startsWith(id + ' ['))
+    const m = line && line.match(/value_type="([^"]*)"/)
+    return m ? m[1] : undefined
+}
+const returned = typeOf(modify)
+assert(returned !== undefined, 'the call of modify states the type of the value it returns')
+const fills = [...text.matchAll(/(N[0-9A-F]+) \[label="std:op\/fill", type="OPER"/g)].map((m) => m[1])
+assert(
+    fills.some((f) => typeOf(f) === returned),
+    'the value the call returns is the tuple its body fills (' + returned + '; fills: ' +
+        fills.map((f) => f + ' makes ' + typeOf(f)).join(', ') + ')'
 )
 // The other side, asserted rather than left out: the kind "control edge" no longer exists
 // (docs/design/effects/edges.cn.md 1 and 17), so the dump carries none anywhere, and the pair the
