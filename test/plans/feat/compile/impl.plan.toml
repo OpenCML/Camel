@@ -584,7 +584,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ImplKernelNotBodyless"
 expect_diagnostic_code = "0x030001DC"
-expect_diagnostic_line = 9
+expect_diagnostic_line = 10
 expect_diagnostic_column = 2
 expect_output_contains = ["The '#impl' tag of 'add' names 'helper', which has a body."]
 

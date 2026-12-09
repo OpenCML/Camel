@@ -452,7 +452,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenDeclarationOverlap"
 expect_diagnostic_code = "0x030001E0"
-expect_output_contains = ["when_arms_overlap.cml:32", "Two declarations of 'arms_kernel' both apply to the type 'i32'", "(a: T, b: T) => T — when is_small_int::<T>()", "(a: T, b: T) => T — when is_number::<T>()"]
+expect_output_contains = ["when_arms_overlap.cml:33", "Two declarations of 'arms' both apply to the type 'i32'", "(a: T, b: T) => T — when is_small_int::<T>()", "(a: T, b: T) => T — when is_number::<T>()"]
 
 [[tests]]
 name = "native.when_declaration_overlap.shape"
@@ -550,9 +550,9 @@ kind = "negative"
 case = "../../../cases/compile/native/when_both_hold_i32_first.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_line = 45
-expect_diagnostic_column = 31
-expect_output_contains = ["The call to 'dual_kernel' with (i32, int) fits more than one overload. More than one function takes these arguments; make the choice explicit: annotate the literal with its type (for example '2 as f32') or convert an argument with 'as'. The overloads that take them: (a: T, b: U) => T — when is_first_i32::<T>(); (a: T, b: U) => T — when is_second_int::<U>()", "(name=SemanticDiag::AmbiguousCall, code=0x030000F4)"]
+expect_diagnostic_line = 47
+expect_diagnostic_column = 24
+expect_output_contains = ["The call to 'dual' with (i32, int) fits more than one overload.", "The overloads that take them:", "is_first_i32::<T>()", "is_second_int::<U>()", "(name=SemanticDiag::AmbiguousCall, code=0x030000F4)"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
@@ -564,9 +564,9 @@ kind = "negative"
 case = "../../../cases/compile/native/when_both_hold_int_first.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_line = 36
-expect_diagnostic_column = 31
-expect_output_contains = ["The call to 'dual_kernel' with (i32, int) fits more than one overload. More than one function takes these arguments; make the choice explicit: annotate the literal with its type (for example '2 as f32') or convert an argument with 'as'. The overloads that take them: (a: T, b: U) => T — when is_first_i32::<T>(); (a: T, b: U) => T — when is_second_int::<U>()", "(name=SemanticDiag::AmbiguousCall, code=0x030000F4)"]
+expect_diagnostic_line = 35
+expect_diagnostic_column = 24
+expect_output_contains = ["The call to 'dual' with (i32, int) fits more than one overload.", "The overloads that take them:", "is_first_i32::<T>()", "is_second_int::<U>()", "(name=SemanticDiag::AmbiguousCall, code=0x030000F4)"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000

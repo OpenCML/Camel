@@ -1,16 +1,15 @@
 /**
- * Which operator a call of a body-less declaration reaches is decided by the call's argument
- * types and the declaration's `when`, never by the order the declarations are written in
- * (design principles 4.4: a `when` condition is evaluated at instantiation; an overload whose
- * condition does not hold does not apply, and overload selection tries the other candidates of
- * the same name; when none applies the call is reported at the call, with the condition each
- * candidate failed).
+ * Which arm of one name a call reaches is decided by the call's argument types and the arms' `when`,
+ * never by the order the arms are written in (design principles 4.4: a `when` condition is
+ * evaluated at instantiation; an arm whose condition does not hold does not apply, and overload
+ * selection tries the other candidates of the same name; when none applies the call is reported at
+ * the call, with the condition each candidate failed).
  *
- * Two declarations of one name, one generic signature, conditions that exclude each other: the
- * `i32` rule is the subtraction and the `int` rule is the addition, so the two results say which
- * operator each call reached. This file writes the `i32` rule first, its twin
- * `when_order_at_call_int_first.cml` writes the other one first; the two files hold the same
- * program and must print the same two lines.
+ * `when` is the mechanism of every overload, so the two arms are ordinary functions with bodies,
+ * one generic signature, conditions that exclude each other. The `i32` arm returns its first
+ * operand and the `int` arm returns its second, so the two numbers say which arm each call
+ * reached. This file writes the `i32` arm first, its twin `when_order_at_call_int_first.cml` writes
+ * the other one first; the two files hold the same program and must print the same two lines.
  */
 
 /// The element type of the first arm: `i32` alone.
@@ -29,17 +28,19 @@ func is_arm_int::<T>() => bool {
     }
 }
 
-#op('std:op/sub_i')
-func arms_kernel::<T>(a: T, b: T) => T when is_arm_i32::<T>()
+func arms::<T>(a: T, b: T) => T when is_arm_i32::<T>() {
+    return a - b
+}
 
-#op('std:op/add_l')
-func arms_kernel::<T>(a: T, b: T) => T when is_arm_int::<T>()
+func arms::<T>(a: T, b: T) => T when is_arm_int::<T>() {
+    return a + b
+}
 
 func main() sync {
     let x: i32 = 19
     let y: i32 = 23
-    // `i32`: only the first rule's condition holds, so the call is the subtraction (19 - 23).
-    'i32={}'->format<arms_kernel(x, y)>->println
-    // `int`: only the second rule's condition holds, so the call is the addition (19 + 23).
-    'int={}'->format<arms_kernel(19, 23)>->println
+    // `i32`: only the first arm's condition holds, so this call is the first arm's body.
+    'i32={}'->format<arms(x, y)>->println
+    // `int`: only the second arm's condition holds, so this call is the second arm's body.
+    'int={}'->format<arms(19, 23)>->println
 }
