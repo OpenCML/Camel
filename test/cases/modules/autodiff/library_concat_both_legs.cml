@@ -1,6 +1,6 @@
 /**
  * A join of two arrays through both legs: parts of different lengths along the axis (2 x 3 and 1 x 3,
- * then 2 x 2 and 2 x 1), the axis counted from the end, and a seed that is not uniform -- the loss
+ * then 2 x 2 and 2 x 1), the axis written as the position it is, and a seed that is not uniform -- the loss
  * squares the joined array, so each part receives the slice of the cotangent its own length selects
  * and a law that cut at the wrong place, or gave both parts the same slice, is a different array.
  * The forward half states the shape of each part (`concat_stated`) and the law slices the cotangent
@@ -17,7 +17,7 @@ func rows_plain(a: float[2, 3], b: float[1, 3]) => float {
 }
 
 func cols_plain(a: float[2, 2], b: float[2, 1]) => float {
-    let y = concat<-1>(a, b)
+    let y = concat<1>(a, b)
     return sum(y * y)
 }
 

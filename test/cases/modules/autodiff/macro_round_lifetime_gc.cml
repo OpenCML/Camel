@@ -19,11 +19,11 @@ func loss() => float {
 }
 with <x: f32[...]>
 func negative_loss() => float {
-    return float(sum(mark(sum<0>(x)) * weights))
+    return float(sum(mark(sum<1>(x)) * weights))
 }
 with <x: f32[...]>
 func keep_loss() => float {
-    return float(sum(sum<-2, true>(x)))
+    return float(sum(sum<1, true>(x)))
 }
 
 func narrow_rule(x: f32[...], dy: f32[...]) => f32[...] {

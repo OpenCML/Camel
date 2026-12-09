@@ -39,7 +39,7 @@ func widen(r: float[3]) => float[1, 3] {
 }
 
 func widen_end(r: float[3]) => float[3, 1] {
-    return unsqueeze<-1>(r)
+    return unsqueeze<1>(r)
 }
 
 func swap(r: float[2, 2]) => float[2, 2] {

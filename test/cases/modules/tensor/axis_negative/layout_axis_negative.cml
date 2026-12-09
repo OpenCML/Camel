@@ -1,0 +1,11 @@
+// A layout operator's axis is a position counted from 0, and `-1` is not one. `unsqueeze<-1>` used
+// to read "the last axis" -- the shape inferrer counted back from the rank, and the join's own
+// `concat<-1>` did the same -- so a program could name a dimension it did not write. Now the axis is
+// refused with the sentence every reader of an axis gives it (design principles 5.4), and the run
+// stops at this call.
+import { sum, unsqueeze, zeros } from tensor
+
+func main() sync {
+    let x = zeros::<f32>([2, 3])
+    println(sum(unsqueeze<-1>(x)))
+}
