@@ -1408,7 +1408,7 @@ skip_unless = ["node", "test/tools/have-windows.mjs"]
 [[tests]]
 name = "selfchecks.moved_entries_removed"
 tier = "slow"
-desc = "`scripts/check-moved-entries.mjs` and the `removed` mark: an entry that leaves with no successor is recorded as removed, and the checker asks the tree what the mark claims -- its name is one entry before the batch and none after it, nothing that did not run its program before runs it now, and the row says why -- while the reverse fixtures are refused: an entry still declared, a new name that took its case over, and a row that also names a successor. A case file another entry already ran stays legal, so a shared case is not mistaken for a writer."
+desc = "`scripts/check-moved-entries.mjs` reports the entries a batch adds, removes and moves: a declared removal is listed with its reason, a removal with no row is listed by name, a declared rename is one moved line, a moved row that differs prints a note, and the run exits 0 whatever the lists hold (2 only on a usage error)."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/check-moved-entries.test.mjs"

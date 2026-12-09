@@ -69,10 +69,10 @@ The rules, each one enforced where it is cheap to:
   in `test/tools/plan-kinds.mjs` is the one definition. To resume a stress plan as an automatic
   reading, move it back under `feat/` with its tier.
 - **Moving entries.** A batch that moves entries between plans records `old name -> new name` in
-  `test/selection/moved-entries.json` and is proved with
-  `node scripts/check-moved-entries.mjs --before <ref> --after <ref>`: moved entries are
-  byte-identical apart from location, the entry count across the kinds changes only by the
-  entries a split adds, and every old name resolves to exactly one new entry.
+  `test/selection/moved-entries.json` and is reported with
+  `node scripts/check-moved-entries.mjs --before <ref> --after <ref>`: the entries the batch adds,
+  removes and moves are listed by name, and a moved row whose entry differs from its source prints a
+  note. The report decides nothing; the push hook prints it.
 
 ## Running The Tests
 

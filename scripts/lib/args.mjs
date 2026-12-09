@@ -19,11 +19,11 @@
  *
  *   const cli = parseOptions(process.argv.slice(2), {
  *       label: 'check-moved-entries',
- *       usage: 'node scripts/check-moved-entries.mjs --before <ref> --after <ref> [--only-registration]',
+ *       usage: 'node scripts/check-moved-entries.mjs --before <ref> --after <ref> [--map <path>]',
  *       options: [
  *           { name: '--before', value: true },
  *           { name: '--after', value: true },
- *           { name: '--only-registration' },
+ *           { name: '--map', value: true },
  *       ],
  *   })
  *   const before = cli.value('--before')

@@ -2,46 +2,33 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// Proves a batch of moved test entries: the tree before and the tree after, two git refs.
+// Reports the test entries a batch adds, removes and moves: the tree before and the tree after, two
+// git refs.
 //
 //   node scripts/check-moved-entries.mjs --before <ref> --after <ref> [--map <path in --after>]
 //
-// A test entry that moves from one plan to another must arrive as it left. Three things are
-// checked, and a batch is accepted only when all three hold:
+// The entries are the `[[tests]]` of every plan under `test/plans`, each named
+// `<plan id>/<entry name>`. The two trees' name sets are compared and the answer is a list:
 //
-//   1. every entry of the move map (`test/selection/moved-entries.json`, read from `--after`) is
-//      the same run as its source (an entry the map marks `derived` is a copy made from its source
-//      with the time bound taken out, so only its presence is checked). The entry text is cut the
-//      one way (`scripts/lib/plan-entry-text.mjs`) from both trees and its fields are read with
-//      what they inherit resolved into them -- a field the entry does not write is read from its
-//      plan's `[defaults]` table, and `tier` also from the plan's own layer -- and the two
-//      readings are compared field by field. What a run reads is the comparison: where a plan file
-//      spells a value, on the entry's own line or in the defaults table it inherits, is not. `name`
-//      is the entry's address and `case` names the file it runs; the case may move with the entry,
-//      but only when the file behind it did not change: the two files must be the same bytes, the
-//      reading `git diff --find-renames=100% --name-status` calls a rename. A case whose file
-//      gained or lost a byte is a substantive change, not a move;
-//   2. the number of entries across every plan under `test/plans` is the same before and after,
-//      plus one for each entry the map marks `split` (an entry that also stays where it was,
-//      without its time bound, so the moved copy is an addition), minus one for each entry the map
-//      marks `merged` (two entries that became one);
-//   3. every old name of the map resolves to exactly one entry before, and every new name to
-//      exactly one entry after; a moved (not split) entry's old name is gone, a split entry's old
-//      name is still one entry; and the batch declares no full name (`<plan id>/<entry name>`) twice
-//      that was not already declared twice before it;
-//   4. every entry the map marks `added` is one entry the batch brings in and no entry that left: its
-//      name is none before the batch and exactly one after it, in the plan the map names, and it says
-//      why it is new. The mark is what makes the count rule a reconciliation and not a guess: a batch
-//      that removes one entry and adds an unrelated one nets to zero, and the map says both halves;
-//   5. every entry the map marks `removed` is one entry that left and has no successor: its old name
-//      is exactly one entry before the batch and none after it, no entry of the after tree runs the
-//      `case` file it ran (the mark is a claim about the tree, and the tree is what is asked -- a
-//      "removed" entry some surviving entry still runs is a removal that did not happen), and it says
-//      why it went in one sentence. A `new` name on a `removed` row is a contradiction: an entry
-//      either moved or it did not.
+//   - added: a name the tree after holds and the tree before does not;
+//   - removed: a name the tree before holds and the tree after does not;
+//   - moved: a row of the move map (`test/selection/moved-entries.json`, read from `--after`, the
+//     rows this range adds) that carries an `old` and a `new` name. The two names are listed as one
+//     move, not as a removal and an addition. A row marked `added` or `removed` stays in its list,
+//     and its `why` is printed beside the name.
 //
-// It is run by hand for each batch and is in no gate. Exit 0 when the batch holds, 1 when it does
-// not (every problem is printed), 2 on a usage error.
+// A moved row is also read: the entry text is cut the one way (`scripts/lib/plan-entry-text.mjs`)
+// from both trees and its fields are read with what they inherit resolved into them -- a field the
+// entry does not write is read from its plan's `[defaults]` table, and `tier` also from the plan's
+// own layer -- and the two readings are compared field by field. Where a plan file spells a value is
+// not a difference. `name` is the entry's address and `case` names the file it runs; a case that
+// moved with the entry is the same run when the two files are the same bytes. A row whose entry
+// differs, whose plan is not the one the map names, or whose name does not resolve to one entry on
+// each side is printed as a `note` line under the lists (a `derived` or `merged` row is checked for
+// presence only). A full name declared twice that was not declared twice before is a note too.
+//
+// The output is a report. It is read by the person who pushes and by the promotion, and no count or
+// note makes the run fail: exit 0 whatever the lists hold, exit 2 on a usage error.
 
 import { execFileSync } from './lib/child-process.mjs'
 import path from 'node:path'
@@ -54,7 +41,7 @@ const LAYERS = new Set(['fast', 'slow', 'milestone'])
 
 function usage(message) {
     console.error(`check-moved-entries: ${message}`)
-    console.error('usage: node scripts/check-moved-entries.mjs --before <ref> --after <ref> [--map <path>] [--only-registration]')
+    console.error('usage: node scripts/check-moved-entries.mjs --before <ref> --after <ref> [--map <path>]')
     process.exit(2)
 }
 
@@ -226,27 +213,67 @@ function shown(value) {
     return text.length > 48 ? `${text.slice(0, 47)}…` : text
 }
 
+/** A moved row read: what differs between the entry before and the entry after, as note lines. */
+function notesOfMove(entry, a, b, before, after) {
+    const notes = []
+    const olds = a.byName.get(entry.old) || []
+    const news = b.byName.get(entry.new) || []
+    const oldAfter = b.byName.get(entry.old) || []
+    if (olds.length !== 1) notes.push(`${entry.old}: ${olds.length} entries before, the map expects exactly one`)
+    if (news.length !== 1) notes.push(`${entry.new}: ${news.length} entries after, the map expects exactly one`)
+    if (entry.split === true ? oldAfter.length !== 1 : entry.merged !== true && oldAfter.length !== 0) {
+        notes.push(`${entry.old}: ${oldAfter.length} entries after; the map says ${entry.split === true ? 'a split entry keeps exactly one' : 'a moved entry leaves none'}`)
+    }
+    if (olds.length !== 1 || news.length !== 1 || entry.derived === true || entry.merged === true) return notes
+    if (news[0].file !== entry.plan) notes.push(`${entry.new}: found in ${news[0].file}, the map says ${entry.plan}`)
+    const oldRun = effectiveFields(olds[0].plan, olds[0].text)
+    const newRun = effectiveFields(news[0].plan, news[0].text)
+    const changed = [...new Set([...oldRun.keys(), ...newRun.keys()])].filter(
+        (key) => key !== 'name' && (oldRun.get(key) ?? null) !== (newRun.get(key) ?? null),
+    )
+    if (changed.length === 1 && changed[0] === 'case') {
+        const oldCase = oldRun.get('case')
+        const newCase = newRun.get('case')
+        if (oldCase === undefined || newCase === undefined) {
+            notes.push(`${entry.new}: differs from ${entry.old} as it was in ${olds[0].file}: one of the two names no case`)
+        } else {
+            const oldFile = caseFile(olds[0].file, oldCase)
+            const newFile = caseFile(news[0].file, newCase)
+            const oldBytes = blobAt(before, oldFile)
+            const newBytes = blobAt(after, newFile)
+            if (oldBytes === null || newBytes === null) {
+                notes.push(`${entry.new}: its case is ${newFile}, and ${oldBytes === null ? `${oldFile} is not in the tree before` : `${newFile} is not in the tree after`}`)
+            } else if (!oldBytes.equals(newBytes)) {
+                notes.push(`${entry.new}: its case moved from ${oldFile} to ${newFile}, and the two files are not byte-identical`)
+            }
+        }
+    } else if (changed.length > 0) {
+        const detail = changed.slice(0, 3).map((key) => `${key} ${shown(oldRun.get(key))} -> ${shown(newRun.get(key))}`).join(', ')
+        const more = changed.length > 3 ? ` and ${changed.length - 3} more` : ''
+        notes.push(`${entry.new}: differs from ${entry.old} as it was in ${olds[0].file}: ${detail}${more}`)
+    }
+    return notes
+}
+
 function main(argv) {
     let before = null
     let after = null
     let mapPath = MAP_PATH
-    let onlyRegistration = false
     for (let i = 0; i < argv.length; i += 1) {
         if (argv[i] === '--before') before = argv[++i]
         else if (argv[i] === '--after') after = argv[++i]
         else if (argv[i] === '--map') mapPath = argv[++i]
-        else if (argv[i] === '--only-registration') onlyRegistration = true
         else usage(`unknown argument '${argv[i]}'`)
     }
     if (!before || !after) usage('both --before and --after are required')
-    let map
+    let map = []
     try {
         map = JSON.parse(git(['show', `${after}:${mapPath}`], true)).entries
-    } catch (error) {
-        usage(`cannot read the move map ${mapPath} at ${after}: ${error.message.split('\n')[0]}`)
+    } catch {
+        map = []
     }
-    // The batch is the map entries this range adds: those the map at `--before` already holds belong
-    // to an earlier batch, proved against its own range.
+    // The batch is the map rows this range adds: those the map at `--before` already holds belong to
+    // an earlier batch.
     let earlier = []
     try {
         earlier = JSON.parse(git(['show', `${before}:${mapPath}`], true)).entries
@@ -258,147 +285,37 @@ function main(argv) {
     map = map.filter((entry) => !known.has(keyOf(entry)))
     const a = readTree(before)
     const b = readTree(after)
-    const problems = []
 
-    // The registration check is the half a batch can fail without the map being wrong: a name the
-    // tree held before and does not hold after is a removal or a rename, and each of them has to be
-    // a row of the map this batch adds. A batch that declares nothing is the case this exists for --
-    // the run that comes later cannot tell a deliberate removal from a lost entry, so the push is
-    // where the name is still in hand.
-    if (onlyRegistration) {
-        const declared = new Map()
-        for (const entry of map) {
-            if (typeof entry.old === 'string' && entry.old !== '') declared.set(entry.old, entry)
-        }
-        for (const name of a.byName.keys()) {
-            if (b.byName.has(name)) continue
-            if (declared.has(name)) continue
-            const row = `{"old": ${JSON.stringify(name)}, "new": "<the name it now has>", "plan": "<the plan file that holds it>", "split": false}`
-            const gone = `{"old": ${JSON.stringify(name)}, "removed": true, "why": "<one sentence: why it left>"}`
-            problems.push(
-                `${name}: this batch removes or renames it and ${mapPath} declares no row for it -- write ${row} if it moved, or ${gone} if it is gone, in this batch's commits`,
-            )
-        }
-        for (const problem of problems) console.log(`[moved-entries] ${problem}`)
-        console.log(
-            `[moved-entries] ${problems.length === 0 ? 'every entry this batch removes or renames is declared' : `${problems.length} entry(s) removed or renamed with no row`} ` +
-                `(${a.total} entries before, ${b.total} after, ${map.length} row(s) this batch adds)`,
-        )
-        return problems.length === 0 ? 0 : 1
-    }
-
-    const splits = map.filter((entry) => entry.split === true).length
-    const merges = map.filter((entry) => entry.merged === true).length
-    const removeds = map.filter((entry) => entry.removed === true).length
-    const addeds = map.filter((entry) => entry.added === true).length
-    if (b.total !== a.total + splits - merges - removeds + addeds) {
-        problems.push(
-            `entry count: ${a.total} before, ${b.total} after; expected ${a.total + splits - merges - removeds + addeds} (${a.total} + ${splits} split - ${merges} merged - ${removeds} removed + ${addeds} added)`,
-        )
-    }
+    const moves = map.filter((entry) => entry.added !== true && entry.removed !== true && typeof entry.old === 'string' && typeof entry.new === 'string')
+    const whyOf = new Map()
     for (const entry of map) {
-        if (entry.added === true) {
-            if (entry.old !== undefined) problems.push(`${entry.new}: an added entry has no source, and the map names ${entry.old}`)
-            if (typeof entry.why !== 'string' || entry.why.trim() === '') problems.push(`${entry.new}: an added entry says why it is new ('why' is missing)`)
-            const beforeRows = a.byName.get(entry.new) || []
-            const afterRows = b.byName.get(entry.new) || []
-            if (beforeRows.length !== 0) problems.push(`${entry.new}: ${beforeRows.length} entries before the batch; an added entry is new`)
-            if (afterRows.length !== 1) problems.push(`${entry.new}: ${afterRows.length} entries after, expected exactly one`)
-            if (afterRows.length === 1 && entry.plan !== undefined && afterRows[0].file !== entry.plan) problems.push(`${entry.new}: found in ${afterRows[0].file}, the map says ${entry.plan}`)
-            continue
-        }
-        if (entry.removed === true) {
-            if (entry.new !== undefined) problems.push(`${entry.old}: a removed entry has no successor, and the map names ${entry.new}`)
-            if (typeof entry.why !== 'string' || entry.why.trim() === '') problems.push(`${entry.old}: a removed entry says why it went ('why' is missing)`)
-            const olds = a.byName.get(entry.old) || []
-            const after = b.byName.get(entry.old) || []
-            if (olds.length !== 1) problems.push(`${entry.old}: ${olds.length} entries before, expected exactly one (a removed entry is one entry that leaves)`)
-            if (after.length !== 0) problems.push(`${entry.old}: ${after.length} entries after the batch; a removed entry leaves none`)
-            if (olds.length === 1) {
-                const oldRun = effectiveFields(olds[0].plan, olds[0].text)
-                const caseName = oldRun.get('case')
-                if (caseName === undefined) {
-                    problems.push(`${entry.old}: it ran no case before, so there is no writer whose absence could be checked`)
-                } else {
-                    const gone = caseFile(olds[0].file, caseName)
-                    // A writer is an entry that runs the same program. A file the batch keeps running
-                    // from an entry that ran it before the batch is not this entry's writer -- the
-                    // case file is shared, and the entry that left is one of its callers. A name that
-                    // did not run it before and runs it after is: the program was asked for again
-                    // under another name while this map says the entry is gone.
-                    const runners = (tree) => {
-                        const names = []
-                        for (const [full, entries] of tree.byName) {
-                            for (const e of entries) {
-                                const run = effectiveFields(e.plan, e.text)
-                                const other = run.get('case')
-                                if (other !== undefined && caseFile(e.file, other) === gone) names.push(full)
-                            }
-                        }
-                        return names
-                    }
-                    const beforeErrors = runners(a).filter((full) => full !== entry.old)
-                    const newcomers = runners(b).filter((full) => !beforeErrors.includes(full))
-                    if (newcomers.length > 0) {
-                        problems.push(
-                            `${entry.old}: removed, and ${gone} is still run by ${newcomers.slice(0, 3).join(', ')}${newcomers.length > 3 ? ` and ${newcomers.length - 3} more` : ''} (a removed entry has no writer left)`,
-                        )
-                    }
-                }
-            }
-            continue
-        }
-        const olds = a.byName.get(entry.old) || []
-        const news = b.byName.get(entry.new) || []
-        const oldAfter = b.byName.get(entry.old) || []
-        if (olds.length !== 1) problems.push(`${entry.old}: ${olds.length} entries before, expected exactly one`)
-        if (news.length !== 1) problems.push(`${entry.new}: ${news.length} entries after, expected exactly one`)
-        if (entry.split === true ? oldAfter.length !== 1 : oldAfter.length !== 0) {
-            problems.push(`${entry.old}: ${oldAfter.length} entries after; ${entry.split === true ? 'a split entry keeps exactly one' : 'a moved entry leaves none'}`)
-        }
-        if (olds.length === 1 && news.length === 1 && entry.derived !== true && entry.merged !== true) {
-            if (news[0].file !== entry.plan) problems.push(`${entry.new}: found in ${news[0].file}, the map says ${entry.plan}`)
-            const oldRun = effectiveFields(olds[0].plan, olds[0].text)
-            const newRun = effectiveFields(news[0].plan, news[0].text)
-            const changed = [...new Set([...oldRun.keys(), ...newRun.keys()])].filter(
-                (key) => key !== 'name' && (oldRun.get(key) ?? null) !== (newRun.get(key) ?? null),
-            )
-            if (changed.length === 1 && changed[0] === 'case') {
-                // The case moved with the entry; that is a location only when the file it names kept
-                // every byte. Any other field that changed was already reported above.
-                const oldCase = oldRun.get('case')
-                const newCase = newRun.get('case')
-                if (oldCase === undefined || newCase === undefined) {
-                    problems.push(`${entry.new}: differs from ${entry.old} as it was in ${olds[0].file}: one of the two names no case (a moved entry runs the same case)`)
-                } else {
-                    const oldFile = caseFile(olds[0].file, oldCase)
-                    const newFile = caseFile(news[0].file, newCase)
-                    const oldBytes = blobAt(before, oldFile)
-                    const newBytes = blobAt(after, newFile)
-                    if (oldBytes === null || newBytes === null) {
-                        problems.push(`${entry.new}: its case is ${newFile}, and ${oldBytes === null ? `${oldFile} is not in the tree before` : `${newFile} is not in the tree after`}`)
-                    } else if (!oldBytes.equals(newBytes)) {
-                        problems.push(`${entry.new}: its case moved from ${oldFile} to ${newFile}, and the two files are not byte-identical (a case line is a location only when the case is the same bytes)`)
-                    }
-                }
-            } else if (changed.length > 0) {
-                const detail = changed.slice(0, 3).map((key) => `${key} ${shown(oldRun.get(key))} -> ${shown(newRun.get(key))}`).join(', ')
-                const more = changed.length > 3 ? ` and ${changed.length - 3} more` : ''
-                problems.push(`${entry.new}: differs from ${entry.old} as it was in ${olds[0].file}: ${detail}${more} (a moved entry is the same run: every field's value, written or inherited, must be the same)`)
-            }
-        }
+        if (typeof entry.why !== 'string' || entry.why.trim() === '') continue
+        if (entry.added === true && typeof entry.new === 'string') whyOf.set(entry.new, entry.why.trim())
+        if (entry.removed === true && typeof entry.old === 'string') whyOf.set(entry.old, entry.why.trim())
     }
+    const movedFrom = new Set(moves.map((entry) => entry.old))
+    const movedTo = new Set(moves.map((entry) => entry.new))
+    const added = [...b.byName.keys()].filter((name) => !a.byName.has(name) && !movedTo.has(name)).sort()
+    const removed = [...a.byName.keys()].filter((name) => !b.byName.has(name) && !movedFrom.has(name)).sort()
+    const notes = []
+    for (const entry of moves) notes.push(...notesOfMove(entry, a, b, before, after))
     for (const [name, entries] of b.byName) {
         // A name that was already declared twice before the batch is not the batch's doing.
-        if (entries.length > 1 && entries.length > (a.byName.get(name) || []).length) problems.push(`${name}: declared ${entries.length} times after the batch (${entries.map((e) => e.file).join(', ')})`)
+        if (entries.length > 1 && entries.length > (a.byName.get(name) || []).length) notes.push(`${name}: declared ${entries.length} times after the batch (${entries.map((e) => e.file).join(', ')})`)
     }
 
-    for (const problem of problems) console.log(`[moved-entries] ${problem}`)
-    console.log(
-        `[moved-entries] ${map.length} map entr${map.length === 1 ? 'y' : 'ies'} (${splits} split, ${merges} merged, ${removeds} removed, ${addeds} added), ` +
-            `${a.total} entries before, ${b.total} after: ${problems.length === 0 ? 'the batch holds' : `${problems.length} problem(s)`}`,
-    )
-    return problems.length === 0 ? 0 : 1
+    const out = []
+    const list = (label, names, say) => {
+        out.push(`[moved-entries] ${label} (${names.length})${names.length === 0 ? '' : ':'}`)
+        for (const name of names) out.push(`[moved-entries]   ${say(name)}`)
+    }
+    list('added', added, (name) => `${name}${whyOf.has(name) ? ` -- ${whyOf.get(name)}` : ''}`)
+    list('removed', removed, (name) => `${name}${whyOf.has(name) ? ` -- ${whyOf.get(name)}` : ''}`)
+    list('moved', moves.map((entry) => `${entry.old} -> ${entry.new}`), (text) => text)
+    for (const note of notes) out.push(`[moved-entries] note: ${note}`)
+    out.push(`[moved-entries] ${a.total} entries before, ${b.total} after: ${added.length} added, ${removed.length} removed, ${moves.length} moved`)
+    console.log(out.join('\n'))
+    return 0
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

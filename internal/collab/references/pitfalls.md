@@ -173,6 +173,6 @@
 
 ## `moved-entries` 的 map 必须先进提交
 
-`check-moved-entries --before <基> --after HEAD` 读的是**提交里**的 `test/selection/moved-entries.json`：map 改动还在工作树、没提交时，工具报 "0 map entries"，看起来像判据坏了。
+`check-moved-entries --before <基> --after HEAD` 读的是**提交里**的 `test/selection/moved-entries.json`：map 改动还在工作树、没提交时，报告里没有 moved 行，看起来像工具坏了。
 
-**判据**：先 `git add` 并提交 map，再拿 `--after HEAD` 跑；报 0 entries 时第一步查"这份 map 在 HEAD 里吗"。
+**判据**：先 `git add` 并提交 map，再拿 `--after HEAD` 跑；报告里缺 moved 行时第一步查"这份 map 在 HEAD 里吗"。

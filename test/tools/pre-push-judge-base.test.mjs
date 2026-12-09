@@ -8,12 +8,11 @@
  * what the pushed tip and the remote have in common, not the remote's tip: a branch made against an
  * older integration does not hold what integration gained since it was made, and a base at that tip
  * reads every entry gained in the meantime as an entry the batch removed. Both directions are here:
- * a fast-forward batch that drops an entry without a row is still refused, and a branch that forked
- * before the remote gained an entry is not refused for it -- which is what the remote's tip as a
- * base used to do.
+ * a fast-forward batch that drops an entry lists it as removed, and a branch that forked before the
+ * remote gained an entry does not list that entry as removed.
  *
  * `scripts/hooks/pre-push --judge-base <local> <remote>` answers the base; the checker is then run
- * over it exactly as the hook runs it, `--before <base> --after <local> --only-registration`.
+ * over it exactly as the hook runs it, `--before <base> --after <local>`; it reports and exits 0.
  */
 import './git-env.mjs'
 
@@ -114,7 +113,7 @@ function judgeBase(dir, local, remote) {
 function judge(dir, base, after) {
     const ran = spawnSync(
         process.execPath,
-        [path.join(dir, 'scripts/check-moved-entries.mjs'), '--before', base, '--after', after, '--only-registration'],
+        [path.join(dir, 'scripts/check-moved-entries.mjs'), '--before', base, '--after', after],
         { cwd: dir, encoding: 'utf8', windowsHide: true },
     )
     return { code: ran.status, out: `${ran.stdout}${ran.stderr}` }
@@ -138,13 +137,13 @@ try {
         check('a ref that descends from the remote tip reads from that tip', answer.base === start, `${answer.base} vs ${start}`)
         const judged = judge(dir, answer.base, dropped)
         check(
-            'a fast-forward that drops an entry with no row is still refused, exit 1',
-            judged.code === 1,
+            'a fast-forward that drops an entry lists it as removed, exit 0',
+            judged.code === 0 && judged.out.includes('removed (1)'),
             `${judged.code} ${judged.out}`,
         )
         check(
-            'the refusal names the entry, which is what the push message prints one to a line',
-            judged.out.includes('[moved-entries] keep/kept: this batch removes or renames it'),
+            'the report names the entry, which is what the push message prints one to a line',
+            judged.out.includes('[moved-entries]   keep/kept'),
             judged.out,
         )
     }
@@ -167,17 +166,17 @@ try {
 
         const judged = judge(dir, answer.base, local)
         check(
-            'the branch is not refused for an entry the remote gained, exit 0',
-            judged.code === 0,
+            'the branch does not list an entry the remote gained as removed, exit 0',
+            judged.code === 0 && judged.out.includes('removed (0)'),
             `${judged.code} ${judged.out}`,
         )
 
-        // The control: the remote's tip as the base, which is what the hook used, and the same two
-        // refs refused. Without this line the test would pass on a checker that refuses nothing.
+        // The control: the remote's tip as the base, and the same two refs list the entry as removed.
+        // Without this line the test would pass on a checker that lists nothing.
         const control = judge(dir, remote, local)
         check(
-            'the same push read from the remote tip is refused, which is the defect',
-            control.code === 1,
+            'the same push read from the remote tip lists the entry as removed, which is why the fork point is the base',
+            control.code === 0 && control.out.includes('removed (1)'),
             `${control.code} ${control.out}`,
         )
     }

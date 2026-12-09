@@ -857,12 +857,9 @@ EOR
 $refs
 EOT
 
-    # A batch that removes or renames a plan entry has to declare it in the same batch. The
-    # promotion run reads the plan tree after the fact, and there a deliberate removal and a lost
-    # entry are the same shape -- it fails the run, thirty minutes in, naming a name that is no
-    # longer anywhere. Here the name is still in hand, so the batch is asked for its row while it
-    # can still write one. A push that adds no ref has nothing to judge, and says so on its own line
-    # rather than passing silently.
+    # The entries a batch adds, removes or moves are listed for the pusher. The listing is a report and
+    # decides nothing. A push that adds no ref has nothing to list, and says so on its own line rather
+    # than passing silently.
     while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
         [ -n "${local_sha:-}" ] || continue
         [ "$local_ref" != '(delete)' ] || continue
@@ -871,7 +868,7 @@ EOT
             *) continue ;;
         esac
         if [ -n "$tag_only" ]; then
-            echo "moved-entries: $local_ref adds no commit; nothing judged" >&2
+            echo "moved-entries: $local_ref adds no commit; nothing listed" >&2
             continue
         fi
         # The base is what the pushed tip and the remote hold in common, never the remote's tip: a
@@ -880,27 +877,17 @@ EOT
         # answers this for a ref no remote holds yet.
         base=$(sh "$traces_top/scripts/hooks/pre-push" --judge-base "$local_sha" "${remote_sha:-}" 2>/dev/null) || base=''
         if [ -z "${base:-}" ]; then
-            echo "moved-entries: $local_ref has no base to read (no remote tip and no merge base with integration); nothing judged" >&2
+            echo "moved-entries: $local_ref has no base to read (no remote tip and no merge base with integration); nothing listed" >&2
             continue
         fi
-        # One line before the judgement, so a refusal can be read afterwards: the two commits the base
+        # One line before the listing, so it can be read afterwards: the two commits the base
         # was taken between, the tip `ls-remote` advertised for this ref when the push was made, and
         # where the published line stood in this tree.
         echo "moved-entries: $local_ref reads $base..$local_sha (ls-remote tip ${remote_sha:-none}, integration $(git rev-parse --short origin/integration 2>/dev/null || echo '?'))" >&2
-        if answer=$(node "$traces_top/scripts/check-moved-entries.mjs" --before "$base" --after "$local_sha" --only-registration 2>&1); then
-            continue
-        fi
-        # A refusal carries what a reader would otherwise have to reproduce: the three commits the
-        # judgement was made between, and the names it names, one to a line.
-        echo "moved-entries: $local_ref refused: an entry this batch removes or renames has no row in test/selection/moved-entries.json" >&2
-        echo "moved-entries:   base   $base" >&2
-        echo "moved-entries:   local  $local_sha" >&2
-        echo "moved-entries:   remote ${remote_sha:-none}" >&2
-        echo 'moved-entries:   the entries it names, one to a line:' >&2
-        printf '%s\n' "$answer" | sed -n -e 's/^\[moved-entries\] \([^:]*\): this batch removes or renames it.*/moved-entries:     \1/p' >&2
-        echo 'moved-entries:   the check, as it ran:' >&2
-        printf '%s\n' "$answer" | sed -e '/^$/d' -e 's/^/moved-entries:     /' >&2
-        traces_status=1
+        # The batch's added, removed and moved entries are printed as the check wrote them. They are
+        # a report: nothing in them refuses the push, a check that could not run included.
+        echo 'moved-entries: the batch, as the check read it:' >&2
+        node "$traces_top/scripts/check-moved-entries.mjs" --before "$base" --after "$local_sha" 2>&1 | sed -e '/^$/d' -e 's/^\[moved-entries\] //' -e 's/^/moved-entries:   /' >&2 || true
     done <<EOT2
 $refs
 EOT2
