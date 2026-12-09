@@ -44,7 +44,20 @@ import path from 'node:path'
 import { spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { isRunnerOutput } from '../test/tools/runner-output.mjs'
+import { parseOptions } from './lib/args.mjs'
 
+parseOptions(process.argv.slice(2), {
+    label: 'check-doc-links',
+    usage: 'node scripts/check-doc-links.mjs [--root <dir>] [--citations] [--self-test]',
+    options: [
+        { name: '--root', value: true },
+        { name: '--citations' },
+        { name: '--self-test' },
+        // Declared so the walk below can answer them in its own words; both end the run with exit 2.
+        { name: '--questions-index' },
+        { name: '--questions-defaults' },
+    ],
+})
 const args = process.argv.slice(2)
 const rootFlag = args.indexOf('--root')
 const scriptRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -54,10 +67,11 @@ if (rootFlag >= 0 && (args[rootFlag + 1] === undefined || !fs.existsSync(root)))
     process.exit(2)
 }
 
-// Two modes were retired with the handover directories they read. An unknown flag is not an error
-// in this script -- it is ignored and the document walk runs -- so a caller that still asks for one
-// of them would get a green reading of a different scope. They are refused by name instead, which is
-// the report that says the mode is gone rather than that its tree is clean.
+// Two modes were retired with the handover directories they read. Every flag this script does not
+// declare is refused by name before the walk starts (see `parseOptions` above), so a caller that
+// still asks for one of these gets the report that the mode is gone rather than a green reading of a
+// different scope; the sentence below is what that refusal says for these two, which is more than
+// "unknown option" -- the mode has a history worth naming.
 for (const retired of ['--questions-index', '--questions-defaults']) {
     if (args.includes(retired)) {
         console.log(

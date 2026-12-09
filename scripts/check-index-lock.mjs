@@ -11,13 +11,17 @@
 
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
+import { parseOptions } from './lib/args.mjs'
 import { execFileSync } from './lib/child-process.mjs'
 
 const LIMIT_SECONDS = 120
 
-const args = process.argv.slice(2)
-const rootArg = args.indexOf('--root')
-const root = rootArg >= 0 ? args[rootArg + 1] : process.cwd()
+const cli = parseOptions(process.argv.slice(2), {
+    label: 'check-index-lock',
+    usage: 'node scripts/check-index-lock.mjs [--root <dir>]',
+    options: [{ name: '--root', value: true }],
+})
+const root = cli.value('--root', process.cwd())
 const lock = join(root, '.git', 'index.lock')
 
 let ageSeconds = null

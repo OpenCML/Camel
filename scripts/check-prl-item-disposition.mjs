@@ -29,6 +29,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { parseOptions } from './lib/args.mjs'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -107,6 +108,13 @@ export function dispositions(kinds, bodies) {
 }
 
 function main() {
+    // This guard takes no options: it reads the two files it is about. A token is refused rather than
+    // ignored, so a caller who thinks it is choosing a scope learns that there is none to choose.
+    parseOptions(process.argv.slice(2), {
+        label: NAME,
+        usage: 'node scripts/check-prl-item-disposition.mjs',
+        options: [],
+    })
     const kinds = itemKinds(fs.readFileSync(HEADER, 'utf8'))
     if (!kinds || kinds.length === 0) {
         console.error(`no ItemKind enumerators read from ${path.relative(ROOT, HEADER)}`)

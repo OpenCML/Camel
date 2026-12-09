@@ -36,6 +36,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scanDirs, ENGINE_PARTS } from './lib/source-roots.mjs'
+import { parseOptions } from './lib/args.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 // The blocks the layout map files the sources under (`docs/design/architecture/layout-map.cn.md`,
@@ -439,6 +440,12 @@ function addIncludes(file, headers) {
 // pipe. `process.exit` leaves with the queue still full (test/tools/check-plan-fields.mjs carries the
 // full note for the same reason), so the last line would be the one that never arrives.
 function main() {
+parseOptions(process.argv.slice(2), {
+    label: 'check-std-includes',
+    usage: 'node scripts/check-std-includes.mjs [--fix] [--direct] [<root>...]',
+    options: [{ name: '--fix' }, { name: '--direct' }],
+    allowPositional: true,
+})
     const args = process.argv.slice(2)
     const fix = args.includes('--fix')
     const direct = args.includes('--direct')

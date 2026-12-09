@@ -63,6 +63,7 @@
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { parseOptions } from './lib/args.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const REGISTRY = 'src/kernel/diagnostics/registry.tsv'
@@ -102,6 +103,11 @@ const ENUM_OF_SECTION = new Map([
 const SCANNED_ENUMS = [...new Set(ENUM_OF_SECTION.values())]
 
 const SOURCE_EXT = new Set(['.cpp', '.h', '.hpp', '.cc'])
+parseOptions(process.argv.slice(2), {
+    label: 'check-diagnostic-ownership',
+    usage: 'node scripts/check-diagnostic-ownership.mjs [--name <rule>] [--derive] [--full] [--enforce]',
+    options: [{ name: '--name', value: true }, { name: '--derive' }, { name: '--full' }, { name: '--enforce' }],
+})
 const ARG = new Set(process.argv.slice(2))
 const valueOf = (flag) => {
     const i = process.argv.indexOf(flag)

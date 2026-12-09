@@ -29,6 +29,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from './lib/child-process.mjs';
+import { parseOptions } from './lib/args.mjs';
 import { readPublished } from './process-traces-published.mjs';
 import { fileURLToPath } from 'node:url';
 
@@ -38,19 +39,19 @@ const checker = path.join(here, 'check-process-traces.mjs');
 // lines it wrote are every line it has.
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
-const args = process.argv.slice(2);
-const listOnly = args.includes('--list');
-const valueOf = (name, fallback) => {
-    const at = args.indexOf(name);
-    if (at < 0) return fallback;
-    const next = args[at + 1];
-    if (next === undefined || next.startsWith('--')) {
-        console.log(`check-process-traces-commits: ${name} wants a value, and got ${next === undefined ? 'nothing' : `'${next}'`}.`);
-        process.exit(2);
-    }
-    return next;
-};
-const root = valueOf('--root', '');
+const cli = parseOptions(process.argv.slice(2), {
+    label: 'check-process-traces-commits',
+    usage: 'node scripts/check-process-traces-commits.mjs --root <dir> [--base <ref>] [--tip <ref>] [--ledger <path>] [--list]',
+    options: [
+        { name: '--root', value: true },
+        { name: '--base', value: true },
+        { name: '--tip', value: true },
+        { name: '--ledger', value: true },
+        { name: '--list' },
+    ],
+});
+const listOnly = cli.has('--list');
+const root = cli.value('--root');
 if (!root) {
     console.log(
         'check-process-traces-commits: --root <dir> is required. The directory a tool was started in is ' +
@@ -58,9 +59,9 @@ if (!root) {
     );
     process.exit(2);
 }
-const ledgerAt = valueOf('--ledger', path.join(here, 'process-traces-published.txt'));
-const base = valueOf('--base', 'origin/integration');
-const tip = valueOf('--tip', 'HEAD');
+const ledgerAt = cli.value('--ledger', path.join(here, 'process-traces-published.txt'));
+const base = cli.value('--base', 'origin/integration');
+const tip = cli.value('--tip', 'HEAD');
 
 const published = readPublished(ledgerAt, 'check-process-traces-commits');
 
