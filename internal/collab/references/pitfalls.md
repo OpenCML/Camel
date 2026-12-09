@@ -142,3 +142,17 @@
 判据三条：① 换底后**数 `internal/*` 命中数**（不是"有没有冲突"）；② 看 `git diff --stat` 的总增减（两处各一行，`+127/−128` 会变成 `+125/−126`）；③ 摘掉静默带入的文件用 `git checkout <尖> -- <path>` 后 `git commit --amend --no-edit`，别在 rebase 里指望它出现。
 
 顺带：`check-process-traces-commits.mjs` 只按 `origin/integration..HEAD` 算，传 `--range` 它不采用——读它的 rc 时要按它自己的口径复核范围。
+
+## 量行数：`Measure-Object -Line` 跳过空行（12-09 实测）
+
+`Get-Content <file> | Measure-Object -Line` 数的是**有内容的行**，空行不算：`internal/archive/board-items.md` 用它是 **5032**，用 `(Get-Content <file>).Count` 是 **6722**，差 1690（正好是空行数）。字节数一样（`git cat-file -s` 566320），所以"字节对得上"**不能**排除行数错。
+
+**判据**：报行数时**两种数法都报并注明**（`(Get-Content …).Count` = 含空行；`Measure-Object -Line` = 非空行）。要跟别人的数对账，先问对方用的是哪种。
+
+## `-Clean` 是独立动作，与别的动作同行会静默只清理（12-09 实测）
+
+`internal/tools/camel-remote.ps1` 里 `-Clean` 分支末尾是 `exit $cleanExit`（在任何构建/计划/取数之前）⇒ `-Clean -Build release -Plan … -Entry …` 写在同一行时，**只会删远端 checkout 然后返回**：`rc=0`、没有构建行、没有测试行、`test/results/fetched/` 无新目录、`run-registry.jsonl` 里没有那趟的行。
+
+⇒ **一次 rc=0 的"什么都没量"，而且看起来像成功**。正确写法是先单独跑一次 `-Clean`，构建/读数另起一趟。
+
+**判据**：① 起构建前确认这条命令里**没有** `-Clean`；② 拿不到 `BUILD_EXIT` 的那趟记第三态（"未取得"），**不许当快或慢**；③ 判"这一趟真的跑了吗"看 `run-registry.jsonl` 有没有那行、`fetched/` 有没有新目录——**不看 rc**。
