@@ -2,6 +2,6 @@ title = "jit 的原生循环（类 B/C）：jit 后端上跑循环、与 fvm 同
 owner = "decision-maker"
 stage = "已分派"
 since = "2026-12-02T20:54+08:00"
-branches = ["dm/core-jit-classb"]
+branches = []
 criteria = ["--backends=jit 跑 feat/runtime、feat/consistency、feat/compile、feat/modules，新增红为 0（对照同尖 fvm 的红名单，逐名比）", "新用例 runtime/jit_rounds 4/4 全过（含 --gc-check poison 那一档）", "NBody、spectral-norm、Sieve 三程序在 jit 与 fvm 下输出逐字相同", "性能读数随论文 RQ1 的 jit 列，在工作站按新口径量（三数、10 次交错、丢第一次、中位 + 95% bootstrap CI、time::timed）；初步读数可随时交、标 prelim-not-quiet", "先合 integration 再读：读数头写清读的是 integration 尖还是合并树"]
 links = []

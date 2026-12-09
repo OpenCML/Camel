@@ -2,6 +2,6 @@ title = "OpenBLAS 运行时打开：tensor 的 GEMM 可选加速，零编译期�
 owner = "coordinator"
 stage = "在办"
 since = "2026-12-03T00:33+08:00"
-branches = ["lane/tensor-blas-runtime-gemm", "lane/bench-mlp-hoisted"]
+branches = []
 criteria = ["零编译期依赖：Windows 依赖表与 Linux ldd 里没有 openblas，CMake 不 find_package 也不链接；找不到时报出的查找位置清单与 ONNX Runtime 的加载器同形（给输出原文）", "'当前用的是哪个 GEMM 与哪个版本'能从运行中的 camel 查到（可解析的一行，含实现名、版本串、线程数），并写进每份读数 meta；读数工具核对不一致就拒", "线程只有一个旋钮：-t 同时设 openblas_set_num_threads，不叠两套池；给 -t 1 与 -t 20 下 openblas_get_num_threads 的实测值", "张量计划在有、无 OpenBLAS 两种环境都过；期望值若因求和顺序变只许末位差并写明", "工作站、Linux 构建机、容器 camel-lanes 三处装同一个版本的 OpenBLAS（公开仓库直接下，记版本与 sha256），安装说明写进文档", "D 类正式读数统一在有 OpenBLAS 的环境量，meta 写版本与线程；21:10 那轮 D1 仍用自带内核出初步数并标明", "内置内核的并行：同一块 B 面板按列带共享，不再每个 chunk 各自 packB（重复打包是白做的活）", "内置内核的墙钟加速比：同一枚二进制、-t 16 相对 -t 1，n=1024 的 wall 至少 8 倍、n=2048 至少 10 倍（工作站、同窗、3 rep 取中位；达不到按实测报上限与原因）", "并行粒度按列带与核数定：-t 20 的 20 个线程都有活（不再被 workers=clamp(flops/4MFLOP,…) 卡在 16），给 -t 8/16/20 各自的 tiles 数与线程占用"]
 links = ["docs/design-principles.cn.md"]

@@ -2,6 +2,6 @@ title = "CC 匿名仓库：生成脚本与合规核实（先不定版）"
 owner = "coordinator"
 stage = "验收"
 since = "2026-12-03T22:20+08:00"
-branches = ["lane/d271-anon-next", "lane/d271-anon-next-tracefree"]
+branches = []
 criteria = ["可重跑的生成脚本：输入一个提交号，输出一份去掉历史的匿名源码树到仓库外的目录；不进 git、不上传（上传由负责人做）；定版前用当尖试做，定版时换冻结那一笔", "排除：internal/、agents/ 与 AGENTS.md、.github/ 下带组织名的配置、.git 与一切提交号；评估部分只给论文用到的 benchmarks 与程序", "替换：语言名与组织名（Camel→Lang、camel→lang、CAMEL→LANG、OpenCML→匿名组织名、.cml→.lang）、版权头与 SPDX 行里的组织名、作者名、邮箱、GitHub/PyPI 地址与包名、主机名与 tailnet 域名、机器用户名、本地路径、容器名；第三方代码保留原许可证与署名", "合规核实随每次生成运行：禁用词表零命中（命中逐条列）；第二套独立密钥模式扫描零命中；匿名树从零 Release 构建、快层冒烟通过、论文用到的程序输出与原树相同；列出树里的中文文档", "交付：脚本在 internal/tools/anon/；一份核实报告（扫描结果、构建与冒烟读数、文件清单与大小、排除清单）"]
 links = ["CC2027/submission（归档仓库）", "ECOOP2027/submission/assemble.sh 与 lang/README.md（归档仓库，上次的做法）"]

@@ -2,6 +2,6 @@ title = "Lang 优化库提速与前端三项：编号表、提交开销、按需
 owner = "coordinator"
 stage = "在办"
 since = "2026-12-03T00:26+08:00"
-branches = ["lane/opt-speed-numbers"]
+branches = []
 criteria = ["内核侧①：graph/read.cpp 的 canonicalNumbersOf 不再按值返回整张编号表、id() 不每次拷一份，改成从缓存的解里取单个编号（行为不变，编号逐字相同）", "内核侧②：提交开销只按改过的图算（调用者表、草稿字节、事后检查不再按整个闭包）", "内核侧③：函数图按需生成（类型检查照旧整模块；生成图阶段若报诊断，那些检查不随可达性消失）；剖掉 declare math 15 ms 与 gct array 32 ms 的热点；opt 不为饱和连带编 rules/rewrite", "判据：只 import opt 不调用的探针（容器 /work/dm/dm-probe.tmp/withopt.cml，现约 146 ms 对只打印约 19 ms）修前修后按阶段报", "判据：四个 Lang 遍在 1e3–2e4 节点上线性伸缩", "判据：对 std::cxx::* 的稳态倍数修前修后各报", "判据：未用到的导入函数里的错误照样报", "判据：feat/opt 的 C++/Lang 成对用例全过", "判据：金标不变，或逐处说明", "opt.cml 里的算法改动（fold/dce 工作表、inline 的索引循环与每轮预算一次图事实、cse 的可达性）等 dm/core-editblocks 落地之后做"]
 links = []

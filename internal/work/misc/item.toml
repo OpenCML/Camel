@@ -2,6 +2,6 @@ title = "杂项"
 owner = "coordinator"
 stage = "搁置"
 since = "2026-12-02T10:45+08:00"
-branches = ["lane/snippets-one-row", "lane/coverage-table-regen", "lane/cost-probes-profile-skip", "lane/registry-alignment", "lane/case-threads-cores", "lane/integration-mirror", "lane/hook-strict", "lane/hook-guard"]
+branches = []
 criteria = ["devices-warning：无卡机器上的警告原文一条用例", "devices-warning：--devices cpu 下不报", "devices-warning：docs/cli.md、cli.cn.md、tiles README 同步", "lang-docs-sync：11-16 以后影响语言的裁定都写进 docs/language（中英两份一致）", "lang-docs-sync：新示例按待实现登记，只编译的示例能过", "lang-docs-sync：var 与闭包捕获按“var 是写法不是实体”重写", "cse-redo（冻结后）：`opt.cse` 补四处与 C++ 参考的语义差（`generic.cpp:1734-1749` 的 `readsVariable` 触碰 `Variable` 类、`ungated(inputs)`、`attr::merge`、`generic.cpp:1793` 的 `reaches`），需 `graph` 模块新增 `touches_variable`/`ungated`/属性合并/`reaches` 四个查询；判条目数一律用 `len(map->items())` —— 实测 pass 内 `len(plan)` 读出垃圾（129384009678808 / 139988791443416 两次不同，同一表 `len(plan->items())` 读 1），而独立程序里 `len(Map)` 正确（0/1/2/3/5/10 全对、三后端一致）；`len` 重载表在 `prelude.cml:905/911/918/1175/1399`，opt.cml 无本地 `len`，疑似 pass 上下文里重载选到 `Bytes`/数组那支读出指针值（线索，未成证据链）", "transpose-doc-example（冻结后，随文档清理）：`src/stdlib/types.cml` 里 `Transpose` 的文档示例 `transpose((dx: float) => 2.0 * x * dx)` 在表达式位置不解析（`SyntaxDiag` `:8:29`/`:8:31` 报 Expected comma or close paren），文档示例与语法不一致；改文档还是改语法待定，冻结后随文档清理一起做"]
 links = ["docs/design-principles.cn.md", "docs/language/README.md"]

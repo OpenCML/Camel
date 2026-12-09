@@ -2,7 +2,7 @@ title = "tiles 的反向：设备侧的梯度算子补齐，C2 的反向不再�
 owner = "负责人专派的 AI（tiles 侧）；决策者的开发子代理（核心侧）"
 stage = "已分派"
 since = "2026-12-02T19:50+08:00"
-branches = ["lane/d271-tiles-postfreeze", "lane/tiles-backward-takeover", "dm/review-tiles-postfreeze"]
+branches = []
 criteria = ["TILES_PLACEMENT 显示反向的 body=gpu、host=0；仍是 host 的算子逐个列出并给理由（`region_outline.cpp` 的判据）", "tiles 车道现有 5 行在 `--devices cpu` 与真实 GPU 下都过", "C2 的训练步与纯 host 版在 dtype 与同步次数上相同（容差写清）", "C2 的 device 读数：前向与反向各一套，对 PyTorch CUDA 对照", "反向图里新出现的张量算子（sum_to、带批轴转置、cast_like 一类）按普通算子覆盖补齐；补不了的逐个给「可以留在 host」的判据", "C2 两种写法都量：流水线 `std::macro tiles::compile std::fvm`，与程序里 `loss -> with_grad -> tiles::compile`；各给 TILES_PLACEMENT（body/host 节点数）与时间", "tiles 侧碰到仍在图里的 `transforms:*` 一律报「未展开」并按拒处理，不为它开特例"]
 links = ["test/tools/gemmprobe/run.sh"]
 

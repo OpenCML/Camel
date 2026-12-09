@@ -2,6 +2,6 @@ title = "var 实参与路径：写回、同根诊断、剩余写法"
 owner = "decision-maker"
 stage = "完成"
 since = "2026-11-30T19:55+08:00"
-branches = ["lane/var-paths-field-root", "lane/var-paths-top-level-var", "lane/varpaths-m1"]
+branches = []
 criteria = ["path-argument-writeback：`var p = { a: 1 }; var q = { a: 2 }` 之后 `combine(p.a, q.a)`（`func combine(var x: int, var y: int)` 体内 `x = x + 1; y = y + 10`）应把 `p.a` 写成 2、`q.a` 写成 12（原则 198：以路径作实参写回 `a[i]`）", "path-argument-writeback：现在的读数：`return 14` 正确（值进得去），但 `p.a` 仍是 1、`q.a` 仍是 2（回不来）——**实参侧的写回只对整变量实现，对路径没实现**", "path-argument-writeback：修好后 `field_distinct_roots` 用例（`14` / `p.a=2` / `q.a=12`）进 `feat/compile/array_alias` 页", "var-arg-same-root：原则 198 的判定在编译期实现：同一次调用里两个 var 实参以同一个**根名**开头 ⇒ `SemanticDiag::VarArgumentSameRoot`（0x000222，error）", "var-arg-same-root：正反用例：`combine(a, a)`、`combine(xs[0], xs[1])` 报；`combine(a, b)` 不报；字段路径 `f(v.a, v.b)` 按同一根判定覆盖（未实测）", "var-arg-same-root：`--changed` 逐名比：新增红只能是既存那几条；`feat/compile/array_alias` 9/9/0", "var-arg-same-root：既有用例与原则冲突时改用例、不收窄检查（var_param_reference.cml:119 `both(e, e)` → `both(e, f)`）", "var-record-field-arg：`var p = {a: 1, b: 2}` 之后 `f(p.a)`（形参 `var`）**应当被接受**：原则 `docs/design-principles.cn.md:198` 明写实参可以是 `var` 名字或以它开头的路径（`f(a[i])` 写回 `a[i]`）", "var-record-field-arg：今天报 `ImmutablePassedToVarParam: 'p' is immutable`，而同一变量的 `p.x = 9` 赋值能过 ⇒ 两处对'可变'的判定不一致（第二份真相），定位到具体判定点", "var-record-field-arg：修好后：`f(p.a, p.b)` 报 `VarArgumentSameRoot`、`f(p.a, q.a)` 不报（`D-1130-266` 要求的字段路径实测由 `var-arg-same-root` 接手）"]
 links = ["internal/collab/rules.md"]
