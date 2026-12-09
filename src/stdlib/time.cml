@@ -31,6 +31,7 @@ export func now() => float uses var clock
 #op('time:until')
 export func until(t: float) => float panic uses var clock
 
+
 /// The moment written with a strftime format, in UTC.
 /// @pure
 /// @fails fault `TimeFormatFailed` when the moment is outside the range of calendar time, or the format gives no text
@@ -46,19 +47,38 @@ export func strftime(timestamp: float) => string panic
 with <format: string>
 export func strptime(text: string) => float!
 
-/// Runs `f(x)` once and answers its result with how long the call took, in whole nanoseconds.
+/// Runs `f(x)` once and answers its result with how long the call took, in seconds.
 ///
-/// The call is measured as a dependency and not as a side observation: what `timed` answers is the
-/// result of this call, so the call cannot be computed early, moved, or merged with another, and a
-/// backend waits for the computation to finish before it reads the clock again (design principles
-/// 3.4). A span is a count and not a moment, so the duration is an integer number of nanoseconds
-/// while `now()` answers a moment as a fraction of a second; taking a span as the difference of two
-/// such moments loses the resolution it is asked for, which is why this operator exists.
+/// The span is the difference of two `now()` moments taken around the call, and the parameter's type
+/// writes `uses var clock`, so the call through it is one write of the clock, ordered with the two
+/// reads the body makes (design principles 3.3). What `timed` answers is the result of this call, so
+/// the call cannot be computed early, moved, or merged with another, and a backend finishes the
+/// computation before it reads the clock again (design principles 3.4). `f` may be a pure function:
+/// a value with fewer resources fits a position that writes `clock` (5.2), and the call still takes
+/// its resources from the position it goes through.
 ///
 /// `timeit` (module `bench`) is built on this: it repeats the measurement and reports the statistics
 /// a benchmark needs, and it does not read the clock itself.
 /// @effect reads the clock; runs `f`
 /// @fails fault `T` whatever `f(x)` raises, at the call's own position
-/// @example timed(func (x: int) => int { return x * x }, 7)    // (49, 120)
-#op('time:timed')
-export func timed::<T, R>(f: (x: T) => R, x: T) => (R, int)
+/// @example timed(func (x: int) => int { return x * x }, 7)    // (49, 0.000002)
+export func timed::<T, R>(f: ((x: T) => R uses var clock), x: T) => (R, float) {
+    let begin = now()
+    let value = f(x)
+    let end = now()
+    return (value, end - begin)
+}
+
+/// The no-argument form of `timed`: runs `f()` once and answers its result with how long the call
+/// took, in seconds. A function that takes nothing is a different call, so it is a different
+/// signature and not a value of the one above.
+///
+/// @effect reads the clock; runs `f`
+/// @fails fault `T` whatever `f()` raises, at the call's own position
+/// @example timed(func () => int { return 6 * 7 })    // (42, 0.000002)
+export func timed::<R>(f: (() => R uses var clock)) => (R, float) {
+    let begin = now()
+    let value = f()
+    let end = now()
+    return (value, end - begin)
+}
