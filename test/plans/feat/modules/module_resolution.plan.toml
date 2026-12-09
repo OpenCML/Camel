@@ -36,6 +36,21 @@ expect_exit = 0
 expect_stdout_contains = ["cmo_hit_stops/level/foo.cmo is text", "only_cml_and_cmo/cmo_beside_cml/thing.cmo is text"]
 timeout_ms = 20000
 
+# The ABI is a symbol the loader calls, not a field in the file's header: the case builds two real
+# shared objects -- one answers 3, one exports no version -- and reads both refusals as printed.
+
+[[tests]]
+name = "abi_version_is_refused"
+tier = "slow"
+desc = "A `.cmo` whose `camel_module_abi_version` answers an older number is refused with `ABI version mismatch: .cmo has version 3, host expects <current>`, and one that exports no such symbol is refused as `camel_module_abi_version not found in ...`: the two halves of the load check, read as printed."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/modules/module_resolution/abi_version_refused.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["is refused: ABI version mismatch", "exporting no version is refused"]
+timeout_ms = 60000
+
 # `import foo` in `level/helper.cml` finds `level/foo.cmo` in the library's own directory and the
 # loader refuses it. The `-I` root holds `level/helper/foo.cml`, which is the candidate name
 # `level.helper.foo` (the importing module's name prefixed to the import). The import must fail at

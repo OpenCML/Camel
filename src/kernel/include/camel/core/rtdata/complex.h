@@ -90,8 +90,6 @@ class Complex : public Object {
         }
     }
 
-    void onMoved() override {}
-
     void updateRefs(
         const RefRelocator &relocate, const camel::core::type::Type *type) override {
         (void)relocate;

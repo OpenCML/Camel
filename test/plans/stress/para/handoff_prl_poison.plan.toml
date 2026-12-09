@@ -1,47 +1,44 @@
 id = "stress.para.handoff_prl_poison"
 
 # A stress plan: it presses on one module. No merge and no promotion runs it, `--changed` never
-# selects it, and the measurement line names its own plans; the whole-tree reading does run it, so the
-# number this program prints is a red reading whenever the scheduler moves an object under the
-# collector. It is run by naming it
+# selects it, and the measurement line names its own plans; the whole-tree reading does run it, so
+# the number this program prints is a red reading whenever the parallel scheduler loses a value the
+# serial driver holds across a call. It is run by naming it
 # (`node scripts/test.js test/plans/stress/para/handoff_prl_poison.plan.toml --tier slow`) while
 # working on the parallel scheduler, and by the whole-tree reading.
 #
 # It is here rather than in `feat/` for a reason that is not cost: the program prints one number and
-# costs about 0.2 s, but the poisoned scheduler prints a different one now and then. A value that is in
-# flight across threads is in no root the collector walks, and the join spins waiting for it, so which
-# run reads a moved object is decided by timing. A single run that is wrong now and then cannot fail a
-# layer a merge reads, and the entry cannot be added to the poison sweep (`feat/mm/gc_poison_sweep`)
-# either -- that sweep copies other plans' tests and keeps a sample of them, so the entry it kept would
-# be green or red by luck.
+# costs about 0.2 s, but the scheduler printed a different one now and then while the collector
+# moved the heap. The heap does not move any more (the collected heap is one non-moving mark-sweep
+# space, see internal/work/release-0-3-0/value-repr-spec.cn.md): a value in flight across threads is
+# still in no root the collector walks, so the shape stays worth pressing on, and the sum it prints
+# is still the reading. The entry was `--gc-check poison` while the collector could move a value;
+# that mode is gone with the moving heap, and what is left is the sum.
 #
 # So this entry is the evidence, and the whole-tree reading is where the evidence shows: the program
-# prints the sum of twenty rounds of the shape, so one moved object among the twenty is a different
-# number and the reading is red. One round is wrong about one run in thirty, which is green on almost
-# every day; twenty rounds cost about 4 s and turn that into a red reading about every other day,
-# which is what a monitor is for. When the scheduler's poisoned run is fixed, all twenty print the
-# right number, the sum is right, and the case becomes a `regress/` case with nothing to delete.
+# prints the sum of twenty rounds of the shape, so one wrong round among the twenty is a different
+# number and the reading is red. While the heap moved, one round was wrong about one run in thirty,
+# which is why twenty rounds were added up rather than one; the rounds are kept as they are, because
+# they are what the number was recorded against.
 
 order = 370
 tier = "slow"
 tags = ["feat", "para", "prl", "gc", "program"]
 
-# The layer is the house one for `--gc-check` entries: `stress/mm/gc_root_window.plan.toml` says it
-# beside its own poison entries ("the entries that run under `--gc-stress` or `--gc-check` are in
+# The layer is the house one for the stress plans of the collector: `stress/mm/gc_root_window.plan.toml`
+# says it beside its own entries ("the entries that run under `--gc-stress` or `--gc-check` are in
 # the slow layer"). Naming the plan therefore needs `--tier slow`, and the fast layer does not run it.
 
 [[tests]]
-name = "poison_prl"
-# The one line of `feat/para/handoff/shapes.cml` that moves: a serial driver (`drive`) keeps its
-# accumulator across a call of a parallel inner function (`inner_sum`), and mixes what comes back
-# with allocation of its own (`churn`). The two words that make it move are `prl` and
-# `--gc-check poison`: the same program under the same poisoning on `std::nvm`, and on `std::prl`
-# with no poisoning, prints the right number.
+name = "prl_handoff_sum"
+# The line of `feat/para/handoff/shapes.cml` this case exercises: a serial driver (`drive`) keeps
+# its accumulator across a call of a parallel inner function (`inner_sum`), and mixes what comes back
+# with allocation of its own (`churn`). Twenty rounds of that shape are added up in one process.
 tier = "slow"
-desc = "Twenty rounds of a serial driver around a parallel inner function sum to 15729940 under poisoning."
+desc = "Twenty rounds of a serial driver around a parallel inner function sum to 15729940."
 kind = "behavior"
 case = "../../../cases/stress/handoff_prl_poison.cml"
-args = ["--gc-check", "poison", "${case}", "std::prl"]
+args = ["${case}", "std::prl"]
 expect_exit = 0
 expect_stdout_exact = "15729940\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

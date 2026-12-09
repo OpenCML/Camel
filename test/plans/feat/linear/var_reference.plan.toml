@@ -2472,7 +2472,7 @@ skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 desc = "std::cxx::inline std::jit compiles a function with no `var` parameter (200000-deep tail recursion) as frameless code, and a function with one as framed code: such a function returns a pack of its result and its var parameters' final values, and building that pack is an object -- a construct frameless code cannot make."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_jit.cml"
-args = ["--gc-check", "poison", "--gc", "kind=mark-sweep", "-vv", "${case}", "std::cxx::inline", "std::jit"]
+args = [ , "-vv", "${case}", "std::cxx::inline", "std::jit"]
 # Which kind of code a graph becomes depends on the collector: the test names the default one.
 sweep = false
 expect_exit = 0

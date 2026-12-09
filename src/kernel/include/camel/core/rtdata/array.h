@@ -114,7 +114,6 @@ class FixedArray : public rtdata::Object {
             "ArrayType is required for a typed FixedArray write, and this call passed none: the "
             "stored value is a reference and the write barrier needs the element type");
         const slot_t slot = rtdata::toSlot(value);
-        camel::core::mm::writeBarrier(this, arrayType, slot, arrayType->elemType());
         data_[index] = slot;
     }
 
@@ -190,19 +189,9 @@ class FixedArray : public rtdata::Object {
                         rtdata::Object *clonedRef =
                             oriRef->clone(allocator, arrayType->elemType(), true);
                         dstArr[i] = clonedRef;
-                        camel::core::mm::writeBarrier(
-                            newArray,
-                            arrayType,
-                            clonedRef,
-                            arrayType->elemType());
                     } else {
                         // Shallow copy: copy the reference directly.
                         dstArr[i] = const_cast<rtdata::Object *>(oriRef);
-                        camel::core::mm::writeBarrier(
-                            newArray,
-                            arrayType,
-                            dstArr[i],
-                            arrayType->elemType());
                     }
                 } else {
                     dstArr[i] = rtdata::NullRef;
@@ -235,10 +224,6 @@ class FixedArray : public rtdata::Object {
         os << "]";
     }
 
-    virtual void onMoved() override {
-        // data_ is a flexible array member: its address is an offset from `this`, so it needs
-        // no update when the object moves.
-    }
 
     virtual void
     updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override {
@@ -825,7 +810,7 @@ class Array : public rtdata::Object {
     clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bool deep = false)
         const override;
     void print(std::ostream &os, const type::Type *type) const override;
-    void onMoved() override;
+
     void updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
     void finalize() noexcept override;
     Block *heldBlock() const noexcept override;

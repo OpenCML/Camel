@@ -30,7 +30,7 @@ class BytesObject final : public Object {
     Object *
     clone(mm::IAllocator &allocator, const type::Type *type, bool deep = false) const override;
     void print(std::ostream &os, const type::Type *type) const override;
-    void onMoved() override;
+
     void updateRefs(const RefRelocator &, const type::Type *) override;
     void finalize() noexcept override;
     mm::Block *heldBlock() const noexcept override;

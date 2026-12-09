@@ -1122,7 +1122,7 @@ ba5d72ca28bd9a70 ok test/cases/compile/enum/err_field_count.cml
 11f418c21ee59ee9 ok test/cases/compile/enum/err_not_exhaustive_many.cml
 68d4e51faa551652 ok test/cases/compile/enum/err_struct_missing_field.cml
 2d77cd4dbd1bfa52 ok test/cases/compile/enum/err_unknown_variant.cml
-691a554358a07f17 ok test/cases/compile/enum/gc_stress.cml
+d0d8688ca5e8ce59 ok test/cases/compile/enum/gc_stress.cml
 ac5ab7c74d576a89 ok test/cases/compile/enum/generic_tree.cml
 cd1ee91ba4fd826e ok test/cases/compile/enum/refuse_grad.cml
 9b45f099f395090b ok test/cases/compile/enum/refuse_onnx.cml
@@ -3451,7 +3451,7 @@ f675a58e4fe4e5ef ok test/cases/mm/complex.cml
 671f62f87d933ccd ok test/cases/mm/capacity/perm_query_types.cml
 71d2472325376e40 ok test/cases/mm/gc/context_lifetime.cml
 dfef8f2eb81dcdf2 ok test/cases/mm/gc/contexts.cml
-23afebab361ac0b7 ok test/cases/mm/gc/gc_block_adopted.cml
+59d6cb33c13576ab ok test/cases/mm/gc/gc_block_adopted.cml
 7750702c13f6b776 ok test/cases/mm/gc/gc_block_churn.cml
 fddb33d42ce093ca ok test/cases/mm/gc/gc_block_pacing.cml
 a0daad1ad103a77f ok test/cases/mm/gc/gc_block_views.cml

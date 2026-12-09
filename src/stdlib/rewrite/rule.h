@@ -95,7 +95,7 @@ class RuleObject final : public rtdata::Object {
     rtdata::Object *
     clone(mm::IAllocator &allocator, const type::Type *type, bool deep = false) const override;
     void print(std::ostream &os, const type::Type *type) const override;
-    void onMoved() override {}
+
     void updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
 
   private:

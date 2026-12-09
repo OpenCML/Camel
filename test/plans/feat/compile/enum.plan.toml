@@ -39,8 +39,7 @@ const want = [
   "Slot::Full(Shape::Rect { w: 2.0, h: 3.0 })",
   "true",
   "false",
-  "9.14159",
-].join('\n')
+  "9.14159"].join('\n')
 assert(out === want, `unexpected output: ${out}`)
 }
 """
@@ -67,8 +66,7 @@ const want = [
   "3",
   "Tree::Node { left: Tree::Leaf(1), right: Tree::Node { left: Tree::Leaf(2), right: Tree::Leaf(3) } }",
   "Option::Some(7)",
-  "12",
-].join('\n')
+  "12"].join('\n')
 assert(out === want, `unexpected output: ${out}`)
 }
 """
@@ -86,25 +84,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
-name = "gc_generational"
-tier = "slow"
-desc = "Enum values are run-time objects whose fields the collector traces: many values are built, dropped and read back under the generational collector."
-kind = "behavior"
-case = "../../../cases/compile/enum/gc_stress.cml"
-args = ["--diag-format", "short", "--gc", "kind=generational", "${case}"]
-expect_exit = 0
-expect_output_contains = ["596", "2001000", "Box::Two { left: Box::One(3), right: Box::One(4) }", "8"]
-expect_output_not_contains = ["Segmentation fault", "dumped core", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 60000
-
-[[tests]]
 name = "gc_mark_sweep"
 tier = "slow"
 desc = "The same program under the mark-sweep collector prints the same values."
 kind = "behavior"
 case = "../../../cases/compile/enum/gc_stress.cml"
-args = ["--diag-format", "short", "--gc", "kind=mark-sweep", "${case}"]
+args = ["--diag-format", "short",  "${case}"]
 expect_exit = 0
 expect_output_contains = ["596", "2001000", "Box::Two { left: Box::One(3), right: Box::One(4) }", "8"]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "UnknownInternalError"]
@@ -339,6 +324,7 @@ expect_output_contains = ["Translation pass 'onnx::export_model' refused the gra
 expect_output_not_contains = ["wrote", "Segmentation fault", "dumped core", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
+
 [[tests]]
 name = "cross_module"
 desc = "An enum declared in one module (`shapes`, with a tuple variant, a struct variant and a unit one, plus a generic `Option<T>`) is exported, imported by another module and used there: construction by the qualified variant, an exhaustive `match` written in the declaring module, the generic instance `Option<int>` inferred from the annotation, and the qualified call `shapes::area`. Alike on the four back ends."
@@ -356,8 +342,7 @@ const want = [
   "3.14159 6.0 0.0",
   "7 -1",
   "12.56636",
-  "Shape::Circle(1.0) Shape::Rect { w: 2.0, h: 3.0 } Shape::Empty",
-].join('\n')
+  "Shape::Circle(1.0) Shape::Rect { w: 2.0, h: 3.0 } Shape::Empty"].join('\n')
 assert(out === want, `stdout: ${out}`)
 }
 """

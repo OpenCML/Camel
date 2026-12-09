@@ -1,8 +1,7 @@
 id = "compile.higher_order_clause"
 order = 344
 tier = "fast"
-# `higher_order` is the spelling the GC poison sweep's `risk_tags` reads
-# (`test/plans/feat/mm/gc_poison_sweep.plan.toml`): a source plan whose tags name one of them keeps
+# `higher_order` is the spelling the plan inventory reads among a plan's tags: a source plan whose tags name one of them keeps
 # three sampled copies in the fast layer, every other plan keeps one. This plan said `hof` alone --
 # the same subject in another word, matching none of those tags -- so it was sampled at one copy, and
 # a plan sampled at one copy loses the copy it had the moment the file grows a test above it: the

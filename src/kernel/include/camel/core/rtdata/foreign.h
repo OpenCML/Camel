@@ -42,13 +42,12 @@ struct ForeignResourceDescriptor {
     using Cloner  = std::function<void *(void *)>;
     using Tracer =
         std::function<void(void *, const Object::RefRelocator &, const camel::core::type::Type *)>;
-    using MoveObserver = std::function<void(void *)>;
 
     std::string kind;
     Deleter deleter;
     Cloner clone;
     Tracer trace;
-    MoveObserver onMoved;
+
     bool containsCamelReferences = false;
     bool finalizable             = true;
     bool movable                 = true;
@@ -114,7 +113,6 @@ class ForeignResourceControlBlock final {
     ForeignResourceControlBlock *cloneOrRetain();
 
     void trace(const Object::RefRelocator &relocate, const camel::core::type::Type *typeInfo);
-    void onWrapperMoved() noexcept;
 
   private:
     ~ForeignResourceControlBlock() = default;
@@ -164,7 +162,7 @@ class ForeignResourceObject final : public Object {
         camel::core::mm::IAllocator &allocator, const camel::core::type::Type *type,
         bool deep = false) const override;
     void print(std::ostream &os, const camel::core::type::Type *type) const override;
-    void onMoved() override;
+
     void finalize() noexcept override;
     void updateRefs(const RefRelocator &relocate, const camel::core::type::Type *type) override;
 

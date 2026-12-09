@@ -107,7 +107,7 @@ timeout_ms = 8000
 [[tests]]
 name = "removed.gc_nursery"
 tier = "slow"
-desc = "`--gc-nursery-mb` is gone: the collector is one option, `--gc kind=...,nursery_mb=N`."
+desc = "`--gc-nursery-mb` is gone: the young generation it sized is gone with the moving heap, and the collected heap is one non-moving mark-sweep space."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
 args = ["--gc-nursery-mb", "1", "${case}"]
@@ -119,7 +119,7 @@ timeout_ms = 8000
 [[tests]]
 name = "removed.gc_promotion_age"
 tier = "slow"
-desc = "`--gc-promotion-age` is gone: it is `--gc promotion_age=N`."
+desc = "`--gc-promotion-age` is gone: nothing is promoted any more, because nothing moves."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
 args = ["--gc-promotion-age", "2", "${case}"]
@@ -408,7 +408,7 @@ timeout_ms = 10000
 [[tests]]
 name = "spelling.gc.refuses_space_after_comma"
 tier = "slow"
-desc = "`--gc kind=generational, large_threshold_kb=64` is refused, and the message names the comma and prints the compact word."
+desc = "`--gc large_budget_mb=64, large_threshold_kb=64` is refused, and the message names the comma and prints the compact word."
 kind = "negative"
 tool = "python"
 case = "../../../tools/option_spelling.py"

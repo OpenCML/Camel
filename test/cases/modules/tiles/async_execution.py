@@ -25,7 +25,7 @@ from camel_arg import camel_from_argv  # noqa: E402
 # this tree's `out/latest/bin/camel`. One rule, in one place:
 # test/tools/camel_arg.py. `ARGV` is this process's arguments without the `--camel` pair.
 EXE, ARGV = camel_from_argv(ROOT)
-GCC_CHECK = ['--gc-check', 'verify=both', '--gc-stress', 'safepoint=1,kind=minor']
+GCC_CHECK = ['--gc-check', 'verify=both', '--gc-stress', 'safepoint=1']
 # The install that binary lives in: the child is given it as CAMEL_HOME, so the compiler the case
 # runs and the standard library it reads are the same install whichever one `--camel` named.
 INSTALL = str(Path(EXE).resolve().parents[1])
@@ -71,10 +71,10 @@ def run_matrix():
             folder = base / vm.replace('::', '-')
             values = prepare(folder)
             env['TILES_TEST_OUT'] = str(folder)
-            result = subprocess.run([EXE, *GCC_CHECK, '--gc', 'kind=generational',
+            result = subprocess.run([EXE, *GCC_CHECK,
                                      str(Path(__file__).with_suffix('.cml')), 'std::macro', vm],
                                     cwd=ROOT, env=env, capture_output=True, text=True, timeout=90)
-            fault = subprocess.run([EXE, *GCC_CHECK, '--gc', 'kind=generational',
+            fault = subprocess.run([EXE, *GCC_CHECK,
                                     str(Path(__file__).with_name('async_execution_fault.cml')), 'std::macro', vm],
                                    cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
             try:

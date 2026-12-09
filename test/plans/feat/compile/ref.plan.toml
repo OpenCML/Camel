@@ -320,11 +320,11 @@ verify_script = '''
 [[tests]]
 name = "ref.content_survives_collection"
 tier = "slow"
-desc = "A reference keeps its content across collections, including a value written into the box after the box's handle was promoted. The box is a C++ object the collector does not walk, so this is what its own root is for; under `--gc-stress` and `--gc-check verify=both,poison` a missing root reads a wrong value here."
+desc = "A reference keeps its content across collections, including a value written into the box after the box's handle was taken. The box is a C++ object the collector does not walk, so this is what its own root is for; under `--gc-stress` and `--gc-check verify=both` a missing root reads a wrong value here."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_content_survives.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
-args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "poison,verify=both", "--gc", "kind=generational", "${case}", "${backend}"]
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 verify_script = '''
@@ -344,7 +344,7 @@ desc = "A box's whole lifetime is a count, so the count is read: `--gc-check for
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_are_counted.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
-args = ["--gc-stress", "alloc=7,safepoint=3,kind=both", "--gc-check", "foreign,verify=both", "--gc", "kind=generational", "${case}", "${backend}"]
+args = ["--gc-stress", "alloc=7,safepoint=3", "--gc-check", "foreign,verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
 verify_script = '''
@@ -387,7 +387,7 @@ desc = "The same place makes ten boxes, one per element of a range, and each is 
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_loop_ten.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
-args = ["--gc-stress", "alloc=7,safepoint=3,kind=both", "--gc-check", "foreign,verify=both", "--gc", "kind=generational", "${case}", "${backend}"]
+args = ["--gc-stress", "alloc=7,safepoint=3", "--gc-check", "foreign,verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
 verify_script = '''
@@ -425,7 +425,7 @@ desc = "The same program as `ref.boxes_loop_ten` over a range a hundred times lo
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_loop_thousand.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
-args = ["--gc-stress", "alloc=7,safepoint=3,kind=both", "--gc-check", "foreign,verify=both", "--gc", "kind=generational", "${case}", "${backend}"]
+args = ["--gc-stress", "alloc=7,safepoint=3", "--gc-check", "foreign,verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
 verify_script = '''
@@ -461,7 +461,7 @@ verify_script = '''
 # Item 5 (the plan writes a CALL's and a FILL's rows where a back end runs them) makes the boxes
 # come back: the count reaches zero, `released` follows `created`, and the leak this comment was
 # written around is gone. The bound stays `live <= 3` and is not tightened to an equality here,
-# because the reading under these flags (`--gc-stress`, generational, where the collector also frees
+# because the reading under these flags (`--gc-stress`, where the collector also frees
 # what the count has not released) has not been taken again: a bound guessed from another run's
 # flags is not a reading. `live` is what the collector left, not what the count gave back.
 [[tests]]
@@ -471,7 +471,7 @@ desc = "`live` = 0 is not reached and not asserted: a call makes a box and drops
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_made_per_call_ten.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
-args = ["--gc-stress", "alloc=7,safepoint=3,kind=both", "--gc-check", "foreign,verify=both", "--gc", "kind=generational", "${case}", "${backend}"]
+args = ["--gc-stress", "alloc=7,safepoint=3", "--gc-check", "foreign,verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
 verify_script = '''
@@ -510,7 +510,7 @@ desc = "`live` = 0 is not reached and not asserted: the same program as `ref.box
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_made_per_call_thousand.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
-args = ["--gc-stress", "alloc=7,safepoint=3,kind=both", "--gc-check", "foreign,verify=both", "--gc", "kind=generational", "${case}", "${backend}"]
+args = ["--gc-stress", "alloc=7,safepoint=3", "--gc-check", "foreign,verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
 verify_script = '''

@@ -359,7 +359,6 @@ void Array::recomputePointers() {
     }
 }
 
-void Array::onMoved() { recomputePointers(); }
 
 bool Array::sameShape(const Array *other) const {
     if (other == nullptr || rank_ != other->rank_) {
@@ -688,12 +687,7 @@ void Array::setSlotSlow(uint64_t flatIndex, slot_t value, const type::ArrayType 
             flatIndex, numel_, rank_, numel_));
     if (isSlots()) {
         CAMEL_ASSERT_NOT_VIEW(value, elemType_, "an array element");
-        rtdata::Object *owner =
-            fixedArray_ != nullptr ? static_cast<rtdata::Object *>(fixedArray_)
-                                   : static_cast<rtdata::Object *>(this);
-        if (arrayType != nullptr) {
-            camel::core::mm::writeBarrier(owner, arrayType, value, arrayType->elemType());
-        }
+
         reinterpret_cast<slot_t *>(dataPtr_)[flatIndex] = value;
         return;
     }
@@ -972,12 +966,6 @@ void Array::reallocateSlots(size_t newCapacity, const type::ArrayType *arrayType
     if (newCapacity <= kInlineSlots) {
         if (fixedArray_ != nullptr && size_ > 0) {
             std::memcpy(inlineData_, dataPtr_, size_ * sizeof(slot_t));
-            if (arrayType && type::isGCTraced(arrayType->elemTypeCode())) {
-                for (size_t i = 0; i < size_; ++i) {
-                    camel::core::mm::writeBarrier(
-                        this, arrayType, inlineData_[i], arrayType->elemType());
-                }
-            }
         }
         fixedArray_ = nullptr;
         dataPtr_    = reinterpret_cast<std::byte *>(inlineData_);
@@ -987,19 +975,10 @@ void Array::reallocateSlots(size_t newCapacity, const type::ArrayType *arrayType
     FixedArray *newArray = FixedArray::create(newCapacity, *allocator_);
     if (size_ > 0) {
         std::memcpy(newArray->data(), dataPtr_, size_ * sizeof(slot_t));
-        if (arrayType && type::isGCTraced(arrayType->elemTypeCode())) {
-            for (size_t i = 0; i < size_; ++i) {
-                camel::core::mm::writeBarrier(
-                    newArray, arrayType, newArray->data()[i], arrayType->elemType());
-            }
-        }
     }
     fixedArray_ = newArray;
     dataPtr_    = reinterpret_cast<std::byte *>(newArray->data());
     capacity_   = newCapacity;
-    if (arrayType) {
-        camel::core::mm::writeBarrier(this, arrayType, fixedArray_, arrayType);
-    }
 }
 
 void Array::growCompact(uint64_t newCapacity) {
@@ -1054,12 +1033,7 @@ void Array::appendSlot(slot_t value, const type::ArrayType *arrayType) {
         if (size_ >= capacity_) {
             reallocateSlots(capacity_ * 3 / 2 + 1, arrayType);
         }
-        rtdata::Object *owner =
-            fixedArray_ != nullptr ? static_cast<rtdata::Object *>(fixedArray_)
-                                   : static_cast<rtdata::Object *>(this);
-        if (arrayType != nullptr) {
-            camel::core::mm::writeBarrier(owner, arrayType, value, arrayType->elemType());
-        }
+
         reinterpret_cast<slot_t *>(dataPtr_)[size_++] = value;
         ++numel_;
         extents_[0] = static_cast<int64_t>(size_);
@@ -1417,8 +1391,6 @@ rtdata::Object *Array::clone(
                 stored = rtdata::NullRef;
             }
             copy->inlineData_[i] = rtdata::toSlot(stored);
-            camel::core::mm::writeBarrier(
-                copy, arrayType, copy->inlineData_[i], arrayType->elemType());
         }
         return copy;
     }
@@ -1427,15 +1399,8 @@ rtdata::Object *Array::clone(
         copy->fixedArray_ = static_cast<FixedArray *>(
             fixedArray_->clone(allocator, typeInfo, deep));
         copy->dataPtr_ = reinterpret_cast<std::byte *>(copy->fixedArray_->data());
-        camel::core::mm::writeBarrier(copy, arrayType, copy->fixedArray_, arrayType);
     } else {
         std::memcpy(copy->inlineData_, dataPtr_, numel_ * sizeof(slot_t));
-        if (type::isGCTraced(elemTypeCode)) {
-            for (size_t i = 0; i < numel_; ++i) {
-                camel::core::mm::writeBarrier(
-                    copy, arrayType, copy->inlineData_[i], arrayType->elemType());
-            }
-        }
     }
     return copy;
 }

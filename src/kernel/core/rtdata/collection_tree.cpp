@@ -87,27 +87,6 @@ size_t leafSlots(size_t size, const CollectionType *type, bool inTree) {
                                            : used;
 }
 
-void barrierAll(Table *t, const CollectionType *type) {
-    const Type *keyType = type->keyType();
-    const size_t keys   = t->isLeaf() ? t->size() : t->count();
-    if (keyType->isGCTraced()) {
-        for (size_t i = 0; i < keys; ++i) {
-            mm::writeBarrier(t, type, t->keys()[i], keyType);
-        }
-    }
-    if (!t->isLeaf()) {
-        for (size_t i = 0; i < t->count(); ++i) {
-            mm::writeBarrier(t, type, t->children()[i], type);
-        }
-        return;
-    }
-    const Type *valueType = type->valueType();
-    if (valueType != nullptr && valueType->isGCTraced()) {
-        for (size_t i = 0; i < t->size(); ++i) {
-            mm::writeBarrier(t, type, t->values()[i], valueType);
-        }
-    }
-}
 
 Table *newLeaf(size_t size, const CollectionType *type, bool inTree) {
     return Table::create(size, leafSlots(size, type, inTree), heap());
@@ -134,7 +113,7 @@ Table *makeBranch(
         branch->keys()[i]     = children[i]->keys()[0];
         branch->children()[i] = children[i];
     }
-    barrierAll(branch, type);
+
     return branch;
 }
 

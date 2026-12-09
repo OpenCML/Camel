@@ -133,7 +133,7 @@ Grown insertIntoLeaf(
         result->values()[at] = value;
         std::memcpy(result->values() + at + 1, t->values() + from, tail * sizeof(slot_t));
     }
-    barrierAll(result, type);
+
     return {result};
 }
 
@@ -205,7 +205,7 @@ Table *removeFromLeaf(Table *t, slot_t key, const CollectionType *type, bool inT
         std::memcpy(result->values(), t->values(), at * sizeof(slot_t));
         std::memcpy(result->values() + at, t->values() + at + 1, tail * sizeof(slot_t));
     }
-    barrierAll(result, type);
+
     return result;
 }
 
@@ -325,7 +325,6 @@ inline void copyEntry(Table *dst, size_t to, const Table *src, size_t from, bool
 /// slots).
 Table *finished(Table *scratch, size_t count, const CollectionType *type) {
     if (count == scratch->size()) {
-        barrierAll(scratch, type);
         return scratch;
     }
     Table *result = newLeaf(count, type);
@@ -333,7 +332,7 @@ Table *finished(Table *scratch, size_t count, const CollectionType *type) {
     if (type->isMap()) {
         std::memcpy(result->values(), scratch->values(), count * sizeof(slot_t));
     }
-    barrierAll(result, type);
+
     return result;
 }
 

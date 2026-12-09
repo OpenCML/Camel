@@ -70,9 +70,6 @@ OptimizerStateObject *OptimizerStateObject::create(
         throw std::bad_alloc();
     }
     auto *state = new (mem) OptimizerStateObject(trees, treesType, step, clock);
-    mm::writeBarrier(state, nullptr, trees, treesType);
-    if (clock)
-        mm::writeBarrier(state, nullptr, clock, clockType());
     return state;
 }
 

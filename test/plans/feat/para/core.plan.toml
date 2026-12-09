@@ -362,7 +362,7 @@ tier = "slow"
 desc = "The same under PRL with a collection forced at every safepoint and every 5 allocations, heap verified before and after: the array an `each` is filling on one worker survives a collection started by another, and the three lines are the ones the run without the collector prints."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_alloc.cml"
-args = ["--gc-stress", "alloc=5,safepoint=1,kind=major", "--gc-check", "verify=both", "-t", "4", "${case}", "${run_prl}"]
+args = ["--gc-stress", "alloc=5,safepoint=1", "--gc-check", "verify=both", "-t", "4", "${case}", "${run_prl}"]
 expect_exit = 0
 expect_stdout_exact = "[294880, 249840, 201416, 162396, 127812, 97923, 70556, 50397, 32017, 18355, 8342, 2073]\n[294880, 249840, 201416, 162396, 127812]\n[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -472,8 +472,8 @@ backends = ["fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_starts_with = "1000\n400000\ndone\n"
-# 400000 calls: under a sweep that collects at every safepoint (poison) that is 400000
-# collections on std::fvm. What such a sweep checks, the other tests check.
+# 400000 calls: under a sweep that collects at every safepoint that would be 400000
+# collections on std::fvm. What such a sweep checked, the other tests check.
 sweep = false
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
@@ -848,7 +848,7 @@ tier = "slow"
 desc = "map_chunks under PRL with a verified major collection at every safepoint the scheduler polls: the chunks of several workers write into one result array while the collector moves it."
 kind = "behavior"
 case = "../../../cases/para/core/map_chunks.cml"
-args = ["--gc-stress", "safepoint=1,kind=major", "--gc-check", "verify=both", "-t", "4", "${case}", "${run_prl}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "-t", "4", "${case}", "${run_prl}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """

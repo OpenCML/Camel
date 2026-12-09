@@ -82,7 +82,7 @@ class Function : public rtdata::Object {
         if (closure_) {
             const type::TupleType *tupleTypePtr = tupleType();
             fnNew->closure_ = static_cast<Tuple *>(closure_->clone(allocator, tupleTypePtr, deep));
-            camel::core::mm::writeBarrier(fnNew, type, fnNew->closure_, tupleTypePtr);
+
         } else {
             fnNew->closure_ = nullptr;
         }
@@ -92,10 +92,6 @@ class Function : public rtdata::Object {
 
     virtual void print(std::ostream &os, const type::Type *type) const override;
 
-    virtual void onMoved() override {
-        // The program is a non-owning reference. Closure objects are updated through
-        // updateRefs when the GC relocates traced objects.
-    }
 
     virtual void
     updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;

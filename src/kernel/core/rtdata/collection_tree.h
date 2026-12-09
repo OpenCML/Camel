@@ -54,8 +54,6 @@ size_t leafCapacity(const CollectionType *type);
 /// collector leaves a block that fits the next one (note 31, section 5.3).
 size_t leafSlots(size_t size, const CollectionType *type, bool inTree);
 
-/// The barrier for every reference `t` holds. Called once a new table is filled.
-void barrierAll(Table *t, const CollectionType *type);
 
 /// A leaf of `size` entries in the collected heap, all slots null.
 Table *newLeaf(size_t size, const CollectionType *type, bool inTree = false);
@@ -74,7 +72,7 @@ Table *leafOf(
             leaf->values()[i] = valueAt(begin + i);
         }
     }
-    barrierAll(leaf, type);
+
     return leaf;
 }
 

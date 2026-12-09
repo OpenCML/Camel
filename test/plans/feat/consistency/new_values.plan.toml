@@ -55,7 +55,7 @@ tier = "slow"
 desc = "The rebinding loops on std::nvm with the mark-sweep collector, a collection of both kinds every third allocation and the heap verified around each: the arrays grown in place are kept alive and followed when they move."
 kind = "behavior"
 case = "../../../cases/consistency/new_values/rebinding_loop.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--gc", "kind=mark-sweep", "${case}", "std::gc::verify", "${run_nvm}"]
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::gc::verify", "${run_nvm}"]
 expect_exit = 0
 expect_stdout_contains = ["{\"ok\":true,\"kind\":\"gc.verify\"}", "200 0 39601\n51 51 100 49\n[[0], [0, 1, 2, 3], [0, 1, 2, 3, 4, 5, 6], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]\n120 b119 [119, 120] [0, 1]"]
 timeout_ms = 60000
@@ -66,7 +66,7 @@ tier = "slow"
 desc = "The rebinding loops on std::fvm with the mark-sweep collector, a collection of both kinds every third allocation and the heap verified around each: the arrays grown in place are kept alive and followed when they move."
 kind = "behavior"
 case = "../../../cases/consistency/new_values/rebinding_loop.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--gc", "kind=mark-sweep", "${case}", "std::gc::verify", "${run_fvm}"]
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::gc::verify", "${run_fvm}"]
 expect_exit = 0
 expect_stdout_contains = ["{\"ok\":true,\"kind\":\"gc.verify\"}", "200 0 39601\n51 51 100 49\n[[0], [0, 1, 2, 3], [0, 1, 2, 3, 4, 5, 6], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]\n120 b119 [119, 120] [0, 1]"]
 timeout_ms = 60000
@@ -77,53 +77,9 @@ tier = "slow"
 desc = "The rebinding loops on std::prl with the mark-sweep collector, a collection of both kinds every third allocation and the heap verified around each: the arrays grown in place are kept alive and followed when they move."
 kind = "behavior"
 case = "../../../cases/consistency/new_values/rebinding_loop.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--gc", "kind=mark-sweep", "${case}", "std::gc::verify", "${run_prl}"]
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::gc::verify", "${run_prl}"]
 expect_exit = 0
 expect_stdout_contains = ["{\"ok\":true,\"kind\":\"gc.verify\"}", "200 0 39601\n51 51 100 49\n[[0], [0, 1, 2, 3], [0, 1, 2, 3, 4, 5, 6], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]\n120 b119 [119, 120] [0, 1]"]
-timeout_ms = 60000
-
-[[tests]]
-name = "new_values.rebinding_loop.gc_generational_nvm"
-tier = "slow"
-desc = "The rebinding loops on std::nvm with the generational collector, a collection of both kinds every third allocation and the heap verified around each: the arrays grown in place are kept alive and followed when they move."
-kind = "behavior"
-case = "../../../cases/consistency/new_values/rebinding_loop.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_nvm}"]
-expect_exit = 0
-expect_stdout_contains = ["{\"ok\":true,\"kind\":\"gc.verify\"}", "200 0 39601\n51 51 100 49\n[[0], [0, 1, 2, 3], [0, 1, 2, 3, 4, 5, 6], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]\n120 b119 [119, 120] [0, 1]"]
-timeout_ms = 60000
-
-[[tests]]
-name = "new_values.rebinding_loop.gc_generational_fvm"
-tier = "slow"
-desc = "The rebinding loops on std::fvm with the generational collector, a collection of both kinds every third allocation and the heap verified around each: the arrays grown in place are kept alive and followed when they move."
-kind = "behavior"
-case = "../../../cases/consistency/new_values/rebinding_loop.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["{\"ok\":true,\"kind\":\"gc.verify\"}", "200 0 39601\n51 51 100 49\n[[0], [0, 1, 2, 3], [0, 1, 2, 3, 4, 5, 6], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]\n120 b119 [119, 120] [0, 1]"]
-timeout_ms = 60000
-
-[[tests]]
-name = "new_values.rebinding_loop.gc_generational_prl"
-tier = "slow"
-desc = "The rebinding loops on std::prl with the generational collector, a collection of both kinds every third allocation and the heap verified around each: the arrays grown in place are kept alive and followed when they move."
-kind = "behavior"
-case = "../../../cases/consistency/new_values/rebinding_loop.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_prl}"]
-expect_exit = 0
-expect_stdout_contains = ["{\"ok\":true,\"kind\":\"gc.verify\"}", "200 0 39601\n51 51 100 49\n[[0], [0, 1, 2, 3], [0, 1, 2, 3, 4, 5, 6], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]\n120 b119 [119, 120] [0, 1]"]
-timeout_ms = 60000
-
-[[tests]]
-name = "new_values.rebinding_loop.poison"
-tier = "slow"
-desc = "The rebinding loops on std::fvm with safepoint poisoning: an address of an array kept across a safepoint by the in-place append would read the poison word."
-kind = "behavior"
-case = "../../../cases/consistency/new_values/rebinding_loop.cml"
-args = ["--gc-check", "poison,verify=both", "${case}", "${run_fvm}"]
-expect_exit = 0
-expect_stdout = "200 0 39601\n51 51 100 49\n[[0], [0, 1, 2, 3], [0, 1, 2, 3, 4, 5, 6], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]\n120 b119 [119, 120] [0, 1]\n"
 timeout_ms = 60000
 
 [[tests]]
@@ -188,18 +144,7 @@ tier = "slow"
 desc = "The reads between appends on std::fvm with the mark-sweep collector, a collection of both kinds every third allocation and the heap verified around each."
 kind = "behavior"
 case = "../../../cases/consistency/new_values/peek.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--gc", "kind=mark-sweep", "${case}", "std::gc::verify", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["{\"ok\":true,\"kind\":\"gc.verify\"}", "1 2 [1, 2] [1, 2, 3] 2\n1 [1, 2, 3, 4] 4 true\n[1] [[1], [2], [3]]\n[5, 6] 2 [5, 6, 7]"]
-timeout_ms = 60000
-
-[[tests]]
-name = "new_values.peek.gc_generational"
-tier = "slow"
-desc = "The reads between appends on std::fvm with the generational collector, a collection of both kinds every third allocation and the heap verified around each."
-kind = "behavior"
-case = "../../../cases/consistency/new_values/peek.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_fvm}"]
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::gc::verify", "${run_fvm}"]
 expect_exit = 0
 expect_stdout_contains = ["{\"ok\":true,\"kind\":\"gc.verify\"}", "1 2 [1, 2] [1, 2, 3] 2\n1 [1, 2, 3, 4] 4 true\n[1] [[1], [2], [3]]\n[5, 6] 2 [5, 6, 7]"]
 timeout_ms = 60000
@@ -381,6 +326,7 @@ expect_output_not_contains = ["[Warn]"]
 # in-place rows below are the first readings of the mechanism; the three copied ones are the
 # second name (`before`, `kept`) and the closure's `fs`, which must keep copying or the case above
 # would print a sorted `before`.
+
 [[tests]]
 name = "new_values.sort_rebinding.copies"
 desc = "`camel inspect --copies` on the rebinding program: the plan's decision for each of the nine updates in `main` -- four in place (the three appends on the value the declaration made, the two `sort(xs)` at a value nothing else reads, and the float `gs = gs->sort`) and three copied (the sort under a second name, the appends after it, and the closure's `fs`) -- and the `var` parameter's sort left to the array's own count."
@@ -451,8 +397,7 @@ verify_script = """
         ['sort_rebinding.cml:24:12', 'sorted_param: v = v->sort', ['copied']],
         ['sort_rebinding.cml:37:10', 'main: xs = sort(xs)', ['in-place', 'by-count']],
         ['sort_rebinding.cml:40:10', 'main: xs = sort(xs)', ['in-place', 'by-count']],
-        ['sort_rebinding.cml:55:14', 'main: gs = gs->sort', ['copied']],
-    ]
+        ['sort_rebinding.cml:55:14', 'main: gs = gs->sort', ['copied']]]
     for (const [place, what, allowed] of rebindings) {
         const row = rows.get(place)
         assert(row, `the rebinding at ${place} (${what}) has a row: ${reading}`)
@@ -482,18 +427,7 @@ tier = "slow"
 desc = "The rebindings on std::fvm with the mark-sweep collector, a collection of both kinds every third allocation and the heap verified around each."
 kind = "behavior"
 case = "../../../cases/consistency/new_values/sort_rebinding.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--gc", "kind=mark-sweep", "${case}", "std::gc::verify", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["{\"ok\":true,\"kind\":\"gc.verify\"}", "[3, 1, 2] [1, 2, 3]\n[0, 1, 2, 3] [-1, 0, 1, 2, 3]\n3 [7, 8, 9]\n3 [-1.0, 0.5, 2.5] [2.5, -1.0, 0.5]\n3 [-1.0, 0.5, 2.5]"]
-timeout_ms = 60000
-
-[[tests]]
-name = "new_values.sort_rebinding.gc_generational"
-tier = "slow"
-desc = "The rebindings on std::fvm with the generational collector, a collection of both kinds every third allocation and the heap verified around each."
-kind = "behavior"
-case = "../../../cases/consistency/new_values/sort_rebinding.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_fvm}"]
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "std::gc::verify", "${run_fvm}"]
 expect_exit = 0
 expect_stdout_contains = ["{\"ok\":true,\"kind\":\"gc.verify\"}", "[3, 1, 2] [1, 2, 3]\n[0, 1, 2, 3] [-1, 0, 1, 2, 3]\n3 [7, 8, 9]\n3 [-1.0, 0.5, 2.5] [2.5, -1.0, 0.5]\n3 [-1.0, 0.5, 2.5]"]
 timeout_ms = 60000
@@ -551,6 +485,7 @@ expect_stdout = "a [1, 2]\nb [9, 2]\n[3, 4] [7, 4]\n[5, 6] [5, 8]\n"
 # The first reading below is the shape itself; the other three pin the two standing cases that the
 # clause exists for, so that the day the guard is loosened one of these goes red because a verdict
 # moved rather than because someone read the cases and noticed.
+
 [[tests]]
 name = "new_values.container_held"
 desc = "A value read out of a container is written by copy, not in place: `b.xs[0] = 9` after `var b = a` leaves `a.xs` as it was, and `rows[1]->append<2>` leaves `rows` as it was -- the struct's leaves and an array of references' elements are held by a container the graph does not count."

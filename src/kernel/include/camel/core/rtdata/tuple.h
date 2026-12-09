@@ -208,7 +208,6 @@ class Tuple : public rtdata::Object {
         }
         // Debug builds: after materialisation, a view reaching the slot is an escape.
         CAMEL_ASSERT_NOT_VIEW(slot, fieldType, "tuple field");
-        camel::core::mm::writeBarrier(this, tupleType, slot, fieldType);
         data_[index] = slot;
     }
 
@@ -330,7 +329,6 @@ class Tuple : public rtdata::Object {
                     }
                 }
                 reinterpret_cast<rtdata::Object **>(dst)[i] = newRef;
-                camel::core::mm::writeBarrier(newTuple, tupleType, newRef, tupleType->typeAt(i));
             } else {
                 // Non-reference types: copy the slot data directly.
                 dst[i] = src[i];
@@ -370,8 +368,6 @@ class Tuple : public rtdata::Object {
 
         os << ")";
     }
-
-    virtual void onMoved() override {}
 
     virtual void
     updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override {

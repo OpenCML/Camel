@@ -51,32 +51,12 @@ expect_output_not_contains = ["double free", "Segmentation fault", "dumped core"
 timeout_ms = 60000
 
 [[tests]]
-name = "prl.gc_stress_generational"
-kind = "behavior"
-tier = "fast"
-desc = "The generational collector with a verified minor collection at every safepoint, four workers on the handoff shapes. The run reports the collector gate's own counters (`std::prl gc_stats=1` writes `[taskflow] gc: ... gave_up=<n> ...`), and this entry requires `gave_up=0`: a gate that gave up means a thread was inside a collection for longer than the wait allows, which is how the collector starves under the handoff."
-case = "../../../cases/para/handoff/shapes.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "-t", "4", "${case}", "${run_prl_gc_stats1}"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-expect_exit = 0
-expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
-expect_output_not_contains = ["double free", "Segmentation fault", "dumped core", "not reached"]
-timeout_ms = 120000
-verify_script = """
-({ input, assert }) => {
-const m = input.normalized.stderr.match(/\[taskflow\] gc:.*?gave_up=(\d+)/)
-assert(m, `no [taskflow] gc: line: ${input.normalized.stderr}`)
-assert(Number(m[1]) === 0, `gave_up=${m[1]}: the gate gave up on a collection`)
-}
-"""
-
-[[tests]]
 name = "prl.gc_stress_major"
 kind = "behavior"
 tier = "fast"
 desc = "The same with the default collector and a verified major collection at every safepoint, four workers: `gave_up=0` and the case's output."
 case = "../../../cases/para/handoff/shapes.cml"
-args = ["--gc-stress", "safepoint=1,kind=major", "--gc-check", "verify=both", "-t", "4", "${case}", "${run_prl_gc_stats1}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "-t", "4", "${case}", "${run_prl_gc_stats1}"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 expect_exit = 0
 expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
