@@ -370,7 +370,7 @@ using camel::execute::PassKernel;
 /// declares, so the name a pipeline writes and the class that answers it are one fact.
 
 } // namespace
-CAMEL_PASS_KERNEL(saturateKernel, kSaturateTestPass, camel::execute::makePass<SaturateTestPass>());
+CAMEL_PASS_KERNEL(testSaturateKernel, kSaturateTestPass, camel::execute::makePass<SaturateTestPass>());
 CAMEL_PASS_KERNEL(saturateSafeKernel, kSaturateSafeTestPass, camel::execute::makePass<SaturateSafeTestPass>());
 CAMEL_PASS_KERNEL(saturateWideKernel, kSaturateWideTestPass, camel::execute::makePass<SaturateWideTestPass>());
 CAMEL_PASS_KERNEL(saturateOneRoundKernel, kSaturateOneRoundTestPass, camel::execute::makePass<SaturateOneRoundTestPass>());

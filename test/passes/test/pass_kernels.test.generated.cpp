@@ -124,7 +124,6 @@ std::size_t installAll() {
     camelRegisterPass_retypeTrivialKernel();
     camelRegisterPass_rulesGreedyKernel();
     camelRegisterPass_rulesKernel();
-    camelRegisterPass_saturateKernel();
     camelRegisterPass_saturateOneRoundKernel();
     camelRegisterPass_saturatePropsKernel();
     camelRegisterPass_saturateSafeKernel();
@@ -135,6 +134,7 @@ std::size_t installAll() {
     camelRegisterPass_tabledKernel();
     camelRegisterPass_tagsKernel();
     camelRegisterPass_tangentSpaceKernel();
+    camelRegisterPass_testSaturateKernel();
     camelRegisterPass_throwBadAllocKernel();
     camelRegisterPass_undoSelfCheckKernel();
     camelRegisterPass_valueRetypeTwiceKernel();

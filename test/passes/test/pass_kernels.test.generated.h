@@ -126,7 +126,6 @@ void camelRegisterPass_retypeEnumKernel(); // test/passes/test/retype.cpp
 void camelRegisterPass_retypeTrivialKernel(); // test/passes/test/retype.cpp
 void camelRegisterPass_rulesGreedyKernel(); // test/passes/test/rules.cpp
 void camelRegisterPass_rulesKernel(); // test/passes/test/rules.cpp
-void camelRegisterPass_saturateKernel(); // test/passes/test/saturate.cpp
 void camelRegisterPass_saturateOneRoundKernel(); // test/passes/test/saturate.cpp
 void camelRegisterPass_saturatePropsKernel(); // test/passes/test/saturate.cpp
 void camelRegisterPass_saturateSafeKernel(); // test/passes/test/saturate.cpp
@@ -137,6 +136,7 @@ void camelRegisterPass_structKeyedAccessKernel(); // test/passes/test/struct_key
 void camelRegisterPass_tabledKernel(); // test/passes/test/writings.cpp
 void camelRegisterPass_tagsKernel(); // test/passes/test/tags.cpp
 void camelRegisterPass_tangentSpaceKernel(); // test/passes/test/tangent_space.cpp
+void camelRegisterPass_testSaturateKernel(); // test/passes/test/saturate.cpp
 void camelRegisterPass_throwBadAllocKernel(); // test/passes/test/throw_bad_alloc.cpp
 void camelRegisterPass_undoSelfCheckKernel(); // test/passes/test/undo_selfcheck.cpp
 void camelRegisterPass_valueRetypeTwiceKernel(); // test/passes/test/commit_checks.cpp
