@@ -428,6 +428,7 @@ transforms	jvp_structural_zero_at_the_wide_widths.nvm	task-506
 transforms	pow_gradient_of_a_caret_through_the_library.nvm	task-506
 transforms	transpose_element_read_unstated.nvm	task-506
 transforms	transpose_loop_element_read_unstated.nvm	task-506
+modules.onnx	export_loop_for	C-1210-513
 
 # The windows the environment entries hold their cases for. Each is written by hand, and its last
 # cell says where it came from: a window inferred from the sentence a load was seen in -- "the
