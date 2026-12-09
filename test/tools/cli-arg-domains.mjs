@@ -29,12 +29,12 @@
  * alone, so `mark=1` is accepted by the CLI and must not be refused here.
  *
  * `--gc` takes its words the same way. `gcKeys` maps each key to a field, and a key it does not name
- * is refused (`Invalid --gc key: ... Expected ...`): `kind=`, `large_threshold_kb=`,
- * `large_budget_mb=`, `growth_percent=`, `heap_limit_mb=`, `graph_mb=`. `kind` is the collector
- * selector the CLI still reads (`parseCollectorMode`: `generational|gen|1|mark-sweep|marksweep|0`),
- * and the same words are taken without the key, which is why `bareValues` carries them: a plan may
- * write `--gc gen`. The collected heap is one non-moving mark-sweep space, so the young generation's
- * own sizes -- `nursery_mb=`, `promotion_age=` -- are gone, and so are `--gc-check`'s poisoning words.
+ * is refused (`Invalid --gc key: ... Expected ...`): `large_threshold_kb=`, `large_budget_mb=`,
+ * `growth_percent=`, `heap_limit_mb=`, `graph_mb=`. The collected heap is one non-moving mark-sweep
+ * space: there is no second generation to size (`nursery_mb=`, `promotion_age=`), no collector
+ * selector among the keys (`kind=`), and no word the option takes without a key -- the young
+ * generation and the poisoning words of `--gc-check` went with the heap that had them.
+
  *
  *   node test/tools/cli-arg-domains.mjs      check this table against src/tools/camel-cli/config.cpp
  */
@@ -74,43 +74,34 @@ export const ARG_DOMAINS = [
         option: '--gc-check',
         kind: 'words',
         words: new Map([
-            ['moves', null],
-            ['poison', null],
             ['config', null],
             ['foreign', null],
             ['mark', null],
             ['verify', ['before', 'pre', 'after', 'post', 'both']],
         ]),
-        summary: 'moves, poison, foreign, config, mark or verify=before|after|both (also pre, post)',
+        summary: 'foreign, config, mark or verify=before|after|both (also pre, post)',
     },
     {
         option: '--gc-stress',
         kind: 'words',
         words: new Map([
-            ['kind', ['minor', 'major', 'both']],
             ['alloc', 'number'],
             ['safepoint', 'number'],
         ]),
-        summary: 'kind=minor|major|both, alloc=<n>, safepoint=<n>',
+        summary: 'alloc=<n>, safepoint=<n>',
     },
     {
         option: '--gc',
         kind: 'words',
         words: new Map([
-            ['kind', ['generational', 'gen', '1', 'mark-sweep', 'marksweep', '0']],
-            ['nursery_mb', 'number'],
-            ['promotion_age', 'number'],
+
             ['large_threshold_kb', 'number'],
             ['large_budget_mb', 'number'],
             ['growth_percent', 'number'],
             ['heap_limit_mb', 'number'],
             ['graph_mb', 'number'],
         ]),
-        // `--gc gen` is the spelling the tree's plans still carry: the option parser reads it as a
-        // keyless word and the runner must not turn it into a plan error.
-        bareValues: ['generational', 'gen', '1', 'mark-sweep', 'marksweep', '0'],
-        summary: 'generational|gen|1|mark-sweep|marksweep|0, or kind=generational|gen|1|mark-sweep|marksweep|0, ' +
-            'nursery_mb=<n>, promotion_age=<n>, large_threshold_kb=<n>, large_budget_mb=<n>, growth_percent=<n>, heap_limit_mb=<n>, graph_mb=<n>',
+        summary: 'large_threshold_kb=<n>, large_budget_mb=<n>, growth_percent=<n>, heap_limit_mb=<n>, graph_mb=<n>',
     },
 ]
 
