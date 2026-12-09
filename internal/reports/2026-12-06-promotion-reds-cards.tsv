@@ -295,6 +295,11 @@ tools.cli	cli.arg_domains_match_the_cli	task-460
 tools.selfchecks	selfchecks.known_reds	task-460
 opt.savepoint	opt.savepoint.rewrite_and_round	task-476
 linear.fvm_config	fvm.stats_file_that_cannot_be_written_says_so	task-490
+compile.native_declarations	native.declaration_per_result_type	task-497
+compile.overloads	same_signature	task-497
+compile.stream	stream.type_alias_identity	task-497
+defun	defun.stream.pull_lowered	task-497
+modules.import_unused_error	import.unused_function_declaration_error_is_reported	task-497
 
 # The windows the environment entries hold their cases for. Each is written by hand, and its last
 # cell says where it came from: a window inferred from the sentence a load was seen in -- "the
