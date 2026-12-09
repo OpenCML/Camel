@@ -2525,6 +2525,18 @@
         "plan": "test/plans/feat/para/core.plan.toml",
         "added": true,
         "why": "The guard a block of rounds needs: at eight threads the rounds of an each run in blocks on the pool, and each block frame carries what its rounds read and not the slots a round binds itself, so a carry that copies a port the round binds itself is a refusal on the Debug build whose frame marks a slot never written. The four shapes put a value on both sides of that line, and no earlier entry reads the frame a block is made from."
+      },
+      {
+        "new": "para.core/map_effects_reach_every_round.one_thread",
+        "plan": "test/plans/feat/para/core.plan.toml",
+        "added": true,
+        "why": "The reading a single thread gives: four calls -- a map and a filter over a range and over an array -- whose element function counts itself into a Ref print the number of rounds each reached (4, 8, 12, 18), and the values are by position. The effect the element function has is there after the call without any round being ordered before another. No earlier entry reads how many rounds a map written with each reached."
+      },
+      {
+        "new": "para.core/map_effects_reach_every_round.four_threads",
+        "plan": "test/plans/feat/para/core.plan.toml",
+        "added": true,
+        "why": "The same case at four threads, where the rounds are handed to the pool instead of run one after another: the count is still 4, 8, 12, 18 and the values are still by index, which is what says the effect reaches every round while no round is ordered against another. The one thread entry alone would also pass if the rounds had been run in a fixed order."
       }
       ]
 }
