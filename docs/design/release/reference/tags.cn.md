@@ -1,6 +1,6 @@
 # 标签、装饰器与标准标签
 
-本篇规定装饰器 `@`、标签 `#` 的声明与使用、标签的读取与生命周期、标准标签与数值许可。设计见原则第 6、7 节与 `graph-model/tags.cn.md`、`operators/permissions.cn.md`。
+本篇规定装饰器 `@`、标签 `#` 的声明与使用、标签的读取与生命周期、标准标签与数值许可。设计见原则第 6、7 节与 `docs/design/release/graph-model/tags.cn.md`、`operators/permissions.cn.md`。
 
 两种机制底层相差很大，写法明确区分：**装饰器 `@` 是变换，标签 `#` 是图上的事实。**
 
