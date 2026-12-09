@@ -2832,7 +2832,7 @@ GCGraph::GCGraph(
 
     // The frame's view of this graph (camel/runtime/frame_layout.h): a plain heap object and not a
     // value of the graph, so it stays where it is made when a collection moves the graph and a
-    // frame can hold a pointer to it for a whole call. `onMoved` is what keeps its `graph` field
+    // frame can hold a pointer to it for a whole call. The record keeps its `graph` field
     // current; every other field is final as of here.
     frameLayout_                  = new FrameLayout{};
     frameLayout_->graph           = this;

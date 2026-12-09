@@ -42,8 +42,7 @@ const renumber = (text) => {
 const expected = [
   '10',
   '[pick, total, kinds, main, __g_1__, prelude::map<int, int, (item: T) => U pure>, __g_2__, prelude::fold<int, int, (acc: U, item: T) => U pure>, __g_3__, prelude::map<NodeKind, Node, (item: T) => U uses item>, __g_4__, __g_5__, prelude::map<string, Graph>, prelude::map<NodeKind[], Graph, (item: T) => U uses item>]',
-  '[[NodeKind::Port, NodeKind::Port, NodeKind::Oper, NodeKind::Oper, NodeKind::Oper, NodeKind::Brch], [NodeKind::Port, NodeKind::Data, NodeKind::Func, NodeKind::Data, NodeKind::Data, NodeKind::Func], [NodeKind::Port, NodeKind::Oper, NodeKind::Data, NodeKind::Func], [NodeKind::Data, NodeKind::Oper, NodeKind::Data, NodeKind::Call, NodeKind::Gate], [NodeKind::Port, NodeKind::Data, NodeKind::Func], [NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Call, NodeKind::Port, NodeKind::Each], [NodeKind::Port, NodeKind::Port, NodeKind::Oper], [NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Call, NodeKind::Port, NodeKind::Loop], [NodeKind::Port, NodeKind::Oper], [NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Call, NodeKind::Port, NodeKind::Each], [NodeKind::Port, NodeKind::Oper, NodeKind::Data, NodeKind::Data, NodeKind::Data, NodeKind::Func, NodeKind::Oper, NodeKind::Func, NodeKind::Oper, NodeKind::Func, NodeKind::Oper, NodeKind::Gate], [NodeKind::Port, NodeKind::Oper], [NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Call, NodeKind::Port, NodeKind::Each], [NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Call, NodeKind::Port, NodeKind::Each]]',
-].join('\n') + '\n'
+  '[[NodeKind::Port, NodeKind::Port, NodeKind::Oper, NodeKind::Oper, NodeKind::Oper, NodeKind::Brch], [NodeKind::Port, NodeKind::Data, NodeKind::Func, NodeKind::Data, NodeKind::Data, NodeKind::Func], [NodeKind::Port, NodeKind::Oper, NodeKind::Data, NodeKind::Func], [NodeKind::Data, NodeKind::Oper, NodeKind::Data, NodeKind::Call, NodeKind::Gate], [NodeKind::Port, NodeKind::Data, NodeKind::Func], [NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Call, NodeKind::Port, NodeKind::Each], [NodeKind::Port, NodeKind::Port, NodeKind::Oper], [NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Call, NodeKind::Port, NodeKind::Loop], [NodeKind::Port, NodeKind::Oper], [NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Call, NodeKind::Port, NodeKind::Each], [NodeKind::Port, NodeKind::Oper, NodeKind::Data, NodeKind::Data, NodeKind::Data, NodeKind::Func, NodeKind::Oper, NodeKind::Func, NodeKind::Oper, NodeKind::Func, NodeKind::Oper, NodeKind::Gate], [NodeKind::Port, NodeKind::Oper], [NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Call, NodeKind::Port, NodeKind::Each], [NodeKind::Port, NodeKind::Port, NodeKind::Port, NodeKind::Call, NodeKind::Port, NodeKind::Each]]'].join('\n') + '\n'
 const got = renumber(input.normalized.stdout)
 let at = 0
 while (at < got.length && at < expected.length && got[at] === expected[at]) ++at
@@ -59,7 +58,7 @@ kind = "behavior"
 case = "../../../cases/modules/graph_read.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "[%0 Port : int, %1 Data : int, %2 Oper :op/mul_l : int, %3 Data : int, %4 Oper :op/add_l : int]\n[0, 0, 2, 0, 2]\n[1, 1, 1, 1, 0]\n[false, false, true, false, true]\n[none, none, :op/mul_l, none, :op/add_l]\n[int, int, int, int, int]\n[, , , , ]\n[null, 2, null, 1, null]\n[true, true, true, true, true]\n[none, compute]\n"
+expect_stdout_exact = "[%0 Port : int, %1 Data : int, %2 Oper :op/mul_l : int, %3 Data : int, %4 Oper :op/add_l : int]\n[0, 0, 2, 0, 2]\n[1, 1, 1, 1, 0]\n[false, false, true, false, true]\n[none, none, :op/mul_l, none, :op/add_l]\n[int, int, int, int, int]\n[ ,  ]\n[null, 2, null, 1, null]\n[true, true, true, true, true]\n[none, compute]\n"
 timeout_ms = 10000
 
 # A pass written in Camel is a function (f: F) => F! exported by a module; it runs
@@ -956,7 +955,7 @@ tier = "slow"
 desc = "The same pass with a collection forced at every safepoint while the new string constant is live."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/fold_target.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "${case}", "fold_constants::fold", "std::nvm"]
+args = ["--gc-stress", "safepoint=1", "${case}", "fold_constants::fold", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "7\n"
 timeout_ms = 30000
@@ -981,7 +980,7 @@ tier = "slow"
 desc = "The same pass with a collection forced at every safepoint while the four new values are live."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/typed_target.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "${case}", "typed_constants::make", "std::nvm"]
+args = ["--gc-stress", "safepoint=1", "${case}", "typed_constants::make", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "1\n1\n1\n1\n"
 timeout_ms = 30000

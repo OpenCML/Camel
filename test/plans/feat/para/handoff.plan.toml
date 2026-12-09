@@ -73,20 +73,11 @@ assert(off !== refused, `the run gave both readings or neither: refused=${refuse
 """
 
 [[tests]]
-name = "shapes.prl_gc_stress_generational"
-tier = "slow"
-desc = "The generational (moving) collector with a verified minor collection at every safepoint, four workers: the frames of the interpreters of several threads are roots that are updated, and the collector stops every thread at a safepoint of the scheduler or of an interpreter."
-case = "../../../cases/para/handoff/shapes.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "-t", "4", "${case}", "${run_prl}"]
-expect_exit = 0
-expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
-
-[[tests]]
 name = "shapes.prl_gc_stress_major"
 tier = "slow"
 desc = "The same with the default collector and a verified major collection at every safepoint."
 case = "../../../cases/para/handoff/shapes.cml"
-args = ["--gc-stress", "safepoint=1,kind=major", "--gc-check", "verify=both", "-t", "4", "${case}", "${run_prl}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "-t", "4", "${case}", "${run_prl}"]
 expect_exit = 0
 expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
 
@@ -220,6 +211,7 @@ expect_output_contains = ["Index 105 is out of range"]
 # index, and a fault another repetition caught is not one of them (and if it were weighed across the
 # run, which one is reported would depend on timing). Four workers, and the same program on the other
 # back ends.
+
 [[tests]]
 name = "fault_after_caught"
 desc = "A caught fault of an earlier map's elements does not stand in for the fault of this map's smallest index, with four workers."

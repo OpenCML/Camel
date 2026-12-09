@@ -2537,6 +2537,806 @@
         "plan": "test/plans/feat/para/core.plan.toml",
         "added": true,
         "why": "The same case at four threads, where the rounds are handed to the pool instead of run one after another: the count is still 4, 8, 12, 18 and the values are still by index, which is what says the effect reaches every round while no round is ordered against another. The one thread entry alone would also pass if the rounds had been run in a fixed order."
+      },
+      {
+        "old": "gpu.tiles/numeric_permissions_moving_gc",
+        "new": "gpu.tiles/numeric_permissions_under_gc",
+        "plan": "test/plans/gpu/tiles.plan.toml",
+        "split": false,
+        "derived": true
+      },
+      {
+        "old": "stress.para.handoff_prl_poison/poison_prl",
+        "new": "stress.para.handoff_prl_poison/prl_handoff_sum",
+        "plan": "test/plans/stress/para/handoff_prl_poison.plan.toml",
+        "split": false,
+        "derived": true
+      },
+      {
+        "old": "compile.enum/gc_generational",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "consistency.attempt/attempt.collector.stress_both",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "consistency.new_values/new_values.rebinding_loop.gc_generational_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "consistency.new_values/new_values.rebinding_loop.gc_generational_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "consistency.new_values/new_values.rebinding_loop.gc_generational_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "consistency.new_values/new_values.rebinding_loop.poison",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "consistency.new_values/new_values.peek.gc_generational",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "consistency.new_values/new_values.sort_rebinding.gc_generational",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "linear.jit_framed/framed.operators.moving",
+        "removed": true,
+        "why": "It measured the moving collector: there is no moving collector and no value moves, so the entry had nothing to run."
+      },
+      {
+        "old": "linear.jit_framed/framed.operators.moving.compiled",
+        "removed": true,
+        "why": "It measured the moving collector: there is no moving collector and no value moves, so the entry had nothing to run."
+      },
+      {
+        "old": "linear.jit_framed/framed.loops.moving",
+        "removed": true,
+        "why": "It measured the moving collector: there is no moving collector and no value moves, so the entry had nothing to run."
+      },
+      {
+        "old": "linear.jit_framed/framed.faults.moving",
+        "removed": true,
+        "why": "It measured the moving collector: there is no moving collector and no value moves, so the entry had nothing to run."
+      },
+      {
+        "old": "linear.loops/loops.compiled.moving",
+        "removed": true,
+        "why": "It measured the moving collector: there is no moving collector and no value moves, so the entry had nothing to run."
+      },
+      {
+        "old": "mm.gc_pacing/gc_pacing.churn_nursery8",
+        "removed": true,
+        "why": "It sized the young generation: the nursery it named and the collection that filled it do not exist in one space."
+      },
+      {
+        "old": "mm.gc_pacing/gc_pacing.promoted_fvm",
+        "removed": true,
+        "why": "It read a promotion step: a value had to survive enough young collections to be promoted, and one space has no young generation to survive or step to take."
+      },
+      {
+        "old": "mm.gc_pacing/gc_pacing.promoted_steps",
+        "removed": true,
+        "why": "It read a promotion step: a value had to survive enough young collections to be promoted, and one space has no young generation to survive or step to take."
+      },
+      {
+        "old": "mm.gc_pacing/gc_pacing.promoted_floor",
+        "removed": true,
+        "why": "It read a promotion step: a value had to survive enough young collections to be promoted, and one space has no young generation to survive or step to take."
+      },
+      {
+        "old": "mm.moves/mm.moves.mark_sweep_moves_nothing",
+        "removed": true,
+        "why": "It read the movement itself (the moved and promoted counts of --gc-check moves); the collector that moved values is gone and one space moves none."
+      },
+      {
+        "old": "mm.moves/mm.moves.generational_moves",
+        "removed": true,
+        "why": "It read the movement itself (the moved and promoted counts of --gc-check moves); the collector that moved values is gone and one space moves none."
+      },
+      {
+        "old": "modules.json_value/json.gc.generational.nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "modules.json_value/json.gc.forced_minor.nvm",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "modules.json_value/json.gc.poison.nvm",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "modules.json_value/json.gc.generational.fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "modules.json_value/json.gc.forced_minor.fvm",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "modules.json_value/json.gc.poison.fvm",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "modules.json_value/json.gc.generational.prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "modules.json_value/json.gc.forced_minor.prl",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "modules.json_value/json.gc.poison.prl",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "modules.json_value/json.gc_macro.generational.nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "modules.json_value/json.gc_macro.forced_minor.nvm",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "modules.json_value/json.gc_macro.poison.nvm",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "modules.json_value/json.gc_macro.generational.fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "modules.json_value/json.gc_macro.forced_minor.fvm",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "modules.json_value/json.gc_macro.poison.fvm",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "para.handoff/shapes.prl_gc_stress_generational",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "prl_handoff_functional/prl.gc_stress_generational",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "feat.runtime.jit_rounds/jit_rounds.poison",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "perf.gc/gc_timeit_cycles.generational",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.gc/gc_soak_long.generational",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.gc/gc_live_gb.generational",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tree_major_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tree_major_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tree_major_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tree_minor_stable_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tree_minor_stable_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tree_minor_stable_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tree_minor_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tree_minor_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tree_minor_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tree_both_stable_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tree_both_stable_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tree_both_stable_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tree_both_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tree_both_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tree_both_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tiny_major_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tiny_major_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tiny_major_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tiny_minor_stable_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tiny_minor_stable_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tiny_minor_stable_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tiny_minor_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tiny_minor_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tiny_minor_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tiny_both_stable_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tiny_both_stable_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tiny_both_stable_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tiny_both_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tiny_both_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "perf.mm.gc_collections/gc.collection_trees_tiny_both_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc/gc.young_copying_major_stress_heap",
+        "removed": true,
+        "why": "It read a mechanism the collected heap does not have (the young generation and its collection, promotion, or the collector that moved values)."
+      },
+      {
+        "old": "stress.mm.gc/gc.young_copying_both_stress_heap",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc/gc.remembered_set_minor_copying",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc/gc.poison_selftest",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "stress.mm.gc/gc.macro_constants.poison.nvm",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "stress.mm.gc/gc.macro_constants.poison.fvm",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "stress.mm.gc/gc.macro_constants.poison.prl",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "stress.mm.gc/gc.macro_constants.poison.jit",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "stress.mm.gc/gc.heap_workload.poison.nvm",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "stress.mm.gc/gc.heap_workload.poison.fvm",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "stress.mm.gc/gc.heap_workload.poison.prl",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "stress.mm.gc/gc.heap_workload.poison.jit",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "stress.mm.gc/gc.born_old.poison.nvm",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "stress.mm.gc/gc.born_old.poison.fvm",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "stress.mm.gc/gc.born_old.poison.prl",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "stress.mm.gc/gc.jit_object_constant.poison",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "stress.mm.gc/gc.live_table.generational.nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc/gc.live_table.generational.fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc/gc.live_table.generational.prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_major_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_major_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_major_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_both_stable_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_both_stable_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_both_stable_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_both_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_both_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_both_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_tiny_major_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_tiny_major_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_tiny_major_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_tiny_minor_stable_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_tiny_minor_stable_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_tiny_minor_stable_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_tiny_minor_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_tiny_minor_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_tiny_minor_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_tiny_both_stable_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_tiny_both_stable_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_tiny_both_stable_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_tiny_both_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_tiny_both_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collections_tiny_both_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tree_major_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tree_major_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tree_major_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tree_minor_stable_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tree_minor_stable_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tree_minor_stable_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tree_minor_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tree_minor_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tree_minor_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tree_both_stable_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tree_both_stable_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tree_both_stable_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tree_both_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tree_both_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tree_both_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tiny_major_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tiny_major_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tiny_major_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tiny_minor_stable_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tiny_minor_stable_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tiny_minor_stable_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tiny_minor_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tiny_minor_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tiny_minor_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tiny_both_stable_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tiny_both_stable_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tiny_both_stable_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tiny_both_young_nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tiny_both_young_fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_collections/gc.collection_trees_tiny_both_young_prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_root_window/root_window.gru_lite.poison",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "stress.mm.gc_root_window/root_window.residual_mlp.poison",
+        "removed": true,
+        "why": "It selected the safepoint-poisoning mode or forced a minor collection; both belonged to the young generation, and one space collects with mark-sweep only."
+      },
+      {
+        "old": "stress.mm.gc_soak/gc_soak.generational.3000.nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_soak/gc_soak.generational.3000.fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_soak/gc_soak.generational.3000.prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_soak/gc_soak.generational.12000.fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_soak/gc_live_large.generational.nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_soak/gc_live_large.generational.fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_soak/gc_live_large.generational.prl",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_soak/gc_prl_blocked_worker.generational",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_soak/gc_heap_limit.generational.nvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_soak/gc_heap_limit.generational.fvm",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "old": "stress.mm.gc_soak/gc_heap_limit.generational.fits",
+        "removed": true,
+        "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
+      },
+      {
+        "new": "modules.module_resolution/abi_version_is_refused",
+        "plan": "test/plans/feat/modules/module_resolution.plan.toml",
+        "added": true,
+        "why": "A reading this batch brings in with no earlier source: it holds the module loader to the ABI the headers declare, which no entry read before."
       }
       ]
 }

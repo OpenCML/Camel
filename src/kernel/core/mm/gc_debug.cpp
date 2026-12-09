@@ -3,7 +3,6 @@
 
 #include "camel/core/mm/gen.h"
 
-#include "camel/core/mm/poison.h"
 #include "camel/core/mm/root_handle.h"
 
 #include <algorithm>
@@ -23,18 +22,6 @@ namespace camel::core::mm {
 
 void GenerationalAllocatorWithGC::configureDebug(DebugConfig config) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (config.poisonAtSafepoints) {
-        if (!enableYoungGenCopying_) {
-            throw std::runtime_error(
-                "safepoint poisoning needs the moving collector (--gc-check poison implies "
-                "the generational collector)");
-        }
-        poison::install();
-        // Nothing is promoted by age: an object in the elder space no longer moves, and a
-        // stale pointer to it would go unnoticed. (A survivor space that is full still
-        // promotes.)
-        promotionAgeThreshold_ = 15;
-    }
     debugConfig_                = config;
     recordLayouts_              = recordLayouts_ || config.verifyBeforeGC || config.verifyAfterGC;
     pendingSafepointCollection_ = CollectionKind::None;
@@ -63,7 +50,6 @@ GenerationalAllocatorWithGC::RuntimeStats GenerationalAllocatorWithGC::stats() c
         result.elderReservedBytes = elder.reservedBytes;
         result.elderSegments      = elder.segments;
     }
-    result.rememberedSetSize = rememberedSet_.size();
     result.rootSourceCount   = rootSourceCountUnlocked();
     return result;
 }
@@ -170,65 +156,6 @@ void GenerationalAllocatorWithGC::throwIfVerificationFailed(
 }
 
 bool GenerationalAllocatorWithGC::autoRegionContainsPayload(
-    const BumpPointerAllocator &allocator, rtdata::Object *object, std::string_view regionName,
-    AllocRegion expectedRegion, std::vector<HeapVerificationIssue> &issues,
-    std::string_view path) const {
-    if (!allocator.contains(object)) {
-        return false;
-    }
-    if (!allocator.containsAllocated(object)) {
-        // The space was emptied since this address was handed out: the object moved or died.
-        issues.push_back(makeIssue(
-            std::format(
-                "Reference points into an evacuated part of a young space (stale pointer; the "
-                "word before it reads {:#x})",
-                headerOf(object)->raw_),
-            std::string(path),
-            {},
-            {},
-            std::string(regionName),
-            0,
-            reinterpret_cast<uintptr_t>(object)));
-        return true;
-    }
-
-    ObjectHeader *header = headerOf(object);
-    if (!allocator.contains(header)) {
-        issues.push_back(makeIssue(
-            "Object payload points inside a bump region but its header is outside",
-            std::string(path),
-            {},
-            {},
-            std::string(regionName),
-            0,
-            reinterpret_cast<uintptr_t>(object)));
-        return true;
-    }
-    if (!header->isValid()) {
-        issues.push_back(makeIssue(
-            "Invalid object header",
-            std::string(path),
-            {},
-            {},
-            std::string(regionName),
-            reinterpret_cast<uintptr_t>(header),
-            reinterpret_cast<uintptr_t>(object)));
-        return true;
-    }
-    if (header->region() != expectedRegion) {
-        issues.push_back(makeIssue(
-            "Object header region tag does not match owning allocator",
-            std::string(path),
-            {},
-            {},
-            std::string(regionName),
-            reinterpret_cast<uintptr_t>(header),
-            reinterpret_cast<uintptr_t>(object)));
-    }
-    return true;
-}
-
-bool GenerationalAllocatorWithGC::autoRegionContainsPayload(
     const GrowableFreeListAllocator &allocator, rtdata::Object *object, std::string_view regionName,
     AllocRegion expectedRegion, std::vector<HeapVerificationIssue> &issues,
     std::string_view path) const {
@@ -311,27 +238,6 @@ bool GenerationalAllocatorWithGC::knownObjectPointer(
         return true;
     }
     if (autoRegionContainsPayload(
-            birthSpace_,
-            object,
-            "auto.birth",
-            AllocRegion::YoungGen,
-            issues,
-            path) ||
-        autoRegionContainsPayload(
-            havenSpace_,
-            object,
-            "auto.haven",
-            AllocRegion::YoungGen,
-            issues,
-            path) ||
-        autoRegionContainsPayload(
-            cacheSpace_,
-            object,
-            "auto.cache",
-            AllocRegion::YoungGen,
-            issues,
-            path) ||
-        autoRegionContainsPayload(
             elderGenSpace_,
             object,
             "auto.elder",
@@ -346,32 +252,6 @@ bool GenerationalAllocatorWithGC::knownObjectPointer(
         return true;
     }
     return false;
-}
-
-void GenerationalAllocatorWithGC::validateAllocatedHeaders(
-    std::vector<HeapVerificationIssue> &issues, const BumpPointerAllocator &allocator,
-    std::string_view regionName, AllocRegion expectedRegion) const {
-    allocator.iterateAllocated([&](ObjectHeader *header) {
-        if (!header->isValid()) {
-            issues.push_back(makeIssue(
-                "Invalid object header during region scan",
-                {},
-                {},
-                {},
-                std::string(regionName),
-                reinterpret_cast<uintptr_t>(header)));
-            return;
-        }
-        if (header->region() != expectedRegion) {
-            issues.push_back(makeIssue(
-                "Object header region tag does not match owning allocator",
-                {},
-                {},
-                {},
-                std::string(regionName),
-                reinterpret_cast<uintptr_t>(header)));
-        }
-    });
 }
 
 void GenerationalAllocatorWithGC::validateAllocatedHeaders(
@@ -428,8 +308,8 @@ void GenerationalAllocatorWithGC::validateAllocatedHeaders(
 std::vector<GenerationalAllocatorWithGC::HeapVerificationIssue>
 GenerationalAllocatorWithGC::verifyHeapUnlocked() {
     std::vector<HeapVerificationIssue> issues;
-    // From the first verification on, layouts are recorded: the remembered-set check needs
-    // them for the old objects this walk and the later collections reach.
+    // From the first verification on, layouts are recorded: the walk reaches every object
+    // once, and what it found is what a later check compares against.
     recordLayouts_ = true;
 
     if (!elderGenSpace_.validate()) {
@@ -437,9 +317,6 @@ GenerationalAllocatorWithGC::verifyHeapUnlocked() {
             makeIssue("Elder-generation free-list structure is invalid", {}, {}, {}, "auto.elder"));
     }
 
-    validateAllocatedHeaders(issues, birthSpace_, "auto.birth", AllocRegion::YoungGen);
-    validateAllocatedHeaders(issues, havenSpace_, "auto.haven", AllocRegion::YoungGen);
-    validateAllocatedHeaders(issues, cacheSpace_, "auto.cache", AllocRegion::YoungGen);
     validateAllocatedHeaders(issues, elderGenSpace_, "auto.elder", AllocRegion::ElderGen);
     validateAllocatedHeaders(issues, largeObjSpace_);
 
@@ -557,96 +434,8 @@ GenerationalAllocatorWithGC::verifyHeapUnlocked() {
             current.type);
     }
 
-    verifyRememberedSetUnlocked(issues);
-
     stats_.lastTracedRootReferenceCount = tracedRootRefs;
     return issues;
-}
-
-void GenerationalAllocatorWithGC::verifyRememberedSetUnlocked(
-    std::vector<HeapVerificationIssue> &issues) {
-    if (!enableYoungGenCopying_) {
-        return;
-    }
-
-    auto verifyOldRegion = [&](const auto &allocator, std::string_view regionName) {
-        // The space is walked first and its objects examined afterwards: the walk holds the
-        // lock of the space, and examining an object asks the spaces which of them holds what
-        // it refers to (for the large-object space that is the same lock).
-        std::vector<ObjectHeader *> headers;
-        allocator.iterateAllocated([&](ObjectHeader *header) { headers.push_back(header); });
-        const auto examine = [&](ObjectHeader *header) {
-            if (!header || !header->isValid()) {
-                return;
-            }
-            const type::Type *objectType = knownObjectTypeUnlocked(header);
-            if (!objectType) {
-                return;
-            }
-            // An object born old since the last minor collection is filled by its creator
-            // without barriers; that collection scans it (see freshOld_).
-            if (freshOld_.contains(header)) {
-                return;
-            }
-            rtdata::Object *object = payloadOf<rtdata::Object>(header);
-
-            const auto edges = collectYoungReferenceEdges(object, objectType);
-            if (!edges.empty() && !rememberedSet_.contains(header)) {
-                for (const RememberedEdge &edge : edges) {
-                    issues.push_back(makeIssue(
-                        "Old-to-young reference is missing from remembered set",
-                        {},
-                        edge.info.describe(),
-                        edge.slotType ? edge.slotType->toString() : std::string{"<unknown>"},
-                        std::string(regionName),
-                        reinterpret_cast<uintptr_t>(edge.owner),
-                        reinterpret_cast<uintptr_t>(edge.target)));
-                }
-            }
-        };
-        for (ObjectHeader *header : headers) {
-            examine(header);
-        }
-    };
-
-    verifyOldRegion(elderGenSpace_, "auto.elder");
-    verifyOldRegion(largeObjSpace_, "auto.large");
-
-    for (const auto &[header, entry] : rememberedSet_) {
-        if (!header || !header->isValid()) {
-            issues.push_back(makeIssue(
-                "Remembered set contains an invalid object header",
-                {},
-                {},
-                {},
-                "remembered",
-                reinterpret_cast<uintptr_t>(header)));
-            continue;
-        }
-        if (!inElderGenSpace(header) && !inLargeObjSpace(header)) {
-            issues.push_back(makeIssue(
-                "Remembered set contains a non-old owner",
-                {},
-                {},
-                {},
-                "remembered",
-                reinterpret_cast<uintptr_t>(header)));
-            continue;
-        }
-
-        rtdata::Object *object = entry.object ? entry.object : payloadOf<rtdata::Object>(header);
-        const type::Type *objectType = entry.type ? entry.type : knownObjectTypeUnlocked(header);
-        if (objectType && collectYoungReferenceEdges(object, objectType).empty() &&
-            !hasGraphCarrierRefsUnlocked(object, objectType)) {
-            issues.push_back(makeIssue(
-                "Remembered set contains an owner with no current young references",
-                {},
-                {},
-                objectType->toString(),
-                "remembered",
-                reinterpret_cast<uintptr_t>(object)));
-        }
-    }
 }
 
 } // namespace camel::core::mm

@@ -164,7 +164,6 @@ class String : public rtdata::Object {
         os << data_;
     }
 
-    virtual void onMoved() override {}
     virtual void
     updateRefs(const rtdata::Object::RefRelocator &, const type::Type * /*type*/) override {}
 

@@ -1232,16 +1232,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         camel::core::mm::IAllocator &allocator, const camel::core::type::Type *type,
         bool deep = false) const override;
     void print(std::ostream &os, const camel::core::type::Type *type) const override;
-    /// A collection may move a graph between generations. The frame's view of it
-    /// (camel/runtime/frame_layout.h) is a plain object the collector does not move, so the graph
-    /// itself is the one thing in that record that has to follow: it is written here, once per
-    /// move, and no frame has to remember to refresh it. Nothing else in the record changes after
-    /// the graph is made.
-    void onMoved() override {
-        if (frameLayout_ != nullptr) {
-            frameLayout_->graph = this;
-        }
-    }
+
     ~GCGraph() override;
     /// The face this graph is read through (`camel/graph/graph.h`): the frozen adapter, made on the
     /// first call and kept here, so a reader holding a `const Graph *` can walk back to the view.

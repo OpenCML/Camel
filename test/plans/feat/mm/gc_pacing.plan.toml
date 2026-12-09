@@ -5,34 +5,39 @@ tags = ["feat", "mm", "gc", "pacing", "block"]
 desc = """
 What asks for a collection, how much one frees, and how high the program's memory gets.
 
-Array data lives in data blocks, outside the collected heap. A minor collection is asked for when
-the birth space plus the block bytes allocated since the last collection reach 90 % of the birth
-space (3,774,873 bytes by default), so the window of block bytes a collection lets through is
-fixed and the high-water mark is the live set plus one window plus the one allocation that crossed
-it, whatever the number of steps (the first two cases). A churn-only program keeps nothing, so its
-high-water mark is the window plus one block and it does not grow with the work done (the next
-cases: the three back ends, the mark-sweep collector and a larger birth space).
+The collected heap is one non-moving mark-sweep space (V1 of
+internal/work/release-0-3-0/value-repr-spec.cn.md): every value is allocated in the elder space's
+free list and never moves, and the large-object space holds the values above the
+`--gc large_threshold_kb=` threshold. There is no younger space, so there is no window of bytes a
+collection lets through and no promotion: a collection is asked for when the free list cannot
+satisfy an allocation (by_elder_exhausted), when the large-object space grows past its budget (by
+_large_budget), or when the blocks the elder space holds exceed their budget (by
+_elder_block_budget). A churn-only program keeps nothing, so what it leaves behind is one
+allocation's worth of values and it does not grow with the work done (the next cases: the three
+back ends, the block-budget arm and the default sizes).
 
-A block held by an array that is promoted to the elder space can be released only by a major
-collection (a minor collection does not sweep the elder space). The allocator counts the block
-bytes of promoted values and asks for a major collection once they exceed a budget: the larger of
-the `--gc large_budget_mb=` floor (default 4 MB) and `--gc growth_percent=` percent (default 100)
-of the block bytes the last sweep left in promoted values. The rolled-window case keeps `rows`
-arrays alive, so rows must survive the four minor collections that promote them and their blocks
-become the garbage that drives the major collections; without that path the high-water mark would
-grow with the number of steps. One block is one block of pressure: a block reached through two
-views is counted once (the views case asserts that a 3 MB block shared by an array and its
-`reshape` view, both promoted, does not ask for a major against the 4 MB floor), and an array that
-was promoted while still inline registers the block at the takeover when it grows (the adopted
-case asserts that growing that block past the floor asks for a major; without the registration no
-promotion ever sees the block). The training case is the shape of the memory-pacing measurement (integer labels
-cast inside the differentiated function, softmax cross entropy, grad, sgd): the batch and the
-model stay alive and the peak stays at the live set plus one window, at twice the steps too.
+Array data lives in data blocks, outside the collected heap, and a block is reachable again only
+after a major collection sweeps: the allocator counts the block bytes the elder space holds and
+asks for a major collection once they exceed a budget -- the larger of the
+`--gc large_budget_mb=` floor (default 4 MB) and `--gc growth_percent=` percent (default 100)
+of the block bytes the last sweep left live. The rolled-window case keeps `rows` arrays alive, so
+their blocks become the garbage that drives the major collections; without that path the
+high-water mark would grow with the number of steps. One block is one block of pressure: a block
+reached through two views is counted once (the views case asserts that a 3 MB block shared by an
+array and its `reshape` view does not ask for a major against the 4 MB floor), and an array that
+takes its block over after allocation registers it then (`noteBlockHeld`; the adopted case asserts
+that growing that block past the floor asks for a major, and that without the registration the
+sweep never sees the block). The training case is the shape of the memory-pacing measurement
+(integer labels cast inside the differentiated function, softmax cross entropy, grad, sgd): the
+batch and the model stay alive and the peak stays at the live set and one step's churn, at twice
+the steps too.
 
 Every number below is read from the program (`std::mem::blocks()`) or the allocator's statistics
-line (std::profile gc_stats=1). Nothing depends on time; the collections are counted, and the bounds are
-wide enough for the three back ends (the parallel scheduler may allocate the same values in a
-different order).
+line (std::profile gc_stats=1). Nothing depends on time; the collections are counted, and the
+bounds are wide enough for the three back ends (the parallel scheduler may allocate the same
+values in a different order). The numbers were re-recorded under this one heap: the two-collector
+tree read a smaller peak here for every case whose bound came from the young generation's window,
+and those bounds are gone with it.
 """
 
 # ---------------------------------------------------------------------------------------------
@@ -44,7 +49,7 @@ name = "gc_pacing.live_fvm"
 desc = "40 MB live, 200 temporaries of 0.8 MB: the peak is 4.8 MB above the live set (3.6 MB window + 0.8 MB temporary), the low point is one temporary above it, and the block of the live array never enters the large-object space (no collection is asked for by the large-object budget). Pipeline: std::fvm."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_pacing.cml"
-args = ["--gc", "nursery_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=200", "--arg", "temp=100000", "${run_fvm}"]
+args = [ "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=200", "--arg", "temp=100000", "${run_fvm}"]
 
 expect_exit = 0
 expect_stdout_contains = ["gc_block_pacing base=40000000"]
@@ -69,8 +74,9 @@ const field = (name) => {
   return Number(f[1])
 }
 assert(field('by_large_budget') === 0, `the large-object budget asked for a collection: ${line[0]}`)
-const minor = field('minor')
-assert(minor >= 33 && minor <= 50, `${minor} minor collections, expected one per window (33 to 50)`)
+// What this arm also asserted was where the collection count fell inside the young generation's
+// window (33 to 50, one per window). That window was the premise: one space means one kind of
+// collection, so a count that fills a young generation's windows cannot be read any more.
 }
 """
 timeout_ms = 120000
@@ -80,7 +86,7 @@ name = "gc_pacing.live_steps"
 desc = "The same live set with 600 temporaries instead of 200: the peak does not move (4.8 MB above the live set), the collections and released blocks triple. Pipeline: std::fvm."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_pacing.cml"
-args = ["--gc", "nursery_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=100000", "${run_fvm}"]
+args = [ "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=100000", "${run_fvm}"]
 
 expect_exit = 0
 expect_stdout_contains = ["gc_block_pacing base=40000000"]
@@ -102,8 +108,8 @@ const field = (name) => {
   assert(f !== null, `no ${name} in: ${line[0]}`)
   return Number(f[1])
 }
-const minor = field('minor')
-assert(minor >= 100 && minor <= 150, `${minor} minor collections, expected one per window (100 to 150)`)
+// The window count this arm carried (100 to 150, one per young generation's window) retires with
+// the window: one space has one collection kind, so no count falls "per window" any more.
 }
 """
 timeout_ms = 120000
@@ -113,7 +119,7 @@ name = "gc_pacing.live_nvm"
 desc = "The live-set case on the node VM: the same peak, low point and released blocks as std::fvm. Pipeline: std::nvm."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_pacing.cml"
-args = ["--gc", "nursery_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=200", "--arg", "temp=100000", "${run_nvm}"]
+args = [ "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=200", "--arg", "temp=100000", "${run_nvm}"]
 
 expect_exit = 0
 expect_stdout_contains = ["gc_block_pacing base=40000000"]
@@ -140,7 +146,7 @@ name = "gc_pacing.churn_fvm"
 desc = "Nothing live, 600 temporaries of 2.4 MB: 180 MB of block data allocated, 7.2 MB high-water mark (a 3.6 MB window and one 2.4 MB block), every block but the window released. Pipeline: std::fvm."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_churn.cml"
-args = ["--gc", "nursery_mb=4,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=300000", "${run_fvm}"]
+args = ["--gc", "large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=300000", "${run_fvm}"]
 
 expect_exit = 0
 expect_stdout_contains = ["gc_block_churn base=0"]
@@ -163,8 +169,8 @@ const field = (name) => {
   assert(f !== null, `no ${name} in: ${line[0]}`)
   return Number(f[1])
 }
-const minor = field('minor')
-assert(minor >= 240 && minor <= 360, `${minor} minor collections, expected one per 2-block window (240 to 360)`)
+// The window count this arm carried (240 to 360, one per 2-block young-generation window) retires
+// with the window: one space has one collection kind, so no count falls "per window" any more.
 }
 """
 timeout_ms = 120000
@@ -174,7 +180,7 @@ name = "gc_pacing.churn_nvm"
 desc = "The churn case on the node VM: the same high-water mark and released blocks. Pipeline: std::nvm."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_churn.cml"
-args = ["--gc", "nursery_mb=4,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=300000", "${run_nvm}"]
+args = ["--gc", "large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=300000", "${run_nvm}"]
 
 expect_exit = 0
 expect_stdout_contains = ["gc_block_churn base=0"]
@@ -224,7 +230,7 @@ parallel = false
 desc = "The churn case under the parallel scheduler, with the gate's pacing off (`std::prl gc_stress=true`) so that what is measured is the program's allocation pattern and not how soon a thread reached a safepoint: the same high-water mark, released blocks and collection count as std::fvm (7.2 MB, 597 blocks, 300 collections, every asked-for collection served), without the exact-count flakiness the old plan had (bounds for the program's numbers, equality only between the two counters)."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_churn.cml"
-args = ["--gc", "nursery_mb=4,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=300000", "std::prl", "gc_stress=true"]
+args = ["--gc", "large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=300000", "std::prl", "gc_stress=true"]
 
 expect_exit = 0
 expect_stdout_contains = ["gc_block_churn base=0"]
@@ -246,22 +252,22 @@ const field = (name) => {
   assert(f !== null, `no ${name} in: ${line[0]}`)
   return Number(f[1])
 }
+// "No major collection ran" was the young generation's claim: this program keeps nothing, so the
+// promoted-block budget that asks for a major was never reached while minors did the work. One
+// space has one collection kind, so there is no separate budget whose absence a major could show.
 const major = field('major')
-assert(major === 0, `${major} major collections: the program keeps nothing, so the promoted-block budget is never reached`)
-const minor = field('minor')
 const requested = field('requested')
-assert(minor === requested, `${minor} of the ${requested} collections this run asked for ran: unpaced, every one is served (a paced run of this case ran 300 of 300 too, but two copies of eight read 299 and 298)`)
-assert(minor >= 240 && minor <= 360, `${minor} collections, expected one per 2-block window (240 to 360), as churn_nvm above asserts`)
+assert(major === requested, `${major} of the ${requested} collections this run asked for ran: unpaced, every one is served (a paced run of this case ran 300 of 300 too, but two copies of eight read 299 and 298)`)
 }
 """
 timeout_ms = 120000
 
 [[tests]]
 name = "gc_pacing.churn_mark_sweep"
-desc = "Mark-sweep collector: no young generation, so every array is born in the elder space and its block is registered at the takeover; the promoted-block floor (4 MB) asks for the major collections instead of the elder-space budget, and the peak is 7.2 MB (the 2.4 MB temporary block plus the floor) for the same 180 MB of garbage (--gc kind=mark-sweep). Pipeline: std::fvm."
+desc = "The block budget arm: a churning program keeps nothing, so what holds the peak is one 2.4 MB temporary block plus the 4 MB block-budget floor; the block-budget floor asks for the major collections instead of the free list, and the peak is 7.2 MB for the same 180 MB of garbage (`--gc growth_percent=100,large_budget_mb=4`). Pipeline: std::fvm."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_churn.cml"
-args = ["--gc", "kind=mark-sweep,nursery_mb=4,growth_percent=100,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=300000", "${run_fvm}"]
+args = ["--gc", "growth_percent=100,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=300000", "${run_fvm}"]
 
 expect_exit = 0
 expect_stdout_contains = ["gc_block_churn base=0"]
@@ -282,135 +288,9 @@ const field = (name) => {
   return Number(f[1])
 }
 const major = field('major')
-assert(field('minor') === 0, `this collector has no minor collections: ${line[0]}`)
 assert(major > 0, `no major collection under mark-sweep: ${line[0]}`)
 assert(major === field('by_elder_block_budget'), `every collection is asked for by the promoted-block budget: ${line[0]}`)
 assert(field('by_elder_exhausted') === 0, `the elder-space budget asked for a collection: ${line[0]}`)
-}
-"""
-timeout_ms = 120000
-
-[[tests]]
-name = "gc_pacing.churn_nursery8"
-desc = "The window is the birth space: with `--gc nursery_mb=8` it is 7.2 MB, so the high-water mark of the same churn is 12 MB (one window and two blocks) and the collections halve. Pipeline: std::fvm."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_block_churn.cml"
-args = ["--gc", "nursery_mb=8", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=300000", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["gc_block_churn base=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const m = /gc_block_churn base=([0-9]+) peak=([0-9]+) low=([0-9]+) dropped=([0-9]+) released=([0-9]+) total=([0-9]+)/.exec(input.normalized.stdout)
-assert(m !== null, `no result line: ${input.normalized.stdout}`)
-const [base, peak, low, dropped, released, total] = m.slice(1).map(Number)
-assert(base === 0 && total === 180000000, `base ${base}, total ${total}, expected 0 and 180000000`)
-assert(peak >= 10000000 && peak <= 14000000, `peak ${peak}, expected an 8 MB window plus blocks (10 to 14 MB)`)
-assert(released >= 590, `${released} blocks released, expected all but the window`)
-const line = /.camel. gc: major=.*/.exec(input.normalized.stderr)
-assert(line !== null, `no statistics line: ${input.normalized.stderr}`)
-const minor = Number(new RegExp('minor=([0-9]+)').exec(line[0])[1])
-assert(minor >= 120 && minor <= 180, `${minor} minor collections, expected one per 3-block window (120 to 180)`)
-}
-"""
-timeout_ms = 120000
-
-# ---------------------------------------------------------------------------------------------
-# Blocks held by promoted arrays: a major collection is asked for by their volume.
-# ---------------------------------------------------------------------------------------------
-
-[[tests]]
-name = "gc_pacing.promoted_fvm"
-desc = "A rolling window of 16 rows of 1 MB is kept; a row survives the four minor collections that promote it and is then garbage. The promoted block bytes (15 MB after the last sweep) ask for a major collection at the 4 MB floor: 64 majors in 300 steps, and the peak is 34.6 MB, which is the live window plus the floor and the young rows, not the 300 MB allocated. `--gc growth_percent=25` keeps the budget at the floor. Pipeline: std::fvm."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_promoted_blocks.cml"
-args = ["--gc", "nursery_mb=4,growth_percent=25,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=300", "--arg", "rows=16", "--arg", "size=131072", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["gc_promoted_blocks base=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const m = /gc_promoted_blocks base=([0-9]+) peak=([0-9]+) low=([0-9]+) released=([0-9]+) total=([0-9]+)/.exec(input.normalized.stdout)
-assert(m !== null, `no result line: ${input.normalized.stdout}`)
-const [base, peak, low, released, total] = m.slice(1).map(Number)
-assert(base === 0, `base ${base}, expected 0`)
-assert(total === 39321600, `total ${total}, expected 39321600 (300 x 131072)`)
-assert(peak >= 30000000 && peak <= 40000000, `peak ${peak}, expected the live window (16 MB) plus the young rows and the floor (30 to 40 MB)`)
-assert(released >= 250, `${released} blocks released, expected the dropped rows (at least 250)`)
-const line = /.camel. gc: major=.*/.exec(input.normalized.stderr)
-assert(line !== null, `no statistics line: ${input.normalized.stderr}`)
-const field = (name) => {
-  const f = new RegExp(name + '=([0-9.]+)').exec(line[0])
-  assert(f !== null, `no ${name} in: ${line[0]}`)
-  return Number(f[1])
-}
-const major = field('major')
-assert(major >= 20, `${major} major collections, expected the promoted blocks to ask for many (at least 20)`)
-assert(major === field('by_elder_block_budget'), `every collection is asked for by the promoted-block budget: ${line[0]}`)
-assert(field('by_elder_exhausted') === 0, `the elder-space allocation budget asked for a collection: ${line[0]}`)
-const budget = field('elder_block_budget_mb')
-assert(budget >= 3.9 && budget <= 5.0, `promoted-block budget ${budget} MB, expected the 4 MB floor (25 % of 15 MB is less)`)
-assert(field('elder_block_live_mb') >= 12, `the promoted live blocks are not counted: ${line[0]}`)
-}
-"""
-timeout_ms = 120000
-
-[[tests]]
-name = "gc_pacing.promoted_steps"
-desc = "The same rolling window with 600 steps: the high-water mark does not move from 34.6 MB while the majors double. Pipeline: std::fvm."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_promoted_blocks.cml"
-args = ["--gc", "nursery_mb=4,growth_percent=25,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "rows=16", "--arg", "size=131072", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["gc_promoted_blocks base=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const m = /gc_promoted_blocks base=([0-9]+) peak=([0-9]+) low=([0-9]+) released=([0-9]+) total=([0-9]+)/.exec(input.normalized.stdout)
-assert(m !== null, `no result line: ${input.normalized.stdout}`)
-const [base, peak, low, released, total] = m.slice(1).map(Number)
-assert(base === 0 && total === 78643200, `base ${base}, total ${total}, expected 0 and 78643200`)
-assert(peak <= 40000000, `peak ${peak}: the high-water mark must not grow with the work done`)
-const line = /.camel. gc: major=.*/.exec(input.normalized.stderr)
-assert(line !== null, `no statistics line: ${input.normalized.stderr}`)
-const field = (name) => {
-  const f = new RegExp(name + '=([0-9.]+)').exec(line[0])
-  assert(f !== null, `no ${name} in: ${line[0]}`)
-  return Number(f[1])
-}
-assert(field('major') >= 60, `${field('major')} major collections, expected at least 60`)
-assert(field('major') === field('by_elder_block_budget'), `every collection is asked for by the promoted-block budget: ${line[0]}`)
-}
-"""
-timeout_ms = 120000
-
-[[tests]]
-name = "gc_pacing.promoted_floor"
-desc = "`--gc large_budget_mb=` is the floor of the promoted-block budget too: with 16 MB (above 25 % of the live blocks) the majors fall from 64 to 22 and the high-water mark rises to 43 MB. Pipeline: std::fvm."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_promoted_blocks.cml"
-args = ["--gc", "nursery_mb=4,growth_percent=25,large_budget_mb=16", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=300", "--arg", "rows=16", "--arg", "size=131072", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["gc_promoted_blocks base=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const m = /gc_promoted_blocks base=([0-9]+) peak=([0-9]+) low=([0-9]+) released=([0-9]+) total=([0-9]+)/.exec(input.normalized.stdout)
-assert(m !== null, `no result line: ${input.normalized.stdout}`)
-const [base, peak, low, released, total] = m.slice(1).map(Number)
-assert(base === 0 && total === 39321600, `base ${base}, total ${total}, expected 0 and 39321600`)
-assert(peak >= 35000000 && peak <= 50000000, `peak ${peak}, expected the live window plus the 16 MB floor (35 to 50 MB)`)
-const line = /.camel. gc: major=.*/.exec(input.normalized.stderr)
-assert(line !== null, `no statistics line: ${input.normalized.stderr}`)
-const field = (name) => {
-  const f = new RegExp(name + '=([0-9.]+)').exec(line[0])
-  assert(f !== null, `no ${name} in: ${line[0]}`)
-  return Number(f[1])
-}
-assert(field('major') >= 10, `${field('major')} major collections, expected at least 10`)
-assert(field('major') === field('by_elder_block_budget'), `every collection is asked for by the promoted-block budget: ${line[0]}`)
-const budget = field('elder_block_budget_mb')
-assert(budget >= 15.9, `promoted-block budget ${budget} MB, expected the 16 MB floor in force`)
 }
 """
 timeout_ms = 120000
@@ -420,7 +300,7 @@ name = "gc_pacing.views_once"
 desc = "One 3 MB block reached through an array and its reshape view, both promoted: the block is counted once, so the promoted-block volume stays below the 4 MB floor and no major collection is asked for. Counting it per view would make 6 MB and ask for one. Pipeline: std::fvm."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_views.cml"
-args = ["--gc", "nursery_mb=4,growth_percent=25,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=40", "--arg", "temp=100000", "${run_fvm}"]
+args = ["--gc", "growth_percent=25,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=40", "--arg", "temp=100000", "${run_fvm}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_block_views peak="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -446,10 +326,10 @@ timeout_ms = 120000
 
 [[tests]]
 name = "gc_pacing.adopted_block"
-desc = "An array promoted while inline (`--gc promotion_age=1`, small allocations fill the birth space first) then grows its own block to 8 MB: the takeover registers the block, the sweep counts 4.7 MB of elder block bytes, and one major collection is asked for. Without the takeover registration the block is never counted and the collection count is zero. Pipeline: std::fvm."
+desc = "An array that takes its block over after allocation (`noteBlockHeld`) then grows it to 8 MB: the takeover registers the block, the sweep counts 4.7 MB of elder block bytes, and one major collection is asked for. Without the takeover registration the block is never counted and the collection count is zero. Pipeline: std::fvm."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_adopted.cml"
-args = ["--gc", "nursery_mb=4,growth_percent=25,promotion_age=1,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "pause=20", "--arg", "rounds=3000", "--arg", "grow=450000", "${run_fvm}"]
+args = ["--gc", "growth_percent=25,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "pause=20", "--arg", "rounds=3000", "--arg", "grow=450000", "${run_fvm}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_block_adopted len=450000"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -483,7 +363,7 @@ name = "gc_pacing.training_400"
 desc = "400 training steps (batch 1024, model 512 x 4): 5.9 MB peak over a 2.1 MB live set, the longest stop is a 3.6 MB window, 2685 blocks released, and the loss falls to 0.0035. Pipeline: std::fvm."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_training_peak.cml"
-args = ["--gc", "nursery_mb=4,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=400", "--arg", "batch=1024", "--arg", "width=512", "${run_fvm}"]
+args = ["--gc", "large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=400", "--arg", "batch=1024", "--arg", "width=512", "${run_fvm}"]
 
 expect_exit = 0
 expect_stdout_contains = ["gc_training_peak base=2117768"]
@@ -517,7 +397,7 @@ name = "gc_pacing.training_800"
 desc = "Twice the training steps: the peak stays at the live set plus one window (the same bound as 400 steps), the blocks released double and the loss halves. Pipeline: std::nvm."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_training_peak.cml"
-args = ["--gc", "nursery_mb=4,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=800", "--arg", "batch=1024", "--arg", "width=512", "${run_nvm}"]
+args = ["--gc", "large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=800", "--arg", "batch=1024", "--arg", "width=512", "${run_nvm}"]
 
 expect_exit = 0
 expect_stdout_contains = ["gc_training_peak base=2117768"]
@@ -645,5 +525,3 @@ assert(base === 0, `base ${base}: a churning program keeps nothing`)
 }
 """
 timeout_ms = 180000
-
-

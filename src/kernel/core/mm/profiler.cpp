@@ -98,13 +98,7 @@ static json freeListRegionToJson(const char *name, const FreeListAllocator &allo
 
 // Look up a Bump region by name (only currently enabled regions).
 static const BumpPointerAllocator *getBumpRegionByName(const char *name) {
-    auto &autoSp = autoSpace();
-    if (strcmp(name, "birthSpace") == 0)
-        return &autoSp.birthSpace();
-    if (strcmp(name, "havenSpace") == 0)
-        return &autoSp.havenSpace();
-    if (strcmp(name, "cacheSpace") == 0)
-        return &autoSp.cacheSpace();
+    (void)name;
     // The permanent space is a list of segments: "permSpace" is the first, "permSpace#<k>"
     // the k-th further one (the names snapshotToJson gives them).
     static constexpr const char kPermName[] = "permSpace";
@@ -157,12 +151,8 @@ static const char *collectionKindName(GenerationalAllocatorWithGC::CollectionKin
     switch (kind) {
     case GenerationalAllocatorWithGC::CollectionKind::None:
         return "none";
-    case GenerationalAllocatorWithGC::CollectionKind::Minor:
-        return "minor";
     case GenerationalAllocatorWithGC::CollectionKind::Major:
         return "major";
-    case GenerationalAllocatorWithGC::CollectionKind::MinorAndMajor:
-        return "minor+major";
     }
     return "unknown";
 }
@@ -171,7 +161,6 @@ std::string configToJson() {
     auto &autoSp           = autoSpace();
     const auto debugConfig = autoSp.debugConfig();
     json root              = {
-        {"youngCopying", autoSp.youngGenCopyingEnabled()},
         {"stress",
          {
              {"allocInterval", debugConfig.stressEveryNAllocations},
@@ -183,7 +172,6 @@ std::string configToJson() {
              {"before", debugConfig.verifyBeforeGC},
              {"after", debugConfig.verifyAfterGC},
          }},
-        {"logMoves", debugConfig.logMovements},
     };
     return root.dump(2);
 }
@@ -195,12 +183,7 @@ std::string snapshotToJson(bool detailed) {
 
     json regions = json::array();
 
-    // Young Gen: birth, haven, cache.
-    regions.push_back(bumpRegionToJson("birthSpace", autoSp.birthSpace(), detailed));
-    regions.push_back(bumpRegionToJson("havenSpace", autoSp.havenSpace(), detailed));
-    regions.push_back(bumpRegionToJson("cacheSpace", autoSp.cacheSpace(), detailed));
-
-    // Elder Gen.
+    // The collected heap: one free-list space for values, one for large objects.
     for (size_t i = 0; i < autoSp.elderGenSpace().segmentCount(); ++i) {
         const std::string name = segmentRegionName("elderGenSpace", i);
         regions.push_back(
@@ -240,20 +223,16 @@ std::string snapshotToJson(bool detailed) {
              {"safepoints", stats.safepoints},
              {"deferredCollections", stats.deferredCollections},
              {"requestedCollections", stats.requestedCollections},
-             {"elderOverflowAllocations", stats.elderOverflowAllocations},
+
              {"elderBlockBudgetRequests", stats.elderBlockBudgetRequests},
              {"elderBlockLiveBytes", stats.elderBlockLiveBytes},
              {"elderBlockBudgetBytes", stats.elderBlockBudgetBytes},
-             {"writeBarriers", stats.writeBarriers},
-             {"minorCollections", stats.minorCollections},
              {"majorCollections", stats.majorCollections},
-             {"movedObjects", stats.movedObjects},
-             {"promotedObjects", stats.promotedObjects},
              {"freedElderObjects", stats.freedElderObjects},
              {"freedLargeObjects", stats.freedLargeObjects},
              {"rootSourceCount", stats.rootSourceCount},
              {"lastTracedRootReferenceCount", stats.lastTracedRootReferenceCount},
-             {"rememberedSetSize", stats.rememberedSetSize},
+
              {"rootSources", autoSp.rootSourceDescriptions()},
              {"graphSweepers", autoSp.graphSweeperDescriptions()},
          }},
@@ -297,17 +276,15 @@ std::string summaryToText() {
 
     std::ostringstream os;
     os << "GC summary\n";
-    os << "  mode: " << (autoSp.youngGenCopyingEnabled() ? "young-copying" : "non-moving") << "\n";
+
     os << "  stress: alloc=" << debugConfig.stressEveryNAllocations
        << " safepoint=" << debugConfig.stressEveryNSafepoints
        << " mode=" << collectionKindName(debugConfig.stressCollection) << "\n";
     os << "  verify: before=" << (debugConfig.verifyBeforeGC ? "true" : "false")
        << " after=" << (debugConfig.verifyAfterGC ? "true" : "false") << "\n";
-    os << "  collections: minor=" << stats.minorCollections << " major=" << stats.majorCollections
+    os << "  collections: major=" << stats.majorCollections
        << " requested=" << stats.requestedCollections << " deferred=" << stats.deferredCollections
-       << " elderOverflow=" << stats.elderOverflowAllocations << "\n";
-    os << "  movement: moved=" << stats.movedObjects << " promoted=" << stats.promotedObjects
-       << " rememberedSet=" << stats.rememberedSetSize << "\n";
+       << "\n";
     os << "  roots: sources=" << stats.rootSourceCount
        << " lastTracedRefs=" << stats.lastTracedRootReferenceCount << "\n";
     os << "  freed: elder=" << stats.freedElderObjects << " large=" << stats.freedLargeObjects

@@ -140,7 +140,7 @@ expect_stdout_matches = ["^VALUE 0\\.060266254548775364$", "^ENGINE_VALUE 0\\.06
 name = "benchmarks.rq3.rnn_residual"
 desc = "rq3 rnn_residual at n=10: the blocks the pullback keeps alive and their bytes, and none for the forward-only run. The case reads them after `churn(30)` has forced the collections that reclaim the temporaries, so the sizes that decide when a collection happens are pinned here: the reading is the residual, not one number of collections."
 case = "../../../../benchmarks/rq3/autodiff/rnn_residual.cml"
-args = ["--gc", "nursery_mb=4,large_budget_mb=4,growth_percent=100", "${case}", "std::fvm", "--arg", "n=10"]
+args = ["--gc", "large_budget_mb=4,growth_percent=100", "${case}", "std::fvm", "--arg", "n=10"]
 expect_stdout_matches = ["^RESIDUAL n=10 live_blocks=52 bytes=26624$", "^RESIDUAL forward_only live_blocks=0 bytes=0$"]
 
 [[tests]]

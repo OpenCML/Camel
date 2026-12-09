@@ -213,14 +213,12 @@ const line = (l) => assert(out.includes(l + '\n'), `missing: ${l}\n${out}`)
 for (const l of [
   'f32 sum', 'f32 mean', 'f64 sum', 'bf16 sum', 'bf16 mean',
   'bf16 widened sum (f32)', 'bf16 widened sum (f64)',
-  'f16 sum', 'f16 mean', 'f16 widened sum (f32)', 'f16 widened sum (f64)',
-]) line(l)
+  'f16 sum', 'f16 mean', 'f16 widened sum (f32)', 'f16 widened sum (f64)']) line(l)
 for (const l of [
   'bf16 rounds once: true',
   'f16 rounds once: true',
   'the element grid, not f32: true true',
-  'bf16 and f16 differ: true',
-]) line(l)
+  'bf16 and f16 differ: true']) line(l)
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -276,8 +274,7 @@ for (const l of [
   'differs from the per-step fold: true',
   'differs from rounding the sum first: true',
   'array agrees: true',
-  'f64 control agrees: true',
-]) line(l)
+  'f64 control agrees: true']) line(l)
 // The three numbers the case turns on, read out of their own lines.
 const after = (label) => out.slice(out.indexOf(label + '\n') + label.length + 1).split('\n')[0]
 assert(after('A tensor sum (one rounding)') === '16778240.0', `A sum: ${after('A tensor sum (one rounding)')}`)
@@ -367,7 +364,7 @@ tier = "slow"
 desc = "Tensors in the root frame survive GC stress across a chain of distinct NodeVM tail calls (else-if ladder)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/gc_tail_chain.cml"
-args = ["--gc-stress", "alloc=5,safepoint=1,kind=major", "--gc-check", "verify=both", "${case}"]
+args = ["--gc-stress", "alloc=5,safepoint=1", "--gc-check", "verify=both", "${case}"]
 expect_exit = 0
 expect_stdout_contains = ["gc_tail_chain sum=22"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -530,10 +527,10 @@ timeout_ms = 10000
 [[tests]]
 name = "reshape_view_gc.nvm"
 tier = "slow"
-desc = "reshape shares its input's block: views that outlive their owners read the right elements while the collector copies the young generation and marks the heap at every safepoint (NodeVM)."
+desc = "reshape shares its input's block: views that outlive their owners read the right elements while the collector marks the heap before and after every collection (NodeVM)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/reshape_view_gc.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "${run_nvm}"]
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "${run_nvm}"]
 expect_exit = 0
 expect_stdout_contains = ["total 16380.0", "[2.0, 4.0, 6.0, 8.0, 10.0, 12.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -542,10 +539,10 @@ timeout_ms = 20000
 [[tests]]
 name = "reshape_view_gc.fvm"
 tier = "slow"
-desc = "reshape shares its input's block: views that outlive their owners read the right elements while the collector copies the young generation and marks the heap at every safepoint (FastVM)."
+desc = "reshape shares its input's block: views that outlive their owners read the right elements while the collector marks the heap before and after every collection (FastVM)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/reshape_view_gc.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "${run_fvm}"]
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "${run_fvm}"]
 expect_exit = 0
 expect_stdout_contains = ["total 16380.0", "[2.0, 4.0, 6.0, 8.0, 10.0, 12.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -554,10 +551,10 @@ timeout_ms = 20000
 [[tests]]
 name = "reshape_view_gc.jit"
 tier = "slow"
-desc = "reshape shares its input's block: views that outlive their owners read the right elements while the collector copies the young generation and marks the heap at every safepoint (the JIT)."
+desc = "reshape shares its input's block: views that outlive their owners read the right elements while the collector marks the heap before and after every collection (the JIT)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/reshape_view_gc.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "${run_jit}"]
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "${run_jit}"]
 expect_exit = 0
 expect_stdout_contains = ["total 16380.0", "[2.0, 4.0, 6.0, 8.0, 10.0, 12.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

@@ -121,7 +121,6 @@ class Stream : public rtdata::Object {
         camel::core::mm::IAllocator &allocator, const type::Type *type,
         bool deep = false) const override;
     virtual void print(std::ostream &os, const type::Type *type) const override;
-    virtual void onMoved() override {}
     virtual void
     updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
 

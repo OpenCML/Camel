@@ -64,11 +64,11 @@ void deletePythonObjectHolder(void *resource) {
 
 ForeignResourceDescriptor pythonObjectDescriptor() {
     return ForeignResourceDescriptor{
-        .kind                    = std::string(kPythonObjectKind),
-        .deleter                 = deletePythonObjectHolder,
-        .clone                   = {},
-        .trace                   = {},
-        .onMoved                 = {},
+        .kind    = std::string(kPythonObjectKind),
+        .deleter = deletePythonObjectHolder,
+        .clone   = {},
+        .trace   = {},
+
         .containsCamelReferences = false,
         .finalizable             = true,
         .movable                 = true,

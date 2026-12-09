@@ -78,7 +78,7 @@ class Program final : public camel::core::rtdata::Object {
         camel::core::mm::IAllocator &allocator, const camel::core::type::Type *type,
         bool deep = false) const override;
     void print(std::ostream &os, const camel::core::type::Type *type) const override;
-    void onMoved() override {}
+
     void updateRefs(
         const camel::core::rtdata::Object::RefRelocator &relocate,
         const camel::core::type::Type *type) override;

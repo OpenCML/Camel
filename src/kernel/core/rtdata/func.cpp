@@ -97,7 +97,7 @@ Function *Function::create(
 
     auto *fn     = new (mem) Function(program, graph, tt);
     fn->closure_ = Tuple::create(tt->size(), allocator);
-    camel::core::mm::writeBarrier(fn, nullptr, fn->closure_, tt);
+
     return fn;
 }
 

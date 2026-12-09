@@ -400,14 +400,11 @@ string maxRecursionDepthOpt = ""; // raw --max-recursion-depth
 string maxMacroDepthOpt     = ""; // raw --max-macro-depth
 string maxMacroRoundsOpt    = ""; // raw --max-macro-rounds
 string commitCheck          = ""; // --commit-check tiered|all ("" = not given)
-string gcModeOpt            = ""; // from --gc kind=...
-string gcSpec = ""; // raw --gc (kind=...,nursery_mb=...,promotion_age=...,graph_mb=...)
+string gcSpec = ""; // raw --gc (large_threshold_kb=...,large_budget_mb=...,graph_mb=...)
 string spacesSpec =
     ""; // raw --spaces (block_mb=...,segment_kb=...,meta_mb=...,graph_mb=...,perm_mb=...)
 string blockLimitOpt       = ""; // from --spaces block_mb=... (megabytes)
 string graphGcMbOpt        = ""; // from --gc graph_mb=... (megabytes)
-string gcNurseryMbOpt      = ""; // from --gc nursery_mb=...
-string gcPromotionAgeOpt   = ""; // from --gc promotion_age=...
 string gcLargeThresholdOpt = ""; // from --gc large_threshold_kb=...
 string gcLargeBudgetOpt    = ""; // from --gc large_budget_mb=...
 string gcGrowthPercentOpt  = ""; // from --gc growth_percent=...
@@ -416,8 +413,8 @@ string spaceSegmentKbOpt   = ""; // from --spaces segment_kb=...
 string metaSpaceLimitOpt   = ""; // from --spaces meta_mb=...
 string graphSpaceLimitOpt  = ""; // from --spaces graph_mb=...
 string permSpaceLimitOpt   = ""; // from --spaces perm_mb=...
-string gcStressOpt         = ""; // raw --gc-stress (kind=...,alloc=...,safepoint=...)
-string gcCheckOpt          = ""; // raw --gc-check (moves,poison,verify=...,config)
+string gcStressOpt         = ""; // raw --gc-stress (alloc=...,safepoint=...)
+string gcCheckOpt          = ""; // raw --gc-check (verify=..., mark, config, foreign)
 string collOpt             = ""; // raw --coll (leaf=...,fanout=...,pad=...,validate=...)
 string nativeStackGuardOpt = ""; // raw --native-stack-guard (on|off)
 string devicesOpt          = ""; // raw --devices (cpu|ordinal[,ordinal...])
@@ -625,8 +622,8 @@ bool explainDiagnostic(const std::string &target) {
     return found;
 }
 
-/// The two places a run's collector and its spaces are set: `--gc
-/// kind=generational,nursery_mb=4,...` and `--spaces block_mb=2048,segment_kb=...`. Each word is
+/// The two places a run's collected spaces and its other spaces are set: `--gc
+/// large_threshold_kb=4,...` and `--spaces block_mb=2048,segment_kb=...`. Each word is
 /// one setting, named as the table lists it; a key neither knows is refused here rather than
 /// silently ignored.
 /// One sentence for every option that reads key=value words: a space around a word is a typo, not
@@ -665,9 +662,6 @@ bool applyMachineSpecs() {
         std::string *target;
     };
     const Key gcKeys[] = {
-        {"kind", &Run::gcModeOpt},
-        {"nursery_mb", &Run::gcNurseryMbOpt},
-        {"promotion_age", &Run::gcPromotionAgeOpt},
         {"large_threshold_kb", &Run::gcLargeThresholdOpt},
         {"large_budget_mb", &Run::gcLargeBudgetOpt},
         {"growth_percent", &Run::gcGrowthPercentOpt},
@@ -803,24 +797,22 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
              "re-encoded, "
              "the questions their edits owe; all asks every graph of the program every question",
          (option("--gc") & value("key=value,...", gcSpec)) %
-             "the run-time collector, as key=value words: kind=generational|mark-sweep, "
-             "nursery_mb=64, "
-             "promotion_age=4, large_threshold_kb=64, large_budget_mb=64, growth_percent=400, "
+             "the collected spaces of a run, as key=value words: "
+             "large_threshold_kb=4, large_budget_mb=64, growth_percent=400, "
              "heap_limit_mb=N, graph_mb=64 (the graph space asks for a collection after this much "
              "growth)",
          (option("--spaces") & value("key=value,...", spacesSpec)) %
              "the spaces of a run, as key=value words: block_mb=2048 (the data-block space), "
              "segment_kb=N (the first segment of every growable space), meta_mb=N, graph_mb=N and "
              "perm_mb=N (the limits of the meta, graph and permanent spaces)",
-         (option("--gc-stress") & value("kind=...,alloc=...,safepoint=...", gcStressOpt)) %
-             "collect under stress: kind=minor|major|both names the collection, alloc=N collects "
-             "every N allocations, safepoint=N every N safepoints",
-         (option("--gc-check") & value("moves,poison,verify=...,config,mark", gcCheckOpt)) %
-             "read the collector: moves logs every moved object, poison writes over the from-space "
-             "at every safepoint, verify=before|after|both checks the invariants around a "
+         (option("--gc-stress") & value("alloc=...,safepoint=...", gcStressOpt)) %
+             "collect under stress: alloc=N collects every N allocations, safepoint=N every N "
+             "safepoints",
+         (option("--gc-check") & value("verify=...,config,mark,foreign", gcCheckOpt)) %
+             "read the collector: verify=before|after|both checks the invariants around a "
              "collection, config prints the resolved configuration at start, mark compares the "
-             "marks the "
-             "root walk clears with the whole graph space",
+             "marks the root walk clears with the whole graph space, foreign prints the counted "
+             "blocks at exit",
          (option("--coll") & value("leaf=...,fanout=...,pad=...,validate=...", collOpt)) %
              "the widths of a Map or Set tree: leaf=N entries per leaf (0: unbounded, one sorted "
              "array), fanout=N children per branch, pad=on|off (off allocates a table for its "
@@ -1265,20 +1257,6 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
             std::exit(1);
         }
 
-        // The collector: --gc, which the allocator applies before its heap exists.
-        if (!Run::gcModeOpt.empty()) {
-            const auto mode = camel::core::mm::parseCollectorMode(Run::gcModeOpt);
-            if (!mode) {
-                std::cerr << "Error: --gc kind=" << Run::gcModeOpt
-                          << " is not a collector; give mark-sweep or generational." << std::endl;
-                std::exit(1);
-            }
-            if (!camel::core::mm::selectCollectorMode(*mode)) {
-                std::cerr << "Error: --gc was read after the run-time heap was set up."
-                          << std::endl;
-                std::exit(1);
-            }
-        }
 
         // The memory limits: --spaces block_mb and --gc graph_mb. Both must be read before the
         // spaces they bound exist.
@@ -1309,8 +1287,6 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
                 size_t *target;
             };
             const NumberOption numbers[] = {
-                {Run::gcNurseryMbOpt, "--gc nursery_mb", &sizing.nurseryMb},
-                {Run::gcPromotionAgeOpt, "--gc promotion_age", &sizing.promotionAge},
                 {Run::gcLargeThresholdOpt, "--gc large_threshold_kb", &sizing.largeThresholdKb},
                 {Run::gcLargeBudgetOpt, "--gc large_budget_mb", &sizing.largeBudgetMb},
                 {Run::gcGrowthPercentOpt, "--gc growth_percent", &sizing.growthPercent},
@@ -1340,19 +1316,7 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
             bool checksGiven = false;
             for (const auto &word : splitSpec(Run::gcStressOpt)) {
                 checksGiven = true;
-                if (word.key == "kind") {
-                    if (word.value == "minor") {
-                        checks.stress = camel::core::mm::AllocatorChecks::Stress::Minor;
-                    } else if (word.value == "major") {
-                        checks.stress = camel::core::mm::AllocatorChecks::Stress::Major;
-                    } else if (word.value == "both") {
-                        checks.stress = camel::core::mm::AllocatorChecks::Stress::Both;
-                    } else {
-                        std::cerr << "Invalid --gc-stress kind: '" << word.value
-                                  << "'. Expected minor, major or both." << std::endl;
-                        std::exit(1);
-                    }
-                } else if (word.key == "alloc") {
+                if (word.key == "alloc") {
                     if (!readNumberOption(
                             word.value,
                             "--gc-stress alloc",
@@ -1369,21 +1333,13 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
                         std::exit(1);
                     }
                 } else {
-                    explainCommaSpace(
-                        "--gc-stress",
-                        word.key,
-                        word.value,
-                        {"kind", "alloc", "safepoint"});
+                    explainCommaSpace("--gc-stress", word.key, word.value, {"alloc", "safepoint"});
                     std::exit(1);
                 }
             }
             for (const auto &word : splitSpec(Run::gcCheckOpt)) {
                 checksGiven = true;
-                if (word.key == "moves") {
-                    checks.logMoves = true;
-                } else if (word.key == "poison") {
-                    checks.poison = true;
-                } else if (word.key == "mark") {
+                if (word.key == "mark") {
                     checks.markCheck = true;
                 } else if (word.key == "config") {
                     checks.printConfig = true;
@@ -1407,7 +1363,7 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
                         "--gc-check",
                         word.key,
                         word.value,
-                        {"moves", "poison", "foreign", "config", "verify"});
+                        {"foreign", "config", "mark", "verify"});
                     std::exit(1);
                 }
             }

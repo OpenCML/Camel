@@ -1414,7 +1414,7 @@ expect_exit = 0
 expect_stdout_contains = ["sampled array_sigmoid_chain: proposition equality, evidence samples 200, fired 8 of 8","sampled int_add_zero<int>: proposition equality, evidence samples 200, fired 64 of 64 admitted","sampled float_log1p<f32>: proposition error bound, evidence samples 100, worst error ratio","sampled array_log_softmax_of_softmax: proposition error bound, evidence samples 100, worst error ratio "]
 expect_output_not_contains = ["ok ", "FAIL ", "refuted", "a generic rule, whose instances are not checked here"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# The GC-poison copy of this entry (`feat/mm/gc_poison_sweep.plan.toml`, `timeout_scale = 20`) reads this
+# The GC-poison copy of this entry (the `gc_poison_sweep` plan, deleted with the moving heap) read this
 # timeout times 20. That copy measured 312687 ms of CPU, and 20 x 60000 = 1200000 is 3.84x it -- under
 # the 4x margin the runner asks for ("the bound is the work's own time, not a bound"). 4 x 312687 =
 # 1250748, so the copy needs at least that; 20 x 75000 = 1500000 is 4.80x, which also leaves room for

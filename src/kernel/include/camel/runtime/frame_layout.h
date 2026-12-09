@@ -29,7 +29,7 @@ namespace camel::runtime {
 /// exist. A frame keeps a pointer to it for its whole life, a life that spans collections, while
 /// the graph object itself can be evacuated from one generation to the next; a pointer into the
 /// graph would be stale after the first of those moves, a pointer to this record is not. The graph
-/// rewrites the `graph` field in `GCGraph::onMoved()`, nothing else in it changes.
+/// writes the `graph` field, nothing else in it changes.
 ///
 /// `camel/core/context/frame.h` is written against this record instead of against the graph, which
 /// is what lets a frame's header not include `camel/runtime/graph.h`.
@@ -43,7 +43,7 @@ struct FrameLayout {
     FrameLayout &operator=(const FrameLayout &) = delete;
     FrameLayout(FrameLayout &&)                 = delete;
     FrameLayout &operator=(FrameLayout &&)      = delete;
-    /// The graph this record describes. Kept current by `GCGraph::onMoved()`.
+    /// The graph this record describes, as the graph names itself when it is made.
     GCGraph *graph = nullptr;
     /// The tuple of the dynamic area (the frame's data layout), null until it is final.
     const camel::core::type::TupleType *runtimeDataType = nullptr;

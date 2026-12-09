@@ -11,14 +11,14 @@
  * Two runs, not one per shape. Every start of the runner pays a price before it starts anything --
  * it prunes test/results and reads the summary of every run directory there
  * (test/tools/runner-output.mjs#pruneRunnerOutput) -- and on a host whose tree is large that price
- * is what the probe's own CPU time is made of. The shapes a plan may name are eight independent
+ * is what the probe's own CPU time is made of. The shapes a plan may name are seven independent
  * entries, so they share one plan and one run, and each still reports its own verdict line. Only the
  * bad plan has to stand alone: its claim is that *nothing* started, which is read off a run that
  * holds no other plan to print a `[PASS]` into.
  *
  * Red when: the load accepts a value the CLI refuses; the message stops naming the file and line or
  * the legal values; the run turns the plan error into a `[FAIL]`; or a legal compound value
- * (`alloc=3,safepoint=1,kind=major`, `poison,verify=both`, `--gc kind=mark-sweep`) or a pass parameter
+ * (`alloc=3,safepoint=1`, `verify=both`, `--gc large_budget_mb=4`) or a pass parameter
  * (`std::opt safe_fp=true`) is refused -- a check that only knows a whitelist would refuse those,
  * and that would be worse than no check.
  *
@@ -126,21 +126,21 @@ check('nothing ran: no [PASS] and no [FAIL] of a test', !/\[PASS\]|\[FAIL\]/.tes
 // sit is not what this check is about -- `argProblems` reads them wherever they are -- and what must
 // not happen is a plan error.
 const goodShapes = [
-    ['--gc-stress', 'alloc=3,safepoint=1,kind=major', '--gc-check', 'verify=both'],
-    ['--gc-check', 'poison,verify=both'],
-    ['--gc-check', 'moves=1'],
-    ['--gc', 'kind=mark-sweep'],
-    ['--gc', 'kind=generational'],
-    ['--gc', 'gen'],
-    ['--gc-check', 'poison'],
+    ['--gc-stress', 'alloc=3,safepoint=1', '--gc-check', 'verify=both'],
+    ['--gc-check', 'verify=before'],
+    ['--gc-check', 'mark=1'],
+    ['--gc', 'large_budget_mb=4'],
+    ['--gc', 'large_threshold_kb=64,growth_percent=100'],
+    ['--gc', 'heap_limit_mb=512'],
+    ['--gc-check', 'foreign'],
 ]
 // 3. A pass parameter is not an option of the run: `std::opt safe_fp=true` is the compiler's
-// business, and a check that guessed at it would refuse a plan that works. It is the eighth entry of
+// business, and a check that guessed at it would refuse a plan that works. It is the last entry of
 // the same plan: it asks the same question as the seven above (`argProblems` leaves it alone), and
 // its own status line still says whether it ran.
 const good = writeShapePlan('good', [
     ...goodShapes.map((args, index) => ({ name: `shape${index}`, args })),
-    { name: 'pass_parameter', args: ['--gc-check', 'poison', 'std::opt safe_fp=true'] },
+    { name: 'pass_parameter', args: ['--gc-check', 'mark=1', 'std::opt safe_fp=true'] },
 ])
 const goodRun = runPlans([good.planPath])
 for (const [index, args] of goodShapes.entries()) {

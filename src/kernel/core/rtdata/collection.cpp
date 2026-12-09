@@ -163,7 +163,6 @@ void Table::print(std::ostream &os, const type::Type *type) const {
 }
 
 // Nothing derives from the address of a table.
-void Table::onMoved() {}
 
 void Table::updateRefs(const RefRelocator &relocate, const type::Type *type) {
     const CollectionType *collType = type::asCollectionType(type);

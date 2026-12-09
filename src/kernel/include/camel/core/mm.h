@@ -73,11 +73,6 @@ void noteGraphVersionCount(size_t versions);
 /// `std::profile gc_stats=...`.
 void reportBlockUsage(std::ostream &os);
 
-/// Which collector the auto space runs.
-enum class CollectorMode {
-    MarkSweep,    // Non-moving mark-sweep: every object keeps its address (--gc mark-sweep).
-    Generational, // Young objects are copied (they move); old ones are marked and swept. Default.
-};
 
 /// Asks for the allocator's statistics at exit, the way `std::profile gc_stats=<level>` does:
 /// 1 prints one line of pacing statistics and the occupancy of the spaces, 2 also prints one
@@ -102,26 +97,11 @@ void enableBlockTrace(bool on);
 /// the only thing that reads it (camel/core/mm/block.h, blockTraceAtPeak).
 bool blockTraceEnabled() noexcept;
 
-/// Selects the collector for this process. It has to be called before the auto space is first
-/// used (the spaces are laid out once); it returns false, and changes nothing, when that has
-/// already happened.
-bool selectCollectorMode(CollectorMode mode);
-
-/// The collector the auto space runs, or will run when it is first used.
-CollectorMode collectorMode();
-
-/// "mark-sweep" / "generational", and the reverse (nullopt for anything else).
-const char *collectorModeName(CollectorMode mode);
-std::optional<CollectorMode> parseCollectorMode(std::string_view text);
-
-/// How the allocator is sized: the collector's spaces and the block space's first segment. A zero
-/// is "the default", the meaning these numbers have always had (`--gc nursery_mb`,
-/// `promotion_age`, `large_threshold_kb`, `large_budget_mb`,
-/// `growth_percent`, `heap_limit_mb`, `--spaces segment_kb`).
+/// How the allocator is sized: the collected spaces and the block space's first segment. A zero
+/// is "the default", the meaning these numbers have always had (`--gc large_threshold_kb`,
+/// `large_budget_mb`, `growth_percent`, `heap_limit_mb`, `--spaces segment_kb`).
 struct AllocatorSizing {
-    size_t nurseryMb        = 0; // the birth space, default 64 MB
-    size_t promotionAge     = 0; // minor collections before promotion, default 4 (1 to 15)
-    size_t largeThresholdKb = 0; // what counts as a large object, default 64 KB (4 KB mark-sweep)
+    size_t largeThresholdKb = 0; // what counts as a large object, default 4 KB
     size_t largeBudgetMb =
         0; // the floor of the large-object bytes between collections, default 64 MB
     size_t growthPercent     = 0; // growth of the large-object space above the floor, default 400 %
@@ -132,22 +112,16 @@ struct AllocatorSizing {
     size_t permSpaceLimitMb  = 0; // the permanent space's limit (--spaces perm_mb)
 };
 
-/// Selects the sizing for this process. Like `selectCollectorMode`, it has to be called before
-/// the auto space is first used and returns false when that has already happened.
+/// Selects the sizing for this process. It has to be called before the auto space is first used
+/// and returns false when that has already happened.
 bool selectAllocatorSizing(const AllocatorSizing &sizing);
 
 /// What a run asks the collector to do beyond collecting: the stress collection and the readings
 /// (`--gc-stress`, `--gc-check`). They are what was set from the environment, made settable
 /// before the heap exists.
 struct AllocatorChecks {
-    /// Which collection a stress point performs.
-    enum class Stress { None, Minor, Major, Both };
-
-    Stress stress                 = Stress::None;
     size_t stressEveryAllocations = 0; // collect every N allocations (0: never)
     size_t stressEverySafepoints  = 0; // collect every N safepoints (0: never)
-    bool logMoves = false;             // a line per moved object; a count when the program stops
-    bool poison                   = false; // write over the from-space at every safepoint
     bool verifyBefore             = false; // check the invariants before a collection
     bool verifyAfter              = false; // ... and after
     bool markCheck                = false; // compare the cleared marks with the graph space
@@ -157,18 +131,6 @@ struct AllocatorChecks {
     // reclaimed by counting, which is what a `Ref<T>` box is (`--gc-check foreign`).
     bool printForeignResources    = false; // print the counted blocks at exit
 };
-
-/// What the collector has moved so far: the objects it relocated and how many of them went to the
-/// elder space. A value that does not move is the answer a run wants (`--gc kind=mark-sweep`, and
-/// the direction the value representation is going): zero here says no address a program could
-/// hold was invalidated, which is the property a moving generation is the only thing to break.
-/// `--gc-check moves` prints this when the program stops; the per-object lines a run may want are
-/// the logging side of the same switch (`AllocatorChecks::logMoves`).
-struct MovementStats {
-    uint64_t moved    = 0;
-    uint64_t promoted = 0;
-};
-MovementStats movementStats();
 
 /// The checks this process selected, as the run asked for them: the reading side of
 /// `selectAllocatorChecks`, for the one place that reports at exit.

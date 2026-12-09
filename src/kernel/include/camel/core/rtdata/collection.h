@@ -96,7 +96,7 @@ class Table final : public Object {
         camel::core::mm::IAllocator &allocator, const type::Type *type,
         bool deep = false) const override;
     void print(std::ostream &os, const type::Type *type) const override;
-    void onMoved() override;
+
     void updateRefs(const RefRelocator &relocate, const type::Type *type) override;
 
   private:
