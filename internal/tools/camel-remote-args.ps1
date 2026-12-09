@@ -309,9 +309,22 @@ function Get-CamelNotBuiltState {
         [switch]$BuildFailed,
         [int]$BuildExit = -1,
         [switch]$Cancelled,
+        [switch]$CancelledByRequest,
         [switch]$NotRequested,
         [string]$CheckoutHeld = ''
     )
+    if ($CancelledByRequest) {
+        # The run answered a stop request that a `-Cancel` wrote for it. This is not a failed run and
+        # not a reading: it is the run's own answer to the request, and `cancelled` is its own word --
+        # `build-cancelled` is the other case, a run that ended without finishing a build while nobody
+        # asked it to. The two are kept apart because a reader of the panel decides with the word
+        # whether somebody asked (and may re-run) or something went wrong on its own.
+        return @{
+            State    = 'cancelled'
+            Phase    = 'cancelled'
+            Sentence = 'state=cancelled: this run was asked to stop (-Cancel wrote the request naming it) and it stopped itself before it finished, so nothing here is a reading'
+        }
+    }
     if ($CheckoutHeld) {
         # The run did not start: the host refused it because another run holds the resource, and this
         # run either did not ask to wait for it or waited out its deadline. `noslot` is the reading of
