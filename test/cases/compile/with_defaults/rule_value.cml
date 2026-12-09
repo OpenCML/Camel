@@ -6,7 +6,8 @@
  * expression, whether or not anything calls it.
  */
 
-import rules
+import { Rule } from rewrite
+import { int_distribute } from rules
 
 with <rules: Rule[] = [int_distribute]>
 func passit::<F>(f: F) => F! when is_function::<F>() {
