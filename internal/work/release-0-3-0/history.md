@@ -1009,3 +1009,15 @@ C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `pre
 - **`each`/`race` 在 8 线程下的崩溃有了确定性复现**（`lane-prl-each-race`，并入 `task-154`）：**Debug + 8 线程 prl 100% abort（0.2 s、7/7）**，`Frame::get<slot_t>` 读未初始化动态槽 `idx = 1`（`core/context/frame.h:156` 的 `EXEC_WHEN_DEBUG` 守卫）；`--threads 1` 全过；`linear`/`blocking_leaves`/`bytecode` 三种开关**照样 abort** ⇒ 与等待、交接、线性无关；同趟 `race_counts_the_rounds_it_starts.prl`、`find_counts_the_rounds_it_starts.prl` **同因**。Release 不检查该守卫 ⇒ 读到槽残留（多数无害、偶尔野指针）⇒ 今晚那条 SIGSEGV/SIGSEGV/SIGABRT 三连有了统一解释。决策者裁定：照发（已有卡的旧崩溃随卡带着发），并**给晋级加一组 Debug 读数**（prl 的 each/race/find，`task-301`）——Release 闸门看不到的崩溃，由 Debug 守卫兜。
 - **尖上的存量红清了一条**（`lane-ssa-tail`，`task-288`）：`check-std-includes` **不在合并批守卫集**里 ⇒ 红了几天没人看。五个 `transpose/members/*.cpp` 补 14 个标准头（**逐行核过、无一行进共享头**），`1490 files, every standard header used is reached through its includes` exit 0。由此量出**裁定与代码对不上**：`D-1207-389`/`D-1207-401` 说“13 项静态检查进晋级”，而 `release-gate.mjs` 的 `STATIC_CHECKS` 确有 13 项、入口 `camel-remote.ps1 -Gate static`，**但 `promote.mjs` 里 `static` 命中 0 次** ⇒ 晋级今天不读它们（开卡 `task-298`）。
 - 保洁：六张已完成的卡当场清出（内容都已验收、落在尖上），为发布表里 P1 的六件事腾出卡位；板子满不挡派工，先记这一笔再清。
+
+### 2026-12-09 16:00–17:00（协调者） 一批删除型落尖、两条判据换了量具、一条树被两条车道共用
+
+- **`435` 落尖**（`e097fad952`，`builds 1 / 564.5 s`）：`52 of 105` 文件真编译，其余 53 个是测试/计划/文档，批日志写清差集，**"没漏判"因此是一个读数而不是一句结论**。`moved-entries` **`8210 → 8055`（156 removed / 1 added）**——**map 第一次变小，是删除型批**，`before` 比 `after` 大不是算错。
+- **落尖核对的口径补了半句**：判"合进去了"看**非生成物**的 `git diff <落尖> <枝头>` 为空即可，**生成物必然不同**（`ast_hashes.txt`、`coverage-table.json` 归合并位在宿主按"要推的树"重算，枝上那份是旧的）。与今晚上过的两处同类（`^{tree}` 相等、换底后 `^{tree}` 相等）是同一条：**判据要指向被证明的那件事本身**。
+- **`437` 落尖**（`08775405a8`，6 of 6 进构建）：它的 2 条红与 `internal/reports` 里两条已登记红**逐字相同**——"不是它变绿了，是两条旧红一字不差"。
+- **`426` 落尖**（`b0f06681`）：`map` 就是 `each`、结果按位置交付，`map_effects_reach_every_round` 断言这一点。`map_chunks` 记"按车道读数绿"，另起一行"协调者记着红，差异归卡面，本批不下'修好了'"。
+- **一条树被两条车道共用**：`lane-slimming` 与 `lane-editview` 同时在 `promote-no-wallclock` 里；证据是树的 `HEAD` 变成 `core-operator-uri`、`porcelain` 非空、三个被改文件 mtime 比取读数早 43 秒。处置：`promote-no-wallclock` 归 editview 独占，slimming 分到 `escape-shape`（进树前核三条：`toplevel`、`porcelain` 空、`worktree list` 指认）。**由此立一条：一条车道 = 一棵树；树的 `HEAD` 换了枝就是信号，见到就停、先报。**
+- **纯字节一致的改名提交不进去**：pre-commit 会对"新出现"的 `.cpp` 跑 clang-format；若重排后与上一版逐字节相同，钩子判 `the staged tree is identical to the tree before this commit` 并拒收空提交 ⇒ **改名必然带少量格式化差异**（本次 13 行，2 文件 +10/−9、`rename … (97%)`）。交回里必须写明差异来自钩子。
+- **僵尸 run**：`interrupt_agent` 只停会话、不停远端 run。宿主侧目录最后一笔写入 16:00:32、此后 34 分钟无写入 ⇒ 它当场就死了；面板报的 `buildSeconds 531` **是旧相位文件的滞后读数**（若真活到那时应是 ~2000 s）。`--is-ancestor` 逐条确认 `437`/`426`/`435` 都在尖上、回退型提交不在 ⇒ **没用强推、没出事**。
+- **两条判据换了量具**（决策者裁定）：`412` 不再比时间（比值也是两个计时），改 **`inspect --copies`/分配计数**量 `n` 与 `2n`：修前复制元素数随 n 平方涨、修后线性涨，加"每轮追加不新建数组"计数为 0，四后端同判据；值表示 V7 只用**分配次数与字节数**（确定量，构建机上量），**墙钟整格写"未量：工作站无此构建"**，等装机里程碑再一次性补对照。
+- **我自己的一处错**：曾把"安静窗口 = `load<12` 且无 `building` 相位"当作可得的前提。31 格实测 `building=0` 出现 12 次、`load<12` **一次也没有**（min 20.62/中位 33.01）——**判据的前提没人量过**。同类今晚已是第三次（`^{tree}` 相等、2 分钟无 active run）：**先核前提，再核判据。**
