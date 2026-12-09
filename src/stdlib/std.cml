@@ -254,14 +254,8 @@ namespace gc {
     /// Runs the view-escape self-test of the allocator.
     export func views_escape::<F>(f: F) => F! when is_function::<F>()
     
-    /// Prints the allocator's remembered set.
-    export func remembered_set::<F>(f: F) => F! when is_function::<F>()
-    
     /// Prints the allocator's foreign resources.
     export func foreign_resource::<F>(f: F) => F! when is_function::<F>()
-    
-    /// Runs the allocator's poison check.
-    export func poison::<F>(f: F) => F! when is_function::<F>()
     
     /// Traces a tuple value whose type declares more members than the value has, and stops: the
     /// collector trusts the type's count, so a value that disagrees is a memory-safety bug. Two halves,
