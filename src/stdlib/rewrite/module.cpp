@@ -67,6 +67,7 @@
 #include "src/stdlib/std/nvm/nodevm.h"
 #include "verify/translate.h"
 
+#include "registrations.gen.h"
 #include <algorithm>
 #include <bit>
 #include <chrono>
@@ -5193,9 +5194,7 @@ class RewriteModule final : public BuiltinModule {
     bool load() override {
         if (loaded_)
             return true;
-        context_->registerExecutorFactory("rewrite", [ctx = context_]() {
-            return std::make_shared<RewriteExecutor>(ctx);
-        });
+        ::camel::registrations::rewrite::installExecutorFactories(context_);
         // The readers are pure, and so is what builds a rule: making a rule value changes nothing
         // outside the program. The makers and `fact` are declared below with the fact that
         // keeps a pass from folding them, which is a different question from the effect.
@@ -5278,3 +5277,9 @@ CAMEL_PASS_KERNEL(
 extern "C" Module *camel_module_create_rewrite(Context *ctx) {
     return new RewriteModule(ctx->shared_from_this());
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(rewrite, "rewrite", [](::camel::core::context::context_ptr_t ctx) {
+    return std::make_shared<RewriteExecutor>(ctx);
+});

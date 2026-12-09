@@ -96,6 +96,23 @@ export const GUARDS = [
         'check-pass-kernel-registrations',
         'pass kernels registered by an object constructed while the library loads',
     ],
+    // Executor factories: a module's factory was a call in its `load`, naming the protocol where it
+    // was written; the macro `CAMEL_EXECUTOR_FACTORY` and the unit's generated table are what replaced
+    // that (split design, S2). The number is the count of calls still naming their protocol at the
+    // call site, so zero is the whole invariant and a baseline of 0 makes any arrival a new finding.
+    [
+        'check-executor-factory-registrations',
+        'executor factories registered by a call that names its protocol at the call site',
+    ],
+    // Built-in module factories: the standard library's entry entered each module with a write on
+    // the kernel's table, its protocol written there; the macro `CAMEL_BUILTIN_MODULE` and the
+    // unit's generated table are what replaced that (split design, S2). The number is the count of
+    // writes still naming their protocol at the write, so zero is the whole invariant and a baseline
+    // of 0 makes any arrival a new finding.
+    [
+        'check-builtin-module-registrations',
+        'built-in module factories entered by a write that names its protocol at the write',
+    ],
     // The kinds of a plan item in the parallel scheduler's walk: each has to say, in its case body,
     // what it does about the GC region -- leave it, take a safepoint, or hold it on purpose. Zero is
     // the whole invariant, so a kind added without an answer is a new finding (the one gap this

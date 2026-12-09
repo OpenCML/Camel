@@ -35,6 +35,7 @@
 #include "camel/execute/function_call.h"
 #include "camel/execute/pass/opt.h"
 
+#include "registrations.gen.h"
 #include <array>
 #include <memory>
 #include <string>
@@ -67,11 +68,7 @@ class JitModule final : public BuiltinModule {
         if (loaded_) {
             return true;
         }
-        context_->registerExecutorFactory("jit", [ctx = context_]() -> executor_ptr_t {
-            return std::make_shared<Executor>(
-                ctx,
-                std::unordered_map<std::string, operator_t>{{"exec", &jitExecKernel}});
-        });
+        ::camel::registrations::jit::installExecutorFactories(context_);
         // The effect of `jit:exec` is the effect of the function it was given (design
         // principles 3.3,
         // `ResourceSpec::functionOperand`): a call of a pure function touches nothing, a call of
@@ -204,3 +201,11 @@ extern "C" camel::core::module::Module *
 camel_module_create_jit(camel::core::context::Context *ctx) {
     return new camel::jit::JitModule(ctx->shared_from_this());
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(jit, "jit", [](::camel::core::context::context_ptr_t ctx) {
+    return std::make_shared<Executor>(
+        ctx,
+        std::unordered_map<std::string, operator_t>{{"exec", &camel::jit::jitExecKernel}});
+});

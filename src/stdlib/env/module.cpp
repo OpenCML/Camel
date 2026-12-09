@@ -15,6 +15,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/operator_traits.h"
 #include "executor.h"
+#include "registrations.gen.h"
 
 using namespace camel::core::context;
 using namespace camel::core::module;
@@ -26,7 +27,7 @@ module_ptr_t EnvModule::create(context_ptr_t ctx) { return std::make_shared<EnvM
 bool EnvModule::load() {
     if (loaded_)
         return true;
-    context_->registerExecutorFactory("env", [ctx = context_]() { return createEnvExecutor(ctx); });
+    ::camel::registrations::env::installExecutorFactories(context_);
     // The purity of every operator (design principles 3.3).
     camel::core::OperatorTable::instance().declare(
         "env",
@@ -53,3 +54,7 @@ bool EnvModule::load() {
 extern "C" {
 Module *camel_module_create_env(Context *ctx) { return new EnvModule(ctx->shared_from_this()); }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(env, "env", createEnvExecutor);

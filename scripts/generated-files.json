@@ -82,13 +82,385 @@
             "file": "src/stdlib/std/registrations.gen.h",
             "regenerate": "node scripts/gen-registrations.mjs",
             "check": "node scripts/gen-registrations.mjs --check",
-            "from": "the CAMEL_GRAPH_CALLER macros under src/stdlib/std"
+            "from": "the CAMEL_GRAPH_CALLER and CAMEL_EXECUTOR_FACTORY macros under src/stdlib/std"
         },
         {
             "file": "src/stdlib/std/registrations.gen.cpp",
             "regenerate": "node scripts/gen-registrations.mjs",
             "check": "node scripts/gen-registrations.mjs --check",
-            "from": "the CAMEL_GRAPH_CALLER macros under src/stdlib/std"
+            "from": "the CAMEL_GRAPH_CALLER and CAMEL_EXECUTOR_FACTORY macros under src/stdlib/std"
+        },
+        {
+            "file": "src/stdlib/env/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/env"
+        },
+        {
+            "file": "src/stdlib/env/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/env"
+        },
+        {
+            "file": "src/stdlib/str/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/str"
+        },
+        {
+            "file": "src/stdlib/str/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/str"
+        },
+        {
+            "file": "src/stdlib/time/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/time"
+        },
+        {
+            "file": "src/stdlib/time/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/time"
+        },
+        {
+            "file": "src/stdlib/autodiff/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/autodiff"
+        },
+        {
+            "file": "src/stdlib/autodiff/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/autodiff"
+        },
+        {
+            "file": "src/stdlib/bytes/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/bytes"
+        },
+        {
+            "file": "src/stdlib/bytes/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/bytes"
+        },
+        {
+            "file": "src/stdlib/ckpt/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/ckpt"
+        },
+        {
+            "file": "src/stdlib/ckpt/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/ckpt"
+        },
+        {
+            "file": "src/stdlib/debug/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/debug"
+        },
+        {
+            "file": "src/stdlib/debug/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/debug"
+        },
+        {
+            "file": "src/stdlib/dup_probe/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/dup_probe"
+        },
+        {
+            "file": "src/stdlib/dup_probe/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/dup_probe"
+        },
+        {
+            "file": "src/stdlib/fs/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/fs"
+        },
+        {
+            "file": "src/stdlib/fs/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/fs"
+        },
+        {
+            "file": "src/stdlib/graph/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/graph"
+        },
+        {
+            "file": "src/stdlib/graph/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/graph"
+        },
+        {
+            "file": "src/stdlib/hash/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/hash"
+        },
+        {
+            "file": "src/stdlib/hash/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/hash"
+        },
+        {
+            "file": "src/stdlib/io/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/io"
+        },
+        {
+            "file": "src/stdlib/io/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/io"
+        },
+        {
+            "file": "src/stdlib/jit/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/jit"
+        },
+        {
+            "file": "src/stdlib/jit/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/jit"
+        },
+        {
+            "file": "src/stdlib/json/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/json"
+        },
+        {
+            "file": "src/stdlib/json/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/json"
+        },
+        {
+            "file": "src/stdlib/laws/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/laws"
+        },
+        {
+            "file": "src/stdlib/laws/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/laws"
+        },
+        {
+            "file": "src/stdlib/math/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/math"
+        },
+        {
+            "file": "src/stdlib/math/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/math"
+        },
+        {
+            "file": "src/stdlib/nn/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/nn"
+        },
+        {
+            "file": "src/stdlib/nn/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/nn"
+        },
+        {
+            "file": "src/stdlib/onnx/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/onnx"
+        },
+        {
+            "file": "src/stdlib/onnx/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/onnx"
+        },
+        {
+            "file": "src/stdlib/process/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/process"
+        },
+        {
+            "file": "src/stdlib/process/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/process"
+        },
+        {
+            "file": "src/stdlib/pyplot/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/pyplot"
+        },
+        {
+            "file": "src/stdlib/pyplot/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/pyplot"
+        },
+        {
+            "file": "src/stdlib/python/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/python"
+        },
+        {
+            "file": "src/stdlib/python/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/python"
+        },
+        {
+            "file": "src/stdlib/random/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/random"
+        },
+        {
+            "file": "src/stdlib/random/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/random"
+        },
+        {
+            "file": "src/stdlib/re/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/re"
+        },
+        {
+            "file": "src/stdlib/re/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/re"
+        },
+        {
+            "file": "src/stdlib/rewrite/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/rewrite"
+        },
+        {
+            "file": "src/stdlib/rewrite/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/rewrite"
+        },
+        {
+            "file": "src/stdlib/sim/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/sim"
+        },
+        {
+            "file": "src/stdlib/sim/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/sim"
+        },
+        {
+            "file": "src/stdlib/state/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/state"
+        },
+        {
+            "file": "src/stdlib/state/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/state"
+        },
+        {
+            "file": "src/stdlib/tensor/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/tensor"
+        },
+        {
+            "file": "src/stdlib/tensor/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/tensor"
+        },
+        {
+            "file": "src/stdlib/test_support/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/test_support"
+        },
+        {
+            "file": "src/stdlib/test_support/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/test_support"
+        },
+        {
+            "file": "src/stdlib/this/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/this"
+        },
+        {
+            "file": "src/stdlib/this/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/this"
+        },
+        {
+            "file": "src/stdlib/tiles/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/tiles"
+        },
+        {
+            "file": "src/stdlib/tiles/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/tiles"
+        },
+        {
+            "file": "src/stdlib/transforms/registrations.gen.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/transforms"
+        },
+        {
+            "file": "src/stdlib/transforms/registrations.gen.cpp",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/stdlib/transforms"
         },
         {
             "file": "internal/reports/README.md",

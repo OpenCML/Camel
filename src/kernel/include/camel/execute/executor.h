@@ -68,6 +68,31 @@ void setPassCallOperator(operator_t op);
 using executor_ptr_t     = std::shared_ptr<Executor>;
 using executor_factory_t = std::function<executor_ptr_t()>;
 
+/// An executor factory, registered by its unit's install entry and not while the library loads.
+///
+/// A factory written as a bare call in a module's `load` is tied to no table a reader can
+/// enumerate, and a static link takes only the object files something references: a module's own
+/// source can be dropped, and the protocol it answers then has no executor at all -- no error, no
+/// entry, a call that fails somewhere else.
+///
+/// This macro defines a function, and nothing runs at load time. `scripts/gen-registrations.mjs`
+/// collects every use of it into the unit's `registrations.gen.*` table, and the unit's entry calls
+/// `installExecutorFactories` while it loads, so a protocol appears exactly when its module loads.
+/// The macro is the whole of the fact: there is no second list to keep in step, and a factory whose
+/// macro the table does not carry is a check failure rather than a protocol that quietly has no
+/// executor.
+///
+///     CAMEL_EXECUTOR_FACTORY(env, "env", createEnvExecutor);
+///
+/// `make` is called with the context the executor is built for, and `protocol` is the one it
+/// answers.
+#define CAMEL_EXECUTOR_FACTORY(name, protocol, make)                                               \
+    namespace camel::executor_factories {                                                          \
+    void camelExecutorFactory_##name(::camel::core::context::context_ptr_t ctx) {                  \
+        ctx->registerExecutorFactory(protocol, [ctx]() { return make(ctx); });                     \
+    }                                                                                              \
+    }
+
 /// A factory for a protocol's executor that is registered once for the process and takes the
 /// context it is building the executor for: a module's own registration captures its context (it
 /// runs inside that context's load), while a protocol the runtime itself answers is registered

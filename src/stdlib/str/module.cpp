@@ -16,6 +16,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/operator_traits.h"
 #include "executor.h"
+#include "registrations.gen.h"
 
 using namespace camel::core::context;
 using namespace camel::core::module;
@@ -27,7 +28,7 @@ module_ptr_t StrModule::create(context_ptr_t ctx) { return std::make_shared<StrM
 bool StrModule::load() {
     if (loaded_)
         return true;
-    context_->registerExecutorFactory("str", [ctx = context_]() { return createStrExecutor(ctx); });
+    ::camel::registrations::str::installExecutorFactories(context_);
     // Every operator of this module is a function of its arguments. The purity is a fact of the
     // implementation, so it stays here; the signatures are the declaration module's.
     camel::core::OperatorTable::instance().declare(
@@ -46,3 +47,7 @@ bool StrModule::load() {
 extern "C" {
 Module *camel_module_create_str(Context *ctx) { return new StrModule(ctx->shared_from_this()); }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(str, "str", createStrExecutor);

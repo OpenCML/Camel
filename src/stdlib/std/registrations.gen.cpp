@@ -18,4 +18,18 @@ namespace camel::registrations::std {
     return graphCallerCount();
 }
 
+::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx) {
+    ::camel::executor_factories::camelExecutorFactory_prelude(ctx);
+    ::camel::executor_factories::camelExecutorFactory_array(ctx);
+    return executorFactoryCount();
+}
+
+::std::size_t installBuiltinModuleFactories() {
+    ::camel::builtin_modules::camelBuiltinModule_globals();
+#ifndef NDEBUG
+    ::camel::builtin_modules::camelBuiltinModule_profiler();
+#endif
+    return builtinModuleFactoryCount();
+}
+
 } // namespace camel::registrations::std

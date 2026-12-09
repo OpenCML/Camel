@@ -30,6 +30,7 @@
 #include "camel/utils/log.h"
 
 #include "src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.h"
+#include "src/stdlib/std/registrations.gen.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -2242,17 +2243,15 @@ bool GlobalsBuiltinModule::load() {
     // pass kernel already filed, and this module's load is what files them. The executor they are
     // answered from is the runtime's own registration, handed over at install time.
     declareStdPassCallTraits();
-    context_->registerExecutorFactory("", [ctx = context_]() {
-        return BasicBuiltinExecutor::create(ctx);
-    });
+    // The two protocols this module answers, `""` and `array`, registered from the table generated
+    // macros (`registrations.gen.cpp`) registers them here, so they appear when this module loads
+    // and not when `std` installs.
+    ::camel::registrations::std::installExecutorFactories(context_);
     // The native operators of `array`, the library written in Camel (`stdlib/array.cml`). A
     // module that has bodies cannot also be a `.cmo` module of the same name: the compiler
     // would read `array.cml` as a declaration module and reject the bodies. So the kernels are
     // built into libcamel (`builtin/operators/array.cpp`), and this module answers them on the
     // `array` protocol; the body-less declarations in `array.cml` are their signatures.
-    context_->registerExecutorFactory("array", [ctx = context_]() {
-        return std::make_shared<Executor>(ctx, getArrayOpsMap());
-    });
     declareArrayOperatorFacts();
 
     // The type `Error` of the prelude's declaration file (`export type Error`).
@@ -2260,3 +2259,12 @@ bool GlobalsBuiltinModule::load() {
     loaded_ = true;
     return true;
 }
+
+// The two executor factories of this block: the table generated from these macros registers the
+// protocols when this module loads, and nothing here runs while the library loads.
+CAMEL_EXECUTOR_FACTORY(prelude, "", [](::camel::core::context::context_ptr_t ctx) {
+    return BasicBuiltinExecutor::create(ctx);
+});
+CAMEL_EXECUTOR_FACTORY(array, "array", [](::camel::core::context::context_ptr_t ctx) {
+    return std::make_shared<Executor>(ctx, getArrayOpsMap());
+});

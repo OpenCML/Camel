@@ -35,9 +35,10 @@
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
 
+#include "registrations.gen.h"
 #include <algorithm>
-#include <utility>
 #include <string>
+#include <utility>
 
 using namespace camel::core::context;
 using namespace camel::core::module;
@@ -118,9 +119,7 @@ bool TransformsModule::load() {
     if (loaded_) {
         return true;
     }
-    context_->registerExecutorFactory("transforms", [ctx = context_]() -> executor_ptr_t {
-        return std::make_shared<TransformsExecutor>(ctx);
-    });
+    ::camel::registrations::transforms::installExecutorFactories(context_);
     loaded_ = true;
     return true;
 }
@@ -130,3 +129,9 @@ Module *camel_module_create_transforms(Context *ctx) {
     return new TransformsModule(ctx->shared_from_this());
 }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(transforms, "transforms", [](::camel::core::context::context_ptr_t ctx) {
+    return std::make_shared<TransformsExecutor>(ctx);
+});
