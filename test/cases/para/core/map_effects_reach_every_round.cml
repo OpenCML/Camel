@@ -1,0 +1,35 @@
+/**
+ * `map` and `filter` on an array and on a range, with an element function that has an effect: the
+ * rounds are not ordered one against another, yet every round's effect happens exactly once, and
+ * the result is by position -- the value round `i` produced is the element at index `i`. The count
+ * is what says the effect reached every round; the array is what says the positions are the
+ * rounds'. Neither depends on the back end or on how many threads run it.
+ */
+
+import state
+
+func counted::<T>(x: T, seen: state::Ref<int>, n: int) => T sync {
+    state::fetch_add(seen, n)
+    return x
+}
+
+func main() {
+    let seen = state::ref(0)
+    let xs = [1, 2, 3, 4]
+
+    let doubled = xs->map<func (x: int) => int { counted(x, seen, 1) * 2 }>
+    println<'map rounds = {}'>(state::get(seen))
+    println(doubled)
+
+    let kept = xs->filter<func (x: int) => bool { counted(x, seen, 1) % 2 == 0 }>
+    println<'filter rounds = {}'>(state::get(seen))
+    println(kept)
+
+    let shifted = (0 .. 4)->map<func (i: int) => int { counted(i, seen, 1) + 10 }>
+    println<'range map rounds = {}'>(state::get(seen))
+    println(shifted)
+
+    let odd = (0 .. 6)->filter<func (i: int) => bool { counted(i, seen, 1) % 2 == 1 }>
+    println<'range filter rounds = {}'>(state::get(seen))
+    println(odd)
+}
