@@ -1,9 +1,9 @@
 /**
  * The same arms rule with a kernel that agrees with its body — the shape the array reductions
- * need (the kernel and the Camel body compute the same thing). `add_kernel::<T>` names
- * `std:op/add_i`, which computes on `i32`, and its own condition narrows it to that element type,
- * so `add<i32>` takes the kernel and `add<int>` has no executor and runs the body
- * `a - (0 - b)`; both are 42.
+ * need (the kernel and the Camel body compute the same thing). The function lives in
+ * `test_support`, where its body is `a - (0 - b)` and its kernel is the add narrowed to `i32` by
+ * that module's own condition: `add<i32>` takes the kernel and `add<int>` has no executor and runs
+ * the body; both are 42.
  *
  * Because the two paths agree, the value is the same whichever one a run takes, and
  * `test::expand_definitions` — which expands OPERs of operators that declare a `Definition`, and
@@ -11,27 +11,12 @@
  * as well, having expanded no kernel.
  */
 
-/// The element type the kernel implements: `i32` alone (design principles 4.4 on a body-less
-/// declaration, 10.4 on the body of an instance with no executor).
-func is_armed::<T>() => bool {
-    return match type T {
-        case i32 => true
-        case _ => false
-    }
-}
-
-#op('std:op/add_i')
-func add_kernel::<T>(a: T, b: T) => T when is_armed::<T>()
-
-#impl(add_kernel)
-func add::<T>(a: T, b: T) => T {
-    return a - (0 - b)
-}
+import { impl_kernel_arms_agreement } from test_support
 
 func main() sync {
     let x: i32 = 19
     let y: i32 = 23
-    let armed = add(x, y)
-    let body = add(19, 23)
+    let armed = impl_kernel_arms_agreement(x, y)
+    let body = impl_kernel_arms_agreement(19, 23)
     'armed={} body={}'->format<armed, body>->println
 }

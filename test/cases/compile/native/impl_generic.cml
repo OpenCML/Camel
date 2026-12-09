@@ -1,40 +1,29 @@
 /**
  * `#impl` on a generic function ("泛型函数可以带 `#impl`").
- * The kernel is a body-less declaration of the same module, and which executor an instance gets
- * is decided when the instance is made (: one operator, per-type executors).
+ * The kernel is a body-less declaration of the module that implements the operator, and which
+ * executor an instance gets is decided when the instance is made (: one operator, per-type
+ * executors).
  *
- * `at` declares its kernel with the function's own type parameters, so every instance of it has
- * an executor: `at([7, 8, 9], 0)` is one OPER of `std:op/idx_arr`.
+ * `impl_generic_add` declares its kernel with the function's own type parameters, so every instance
+ * of it has an executor: `impl_generic_add(7, 8)` is one OPER of
+ * `test_support:op/impl_generic_add_l`.
  *
- * `add` declares a kernel with one fixed rule, `(int, int) => int`, so only `add<int>` has an
- * executor: that call is one OPER of `std:op/add_l`, and no node of the body runs. `add<i32>` has
+ * `impl_generic_fixed` declares a kernel with one fixed rule, `(int, int) => int`, so only its
+ * `int` instance has an executor: that call is one OPER of
+ * `test_support:op/impl_generic_fixed_add_l`, and no node of the body runs. Its `i32` instance has
  * no executor (the rule does not accept `i32`), so that instance runs the body — which is the
  * semantics, and gives the same value — through `std:op/sub_i` and `std:op/neg_i`. `std::profile`
- * counts the two paths apart: one `std:op/add_l`, no `std:op/sub_l` at all, and the `i32` body's own
- * operators.
+ * counts the two paths apart: one OPER of each kernel, no `std:op/sub_l` at all, and the `i32`
+ * body's own operators.
  */
 
-#op('std:op/idx_arr')
-func idx_kernel::<T>(xs: T[], i: int) => T
-
-#impl(idx_kernel)
-func at::<T>(xs: T[], i: int) => T {
-    return xs[i]
-}
-
-#op('std:op/add_l')
-func add_kernel(a: int, b: int) => int
-
-#impl(add_kernel)
-func add::<T>(a: T, b: T) => T {
-    return a - (0 - b)
-}
+import { impl_generic_add, impl_generic_fixed } from test_support
 
 func main() sync {
-    let first = at([7, 8, 9], 0)
-    let throughKernel = add(19, 23)
+    let first = impl_generic_add(7, 8)
+    let throughKernel = impl_generic_fixed(19, 23)
     let x: i32 = 19
     let y: i32 = 23
-    let throughBody = add(x, y)
+    let throughBody = impl_generic_fixed(x, y)
     'at={} kernel={} body={}'->format<first, throughKernel, throughBody>->println
 }

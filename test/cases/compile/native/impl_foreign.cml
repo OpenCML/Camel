@@ -1,16 +1,16 @@
 /**
- * `#impl(at)` names a body-less declaration of another module (generic_module): a kernel is the
- * implementation detail of the function that keeps it, so the tag is refused
- * (ImplKernelForeign) rather than reaching into that module's operator.
+ * `#impl(at)` names a body-less declaration of another module (`test_support`): a kernel is the
+ * implementation detail of the function that keeps it, so the tag is refused (ImplKernelForeign)
+ * rather than reaching into that module's operator.
  */
 
-import { at } from generic_module
+import { at } from test_support
 
 #impl(at)
-func first(xs: int[], i: int) => int {
-    return xs[i]
+func first(a: int, b: int) => int {
+    return a + b
 }
 
 func main() sync {
-    first([1, 2, 3], 0)
+    first(1, 2)
 }

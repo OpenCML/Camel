@@ -1,30 +1,24 @@
 /**
- * Two `#impl` functions of one program naming one kernel. A call of a tagged function is one
- * OPER of its kernel and nothing at the call site says which of the bodies it means, so autodiff
- * cannot differentiate it (design principles 10.4): a kernel implements one function.
+ * Two `#impl` bodies of one kernel: `first` is `a * b` and `second` is `a / b`, and both are
+ * semantics of the same divide. A call of a tagged function is one OPER of the kernel with nothing
+ * at the call site saying which body it means; a kernel implements one function (design principles
+ * 10.4), so autodiff refuses at the call rather than take one body's derivative or the kernel's
+ * rule, and the refusal names both functions so the mistake is repairable.
+ *
+ * The kernel and the two bodies live in `test_support`, where a body-less declaration is legal:
+ * sharing one kernel is admitted where the declarations are written, and only the derivative's
+ * question -- which body is the semantics of this call -- has no answer.
  */
 
 import { grad } from autodiff
-
-#op('std:op/div_d')
-func div_kernel(a: float, b: float) => float
-
-#impl(div_kernel)
-func t(a: float, b: float) => float {
-    return a * b
-}
-
-#impl(div_kernel)
-func u(a: float, b: float) => float {
-    return a + b
-}
+import { impl_grad_body_ambiguous_first as first } from test_support
 
 with <a: float>
 func outer(b: float) => float {
-    return t(a, b)
+    return first(a, b)
 }
 
 func main() sync {
     let d = grad(outer)<4.0>(2.0)
-    'diff={}'->format<d>->println
+    'impl_grad_body_ambiguous {}'->format<d>->println
 }

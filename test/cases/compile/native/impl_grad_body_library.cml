@@ -1,31 +1,26 @@
 /**
- * The program of `impl_grad_body.cml` under the library's `grad` (`stdlib/vjp.cml`): the transforms read a
- * call of an `#impl` function as the call of its body, so the derivative is the body's and not the
- * kernel's, as the engine's is. What autodiff differentiates for a direct call of an `#impl` function (design principles
- * 10.4): the body is the semantics and the kernel is the execution, so the derivative is the
- * body's, and the kernel's own registered rule does not take part.
+ * The program of `impl_grad_body.cml` under the library's `grad` (`stdlib/vjp.cml`): the transforms
+ * read a call of an `#impl` function as the call of its body, so the derivative is the body's and
+ * not the kernel's, as the engine's is. What autodiff differentiates for a direct call of an
+ * `#impl` function (design principles 10.4): the body is the semantics and the kernel is the
+ * execution, so the derivative is the body's, and the kernel's own registered rule does not take
+ * part.
  *
- * `t` is `a * b` and is tagged with the `std:op/div_d` kernel. The two are deliberately different
- * functions: the kernel's registered rule for `std:op/div_d` with respect to its first input is
+ * The function lives in `test_support`, where `t` is the body `a * b` and its kernel is the
+ * divide, `test_support:op/impl_grad_body_library_div_d`. The two are deliberately different
+ * functions: the kernel's registered rule for the divide with respect to its first input is
  * `1 / b`, which is 0.5 where the body's derivative is `b`, that is 2.0. `outer` calls `t` by
- * name, so that call is one `std:op/div_d` OPER and the kernel rule is the only rule that could
+ * name, so that call is one OPER of the kernel and the kernel rule is the only rule that could
  * answer for it. `outer_plain` is the same call of the same body without the tag.
  *
- * The forward run proves the kernel really runs: `t(4.0, 2.0)` prints 2.0 (one `std:op/div_d`)
- * where `plain(4.0, 2.0)`, the same body untagged, prints 8.0. The derivatives prove that the
- * reverse pass reads the body: if a call site reached the kernel's rule the first would be 0.5,
- * and if the tag changed the meaning the first and the third would differ.
+ * The forward run proves the kernel really runs: `t(4.0, 2.0)` prints 2.0 (one divide OPER) where
+ * `plain(4.0, 2.0)`, the same body untagged, prints 8.0. The derivatives prove that the reverse
+ * pass reads the body: if a call site reached the kernel's rule the first would be 0.5, and if the
+ * tag changed the meaning the first and the third would differ.
  */
 
 import { grad } from vjp
-
-#op('std:op/div_d')
-func div_kernel(a: float, b: float) => float
-
-#impl(div_kernel)
-func t(a: float, b: float) => float {
-    return a * b
-}
+import { impl_grad_body_library as t } from test_support
 
 func plain(a: float, b: float) => float {
     return a * b

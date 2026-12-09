@@ -1616,7 +1616,6 @@ b89e47a6c51de9c4 ok test/cases/compile/native/env_type.cml
 554e02331923704e ok test/cases/compile/native/fs_declaration_import.cml
 05cc0e948d0de823 ok test/cases/compile/native/fs_type.cml
 6491af79207abf70 ok test/cases/compile/native/generic.cml
-cbac5db1c72baaa9 ok test/cases/compile/native/generic_module.cml
 50ac78ddc0038ddd ok test/cases/compile/native/generic_qualified.cml
 169fa1acf3aabe0d ok test/cases/compile/native/graph_arity.cml
 d4097800507f10b4 ok test/cases/compile/native/graph_constant_arity.cml
@@ -1677,7 +1676,6 @@ d2a4a8853b7a90e5 ok test/cases/compile/native/para_arity.cml
 53b0b3ff1d6062c8 ok test/cases/compile/native/pass_shaped_unimplemented.cml
 e647733b2b70ff83 ok test/cases/compile/native/private.cml
 11f894647f456006 ok test/cases/compile/native/private_import.cml
-b030331496d24214 ok test/cases/compile/native/private_module.cml
 0c13bcf5565e9031 ok test/cases/compile/native/process_arity.cml
 9befb3dc20376f45 ok test/cases/compile/native/process_declaration_import.cml
 45838c7dacb7f910 ok test/cases/compile/native/process_type.cml
