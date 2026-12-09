@@ -1,0 +1,13 @@
+title = "有限区间变计数形式后，vjp 的 split 在缝上读到切线"
+owner = "lane-prl-each"
+stage = "待派"
+since = "2026-12-10T01:46+08:00"
+branches = []
+criteria = [
+  "`compile.transforms / vjp_loop_escape.reads_outer.fvm`（及 `.nvm`）exit 0，打印 `29.0`、`TRANSPOSE function=split_of_jvp_of_read_outer_backward carried=1`、`answer=summed`",
+  "`transpose_loop_escape.names_the_value_one_read.nvm` 与 `transpose_loop_escape.one_value_read_twice_is_one_capture.nvm` 仍绿——它们已按计数形式的 12/13 节点与 2+2 元数钉住，修这条时不许把它们改回 3+3",
+  "修的是变换侧的调用错位，不是放宽判据：`transforms/jvp.cpp` 的缝位置要按被调者的列表形状算，不按固定 `count/2`",
+  "修之前先判性质：这是 `split` 在缝上读切线的真缺陷，还是计数形式那一笔把交付改错了（若是后者，退的是 `finite-range-interval` 的计数形式改动，不算变换缺陷，也不在这里修）",
+]
+links = ["现场读数与卡面：车道交回（基 `5cf45dacc6` 与尖 `6835fc237b` 同一命令、同 `-Jobs 3`，新增红只有这一条、`only at base` 为空）", "设计依据：原则 3.3（有限区间是计数形式，轮数编译期可知）"]
+notes = "前向回路由 `While`（无 iterable）变 `for`（Interval）后，回路/区域的提升签名多一位（`jvp.cpp:1135`、`:5099` 用 `loopHasIterable` 决定 state 从第 1 还是第 0 个 norm 输入起算），`split` 在 `count/2` 处读缝就读到了切线。**出处是推断**（`jvp.cpp:3103-3119` 的注释与 `:3112` 说的正是这条拒绝），未定位到那一个调用。今天两行 stderr 原文：`REINTERP split function=jvp_of_read_outer skip=forward construct=a tangent port uri=- why=the value half reads the tangent of parameter 0, which the forward half does not take` 与 `READING_REFUSAL {\"transform\":\"split\",\"function\":\"jvp_of_read_outer\",\"cause\":\"forward\",\"construct\":\"a tangent port\"}`。"
