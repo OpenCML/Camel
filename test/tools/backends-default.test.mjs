@@ -52,7 +52,7 @@ check(
 check(
     'a change that touches no back end is read on the default back end alone',
     (() => {
-        const answer = backendsForChanges(['docs/test-plans.md', 'src/kernel/runtime/draft.cpp', 'test/cases/linear/fib.cml'])
+        const answer = backendsForChanges(['docs/test-plans.md', 'src/kernel/diagnostics/render.cpp', 'test/cases/linear/fib.cml'])
         return Array.isArray(answer.backends) && answer.backends.length === 1 && answer.backends[0] === defaultName && answer.why === `default (${defaultName})`
     })(),
     JSON.stringify(backendsForChanges(['docs/test-plans.md'])),
@@ -79,6 +79,9 @@ check(
         ['src/stdlib/std/cml/cml.cpp', 'cml'],
         ['src/kernel/execute/executor.cpp', 'exec'],
         ['src/kernel/ops/operator_registry.cpp', 'operators'],
+        ['src/kernel/core/resource_semantics.cpp', 'shared'],
+        ['src/kernel/core/type/composite/func.cpp', 'shared'],
+        ['src/compile/src/module_source.cpp', 'shared'],
     ]
     for (const [file, name] of cases) {
         const answer = backendsForChanges([file])
