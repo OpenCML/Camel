@@ -220,6 +220,25 @@ expect_stdout_contains = ["hook-checker-contract: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
+# The file a rename hides: `git diff --diff-filter=A` does not report a move as an addition, so a
+# headerless file the base tree already holds outside the member paths and a push moves into
+# `scripts/` was never asked about, and the whole-tree job found it afterwards. Three pushes over a
+# fixture whose `scripts/` is the tree's own: a headerless file added, a headerless file the base
+# holds and the push moves in, and a file that carries its header moved the same way -- the flag
+# must not turn that one into a refusal.
+[[tests]]
+name = "selfchecks.hook_header_renames"
+tier = "slow"
+desc = "The push hook's header rule over throwaway repositories: a headerless file added to a member directory is refused, a headerless file the base holds outside the member paths and the push renames into `scripts/` is refused too (read through rename detection the move is one `R` row and the push passes), and a file that carries its header moved the same way passes."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/hook-header-renames.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["hook-header-renames: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
 # The base the moved-entries half of the push hook reads a batch from. It runs the hook's own
 # `--judge-base` and then the checker over what it answered, so both readings the push depends on are
 # this entry's subject: a fast-forward batch that drops an entry with no row is still refused, and a

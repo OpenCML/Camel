@@ -281,6 +281,49 @@ try {
             `exit ${readTraced.status}: ${readTraced.text.trim().slice(0, 2000)}`,
         )
     }
+    // A move writes no line. Read with rename detection a file that only changed path adds nothing;
+    // read without it every line of the file counts as written again, and a comment the file has
+    // carried since before refuses a push that touched none of it.
+    {
+        const carried = `${header}${note(`Held on ${stamp(2026)}.`)}int main(void) { return 0; }\n`
+        const fx = fixture(carried)
+        dir.push(fx.dir)
+        git(fx.dir, 'mv', 'src/a.c', 'src/moved.c')
+        git(fx.dir, 'commit', '--quiet', '-m', 'the file changed path and nothing else')
+        const head = git(fx.dir, 'rev-parse', 'HEAD')
+        const moved = hook(fx, `refs/heads/x ${head} refs/heads/x ${fx.base}`)
+        check(
+            'a file that only changed path writes no line, and the comment it carries does not refuse the push',
+            moved.status === 0 && !/Held on/.test(moved.text),
+            `exit ${moved.status}: ${moved.text.trim().slice(0, 2000)}`,
+        )
+        // The same move with one line edited: the reading is the line that changed, and the comment
+        // the file carried is not one of them.
+        put(fx.dir, 'src/moved.c', `${header}${note(`Held on ${stamp(2026)}.`)}int main(void) { return 1; }\n`)
+        git(fx.dir, 'add', '-A')
+        git(fx.dir, 'commit', '--quiet', '-m', 'the file changed path and one line')
+        const edited = git(fx.dir, 'rev-parse', 'HEAD')
+        const readEdit = hook(fx, `refs/heads/x ${edited} refs/heads/x ${head}`)
+        check(
+            'a move that also edits one line is read on that line, not on the whole file',
+            readEdit.status === 0 && !/Held on/.test(readEdit.text),
+            `exit ${readEdit.status}: ${readEdit.text.trim().slice(0, 2000)}`,
+        )
+        // And a move that also writes a trace still refuses, naming the path it landed at.
+        const fx2 = fixture(cleanBase)
+        dir.push(fx2.dir)
+        git(fx2.dir, 'mv', 'src/a.c', 'src/moved.c')
+        put(fx2.dir, 'src/moved.c', `${cleanBase}${note(`Held on ${stamp(2027)}.`)}`)
+        git(fx2.dir, 'add', '-A')
+        git(fx2.dir, 'commit', '--quiet', '-m', 'the file changed path and wrote a line')
+        const written = git(fx2.dir, 'rev-parse', 'HEAD')
+        const readWritten = hook(fx2, `refs/heads/x ${written} refs/heads/x ${fx2.base}`)
+        check(
+            'a move that also writes a trace is still refused, and names the path it landed at',
+            readWritten.status === 1 && /Held on/.test(readWritten.text) && /src\/moved\.c/.test(readWritten.text),
+            `exit ${readWritten.status}: ${readWritten.text.trim().slice(0, 2000)}`,
+        )
+    }
     // A branch based before a published commit that carries a trace, and that merged that commit in:
     // the fresh commits stand on two boundaries, and a diff from either one reads the other side as
     // written again. Each commit is read against its own first parent.

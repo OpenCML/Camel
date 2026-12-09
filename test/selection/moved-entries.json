@@ -3444,5 +3444,11 @@
         "plan": "test/plans/feat/effects/function_value_clause.plan.toml",
         "added": true,
         "why": "The clause a position writes bounds the value only where the position is `pure`, which asks for no write at all: a function value whose type writes `clock` is still refused there as one no signature accepts, and `err_pure_parameter_write.cml` refuses a module-state writer the same way, so this entry is the clock half of the boundary the open-clause rule must not cross."
+      },
+      {
+        "new": "tools.selfchecks/selfchecks.hook_header_renames",
+        "plan": "test/plans/feat/tools/selfchecks.plan.toml",
+        "added": true,
+        "why": "A self-test for the hook rule that a move must not carry a headerless file past the header check: no earlier entry starts a hook fixture in which a rename adds a file at its new path, so it has no source. It is red until the hook reads a rename as an addition at the path the file lands on."
       }      ]
 }
