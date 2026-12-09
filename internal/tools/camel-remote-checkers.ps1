@@ -23,6 +23,12 @@ function Get-CamelCheckerProblem {
     if ([string]::IsNullOrWhiteSpace([string]$Spec.script)) {
         return "checker '$Name' has a row with no script, so its command would be an interpreter reading standard input"
     }
+    # A check that does not decide the run is an exemption, and an exemption without a sentence is a
+    # check nobody can argue with: the reason is what the summary shows beside the row, so a reader of
+    # a green run can tell a reading from a pass. The row is refused here, before anything is sent.
+    if ($Spec.reportOnly -and [string]::IsNullOrWhiteSpace([string]$Spec.reason)) {
+        return "checker '$Name' is marked report only and gives no reason: a check that does not decide the run says why it does not"
+    }
     return $null
 }
 
@@ -40,45 +46,87 @@ function Get-CamelCheckerCommand {
     return "$interp $($Spec.script) $(@($Spec.args) -join ' ')$camelArg$jobsArg"
 }
 
-# One block: a header naming the checker and its command, the command's own stdout and stderr, and a
-# footer naming its exit code. The footer is what the workstation reads back; `checkfail` carries the
-# first failure out of the stage. A `reportOnly` row captures the output so a count can be reduced out
-# of it, and its exit code never reaches `checkfail`.
+# The words a failing script prints about itself. The list is deliberately small: it names what a
+# checker says when it refuses, and a line that happens to carry the word inside a longer word
+# (`failed` in `refused to fail`) is still the checker's own sentence. It is used on the host, where
+# the checker's output is read, so the summary can carry the first line that names a problem even
+# when the report is longer than the tail below it.
+$CamelCheckErrorPattern = '(^|[^A-Za-z])(error|Error|ERROR|fail|Fail|FAIL|failed|Failed|refused|Refused|panic|Panic|Traceback|cannot|Cannot|denied|Denied|not found|no such file)([^A-Za-z]|$)'
+
+# One block: a header naming the checker and its command, the command's own stdout and stderr, a line
+# carrying the reading's tail, and a footer naming its exit code.
+#
+# The block tees the command's output into a file of its own, so the rest of it reads that file instead
+# of depending on what reached the caller's console: the tail line carries the first line that names a
+# problem and the last `TailLines` lines, base64-encoded on one line, because a reading that exists on
+# the console and not in the summary is a reading half the readers cannot see. Every row is captured,
+# passing or failing: a check that has something to say says it whether or not it decided the run.
+#
+# `checkfail` carries the first failure out of the stage for a row that decides; a `reportOnly` row
+# keeps its exit code out of it and publishes its count instead, and its reason travels in the row.
 function Get-CamelCheckerBlock {
-    param([string]$Name, $Spec, [string]$VerifyTag, [int]$Jobs, [string]$RemoteScratch)
+    param([string]$Name, $Spec, [string]$VerifyTag, [int]$Jobs, [string]$RemoteScratch, [int]$TailLines = 40)
     $shownCommand = Get-CamelCheckerCommand -Name $Name -Spec $Spec -VerifyTag $VerifyTag -Jobs $Jobs
     # Every checker runs as a plain command: the run's slot already says the host is not being asked for
     # more work than it has seats, and a checker takes no ticket of its own.
     # Standard input is /dev/null: a checker has nothing to read from the caller, and one that tried
     # would otherwise wait for a terminal nobody is at.
     $runUnder = "timeout 2400 $shownCommand < /dev/null"
+    $outputFile = "$RemoteScratch/check-$Name.out"
     if ($Spec.reportOnly) {
-        # The output is captured so the reading can be reduced out of the checker's own summary, and
-        # its exit code is kept out of `checkfail`, so a report that finds something does not turn the
-        # gate red. The reading is `unknown` when the checker printed no summary (a missing script, an
-        # early refusal) -- never a zero this run did not measure.
-        $readingFile = "$RemoteScratch/check-$Name.out"
-        return @"
-
-echo '[camel-remote] --- check ${Name}: $shownCommand ---'
-out='$readingFile'
-$runUnder > "`$out" 2>&1
-c=`$?
-cat "`$out"
-n=`$(sed -nE '$($Spec.findings)' "`$out" | head -n 1)
-rm -f "`$out"
-echo "check=${Name} findings=`${n:-unknown} mode=report"
-echo "[camel-remote] --- ${Name}: exit `$c ---"
-"@
+        # The reading is `unknown` when the checker printed no summary (a missing script, an early
+        # refusal) -- never a zero this run did not measure. A row with no `findings` expression says
+        # `unknown` outright rather than running an empty reduction over the output.
+        $findings = [string]$Spec.findings
+        if ([string]::IsNullOrWhiteSpace($findings)) {
+            $body = 'echo "check=__NAME__ findings=unknown mode=report"'
+        } else {
+            $body = @'
+n=$(sed -nE '__FINDINGS__' "$out" | head -n 1)
+echo "check=__NAME__ findings=${n:-unknown} mode=report"
+'@
+            $body = $body.Replace('__FINDINGS__', $findings)
+        }
+        $body = $body.Replace('__NAME__', $Name)
+    } else {
+        $body = 'if [ $c -ne 0 ] && [ $checkfail -eq 0 ]; then checkfail=$c; fi'
     }
-    return @"
-
-echo '[camel-remote] --- check ${Name}: $shownCommand ---'
-$runUnder 2>&1
-c=`$?
-if [ `$c -ne 0 ] && [ `$checkfail -eq 0 ]; then checkfail=`$c; fi
-echo "[camel-remote] --- ${Name}: exit `$c ---"
-"@
+    $text = @'
+echo '[camel-remote] --- check __NAME__: __CMD__ ---'
+out='__OUT__'
+__RUN__ > "$out" 2>&1
+c=$?
+cat "$out"
+lines=$(wc -l < "$out" | tr -d ' ')
+first=$(grep -n -m1 -E '__ERR__' "$out" | cut -d: -f1)
+sel=$(mktemp)
+{ if [ -n "$first" ]; then sed -n "${first}p" "$out"; fi; tail -n __TAIL__ "$out"; } > "$sel"
+kept=$(mktemp)
+awk '!seen[$0]++' "$sel" > "$kept"
+keptlines=$(wc -l < "$kept" | tr -d ' ')
+enc=$(head -c 12000 "$kept" | base64 -w0 2>/dev/null || head -c 12000 "$kept" | base64 | tr -d '\n')
+if [ "$keptlines" -lt "$lines" ]; then trunc=1; else trunc=0; fi
+# A checker that printed nothing says so, rather than leaving the row's excerpt empty: "we do not
+# know" and "it said nothing" are two different facts and a reader must be able to tell them apart.
+if [ -z "$(tr -d '[:space:]' < "$kept")" ]; then
+    enc=$(printf '%s' '(the checker printed nothing)' | base64 -w0 2>/dev/null || printf '%s' '(the checker printed nothing)' | base64 | tr -d '\n')
+fi
+rm -f "$sel" "$kept"
+# A leading newline: a checker whose last line had no newline would otherwise glue the reading to it.
+printf '\n'
+echo "check=__NAME__-tail exit=$c lines=$lines trunc=$trunc tail64=$enc"
+__BODY__
+rm -f "$out"
+echo "[camel-remote] --- __NAME__: exit $c ---"
+'@
+    return "`n" + $text.
+        Replace('__NAME__', $Name).
+        Replace('__CMD__', $shownCommand).
+        Replace('__RUN__', $runUnder).
+        Replace('__OUT__', $outputFile).
+        Replace('__ERR__', $CamelCheckErrorPattern).
+        Replace('__TAIL__', [string]$TailLines).
+        Replace('__BODY__', $body)
 }
 
 # One row for the gpu observation, as the run's reading states it. The observation is not a checker:
@@ -237,15 +285,119 @@ function Get-CamelGpuOutcome {
     }
 }
 
+# One tail line, read: `check=<name>-tail exit=<n> lines=<n> trunc=<0|1> tail64=<base64>`. The reading
+# is on one line so the excerpt cannot be lost or reordered by the stream it travels on, and the name in
+# it is the row's own, so the caller files it under the name its header used. A line that is not one
+# reads as `$null`: the same function is what both the run and its tests read with.
+function Get-CamelCheckTailReading {
+    param([string]$Line)
+    if ($Line -notmatch '^check=([A-Za-z0-9._-]+)-tail exit=(\d+) lines=(\d+) trunc=([01]) tail64=(\S*)$') {
+        return $null
+    }
+    $excerpt = @()
+    if ($Matches[5]) {
+        try {
+            $text = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($Matches[5]))
+            $excerpt = @($text -split "`r?`n" | Where-Object { $_ -ne '' })
+        } catch {
+            $excerpt = @()
+        }
+    }
+    return [pscustomobject]@{
+        name      = $Matches[1]
+        exit      = [int]$Matches[2]
+        lines     = [int]$Matches[3]
+        truncated = ($Matches[4] -eq '1')
+        excerpt   = @($excerpt)
+    }
+}
+
+# One checker's result as the run files it: the tail reading the block printed when there is one, and
+# the console capture only as the fallback for a run whose tail line never arrived. `findings` is
+# reduced out of the captured lines, because it is printed beside the tail by the block itself.
+function Get-CamelCheckResult {
+    param([string]$Name, [int]$Exit, [string[]]$Captured = @(), [int]$CapturedTotal = 0, $Tail = $null)
+    $findings = $null
+    foreach ($line in @($Captured)) {
+        if ($line -match '^check=[^ ]+ findings=([0-9]+) ') { $findings = [int]$Matches[1] }
+    }
+    return [pscustomobject]@{
+        name      = $Name
+        exit      = $Exit
+        excerpt   = $(if ($null -ne $Tail) { @($Tail.excerpt) } else { @($Captured) })
+        findings  = $findings
+        lines     = $(if ($null -ne $Tail) { [int]$Tail.lines } else { $CapturedTotal })
+        truncated = $(if ($null -ne $Tail) { [bool]$Tail.truncated } else { $CapturedTotal -gt @($Captured).Count })
+    }
+}
+
+# One checker's row, built from the reading the host sent back: its exit code decides pass/fail and
+# red/green, its row decides only when it is not report-only, and a report-only row carries the reason
+# its own row gives. `excerpt`, `lines` and `truncated` come from the block's tail line, so the row
+# carries what the checker printed whether it passed or failed.
+function Get-CamelCheckEntry {
+    param(
+        [string]$Name,
+        [int]$Exit,
+        [string[]]$Excerpt = @(),
+        [int]$Lines = 0,
+        [bool]$Truncated = $false,
+        $Findings = $null,
+        $Spec = $null
+    )
+    $reportOnly = [bool]($null -ne $Spec -and $Spec.reportOnly)
+    return [pscustomobject]@{
+        name      = $Name
+        exit      = $Exit
+        status    = $(if ($Exit -eq 0) { 'pass' } else { 'fail' })
+        severity  = $(if ($Exit -eq 0) { 'green' } else { 'red' })
+        plan      = 'check'
+        decides   = -not $reportOnly
+        reason    = $(if ($reportOnly) { [string]$Spec.reason } else { '' })
+        excerpt   = @($Excerpt)
+        findings  = $Findings
+        lines     = [int]$Lines
+        truncated = [bool]$Truncated
+    }
+}
+
+# The run's exit code, read with the check rows in hand. A red check that decides makes the run's code
+# 6 -- the code that says "a reading came back, and it is red" -- and names itself in `Red`; a code the
+# run already had (a plan's or a build's) is kept, because the run is already not green and the plan's
+# own number is the more specific fact. A red row that does not decide (a report-only check) changes
+# nothing: its reason is in the row, and `Red` stays empty so a caller can tell the two apart.
+function Get-CamelCheckExitCode {
+    param([int]$Code, [object[]]$Entries = @())
+    $deciding = @(@($Entries) | Where-Object {
+            [string]$_.plan -eq 'check' -and [string]$_.severity -eq 'red' -and [bool]$_.decides
+        })
+    if ($deciding.Count -eq 0) {
+        return [pscustomobject]@{ Code = $Code; Red = @(); Why = '' }
+    }
+    $names = @($deciding | ForEach-Object { [string]$_.name })
+    if ($Code -ne 0) {
+        return [pscustomobject]@{
+            Code = $Code
+            Red  = $names
+            Why  = ('a check decides this run and is red: ' + ($names -join ', ') + "; the run's own exit $Code is kept")
+        }
+    }
+    return [pscustomobject]@{
+        Code = 11
+        Red  = $names
+        Why  = 'a check decides this run and is red: ' + ($names -join ', ')
+    }
+}
+
 # The checkers' and the gpu observation's readings, written into the run's own `summary.json`: one entry
 # per name, with the status its exit code says, what it printed, and its reds in `reading_record.reds`
 # beside the plan's. A console line is a view of this list, never a second count of its own.
 #
 # `Entries` are objects with `name`, `exit`, `status` (`pass`/`fail`), `severity` (`red`/`green`),
 # `plan` (`check`/`gpu`), `decides` (false only for a checker row that reports and does not decide; the gpu
-# row decides, because it is the run's reading of that layer), `excerpt` (the last lines) and, for the
-# gpu row, `reds`: the cases it is red for. The function returns one sentence: what it wrote, or why it
-# wrote nothing.
+# row decides, because it is the run's reading of that layer), `reason` (the sentence a report-only row
+# does not decide by), `excerpt` (the lines the tail line carried) and, for the gpu row, `reds`: the
+# cases it is red for. The function returns one sentence: what it wrote, or why it wrote nothing.
 function Add-CamelCheckEntries {
     param([string]$SummaryPath, [object[]]$Entries)
     if ([string]::IsNullOrWhiteSpace($SummaryPath)) {
@@ -272,6 +424,9 @@ function Add-CamelCheckEntries {
             exit     = [int]$entry.exit
             plan     = [string]$entry.plan
             decides  = [bool]$entry.decides
+            # A row that does not decide says why, beside the row: a green run whose reading came from
+            # an exemption must not read like a green run whose reading was a pass.
+            reason   = $(if ($entry.PSObject.Properties.Name -contains 'reason') { [string]$entry.reason } else { '' })
             excerpt  = @($entry.excerpt)
             lines    = [int]$entry.lines
             truncated = [bool]$entry.truncated

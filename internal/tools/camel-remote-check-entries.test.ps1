@@ -134,6 +134,29 @@ try {
     $missing = Join-Path $root 'nope.json'
     $note3 = Add-CamelCheckEntries -SummaryPath $missing -Entries $entries
     Check 'a path that is not there says so' ($note3 -like '*no summary.json at*')
+# 6. A row that does not decide says why, and the verdict counts only the rows that do: a
+    #    report-only red leaves the code alone, and a red that decides is named. A run whose own code
+    #    was not zero keeps it -- the plan's or the build's number is the more specific fact.
+    $reasonPath = FreshSummary 'verdict.json'
+    $reportSpec = @{ script = 'x.mjs'; reportOnly = $true; reason = 'the count coming down is the work item' }
+    $verdictEntries = @(
+        Get-CamelCheckEntry -Name 'headers' -Exit 1 -Excerpt @('8 member files carry a non-canonical header') -Lines 1 -Spec $reportSpec
+        Get-CamelCheckEntry -Name 'check-doc-links' -Exit 1 -Excerpt @('13 unverified citation(s)') -Lines 1
+    )
+    $verdictNote = Add-CamelCheckEntries -SummaryPath $reasonPath -Entries $verdictEntries
+    $verdictDoc = Get-Content -LiteralPath $reasonPath -Raw | ConvertFrom-Json
+    $headersRow = @($verdictDoc.checks | Where-Object { $_.name -eq 'headers' })[0]
+    $docLinksRow = @($verdictDoc.checks | Where-Object { $_.name -eq 'check-doc-links' })[0]
+    Check 'a report-only row keeps its reason beside it in the summary' ($headersRow.reason -eq 'the count coming down is the work item')
+    Check 'a deciding row carries no reason' ($docLinksRow.reason -eq '')
+    Check 'a report-only row in the summary still says it does not decide' ($headersRow.decides -eq $false)
+    $redVerdict = Get-CamelCheckExitCode -Code 0 -Entries $verdictEntries
+    Check 'the verdict names only the red that decides' (($redVerdict.Red -join ',') -eq 'check-doc-links' -and $redVerdict.Code -eq 11)
+    Check 'the verdict says why the run is not green' ($redVerdict.Why -like '*check-doc-links*')
+    Check 'a run that was already red keeps its own code' ((Get-CamelCheckExitCode -Code 3 -Entries $verdictEntries).Code -eq 3)
+    Check 'report-only reds alone leave the run exit 0' ((Get-CamelCheckExitCode -Code 0 -Entries @($verdictEntries[0])).Code -eq 0)
+    Check 'a green run with no red rows stays exit 0' `
+        ((Get-CamelCheckExitCode -Code 0 -Entries @(Get-CamelCheckEntry -Name 'x' -Exit 0)).Code -eq 0)
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -865,6 +865,14 @@ if (want('compare')) {
     check('and records and publishes nothing, frees the lock and cleans the remote run', !job.files && !job.verdict && !fs.existsSync(s.file('published.json')) && !fs.existsSync(path.join(s.state, 'promotion', 'lock')) && fs.existsSync(s.file('cleanup.log')))
 }
 {
+    // The layer exits 11: the plan run finished, and a check that decides came back red. The reading
+    // is complete -- which check is red is in that run's `checks` rows -- so 11 is not "cut short".
+    const s = scenario({ layerExit: 11 })
+    promote('start', [...s.args, '--publish'])
+    const { job } = await until(s, ended)
+    check('a layer that exits 11 for a red deciding check is a finished run, not a cut-short one', job.phase === 'done' && !/cut short/.test(job.error || ''), `${job.phase} ${job.error}`)
+}
+{
     // The layer exits 0 or 1 like a finished run, but a case of the previous reading is not in it.
     const s = scenario({ rows: BASE_ROWS.filter((r) => r.test !== 'skipped') })
     promote('start', [...s.args, '--publish'])

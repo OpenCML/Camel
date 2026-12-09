@@ -105,6 +105,120 @@ class Builder {
     /// the one the compiler built.
     bool pruneToTheProgram();
 
+    /// What the built program says about each of its units, as the readings below count it: how
+    /// many graphs of the program a unit owns at the top level, the block of graph ids they hold,
+    /// and the unit's piece of the program -- its segment. A compile per unit cuts on these, and
+    /// none of them changes the build: both walks are readings of what the build left, and the two
+    /// `report*` functions format the same numbers they always printed.
+    struct UnitNumbers {
+        /// One unit's numbers.
+        struct Unit {
+            /// The unit's module: the name and the path a record of it writes are read here.
+            const camel::core::module::Module *module = nullptr;
+            /// 1 when the unit has a segment of its own. A segment is a unit's part of the program
+            /// -- the root subgraphs it owns and the graphs nested in them (`reportUnitOwnership`)
+            /// -- so a unit is one segment and this is 1; 0 is a unit that owns no graph, and then
+            /// its top-level values are root nodes, which are not a segment.
+            std::uint32_t topLevelSegments = 0;
+            /// The graphs the unit's segment holds: its own root subgraphs and the graphs nested in
+            /// them. The count `reportUnitOwnership` calls `segment graphs`, per unit.
+            std::uint32_t segmentGraphs = 0;
+            /// The graphs of the program the unit owns at the top level: the count `graphs` of
+            /// this unit in `reportUnitNumbers`. A generic instance the unit asked for at the top
+            /// level is one of them, and is also named in `genericInstances`, so the two counts are
+            /// not added together.
+            std::uint32_t functionGraphs = 0;
+            /// The first and the last graph id of that block. A graph id comes from one counter per
+            /// context, so the ids a unit's graphs get depend on how much of the program was built
+            /// before it: the base is where its block starts.
+            std::uint32_t base = 0;
+            std::uint32_t span = 0;
+            /// Whether the block is the count of its graphs, i.e. no id inside it belongs to
+            /// another unit.
+            bool contiguous = false;
+            /// A digest of the ids taken relative to the base: order-independent, because the order
+            /// the graphs inside a unit were made in is another question, so two builds of one unit
+            /// answer it the same whatever else was built first.
+            std::uint64_t relativeIds = 0;
+            /// The generic instances the unit asked for at the top level, by the name the graph
+            /// carries (`template<type arguments>`, qualified by the module that declares the
+            /// template when it has a name). Sorted, because the order the graphs were made in is
+            /// not the unit's.
+            std::vector<std::string> genericInstances;
+        };
+        /// Every root subgraph of the program, and how many of them a unit owns.
+        std::uint32_t graphs = 0;
+        std::uint32_t owned  = 0;
+        /// `graphs - owned`: the graphs whose owner the build did not record.
+        std::uint32_t nested = 0;
+        /// The units that have a segment.
+        std::uint32_t segments = 0;
+        /// The units, in the order their builds took them.
+        std::vector<Unit> units;
+    };
+
+    /// The numbers `reportUnitNumbers` prints and the segment half of `reportUnitOwnership`, as
+    /// data. A reading of the build from what it left: answers zeros before one, or when there is
+    /// no root graph.
+    UnitNumbers unitNumbers() const;
+
+    /// What the built program's nodes and root subgraphs belong to, as `reportUnitOwnership`
+    /// prints it: how many each unit's build made, and the references that leave a unit's segment.
+    /// Of each kind of disagreement only the first is kept, not a list.
+    struct UnitOwnership {
+        /// A root node, or a root subgraph, written in another module than the one that owns it.
+        struct CrossUnit {
+            /// The node's ref, or the graph's id.
+            std::uint32_t id = 0;
+            /// The module that owns it, and the path it is written in.
+            std::string owner;
+            std::string writtenIn;
+            bool present = false;
+        };
+        /// A graph that names in its payload a graph of another unit's segment.
+        struct CrossSegment {
+            /// The graph that names another, and the module that owns it.
+            std::uint32_t graph = 0;
+            std::string from;
+            /// The graph named, and the module that owns it.
+            std::uint32_t referenced = 0;
+            std::string to;
+            bool present = false;
+        };
+        /// The root nodes: how many, how many no unit owns, how many the build made itself (a port,
+        /// a constant folded out of one) and so have no file, and how many are written in another
+        /// unit than the one that owns them.
+        std::uint32_t nodes           = 0;
+        std::uint32_t unownedNodes    = 0;
+        std::uint32_t sourcelessNodes = 0;
+        std::uint32_t crossUnitNodes  = 0;
+        CrossUnit firstCrossNode;
+        /// The root subgraphs, counted the same way, and how many of them are the graph of a
+        /// generic instance -- with the units that asked for one, in the order the graphs were
+        /// made.
+        std::uint32_t graphs          = 0;
+        std::uint32_t unownedGraphs   = 0;
+        std::uint32_t crossUnitGraphs = 0;
+        std::uint32_t instanceGraphs  = 0;
+        std::vector<std::string> instanceOwners;
+        CrossUnit firstCrossGraph;
+        /// The segments: how many units have one, which they are, and the graphs they hold in all.
+        std::uint32_t segments = 0;
+        std::vector<std::string> segmentNames;
+        std::uint32_t segmentGraphs = 0;
+        /// The graph references the segments name, how many of them leave the segment that names
+        /// them, and how many call sites the graphs have.
+        std::uint32_t payloadGraphReferences = 0;
+        std::uint32_t crossSegmentReferences = 0;
+        std::uint32_t callSites              = 0;
+        CrossSegment firstCrossSegmentReference;
+    };
+
+    /// The ownership `reportUnitOwnership` prints, as data: from the source each root node and root
+    /// subgraph came from, read against the table that says which unit's build made it. Zeros when
+    /// there is no root graph or no source context -- the two conditions the reading needs.
+    UnitOwnership unitOwnership() const;
+
     /// Why a generic entry function has no instance for the type it was asked for.
     const std::string &libraryEntryProblem() const { return libraryEntryProblem_; }
 
@@ -278,6 +392,17 @@ class Builder {
     camel::source::origin_id_t graphOriginOf(const compile_graph_ptr_t &graph) const {
         return graphOriginOf(graph.get());
     }
+    /// Which unit owns each graph the program holds and how many graphs each unit's segment holds:
+    /// the claim walk the readings cut on. A root subgraph belongs to the unit whose build made it
+    /// (`rootSubGraphOwners_`); a graph nested in one belongs to that one's unit, and the walk
+    /// hands the owner down, so a body's inner function is its body's unit's.
+    struct SegmentOutline {
+        /// The graphs each unit's segment holds, by unit.
+        std::unordered_map<const ModuleUnit *, std::uint32_t> graphs;
+        /// The unit that owns the graph with an id, by that id.
+        std::unordered_map<std::uint32_t, const ModuleUnit *> ownerOf;
+    };
+    SegmentOutline segmentOutline() const;
     std::vector<const ModuleUnit *> rootNodeOwners_;
     // The modules in the order they were declared.
     std::vector<ModuleUnit *> unitOrder_;

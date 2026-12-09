@@ -1565,15 +1565,17 @@ async function runWorker(flags) {
         // ---- the reading has to be complete
         // A run that finished exits 0 (every case green or known) or 1 (some case red, or the
         // checkout left a path behind): that is the plan runner's own exit code, and
-        // `camel-remote.ps1` passes it through. Every other code means no complete reading:
+        // `camel-remote.ps1` passes it through. 11 is also a finished run: the plan run was green (or
+        // red on its own) and a check that decides came back red -- the reading is complete, and the
+        // check's row in `checks` says which one. Every other code means no complete reading:
         // 2 nothing started, or the transcript is short of the count, or the transfer failed;
         // 3 the host is short of disk; 4 the guard refused before anything ran; 5 the gpu watch
         // read a news red; 6 the tree changed under the run; 7 the readings are there but the exit
         // code was never obtained; a signal or a kill leaves no code at all.
-        const finished = layer.code === 0 || layer.code === 1
+        const finished = layer.code === 0 || layer.code === 1 || layer.code === 11
         const problems = []
         if (!finished) {
-            problems.push(`the layer command exited ${layer.code ?? `by signal ${layer.signal}`}; a finished run exits 0 or 1, so this run was cut short or never ran`)
+            problems.push(`the layer command exited ${layer.code ?? `by signal ${layer.signal}`}; a finished run exits 0, 1 or 11, so this run was cut short or never ran`)
         }
         let rows = null
         let readTier = null
