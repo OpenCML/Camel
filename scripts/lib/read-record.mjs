@@ -34,15 +34,29 @@
  *
  *   summary.json fields read: `generated_at`, `tier`, `summary`, `test_timings`.
  *   record fields written:   `scope=whole`, `plans=`, `backends=`, `reds=`, `baseline=`, `tier=`,
- *                            `run=`, `summary=`, `summary_path=`, `started=`, `new=0`.
+ *                            `run=`, `summary=`, `summary_path=`, `started=`, `new=0`, then one
+ *                            `# unmeasured` line per case the baseline's host ended without
+ *                            measuring, under a sentence that says they are not green.
  *                            `reds=` counts the layer's red rows.
+ *
+ * A red the baseline table lists for an environment entry is known only when the baseline's own
+ * `measured_at` falls inside that entry's window, and both the claim and the window are rows of the
+ * cards table: a reading after the window detaches the claim, and the red is refused as new with the
+ * entry named.
  */
 
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { execFileSync } from './child-process.mjs'
-import { isKnownRed, newestPromotionTable, parseRedTable, slowRedTable } from './known-reds.mjs'
+import {
+    cardsTable,
+    newestPromotionTable,
+    parseRedTable,
+    slowRedTable,
+    unmeasuredSection,
+    verdictOf,
+} from './known-reds.mjs'
 
 const toSlashes = (text) => String(text).replace(/\\/g, '/')
 
@@ -68,6 +82,21 @@ export function commonDirOf(root) {
 
 export function sha256Of(file) {
     return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+}
+
+/**
+ * The instant a reading was measured at, from the record's `measured_at`: the top-level field an
+ * environment entry's claim is judged against. It is read here and nowhere else, and it is not the
+ * record's file name (a day is not an instant) nor a summary's `generated_at` (when the summary was
+ * written, not when the plans were measured). A record that names no instant is refused by the
+ * judgement that needed one, rather than read as "inside every window".
+ */
+export function measuredAtOf(record) {
+    const text = record && typeof record === 'object' ? record.measured_at : null
+    if (typeof text !== 'string' || text.trim() === '' || !Number.isFinite(Date.parse(text))) {
+        throw new Error(`it names no measured_at (it has ${JSON.stringify(text ?? null)})`)
+    }
+    return text
 }
 
 /**
@@ -98,7 +127,16 @@ export function summaryPathOf(run) {
 }
 
 /** The text of the record, in the form the hook and the merge batch read. */
-export function formatReadRecord({ plans, backends, reds, baseline, tier, identity }) {
+export function formatReadRecord({ plans, backends, reds, baseline, tier, identity, unmeasured = [] }) {
+    // The cases the host ended without measuring are written out one by one, under their own
+    // sentence. They are not in the red table -- no row answers for them -- and a reader takes a case
+    // absent from the red table for green; this block is what says it is not.
+    const unanswered = unmeasured.length === 0
+        ? []
+        : [
+              `# unmeasured ${unmeasured.length} -- not green: the host ended these and no reading answers for them`,
+              ...unmeasured.map((one) => `# unmeasured\t${one.case}\t${one.reason}`),
+          ]
     const lines = [
         'scope=whole',
         `plans=${plans.map(toSlashes).join(',')}`,
@@ -111,6 +149,7 @@ export function formatReadRecord({ plans, backends, reds, baseline, tier, identi
         `summary_path=${identity.summaryPath}`,
         `started=${identity.started}`,
         'new=0',
+        ...unanswered,
         '',
     ]
     return lines.join('\n')
@@ -212,17 +251,64 @@ export function buildReadRecord({ root, summaryFile, tip, layers = ['fast', 'slo
         )
     }
     const known = (row) => (row.tier === 'slow' ? slowTable.keys : fastKnown)
-    const outside = layerReds.filter((row) => !isKnownRed(row, known(row)))
+    // The record beside the table says when that reading was measured, which is the instant an
+    // environment entry's claim is judged against, and which cases the host ended without measuring.
+    // The record is read here rather than through the table because it is the only place both facts
+    // are written.
+    let baselineRecord = null
+    try {
+        baselineRecord = JSON.parse(fs.readFileSync(path.join(root, 'internal', 'reports', promotion.record), 'utf8'))
+    } catch (error) {
+        return refuse(
+            `the baseline ${promotion.record} could not be read: ${error.message}`,
+            'the baseline table stands beside its record; a record the hook asks for is compared with both',
+        )
+    }
+    const cards = cardsTable(root)
+    if (cards.problems.length > 0) {
+        return refuse(
+            `the cards table ${cards.name} cannot be read: ${cards.problems.join('; ')}`,
+            'a window is `window`, item, from, to and what it is; `to` is required, because an entry with no end would hold every red after it',
+        )
+    }
+    let environment = null
+    if (cards.claims.size > 0) {
+        try {
+            environment = { windows: cards.windows, claims: cards.claims, measuredAt: measuredAtOf(baselineRecord) }
+        } catch (error) {
+            return refuse(
+                `the baseline ${promotion.record} cannot say when its reading was measured: ${error.message}`,
+                'an environment entry holds a case only for the window it names, and a claim is judged against the instant the reading that listed it was measured at',
+            )
+        }
+    }
+    let judged
+    try {
+        judged = layerReds.map((row) => ({ row, verdict: verdictOf(row, { known: known(row), environment }) }))
+    } catch (error) {
+        return refuse(`the reds cannot be judged against the tables: ${error.message}`, 'nothing was written')
+    }
+    // A red the entry held and whose reading is outside its window is a new red like any other, and
+    // its sentence names the entry: being absent from the table and being denied by it read
+    // differently, and only the second can say which night had held it.
+    const detached = judged.filter((one) => one.verdict.state === 'detached')
+    const outside = judged.filter((one) => one.verdict.state !== 'known').map((one) => one.row)
     // A summary written before the runner stopped recording an intermittent case as such carries the
     // text on its row; such a row is still read here so an old summary says what it always said. A
     // summary written now carries nothing, so this filter reads none of a new run's rows.
     const flaky = outside.filter((row) => typeof row.flaky === 'string' && row.flaky.length > 0)
     const newReds = outside.filter((row) => !flaky.includes(row))
     if (newReds.length > 0) {
+        const entries = [...new Set(detached.map((one) => one.verdict.item))]
         return {
             ok: false,
             newReds: newReds.map((row) => `${row.plan}/${row.test}`),
-            why: `the run ${run} is red outside the reds the newest promotion ${promotion.n} lists`,
+            detached: detached.map((one) => `${one.row.plan}/${one.row.test}: ${one.verdict.why}`),
+            why:
+                `the run ${run} is red outside the reds the newest promotion ${promotion.n} lists` +
+                (detached.length === 0
+                    ? ''
+                    : `; ${detached.length} of them came off the environment ${entries.length === 1 ? 'entry' : 'entries'} ${entries.join(', ')}, whose window does not reach this reading`),
             hint: 'this reading is not news-free: run the plans on a tree whose reds the table already names, or write the reds down and compare again',
         }
     }
@@ -241,6 +327,7 @@ export function buildReadRecord({ root, summaryFile, tip, layers = ['fast', 'slo
         baseline: [promotion.name, slowTable.keys ? slowTable.name : null].filter(Boolean).join(','),
         tier: record.tier,
         identity,
+        unmeasured: unmeasuredSection(baselineRecord),
     })
     return {
         ok: true,
