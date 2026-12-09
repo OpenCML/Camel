@@ -674,8 +674,15 @@ Value Value::fromInt64(std::int64_t value) {
 
 Value Value::fromDouble(double value) {
     // The exact value of the double: mantissa * 2^exponent.
-    if (value == 0.0 || !std::isfinite(value)) {
+    if (!std::isfinite(value)) {
         return fromInt64(0);
+    }
+    if (value == 0.0) {
+        // A zero keeps the sign it was read with: a zero is a float with a sign, and it becomes a
+        // negative zero again so that 1.0 / -0.0 is -infinity as the value reads.
+        return Value(
+            Kind::Float,
+            std::make_shared<const Rep>(Rep{Rational{}, std::signbit(value)}));
     }
     const bool negative     = std::signbit(value);
     int exponent            = 0;
@@ -1092,7 +1099,13 @@ std::optional<Value> Value::add(const Value &left, const Value &right) {
     Rational real      = rationalAdd(left.rep_->rational, right.rep_->rational);
     Rational imaginary = rationalAdd(left.rep_->imaginary, right.rep_->imaginary);
     if (!complex) {
-        return Value(foldedKind(left, right, false), std::make_shared<const Rep>(Rep{real}));
+        // Two zeros add to a negative zero only when both are negative: +0 and -0 under
+        // round-to-nearest is +0.
+        const bool negativeZero =
+            real.num.isZero() && left.rep_->negativeZero && right.rep_->negativeZero;
+        return Value(
+            foldedKind(left, right, false),
+            std::make_shared<const Rep>(Rep{real, negativeZero}));
     }
     return Value(Kind::Complex, complexRep(std::move(real), std::move(imaginary)));
 }
@@ -1102,7 +1115,13 @@ std::optional<Value> Value::sub(const Value &left, const Value &right) {
     Rational real      = rationalSub(left.rep_->rational, right.rep_->rational);
     Rational imaginary = rationalSub(left.rep_->imaginary, right.rep_->imaginary);
     if (!complex) {
-        return Value(foldedKind(left, right, false), std::make_shared<const Rep>(Rep{real}));
+        // x - y is x + (-y): a zero left over is a negative zero when the left side is one
+        // and the right side is a positive zero.
+        const bool negativeZero =
+            real.num.isZero() && left.rep_->negativeZero && !right.rep_->negativeZero;
+        return Value(
+            foldedKind(left, right, false),
+            std::make_shared<const Rep>(Rep{real, negativeZero}));
     }
     return Value(Kind::Complex, complexRep(std::move(real), std::move(imaginary)));
 }
@@ -1117,9 +1136,14 @@ std::optional<Value> Value::mul(const Value &left, const Value &right) {
     }
     const bool complex = hasImaginary(left) || hasImaginary(right);
     if (!complex) {
+        // The sign of a zero product is the exclusive or of the operands' signs.
+        const Rational product = rationalMul(a, b);
+        const bool leftSign    = a.num.isZero() ? left.rep_->negativeZero : a.num.isNegative();
+        const bool rightSign   = b.num.isZero() ? right.rep_->negativeZero : b.num.isNegative();
         return Value(
             foldedKind(left, right, false),
-            std::make_shared<const Rep>(Rep{rationalMul(a, b)}));
+            std::make_shared<const Rep>(
+                Rep{product, product.num.isZero() && leftSign != rightSign}));
     }
     // (a + ci)(b + di) = (ab - cd) + (ad + cb)i, where a, b are the real parts and c, d the
     // imaginary parts.
@@ -1147,7 +1171,13 @@ std::optional<Value> Value::div(const Value &left, const Value &right) {
         if (!quotient.has_value()) {
             return std::nullopt;
         }
-        return Value(Kind::Float, std::make_shared<const Rep>(Rep{*quotient}));
+        // The sign of a zero quotient is the exclusive or of the operands' signs.
+        const bool leftSign  = a.num.isZero() ? left.rep_->negativeZero : a.num.isNegative();
+        const bool rightSign = b.num.isZero() ? right.rep_->negativeZero : b.num.isNegative();
+        return Value(
+            Kind::Float,
+            std::make_shared<const Rep>(
+                Rep{*quotient, quotient->num.isZero() && leftSign != rightSign}));
     }
     // (a + ci) / (b + di) = ((ab + cd) + (cb - ad)i) / (b^2 + d^2)
     const Rational denominator = rationalAdd(rationalMul(b, b), rationalMul(d, d));
@@ -1214,7 +1244,11 @@ std::optional<Value> Value::pow(const Value &base, const Value &exponent) {
         return Value(kind, std::make_shared<const Rep>(Rep{std::move(one)}));
     }
     if (b.num.isZero()) {
-        return fromInt64(0);
+        // IEEE: a zero base raised to an odd integer power keeps the base's sign, and an even one
+        // gives a positive zero. A negative power takes a zero base to an infinity, which this
+        // evaluation does not fold; that is a different reading, not the sign of a zero.
+        const bool negativeZero = base.rep_->negativeZero && (*power % 2 != 0);
+        return Value(kind, std::make_shared<const Rep>(Rep{Rational{}, negativeZero}));
     }
     if (b.num.bits() * (*power) > kMaxBits) {
         return std::nullopt;
@@ -1249,9 +1283,10 @@ std::optional<Value> Value::negate(const Value &value) {
     }
     Rational result = value.rep_->rational;
     if (result.num.isZero()) {
-        // `-0.0` keeps the sign it was written with (the parser folds the minus into the
-        // literal), so that `1.0 / -0.0` is -infinity as written.
-        return Value(value.kind_, std::make_shared<const Rep>(Rep{std::move(result)}));
+        // Negating a zero turns its sign over: `-0.0` becomes `+0.0` and `+0.0` becomes `-0.0`.
+        return Value(
+            value.kind_,
+            std::make_shared<const Rep>(Rep{std::move(result), !value.rep_->negativeZero}));
     }
     result.num = result.num.negated();
     return Value(value.kind_, std::make_shared<const Rep>(Rep{std::move(result)}));

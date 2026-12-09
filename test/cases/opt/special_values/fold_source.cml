@@ -1,0 +1,39 @@
+import { inf, nan, is_nan } from math
+
+/// Every line prints the class of a zero computed by two constant operands and the class of the same
+/// zero computed at run time from variables: a fold that keeps the sign and a run time that keeps it
+/// have to agree, and the zero's sign is defined by IEEE -- exclusive or for a product and a quotient,
+/// a negative zero for a sum only when both sides are negative, and a sign that turns over when
+/// negated.
+func cls(v: float) => string {
+    return if is_nan(v) then 'nan' else finite(v)
+}
+
+func finite(v: float) => string {
+    return if v == inf then '+inf' else notBig(v)
+}
+
+func notBig(v: float) => string {
+    return if v == -inf then '-inf' else notInf(v)
+}
+
+func notInf(v: float) => string {
+    return if v == 0.0 then zero(v) else 'finite'
+}
+
+func zero(v: float) => string {
+    return if 1.0 / v < 0.0 then '-0.0' else '+0.0'
+}
+
+func main() sync {
+    let p = -0.0
+    let q = 0.0
+    let m = -1.0
+    println(cls(0.0 * -1.0), cls(q * m))
+    println(cls(-0.0 * 1.0), cls(p * 1.0))
+    println(cls(-0.0 * -1.0), cls(p * m))
+    println(cls(-0.0 + -0.0), cls(p + p))
+    println(cls(-0.0 + 0.0), cls(p + q))
+    println(cls(-0.0), cls(p))
+    println(cls((-0.0) ^ 3.0), cls(p ^ 3.0))
+}
