@@ -9,3 +9,9 @@
 | [expressions.cn.md](expressions.cn.md) | 表达式：运算符与优先级、调用与管道、函数组合、函数与闭包、`with` 参数、下标与切片、推导式 |
 | [statements.cn.md](statements.cn.md) | 语句：`let`/`var`、赋值与路径赋值、`if`/`match`、块与 `return`、`sync` 块 |
 | [modules.cn.md](modules.cn.md) | 模块：模块与导入、命名空间、名字的优先级、导出 |
+| [evaluation.cn.md](evaluation.cn.md) | 求值：按依赖求值、三种边、效应不静默消失、`sync` 块、资源与 `uses`/`pure`/`uses only`、`Ref`、`each` 的竞争与 `do atomic`、取消、时钟与等待 |
+| [repetition.cn.md](repetition.cn.md) | 重复：`loop` 与 `each`、重复的值、交付、按到达编号、`->first`、推导式、`if`/`while` 子句、库里的重复 |
+| [streams.cn.md](streams.cn.md) | 流：类型 `T..`、`->stream`/`->collect`、按需推进与背压、取消、效应与扇出、流上的故障 |
+| [errors.cn.md](errors.cn.md) | 错误与故障：可空 `T?`、错误值 `T!`、`?`/`!`/`??`/`!!`/`->`、`fail`、故障、`try`、`panic` |
+| [tags.cn.md](tags.cn.md) | 标签与装饰器：装饰器 `@`、标签 `#`、标准标签、数值许可 |
+| [graph.cn.md](graph.cn.md) | 图操作：遍与流水线、`#macro`、`view`/`edit`、规则与事实、提交检查 |
