@@ -1,0 +1,12 @@
+// The extent of an axis asked for by writing `-1`, through `tensor`'s reader: this implementation of
+// the name is the one that counts a negative axis from the last (modules/tensor/ops/gradient_ops.cpp,
+// dimKernel), and it answers the last extent. Read here because two implementations of `dim` read an
+// axis in two ways, and the C++ pass has no rule for this one at all -- it refuses to write the
+// program -- so the reading is the interpreter answering what the reference document says it does.
+
+import { dim } from tensor
+
+func main() sync {
+    let x = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3]
+    println(dim<-1>(x))
+}

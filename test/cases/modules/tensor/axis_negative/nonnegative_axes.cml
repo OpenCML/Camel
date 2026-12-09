@@ -1,14 +1,13 @@
-// The axes a rank-two value has, written as the positions they are: the first, the second, and the
-// last one by the arithmetic a caller writes (`len(shape(x)) - 1` is 1 here). The programs that
-// name an axis this way are the ones a negative axis must leave alone, so their text is read
-// before and after the refusal is added.
+// The axes a rank-three value has, written as the positions they are: the first, the second, and
+// the last one (`n - 1` is 2 here). The programs that name an axis this way are the ones a refused
+// negative axis must leave alone, so this text is read before and after the refusal is added and
+// compared byte for byte -- on the interpreter and on the program `std::cpp` writes.
 
-import { dim, sum } from tensor
+import { sum } from tensor
 
 func main() sync {
-    let x = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3]
+    let x = [[[1.0, 2.0], [3.0, 4.0]], [[5.0, 6.0], [7.0, 8.0]]] as float[2, 2, 2]
     println(x->sum<0, false>)
     println(x->sum<1, false>)
-    println(dim<0>(x))
-    println(dim<1>(x))
+    println(x->sum<2, false>)
 }

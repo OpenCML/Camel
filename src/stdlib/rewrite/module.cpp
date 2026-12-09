@@ -2693,8 +2693,29 @@ RefValue refBinary(
     return RefValue::ofTensor(std::move(out));
 }
 
-/// The axis a reduction over `rank` dimensions names, as a 0-based index.
-size_t refAxis(int64_t axis, size_t rank) {
+/// The axis a reduction over `rank` dimensions names, as a 0-based index: a position counted from
+/// 0, never one counted from the last. A negative axis is refused here, in the words the
+/// interpreter's kernel uses (modules/tensor/kernels/reduce.cpp, `reduceAxis`): a call that means a
+/// dimension has to say which one (design principles 5.4).
+size_t refReductionAxis(int64_t axis, size_t rank) {
+    if (axis < 0) {
+        throw std::invalid_argument(
+            "the axis " + std::to_string(axis) +
+            " is negative: an axis is a position counted from 0");
+    }
+    if (axis >= static_cast<int64_t>(rank)) {
+        throw std::invalid_argument(
+            "axis " + std::to_string(axis) + " is out of range for a rank-" + std::to_string(rank) +
+            " tensor");
+    }
+    return static_cast<size_t>(axis);
+}
+
+/// The axis a softmax over `rank` dimensions names, as a 0-based index: `-1` is the last axis here,
+/// which is the operator's own default (`softmax` and `log_softmax` are stated with `axis = -1`),
+/// so a negative axis is read from the last one and not refused. That is the acceptance these two
+/// operators have and a reduction does not.
+size_t refSoftmaxAxis(int64_t axis, size_t rank) {
     int64_t normalized = axis < 0 ? axis + static_cast<int64_t>(rank) : axis;
     if (normalized < 0 || normalized >= static_cast<int64_t>(rank)) {
         throw std::invalid_argument(
@@ -2708,7 +2729,7 @@ enum class RefReduce { Sum, Max, Min, Mean };
 
 /// The reduction of `x` over `axis`, keeping the reduced extent as 1 when `keep` is set.
 RefValue refReduce(const RefTensor &x, int64_t axisArg, bool keep, RefReduce kind) {
-    const size_t axis = refAxis(axisArg, x.shape.size());
+    const size_t axis = refReductionAxis(axisArg, x.shape.size());
     int64_t outer = 1, inner = 1;
     for (size_t d = 0; d < axis; ++d) {
         outer *= x.shape[d];
@@ -2765,7 +2786,7 @@ RefValue refReduce(const RefTensor &x, int64_t axisArg, bool keep, RefReduce kin
 /// `softmax(x, axis)` or `log_softmax(x, axis)` in the reference's precision, computed as its
 /// definition: the maximum is subtracted first, then exp, sum and divide (or `(x - m) - log s`).
 RefValue refSoftmax(const RefTensor &x, int64_t axisArg, bool logarithm) {
-    const size_t axis = refAxis(axisArg, x.shape.size());
+    const size_t axis = refSoftmaxAxis(axisArg, x.shape.size());
     int64_t outer = 1, inner = 1;
     for (size_t d = 0; d < axis; ++d) {
         outer *= x.shape[d];

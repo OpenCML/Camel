@@ -1,0 +1,12 @@
+// Sums over the axes a rank-two value has, written as the positions they are: the first and the
+// second, which is the last one here. These two calls are the text a refused negative axis must not
+// change, on the interpreter and on the program `std::cpp` writes; the same two calls are the ones
+// an earlier reading of this family took, so their text is the comparison.
+
+import { sum } from tensor
+
+func main() sync {
+    let x = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3]
+    println(x->sum<0, false>)
+    println(x->sum<1, false>)
+}

@@ -46,6 +46,19 @@ std::vector<std::string> marks(size_t n) {
     return out;
 }
 
+/// The Site of the fault a reduction raises for an axis written negative: the operator is named and
+/// the axis is in the sentence, which is the interpreter's own (`reduceAxis`, "the axis -1 is
+/// negative: an axis is a position counted from 0" -- design principles 5.4), so a program faults
+/// the same way on whichever back end runs it. The axis is the one value the fault passes.
+std::string negativeAxis(OperatorCall &call, const char *name) {
+    return call.site(
+        RuntimeDiag::InvalidArgument,
+        {name,
+         std::format(
+             "the axis {} is negative: an axis is a position counted from 0",
+             SiteTable::valueMark(0))});
+}
+
 std::string joinedNorm(OperatorCall &call, size_t from = 0) {
     std::string out;
     for (size_t i = from; i < call.normCount(); ++i) {
@@ -869,17 +882,19 @@ Rules buildRules() {
             false,
         };
     }
-    // `array:dim`: the extent of one axis, a negative one counting from the last; an axis outside
-    // the rank is InvalidArgument, with the two numbers in the sentence the interpreter prints.
+    // `array:dim`: the extent of one axis, an axis being a position counted from 0 -- a negative
+    // one is refused, with the sentence the shape reader raises -- and an axis outside the rank
+    // InvalidArgument, with the two numbers in the sentence the interpreter prints.
     r["array:dim"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             if (c.normCount() != 1 || c.withCount() != 1) {
                 return std::nullopt;
             }
             return std::format(
-                "rt::dim({}, {}, {})",
+                "rt::dim({}, {}, {}, {})",
                 c.operand(0),
                 c.with(0).text,
+                negativeAxis(c, "array.dim"),
                 c.site(
                     RuntimeDiag::InvalidArgument,
                     {"array.dim",
@@ -1275,19 +1290,29 @@ Rules buildRules() {
             // against test/cases/modules/tensor/int64_sum.cml.
             const bool answersArray = asArrayType(c.resultType()) != nullptr;
             if (value->rank() == 1 && !answersArray) {
-                if ((axis == "0" || axis == "-1") && keepDims == "false") {
+                if (keepDims != "false" || (axis != "0" && axis != "-1")) {
+                    // An element answer is the whole sum and nothing else; a kept dimension or an
+                    // axis the rule cannot name is not that answer, so the rule refuses instead of
+                    // writing one.
+                    return std::nullopt;
+                }
+                if (axis == "0") {
                     return std::format("rt::sumAll({})", c.operand(0));
                 }
-                // An element answer is the whole sum and nothing else; a kept dimension or an axis
-                // the rule cannot name is not that answer, so the rule refuses instead of writing
-                // one.
-                return std::nullopt;
+                // `-1` names no lane of a value with one lane: it is a negative axis, which the
+                // interpreter refuses, and the walk it is handed to raises that fault.
+                return std::format(
+                    "rt::sumAxis({}, -1, false, {}, {})[0]",
+                    c.operand(0),
+                    negativeAxis(c, "tensor:sum_axis"),
+                    c.site(RuntimeDiag::InvalidArgument, marks(2)));
             }
             return std::format(
-                "rt::sumAxis({}, {}, {}, {})",
+                "rt::sumAxis({}, {}, {}, {}, {})",
                 c.operand(0),
                 axis,
                 keepDims,
+                negativeAxis(c, "tensor:sum_axis"),
                 c.site(RuntimeDiag::InvalidArgument, marks(2)));
         },
         false,
@@ -1346,15 +1371,18 @@ Rules buildRules() {
                     return std::nullopt;
                 }
                 return std::format(
-                    "rt::meanAxis({}, 0, false, {})[0]",
+                    "rt::meanAxis({}, {}, false, {}, {})[0]",
                     c.operand(0),
+                    axis,
+                    negativeAxis(c, "tensor:mean_axis"),
                     c.site(RuntimeDiag::InvalidArgument, marks(2)));
             }
             return std::format(
-                "rt::meanAxis({}, {}, {}, {})",
+                "rt::meanAxis({}, {}, {}, {}, {})",
                 c.operand(0),
                 axis,
                 keepDims,
+                negativeAxis(c, "tensor:mean_axis"),
                 c.site(RuntimeDiag::InvalidArgument, marks(2)));
         },
         false,
@@ -1462,18 +1490,21 @@ Rules buildRules() {
                         // walk is given is the one the rule just checked (0, whose negation is the
                         // same lane), and the dimension is not kept, so both travel as constants.
                         return std::format(
-                            "rt::{}({}, 0, false, {}, {})[0]",
+                            "rt::{}({}, {}, false, {}, {}, {})[0]",
                             axis.name,
                             c.operand(0),
+                            axisText,
+                            negativeAxis(c, axis.uri),
                             c.site(RuntimeDiag::InvalidArgument, marks(2)),
                             c.site(RuntimeDiag::InvalidArgument, marks(2)));
                     }
                     return std::format(
-                        "rt::{}({}, {}, {}, {}, {})",
+                        "rt::{}({}, {}, {}, {}, {}, {})",
                         axis.name,
                         c.operand(0),
                         axisText,
                         keepDims,
+                        negativeAxis(c, axis.uri),
                         c.site(RuntimeDiag::InvalidArgument, marks(2)),
                         c.site(RuntimeDiag::InvalidArgument, marks(2)));
                 },

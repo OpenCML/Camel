@@ -6,8 +6,10 @@
 //
 // An axis is a position counted from 0 (design principles 5.4), and a negative one is not a
 // position: the interpreter's kernel refuses it (`tensor:sum_axis`, reduce.cpp#reduceAxis) and
-// names the axis in the fault. The axes a value has are still written the ordinary way of course
-// (`0`, `1`, and the last one as `rank - 1`), and those programs answer a value.
+// names the axis in the fault, and the C++ the `std::cpp` pass writes refuses it in the same words.
+// The axes a value has are still written the ordinary way of course (`0`, `1`, and the last one as
+// `2` on a rank-three value), and those programs answer a value, which is the text that must not
+// change.
 //
 // The reading is one line per case and back end, printed rather than judged: exit status, standard
 // output, the line that names the axis, and the last lines of the report. `std::cpp` is read by
@@ -31,8 +33,11 @@ const cases = process.argv.length > 2
     : [
           'negative_sum_axis.cml',
           'negative_max_axis.cml',
+          'negative_sum_axis_rank_one.cml',
           'negative_dim.cml',
+          'tensor_dim_negative.cml',
           'nonnegative_axes.cml',
+          'nonnegative_sum.cml',
           'outside_rank_axis.cml',
       ].map((name) => path.join(caseDir, name))
 
