@@ -436,3 +436,10 @@ modules.onnx	export_loop_for	C-1210-513
 # not a measurement and must not be quoted as one.
 # window	env-load-1207	2026-12-07T18:00:00+08:00	2026-12-07T23:59:59+08:00	the host's load on the evening of 2026-12-07: 1m/5m/15m 105.36 81.39 69.81 on a 32-core host, and the case timed out at 12312 ms and passed in 4.09 s once alone -- the window is inferred from that sentence of the cards table, not taken from a load record, and its ends are whole local hours
 # window	env-load-1208	2026-12-07T00:00:00+08:00	2026-12-08T23:59:59+08:00	the host's load on the nights of 2026-12-07 and 2026-12-08: 1m/5m/15m 26.09 45.38 68.76 on a 32-core host, where twelve cases timed out and eleven timed out again on the re-run -- the window is inferred from that sentence of the cards table, not taken from a load record, and its ends (12-07 00:00 and 12-09 00:00 local) are whole local hours rather than instants anyone measured the load at
+trans.cpp	agree_with_fvm	uncarded-reds-trans-and-ledger
+trans.cpp	every_expect_program_links_no_runtime	uncarded-reds-trans-and-ledger
+trans.canonical_gir	canonical_document_and_equivalence	uncarded-reds-trans-and-ledger
+trans.cml	print_and_recompile	uncarded-reds-trans-and-ledger
+trans.cml	print_then_run_agrees_with_the_origin	uncarded-reds-trans-and-ledger
+linear.captured_writes	order_direct_user.graph	uncarded-reds-trans-and-ledger
+tools.member_init	tools.member_init.sweep	uncarded-reds-trans-and-ledger
