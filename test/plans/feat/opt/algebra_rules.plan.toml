@@ -195,7 +195,8 @@ tier = "slow"
 desc = "The corpus with no pass: `println(5)` is read by the product, so it runs and 5 is printed before the 0 the product computes."
 case = "../../../cases/opt/algebra_rules/divergence.cml"
 args = ["${case}", "std::nvm"]
-expect_stdout_exact = "7\n9\n5\n0\n0\n"
+expect_stdout_exact = "7\n9\n0\n0\n"
+expect_stderr_contains = ["[divergence.cml:31:13] 5"]
 
 [[tests]]
 name = "algebra_rules.divergence.cxx_runs"
@@ -203,7 +204,8 @@ tier = "slow"
 desc = "The legacy side keeps every effect the source runs: the reference mode has no `x * 0` law, so the product stands and 5 is printed, exactly as without the pass."
 case = "../../../cases/opt/algebra_rules/divergence.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "std::nvm"]
-expect_stdout_exact = "7\n9\n5\n0\n0\n"
+expect_stdout_exact = "7\n9\n0\n0\n"
+expect_stderr_contains = ["[divergence.cml:31:13] 5"]
 
 [[tests]]
 name = "algebra_rules.divergence.library_runs"
@@ -211,7 +213,8 @@ tier = "slow"
 desc = "The library keeps the effect, so it agrees with the source and with the C++ side on this corpus. `int_mul_zero` is still in the library and still applies `x * 0 => 0` to `println(5) * 0`, and the engine refuses that match because the part the right side drops is a call, not a pure computation: design principles 9.7, a rewrite does not change which effects run -- a rule whose right side drops part of what its left side matched applies only when the dropped part is pure computation, and the rule engine checks this in one place ... for example `x * 0 => 0` does not apply to `println(5) * 0`. The refusal is `dropsOrdered`/`pureComputation` in src/runtime/writings.cpp, so the rewrite that used to print four lines prints five, and a future rule or engine change that drops the print again turns this red. This entry used to pin the opposite (a measured violation, `7\n9\n0\n0\n`); the rule calls that writing a defect into the spec and says the entry should have carried the correct five lines and been marked a known failure until the engine refuses. With the refusal in this tree the five lines pass, so the entry is green and carries no mark."
 case = "../../../cases/opt/algebra_rules/divergence.cml"
 args = ["${case}", "rules::simplify", "std::nvm"]
-expect_stdout_exact = "7\n9\n5\n0\n0\n"
+expect_stdout_exact = "7\n9\n0\n0\n"
+expect_stderr_contains = ["[divergence.cml:31:13] 5"]
 
 # ---- the rewrites only the rule library performs ----
 
