@@ -12,6 +12,7 @@
 #include "name_layers.h"
 
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace camel::compile::gir {
@@ -683,6 +684,16 @@ class Builder {
     node_scope_ptr_t nodeScope_;
     graph_scope_ptr_t graphScope_;
     decorated_scope_ptr_t decoratedScope_;
+    /// The graphs `registerOrdinaryFunctionGraphs` made for the declarations of a block, by name
+    /// and in the order the block writes them. Such a graph is a *placeholder*: it is made before
+    /// the declarations are walked so that a default read at that registration finds the functions
+    /// of its block (design principles 4.4), but the declaration itself is what decides which graph
+    /// of a name it is, and what its function type is (the resources a body writes are known only
+    /// when the body is built). The i-th declaration of a name takes the i-th placeholder of that
+    /// name: the declaration keeps that graph when the two computed the same type, and a
+    /// placeholder whose type the declaration no longer agrees with is not a graph of that
+    /// declaration at all.
+    std::unordered_map<std::string, std::vector<compile_graph_ptr_t>> preRegisteredGraphs_;
 
     camel::core::context::context_ptr_t context_;
     camel::core::module::module_ptr_t module_;
