@@ -1092,3 +1092,11 @@ C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `pre
 - **旧账与新账的判法（`hostShapeNodes` 那条警告）**：晋级构建日志报 `graph_regions.cpp:409:65: warning: missing field 'hostShapeNodes' initializer`。三步定性成旧账：`git log -S` 只有 `c0c3dc39ba`（12-03 加成员）、**该笔是 498 底的祖先**、**在当刻尖（不含 498 任何一笔）上实编同样报**。修法：在结构体定义处给 `{}` 默认值（一处覆盖所有括号初始化），验证口径 "该类警告 76 → 75，只少这一条"。**"只少一条"比"没有警告了"可信。**
 - **决策者 `D-1207-512`（乙）**：结构体按字符串取字段不是该有的能力——字段名静态、`s.f` 编译期查；运行时用字符串键取结构体字段在静态类型下给不出结果类型。删 `ops.cpp:822` 的 struct-string 分支与只为它服务的 `FieldNotFound`（另三处逐处判），`native.builtin_field_not_found` 改编译期 `Invalid access index` 负例。依据读数：三个入口（`s.nofield`、`s['nofield']`、`a['length']`）**都在编译期被拒**，`[]` 的候选集只有 `idx_arr`/`idx_take`/`idx_str(str,int)`/`map_idx`，**没有 `(S, string)`**。
 - **`498` ③ 的验收**：`graph_regions.cpp` facts 构造里 Call/Func 节点改按调用约定与 callee 的体答 host（`detour` 的 `uploads=0,2`、`downloads=1,3` 未动）；`public_region_graph` 的 `retain_block` 4→5 是这次上传的真实计数（`tree_transfer.cpp:273`），**断言仍是精确相等**，`exec_block 5`/`download_block 6` 未动。`placement.shared_dynamic_closure` 是既存红、与本批无关。
+
+## 12-10 凌晨（`D-1207-519`：`try`/`edit` 的出口行为）
+
+- **实施稿在 `fsh-dev`**（`71775ca105:internal/work/release-0-3-0/try-exit-behavior.cn.md`）：三笔——①出口行为成为唯一真相（保留异常作传递手段）、②记录与终止在出口决定并删 `FaultIsolationScope` 深度、③删 `attempt` 与旧通路。
+- **现状地图（稿里 12-09 只读调查，行号以 `d0f18f71aa` 为准）**：`GraphExitBehavior { PassOn, Terminate, FaultsBecomeErrors }` 与图上两位标志**已有**，全仓只有 `gir/builder.cpp:1280` 一处写入、**零个读者**；隔离实际靠 `attempt` 包装（GIR 截 `attempt` 造包装图、体是 OPER `std:mark/isolate`、四执行器在该 OPER 上开 `FaultIsolationScope`、"是否转换"按线程深度在抛出处决定）。`try` 一个块涉及三张图。
+- **排法（协调者，开工前报给决策者）**：①a 单独落 GCT/GIR/类型（`lane/release-0-3-0-try-exit-1a-graph`，基=起批时尖），①b–①f 五车以 ①a 枝尖为基并行：`nvm+macro` / `fvm+jit` / `prl` / `遍与边界守卫（exec_plan 尾调用判定、draft_inline、派生图）` / `转换器与资源极限（grad/vmap/onnx 拒绝、cpp try/catch、isIsolatableFault、depth_isolated 期望）`；② 以 ① 全落尖为基，③ 收尾。写区按文件切，执行器车各自改自己的尾调用路径、判定归 ①e。
+- **一处判断依据**：`isIsolatableFault` 与 `depth_isolated` 期望不放进 ①a——它改的是"转不转换"的运行时判据，与图/类型不是一层；放 ①f 才能与四执行器并行一次量到。
+- **换手记录**：第一手（`lane-enter-shape`）在起手时如实退回"余量不够跑第二轮读数"，未动树；转 `lane-rules-engine`，工作树 `D:\Projects\Camel-wt\try-syntax`。它留下的"起手顺序"六步（其中第 3 步：**先取改前 dump 再动手**）已并入派工。
