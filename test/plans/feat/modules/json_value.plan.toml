@@ -293,3 +293,18 @@ assert(input.diagnostics.length === 0, `the run reported a diagnostic: ${JSON.st
 }
 """
 timeout_ms = 20000
+
+[[tests]]
+name = "json.print_spelling.fvm"
+desc = "The text a value prints is the text `encode` writes: a quote, a backslash, a newline, a tab, a control character and a character outside ASCII keep the spelling JSON gives them, and a number keeps its spelling too, so printing a value and encoding it are the same text."
+kind = "behavior"
+case = "../../../cases/modules/std/json/print_spelling.cml"
+args = ["${case}", "${backend}"]
+backends = ["fvm"]
+expect_exit = 0
+expect_stdout_exact = '''"a\"b\\c\nd\te\u0001fég"
+["q\"r","s\\t","u\nv"]
+[1,-0.0,0.1,1e+300,9007199254740993]
+{"a\"b":1,"c\\d":2}
+'''
+timeout_ms = 8000

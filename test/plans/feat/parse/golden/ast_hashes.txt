@@ -4378,6 +4378,7 @@ dfde96ba0e4a384a ok test/cases/modules/std/json/json_gc.cml
 4964b3576fb02195 ok test/cases/modules/std/json/json_kind_failed.cml
 70f82d17c3623da5 ok test/cases/modules/std/json/json_kind_no_document.cml
 635f6d2745ae44de ok test/cases/modules/std/json/json_value.cml
+34e3719987b9b27e ok test/cases/modules/std/json/print_spelling.cml
 12d2142f913573ac ok test/cases/modules/std/math/basic.cml
 2645e84d4444d689 ok test/cases/modules/std/process/basic.cml
 3e9c70f45fed2ba0 ok test/cases/modules/std/pyplot/simple.cml
