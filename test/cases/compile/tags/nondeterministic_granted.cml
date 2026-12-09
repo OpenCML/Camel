@@ -1,25 +1,18 @@
 /**
- * The same operator and the same call, in code that grants the permission (design principles
- * 10.5, contract 6; 7.5): `#nondeterministic` on `use` grants to its body, the call of `flipped`
- * inside it uses the permission it was granted, and the program runs the implementation the
- * declaration names -- the kernel subtracts, so the value proves which one ran.
+ * The same call, in code that grants the permission (design principles 10.5, contract 6; 7.5):
+ * `#nondeterministic` on `use` grants to its body, the call of `nondeterministic_sub` inside it
+ * uses the permission it was granted, and the program runs the implementation the declaration
+ * names -- the kernel subtracts where the body adds, so the value proves which one ran.
  *
  * A grant is a fact of the code that holds the call, not of the callee: `main` calls `use`, which
  * is a call of a function and not of a kernel, and needs no grant of its own.
  */
 
-#op(':op/sub_l')
-#nondeterministic
-func sub_kernel(a: int, b: int) => int
-
-#impl(sub_kernel)
-export func flipped(a: int, b: int) => int {
-    return a + b
-}
+import { nondeterministic_sub } from test_support
 
 #nondeterministic
 func use(a: int, b: int) => int {
-    return flipped(a, b)
+    return nondeterministic_sub(a, b)
 }
 
 func main() sync {

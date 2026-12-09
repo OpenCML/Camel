@@ -240,13 +240,15 @@ func when_arms_disjoint_kernel::<T>(a: T, b: T) => T when is_arm_int::<T>()
 export func when_arms_disjoint::<T>(a: T, b: T) => T {
     return a * b
 }
-/// The kernel of nondeterministic_sub: the C++ subtract the granted fixture runs under its grant.
+/// The kernel of nondeterministic_sub: the C++ subtract the granted fixture runs under its grant,
+/// and the body adds, so the printed value says which of the two ran.
 #op('test_support:op/nondeterministic_sub_l')
+#nondeterministic
 func nondeterministic_sub_kernel::<T>(a: T, b: T) => T panic
 
 #impl(nondeterministic_sub_kernel)
 export func nondeterministic_sub::<T>(a: T, b: T) => T {
-    return a - b
+    return a + b
 }
 
 /// The kernel of tag_above_add: the operator whose declaration carries the tag above its doc comment.
