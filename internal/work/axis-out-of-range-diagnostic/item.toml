@@ -3,10 +3,6 @@ owner = "lane-slimming"
 stage = "待派"
 since = "2026-12-10T02:02+08:00"
 branches = []
-criteria = [
-  "`compile.extent_of / extent_of.axis_outside_the_rank_faults` 回到绿：`stderr` 里重新出现 `dim: dim axis out of range`，且这条用例的期望一个字不改",
-  "给出\"诊断是在哪一层丢的\"：`file:line` + 改前/改后两段 stderr 原文（不是\"看起来修好了\"）",
-  "修复方法与 `700246a175`（axes: one reading of an axis, and a negative one is refused wherever it reaches）的设计一致——负轴在**到达处**被拒，不是在校验处被提前吞掉",
-]
+criteria = ["`compile.extent_of / extent_of.axis_outside_the_rank_faults` 回到绿：`stderr` 里重新出现 `dim: dim axis out of range`，且这条用例的期望一个字不改", "给出\"诊断是在哪一层丢的\"：`file:line` + 改前/改后两段 stderr 原文（不是\"看起来修好了\"）", "修复方法与 `700246a175`（axes: one reading of an axis, and a negative one is refused wherever it reaches）的设计一致——负轴在**到达处**被拒，不是在校验处被提前吞掉"]
 links = ["晋级 170 读数：`internal/reports/2026-12-10-promotion-170-reds.tsv`（该条 class 为 assertion）"]
 notes = "晋级 170 上这条是**新红**：用例文件与计划条目在 `7a22f1707d..5cf45dacc6` 之间没有任何改动（`git log` 为空），所以不是用例换写法。源码邻域被 `700246a175`、`1d0a798602`、`d46bad5b41` 动过，`700246a175` 是\"轴的一次读法\"那笔，最可能相关。现象原文：`stderr does not contain 'dim: dim axis out of range'`。"
