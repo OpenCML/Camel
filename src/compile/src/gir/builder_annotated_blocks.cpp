@@ -7,8 +7,8 @@
  */
 
 #include "builder.h"
-#include "builder_support.h"
 #include "builder_helpers.h"
+#include "builder_support.h"
 
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/numeric_convert.h"
@@ -124,8 +124,9 @@ compile_graph_ptr_t Builder::buildDecoratedGraph(
             .atOrigin(decoratorExpr->origin())
             .commit(
                 decoratorName.empty() ? std::string("the decorator") : "@" + decoratorName,
-                "<" + (rawGraph->funcType() != nullptr ? rawGraph->funcType()->toString()
-                                                       : std::string("function")) +
+                "<" +
+                    (rawGraph->funcType() != nullptr ? rawGraph->funcType()->toString()
+                                                     : std::string("function")) +
                     "> ()",
                 "the value the decorator answered has type '" +
                     nodeTypeOf(decoratedValue)->toString() +
@@ -161,8 +162,8 @@ node_handle_t Builder::visitDecoratedBlock(const GCT::node_ptr_t &link, bool unu
     // called right where it is written (language reference 7.6). The block is lowered as a
     // plain block would be (its scope, its exits, its value); the function's value is the
     // block's, and is dropped when nothing takes the block's value.
-    const GCT::node_ptr_t func = link->at(0);
-    const GCT::node_ptr_t body = func->at(1);
+    const GCT::node_ptr_t func                    = link->at(0);
+    const GCT::node_ptr_t body                    = func->at(1);
     const std::vector<GCT::node_ptr_t> decorators = appliedDecoratorsOf(func);
     if (decorators.empty()) {
         // A block with no decorators is the block itself, built in place as a plain block is.
@@ -211,7 +212,7 @@ node_handle_t Builder::visitDecoratedBlock(const GCT::node_ptr_t &link, bool unu
         // The call is the statement the block is, so a block whose value nothing takes is a call
         // whose result nothing takes.
         unusedStatement_ = unused ? call : nullptr;
-        result = visitLinkNode(call);
+        result           = visitLinkNode(call);
     } catch (...) {
         nodeScope_ = nodeScope_->leave();
         throw;
