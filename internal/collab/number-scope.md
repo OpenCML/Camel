@@ -1,4 +1,4 @@
-# Reading scope: every number in a criterion carries a predicate
+# Number scope: every number in a criterion carries a predicate
 
 A number is a reading only once you can say **what it counted, by whose rule, and
 on which tree**. Ask those three before you ask whether the number is small enough.
