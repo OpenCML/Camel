@@ -908,3 +908,27 @@ for (const line of lines) assert(allowed.includes(line), `a call answered ${line
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "exhausted"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
+
+
+# The frame a block of rounds is made from carries the values its rounds read and do not bind; the
+# element a round binds is not one of them, and the frame it is made from never holds it. A Debug
+# build fills a frame with the marker of a slot never written and `Frame::get` refuses to read one
+# (`src/kernel/include/camel/core/context/frame.h`, "Accessing uninitialized slot"); a Release build
+# has no marker and copies the residual, which is why the same defect showed there as a rare
+# `SIGSEGV` rather than as a message. So this entry is judged on the Debug build and says so with
+# `build`: at eight threads the rounds of an `each` run in blocks (0.2 s here, and certain), and the
+# only change it can see is the one that decides what a block's frame carries.
+[[tests]]
+cores = 8
+build = ["debug"]
+name = "each.rounds_read_their_own_element"
+desc = "At `-t 8` an `each` runs its rounds in blocks on the pool: each block's frame binds the round's own element (and the round's number when the body or the condition declares one), so a body that reads its own element reads it from the round, while a value the round only reads -- a local of the frame the repetition is in -- is carried in. Judged on the Debug build, whose pool marks a slot never written and whose `Frame::get` refuses it: a carry that copied the element too read the marker."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_rounds_read_their_own_element.cml"
+args = ["--threads", "${cores}", "${case}", "${backend}"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "[0, 2, 4, 6, 8, 10, 12, 14]\n[0, 2, 4, 6]\n[11, 21, 31, 41, 51, 61, 71, 81]\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "uninitialized slot"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
