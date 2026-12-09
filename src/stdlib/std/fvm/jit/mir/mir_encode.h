@@ -3,9 +3,9 @@
 
 #pragma once
 
-#include "../backend/x64/x64_encoder.h"
-#include "mir.h"
 #include "../regalloc/regalloc.h"
+#include "mir.h"
+#include <camel/jit/x64_encoder.h>
 
 #include <string>
 #include <tuple>

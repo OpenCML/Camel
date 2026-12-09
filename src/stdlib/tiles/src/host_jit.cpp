@@ -10,7 +10,7 @@
 
 #if (defined(_M_X64) || defined(__x86_64__)) && (defined(_WIN32) || defined(__linux__))
 #define CAMEL_TILES_HAS_HOST_ENCODER 1
-#include "src/stdlib/std/fvm/jit/backend/x64/x64_encoder.h"
+#include <camel/jit/x64_encoder.h>
 #include <xmmintrin.h>
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN

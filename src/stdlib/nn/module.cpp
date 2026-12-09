@@ -105,5 +105,5 @@ bool NnModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new NnModule(ctx->shared_from_this()); }
+Module *camel_module_create_nn(Context *ctx) { return new NnModule(ctx->shared_from_this()); }
 }

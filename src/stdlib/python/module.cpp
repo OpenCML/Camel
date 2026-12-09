@@ -170,5 +170,7 @@ void ensurePythonInterpreter(camel::core::context::Context &ctx) {
 
 extern "C" {
 
-Module *camel_module_create(Context *ctx) { return new PythonModule(ctx->shared_from_this()); }
+Module *camel_module_create_python(Context *ctx) {
+    return new PythonModule(ctx->shared_from_this());
+}
 }

@@ -126,5 +126,7 @@ bool TransformsModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new TransformsModule(ctx->shared_from_this()); }
+Module *camel_module_create_transforms(Context *ctx) {
+    return new TransformsModule(ctx->shared_from_this());
+}
 }

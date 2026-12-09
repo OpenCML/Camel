@@ -2485,6 +2485,36 @@
         "why": "A statistics file the process cannot write was reported by nothing: the run printed its own output and exited 0, and the missing file was indistinguishable from a run that had nothing to report. The reading is the line that names the path, which no earlier entry asks for."
       },
       {
+        "new": "modules.install_diag/install_diag.compiler_install_is_one_timed_phase",
+        "plan": "test/plans/feat/modules/install_diag.plan.toml",
+        "added": true,
+        "why": "Installing the compiler is one phase of a run and the report says so once; before the phase existed nothing read whether the install ran at all, and a scope on each read of the service would have looked the same from outside."
+      },
+      {
+        "new": "modules.install_diag/install_diag.a_host_without_the_compiler_reports_it",
+        "plan": "test/plans/feat/modules/install_diag.plan.toml",
+        "added": true,
+        "why": "A host that installs the kernel and the standard library and asks for a module written in Camel was reported by the compiler's generic internal-error code; this case pins the code that names the entry the host did not call."
+      },
+      {
+        "new": "modules.install_diag/install_diag.two_threads_install_the_compiler_once",
+        "plan": "test/plans/feat/modules/install_diag.plan.toml",
+        "added": true,
+        "why": "Two threads asking for the compiler at the same moment had no reading: a second install leaves the same loader in place, so only the provider's own count tells the two apart."
+      },
+      {
+        "new": "modules.module_resolution/a_module_loads_through_its_own_entry",
+        "plan": "test/plans/feat/modules/module_resolution.plan.toml",
+        "added": true,
+        "why": "A `.cmo` is loaded through the entry named after its module; no earlier case loads one that way, so an entry renamed or missing would have shown up only in a host that happened to load that module."
+      },
+      {
+        "new": "modules.module_resolution/an_entry_that_names_another_module_is_refused",
+        "plan": "test/plans/feat/modules/module_resolution.plan.toml",
+        "added": true,
+        "why": "The other half of the same reading: a `.cmo` whose entry names another module is refused and says so with both names, otherwise a loader that took any symbol it found would still pass the case above."
+      },
+      {
         "new": "linear.fvm_config/fvm.stats_file_that_is_written_says_nothing",
         "plan": "test/plans/feat/linear/fvm_config.plan.toml",
         "added": true,

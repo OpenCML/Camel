@@ -7,7 +7,7 @@
 #include <unordered_map>
 
 #include "../backend.h"
-#include "x64_encoder.h"
+#include <camel/jit/x64_encoder.h>
 
 namespace camel::jit {
 

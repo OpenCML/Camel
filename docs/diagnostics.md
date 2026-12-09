@@ -22,7 +22,7 @@ prints one entry.
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
 | `0x00000000` | [InternalDiag::UnknownInternalError](#unknowninternalerror) | Error | no |
-| `0x00000001` | [InternalDiag::KernelNotInstalled](#kernelnotinstalled) | Error | no |
+| `0x00000002` | [InternalDiag::KernelHasNoCompiler](#kernelhasnocompiler) | Error | no |
 | `0x01000000` | [LexicalDiag::IllegalCharacter](#illegalcharacter) | Error | yes |
 | `0x01000001` | [LexicalDiag::InvalidNumberFormat](#invalidnumberformat) | Error | yes |
 | `0x01000002` | [LexicalDiag::UnclosedStringLiteral](#unclosedstringliteral) | Error | yes |
@@ -403,24 +403,24 @@ The compiler reached a state it has no code for. This is a defect of the compile
 
 *No example: no test small enough to show raises it.*
 
-### KernelNotInstalled
+### KernelHasNoCompiler
 
-`0x00000001` · Error · `InternalDiag::KernelNotInstalled`
+`0x00000002` · Error · `InternalDiag::KernelHasNoCompiler`
 
 **Fix**
 
-None: internal: the host is started without its install entry, and there is nothing in the program to change
+None: internal: the host is started without the compiler, and there is nothing in the program to change
 
 **Message**
 
 ```text
-This process has no kernel installed: a host calls camel::boot() before it builds a context.
+This process has no compiler: a host hands the compiler's provider to camel::boot() before it loads a module written in Camel.
 ```
 
 **Help**
 
 ```text
-The kernel's registrations are not in place, so a module cannot be built. The host starts with camel::boot(), or with camel_install_kernel() when it needs nothing else.
+A module written in Camel was asked for in a process whose host installed the kernel and not the compiler: no source module loader is registered and no pass declaration can be read. The host starts with camel::boot(), which installs the compiler over the kernel; a host that installs only camel_install_kernel() loads the modules written in C++ and reports this for every module written in Camel.
 ```
 
 *No example: no test small enough to show raises it.*

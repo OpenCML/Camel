@@ -1207,7 +1207,8 @@ class TilesModule final : public BuiltinModule {
 } // namespace
 } // namespace camel::tiles
 
-extern "C" camel::core::module::Module *camel_module_create(camel::core::context::Context *ctx) {
+extern "C" camel::core::module::Module *
+camel_module_create_tiles(camel::core::context::Context *ctx) {
     return new camel::tiles::TilesModule(ctx->shared_from_this());
 }
 

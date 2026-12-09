@@ -52,5 +52,5 @@ bool DebugModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new DebugModule(ctx->shared_from_this()); }
+Module *camel_module_create_debug(Context *ctx) { return new DebugModule(ctx->shared_from_this()); }
 }

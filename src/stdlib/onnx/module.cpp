@@ -816,5 +816,5 @@ bool OnnxModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new OnnxModule(ctx->shared_from_this()); }
+Module *camel_module_create_onnx(Context *ctx) { return new OnnxModule(ctx->shared_from_this()); }
 }

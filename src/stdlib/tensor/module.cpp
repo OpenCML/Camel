@@ -343,5 +343,7 @@ bool TensorModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new TensorModule(ctx->shared_from_this()); }
+Module *camel_module_create_tensor(Context *ctx) {
+    return new TensorModule(ctx->shared_from_this());
+}
 }
