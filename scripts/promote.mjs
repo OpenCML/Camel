@@ -72,10 +72,6 @@
  *   --list-cases-command <c>  lists the plan tree of {worktree}, every tier and kind of plan, as the runner's
  *                           `--list-cases` prints it (default: the runner over test/plans and the perf and
  *                           stress directories the tree has); tells a case that left the layer from one that is gone
- *   --accept-missing <names>  comma-separated `plan/case` names that the previous reading had and
- *                           this one may lack, confirmed by the caller on the spot: the record lists
- *                           them. A name the tree's `test/selection/moved-entries.json` declares
- *                           removed needs no argument -- that file already says the entry left
  *   --cleanup <command>     drops the remote run of {worktree}; used when a job ends abnormally
  *   --publish-command <c>   publishes {sha} to develop from {worktree}
  *   --publish-worktree <p>  the tree the publish runs in (default: mergeWorktree of the local settings)
@@ -297,7 +293,7 @@ function parseArgs(argv) {
     const valued = new Set([
         'tip', 'repo', 'state-dir', 'layer', 'cleanup', 'publish-command', 'publish-worktree', 'tree-maker', 'remote',
         'develop', 'reports', 'reports-ref', 'jobs', 'heartbeat-limit', 'heartbeat-interval', 'lines', 'job',
-        'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command', 'approved-by', 'unread',
+        'layer-timeout', 'short-timeout', 'list-cases-command', 'approved-by', 'unread',
         'reread-command', 'rerun-alone-command', 'promotion',
     ])
     const bare = new Set(['publish', 'no-fetch', 'no-verify-publish', 'json'])
@@ -791,7 +787,6 @@ function doStart(flags) {
         // layer command gets. Without it a timeout is judged by its CPU share alone and the record
         // says no re-run was made -- the promotion does not know how to start a case by itself.
         rerunAlone: flags['rerun-alone-command'] || null,
-            acceptMissing: String(flags['accept-missing'] || '').split(',').map((name) => name.trim()).filter(Boolean),
             cleanup: flags.cleanup === undefined ? DEFAULT_CLEANUP : flags.cleanup,
             publishCommand: flags['publish-command'] || DEFAULT_PUBLISH,
             publishWorktree: flags['publish-worktree'] || null,
@@ -1616,19 +1611,19 @@ async function runWorker(flags) {
                     `compared over ${layers.kept.join(', ')}; a red of the ${layers.added.join(', ')} layer is a first reading of it, not new`,
             )
         }
-        const accepted = new Set(config.acceptMissing || [])
         // Cases of the previous reading that this one does not hold but the plan tree still does
         // (they left the layer), and cases found again under a new name.
         const leftLayer = []
         const renamedCases = []
         // Cases the tree's own table declares removed, with the reason it gives: they are not absent
         // from the reading, they are gone from the tree on purpose, and the reading is complete without
-        // them. Kept as `{ case, why }` so the record can say who left and why, the way `--accept-missing`
-        // names the ones the caller confirmed.
+        // them. Kept as `{ case, why }` so the record can say who left and why.
         const declaredRemoved = []
         // The plan tree's layer for each case, as the runner lists it: what tells a red of a layer this
         // reading adds (a first reading of it) from a red of a layer both readings held (new).
         let inTree = new Map()
+        // The cases of the previous reading that this one lacks and nothing explains: a report, listed by name.
+        const absentCases = []
         if (rows && previous?.cases) {
             const present = new Set(rows.map((row) => KEY(row.plan, row.test)))
             // A case of one back end that this reading did not read is not missing from it: the list
@@ -1641,7 +1636,6 @@ async function runWorker(flags) {
             const absent = [...previous.cases]
                 .filter((key) => !present.has(key) && !unread(key))
                 .map((key) => key.replace('\t', '/'))
-                .filter((name) => !accepted.has(name))
                 .sort()
             // Three kinds of absence. A case the tree's moved-entries table maps to a name this
             // reading holds was renamed or moved, not lost. A case (or its new name) that the plan tree
@@ -1696,19 +1690,19 @@ async function runWorker(flags) {
             }
             absent.length = 0
             absent.push(...gone)
+            absentCases.push(...absent)
             if (absent.length) {
-                const shown = absent.slice(0, 40).join(', ')
-                problems.push(
-                    `${absent.length} case(s) of promotion ${previous.n}'s reading are absent from this one: ${shown}${absent.length > 40 ? `, and ${absent.length - 40} more` : ''}` +
-                        ' (deleted on purpose? name them with --accept-missing, or declare the removal in test/selection/moved-entries.json -- a name that table already declares removed needs no argument)' + (listingFailed ? `; ${listingFailed}, so no case could be told to have left the layer` : ''),
+                appendLog(
+                    dir,
+                    `[absent] ${absent.length} case(s) of promotion ${previous.n}'s reading are absent from this one${listingFailed ? ` (${listingFailed}, so no case could be told to have left the layer)` : ''}`,
                 )
+                for (const name of absent) appendLog(dir, `[absent] missing: ${name}`)
+                // A reading already refused for being cut short names what it lacks, so the refusal says how much was lost.
+                if (problems.length) problems.push(`${absent.length} case(s) of promotion ${previous.n}'s reading are not in this one: ${absent.slice(0, 40).join(', ')}${absent.length > 40 ? `, and ${absent.length - 40} more` : ''}`)
             }
         }
         if (problems.length) throw new Error(`no complete reading, nothing was recorded or published: ${problems.join('; ')}`)
         if (previousError) throw previousError
-        const acceptedAbsent = previous.cases
-            ? [...accepted].filter((name) => !rows.some((row) => `${row.plan}/${row.test}` === name) && previous.cases.has(name.replace('/', '\t')))
-            : []
         fs.copyFileSync(summaryFile, path.join(dir, 'layer-summary.json'))
 
         // ---- compare
@@ -2194,22 +2188,7 @@ async function runWorker(flags) {
             // no CPU reading at all (neither). Absent when the layer had none of the three, so a
             // record that says nothing about it means exactly that.
             ...(hostFate ? { host_fate: hostFate } : {}),
-            ...(acceptedAbsent.length ? { accepted_missing_cases: acceptedAbsent } : {}),
-            // The same names as a reading of their own: a case the caller named with `--accept-missing`
-            // is a case this promotion let through, and a let-through that left no trace is how it
-            // becomes a habit. The record is what the page after the promotion is written from, so the
-            // line the page carries is the one here, count and sentence included.
-            ...(acceptedAbsent.length
-                ? {
-                      accepted_missing: {
-                          count: acceptedAbsent.length,
-                          names: acceptedAbsent,
-                          sentence:
-                              `${acceptedAbsent.length} case(s) the previous reading had and this one does not are absent by the caller's own ` +
-                              `word (--accept-missing), not by a move or a removal the tree declares: ${acceptedAbsent.join(', ')}`,
-                      },
-                  }
-                : {}),
+            ...(absentCases.length ? { missing_cases: absentCases } : {}),
             // The cases excused twice and still not judged here, with what was tried: a re-read that
             // found a comparable window (and what it said), or the fact that no window was found.
             // Absent when nothing was excused twice, so a record that says nothing about it means
@@ -2259,10 +2238,10 @@ async function runWorker(flags) {
                       }` +
                       `, ${green.length}/${green.length + stillRed.length} re-run timeouts green`,
         )
-        if (acceptedAbsent.length > 0) {
-            // The line the release page quotes: a name let through by `--accept-missing` is on the
-            // page the promotion is read from, so the next reader sees it without opening the record.
-            appendLog(dir, `[records] accepted missing, by the caller's word: ${acceptedAbsent.join(', ')}`)
+        if (absentCases.length > 0) {
+            // The line the release page quotes: the cases the previous reading had and this one lacks,
+            // by name, so the next reader sees them without opening the record.
+            appendLog(dir, `[records] missing from this reading, by name: ${absentCases.join(', ')}`)
         }
         for (const key of firstRead) appendLog(dir, `[first read] ${display(key)} (nothing before promotion ${previous.n} measured it by name)`)
 

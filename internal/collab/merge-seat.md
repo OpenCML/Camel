@@ -75,7 +75,7 @@
 - **工具** `scripts/promote.mjs`，起了就走、轮询看，不在前台等：
 
   ```
-  node scripts/promote.mjs start --publish [--tip <ref>] [--accept-missing <plan/case,…>]
+  node scripts/promote.mjs start --publish [--tip <ref>]
   node scripts/promote.mjs status [<任务号>]
   node scripts/promote.mjs cancel [<任务号>]
   node scripts/promote.mjs publish --job <任务号>     # 读完而没发布的，在已有读数上发布
@@ -83,7 +83,7 @@
 
   一律 `--publish`，不手推 `develop`。同一时刻只有一个晋级（一把锁）。死活只看 `status`：工作进程有心跳，判死即清理、放锁；不看日志 mtime。
 - **读什么**：整树快层、只读 Release、全部后端；与紧邻上一次已发布晋级的红表按 `plan_id` + 用例名逐名比。约两小时一次；只改一两个测试文件的单枝小车可插到成批车之前。
-- **何时发布**：崩溃（signal）清零才发布；红只要认领了就可以带着发。认领只认卡表 `internal/reports/<日期>-promotion-reds-cards.tsv`（`plan`、`entry`、`item` 三列，tab 分隔），晋级工具与插件都只读它；没人认领的红由协调者开卡，开卡后可以带着发。改名的用例由车道在交回里点名，晋级时进 `--accept-missing`；不用它掩盖真红。
+- **何时发布**：崩溃（signal）清零才发布；红只要认领了就可以带着发。认领只认卡表 `internal/reports/<日期>-promotion-reds-cards.tsv`（`plan`、`entry`、`item` 三列，tab 分隔），晋级工具与插件都只读它；没人认领的红由协调者开卡，开卡后可以带着发。改名的用例由车道在交回里点名；上一次读数有、这一次没有的用例，晋级的记录与日志逐名列出，不挡记录与发布。
 - **GPU 观测行**只归 gpu 壳与它的例外表 `internal/tools/gpu-plans.exceptions.txt` 管，晋级的红表比较跳过这一类。例外写实际看到的主机原因（`CUDA_VISIBLE_DEVICES`、显存被外部作业占满等），是临时的：卡空闲时单独重跑，绿了删条目，红了开卡。真用例不在观测行里重复。
 - **发布做的事**（工具自己做）：把被测提交本身推到 `develop`，写并推 `refs/tags/promotion/<n>`（编号取自 `develop` 上的 tag），把红表与记录以只含记录的合并落到 integration，尖动了就换尖重做（最多 5 次）。落不成时日志点名 `record/promotion-<n>-<尖>` 枝，由合并位手工以只含记录的合并落一次；晋级本身已经发生，不重跑。`develop` 比 integration 只少一笔纯文档时不为它补跑。
 

@@ -111,8 +111,7 @@ function fixture(baseSource) {
     // The hook and every script it runs, with every module they import: the fixture must run the
     // shipped chain, not stop at its first missing script. The move map is the one data file the
     // chain reads (`check-moved-entries.mjs`'s own default path, read out of the pushed commit), so
-    // the fixture commits it as well: without it the checker refuses with a usage line, and a reader
-    // looking at the exit code alone would take that for the trace rule refusing.
+    // the fixture commits it as well: without it the checker prints a usage line into the hook's output.
     copyWithImports(root, dir, [
         '.husky/pre-push',
         'scripts/hooks/pre-push',
@@ -334,11 +333,11 @@ try {
     {
         const fx = fixture(cleanBase)
         dir.push(fx.dir)
-        fs.rmSync(path.join(fx.dir, 'scripts', 'check-moved-entries.mjs'))
+        fs.rmSync(path.join(fx.dir, 'scripts', 'check-process-traces.mjs'))
         const got = push(fx, `${cleanBase}int other(void) { return 1; }\n`, 'gh', project)
         check(
             'a fixture missing a script the hook runs is refused for that, so a pass above is the chain and not a gap',
-            got.status === 1 && /check-moved-entries/.test(got.text) && !/process traces in comments/.test(got.text),
+            got.status === 1 && /check-process-traces/.test(got.text) && !/process traces in comments/.test(got.text),
             `exit ${got.status}: ${got.text.trim().slice(0, 2000)}`,
         )
     }

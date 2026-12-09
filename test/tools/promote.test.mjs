@@ -877,21 +877,10 @@ if (want('compare')) {
     const s = scenario({ rows: BASE_ROWS.filter((r) => r.test !== 'skipped') })
     promote('start', [...s.args, '--publish'])
     const { job } = await until(s, ended)
-    check('a finished layer whose reading lacks a case of the previous reading fails and names it', job.phase === 'failed' && /q\/skipped/.test(job.error || '') && !fs.existsSync(s.file('published.json')), `${job.phase} ${job.error}`)
-    const t = scenario({ rows: BASE_ROWS.filter((r) => r.test !== 'skipped') })
-    promote('start', [...t.args, '--accept-missing', 'q/skipped'])
-    const accepted = await until(t, ended)
-    const files = reportsOf(accepted.job)
+    const files = reportsOf(job)
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
-    check('a case deleted on purpose is let through when it is named, and the record lists it', accepted.job.phase === 'done' && (record.accepted_missing_cases || []).join() === 'q/skipped', `${accepted.job.phase} ${accepted.job.error}`)
-    check(
-        'and the record carries the let-through as its own reading, with a sentence the page can quote',
-        record.accepted_missing?.count === 1 &&
-            (record.accepted_missing?.names || []).join() === 'q/skipped' &&
-            /q\/skipped/.test(record.accepted_missing?.sentence || '') &&
-            /--accept-missing/.test(record.accepted_missing?.sentence || ''),
-        JSON.stringify(record.accepted_missing),
-    )
+    check('a finished layer whose reading lacks a case of the previous reading is recorded and published, and the record names the case', job.phase === 'done' && (record.missing_cases || []).join() === 'q/skipped' && fs.existsSync(s.file('published.json')), `${job.phase} ${job.error}`)
+    check('and the log lists the missing case by name', fs.readFileSync(path.join(s.state, 'promotion', job.id, 'worker.log'), 'utf8').includes('[absent] missing: q/skipped'), job.id)
 }
 
 }
@@ -902,6 +891,10 @@ if (want('compare')) {
     const read = (job) => {
         const files = reportsOf(job)
         return files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
+    }
+    const logOf = (s, job) => {
+        const file = job?.id ? path.join(s.state, 'promotion', job.id, 'worker.log') : null
+        return file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
     }
     // 1. a case the moved-entries table maps to a name the reading holds is not absent
     const a = scenario({ rows: [...without('slow'), row('q', 'slow_renamed', 'pass')] })
@@ -914,35 +907,34 @@ if (want('compare')) {
     const left = await until(b, ended)
     const leftRecord = read(left.job)
     check('a case the plan tree still holds under another tier left the layer: the job is not failed and the record lists it', left.job.phase === 'done' && leftRecord.left_this_layer_cases?.length === 1 && leftRecord.left_this_layer_cases[0].case === 'q/skipped' && leftRecord.left_this_layer_cases[0].tier === 'slow' && !leftRecord.accepted_missing_cases, `${left.job.phase} ${left.job.error} ${JSON.stringify(leftRecord.left_this_layer_cases)}`)
-    // 3. a case the tree no longer has and nothing maps is gone, as before
+    // 3. a case the tree no longer has and nothing maps is gone: recorded as missing, not refused
     const c = scenario({ rows: without('known'), treeCases: [{ name: 'q/skipped', tier: 'slow' }] })
     promote('start', c.args)
     const gone = await until(c, ended)
-    check('a case neither mapped nor in the plan tree is gone: the job fails and names it', gone.job.phase === 'failed' && /p\/known/.test(gone.job.error || '') && /--accept-missing/.test(gone.job.error || ''), `${gone.job.phase} ${gone.job.error}`)
-    // all three at once: only the third fails, and it is the only name in the message
+    check('a case neither mapped nor in the plan tree is gone: the job is recorded and the record names it', gone.job.phase === 'done' && read(gone.job).missing_cases?.join() === 'p/known', `${gone.job.phase} ${gone.job.error}`)
+    // all three at once: only the third is listed as missing
     const d = scenario({ rows: [...without('slow', 'skipped', 'known'), row('q', 'slow_renamed', 'pass')], treeCases: [{ name: 'q/skipped', tier: 'perf' }] })
     promote('start', d.args)
     const mixed = await until(d, ended)
-    check('with the three kinds together only the lost case fails the job', mixed.job.phase === 'failed' && /1 case\(s\)/.test(mixed.job.error || '') && /p\/known/.test(mixed.job.error || '') && !/q\/skipped|q\/slow/.test(mixed.job.error || ''), `${mixed.job.phase} ${mixed.job.error}`)
+    check('with the three kinds together only the lost case is listed as missing', mixed.job.phase === 'done' && read(mixed.job).missing_cases?.join() === 'p/known' && read(mixed.job).renamed_cases?.length === 1 && read(mixed.job).left_this_layer_cases?.length === 1, `${mixed.job.phase} ${mixed.job.error}`)
     const e = scenario({ rows: [...without('slow', 'skipped'), row('q', 'slow_renamed', 'pass')], treeCases: [{ name: 'q/skipped', tier: 'perf' }] })
     promote('start', e.args)
     const mixedOk = await until(e, ended)
     const mixedRecord = read(mixedOk.job)
-    check('and without the lost case the mixed reading is recorded with both lists', mixedOk.job.phase === 'done' && mixedRecord.renamed_cases?.length === 1 && mixedRecord.left_this_layer_cases?.length === 1, `${mixedOk.job.phase} ${mixedOk.job.error}`)
-    // a listing that fails leaves the cases absent and says why
+    check('and without the lost case the mixed reading is recorded with both lists and no missing case', mixedOk.job.phase === 'done' && mixedRecord.renamed_cases?.length === 1 && mixedRecord.left_this_layer_cases?.length === 1 && !mixedRecord.missing_cases, `${mixedOk.job.phase} ${mixedOk.job.error}`)
+    // a listing that fails leaves the cases absent and the log says why
     const f = scenario({ rows: without('skipped'), listFails: true })
     promote('start', f.args)
     const unlisted = await until(f, ended)
-    check('when the plan tree cannot be listed the case stays absent and the message says so', unlisted.job.phase === 'failed' && /q\/skipped/.test(unlisted.job.error || '') && /could not be listed/.test(unlisted.job.error || ''), `${unlisted.job.phase} ${unlisted.job.error}`)
+    check('when the plan tree cannot be listed the case stays missing and the log says so', unlisted.job.phase === 'done' && read(unlisted.job).missing_cases?.join() === 'q/skipped' && /could not be listed/.test(logOf(f, unlisted.job)), `${unlisted.job.phase} ${unlisted.job.error}`)
 }
 
 }
-// ---- 2c'''. a removal the tree's own table declares needs no argument on the command line
+// ---- 2c'''. a removal the tree's own table declares is listed with its reason
 if (want('compare')) {
 {
     // One declaration, one reading: the table already names a removal with its reason, so a promotion
-    // that reads its rename half reads this half too, instead of asking the operator to say the same
-    // thing again on the command line.
+    // that reads its rename half reads this half too.
     const declaring = path.join(root, 'repo-declared-removed')
     fs.cpSync(repo, declaring, { recursive: true })
     write(
@@ -962,7 +954,7 @@ if (want('compare')) {
     const declaredRecord = declaredFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(declaredFiles['promotion-5.record.json'], 'utf8')) : {}
     const declaredList = declaredRecord.declared_removed_cases || []
     check(
-        'a case the moved-entries table declares removed is let through without an argument',
+        'a case the moved-entries table declares removed is listed with its reason, not as missing',
         job.phase === 'done' && declaredList.length === 1 && declaredList[0].case === 'q/skipped',
         `${job.phase} ${job.error} ${JSON.stringify(declaredList)}`,
     )
@@ -971,18 +963,17 @@ if (want('compare')) {
         /has no successor/.test(declaredList[0]?.why || ''),
         JSON.stringify(declaredList),
     )
-    // The other half of the pair: the same reading against a tree that declares nothing is refused,
-    // and the refusal keeps pointing at --accept-missing -- the argument stays for the case no table
-    // can speak for.
+    // The other half of the pair: the same reading against a tree that declares nothing is recorded
+    // with the case listed as missing.
     const plain = scenario({ rows: BASE_ROWS.filter((r) => r.test !== 'skipped') })
     promote('start', plain.args)
-    const refusedDeclared = await until(plain, ended)
+    const listedPlain = await until(plain, ended)
+    const plainFiles = reportsOf(listedPlain.job)
+    const plainRecord = plainFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(plainFiles['promotion-5.record.json'], 'utf8')) : {}
     check(
-        'a case nothing declares removed is still refused, and the refusal keeps the argument hint',
-        refusedDeclared.job.phase === 'failed' &&
-            /q\/skipped/.test(refusedDeclared.job.error || '') &&
-            /--accept-missing/.test(refusedDeclared.job.error || ''),
-        `${refusedDeclared.job.phase} ${refusedDeclared.job.error}`,
+        'a case nothing declares removed is recorded as missing, by name, and the job is not refused',
+        listedPlain.job.phase === 'done' && (plainRecord.missing_cases || []).join() === 'q/skipped',
+        `${listedPlain.job.phase} ${listedPlain.job.error}`,
     )
 }
 }

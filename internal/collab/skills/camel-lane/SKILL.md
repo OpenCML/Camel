@@ -85,7 +85,7 @@ description: Camel 项目里一条实现车道（子代理）要遵守的一切�
 - **读数**：点名跑过你改动涉及的用例；写清跑了哪些计划或条目、对哪张晋级红表、按 `plan_id` + 用例名逐名比新增几条，贴 `[SUMMARY]` 原文与完整 `[provenance]`（`tip`、`binary built`、`tier`，`dirty` 必须为空）。只跑了子集就只对子集下结论；整树快层归晋级，你不替它跑。改了声明的带 `stdlib-declarations --check` 一类 registry 检查。车道自己的目标用例要真的从红变绿。
 - **改到内存与生命周期的**（facts、gc、草稿与图的接手、槽位表）：带"同一程序连跑多次"的读数（同一程序、同一组选项连跑几十次，基、每一笔、枝尖各一行崩溃次数，附崩溃原文与规模阈值），在工作站跑；定位先上 ASAN 或 gdb 拿到出错那一行。
 - **改过 `.cml` 的**（`src/**/*.cml`、`test/cases/**`、`docs/tutorial/examples/**`、`benchmarks/**/*.cml`，只改注释也算）：同一笔里重录自己那几个文件的 AST 记录，三步"只读 → 重录 → 只读"：`camel-remote.ps1 -Path <树> -Plan test/plans/feat/parse -UpdateAstHashes -AstOnly '<a.cml,b.cml>'`（多个文件逗号连成一个字符串），判据 `0 stale`，四个词与三行原文的形状见 `internal/collab/merge-seat.md` 的「改过 `.cml` 的车：AST 记录」一节。跑宽金标前先把未跟踪的 `.cml` 探针挪出树。
-- **用例改名或搬家**：同一笔在 `test/selection/moved-entries.json` 记一行旧名 → 新名，交回里点名（晋级时进 `--accept-missing`）。把用例移出快层时，提交说明点名它带走的红。新增的用例要有计划条目（`git grep -rln <用例名> test/plans`）。改了基准程序，同一笔更新 `test/plans/feat/benchmarks/smoke.plan.toml` 里它那一条。
+- **用例改名或搬家**：同一笔在 `test/selection/moved-entries.json` 记一行旧名 → 新名，交回里点名（晋级的记录逐名列出缺少的用例）。把用例移出快层时，提交说明点名它带走的红。新增的用例要有计划条目（`git grep -rln <用例名> test/plans`）。改了基准程序，同一笔更新 `test/plans/feat/benchmarks/smoke.plan.toml` 里它那一条。
 - **交回前自查**：
   - `git diff --stat <合并基>..HEAD` 只有这件活改的文件；
   - `node scripts/guards.mjs` 不比尖上多；
