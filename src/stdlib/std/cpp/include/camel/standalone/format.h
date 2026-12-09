@@ -204,14 +204,14 @@ inline void appendText(std::string &out, const Error &e) {
 /// the graph view, and what a generated program prints is the value, not the node.
 template <typename S> void appendText(std::string &out, const Fn<S> &f) { out += f.text(); }
 
-/// `string(x)` (:op/itos, :op/ltos, :op/ftos, :op/dtos, std:op/atos): the text of `x`.
+/// `string(x)` (std:op/itos, std:op/ltos, std:op/ftos, std:op/dtos, std:op/atos): the text of `x`.
 template <typename T> Str toText(const T &value) {
     std::string out;
     appendText(out, value);
     return Str(out);
 }
 
-// ---- println and print (:io/println, :io/print) ----
+// ---- println and print (std:io/println, std:io/print) ----
 
 namespace detail {
 
@@ -255,7 +255,7 @@ static_assert(std::is_void_v<decltype(print())>);
 static_assert(std::is_void_v<decltype(println(1))>);
 static_assert(std::is_void_v<decltype(println())>);
 
-// ---- format (:str/format) ----
+// ---- format (std:str/format) ----
 
 namespace detail {
 
@@ -761,7 +761,7 @@ std::string formatted(const Str &pattern, const Site &site, const Args &...args)
 
 } // namespace detail
 
-/// `pattern->format<a, b, ...>` (:str/format).
+/// `pattern->format<a, b, ...>` (std:str/format).
 template <typename... Args> Str format(const Str &pattern, const Site &site, const Args &...args) {
     return Str(detail::formatted(pattern, site, args...));
 }

@@ -244,7 +244,7 @@ template <typename T> class Array {
     }
 
     /// Puts `value` at `index`, in place when the block is this array's alone and a copy of it
-    /// otherwise (:op/set_index_in_place): a shared block is the other holder's too.
+    /// otherwise (std:op/set_index_in_place): a shared block is the other holder's too.
     void set(std::size_t index, T value) {
         reserve(size());
         rep_->items()[index] = std::move(value);
@@ -430,7 +430,7 @@ template <typename T> int64_t length(const Array<T> &xs) {
     return static_cast<int64_t>(xs.rank() >= 1 ? xs.extent(0) : xs.size());
 }
 
-/// `xs[i]` (:op/idx_arr): an index outside the array is IndexOutOfRange at `site` (values: the
+/// `xs[i]` (std:op/idx_arr): an index outside the array is IndexOutOfRange at `site` (values: the
 /// index, "an array", the length).
 template <typename T> T at(const Array<T> &xs, int64_t index, const Site &site) {
     if (index < 0 || static_cast<std::size_t>(index) >= xs.size()) [[unlikely]] {
@@ -625,7 +625,7 @@ Array<T> atAxis(const Array<T> &xs, int64_t index, int64_t axis, const Site &sit
     return out;
 }
 
-/// `xs[i] = value` (:op/set_index_in_place): the array with that element changed, the index
+/// `xs[i] = value` (std:op/set_index_in_place): the array with that element changed, the index
 /// checked as a read checks it (the same fault, at the same site). The array another holder has
 /// is unchanged -- the block is copied when it is shared, so values stay values (design
 /// principles 10.5).

@@ -1129,9 +1129,9 @@ Builder::UnitGraphKey Builder::unitGraphKeyOf(const compile_graph_ptr_t &graph) 
     if (!graph) {
         return UnitGraphKey{};
     }
-    // Every graph has an owner (`program_->rootSubGraphOwners_`, measured: 61 of 61 owned, no
-    // nested graph); a graph the table does not name is the unit being built, which is the only way
-    // one is left.
+    // Every graph has an owner in `program_->rootSubGraphOwners_`, and no graph is nested inside
+    // another; a graph the table does not name is the unit being built, which is the only way one
+    // is left.
     const auto owner = program_->rootSubGraphOwners_.find(graph.get());
     return UnitGraphKey{
         owner != program_->rootSubGraphOwners_.end() ? owner->second : unit_,
