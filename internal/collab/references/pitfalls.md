@@ -176,3 +176,23 @@
 `check-moved-entries --before <基> --after HEAD` 读的是**提交里**的 `test/selection/moved-entries.json`：map 改动还在工作树、没提交时，报告里没有 moved 行，看起来像工具坏了。
 
 **判据**：先 `git add` 并提交 map，再拿 `--after HEAD` 跑；报告里缺 moved 行时第一步查"这份 map 在 HEAD 里吗"。
+
+## 文档批也走 `merge-batch`，不手工合并（12-09 实测；更正 `D-1207-492` 的 `D-1207-493`）
+
+`88e3b19a28` 上 `coverage-table --check` 报 rc=1（`files` 散列 `69edc2ab…`→`e45ee257…`，`selection` 相同）。当时的第一反应是"改了生成物 inputs 的批得自己重生成"，还据此派过一张"交给 `merge-batch` 自己补这一步"的卡（`D-1207-492`）。**`D-1207-493` 更正了它，因果是反的**：生成物步骤（非 host 条目 check → 必要时重生成）本来就在 `merge-batch` 里，推前 `gateTreeToPush` 还会再核再补，**docs-only 批也走**。那次尖红的根因是**我（协调者）手工 `merge --no-ff` 再手推、绕过了 `merge-batch`**——**是我的错，不是工具缺一步**。**工具不改，改做法**。
+
+- **文档批（fsh-dev）也一律经 `merge-batch`**（它支持 docs-only、不构建）；**不手工 `merge --no-ff` 再手推**。
+- "改了生成物 inputs 的批要自己重生成"**不是规矩**：那是绕过工具才需要补的动作；按上一条走，这一步由工具做。
+- 那次现场的修法是 `node scripts/coverage-table.mjs --tier fast` 重生成，复检 `identical sha256:276f469d…`。
+- 回归测试 `81d6dd1b7a` 锁住"文档批也走 `merge-batch`"，随下一批到达。
+
+**判据**：文档批到达尖上的形态是 `merge-batch` 的合并提交；手工 `merge --no-ff` 后手推就是绕过（`Lane-Reading: docs-only` 那类手推也算）。看到 `coverage-table` 一类生成物 `--check` 红，**先问"这批是怎么到的尖"，再问"生成物要不要重生成"**——顺序反了就会去改工具，而工具本来就是对的。
+
+## 记账闸门只报告，判词要自己贴全（12-09；临时口径，出处 `D-1207-491`）
+
+测试增减的闸门现在**只报告**：`check-moved-entries` 只列新增/消失/挪动、**永远 exit 0**；pre-push 只打印不拒；`promote` 缺用例时记 `missing_cases` 照常发布，`--accept-missing` 已删。工具改动随下一批文档合并到达；**到达后本口径作废，以工具的实际行为为准**。
+
+- 合并位出账**自己把 `added/removed/moved` 与 `before/after` 贴全**——"0 added"也要贴，那是"没动映射表"的证据，不是"没检查"；工具不再替你判红。
+- `publish` **不许再带 `--accept-missing`**；晋级遇到缺用例**直接发布**，不再补名单。
+
+**判据**：出账里找不到 `added/removed/moved` 或 `before/after` 就是没贴全；`git grep -n 'accept-missing' -- scripts/promote.mjs` 应无命中（已落：合并提交 `0a1f237f85`）。
