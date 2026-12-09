@@ -2,12 +2,12 @@
  * The array's half of an `append`'s reverse, exported to ONNX: `:tangent/init_arr` answers the
  * cotangent of the array an `append` grew, every element but the last.
  *
- * The operator is declared privately in `src/stdlib/rulesets/transpose.cml`, and a program that
- * reaches it through `append` cannot be exported yet: the forward `append` has no lowering either,
- * so the export refuses that graph by name (`this exporter does not yet lower a collecting loop's
- * reverse into ONNX sequences`). This case therefore declares the operator itself, as the ruleset
- * does, and hands it the model's input: the question it answers is the node the lowering builds,
- * not the shape of a whole training step.
+ * The core declares the operator (`std::kernels`), and a program that reaches it through `append`
+ * cannot be exported yet: the forward `append` has no lowering either, so the export refuses that
+ * graph by name (`this exporter does not yet lower a collecting loop's reverse into ONNX
+ * sequences`). This case therefore imports the operator by its name in the core and hands it the
+ * model's input: the question it answers is the node the lowering builds, not the shape of a whole
+ * training step.
  *
  * ONNX has no "all but the last element": an end of -1 is the axis' last *position*, which would
  * keep the whole array. The node's end is therefore the number of elements the result keeps,
@@ -17,9 +17,8 @@
  */
 import { get_env } from env
 import { export_model } from onnx
+import { init_of } from std::kernels
 
-#op(':tangent/init_arr')
-func init_of::<T>(dy: T[]) => T[] panic
 
 /// The cotangent of the array an `append` grew, for a three-element array.
 func kept(w: float[3]) => float[?] {

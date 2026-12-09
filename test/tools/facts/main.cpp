@@ -91,6 +91,12 @@ class ThreeNodeView final : public g::GraphView {
             return g::NodeKind::Oper;
         }
     }
+    std::optional<g::NodeKind> kindOfNode(g::NodeRef ref) const override {
+        if (!contains(ref)) {
+            return std::nullopt;
+        }
+        return kindOf(ref);
+    }
     const camel::core::type::Type *typeOf(g::NodeRef) const override { return nullptr; }
     std::optional<::slot_t> constantOf(g::NodeRef) const override { return std::nullopt; }
     std::optional<std::uint32_t> staticIndexOf(g::NodeRef) const override { return std::nullopt; }

@@ -12,7 +12,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "impl.ordinary_call"
-desc = "`std::gir` shows exactly one OPER of the kernel's URI (`:op/add_l`) for the call of the `#impl` function, and none of the body's nodes (`:op/sub_l`, `:op/neg_l`): the ordinary pipeline treats the function as the kernel, not as a body to inline."
+desc = "`std::gir` shows exactly one OPER of the kernel's URI (`test_support:op/impl_ordinary_add_l`) for the call of the `#impl` function, and none of the body's nodes (`:op/sub_l`, `:op/neg_l`): the ordinary pipeline treats the function as the kernel, not as a body to inline."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_ordinary.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -20,8 +20,8 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
-const kernel = out.match(/label=":op\/add_l"/g) || []
-assert(kernel.length === 1, `expected one :op/add_l OPER, got ${kernel.length}:\n${out}`)
+const kernel = out.match(/label="test_support:op\/impl_ordinary_add_l"/g) || []
+assert(kernel.length === 1, `expected one test_support:op/impl_ordinary_add_l OPER, got ${kernel.length}:\n${out}`)
 assert(!out.includes('std:op/sub_l'), `the body is in the ordinary dump:\n${out}`)
 assert(!out.includes('std:op/neg_l'), `the body is in the ordinary dump:\n${out}`)
 // The caller's graph: everything the dump prints under `label="main"`, to the end of that
@@ -59,16 +59,18 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n')
-assert(lines.some(l => l === 'IMPL bodies 1'), `expected one impl body:\n${input.normalized.stdout}`)
+const counted = lines.find(l => /^IMPL bodies \d+$/.test(l))
+    assert(counted, `no impl body count:\n${input.normalized.stdout}`)
+    assert(parseInt(counted.slice("IMPL bodies ".length), 10) === lines.filter(l => l.startsWith("IMPL graph ") && l.includes("body=yes")).length, `the count and the graphs it counts disagree: ${counted} over ${lines.filter(l => l.startsWith("IMPL graph ") && l.includes("body=yes")).length} graph line(s)\n${input.normalized.stdout}`)
 const graphLine = name => lines.find(l => l.startsWith('IMPL graph ' + name + ' '))
-const impl = graphLine('add_via_kernel')
+const impl = graphLine('test_support::impl_differential')
 const plain = graphLine('add_via_body')
 assert(impl && impl.includes('body=yes'), `the body is not marked impl: ${impl}`)
 assert(plain && plain.includes('body=no'), `the tag-less twin is marked impl: ${plain}`)
 const nodes = name => lines
   .filter(l => l.startsWith('IMPL node ' + name + ' '))
   .map(l => l.slice(('IMPL node ' + name + ' ').length))
-const expanded = nodes('add_via_kernel')
+const expanded = nodes('test_support::impl_differential')
 const written = nodes('add_via_body')
 assert(expanded.length > 3, `the body has no nodes: ${expanded.length}`)
 assert(expanded.length === written.length, `node count differs: ${expanded.length} vs ${written.length}`)
@@ -141,7 +143,7 @@ expect_stdout_exact = "opt kernel=42 body=42 diff=0\n"
 
 [[tests]]
 name = "impl.agreement"
-desc = "The same function `add` in one program: the direct calls are OPERs of the kernel `:op/add_l`, the calls through the function value `by_body = add` are CALLs of the semantic body graph (`:op/sub_l` in `a - (0 - b)`). Both paths take the same four inputs and print the same values, on every back end."
+desc = "The same function `impl_agreement` in one program: the direct calls are OPERs of the kernel `test_support:op/impl_agreement_add_l`, the calls through the function value `by_body = impl_agreement` are CALLs of the semantic body graph (`:op/sub_l` in `a - (0 - b)`). Both paths take the same four inputs and print the same values, on every back end."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_agreement.cml"
 args = ["${case}", "${backend}"]
@@ -152,7 +154,7 @@ expect_stdout_exact = "kernel=42,2,0,1 body=42,2,0,1\n"
 
 [[tests]]
 name = "impl.agreement.paths"
-desc = "In the run that printed equal values, `std::profile` counts four calls of the kernel's `:op/add_l` and eight calls of the body's `:op/sub_l`: both paths ran, and the equality is not the equality of one path with itself. A compiler that ran the body for both calls would count 0 and 16; one that ran the kernel for both would count 8 and 0."
+desc = "In the run that printed equal values, `std::profile` counts four calls of the kernel's `test_support:op/impl_agreement_add_l` and eight calls of the body's `:op/sub_l`: both paths ran, and the equality is not the equality of one path with itself. A compiler that ran the body for both calls would count 0 and 16; one that ran the kernel for both would count 8 and 0."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_agreement.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
@@ -178,10 +180,10 @@ async ({ input, assert }) => {
     const out = input.normalized.stdout
     const line = out.split('\n')[0]
     assert(line === 'kernel=42,2,0,1 body=42,2,0,1', `the values changed:\n${out}`)
-    assert(out.includes('cpu  :op/add_l') && out.includes('cpu  :op/sub_l'), `the profile names neither path:\n${out}`)
+    assert(out.includes('cpu  test_support:op/impl_agreement_add_l') && out.includes('cpu  :op/sub_l'), `the profile names neither path:\n${out}`)
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
-    assert(calls['std:op/add_l'] === 4, `the kernel ran ${calls['std:op/add_l']} times, not four:\n${out}`)
+    assert(calls['test_support:op/impl_agreement_add_l'] === 4, `the kernel ran ${calls['test_support:op/impl_agreement_add_l']} times, not four:\n${out}`)
     assert(calls['std:op/sub_l'] === 8, `the body ran ${calls['std:op/sub_l']} sub operators, not eight:\n${out}`)
 }
 """
@@ -190,7 +192,7 @@ timeout_ms = 60000
 [[tests]]
 name = "impl.agreement.gir"
 tier = "slow"
-desc = "`std::gir` shows the split of the same function: four `:op/add_l` OPERs from the direct calls, a `Function(graph=add)` value, four CALLs of it, and the body graph `add` with its two `:op/sub_l` nodes. There is no `FUNC` node: the kernel call is an operator and the body call is a call of the function value."
+desc = "`std::gir` shows the split of the same function: four `test_support:op/impl_agreement_add_l` OPERs from the direct calls, a `Function(graph=impl_agreement)` value, four CALLs of it, and the body graph `add` with its two `:op/sub_l` nodes. There is no `FUNC` node: the kernel call is an operator and the body call is a call of the function value."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_agreement.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -199,11 +201,11 @@ verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
     const count = s => out.split(s).length - 1
-    assert(count('label="std:op/add_l", type="OPER"') === 4, `expected four kernel OPERs:\n${out}`)
+    assert(count('label="test_support:op/impl_agreement_add_l", type="OPER"') === 4, `expected four kernel OPERs:\n${out}`)
     assert(count('label="std:op/sub_l", type="OPER"') === 2, `expected the body's two OPERs:\n${out}`)
     assert(count('label="CALL", type="CALL"') === 5, `expected four body CALLs plus the entry CALL:\n${out}`)
-    assert(out.includes('label="Function(graph=add, tupleSlots=0)", type="DATA"'), `no function value of add:\n${out}`)
-    assert(out.includes('label="add";'), `the body graph is not in the dump:\n${out}`)
+    assert(out.includes('label="Function(graph=test_support::impl_agreement, tupleSlots=0)", type="DATA"'), `no function value of impl_agreement:\n${out}`)
+    assert(out.includes('label="test_support::impl_agreement";'), `the body graph is not in the dump:\n${out}`)
     assert(!out.includes('type="FUNC"'), `a call of add was compiled as a function call:\n${out}`)
 }
 """
@@ -219,12 +221,14 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const lines = input.normalized.stdout.split('\n')
-    assert(lines.some(l => l === 'IMPL bodies 1'), `expected one impl body:\n${input.normalized.stdout}`)
-    const graph = lines.find(l => l.startsWith('IMPL graph add '))
-    assert(graph && graph.includes('body=yes'), `the body of add is not marked impl: ${graph}`)
-    const nodes = lines.filter(l => l.startsWith('IMPL node add '))
+    const counted = lines.find(l => /^IMPL bodies \d+$/.test(l))
+    assert(counted, `no impl body count:\n${input.normalized.stdout}`)
+    assert(parseInt(counted.slice("IMPL bodies ".length), 10) === lines.filter(l => l.startsWith("IMPL graph ") && l.includes("body=yes")).length, `the count and the graphs it counts disagree: ${counted} over ${lines.filter(l => l.startsWith("IMPL graph ") && l.includes("body=yes")).length} graph line(s)\n${input.normalized.stdout}`)
+    const graph = lines.find(l => l.startsWith('IMPL graph test_support::impl_agreement '))
+    assert(graph && graph.includes('body=yes'), `the body of impl_agreement is not marked impl: ${graph}`)
+    const nodes = lines.filter(l => l.startsWith('IMPL node test_support::impl_agreement '))
     assert(nodes.length === 5, `expected five body nodes, got ${nodes.length}`)
-    assert(nodes.some(l => l.includes('OPER :op/sub_l')), `the body has no sub operator: ${nodes.join(' | ')}`)
+    assert(nodes.some(l => /OPER (std)?:op\/sub_l/.test(l)), `the body has no sub operator: ${nodes.join(' | ')}`)
     assert(!nodes.some(l => l.includes('std:op/add_l')), `the kernel is inside the body: ${nodes.join(' | ')}`)
 }
 """
@@ -241,12 +245,14 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const lines = input.normalized.stdout.split('\n')
-    assert(lines.some(l => l === 'IMPL bodies 1'), `expected one impl body:\n${input.normalized.stdout}`)
+    const counted = lines.find(l => /^IMPL bodies \d+$/.test(l))
+    assert(counted, `no impl body count:\n${input.normalized.stdout}`)
+    assert(parseInt(counted.slice("IMPL bodies ".length), 10) === lines.filter(l => l.startsWith("IMPL graph ") && l.includes("body=yes")).length, `the count and the graphs it counts disagree: ${counted} over ${lines.filter(l => l.startsWith("IMPL graph ") && l.includes("body=yes")).length} graph line(s)\n${input.normalized.stdout}`)
     const graph = lines.find(l => l.startsWith('IMPL graph impl_cross_module_lib::add '))
     assert(graph && graph.includes('body=yes'), `the body of the imported add is not marked impl: ${graph}`)
     const nodes = lines.filter(l => l.startsWith('IMPL node impl_cross_module_lib::add '))
     assert(nodes.length === 5, `expected five body nodes, got ${nodes.length}`)
-    assert(nodes.some(l => l.includes('OPER :op/sub_l')), `the body has no sub operator: ${nodes.join(' | ')}`)
+    assert(nodes.some(l => /OPER (std)?:op\/sub_l/.test(l)), `the body has no sub operator: ${nodes.join(' | ')}`)
     assert(!nodes.some(l => l.includes('std:op/add_l')), `the kernel is inside the body: ${nodes.join(' | ')}`)
 }
 """

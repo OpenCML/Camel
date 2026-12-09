@@ -13,9 +13,8 @@
  */
 import { get_env } from env
 import { export_model } from onnx
+import { last_of } from std::kernels
 
-#op(':tangent/last_arr')
-func last_of::<T>(dy: T[]) => T panic
 
 /// The last element of a three-element cotangent picks one of two prefixes of `w`; the model's
 /// output stays an array, and the cotangent's last element is what decides it.

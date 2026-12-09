@@ -5195,3 +5195,11 @@ commit c752444b6a: The two-line note beside the check recounted which class the 
 - **合并位报卡面与实际不符的那类核对要常态化**：`375` 的枝被实测发现**含两笔、动了 `scripts/merge-batch.mjs`（合并工具本体）**，而卡面写"只有检查脚本一个文件" ⇒ 拆枝（一件一条枝，铁律 31）后才进队。**合并位先核 `git log`/`diff --stat`/`merge-tree` 再起批**，比事后回退便宜得多。
 - **`check-process-traces` 对"新写的注释叙述历史"也生效**：`366` 的新注释里写了 "the kill **used to be** a red on every host"，被拒；改成说现在、不说过去后 `rc=0`。**注释不叙述历史**是那条规则的本意。它与 `370` 要修的不是同一个 bug（`370` 是 `R100` 让纯移动把整篇旧注释算成新增行），但同一条规则。
 - **`check-internal-files` 已到 299/300**：再往 `internal/` 加**一个**文件就撞顶，而撞顶时会**看起来像是那一笔的错**。要往 `internal/` 写东西之前先算这一格。
+- 文档描述了一个已被删除的机制：`cancellable` 在 `src` 里已是 0 处、裁定也明说删去，但 `docs/design-principles.cn.md:175`、`docs/design/concurrency/README.cn.md:78`、`docs/design/io-concurrency-streams/README.cn.md:59-60` 仍把它当有效声明。属文档缺陷（不是瘦身），随下一次文档批一并改。
+- 全仓的 `git stash` 列表里有 7 条来路不明的存档（不是任何一条已有车道放的，车道明令禁止 `git stash`）：stash 是**整个仓库共享**的，谁误 `pop`/`drop` 就动了别人的工作。不许按"看起来没用了"清理；由决策者定怎么认领。
+- 存档枝（`archive/autodiff-one-declaration-wip`，原枝已删，尖 `1cd14cc228`）：`wip resolve two arguments` —— 自动微分一次声明里"两个实参"的解析只做了一半，四笔都在枝上、没合。
+- 存档枝（`archive/axis-is-a-position`，原枝已删，尖 `e6af2883b6`）：`stdlib: the axis sampler draws positions, and the last axis is rank - 1` —— 轴采样器改画位置、末轴取 `rank - 1`，一笔写完没交。
+- 存档枝（`archive/check-generated-install`，原枝已删，尖 `aca19306b3`）：`check-generated: measure the tree install, and say which piece the copy lacks` —— 让 `check-generated` 量树的 install 并说出副本缺哪一块，没合。
+- 存档枝（`archive/loop-slot-builder-2`，原枝已删，尖 `89938c34a0`）：`kernel: a loop whose inputs are asked for by position reports a missing one` —— 按位置索取输入的 loop 应当报"缺哪一个"，五笔没合。
+- 存档枝（`archive/promote-test-race`，原枝已删，尖 `0f0b94a7a6`）：`test: wait for the record a kill needs, not for the children that landed first` —— 晋级测试等待"被杀进程需要的那条记录"，而不是先落地的子进程，没合。
+- 存档枝（`archive/run-script-comment`，原枝已删，尖 `e111afd09c`）：`tools: the comments in the generated scripts arrive as they are written` —— 生成的脚本里注释按书写顺序落位，没合。

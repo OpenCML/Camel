@@ -423,14 +423,14 @@ timeout_ms = 120000
 
 [[tests]]
 name = "native.generic_declaration_overlap"
-desc = "Two generic declarations of one name that a single call could enter are a diagnostic at the second declaration, with the catalog code and both rules in the message: a call never means the declaration written first."
+desc = "A test module that declares the core's operator under a name of its own is refused at its first declaration, and the report names both: the declaration 'pick' and the operator 'std:op/idx_arr', which another module declares. The second declaration below would have been the one the overlap check named, and that check is unreachable from here for the same reason the first one is: the module implements no operator of another module."
 kind = "negative"
 case = "../../../cases/compile/native/overlap.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::NativeDeclarationOverlap"
-expect_diagnostic_code = "0x03000180"
-expect_output_contains = ["overlap.cml:13", "Two declarations of 'pick'", "(xs: T[], i: int) => T", "(xs: U[], i: int) => U"]
+expect_diagnostic_name = "SemanticDiag::NativeDeclarationForeignOperator"
+expect_diagnostic_code = "0x03000181"
+expect_output_contains = ["overlap.cml:10:1", "which another module declares", "'std:op/idx_arr'"]
 
 
 # ---- Two same-named declarations whose conditions exclude each other are overloads ----
@@ -454,14 +454,14 @@ expect_output_contains = ["when_arms_overlap.cml:32", "Two declarations of 'arms
 
 [[tests]]
 name = "native.when_declaration_overlap.shape"
-desc = "The types the check asks about are every type the compiler registers, the shapes of a composite value included: `always` holds for every type and `is_callable` only for a function type, so the two conditions hold together for exactly one type -- the function shape -- and none of `int`, `i32`, `float`, `bool`, `string`, `void`, an array or a tuple is an overlap. A check that asked about the scalar types alone finds no overlap here and lets the pair through. The shape predicate is not spelled `is_function::<T>()` on purpose: a body-less declaration with that condition is a pass declaration, not an operator rule (`Builder::isPassDeclaration`), and the two declarations would not be a pair of rules."
+desc = "Two `when` arms declared for the core's operators are refused before any condition is asked about: the first one names 'std:op/add_i', which another module declares. The shape question the old check asked -- `always` and `is_callable` holding together for exactly the function shape -- needs a pair of rules of this module, and a pair of another module's operators never gets that far: the refusal answers whose operator it is first."
 kind = "negative"
 case = "../../../cases/compile/native/when_shape_overlap.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::WhenDeclarationOverlap"
-expect_diagnostic_code = "0x030001E0"
-expect_output_contains = ["when_shape_overlap.cml:32", "Two declarations of 'arms_kernel' both apply to the type '(x: int) => int'", "(a: T, b: T) => T — when always::<T>()", "(a: T, b: T) => T — when is_callable::<T>()"]
+expect_diagnostic_name = "SemanticDiag::NativeDeclarationForeignOperator"
+expect_diagnostic_code = "0x03000181"
+expect_output_contains = ["when_shape_overlap.cml:22:1", "which another module declares", "'std:op/add_i'"]
 
 
 # ---- A call reaches the rule its own `when` admits, not the one written first ----

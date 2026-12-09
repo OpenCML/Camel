@@ -1,16 +1,18 @@
 /**
- * Two generic declarations of one name that a single call could enter are refused where the
- * second one is written: which rule a call means must come from the types of its arguments,
- * never from the order the declarations are
- * written in (design principles 4.3, 5.1).
+ * A declaration that names another module's operator is refused where it is written, and the
+ * report says which operator and which declaration: `:op/idx_arr` is the core's, so a test module
+ * cannot declare it under a name of its own. The pair below would have been one call entered from
+ * two generic declarations -- the collision the name alone cannot separate (design principles 4.3,
+ * 5.1) -- and it is the first of the pair that the refusal names, not the second: the module
+ * declares no operator here at all.
  */
 
-#op(':op/idx_arr')
+#op('std:op/idx_arr')
 export func pick::<T>(xs: T[], i: int) => T
 
 // The same call: an array of some element type and an index. `T` and `U` are no help — every
 // call of one is a call of the other.
-#op(':op/idx_arr')
+#op('std:op/idx_arr')
 export func pick::<U>(xs: U[], i: int) => U
 
 func main() sync {

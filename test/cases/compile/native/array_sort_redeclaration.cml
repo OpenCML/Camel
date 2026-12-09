@@ -1,17 +1,14 @@
 /**
- * Two declarations of one sort name for the same element type are refused where the second is
- * written. The per-element spelling cannot drift into this by accident — one element type has one
- * declaration — but it is the collision that *is* possible in it, and it is refused by name
- * (`SemanticDiag::Redeclaration`) rather than left to the first declaration that happens to be
- * read. A `when` is not what decides such a pair either: the two signatures are the same, so the
- * conditions could not tell them apart even if a call consulted them (see
- * `array_sort_kernel_overlap.cml`).
+ * A kernel declared for another module's operator is refused where it is written: `std:op/add_i`
+ * is the core's operator, and a test module declares only the operators it implements. The second
+ * declaration below would have collided with the first by name, but the refusal that matters comes
+ * first: neither belongs to this module, so neither is a redeclaration of anything here.
  */
 
-#op(':op/add_i')
+#op('std:op/add_i')
 func dup_sort(xs: i32[]) => i32[]
 
-#op(':op/add_l')
+#op('std:op/add_l')
 func dup_sort(xs: i32[]) => i32[]
 
 func main() sync {

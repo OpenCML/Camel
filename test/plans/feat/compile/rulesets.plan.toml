@@ -124,7 +124,7 @@ args = ["${case}", "std::rulesets", "forward=true", "query=std:op/itod;std:op/dt
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["RULEKEY-EXCEPTION :op/idx_arr -> index_into/2 because", "RULEKEY-EXCEPTION tensor:multiply -> mul_tensor/2 because", "RULEKEY derivable: an operator's key is its own spelling", "KEY std:op/itod -> float/1", "KEY std:op/dtol -> int/1", "KEY :var/get -> none"]
+expect_stdout_contains = ["RULEKEY-EXCEPTION std:op/idx_arr -> index_into/2 because", "RULEKEY-EXCEPTION tensor:multiply -> mul_tensor/2 because", "RULEKEY derivable: an operator's key is its own spelling", "KEY std:op/itod -> float/1", "KEY std:op/dtol -> int/1", "KEY :var/get -> none"]
 expect_stdout_not_contains = ["FORWARD ", "VMAP ", "-> no rule", "no such family"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

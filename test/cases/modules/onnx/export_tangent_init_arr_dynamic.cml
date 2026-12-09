@@ -9,9 +9,8 @@
  */
 import { get_env } from env
 import { export_model } from onnx
+import { init_of } from std::kernels
 
-#op(':tangent/init_arr')
-func init_of::<T>(dy: T[]) => T[] panic
 
 /// The cotangent of the array an `append` grew, for an array whose length the input decides.
 func kept(w: float[?]) => float[?] {

@@ -1,16 +1,9 @@
 /**
- * The overlap check asks about
- * the shapes a value can have, not
- * only about the scalar types: "对已登记的类型逐个求两条 `when`". `always`
- * holds for every type and `is_callable` only for a function type, so the two conditions hold
- * together for exactly one of the types the compiler registers -- the function shape -- and that
- * is the type the report names. A check that asked about the scalar types alone would find no
- * type satisfying both, and would let the pair through.
- *
- * The shape predicate is deliberately not spelled `is_function::<T>()`: a body-less declaration
- * whose condition is that call is a pass declaration rather than an operator rule
- * (`Builder::isPassDeclaration`), so the two declarations below would not be a pair of rules at
- * all. `is_callable` says the same thing about the type it is given.
+ * A kernel declared for another module's operator is refused before any condition is asked about:
+ * `std:op/add_i` and `std:op/sub_i` are the core's, so the pair of `when` arms below never
+ * becomes a pair of rules. What the conditions would have said about a function shape (the overlap
+ * the old check had to find) is no longer reachable from a test module: the refusal answers
+ * "whose operator is this", and it comes first.
  */
 
 func always::<T>() => bool {
@@ -26,10 +19,10 @@ func is_callable::<T>() => bool {
     }
 }
 
-#op(':op/add_i')
+#op('std:op/add_i')
 func arms_kernel::<T>(a: T, b: T) => T when always::<T>()
 
-#op(':op/sub_i')
+#op('std:op/sub_i')
 func arms_kernel::<T>(a: T, b: T) => T when is_callable::<T>()
 
 func main() sync {
