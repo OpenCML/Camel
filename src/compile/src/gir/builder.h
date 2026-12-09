@@ -2574,6 +2574,12 @@ class Builder {
     // the declared type object identifies which one is meant. `parameterOrigins` are the
     // positions the parameters are written at, `with` ones first, by slot: the ports of the new
     // graph carry them.
+    /// Registers every ordinary function of the block by name, so that a template's parameter
+    /// defaults -- a compile-time constant expression read where the declaration is written --
+    /// see the functions the block declares, as a body of the block sees them (design
+    /// principles 4.4, 5.4). The graph is the one the declaration itself makes: `enterScope`
+    /// looks it up by name and type before it makes one, so the later walk reuses it.
+    void registerOrdinaryFunctionGraphs(const GCT::node_ptr_t &exec);
     compile_graph_ptr_t enterScope(
         FunctionType *funcType, const std::string &name = "",
         const std::vector<camel::source::origin_id_t> &parameterOrigins = {});

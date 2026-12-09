@@ -335,3 +335,25 @@ expect_diagnostic_line = 7
 expect_output_contains = ["default of the parameter 'p' has type 'void', not 'int'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "param_defaults.call_in_default_resolves"
+desc = "A default names a function of the same block written before the declaration: the name resolves (a default is read where its declaration is written, and the block's functions are the names it sees), and the value of the call is not a compile-time constant -- ParamDefaultNotConstant, which is the current rule; folding a call at compile time is another matter."
+kind = "behavior"
+case = "../../../cases/compile/param_defaults/default_call_before.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_stderr_contains = ["The default of the parameter 'n' is not a compile-time constant", "the value of 'calls()' is computed at run time"]
+expect_diagnostic_name = "SemanticDiag::ParamDefaultNotConstant"
+
+[[tests]]
+name = "param_defaults.call_in_default_resolves_after"
+desc = "The same with the function written after the declaration that defaults to it: the name resolves either way, which is what the order decides nothing about, and the value is still not a compile-time constant."
+kind = "behavior"
+case = "../../../cases/compile/param_defaults/default_call_after.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_stderr_contains = ["The default of the parameter 'n' is not a compile-time constant", "the value of 'calls()' is computed at run time"]
+expect_diagnostic_name = "SemanticDiag::ParamDefaultNotConstant"

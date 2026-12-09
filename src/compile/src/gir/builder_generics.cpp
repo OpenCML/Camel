@@ -272,6 +272,10 @@ void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
             plainNames.insert(name);
         }
     }
+    // The ordinary functions of the block are registered by name before the templates are, so
+    // that the defaults read below see them: a default is read where the declaration is written,
+    // and the names the block declares are visible there as they are in a body of the block.
+    registerOrdinaryFunctionGraphs(exec);
     // The templates this block declares, in the order they are written: registered first, so
     // that two of them may call one another, then resolved by name (the second loop below).
     std::vector<generic_template_ptr_t> declared;
