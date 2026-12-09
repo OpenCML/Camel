@@ -9,11 +9,11 @@
 #include "camel/core/rtdata/complex.h"
 #include "camel/core/rtdata/half.h"
 #include "camel/core/rtdata/string.h"
-#include "camel/standalone/num.h"
+#include "camel/utils/int_div.h"
 #include "half.h"
 #include "numeric.h"
 
-using camel::standalone::intAbs;
+using camel::utils::intAbs;
 
 namespace mm = camel::core::mm;
 using namespace camel::core::context;
