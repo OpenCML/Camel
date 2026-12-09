@@ -444,6 +444,17 @@ class GraphDraft : public camel::graph::Graph {
     /// end builds, whose graphs do not exist yet.
     const Program *program() const { return program_; }
     void setProgram(const Program *program) { program_ = program; }
+
+    /// Whether this draft is the module root's: the graph the program it was decoded from is
+    /// rooted at (`Program::root`). A module root keeps every nested graph it holds -- the
+    /// functions the module declares, kept whether a call names them or not (`Program::holders`,
+    /// program.h) -- and no other graph of the program does, so this is the one answer the two
+    /// places that need it ask: the nested-graph list an encoding publishes and the byte budget
+    /// it reserves (`collectDraftSubGraphs`, `draftGraphBytes`, graph_build.h). The draft answers
+    /// it rather than a caller passing it: a caller that does not state the answer publishes a
+    /// graph whose declarations the module still holds.
+    bool isModuleRoot() const { return moduleRoot_; }
+    void setModuleRoot(bool root) { moduleRoot_ = root; }
     /// The graph the draft's graph is written in (GCGraph::outerGraphId).
     GraphId outerGraphId() const { return outerGraphId_; }
     void setOuterGraphId(GraphId outer) {
@@ -1569,6 +1580,7 @@ class GraphDraft : public camel::graph::Graph {
     gc_cnt_t liveNodeCount_ = 0;
     uint64_t revision_      = 0;
     bool decoded_           = false; // see keepsNodeIds()
+    bool moduleRoot_        = false; // see isModuleRoot()
     const GCGraph *base_    = nullptr;
     uint64_t mutations_     = 0;
     uint64_t *refsEpoch_    = nullptr;

@@ -254,19 +254,27 @@ const camel::runtime::Program *run(
         }
         RuntimeGraphDraftSession probe(context_, next_program);
         GraphTransaction &rootTransaction = probe.edit(next_program->root());
+        // The draft over the module root answers "I am the module root" itself
+        // (`GraphDraft::isModuleRoot`, set where the draft is made), so the branch a rewrite of a
+        // graph the root holds takes is asked of the same draft with that answer taken back: the
+        // switch is the draft's, not a caller's argument.
+        GraphDraft &rootDraft = rootTransaction.edit();
         const std::vector<GraphId> unnamed;
-        const auto published = collectDraftSubGraphs(rootTransaction, unnamed, unnamed, false);
-        const auto declared_ = collectDraftSubGraphs(rootTransaction, unnamed, unnamed, true);
+        rootDraft.setModuleRoot(false);
+        const auto published = collectDraftSubGraphs(rootTransaction, unnamed, unnamed);
+        const size_t publishedBytes =
+            draftGraphBytes(context_, rootTransaction, next_program->root());
+        rootDraft.setModuleRoot(true);
+        const auto declared_ = collectDraftSubGraphs(rootTransaction, unnamed, unnamed);
+        const size_t declaredBytes =
+            draftGraphBytes(context_, rootTransaction, next_program->root());
         const bool keptByRewrite  = std::find(published.begin(), published.end(), declaredId) !=
                                    published.end();
         const bool keptByRoot     = std::find(declared_.begin(), declared_.end(), declaredId) !=
                                 declared_.end();
         os << "RULES filter fault_case rewrite=" << (keptByRewrite ? 1 : 0)
            << " root=" << (keptByRoot ? 1 : 0) << "\n";
-        os << "RULES budget publishes="
-           << draftGraphBytes(context_, rootTransaction, next_program->root(), false)
-           << " declares=" << draftGraphBytes(context_, rootTransaction, next_program->root(), true)
-           << "\n";
+        os << "RULES budget publishes=" << publishedBytes << " declares=" << declaredBytes << "\n";
     }
     return next_program;
 }

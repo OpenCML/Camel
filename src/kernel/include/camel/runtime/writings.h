@@ -560,6 +560,16 @@ class DraftWritings : private WritingObserver {
 
   private:
     struct Index;
+    /// Fills `index_->roots` from every slot of the draft. It is the one candidate table both
+    /// drivers read -- `rewrite` walks its `order`, `saturate` looks its rules up in its buckets --
+    /// so the cross-round invariant (a draft only appends, at larger ids, and a slot's kind and
+    /// operator never change in place) is held by one table and written down once
+    /// (writings_internal.h, `Index::RootCandidates`), not restated in a comment per driver.
+    void rebuildRootCandidates();
+    /// Appends to `index_->roots` the nodes made since `from`: a round's new nodes join at the end
+    /// of the order and of their operator's bucket, where a rebuild from every slot would have put
+    /// them.
+    void appendRootCandidates(size_t from);
     /// The rows of the congruence index a segment filled, dropped before the draft forgets the
     /// nodes they name: `keyOf` is what names the key and `byKey` maps it to the node, so a row
     /// that stayed would answer about a node that is gone.

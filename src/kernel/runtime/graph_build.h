@@ -261,21 +261,23 @@ void verifyDraftDelivery(
 /// The nested graphs the draft keeps: one the graph still names by a call, a bind or a constant it
 /// reads stays; one nothing names any more is not part of the program (definition in
 /// draft_session.cpp). A module root is the other side of that rule: the graphs it holds nested are
-/// the functions the module declares, named by the module and not by a call, so `keepDeclarations`
-/// keeps every nested graph the draft holds. Exposed here because a unit test asks the two branches
-/// themselves: a walk of a live program cannot tell "the declaration was kept" from "something else
-/// named it".
+/// the functions the module declares, named by the module and not by a call, so the root's draft
+/// keeps every nested graph it holds. Which drafts those are is the draft's own answer
+/// (`GraphDraft::isModuleRoot`), set where the draft is made -- it is not a parameter, because a
+/// caller that forgot it published a graph whose declarations the module still held. Exposed here
+/// because a unit test asks the two branches themselves: a walk of a live program cannot tell "the
+/// declaration was kept" from "something else named it".
 std::vector<GraphId> collectDraftSubGraphs(
     const GraphTransaction &transaction, const std::vector<GraphId> &dependencies,
-    const std::vector<GraphId> &staticGraphRefs, bool keepDeclarations);
+    const std::vector<GraphId> &staticGraphRefs);
 
 /// The bytes a commit reserves for the encoding of `transaction`'s graph: the budget the encoder
 /// writes into, computed from the same nested-graph list it publishes (`collectDraftSubGraphs`
-/// above, with the same `keepDeclarations`). Exposed for the same reason: a budget computed from
-/// one list and a graph encoded from another is the shape where a commit writes past what it
+/// above, which asks the draft the same question). Exposed for the same reason: a budget computed
+/// from one list and a graph encoded from another is the shape where a commit writes past what it
 /// reserved.
 size_t draftGraphBytes(
     const std::shared_ptr<camel::core::context::Context> &context,
-    const GraphTransaction &transaction, const GCGraph *fallback, bool keepDeclarations = false);
+    const GraphTransaction &transaction, const GCGraph *fallback);
 
 } // namespace camel::runtime
