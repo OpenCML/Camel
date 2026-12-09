@@ -141,6 +141,23 @@ function push(fx, source, remote, url, line = null) {
     return { status: run.status, text: `${run.stdout ?? ''}${run.stderr ?? ''}` }
 }
 
+/** Renames src/a.c to src/b.c, appending `extra` when it is given, and runs the hook for that push. */
+function pushMove(fx, extra = null) {
+    git(fx.dir, 'mv', 'src/a.c', 'src/b.c')
+    if (extra !== null) fs.appendFileSync(path.join(fx.dir, 'src/b.c'), extra)
+    git(fx.dir, 'add', '-A')
+    git(fx.dir, 'commit', '--quiet', '-m', 'move')
+    const head = git(fx.dir, 'rev-parse', 'HEAD')
+    const run = spawnSync(shell.sh, ['-e', '.husky/pre-push', 'gh', project], {
+        cwd: fx.dir,
+        env,
+        input: `refs/heads/x ${head} refs/heads/x ${fx.base}\n`,
+        encoding: 'utf8',
+        timeout: 60000,
+    })
+    return { status: run.status, text: `${run.stdout ?? ''}${run.stderr ?? ''}` }
+}
+
 /**
  * Publishes the fixture's current tip to a bare repository under the remote name `gh`, so its
  * commits are reachable from a remote-tracking ref. The hook recognises the project's remote by the
@@ -382,6 +399,33 @@ try {
             'a fixture missing a script the hook runs is refused for that, so a pass above is the chain and not a gap',
             got.status === 1 && /check-process-traces/.test(got.text) && !/process traces in comments/.test(got.text),
             `exit ${got.status}: ${got.text.trim().slice(0, 2000)}`,
+        )
+    }
+    // A move writes no line. Read with rename detection on, a file that only changed directory is
+    // collapsed to `similarity index 100%` with no hunk, so a comment it already held is not read as
+    // a line this push wrote; a move that also edits a line is read on that one line, and the verdict
+    // names the file and the line it landed on. The header rule reads the same range with
+    // `--no-renames` and still sees the new path as added, which is the other half of the rule.
+    {
+        const fx = fixture(`${cleanBase}${note('The encoder used to be a red here.')}`)
+        dir.push(fx.dir)
+        const moved = pushMove(fx)
+        check(
+            'a file moved without changing a line is not refused for the comments it already held',
+            !/process traces in comments/.test(moved.text),
+            `the move was read as new lines: ${moved.text.trim().slice(0, 400)}`,
+        )
+    }
+    {
+        const fx = fixture(`${cleanBase}${note('The encoder used to be a red here.')}`)
+        dir.push(fx.dir)
+        const movedEdited = pushMove(fx, note('This used to be a bug here.'))
+        check(
+            'a move that also writes a traced line is refused on that line, naming the file and the line',
+            /process traces in comments: 1/.test(movedEdited.text) &&
+                /src[\\/]b\.c:\d+:/.test(movedEdited.text) &&
+                /used to be a bug here/.test(movedEdited.text),
+            `exit ${movedEdited.status}: ${movedEdited.text.trim().slice(0, 400)}`,
         )
     }
 } finally {

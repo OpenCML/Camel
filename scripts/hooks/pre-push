@@ -390,6 +390,12 @@ check_js_syntax
 # `R100` row, this filter does not see it at all, and the new path never gets its header read -- a
 # headerless file is then published with every check green.
 #
+# `--no-renames` is this check's own reading and the trace check below reads the same range without
+# it. The two ask different questions of one push: this one asks where a file lands, because which
+# header it owes depends on its path, so a move is an addition at its new path; the trace check asks
+# which lines somebody wrote, and a move writes none. Read through rename detection, a moved member
+# file is `R100` and this filter does not see it at all -- the new path never gets its header read.
+#
 # The rules are not restated here: `scripts/headers.mjs` owns which paths are member files, and what
 # the two lines are in each comment syntax, so the check is that script with `--paths -`, given the
 # added paths one a line. A second table of header formats in a hook is a table that drifts from the
@@ -801,17 +807,26 @@ fi
 # every push to the project's remote, integration's own arrivals included, which is the push they
 # exist for. Put below the guard, they ran on develop pushes only and an arrival on integration was
 # read by nobody: the shape rule above still ran, the traces and the removed plan entries did not.
-if is_project_remote "${2:-}"; then
-    traces_top=$(git rev-parse --show-toplevel 2>/dev/null) || traces_top='.'
-
-    # A push is judged on the lines it adds: what no remote-tracking ref already holds, so a push is
-    # refused for the traces it writes and not for the ones the tree already held. Which commits
-    # those are is decided by `--judge-range` above, and the checker is given exactly those commits,
-    # one range each: read from the tip the remote held, a release merge that fast-forwards a branch
-    # over a long-lived line of work would refuse the push for comments that have been public for
-    # weeks. A push that adds no commit says `nothing judged` on its own line, because a check that
-    # did not run must not read like one that passed. A push that only deletes refs sends no commit
-    # and has nothing to read.
+# --- the traces a push writes, and the move that writes no line --------------------------------
+#
+# The header check above and this one read the same range with different diffs, because they ask
+# different questions of one push. The header rule asks where a file lands -- the path decides which
+# header it owes -- so it reads with `--no-renames` and a move is an addition at its new path. This
+# rule asks which lines somebody wrote, and a move writes none: read with `--no-renames`, a file that
+# only changed directory looks like every line of it written again, and an old comment in it refuses
+# a push that touched no line of it. The checker reads with rename detection on (`-M`) and scans only
+# the lines a move really changed; that reading lives in `check-process-traces.mjs`, one place, and
+# this function passes it the ranges.
+#
+# A push is judged on the lines it adds: what no remote-tracking ref already holds, so a push is
+# refused for the traces it writes and not for the ones the tree already held. Which commits
+# those are is decided by `--judge-range` above, and the checker is given exactly those commits,
+# one range each: read from the tip the remote held, a release merge that fast-forwards a branch
+# over a long-lived line of work would refuse the push for comments that have been public for
+# weeks. A push that adds no commit says `nothing judged` on its own line, because a check that
+# did not run must not read like one that passed. A push that only deletes refs sends no commit
+# and has nothing to read.
+check_process_traces() {
     traces_status=0
     while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
         [ -n "${local_sha:-}" ] || continue
@@ -863,6 +878,12 @@ EOR
     done <<EOT
 $refs
 EOT
+}
+
+if is_project_remote "${2:-}"; then
+    traces_top=$(git rev-parse --show-toplevel 2>/dev/null) || traces_top='.'
+
+    check_process_traces
 
     # The entries a batch adds, removes or moves are listed for the pusher. The listing is a report and
     # decides nothing. A push that adds no ref has nothing to list, and says so on its own line rather
