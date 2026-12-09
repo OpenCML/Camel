@@ -105,6 +105,14 @@
  *        [--build-timeout <s>]      a build still running after this long is ended with its whole tree
  *                                   and counts as "no verdict", not as red (default 5400)
 
+ *        [--atomic]                 the batch lands whole or not at all: it is a set of lanes that only
+ *                                   work together, so no step of it is answered by taking it apart. A
+ *                                   build, a check, a generated file or a reading that fails, a lane
+ *                                   that cannot be merged and a lane the build names all stop the run
+ *                                   (non-zero, nothing pushed) with the reason and a line saying the
+ *                                   batch is atomic and was not pushed lane by lane. Without it a
+ *                                   failure that names no lane is retried one lane at a time (a split),
+ *                                   and the run says so, naming the lanes, before the first retry.
  *        [--allow-revert]           merge a lane whose files are behind the tip's on purpose (see
  *                                   "A lane that would revert a file" below); without it such a lane
  *                                   is skipped and named, because landing it undoes a later decision
@@ -249,6 +257,9 @@ function fail(code, why, attribution) {
         const tip = spawnSync('git', ['-C', seat, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout?.trim() ?? ''
         process.stdout.write(resultLine({ tip, pushed: false, attribution }))
     }
+    if (code !== 0 && batchArgs?.atomic && batchState) {
+        process.stderr.write('merge-batch: this batch is atomic: it was not taken apart and no lane was pushed on its own\n')
+    }
     process.exit(code)
 }
 
@@ -322,6 +333,7 @@ function parseArgs(argv) {
         fetch: true,
         push: false,
         allowRevert: false,
+        atomic: false,
         recordsBranches: [],
         stackOn: null,
         stackFrom: null,
@@ -358,6 +370,7 @@ function parseArgs(argv) {
         else if (name === '--stack-poll') out.stackPoll = Number(value())
         else if (name === '--push') out.push = true
             else if (name === '--allow-revert') out.allowRevert = true
+        else if (name === '--atomic') out.atomic = true
         else fail(2, `unknown argument '${name}'`)
     }
     if (!out.seat) fail(2, '--seat <worktree> is required')
@@ -1392,6 +1405,7 @@ const SPLIT_CHILD_ENV = 'CAMEL_MERGE_BATCH_SPLIT_CHILD'
 function canSplit() {
     return Boolean(
         batchArgs.push &&
+            !batchArgs.atomic &&
             batchState &&
             batchState.merged.length > 1 &&
             process.env[SPLIT_CHILD_ENV] !== '1',
@@ -1455,6 +1469,7 @@ function resetSeatTo(base, what) {
  */
 function splitIntoLanes(why) {
     const lanes = batchState.merged.map((one) => one.lane.branch)
+    process.stdout.write(`merge-batch: will merge ${lanes.length} branch(es) one by one and push each on its own: ${lanes.join(', ')}\n`)
     process.stdout.write(`merge-batch: split: ${why.split('\n')[0]}\n`)
     process.stdout.write(`merge-batch: split: no lane can be named for it, so the batch is retried one lane at a time: ${lanes.join(', ')}\n`)
     const landed = []
@@ -1837,6 +1852,14 @@ function main() {
     // The check a lane turned red on the merged tree, when one did and could be named (or not).
     let attribution = null
     batchState = { resolved, base: baseSha, stackedOn: args.stackOn, merged, skipped, startedAt, counters: () => ({ builds, buildSeconds }) }
+    // An atomic batch lands with every lane or not at all: a lane that was not merged is a batch that
+    // is not the one that was asked for.
+    if (args.atomic) {
+        const left = skipped.filter((one) => one.reason !== 'already in the tip')
+        if (left.length > 0) {
+            fail(2, `${left.length} lane(s) of the atomic batch were not merged, so nothing was pushed:\n  ${left.map((one) => `${one.branch}: ${one.reason}`).join('\n  ')}`)
+        }
+    }
     // Formatting is part of making the tree the batch measures: a source file the batch left unformatted
     // is one the build reads in a shape nobody committed to, and a formatting commit written after the
     // build would arrive after the build that certified the tree. It runs here, before the build, on this
@@ -1855,6 +1878,9 @@ function main() {
             if (full.code === 0 && !full.timedOut) break
             if (full.timedOut || full.code !== args.redExit) {
                 splitOrFail(2, `${noVerdict(full, args.redExit)}; nothing was pushed and no lane was dropped`, null)
+            }
+            if (args.atomic) {
+                fail(2, `the build of the atomic batch fails (${merged.length} merge(s)); nothing was pushed and no lane was dropped`)
             }
             if (!baseBuilds) {
                 git(['checkout', '--quiet', '--detach', baseSha])
