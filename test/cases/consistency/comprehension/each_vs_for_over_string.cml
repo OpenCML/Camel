@@ -1,0 +1,44 @@
+/**
+ * A string is one iteration space, walked the same way by `for` and by `each` (design principles
+ * 3.10): both resolve it through its `__iter__`, and the builder asks one function for the
+ * elements either of them walks. So one string walked both ways answers the same array, for the
+ * empty string, for one code point, and for code points outside ASCII as well. A row prints both
+ * answers and whether they are equal, so the equality is read from text that is the assertion;
+ * the rows over characters a terminal cannot be trusted to print give the number of rounds and
+ * the equality instead of the characters.
+ */
+func walked_by_for(s: string) => string[] {
+    let out: string[] = loop acc = [] for c in s do acc->append<c>
+    return out
+}
+
+func walked_by_each(s: string) => string[] {
+    return each for c in s do c
+}
+
+func lengths_by_for(s: string) => int[] {
+    let out: int[] = loop acc = [] for c in s do acc->append<len(c)>
+    return out
+}
+
+func lengths_by_each(s: string) => int[] {
+    return each for c in s do len(c)
+}
+
+func letters_by_for(s: string) => string[] {
+    let out: string[] = loop acc = [] for c in s do if c != '€' then acc->append<c> else acc
+    return out
+}
+
+func letters_by_each(s: string) => string[] {
+    return each for c in s if c != '€' do c
+}
+
+func main() sync {
+    println(walked_by_for(''), walked_by_each(''), walked_by_for('') == walked_by_each(''))
+    println(len(walked_by_for('中')), walked_by_for('中') == walked_by_each('中'))
+    println(len(walked_by_for('h€a')), walked_by_for('h€a') == walked_by_each('h€a'))
+    println(walked_by_for('hi'), walked_by_each('hi'), walked_by_for('hi') == walked_by_each('hi'))
+    println(lengths_by_for('h€a'), lengths_by_each('h€a'), lengths_by_for('h€a') == lengths_by_each('h€a'))
+    println(len(letters_by_for('h€a')), letters_by_for('h€a') == letters_by_each('h€a'))
+}
