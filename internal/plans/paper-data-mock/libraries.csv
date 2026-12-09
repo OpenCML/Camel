@@ -1,7 +1,0 @@
-# mock data: invented to show the layout; not a measurement (eval/DESIGN.md)
-library,lines,rules,operators,contract,metric,value,metric2,value2
-differentiation,410,96,"reinterp, split, transpose",finite differences and JAX,gradient / forward,2.4--3.8x,residuals / forward,1.9x
-quantization,24,3,rewrite,accuracy bound of 1 point,accuracy loss,0.4 pt,,
-ONNX export,520,88,reinterp,ONNX Runtime against nvm,largest error,2.4e-7,,
-eqsat optimizer,140,61,"saturate, extract",same graph as the native passes,saturation time,0.8 s,,
-batching,230,54,reinterp,equal to the per-example loop,speed-up over the loop,6.4x,,

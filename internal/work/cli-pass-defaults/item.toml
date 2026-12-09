@@ -1,7 +1,0 @@
-title = "命令行调用入口模块自己声明的遍时，省略带默认值的参数报 ParamArgumentMissing"
-owner = "coordinator"
-stage = "收口（内容已由已落地的 cli-pass-defaults-clean 取代；旧枝冻结后存档删除）"
-since = "2026-12-03T05:00+08:00"
-branches = ["lane/cli-pass-defaults"]
-criteria = [ "cli-pass-defaults：命令行上调用程序自己模块里导出的 Camel 遍、省略带默认值的参数时不再报 `SemanticDiag::ParamArgumentMissing`（对 `p5.cml`：`camel p5.cml p5::myopt std::nvm` 与 `... budget=0 std::nvm` 打印同一个 14）", "cli-pass-defaults：三种调法同答——命令行省略参数、命令行显式给参数、程序内 `(g->myopt)!(2)` 不写参数（都是同一个函数、同一份默认值）；钉成用例", "cli-pass-defaults：修在产出处——命令行与程序内调用共用同一套“实参缺省取声明默认”的规则，不另写一份（`pass.cpp` 把 `key=value` 绑成 `with` 实参那段与入口模块默认值的来源查清后改一处）", "cli-pass-defaults：未限定名字 `myopt` 找不到、而入口模块声明了同名函数时，诊断里提示“写成 `<模块>::myopt` 并 export”", "cli-pass-defaults：库里的 `opt::inline growth_budget`（命令行与程序内都正常）与程序内 `g->myopt` 两种既有调法不回归" ]
-links = [ "docs/cli.md" ]

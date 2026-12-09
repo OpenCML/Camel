@@ -10,6 +10,19 @@
 # that asked for the work; `C-…` is the card that holds it). This table is the one place a card is
 # written: `promote` and the review plugin read the newest one from the measured tip and nothing else,
 # so a red whose case is not here is new, and a claim that should outlive one reading is a row here.
+#
+# An item that is an environment entry (`env-…`) also needs a window, and it is written as a `#` line
+# rather than a row: five cells, the first the marker `# window`, so a window is never read as a case and
+# a case is never read as a window. The `#` also keeps the promotion, which reads this table for its
+# cards and skips comments, from reading a window as a card for a clause called `window`.
+#
+#   # window	item	from	to	what it is
+#
+# `from` and `to` are ISO 8601 instants and `to` is required: an entry with no end would hold every red
+# after it. The window says when the load was seen, so a red the entry claims is known only for a
+# reading measured inside it; a reading after it met the red with the load gone, and the claim comes
+# off. The window rows are carried into the next table with the claims: they outlive one reading the
+# same way a card does.
 consistency.attempt	attempt.library.inline_opt	C-1204-214
 compile.atomic	atomic.cml_prints_the_block	C-1204-261
 compile.atomic	atomic.exclusive_in_each_body_outside_atomic_is_refused	C-1204-261
@@ -259,3 +272,10 @@ consistency.comprehension	each.race_with_a_function_value_arm_takes_one_of_the_a
 compile.tag_permissions	permissions.nondeterministic_needs_grant	C-1208-402
 modules.autodiff	grad_unexpanded_specialize.macro_simplify.nvm	C-1208-402
 runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	C-1209-026
+
+# The windows the environment entries hold their cases for. Each is written by hand, and its last
+# cell says where it came from: a window inferred from the sentence a load was seen in -- "the
+# evening of a day", "the night of a day and the next" -- has whole local hours for ends, which is
+# not a measurement and must not be quoted as one.
+# window	env-load-1207	2026-12-07T18:00:00+08:00	2026-12-07T23:59:59+08:00	the host's load on the evening of 2026-12-07: 1m/5m/15m 105.36 81.39 69.81 on a 32-core host, and the case timed out at 12312 ms and passed in 4.09 s once alone -- the window is inferred from that sentence of the cards table, not taken from a load record, and its ends are whole local hours
+# window	env-load-1208	2026-12-07T00:00:00+08:00	2026-12-08T23:59:59+08:00	the host's load on the nights of 2026-12-07 and 2026-12-08: 1m/5m/15m 26.09 45.38 68.76 on a 32-core host, where twelve cases timed out and eleven timed out again on the re-run -- the window is inferred from that sentence of the cards table, not taken from a load record, and its ends (12-07 00:00 and 12-09 00:00 local) are whole local hours rather than instants anyone measured the load at

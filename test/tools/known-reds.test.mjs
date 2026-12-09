@@ -18,11 +18,47 @@
  * a reading of that commit, so it may not excuse a red or claim a plan.
  */
 
-import { planPathOf, splitReds } from '../../scripts/lib/known-reds.mjs'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { execFileSync } from '../../scripts/lib/child-process.mjs'
+import {
+    cardsTable,
+    parseCardsTable,
+    planPathOf,
+    splitReds,
+    unmeasuredSection,
+    verdictOf,
+} from '../../scripts/lib/known-reds.mjs'
+import { formatReadRecord, measuredAtOf } from '../../scripts/lib/read-record.mjs'
+import { mergeReadingKnownCounts } from './run-tests.mjs'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+/** The rows of a red table as plan and case, skipping its `#` lines. */
+const rowsOfTable = (text) =>
+    String(text)
+        .split(/\r?\n/)
+        .filter((line) => line && !line.startsWith('#'))
+        .map((line) => {
+            const cells = line.split('\t')
+            return { plan: cells[0], test: cells[1] }
+        })
+const thrownBy = (run) => {
+    try {
+        run()
+        return ''
+    } catch (error) {
+        return String(error.message ?? error)
+    }
+}
 
 const checks = []
+const skips = []
 function check(name, holds, detail) {
-    checks.push({ name, holds: Boolean(holds), detail: detail ?? '' })
+    const one = { name, holds: Boolean(holds), detail: detail ?? '' }
+    checks.push(one)
+    if (one.holds) console.log(`ok    ${name}`)
 }
 
 check(
@@ -102,10 +138,237 @@ check(
     'a row an old reading marked intermittent was judged as new',
 )
 
+// An environment entry is not a card: it holds its cases only for the window it names, and a reading
+// measured after that window has met the reds with the load gone, so the claim comes off and the red
+// is new. The three cases below are the rule; the readings after them are the two promotions that met
+// the load and the one that met the same reds without it. Window and claim are rows of one file: a
+// cards table row says which item answers for a case, and a `window` row says for how long.
+const cardsText = [
+    'exemplars\t01_scalar_boundary\tenv-a',
+    '# window\tenv-a\t2026-12-07T00:00:00Z\t2026-12-08T00:00:00Z\tthe night of 12-07/08',
+].join('\n')
+const cards = parseCardsTable(`${cardsText}\n`)
+check(
+    'a window row is read as its item, its two ends and what it is',
+    cards.problems.length === 0 &&
+        cards.windows.get('env-a').toMs === Date.parse('2026-12-08T00:00:00Z') &&
+        cards.windows.get('env-a').what === 'the night of 12-07/08',
+    JSON.stringify({ problems: cards.problems, windows: [...cards.windows] }),
+)
+check(
+    'and the same table carries the case the entry answers for, so the two rows are read as one statement',
+    cards.claims.get('exemplars\t01_scalar_boundary') === 'env-a' && cards.windows.size === 1,
+    JSON.stringify({ claims: [...cards.claims] }),
+)
+const noEnd = parseCardsTable('# window\tenv-a\t2026-12-07T00:00:00Z\t\tthe night\n')
+check(
+    'an entry with no end is a problem, and is not read as a window that never ends',
+    noEnd.problems.length === 1 && /has no end/.test(noEnd.problems[0]) && noEnd.windows.size === 0,
+    JSON.stringify({ problems: noEnd.problems, windows: [...noEnd.windows] }),
+)
+const shortRow = parseCardsTable('# window\tenv-a\t2026-12-07T00:00:00Z\n')
+check(
+    'a window line with three cells is a problem too, not a claim with a stray item',
+    shortRow.problems.length === 1 && /five tab-separated cells/.test(shortRow.problems[0]) && shortRow.claims.size === 0,
+    JSON.stringify({ problems: shortRow.problems, claims: [...shortRow.claims] }),
+)
+const heldByEntry = cards.claims
+const heldRow = [{ plan: 'exemplars', test: '01_scalar_boundary' }]
+const heldListed = new Set(['exemplars\t01_scalar_boundary'])
+const insideWindow = splitReds(heldRow, { known: heldListed, environment: { windows: cards.windows, claims: heldByEntry, measuredAt: '2026-12-07T12:00:00Z' } })
+check(
+    'a red an entry holds is known when the reading is inside its window',
+    insideWindow.detached.length === 0 && insideWindow.newReds.length === 0,
+    JSON.stringify(insideWindow),
+)
+const afterWindow = splitReds(heldRow, { known: heldListed, environment: { windows: cards.windows, claims: heldByEntry, measuredAt: '2026-12-09T01:02:03Z' } })
+check(
+    'a red an entry holds is new when the reading is outside its window',
+    afterWindow.detached.length === 1 && afterWindow.newReds.length === 1,
+    JSON.stringify(afterWindow),
+)
+check(
+    'and the new-red row names the entry, the instant and the window, so "absent" and "denied" read apart',
+    afterWindow.newReds[0].claimed_by === 'env-a' &&
+        /held by env-a/.test(afterWindow.newReds[0].detached) &&
+        /2026-12-09T01:02:03Z/.test(afterWindow.newReds[0].detached) &&
+        /outside the entry's window/.test(afterWindow.newReds[0].detached),
+    JSON.stringify(afterWindow.newReds[0]),
+)
+const noWindow = thrownBy(() =>
+    splitReds(heldRow, { known: heldListed, environment: { windows: new Map(), claims: heldByEntry, measuredAt: '2026-12-07T12:00:00Z' } }),
+)
+check('a claim whose entry has no window is refused, not read as known', /has no window/.test(noWindow), noWindow)
+const noInstant = thrownBy(() =>
+    splitReds(heldRow, { known: heldListed, environment: { windows: cards.windows, claims: heldByEntry, measuredAt: null } }),
+)
+check('a claim judged without the instant it was measured at is refused too', /names no measured_at/.test(noInstant), noInstant)
+
+// The two real readings: promotion 152 was measured inside the load window, promotion 161 after it,
+// and both tables the same host. The windows and the cards table are this tree's, the 161 record is
+// this tree's, and the 152 record is on the record branch the publish left.
+const reports = path.join(root, 'internal', 'reports')
+const treeCards = cardsTable(root)
+check(
+    'the tree keeps a window for every entry its cards table holds a red for',
+    treeCards.present &&
+        treeCards.problems.length === 0 &&
+        [...new Set([...treeCards.claims.values()])].every((item) => treeCards.windows.has(item)),
+    JSON.stringify({
+        present: treeCards.present,
+        name: treeCards.name,
+        problems: treeCards.problems,
+        items: [...new Set([...treeCards.claims.values()])],
+        windows: [...treeCards.windows.keys()],
+    }),
+)
+const at161 = measuredAtOf(JSON.parse(fs.readFileSync(path.join(reports, '2026-12-09-promotion-161.record.json'), 'utf8')))
+const rows161 = rowsOfTable(fs.readFileSync(path.join(reports, '2026-12-09-promotion-161-reds.tsv'), 'utf8'))
+const judged161 = splitReds(rows161, {
+    known: new Set(rows161.map((row) => `${row.plan}\t${row.test}`)),
+    environment: { windows: treeCards.windows, claims: treeCards.claims, measuredAt: at161 },
+})
+// The tree's own claims, asked at the instant the 161 reading was measured at. No case an entry claims
+// is red in that table, so nothing came off it -- which is a fact about the table, not a pass: the
+// judgement firing is shown on the tree's own claim, below.
+const claimedRed161 = rows161.filter((row) => treeCards.claims.has(`${row.plan}\t${row.test}`))
+check(
+    'no case the tree’s entries claim is red in the 161 table, so that reading met the entries nowhere',
+    claimedRed161.length === 0 && judged161.detached.length === 0,
+    JSON.stringify({ claimed: claimedRed161.map((row) => `${row.plan}/${row.test}`), detached: judged161.detached.length }),
+)
+const claim1207 = [...treeCards.claims.entries()].find(([, item]) => item === 'env-load-1207')
+const claim1208 = [...treeCards.claims.entries()].find(([, item]) => item === 'env-load-1208')
+const claimRow = (key) => ({ plan: key.split('\t')[0], test: key.split('\t')[1] })
+const judgedAt = (key, item, measuredAt) =>
+    verdictOf(claimRow(key), {
+        known: new Set([key]),
+        environment: { windows: treeCards.windows, claims: treeCards.claims, measuredAt },
+    })
+const claim161 = claim1207 ? judgedAt(claim1207[0], 'env-load-1207', at161) : { state: 'no env-load-1207 claim' }
+check(
+    'a case the tree does claim comes off when judged at that instant, and the sentence names the entry and its window',
+    claim161.state === 'detached' &&
+        claim161.item === 'env-load-1207' &&
+        claim161.why.includes(at161) &&
+        claim161.why.includes(treeCards.windows.get('env-load-1207').from) &&
+        claim161.why.includes(treeCards.windows.get('env-load-1207').to),
+    JSON.stringify(claim161),
+)
+console.log(`environment: 161 measured at ${at161}; ${rows161.length} rows, ${judged161.detached.length} off an environment entry`)
+if (claim161.state === 'detached') console.log(`  claim: ${claim161.key.replace('\t', '/')} -> ${claim161.why}`)
+const record152 = 'record/promotion-152-e6cbbdcfbcfb'
+let has152 = false
+try {
+    has152 = execFileSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', `${record152}^{commit}`], { encoding: 'utf8' }).trim() !== ''
+} catch {
+    has152 = false
+}
+if (has152) {
+    const at152 = measuredAtOf(JSON.parse(execFileSync('git', ['-C', root, 'show', `${record152}:internal/reports/2026-12-08-promotion-152.record.json`], { encoding: 'utf8' })))
+    const rows152 = rowsOfTable(execFileSync('git', ['-C', root, 'show', `${record152}:internal/reports/2026-12-08-promotion-152-reds.tsv`], { encoding: 'utf8' }))
+    const judged152 = splitReds(rows152, {
+        known: new Set(rows152.map((row) => `${row.plan}\t${row.test}`)),
+        environment: { windows: treeCards.windows, claims: treeCards.claims, measuredAt: at152 },
+    })
+    check(
+        'the 152 reading came inside the load window, so the cases the entry held read as known there',
+        judged152.detached.length === 0 && judged152.newReds.length === 0,
+        JSON.stringify({ detached: judged152.detached.map((one) => `${one.row.plan}/${one.row.test}`), at: at152 }),
+    )
+    const held152 = claim1208 ? judgedAt(claim1208[0], 'env-load-1208', at152) : { state: 'no env-load-1208 claim' }
+    check(
+        'and the same kind of claim reads as known at the 152 instant, which is inside that entry’s window',
+        held152.state === 'known',
+        JSON.stringify({ state: held152.state, at: at152, window: treeCards.windows.get('env-load-1208') ?? null }),
+    )
+    console.log(`environment: 152 measured at ${at152}; ${rows152.length} rows, ${judged152.detached.length} off an environment entry`)
+} else {
+    // The 152 half reads the record the publish left on its own branch. A checkout without that branch
+    // -- the build host's slot, for one -- cannot read it, and a green summary must not be taken for
+    // "both halves read": the line says SKIP and the count says how many.
+    skips.push('the 152 record branch is not on this checkout, so the inside-of-window half was not read')
+    console.log('SKIP: the 152 record branch is not on this checkout, so the inside-of-window half was not read')
+}
+
+// What the host ended without measuring is written out one by one: a case absent from the red table is
+// what a reader takes for green when nothing else says otherwise.
+const record161 = JSON.parse(fs.readFileSync(path.join(reports, '2026-12-09-promotion-161.record.json'), 'utf8'))
+const unanswered = unmeasuredSection(record161)
+check(
+    'the cases the host ended without measuring are named, not left out of the table',
+    unanswered.length === 5 && unanswered.some((one) => one.case === 'benchmarks.smoke/benchmarks.rq3.rnn_residual'),
+    JSON.stringify(unanswered),
+)
+const recordLines = formatReadRecord({
+    plans: ['test/plans'],
+    backends: null,
+    reds: 0,
+    baseline: 'a-table',
+    tier: 'fast',
+    identity: { run: 'a-run', sha256: 'a-summary', summaryPath: 'test/results/fetched/a-run/summary.json', started: 'an-instant' },
+    unmeasured: unanswered,
+}).split('\n')
+check(
+    'and the record says in words that they are not green',
+    recordLines.some((line) => /^# unmeasured 5 .*not green/.test(line)) && recordLines.filter((line) => line.startsWith('# unmeasured\t')).length === 5,
+    recordLines.filter((line) => line.startsWith('# unmeasured')).join('\n'),
+)
+console.log(recordLines.filter((line) => line.startsWith('# unmeasured')).join('\n'))
+
+// The consumer, not the library. A merge reading counts its reds with the runner's
+// `mergeReadingKnownCounts`, and a judgement that only the library knows is a run that still calls the
+// red known -- the state this change exists to end. The fixture is a small tree of its own: a reading
+// that lists one red, a cards table that gives it to an environment entry, and a window that does not
+// reach the instant the reading was measured at. Asking the count about that red is asking it the way
+// the runner asks -- a row of the merge reading, with the tree whose tables it compares.
+process.env.CAMEL_READING_MODE = 'merge'
+const consumerRow = (plan, test) => ({ plan, test, tier: 'fast', red: true })
+const smallTree = fs.mkdtempSync(path.join(os.tmpdir(), 'known-reds-consumer-'))
+const smallReports = path.join(smallTree, 'internal', 'reports')
+fs.mkdirSync(smallReports, { recursive: true })
+fs.writeFileSync(
+    path.join(smallReports, '2026-12-01-promotion-9-reds.tsv'),
+    '# plan\tcase\tkind\tdetail\nfixture.plan\theld.case\tassertion\tthe reading found this red\n',
+)
+fs.writeFileSync(
+    path.join(smallReports, '2026-12-01-promotion-9.record.json'),
+    JSON.stringify({ measured_at: '2026-12-09T01:02:03Z', pushed_develop_sha: 'a-fixture-sha' }),
+)
+fs.writeFileSync(
+    path.join(smallReports, '2026-12-01-promotion-reds-cards.tsv'),
+    '# plan\tentry\titem\nfixture.plan\theld.case\tenv-fixture\n' +
+        '# window\tenv-fixture\t2026-12-07T00:00:00Z\t2026-12-08T00:00:00Z\tthe load of the day before\n',
+)
+const counted = (rows, tree = undefined) =>
+    mergeReadingKnownCounts({ root: tree, targets: tree ? [] : [path.join('test', 'plans', 'feat', 'modules')] }, { timings: rows })
+const heldByWindow = counted([consumerRow('fixture.plan', 'held.case')], smallTree)
+check(
+    'the merge reading counts a red its entry’s window no longer reaches as new, and says so as one off an entry',
+    heldByWindow.known === 0 && heldByWindow.new === 1 && heldByWindow.detached === 1,
+    JSON.stringify(heldByWindow),
+)
+const cardRow = rows161.find((row) => !treeCards.claims.has(`${row.plan}\t${row.test}`))
+const countedCard = counted([consumerRow(cardRow.plan, cardRow.test)])
+check(
+    'and a red the same table lists for a card is still known, so the window did not widen the judgement',
+    countedCard.known === 1 && countedCard.new === 0 && countedCard.detached === 0,
+    JSON.stringify({ countedCard, row: cardRow }),
+)
+const countedAbsent = counted([consumerRow('nowhere.plan', 'nothing_here')])
+check(
+    'and a red no table lists is still new, and is not called one off an entry',
+    countedAbsent.known === 0 && countedAbsent.new === 1 && countedAbsent.detached === 0,
+    JSON.stringify(countedAbsent),
+)
+console.log(`consumer: 1 red the entry held -> known ${heldByWindow.known}, new ${heldByWindow.new}, off an entry ${heldByWindow.detached}`)
+delete process.env.CAMEL_READING_MODE
+
 const failed = checks.filter((one) => !one.holds)
 for (const one of failed) {
     console.log(`FAIL  ${one.name}`)
     console.log(`      ${one.detail.split('\n').filter(Boolean).slice(0, 8).join('\n      ')}`)
 }
-console.log(`known-reds: ${checks.length} checks, ${failed.length} failed`)
+for (const one of skips) console.log(`SKIP  ${one}`)
+console.log(`known-reds: ${checks.length} checks, ${failed.length} failed, ${skips.length} skipped`)
 process.exit(failed.length === 0 ? 0 : 1)

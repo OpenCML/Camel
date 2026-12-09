@@ -21,6 +21,16 @@
  * A slow red with no such table is a new red, and the reason names the missing table: a merge is not
  * where "the all-layer reading has not run today" is decided, so it is refused and the reader is told
  * what to run, not passed quietly.
+ *
+ * The newest cards table (`*-promotion-reds-cards.tsv`) holds two kinds of row besides the cards. An
+ * environment entry, `env-…`, names a shift in which the host carried more work than it has cores, and
+ * the cases that went red by timing out under it: those cases are not a card's -- no one is fixing a
+ * night of load -- so the entry holds them only for the window it names, and the window is a row of
+ * the same table, `window<TAB>item<TAB>from<TAB>to<TAB>what it is`. A reading measured inside that
+ * window has met the load and its reds are known; a reading measured after the window has met the reds
+ * with the load gone, so the claim is detached and the red is new -- named as a new red, and the
+ * sentence says which entry held it and what instant put it outside. A claim whose entry has no
+ * window, and a window with no end, are refused rather than read as "always".
  */
 
 import fs from 'node:fs'
@@ -51,9 +61,53 @@ export function redRowKeys(row) {
     return [`${row.plan}\t${row.test}`, `${row.test}\t${toSlashes(String(row.plan_path ?? ''))}`]
 }
 
-/** Whether a red of this run is one a table lists. */
-export function isKnownRed(row, known) {
-    return redRowKeys(row).some((key) => known.has(key))
+const isInstant = (text) => typeof text === 'string' && text.trim() !== '' && Number.isFinite(Date.parse(text))
+
+/**
+ * Which of the three states a red of a reading is in, given the tables it is compared with and, when
+ * the cards table claims any red for an environment entry, the window that entry holds its cases for.
+ *
+ *   `known`    -- a table lists it, and either no environment entry claims it or the reading that
+ *                 table came from was measured inside the claiming entry's window.
+ *   `unknown`  -- no table lists it.
+ *   `detached` -- a table lists it for an environment entry, and the reading was measured outside the
+ *                 entry's window: the claim has come off and the red is as new as one no table names.
+ *
+ * `environment` is `{ windows, claims, measuredAt }`: the windows by item, the claims by
+ * `<plan><TAB><case>`, and the instant the reading being judged was measured at. A claim whose entry
+ * has no window, or a judgement asked for without an instant, is refused: a claim that cannot be
+ * judged is not known, and "no end" is not "for ever".
+ */
+export function verdictOf(row, { known, environment = null }) {
+    const key = redRowKeys(row).find((one) => known.has(one))
+    if (key === undefined) return { state: 'unknown' }
+    if (!environment) return { state: 'known', key }
+    const item = environment.claims.get(key)
+    if (!item) return { state: 'known', key }
+    const window = environment.windows.get(item)
+    if (!window) {
+        throw new Error(
+            `the cards table holds the red ${key.replace('\t', '/')} for the environment entry ${item}, and ${item} has no window in that table: a claim that cannot be judged is not known`,
+        )
+    }
+    const measuredAt = environment.measuredAt
+    if (!isInstant(measuredAt)) {
+        throw new Error(
+            `the red ${key.replace('\t', '/')} is held by ${item}, and this reading names no measured_at (it has ${JSON.stringify(measuredAt ?? null)}): a claim is judged against the instant the reading was measured at, not against the day its file was named`,
+        )
+    }
+    const at = Date.parse(measuredAt)
+    if (at < window.fromMs || at > window.toMs) {
+        return {
+            state: 'detached',
+            key,
+            item,
+            window,
+            measuredAt,
+            why: `it was held by ${item}, but that reading was measured at ${measuredAt}, outside the entry's window ${window.from} .. ${window.to}, so the claim has come off and the red is new`,
+        }
+    }
+    return { state: 'known', key, item }
 }
 
 /**
@@ -128,9 +182,134 @@ export function newestPromotionTable(tree) {
         }
         if (!doc || typeof doc.pushed_develop_sha !== 'string' || !doc.pushed_develop_sha) continue
         const n = Number(found[2])
-        if (best === null || n > best.n) best = { n, name, text: fs.readFileSync(path.join(dir, name), 'utf8') }
+        // The record beside the table is returned by name as well: it is the one place the reading's
+        // `measured_at` is written, and a judgement of the table's environment claims is made against
+        // that instant.
+        if (best === null || n > best.n) best = { n, name, record, text: fs.readFileSync(path.join(dir, name), 'utf8') }
     }
     return best
+}
+
+/**
+ * The cards table, parsed: the reds an environment entry claims and the window it holds them for, from
+ * the one file that carries both. A row whose third cell is an item (`C-…`, `D-…`, `task-…`) is a card;
+ * a row whose third cell is an `env-…` is that entry's claim; a window is a longer row that says so in
+ * its first cell, so a window is never read as a claim and a claim is never read as a window:
+ *
+ *   # window<TAB>item<TAB>from<TAB>to<TAB>what it is
+ *
+ * It is a `#` line so that the promotion and the review plugin, which read the same table for its cards
+ * and skip comments, do not read a window as a card for a clause called `window`.
+ *
+ * Both ends are ISO 8601 instants, and `to` is required: an entry with no end would hold every red
+ * after it, the defect this judgement exists to stop. A window row with the wrong number of cells, an
+ * end that is not an instant, an end that is not after its start, or a second window for one entry is a
+ * problem, and the caller reports it instead of reading the entry as unclaimed.
+ */
+export function parseCardsTable(text) {
+    const claims = new Map()
+    const windows = new Map()
+    const problems = []
+    let line = 0
+    for (const raw of String(text).split(/\r?\n/)) {
+        line += 1
+        const filled = raw.trimEnd()
+        if (!filled) continue
+        const cells = filled.split('\t')
+        if ((cells[0] ?? '').trim() === '# window') {
+            if (cells.length < 5) {
+                problems.push(
+                    `line ${line}: a window is five tab-separated cells, the marker \`# window\`, item, from, to and what it is; this one has ${cells.length}`,
+                )
+                continue
+            }
+            const item = cells[1].trim()
+            const from = cells[2].trim()
+            const to = cells[3].trim()
+            if (!item) {
+                problems.push(`line ${line}: a window names no item`)
+                continue
+            }
+            if (!to) {
+                problems.push(`line ${line}: the window of ${item} has no end, and an entry with no end would hold every red after it`)
+                continue
+            }
+            if (!isInstant(from) || !isInstant(to)) {
+                problems.push(`line ${line}: the window of ${item} is not two instants (${from} .. ${to})`)
+                continue
+            }
+            if (!(Date.parse(from) < Date.parse(to))) {
+                problems.push(`line ${line}: the window of ${item} ends before it starts (${from} .. ${to})`)
+                continue
+            }
+            if (windows.has(item)) {
+                problems.push(`line ${line}: ${item} already has a window, and one entry has one window`)
+                continue
+            }
+            windows.set(item, {
+                item,
+                from,
+                to,
+                what: cells.slice(4).join('\t').trim(),
+                fromMs: Date.parse(from),
+                toMs: Date.parse(to),
+            })
+            continue
+        }
+        if (filled.startsWith('#')) continue
+        if (cells.length < 3) continue
+        const item = cells[2].trim()
+        if (!item.startsWith('env-')) continue
+        claims.set(`${cells[0].trim()}\t${cells[1].trim()}`, item)
+    }
+    return { claims, windows, problems }
+}
+
+/**
+ * The tree's newest cards table, parsed: `{ present, name, claims, windows, problems }`. A tree that
+ * keeps no cards table claims nothing for an entry, which is not an error: a reading then asks no
+ * window anything.
+ */
+export function cardsTable(tree) {
+    const dir = path.join(tree, 'internal', 'reports')
+    let names = []
+    try {
+        names = fs.readdirSync(dir)
+    } catch {
+        return { present: false, name: null, claims: new Map(), windows: new Map(), problems: [] }
+    }
+    const tables = names.filter((name) => /-promotion-reds-cards\.tsv$/.test(name)).sort()
+    if (tables.length === 0) return { present: false, name: null, claims: new Map(), windows: new Map(), problems: [] }
+    const name = tables[tables.length - 1]
+    let text
+    try {
+        text = fs.readFileSync(path.join(dir, name), 'utf8')
+    } catch (error) {
+        return {
+            present: true,
+            name,
+            claims: new Map(),
+            windows: new Map(),
+            problems: [`the cards table ${name} could not be read: ${error.message}`],
+        }
+    }
+    return { present: true, name, ...parseCardsTable(text) }
+}
+
+/**
+ * The cases a reading ended without measuring, from the record's `host_fate.unmeasured`: the host
+ * ended them and the reading has no CPU figure, so they are neither red nor green. Named one by one,
+ * because a case absent from the red table is exactly what a reader takes for green when nothing else
+ * says so.
+ */
+export function unmeasuredSection(record) {
+    const list = record && typeof record === 'object' && record.host_fate && Array.isArray(record.host_fate.unmeasured) ? record.host_fate.unmeasured : []
+    return list
+        .map((one) => ({
+            case: String((one && (one.case ?? one.name)) ?? ''),
+            reason: String((one && one.reason) ?? ''),
+        }))
+        .filter((one) => one.case)
 }
 
 /**
@@ -176,13 +355,27 @@ export function planPathOf(recorded) {
  * whose plan was read and not found red there is new, and a case whose plan no such reading read is
  * outside its range -- named apart, not called new, because a merge is not where a case that no
  * reading has covered is judged. `covered` omitted says no range was ever stated, and then every red
- * outside the evidence is new.
+ * outside the evidence is new. `environment` is the judgement of the environment entries' claims
+ * (see `verdictOf`): omitted, a red a table lists is known, as before.
  */
-export function splitReds(reds, { known, covered = null }) {
-    const outside = reds.filter((row) => !isKnownRed(row, known))
+export function splitReds(reds, { known, covered = null, environment = null }) {
+    const judged = reds.map((row) => ({ row, verdict: verdictOf(row, { known, environment }) }))
+    // A red an environment entry's window does not reach is in none of the three: it is a new red,
+    // and it is also named apart so the reader can say which entry had held it and what instant took
+    // the claim off. Being absent from the table and being denied by it read differently.
+    const detached = judged.filter((one) => one.verdict.state === 'detached')
+    const outside = judged.filter((one) => one.verdict.state === 'unknown').map((one) => one.row)
     const intermittent = outside.filter((row) => typeof row.flaky === 'string' && row.flaky.length > 0)
     const rest = outside.filter((row) => !intermittent.includes(row))
     const gap = covered ? rest.filter((row) => !covered.has(String(row.plan))) : []
-    const newReds = rest.filter((row) => !gap.includes(row)).map((row) => ({ plan: String(row.plan), case: String(row.test) }))
-    return { intermittent, gap, newReds }
+    const newReds = [
+        ...rest.filter((row) => !gap.includes(row)).map((row) => ({ plan: String(row.plan), case: String(row.test) })),
+        ...detached.map((one) => ({
+            plan: String(one.row.plan),
+            case: String(one.row.test),
+            claimed_by: one.verdict.item,
+            detached: one.verdict.why,
+        })),
+    ]
+    return { intermittent, gap, detached, newReds }
 }

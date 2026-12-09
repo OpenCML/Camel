@@ -1358,10 +1358,14 @@ timeout_ms = 180000
 # it is given -- listed by the evidence is known, read by it and not found there is new, and in a plan
 # no reading read is set apart rather than called new -- and the plan path a record keeps cut back to
 # the tree's own shape. The `.lane` reading these used to be read from is gone; the judgement takes
-# the reds and the plans it is given.
+# the reds and the plans it is given. An environment entry's window and the cases a reading ended
+# without measuring are pinned here too: a window is what keeps a night of load from answering for a
+# red two nights later, and a case absent from the red table is what a reader takes for green. The
+# half that reads the publish's record branch prints SKIP where the branch is not in the checkout, so
+# the host's green summary does not read as both halves read.
 [[tests]]
 name = "selfchecks.known_reds"
-desc = "`test/tools/known-reds.test.mjs`: the judgement over the evidence splits the reds the tables do not list into known, new (the plan was read and the case was not found red there) and out-of-range (no reading read the plan), with a row an old reading marked intermittent counted apart, and a record's plan path is cut back to the tree's own shape."
+desc = "`test/tools/known-reds.test.mjs`: the judgement over the evidence splits the reds the tables do not list into known, new (the plan was read and the case was not found red there) and out-of-range (no reading read the plan), with a row an old reading marked intermittent counted apart; an environment entry's window holds a red only for the reading that listed it, so a reading measured outside the window reports the red as new and names the entry, while a claim whose entry has no window, or a window with no end, is refused; the cases a reading ended without measuring are written out one by one under a sentence that says they are not green; and a record's plan path is cut back to the tree's own shape. The half that reads the record the publish left on its branch prints SKIP where that branch is not in the checkout, so a green summary is not taken for both halves read."
 kind = "behavior"
 tier = "fast"
 tool = "node"

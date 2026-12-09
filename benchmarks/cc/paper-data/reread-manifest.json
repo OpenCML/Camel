@@ -1,10 +1,10 @@
 {
   "what": "The freeze night's reread plan for the paper's twelve contract CSVs (plus the runtime-cost long table). One entry per CSV: what the mock file's shape and units are, which columns already have a reading in the tree, which must be reread at the freeze tip, the command that produces each, the estimated cost, the night's window it belongs to, and the lane whose readings it needs. It holds no readings of its own: every number here is either a shape (rows, columns), a definition, or a recorded value cited from a page, and the values the freeze night produces belong in the CSVs this plan feeds, not here.",
   "mock": {
-    "path": "internal/plans/paper-data-mock/",
+    "path": "CC2027/paper/data/mock (the archive repository; this tree no longer keeps a copy of the mock CSVs or make_mock.py)",
     "source_commit": "3ef48b4b89",
     "branch": "fsh-dev",
-    "authority": "make_mock.py: units and column meaning; the CSVs' headers: names and order; records/: two archived readings (E3 and E9)",
+    "authority": "make_mock.py in that archive: units and column meaning; the CSVs' headers: names and order; records/: two archived readings (E3 and E9)",
     "warning": "every number in the mock files is invented to show the layout (first line of each CSV says so) and must not be quoted"
   },
   "windows": {

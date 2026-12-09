@@ -27,9 +27,9 @@ import { RUN_DIRS_KEPT, SCRATCH_DIR, caseTextFiles, formatRetention, pruneRunner
 import { judgeTree, markChildrenNested, readTreeState, readTreeStateAsync, startTreeWatch, treeGuardRole } from './tree-guard.mjs'
 import { argProblems } from './cli-arg-domains.mjs'
 import { tierAccountingLine, tierAccountingProblems } from './tier-accounting.mjs'
-import { buildReadRecord, writeReadRecord } from '../../scripts/lib/read-record.mjs'
+import { buildReadRecord, measuredAtOf, writeReadRecord } from '../../scripts/lib/read-record.mjs'
 import { defaultBackend } from '../../scripts/lib/plan-scope.mjs'
-import { isKnownRed, newestPromotionTable, parseRedTable, planIdsOf, slowRedTable } from '../../scripts/lib/known-reds.mjs'
+import { cardsTable, newestPromotionTable, parseRedTable, planIdsOf, slowRedTable, verdictOf } from '../../scripts/lib/known-reds.mjs'
 import { formatIsoTime, provenanceLine, staleAllowedMark } from './provenance.mjs'
 import { normalizeReading, READING_NORMAL_VERSION } from './reading-normal.mjs'
 import { describeRefusals, formatRefusalSpec, matchesRefusal, parseRefusalSpec, refusals } from './reading-refusal.mjs'
@@ -2716,26 +2716,57 @@ async function flushOutput() {
  * branch's, and a red outside the table is new. The criterion is `new: 0`, and the tables are named
  * beside the counts, because "known" is only as good as the table it was read from.
  *
+ * A red of a table that lists it for an environment entry is known only when the reading that table
+ * came from was measured inside that entry's window: outside it the claim has come off and the red is
+ * new. The claim and the window are rows of the newest cards table and the instant is the baseline
+ * record's `measured_at` -- the two readers `read-record` uses, because a count judged by one reader
+ * and a record by another would disagree about the same red. A claim that cannot be judged is not
+ * known: the count says `refused` and the red is new.
+ *
  * Only a merge reading (`CAMEL_READING_MODE=merge`, which `test/runner.mjs` sets for `--as-merge`)
  * prints it: a single-layer run's summary keeps exactly the shape it had.
  */
-function mergeReadingKnownCounts(options, outcome) {
+export function mergeReadingKnownCounts(options, outcome) {
     if (process.env.CAMEL_READING_MODE !== 'merge') return null
+    // The tree whose tables are read: this checkout, or the tree the caller names (`options.root`), so
+    // the judgement can be asked about a small tree instead of this one.
+    const root = options.root ?? REPO_ROOT
     const reds = outcome.timings.filter((row) => row.red !== false)
-    const promotion = newestPromotionTable(REPO_ROOT)
+    const promotion = newestPromotionTable(root)
     const fastKnown = promotion ? parseRedTable(promotion.text) : new Set()
-    const plans = options.targets.map((one) => path.relative(REPO_ROOT, one))
-    const table = slowRedTable(REPO_ROOT, { planIds: planIdsOf(REPO_ROOT, plans) })
+    const plans = options.targets.map((one) => path.relative(root, path.resolve(REPO_ROOT, one)))
+    const table = slowRedTable(root, { planIds: planIdsOf(root, plans) })
     const slowKnown = table.keys ?? new Set()
+    const cards = cardsTable(root)
+    let environment = null
+    let refused = cards.problems.join('; ')
+    if (!refused && cards.claims.size > 0 && promotion) {
+        try {
+            const record = JSON.parse(fs.readFileSync(path.join(root, 'internal', 'reports', promotion.record), 'utf8'))
+            environment = { windows: cards.windows, claims: cards.claims, measuredAt: measuredAtOf(record) }
+        } catch (error) {
+            refused = error.message
+        }
+    }
     let known = 0
     let fresh = 0
+    let detached = 0
     for (const row of reds) {
-        if (isKnownRed(row, row.tier === 'slow' ? slowKnown : fastKnown)) known += 1
+        let state = 'unknown'
+        try {
+            state = verdictOf(row, { known: row.tier === 'slow' ? slowKnown : fastKnown, environment }).state
+        } catch (error) {
+            refused = refused || error.message
+        }
+        if (state === 'known') known += 1
         else fresh += 1
+        if (state === 'detached') detached += 1
     }
     return {
         known,
         new: fresh,
+        detached,
+        refused: refused || null,
         fast: promotion ? promotion.name : null,
         slow: table.name ?? null,
         slowMissing: table.missing ?? null,
@@ -2819,9 +2850,13 @@ function printRunSummary(summary, transcript, knownCounts = null) {
     console.log('')
     // A merge reading says which of its reds are known, and against which tables: the criterion is
     // `new: 0`, not `fail: 0` (a known red of a layer this branch never touched is not this branch's).
+    // A red that came off an environment entry's window is a new red and is counted on its own line,
+    // because "the table lists it" and "the table denies it" are different readings of the same row.
     const against = knownCounts
-        ? ` (known: ${knownCounts.known}, new: ${knownCounts.new}; ` +
-          `tables: ${knownCounts.fast ?? 'no promotion table'} + ${knownCounts.slow ?? `no all-layer table (${knownCounts.slowMissing})`})`
+        ? ` (known: ${knownCounts.known}, new: ${knownCounts.new}` +
+          (knownCounts.detached > 0 ? `, off an environment entry: ${knownCounts.detached}` : '') +
+          (knownCounts.refused ? `, refused: ${knownCounts.refused}` : '') +
+          `; tables: ${knownCounts.fast ?? 'no promotion table'} + ${knownCounts.slow ?? `no all-layer table (${knownCounts.slowMissing})`})`
         : ''
     const line =
         `${COLORS.cyan}[SUMMARY]${COLORS.reset} total: ${total}, pass: ${summary.pass}, fail: ${summary.fail}${against}` +
