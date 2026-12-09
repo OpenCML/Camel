@@ -1,0 +1,93 @@
+# 宿主与安装：命令行、入口参数、Python 与安装布局
+
+## 为什么
+
+内核与标准核心不知道自己被谁启动。启动它们的是宿主：命令行程序 `camel`、`camel-cpp` 这样的工具、Python 扩展、`std::cpp` 生成的程序。宿主要做的事很少而且应当一致：装好内核与 `std`、找到安装、把外部给的输入交给程序、把诊断写到该写的地方、在结束时给出退出码。把这些收在宿主一侧，内核里就没有"谁在调我"的分支。
+
+另一条界线是环境与行为的界线：环境只说一次运行**是什么**（安装在哪、工具链在哪），行为（用哪个遍、什么参数、怎样读数）来自命令行与遍的参数。设置只有一个归宿，改变程序含义或输出的设置不进环境变量（原则 9.3）。
+
+这页写这些在代码里的形状。命令行的语言面见 `pipeline/` 一组。
+
+## 1. 命令行程序
+
+`src/tools/camel-cli` 是独立程序，只把一行命令读成"程序 + 输入 + 流水线 + 进程级设置"，交给内核；它自己不定义任何遍。文件的分工：`config.cpp` 命令行文法与各选项的取值（`parseArgs` 填 `ParsedOptions`）；`main.cpp` 的 `runCommand` 建上下文、跑流水线；`opencmlrc.cpp` 解析 `.opencmlrc`；`check.cpp` 的 `check`；`timeit.cpp` 的 `--timeit`；`module_failures.cpp` 报告模块失败的诊断。
+
+**启动的次序**（`main`）有讲究：
+
+1. 先查 `CAMEL_HOME`（`camelHomeProblem`）：它是唯一选定安装的环境变量，一个不指向安装的值要报成这个变量的错，而不是后面某处的"找不到模块"。
+2. `camel::initialize()`：在 Windows 上可执行文件延迟装载 `libcamel`，这一步把它所在的目录加进搜索路径，必须先于任何一次对内核的调用。
+3. `camel::boot()`：装内核与 `std`。命令行是全量宿主，两样都装。
+4. 把命令行转成 UTF-8（Windows 的 `wmain` 收到的是 UTF-16），然后在文法解析器看见参数之前取出三类词：`--time-phases`（含 `=<文件>` 形式，使报告覆盖启动阶段）、`--no-cache`（缓存的开关必须在第一个模块装载前关掉，见 [modules-and-units.cn.md](modules-and-units.cn.md)）、`-I`/`--include`（解析器对可重复的取值参数会吞掉后面的程序文件名，所以一次出现一个根、按命令行次序在这里取出）。
+
+**子命令只能是第一个词**：`check`、`inspect`、`about`、`zen`、`explain` 等不带运行的设置；写在选项之后的子命令词给一句说明，不退成一次运行。其余的词按位置读：第一个是程序文件，之后是流水线，遍名之后的 `key=value` 是遍的参数。
+
+**流水线怎样确定**（`opencmlrc::resolvePassListWithRc`）：从入口文件所在目录向上找最近的 `.opencmlrc`，只有两个键：`passes.default`（命令行没写遍时的默认流水线）与 `passes.run`（`std::run` 的目标）。文件有错（读不了、不是 JSON、未知键、类型不对）带路径与行列报到标准错误，运行在任何东西执行前被拒绝。命令行写了遍，流水线就是写的那些，没有前缀、后缀与兜底；跑完图还不空，交给 `std::run`。所有遍名与参数在任何遍运行之前查完（`requireKnownPasses`）：`<模块>::<遍>` 不认识时先像 `import` 那样导入该模块（模块装载时登记它的遍），仍找不到才报 `UnrecognizedGraphPass`。驱动不插入步骤，遍的运行由内核的遍驱动 `applyPassesDetailed`（`src/kernel/execute/pass.cpp`）完成，每个遍交出的图都过提交检查。
+
+**诊断一律写到标准错误**，标准输出只放程序自己写的。`--diag-format json` 时诊断收进缓冲、最后作为一个数组输出；错误数受 `--max-errors` 限制（编译期的容器收满 N 个错误后放弃，运行期的故障是第一个就结束）。程序文件以模块名（文件名）作为诊断里模块的名字，`module X` 声明仍可覆盖。
+
+**进程级选项**只留进程级的事：日志与读数、诊断格式与上限、内存、执行的资源上限（`--max-recursion-depth`、`--max-macro-depth` 等）、设备与线程（`--devices`、`--threads`）、模块搜索与缓存（`-I`、`--stdlib`、`--no-cache`）。`--devices` 在运行之前就读，错的值直接拒绝。
+
+## 2. 环境变量
+
+仍读环境的只有说明"运行是什么"的几处：
+
+- `CAMEL_HOME`：安装根。含 `bin`、`libs`、`stdlib` 等；值不是存在的目录时报它自己的错。
+- `CAMEL_PACKAGES`：追加的模块根，与 `-I` 同类，排在它们之后；Windows 用 `;` 分隔。
+- `CAMEL_STD_LIB`：标准库的位置，`--stdlib` 同义地覆盖它。
+- `CAMEL_TILES_NVRTC`：CUDA 工具链所在，是宿主的配置，不是程序的行为。
+- 平台自己的名字：`PATH` 与库搜索路径、`NO_COLOR`、`VIRTUAL_ENV`/`CONDA_PREFIX`（找 Python）、编译器 `CXX`。
+
+模块根的次序（`buildModuleSearchPaths`，`camel/utils/install_layout.h`）：`-I` 的根按命令行次序，`CAMEL_PACKAGES`，标准库，可执行文件旁与安装根下的 `stdlib`；一个模块自己的目录在这些之前，由 `Context` 在解析导入时放到最前。入口文件的目录不是任何别的模块的根。
+
+**"读环境"有一份账**：`test/tools/check-env-switches.mjs` 扫 `src` 下的每一处环境读取，按"文件:函数"登记（不按变量名，改名的辅助函数也不能悄悄放进新的读取点），账外的 `CAMEL_*` 读取算违例，账上的一行随它的读取点一起删。账只许往"只剩 `CAMEL_TILES_NVRTC`"收缩。同一条规则的反面：一个改变行为的设置若从环境搬到命令行，依赖它的测试要跟着换，不会变红的是那些根本不运行程序的用例，要单独核对它们是否还被覆盖。
+
+遍的设置是遍的参数：遍名之后的 `key=value`，按声明的类型读（`string` 取字面、不要引号；`bool`、`int`、`float` 取常量表达式），声明在 `std.cml`（核心的遍）或模块里，读取与绑定在内核的 `camel/execute/pass/detail/pass_spec.h` 与 `pass_declarations.h`。两个词写成一个参数（`"--coll leaf=0"`）与分成两个参数是两回事，测试驱动按后者写。
+
+## 3. 入口参数与程序的结果
+
+`main` 可以带普通参数与 `with` 参数。建图器给入口图 `__root__` 与 `main` 同样的形参：每个 `with` 参数一个 `PORT`，再每个普通参数一个，名字、类型与 `var` 标记照声明，并接到对 `main` 的调用上。**谁提供值不在编译期决定**，入口图是程序输入的函数，各消费者自己说开放的参数意味着什么：重写遍把它当未知值；转储遍（`std::gir` 等）画成名字相同的 `PORT`；调度遍报 `EntryArgumentMissing`；`onnx::export_model` 把它声明成模型的输入。入口函数的来源单独登记（`DebugMap::registerEntryOrigin`），因为遍会换掉入口图；关于入口函数的诊断经 `entryFunctionOrigin` 定位。
+
+**绑定**（`camel/execute/entry_args.h`）：`bindEntryArguments(ctx, root, arguments)` 是对入口图的部分应用。对每个 `name=text` 找到形参，按声明的类型读值，在一个草稿会话里把值物化为静态常量、把端口的用处改接到它、删去端口、重建函数类型，并重新推断节点类型（从文件读来的张量有确切的形状，而声明可以留空一维）。驱动在第一个遍之前调它（选项 `--arg`）。读值的规则：
+
+- 标量按字面，用语言的整词文法（`camel/utils/number_text.h`）在声明的宽度读：`i32` 是 int32 一路到底，声明装不下的值被拒绝而不是读宽了再截；不是数字报 `InvalidNumberText`，装不下报 `ConversionOutOfRange`，原因里写声明类型与范围；复数是两个这样的数，按各部分的宽度读，不带虚部的数当实部。拒绝的句子属于诊断本身，`std::cpp` 生成的程序说的一字不差。
+- 结构体与元组是一个目录，每个叶子一个文件，按叶子的点路径命名（与 `nn.save_params` 写的布局相同）。
+- 模块自定义的类型由模块登记的读取器读（`registerEntryArgumentLoader(类型码, 读取器)`）：内核不认识张量，`tensor` 模块登记读 `.npy` 并按声明类型核对的读取器。
+
+读取期间值在内核的计数里被持有（见 [values-and-memory.cn.md](values-and-memory.cn.md)），绑定的对象在进程的生命期内持有；`boundEntryArguments()` 列出它们与对应的形参，转译遍用来给产出命名（例如 ONNX 的命名初始值）。
+
+**检查在驱动，不在每个调度器**：遍驱动在调度遍运行之前查 `unboundEntryParameters(图)`，有未绑定的形参就在 `main` 处报 `EntryArgumentMissing` 并点名它们；所以对现在与将来的每个调度遍都成立。
+
+**`main` 的返回值**从命令行的输出出去（`-o`/`--output <文件>`，默认标准输出），它是一个普通函数的值，不是程序的结果（原则 9.8）：声明了返回类型就是要求写出它。没声明或 `void`：标准输出什么也不写，写文件时报 `EntryResultNotWritten`；其余类型在标准输出是它的 `println` 形式，写文件是读取器读的那种布局（模块自定义的类型由 `registerEntryResultSaver` 登记写法，`tensor` 写 `.npy`），写出去的值可以再作参数读回。数就是数：`int` 的 `main` 返回 `0` 打印 `0`，退出码只由 `process::exit` 给出。
+
+## 4. Python 绑定
+
+`src/bindings/python/module.cpp` 是 `import camel` 背后的扩展模块 `_camel`，用 Python 的稳定 ABI（`Py_LIMITED_API`，一个 `abi3` 构建服务 3.10 与以后的各版本）。它是 `libcamel` 的一个宿主，与命令行同级。
+
+**一次调用的路径**：`Session` 对象持有进程里唯一的 `Context`（`ensureHost`：设库搜索路径、`camel::boot()`、按 `CAMEL_HOME`、`CAMEL_PACKAGES` 与调用者给的目录建模块根）。`Session.call(库, 函数, 参数)` 经 `Definitions::libraryFunction(模块, 函数)` 取到函数的图（建一次，只认非泛型的 `export func`），把 Python 对象转成槽，经 `std::nvm` 的 `callGraph` 执行，把结果转回 Python。这是运行时已有的"原生调用方运行一个用 Camel 写的函数"的那扇门，绑定不另开第二条运行图的路。一个 Python 进程里一个上下文，编译过的库留在里面，所以同一个模块只编一次。
+
+**数组**：有 `__dlpack__` 的参数（NumPy、PyTorch、CuPy、JAX）以 DLPack 胶囊交过来，`fromDLPack` 把生产者的内存收成外部数据块，不复制，最后一个读它的 Camel 数组消失时生产者的释放函数才运行；返回的数组经 `toDLPack`，保留数据块并交出地址，胶囊销毁时减一。要求是连续、单通道、宿主内存的数值数组，不满足的原样报给 Python；返回的 NumPy 数组因 DLPack 没有可写的表达而是只读的。标量按被调函数的形参转换，数组要求元素类型与形参一致，不做隐式逐元素转换。
+
+**诊断与故障映射成异常**，三个类型都是 `camel` 上的类：`CamelError` 是基类，`DiagnosticError` 是编译期（加载、查找、参数转换）的问题，`FaultError` 是运行期的错误值或故障。每个异常带 `name`、`code`（诊断目录里的码，绑定自己产生的问题没有码，留空）、`message`、`suggestion`、`file`、`line`、`column`、`stage`，以及按命令行同样渲染的原文。位置由编译器给出，不由绑定拼；`FaultError` 的位置来自错误值本身的位置字段，位置字段是算子名而非位置时行列为 0，不编造。文本一字不改。
+
+**打包**：`scripts/collect-out.js` 把 `_camel*` 收进 `out/<tag>/python/`；`scripts/pypi-rollup.js` 把 `out/<tag>/` 折进 `pypi/camel-lang` 的包并建 wheel，`scripts/wheel_retag.py` 改 wheel 的平台标签。包里 `camel/_native.py` 找扩展模块、预载 `libcamel`，带着完整安装时把 `CAMEL_HOME` 指到包内的 `camel/.cmlenv/`，所以 `pip install` 之后不设任何环境变量。构建时没有 Python 开发文件就整体跳过扩展。
+
+## 5. 嵌入的 CPython 解释器
+
+模块 `python` 与 `pyplot` 在 C++ 里嵌入 CPython。`import` 不执行代码（原则 10.1），所以解释器在第一次真正用到它的算子里初始化，不在导入时：每个用到解释器的算子的第一行调 `ensurePythonInterpreter(ctx)` 或 `ensurePyplotInterpreter()`，它们转到共享入口 `camel::pyembed::ensureInitialized()`（`src/stdlib/python/embed.h`）。入口先看 `Py_IsInitialized()`，已初始化什么都不做，所以"谁先创建"不决定解释器的设置；否则依次：环境守卫、把 libpython 提升为全局符号（扩展模块要它）、虚拟环境的 `PYTHONHOME`、`py::initialize_interpreter()`、输出行缓冲与退出时冲刷、site-packages 与额外路径、`PyEval_SaveThread()` 交还 GIL。
+
+守卫放在内核里（`camel::utils::runOnce`，`camel/utils/once.h`，`std::call_once`），键是 `camel.embedded-python`：各个 `.cmo` 是 `RTLD_LOCAL`，各有自己的静态变量，放在模块里守不住进程级的一次。动作抛异常时标志不置位，下一次使用可以重试。第一个使用者可能在并行调度的工作线程上，它在 GIL 下完成创建。初始化的失败在首次使用时变成 `RuntimeError` 的运行期诊断，位置指向调用，消息说明是在首次使用时初始化失败。仍在导入期发生的只有选择加载哪个二进制：激活的虚拟环境版本没有对应的 `libpy_bridge<tag>` 时 `.cmo` 本身加载不了，报 `ModuleNotFound` 说明缺哪个桥。模块的 `load()` 只剩登记执行器工厂与实现事实。
+
+## 6. 安装布局与 C++ 运行时
+
+安装由 `scripts/collect-out.js` 收到 `out/<tag>/`：`bin/` 是可执行文件，`libs/` 是 `libcamel`、Python 桥与运行时库，`stdlib/` 是标准库的 `.cml` 与模块，`include/` 是公开头。`camel/utils/install_layout.h` 的 `resolveInstallRoot` 从 `CAMEL_HOME` 或可执行文件的位置找到根。
+
+Linux 上可执行文件链接的 `libcamel.so` 又链接 `libstdc++.so.6`，工具链的版本可能比旧发行版带的新，装载器会拒绝启动。安装对此做两件事，并不依赖调用方导出任何变量：
+
+- **相对 rpath**：`libcamel.so` 带 `$ORIGIN:$ORIGIN/../libs`，每个工具带 `$ORIGIN:$ORIGIN/libs:$ORIGIN/../libs`（`src/tools/libcamel_tool.cmake` 的 `target_link_libcamel_runtime`），所以不是我们的工具的使用方（Python 绑定、直接装载该库的程序）也从安装内部解析依赖。
+- **随安装带一份工具链的 `libstdc++.so.6`**：`collect-out.js` 的 `collectCxxRuntimeLibrary` 把编译器驱动报告的那份（`--print-file-name=libstdc++.so.6`，解析到真实路径）拷进 `libs/`。链接时解析到发行版目录的（`/lib`、`/usr/lib` 及其子目录，`SYSTEM_LIBRARY_DIRS`）不拷，因为运行安装的机器就是回答链接的那台机器。构建输出说明是哪一种。Windows 不受影响。
+
+"运行时太旧"的那句提示不可能来自程序里：版本要求是 ELF 的 `.gnu.version_r`，由动态装载器在映射对象时检查，早于 `main`，进程在 `main` 之前就结束了。唯一在进程出现之前运行的是写安装的那一步，所以检查放在 `collect-out.js` 末尾：用安装的装载器（二进制的 `PT_INTERP`）跑 `ld.so --list bin/camel`，报告里有 `GLIBCXX_* not found` 就打印两行（缺什么、有什么、放进哪里）并以 1 退出（`scripts/cxx-runtime-guard.mjs` 的 `cxxRuntimeVerdict`）；别的装载器抱怨不归它管。前面不放启动器：启动器每次启动要多开几个进程，代价是几毫秒到十几毫秒，而一次运行只有几十毫秒。安装之后被拷到运行时太旧的机器上，得到装载器自己的 `GLIBCXX_x.y.z not found`。
+
+代价是 `libs/` 多一份工具链的库（约 24 MB），wheel 压缩前同样多。检查本身由 `test/plans/feat/tools/install_runtime.plan.toml` 覆盖。
+
+`camel-cpp` 把程序转成可执行文件：它跑 `camel <文件> [遍] std::cpp` 拿到 C++，写在可执行文件旁，用 `$CXX`（否则 `c++`、`clang++`）与安装的头编译；链接什么见总览第 6 节。
