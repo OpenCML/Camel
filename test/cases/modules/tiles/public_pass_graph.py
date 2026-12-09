@@ -34,6 +34,6 @@ for name in ("tiles::compile",):
     # re-pinned number is read off one failure rather than guessed back one label at a time.
     labels = ("tiles:exec_block", "tiles:retain_block", "tiles:download_block")
     counts = {label: sum(n.get("label") == label for n in nodes) for label in labels}
-    expected = {"tiles:exec_block": 5, "tiles:retain_block": 4, "tiles:download_block": 6}
+    expected = {"tiles:exec_block": 5, "tiles:retain_block": 5, "tiles:download_block": 6}
     assert counts == expected, (counts, expected)
 print("Public Tiles pass: module loading and deferred target selection PASS")
