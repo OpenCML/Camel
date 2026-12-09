@@ -181,7 +181,13 @@ linear.loops	loops.hof_compact_element_view.nvm	task-84
 #     graph.h, graph/gc_graph_view.cpp, core/rtdata/stream.cpp, stdlib/std/exec/exec_plan.cpp); the
 #     held-graph listing loses its `IMPL graph ... nodes=10 edges=10` line, the new-values copies fail
 #     their verification, and the parallel core/handoff cases exit 1 where they exit 0.
-para.core	bootstrap_medians.prl	task-85
+# `bootstrap_medians.prl` was attached to `task-85` -- a card about streams S0 that closed without ever
+# naming this case; the row and the card did not answer for each other, so it is now `task-381` with the
+# rest of the family. Its two phases are recorded apart, because they are two shapes: in promotions
+# 152-155 it failed at 10.6-10.7 s by exiting (155 at 12.0 s), and from 156 on it is the 120 s timeout.
+# Something that ends early and something that ends never are not the same defect, and one row that
+# says "times out" would hide that.
+para.core	bootstrap_medians.prl	task-381
 para.core	map_chunks.prl	task-85
 para.handoff	grain.four_threads	task-85
 para.handoff	grain.eight_threads	task-85
@@ -191,20 +197,32 @@ runtime.held_graphs	runtime.held_graphs.the_commit_retracts_no_body_the_program_
 runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	task-85
 # An environment entry, not a card: `env-load-1208` is the host's load on the night of 2026-12-07/08
 # (1m/5m/15m 26.09 45.38 68.76 on a 32-core host), which owns the cases that went red by timing out
-# under it. Twelve cases timed out on the first pass and four of them passed on re-run; the eleven
-# below are the ones that timed out again on the re-run, so they say what the load held, not what the
-# code does -- and a still-idle window has to read them once before anyone calls them green.
-benchmarks.smoke	benchmarks.rq3.rnn_residual	env-load-1208
+# under it. Twelve cases timed out on the first pass and four of them passed on re-run; the three
+# below are the ones that belong to that window and to nothing else -- the GPU cases, whose timing out
+# is the observation the window was measured for.
+#
+# The eight cases that used to be here moved to `task-381`: they were green through promotion 151 (tip
+# c82df5fd34) and red in every one of the ten promotions from 152 on (#e6cbbdcfbc), across two nights,
+# so they are not one night's load. `json.gc.default.prl` is the cheapest of them: 180.5 ms at 151,
+# 120 s and never ending from 152, `[taskflow] gc: no collection for 3 / 4 / 8 / 16 / 32 polls in a
+# row`, `rss_mb` 824, and the record's own words are that nothing here got slower -- a thread stays
+# inside the GC region.
+#
+# An environment entry has to carry the window it describes, and a red may attach to it only while it
+# falls inside that window: a case that reads red again in a later promotion is no longer the window's
+# and becomes an unattached new red. That rule lives in the step that claims reds (`known-reds`); until
+# it lands, the window is the paragraph above and nothing else.
 gpu.profile	explicit_device_synchronization	env-load-1208
-modules.ddpm_primitives	tiles.mixed_matmul.source.fvm	env-load-1208
-modules.ddpm_primitives	tiles.mixed_matmul.source.jit	env-load-1208
-modules.ddpm_primitives	tiles.mixed_matmul.source.nvm	env-load-1208
-modules.json_value	json.gc.default.prl	env-load-1208
-modules.std	array.sort_reference	env-load-1208
 modules.tiles	device_startup.available	env-load-1208
 modules.tiles	gpu_probe.once_per_process	env-load-1208
-para.core	bootstrap_medians.fvm	env-load-1208
-para.core	bootstrap_medians.nvm	env-load-1208
+benchmarks.smoke	benchmarks.rq3.rnn_residual	task-381
+modules.ddpm_primitives	tiles.mixed_matmul.source.fvm	task-381
+modules.ddpm_primitives	tiles.mixed_matmul.source.jit	task-381
+modules.ddpm_primitives	tiles.mixed_matmul.source.nvm	task-381
+modules.json_value	json.gc.default.prl	task-381
+modules.std	array.sort_reference	task-381
+para.core	bootstrap_medians.fvm	task-381
+para.core	bootstrap_medians.nvm	task-381
 # Four families own the eleven cases they left behind, one card to a family: the four kernels
 # cases of modules.definitions, the two generational collector cases of modules.json_value, the
 # four accuracy cases of modules.rules and modules.rules_libraries, and the one para.core case
