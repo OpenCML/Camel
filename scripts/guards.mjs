@@ -113,6 +113,11 @@ export const GUARDS = [
         'check-internal-size',
     ],
     ['check-internal-lines', 'lines under internal/, the same tree by its other count', 'check-internal-size'],
+    // The child-process door: a script starts its children through `scripts/lib/child-process.mjs`,
+    // never through `node:child_process` itself -- the hidden window the module guarantees is that
+    // file's to lose, and a call site added later is exactly the one a convention cannot reach. Zero
+    // is the whole invariant, so a new direct import is a new finding.
+    ['check-child-process-imports', 'direct imports of node:child_process outside scripts/lib/child-process.mjs'],
 ]
 
 /** The names the recorded numbers call caps: a fixed ceiling, not an amount of debt. */

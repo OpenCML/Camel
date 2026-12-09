@@ -404,6 +404,21 @@ Check 'the build says which slot tree it builds in' `
 Check 'and the run says which slots it holds after each one is taken' `
     ([regex]::Matches($remoteSource, 'HOST_SLOTS_HELD=').Count -ge 2) ("$([regex]::Matches($remoteSource, 'HOST_SLOTS_HELD=').Count) emission(s)")
 
+# A run that answered a stop request is the fifth word: `cancelled`, and its phase is its own. It is
+# not `build-cancelled` -- that one is a run that ended without finishing a build while nobody asked.
+# The two words decide differently for a reader (re-run because somebody asked, or find out what went
+# wrong on its own), so the difference is asserted here and not left to the sentence.
+$nbStopped = Get-CamelNotBuiltState -CancelledByRequest
+Check 'a run that answered a stop request is state=cancelled with phase=cancelled' ($nbStopped.State -eq 'cancelled' -and $nbStopped.Phase -eq 'cancelled') ($nbStopped.State + ' / ' + $nbStopped.Phase)
+Check 'and its sentence says somebody asked it to stop, not that something failed' ($nbStopped.Sentence -like 'state=cancelled:*asked to stop*nothing here is a reading*') $nbStopped.Sentence
+Check 'the answer to a request is not the build-cancelled word' ($nbStopped.State -ne $nbCancelled.State) ($nbStopped.State + ' vs ' + $nbCancelled.State)
+# The two halves of the protocol are in the tool's text: the run reads a file named for it and ends
+# itself with 10, and `-Cancel` writes that file before it kills anything. Read off the source because
+# both halves need a host run; what a fixture cannot see is that the names exist at all.
+Check 'the run reads a stop request for its own id' ($remoteSource -match 'cancel-requests' -and $remoteSource -match '\$cancelRequested') ''
+Check 'and ends itself with exit 10, saying which word it reports' ($remoteSource -match '(?m)^\s*\$code = 10\s*$' -and $remoteSource -match 'state=cancelled') ''
+Check '-Cancel asks before it kills, and records the forced end under its own word' ($remoteSource -match 'asked run \{0\}' -and $remoteSource -match 'cancelled-forced') ''
+
 # The other half of "one place": no earlier stage may write either word. The parse that sees a
 # refusal records the fact; the classifier above is the only writer of `state` and `phase`. Two
 # writers is what made six refused runs read `state=build-not-made phase=fail`, so the
