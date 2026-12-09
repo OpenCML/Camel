@@ -210,9 +210,15 @@ let batchState = null
 // failure that takes the batch apart asks what `--push`, `--build` and the rest were).
 let batchArgs = null
 
-/** One line for an attribution: the lane that turned the check red, or the reason none could be named. */
+/**
+ * One line for an attribution: the lane that turned the check red and the commit it was merged at, or
+ * the reason none could be named. A lane is only named with the commit it was merged at, so a caller
+ * that has the lane but cannot say which commit gets `<no sha>` here rather than a line that reads like
+ * an answer -- this is the last resort, not a fix for a caller that left the commit out.
+ */
 function describeAttribution(found) {
-    return found.firstFailingLane ? `first failing lane: ${found.firstFailingLane} (${found.sha.slice(0, 12)})` : found.note
+    if (!found.firstFailingLane) return found.note ?? 'no lane is named'
+    return `first failing lane: ${found.firstFailingLane} (${found.sha ? found.sha.slice(0, 12) : '<no sha>'})`
 }
 
 /** The line a run ends with; `attribution` is the check a lane turned red, or null. */
@@ -903,8 +909,9 @@ function guardsTable(snapshot) {
 /**
  * Which lane of the batch raised a guard count: the first prefix of the merge chain whose counts are
  * above the tip's own, the same walk the build search makes to name the lane that does not build.
- * Answers '' when no prefix shows it (a count the tip itself already carried, or prefixes the guard
- * tool could not read).
+ * Answers the merge chain's own entry for that prefix -- the lane and the commit the walk stopped on --
+ * so that a stop can name both without asking the chain again; null when no prefix shows it (a count
+ * the tip itself already carried, or prefixes the guard tool could not read).
  */
 function guardsBlameLane(before, lanes) {
     for (const one of lanes) {
@@ -912,9 +919,9 @@ function guardsBlameLane(before, lanes) {
         const prefix = guardsSnapshot({ root: seat })
         if (prefix.skipped) continue
         const raised = Object.keys(prefix.counts).some((name) => prefix.counts[name] > (before.counts[name] ?? 0))
-        if (raised) return one.lane.branch
+        if (raised) return one
     }
-    return ''
+    return null
 }
 
 /**
@@ -950,8 +957,18 @@ function gateGuards(tip, before, lanes) {
     }
     const { red, lower } = guardsRatchet({ before, after })
     if (red.length > 0) {
+        // The lane and its own commit, the shape `attributeFailure` answers with: the walk stops on the
+        // merge chain's entry (whose commit is the batch's merge), and the lane's commit is the one in
+        // `resolved` -- the same pairing the result line's `merged` rows carry.
         const blame = guardsBlameLane(before, lanes)
-        splitOrFail(2, `the guard ratchet: ${guardsSentence({ red })}${blame ? `; the lane that raised it is ${blame}` : ''}\nnothing was pushed`, blame ? { check: 'the guard ratchet', firstFailingLane: blame } : null)
+        const given = blame ? batchState?.resolved.find((one) => one.lane === blame.lane) : undefined
+        splitOrFail(
+            2,
+            `the guard ratchet: ${guardsSentence({ red })}${blame ? `; the lane that raised it is ${blame.lane.branch}` : ''}\nnothing was pushed`,
+            blame
+                ? { check: 'the guard ratchet', firstFailingLane: blame.lane.branch, sha: given?.sha ?? blame.sha, merge: blame.sha }
+                : null,
+        )
     }
     if (lower.length === 0) {
         process.stdout.write(`merge-batch: the guards of the tree that is pushed: ${guardsTable(after)} -- none above the tip it merged onto, none to lower\n`)
