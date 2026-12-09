@@ -5,7 +5,7 @@ digraph GraphIR {
         N00 [label="true", type="DATA", origin=9257, span="1:16-1:20", srcfile="<ROOT>/test/cases/consistency/if_without_else/as_statement_graph.cml", value_type="bool"];
         N01 [label="BRCH", type="BRCH", origin=9258, span="2:4-2:37", srcfile="<ROOT>/test/cases/consistency/if_without_else/as_statement_graph.cml", value_type="void"];
         N02 [label="checking", type="DATA", origin=9261, span="2:26-2:36", srcfile="<ROOT>/test/cases/consistency/if_without_else/as_statement_graph.cml", value_type="string"];
-        N03 [label=":io/println", type="OPER", origin=9262, span="2:18-2:25", srcfile="<ROOT>/test/cases/consistency/if_without_else/as_statement_graph.cml", value_type="string"];
+        N03 [label="std:io/println", type="OPER", origin=9262, span="2:18-2:25", srcfile="<ROOT>/test/cases/consistency/if_without_else/as_statement_graph.cml", value_type="string"];
         N04 [label="null", type="DATA", value_type="void"];
         N05 [label="GATE", type="GATE", value_type="void"];
         N05 -> O01 [label="0", type="EXIT"];

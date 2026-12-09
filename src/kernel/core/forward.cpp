@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/core/forward.h"
+#include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/type/base.h"
 
@@ -49,14 +50,14 @@ constexpr std::array<WrittenOperation, 10> kWrittenOperations{{
 /// so their laws are filed under `mean` at one operand, and the name inside the URI says neither
 /// ( a reduction over an axis has one name).
 const std::array<RuleKeyException, 15> kRuleKeyExceptions{{
-    {":op/idx_arr",
+    {"std:op/idx_arr",
      "index_into",
      2,
      "`xs[i]` is a bracket form, which is none of `a <op> b`, `<op> a` or `f(a, b)`, so the "
      "operator has no token a rule's left side could be written with; its rule is filed under the "
      "call `index_into(x, i)`, whose body the operator is"},
 
-    {":op/idx_arr",
+    {"std:op/idx_arr",
      "index_into_axis",
      3,
      "the same bracket form at three operands is a read along the dimension the third word names "
@@ -64,14 +65,14 @@ const std::array<RuleKeyException, 15> kRuleKeyExceptions{{
      "because the two-operand law answers an element of the first dimension only and one law is "
      "filed under one key"},
 
-    {":op/idx_take",
+    {"std:op/idx_take",
      "index_take",
      2,
      "`xs[positions]` is the same bracket form with an array of positions in its first word: it "
      "answers a copy of the value with the first dimension read at those positions, and it has no "
      "token either, so its rule is filed under the call `index_take(x, positions)`"},
 
-    {":op/slice_sub",
+    {"std:op/slice_sub",
      "slice",
      6,
      "a slice is written as a subscript (`t[a..b]`, `t[range(a, b, s)]`, `t[..b]`, `t[a..]`) or as "
@@ -84,7 +85,7 @@ const std::array<RuleKeyException, 15> kRuleKeyExceptions{{
      "under the call `slice(value, axis, start, end, step, written)`, the six words in the node's "
      "order"},
 
-    {":op/slice_sub",
+    {"std:op/slice_sub",
      "slice",
      5,
      "the same node with the mask left out: a caller that does not say which of the two bounds it "
@@ -93,7 +94,7 @@ const std::array<RuleKeyException, 15> kRuleKeyExceptions{{
      "so five is a shape a graph handed to a transform can have, not one the compiler makes, and "
      "no law is filed at five"},
 
-    {":op/slice_sub",
+    {"std:op/slice_sub",
      "slice",
      4,
      "the function form `slice(value, axis, start, end)` leaves the step and the mask out: the "
@@ -101,7 +102,7 @@ const std::array<RuleKeyException, 15> kRuleKeyExceptions{{
      "reads four words as step 1 with both bounds written (mask 3), and the builder does not add "
      "the two words for a call written this way, so four is a shape a program can have"},
 
-    {":op/slice_sub",
+    {"std:op/slice_sub",
      "slice_stated",
      7,
      "the slice with the extents of the value it was taken from stated as a seventh word: the "
@@ -111,7 +112,7 @@ const std::array<RuleKeyException, 15> kRuleKeyExceptions{{
      "and the law that transposes it has to scatter into an array of that length, which the "
      "cotangent does not say (a transpose law reads only known operands)"},
 
-    {":struct/concat_arr",
+    {"std:struct/concat_arr",
      "concat_arr",
      2,
      "the join of two arrays is written `concat(a, b)`, the same spelling as the tensor join "
@@ -244,25 +245,32 @@ ruleKeyOf(const std::string &family, const std::string &uri, std::optional<size_
             return RuleKey{exception.head, exception.arity};
         }
     }
-    // An operator of the language itself: `:op/add_d` is written `+` with two operands, and the
-    // name says which operation it is.
-    constexpr std::string_view kLanguageOperator = ":op/";
-    if (uri.rfind(kLanguageOperator, 0) == 0) {
-        const std::string operation = operationOf(uri.substr(kLanguageOperator.size()));
-        for (const WrittenOperation &written : kWrittenOperations) {
-            if (operation == written.name) {
-                return RuleKey{written.head, written.arity};
+    // An operator of the language itself: `std:op/add_d` is written `+` with two operands, and the
+    // name says which operation it is. "Of the core" is `isCoreOperatorUri`'s answer, and the path
+    // below the protocol is `coreOperatorPath`'s: this file spells neither the protocol nor the
+    // colon that starts a path, because a literal here would be a second place holding a spelling
+    // that `operator_names.h` decides.
+    const std::string_view path = coreOperatorPath(uri);
+    if (isCoreOperatorUri(uri)) {
+        if (path.starts_with("op/")) {
+            const std::string operation = operationOf(std::string(path.substr(3)));
+            for (const WrittenOperation &written : kWrittenOperations) {
+                if (operation == written.name) {
+                    return RuleKey{written.head, written.arity};
+                }
             }
+            // A conversion: `itod` is `float(x: i32)` and `dtod` is `float(x: float)` -- one
+            // spelling at one operand, seven sources. The key is the destination's spelling; the
+            // source is the engine's business, not the index's. The registration says which
+            // operators are conversions and between which types; the URI is passed whole because
+            // that is how it is registered.
+            if (const auto conversion = conversionKeyOf(uri)) {
+                return conversion;
+            }
+            // Another name under `op/` -- a call of a function (`std:op/fail`), a variable read
+            // (`std:op/var/get`), an operator of the core no ruleset writes a rule for. No key, no
+            // guess.
         }
-        // A conversion: `itod` is `float(x: i32)` and `dtod` is `float(x: float)` -- one spelling
-        // at one operand, seven sources. The key is the destination's spelling; the source is the
-        // engine's business, not the index's. The registration says which operators are conversions
-        // and between which types; the URI is passed whole because that is how it is registered.
-        if (const auto conversion = conversionKeyOf(uri)) {
-            return conversion;
-        }
-        // Another `:op/` name -- a call of a function (`:op/fail`), a variable read
-        // (`:op/var/get`), an operator of the core no ruleset writes a rule for. No key, no guess.
         return std::nullopt;
     }
     // A module's operator: its rule's left side is written as a call of its own name

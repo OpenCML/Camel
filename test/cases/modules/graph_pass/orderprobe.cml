@@ -21,11 +21,11 @@ func typeText(n: Node) => string {
 }
 
 func isAdd(n: Node) => bool {
-    return opText(n) == ':op/add_l'
+    return opText(n) == 'std:op/add_l'
 }
 
 func isPrint(n: Node) => bool {
-    return opText(n) == ':io/println'
+    return opText(n) == 'std:io/println'
 }
 
 func isGate(n: Node) => bool {

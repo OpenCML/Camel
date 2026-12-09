@@ -39,7 +39,7 @@ func addsOf::<F>(p: F, function: string) => int spelling {
             name(g) == function
         }>
         let adds = nodes(found[0])->filter<func (n: Node) => bool {
-            opText(n) == ':op/add_l'
+            opText(n) == 'std:op/add_l'
         }>
         // A node read out of a graph states no value type, so the query writes the type argument.
         loop total = 0 for n in adds do total + depth::<int>(n)

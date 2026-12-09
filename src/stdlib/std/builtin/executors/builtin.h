@@ -4,7 +4,9 @@
 #pragma once
 
 #include <span>
+#include <string>
 #include <string_view>
+#include <unordered_map>
 
 #include "camel/execute/executor.h"
 
@@ -15,6 +17,12 @@ class BasicBuiltinExecutor : public Executor {
 
     static executor_ptr_t create(camel::core::context::context_ptr_t ctx);
 };
+
+/// The operators the built-in executor answers, by the name that follows the protocol's colon
+/// (`op/itol`, `enum/make`): the core's own, filed under the empty protocol name the core's URIs
+/// carried. The executor on the core's protocol answers this table beside its own, so a core URI
+/// reaches the operators the core implements.
+const std::unordered_map<std::string, operator_t> &getOpsImplMap();
 
 /// Registers the builtin operators' traits (purity) with the core OperatorTable, then their
 /// semantics (declareBuiltinOperatorSemantics).

@@ -23,11 +23,11 @@ func isZero(n: Node) => bool {
 
 func isAddZero(n: Node) => bool spelling {
     let ins = inputs(n)
-    return opText(n) == ':op/add_l' && len(ins) == 2 && isZero(ins[1])
+    return opText(n) == 'std:op/add_l' && len(ins) == 2 && isZero(ins[1])
 }
 
 func isAdd(n: Node) => bool spelling {
-    return opText(n) == ':op/add_l'
+    return opText(n) == 'std:op/add_l'
 }
 
 func isString(n: Node) => bool spelling {

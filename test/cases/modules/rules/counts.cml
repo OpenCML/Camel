@@ -29,13 +29,13 @@ func countOf::<F>(p: F, function: string, operator: string) => int spelling {
 }
 
 export func report::<F>(p: F) => F! spelling sync {
-    println('coefficients', countOf(p, 'coefficients', ':op/add_l'), countOf(p, 'coefficients', ':op/mul_l'))
-    println('chain', countOf(p, 'chain', ':op/add_l'), countOf(p, 'chain', ':op/mul_l'))
+    println('coefficients', countOf(p, 'coefficients', 'std:op/add_l'), countOf(p, 'coefficients', 'std:op/mul_l'))
+    println('chain', countOf(p, 'chain', 'std:op/add_l'), countOf(p, 'chain', 'std:op/mul_l'))
     return p
 }
 
 /// The products of `scaled` and `kept`, for the rules whose requirement is a permission.
 export func report_requires::<F>(p: F) => F! spelling sync {
-    println('scaled', countOf(p, 'scaled', ':op/mul_d'), 'kept', countOf(p, 'kept', ':op/mul_d'))
+    println('scaled', countOf(p, 'scaled', 'std:op/mul_d'), 'kept', countOf(p, 'kept', 'std:op/mul_d'))
     return p
 }

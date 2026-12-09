@@ -2,15 +2,15 @@ digraph GraphIR {
     subgraph cluster_F01 {
         label="main";
         O01 [label="EXIT", type="EXIT"];
-        N00 [label=":io/println", type="OPER", origin=<ORIGIN>, span="23:4-23:11", srcfile="<ROOT>/test/cases/opt/camel_passes/dce_subject.cml", value_type="void"];
+        N00 [label="std:io/println", type="OPER", origin=<ORIGIN>, span="23:4-23:11", srcfile="<ROOT>/test/cases/opt/camel_passes/dce_subject.cml", value_type="void"];
         N01 [label="5", type="DATA", origin=<ORIGIN>, span="24:17-24:18", srcfile="<ROOT>/test/cases/opt/camel_passes/dce_subject.cml", value_type="int"];
-        N02 [label=":io/println", type="OPER", origin=<ORIGIN>, span="24:4-24:11", srcfile="<ROOT>/test/cases/opt/camel_passes/dce_subject.cml", value_type="void"];
+        N02 [label="std:io/println", type="OPER", origin=<ORIGIN>, span="24:4-24:11", srcfile="<ROOT>/test/cases/opt/camel_passes/dce_subject.cml", value_type="void"];
         N03 [label="GATE", type="GATE", value_type="void"];
         N04 [label="5", type="DATA", origin=<ORIGIN>, span="11:11-11:12", srcfile="<ROOT>/test/cases/opt/camel_passes/dce_subject.cml", value_type="int"];
         N05 [label="2", type="DATA", origin=<ORIGIN>, span="19:16-19:17", srcfile="<ROOT>/test/cases/opt/camel_passes/dce_subject.cml", value_type="int"];
-        N06 [label=":op/mul_l", type="OPER", origin=<ORIGIN>, span="19:14-19:15", srcfile="<ROOT>/test/cases/opt/camel_passes/dce_subject.cml", value_type="int"];
+        N06 [label="std:op/mul_l", type="OPER", origin=<ORIGIN>, span="19:14-19:15", srcfile="<ROOT>/test/cases/opt/camel_passes/dce_subject.cml", value_type="int"];
         N07 [label="1", type="DATA", origin=<ORIGIN>, span="19:21-19:22", srcfile="<ROOT>/test/cases/opt/camel_passes/dce_subject.cml", value_type="int"];
-        N08 [label=":op/add_l", type="OPER", origin=<ORIGIN>, span="19:19-19:20", srcfile="<ROOT>/test/cases/opt/camel_passes/dce_subject.cml", value_type="int"];
+        N08 [label="std:op/add_l", type="OPER", origin=<ORIGIN>, span="19:19-19:20", srcfile="<ROOT>/test/cases/opt/camel_passes/dce_subject.cml", value_type="int"];
         N03 -> O01 [label="0", type="EXIT"];
         N04 -> N00 [label="0|0", type="NORM"];
         N08 -> N02 [label="0|0", type="NORM"];

@@ -8,9 +8,9 @@
 #include "camel/core/type/resolver.h"
 
 /// A type name applied to a numeric array (`f32(xs)`, `int(xs)`): the elementwise conversion, one
-/// operator per target element type (`:op/atoi`, `:op/atol`, `:op/atof`, `:op/atod`, `:op/atobf`,
-/// `:op/atof6`). Their signatures are the declarations in `stdlib/prelude.cml` (design principles
-/// 6.4): the result has the input's extents and the target element type.
+/// operator per target element type (`std:op/atoi`, `std:op/atol`, `std:op/atof`, `std:op/atod`,
+/// `std:op/atobf`, `std:op/atof6`). Their signatures are the declarations in `stdlib/prelude.cml`
+/// (design principles 6.4): the result has the input's extents and the target element type.
 
 slot_t __atoi__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __atol__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
@@ -19,5 +19,5 @@ slot_t __atod__(ArgsView &with, ArgsView &norm, camel::core::context::Context &c
 slot_t __atobf__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __atof6__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 
-/// The operator of the array conversion into `target` (":op/atof"), or an empty string.
+/// The operator of the array conversion into `target` ("std:op/atof"), or an empty string.
 const char *arrayConversionUri(camel::core::type::TypeCode target);

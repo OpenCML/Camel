@@ -23,7 +23,7 @@ func isZeroConst(n: Node) => bool {
 func isAddNode(n: Node) => bool {
     return match op(n) {
         case null => false
-        case o => op_name(o) == ':op/add_l'
+        case o => op_name(o) == 'std:op/add_l'
     }
 }
 
@@ -83,11 +83,11 @@ func countOf::<F>(p: F, function: string, operator: string) => int spelling {
 /// condition let through and what it refused. The int rules use the 64-bit operators, the float
 /// ones the double operators.
 export func report::<F>(p: F) => F! spelling sync {
-    println('byConst', countOf(p, 'byConst', ':op/add_l'))
-    println('notConst', countOf(p, 'notConst', ':op/add_l'))
-    println('mulSum', countOf(p, 'mulSum', ':op/mul_l'), countOf(p, 'mulSum', ':op/add_l'))
-    println('mulPlain', countOf(p, 'mulPlain', ':op/mul_l'))
-    println('intDouble', countOf(p, 'intDouble', ':op/add_l'), countOf(p, 'intDouble', ':op/mul_l'))
-    println('floatDouble', countOf(p, 'floatDouble', ':op/add_d'), countOf(p, 'floatDouble', ':op/mul_d'))
+    println('byConst', countOf(p, 'byConst', 'std:op/add_l'))
+    println('notConst', countOf(p, 'notConst', 'std:op/add_l'))
+    println('mulSum', countOf(p, 'mulSum', 'std:op/mul_l'), countOf(p, 'mulSum', 'std:op/add_l'))
+    println('mulPlain', countOf(p, 'mulPlain', 'std:op/mul_l'))
+    println('intDouble', countOf(p, 'intDouble', 'std:op/add_l'), countOf(p, 'intDouble', 'std:op/mul_l'))
+    println('floatDouble', countOf(p, 'floatDouble', 'std:op/add_d'), countOf(p, 'floatDouble', 'std:op/mul_d'))
     return p
 }

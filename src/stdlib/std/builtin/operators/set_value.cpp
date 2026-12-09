@@ -177,13 +177,13 @@ std::vector<oper_group_ptr_t> getSetValueOperatorGroups() {
     const std::vector<oper_group_ptr_t> groups = {
         OperatorGroup::create(
             "__set_field__",
-            {{":op/set_field", std::make_shared<SetFieldTypeResolver>()}}),
+            {{"std:op/set_field", std::make_shared<SetFieldTypeResolver>()}}),
         // The in-place form (:op/set_index_in_place) has no rule of its own: the operator table
         // knows it reuses the operand of the plain form (declareReusesOperand), which is where
         // its type comes from.
         OperatorGroup::create(
             "__set_index__",
-            {{":op/set_index",
+            {{"std:op/set_index",
               DynamicFuncTypeResolver::create(
                   {{0, {}}, {3, {false, false, false}}},
                   "(array: T[], index: int, value: T) => T[]",

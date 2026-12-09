@@ -190,7 +190,7 @@ std::vector<oper_group_ptr_t> getCollectionOperatorGroups() {
         // by the type of the left operand (DESIGN-QUESTION(map-subscript)).
         OperatorGroup::create(
             "__idx__",
-            {{":coll/map_idx",
+            {{"std:coll/map_idx",
               typed(
                   0,
                   2,
@@ -239,11 +239,11 @@ std::vector<oper_group_ptr_t> getCollectionOperatorGroups() {
         // program does not write `__iter__` itself. A string adds its own overload
         // (globals.cpp); a tensor is a numeric array, which the core iterates itself, so no
         // module adds one for it.
-        OperatorGroup::create("__iter__", {{":coll/map_items", mapItems}}),
+        OperatorGroup::create("__iter__", {{"std:coll/map_items", mapItems}}),
         // ======= Equality (DESIGN-QUESTION(map-equality-print)) =======
         OperatorGroup::create(
             "__eq__",
-            {{":coll/eq",
+            {{"std:coll/eq",
               typed(
                   0,
                   2,

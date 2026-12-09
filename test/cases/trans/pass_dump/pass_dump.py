@@ -86,7 +86,7 @@ def main() -> int:
         # graph of the program, so its own nodes are gone from the snapshot too (a graph is part of the
         # program only while a node names it).
         check(sorted(removed) == sorted([("FUNC", "add_one"), ("ARGS", "ARGS"), ("EXIT", "EXIT"),
-                                         ("PORT", "x"), ("OPER", ":op/add_l"), ("DATA", "1")]),
+                                         ("PORT", "x"), ("OPER", "std:op/add_l"), ("DATA", "1")]),
               f"removed is the macro call and the function it called (got {removed})")
         check(added == [("DATA", "42")], f"added is the materialized constant (got {added})")
         call = next(e for e in report["removed"] if e["type"] == "FUNC")

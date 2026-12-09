@@ -212,7 +212,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/subscript/slice_one_node.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["label=\":op/slice_sub\"", "label=\":op/idx_take\""]
+expect_stdout_contains = ["label=\"std:op/slice_sub\"", "label=\"std:op/idx_take\""]
 expect_stdout_not_contains = ["label=\"tensor:idx_take\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
@@ -224,7 +224,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/subscript/slice_node_subscript.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["label=\":op/slice_sub\""]
+expect_stdout_contains = ["label=\"std:op/slice_sub\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
@@ -235,7 +235,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/subscript/slice_node_open_end.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["label=\":op/slice_sub\""]
+expect_stdout_contains = ["label=\"std:op/slice_sub\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
@@ -246,7 +246,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/subscript/slice_node_function.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["label=\":op/slice_sub\""]
+expect_stdout_contains = ["label=\"std:op/slice_sub\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
@@ -257,7 +257,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/subscript/slice_node_take.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["label=\":op/idx_take\""]
+expect_stdout_contains = ["label=\"std:op/idx_take\""]
 expect_stdout_not_contains = ["label=\"tensor:idx_take\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000

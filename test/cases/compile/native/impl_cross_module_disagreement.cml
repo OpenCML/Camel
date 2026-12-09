@@ -1,18 +1,20 @@
 /**
- * The cross-module disagreement case. `add` is tagged in
- * `impl_cross_module_disagreement_lib` with a deliberately wrong kernel: the direct call
- * `add(19, 23)` runs `:op/sub_l` and prints -4, while the call through the function value
- * `by_body = add` runs the Camel body `a + b` and prints 42.
+ * The cross-module disagreement case: the tagged function's body lives in `test_support`, and
+ * the kernel is deliberately wrong there -- the kernel prints -3 for `(19, 23)` while the body
+ * prints 23 -- so the direct cross-module call and the call through the function value disagree.
+ * Asserting that this disagreement is observed is the point: a run that printed the same value
+ * on both paths could not tell the kernel from the body.
  *
- * The two paths disagree, so the agreement case cannot pass by checking that both paths merely
- * ran; and the direct call through an import still takes the kernel, not the body.
+ * The two numbers are the implementations' own arithmetic: the kernel is `a - b + 1`, so
+ * `19 - 23 + 1` is -3, and the body is `return b`, so the second value is 23. The function value
+ * is written with the parameter names a function type requires.
  */
 
-import { add } from impl_cross_module_disagreement_lib
+import { impl_disagreement } from test_support
 
 func main() sync {
-    let by_body = add
-    let k = add(19, 23)
+    let by_body: (x: int, y: int) => int = impl_disagreement
+    let k = impl_disagreement(19, 23)
     let b = by_body(19, 23)
     'kernel={} body={}'->format<k, b>->println
 }

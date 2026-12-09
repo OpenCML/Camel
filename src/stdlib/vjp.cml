@@ -49,7 +49,7 @@
  * makes its caller know how it is put together is not a library, the same reading as a pass's
  * precondition. Take either import out and the pullback raises at the call below instead, on this
  * file's own line: `transpose has no transpose for this function` without `rulesets.transpose`, and
- * `jvp has no forward rule for ':op/mul_d'` without `rulesets.jvp` -- which is what
+ * `jvp has no forward rule for 'std:op/mul_d'` without `rulesets.jvp` -- which is what
  * `test/cases/compile/transforms/vjp_carries_its_ruleset.cml` holds it to.
  *
  * The signatures are stand-ins for `Vjp<F>`, `Split<F>` and `ParamsOf<F>` (design 6.1 is their

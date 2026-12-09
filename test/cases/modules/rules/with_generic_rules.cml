@@ -48,10 +48,10 @@ func countOf::<F>(p: F, function: string, operator: string) => int spelling {
 /// rule bound to 2 matches the products of `wide` and `again` and not the one of `thrice`, and the
 /// replacement it builds from the value adds an addition -- what the value was read for.
 export func report::<F>(p: F) => F! spelling sync {
-    println('wide', countOf(p, 'wide', ':op/add_l'), countOf(p, 'wide', ':op/mul_l'))
-    println('again', countOf(p, 'again', ':op/add_l'), countOf(p, 'again', ':op/mul_l'))
-    println('thrice', countOf(p, 'thrice', ':op/add_l'), countOf(p, 'thrice', ':op/mul_l'))
-    println('zeroed', countOf(p, 'zeroed', ':op/add_l'), countOf(p, 'zeroed', ':op/mul_l'))
+    println('wide', countOf(p, 'wide', 'std:op/add_l'), countOf(p, 'wide', 'std:op/mul_l'))
+    println('again', countOf(p, 'again', 'std:op/add_l'), countOf(p, 'again', 'std:op/mul_l'))
+    println('thrice', countOf(p, 'thrice', 'std:op/add_l'), countOf(p, 'thrice', 'std:op/mul_l'))
+    println('zeroed', countOf(p, 'zeroed', 'std:op/add_l'), countOf(p, 'zeroed', 'std:op/mul_l'))
     return p
 }
 

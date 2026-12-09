@@ -9,7 +9,7 @@
 // (`tangent/zeros_arr` + `tangent/scatter_add_arr`). The index is discrete: it contributes
 // exactly nothing to either derivative, so the real 324 must survive both orders. Without the
 // scatter's rule the build refuses with "no derivative rule for operator
-// ':tangent/scatter_add_arr'" (exit 1).
+// 'std:tangent/scatter_add_arr'" (exit 1).
 
 import { grad } from autodiff
 

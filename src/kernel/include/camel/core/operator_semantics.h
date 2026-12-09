@@ -64,7 +64,7 @@ namespace camel::core::sem {
 
 /**
  * The identity of an operator's semantics outside the process. `protocol` and `name` are the
- * two halves of the operator's URI at its first ':' (":op/add_d" has an empty protocol and the
+ * two halves of the operator's URI at its first ':' ("std:op/add_d" has an empty protocol and the
  * name "op/add_d"); the text form is "protocol:name@major.minor".
  *
  * The major version changes when the results, the faults, the accesses or the effects change;

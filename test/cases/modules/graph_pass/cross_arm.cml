@@ -20,12 +20,12 @@ func isOne(n: Node) => bool {
 // x + 1: outside the branch, read by r + y after it.
 func isAddOne(n: Node) => bool spelling {
     let ins = inputs(n)
-    return opText(n) == ':op/add_l' && len(ins) == 2 && isOne(ins[1])
+    return opText(n) == 'std:op/add_l' && len(ins) == 2 && isOne(ins[1])
 }
 
 // x * 7: inside an arm of the branch.
 func isArmMul(n: Node) => bool spelling {
-    return opText(n) == ':op/mul_l' && region_kind(region_of(n)) == RegionKind::Arm
+    return opText(n) == 'std:op/mul_l' && region_kind(region_of(n)) == RegionKind::Arm
 }
 
 func pickNodes(g: Graph) => Node[] spelling {

@@ -357,6 +357,6 @@ slot_t __enter_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
     GUARD(source != nullptr, "an entering must state the type of its operand.");
     GUARD(
         target->castEntersFrom(source),
-        "':op/enter' is written only where the step cannot fail");
+        "'std:op/enter' is written only where the step cannot fail");
     return target->castSlotFrom(norm.slot(0), source);
 }

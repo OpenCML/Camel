@@ -30,9 +30,9 @@ func reportGraph(g: Graph) spelling {
         name(g),
         len(ops),
         countOf(ops, 'math:log_d') + countOf(ops, 'math:log_f'),
-        countOf(ops, ':op/add_d') + countOf(ops, ':op/add_f'),
+        countOf(ops, 'std:op/add_d') + countOf(ops, 'std:op/add_f'),
         countOf(ops, 'math:exp_d') + countOf(ops, 'math:exp_f'),
-        countOf(ops, ':op/sub_d') + countOf(ops, ':op/sub_f'),
+        countOf(ops, 'std:op/sub_d') + countOf(ops, 'std:op/sub_f'),
         countOf(ops, 'math:log1p_d') + countOf(ops, 'math:log1p_f'),
         countOf(ops, 'math:expm1_d') + countOf(ops, 'math:expm1_f')
     )

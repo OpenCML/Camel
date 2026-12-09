@@ -57,7 +57,7 @@ export func apply::<F>(p: F) => F! sync {
 }
 
 export func report::<F>(p: F) => F! spelling sync {
-    println('kept', countOf(p, 'kept', ':op/mul_l'))
+    println('kept', countOf(p, 'kept', 'std:op/mul_l'))
     return p
 }
 

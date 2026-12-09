@@ -35,7 +35,7 @@ const cells = []
 const ports = []
 for (const graph of doc.graphs) {
     for (const node of graph.nodes) {
-        if (node.label === ':var/new' || node.label === ':var/new/empty') {
+        if (node.label === 'std:var/new' || node.label === 'std:var/new/empty') {
             cells.push(`${graph.name}:${node.label}`)
         }
     }

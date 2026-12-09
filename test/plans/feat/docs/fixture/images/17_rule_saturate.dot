@@ -16,24 +16,24 @@ digraph GraphIR {
             label="class c2";
             style=dashed;
             C02 [label="class c2", type="CLASS", shape=box, style=dashed, fixedsize=false];
-                N16 [label=":op/\nmul_l", type="OPER", shape=diamond, style=solid, value_type="int", tooltip=":op/mul_l", class="c2"];
-                N17 [label=":op/\nmul_l", type="OPER", shape=diamond, style=solid, value_type="int", tooltip=":op/mul_l", class="c2"];
+                N16 [label="std:op/\nmul_l", type="OPER", shape=diamond, style=solid, value_type="int", tooltip="std:op/mul_l", class="c2"];
+                N17 [label="std:op/\nmul_l", type="OPER", shape=diamond, style=solid, value_type="int", tooltip="std:op/mul_l", class="c2"];
             }
             subgraph cluster_class_C03 {
             label="class c5";
             style=dashed;
             C03 [label="class c5", type="CLASS", shape=box, style=dashed, fixedsize=false];
-                N18 [label=":op/\nadd_l", type="OPER", shape=diamond, style=solid, value_type="int", tooltip=":op/add_l", class="c5"];
-                N19 [label=":op/\nmul_l", type="OPER", shape=diamond, style=solid, value_type="int", tooltip=":op/mul_l", class="c5"];
-                N1A [label=":op/\nmul_l", type="OPER", shape=diamond, style=solid, value_type="int", tooltip=":op/mul_l", class="c5"];
-                N1B [label=":op/\nmul_l", type="OPER", shape=diamond, style=solid, value_type="int", tooltip=":op/mul_l", class="c5"];
+                N18 [label="std:op/\nadd_l", type="OPER", shape=diamond, style=solid, value_type="int", tooltip="std:op/add_l", class="c5"];
+                N19 [label="std:op/\nmul_l", type="OPER", shape=diamond, style=solid, value_type="int", tooltip="std:op/mul_l", class="c5"];
+                N1A [label="std:op/\nmul_l", type="OPER", shape=diamond, style=solid, value_type="int", tooltip="std:op/mul_l", class="c5"];
+                N1B [label="std:op/\nmul_l", type="OPER", shape=diamond, style=solid, value_type="int", tooltip="std:op/mul_l", class="c5"];
             }
             subgraph cluster_class_C04 {
             label="class c9";
             style=dashed;
             C04 [label="class c9", type="CLASS", shape=box, style=dashed, fixedsize=false];
-                N1C [label=":op/\nadd_l", type="OPER", shape=diamond, style=solid, value_type="int", tooltip=":op/add_l", class="c9"];
-                N1D [label=":op/\nmul_l", type="OPER", shape=diamond, style=solid, value_type="int", tooltip=":op/mul_l", class="c9"];
+                N1C [label="std:op/\nadd_l", type="OPER", shape=diamond, style=solid, value_type="int", tooltip="std:op/add_l", class="c9"];
+                N1D [label="std:op/\nmul_l", type="OPER", shape=diamond, style=solid, value_type="int", tooltip="std:op/mul_l", class="c9"];
             }
             N1E [label="4", type="DATA", shape=circle, style=solid, value_type="int", tooltip="4"];
             F06 -> N13 [label="0", type="NORM_PORT", style=solid];

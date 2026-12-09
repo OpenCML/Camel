@@ -137,7 +137,7 @@ OrderOnlyEffectTestPass::apply(const camel::runtime::Program *program, std::ostr
             const auto uri = camel::passes::generic::operUriOf(transaction, id);
             // Not an effect: the strip is about what an effect stands on. `:io/` is the family of
             // operators whose running is observed (a print, a save); the others compute values.
-            if (!uri.starts_with(":io/")) {
+            if (!uri.starts_with("std:io/")) {
                 continue;
             }
             // Identify the effect before stripping its credentials.
@@ -246,7 +246,7 @@ template <typename Draft>
                 payload.size() >= sizeof(camel::runtime::GCOperBody)
                     ? reinterpret_cast<const camel::runtime::GCOperBody *>(payload.data())->uri()
                     : std::string_view{};
-            if (uri == ":op/copy" || uri == ":op/cast") {
+            if (uri == "std:op/copy" || uri == "std:op/cast") {
                 const auto in = draft.normInputsOf(ref);
                 if (in.empty()) {
                     return nullptr;

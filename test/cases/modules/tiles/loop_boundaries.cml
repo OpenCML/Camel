@@ -19,7 +19,7 @@ func crosslane(x: f32[3]) => f32[3] {
 }
 // Not marked: a `#gpu` scope is checked against the device operator set before anything runs, and
 // that set has no floating-point comparison (the run refuses this function with
-// `GpuScopeUnsupported: ':op/lt_d' cannot run on the device (no device implementation)`), so a
+// `GpuScopeUnsupported: 'std:op/lt_d' cannot run on the device (no device implementation)`), so a
 // `while` whose condition compares f32 values cannot be a device unit in this build. The case keeps
 // it as the host's loop, which is what the graph check beside this program asserts.
 func conditional(x: f32[3]) => f32[3] {

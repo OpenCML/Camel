@@ -46,7 +46,7 @@ export type Error
 /// live blocks hold. The call is not pure: it reports process state, so the optimizer must not
 /// fold, merge or drop it.
 /// @example std::mem::blocks().live    // 0 when no block is alive
-#op(':op/mem_blocks')
+#op('std:op/mem_blocks')
 export func std::mem::blocks() => { allocs: int, frees: int, live: int, bytes: int }
 
 // ---- the tags of a derivative rule ----
@@ -81,22 +81,22 @@ export tag vjp::<F>(rule: F) on func when is_function::<F>()
 
 /// The sum of two 32-bit floats.
 /// @example f32(1.5) + f32(2.5)    // 4.0
-#op(':op/add_f')
+#op('std:op/add_f')
 export func operator +(x: f32, y: f32) => f32
 
 /// The sum of two 64-bit floats.
 /// @example 1.5 + 2.5    // 4.0
-#op(':op/add_d')
+#op('std:op/add_d')
 export func operator +(x: float, y: float) => float
 
 /// The difference of two 32-bit floats.
 /// @example f32(3.5) - f32(1.25)    // 2.25
-#op(':op/sub_f')
+#op('std:op/sub_f')
 export func operator -(x: f32, y: f32) => f32
 
 /// The difference of two 64-bit floats.
 /// @example 3.5 - 1.25    // 2.25
-#op(':op/sub_d')
+#op('std:op/sub_d')
 export func operator -(x: float, y: float) => float
 
 // The remaining element types of `+` and `-`, one declaration per type: the sum of two integers is
@@ -107,59 +107,59 @@ export func operator -(x: float, y: float) => float
 // tells a negation apart from a difference.
 
 /// The sum of two 32-bit integers.
-#op(':op/add_i')
+#op('std:op/add_i')
 export func operator +(x: i32, y: i32) => i32
 
 /// The sum of two 64-bit integers.
-#op(':op/add_l')
+#op('std:op/add_l')
 export func operator +(x: int, y: int) => int
 
 /// The sum of two 16-bit floats.
-#op(':op/add_f6')
+#op('std:op/add_f6')
 export func operator +(x: f16, y: f16) => f16
 
 /// The sum of two `bf16` values.
-#op(':op/add_bf')
+#op('std:op/add_bf')
 export func operator +(x: bf16, y: bf16) => bf16
 
 /// The sum of two single-precision complex numbers.
-#op(':op/add_c')
+#op('std:op/add_c')
 export func operator +(x: c64, y: c64) => c64
 
 /// The sum of two double-precision complex numbers.
-#op(':op/add_z')
+#op('std:op/add_z')
 export func operator +(x: c128, y: c128) => c128
 
 /// Two strings joined into one, the left one first.
-#op(':op/add_s')
+#op('std:op/add_s')
 export func operator +(x: string, y: string) => string
 
 /// Two byte strings joined into one, the left one first.
-#op(':op/add_bytes')
+#op('std:op/add_bytes')
 export func operator +(x: Bytes, y: Bytes) => Bytes
 
 /// The difference of two 32-bit integers.
-#op(':op/sub_i')
+#op('std:op/sub_i')
 export func operator -(x: i32, y: i32) => i32
 
 /// The difference of two 64-bit integers.
-#op(':op/sub_l')
+#op('std:op/sub_l')
 export func operator -(x: int, y: int) => int
 
 /// The difference of two 16-bit floats.
-#op(':op/sub_f6')
+#op('std:op/sub_f6')
 export func operator -(x: f16, y: f16) => f16
 
 /// The difference of two `bf16` values.
-#op(':op/sub_bf')
+#op('std:op/sub_bf')
 export func operator -(x: bf16, y: bf16) => bf16
 
 /// The difference of two single-precision complex numbers.
-#op(':op/sub_c')
+#op('std:op/sub_c')
 export func operator -(x: c64, y: c64) => c64
 
 /// The difference of two double-precision complex numbers.
-#op(':op/sub_z')
+#op('std:op/sub_z')
 export func operator -(x: c128, y: c128) => c128
 
 // The rest of the scalar arithmetic, one declaration per element type: a token's meaning at a type
@@ -171,99 +171,99 @@ export func operator -(x: c128, y: c128) => c128
 // operator), so the two spellings are told apart by how many operands they take.
 
 /// The product of two 32-bit floats.
-#op(':op/mul_f')
+#op('std:op/mul_f')
 export func operator *(x: f32, y: f32) => f32
 
 /// The product of two 64-bit floats.
-#op(':op/mul_d')
+#op('std:op/mul_d')
 export func operator *(x: float, y: float) => float
 
 /// The product of two 32-bit integers.
-#op(':op/mul_i')
+#op('std:op/mul_i')
 export func operator *(x: i32, y: i32) => i32
 
 /// The product of two 64-bit integers.
-#op(':op/mul_l')
+#op('std:op/mul_l')
 export func operator *(x: int, y: int) => int
 
 /// The product of two 16-bit floats.
-#op(':op/mul_f6')
+#op('std:op/mul_f6')
 export func operator *(x: f16, y: f16) => f16
 
 /// The product of two `bf16` values.
-#op(':op/mul_bf')
+#op('std:op/mul_bf')
 export func operator *(x: bf16, y: bf16) => bf16
 
 /// The product of two single-precision complex numbers.
-#op(':op/mul_c')
+#op('std:op/mul_c')
 export func operator *(x: c64, y: c64) => c64
 
 /// The product of two double-precision complex numbers.
-#op(':op/mul_z')
+#op('std:op/mul_z')
 export func operator *(x: c128, y: c128) => c128
 
 /// The quotient of two 32-bit floats.
-#op(':op/div_f')
+#op('std:op/div_f')
 export func operator /(x: f32, y: f32) => f32
 
 /// The quotient of two 64-bit floats.
-#op(':op/div_d')
+#op('std:op/div_d')
 export func operator /(x: float, y: float) => float
 
 /// The truncated quotient of two 32-bit integers.
-#op(':op/div_i')
+#op('std:op/div_i')
 export func operator /(x: i32, y: i32) => i32 panic
 
 /// The truncated quotient of two 64-bit integers.
-#op(':op/div_l')
+#op('std:op/div_l')
 export func operator /(x: int, y: int) => int panic
 
 /// The quotient of two 16-bit floats.
-#op(':op/div_f6')
+#op('std:op/div_f6')
 export func operator /(x: f16, y: f16) => f16
 
 /// The quotient of two `bf16` values.
-#op(':op/div_bf')
+#op('std:op/div_bf')
 export func operator /(x: bf16, y: bf16) => bf16
 
 /// The quotient of two single-precision complex numbers.
-#op(':op/div_c')
+#op('std:op/div_c')
 export func operator /(x: c64, y: c64) => c64
 
 /// The quotient of two double-precision complex numbers.
-#op(':op/div_z')
+#op('std:op/div_z')
 export func operator /(x: c128, y: c128) => c128
 
 /// The negation of a 32-bit float.
-#op(':op/neg_f')
+#op('std:op/neg_f')
 export func operator -(x: f32) => f32
 
 /// The negation of a 64-bit float.
-#op(':op/neg_d')
+#op('std:op/neg_d')
 export func operator -(x: float) => float
 
 /// The negation of a 32-bit integer.
-#op(':op/neg_i')
+#op('std:op/neg_i')
 export func operator -(x: i32) => i32
 
 /// The negation of a 64-bit integer.
-#op(':op/neg_l')
+#op('std:op/neg_l')
 export func operator -(x: int) => int
 
 /// The negation of a 16-bit float.
-#op(':op/neg_f6')
+#op('std:op/neg_f6')
 export func operator -(x: f16) => f16
 
 /// The negation of a `bf16` value.
-#op(':op/neg_bf')
+#op('std:op/neg_bf')
 export func operator -(x: bf16) => bf16
 
 /// The negation of a single-precision complex number.
-#op(':op/neg_c')
+#op('std:op/neg_c')
 export func operator -(x: c64) => c64
 
 /// The negation of a double-precision complex number.
-#op(':op/neg_z')
+#op('std:op/neg_z')
 export func operator -(x: c128) => c128
 
 // Indexing, `xs[i]`. The operator registers three words -- the array, the position, and the
@@ -282,64 +282,64 @@ export func operator -(x: c128) => c128
 
 /// The element at position `i` on the first dimension of `xs`.
 /// @example [7, 8, 9][0]    // 7
-#op(':op/idx_arr')
+#op('std:op/idx_arr')
 export func operator []::<T>(xs: T[], i: int) => T panic
 
 /// The character at position i of a string.
 /// @example 'abc'[1]    // 'b'
-#op(':op/idx_str')
+#op('std:op/idx_str')
 export func operator [](s: string, i: int) => string panic
 
 /// The value stored under key, or null when the map has no such key.
 /// @example ([('a', 1)] as Map<string, int>)['a']    // 1
-#op(':coll/map_idx')
+#op('std:coll/map_idx')
 export func operator []::<K, V>(m: Map<K, V>, key: K) => V?
 
 /// A copy of the array holding the elements at the given indices along the axis.
-#op(':op/idx_take')
+#op('std:op/idx_take')
 export func operator []::<T>(arr: T[], indices: int[], axis: int) => T[] panic
 
 // ---- the unary operators ----
 
 /// The bitwise complement of a 32-bit integer.
 /// @example ~i32(0)    // -1
-#op(':op/inv_i')
+#op('std:op/inv_i')
 export func operator ~(x: i32) => i32
 
 /// The bitwise complement of a 64-bit integer.
 /// @example ~0    // -1
-#op(':op/inv_l')
+#op('std:op/inv_l')
 export func operator ~(x: int) => int
 
 /// The negation of a boolean.
 /// @example !true    // false
-#op(':op/not')
+#op('std:op/not')
 export func operator !(x: bool) => bool
 
 // ---- the remaining binary operators: `%`, `&`, `|`, and the generic `==` ----
 
 /// The remainder of dividing the first 32-bit integer by the second.
 /// @example i32(7) % i32(2)    // 1
-#op(':op/mod_i')
+#op('std:op/mod_i')
 export func operator %(x: i32, y: i32) => i32 panic
 
 /// The remainder of dividing the first 64-bit integer by the second.
 /// @example 7 % 2    // 1
-#op(':op/mod_l')
+#op('std:op/mod_l')
 export func operator %(x: int, y: int) => int panic
 
 /// The conjunction of two booleans.
 /// @example true & false    // false
-#op(':op/and')
+#op('std:op/and')
 export func operator &(x: bool, y: bool) => bool
 
 /// The disjunction of two booleans.
 /// @example true | false    // true
-#op(':op/or')
+#op('std:op/or')
 export func operator |(x: bool, y: bool) => bool
 
 /// Whether two arrays, tuples or structs of comparable parts are equal, part by part.
-#op(':op/eq')
+#op('std:op/eq')
 export func operator ==::<T>(a: T, b: T) => bool
 
 // ---- comparison ----
@@ -349,232 +349,232 @@ export func operator ==::<T>(a: T, b: T) => bool
 
 /// Whether two 64-bit floats are equal.
 /// @example 1.5 == 1.5    // true
-#op(':op/eq_d')
+#op('std:op/eq_d')
 export func operator ==(x: float, y: float) => bool
 
 /// Whether two 32-bit floats are equal.
 /// @example f32(1.5) == f32(1.5)    // true
-#op(':op/eq_f')
+#op('std:op/eq_f')
 export func operator ==(x: f32, y: f32) => bool
 
 /// Whether two 32-bit integers are equal.
 /// @example i32(3) == i32(3)    // true
-#op(':op/eq_i')
+#op('std:op/eq_i')
 export func operator ==(x: i32, y: i32) => bool
 
 /// Whether two 64-bit integers are equal.
 /// @example 3 == 3    // true
-#op(':op/eq_l')
+#op('std:op/eq_l')
 export func operator ==(x: int, y: int) => bool
 
 /// Whether two half floats are equal.
 /// @example f16(0.5) == f16(0.5)    // true
-#op(':op/eq_f6')
+#op('std:op/eq_f6')
 export func operator ==(x: f16, y: f16) => bool
 
 /// Whether two bfloat16 values are equal.
 /// @example bf16(0.5) == bf16(0.5)    // true
-#op(':op/eq_bf')
+#op('std:op/eq_bf')
 export func operator ==(x: bf16, y: bf16) => bool
 
 /// Whether two single-precision complex values are equal.
 /// @example c64(1.0) == c64(1.0)    // true
-#op(':op/eq_c')
+#op('std:op/eq_c')
 export func operator ==(x: c64, y: c64) => bool
 
 /// Whether two double-precision complex values are equal.
 /// @example c128(1.0) == c128(1.0)    // true
-#op(':op/eq_z')
+#op('std:op/eq_z')
 export func operator ==(x: c128, y: c128) => bool
 
 /// Whether two strings are equal, character by character.
 /// @example 'ab' == 'ab'    // true
-#op(':op/eq_s')
+#op('std:op/eq_s')
 export func operator ==(x: string, y: string) => bool
 
 /// Whether two byte blocks are equal, byte by byte.
-#op(':op/eq_bytes')
+#op('std:op/eq_bytes')
 export func operator ==(x: Bytes, y: Bytes) => bool
 
 /// Whether two booleans are equal.
 /// @example true == true    // true
-#op(':op/eq_b')
+#op('std:op/eq_b')
 export func operator ==(x: bool, y: bool) => bool
 
 // ---- ordering ----
 
 /// Whether the first 64-bit float is less than the second.
 /// @example 1.5 < 2.5    // true
-#op(':op/lt_d')
+#op('std:op/lt_d')
 export func operator <(x: float, y: float) => bool
 
 /// Whether the first of two 32-bit floats is less than the second.
-#op(':op/lt_f')
+#op('std:op/lt_f')
 export func operator <(x: f32, y: f32) => bool
 
 /// Whether the first of two 32-bit integers is less than the second.
-#op(':op/lt_i')
+#op('std:op/lt_i')
 export func operator <(x: i32, y: i32) => bool
 
 /// Whether the first of two 64-bit integers is less than the second.
-#op(':op/lt_l')
+#op('std:op/lt_l')
 export func operator <(x: int, y: int) => bool
 
 /// Whether the first of two half floats is less than the second.
-#op(':op/lt_f6')
+#op('std:op/lt_f6')
 export func operator <(x: f16, y: f16) => bool
 
 /// Whether the first of two bfloat16 values is less than the second.
-#op(':op/lt_bf')
+#op('std:op/lt_bf')
 export func operator <(x: bf16, y: bf16) => bool
 
 /// Whether the first of two strings is less than the second.
-#op(':op/lt_s')
+#op('std:op/lt_s')
 export func operator <(x: string, y: string) => bool
 
 // ---- ordering: `<=` ----
 
 /// Whether the first 64-bit float is less than or equal to the second.
 /// @example 1.5 <= 1.5    // true
-#op(':op/le_d')
+#op('std:op/le_d')
 export func operator <=(x: float, y: float) => bool
 
 /// Whether the first 32-bit float is less than or equal to the second.
-#op(':op/le_f')
+#op('std:op/le_f')
 export func operator <=(x: f32, y: f32) => bool
 
 /// Whether the first 32-bit integer is less than or equal to the second.
-#op(':op/le_i')
+#op('std:op/le_i')
 export func operator <=(x: i32, y: i32) => bool
 
 /// Whether the first 64-bit integer is less than or equal to the second.
-#op(':op/le_l')
+#op('std:op/le_l')
 export func operator <=(x: int, y: int) => bool
 
 /// Whether the first half float is less than or equal to the second.
-#op(':op/le_f6')
+#op('std:op/le_f6')
 export func operator <=(x: f16, y: f16) => bool
 
 /// Whether the first bfloat16 value is less than or equal to the second.
-#op(':op/le_bf')
+#op('std:op/le_bf')
 export func operator <=(x: bf16, y: bf16) => bool
 
 /// Whether the first string is less than or equal to the second, character by character.
-#op(':op/le_s')
+#op('std:op/le_s')
 export func operator <=(x: string, y: string) => bool
 
 // ---- ordering: `>` ----
 
 /// Whether the first of two 64-bit floats is greater than the second.
 /// @example 2.5 > 1.5    // true
-#op(':op/gt_d')
+#op('std:op/gt_d')
 export func operator >(x: float, y: float) => bool
 
 /// Whether the first of two 32-bit floats is greater than the second.
-#op(':op/gt_f')
+#op('std:op/gt_f')
 export func operator >(x: f32, y: f32) => bool
 
 /// Whether the first of two 32-bit integers is greater than the second.
-#op(':op/gt_i')
+#op('std:op/gt_i')
 export func operator >(x: i32, y: i32) => bool
 
 /// Whether the first of two 64-bit integers is greater than the second.
-#op(':op/gt_l')
+#op('std:op/gt_l')
 export func operator >(x: int, y: int) => bool
 
 /// Whether the first of two half floats is greater than the second.
-#op(':op/gt_f6')
+#op('std:op/gt_f6')
 export func operator >(x: f16, y: f16) => bool
 
 /// Whether the first of two bfloat16 values is greater than the second.
-#op(':op/gt_bf')
+#op('std:op/gt_bf')
 export func operator >(x: bf16, y: bf16) => bool
 
 /// Whether the first of two strings is greater than the second.
-#op(':op/gt_s')
+#op('std:op/gt_s')
 export func operator >(x: string, y: string) => bool
 
 // ---- ordering: `>=` ----
 
 /// Whether the first of two 64-bit floats is greater than or equal to the second.
 /// @example 2.5 >= 2.5    // true
-#op(':op/ge_d')
+#op('std:op/ge_d')
 export func operator >=(x: float, y: float) => bool
 
 /// Whether the first of two 32-bit floats is greater than or equal to the second.
-#op(':op/ge_f')
+#op('std:op/ge_f')
 export func operator >=(x: f32, y: f32) => bool
 
 /// Whether the first of two 32-bit integers is greater than or equal to the second.
-#op(':op/ge_i')
+#op('std:op/ge_i')
 export func operator >=(x: i32, y: i32) => bool
 
 /// Whether the first of two 64-bit integers is greater than or equal to the second.
-#op(':op/ge_l')
+#op('std:op/ge_l')
 export func operator >=(x: int, y: int) => bool
 
 /// Whether the first of two half floats is greater than or equal to the second.
-#op(':op/ge_f6')
+#op('std:op/ge_f6')
 export func operator >=(x: f16, y: f16) => bool
 
 /// Whether the first of two bfloat16 values is greater than or equal to the second.
-#op(':op/ge_bf')
+#op('std:op/ge_bf')
 export func operator >=(x: bf16, y: bf16) => bool
 
 /// Whether the first of two strings is greater than or equal to the second.
-#op(':op/ge_s')
+#op('std:op/ge_s')
 export func operator >=(x: string, y: string) => bool
 
 // ---- power and the remaining binary operators ----
 
 /// The 64-bit float raised to the power of the second.
 /// @example 2.0 ^ 3.0    // 8.0
-#op(':op/pow_d')
+#op('std:op/pow_d')
 export func operator ^(x: float, y: float) => float
 
 /// The 32-bit float raised to the power of the second.
 /// @example f32(2.0) ^ f32(3.0)    // 8.0
-#op(':op/pow_f')
+#op('std:op/pow_f')
 export func operator ^(x: f32, y: f32) => f32
 
 /// The 32-bit integer raised to the power of the second.
-#op(':op/pow_i')
+#op('std:op/pow_i')
 export func operator ^(x: i32, y: i32) => i32
 
 /// The 64-bit integer raised to the power of the second.
-#op(':op/pow_l')
+#op('std:op/pow_l')
 export func operator ^(x: int, y: int) => int
 
 /// The half float raised to the power of the second.
-#op(':op/pow_f6')
+#op('std:op/pow_f6')
 export func operator ^(x: f16, y: f16) => f16
 
 /// The bfloat16 value raised to the power of the second.
-#op(':op/pow_bf')
+#op('std:op/pow_bf')
 export func operator ^(x: bf16, y: bf16) => bf16
 
 /// The single-precision complex value raised to the power of the second.
-#op(':op/pow_c')
+#op('std:op/pow_c')
 export func operator ^(x: c64, y: c64) => c64
 
 /// The single-precision complex value raised to a 32-bit integer power.
-#op(':op/pow_c_i')
+#op('std:op/pow_c_i')
 export func operator ^(x: c64, y: i32) => c64
 
 /// The single-precision complex value raised to a 64-bit integer power.
-#op(':op/pow_c_l')
+#op('std:op/pow_c_l')
 export func operator ^(x: c64, y: int) => c64
 
 /// The double-precision complex value raised to the power of the second.
-#op(':op/pow_z')
+#op('std:op/pow_z')
 export func operator ^(x: c128, y: c128) => c128
 
 /// The double-precision complex value raised to a 32-bit integer power.
-#op(':op/pow_z_i')
+#op('std:op/pow_z_i')
 export func operator ^(x: c128, y: i32) => c128
 
 /// The double-precision complex value raised to a 64-bit integer power.
-#op(':op/pow_z_l')
+#op('std:op/pow_z_l')
 export func operator ^(x: c128, y: int) => c128
 
 // ---- conversions ----
@@ -589,109 +589,109 @@ export func operator ^(x: c128, y: int) => c128
 /// x as a 64-bit integer.
 /// @fails fault `InvalidNumberText` when x is a string that is not, as a whole, one integer (blanks and a trailing part included); fault `ConversionOutOfRange` when x is a string that is an integer beyond the range, or a float that is NaN, infinite or beyond the range; use parse_int to handle text in the program
 /// @example int(2.9)    // 2
-#op(':op/itol')
+#op('std:op/itol')
 export func int(x: i32) => int
-#op(':op/ltol')
+#op('std:op/ltol')
 export func int(x: int) => int
-#op(':op/ftol')
+#op('std:op/ftol')
 export func int(x: f32) => int
-#op(':op/dtol')
+#op('std:op/dtol')
 export func int(x: float) => int
-#op(':op/stol')
+#op('std:op/stol')
 export func int(x: string) => int
-#op(':op/bftol')
+#op('std:op/bftol')
 export func int(x: bf16) => int
-#op(':op/f6tol')
+#op('std:op/f6tol')
 export func int(x: f16) => int
 
 /// The same as int.
 /// @fails fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when x is a string that is an integer beyond the range, or an int or a float beyond the range of i32, or NaN
 /// @example i64('42')    // 42
-#op(':op/itol')
+#op('std:op/itol')
 export func i64(x: i32) => int
-#op(':op/ltol')
+#op('std:op/ltol')
 export func i64(x: int) => int
-#op(':op/ftol')
+#op('std:op/ftol')
 export func i64(x: f32) => int
-#op(':op/dtol')
+#op('std:op/dtol')
 export func i64(x: float) => int
-#op(':op/stol')
+#op('std:op/stol')
 export func i64(x: string) => int
-#op(':op/bftol')
+#op('std:op/bftol')
 export func i64(x: bf16) => int
-#op(':op/f6tol')
+#op('std:op/f6tol')
 export func i64(x: f16) => int
 
 /// x as a 32-bit integer.
 /// @fails fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when x is a string that is an integer beyond the range, or an int or a float beyond the range of i32, or NaN
 /// @example i32(7)    // 7
-#op(':op/itoi')
+#op('std:op/itoi')
 export func i32(x: i32) => i32
-#op(':op/ltoi')
+#op('std:op/ltoi')
 export func i32(x: int) => i32
-#op(':op/ftoi')
+#op('std:op/ftoi')
 export func i32(x: f32) => i32
-#op(':op/dtoi')
+#op('std:op/dtoi')
 export func i32(x: float) => i32
-#op(':op/stoi')
+#op('std:op/stoi')
 export func i32(x: string) => i32
-#op(':op/bftoi')
+#op('std:op/bftoi')
 export func i32(x: bf16) => i32
-#op(':op/f6toi')
+#op('std:op/f6toi')
 export func i32(x: f16) => i32
 
 /// x as a 64-bit float.
 /// @fails fault `InvalidNumberText` when x is a string that is not, as a whole, one number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of float (overflow or underflow); use parse_float to handle that in the program
 /// @example float(3)    // 3
-#op(':op/itod')
+#op('std:op/itod')
 export func float(x: i32) => float
-#op(':op/ltod')
+#op('std:op/ltod')
 export func float(x: int) => float
-#op(':op/ftod')
+#op('std:op/ftod')
 export func float(x: f32) => float
-#op(':op/dtod')
+#op('std:op/dtod')
 export func float(x: float) => float
-#op(':op/stod')
+#op('std:op/stod')
 export func float(x: string) => float
-#op(':op/bftod')
+#op('std:op/bftod')
 export func float(x: bf16) => float
-#op(':op/f6tod')
+#op('std:op/f6tod')
 export func float(x: f16) => float
 
 /// The same as float.
 /// @fails fault `InvalidNumberText` when x is a string that is not a number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of float (overflow or underflow)
 /// @example f64('2.5')    // 2.5
-#op(':op/itod')
+#op('std:op/itod')
 export func f64(x: i32) => float
-#op(':op/ltod')
+#op('std:op/ltod')
 export func f64(x: int) => float
-#op(':op/ftod')
+#op('std:op/ftod')
 export func f64(x: f32) => float
-#op(':op/dtod')
+#op('std:op/dtod')
 export func f64(x: float) => float
-#op(':op/stod')
+#op('std:op/stod')
 export func f64(x: string) => float
-#op(':op/bftod')
+#op('std:op/bftod')
 export func f64(x: bf16) => float
-#op(':op/f6tod')
+#op('std:op/f6tod')
 export func f64(x: f16) => float
 
 /// x as a 32-bit float.
 /// @fails fault `InvalidNumberText` when x is a string that is not a number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of f32 (overflow or underflow)
 /// @example f32(0.5)    // 0.5
-#op(':op/itof')
+#op('std:op/itof')
 export func f32(x: i32) => f32
-#op(':op/ltof')
+#op('std:op/ltof')
 export func f32(x: int) => f32
-#op(':op/ftof')
+#op('std:op/ftof')
 export func f32(x: f32) => f32
-#op(':op/dtof')
+#op('std:op/dtof')
 export func f32(x: float) => f32
-#op(':op/stof')
+#op('std:op/stof')
 export func f32(x: string) => f32
-#op(':op/bftof')
+#op('std:op/bftof')
 export func f32(x: bf16) => f32
-#op(':op/f6tof')
+#op('std:op/f6tof')
 export func f32(x: f16) => f32
 
 /// x as a bf16: the nearest bf16 of x, rounding to nearest with ties to even, once. A bf16 is a
@@ -699,137 +699,137 @@ export func f32(x: f16) => f32
 /// and writing the conversion asks for that precision, so no numeric permission is involved.
 /// @fails fault `InvalidNumberText` when x is a string that is not a number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of bf16 (overflow or underflow)
 /// @example bf16(0.5)    // 0.5
-#op(':op/itobf')
+#op('std:op/itobf')
 export func bf16(x: i32) => bf16
-#op(':op/ltobf')
+#op('std:op/ltobf')
 export func bf16(x: int) => bf16
-#op(':op/ftobf')
+#op('std:op/ftobf')
 export func bf16(x: f32) => bf16
-#op(':op/dtobf')
+#op('std:op/dtobf')
 export func bf16(x: float) => bf16
-#op(':op/bftobf')
+#op('std:op/bftobf')
 export func bf16(x: bf16) => bf16
-#op(':op/stobf')
+#op('std:op/stobf')
 export func bf16(x: string) => bf16
 
 /// x as an f16: the nearest f16 of x, rounding to nearest with ties to even, once. The same
 /// conversion as bf16, at the other reduced precision (design principles 7.3).
 /// @fails fault `InvalidNumberText` when x is a string that is not a number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of f16 (overflow or underflow)
 /// @example f16(0.5)    // 0.5
-#op(':op/itof6')
+#op('std:op/itof6')
 export func f16(x: i32) => f16
-#op(':op/ltof6')
+#op('std:op/ltof6')
 export func f16(x: int) => f16
-#op(':op/ftof6')
+#op('std:op/ftof6')
 export func f16(x: f32) => f16
-#op(':op/dtof6')
+#op('std:op/dtof6')
 export func f16(x: float) => f16
-#op(':op/f6tof6')
+#op('std:op/f6tof6')
 export func f16(x: f16) => f16
-#op(':op/stof6')
+#op('std:op/stof6')
 export func f16(x: string) => f16
 
 /// The conversion `i32` applied to every element of a numeric array: the result has the input's extents and element type `i32`. A scalar converts by the declaration above.
 /// @pure
 /// @example i32([1.0, 2.0])
-#op(':op/atoi')
+#op('std:op/atoi')
 export func i32::<A>(x: A) => WithElement<A, i32> when is_compact_array::<A>()
 
 /// The conversion `i64` applied to every element of a numeric array: the result has the input's extents and element type `int64`. A scalar converts by the declaration above.
 /// @pure
 /// @example i64([1.0, 2.0])
-#op(':op/atol')
+#op('std:op/atol')
 export func i64::<A>(x: A) => WithElement<A, int> when is_compact_array::<A>()
 
 /// The conversion `int` applied to every element of a numeric array: the result has the input's extents and element type `int64`. A scalar converts by the declaration above.
 /// @pure
 /// @example int([1.0, 2.0])
-#op(':op/atol')
+#op('std:op/atol')
 export func int::<A>(x: A) => WithElement<A, int> when is_compact_array::<A>()
 
 /// The conversion `f32` applied to every element of a numeric array: the result has the input's extents and element type `f32`. A scalar converts by the declaration above.
 /// @pure
 /// @example f32([1.0, 2.0])
-#op(':op/atof')
+#op('std:op/atof')
 export func f32::<A>(x: A) => WithElement<A, f32> when is_compact_array::<A>()
 
 /// The conversion `f64` applied to every element of a numeric array: the result has the input's extents and element type `f64`. A scalar converts by the declaration above.
 /// @pure
 /// @example f64([1.0, 2.0])
-#op(':op/atod')
+#op('std:op/atod')
 export func f64::<A>(x: A) => WithElement<A, float> when is_compact_array::<A>()
 
 /// The conversion `float` applied to every element of a numeric array: the result has the input's extents and element type `f64`. A scalar converts by the declaration above.
 /// @pure
 /// @example float([1.0, 2.0])
-#op(':op/atod')
+#op('std:op/atod')
 export func float::<A>(x: A) => WithElement<A, float> when is_compact_array::<A>()
 
 /// The conversion `bf16` applied to every element of a numeric array: the result has the input's extents and element type `bf16`. A scalar converts by the declaration above. A conversion into `bf16` or `f16` rounds (to nearest, ties to even); writing it asks for that precision, so it needs no numeric permission (`change_precision` governs a computation the compiler moves to lower precision, design principles 7.2-7.3).
 /// @pure
 /// @example bf16([1.0, 2.0])
-#op(':op/atobf')
+#op('std:op/atobf')
 export func bf16::<A>(x: A) => WithElement<A, bf16> when is_compact_array::<A>()
 
 /// The conversion `f16` applied to every element of a numeric array: the result has the input's extents and element type `f16`. A scalar converts by the declaration above. A conversion into `bf16` or `f16` rounds (to nearest, ties to even); writing it asks for that precision, so it needs no numeric permission (`change_precision` governs a computation the compiler moves to lower precision, design principles 7.2-7.3).
 /// @pure
 /// @example f16([1.0, 2.0])
-#op(':op/atof6')
+#op('std:op/atof6')
 export func f16::<A>(x: A) => WithElement<A, f16> when is_compact_array::<A>()
 
 /// x as a 64-bit complex number: the real part is x and the imaginary part is zero. A c128
 /// keeps both parts as they are.
 /// @example c64(2)    // 2+0i
-#op(':op/itoc')
+#op('std:op/itoc')
 export func c64(x: i32) => c64
-#op(':op/ltoc')
+#op('std:op/ltoc')
 export func c64(x: int) => c64
-#op(':op/ftoc')
+#op('std:op/ftoc')
 export func c64(x: f32) => c64
-#op(':op/dtoc')
+#op('std:op/dtoc')
 export func c64(x: float) => c64
-#op(':op/ctoc')
+#op('std:op/ctoc')
 export func c64(x: c64) => c64
-#op(':op/ztoc')
+#op('std:op/ztoc')
 export func c64(x: c128) => c64
 
 /// x as a 128-bit complex number: the real part is x and the imaginary part is zero.
 /// @example c128(2)    // 2+0i
-#op(':op/itoz')
+#op('std:op/itoz')
 export func c128(x: i32) => c128
-#op(':op/ltoz')
+#op('std:op/ltoz')
 export func c128(x: int) => c128
-#op(':op/ftoz')
+#op('std:op/ftoz')
 export func c128(x: f32) => c128
-#op(':op/dtoz')
+#op('std:op/dtoz')
 export func c128(x: float) => c128
-#op(':op/ctoz')
+#op('std:op/ctoz')
 export func c128(x: c64) => c128
-#op(':op/ztoz')
+#op('std:op/ztoz')
 export func c128(x: c128) => c128
 
 /// x as text, as println writes it. A float is written as the shortest text that reads back as
 /// the same number: string(2.5) is '2.5', string(2.0) is '2.0'.
 /// @example string(42)    // '42'
-#op(':op/atos')
+#op('std:op/atos')
 export func string::<T>(x: T) => string
 
 /// The integer a text spells, or an error value.
 /// @fails error `ParseError` when the text is not, as a whole, one integer (blanks are not skipped)
 /// @example parse_int('42') !! 0    // 42
-#op(':op/parse_int')
+#op('std:op/parse_int')
 export func parse_int(text: string) => int!
 
 /// The number a text spells, or an error value.
 /// @fails error `ParseError` when the text is not a number
 /// @example parse_float('2.5') !! 0.0    // 2.5
-#op(':op/parse_float')
+#op('std:op/parse_float')
 export func parse_float(text: string) => float!
 
 /// An Error value of the given kind with the given message; the compiler adds the source
 /// position of the call. `return error(...)` hands it out of a function declared `T!`.
 /// @example return error('RangeError', 'too large')
-#op(':op/error_new')
+#op('std:op/error_new')
 export func error(kind: string, message: string = '') => Error
 
 // ---- input and output ----
@@ -840,12 +840,12 @@ export func error(kind: string, message: string = '') => Error
 /// arguments put in, also without a line end. To watch a value on its way through a pipeline,
 /// write `debug::print(x)`, which gives `x` back.
 /// @example print('a', 1)    // a 1
-#op(':io/print')
+#op('std:io/print')
 with <fmt: string>
 export func print::<T>(x: T, ...rest) => void panic
-#op(':io/print')
+#op('std:io/print')
 export func print::<T>(x: T, ...rest) => void panic
-#op(':io/print')
+#op('std:io/print')
 export func print() => void panic
 
 /// Writes the arguments, separated by spaces, and a line end, and gives back nothing: the write
@@ -854,12 +854,12 @@ export func print() => void panic
 /// arguments put in and one line end. To watch a value on its way through a pipeline, write
 /// `debug::print(x)`, which gives `x` back.
 /// @example println('a', 1)    // a 1
-#op(':io/println')
+#op('std:io/println')
 with <fmt: string>
 export func println::<T>(x: T, ...rest) => void panic
-#op(':io/println')
+#op('std:io/println')
 export func println::<T>(x: T, ...rest) => void panic
-#op(':io/println')
+#op('std:io/println')
 export func println() => void panic
 
 /// Writes the arguments, separated by spaces, and a line end, to standard error, and gives back
@@ -867,12 +867,12 @@ export func println() => void panic
 /// arguments may each have a type of their own. With a format, eprintln<fmt>(...), writes the
 /// format with the arguments put in and one line end.
 /// @example eprintln('a', 1)    // a 1
-#op(':io/eprintln')
+#op('std:io/eprintln')
 with <fmt: string>
 export func eprintln::<T>(x: T, ...rest) => void panic
-#op(':io/eprintln')
+#op('std:io/eprintln')
 export func eprintln::<T>(x: T, ...rest) => void panic
-#op(':io/eprintln')
+#op('std:io/eprintln')
 export func eprintln() => void panic
 
 // ---- strings ----
@@ -890,33 +890,33 @@ export func eprintln() => void panic
 /// number, which is `'{}'->format<xs>` giving `[0.7692267, 0.780836, 0.77707076]`.
 /// @fails fault `FormatFailed` when the placeholders and the arguments do not fit
 /// @example '{} is {:.2f}'->format<'x', 2.5>    // 'x is 2.50'
-#op(':str/format')
+#op('std:str/format')
 with <...args>
 export func format(fmt: string) => string panic
 
 /// The strings of xs joined with sep between them.
 /// @example ['a', 'b']->join<', '>    // 'a, b'
-#op(':str/join')
+#op('std:str/join')
 with <sep: string>
 export func join(xs: string[]) => string
 
 /// The number of code points of a string.
 /// @pure
 /// @example len('h€')    // 2
-#op(':struct/len_str')
+#op('std:struct/len_str')
 export func len(x: string) => int
 
 /// The length of the first dimension of an array of any rank.
 /// @pure
 /// @example len([1, 2, 3])    // 3
-#op(':struct/len_arr')
+#op('std:struct/len_arr')
 export func len::<A>(x: A) => int when is_array::<A>()
 
 /// The number of bytes of a `Bytes`.
 /// @pure
 /// @example len(encode('h€'))    // 4
 /// @example-fragment the example builds its `Bytes` with `encode` from the `bytes` module, which this page does not import
-#op(':struct/len_bytes')
+#op('std:struct/len_bytes')
 export func len(x: Bytes) => int
 
 /// The extents an array type writes down, in order: `extent_of::<float[2, 3]>()` is `[2, 3]`.
@@ -944,7 +944,7 @@ export func len(x: Bytes) => int
 ///
 /// @pure
 /// @example extent_of::<float[2, 3]>()    // [2, 3]
-#op(':op/extent_of')
+#op('std:op/extent_of')
 export func extent_of::<A>() => int[] when is_array::<A>()
 
 /// A second name of a mutable value: a write the program makes through the copy is not seen
@@ -959,7 +959,7 @@ export func extent_of::<A>() => int[] when is_array::<A>()
 ///
 /// @pure
 /// @example copy([1, 2])    // [1, 2]
-#op(':op/copy')
+#op('std:op/copy')
 export func copy::<T>(x: T) => T
 
 /// A conversion is a call of `:op/cast`, an `OPER` node like any other operator call (plan 2.3,
@@ -976,7 +976,7 @@ export func copy::<T>(x: T) => T
 /// The two type parameters are the pair a conversion is about, so a call names them.
 /// @pure
 /// @example cast::<int, int>(1)    // the pair that is already one type: no table is asked
-#op(':op/cast')
+#op('std:op/cast')
 export func cast::<T, U>(x: T) => U panic
 
 /// Entering is a call of `:op/enter`, the operator the **compiler** writes and a program does not
@@ -992,7 +992,7 @@ export func cast::<T, U>(x: T) => U panic
 /// is built at all, so what the compiler inserted never fails at run time.
 /// @pure
 /// @example let x: int? = 1    // the literal enters the optional that position asks for
-#op(':op/enter')
+#op('std:op/enter')
 export func enter::<T, U>(x: T) => U
 
 /// A construction as an ordinary operator: the graph's one way to make a tuple, an array or a
@@ -1019,7 +1019,7 @@ export func enter::<T, U>(x: T) => U
 /// that answered "cannot fault" while it was a node kind.
 /// @pure
 /// @example fill((0, 0), 1, 2)    // (1, 2)
-#op(':op/fill')
+#op('std:op/fill')
 with <...slots: int>
 export func fill::<T, ...F>(template: T, ...fields: ...F) => T
 
@@ -1038,7 +1038,7 @@ export func fill::<T, ...F>(template: T, ...fields: ...F) => T
 /// check.
 /// @pure
 /// @example access::<(int, int), int><0>((1, 2))    // 1
-#op(':op/access')
+#op('std:op/access')
 with <constas at: int>
 export func access::<T, U>(x: T) => U
 
@@ -1049,7 +1049,7 @@ export func access::<T, U>(x: T) => U
 /// the type to know what it does is what the node kinds were.
 /// @pure
 /// @example access_key::<{ x: int, y: int }, int><'y'>({ x: 1, y: 2 })    // 2
-#op(':op/access_key')
+#op('std:op/access_key')
 with <constas key: string>
 export func access_key::<T, U>(x: T) => U
 
@@ -1075,7 +1075,7 @@ export type Range = { start: int?, stop: int?, step: int }
 /// requires.
 /// @fails fault `InvalidArgument` when the step is 0
 /// @example to_range(1, 5, 1)->to_array()    // [1, 2, 3, 4]
-#op(':range/to_range')
+#op('std:range/to_range')
 export func to_range(start: int, stop: int, step: int) => Range panic
 
 /// The integers of a step as the value of the range type: `start`, `start + step`, ... up to, not
@@ -1087,7 +1087,7 @@ export func to_range(start: int, stop: int, step: int) => Range panic
 /// @fails fault `InvalidArgument` when the step is 0
 /// @example range(0, 10, 3)->to_array()     // [0, 3, 6, 9]
 /// @example range(10, 0, -3)->to_array()    // [10, 7, 4, 1]
-#op(':struct/range')
+#op('std:struct/range')
 export func range(start: int, end: int, step: int) => Range panic
 
 /// The integers of r as an array: the conversion from a range to the array it is not, and the only
@@ -1279,7 +1279,7 @@ export func operator for(r: Range) => int.. {
 /// written.
 /// @fails fault `IndexOutOfRange` when the array is empty
 /// @example last([1, 2, 3])    // 3
-#op(':struct/last_arr')
+#op('std:struct/last_arr')
 export func last::<T>(xs: T[]) => T panic
 
 /// The part of x from start up to, not including, end along one axis, taking every step-th
@@ -1290,14 +1290,14 @@ export func last::<T>(xs: T[]) => T panic
 /// value. The last element is `last(x)` and the length of an axis `dim(x, axis)`.
 /// @fails fault `IndexOutOfRange` when a bound lies outside the axis; fault `InvalidArgument` when the step is 0
 /// @example [1, 2, 3, 4]->slice<0, 1, 3>    // [2, 3]
-#op(':op/slice_sub')
+#op('std:op/slice_sub')
 with <axis: int, start: int, end: int, step: int = 1>
 export func slice::<T>(x: T[]) => T[] panic
 
 /// The same slice of a string, by code point: a string has the one axis 0, and the result is a
 /// string. `'中文字'[1..3]` and `'中文字'->slice<0, 1, 3>` are both `'文字'`.
 /// @example 'hello'->slice<0, 1, 4>    // 'ell'
-#op(':op/slice_str')
+#op('std:op/slice_str')
 with <axis: int, start: int, end: int, step: int = 1>
 export func slice(x: string) => string panic
 
@@ -1305,26 +1305,26 @@ export func slice(x: string) => string panic
 /// `b[1..3]` and `b->slice<0, 1, 3>` are the same bytes.
 /// @example encode('hello')->slice<0, 1, 4>    // the bytes of 'ell'
 /// @example-fragment the example names `encode`, which is `bytes`'s, and a doc example is compiled with this module's names only
-#op(':op/slice_bytes')
+#op('std:op/slice_bytes')
 with <axis: int, start: int, end: int, step: int = 1>
 export func slice(x: Bytes) => Bytes panic
 
 /// The elements of xs followed by those of ys, as a new array.
 /// @example concat([1], [2, 3])    // [1, 2, 3]
-#op(':struct/concat_arr')
+#op('std:struct/concat_arr')
 export func concat::<T>(xs: T[], ys: T[]) => T[]
 
 /// Whether an element of xs equals value, by the `==` of the element type (by content for
 /// arrays, tuples and structs).
 /// @example [1, 2, 3]->contains<2>    // true
-#op(':struct/contains_arr')
+#op('std:struct/contains_arr')
 with <value: T>
 export func contains::<T>(xs: T[]) => bool
 
 /// Whether sub occurs in the string s (bytes are compared). The empty string occurs in every
 /// string.
 /// @example 'hello'->contains<'ell'>    // true
-#op(':struct/contains_str')
+#op('std:struct/contains_str')
 with <sub: string>
 export func contains(s: string) => bool
 
@@ -1332,7 +1332,7 @@ export func contains(s: string) => bool
 /// Three or more arrays (`zip(xs, ys, zs)`) give tuples of that many elements.
 /// @fails fault `InvalidArgument` when the lengths differ
 /// @example zip([1, 2], ['a', 'b'])    // [(1, 'a'), (2, 'b')]
-#op(':struct/zip')
+#op('std:struct/zip')
 export func zip::<...A>(...xs: ...A) => (...ElementOf<A>)[] panic
     when ...is_array::<A>()
 
@@ -1340,7 +1340,7 @@ export func zip::<...A>(...xs: ...A) => (...ElementOf<A>)[] panic
 /// to the result: `acc = acc->append<4>` (as a statement, that form grows the array in place
 /// when nothing else refers to it, which cannot be observed).
 /// @example [1, 2, 3]->append<4>    // [1, 2, 3, 4]
-#op(':struct/append_arr')
+#op('std:struct/append_arr')
 with <value: T>
 export func append::<T>(xs: T[]) => T[]
 
@@ -1406,25 +1406,23 @@ export func fold::<U, T>(xs: T[]) => U when is_array::<T[]>() {
     return loop acc = initial for x in xs do f(acc, x)
 }
 
-/// The elements xs[lo] to xs[hi - 1] combined by op as a balanced tree: the two halves are combined
-/// on their own and then combined. The range is never empty: the call that splits the array checks
-/// that before it splits. What `pairwise_fold` is written with.
-func pairwise_fold_between::<T>(xs: T[], op: (a: T, b: T) => T, lo: int, hi: int) => T {
-    return if hi - lo == 1 then xs[lo] else op(
-        pairwise_fold_between(xs, op, lo, lo + (hi - lo) / 2),
-        pairwise_fold_between(xs, op, lo + (hi - lo) / 2, hi)
+/// The elements xs[lo] to xs[hi - 1] combined by op as a balanced tree: the two halves are reduced
+/// on their own and then combined, an empty range gives unit. What `reduce` is written with.
+func reduce_between::<T>(xs: T[], op: (a: T, b: T) => T, unit: T, lo: int, hi: int) => T {
+    return if hi - lo == 0 then unit else if hi - lo == 1 then xs[lo] else op(
+        reduce_between(xs, op, unit, lo, lo + (hi - lo) / 2),
+        reduce_between(xs, op, unit, lo + (hi - lo) / 2, hi)
     )
 }
 
 /// The elements combined by op as a balanced tree the number of elements fixes: the two halves of
-/// the array are combined on their own and then combined. The tree is the same on every back end,
-/// so the result is, floats included; op need not be associative, and the result then differs from
-/// the left to right of `fold`. The calls on the two halves do not depend on each other.
-/// A pairwise fold has no initial value, so an array of no elements has no result.
-/// @fails fault `InvalidArgument` when the array has no elements.
-/// @example pairwise_fold([1, 2, 3, 4], func (a: int, b: int) => int { a + b })    // 10
-export func pairwise_fold::<T>(xs: T[], op: (a: T, b: T) => T) => T when is_array::<T[]>() {
-    return if len(xs) == 0 then fail('InvalidArgument', 'a pairwise fold over no elements') else pairwise_fold_between(xs, op, 0, len(xs))
+/// the array are reduced on their own and then combined, and an empty array gives unit. The tree is
+/// the same on every back end, so the result is, floats included; op need not be associative, and
+/// the result then differs from the left to right of `fold`. The calls on the two halves do not
+/// depend on each other.
+/// @example reduce([1, 2, 3, 4], func (a: int, b: int) => int { a + b }, 0)    // 10
+export func reduce::<T>(xs: T[], op: (a: T, b: T) => T, unit: T) => T when is_array::<T[]>() {
+    return reduce_between(xs, op, unit, 0, len(xs))
 }
 
 /// Calls f for every element, in order.
@@ -1450,7 +1448,7 @@ export func foreach::<T>(xs: T[]) => void when is_array::<T[]>() {
 /// it is the empty string: the kind alone says what went wrong.
 /// @fails fault `Kind` with the message, which `attempt` isolates
 /// @example fail('BadLimit', 'the limit must be positive')
-#op(':op/fail')
+#op('std:op/fail')
 export func fail(kind: string, message: string = '') => never panic
 
 /// The function f with the faults of its calls turned into error values: `attempt(f)` takes the
@@ -1463,7 +1461,7 @@ export func fail(kind: string, message: string = '') => never panic
 /// @fails fault `DivisionByZero` and every other fault of a call of f: the call gives an error value whose kind is the fault's name, with the fault's message and position; an error value f itself returns is handed on unchanged
 /// @example attempt(func (x: int) { 10 / x })(2) !! -1    // 5
 /// @example attempt(func (x: int) { 10 / x })(0) !! -1    // -1: the division fault becomes an error value
-#op(':mark/attempt')
+#op('std:mark/attempt')
 export func attempt::<F>(f: F) => F!
 
 // ---- Map<K, V> and Set<T> ---------------------------------------------------------------------
@@ -1475,97 +1473,97 @@ export func attempt::<F>(f: F) => F!
 /// string and array declarations above give their one parameter: the position means the value
 /// whose length is asked for, whatever its type.
 /// @example len([('a', 1), ('b', 2)] as Map<string, int>)    // 2
-#op(':coll/len')
+#op('std:coll/len')
 export func len::<C>(x: C) => int when is_map::<C>() || is_set::<C>()
 
 /// The value stored under key, or null when the map has no such key. `m[key]` is the same lookup.
 /// @example ([('a', 1)] as Map<string, int>)->get<'z'> ?? 0    // 0 when the map has no 'z'
-#op(':coll/map_get')
+#op('std:coll/map_get')
 with <key: K>
 export func get::<K, V>(m: Map<K, V>) => V?
 
 /// The value stored under key, or fallback when the map has no such key.
 /// @example ([('a', 1)] as Map<string, int>)->get_or<'z', -1>    // -1 when the map has no 'z'
-#op(':coll/map_get_or')
+#op('std:coll/map_get_or')
 with <key: K, fallback: V>
 export func get_or::<K, V>(m: Map<K, V>) => V
 
 /// A map with value stored under key; an existing entry of that key is replaced. m is unchanged.
 /// @example ([('a', 1), ('b', 2)] as Map<string, int>)->put<'c', 3>    // {a: 1, b: 2, c: 3}
-#op(':coll/map_put')
+#op('std:coll/map_put')
 with <key: K, value: V>
 export func put::<K, V>(m: Map<K, V>) => Map<K, V>
 
 /// A map without the entry of key, or a set without the element; a key or element that is not there changes nothing. The argument is unchanged.
 /// @example ([('a', 1), ('b', 2)] as Map<string, int>)->remove<'a'>    // {b: 2}
-#op(':coll/remove')
+#op('std:coll/remove')
 with <key: K>
 export func remove::<K, V>(c: Map<K, V>) => Map<K, V>
-#op(':coll/remove')
+#op('std:coll/remove')
 with <key: K>
 export func remove::<K>(c: Set<K>) => Set<K>
 
 /// Whether a map has an entry of key. (A set is asked with `contains`.)
 /// @example ([('a', 1)] as Map<string, int>)->has<'a'>    // true
-#op(':coll/has')
+#op('std:coll/has')
 with <key: K>
 export func has::<K, V>(c: Map<K, V>) => bool
 
 /// The keys of a map, in ascending order.
 /// @example keys([('b', 2), ('a', 1)] as Map<string, int>)    // [a, b]
-#op(':coll/keys')
+#op('std:coll/keys')
 export func keys::<K, V>(m: Map<K, V>) => K[]
 
 /// The values of a map, in the ascending order of their keys.
 /// @example values([('b', 2), ('a', 1)] as Map<string, int>)    // [1, 2]
-#op(':coll/map_values')
+#op('std:coll/map_values')
 export func values::<K, V>(m: Map<K, V>) => V[]
 
 /// The entries of a map as (key, value) tuples, in ascending order of the keys.
 /// @example items([('b', 2), ('a', 1)] as Map<string, int>)    // [(a, 1), (b, 2)]
-#op(':coll/map_items')
+#op('std:coll/map_items')
 export func items::<K, V>(m: Map<K, V>) => (K, V)[]
 
 /// The elements of a set as an array, in ascending order. The collection is `m`, the name the
 /// map declaration above gives its one parameter: the position means the collection whose items
 /// are listed.
 /// @example items([3, 1, 2] as Set<int>)    // [1, 2, 3]
-#op(':coll/set_items')
+#op('std:coll/set_items')
 export func items::<T>(m: Set<T>) => T[]
 
 /// A map with the entries of both maps; for a key in both, the entry of other is taken. Neither argument is changed.
 /// @example merge([('a', 1), ('b', 2)] as Map<string, int>, [('b', 20), ('c', 30)] as Map<string, int>)    // {a: 1, b: 20, c: 30}
-#op(':coll/merge')
+#op('std:coll/merge')
 export func merge::<K, V>(m: Map<K, V>, other: Map<K, V>) => Map<K, V>
 
 /// Whether value is an element of the set.
 /// @example ([1, 2, 3] as Set<int>)->contains<9>    // false
-#op(':coll/set_contains')
+#op('std:coll/set_contains')
 with <value: T>
 export func contains::<T>(s: Set<T>) => bool
 
 /// A set with value added; s is unchanged.
 /// @example ([1, 2, 3] as Set<int>)->add<9>    // {1, 2, 3, 9}
-#op(':coll/set_add')
+#op('std:coll/set_add')
 with <value: T>
 export func add::<T>(s: Set<T>) => Set<T>
 
 /// The set of the elements that are in either set.
 /// @example union([1, 2, 3] as Set<int>, [3, 4] as Set<int>)    // {1, 2, 3, 4}
-#op(':coll/set_union')
+#op('std:coll/set_union')
 export func union::<T>(s: Set<T>, other: Set<T>) => Set<T>
 
 /// The set of the elements that are in both sets.
 /// @example intersect([1, 2, 3] as Set<int>, [3, 4] as Set<int>)    // {3}
-#op(':coll/set_intersect')
+#op('std:coll/set_intersect')
 export func intersect::<T>(s: Set<T>, other: Set<T>) => Set<T>
 
 /// The set of the elements of s that are not in other.
 /// @example difference([1, 2, 3] as Set<int>, [3, 4] as Set<int>)    // {1, 2}
-#op(':coll/set_difference')
+#op('std:coll/set_difference')
 export func difference::<T>(s: Set<T>, other: Set<T>) => Set<T>
 
 /// Whether every element of s is an element of other.
 /// @example is_subset([1, 2] as Set<int>, [1, 2, 3] as Set<int>)    // true
-#op(':coll/set_is_subset')
+#op('std:coll/set_is_subset')
 export func is_subset::<T>(s: Set<T>, other: Set<T>) => bool

@@ -93,7 +93,7 @@ def main() -> int:
             check(ref_code == 0, f"nvm exit code 0 (got {ref_code})")
             check(len(ref_lines) > 0, f"nvm trace has effect lines (got {len(ref_lines)})")
             check([l["seq"] for l in ref_lines] == list(range(len(ref_lines))), "seq counts from 0")
-            check(all(l["uri"] == ":io/println" and l["stage"] == "run" and l["origin"]
+            check(all(l["uri"] == "std:io/println" and l["stage"] == "run" and l["origin"]
                       and l["origin"]["file"].replace("\\", "/").endswith("05_effect_order/program.cml")
                       and len(l["payload_sha1"]) == 40 for l in ref_lines),
                   "every line: println, stage run, origin in the program, sha1 payload")
@@ -169,7 +169,7 @@ def main() -> int:
                 # a write to one of the program's own variables a value. What is asserted is the
                 # whole list, and it names the println this case still requires: an empty trace
                 # would satisfy "no store" and say nothing about the trace.
-                check(uris == [":io/println"],
+                check(uris == ["std:io/println"],
                       f"{passes}: the println is traced and nothing else is (got {uris})")
         else:
             raise SystemExit(f"unknown mode: {mode}")

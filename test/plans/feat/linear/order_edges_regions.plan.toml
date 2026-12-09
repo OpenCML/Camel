@@ -191,6 +191,6 @@ assert(onBrch.length === 0, `expected no order edge on a BRCH, got ${onBrch.leng
 // own statements stay ordered with each other, and that no edge of that kind crosses a border.
 const inside = edges.filter((edge) => edge.inControl && edge.sameControl)
 assert(inside.length === 1, `expected the statements inside a control region to stay ordered, got ${inside.length} order edge(s) inside one: ${inside.map((edge) => edge.from + ' -> ' + edge.to).join(', ')}`)
-assert(inside[0].from === ':io/println' && inside[0].to === ':io/println', `the order edge inside the arm is ${inside[0].from} -> ${inside[0].to}, not the two prints of the arm`)
+assert(inside[0].from === 'std:io/println' && inside[0].to === 'std:io/println', `the order edge inside the arm is ${inside[0].from} -> ${inside[0].to}, not the two prints of the arm`)
 }
 """

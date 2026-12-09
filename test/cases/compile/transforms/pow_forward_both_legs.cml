@@ -14,7 +14,7 @@
 //     exponent's term dropped answers the value `27.0` instead. The second route here is the
 //     library's `vjp` (`transpose . split . jvp`, whose reverse law is `pow_t`), **not** the
 //     engine: `with_grad` refuses a varying exponent, and the refusal is the reading that put the
-//     library on this group -- `Derivative of ':op/pow_d' requires a constant exponent. The pass
+//     library on this group -- `Derivative of 'std:op/pow_d' requires a constant exponent. The pass
 //     gave up without a diagnostic` (the case cannot call it and stay green; the sentence is
 //     quoted, not pinned).
 //

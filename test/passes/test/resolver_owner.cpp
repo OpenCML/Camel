@@ -70,7 +70,7 @@ using camel::core::type::Type;
 
 /// The URI the prelude's declaration of `to_range` gives the rule, and the operator's own name:
 /// asked in both spellings so the reading does not depend on which one a group publishes under.
-constexpr std::string_view kToRangeUris[] = {"to_range", ":range/to_range"};
+constexpr std::string_view kToRangeUris[] = {"to_range", "std:range/to_range"};
 
 /// The rule a context answers for `to_range`, or null.
 std::shared_ptr<FuncTypeResolver> ruleOf(const context_ptr_t &context) {

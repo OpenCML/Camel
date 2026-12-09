@@ -52,7 +52,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::ValueWithNoDerivativeRule"
 expect_diagnostic_line = 13
-expect_output_contains = ["' takes a differentiable value through its with parameter ", ":coll/map_get_or", "with parameter 2 (counting from 1)", "of type 'float'", "no derivative rule is registered for it"]
+expect_output_contains = ["' takes a differentiable value through its with parameter ", "std:coll/map_get_or", "with parameter 2 (counting from 1)", "of type 'float'", "no derivative rule is registered for it"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
@@ -136,13 +136,13 @@ const valueWith = ops.filter((o) => o.with !== 0).map((o) => ({
 // 'refused' has no rule and the backward pass refuses at the operator, naming the parameter;
 // 'no-channel' has a result with no tangent (a bool, a collection), so nothing can be lost;
 const handled = {
-  ':struct/append_arr': 'rule',
-  ':struct/append_arr_owned': 'rule',
-  ':struct/contains_arr': 'no-channel',
-  ':coll/map_get_or': 'refused',
-  ':coll/map_put': 'refused-at-construction',
-  ':coll/set_add': 'refused-at-construction',
-  ':coll/set_contains': 'no-channel',
+  'std:struct/append_arr': 'rule',
+  'std:struct/append_arr_owned': 'rule',
+  'std:struct/contains_arr': 'no-channel',
+  'std:coll/map_get_or': 'refused',
+  'std:coll/map_put': 'refused-at-construction',
+  'std:coll/set_add': 'refused-at-construction',
+  'std:coll/set_contains': 'no-channel',
   // The one `with` argument is a type, not a value: the node makes a cell of that type with
   // nothing in it, so there is no value here for a gradient to come back to.
 }

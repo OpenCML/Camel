@@ -30,7 +30,7 @@ func opText(n: Node) => string spelling {
 // The pure arithmetic of the body, in the graph's own order. Picking one of them by an index the
 // program computes is the point: `eval` is handed a node value, not a spelling.
 func arith(g: Graph) => Node[] spelling {
-    return nodes(g)->filter<func (n: Node) => bool opText(n) == ':op/mul_l' || opText(n) == ':op/add_l'>
+    return nodes(g)->filter<func (n: Node) => bool opText(n) == 'std:op/mul_l' || opText(n) == 'std:op/add_l'>
 }
 
 // Folds the `which`-th arithmetic node and makes the function give that value, then runs the result:

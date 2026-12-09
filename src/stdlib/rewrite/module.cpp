@@ -3057,24 +3057,24 @@ class RefEvaluator {
         // reduced-precision types have stems of their own -- `_bf` for bfloat16, `_f6` for float16
         // (src/builtin/modules/globals.cpp) -- so a rule instantiated at bf16 or f16 is read
         // exactly as one at f32 or f64 is. `_f` is f32's stem and `_d` is f64's.
-        if (uri == ":op/add_f" || uri == ":op/add_d" || uri == ":op/add_bf" ||
-            uri == ":op/add_f6") {
+        if (uri == "std:op/add_f" || uri == "std:op/add_d" || uri == "std:op/add_bf" ||
+            uri == "std:op/add_f6") {
             return binary([](WideReal a, WideReal b) { return a + b; });
         }
-        if (uri == ":op/sub_f" || uri == ":op/sub_d" || uri == ":op/sub_bf" ||
-            uri == ":op/sub_f6") {
+        if (uri == "std:op/sub_f" || uri == "std:op/sub_d" || uri == "std:op/sub_bf" ||
+            uri == "std:op/sub_f6") {
             return binary([](WideReal a, WideReal b) { return a - b; });
         }
-        if (uri == ":op/mul_f" || uri == ":op/mul_d" || uri == ":op/mul_bf" ||
-            uri == ":op/mul_f6") {
+        if (uri == "std:op/mul_f" || uri == "std:op/mul_d" || uri == "std:op/mul_bf" ||
+            uri == "std:op/mul_f6") {
             return binary([](WideReal a, WideReal b) { return a * b; });
         }
-        if (uri == ":op/div_f" || uri == ":op/div_d" || uri == ":op/div_bf" ||
-            uri == ":op/div_f6") {
+        if (uri == "std:op/div_f" || uri == "std:op/div_d" || uri == "std:op/div_bf" ||
+            uri == "std:op/div_f6") {
             return binary([](WideReal a, WideReal b) { return a / b; });
         }
-        if (uri == ":op/neg_f" || uri == ":op/neg_d" || uri == ":op/neg_bf" ||
-            uri == ":op/neg_f6") {
+        if (uri == "std:op/neg_f" || uri == "std:op/neg_d" || uri == "std:op/neg_bf" ||
+            uri == "std:op/neg_f6") {
             return unary([](WideReal a) { return -a; });
         }
         if (uri == "math:sqrt") {

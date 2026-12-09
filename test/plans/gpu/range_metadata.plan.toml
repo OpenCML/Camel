@@ -23,7 +23,7 @@ args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", "std::fvm"]
 cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
-expect_stderr_contains = ["GpuScopeUnsupported", "':struct/range'"]
+expect_stderr_contains = ["GpuScopeUnsupported", "'std:struct/range'"]
 
 [[tests]]
 name = "rank_selects_a_device_region"
@@ -53,4 +53,4 @@ args = ["--devices", "0", "--arg", "value=-1", "${case}", "std::macro", "tiles::
 cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
-expect_stderr_contains = ["GpuScopeUnsupported", "':op/fail'"]
+expect_stderr_contains = ["GpuScopeUnsupported", "'std:op/fail'"]

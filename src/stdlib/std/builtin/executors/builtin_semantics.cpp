@@ -33,6 +33,7 @@
 
 #include "builtin.h"
 
+#include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/ops/operator_record.h"
 
@@ -85,7 +86,7 @@ uint64_t bitsOf(const NumericType &t, int value) {
 /// the sum and +0 for the difference; the product distributes over the sum; the difference is
 /// the sum of the negation.
 std::optional<BinaryAlgebra> binaryLaws(const std::string &name, const NumericType &t) {
-    const std::string sum = std::string(":op/add_") + t.suffix;
+    const std::string sum = std::string("std:op/add_") + t.suffix;
     BinaryLaw law{.element = t.type};
     if (name == "add") {
         law.commutative      = true;
@@ -122,11 +123,11 @@ std::optional<BinaryAlgebra> binaryLaws(const std::string &name, const NumericTy
 /// neutral element is left unstated for the reason the complex products leave it unstated: what
 /// this statement is for is which sum the product distributes over.
 void declareProductLaw(std::string_view suffix, TypeCode element) {
-    const std::string uri = std::string(":op/mul_") + std::string(suffix);
+    const std::string uri = std::string("std:op/mul_") + std::string(suffix);
     BinaryLaw law{.element = element};
     law.commutative      = true;
     law.exactAssociative = false;
-    law.distributesOver  = std::string(":op/add_") + std::string(suffix);
+    law.distributesOver  = std::string("std:op/add_") + std::string(suffix);
     OperatorTable::instance().declareSemantics(
         uri,
         OperatorSemantics{
@@ -139,7 +140,7 @@ void declareProductLaw(std::string_view suffix, TypeCode element) {
 void declare(
     const std::string &name, const NumericType &t, NumericSemantics numeric,
     std::optional<std::vector<FaultSpec>> faults) {
-    const std::string uri = ":op/" + name + "_" + t.suffix;
+    const std::string uri = "std:op/" + name + "_" + t.suffix;
     // An empty table is the statement "this operator can raise nothing" (the comment on
     // declareBuiltinOperatorFaults says why that is written at all). The record's `panic` states
     // the same item, from the list that names every such operator once.
@@ -182,7 +183,7 @@ NumericSemantics rounded(const NumericType &t, PermissionMask sensitiveTo, std::
  * operators.
  */
 void declareElementCalls() {
-    constexpr std::string_view uri = ":mark/isolate";
+    constexpr std::string_view uri = "std:mark/isolate";
     auto &table                    = OperatorTable::instance();
     OperatorSemantics record{.key = OperatorKey::of(uri)};
     if (const auto id = table.lookup(uri); id && table.semantics(*id) != nullptr) {
@@ -239,124 +240,124 @@ void declareBuiltinOperatorFaults() {
     static constexpr CppPanicStatement kCppPanicStatements[] = {
         // `+ - *` and negation, in every numeric type: the four scalar suffixes, the two complex
         // ones (each part rounded once in its own type) and the two boxed ones.
-        {":op/add_i", false},
-        {":op/add_l", false},
-        {":op/add_f", false},
-        {":op/add_d", false},
-        {":op/add_c", false},
-        {":op/add_z", false},
-        {":op/add_bf", false},
-        {":op/add_f6", false},
-        {":op/sub_i", false},
-        {":op/sub_l", false},
-        {":op/sub_f", false},
-        {":op/sub_d", false},
-        {":op/sub_c", false},
-        {":op/sub_z", false},
-        {":op/sub_bf", false},
-        {":op/sub_f6", false},
-        {":op/mul_i", false},
-        {":op/mul_l", false},
-        {":op/mul_f", false},
-        {":op/mul_d", false},
-        {":op/mul_c", false},
-        {":op/mul_z", false},
-        {":op/mul_bf", false},
-        {":op/mul_f6", false},
-        {":op/neg_i", false},
-        {":op/neg_l", false},
-        {":op/neg_f", false},
-        {":op/neg_d", false},
-        {":op/neg_c", false},
-        {":op/neg_z", false},
-        {":op/neg_bf", false},
-        {":op/neg_f6", false},
+        {"std:op/add_i", false},
+        {"std:op/add_l", false},
+        {"std:op/add_f", false},
+        {"std:op/add_d", false},
+        {"std:op/add_c", false},
+        {"std:op/add_z", false},
+        {"std:op/add_bf", false},
+        {"std:op/add_f6", false},
+        {"std:op/sub_i", false},
+        {"std:op/sub_l", false},
+        {"std:op/sub_f", false},
+        {"std:op/sub_d", false},
+        {"std:op/sub_c", false},
+        {"std:op/sub_z", false},
+        {"std:op/sub_bf", false},
+        {"std:op/sub_f6", false},
+        {"std:op/mul_i", false},
+        {"std:op/mul_l", false},
+        {"std:op/mul_f", false},
+        {"std:op/mul_d", false},
+        {"std:op/mul_c", false},
+        {"std:op/mul_z", false},
+        {"std:op/mul_bf", false},
+        {"std:op/mul_f6", false},
+        {"std:op/neg_i", false},
+        {"std:op/neg_l", false},
+        {"std:op/neg_f", false},
+        {"std:op/neg_d", false},
+        {"std:op/neg_c", false},
+        {"std:op/neg_z", false},
+        {"std:op/neg_bf", false},
+        {"std:op/neg_f6", false},
         // The comparisons: IEEE comparison on the float types, ordinary comparison on the rest,
         // and content comparison on strings.
-        {":op/lt_i", false},
-        {":op/lt_l", false},
-        {":op/lt_f", false},
-        {":op/lt_d", false},
-        {":op/lt_s", false},
-        {":op/lt_bf", false},
-        {":op/lt_f6", false},
-        {":op/le_i", false},
-        {":op/le_l", false},
-        {":op/le_f", false},
-        {":op/le_d", false},
-        {":op/le_s", false},
-        {":op/le_bf", false},
-        {":op/le_f6", false},
-        {":op/gt_i", false},
-        {":op/gt_l", false},
-        {":op/gt_f", false},
-        {":op/gt_d", false},
-        {":op/gt_s", false},
-        {":op/gt_bf", false},
-        {":op/gt_f6", false},
-        {":op/ge_i", false},
-        {":op/ge_l", false},
-        {":op/ge_f", false},
-        {":op/ge_d", false},
-        {":op/ge_s", false},
-        {":op/ge_bf", false},
-        {":op/ge_f6", false},
+        {"std:op/lt_i", false},
+        {"std:op/lt_l", false},
+        {"std:op/lt_f", false},
+        {"std:op/lt_d", false},
+        {"std:op/lt_s", false},
+        {"std:op/lt_bf", false},
+        {"std:op/lt_f6", false},
+        {"std:op/le_i", false},
+        {"std:op/le_l", false},
+        {"std:op/le_f", false},
+        {"std:op/le_d", false},
+        {"std:op/le_s", false},
+        {"std:op/le_bf", false},
+        {"std:op/le_f6", false},
+        {"std:op/gt_i", false},
+        {"std:op/gt_l", false},
+        {"std:op/gt_f", false},
+        {"std:op/gt_d", false},
+        {"std:op/gt_s", false},
+        {"std:op/gt_bf", false},
+        {"std:op/gt_f6", false},
+        {"std:op/ge_i", false},
+        {"std:op/ge_l", false},
+        {"std:op/ge_f", false},
+        {"std:op/ge_d", false},
+        {"std:op/ge_s", false},
+        {"std:op/ge_bf", false},
+        {"std:op/ge_f6", false},
         // Equality: numbers by value, strings and bytes by content, complex numbers part by
         // part.
-        {":op/eq_i", false},
-        {":op/eq_l", false},
-        {":op/eq_f", false},
-        {":op/eq_d", false},
-        {":op/eq_b", false},
-        {":op/eq_s", false},
-        {":op/eq_c", false},
-        {":op/eq_z", false},
+        {"std:op/eq_i", false},
+        {"std:op/eq_l", false},
+        {"std:op/eq_f", false},
+        {"std:op/eq_d", false},
+        {"std:op/eq_b", false},
+        {"std:op/eq_s", false},
+        {"std:op/eq_c", false},
+        {"std:op/eq_z", false},
         // `pow` of the scalar and complex types is the library call of the same name, which
         // returns inf or NaN outside its domain.
-        {":op/pow_i", false},
-        {":op/pow_l", false},
-        {":op/pow_f", false},
-        {":op/pow_d", false},
-        {":op/pow_c", false},
-        {":op/pow_c_i", false},
-        {":op/pow_c_l", false},
-        {":op/pow_z", false},
-        {":op/pow_z_i", false},
-        {":op/pow_z_l", false},
-        {":op/pow_bf", false},
-        {":op/pow_f6", false},
+        {"std:op/pow_i", false},
+        {"std:op/pow_l", false},
+        {"std:op/pow_f", false},
+        {"std:op/pow_d", false},
+        {"std:op/pow_c", false},
+        {"std:op/pow_c_i", false},
+        {"std:op/pow_c_l", false},
+        {"std:op/pow_z", false},
+        {"std:op/pow_z_i", false},
+        {"std:op/pow_z_l", false},
+        {"std:op/pow_bf", false},
+        {"std:op/pow_f6", false},
         // A compound assignment on a float or a complex value: the divisor is that type's own
         // division, so a zero one is an infinity or a NaN and there is no fault path (design
         // principles 7.1). Only the integer forms can fault, and they state that below.
-        {":op/assn_div_f", false},
-        {":op/assn_div_d", false},
-        {":op/assn_div_c", false},
-        {":op/assn_div_z", false},
-        {":op/assn_div_bf", false},
-        {":op/assn_div_f6", false},
+        {"std:op/assn_div_f", false},
+        {"std:op/assn_div_d", false},
+        {"std:op/assn_div_c", false},
+        {"std:op/assn_div_z", false},
+        {"std:op/assn_div_bf", false},
+        {"std:op/assn_div_f6", false},
         // Logic, and the two operators whose answer is a property of a value rather than a
         // computation over one.
-        {":op/and", false},
-        {":op/or", false},
-        {":op/not", false},
-        {":op/extent_of", false},
-        {":op/copy", false},
+        {"std:op/and", false},
+        {"std:op/or", false},
+        {"std:op/not", false},
+        {"std:op/extent_of", false},
+        {"std:op/copy", false},
         // Entering has no fault path at all, and that is the design principle it exists for: a step
         // the compiler inserts to make two types meet always succeeds (design principles 5.1). The
         // empty table says the same thing the operator's record and `Type::castEntersFrom` say.
-        {":op/enter", false},
+        {"std:op/enter", false},
         // The predicates and measures over a collection walk one and build no value.
-        {":struct/len_arr", false},
-        {":struct/len_str", false},
-        {":struct/len_bytes", false},
-        {":struct/contains_arr", false},
-        {":struct/contains_str", false},
-        {":coll/len", false},
-        {":coll/has", false},
-        {":coll/set_contains", false},
-        {":coll/eq", false},
-        {":coll/set_is_subset", false},
-        {":op/eq_bytes", false},
+        {"std:struct/len_arr", false},
+        {"std:struct/len_str", false},
+        {"std:struct/len_bytes", false},
+        {"std:struct/contains_arr", false},
+        {"std:struct/contains_str", false},
+        {"std:coll/len", false},
+        {"std:coll/has", false},
+        {"std:coll/set_contains", false},
+        {"std:coll/eq", false},
+        {"std:coll/set_is_subset", false},
+        {"std:op/eq_bytes", false},
     };
     for (const CppPanicStatement &statement : kCppPanicStatements) {
         // The table the passes read and the record's `panic`: the same answer, written once.
@@ -386,12 +387,14 @@ void declareBuiltinOperatorFaults() {
     // numbers are the ones the kernel's retired `weighted` model held, stated here -- where the
     // operator's owner says it -- instead of by comparing the letters of a URI.
     static constexpr CppCostStatement kCppCostStatements[] = {
-        {":op/div_i", 8.0},  {":op/div_l", 8.0},  {":op/div_f", 8.0},  {":op/div_d", 8.0},
-        {":op/div_c", 8.0},  {":op/div_z", 8.0},  {":op/div_bf", 8.0}, {":op/div_f6", 8.0},
-        {":op/mod_i", 8.0},  {":op/mod_l", 8.0},  {":op/mod_f", 8.0},  {":op/mod_d", 8.0},
-        {":op/mod_bf", 8.0}, {":op/mod_f6", 8.0}, {":op/mul_i", 3.0},  {":op/mul_l", 3.0},
-        {":op/mul_f", 3.0},  {":op/mul_d", 3.0},  {":op/mul_c", 3.0},  {":op/mul_z", 3.0},
-        {":op/mul_bf", 3.0}, {":op/mul_f6", 3.0},
+        {"std:op/div_i", 8.0},  {"std:op/div_l", 8.0},  {"std:op/div_f", 8.0},
+        {"std:op/div_d", 8.0},  {"std:op/div_c", 8.0},  {"std:op/div_z", 8.0},
+        {"std:op/div_bf", 8.0}, {"std:op/div_f6", 8.0}, {"std:op/mod_i", 8.0},
+        {"std:op/mod_l", 8.0},  {"std:op/mod_f", 8.0},  {"std:op/mod_d", 8.0},
+        {"std:op/mod_bf", 8.0}, {"std:op/mod_f6", 8.0}, {"std:op/mul_i", 3.0},
+        {"std:op/mul_l", 3.0},  {"std:op/mul_f", 3.0},  {"std:op/mul_d", 3.0},
+        {"std:op/mul_c", 3.0},  {"std:op/mul_z", 3.0},  {"std:op/mul_bf", 3.0},
+        {"std:op/mul_f6", 3.0},
     };
     for (const CppCostStatement &statement : kCppCostStatements) {
         camel::ops::CppRegistration registration(statement.uri);
@@ -408,29 +411,29 @@ void declareBuiltinOperatorFaults() {
     // two answers.
     static constexpr CppPanicStatement kCppPanicStatementsFaulting[] = {
         // `enum:tag` refuses a value of another tag (operators/enum.h).
-        {":enum/tag", true},
+        {"std:enum/tag", true},
         // A compound assignment on an integer divides or takes a remainder: a divisor of zero is a
         // fault, as it is for integer `/` and `%`. The float and complex forms are stated as
         // never-faulting in the list above, a zero divisor there being the IEEE infinity or NaN.
-        {":op/assn_div_i", true},
-        {":op/assn_div_l", true},
-        {":op/assn_mod_i", true},
-        {":op/assn_mod_l", true},
+        {"std:op/assn_div_i", true},
+        {"std:op/assn_div_l", true},
+        {"std:op/assn_mod_i", true},
+        {"std:op/assn_mod_l", true},
         // The generic forms the compiler emits before the numeric type is known.
-        {":op/div", true},
-        {":op/mod", true},
+        {"std:op/div", true},
+        {"std:op/mod", true},
         // A write at an index outside the array, and a member of a shape at a position it has not.
-        {":op/set_field", true},
-        {":op/set_index", true},
-        {":op/set_index_in_place", true},
+        {"std:op/set_field", true},
+        {"std:op/set_index", true},
+        {"std:op/set_index_in_place", true},
         // The tangent arrays autodiff inserts (operators/struct.cpp): a scatter whose index is out
         // of the array is a fault.
-        {":tangent/add_arr", true},
-        {":tangent/init_arr", true},
-        {":tangent/last_arr", true},
-        {":tangent/scatter_slice_arr", true},
-        {":tangent/zeros_arr", true},
-        {":tangent/zeros_n", true},
+        {"std:tangent/add_arr", true},
+        {"std:tangent/init_arr", true},
+        {"std:tangent/last_arr", true},
+        {"std:tangent/scatter_slice_arr", true},
+        {"std:tangent/zeros_arr", true},
+        {"std:tangent/zeros_n", true},
         // The shape check a call site makes on an extent (design principles 5.4): the value's
         // shape against the extents the call fixed, made where the call runs. It states `panic`
         // because it exists only where the two static types do not settle the question -- there is
@@ -442,14 +445,14 @@ void declareBuiltinOperatorFaults() {
         // takes of both: the check follows the kernel's call into the class that declares
         // `Type::castSlotFrom` and reaches the raise in that class's overrides, so both read as
         // `panic` kept -- see "the second reading" in the check's header.
-        {":op/refine_extent", true},
+        {"std:op/refine_extent", true},
     };
     // The one operator whose fault is a shape rather than an operand's value: the check a call site
     // makes on an extent fails when the value's shape is not the one the call fixed, and nothing
     // else about it fails (`FaultKind::ShapeMismatch`, the value being operand 0). The read-back in
     // the loop below is what says the record agrees with the table that a call can fault; this
     // states *how*.
-    table.declareFaults(":op/refine_extent", {{FaultKind::ShapeMismatch, 0}});
+    table.declareFaults("std:op/refine_extent", {{FaultKind::ShapeMismatch, 0}});
     for (const CppPanicStatement &statement : kCppPanicStatementsFaulting) {
         camel::ops::CppRegistration registration(statement.uri, statement.panic);
         camel::ops::Registry::instance().registerOperator(registration);
@@ -469,7 +472,7 @@ void declareBuiltinOperatorFaults() {
     // has already been read (`src/builtin/operators/tagged.cpp`). The fault is of no operand's
     // value -- it is the absence of one -- and it is the compiler's own error, so it names no
     // arithmetic kind.
-    table.declareFaults(":op/tag_unwrap", {{FaultKind::Other, 0}});
+    table.declareFaults("std:op/tag_unwrap", {{FaultKind::Other, 0}});
     // The operators written to see a failure and decide for it: `!!`'s two halves
     // (`:op/tag_is_error` reads which arm a `T!` is, `:op/tag_error_value` the payload of an ok)
     // and `case error`'s (`:op/tag_error_info` reads the error). One declaration here, where the
@@ -477,7 +480,7 @@ void declareBuiltinOperatorFaults() {
     // carries a failure does not execute unless its operator says it was written for one
     // (camel/execute/operator_call.h, `faultAmongInputs`).
     for (const std::string_view reader :
-         {":op/tag_is_error", ":op/tag_error_value", ":op/tag_error_info"}) {
+         {"std:op/tag_is_error", "std:op/tag_error_value", "std:op/tag_error_info"}) {
         table.declareHandlesFaults(reader);
     }
 }
@@ -598,7 +601,8 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
         if (!storesIntoCell(name)) {
             continue;
         }
-        const std::string uri       = ":" + std::string(name);
+        const std::string uri =
+            std::string(camel::core::kCoreOperatorProtocol) + ":" + std::string(name);
         const std::string_view rest = name.substr(std::string_view("op/assn").size());
         // Writing a variable is not an effect (design principles 3.1 and 3.5):
         // the cell is one of the program's own variables, so an assignment is
@@ -620,7 +624,7 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
     // The in-place element set of a path assignment: it changes the array it was given
     // and returns it, whole.
     table.declareResources(
-        ":op/set_index_in_place",
+        "std:op/set_index_in_place",
         ResourceSpec{
             .accesses = {operandAccess(ResourceClass::Object, 0, AccessMode::ReadModifyWrite)},
             .result   = ResultAlias{.kind = ResultAlias::Kind::Same, .operand = 0}});
@@ -629,7 +633,7 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
     // standard error and standard input all reach the person at the terminal, so a writer of any
     // of them names the one resource, and the order the writes are written in is the order they
     // reach that person.
-    for (const char *uri : {":io/print", ":io/println"}) {
+    for (const char *uri : {"std:io/print", "std:io/println"}) {
         table.declareResources(
             uri,
             ResourceSpec{
@@ -637,12 +641,15 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
                 .externalEffect = true});
     }
     table.declareResources(
-        ":io/eprintln",
+        "std:io/eprintln",
         ResourceSpec{
             .accesses       = {ambientAccess("console", AccessMode::Write)},
             .externalEffect = true});
     for (const char *uri :
-         {":profiler/begin", ":profiler/end", ":profiler/instant", ":profiler/enable"}) {
+         {"std:profiler/begin",
+          "std:profiler/end",
+          "std:profiler/instant",
+          "std:profiler/enable"}) {
         table.declareResources(
             uri,
             ResourceSpec{
@@ -663,7 +670,7 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
     // read and never written. Reads are dependencies and not effects, so the call is ordered by the
     // values it gives -- and it is not pure, because those values change without an argument
     // changing (design principles 3.3: an observer of a counter the program does not own).
-    table.declareResources(":op/mem_blocks", externalAmbient("mm", AccessMode::Read));
+    table.declareResources("std:op/mem_blocks", externalAmbient("mm", AccessMode::Read));
     // `:macro/cmp` is pure and declared in the pure list of `registerBuiltinOperatorTraits`: its
     // executor answers the null slot and the compiler makes no node of it
     // (src/compile/gct/builder.cpp, `ReservedDataOp::Comp`), and the two operands are function
@@ -673,7 +680,7 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
     // is the first ordinary operand (operator_semantics.h, `ElementCalls`, and the resolver of the
     // marked call in tagged.cpp).
     table.declareResources(
-        ":mark/isolate",
+        "std:mark/isolate",
         ResourceSpec{
             .result          = ResultAlias{.kind = ResultAlias::Kind::Unknown},
             .functionOperand = ResourceBinding{.kind = ResourceBinding::Kind::Norm}});

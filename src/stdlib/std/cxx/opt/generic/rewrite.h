@@ -310,7 +310,7 @@ bool readsNoWrittenSlot(const camel::runtime::GraphTransaction &transaction, gc_
  * is what keeps 3.3 true for every graph the builder writes. The shape this answers is measured and
  * not hypothetical: `std::opt` over test/cases/opt/effects/dce_effect_under_pure_arithmetic.cml
  * draws it. Without the gate, the commit refuses the graph -- "effect node 1
- * (':io/println') with neither a read of its value nor a place in its chain".
+ * ('std:io/println') with neither a read of its value nor a place in its chain".
  */
 gc_node_ref_t keepThroughValue(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t removed, gc_node_ref_t value,

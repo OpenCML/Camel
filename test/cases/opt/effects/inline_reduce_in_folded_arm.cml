@@ -11,7 +11,7 @@
  * wait, and the commit dissolved it as "plain forwarding" -- which it was not, because that gate was
  * the last reader of the reduce. The pass then failed the graph with
  *
- *     graph 'main' has effect node 36 (':mark/reduce_arr') with neither a read of its value nor a
+ *     graph 'main' has effect node 36 ('std:mark/reduce_arr') with neither a read of its value nor a
  *     place in its chain
  *
  * Pipeline: std::cxx::inline std::cxx::fold

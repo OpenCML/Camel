@@ -1,5 +1,5 @@
 /**
- * The conversion `f32(x: float)` -- the operator `:op/dtof` -- inside a batched body.
+ * The conversion `f32(x: float)` -- the operator `std:op/dtof` -- inside a batched body.
  *
  * `f32(c)` converts the captured `float` to `f32`, and the conversion is a primitive like any other:
  * it has a source type and a destination type, and batching it is the conversion of each element of

@@ -39,8 +39,8 @@ func countOf::<F>(p: F, function: string, operator: string) => int spelling {
 }
 
 export func report::<F>(p: F) => F! spelling sync {
-    println('combine', countOf(p, 'combine', ':op/add_d'), countOf(p, 'combine', ':op/mul_d'))
-    println('double', countOf(p, 'double', ':op/add_d'), countOf(p, 'double', ':op/mul_d'))
+    println('combine', countOf(p, 'combine', 'std:op/add_d'), countOf(p, 'combine', 'std:op/mul_d'))
+    println('double', countOf(p, 'double', 'std:op/add_d'), countOf(p, 'double', 'std:op/mul_d'))
     return p
 }
 

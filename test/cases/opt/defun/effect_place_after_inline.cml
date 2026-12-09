@@ -5,7 +5,7 @@
 // that call into the arm. The `println` written after the call stood in the arm's chain only by
 // waiting on the arm's exit GATE, and the splice that hands the call's place on replaced every wait
 // that gate had with the new place -- the print lost the only edge that made it run, and the commit
-// refused the graph with `effect node N (':io/println') with neither a read of its value nor a place
+// refused the graph with `effect node N ('std:io/println') with neither a read of its value nor a place
 // in its chain`. The recipe below is the shortest one that reaches the splice: the pass chain is
 // named so the splice is read on its own, without the optimizer's later stages.
 //

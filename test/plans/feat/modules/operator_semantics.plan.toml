@@ -108,13 +108,13 @@ const expect = {
   'tensor:reshape': ['exact', undefined, []],
   'tensor:transpose': ['exact', undefined, []],
   'tensor:permute': ['exact', undefined, []],
-  ':op/add_i': ['exact', undefined, []],
-  ':op/add_d': ['correctly_rounded', 'f64', ['reassociate', 'contract', 'change_precision', 'finite_math']],
-  ':op/mul_f': ['correctly_rounded', 'f32', ['reassociate', 'contract', 'change_precision', 'finite_math']],
-  ':op/div_d': ['correctly_rounded', 'f64', ['approx_math', 'change_precision', 'finite_math']],
-  ':op/div_l': ['exact', undefined, []],
-  ':op/neg_d': ['exact', 'f64', ['finite_math']],
-  ':op/lt_d': ['exact', 'f64', ['finite_math']],
+  'std:op/add_i': ['exact', undefined, []],
+  'std:op/add_d': ['correctly_rounded', 'f64', ['reassociate', 'contract', 'change_precision', 'finite_math']],
+  'std:op/mul_f': ['correctly_rounded', 'f32', ['reassociate', 'contract', 'change_precision', 'finite_math']],
+  'std:op/div_d': ['correctly_rounded', 'f64', ['approx_math', 'change_precision', 'finite_math']],
+  'std:op/div_l': ['exact', undefined, []],
+  'std:op/neg_d': ['exact', 'f64', ['finite_math']],
+  'std:op/lt_d': ['exact', 'f64', ['finite_math']],
 }
 for (const [uri, [cls, compute, sensitive]] of Object.entries(expect)) {
   const op = byUri.get(uri)
@@ -134,8 +134,8 @@ for (const [uri, [cls, compute, sensitive]] of Object.entries(expect)) {
 }
 assert(byUri.get('tensor:exp').semantics.ulp === 2 && byUri.get('tensor:log').semantics.ulp === 2, 'exp and log are declared within 2 ulp')
 assert(byUri.get('tensor:exp').semantics.not_ieee === undefined && byUri.get('tensor:log').semantics.not_ieee === undefined, 'exp and log keep subnormal results (no departure from IEEE declared)')
-assert(JSON.stringify(byUri.get(':op/div_d').semantics.faults) === '[]', 'a scalar float division holds no fault: a zero divisor is the IEEE infinity or NaN (7.1)')
-assert(JSON.stringify(byUri.get(':op/add_d').semantics.faults) === '[]', 'scalar float addition never faults')
+assert(JSON.stringify(byUri.get('std:op/div_d').semantics.faults) === '[]', 'a scalar float division holds no fault: a zero divisor is the IEEE infinity or NaN (7.1)')
+assert(JSON.stringify(byUri.get('std:op/add_d').semantics.faults) === '[]', 'scalar float addition never faults')
 // matmul declares the refusals a program can see on the declared, equal-element-type signature:
 // a rank, contracted-extent or batch-broadcast mismatch, on either operand (0xFF).
 assert(JSON.stringify(byUri.get('tensor:matmul').semantics.faults) === '["shape_mismatch"]', 'matmul declares the shape mismatch it refuses')

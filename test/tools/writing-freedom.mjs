@@ -224,7 +224,7 @@ const GROUPS = {
             ['first', 'test/cases/compile/chain/pure_call_first.cml'],
             ['second', 'test/cases/compile/chain/pure_call_second.cml'],
         ],
-        disjoint: [{ from: { kind: 'FUNC' }, to: { op: ':io/println' } }],
+        disjoint: [{ from: { kind: 'FUNC' }, to: { op: 'std:io/println' } }],
     },
     chainpure_effect: {
         expect: 'differs',

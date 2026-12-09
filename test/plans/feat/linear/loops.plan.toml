@@ -168,7 +168,7 @@ assert(loops.every((l) => userState(l)), 'a zero-leaf loop state is not the empt
 // The state enters the named type by a conversion node, and that node is `:op/enter` (it was
 // `:op/cast` when this case was written): the entry of a region, `type="OPER"`, holding the
 // empty struct it enters with. Same claim, the name the graph gives it today.
-assert(lines.some((l) => l.includes('label=":op/enter"') && l.includes('value_type="Nothing"')), 'the empty struct does not enter the named type: ' + input.normalized.stdout)
+assert(lines.some((l) => l.includes('label="std:op/enter"') && l.includes('value_type="Nothing"')), 'the empty struct does not enter the named type: ' + input.normalized.stdout)
 }
 """
 timeout_ms = 20000

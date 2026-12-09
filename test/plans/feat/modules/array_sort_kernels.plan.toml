@@ -109,12 +109,12 @@ timeout_ms = 20000
 
 [[tests]]
 name = "array_sort_redeclaration"
-desc = "Two declarations of one sort name for the same element type are refused where the second is written, by name: `SemanticDiag::Redeclaration`. The per-element spelling cannot drift into this by accident — one element type has one declaration — but it is the collision that is possible in it, and a `when` could not tell the two apart anyway: their signatures are the same, so it is refused rather than left to the first declaration read."
+desc = "A test module that declares a kernel for the core's operator is refused where it is written: the declaration 'dup_sort' names 'std:op/add_i', which another module declares. The second declaration below would have been a redeclaration by name, and that refusal is unreachable here for the same reason: neither declaration belongs to this module, so neither declares an operator of it."
 kind = "negative"
 case = "../../../cases/compile/native/array_sort_redeclaration.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::Redeclaration"
-expect_diagnostic_code = "0x03000001"
-expect_output_contains = ["array_sort_redeclaration.cml:14:1", "Redeclaration of reference: 'dup_sort'"]
+expect_diagnostic_name = "SemanticDiag::NativeDeclarationForeignOperator"
+expect_diagnostic_code = "0x03000181"
+expect_output_contains = ["array_sort_redeclaration.cml:8:1", "which another module declares", "'std:op/add_i'"]
 timeout_ms = 20000

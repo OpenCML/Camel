@@ -192,14 +192,14 @@ keys = [(line.split()[1], line.split()[3]) for line in exceptions]
 check(
     keys
     == [
-        (":op/idx_arr", "index_into/2"),
-        (":op/idx_arr", "index_into_axis/3"),
-        (":op/idx_take", "index_take/2"),
-        (":op/slice_sub", "slice/6"),
-        (":op/slice_sub", "slice/5"),
-        (":op/slice_sub", "slice/4"),
-        (":op/slice_sub", "slice_stated/7"),
-        (":struct/concat_arr", "concat_arr/2"),
+        ("std:op/idx_arr", "index_into/2"),
+        ("std:op/idx_arr", "index_into_axis/3"),
+        ("std:op/idx_take", "index_take/2"),
+        ("std:op/slice_sub", "slice/6"),
+        ("std:op/slice_sub", "slice/5"),
+        ("std:op/slice_sub", "slice/4"),
+        ("std:op/slice_sub", "slice_stated/7"),
+        ("std:struct/concat_arr", "concat_arr/2"),
         ("tensor:argmax_axis", "argmax/1"),
         ("tensor:argmin_axis", "argmin/1"),
         ("tensor:max_axis", "max/1"),
@@ -219,7 +219,7 @@ check(
     f"the index's reason is that `xs[i]` is a bracket form with no token: {exceptions}",
 )
 check(
-    any(":op/mul_d" in line and "already" in line for line in exceptions),
+    any("std:op/mul_d" in line and "already" in line for line in exceptions),
     f"the product's reason is that `*/2` is already the scalar product's key: {exceptions}",
 )
 check(

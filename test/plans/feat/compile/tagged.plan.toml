@@ -994,16 +994,16 @@ const idOf = (text) => {
 }
 assert(count('type="BRCH"') === 1, 'one BRCH')
 assert(count('type="JOIN"') === 0, 'no JOIN: the branch is one node')
-assert(count('label=":op/tag_is_null"') === 1, 'one tag read')
-assert(count('label=":op/tag_null_value"') === 1, 'one value read')
-const brch = idOf('BRCH'), tag = idOf(':op/tag_is_null')
+assert(count('label="std:op/tag_is_null"') === 1, 'one tag read')
+assert(count('label="std:op/tag_null_value"') === 1, 'one value read')
+const brch = idOf('BRCH'), tag = idOf('std:op/tag_is_null')
 assert(out.includes(tag + ' -> ' + brch + ' [label="0|0", type="NORM"]'), 'the tag is the condition')
 // The branch reads the result of each arm after the condition.
 const arms = lines.filter((l) => l.includes(' -> ' + brch + ' ') && /label="0\|[1-9]"/.test(l) && l.includes('type="NORM"')).map((l) => l.trim().split(' ')[0])
 assert(arms.length === 2, 'the BRCH has two arms')
 // The arm that takes the value out has code; the other gives `b`, which is computed outside the
 // branch, and has no node of its own.
-assert(arms.filter((node) => node === idOf(':op/tag_null_value')).length === 1, 'one arm has code: the value read')
+assert(arms.filter((node) => node === idOf('std:op/tag_null_value')).length === 1, 'one arm has code: the value read')
 }
 """
 timeout_ms = 8000
@@ -1040,17 +1040,17 @@ const idOf = (text) => {
   return line.trim().split(' ')[0]
 }
 assert(count('type="BRCH"') === 1 && count('type="JOIN"') === 0, 'one branch: the one of ->')
-assert(count('label=":op/tag_throw"') === 1, 'one throw')
-assert(count('label=":op/tag_is_error"') === 1, 'one tag read')
-assert(count('label=":op/tag_error_value"') === 1, 'one value read')
-const thrown = idOf(':op/tag_throw')
+assert(count('label="std:op/tag_throw"') === 1, 'one throw')
+assert(count('label="std:op/tag_is_error"') === 1, 'one tag read')
+assert(count('label="std:op/tag_error_value"') === 1, 'one value read')
+const thrown = idOf('std:op/tag_throw')
 const next = lines.find((l) => l.trim().startsWith(thrown + ' -> '))
 assert(next, 'the thrown value is used')
 const cast = next.trim().split(' ')[2]
 // The step that makes the thrown value the exit is the entering the compiler inserts -- `:op/enter`,
 // not `:op/cast`: entering is not a conversion (design principles 5.1). The graph is the same graph:
 // the throw's value is the operand of the entering, which is the exit.
-assert(lines.some((l) => l.trim().startsWith(cast + ' [label=":op/enter"')), 'throw feeds the entering')
+assert(lines.some((l) => l.trim().startsWith(cast + ' [label="std:op/enter"')), 'throw feeds the entering')
 assert(lines.some((l) => l.trim().startsWith(cast + ' -> O') && l.includes('type="EXIT"')), 'the conversion is the exit of the graph')
 assert(out.includes('label="graph_throw_pass.cml:10:12"'), 'the position of error(...) is a constant argument')
 }
@@ -1073,7 +1073,7 @@ assert(count('type="BRCH"') === 1 && count('type="JOIN"') === 0, 'one branch')
 // A conversion is a call of `:op/cast` (plan 2.3, step 1), and the rich dump wraps its label at
   // the slash (`:op/\ncast`), so the word is what is asked for: `type="CAST"` is no longer a
   // spelling any node has, and asking for it here would pass without looking at anything.
-  assert(count(':op/tag_') === 0 && count('cast') === 0, 'no tagged operator and no cast')
+  assert(count('std:op/tag_') === 0 && count('cast') === 0, 'no tagged operator and no cast')
 }
 """
 timeout_ms = 8000
@@ -1488,8 +1488,8 @@ normalizers = ["strip_ansi", "normalize_newlines"]
 verify_script = """
 ({ input, assert }) => {
 const gir = input.normalized.stdout
-assert(gir.includes(':op/enter'), 'the graph holds no :op/enter node')
-assert(!gir.includes(':op/cast'), 'the graph holds a :op/cast node a step the compiler wrote did not make')
+assert(gir.includes('std:op/enter'), 'the graph holds no :op/enter node')
+assert(!gir.includes('std:op/cast'), 'the graph holds a :op/cast node a step the compiler wrote did not make')
 }
 """
 timeout_ms = 12000
@@ -1505,7 +1505,7 @@ normalizers = ["strip_ansi", "normalize_newlines"]
 verify_script = """
 ({ input, assert }) => {
 const gir = input.normalized.stdout
-assert(gir.includes(':op/cast'), 'the graph holds no :op/cast node for the conversion the program wrote')
+assert(gir.includes('std:op/cast'), 'the graph holds no :op/cast node for the conversion the program wrote')
 }
 """
 timeout_ms = 12000

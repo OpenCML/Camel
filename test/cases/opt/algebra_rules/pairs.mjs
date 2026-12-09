@@ -87,7 +87,7 @@ for (const name of GRAPHS) {
         // written with. `isReplaceable` is why: those three nodes -- exit, output and returned
         // value -- are not rewritten there. The assertion is the relation, not a size: the exit is
         // the operation, and the operation reads exactly the port and its constant.
-        const operation = name === 'anchor_add' ? ':op/add_l' : ':op/mul_i'
+        const operation = name === 'anchor_add' ? 'std:op/add_l' : 'std:op/mul_i'
         const constant = name === 'anchor_add' ? '0' : '1'
         const cppExit = cpp.nodes.find((n) => n.id === cpp.exit)
         assert(cppExit && cppExit.label === operation, `'${name}' on the C++ side does not exit at ${operation}: it exits at ${cppExit && cppExit.label}`)

@@ -34,7 +34,7 @@ g = graphs["detour"]
 assert len(ops(g, "upload")) == len(ops(g, "download")) == len(ops(g, "run_compiled_device")) == 2
 nodes = {n["id"]: n for n in g["nodes"]}
 calls = ops(g, "run_compiled_device")
-consumer = next(n for n in calls if nodes[incoming(g, n["id"])[0]].get("label") == ":op/fill")
+consumer = next(n for n in calls if nodes[incoming(g, n["id"])[0]].get("label") == "std:op/fill")
 producer = next(n for n in calls if n != consumer)
 packed = incoming(g, consumer["id"])[0]
 assert producer["id"] in incoming(g, packed)[1:], "resident edge must bypass host copy"

@@ -34,7 +34,7 @@ func addsIn(d: Graph, function: string) => Node[] spelling {
         name(g) == function
     }>
     return nodes(found[0])->filter<func (n: Node) => bool {
-        opText(n) == ':op/add_l'
+        opText(n) == 'std:op/add_l'
     }>
 }
 

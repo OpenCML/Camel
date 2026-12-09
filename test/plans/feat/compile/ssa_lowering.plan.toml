@@ -145,7 +145,7 @@ verify_script = """
 ({ input, assert }) => {
 const text = input.normalized.stdout
 assert(text.includes('pick') && text.includes('half'), 'the graph printer wrote no graph of the program')
-const cells = text.split(':var/').length - 1
+const cells = text.split('std:var/').length - 1
 assert(cells === 0, 'the graph holds ' + cells + ' `:var/` operator node(s), expected none')
 }
 """
@@ -164,7 +164,7 @@ kind = "behavior"
 case = "../../../cases/compile/ssa_lowering/inplace_append/arm_last_use.cml"
 args = ["${case}", "std::gir", "std::stats", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = [":struct/append_arr", "GRAPH_STATS", "\"branches\":1", "\"loops\":1"]
+expect_stdout_contains = ["std:struct/append_arr", "GRAPH_STATS", "\"branches\":1", "\"loops\":1"]
 expect_stdout_not_contains = ["assn_owned"]
 
 [[tests]]

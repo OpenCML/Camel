@@ -138,7 +138,7 @@ gc_node_ref_t resultThrough(const GCGraph *graph, gc_node_ref_t ref) {
     return ref;
 }
 
-/// The last part of a URI as a name hint: ":op/sub_l" gives "sub".
+/// The last part of a URI as a name hint: "std:op/sub_l" gives "sub".
 std::string operatorHint(std::string_view uri) {
     std::string_view tail = uri.substr(uri.find_last_of(":/") + 1);
     if (const size_t cut = tail.rfind('_');
@@ -1084,7 +1084,7 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
                 describeFunction(g),
                 uri));
     }
-    if (uri == ":op/mem_blocks") {
+    if (uri == "std:op/mem_blocks") {
         refuse(
             g,
             ref,

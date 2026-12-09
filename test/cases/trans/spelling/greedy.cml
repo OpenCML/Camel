@@ -52,7 +52,7 @@ func type_text_of(n: Node) => string {
 // Whether the node is a multiplication: the operator an `int` uses and the one a `float` uses.
 func is_multiplication(n: Node) => bool {
     let name = op_text(n)
-    return name == ':op/mul_l' || name == ':op/mul_f'
+    return name == 'std:op/mul_l' || name == 'std:op/mul_f'
 }
 
 // Whether the two nodes hold the same value of the type T.

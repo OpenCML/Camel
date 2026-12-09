@@ -48,7 +48,7 @@ export func report::<F>(p: F) => F! spelling sync {
             '{}={}'->format<opText(n), relative_cost(n)>
         }>()
     }
-    println('halve div', countOf(p, 'halve', ':op/div_d'), 'mul', countOf(p, 'halve', ':op/mul_d'))
+    println('halve div', countOf(p, 'halve', 'std:op/div_d'), 'mul', countOf(p, 'halve', 'std:op/mul_d'))
     println('halve costs', costs->join<' '>)
     return p
 }

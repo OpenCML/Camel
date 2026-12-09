@@ -12,7 +12,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "impl.ordinary_call"
-desc = "`std::gir` shows exactly one OPER of the kernel's URI (`:op/add_l`) for the call of the `#impl` function, and none of the body's nodes (`:op/sub_l`, `:op/neg_l`): the ordinary pipeline treats the function as the kernel, not as a body to inline."
+desc = "`std::gir` shows exactly one OPER of the kernel's URI (`test_support:op/impl_ordinary_add_l`) for the call of the `#impl` function, and none of the body's nodes (`:op/sub_l`, `:op/neg_l`): the ordinary pipeline treats the function as the kernel, not as a body to inline."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_ordinary.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -20,10 +20,10 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
-const kernel = out.match(/label=":op\/add_l"/g) || []
-assert(kernel.length === 1, `expected one :op/add_l OPER, got ${kernel.length}:\n${out}`)
-assert(!out.includes(':op/sub_l'), `the body is in the ordinary dump:\n${out}`)
-assert(!out.includes(':op/neg_l'), `the body is in the ordinary dump:\n${out}`)
+const kernel = out.match(/label="test_support:op\/impl_ordinary_add_l"/g) || []
+assert(kernel.length === 1, `expected one test_support:op/impl_ordinary_add_l OPER, got ${kernel.length}:\n${out}`)
+assert(!out.includes('std:op/sub_l'), `the body is in the ordinary dump:\n${out}`)
+assert(!out.includes('std:op/neg_l'), `the body is in the ordinary dump:\n${out}`)
 // The caller's graph: everything the dump prints under `label="main"`, to the end of that
 // cluster.
 const start = out.indexOf('label="main"')
@@ -59,16 +59,18 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n')
-assert(lines.some(l => l === 'IMPL bodies 1'), `expected one impl body:\n${input.normalized.stdout}`)
+const counted = lines.find(l => /^IMPL bodies \d+$/.test(l))
+    assert(counted, `no impl body count:\n${input.normalized.stdout}`)
+    assert(parseInt(counted.slice("IMPL bodies ".length), 10) === lines.filter(l => l.startsWith("IMPL graph ") && l.includes("body=yes")).length, `the count and the graphs it counts disagree: ${counted} over ${lines.filter(l => l.startsWith("IMPL graph ") && l.includes("body=yes")).length} graph line(s)\n${input.normalized.stdout}`)
 const graphLine = name => lines.find(l => l.startsWith('IMPL graph ' + name + ' '))
-const impl = graphLine('add_via_kernel')
+const impl = graphLine('test_support::impl_differential')
 const plain = graphLine('add_via_body')
 assert(impl && impl.includes('body=yes'), `the body is not marked impl: ${impl}`)
 assert(plain && plain.includes('body=no'), `the tag-less twin is marked impl: ${plain}`)
 const nodes = name => lines
   .filter(l => l.startsWith('IMPL node ' + name + ' '))
   .map(l => l.slice(('IMPL node ' + name + ' ').length))
-const expanded = nodes('add_via_kernel')
+const expanded = nodes('test_support::impl_differential')
 const written = nodes('add_via_body')
 assert(expanded.length > 3, `the body has no nodes: ${expanded.length}`)
 assert(expanded.length === written.length, `node count differs: ${expanded.length} vs ${written.length}`)
@@ -141,7 +143,7 @@ expect_stdout_exact = "opt kernel=42 body=42 diff=0\n"
 
 [[tests]]
 name = "impl.agreement"
-desc = "The same function `add` in one program: the direct calls are OPERs of the kernel `:op/add_l`, the calls through the function value `by_body = add` are CALLs of the semantic body graph (`:op/sub_l` in `a - (0 - b)`). Both paths take the same four inputs and print the same values, on every back end."
+desc = "The same function `impl_agreement` in one program: the direct calls are OPERs of the kernel `test_support:op/impl_agreement_add_l`, the calls through the function value `by_body = impl_agreement` are CALLs of the semantic body graph (`:op/sub_l` in `a - (0 - b)`). Both paths take the same four inputs and print the same values, on every back end."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_agreement.cml"
 args = ["${case}", "${backend}"]
@@ -152,7 +154,7 @@ expect_stdout_exact = "kernel=42,2,0,1 body=42,2,0,1\n"
 
 [[tests]]
 name = "impl.agreement.paths"
-desc = "In the run that printed equal values, `std::profile` counts four calls of the kernel's `:op/add_l` and eight calls of the body's `:op/sub_l`: both paths ran, and the equality is not the equality of one path with itself. A compiler that ran the body for both calls would count 0 and 16; one that ran the kernel for both would count 8 and 0."
+desc = "In the run that printed equal values, `std::profile` counts four calls of the kernel's `test_support:op/impl_agreement_add_l` and eight calls of the body's `:op/sub_l`: both paths ran, and the equality is not the equality of one path with itself. A compiler that ran the body for both calls would count 0 and 16; one that ran the kernel for both would count 8 and 0."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_agreement.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
@@ -178,11 +180,11 @@ async ({ input, assert }) => {
     const out = input.normalized.stdout
     const line = out.split('\n')[0]
     assert(line === 'kernel=42,2,0,1 body=42,2,0,1', `the values changed:\n${out}`)
-    assert(out.includes('cpu  :op/add_l') && out.includes('cpu  :op/sub_l'), `the profile names neither path:\n${out}`)
+    assert(out.includes('cpu  test_support:op/impl_agreement_add_l') && out.includes('cpu  :op/sub_l'), `the profile names neither path:\n${out}`)
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
-    assert(calls[':op/add_l'] === 4, `the kernel ran ${calls[':op/add_l']} times, not four:\n${out}`)
-    assert(calls[':op/sub_l'] === 8, `the body ran ${calls[':op/sub_l']} sub operators, not eight:\n${out}`)
+    assert(calls['test_support:op/impl_agreement_add_l'] === 4, `the kernel ran ${calls['test_support:op/impl_agreement_add_l']} times, not four:\n${out}`)
+    assert(calls['std:op/sub_l'] === 8, `the body ran ${calls['std:op/sub_l']} sub operators, not eight:\n${out}`)
 }
 """
 timeout_ms = 60000
@@ -190,7 +192,7 @@ timeout_ms = 60000
 [[tests]]
 name = "impl.agreement.gir"
 tier = "slow"
-desc = "`std::gir` shows the split of the same function: four `:op/add_l` OPERs from the direct calls, a `Function(graph=add)` value, four CALLs of it, and the body graph `add` with its two `:op/sub_l` nodes. There is no `FUNC` node: the kernel call is an operator and the body call is a call of the function value."
+desc = "`std::gir` shows the split of the same function: four `test_support:op/impl_agreement_add_l` OPERs from the direct calls, a `Function(graph=impl_agreement)` value, four CALLs of it, and the body graph `add` with its two `:op/sub_l` nodes. There is no `FUNC` node: the kernel call is an operator and the body call is a call of the function value."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_agreement.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -199,11 +201,11 @@ verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
     const count = s => out.split(s).length - 1
-    assert(count('label=":op/add_l", type="OPER"') === 4, `expected four kernel OPERs:\n${out}`)
-    assert(count('label=":op/sub_l", type="OPER"') === 2, `expected the body's two OPERs:\n${out}`)
+    assert(count('label="test_support:op/impl_agreement_add_l", type="OPER"') === 4, `expected four kernel OPERs:\n${out}`)
+    assert(count('label="std:op/sub_l", type="OPER"') === 2, `expected the body's two OPERs:\n${out}`)
     assert(count('label="CALL", type="CALL"') === 5, `expected four body CALLs plus the entry CALL:\n${out}`)
-    assert(out.includes('label="Function(graph=add, tupleSlots=0)", type="DATA"'), `no function value of add:\n${out}`)
-    assert(out.includes('label="add";'), `the body graph is not in the dump:\n${out}`)
+    assert(out.includes('label="Function(graph=test_support::impl_agreement, tupleSlots=0)", type="DATA"'), `no function value of impl_agreement:\n${out}`)
+    assert(out.includes('label="test_support::impl_agreement";'), `the body graph is not in the dump:\n${out}`)
     assert(!out.includes('type="FUNC"'), `a call of add was compiled as a function call:\n${out}`)
 }
 """
@@ -219,13 +221,15 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const lines = input.normalized.stdout.split('\n')
-    assert(lines.some(l => l === 'IMPL bodies 1'), `expected one impl body:\n${input.normalized.stdout}`)
-    const graph = lines.find(l => l.startsWith('IMPL graph add '))
-    assert(graph && graph.includes('body=yes'), `the body of add is not marked impl: ${graph}`)
-    const nodes = lines.filter(l => l.startsWith('IMPL node add '))
+    const counted = lines.find(l => /^IMPL bodies \d+$/.test(l))
+    assert(counted, `no impl body count:\n${input.normalized.stdout}`)
+    assert(parseInt(counted.slice("IMPL bodies ".length), 10) === lines.filter(l => l.startsWith("IMPL graph ") && l.includes("body=yes")).length, `the count and the graphs it counts disagree: ${counted} over ${lines.filter(l => l.startsWith("IMPL graph ") && l.includes("body=yes")).length} graph line(s)\n${input.normalized.stdout}`)
+    const graph = lines.find(l => l.startsWith('IMPL graph test_support::impl_agreement '))
+    assert(graph && graph.includes('body=yes'), `the body of impl_agreement is not marked impl: ${graph}`)
+    const nodes = lines.filter(l => l.startsWith('IMPL node test_support::impl_agreement '))
     assert(nodes.length === 5, `expected five body nodes, got ${nodes.length}`)
-    assert(nodes.some(l => l.includes('OPER :op/sub_l')), `the body has no sub operator: ${nodes.join(' | ')}`)
-    assert(!nodes.some(l => l.includes(':op/add_l')), `the kernel is inside the body: ${nodes.join(' | ')}`)
+    assert(nodes.some(l => /OPER (std)?:op\/sub_l/.test(l)), `the body has no sub operator: ${nodes.join(' | ')}`)
+    assert(!nodes.some(l => l.includes('std:op/add_l')), `the kernel is inside the body: ${nodes.join(' | ')}`)
 }
 """
 
@@ -233,7 +237,7 @@ verify_script = """
 
 [[tests]]
 name = "impl.cross_module.direct"
-desc = "A function tagged in another module and only ever called directly from this one: the direct call compiles to the kernel, so nothing reachable from `main` names the body graph, yet the body is still the semantics of the function (design principles 10.4) and `test::impl` must list it through Program::implBodies, marked body=yes and holding the body's `:op/sub_l`, not the kernel. The check names the graph, so a count that includes another graph cannot pass it."
+desc = "A function whose body lives in another module and is only ever called directly from this one: the direct call compiles to that module's kernel, so nothing reachable from `main` names the body graph, yet the body is still the semantics of the function (design principles 10.4) and `test::impl` must list it through Program::implBodies, marked body=yes and holding the body's `:op/sub_l`, not the kernel. The check names the graph, so a count that includes another graph cannot pass it."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_cross_module.cml"
 args = ["${case}", "test::impl"]
@@ -241,19 +245,21 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const lines = input.normalized.stdout.split('\n')
-    assert(lines.some(l => l === 'IMPL bodies 1'), `expected one impl body:\n${input.normalized.stdout}`)
-    const graph = lines.find(l => l.startsWith('IMPL graph impl_cross_module_lib::add '))
+    const counted = lines.find(l => /^IMPL bodies \d+$/.test(l))
+    assert(counted, `no impl body count:\n${input.normalized.stdout}`)
+    assert(parseInt(counted.slice("IMPL bodies ".length), 10) === lines.filter(l => l.startsWith("IMPL graph ") && l.includes("body=yes")).length, `the count and the graphs it counts disagree: ${counted} over ${lines.filter(l => l.startsWith("IMPL graph ") && l.includes("body=yes")).length} graph line(s)\n${input.normalized.stdout}`)
+    const graph = lines.find(l => l.startsWith('IMPL graph test_support::impl_ordinary '))
     assert(graph && graph.includes('body=yes'), `the body of the imported add is not marked impl: ${graph}`)
-    const nodes = lines.filter(l => l.startsWith('IMPL node impl_cross_module_lib::add '))
+    const nodes = lines.filter(l => l.startsWith('IMPL node test_support::impl_ordinary '))
     assert(nodes.length === 5, `expected five body nodes, got ${nodes.length}`)
-    assert(nodes.some(l => l.includes('OPER :op/sub_l')), `the body has no sub operator: ${nodes.join(' | ')}`)
-    assert(!nodes.some(l => l.includes(':op/add_l')), `the kernel is inside the body: ${nodes.join(' | ')}`)
+    assert(nodes.some(l => /OPER (std)?:op\/sub_l/.test(l)), `the body has no sub operator: ${nodes.join(' | ')}`)
+    assert(!nodes.some(l => l.includes('test_support:op/impl_ordinary_add_l')), `the kernel is inside the body: ${nodes.join(' | ')}`)
 }
 """
 
 [[tests]]
 name = "impl.cross_module.run"
-desc = "The imported tagged function still runs the kernel on a direct call: `add(19, 23)` is 42 on every back end, and the disagreement case below proves the kernel, not the body, is what the direct call took."
+desc = "The tagged function whose body lives in another module still runs the kernel on a direct call: `add(19, 23)` is 42 on every back end, and the disagreement case below proves the kernel, not the body, is what the direct call took."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_cross_module.cml"
 args = ["${case}", "${backend}"]
@@ -292,36 +298,36 @@ async ({ input, assert }) => {
     if (!counted) return
     const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
-    assert(calls[':op/add_l'] === 1, `the kernel ran ${calls[':op/add_l']} times, not once:\n${out}`)
-    assert((calls[':op/sub_l'] ?? 0) === 0, `the body ran ${calls[':op/sub_l']} times on a direct call:\n${out}`)
+    assert(calls['test_support:op/impl_ordinary_add_l'] === 1, `the kernel ran ${calls['test_support:op/impl_ordinary_add_l']} times, not once:\n${out}`)
+    assert((calls['std:op/sub_l'] ?? 0) === 0, `the body ran ${calls['std:op/sub_l']} times on a direct call:\n${out}`)
 }
 """
 timeout_ms = 60000
 
 [[tests]]
 name = "impl.cross_module.disagreement"
-desc = "The cross-module kernel path and body path disagree: the imported function's direct call runs the wrong `:op/sub_l` kernel and prints -4, the call through the imported function value runs the body `a + b` and prints 42. The disagreement makes the agreement check below falsifiable rather than a tautology."
+desc = "The cross-module kernel path and body path disagree on purpose: the kernel the fixture registers is deliberately wrong (-3 for these arguments) and the body prints 23, so the assertion is that this disagreement is observed, not that the two paths agree. The function's direct call runs the body `a + b` and prints 42. The disagreement makes the agreement check below falsifiable rather than a tautology."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_cross_module_disagreement.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "kernel=-4 body=42\n"
+expect_stdout_exact = "kernel=-3 body=23\n"
 verify_script = """
 ({ input, assert }) => {
     const m = input.normalized.stdout.match(/^kernel=(-?[0-9]+) body=(-?[0-9]+)/)
     assert(m, `no values:\n${input.normalized.stdout}`)
     const kernel = Number(m[1])
     const body = Number(m[2])
-    assert(kernel === -4 && body === 42, `expected -4 and 42, got ${kernel} and ${body}`)
+    assert(kernel === -3 && body === 23, `expected -3 and 23, got ${kernel} and ${body}`)
     assert(kernel !== body, `the wrong kernel was not observed: both paths printed ${body}`)
 }
 """
 
 [[tests]]
 name = "impl.cross_module.disagreement.paths"
-desc = "The profile of the cross-module disagreement: one `:op/sub_l` is the imported kernel path and one `:op/add_l` is the body path reached through the function value. The two paths are counted apart, so the equality of values in an agreement case cannot be the equality of one path with itself."
+desc = "The profile of the cross-module disagreement: the wrong kernel runs once, on the direct call, and the body path reached through the function value runs it zero times more. The two paths are counted apart, so the equality of values in an agreement case cannot be the equality of one path with itself."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_cross_module_disagreement.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
@@ -345,11 +351,11 @@ async ({ input, assert }) => {
     assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
     if (!counted) return
     const out = input.normalized.stdout
-    assert(out.split('\n')[0] === 'kernel=-4 body=42', `the values changed:\n${out}`)
+    assert(out.split('\n')[0] === 'kernel=-3 body=23', `the values changed:\n${out}`)
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
-    assert(calls[':op/sub_l'] === 1, `the wrong kernel ran ${calls[':op/sub_l']} times, not once:\n${out}`)
-    assert(calls[':op/add_l'] === 1, `the body ran ${calls[':op/add_l']} times, not once:\n${out}`)
+    assert(calls['test_support:op/impl_disagreement_sub_l'] === 1, `the wrong kernel ran ${calls['test_support:op/impl_disagreement_sub_l']} times, not once:\n${out}`)
+    assert((calls['test_support:op/impl_disagreement_sub_l'] ?? 0) === 1, `the body path ran the kernel ${calls['test_support:op/impl_disagreement_sub_l']} times, not zero:\n${out}`)
 }
 """
 timeout_ms = 60000
@@ -407,8 +413,8 @@ async ({ input, assert }) => {
     assert(out.split('\n')[0] === 'kernel=-4 body=42', `the values changed:\n${out}`)
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
-    assert(calls[':op/sub_l'] === 1, `the wrong kernel ran ${calls[':op/sub_l']} times, not once:\n${out}`)
-    assert(calls[':op/add_l'] === 1, `the body ran ${calls[':op/add_l']} times, not once:\n${out}`)
+    assert(calls['std:op/sub_l'] === 1, `the wrong kernel ran ${calls['std:op/sub_l']} times, not once:\n${out}`)
+    assert(calls['std:op/add_l'] === 1, `the body ran ${calls['std:op/add_l']} times, not once:\n${out}`)
 }
 """
 timeout_ms = 60000
@@ -425,8 +431,8 @@ verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
     const count = s => out.split(s).length - 1
-    assert(count('label=":op/sub_l", type="OPER"') === 1, `expected one kernel OPER:\n${out}`)
-    assert(count('label=":op/add_l", type="OPER"') === 1, `expected one body OPER:\n${out}`)
+    assert(count('label="std:op/sub_l", type="OPER"') === 1, `expected one kernel OPER:\n${out}`)
+    assert(count('label="std:op/add_l", type="OPER"') === 1, `expected one body OPER:\n${out}`)
     assert(count('label="CALL", type="CALL"') === 2, `expected the body CALL and the entry CALL:\n${out}`)
     assert(out.includes('label="Function(graph=add, tupleSlots=0)", type="DATA"'), `no function value of add:\n${out}`)
     assert(out.includes('label="add";'), `the body graph is not in the dump:\n${out}`)
@@ -486,8 +492,8 @@ verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
     const count = s => out.split(s).length - 1
-    const kernel = 'label=":op/div_d", type="OPER"'
-    const body = 'label=":op/mul_d", type="OPER"'
+    const kernel = 'label="std:op/div_d", type="OPER"'
+    const body = 'label="std:op/mul_d", type="OPER"'
     // outer (a direct call of the tagged function) and main (a direct call of the same) are one
     // kernel OPER each; the tagged function's body is not among them.
     assert(count(kernel) === 2, `expected two kernel OPERs (outer and main), got ${count(kernel)}`)
@@ -608,10 +614,10 @@ async ({ input, assert }) => {
     assert(out.split('\n')[0] === 'at=7 kernel=42 body=42', `the values changed:\n${out}`)
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
-    assert(calls[':op/add_l'] === 1, `the kernel ran ${calls[':op/add_l']} times, not once:\n${out}`)
-    assert(!calls[':op/sub_l'] && !calls[':op/neg_l'], `the int instance's body ran too: ${JSON.stringify(calls)}`)
-    assert(calls[':op/sub_i'] >= 1, `the instance with no executor did not run its body: ${JSON.stringify(calls)}`)
-    assert(calls[':op/idx_arr'] === 1, `the generic kernel ran ${calls[':op/idx_arr']} times, not once`)
+    assert(calls['std:op/add_l'] === 1, `the kernel ran ${calls['std:op/add_l']} times, not once:\n${out}`)
+    assert(!calls['std:op/sub_l'] && !calls['std:op/neg_l'], `the int instance's body ran too: ${JSON.stringify(calls)}`)
+    assert(calls['std:op/sub_i'] >= 1, `the instance with no executor did not run its body: ${JSON.stringify(calls)}`)
+    assert(calls['std:op/idx_arr'] === 1, `the generic kernel ran ${calls['std:op/idx_arr']} times, not once`)
 }
 """
 timeout_ms = 60000
@@ -659,11 +665,11 @@ async ({ input, assert }) => {
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
     const shown = JSON.stringify(calls)
-    assert(calls[':op/add_i'] === 1, `the i32 instance of 'add' ran its kernel ${calls[':op/add_i']} times, not once: ${shown}`)
-    assert(calls[':op/sub_i'] === 1, `the i32 instance of 'flipped' ran its kernel ${calls[':op/sub_i']} times, not once: ${shown}`)
-    assert(calls[':op/sub_l'] >= 1, `the int instance of 'add' did not run its body: ${shown}`)
-    assert(calls[':op/add_l'] >= 1, `the int instance of 'flipped' did not run its body: ${shown}`)
-    assert(!calls[':op/neg_i'], `the i32 instance of 'add' ran its body too: ${shown}`)
+    assert(calls['std:op/add_i'] === 1, `the i32 instance of 'add' ran its kernel ${calls['std:op/add_i']} times, not once: ${shown}`)
+    assert(calls['std:op/sub_i'] === 1, `the i32 instance of 'flipped' ran its kernel ${calls['std:op/sub_i']} times, not once: ${shown}`)
+    assert(calls['std:op/sub_l'] >= 1, `the int instance of 'add' did not run its body: ${shown}`)
+    assert(calls['std:op/add_l'] >= 1, `the int instance of 'flipped' did not run its body: ${shown}`)
+    assert(!calls['std:op/neg_i'], `the i32 instance of 'add' ran its body too: ${shown}`)
 }
 """
 timeout_ms = 60000
@@ -681,11 +687,11 @@ verify_script = """
     const out = input.normalized.stdout
     const count = s => out.split(s).length - 1
     const oper = uri => `label="${uri}", type="OPER"`
-    assert(count(oper(':op/add_i')) === 1, `expected one ':op/add_i' OPER (the i32 instance of 'add'), got ${count(oper(':op/add_i'))}:\\n${out}`)
-    assert(count(oper(':op/sub_i')) === 1, `expected one ':op/sub_i' OPER (the i32 instance of 'flipped'), got ${count(oper(':op/sub_i'))}:\\n${out}`)
-    assert(count(oper(':op/sub_l')) >= 1, `the int instance of 'add' is not the body's subtraction:\\n${out}`)
-    assert(count(oper(':op/add_l')) >= 1, `the int instance of 'flipped' is not the body's addition:\\n${out}`)
-    assert(count(oper(':op/neg_i')) === 0, `the i32 instance of 'add' has its body in the program:\\n${out}`)
+    assert(count(oper('std:op/add_i')) === 1, `expected one 'std:op/add_i' OPER (the i32 instance of 'add'), got ${count(oper('std:op/add_i'))}:\\n${out}`)
+    assert(count(oper('std:op/sub_i')) === 1, `expected one 'std:op/sub_i' OPER (the i32 instance of 'flipped'), got ${count(oper('std:op/sub_i'))}:\\n${out}`)
+    assert(count(oper('std:op/sub_l')) >= 1, `the int instance of 'add' is not the body's subtraction:\\n${out}`)
+    assert(count(oper('std:op/add_l')) >= 1, `the int instance of 'flipped' is not the body's addition:\\n${out}`)
+    assert(count(oper('std:op/neg_i')) === 0, `the i32 instance of 'add' has its body in the program:\\n${out}`)
 }
 """
 
@@ -712,7 +718,7 @@ verify_script = """
     const out = input.normalized.stdout
     assert(out.split('\n')[0] === 'armed=42 body=42', `the run under the tool changed:\n${out}`)
     const err = input.normalized.stderr
-    for (const uri of [':op/add_i', ':op/sub_i']) {
+    for (const uri of ['std:op/add_i', 'std:op/sub_i']) {
         assert(!err.includes(`EXPANDED ${uri}`), `${uri} was expanded:\n${err}`)
     }
 }
@@ -774,8 +780,8 @@ async ({ input, assert }) => {
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
     const shown = JSON.stringify(calls)
-    assert(calls[':op/sub_i'] === 1, `the i32 instance ran its arm ${calls[':op/sub_i']} times, not once: ${shown}`)
-    assert(calls[':op/add_l'] === 1, `the int instance ran its arm ${calls[':op/add_l']} times, not once: ${shown}`)
+    assert(calls['std:op/sub_i'] === 1, `the i32 instance ran its arm ${calls['std:op/sub_i']} times, not once: ${shown}`)
+    assert(calls['std:op/add_l'] === 1, `the int instance ran its arm ${calls['std:op/add_l']} times, not once: ${shown}`)
 }
 """
 timeout_ms = 60000

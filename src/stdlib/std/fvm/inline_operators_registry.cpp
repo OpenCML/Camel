@@ -26,36 +26,36 @@ namespace {
 /// The table as it is written: the operator's name, and the instruction that runs it.
 const std::unordered_map<std::string_view, OpCode> &inlineOperatorsByUri() {
     static const std::unordered_map<std::string_view, OpCode> byUri = {
-        {":op/add_i", OpCode::IADD},      {":op/add_l", OpCode::LADD},
-        {":op/add_f", OpCode::FADD},      {":op/add_d", OpCode::DADD},
+        {"std:op/add_i", OpCode::IADD},      {"std:op/add_l", OpCode::LADD},
+        {"std:op/add_f", OpCode::FADD},      {"std:op/add_d", OpCode::DADD},
 
-        {":op/sub_i", OpCode::ISUB},      {":op/sub_l", OpCode::LSUB},
-        {":op/sub_f", OpCode::FSUB},      {":op/sub_d", OpCode::DSUB},
+        {"std:op/sub_i", OpCode::ISUB},      {"std:op/sub_l", OpCode::LSUB},
+        {"std:op/sub_f", OpCode::FSUB},      {"std:op/sub_d", OpCode::DSUB},
 
-        {":op/mul_i", OpCode::IMUL},      {":op/mul_l", OpCode::LMUL},
-        {":op/mul_f", OpCode::FMUL},      {":op/mul_d", OpCode::DMUL},
+        {"std:op/mul_i", OpCode::IMUL},      {"std:op/mul_l", OpCode::LMUL},
+        {"std:op/mul_f", OpCode::FMUL},      {"std:op/mul_d", OpCode::DMUL},
 
-        {":op/div_i", OpCode::IDIV},      {":op/div_l", OpCode::LDIV},
-        {":op/div_f", OpCode::FDIV},      {":op/div_d", OpCode::DDIV},
+        {"std:op/div_i", OpCode::IDIV},      {"std:op/div_l", OpCode::LDIV},
+        {"std:op/div_f", OpCode::FDIV},      {"std:op/div_d", OpCode::DDIV},
 
-        {":op/mod_i", OpCode::IMOD},      {":op/mod_l", OpCode::LMOD},
+        {"std:op/mod_i", OpCode::IMOD},      {"std:op/mod_l", OpCode::LMOD},
 
-        {":op/lt_i", OpCode::ILT},        {":op/lt_l", OpCode::LLT},
-        {":op/lt_f", OpCode::FLT},        {":op/lt_d", OpCode::DLT},
+        {"std:op/lt_i", OpCode::ILT},        {"std:op/lt_l", OpCode::LLT},
+        {"std:op/lt_f", OpCode::FLT},        {"std:op/lt_d", OpCode::DLT},
 
-        {":op/gt_i", OpCode::IGT},        {":op/gt_l", OpCode::LGT},
-        {":op/gt_f", OpCode::FGT},        {":op/gt_d", OpCode::DGT},
+        {"std:op/gt_i", OpCode::IGT},        {"std:op/gt_l", OpCode::LGT},
+        {"std:op/gt_f", OpCode::FGT},        {"std:op/gt_d", OpCode::DGT},
 
-        {":op/eq_i", OpCode::IEQ},        {":op/eq_l", OpCode::LEQ},
-        {":op/eq_f", OpCode::FEQ},        {":op/eq_d", OpCode::DEQ},
+        {"std:op/eq_i", OpCode::IEQ},        {"std:op/eq_l", OpCode::LEQ},
+        {"std:op/eq_f", OpCode::FEQ},        {"std:op/eq_d", OpCode::DEQ},
 
-        {":op/le_i", OpCode::ILE},        {":op/le_l", OpCode::LLE},
-        {":op/le_f", OpCode::FLE},        {":op/le_d", OpCode::DLE},
+        {"std:op/le_i", OpCode::ILE},        {"std:op/le_l", OpCode::LLE},
+        {"std:op/le_f", OpCode::FLE},        {"std:op/le_d", OpCode::DLE},
 
-        {":op/ge_i", OpCode::IGE},        {":op/ge_l", OpCode::LGE},
-        {":op/ge_f", OpCode::FGE},        {":op/ge_d", OpCode::DGE},
+        {"std:op/ge_i", OpCode::IGE},        {"std:op/ge_l", OpCode::LGE},
+        {"std:op/ge_f", OpCode::FGE},        {"std:op/ge_d", OpCode::DGE},
 
-        {":struct/len_arr", OpCode::LEN},
+        {"std:struct/len_arr", OpCode::LEN},
     };
     return byUri;
 }

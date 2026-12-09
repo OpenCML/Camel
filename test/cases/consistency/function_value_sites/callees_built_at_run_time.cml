@@ -19,7 +19,7 @@ func isAddZero(n: Node) => bool spelling {
     let ins = inputs(n)
     return match op(n) {
         case null => false
-        case o => op_name(o) == ':op/add_l' && len(ins) == 2
+        case o => op_name(o) == 'std:op/add_l' && len(ins) == 2
     }
 }
 

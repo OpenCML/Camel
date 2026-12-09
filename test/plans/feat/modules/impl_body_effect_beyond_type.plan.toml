@@ -41,7 +41,7 @@ args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::ImplBodyBeyondDeclaration"
 expect_diagnostic_code = "0x040001CC"
-expect_stderr_contains = ["'t' is the '#impl' body of ':op/div_d'", "access: touches resource 'console'", "external: the body is visible outside the program"]
+expect_stderr_contains = ["'t' is the '#impl' body of 'std:op/div_d'", "access: touches resource 'console'", "external: the body is visible outside the program"]
 expect_output_not_contains = ["forward="]
 
 # The control: the same body shape, touching nothing, so every declaration covers it.

@@ -150,7 +150,7 @@ verify_script = """
  const labels = new Map(g.nodes.map(n => [n.id, n.label]))
  const gate = g.nodes.find(n => n.id === g.exit && n.kind === 'GATE')
  assert(gate, 'the pure result must keep its completion GATE')
- assert(g.edges.some(e => e.kind === 'sync' && e.target === gate.id && labels.get(e.source) === ':io/println'),
+ assert(g.edges.some(e => e.kind === 'sync' && e.target === gate.id && labels.get(e.source) === 'std:io/println'),
    'the completion GATE no longer waits for the preceding println')
 }
 """

@@ -2269,12 +2269,12 @@ void buildReverseBody(
     std::vector<gc_node_ref_t> args{dy};
     for (size_t c = 0; c < loop.residualTypes.size(); ++c) {
         const std::array<gc_node_ref_t, 2> at{tapePorts[c], ports.front()};
-        args.push_back(addOper(transaction, loop.residualTypes[c], ":op/idx_arr", at));
+        args.push_back(addOper(transaction, loop.residualTypes[c], "std:op/idx_arr", at));
     }
     const gc_node_ref_t pullback = draft.addFuncNode(loop.bodyPullback, loop.bodyTangentsType);
     draft.setNormInputs(pullback, args);
     const std::array<gc_node_ref_t, 2> step{ports.front(), addLoopInt(transaction, 1)};
-    std::vector<gc_node_ref_t> next{addOper(transaction, Type::Int64(), ":op/sub_l", step)};
+    std::vector<gc_node_ref_t> next{addOper(transaction, Type::Int64(), "std:op/sub_l", step)};
     for (size_t j = 0; j < loop.stateTypes.size(); ++j) {
         if (loop.stateSlot[j] == kNoSlot) {
             continue;
@@ -2325,7 +2325,7 @@ void buildReverseBody(
                                              machineryTangentTypeOf(loop.iterableType) != nullptr &&
                                              space != nullptr && !space->scatterUri.empty())
                                                 ? std::string_view(space->scatterUri)
-                                                : std::string_view(":tangent/scatter_add_arr");
+                                                : std::string_view("std:tangent/scatter_add_arr");
         next.push_back(addOper(
             transaction,
             loop.tangentsType->typeAt(*loop.arrayTangent),
@@ -3679,7 +3679,7 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
             if (payload.size() >= sizeof(rt::GCOperBody)) {
                 const std::string uri(
                     reinterpret_cast<const rt::GCOperBody *>(payload.data())->uri());
-                if (uri == "tensor:where" || uri == ":op/where") {
+                if (uri == "tensor:where" || uri == "std:op/where") {
                     const auto norm = forward.normInputsOf(node);
                     return !norm.empty() && input == norm.front();
                 }
@@ -3703,7 +3703,7 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
         }
         const std::string_view uri =
             reinterpret_cast<const rt::GCOperBody *>(payload.data())->uri();
-        return uri == "tensor:shape" || uri == ":op/len_arr" || uri == ":op/len_str" ||
+        return uri == "tensor:shape" || uri == "std:op/len_arr" || uri == "std:op/len_str" ||
                uri == "tensor:rank" || uri == "tensor:numel";
     };
     // A discrete value: an integer or a boolean. Its derivative is zero by definition (design
@@ -4522,7 +4522,7 @@ void Backward::visitFill(gc_node_ref_t node) {
             const std::array<gc_node_ref_t, 2> at{moved.value, index};
             accumulate(
                 values[i],
-                autodiff::addOper(targetTransaction_, elementTangent, ":op/idx_arr", at));
+                autodiff::addOper(targetTransaction_, elementTangent, "std:op/idx_arr", at));
         }
         return;
     }
@@ -4560,7 +4560,7 @@ void Backward::visitForward(gc_node_ref_t node, bool convert) {
     gc_node_ref_t g = gradient(node);
     if (convert &&
         !sourceTangent->equals(machineryTangentTypeOf(typeOf(forwardTransaction_, node)))) {
-        const gc_node_ref_t cast = target().addOperNode(sourceTangent, nullptr, ":op/cast");
+        const gc_node_ref_t cast = target().addOperNode(sourceTangent, nullptr, "std:op/cast");
         target().setNormInputs(cast, std::span<const gc_node_ref_t>(&g, 1));
         g = cast;
     }

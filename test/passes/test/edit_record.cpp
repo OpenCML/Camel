@@ -103,8 +103,8 @@ EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &
     draft.addEditListener(&listener);
 
     // The low-level entry: a node made, then an operand added to an existing node.
-    const node_handle_t erased  = builder->addOperNode(camel::core::type::Type::Float32(), ":op/copy");
-    const node_handle_t operand = builder->addOperNode(camel::core::type::Type::Float32(), ":op/copy");
+    const node_handle_t erased  = builder->addOperNode(camel::core::type::Type::Float32(), "std:op/copy");
+    const node_handle_t operand = builder->addOperNode(camel::core::type::Type::Float32(), "std:op/copy");
     const camel::runtime::gc_node_ref_t erasedId  = nodeIdOf(erased);
     const camel::runtime::gc_node_ref_t operandId = nodeIdOf(operand);
     const camel::runtime::gc_node_ref_t reads[1]  = {operandId};
@@ -237,7 +237,7 @@ EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &
     constexpr size_t kBatch      = 8;
     compile_graph_ptr_t rawBatch = make();
     for (size_t i = 0; i < kBatch; ++i) {
-        rawBatch->addOperNode(camel::core::type::Type::Float32(), ":op/copy");
+        rawBatch->addOperNode(camel::core::type::Type::Float32(), "std:op/copy");
     }
     const size_t rawBatchRecords = rawBatch->edit().editCount();
 
@@ -247,7 +247,7 @@ EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &
             namedBatch->edit(),
             camel::runtime::EditKind::LowLevel);
         for (size_t i = 0; i < kBatch; ++i) {
-            namedBatch->addOperNode(camel::core::type::Type::Float32(), ":op/copy");
+            namedBatch->addOperNode(camel::core::type::Type::Float32(), "std:op/copy");
         }
     }
     const size_t namedBatchRecords = namedBatch->edit().editCount();
@@ -268,7 +268,7 @@ EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &
     compile_graph_ptr_t onePlace = make();
     auto &onePlaceDraft          = onePlace->edit();
     const node_handle_t onlyNode =
-        onePlace->addOperNode(camel::core::type::Type::Float32(), ":op/copy");
+        onePlace->addOperNode(camel::core::type::Type::Float32(), "std:op/copy");
     const camel::runtime::gc_node_ref_t onlyNodeId = nodeIdOf(onlyNode);
     const size_t beforeOnePlace                    = onePlaceDraft.editCount();
     {
@@ -293,9 +293,9 @@ EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &
     compile_graph_ptr_t ancestor = make();
     auto &ancestorDraft          = ancestor->edit();
     const node_handle_t bodyNode =
-        ancestor->addOperNode(camel::core::type::Type::Float32(), ":op/copy");
+        ancestor->addOperNode(camel::core::type::Type::Float32(), "std:op/copy");
     const node_handle_t blockNode =
-        ancestor->addOperNode(camel::core::type::Type::Float32(), ":op/copy");
+        ancestor->addOperNode(camel::core::type::Type::Float32(), "std:op/copy");
     const camel::runtime::gc_node_ref_t bodyNodeId  = nodeIdOf(bodyNode);
     const camel::runtime::gc_node_ref_t blockNodeId = nodeIdOf(blockNode);
     const uint32_t block = ancestorDraft.addRegion(camel::runtime::GCRegionKind::Block, 0);

@@ -1,5 +1,5 @@
 import { tree_leaves } from ckpt
-import { tree_map, tree_unzip, tree_fold } from tree
+import { tree_map, tree_unzip, tree_reduce } from tree
 import { tree_paths } from tree
 
 func twice::<T>(x: T) => T {
@@ -28,7 +28,7 @@ func main() sync {
     }>(p, tree_map<func (a: float) {
         (a, a)
     }>(p)))
-    println(tree_fold<func (acc: float, x: float) => float {
+    println(tree_reduce<func (acc: float, x: float) => float {
         acc - x
     }>(p, 20.0))
     println(tree_leaves(p))
@@ -36,7 +36,7 @@ func main() sync {
     println(tree_map<func (a: int[]) => int {
         len(a)
     }>({ samples: [1, 2, 3] }))
-    println(tree_fold<func (a: float, b: float) => float {
+    println(tree_reduce<func (a: float, b: float) => float {
         a + b
     }>((10000000000000000.0, -10000000000000000.0, 1.0), 0.0))
     // A tree may itself be a tuple: the same-shape comprehension covers the tuple kind, and

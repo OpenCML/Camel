@@ -16,7 +16,7 @@ func namesAGraph(n: Node) => bool {
 func isMultiply(n: Node) => bool {
     return match op(n) {
         case null => false
-        case o => op_name(o) == ':op/mul_l'
+        case o => op_name(o) == 'std:op/mul_l'
     }
 }
 

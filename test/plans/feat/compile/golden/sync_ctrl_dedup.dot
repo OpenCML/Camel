@@ -8,8 +8,8 @@ digraph GraphIR {
         O01 [label="EXIT", type="EXIT", style=dashed, shape=circle];
         N00 [label="40", type="DATA", shape=circle, style=solid, value_type="int", tooltip="40\nmain::node#-1"];
         N01 [label="2", type="DATA", shape=circle, style=solid, value_type="int", origin=8335, span="10:20-10:21", srcfile="/home/zjwei/camel-work/edges-s3s7/test/cases/compile/gir/sync_ctrl_dedup.cml", tooltip="2\nmain::node#-2"];
-        N02 [label=":op/\nadd_l", type="OPER", shape=diamond, style=solid, value_type="int", origin=8336, span="10:18-10:19", srcfile="/home/zjwei/camel-work/edges-s3s7/test/cases/compile/gir/sync_ctrl_dedup.cml", tooltip=":op/add_l\nmain::node#1"];
-        N03 [label=":io/p\nrintln", type="OPER", shape=diamond, style=solid, value_type="int", origin=8338, span="11:11-11:18", srcfile="/home/zjwei/camel-work/edges-s3s7/test/cases/compile/gir/sync_ctrl_dedup.cml", tooltip=":io/println\nmain::node#2"];
+        N02 [label="std:op/\nadd_l", type="OPER", shape=diamond, style=solid, value_type="int", origin=8336, span="10:18-10:19", srcfile="/home/zjwei/camel-work/edges-s3s7/test/cases/compile/gir/sync_ctrl_dedup.cml", tooltip="std:op/add_l\nmain::node#1"];
+        N03 [label="std:io/p\nrintln", type="OPER", shape=diamond, style=solid, value_type="int", origin=8338, span="11:11-11:18", srcfile="/home/zjwei/camel-work/edges-s3s7/test/cases/compile/gir/sync_ctrl_dedup.cml", tooltip="std:io/println\nmain::node#2"];
         N04 [label="GATE", type="GATE", shape=diamond, style=dashed, value_type="int", tooltip="GATE\nmain::node#2"];
         N04 -> O01 [label="0", type="EXIT", style=solid];
         N00 -> N02 [label="0|0", type="NORM"];

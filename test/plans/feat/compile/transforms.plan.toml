@@ -2037,7 +2037,7 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
-expect_output_contains = ["LAW_APPLIED {\"transform\":\"jvp\",\"function\":\"row\",\"law\":\"jvp_idx_take\",\"uri\":\":op/idx_take\"}", "REINTERP jvp function=row graph=", "rules=jvp_idx_take", "REINTERP jvp function=rows graph=", "REINTERP jvp function=reversed graph=", "[[4.0, 5.0, 6.0]]", "[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]", "[[0.0, 0.0, 0.0], [1.0, 2.0, 3.0]]", "[3.0, 1.0]"]
+expect_output_contains = ["LAW_APPLIED {\"transform\":\"jvp\",\"function\":\"row\",\"law\":\"jvp_idx_take\",\"uri\":\"std:op/idx_take\"}", "REINTERP jvp function=row graph=", "rules=jvp_idx_take", "REINTERP jvp function=rows graph=", "REINTERP jvp function=reversed graph=", "[[4.0, 5.0, 6.0]]", "[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]", "[[0.0, 0.0, 0.0], [1.0, 2.0, 3.0]]", "[3.0, 1.0]"]
 expect_output_not_contains = ["no forward rule bound at all", "skip=rule uri=:op/idx_take"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -3129,7 +3129,7 @@ case = "../../../cases/compile/transforms/extent_of_answers_a_known_operand.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
 expect_output_contains = ["label=\"[2, 3]\"", "value_type=\"int[]\""]
-expect_output_not_contains = [":op/extent_of"]
+expect_output_not_contains = ["std:op/extent_of"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -3154,7 +3154,7 @@ case = "../../../cases/compile/transforms/extent_of_a_name_is_a_value_everywhere
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
 expect_output_contains = ["label=\"[2, 3]\"", "value_type=\"int[]\"", "label=\"[4]\""]
-expect_output_not_contains = [":op/extent_of"]
+expect_output_not_contains = ["std:op/extent_of"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -3479,7 +3479,7 @@ timeout_ms = 20000
 [[tests]]
 name = "pow_forward_both_legs"
 tier = "slow"
-desc = "`^` on one program, through both routes. `p(x) = x ^ 2.0` at 3.0 with `dx = 1`: the forward route (`jvp` on `transforms`, walking `rulesets.jvp`'s `jvp_pow`) and the engine's `with_grad` both answer `9.0` and `6.0`, and the library's `vjp` answers the same 6.0 -- three routes, one program. `s(x) = x ^ x` at 3.0 is the group that separates the law's second term: the tangent is `x^x (ln x + 1) = 27 * 2.0986122886681098 = 56.66253179403897`, while a law that dropped the exponent's term answers the value 27.0 there. The engine is not on that group on purpose: `with_grad` refuses a varying exponent (`Derivative of ':op/pow_d' requires a constant exponent`), so that group's second route is `vjp`, whose reverse law is `pow_t`. Both comparisons are `== 0.0` and every number is exact in binary floating point, so equal means equal."
+desc = "`^` on one program, through both routes. `p(x) = x ^ 2.0` at 3.0 with `dx = 1`: the forward route (`jvp` on `transforms`, walking `rulesets.jvp`'s `jvp_pow`) and the engine's `with_grad` both answer `9.0` and `6.0`, and the library's `vjp` answers the same 6.0 -- three routes, one program. `s(x) = x ^ x` at 3.0 is the group that separates the law's second term: the tangent is `x^x (ln x + 1) = 27 * 2.0986122886681098 = 56.66253179403897`, while a law that dropped the exponent's term answers the value 27.0 there. The engine is not on that group on purpose: `with_grad` refuses a varying exponent (`Derivative of 'std:op/pow_d' requires a constant exponent`), so that group's second route is `vjp`, whose reverse law is `pow_t`. Both comparisons are `== 0.0` and every number is exact in binary floating point, so equal means equal."
 kind = "behavior"
 case = "../../../cases/compile/transforms/pow_forward_both_legs.cml"
 args = ["${case}", "${backend}"]

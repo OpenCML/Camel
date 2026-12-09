@@ -4,6 +4,7 @@
 #include "builtin.h"
 #include "camel/core/context/frame.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/utils/log.h"
@@ -492,7 +493,8 @@ void requireDeclaredBuiltinAccesses(std::span<const std::string_view> names) {
     auto &registry = camel::core::OperatorTable::instance();
     std::string missing;
     for (std::string_view name : names) {
-        const std::string uri = ":" + std::string(name);
+        const std::string uri =
+            std::string(camel::core::kCoreOperatorProtocol) + ":" + std::string(name);
         const auto id         = registry.lookup(uri);
         if (id.has_value() && registry.declaresAccesses(*id)) {
             continue;
@@ -743,7 +745,7 @@ void registerBuiltinOperatorTraits() {
         // running is its own declaration -- a run the program can observe is an effect the region
         // owes (design principles 3.4), not a resource guessed for it.
         registry.set(
-            ":" + name,
+            std::string(camel::core::kCoreOperatorProtocol) + ":" + std::string(name),
             {.pure        = kAccessFree.contains(key) || conversionNames.contains(key),
              .elementwise = arrayConversions.contains(key)});
     }
@@ -757,7 +759,7 @@ void registerBuiltinOperatorTraits() {
     // one decision and not three defaults: if a kernel is ever written for this operator,
     // `mayFault` becomes a guard that says nothing about a path that now exists unless all three
     // are decided again together.
-    registry.set(":op/extent_of", {.pure = true, .elementwise = false, .mayFault = false});
+    registry.set("std:op/extent_of", {.pure = true, .elementwise = false, .mayFault = false});
     // What that answer is, in the record, is the same item stated at the other entrance
     // (design principles 3.9): `:op/extent_of` is one entry of the list in
     // `src/stdlib/std/builtin/executors/builtin_semantics.cpp#declareBuiltinOperatorFaults`, which
@@ -768,10 +770,10 @@ void registerBuiltinOperatorTraits() {
     // above registers every operator that has an implementation, and this one is outside
     // `kAccessFree` and outside `kConversions`, so its three answers are written here with the
     // kernel they belong to.
-    registry.set(":op/copy", {.pure = true, .elementwise = false, .mayFault = false});
+    registry.set("std:op/copy", {.pure = true, .elementwise = false, .mayFault = false});
     // The shape of it, which is a copy: the four statements below say what that fact is and why it
     // is written where the operator is registered.
-    registry.declareShape(":op/copy", camel::ops::OperShape::Clone);
+    registry.declareShape("std:op/copy", camel::ops::OperShape::Clone);
     // The record's `panic` for `:op/copy` is one entry of the same list
     // (`src/stdlib/std/builtin/executors/builtin_semantics.cpp#declareBuiltinOperatorFaults`),
     // where the fault table and the record are stated from one list. The three shapes plan 2.3,
@@ -788,23 +790,23 @@ void registerBuiltinOperatorTraits() {
     // make it safe is read as one that may fault, and a pass keeps it where it stands instead of
     // moving it
     // (`kernel/runtime/graph.cpp#nodeMayFault` asks this answer once the node is an OPER node).
-    registry.set(":op/cast", {.pure = true, .elementwise = false, .mayFault = true});
+    registry.set("std:op/cast", {.pure = true, .elementwise = false, .mayFault = true});
     // Entering: the fourth operation of this family and the one the compiler writes rather than
     // the program. It reads the values of its own call and writes nothing outside them, so it is
     // pure and not elementwise; and it cannot fault, as a construction and a member read cannot
     // either. The conversion above is the one shape that may: it states `mayFault` per operator
     // because a conversion of a pair the table calls unsafe is one the program asked to have
     // checked (design principles 5.1).
-    registry.set(":op/enter", {.pure = true, .elementwise = false, .mayFault = false});
+    registry.set("std:op/enter", {.pure = true, .elementwise = false, .mayFault = false});
     // A construction of a type and a read of a member that type has: the two shapes a run cannot
     // fail to finish, which is the answer their kinds gave before they became operators.
-    registry.set(":op/fill", {.pure = true, .elementwise = false, .mayFault = false});
-    registry.set(":op/access", {.pure = true, .elementwise = false, .mayFault = false});
-    registry.set(":op/access_key", {.pure = true, .elementwise = false, .mayFault = false});
+    registry.set("std:op/fill", {.pure = true, .elementwise = false, .mayFault = false});
+    registry.set("std:op/access", {.pure = true, .elementwise = false, .mayFault = false});
+    registry.set("std:op/access_key", {.pure = true, .elementwise = false, .mayFault = false});
     // Which of these each operator is: the one fact a reader of a graph asks instead of comparing
     // the letters of the URI (`camel/runtime/oper_shape.h`). Written here, where the operator is
     // registered with the kernel that runs it, and at no second place.
-    registry.declareShape(":op/cast", camel::ops::OperShape::Conversion);
+    registry.declareShape("std:op/cast", camel::ops::OperShape::Conversion);
     // Entering and refining each have their own shape, and neither is a spelling of the conversion:
     // an entering takes one value as the type its call says and never asks the safety table, and a
     // refinement takes that value and checks the shape of the extent its call carries. A conversion
@@ -812,11 +814,11 @@ void registerBuiltinOperatorTraits() {
     // 9.x); a refinement's fault is stated by its own fault table (`declareFaults` below). A reader
     // that only lowers or carries the value asks `takesItsOperandAsItsType`, which names all three;
     // one whose answer differs among them writes the shapes it means.
-    registry.declareShape(":op/enter", camel::ops::OperShape::Entering);
-    registry.declareShape(":op/refine_extent", camel::ops::OperShape::Refining);
-    registry.declareShape(":op/fill", camel::ops::OperShape::Construction);
-    registry.declareShape(":op/access", camel::ops::OperShape::Access);
-    registry.declareShape(":op/access_key", camel::ops::OperShape::Access);
+    registry.declareShape("std:op/enter", camel::ops::OperShape::Entering);
+    registry.declareShape("std:op/refine_extent", camel::ops::OperShape::Refining);
+    registry.declareShape("std:op/fill", camel::ops::OperShape::Construction);
+    registry.declareShape("std:op/access", camel::ops::OperShape::Access);
+    registry.declareShape("std:op/access_key", camel::ops::OperShape::Access);
     // Which subscript form of the language each of these is: the fact a reader asks instead of the
     // letters of a URI when what it needs is not *which* operator the node names but *what kind of
     // form* it is -- how many ordinary operands it carries, and which one of them is the step
@@ -834,19 +836,19 @@ void registerBuiltinOperatorTraits() {
     // and `:op/slice_bytes` are one form over three element kinds -- a view of one axis; and
     // `:struct/range` is the form that writes a step, in the same family even though no bracket
     // spells it.
-    for (const char *uri : {":op/idx", ":op/idx_arr", ":op/idx_str"}) {
+    for (const char *uri : {"std:op/idx", "std:op/idx_arr", "std:op/idx_str"}) {
         registry.declareSubscriptForm(uri, camel::ops::SubscriptForm::Index);
     }
-    for (const char *uri : {":op/slice_sub", ":op/slice_str", ":op/slice_bytes"}) {
+    for (const char *uri : {"std:op/slice_sub", "std:op/slice_str", "std:op/slice_bytes"}) {
         registry.declareSubscriptForm(uri, camel::ops::SubscriptForm::Slice);
     }
-    registry.declareSubscriptForm(":struct/range", camel::ops::SubscriptForm::Range);
+    registry.declareSubscriptForm("std:struct/range", camel::ops::SubscriptForm::Range);
     // Which types each conversion reads and writes: the fact a reader asks for instead of
     // decoding the letters of the URI (`src/core/forward.cpp#conversionKeyOf`). Written here,
     // where the operator is registered, and at no second place.
     for (const ConversionRegistration &conversion : kConversions) {
         registry.declareConversion(
-            std::string(":") + conversion.name,
+            std::string(camel::core::kCoreOperatorProtocol) + ":" + conversion.name,
             {conversion.source, conversion.target});
     }
     // The fault-isolation node calls the function it is given, and its result depends on
@@ -862,17 +864,17 @@ void registerBuiltinOperatorTraits() {
     registry.set(std::string(camel::execute::kAttemptTransformUri), {.pure = true});
     // The block counters are ambient state: two calls with the same arguments can return
     // different structs, so the call must not be folded, merged or dropped as a pure one.
-    registry.set(":op/mem_blocks", {.pure = false});
+    registry.set("std:op/mem_blocks", {.pure = false});
     // The in-place element set of a path assignment (Builder::pathAssignmentOf) writes the
     // array it is given and returns it; it changes nothing outside the program's own
     // values, and an index out of bounds is a fault.
-    registry.set(":op/set_index_in_place", {.stateOnly = true, .mayFault = true});
-    registry.setInPlaceForm(":op/set_index", ":op/set_index_in_place");
-    registry.declareReusesOperand(":op/set_index_in_place");
+    registry.set("std:op/set_index_in_place", {.stateOnly = true, .mayFault = true});
+    registry.setInPlaceForm("std:op/set_index", "std:op/set_index_in_place");
+    registry.declareReusesOperand("std:op/set_index_in_place");
     // The in-place form of `append` is the loop-state append: it appends inside storage the loop
     // holds alone and copies when the array has another holder (`__append_owned_arr__`).
-    registry.setInPlaceForm(":struct/append_arr", ":struct/append_arr_owned");
-    registry.declareReusesOperand(":struct/append_arr_owned");
+    registry.setInPlaceForm("std:struct/append_arr", "std:struct/append_arr_owned");
+    registry.declareReusesOperand("std:struct/append_arr_owned");
     // What a program writes for the loop-state append (Builder::markLoopStateInPlace):
     // `xs->append<v>`, the same name the plain and in-place forms answer, because that is the call
     // the program wrote and the form is what the compiler made of it. This one had neither a call
@@ -882,7 +884,7 @@ void registerBuiltinOperatorTraits() {
     // the other two forms, because a declaration belongs where the operator is registered and not
     // in its reader.
     registry.declareCallForm(
-        ":struct/append_arr_owned",
+        "std:struct/append_arr_owned",
         {.name = "append", .minArgs = 1, .declaredByModule = true});
     // The private copy a loop state starts from (`__copy_arr__`): its result is the holder's own
     // storage, which the rounds append to in place, and that is what `freshResult` states. A pass
@@ -892,16 +894,16 @@ void registerBuiltinOperatorTraits() {
     // the operator, and both folds read it (`opt.cml`, `std/cxx/opt/generic`): neither knows this
     // name. `:struct/append_arr` is not marked -- it builds a new array without writing one, and
     // whether a pass may answer it is the foldable/written-slot question, not this one.
-    registry.set(":struct/copy_arr", {.pure = true, .freshResult = true});
+    registry.set("std:struct/copy_arr", {.pure = true, .freshResult = true});
     // What the compiler does at a call because of the operator (design principles log 2.17).
     // The message may be left out, so both arities take the position of the call.
-    registry.declareCallSpec(":op/error_new", {.callSiteAtArity = 2, .callSiteAtArityFrom = 1});
+    registry.declareCallSpec("std:op/error_new", {.callSiteAtArity = 2, .callSiteAtArityFrom = 1});
 
-    for (const char *uri : {":io/print", ":io/println"}) {
+    for (const char *uri : {"std:io/print", "std:io/println"}) {
         registry.declareCallSpec(uri, {.formatWithArg = 0, .checkFormat = checkFormatPattern});
     }
     registry.declareCallSpec(
-        ":str/format",
+        "std:str/format",
         {.formatNormArg = 0, .checkFormat = checkFormatPattern});
     declareBuiltinOperatorSemantics();
     std::vector<std::string_view> names;
@@ -922,10 +924,10 @@ void registerBuiltinOperatorTraits() {
     // counts them as carriers instead of reading a list of their names (src/execute/exec_plan.cpp,
     // `forwardsItsValue`). Declared here, where the operators are registered, and at no second
     // place.
-    registry.declareHandsOnOperandValue(":enum/field");
-    registry.declareHandsOnOperandValue(":op/idx_arr", /*onlyOutsideArrays=*/true);
-    registry.declareHandsOnOperandValue(":op/access");
-    registry.declareHandsOnOperandValue(":op/access_key");
+    registry.declareHandsOnOperandValue("std:enum/field");
+    registry.declareHandsOnOperandValue("std:op/idx_arr", /*onlyOutsideArrays=*/true);
+    registry.declareHandsOnOperandValue("std:op/access");
+    registry.declareHandsOnOperandValue("std:op/access_key");
 }
 
 BasicBuiltinExecutor::BasicBuiltinExecutor(context_ptr_t ctx) : Executor(ctx, getOpsImplMap()) {}

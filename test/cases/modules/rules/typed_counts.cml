@@ -29,11 +29,11 @@ func countOf::<F>(p: F, function: string, operator: string) => int spelling {
 func show::<F>(p: F, function: string, suffix: string) spelling {
     println(
         'f ' + function,
-        countOf(p, function, ':op/add_' + suffix),
-        countOf(p, function, ':op/sub_' + suffix),
-        countOf(p, function, ':op/mul_' + suffix),
-        countOf(p, function, ':op/div_' + suffix),
-        countOf(p, function, ':op/neg_' + suffix)
+        countOf(p, function, 'std:op/add_' + suffix),
+        countOf(p, function, 'std:op/sub_' + suffix),
+        countOf(p, function, 'std:op/mul_' + suffix),
+        countOf(p, function, 'std:op/div_' + suffix),
+        countOf(p, function, 'std:op/neg_' + suffix)
     )
 }
 

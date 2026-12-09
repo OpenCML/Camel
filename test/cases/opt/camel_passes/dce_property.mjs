@@ -51,9 +51,9 @@ const isConstant = (n) =>
 const isValueOnly = (n) =>
     isConstant(n) ||
     (n.kind === 'OPER' &&
-        !n.label.startsWith(':var/') &&
-        !n.label.startsWith(':io/') &&
-        !n.label.startsWith(':op/assn'))
+        !n.label.startsWith('std:var/') &&
+        !n.label.startsWith('std:io/') &&
+        !n.label.startsWith('std:op/assn'))
 
 //// 1. no graph keeps a value nobody reads.
 
@@ -70,9 +70,9 @@ for (const g of doc.graphs) {
 //// 2. the value the program uses is still there, and still read.
 
 const kept = graph('kept')
-const keptProducts = kept.nodes.filter((n) => n.label === ':op/mul_l')
+const keptProducts = kept.nodes.filter((n) => n.label === 'std:op/mul_l')
 assert(keptProducts.length === 1, `the graph 'kept' has ${keptProducts.length} products, not the one the source wrote`)
-const keptSums = kept.nodes.filter((n) => n.label === ':op/add_l')
+const keptSums = kept.nodes.filter((n) => n.label === 'std:op/add_l')
 assert(keptSums.length === 1, `the graph 'kept' has ${keptSums.length} sums, not the one the source wrote`)
 const keptOperands = normal(kept, keptSums[0].id)
 assert(

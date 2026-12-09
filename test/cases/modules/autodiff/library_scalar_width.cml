@@ -15,7 +15,7 @@
  * read at f32's width: 6.0 is 0x4018000000000000, whose low half is 0x00000000, so the program
  * printed a gradient of 0.0 -- no error, a wrong number.
  *
- * The rules now convert the gradient to the value's width (`:op/dtof`) and the accumulator refuses
+ * The rules now convert the gradient to the value's width (`std:op/dtof`) and the accumulator refuses
  * any gradient whose element type is still wrong, so both programs print the derivatives their
  * losses have: multiply = 6.0 (w = [1, 2, 3], x = 2), where = 1.0 (the one position w <= 0 gets
  * x's 0.5, the rest take w).

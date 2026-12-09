@@ -32,7 +32,7 @@ func opText(n: Node) => string spelling {
 // The multiplications of a graph: `a * 3` is one, and the reading counts it to see whether the node
 // that was the result before is still there.
 func muls(g: Graph) => int spelling {
-    return len(nodes(g)->filter<func (n: Node) => bool opText(n) == ':op/mul_l'>)
+    return len(nodes(g)->filter<func (n: Node) => bool opText(n) == 'std:op/mul_l'>)
 }
 
 /// The multiplications of the graph of a function value, read in a block.

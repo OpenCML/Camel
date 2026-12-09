@@ -4955,19 +4955,48 @@ Two declarations of '{0}' can take the same call: '{1}' and '{2}'.
 An operator has one meaning for one call: which rule applies must be decided by the types of the arguments, never by the order the declarations are written in. Give the declarations parameter types that cannot both accept one argument list, or keep one of them.
 ```
 
-**Example** (`test/cases/compile/native/overlap.cml`, run as `camel test/cases/compile/native/overlap.cml`)
+**Example** (`test/cases/compile/native/when_arms_disjoint.cml`, run as `camel test/cases/compile/native/when_arms_disjoint.cml std::fvm`)
 
 ```camel
-#op(':op/idx_arr')
-export func pick::<T>(xs: T[], i: int) => T
+/// The element types of the first arm: `i32` alone.
+func is_arm_i32::<T>() => bool {
+    return match type T {
+        case i32 => true
+        case _ => false
+    }
+}
 
-// The same call: an array of some element type and an index. `T` and `U` are no help — every
-// call of one is a call of the other.
-#op(':op/idx_arr')
-export func pick::<U>(xs: U[], i: int) => U
+/// The element types of the second arm: `int` alone. Disjoint from the first, so the two
+/// declarations of `arms_kernel` cover one family of element types each and may stand side by
+/// side where a second declaration of the same signature used to be
+/// `SemanticDiag::NativeDeclarationOverlap`.
+func is_arm_int::<T>() => bool {
+    return match type T {
+        case int => true
+        case _ => false
+    }
+}
+
+#op(':op/sub_i')
+func arms_kernel::<T>(a: T, b: T) => T when is_arm_i32::<T>()
+
+#op(':op/add_l')
+func arms_kernel::<T>(a: T, b: T) => T when is_arm_int::<T>()
+
+#impl(arms_kernel)
+func combine::<T>(a: T, b: T) => T {
+    return a * b
+}
 
 func main() sync {
-    println(pick([10, 20, 30], 1))
+    let x: i32 = 19
+    let y: i32 = 23
+    // `i32`: the first arm's executor.
+    'arm_i32={}'->format<combine(x, y)>->println
+    // `int`: the second arm's executor.
+    'arm_int={}'->format<combine(19, 23)>->println
+    // `float`: neither condition holds, so this instance has no executor and runs the body.
+    'body={}'->format<int(combine(19.0, 23.0))>->println
 }
 ```
 

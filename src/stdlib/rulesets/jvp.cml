@@ -19,6 +19,7 @@
  *
  */
 
+import { concat_arr, copy_arr, index_into_axis, index_take, slice, slice_stated } from std::kernels
 import { add_tangent, div_tangent, mul_tangent, neg_tangent, stop_gradient, sub_tangent } from laws
 // `log as math_log`: this module files the **array** `log`'s forward rule below (`jvp_log`), and a
 // rule's left side has to spell its operator with the operator's own name, so the plain `log` here
@@ -496,11 +497,9 @@ export rule jvp_append::<T>(xs: T[], value: T) { append<value>(xs) => func (dxs:
     append_tangent(dxs, dv)
 } }
 
-/// A copy of an array, the one the loop builder writes where a state is rebuilt (`:struct/copy_arr`): the
-/// same elements in a block of their own, which no program spells. Declared here so the rule can be
-/// written against its name.
-#op(':struct/copy_arr')
-func copy_arr::<T>(xs: T[...]) => T[...] panic
+/// A copy of an array, the one the loop builder writes where a state is rebuilt (`:struct/copy_arr`):
+/// the same elements in a block of their own, which no program spells. The core declares it
+/// (`std::kernels`), and the rule below names it.
 
 /// `d(copy(xs)) = copy(dxs)`: a copy moves no element, so the tangent of the copy is the copy of the tangent.
 export rule jvp_copy_arr::<T>(xs: T[...]) { copy_arr(xs) => func (dxs: T[...]) {
@@ -518,12 +517,10 @@ export rule jvp_concat::<T>(a: T[...], b: T[...], axis: int) when is_float::<T>(
 } }
 
 /// `concat_arr(a, b)`: what `:struct/concat_arr` means (the join of two arrays, written `concat(a, b)`), and
-/// the left side the rule below is filed under. It is declared under the operator's own name and not as
-/// `concat`: the `concat` this module imports is the tensor join, which takes its axis as a third port, and
-/// a second `concat` here would hide it from `jvp_concat`. A family cannot read the prelude's declaration.
+/// the left side the rule below is filed under. The core declares it under this name (`std::kernels`) and
+/// this module imports it: the `concat` here is the tensor join, which takes its axis as a third port, and
+/// a second `concat` would hide it from `jvp_concat`.
 /// @example concat_arr([1.0, 2.0], [3.0])    // [1.0, 2.0, 3.0]
-#op(':struct/concat_arr')
-func concat_arr::<T>(xs: T[], ys: T[]) => T[] panic
 
 /// `d(concat(a, b)) = concat(da, db)` on two arrays: the join of two arrays (`:struct/concat_arr`) is the
 /// tensor join along the only axis they have, so the tangent is the stated join of the tangents with the
@@ -1239,8 +1236,6 @@ func linear_read::<T>(dxs: T[...], i: int, xs: T[...]) => T {
 /// `:op/idx_arr` as `(arr: T[], index: int, axis: int) => T` and takes the axis as an operand, so a
 /// call to this name is a call to that node, which is what the walk matches the node against.
 /// @example index_into_axis([[1.0, 2.0], [3.0, 4.0]], 0, 1)    // [1.0, 3.0]
-#op(':op/idx_arr')
-func index_into_axis::<T>(x: T[...], i: int, at: int) => T[...] panic
 
 /// `d(xs[.., i]) = dxs[.., i]`: the tangent of a position on the dimension the third word names.
 ///
@@ -1275,8 +1270,6 @@ export rule jvp_idx_arr_axis::<T>(xs: T[...], i: int, at: int) { index_into_axis
 /// it read rows from, which may be a field declared open rank (`i64[...]`), and the walk compares the
 /// operator's operand types against this signature -- so `int[]` refused that call as a missing rule.
 /// @example index_take([[1.0, 2.0], [3.0, 4.0]], [1])    // [[3.0, 4.0]]
-#op(':op/idx_take')
-func index_take::<T>(x: T[...], positions: int[...]) => T[...] panic
 
 /// `d(xs[positions]) = dxs[positions]`: the tangent of a take is the take of the tangent. It is written
 /// as `take_stated`, which reads the same rows of the first dimension and states the extents of `xs`
@@ -1306,21 +1299,16 @@ export rule jvp_idx_take::<T>(xs: T[...], positions: int[...]) { index_take(xs, 
 /// `slice(t, axis, start, end, step, written)`: what `:op/slice_sub` means, and the left side this
 /// rule is filed under. The six words are the node's own, in the node's order -- the first is the
 /// value, and the last is the two-bit mask (bit 0 the end, bit 1 the start; both written is 3).
-/// Private, like the declarations above and for the same reason: each family that files a law for
-/// this key spells it itself.
+/// The core declares this call form (`std::kernels`) and both rulesets import it.
 /// @example slice([1.0, 2.0, 3.0, 4.0, 5.0], 0, 1, 3, 1, 3)    // [2.0, 3.0]
-#op(':op/slice_sub')
-func slice::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: int) => T[...] panic
 
 /// `slice(t, axis, start, end, step, written, extents)`: the same node with the extents of the value it
 /// was taken from stated as a seventh word. The kernel reads the first six (a slice's words are
 /// positional) and ignores the rest, so the value is the slice's own; what the seventh word is for is
 /// the law that transposes the linear half, which scatters into an array of that length -- the
 /// cotangent of a slice says how many positions the range took and not how many the axis had. The
-/// two declarations name one operator the way `index_into` and `index_into_axis` do, and the key is
+/// core declares both names, one operator the way `index_into` and `index_into_axis` are, and the key is
 /// the call's own name at its own operand count.
-#op(':op/slice_sub')
-func slice_stated::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: int, extents: int[]) => T[...] panic
 
 /// `d(t[range(a, b, s)]) = dt[range(a, b, s)]`: the tangent of a range of positions is that range of the tangent,
 /// written with the extents of `t` stated beside it for the law that transposes it.
@@ -1347,8 +1335,6 @@ export rule jvp_slice_stated::<T>(t: T[...], axis: int, start: int, end: int, st
 /// `slice(xs, 0, 0, 6, 2)` builds -- five words, and the kernel reads that as both bounds written
 /// (mask 3). Filed at five operands under the same name, the five words in the node's order.
 /// @example slice([1.0, 2.0, 3.0, 4.0, 5.0], 0, 0, 5, 2)    // [1.0, 3.0, 5.0]
-#op(':op/slice_sub')
-func slice::<T>(t: T[...], axis: int, start: int, end: int, step: int) => T[...] panic
 
 /// `d(slice(t, axis, start, end, step)) = slice(dt, ...)`: the same range of the tangent, with the
 /// mask the kernel reads for a missing one and the extents of `t` stated beside it.
@@ -1362,8 +1348,6 @@ export rule jvp_slice_five::<T>(t: T[...], axis: int, start: int, end: int, step
 /// `slice(x, 1, t, t + 1)` builds -- four words, and the kernel reads that as step 1 with both bounds
 /// written (mask 3). Filed at four operands under the same name, the four words in the node's order.
 /// @example slice([1.0, 2.0, 3.0, 4.0, 5.0], 0, 1, 3)    // [2.0, 3.0]
-#op(':op/slice_sub')
-func slice::<T>(t: T[...], axis: int, start: int, end: int) => T[...] panic
 
 /// `d(slice(t, axis, start, end)) = slice(dt, ...)`: the same range of the tangent, with the step and the
 /// mask the kernel reads for missing words and the extents of `t` stated beside it.
@@ -1871,8 +1855,8 @@ export rule jvp_bf16_from_string(x: string) { bf16(x) => func () {
 // ---- the forward rules of the conversions of a whole array ----
 //
 // `float(xs)`, `f32(xs)`, `f16(xs)` and `bf16(xs)` on an array convert every element, and they are
-// the same operator as the scalar conversions above under the other operand (`:op/atod`, `:op/atof`,
-// `:op/atof6`, `:op/atobf`, the array form of each destination). The law is the scalar one over the
+// the same operator as the scalar conversions above under the other operand (`std:op/atod`, `std:op/atof`,
+// `std:op/atof6`, `std:op/atobf`, the array form of each destination). The law is the scalar one over the
 // array: the conversion is linear, so the tangent of the converted array is the conversion of the
 // source array's tangent, and the result keeps the source's extents because the conversion changes
 // the element type and nothing else. An array of integers has no tangent space and is not answered.

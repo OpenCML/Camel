@@ -80,10 +80,10 @@ func rounds_of(ns: Node[], l: Node) => int {
 func rounds_by(ns: Node[], l: Node, fill: Node, cond: Node) => int {
     let name = op_text(cond)
     let ins = inputs(cond)
-    let counts_up = name == ':op/lt_l' || name == ':op/le_l'
+    let counts_up = name == 'std:op/lt_l' || name == 'std:op/le_l'
     let ports = ports_of(ns, region_of(cond))
     return if !counts_up || len(ins) != 2 || len(ports) != 1 || ins[0] != ports[0] then 0 else rounds_step(
-        ns, region_of(fill), int_constant(inputs(l)[0]), int_constant(ins[1]), if op_text(fill) == ':op/fill' then inputs(fill)[1..] else [fill], name == ':op/le_l'
+        ns, region_of(fill), int_constant(inputs(l)[0]), int_constant(ins[1]), if op_text(fill) == 'std:op/fill' then inputs(fill)[1..] else [fill], name == 'std:op/le_l'
     )
 }
 
@@ -93,7 +93,7 @@ func rounds_step(ns: Node[], body: Region, init: int?, bound: int?, nexts: Node[
     let step_in = inputs(next)
     let ports = ports_of(ns, body)
     let step = if len(step_in) == 2 then int_constant(step_in[1]) else null
-    let valid = len(nexts) == 1 && len(ports) == 1 && init != null && bound != null && step != null && op_text(next) == ':op/add_l' && len(step_in) == 2
+    let valid = len(nexts) == 1 && len(ports) == 1 && init != null && bound != null && step != null && op_text(next) == 'std:op/add_l' && len(step_in) == 2
     return if !valid || (step ?? 0) <= 0 || step_in[0] != ports[0] then 0 else counted(init ?? 0, step ?? 1, bound ?? 0, inclusive)
 }
 

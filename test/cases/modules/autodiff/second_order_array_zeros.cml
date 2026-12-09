@@ -10,7 +10,7 @@
 // principles 9.9): the 12 of the read must survive, and nothing may be added through the zero.
 // A rule that leaked the upstream gradient into the parameter would change the printed numbers.
 // Without the rule the build refuses with "no derivative rule for operator
-// ':tangent/zeros_arr'" (exit 1).
+// 'std:tangent/zeros_arr'" (exit 1).
 
 import { grad } from autodiff
 

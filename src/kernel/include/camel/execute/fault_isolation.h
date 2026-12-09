@@ -33,11 +33,11 @@ inline constexpr const char *kFaultIsolationName = "attempt";
 
 /// The URI of the transform `attempt(f)`. It is not a node: the builder reads the call and makes
 /// the function value (Builder::attemptFunctionValue), so no scheduler ever sees this URI.
-inline constexpr std::string_view kAttemptTransformUri = ":mark/attempt";
+inline constexpr std::string_view kAttemptTransformUri = "std:mark/attempt";
 
 /// The URI of the marked call the value of `attempt(f)` holds. Schedulers recognise it by its
 /// declaration, not its name: it declares ElementShape::Isolate (camel/core/operator_semantics.h).
-inline constexpr std::string_view kFaultIsolationUri = ":mark/isolate";
+inline constexpr std::string_view kFaultIsolationUri = "std:mark/isolate";
 
 /// The name the marked call's operator is registered under. No program writes it: the builder
 /// builds that call (Builder::attemptFunctionValue), and what a program writes is `attempt`, the

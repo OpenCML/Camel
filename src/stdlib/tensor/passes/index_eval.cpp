@@ -1251,24 +1251,64 @@ void queries(std::ostream &os) {
     // `slice(t, axis, a, b, s)` both build, and the tensor module publishes its declaration
     // (ops/indexing.cpp). A bound is a position from 0 to the axis' length, so a negative one is
     // a fault whatever the extent is, and it is the declaration that has to say so.
-    query(os, "slice_unknown_extent", ":op/slice_sub", {T(StaticShape{std::nullopt, 3}), integer, integer, integer},
-          {std::nullopt, Arg::integerArg(0), Arg::integerArg(0), Arg::integerArg(2)});
-    query(os, "slice_unknown_extent_negative", ":op/slice_sub",
-          {T(StaticShape{std::nullopt, 3}), integer, integer, integer},
-          {std::nullopt, Arg::integerArg(0), Arg::integerArg(-1), Arg::integerArg(2)});
-    query(os, "show_slice", ":op/slice_sub",
-          {T(StaticShape{std::nullopt, 7}), integer, integer, integer, integer},
-          {std::nullopt, Arg::integerArg(1), Arg::integerArg(1), Arg::integerArg(-1), Arg::integerArg(2)});
-    query(os, "show_slice_written", ":op/slice_sub",
-          {T(StaticShape{std::nullopt, 7}), integer, integer, integer, integer},
-          {std::nullopt, Arg::integerArg(1), Arg::integerArg(1), Arg::integerArg(5), Arg::integerArg(2)});
-    query(os, "slice_out_of_range", ":op/slice_sub", {T(StaticShape{5}), integer, integer, integer},
-          {std::nullopt, Arg::integerArg(0), Arg::integerArg(2), Arg::integerArg(6)});
-    query(os, "slice_backward", ":op/slice_sub",
-          {T(StaticShape{5}), integer, integer, integer, integer},
-          {std::nullopt, Arg::integerArg(0), Arg::integerArg(4), Arg::integerArg(0), Arg::integerArg(-2)});
-    query(os, "slice_step_zero", ":op/slice_sub", {T(StaticShape{5}), integer, integer, integer, integer},
-          {std::nullopt, Arg::integerArg(0), Arg::integerArg(0), Arg::integerArg(5), Arg::integerArg(0)});
+    query(
+        os,
+        "slice_unknown_extent",
+        "std:op/slice_sub",
+        {T(StaticShape{std::nullopt, 3}), integer, integer, integer},
+        {std::nullopt, Arg::integerArg(0), Arg::integerArg(0), Arg::integerArg(2)});
+    query(
+        os,
+        "slice_unknown_extent_negative",
+        "std:op/slice_sub",
+        {T(StaticShape{std::nullopt, 3}), integer, integer, integer},
+        {std::nullopt, Arg::integerArg(0), Arg::integerArg(-1), Arg::integerArg(2)});
+    query(
+        os,
+        "show_slice",
+        "std:op/slice_sub",
+        {T(StaticShape{std::nullopt, 7}), integer, integer, integer, integer},
+        {std::nullopt,
+         Arg::integerArg(1),
+         Arg::integerArg(1),
+         Arg::integerArg(-1),
+         Arg::integerArg(2)});
+    query(
+        os,
+        "show_slice_written",
+        "std:op/slice_sub",
+        {T(StaticShape{std::nullopt, 7}), integer, integer, integer, integer},
+        {std::nullopt,
+         Arg::integerArg(1),
+         Arg::integerArg(1),
+         Arg::integerArg(5),
+         Arg::integerArg(2)});
+    query(
+        os,
+        "slice_out_of_range",
+        "std:op/slice_sub",
+        {T(StaticShape{5}), integer, integer, integer},
+        {std::nullopt, Arg::integerArg(0), Arg::integerArg(2), Arg::integerArg(6)});
+    query(
+        os,
+        "slice_backward",
+        "std:op/slice_sub",
+        {T(StaticShape{5}), integer, integer, integer, integer},
+        {std::nullopt,
+         Arg::integerArg(0),
+         Arg::integerArg(4),
+         Arg::integerArg(0),
+         Arg::integerArg(-2)});
+    query(
+        os,
+        "slice_step_zero",
+        "std:op/slice_sub",
+        {T(StaticShape{5}), integer, integer, integer, integer},
+        {std::nullopt,
+         Arg::integerArg(0),
+         Arg::integerArg(0),
+         Arg::integerArg(5),
+         Arg::integerArg(0)});
     query(os, "reshape_unknown_input", "tensor:reshape", {T(StaticShape{std::nullopt, 4}), ints},
           {std::nullopt, Arg::intsArg({4, -1})});
     // The target is written out, so the result's shape is fixed while the input's first extent is

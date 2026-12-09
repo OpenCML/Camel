@@ -11,9 +11,9 @@
 
 namespace {
 
-// One question of `query`: `family|head|arity`, or an operator on its own (`:op/itod`), which asks
-// for the key its rule is looked up under rather than for a rule under a key. The words are the
-// program's, so a half-written one is reported rather than guessed at: guessing would answer a
+// One question of `query`: `family|head|arity`, or an operator on its own (`std:op/itod`), which
+// asks for the key its rule is looked up under rather than for a rule under a key. The words are
+// the program's, so a half-written one is reported rather than guessed at: guessing would answer a
 // question nobody asked.
 void answerKey(const std::string &uri, std::ostream &os) {
     // The key a transform asks the family for, read off the operator itself (`ruleKeyOf`): a

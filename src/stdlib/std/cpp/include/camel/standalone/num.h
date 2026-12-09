@@ -223,7 +223,7 @@ template <std::signed_integral T> T intShr(T x, int64_t count, const Site &site)
     return static_cast<T>(x >> count);
 }
 
-// ---- Number to number (:op/ltoi, :op/dtol, ...) ----
+// ---- Number to number (std:op/ltoi, std:op/dtol, ...) ----
 
 namespace detail {
 
@@ -262,7 +262,8 @@ To truncate(From value, const char *target, const Site &site) {
 }
 
 /// A bf16 or an f16 truncated toward zero as the integer type To (`int(x)` of one): the value is
-/// the f32 it widens to, so the rule and the report are the f32 one (`:op/bftoi`, `:op/f6toi`).
+/// the f32 it widens to, so the rule and the report are the f32 one (`std:op/bftoi`,
+/// `std:op/f6toi`).
 template <std::signed_integral To, typename Format>
 To truncate(Half<Format> value, const char *target, const Site &site) {
     return truncate<To>(value.toFloat(), target, site);

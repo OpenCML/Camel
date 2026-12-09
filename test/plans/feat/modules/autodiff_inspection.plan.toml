@@ -35,14 +35,14 @@ verify_script = '''
  // program's code is the root's.
  const main = doc.graphs.find(g => g.name === 'main') || doc.graphs.find(g => g.name === '__root__')
  for (const name of ['main', '__root__']) { const g = doc.graphs.find(g => g.name === name); if (g) assert(g.normalPorts.length === 1, 'open input lost') }
- assert(main.nodes.some(n => n.label === ':op/mul_d') && main.nodes.some(n => n.label === ':op/add_d'), 'runtime gradient folded')
+ assert(main.nodes.some(n => n.label === 'std:op/mul_d') && main.nodes.some(n => n.label === 'std:op/add_d'), 'runtime gradient folded')
  assert(!main.nodes.some(n => ['CALL', 'FUNC', 'FILL', 'ACCS'].includes(n.kind)), 'abstraction remained')
  // The order the print carries into the exit is the SYNC edge alone; no control edge is expected
  // beside it. Exactly one SYNC edge reaches the exit, it comes from the print, and a control edge
  // beside it is the two-edge shape coming back.
  const ordered = main.edges.filter(e => e.kind === 'sync' && e.target === main.exit)
  assert(ordered.length === 1, `${ordered.length} edges order the exit, expected one`)
- assert(main.nodes.find(n => n.id === ordered[0].source).label === ':io/println', 'print ordering lost')
+ assert(main.nodes.find(n => n.id === ordered[0].source).label === 'std:io/println', 'print ordering lost')
  assert(main.edges.filter(e => e.kind === 'control').length === 0, 'the control edge is back')
 }
 '''
@@ -165,7 +165,7 @@ verify_script = '''
  // `main` is inlined into the root: the program's code is the root's.
  const g = doc.graphs.find(g => g.name === 'main') || doc.graphs.find(g => g.name === '__root__')
  for(const label of ['rand:next_key', 'rand:seed']) assert(g.nodes.filter(n => n.label === label).length === 1, label + ' executed early or duplicated')
- assert(g.nodes.some(n => n.label === ':op/mul_d') && g.nodes.some(n => n.label === ':str/format'), 'random gradient folded')
+ assert(g.nodes.some(n => n.label === 'std:op/mul_d') && g.nodes.some(n => n.label === 'std:str/format'), 'random gradient folded')
  assert(!g.nodes.some(n => ['CALL', 'FUNC', 'FILL', 'ACCS'].includes(n.kind)), 'calls remained')
 }
 '''

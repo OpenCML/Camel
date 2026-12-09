@@ -16,7 +16,7 @@ verify_script = """
   const choices = lines.filter(line => line.startsWith(prefix)).map(line => JSON.parse(line.slice(prefix.length)))
   const reports = lines.filter(line => line.startsWith('{"schema":1,"segments":')).map(line => JSON.parse(line))
   assert(choices.length === 2, JSON.stringify(choices))
-  for (const [graph, oper, operand] of [['data_bound', ':op/slice_sub', 4], ['data_shape', 'tensor:reshape', 2]]) {
+  for (const [graph, oper, operand] of [['data_bound', 'std:op/slice_sub', 4], ['data_shape', 'tensor:reshape', 2]]) {
     const choice = choices.find(row => row.graph === graph)
     assert(choice?.placement === 'host' && choice.reason === 'runtime_shape_dependency' &&
            choice.operator === oper && choice.operand === operand, JSON.stringify(choice))

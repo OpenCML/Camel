@@ -58,8 +58,8 @@ func countOf::<F>(p: F, function: string, operator: string) => int spelling {
 /// Prints the addition and product count of every function of the target, so the tests can see
 /// which rule the binding let through and which one the condition of the rule refused.
 export func report::<F>(p: F) => F! spelling sync {
-    println('left', countOf(p, 'left', ':op/add_l'), countOf(p, 'left', ':op/mul_l'))
-    println('right', countOf(p, 'right', ':op/add_l'), countOf(p, 'right', ':op/mul_l'))
-    println('folded', countOf(p, 'folded', ':op/add_l'), countOf(p, 'folded', ':op/mul_l'))
+    println('left', countOf(p, 'left', 'std:op/add_l'), countOf(p, 'left', 'std:op/mul_l'))
+    println('right', countOf(p, 'right', 'std:op/add_l'), countOf(p, 'right', 'std:op/mul_l'))
+    println('folded', countOf(p, 'folded', 'std:op/add_l'), countOf(p, 'folded', 'std:op/mul_l'))
     return p
 }

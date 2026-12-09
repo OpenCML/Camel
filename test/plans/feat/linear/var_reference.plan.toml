@@ -3337,7 +3337,7 @@ const labelOf = (node) => {
 const port = edges.find((e) => e.to === call && e.kind === 'NORM')
 assert(port !== undefined, 'the call takes the variable as a data edge')
 assert(labelOf(port.from) === '1', 'the port carries the value the nearest write gave, got ' + labelOf(port.from))
-const read = edges.find((e) => e.from === call && e.kind === 'NORM' && labelOf(e.to) === ':op/access')
+const read = edges.find((e) => e.from === call && e.kind === 'NORM' && labelOf(e.to) === 'std:op/access')
 assert(read !== undefined, 'what is read after the call is read out of the call result')
 }
 """
@@ -3375,7 +3375,7 @@ const link = (l) => {
 }
 const edges = lines.map(link).filter((e) => e !== null)
 const isOf = (node, label) => lines.some((l) => l.trim().startsWith(node + ' [') && l.includes(`label="${label}"`))
-const value = edges.find((e) => e.kind === 'NORM' && isOf(e.from, ':op/add_l') && isOf(e.to, ':io/println') &&
+const value = edges.find((e) => e.kind === 'NORM' && isOf(e.from, 'std:op/add_l') && isOf(e.to, 'std:io/println') &&
   edges.some((other) => other.kind === 'SYNC' && other.to === e.to))
 assert(value !== undefined, `a chained statement takes the parameter's new value as its input: ${JSON.stringify(edges)}`)
 assert(!edges.some((e) => e.kind === 'SYNC' && e.from === value.from && e.to === value.to), `the value is not the statement's chain place: ${JSON.stringify(edges)}`)

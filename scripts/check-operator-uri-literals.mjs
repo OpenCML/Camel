@@ -7,15 +7,19 @@
  *
  * Architecture section 7 ("守护") writes the invariant as "an operator's semantics live only in its
  * definition", with the mechanical check "the literal of an operator URI may appear only in the
- * definition and in the implementation registry". A `":op/add_l"` written in a backend, a pass or
+ * definition and in the implementation registry". A `"std:op/add_l"` written in a backend, a pass or
  * a module is a second place that knows an operator by name, and the second place is what has to
  * be edited when the operator moves: the URI is the operator's identity, and identity is owned by
  * the table (`OperatorTable`) and by the declarations that fill it.
  *
  * --- what a literal is ---------------------------------------------------------
- * A string whose first characters after the quote are `:`, a name and `/` -- the shape of the
- * built-in namespaces (`":op/"`, `":io/"`, `":var/"`, `":struct/"`, `":mark/"`, ...). A module's
- * own namespace (`"tensor:matmul"`) is not one. `#include` lines and comments are blanked before
+ * The core's protocol, then a `:`, a name and `/` -- the shape of the built-in namespaces
+ * (`"std:op/"`, `"std:io/"`, `"std:var/"`, `"std:struct/"`, `"std:mark/"`, ...). The protocol is
+ * `operator_names.h`'s `kCoreOperatorProtocol` (`std` since the core took its name, empty before
+ * that, when the same URI read `":op/add_i"`), so both spellings are the same shape here: a check
+ * that knew only the old one would stop seeing a core URI the day the constant changed, and read as
+ * clean instead of reading as unknown. A module's own namespace (`"tensor:matmul"`) is not one.
+ * `#include` lines and comments are blanked before
  * the search: a header path is not an operator name, and a comment that names a URI explains the
  * code instead of depending on it. (Before this was written the pattern took any quoted word
  * followed by a `/`, which read every `#include "camel/..."` as a URI and reported 5,631 lines.)
@@ -31,7 +35,7 @@
  *   4. its base name contains `traits` or `registry`, wherever it sits.
  *
  * Everything else is a business file, and every built-in URI literal in it is reported once:
- * `path:line: ":op/..."`.
+ * `path:line: "std:op/..."`.
  *
  * **This rule is mechanical, and it is the author's to change.** A backend's spelling table, the
  * bytecode's opcode map and a module's lowering table are among the biggest populations in the
@@ -63,8 +67,14 @@ const SCANNED = scanDirs(PARTS, ROOT) // every part: the list is scripts/lib/sou
 
 const SOURCE = /\.(?:h|hpp|hh|hxx|cpp|cc|cxx)$/
 
-/** A built-in operator URI literal: `":op/add_l"`, `":io/println"`, `":op/"` as a prefix. */
-const URI_LITERAL = /"(:[A-Za-z_][A-Za-z0-9_]*\/[^"\n]*)"/g
+/**
+ * A built-in operator URI literal: `"std:op/add_l"`, `"std:io/println"`, `"std:op/"` as a prefix,
+ * and the same literals as they read before the core took its name (`":op/add_l"`). The protocol is
+ * optional in the pattern so that the check keeps seeing a literal whose spelling is one constant
+ * away from changing -- the constant is `kCoreOperatorProtocol` in `operator_names.h`, and a pattern
+ * pinned to the current value turns "an operator named outside its definition" into "no findings".
+ */
+const URI_LITERAL = /"((?:std)?:[A-Za-z_][A-Za-z0-9_]*\/[^"\n]*)"/g
 
 /** The files the rule names outright, relative to the tree. */
 const HOME_FILES = new Set([

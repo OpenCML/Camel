@@ -12,8 +12,8 @@ digraph GraphIR {
             O02 [label="EXIT", type="EXIT", style=dashed, shape=circle];
             N00 [label="a", type="PORT", param_name="a", param_kind="normal", param_index="0", value_type="int?", origin=5, span="4:10-4:17", srcfile="<ROOT>/test/cases/compile/tagged/graph_null_then.cml", shape=circle, style=solid, tooltip="a\npick::node#1"];
             N01 [label="b", type="PORT", param_name="b", param_kind="normal", param_index="1", value_type="int", origin=8, span="4:19-4:25", srcfile="<ROOT>/test/cases/compile/tagged/graph_null_then.cml", shape=circle, style=solid, tooltip="b\npick::node#2"];
-            N02 [label=":op/tag\n_is_...", type="OPER", shape=diamond, style=solid, value_type="bool", origin=8346, span="5:13-5:15", srcfile="<ROOT>/test/cases/compile/tagged/graph_null_then.cml", tooltip=":op/tag_is_null\npick::node#3"];
-            N03 [label=":op/tag\n_nul...", type="OPER", shape=diamond, style=solid, value_type="int", origin=8350, span="5:13-5:15", srcfile="<ROOT>/test/cases/compile/tagged/graph_null_then.cml", tooltip=":op/tag_null_value\npick::node#4"];
+            N02 [label="std:op/tag\n_is_...", type="OPER", shape=diamond, style=solid, value_type="bool", origin=8346, span="5:13-5:15", srcfile="<ROOT>/test/cases/compile/tagged/graph_null_then.cml", tooltip="std:op/tag_is_null\npick::node#3"];
+            N03 [label="std:op/tag\n_nul...", type="OPER", shape=diamond, style=solid, value_type="int", origin=8350, span="5:13-5:15", srcfile="<ROOT>/test/cases/compile/tagged/graph_null_then.cml", tooltip="std:op/tag_null_value\npick::node#4"];
             N04 [label="BRCH", type="BRCH", shape=diamond, style=solid, value_type="int", origin=8351, span="5:13-5:15", srcfile="<ROOT>/test/cases/compile/tagged/graph_null_then.cml", tooltip="BRCH\npick::node#5"];
             F02 -> N00 [label="0", type="NORM_PORT", style=solid];
             F02 -> N01 [label="1", type="NORM_PORT", style=solid];
@@ -26,7 +26,7 @@ digraph GraphIR {
         }
         O01 [label="EXIT", type="EXIT", style=dashed, shape=circle];
         N05 [label="3", type="DATA", shape=circle, style=solid, value_type="int", origin=8354, span="9:9-9:10", srcfile="<ROOT>/test/cases/compile/tagged/graph_null_then.cml", tooltip="3\nmain::node#-1"];
-        N06 [label=":op/\ncast", type="OPER", shape=diamond, style=solid, value_type="int?", origin=8355, span="9:9-9:18", srcfile="<ROOT>/test/cases/compile/tagged/graph_null_then.cml", tooltip=":op/cast\nmain::node#1"];
+        N06 [label="std:op/\ncast", type="OPER", shape=diamond, style=solid, value_type="int?", origin=8355, span="9:9-9:18", srcfile="<ROOT>/test/cases/compile/tagged/graph_null_then.cml", tooltip="std:op/cast\nmain::node#1"];
         N07 [label="4", type="DATA", shape=circle, style=solid, value_type="int", origin=8356, span="9:20-9:21", srcfile="<ROOT>/test/cases/compile/tagged/graph_null_then.cml", tooltip="4\nmain::node#-2"];
         N08 [label="pick", type="FUNC", shape=Mdiamond, style=solid, width=1.1, height=1.1, value_type="int", origin=8357, span="9:4-9:22", srcfile="<ROOT>/test/cases/compile/tagged/graph_null_then.cml", tooltip="pick\nmain::node#2"];
         N08 -> O01 [label="0", type="EXIT", style=solid];

@@ -58,14 +58,14 @@ verify_script = """
   assert(g, 'the program has no graph named halve')
   const label = new Map(g.nodes.map((n) => [n.id, n.label || n.kind]))
   const count = (l) => g.nodes.filter((n) => n.label === l).length
-  assert(count(':op/div_d') === 1, 'halve has ' + count(':op/div_d') + ' division node(s), not 1')
-  assert(count(':op/mul_d') === 2, 'halve has ' + count(':op/mul_d') + ' multiplication node(s), not 2')
+  assert(count('std:op/div_d') === 1, 'halve has ' + count('std:op/div_d') + ' division node(s), not 1')
+  assert(count('std:op/mul_d') === 2, 'halve has ' + count('std:op/mul_d') + ' multiplication node(s), not 2')
   const classes = g.classes || []
   assert(classes.length === 1, 'halve states ' + classes.length + ' class(es), not 1')
   const writings = (classes[0].writings || []).map((ref) => label.get(ref))
   assert(writings.length === 2, 'the class has ' + writings.length + ' writing(s), not 2')
-  assert(writings.includes(':op/div_d'), 'no writing of the class is the division: ' + JSON.stringify(writings))
-  assert(writings.includes(':op/mul_d'), 'no writing of the class is the product: ' + JSON.stringify(writings))
+  assert(writings.includes('std:op/div_d'), 'no writing of the class is the division: ' + JSON.stringify(writings))
+  assert(writings.includes('std:op/mul_d'), 'no writing of the class is the product: ' + JSON.stringify(writings))
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -78,7 +78,7 @@ kind = "behavior"
 case = "../../../cases/opt/cost/cost_choice.cml"
 args = ["${case}", "cost_choice::tabled", "rewrite::extract", "cost=rules::default", "cost_choice::report", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["halve div 0 mul 2", ":op/mul_d=3.0", "4.0"]
+expect_stdout_contains = ["halve div 0 mul 2", "std:op/mul_d=3.0", "4.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
@@ -90,6 +90,6 @@ kind = "behavior"
 case = "../../../cases/opt/cost/cost_choice.cml"
 args = ["${case}", "cost_choice::tabled", "rewrite::extract", "cost=rules::nodes", "cost_choice::report", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["halve div 1 mul 0", ":op/div_d=8.0", "4.0"]
+expect_stdout_contains = ["halve div 1 mul 0", "std:op/div_d=8.0", "4.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000

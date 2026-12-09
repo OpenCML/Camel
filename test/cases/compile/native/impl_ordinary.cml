@@ -1,19 +1,18 @@
 /**
- * A direct call of an `#impl` function is one call of its kernel operator: `add` is the
- * semantics, `add_kernel` (a body-less declaration of this module, not exported) is the
- * operator that runs it. The ordinary pipeline shows one OPER of `:op/add_l` and none of the
- * body's nodes (`:op/sub_l`, `:op/neg_l`), which are in the semantic body graph.
+ * A direct call of an `#impl` function is one call of its kernel operator: the function is
+ * declared in `test_support` (`src/stdlib/test_support.cml`), where `impl_ordinary` is the
+ * semantics, `impl_ordinary_kernel` (a body-less declaration of that module, not exported) is the
+ * operator that runs it, and the tag marks the one by the other. The ordinary pipeline shows one
+ * OPER of `test_support:op/impl_ordinary_add_l` and none of the body's nodes (`std:op/sub_l`,
+ * `std:op/neg_l`), which are in the semantic body graph.
+ *
+ * The kernel lives in `test_support` and not in this program, because a test module that declares
+ * an operator another module implements is refused (NativeDeclarationForeignOperator).
  */
 
-#op(':op/add_l')
-func add_kernel(a: int, b: int) => int
-
-#impl(add_kernel)
-export func add(a: int, b: int) => int {
-    return a - (0 - b)
-}
+import { impl_ordinary } from test_support
 
 func main() sync {
-    let sum = add(19, 23)
+    let sum = impl_ordinary(19, 23)
     'impl_ordinary add={}'->format<sum>->println
 }

@@ -52,7 +52,7 @@ const armValue = (arm) => {
 // The source's `x * x`: a product whose two operands are the branch's own value.
 const productOf = (join) =>
     main.nodes
-        .filter((n) => n.label === ':op/mul_d')
+        .filter((n) => n.label === 'std:op/mul_d')
         .find((n) => {
             const operands = inputs(n.id, 'normal')
             return operands.length === 2 && operands[0].id === join.id && operands[1].id === join.id
@@ -87,7 +87,7 @@ const readOf = (branch) => {
 // The `??` of the read is a branch of its own: its condition is a null test.
 const isDefault = (brch) => {
     const condition = inputs(brch.id, 'normal')[0]
-    return condition && condition.label === ':op/tag_is_null'
+    return condition && condition.label === 'std:op/tag_is_null'
 }
 
 const branches = main.nodes
@@ -138,7 +138,7 @@ const insideAnArm = (id) => {
     return false
 }
 const armEffects = main.nodes
-    .filter((n) => n.label === ':io/println' && insideAnArm(n.region))
+    .filter((n) => n.label === 'std:io/println' && insideAnArm(n.region))
     .map(printText)
     .sort()
 assert(
@@ -146,7 +146,7 @@ assert(
     `the equal-armed branch no longer carries both arm effects: ${JSON.stringify(armEffects)}`,
 )
 
-const prints = main.nodes.filter((n) => n.label === ':io/println')
+const prints = main.nodes.filter((n) => n.label === 'std:io/println')
 const printedBy = (value) => prints.find((n) => (inputs(n.id, 'normal')[0] || {}).id === value.id)
 
 if (input.test_name.split('.').pop() === 'fold') {

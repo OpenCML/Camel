@@ -105,7 +105,7 @@ verify_script = '''
  const controls = g.edges.filter(e => e.kind === 'control')
  const unpaired = controls.filter(e => !g.edges.some(x => x.kind === 'sync' && x.source === e.source && x.target === e.target))
  assert(g.normalPorts.length === 2, 'runtime inputs were specialized away')
- assert(g.nodes.some(n => n.label === ':op/mul_d'), 'gradient folded away')
+ assert(g.nodes.some(n => n.label === 'std:op/mul_d'), 'gradient folded away')
  assert(unpaired.length <= 10, `data-covered controls outside the statement chain survived: ${unpaired.length}`)
  const joins = new Set(g.nodes.filter(n => n.kind === 'BRCH').map(n => n.id))
  assert(joins.size === 1, 'the branch was lost')

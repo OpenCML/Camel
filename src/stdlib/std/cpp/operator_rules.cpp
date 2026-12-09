@@ -358,28 +358,30 @@ Rules buildRules() {
 
     // ---- Arithmetic (ops.cpp: __builtin__add_ll__ ... __builtin__pow__) ----
     for (const char *t : {"i", "l"}) {
-        r[std::format(":op/add_{}", t)] = runtimeFunction("add");
-        r[std::format(":op/sub_{}", t)] = runtimeFunction("sub");
-        r[std::format(":op/mul_{}", t)] = runtimeFunction("mul");
-        r[std::format(":op/neg_{}", t)] = runtimeFunction("neg");
-        r[std::format(":op/mod_{}", t)] = faultingFunction("mod", RuntimeDiag::DivisionByZero, 0);
-        r[std::format(":op/inv_{}", t)] = prefix("~");
+        r[std::format("std:op/add_{}", t)] = runtimeFunction("add");
+        r[std::format("std:op/sub_{}", t)] = runtimeFunction("sub");
+        r[std::format("std:op/mul_{}", t)] = runtimeFunction("mul");
+        r[std::format("std:op/neg_{}", t)] = runtimeFunction("neg");
+        r[std::format("std:op/mod_{}", t)] =
+            faultingFunction("mod", RuntimeDiag::DivisionByZero, 0);
+        r[std::format("std:op/inv_{}", t)] = prefix("~");
     }
     for (const char *t : {"f", "d"}) {
-        r[std::format(":op/add_{}", t)] = infix("+");
-        r[std::format(":op/sub_{}", t)] = infix("-");
-        r[std::format(":op/mul_{}", t)] = infix("*");
-        r[std::format(":op/neg_{}", t)] = prefix("-");
+        r[std::format("std:op/add_{}", t)] = infix("+");
+        r[std::format("std:op/sub_{}", t)] = infix("-");
+        r[std::format("std:op/mul_{}", t)] = infix("*");
+        r[std::format("std:op/neg_{}", t)] = prefix("-");
     }
     for (const char *t : {"i", "l"}) {
         // An integer division by zero is a fault; a float one is the IEEE division and cannot
         // fault, so it takes no site (design principles 7.1).
-        r[std::format(":op/div_{}", t)] = faultingFunction("div", RuntimeDiag::DivisionByZero, 0);
-        r[std::format(":op/pow_{}", t)] = runtimeFunction("pow");
+        r[std::format("std:op/div_{}", t)] =
+            faultingFunction("div", RuntimeDiag::DivisionByZero, 0);
+        r[std::format("std:op/pow_{}", t)] = runtimeFunction("pow");
     }
     for (const char *t : {"f", "d"}) {
-        r[std::format(":op/div_{}", t)] = runtimeFunction("div");
-        r[std::format(":op/pow_{}", t)] = runtimeFunction("pow");
+        r[std::format("std:op/div_{}", t)] = runtimeFunction("div");
+        r[std::format("std:op/pow_{}", t)] = runtimeFunction("pow");
     }
 
     // ---- Reduced-precision arithmetic (half_ops.cpp; include/camel/standalone/half.h) ----
@@ -390,17 +392,17 @@ Rules buildRules() {
     // rt::pow, whose result is rounded once like every other, and a comparison is the comparison of
     // the widened values: the two zeros are equal and a NaN is ordered against nothing.
     for (const char *t : {"bf", "f6"}) {
-        r[std::format(":op/add_{}", t)] = infix("+");
-        r[std::format(":op/sub_{}", t)] = infix("-");
-        r[std::format(":op/mul_{}", t)] = infix("*");
-        r[std::format(":op/neg_{}", t)] = prefix("-");
-        r[std::format(":op/div_{}", t)] = runtimeFunction("div");
-        r[std::format(":op/pow_{}", t)] = runtimeFunction("pow");
-        r[std::format(":op/lt_{}", t)]  = infix("<");
-        r[std::format(":op/le_{}", t)]  = infix("<=");
-        r[std::format(":op/gt_{}", t)]  = infix(">");
-        r[std::format(":op/ge_{}", t)]  = infix(">=");
-        r[std::format(":op/eq_{}", t)]  = infix("==");
+        r[std::format("std:op/add_{}", t)] = infix("+");
+        r[std::format("std:op/sub_{}", t)] = infix("-");
+        r[std::format("std:op/mul_{}", t)] = infix("*");
+        r[std::format("std:op/neg_{}", t)] = prefix("-");
+        r[std::format("std:op/div_{}", t)] = runtimeFunction("div");
+        r[std::format("std:op/pow_{}", t)] = runtimeFunction("pow");
+        r[std::format("std:op/lt_{}", t)]  = infix("<");
+        r[std::format("std:op/le_{}", t)]  = infix("<=");
+        r[std::format("std:op/gt_{}", t)]  = infix(">");
+        r[std::format("std:op/ge_{}", t)]  = infix(">=");
+        r[std::format("std:op/eq_{}", t)]  = infix("==");
     }
 
     // ---- Complex numbers (ops.cpp complexBinary, complexPower; include/camel/standalone/
@@ -410,131 +412,131 @@ Rules buildRules() {
     // infinity or a NaN and not a fault (design principles 7.1); `^` is the runtime's
     // complexPower, an integer exponent by repeated squaring and any other through std::pow.
     for (const char *t : {"c", "z"}) {
-        r[std::format(":op/add_{}", t)] = infix("+");
-        r[std::format(":op/sub_{}", t)] = infix("-");
-        r[std::format(":op/mul_{}", t)] = infix("*");
-        r[std::format(":op/neg_{}", t)] = prefix("-");
-        r[std::format(":op/div_{}", t)] = runtimeFunction("complexDiv");
-        r[std::format(":op/eq_{}", t)]  = infix("==");
-        r[std::format(":op/pow_{}", t)] = runtimeFunction("pow");
+        r[std::format("std:op/add_{}", t)] = infix("+");
+        r[std::format("std:op/sub_{}", t)] = infix("-");
+        r[std::format("std:op/mul_{}", t)] = infix("*");
+        r[std::format("std:op/neg_{}", t)] = prefix("-");
+        r[std::format("std:op/div_{}", t)] = runtimeFunction("complexDiv");
+        r[std::format("std:op/eq_{}", t)]  = infix("==");
+        r[std::format("std:op/pow_{}", t)] = runtimeFunction("pow");
         for (const char *e : {"i", "l"}) {
-            r[std::format(":op/pow_{}_{}", t, e)] = runtimeFunction("pow");
+            r[std::format("std:op/pow_{}_{}", t, e)] = runtimeFunction("pow");
         }
     }
 
     // ---- Comparisons (ops.cpp: __builtin__eq__, __builtin__lt_s__, ...) ----
     // Floats compare as numbers (NaN equals nothing); strings by their bytes.
     for (const char *t : {"i", "l", "f", "d", "s"}) {
-        r[std::format(":op/lt_{}", t)] = infix("<");
-        r[std::format(":op/le_{}", t)] = infix("<=");
-        r[std::format(":op/gt_{}", t)] = infix(">");
-        r[std::format(":op/ge_{}", t)] = infix(">=");
+        r[std::format("std:op/lt_{}", t)] = infix("<");
+        r[std::format("std:op/le_{}", t)] = infix("<=");
+        r[std::format("std:op/gt_{}", t)] = infix(">");
+        r[std::format("std:op/ge_{}", t)] = infix(">=");
     }
     for (const char *t : {"i", "l", "f", "d", "b", "s"}) {
-        r[std::format(":op/eq_{}", t)] = infix("==");
+        r[std::format("std:op/eq_{}", t)] = infix("==");
     }
-    r[":op/eq"] = infix("==");
-    r[":op/ne"] = infix("!=");
+    r["std:op/eq"] = infix("==");
+    r["std:op/ne"] = infix("!=");
 
     // ---- Booleans: `&` and `|` evaluate both sides (design principles 4.2); here both
     // operands are values already, so && and || compute the same.
-    r[":op/not"] = prefix("!");
-    r[":op/and"] = infix("&&");
-    r[":op/or"]  = infix("||");
+    r["std:op/not"] = prefix("!");
+    r["std:op/and"] = infix("&&");
+    r["std:op/or"]  = infix("||");
 
     // ---- Numbers between types (cast.cpp) ----
-    r[":op/itoi"] = identity();
-    r[":op/ltol"] = identity();
-    r[":op/ftof"] = identity();
-    r[":op/dtod"] = identity();
-    r[":op/atos"] = runtimeFunction("toText");
-    r[":op/itol"] = cast("int64_t");
-    r[":op/itof"] = cast("float");
-    r[":op/ltof"] = cast("float");
-    r[":op/dtof"] = cast("float");
-    r[":op/itod"] = cast("double");
-    r[":op/ltod"] = cast("double");
-    r[":op/ftod"] = cast("double");
-    r[":op/ltoi"] =
+    r["std:op/itoi"] = identity();
+    r["std:op/ltol"] = identity();
+    r["std:op/ftof"] = identity();
+    r["std:op/dtod"] = identity();
+    r["std:op/atos"] = runtimeFunction("toText");
+    r["std:op/itol"] = cast("int64_t");
+    r["std:op/itof"] = cast("float");
+    r["std:op/ltof"] = cast("float");
+    r["std:op/dtof"] = cast("float");
+    r["std:op/itod"] = cast("double");
+    r["std:op/ltod"] = cast("double");
+    r["std:op/ftod"] = cast("double");
+    r["std:op/ltoi"] =
         checkedConversion("narrow", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
-    r[":op/ftoi"] =
+    r["std:op/ftoi"] =
         checkedConversion("truncate", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
-    r[":op/dtoi"] =
+    r["std:op/dtoi"] =
         checkedConversion("truncate", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
-    r[":op/ftol"] =
+    r["std:op/ftol"] =
         checkedConversion("truncate", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
-    r[":op/dtol"] =
+    r["std:op/dtol"] =
         checkedConversion("truncate", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
-    r[":op/stoi"] = checkedTextConversion(
+    r["std:op/stoi"] = checkedTextConversion(
         "integerFromText",
         "int32_t",
         "i32",
         "an integer",
         camel::core::integerRangeReason<int32_t>("i32"));
-    r[":op/stol"] = checkedTextConversion(
+    r["std:op/stol"] = checkedTextConversion(
         "integerFromText",
         "int64_t",
         "int",
         "an integer",
         camel::core::integerRangeReason<int64_t>("int"));
-    r[":op/stof"] = checkedTextConversion(
+    r["std:op/stof"] = checkedTextConversion(
         "floatFromText",
         "float",
         "f32",
         "a number",
         camel::core::floatRangeReason<float>("f32"));
-    r[":op/stod"] = checkedTextConversion(
+    r["std:op/stod"] = checkedTextConversion(
         "floatFromText",
         "double",
         "float",
         "a number",
         camel::core::floatRangeReason<double>("float"));
     for (const char *t : {"i", "l", "f", "d", "a"}) {
-        r[std::format(":op/{}tos", t)] = runtimeFunction("toText");
+        r[std::format("std:op/{}tos", t)] = runtimeFunction("toText");
     }
     // A bf16 or an f16 (cast.cpp): a written conversion rounds once into the element type -- a
     // literal of the language arrives this way -- and no numeric permission is involved, because
     // the type the program wrote is the precision it asked for. The compute precision of the type
     // is f32, which is what a static_cast of these values goes through; the widening directions
     // are exact, and a value beyond the type is an infinity as it is for f32 (no fault).
-    r[":op/bftobf"] = identity();
-    r[":op/f6tof6"] = identity();
+    r["std:op/bftobf"] = identity();
+    r["std:op/f6tof6"] = identity();
     for (const char *from : {"i", "l", "f", "d"}) {
-        r[std::format(":op/{}tobf", from)] = cast("rt::BF16");
-        r[std::format(":op/{}tof6", from)] = cast("rt::F16");
+        r[std::format("std:op/{}tobf", from)] = cast("rt::BF16");
+        r[std::format("std:op/{}tof6", from)] = cast("rt::F16");
     }
-    r[":op/bftof"] = cast("float");
-    r[":op/f6tof"] = cast("float");
-    r[":op/bftod"] = cast("double");
-    r[":op/f6tod"] = cast("double");
-    r[":op/bftoi"] =
+    r["std:op/bftof"] = cast("float");
+    r["std:op/f6tof"] = cast("float");
+    r["std:op/bftod"] = cast("double");
+    r["std:op/f6tod"] = cast("double");
+    r["std:op/bftoi"] =
         checkedConversion("truncate", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
-    r[":op/f6toi"] =
+    r["std:op/f6toi"] =
         checkedConversion("truncate", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
-    r[":op/bftol"] =
+    r["std:op/bftol"] =
         checkedConversion("truncate", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
-    r[":op/f6tol"] =
+    r["std:op/f6tol"] =
         checkedConversion("truncate", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
-    r[":op/stobf"] = halfFromTextRule("rt::BF16", "bf16");
-    r[":op/stof6"] = halfFromTextRule("rt::F16", "f16");
+    r["std:op/stobf"] = halfFromTextRule("rt::BF16", "bf16");
+    r["std:op/stof6"] = halfFromTextRule("rt::F16", "f16");
     // A number to a complex value, and a complex value to the other width (cast.cpp, the c64
     // and c128 groups of globals.cpp): the imaginary part of a number is zero.
-    r[":op/ctoc"] = identity();
-    r[":op/ztoz"] = identity();
+    r["std:op/ctoc"] = identity();
+    r["std:op/ztoz"] = identity();
     for (const char *from : {"i", "l", "f", "d"}) {
-        r[std::format(":op/{}toc", from)] = complexFromReal("float");
-        r[std::format(":op/{}toz", from)] = complexFromReal("double");
+        r[std::format("std:op/{}toc", from)] = complexFromReal("float");
+        r[std::format("std:op/{}toz", from)] = complexFromReal("double");
     }
-    r[":op/ztoc"] = complexFromComplex("float");
-    r[":op/ctoz"] = complexFromComplex("double");
+    r["std:op/ztoc"] = complexFromComplex("float");
+    r["std:op/ctoz"] = complexFromComplex("double");
 
     // ---- Strings (ops.cpp __builtin__add_ss__, __builtin__idx__; struct.cpp) ----
-    r[":op/add_s"]            = infix("+");
-    r[":struct/len_str"]      = runtimeFunction("length");
-    r[":op/idx_str"]          = faultingFunction("charAt", RuntimeDiag::IndexOutOfRange, 3);
-    r[":struct/iter_str"]     = runtimeFunction("chars");
-    r[":str/join"]            = withArgument("join");
-    r[":struct/contains_str"] = {
+    r["std:op/add_s"]            = infix("+");
+    r["std:struct/len_str"]      = runtimeFunction("length");
+    r["std:op/idx_str"]          = faultingFunction("charAt", RuntimeDiag::IndexOutOfRange, 3);
+    r["std:struct/iter_str"]     = runtimeFunction("chars");
+    r["std:str/join"]            = withArgument("join");
+    r["std:struct/contains_str"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             return std::format("rt::contains({}, {})", c.norm(0).text, c.with(0).text);
         },
@@ -542,12 +544,12 @@ Rules buildRules() {
     };
 
     // ---- Output and text (io.cpp, str.cpp) ----
-    r[":io/println"] = printing("println", "printlnFormatted");
-    r[":io/print"]   = printing("print", "printFormatted");
+    r["std:io/println"] = printing("println", "printlnFormatted");
+    r["std:io/print"]   = printing("print", "printFormatted");
     // A value watched on its way through a pipeline (debug.cml): the same text as `print`, on the
     // standard error, after the place of the call, and the value itself given back.
     r["debug:print"] = debugPrinting();
-    r[":str/format"] = {
+    r["std:str/format"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const std::string values = joinedWith(c);
             return std::format(
@@ -567,7 +569,7 @@ Rules buildRules() {
     // element or a row of any dimension, and a value that is sometimes an element and sometimes an
     // array has no single C++ type. The axis word a call of the index writes is the same answer's:
     // only the first dimension's position, the two-word call, is this rule's.
-    r[":op/idx_arr"] = {
+    r["std:op/idx_arr"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const ArrayType *value = asArrayType(c.normType(0));
             if (value == nullptr || c.normCount() < 2 || c.normCount() > 3) {
@@ -602,7 +604,7 @@ Rules buildRules() {
     // set_value.cpp): the array or the record with that place changed. The store into a
     // variable's own array or field is the assignment's (see lowerSetIndexInPlace), and this is
     // the same change without a variable to hand over.
-    r[":op/set_index"] = {
+    r["std:op/set_index"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const ArrayType *value = asArrayType(c.normType(0));
             if (value == nullptr || value->anyRank() || value->rank() != 1 || c.normCount() != 3) {
@@ -619,10 +621,10 @@ Rules buildRules() {
     };
     // The in-place form (OperatorTable::setInPlaceForm) is the same change: an array here is a
     // value, so the form that may reuse its array has nothing to do in C++ but the store.
-    r[":op/set_index_in_place"] = r[":op/set_index"];
+    r["std:op/set_index_in_place"] = r["std:op/set_index"];
     // The field a store writes is an index, so the record's C++ member name is the type's: the
     // member pointer the runtime takes is that field's (camel/standalone/record.h).
-    r[":op/set_field"] = {
+    r["std:op/set_field"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const std::string field = c.fieldName(1);
             if (c.normCount() != 3 || field.empty()) {
@@ -664,7 +666,7 @@ Rules buildRules() {
     // a flat run here (an rt::Array has no shape, cpp_types.cpp): a value of several dimensions
     // keeps them, and one of an open rank has none, so both run through the bridge. The axis word
     // a call writes names a dimension, and a rank-1 value has the one.
-    r[":op/idx_take"] = {
+    r["std:op/idx_take"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const ArrayType *value     = asArrayType(c.normType(0));
             const ArrayType *positions = asArrayType(c.normType(1));
@@ -684,7 +686,7 @@ Rules buildRules() {
     };
     // The last element (:struct/last_arr, struct.cpp __last_arr__): of the empty array, the fault a
     // read of the position -1 gives, named with the position that is not there.
-    r[":struct/last_arr"] = {
+    r["std:struct/last_arr"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const ArrayType *value = asArrayType(c.normType(0));
             if (c.normCount() != 1 || value == nullptr || value->anyRank() || value->rank() != 1) {
@@ -1064,11 +1066,11 @@ Rules buildRules() {
         },
         false,
     };
-    r[":struct/len_bytes"] = runtimeFunction("length");
+    r["std:struct/len_bytes"] = runtimeFunction("length");
     // `a == b` of two `Bytes`: byte for byte, which is the array's `==` (a different length is a
     // different value, the same length compares the elements in order).
-    r[":op/eq_bytes"]  = infix("==");
-    r[":op/add_bytes"] = {
+    r["std:op/eq_bytes"]  = infix("==");
+    r["std:op/add_bytes"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             if (c.normCount() != 2) {
                 return std::nullopt;
@@ -1534,7 +1536,7 @@ Rules buildRules() {
     // runtime's slice does now that the shape travels with the value. An open rank is still not
     // translated: its rank is a property of the value, and a slice of it may keep or drop any
     // number of dimensions.
-    r[":op/slice_sub"] = {
+    r["std:op/slice_sub"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const ArrayType *value = asArrayType(c.normType(0));
             if (value == nullptr || value->anyRank() || c.normCount() < 4 || c.normCount() > 6) {
@@ -1559,12 +1561,12 @@ Rules buildRules() {
     // here, so it is refused the way the other array operators refuse a shape they were not
     // written for.
     for (const auto &[uri, element] :
-         {std::pair<const char *, const char *>{":op/atoi", "int32_t"},
-          {":op/atol", "int64_t"},
-          {":op/atof", "float"},
-          {":op/atod", "double"},
-          {":op/atobf", "rt::BF16"},
-          {":op/atof6", "rt::F16"}}) {
+         {std::pair<const char *, const char *>{"std:op/atoi", "int32_t"},
+          {"std:op/atol", "int64_t"},
+          {"std:op/atof", "float"},
+          {"std:op/atod", "double"},
+          {"std:op/atobf", "rt::BF16"},
+          {"std:op/atof6", "rt::F16"}}) {
         r[uri] = {
             [element](OperatorCall &c) -> std::optional<std::string> {
                 const ArrayType *value = asArrayType(c.normType(0));
@@ -1579,8 +1581,8 @@ Rules buildRules() {
             true,
         };
     }
-    r[":struct/len_arr"]    = runtimeFunction("length");
-    r[":struct/concat_arr"] = {
+    r["std:struct/len_arr"]    = runtimeFunction("length");
+    r["std:struct/concat_arr"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const std::string empty = emptyLiteralElement(c, arrayElementOf(c.resultType()));
             if (!empty.empty()) {
@@ -1594,7 +1596,7 @@ Rules buildRules() {
     // the position gives -- the array the result is, the element the operator names -- is the type
     // it is written with. Written from its own type, `rt::Array<void>` is not an array these
     // operators take, and the C++ compiler rejected the call.
-    r[":struct/append_arr"] = {
+    r["std:struct/append_arr"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const std::string empty = emptyLiteralElement(c, arrayElementOf(c.resultType()));
             if (!empty.empty()) {
@@ -1606,7 +1608,7 @@ Rules buildRules() {
     };
     // The loop-state form (Builder::markLoopStateInPlace): writing in place is an optimisation of
     // `append`, and this back end has only the copying form, which gives the same values.
-    r[":struct/append_arr_owned"] = {
+    r["std:struct/append_arr_owned"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const std::string empty = emptyLiteralElement(c, arrayElementOf(c.resultType()));
             if (!empty.empty()) {
@@ -1620,8 +1622,8 @@ Rules buildRules() {
     // which the same rewrite puts before the loop: an Array here is a value, and `append` copies
     // a block that another holder shares, so the copy itself has nothing to do (rt::append takes
     // the array by value).
-    r[":struct/copy_arr"]     = identity();
-    r[":struct/contains_arr"] = {
+    r["std:struct/copy_arr"]     = identity();
+    r["std:struct/contains_arr"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const std::string empty = emptyLiteralElement(c, c.withType(0));
             if (!empty.empty()) {
@@ -1631,7 +1633,7 @@ Rules buildRules() {
         },
         false,
     };
-    r[":struct/zip"] = {
+    r["std:struct/zip"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             std::string args;
             for (size_t i = 0; i < c.normCount(); ++i) {
@@ -1645,7 +1647,7 @@ Rules buildRules() {
         },
         false,
     };
-    r[":range/to_range"] = {
+    r["std:range/to_range"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             // The range as its own value (design principles 4.2, 5.4): a record of the three
             // numbers, made by the one helper that writes the record's shape (record.h). The array
@@ -1670,7 +1672,7 @@ Rules buildRules() {
         },
         false,
     };
-    r[":struct/range"] = {
+    r["std:struct/range"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             // `range(a, b, s)`: the same record `:range/to_range` makes, with the step written out
             // (`range(a, b, s)` and `to_range(a, b, s)` are one value, design principles 4.2, 5.4).
@@ -1700,20 +1702,20 @@ Rules buildRules() {
     };
 
     // ---- T?, T! and the error value (tagged.cpp) ----
-    r[":op/tag_is_null"]     = method("isNull");
-    r[":op/tag_null_value"]  = method("value");
-    r[":op/tag_is_error"]    = method("failed");
-    r[":op/tag_error_value"] = method("value");
-    r[":op/tag_error_info"]  = method("error");
-    r[":op/tag_throw"]       = {
+    r["std:op/tag_is_null"]     = method("isNull");
+    r["std:op/tag_null_value"]  = method("value");
+    r["std:op/tag_is_error"]    = method("failed");
+    r["std:op/tag_error_value"] = method("value");
+    r["std:op/tag_error_info"]  = method("error");
+    r["std:op/tag_throw"]       = {
         [](OperatorCall &c) -> std::optional<std::string> {
             return std::format("{}::failure({})", c.cppType(c.resultType()), c.norm(0).text);
         },
         true,
     };
-    r[":op/error_new"]   = runtimeFunction("makeError");
-    r[":op/parse_int"]   = runtimeFunction("parseInt", false);
-    r[":op/parse_float"] = runtimeFunction("parseFloat", false);
+    r["std:op/error_new"]   = runtimeFunction("makeError");
+    r["std:op/parse_int"]   = runtimeFunction("parseInt", false);
+    r["std:op/parse_float"] = runtimeFunction("parseFloat", false);
 
     // ---- Modules with a standalone translation ----
     r["time:now"] = runtimeFunction("now", false);
@@ -1884,7 +1886,7 @@ Rules buildRules() {
     // ---- Enums (:enum/make, :enum/tag, :enum/field; the type carries the construction) ----
     // The tag of a construction and the tag and index of a field read are constants of the
     // program, so the first and second are template arguments of the generated helpers.
-    r[":enum/make"] = {
+    r["std:enum/make"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const Type *result = c.resultType();
             if (result == nullptr || c.normCount() == 0) {
@@ -1902,13 +1904,13 @@ Rules buildRules() {
         },
         true,
     };
-    r[":enum/tag"] = {
+    r["std:enum/tag"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             return std::format("rt::enumTag({})", c.norm(0).text);
         },
         true,
     };
-    r[":enum/field"] = {
+    r["std:enum/field"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             if (c.normCount() != 3) {
                 return std::nullopt;

@@ -60,15 +60,15 @@ func calleeName(n: Node) => string spelling {
 }
 
 func isPrint(n: Node) => bool spelling {
-    return opText(n) == ':io/println'
+    return opText(n) == 'std:io/println'
 }
 
 func isMul(n: Node) => bool spelling {
-    return opText(n) == ':op/mul_l' || opText(n) == ':op/mul_i'
+    return opText(n) == 'std:op/mul_l' || opText(n) == 'std:op/mul_i'
 }
 
 func isSumOp(n: Node) => bool spelling {
-    return opText(n) == ':op/add_l' || opText(n) == ':op/add_i'
+    return opText(n) == 'std:op/add_l' || opText(n) == 'std:op/add_i'
 }
 
 func isIncCall(n: Node) => bool spelling {

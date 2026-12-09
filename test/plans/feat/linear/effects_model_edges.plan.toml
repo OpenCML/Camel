@@ -60,7 +60,7 @@ assert(
     sync.length >= 1,
     'docs/design/effects/edges.cn.md 1: a sync block\'s statements are joined by sync edges; the graph has none'
 )
-const printlns = readNodes(text).filter((n) => n.label === ':io/println')
+const printlns = readNodes(text).filter((n) => n.label === 'std:io/println')
 assert(printlns.length >= 2, `the frozen input must compile to at least two :io/println nodes, got ${printlns.length}`)
 const chain = sync.filter((e) => printlns.some((n) => n.id === e.pred) && printlns.some((n) => n.id === e.user))
 assert(

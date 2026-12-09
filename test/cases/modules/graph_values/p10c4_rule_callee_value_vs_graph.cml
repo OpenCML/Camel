@@ -45,7 +45,7 @@ func isOne(n: Node) => bool {
 /// The `x + 1` of a `target`: an int addition whose second operand is the constant 1.
 func isAddOne(n: Node) => bool spelling {
     let ins = inputs(n)
-    return opText(n) == ':op/add_l' && len(ins) == 2 && isOne(ins[1])
+    return opText(n) == 'std:op/add_l' && len(ins) == 2 && isOne(ins[1])
 }
 
 /// How many `+ 1` nodes the graph of a function has.

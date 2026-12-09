@@ -3,8 +3,8 @@ digraph GraphIR {
         label="main";
         O01 [label="EXIT", type="EXIT"];
         N00 [label="[1, 2, 3, 4, 5, 6, 7, 8]", type="DATA", origin=<ORIGIN>, span="1:12-1:36", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_constant_budget.cml", value_type="int[]"];
-        N01 [label=":struct/len_arr", type="OPER", origin=<ORIGIN>, span="2:12-2:15", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_constant_budget.cml", value_type="int"];
-        N02 [label=":io/println", type="OPER", origin=<ORIGIN>, span="2:4-2:11", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_constant_budget.cml", value_type="void"];
+        N01 [label="std:struct/len_arr", type="OPER", origin=<ORIGIN>, span="2:12-2:15", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_constant_budget.cml", value_type="int"];
+        N02 [label="std:io/println", type="OPER", origin=<ORIGIN>, span="2:4-2:11", srcfile="<ROOT>/test/cases/opt/camel_passes/fold_constant_budget.cml", value_type="void"];
         N03 [label="GATE", type="GATE", value_type="void"];
         N03 -> O01 [label="0", type="EXIT"];
         N00 -> N01 [label="0|0", type="NORM"];

@@ -225,7 +225,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.library_scalar_width"
-desc = "`grad_scalar_width.cml` under the library's `with_grad`: an `f32` scalar weight of a tensor product, the loss converted `f32(sum(...))`. Two defects stood in front of the number the engine gives. The conversions `f32(x)`/`f16(x)`/`bf16(x)` had no transpose (the cut stopped at `:op/dtof`), and once they had, `sum_to` answered the weight's cotangent as a rank-zero array of another width that sat in the `f32` slot and was read at `f32`'s width (1e15, or -0.0). The reading is the engine's, multiply = 6.0; the program's `where` loss is not here, because the law of `where` answers a scalar operand's cotangent as an array and that is still open."
+desc = "`grad_scalar_width.cml` under the library's `with_grad`: an `f32` scalar weight of a tensor product, the loss converted `f32(sum(...))`. Two defects stood in front of the number the engine gives. The conversions `f32(x)`/`f16(x)`/`bf16(x)` had no transpose (the cut stopped at `std:op/dtof`), and once they had, `sum_to` answered the weight's cotangent as a rank-zero array of another width that sat in the `f32` slot and was read at `f32`'s width (1e15, or -0.0). The reading is the engine's, multiply = 6.0; the program's `where` loss is not here, because the law of `where` answers a scalar operand's cotangent as an array and that is still open."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_scalar_width.cml"
 args = ["${case}", "${backend}"]

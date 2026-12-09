@@ -237,7 +237,7 @@ export rule vmap_rule_neg::<T>(x: T) when is_numeric::<T>() { -x => func (bx: Li
 //
 // A batched conversion is the conversion of each element and nothing else: the batch keeps its rank
 // and its length, and only the element type moves. `f32` is the destination this tree's corpus
-// needs -- the `:op/dtof` of a `float` constant -- and every other destination is a rule of its own
+// needs -- the `std:op/dtof` of a `float` constant -- and every other destination is a rule of its own
 // with the same shape.
 
 /// `f32(x)` of one row, batched: the same conversion, element by element.

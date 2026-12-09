@@ -63,8 +63,8 @@ verify_script = '''
 ({ input }) => {
     const fail = (why) => { throw new Error("opt::inline, order_edge: " + why) }
     const text = input.normalized.stdout
-    const cells = text.split(':var/').length - 1
-    const writes = text.split(':op/assn_l').length - 1
+    const cells = text.split('std:var/').length - 1
+    const writes = text.split('std:op/assn_l').length - 1
     if (cells !== 0 || writes !== 0) {
         fail("the graph holds " + cells + " :var/ operator(s) and " + writes + " :op/assn_l node(s), expected none")
     }
@@ -102,7 +102,7 @@ verify_script = '''
     const lines = input.normalized.stdout.split(/\r?\n/)
     const prints = []
     for (const line of lines) {
-        if (line.includes('label=":io/println"')) {
+        if (line.includes('label="std:io/println"')) {
             const id = line.trim().split(" ")[0]
             if (id) prints.push(id)
         }

@@ -55,7 +55,7 @@ const env = {
 /// owner line says who would write it.
 const FAMILY = [
     {
-        uri: ':enum/tag',
+        uri: 'std:enum/tag',
         corpus: 'defun',
         owner: 'the defunctionalizer (src/passes/opt/defun/defunctionalize.cpp)',
         names: {
@@ -68,7 +68,7 @@ const FAMILY = [
         }
     },
     {
-        uri: ':enum/field',
+        uri: 'std:enum/field',
         corpus: 'defun',
         owner: 'the defunctionalizer (src/passes/opt/defun/defunctionalize.cpp)',
         names: {
@@ -80,7 +80,7 @@ const FAMILY = [
         }
     },
     {
-        uri: ':enum/make',
+        uri: 'std:enum/make',
         corpus: 'defun',
         owner:
             'the defunctionalizer, for a value that becomes an enum -- stream_pull.cml ' +
@@ -126,7 +126,7 @@ const histogram = (file) => {
     return counts
 }
 
-/// The measured map for one corpus: `{ 'case.cml': { ':enum/tag': 1, ... } }`.
+/// The measured map for one corpus: `{ 'case.cml': { 'std:enum/tag': 1, ... } }`.
 const sweep = (corpus) => {
     const out = REFUSED[corpus] || {}
     const files = fs

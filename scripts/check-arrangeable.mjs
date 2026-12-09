@@ -390,7 +390,7 @@ async function main() {
         for (let at = 0; at < process.argv.length; at += 1) {
             if (process.argv[at] === '--always' && at + 1 < process.argv.length) named.push(process.argv[at + 1])
         }
-        return named.length > 0 ? named : [':op/cast']
+        return named.length > 0 ? named : ['std:op/cast']
     })()
     const named = (row) => row.node_kind === 'oper' && always.includes(row.oper)
     const shown = limit > 0

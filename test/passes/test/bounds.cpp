@@ -40,7 +40,7 @@ using camel::core::sem::externalAmbient;
 using camel::core::type::Type;
 
 /// The print, and the read of the same resource that takes its place.
-constexpr std::string_view kPrintUri = ":io/println";
+constexpr std::string_view kPrintUri = "std:io/println";
 constexpr std::string_view kReadUri  = "test:bounds:console_read";
 
 /// Declares the read once: never twice, since a second declaration of a uri is a defect.

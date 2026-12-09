@@ -120,7 +120,7 @@
           ],
           "kind": "OPER",
           "payload": {
-            "op": ":op/tag_is_error"
+            "op": "std:op/tag_is_error"
           },
           "type": 4
         },
@@ -155,7 +155,7 @@
           ],
           "kind": "OPER",
           "payload": {
-            "op": ":op/tag_error_value"
+            "op": "std:op/tag_error_value"
           },
           "region": 2,
           "type": 3
@@ -292,7 +292,7 @@
           ],
           "kind": "OPER",
           "payload": {
-            "op": ":op/mul_l@1.0"
+            "op": "std:op/mul_l@1.0"
           },
           "type": 5
         }

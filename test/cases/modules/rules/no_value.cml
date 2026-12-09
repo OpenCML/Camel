@@ -66,8 +66,8 @@ func countOf::<F>(p: F, function: string, operator: string) => int spelling {
 }
 
 export func report::<F>(p: F) => F! spelling sync {
-    println('kept', countOf(p, 'kept', ':op/mul_l'))
-    println('plain', countOf(p, 'plain', ':op/mul_d'))
+    println('kept', countOf(p, 'kept', 'std:op/mul_l'))
+    println('plain', countOf(p, 'plain', 'std:op/mul_d'))
     return p
 }
 

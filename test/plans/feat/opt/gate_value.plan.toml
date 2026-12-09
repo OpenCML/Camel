@@ -99,7 +99,7 @@ verify_script = '''
  // The return completes through the chain's tail: in this model that is the exit gate's `sync`
  // predecessor (docs/design/effects/edges.cn.md:54), not a control edge -- the model dropped those.
  // Red as `return completion lost`.
- assert(g.edges.some(e=>e.kind==='sync'&&node(e.source).label===':io/println'&&e.target===g.exit),'return completion lost');
+ assert(g.edges.some(e=>e.kind==='sync'&&node(e.source).label==='std:io/println'&&e.target===g.exit),'return completion lost');
 }
 '''
 # Slow layer: over the 2 s the fast layer allows -- 2.12 s of
@@ -131,7 +131,7 @@ verify_script = '''
  // The return completes through the chain's tail: in this model that is the exit gate's `sync`
  // predecessor (docs/design/effects/edges.cn.md:54), not a control edge -- the model dropped those.
  // Red as `return completion lost`.
- assert(g.edges.some(e=>e.kind==='sync'&&node(e.source).label===':io/println'&&e.target===g.exit),'return completion lost');
+ assert(g.edges.some(e=>e.kind==='sync'&&node(e.source).label==='std:io/println'&&e.target===g.exit),'return completion lost');
 }
 '''
 # Slow layer: over the 2 s the fast layer allows -- 2.21 s of
@@ -169,9 +169,9 @@ verify_script = '''
   }
   return cur;
  };
- const prints=g.nodes.filter(n=>n.label===':io/println');
+ const prints=g.nodes.filter(n=>n.label==='std:io/println');
  const printOf=label=>prints.find(n=>{const v=printedValue(n);return v&&v.label===label});
- const held=printOf('held'),middle=printOf('middle'),last=printOf(':op/dtod');
+ const held=printOf('held'),middle=printOf('middle'),last=printOf('std:op/dtod');
  const result=prints.find(n=>![held,middle,last].includes(n));
  assert(prints.length===4&&held&&middle&&last&&result,'effect/value lost');
  // The prints keep the source's order: an edge of the chain or of order from one to the next,

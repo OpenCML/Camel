@@ -38,7 +38,7 @@ const isConstant = (n) =>
     n.kind === 'DATA' &&
     (/^-?[0-9]+(\.[0-9]+)?$/.test(n.label) || n.label === 'true' || n.label === 'false' || /^'.*'$/.test(n.label))
 // An operation the pass evaluates: a pure one. `:io/println` and the var operations are effects.
-const isOperation = (n) => n.kind === 'OPER' && !n.label.startsWith(':io/') && !n.label.startsWith(':var/')
+const isOperation = (n) => n.kind === 'OPER' && !n.label.startsWith('std:io/') && !n.label.startsWith('std:var/')
 const overConstants = (g, n) => {
     const operands = normal(g, n.id)
     return operands.length > 0 && operands.every(isConstant)
@@ -47,8 +47,8 @@ const overConstants = (g, n) => {
 //// 1. `chain` holds an addition over a constant and a product over that addition.
 
 const chain = graph('chain')
-const additions = chain.nodes.filter((n) => n.label === ':op/add_l')
-const products = chain.nodes.filter((n) => n.label === ':op/mul_l')
+const additions = chain.nodes.filter((n) => n.label === 'std:op/add_l')
+const products = chain.nodes.filter((n) => n.label === 'std:op/mul_l')
 assert(additions.length === 1, `the graph 'chain' has ${additions.length} additions, not the one the source wrote`)
 assert(products.length === 1, `the graph 'chain' has ${products.length} products, not the one the source wrote`)
 assert(
@@ -69,7 +69,7 @@ assert(isConstant(productOperands[1]), `the product's second operand is no const
 //// 2. `compare` holds a comparison over two constants.
 
 const compare = graph('compare')
-const comparisons = compare.nodes.filter((n) => n.label === ':op/lt_l')
+const comparisons = compare.nodes.filter((n) => n.label === 'std:op/lt_l')
 assert(comparisons.length === 1, `the graph 'compare' has ${comparisons.length} comparisons, not the one the source wrote`)
 assert(
     overConstants(compare, comparisons[0]),

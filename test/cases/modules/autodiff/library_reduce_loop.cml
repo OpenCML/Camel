@@ -3,7 +3,7 @@
  * loop it is, `loop acc = initial for x in xs do f(acc, x)`, when its function is written where the
  * fold is.
  *
- * The engine refuses `reduce` ("no derivative rule for operator ':mark/reduce_arr'"), so the three
+ * The engine refuses `reduce` ("no derivative rule for operator 'std:mark/reduce_arr'"), so the three
  * readings are the library's gradient, a central difference of the fold and the number done by hand:
  *
  *   `+`:           the gradient is the one of `sum`, a one for every element.

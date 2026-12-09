@@ -271,7 +271,7 @@ const nodes = lines.slice(at, end).filter((line) => /\[label=".*", type=/.test(l
 const labels = nodes
   .filter((line) => /label=":op\/access(_key)?"/.test(line))
   .map((line) => line.match(/\[label="([^"]*)"/)[1])
-assert(labels.join(",") === ":op/access_key,:op/access,:op/access", `field accesses changed: ${labels.join(",")}`)
+assert(labels.join(",") === "std:op/access_key,:op/access,:op/access", `field accesses changed: ${labels.join(",")}`)
 const fills = nodes.filter((line) => /label=":op\/[^"]*fill"/.test(line)).length
 assert(fills === 2, `expected one FILL per struct/tuple, got ${fills}`)
 const left = nodes.filter((line) => /type="(SFOR|SACC|LOOP|BRCH|CASE)"/.test(line))
@@ -830,7 +830,7 @@ const accesses = body.filter((line) => /label=":op\/access(_key)?"/.test(line))
 assert(accesses.length === 0, `a member read was built for a build-time tuple element: ${accesses[0]}`)
 const calls = body.filter((line) => line.includes('type="CALL"') && line.includes('sum'))
 assert(calls.length === 0, `the rest call was not expanded: ${calls[0]}`)
-const adds = body.filter((line) => line.includes('label=":op/add_l"'))
+const adds = body.filter((line) => line.includes('label="std:op/add_l"'))
 assert(adds.length === 3, `the expansion lost an addition: ${adds.length}`)
 }
 """
@@ -920,7 +920,7 @@ const body = lines.slice(at, end)
 assert(!body.some((line) => /label=":op\/[^"]*fill"/.test(line)), "a FILL was built for the forwarded tuple")
 assert(!body.some((line) => /label=":op\/access(_key)?"/.test(line)), "a member read was built for a forwarded element")
 assert(!body.some((line) => line.includes('label="forward"') || line.includes('label="sum"')), "a rest function was not expanded")
-const adds = body.filter((line) => line.includes('label=":op/add_l"'))
+const adds = body.filter((line) => line.includes('label="std:op/add_l"'))
 assert(adds.length === 3, `the expansion lost an addition: ${adds.length}`)
 }
 """

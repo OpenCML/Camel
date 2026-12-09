@@ -93,7 +93,7 @@ verify_script = """
   assert(asElement.length === 1, `the stated lane mean is not a float: ${stated.join(' | ')}`)
   // A conversion is a call of `:op/cast` now (plan 2.3, step 1), and its kind column says `OPER`:
   // the label is where the node says which operation it is, so that is what is asked for here.
-  const casts = lines.filter((l) => l.includes('label=":op/cast"') && l.includes('value_type="float"'))
+  const casts = lines.filter((l) => l.includes('label="std:op/cast"') && l.includes('value_type="float"'))
   assert(casts.length === 0, `a conversion stands between the node and the return: ${casts.join(' | ')}`)
 }
 """

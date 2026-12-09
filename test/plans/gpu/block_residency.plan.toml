@@ -76,7 +76,7 @@ verify_script = '''
     assert(packs.length > 0, 'the device-scoped update packs optimizer state');
     for (const pack of packs) {
         const operands = of(pack);
-        const momentInputs = operands.filter(ref => nodes.get(ref).label === ':op/fill').flatMap(of);
+        const momentInputs = operands.filter(ref => nodes.get(ref).label === 'std:op/fill').flatMap(of);
         assert([...operands, ...momentInputs].every(ref => nodes.get(ref).label !== 'tiles:download_block'),
                'the update keeps its moment trees and clock resident when packing state');
     }

@@ -148,7 +148,7 @@ for (const g of graphs) {
     const seen = new Set()
     for (const n of g.nodes || []) {
         const op = n.payload && n.payload.op ? n.payload.op : ""
-        if (n.kind !== "OPER" || !op.startsWith(":op/")) continue
+        if (n.kind !== "OPER" || !op.startsWith("std:op/")) continue
         const key = op + "(" + operands(n) + ")"
         if (seen.has(key)) {
             fail("two nodes of one graph compute " + key + ", so the sweep did not reach its fixpoint")
@@ -184,7 +184,7 @@ for (const g of graphs) {
     const seen = new Set()
     for (const n of g.nodes || []) {
         const op = n.payload && n.payload.op ? n.payload.op : ""
-        if (n.kind !== "OPER" || !op.startsWith(":op/")) continue
+        if (n.kind !== "OPER" || !op.startsWith("std:op/")) continue
         const key = op + "(" + operands(n) + ")"
         if (seen.has(key)) {
             fail("two nodes of one graph compute " + key + ", so the sweep did not reach its fixpoint")
@@ -244,11 +244,11 @@ const count = (op) => ops.filter((o) => o === op).length
 if (doc.root_eclasses.length < 3) {
     fail("the document holds " + doc.root_eclasses.length + " root class(es), not the three graphs the program has")
 }
-if (count(":op/add_l") !== 0) {
-    fail("the document holds " + count(":op/add_l") + " addition(s): `x * 3 + x * 4` was not merged into one product")
+if (count("std:op/add_l") !== 0) {
+    fail("the document holds " + count("std:op/add_l") + " addition(s): `x * 3 + x * 4` was not merged into one product")
 }
-if (count(":op/mul_l") !== 1) {
-    fail("the document holds " + count(":op/mul_l") + " multiplication(s), not the one the merged coefficients leave")
+if (count("std:op/mul_l") !== 1) {
+    fail("the document holds " + count("std:op/mul_l") + " multiplication(s), not the one the merged coefficients leave")
 }
 for (const gone of ["3", "4"]) {
     if (count(gone) !== 0) {
@@ -294,12 +294,12 @@ const count = (op) => ops.filter((o) => o === op).length
 if (doc.root_eclasses.length < 3) {
     fail("the document holds " + doc.root_eclasses.length + " root class(es), not the three graphs the program has")
 }
-if (count(":op/add_l") !== 1) {
-    fail("the document holds " + count(":op/add_l") + " addition(s), not the one `x + 1` the corpus keeps: "
+if (count("std:op/add_l") !== 1) {
+    fail("the document holds " + count("std:op/add_l") + " addition(s), not the one `x + 1` the corpus keeps: "
         + "the two writings of `x + 1` were not merged, so the cse did nothing")
 }
-if (count(":op/mul_l") !== 1) {
-    fail("the document holds " + count(":op/mul_l") + " multiplication(s), not the one the merged coefficients leave: "
+if (count("std:op/mul_l") !== 1) {
+    fail("the document holds " + count("std:op/mul_l") + " multiplication(s), not the one the merged coefficients leave: "
         + "the two products were not merged, so the algebra did nothing")
 }
 for (const gone of ["3", "4"]) {
@@ -346,12 +346,12 @@ const count = (op) => ops.filter((o) => o === op).length
 if (doc.root_eclasses.length < 5) {
     fail("the document holds " + doc.root_eclasses.length + " root class(es), not the five graphs the program has")
 }
-if (count(":op/add_l") !== 1) {
-    fail("the document holds " + count(":op/add_l") + " addition(s), not the one `x + 1` the corpus keeps: "
+if (count("std:op/add_l") !== 1) {
+    fail("the document holds " + count("std:op/add_l") + " addition(s), not the one `x + 1` the corpus keeps: "
         + "the two products of one value were not merged, so the pass did not fire")
 }
-if (count(":op/mul_l") !== 2) {
-    fail("the document holds " + count(":op/mul_l") + " multiplication(s), not the two the merged coefficients leave")
+if (count("std:op/mul_l") !== 2) {
+    fail("the document holds " + count("std:op/mul_l") + " multiplication(s), not the two the merged coefficients leave")
 }
 for (const gone of ["3", "4"]) {
     if (count(gone) !== 0) {
@@ -401,17 +401,17 @@ if (graphs.length < 3) {
 // dropped silently, either: every operator this document names has to carry one.
 const opStrings = graphs.flatMap((g) => (g.nodes || []).filter((n) => n.kind === "OPER").map((n) => (n.payload && n.payload.op) ? n.payload.op : ""))
 for (const op of opStrings) {
-    if (op.startsWith(":op/") && !op.includes("@")) {
+    if (op.startsWith("std:op/") && !op.includes("@")) {
         fail("the operator " + op + " carries no version: this document names an operator by its semantic key")
     }
 }
 const opName = (op) => op.split("@")[0]
 const count = (op) => opStrings.filter((o) => opName(o) === op).length
-if (count(":op/add_l") !== 0) {
-    fail("the document holds " + count(":op/add_l") + " addition(s): `x * 3 + x * 4` was not merged into one product")
+if (count("std:op/add_l") !== 0) {
+    fail("the document holds " + count("std:op/add_l") + " addition(s): `x * 3 + x * 4` was not merged into one product")
 }
-if (count(":op/mul_l") !== 1) {
-    fail("the document holds " + count(":op/mul_l") + " multiplication(s), not the one the merged coefficients leave")
+if (count("std:op/mul_l") !== 1) {
+    fail("the document holds " + count("std:op/mul_l") + " multiplication(s), not the one the merged coefficients leave")
 }
 """
 

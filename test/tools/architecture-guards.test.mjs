@@ -37,24 +37,24 @@ test('operator URIs: a built-in literal is found, an include and a comment are n
         '#include "camel/core/operator_table.h"',
         '  #  include "camel/runtime/graph.h"',
         '// "see :op/add_l" is a comment',
-        '/* ":op/mul_l" in a block comment */',
-        'auto a = table.find(":op/add_l");',
+        '/* "std:op/mul_l" in a block comment */',
+        'auto a = table.find("std:op/add_l");',
         'auto b = "tensor:matmul";',
-        'auto c = ":io/println"; // trailing',
+        'auto c = "std:io/println"; // trailing',
     ].join('\n')
     assert.deepEqual(
         findUris(text).map((u) => [u.line, u.uri]),
         [
-            [5, '":op/add_l"'],
-            [7, '":io/println"'],
+            [5, '"std:op/add_l"'],
+            [7, '"std:io/println"'],
         ],
     )
 })
 
 test('operator URIs: a business file is reported and a registry is not', () => {
     const root = tree({
-        'src/backend/emit.cpp': '#include "camel/core/x.h"\nauto n = ":op/add_l";\n',
-        'src/backend/op_registry.cpp': 'auto n = ":op/add_l";\n',
+        'src/backend/emit.cpp': '#include "camel/core/x.h"\nauto n = "std:op/add_l";\n',
+        'src/backend/op_registry.cpp': 'auto n = "std:op/add_l";\n',
     })
     const out = run('check-operator-uri-literals.mjs', ['--path', path.join(root, 'src')])
     assert.equal(out.status, 0)

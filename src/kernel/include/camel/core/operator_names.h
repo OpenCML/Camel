@@ -51,29 +51,37 @@ std::optional<std::string_view> binaryOperatorGroup(std::string_view symbol);
 /// that name is stated: code that spells `"__assn__"` itself is a second copy of this table.
 inline constexpr std::string_view kAssignmentGroup = "__assn__";
 
-/// The protocol the core's own operators are registered under: the built-in module's name, and the
-/// one place the protocol of a core operator URI is written. Empty today -- the built-in module has
-/// no name, and a core URI reads `:op/add_i`, `:enum/make`, `:struct/copy_arr` -- and `std` once
-/// the core takes the name design principles 9.x gives it (`std:op/add`). Every rule that decides
-/// from the shape of a URI asks `isCoreOperatorUri` below, so that move is this constant rather
-/// than a sweep of prefix tests in the kernel, the compiler and the semantics.
-inline constexpr std::string_view kCoreOperatorProtocol = "";
+/// The protocol the core's own operators are registered under: the name the core takes for the
+/// operators it implements, and the one place the protocol of a core operator URI is written
+/// (`std` gives `std:op/add_i`, `std:enum/make`). Every rule that decides from the shape of a URI
+/// asks `isCoreOperatorUri` below, so the move from the empty protocol to this name is this
+/// constant rather than a sweep of prefix tests in the kernel, the compiler and the semantics.
+inline constexpr std::string_view kCoreOperatorProtocol = "std";
 
-/// Whether `uri` names an operator of the core rather than one of a module: its protocol is
-/// `kCoreOperatorProtocol`, followed by the colon that starts the path (`:op/add_i`, `:enum/make`,
-/// `:coll/first` today). The table's `kFamilyBuiltin` bit, the refusal of a built-in operator that
-/// itemizes no access, and the compiler's reading of a declaration's owning module all ask this one
-/// answer rather than comparing `':'` themselves.
+/// Whether `uri` names an operator of the core rather than one of a module. Two spellings are read
+/// while the tree is halfway through the move that gives the core a name: the one the definitions
+/// still carry (an empty protocol and the colon that starts the path, `:op/add_i`, `:enum/make`)
+/// and the one they carry once they have moved (`std:op/add_i`, `std:enum/make`). A tree is not
+/// half-moved for good: the empty branch is the transition's, and it retires with the last
+/// definition that still writes it -- the conversions of the core's own types are the family that
+/// still does, because their registration is read as one key by the executor and the operator
+/// table. The table's `kFamilyBuiltin` bit, the refusal of a built-in operator that itemizes no
+/// access, and the compiler's reading of a declaration's owning module all ask this one answer
+/// rather than comparing `':'` themselves.
 inline bool isCoreOperatorUri(std::string_view uri) {
-    return uri.size() > kCoreOperatorProtocol.size() &&
-           uri.substr(0, kCoreOperatorProtocol.size()) == kCoreOperatorProtocol &&
-           uri[kCoreOperatorProtocol.size()] == ':';
+    if (uri.size() > kCoreOperatorProtocol.size() &&
+        uri.substr(0, kCoreOperatorProtocol.size()) == kCoreOperatorProtocol &&
+        uri[kCoreOperatorProtocol.size()] == ':') {
+        return true;
+    }
+    return !uri.empty() && uri.front() == ':';
 }
 
 /// The path of the core operator `uri`: what follows its protocol and colon (`op/add_i` for
-/// `:op/add_i`, `enum/make` for `:enum/make`). Only meaningful once `isCoreOperatorUri(uri)` holds.
+/// `:op/add_i` and for `std:op/add_i`, `enum/make` for `:enum/make`). Only meaningful once
+/// `isCoreOperatorUri(uri)` holds.
 inline std::string_view coreOperatorPath(std::string_view uri) {
-    return uri.substr(kCoreOperatorProtocol.size() + 1);
+    return uri.substr(uri.find(':') + 1);
 }
 
 /// Whether `uri` names an assignment operator: `:op/assn`, `:op/assn_i` and the compound
@@ -134,7 +142,7 @@ inline constexpr std::string_view kComposeCall = "$comp::<>";
 /// `src/stdlib/std/builtin/executors/builtin_semantics.cpp` for the fault), so the operator table
 /// answers `mayFault` for it -- a pass that moves, drops or recomputes a node reads that this check
 /// can stop the program.
-inline constexpr std::string_view kRefineExtentOperatorUri = ":op/refine_extent";
+inline constexpr std::string_view kRefineExtentOperatorUri = "std:op/refine_extent";
 
 /// The operator of `fail('Kind', message)` (design principles 3.9), declared in
 /// `stdlib/prelude.cml` and built in as the group `fail`: the program's own premise
@@ -142,7 +150,7 @@ inline constexpr std::string_view kRefineExtentOperatorUri = ":op/refine_extent"
 /// reads the nodes of the calls back by it, for what a `fail` written as a statement of its own
 /// means (it is no effect, so nothing runs it where its value is not wanted) and for the
 /// statements it leaves unreachable.
-inline constexpr std::string_view kFailOperatorUri = ":op/fail";
+inline constexpr std::string_view kFailOperatorUri = "std:op/fail";
 
 /// The four operators the compiler writes itself when it lowers a construct, besides `fail` and
 /// the shape check above: the copy a value is handed on as, the fill an aggregate is made by, the
@@ -151,15 +159,15 @@ inline constexpr std::string_view kFailOperatorUri = ":op/fail";
 /// declarations live in the prelude -- but the compiler does not look them up by name: it turns
 /// these four URIs into ids once (`camel::core::constructedOperators`, operator_table.h) and
 /// names the operator by id from then on.
-inline constexpr std::string_view kCopyOperatorUri  = ":op/copy";
-inline constexpr std::string_view kFillOperatorUri  = ":op/fill";
-inline constexpr std::string_view kEnterOperatorUri = ":op/enter";
-inline constexpr std::string_view kCastOperatorUri  = ":op/cast";
+inline constexpr std::string_view kCopyOperatorUri  = "std:op/copy";
+inline constexpr std::string_view kFillOperatorUri  = "std:op/fill";
+inline constexpr std::string_view kEnterOperatorUri = "std:op/enter";
+inline constexpr std::string_view kCastOperatorUri  = "std:op/cast";
 
 /// The two member reads the compiler writes when it lowers `t.0`, `t[0]` and `s.x`: the read by
 /// place and the read by name. The member is the call's `with` argument, a constant.
-inline constexpr std::string_view kAccessOperatorUri    = ":op/access";
-inline constexpr std::string_view kAccessKeyOperatorUri = ":op/access_key";
+inline constexpr std::string_view kAccessOperatorUri    = "std:op/access";
+inline constexpr std::string_view kAccessKeyOperatorUri = "std:op/access_key";
 
 /// The plain operator a compound assignment follows: `__add__` for `__assn_add__`; nullopt
 /// for any other group.
