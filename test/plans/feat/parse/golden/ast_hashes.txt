@@ -748,7 +748,7 @@ ce59d8d9edbaf6d1 ok src/stdlib/std.cml
 a7bdf16d0ed76c0a ok src/stdlib/stream.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
-03c9743a732fc8d1 ok src/stdlib/test_support.cml
+dcb0fba97e28c166 ok src/stdlib/test_support.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
 3beedce471f19989 ok src/stdlib/tiles.cml
 fd80e1546ea4c275 ok src/stdlib/time.cml
@@ -2270,8 +2270,8 @@ a070f4674ca4e1ad ok test/cases/compile/tags/float.cml
 e6fccee63cbd353c ok test/cases/compile/tags/graph.cml
 65321cb8ec18f394 ok test/cases/compile/tags/imported_same_name.cml
 b9a34149dddbd0cb ok test/cases/compile/tags/independent.cml
-6189e88d82b3fa95 ok test/cases/compile/tags/nondeterministic_granted.cml
-7a8a8783728f6e81 ok test/cases/compile/tags/nondeterministic_needs_grant.cml
+af1117c8ec07d320 ok test/cases/compile/tags/nondeterministic_granted.cml
+f0df506f8c60360a ok test/cases/compile/tags/nondeterministic_needs_grant.cml
 7d53682c446df9f8 ok test/cases/compile/tags/permissions.cml
 a4da00a1801362e0 ok test/cases/compile/tags/placement.cml
 3d67ccc7af7b0425 ok test/cases/compile/tags/placement_conflict.cml
