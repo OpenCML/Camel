@@ -371,15 +371,16 @@ std::string sortFormName(const char *suffix, bool inPlace) {
 
 std::unordered_map<std::string, operator_t> getArrayOpsMap() {
     std::unordered_map<std::string, operator_t> ops = {
-        // The layout atoms and the reductions along an axis (array_axis.cpp).
+        // The layout atoms (array_axis.cpp).
         {"shape", __array_shape__},
         {"numel", __array_numel__},
-        {"dim", __array_dim__},
         {"elements", __array_elements__},
         {"to_bytes", __array_to_bytes__},
         // The reductions along an axis are not here: their URI is `tensor:sum_axis` and the five
         // beside it, implemented by the tensor module (`modules/tensor/ops/indexing.cpp`), and one
-        // operator has one implementation. This module's `sum`/`mean`/... import those declarations.
+        // operator has one implementation. This module's `sum`/`mean`/... import those
+        // declarations,
+        // and so does its `dim`.
     };
     // The sorting family, one operator per element type (kSortTypes): `sort_<t>` returns a new
     // array (design principles 11.3) and `sort_<t>_in_place` is the form the compiler calls for

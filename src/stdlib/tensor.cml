@@ -70,8 +70,9 @@ export func shape::<T>(t: T) => ShapeOf<T>
 /// @example numel(zeros::<f32>([2, 3]))    // 6
 export func numel::<T>(t: T[...]) => int when is_numeric::<T>()
 
-/// The extent of one axis; a negative axis counts from the last one (`-1` is the last axis).
+/// The extent of one axis: the axis is a position counted from 0.
 /// @pure
+/// @fails fault `InvalidArgument` when the axis is negative
 /// @fails fault `RuntimeError` when the axis is outside the rank
 /// @example dim<1>(zeros::<f32>([2, 2]))    // 2
 with <axis: int>

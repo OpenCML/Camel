@@ -1,0 +1,23 @@
+id = "modules.tensor.axis_negative"
+order = 364
+tier = "fast"
+tags = ["feat", "modules", "tensor", "axis", "backends"]
+desc = "An axis written as a position and an axis written `-1`, read on every back end and as the standalone C++ `std::cpp` writes it: one line per case and back end with the exit status, the value or the fault, printed by test/tools/axis-negative-by-backend.mjs."
+
+# The entry is a reading, not a verdict: the tool prints the exit status and the text of each back
+# end, for each program, and of the executable built from the C++ `std::cpp` writes. What the lines
+# say is the measurement; the tool asserts only that it could take the readings. The expectations
+# below pin the shape of the reading: the negative cases reach a built program, so the refusal is
+# read out of a running program and not only out of the pass, and the non-negative ones do too.
+
+[[tests]]
+name = "axis_position_by_backend"
+desc = "`sum<-1, false>`, `max<-1, false>`, `sum<-1>` on a value of one dimension and `dim<-1>` read through `array`'s `dim` and through `tensor`'s, on `std::nvm`, `std::fvm`, `std::jit`, `std::prl`, and as the standalone C++ built and run; the same value reduced on axes `0`, `1` and `2` of a rank-three value and on axes `0` and `1` of a rank-two one, whose text is the comparison a negative axis must not change; `dim<0>` and `dim<1>` read through both readers, which answer the same numbers; and `sum<9, false>`, an axis outside the rank. One line per case and back end with its exit status, its value or its fault."
+kind = "behavior"
+tool = "node"
+case = "../../../../tools/axis-negative-by-backend.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["[negative_sum_axis.cml] [cpp-run] exit=", "[negative_max_axis.cml] [cpp-run] exit=", "[negative_sum_axis_rank_one.cml] [cpp-run] exit=", "[negative_dim.cml] [cpp-run] exit=", "[tensor_dim_negative.cml] [cpp-run] exit=", "[dim_positions.cml] [cpp-run] exit=", "[nonnegative_axes.cml] [cpp-run] exit=", "[nonnegative_sum.cml] [cpp-run] exit=", "[outside_rank_axis.cml] [std::cpp] exit="]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000

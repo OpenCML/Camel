@@ -1133,13 +1133,21 @@ template <typename T> int64_t numel(const Array<T> &xs) { return static_cast<int
 /// dimension and *is* the element it reduced to (design principles 5.4), which is why the walk runs
 /// over the rank the value has rather than over two or more. `R` is the answer's element type,
 /// which is not always the source's: an argmax answers positions.
+///
+/// The axis is a position counted from 0, and a negative one is refused rather than read as one
+/// counted from the last: the fault is the interpreter's own (`reduceAxis`, "the axis -1 is
+/// negative: an axis is a position counted from 0"), so a program faults the same way whichever
+/// back end runs it.
 template <typename T, typename R, typename Lane>
 Array<R> axisReduce(
-    const Array<T> &xs, int64_t axisArg, bool keepDims, const char *name, const Site &invalid,
-    Lane lane) {
-    const auto rank    = static_cast<int64_t>(xs.rank());
-    const int64_t axis = axisArg < 0 ? axisArg + rank : axisArg;
-    if (rank < 1 || axis < 0 || axis >= rank) [[unlikely]] {
+    const Array<T> &xs, int64_t axisArg, bool keepDims, const char *name, const Site &negative,
+    const Site &invalid, Lane lane) {
+    const auto rank = static_cast<int64_t>(xs.rank());
+    if (axisArg < 0) [[unlikely]] {
+        fault(negative, {std::to_string(axisArg)});
+    }
+    const int64_t axis = axisArg;
+    if (rank < 1 || axis >= rank) [[unlikely]] {
         fault(
             invalid,
             {"[]",
@@ -1171,12 +1179,14 @@ Array<R> axisReduce(
 /// ascending order and rounded into the element type once -- `double` for every float element type
 /// and an exact `uint64_t` for integers, as the interpreter's kernel accumulates.
 template <typename T>
-Array<T> sumAxis(const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &invalid) {
+Array<T> sumAxis(
+    const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &negative, const Site &invalid) {
     return axisReduce<T, T>(
         xs,
         axisArg,
         keepDims,
         "tensor:sum_axis",
+        negative,
         invalid,
         [](const Array<T> &v, std::size_t base, std::size_t extent, std::size_t inner) {
             if constexpr (std::is_same_v<T, int64_t> || std::is_same_v<T, int32_t>) {
@@ -1212,12 +1222,14 @@ Array<T> sumAxis(const Array<T> &xs, int64_t axisArg, bool keepDims, const Site 
 /// divides `0.0` by `0.0` and answers the canonical NaN -- one per lane, so a `f32[2, 0]` reduced
 /// on axis 1 answers `[nan, nan]`. That NaN is the arithmetic's, not a diagnostic's.
 template <typename T>
-Array<T> meanAxis(const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &invalid) {
+Array<T> meanAxis(
+    const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &negative, const Site &invalid) {
     return axisReduce<T, T>(
         xs,
         axisArg,
         keepDims,
         "tensor:mean_axis",
+        negative,
         invalid,
         [](const Array<T> &v, std::size_t base, std::size_t extent, std::size_t inner) {
             if constexpr (std::is_same_v<T, int64_t> || std::is_same_v<T, int32_t>) {
@@ -1278,10 +1290,14 @@ template <typename T> T minOf(T a, T b) {
 /// refuses it, and so does this.
 template <bool Maximum, typename T>
 Array<T> extremeAxis(
-    const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &invalid, const Site &empty) {
-    const auto rank    = static_cast<int64_t>(xs.rank());
-    const int64_t axis = axisArg < 0 ? axisArg + rank : axisArg;
-    if (rank >= 1 && axis >= 0 && axis < rank) {
+    const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &negative, const Site &invalid,
+    const Site &empty) {
+    const auto rank = static_cast<int64_t>(xs.rank());
+    if (axisArg < 0) [[unlikely]] {
+        fault(negative, {std::to_string(axisArg)});
+    }
+    const int64_t axis = axisArg;
+    if (rank >= 1 && axis < rank) {
         const auto dimension = static_cast<std::size_t>(axis);
         if (xs.extent(dimension) == 0) [[unlikely]] {
             fault(
@@ -1296,6 +1312,7 @@ Array<T> extremeAxis(
         axisArg,
         keepDims,
         Maximum ? "tensor:max_axis" : "tensor:min_axis",
+        negative,
         invalid,
         [](const Array<T> &v, std::size_t base, std::size_t extent, std::size_t inner) {
             T best;
@@ -1316,15 +1333,17 @@ Array<T> extremeAxis(
 /// `tensor:max_axis`.
 template <typename T>
 Array<T> maxAxis(
-    const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &invalid, const Site &empty) {
-    return extremeAxis<true>(xs, axisArg, keepDims, invalid, empty);
+    const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &negative, const Site &invalid,
+    const Site &empty) {
+    return extremeAxis<true>(xs, axisArg, keepDims, negative, invalid, empty);
 }
 
 /// `tensor:min_axis`.
 template <typename T>
 Array<T> minAxis(
-    const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &invalid, const Site &empty) {
-    return extremeAxis<false>(xs, axisArg, keepDims, invalid, empty);
+    const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &negative, const Site &invalid,
+    const Site &empty) {
+    return extremeAxis<false>(xs, axisArg, keepDims, negative, invalid, empty);
 }
 
 /// Whether `v`, met after the extreme so far, takes its place (modules/tensor/kernels/minmax.h,
@@ -1355,10 +1374,14 @@ template <bool Maximum, typename T> bool beyondExtreme(T v, T best) {
 /// of one dimension answers one position, which is the answer itself (design principles 5.4).
 template <bool Maximum, typename T>
 Array<int64_t> argExtremeAxis(
-    const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &invalid, const Site &empty) {
-    const auto rank    = static_cast<int64_t>(xs.rank());
-    const int64_t axis = axisArg < 0 ? axisArg + rank : axisArg;
-    if (rank >= 1 && axis >= 0 && axis < rank) {
+    const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &negative, const Site &invalid,
+    const Site &empty) {
+    const auto rank = static_cast<int64_t>(xs.rank());
+    if (axisArg < 0) [[unlikely]] {
+        fault(negative, {std::to_string(axisArg)});
+    }
+    const int64_t axis = axisArg;
+    if (rank >= 1 && axis < rank) {
         const auto dimension = static_cast<std::size_t>(axis);
         if (xs.extent(dimension) == 0) [[unlikely]] {
             fault(
@@ -1373,6 +1396,7 @@ Array<int64_t> argExtremeAxis(
         axisArg,
         keepDims,
         Maximum ? "tensor:argmax_axis" : "tensor:argmin_axis",
+        negative,
         invalid,
         [](const Array<T> &v, std::size_t base, std::size_t extent, std::size_t inner) {
             T best          = v[base];
@@ -1391,15 +1415,17 @@ Array<int64_t> argExtremeAxis(
 /// `tensor:argmax_axis`.
 template <typename T>
 Array<int64_t> argmaxAxis(
-    const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &invalid, const Site &empty) {
-    return argExtremeAxis<true>(xs, axisArg, keepDims, invalid, empty);
+    const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &negative, const Site &invalid,
+    const Site &empty) {
+    return argExtremeAxis<true>(xs, axisArg, keepDims, negative, invalid, empty);
 }
 
 /// `tensor:argmin_axis`.
 template <typename T>
 Array<int64_t> argminAxis(
-    const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &invalid, const Site &empty) {
-    return argExtremeAxis<false>(xs, axisArg, keepDims, invalid, empty);
+    const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &negative, const Site &invalid,
+    const Site &empty) {
+    return argExtremeAxis<false>(xs, axisArg, keepDims, negative, invalid, empty);
 }
 
 /// `tensor:mean` of the whole value (modules/tensor/ops/reduction_ops.cpp, meanAllKernel): the sum
@@ -1464,16 +1490,22 @@ template <typename T> T maxOf(const Array<T> &xs, const Site &site) {
     return extremeOf<T, true>(xs, site);
 }
 
-/// `array:dim` (src/builtin/operators/array_axis.cpp, `normalizedAxis`): the extent of one axis, a
-/// negative one counting from the last; an axis outside the rank is a fault (`InvalidArgument`,
-/// "the axis N is outside the rank R"), which is the runtime's own report with the two numbers in
-/// it, so it is written here with them.
-template <typename T> int64_t dim(const Array<T> &xs, int64_t axis, const Site &site) {
+/// `tensor:dim` (modules/tensor/ops/gradient_ops.cpp, `dimKernel`): the extent of one axis, an axis
+/// being a position counted from 0 -- a negative one is refused there and refused here, in the same
+/// sentence -- and an axis outside the rank a fault (`InvalidArgument`, "the axis N is outside the
+/// rank R"), which is the runtime's own report with the two numbers in it, so it is written here
+/// with them. The statement is the one axis reader the name has: `array`'s `dim` calls the operator
+/// this rule writes.
+template <typename T>
+int64_t dim(const Array<T> &xs, int64_t axis, const Site &negative, const Site &invalid) {
     const int64_t rank = static_cast<int64_t>(xs.rank());
-    if (axis < -rank || axis >= rank) [[unlikely]] {
-        fault(site, {std::to_string(axis), std::to_string(rank)});
+    if (axis < 0) [[unlikely]] {
+        fault(negative, {std::to_string(axis)});
     }
-    return static_cast<int64_t>(xs.extent(static_cast<std::size_t>(axis < 0 ? axis + rank : axis)));
+    if (axis >= rank) [[unlikely]] {
+        fault(invalid, {std::to_string(axis), std::to_string(rank)});
+    }
+    return static_cast<int64_t>(xs.extent(static_cast<std::size_t>(axis)));
 }
 
 /// `tail(xs)` (:struct/tail_arr): all but the first element; the empty array for one or none.

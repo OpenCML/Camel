@@ -1344,7 +1344,7 @@ check('softmax_vector', 'sampled', 100, 1)
 check('softmax_matrix', 'sampled', 100, 1)
 check('softmax_axis2', 'sampled', 100, 1)
 const flat = input.normalized.stdout
-for (const evidence of ['shapes [3]', 'shapes [2, 3]', 'shapes [2, 2, 2]', 'axes -1 0 1 2']) {
+for (const evidence of ['shapes [3]', 'shapes [2, 3]', 'shapes [2, 2, 2]', 'axes 0 1 2']) {
     assert(flat.includes(evidence), 'the report no longer names `' + evidence + '`')
 }
 assert(

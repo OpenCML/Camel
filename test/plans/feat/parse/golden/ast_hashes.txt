@@ -711,7 +711,7 @@ c3d2562a748da29c ok showcase/d5-tree-lstm/train.cml
 fbe3cc322f6d79e8 ok showcase/i2-diffusion-step/step_gpu.cml
 6cf449c16768f1ef ok showcase/s1-stream-fib/fib.cml
 09bfc532e4e8dfe7 ok src/stdlib/analysis.cml
-d48409860e09dd8c ok src/stdlib/array.cml
+38e3bde32f014018 ok src/stdlib/array.cml
 c19567558a98bee2 ok src/stdlib/autodiff.cml
 ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 b8cf2b7865b234b5 ok src/stdlib/ckpt.cml
@@ -746,7 +746,7 @@ e065061c9e91b782 ok src/stdlib/statistics.cml
 56da49fdffb01c5d ok src/stdlib/std.cml
 1e853ee4b632ef01 ok src/stdlib/str.cml
 68515228d94e6c7c ok src/stdlib/stream.cml
-1c6bac2a49af2a6a ok src/stdlib/tensor.cml
+468a8cba6165b711 ok src/stdlib/tensor.cml
 0a8c2f754784aa48 ok src/stdlib/tensor_definitions.cml
 eea8351a11e98878 ok src/stdlib/test_support.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
@@ -4196,7 +4196,7 @@ b7b89b25ea3ce54a ok test/cases/modules/rules/bench.cml
 0967825d5bf495d9 ok test/cases/modules/rules/bench_target.cml
 d38bdec38d7ae86e ok test/cases/modules/rules/capture_pass.cml
 ff4f39abe0510ada ok test/cases/modules/rules/capture_pass_target.cml
-20bb57582c77168c ok test/cases/modules/rules/check_accuracy.cml
+2bd702316299fa0e ok test/cases/modules/rules/check_accuracy.cml
 e18ed1008ff92776 ok test/cases/modules/rules/check_accuracy_library.cml
 2d676a2ec29fa4d8 ok test/cases/modules/rules/check_bound.cml
 75057d3f47ffc833 ok test/cases/modules/rules/check_every_rule.cml
@@ -4378,7 +4378,7 @@ f41b91c5f2bd19b8 ok test/cases/modules/std/re/basic.cml
 95809a11543748ec ok test/cases/modules/stdlib/abs_smallest_int.cml
 ed1726e1cc27dfee ok test/cases/modules/stdlib/array_basic.cml
 8aa2ce86048e342e ok test/cases/modules/stdlib/array_hof.cml
-3b2136544b21bbec ok test/cases/modules/stdlib/array_kernels_read_back.cml
+e9831e0507934b75 ok test/cases/modules/stdlib/array_kernels_read_back.cml
 bbaf5bf553e6557a ok test/cases/modules/stdlib/array_large.cml
 5cb11ad17b45e75c ok test/cases/modules/stdlib/array_merge_kernels.cml
 2a5d1ceb7a288103 ok test/cases/modules/stdlib/array_reduction_arms.cml
@@ -4517,6 +4517,15 @@ c4092d8f2f330c07 ok test/cases/modules/tensor/whole_extrema_on_an_empty_tensor.c
 68af516f1265df14 ok test/cases/modules/tensor/whole_reduction_element_type.cml
 5fb43c1347fe60ca ok test/cases/modules/tensor/whole_reduction_rounding.cml
 30eea2174b84c308 ok test/cases/modules/tensor/with_after_norm.cml
+67295193c32263c1 ok test/cases/modules/tensor/axis_negative/dim_positions.cml
+3edff3bbbb78abf2 ok test/cases/modules/tensor/axis_negative/negative_dim.cml
+cb150e751c2aaa3d ok test/cases/modules/tensor/axis_negative/negative_max_axis.cml
+17f1e332a4268f22 ok test/cases/modules/tensor/axis_negative/negative_sum_axis.cml
+b5deb018cf0a8201 ok test/cases/modules/tensor/axis_negative/negative_sum_axis_rank_one.cml
+f2d6a4112cf715e8 ok test/cases/modules/tensor/axis_negative/nonnegative_axes.cml
+75b2138bed787f63 ok test/cases/modules/tensor/axis_negative/nonnegative_sum.cml
+703352957bc334ee ok test/cases/modules/tensor/axis_negative/outside_rank_axis.cml
+6b74c74133dbcf81 ok test/cases/modules/tensor/axis_negative/tensor_dim_negative.cml
 9253fa5a3915e614 ok test/cases/modules/tensor/bounds/in_range.cml
 e028737b23c63090 ok test/cases/modules/tensor/bounds/index_const.cml
 72679ceb1e2d9eb8 ok test/cases/modules/tensor/bounds/index_declared_shape.cml
@@ -5108,7 +5117,10 @@ ccce9ed57dafda84 ok test/cases/opt/progen/judgement/macro_builtin_refused.cml
 48c72b06071db2d9 ok test/cases/opt/rewrite/abandoned_application.cml
 240b8e7533bc9168 ok test/cases/opt/rule_branch/program_if_control.cml
 a930506f6a23da58 ok test/cases/opt/rule_branch/rule_if_right_side.cml
+c93b7abca81a2187 ok test/cases/opt/special_values/control.cml
+8a31844e53cef07a ok test/cases/opt/special_values/fold_nonfinite.cml
 8c6a623eccd9fb66 ok test/cases/opt/special_values/fold_source.cml
+62f71c818d9d3f68 ok test/cases/opt/special_values/propagation.cml
 8d456a012b84976e ok test/cases/opt/struct_keyed_access/field_read.cml
 5a32c94536d2c3ba ok test/cases/para/core/arm_reads_outer_value.cml
 41679f64b34e7373 ok test/cases/para/core/asian_option_mc.cml
