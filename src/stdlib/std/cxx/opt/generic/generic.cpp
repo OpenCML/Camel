@@ -39,6 +39,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/draft_types.h"
 #include "camel/runtime/draft_writes.h"
+#include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/operator_instance.h"
 
@@ -585,13 +586,15 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     // say where code came from, and their nodes run with the region around them, which is why the
     // test below looks through them rather than comparing region ids. An inlined body's tail is
     // such a node.
+    //
+    // Which kinds those are is `isControlRegionKind`'s answer and not a list kept here: it is the
+    // one reading of "control region" on the payload side, and the validator, the encode and the
+    // draft ask it. The loop below walks past the kinds that predicate refuses -- the four above --
+    // and stops at the first it accepts, which is the question the list answered here a second
+    // time; a second place is where the two answers drift apart.
     const auto controlRegionOf = [&](uint32_t region) {
         while (region != 0 && region < draft.regionCount()) {
-            const camel::runtime::GCRegionKind kind = draft.region(region).kind;
-            if (kind != camel::runtime::GCRegionKind::Inline &&
-                kind != camel::runtime::GCRegionKind::Block &&
-                kind != camel::runtime::GCRegionKind::Atomic &&
-                kind != camel::runtime::GCRegionKind::Dead) {
+            if (camel::runtime::isControlRegionKind(draft.region(region).kind)) {
                 break;
             }
             region = draft.region(region).parent;
