@@ -3867,6 +3867,7 @@ a4237c45327f47e1 ok test/cases/modules/import_audit/unused_error/unused_error_wr
 8f6537cf4c645253 ok test/cases/modules/import_audit/unused_let/unused_let_writer.cml
 c47d0c081c2a679d ok test/cases/modules/import_audit/use_let/main.cml
 2bf8db7f1dbfce52 ok test/cases/modules/import_audit/use_let/use_let_writer.cml
+ee349e7aec2172c0 ok test/cases/modules/install_diag/hello.cml
 f8a98bbc313de0de ok test/cases/modules/io/effect_graph.cml
 f61e3c2ed4818fc5 ok test/cases/modules/io/eprintln.cml
 197542eced140e89 ok test/cases/modules/io/ordering.cml
@@ -3905,6 +3906,7 @@ a729a56094d40a1a ok test/cases/modules/module_cache_unit_root/single.cml
 6cbc227771f3b439 ok test/cases/modules/module_resolution/cmo_hit_stops/level/helper.cml
 8fbd6288b8cdf642 ok test/cases/modules/module_resolution/cmo_hit_stops/roots/one/level/helper/foo.cml
 c45862574f8384b6 ok test/cases/modules/module_resolution/entry_name_is_file_name/counts.cml
+a94efbfd174b9b77 ok test/cases/modules/module_resolution/named_entry/loads.cml
 f26a24fc4a0463a1 ok test/cases/modules/module_resolution/only_cml_and_cmo/cmo_beside_cml/main.cml
 c14a1f79d17ee6f4 ok test/cases/modules/module_resolution/only_cml_and_cmo/cmo_beside_cml/thing.cml
 940ed01d91e98d8c ok test/cases/modules/module_resolution/only_cml_and_cmo/markdown_only/main.cml
