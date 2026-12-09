@@ -64,7 +64,7 @@ runtime.timed	timed	C-1204-265
 stated_extents	stated_min_axis_gradient_negative_axis	C-1204-285
 trans.annotated_dump	boundaries.agir	C-1204-266
 trans.annotated_dump	boundaries.argir	C-1204-266
-trans.cml	comprehension_prints_as_the_call_it_expands_to	C-1204-286
+trans.cml	comprehension_prints_as_the_each_it_is	C-1204-286
 transforms	jvp_laws.a_gradient_reaches_three_that_were_missing	C-1204-287
 transforms	reading_refusal_is_one_cause_in_one_table	C-1204-287
 transforms	transformer_step_gradient	C-1204-287
@@ -74,16 +74,16 @@ para.core	ordered_operators_inline	C-1204-289
 compile.chain	sync.inlined_block_keeps_its_boundary	C-1204-269
 compile.chain	sync.inlined_block_keeps_its_boundary_second_writing	C-1204-269
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	C-1207-522
-gpu	one_sgd_update	C-1207-523
-gpu	boundaries.fvm	C-1207-523
-gpu	boundaries.jit	C-1207-523
-gpu	boundaries.nvm	C-1207-523
-gpu	devices.omitted_prefers_device_zero	C-1207-523
-gpu	gelu_operators	C-1207-523
-gpu	layer_norm_operators	C-1207-523
-gpu	max_grid_stride	C-1207-523
-gpu	max_special_values	C-1207-523
-gpu	softmax_operators	C-1207-523
+gpu.transformer	one_sgd_update	C-1207-523
+gpu.tiles	boundaries.fvm	C-1207-523
+gpu.tiles	boundaries.jit	C-1207-523
+gpu.tiles	boundaries.nvm	C-1207-523
+gpu.tiles	devices.omitted_prefers_device_zero	C-1207-523
+gpu.tiles_gelu	gelu_operators	C-1207-523
+gpu.tiles_layer_norm	layer_norm_operators	C-1207-523
+gpu.tiles	max_grid_stride	C-1207-523
+gpu.tiles	max_special_values	C-1207-523
+gpu.tiles_softmax	softmax_operators	C-1207-523
 # The two gpu cases the reading on c6649265c8 found red and no row above named. Both were recorded
 # first on f43a28acac and kept red in every reading after it, under D-1206-106 (the reading was not
 # comparable: other users' jobs held the cards); the card that holds them is C-1206-513, which also
@@ -95,8 +95,8 @@ gpu	softmax_operators	C-1207-523
 #   resident_loop_declares_its_blocks: "twice is not one resident call" -- the same block is counted
 #     twice instead of once, so the resident-call count reads 2 where the case expects 1. Most likely
 #     the same exec_block label source as the case above; the two are read together.
-gpu	loop_boundaries_faults_permissions	C-1206-513
-gpu	resident_loop_declares_its_blocks	C-1206-513
+gpu.tiles	loop_boundaries_faults_permissions	C-1206-513
+gpu.tiles	resident_loop_declares_its_blocks	C-1206-513
 # Two findings of the static layer the same reading carried, written here because they are debts and
 # not case-level reds: no promotion row can own them, and a reader of the red tables should meet them.
 #   ast-hashes: 5460 files read, 15 stale (2 mismatch, 13 missing) -- the parse golden is out of date
@@ -122,7 +122,7 @@ opt.camel_optimize	camel_optimize.rules_default_empty_accepted	C-1207-524
 # C-1207-525 answers the four the EACH change left behind (33bc5fdc5a, "An EACH says its rounds have
 # no order, so the words decide no shape and the record keeps no byte for it"): the prl back end now
 # walks the rounds in another order, and these cases pin the order the words write.
-#   consistency.comprehension/each.effect_joins_follow_the_word.prl: the printed order of hits and
+#   consistency.comprehension/each.effectful_rounds_value_follows_the_join: the printed order of hits and
 #     notes differs from the nvm copy at offset 4 (expected 110 chars, read 123).
 #   consistency.comprehension/each.range_rounds_are_walked.prl: same shape at offset 16 -- the notes
 #     come back 0, 2, 3, 1 where the case pins 0, 1, 2, 3.
@@ -137,7 +137,7 @@ opt.camel_optimize	camel_optimize.rules_default_empty_accepted	C-1207-524
 #   runtime.range_function_value/range_function_value.element: the prl reading of a range over a
 #     function value exits 1 where 0 is expected; most likely the same EACH order change, but the
 #     commit is not pinned (no plan or case change in the range names it).
-consistency.comprehension	each.effect_joins_follow_the_word.prl	C-1207-525
+consistency.comprehension	each.effectful_rounds_value_follows_the_join	C-1207-525
 consistency.comprehension	each.range_rounds_are_walked.prl	C-1207-525
 opt.each_node	callee_write_is_taken	C-1207-525
 runtime.range_function_value	range_function_value.element	C-1207-525
@@ -179,8 +179,8 @@ mm.host_array_access	marked_map.nvm	task-83
 mm.host_array_access	marked_map.prl	task-83
 modules.onnx	export_each_map	task-83
 modules.onnx	export_each_map_dynamic	task-83
-modules.onnx	refuse_each_if	task-83
-modules.onnx	refuse_each_range	task-83
+modules.onnx	export_each_if	task-83
+modules.onnx	export_each_range	task-83
 modules.onnx	refuse_each_string_element	task-83
 region.effects.each	region.effects.each_body_and_cond	task-83
 consistency.generic_values	generic_values.graph.nvm	task-83
@@ -242,7 +242,6 @@ para.core	bootstrap_medians.nvm	task-381
 # whose rounds are walked by a single worker. A case is claimed here by its own name; the back
 # end suffix is not part of what a card answers.
 modules.definitions	kernels	C-1208-299
-modules.json_value	json.gc.generational	C-1208-300
 modules.rules	rules.accuracy_check_compares_error	C-1208-301
 modules.rules	rules.accuracy_library_passes_the_check	C-1208-301
 modules.rules_libraries	rules.accuracy_log_of_softmax_rule	C-1208-301
