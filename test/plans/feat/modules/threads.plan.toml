@@ -43,6 +43,9 @@ expect_stdout_exact = "threads=4 expected=4\n"
 [[tests]]
 name = "count.default_hardware"
 tier = "slow"
+# The entry asks about the default itself: the runner gives a case the threads it holds, and this
+# one has to run with no `-t` for its program to read the machine's count.
+threads = "machine"
 desc = "Without `-t` the pool reports the hardware concurrency: the program compares `num_threads()` with `process.cpu_count()`, the same machine, and fails if they differ."
 kind = "behavior"
 case = "../../../cases/modules/tensor/thread_count.cml"
@@ -59,6 +62,9 @@ assert(Number(m[1]) >= 1, 'the pool reports ' + m[1])
 
 [[tests]]
 name = "count.env_ignored"
+# Same question as `count.default_hardware`: the retired variable must change nothing about the
+# default, so this entry also runs with no `-t`.
+threads = "machine"
 desc = "`CAMEL_NUM_THREADS=1` without `-t` changes nothing: the pool still reports the hardware concurrency, so the retired variable cannot override the CLI or the default."
 kind = "behavior"
 case = "../../../cases/modules/tensor/thread_count.cml"

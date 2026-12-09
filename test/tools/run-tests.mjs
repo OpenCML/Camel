@@ -120,6 +120,10 @@ const TEST_FIELDS = new Set([
     'skip_unless', 'skip_unless_timeout_ms', 'require_artifacts', 'parallel', 'tier', 'sweep', 'cuda_devices',
     'cuda_free_device',
     'cores',
+    // The threads a `camel` entry's process may keep busy. Absent means the share the run's width
+    // gives it (the runner writes `-t`); `"machine"` means the entry is asking about the default
+    // itself and runs with no `-t`, so its program reads the machine's count.
+    'threads',
     'known_fail', 'known_fail_owner', 'known_fail_reason', 'known_fail_note', 'known_fail_msg',
     'known_fail_ends_when',
     'failure_note',
@@ -706,6 +710,14 @@ function validatePlanSchema(doc, planPath) {
         if (entry.cores !== undefined && !(Number.isInteger(entry.cores) && entry.cores >= 1)) {
             throw new PlanSchemaError(
                 `${planLabel(planPath)}: ${where}: cores must be a whole number of at least 1, the cores the case keeps busy at once`
+            )
+        }
+        // The one value `threads` accepts is the one that means "the default itself"; the budget is
+        // the absence of the field, so a second value here would be a second way to say what the
+        // runner already says with the share of the run's width.
+        if (entry.threads !== undefined && entry.threads !== 'machine') {
+            throw new PlanSchemaError(
+                `${planLabel(planPath)}: ${where}: threads must be "machine" (the entry asks about the machine's own count, so the runner writes no -t); a budget is written by leaving the field out`
             )
         }
         // `expect_signal` names the signal that must have killed the test's process. The shape is
@@ -4017,6 +4029,37 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     if (toolName === 'camel' && !asksForFormat) {
         const at = args.indexOf(casePath)
         if (at >= 0) args.splice(at, 0, '--diag-format', 'short')
+    }
+    // The threads this process may keep busy. `Context::threadLimit()` answers the machine's count
+    // when the run names none, so a run of `--jobs N` cases has N times the machine's threads asking
+    // for the processor at once: the load of every case is then charged to the case, and a case that
+    // sizes a pool to the machine works for N cases. The budget is the share this process holds --
+    // `cores` when the entry declares the threads it keeps busy, else the machine's count divided by
+    // the run's width, rounded down and never below one, so the processes together ask for no more
+    // than the machine has; at `--jobs 1` the share is the whole machine, which is the default.
+    //
+    // It is the compiler's own `-t` and not a second setting: the flag already reaches every pool
+    // through `EntryConfig::maxThreads` (the tensor module, the scheduler), and a variable read
+    // beside it would be the second source of truth for one number (design principles 9.3;
+    // docs/technical/47_command_line_over_environment.md). Written where the file is, so the file
+    // and the pass words after it keep their order. An entry that names its own thread count keeps
+    // it, and one that says `threads = "machine"` is asking about the default itself: it runs with
+    // no `-t` at all, and its program reads the machine's count.
+    //
+    // The information subcommands take no setting of a run, so an entry that is one gets no
+    // budget: `camel check --diag-format short -t 4 <file>` answers `Error: unknown option '-t'.`
+    // and `camel -t 4 check <file>` answers `Error: the subcommand 'check' is written first`, and
+    // what such a command answers -- a diagnosis, a token stream -- has no pool in it.
+    const INFORMATION_SUBCOMMANDS = new Set(['docs', 'about', 'zen', 'explain', 'check', 'inspect'])
+    const namesThreads = test.threads === 'machine'
+        || args.some((word) => word === '-t' || word === '--threads' || /^(?:-t|--threads)=?\d+$/.test(String(word)))
+    const runsAProgram = args.length > 0 && !INFORMATION_SUBCOMMANDS.has(String(args[0]))
+    if (toolName === 'camel' && !namesThreads && runsAProgram) {
+        const at = args.indexOf(casePath)
+        if (at >= 0) {
+            const budget = test.cores ?? Math.max(1, Math.floor(DEFAULT_JOBS / Math.max(1, logContext.options.jobs)))
+            args.splice(at, 0, '-t', String(budget))
+        }
     }
     const env = { ...process.env }
     env.CAMEL_TEST_TMPDIR = scratch
