@@ -331,7 +331,8 @@ void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
         tmpl->attrs          = currentAttrs_;
         // A generic function of a namespace (registered at the top level) is in that
         // namespace; one written in a body is where the body is.
-        tmpl->namespacePath = currGraph_ == rootGraph_ ? Reference(name).paths() : namespacePath_;
+        tmpl->namespacePath =
+            currGraph_ == program_->rootGraph_ ? Reference(name).paths() : namespacePath_;
         tmpl->usingFrames   = usingFrames_;
         if (const auto *usings = GCT::Tree::of(child)->usingsOf(child)) {
             tmpl->usingFrames.push_back(usings);
@@ -854,13 +855,14 @@ bool Builder::instantiateRuleTemplates(
     // generic-rule-instantiation-set-and-predicate), and `why` is all that is kept of the attempt.
     std::string said;
     const GCT::node_ptr_t origin = lhsTemplate->func;
-    const bool inModule          = this->inModule(lhsTemplate->module, [&] {
-        SpeculativeInstantiation quiet(*this);
-        lhs  = instantiateGeneric(lhsTemplate, bindings, extents, constas, origin);
-        rhs  = lhs != nullptr ? instantiateGeneric(rhsTemplate, bindings, extents, constas, origin)
-                              : nullptr;
+    const bool inModule          = this->inModule(lhsTemplate->module, [&](Builder &in) {
+        SpeculativeInstantiation quiet(in);
+        lhs  = in.instantiateGeneric(lhsTemplate, bindings, extents, constas, origin);
+        rhs  = lhs != nullptr
+                   ? in.instantiateGeneric(rhsTemplate, bindings, extents, constas, origin)
+                   : nullptr;
         when = lhs != nullptr && rhs != nullptr && whenTemplate != nullptr
-                   ? instantiateGeneric(whenTemplate, bindings, extents, constas, origin)
+                   ? in.instantiateGeneric(whenTemplate, bindings, extents, constas, origin)
                    : nullptr;
         // What the bodies said, read while the scope still holds it: it is the reason the attempt
         // is remembered by, and nobody hears it where it was said.
@@ -929,10 +931,10 @@ RuleConditionAt Builder::ruleConditionVerdict(
     // `generic-rule-instantiation-set-and-predicate`).
     WhenResult verdict;
     std::string said;
-    const bool inModule = this->inModule(whenTemplate->module, [&] {
-        SpeculativeInstantiation quiet(*this);
+    const bool inModule = this->inModule(whenTemplate->module, [&](Builder &in) {
+        SpeculativeInstantiation quiet(in);
         try {
-            verdict = evaluateWhenCondition(
+            verdict = in.evaluateWhenCondition(
                 whenTemplate->func->at(1),
                 whenTemplate->funcType,
                 bindings,
@@ -2909,22 +2911,22 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         graph = tmpl->name.empty()
                     ? createCompileGraph(graphId, funcType, currGraph_)
                     : createCompileGraph(graphId, funcType, currGraph_, instanceName);
-        if (const auto declaring = units_.find(tmpl->module.get());
-            declaring != units_.end() && !tmpl->name.empty()) {
+        if (const auto declaring = program_->units_.find(tmpl->module.get());
+            declaring != program_->units_.end() && !tmpl->name.empty()) {
             // Shown with the module that declares it (design principles 10.2).
             graph->setName(qualifiedName(*declaring->second, instanceName));
         }
-        if (currGraph_ == rootGraph_) {
+        if (currGraph_ == program_->rootGraph_) {
             // The instance of a top-level generic function belongs to the unit that asked for it:
             // what the instance is made of is the template's body, but which unit's output carries
             // it is answered by who needed it. Where the template was declared is a fact of the
             // source, not of the graph -- and it is what the program keeps its graphs by, so it is
             // recorded beside the owner.
-            rootSubGraphOwners_[graph.get()] = unit_;
-            const auto declarer              = units_.find(tmpl->module.get());
-            rootSubGraphDeclarers_[graph.get()] =
-                declarer != units_.end() ? declarer->second.get() : unit_;
-            genericInstanceGraphs_.insert(graph.get());
+            program_->rootSubGraphOwners_[graph.get()] = unit_;
+            const auto declarer                        = program_->units_.find(tmpl->module.get());
+            program_->rootSubGraphDeclarers_[graph.get()] =
+                declarer != program_->units_.end() ? declarer->second.get() : unit_;
+            program_->genericInstanceGraphs_.insert(graph.get());
         }
         tmpl->instances.push_back({bindings, constas, extents, graph, false});
         // A generic `#impl` function's executor is chosen here, at instantiation, because this

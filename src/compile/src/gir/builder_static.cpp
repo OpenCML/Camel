@@ -361,10 +361,10 @@ void Builder::walkStaticBodyNames(
         for (auto head = staticBodyHeadModules_.rbegin();
              !found && head != staticBodyHeadModules_.rend();
              ++head) {
-            if (*head == nullptr || exports_ == nullptr) {
+            if (*head == nullptr || program_->exports_ == nullptr) {
                 continue;
             }
-            const auto entity = exports_->exportedEntity(**head, Reference(node->name()));
+            const auto entity = program_->exports_->exportedEntity(**head, Reference(node->name()));
             found             = entity.has_value() && !entity->isTag();
         }
         if (!found && !valueNameExists(node->name(), node)) {

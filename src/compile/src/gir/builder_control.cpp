@@ -2668,7 +2668,7 @@ Type *Builder::iterableElements(
             // declaration records, so nothing is searched for by name.
             for (const auto &[module, typeName] : declaringModulesOf({}, {type})) {
                 for (const auto &overload :
-                     exports_->exportedOperatorOverloads(*module, "__iter__")) {
+                     program_->exports_->exportedOperatorOverloads(*module, "__iter__")) {
                     if ((elements = camelIterableOfEntity(overload.overloads)) != nullptr) {
                         break;
                     }

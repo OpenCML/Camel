@@ -73,30 +73,7 @@ class Builder::UnitContext {
           calleeAllowed_(builder.genericCalleeAllowed_), lastSynced_(builder.lastSyncedNode_),
           refOrigin_(builder.refOrigin_), namespacePath_(builder.namespacePath_),
           usingFrames_(builder.usingFrames_) {
-        builder.unit_                 = &unit;
-        builder.module_               = unit.module;
-        builder.diags_                = unit.diags;
-        builder.tree_                 = unit.tree;
-        builder.currGraph_            = builder.rootGraph_;
-        builder.nodeScope_            = unit.nodeScope;
-        builder.graphScope_           = unit.graphScope;
-        builder.decoratedScope_       = unit.decoratedScope;
-        builder.templateScope_        = unit.templateScope;
-        builder.typeBindings_         = {};
-        builder.instantiationDepth_   = 0;
-        builder.synced_               = false;
-        builder.varied_               = false;
-        builder.declaresVariable_     = false;
-        builder.genericCalleeAllowed_ = false;
-        builder.lastSyncedNode_       = {};
-        builder.namespacePath_.clear();
-        // The `using namespace` of the module's top level are in force everywhere in it.
-        builder.usingFrames_.clear();
-        if (unit.tree != nullptr && unit.tree->root() != nullptr) {
-            if (const auto *usings = unit.tree->usingsOf(unit.tree->root())) {
-                builder.usingFrames_.push_back(usings);
-            }
-        }
+        builder.enterUnitTopLevel(unit);
     }
     ~UnitContext() {
         self_.unit_                 = unit_;
@@ -148,16 +125,16 @@ std::vector<std::string> namespacesOf(const std::string &name) { return Referenc
 } // namespace
 
 bool Builder::inModule(
-    const camel::core::module::module_ptr_t &module, const std::function<void()> &body) {
-    const auto unit = units_.find(module.get());
-    if (unit == units_.end()) {
+    const camel::core::module::module_ptr_t &module, const std::function<void(Builder &)> &body) {
+    const auto unit = program_->units_.find(module.get());
+    if (unit == program_->units_.end()) {
         return false;
     }
     UnitContext context(*this, *unit->second);
     // The sides of a rule are functions of the module's top level: no decorator is around them
     // (language reference 7.6), as for the declarations built above.
     AttrScope attrs(currentAttrs_, camel::core::attr::kNoAttrs);
-    body();
+    body(*this);
     return true;
 }
 
@@ -223,6 +200,46 @@ std::string Builder::qualifiedName(const ModuleUnit &unit, const std::string &na
     return unit.entry ? name : std::format("{}::{}", unit.module->name(), name);
 }
 
+Builder &Builder::builderFor(ModuleUnit &unit) {
+    auto &slot = program_->unitBuilders_[&unit];
+    if (!slot) {
+        slot = std::unique_ptr<Builder>(new Builder(*program_, context_, unit));
+    }
+    return *slot;
+}
+
+Builder::Builder(ProgramState &program, const context_ptr_t &context, ModuleUnit &unit)
+    : context_(camel::core::context::Context::handleOf(context)), program_(&program) {
+    enterUnitTopLevel(unit);
+}
+
+void Builder::enterUnitTopLevel(ModuleUnit &unit) {
+    unit_                 = &unit;
+    module_               = unit.module;
+    diags_                = unit.diags;
+    tree_                 = unit.tree;
+    currGraph_            = program_->rootGraph_;
+    nodeScope_            = unit.nodeScope;
+    graphScope_           = unit.graphScope;
+    decoratedScope_       = unit.decoratedScope;
+    templateScope_        = unit.templateScope;
+    typeBindings_         = {};
+    instantiationDepth_   = 0;
+    synced_               = false;
+    varied_               = false;
+    declaresVariable_     = false;
+    genericCalleeAllowed_ = false;
+    lastSyncedNode_       = {};
+    namespacePath_.clear();
+    // The `using namespace` of the module's top level are in force everywhere in it.
+    usingFrames_.clear();
+    if (unit.tree != nullptr && unit.tree->root() != nullptr) {
+        if (const auto *usings = unit.tree->usingsOf(unit.tree->root())) {
+            usingFrames_.push_back(usings);
+        }
+    }
+}
+
 Builder &Builder::of(const context_ptr_t &context) {
     GUARD(context != nullptr, "The graph builder of a program needs its context.");
     auto &session = context->graphBuildSession();
@@ -236,27 +253,27 @@ Builder &Builder::of(const context_ptr_t &context) {
 
 void Builder::claimRootNodesFromSource(size_t firstNode) {
     const auto *sourceContext = context_ != nullptr ? context_->sourceContext().get() : nullptr;
-    const std::size_t count   = rootGraph_->view().nodeSlotCount();
-    if (rootNodeOwners_.size() < count) {
-        rootNodeOwners_.resize(count, nullptr);
+    const std::size_t count   = program_->rootGraph_->view().nodeSlotCount();
+    if (program_->rootNodeOwners_.size() < count) {
+        program_->rootNodeOwners_.resize(count, nullptr);
     }
     if (sourceContext == nullptr) {
         for (std::size_t id = firstNode; id < count; ++id) {
-            if (rootNodeOwners_[id] == nullptr) {
-                rootNodeOwners_[id] = unit_;
+            if (program_->rootNodeOwners_[id] == nullptr) {
+                program_->rootNodeOwners_[id] = unit_;
             }
         }
         return;
     }
     std::unordered_map<std::string, const ModuleUnit *> unitOfFile;
-    for (const ModuleUnit *unit : unitOrder_) {
+    for (const ModuleUnit *unit : program_->unitOrder_) {
         if (unit->module != nullptr) {
             unitOfFile.emplace(unit->module->path(), unit);
         }
     }
-    const camel::graph::DraftGraphAdapter view(rootGraph_->view());
+    const camel::graph::DraftGraphAdapter view(program_->rootGraph_->view());
     for (std::size_t id = firstNode; id < count; ++id) {
-        if (rootNodeOwners_[id] != nullptr) {
+        if (program_->rootNodeOwners_[id] != nullptr) {
             continue;
         }
         const ModuleUnit *owner = unit_;
@@ -277,25 +294,25 @@ void Builder::claimRootNodesFromSource(size_t firstNode) {
         // link makes capture ports and the call of the entry that way. It is the current unit's,
         // and the reading counts them apart so that "the current unit's" never quietly becomes a
         // place a node of another unit hides.
-        rootNodeOwners_[id] = owner;
+        program_->rootNodeOwners_[id] = owner;
     }
 }
 
 void Builder::claimRootNodes(size_t firstNode) {
-    const size_t count = rootGraph_->view().nodeSlotCount();
-    if (rootNodeOwners_.size() < count) {
-        rootNodeOwners_.resize(count, nullptr);
+    const size_t count = program_->rootGraph_->view().nodeSlotCount();
+    if (program_->rootNodeOwners_.size() < count) {
+        program_->rootNodeOwners_.resize(count, nullptr);
     }
     for (size_t id = firstNode; id < count; ++id) {
-        if (rootNodeOwners_[id] == nullptr) {
-            rootNodeOwners_[id] = unit_;
+        if (program_->rootNodeOwners_[id] == nullptr) {
+            program_->rootNodeOwners_[id] = unit_;
         }
     }
 }
 
 Builder::SegmentOutline Builder::segmentOutline() const {
     SegmentOutline outline;
-    if (rootGraph_ == nullptr) {
+    if (program_->rootGraph_ == nullptr) {
         return outline;
     }
     // A graph is walked once: a body that is also listed as a nested graph of another would
@@ -306,8 +323,9 @@ Builder::SegmentOutline Builder::segmentOutline() const {
         if (!walked.insert(graph.get()).second) {
             return;
         }
-        const auto found        = rootSubGraphOwners_.find(graph.get());
-        const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : inherited;
+        const auto found = program_->rootSubGraphOwners_.find(graph.get());
+        const ModuleUnit *owner =
+            found != program_->rootSubGraphOwners_.end() ? found->second : inherited;
         outline.ownerOf[static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId()))] =
             owner;
         if (owner != nullptr) {
@@ -317,9 +335,9 @@ Builder::SegmentOutline Builder::segmentOutline() const {
             claim(child, owner);
         }
     };
-    outline.ownerOf[static_cast<std::uint32_t>(camel::runtime::toValue(rootGraph_->graphId()))] =
-        unit_;
-    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
+    outline.ownerOf[static_cast<std::uint32_t>(
+        camel::runtime::toValue(program_->rootGraph_->graphId()))] = unit_;
+    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
         claim(graph, unit_);
     }
     return outline;
@@ -327,7 +345,7 @@ Builder::SegmentOutline Builder::segmentOutline() const {
 
 Builder::UnitOwnership Builder::unitOwnership() const {
     const auto *sourceContext = context_ != nullptr ? context_->sourceContext().get() : nullptr;
-    if (sourceContext == nullptr || rootGraph_ == nullptr) {
+    if (sourceContext == nullptr || program_->rootGraph_ == nullptr) {
         return {};
     }
     // The file an origin is written in: a node's owner is the module that file belongs to, and the
@@ -343,10 +361,11 @@ Builder::UnitOwnership Builder::unitOwnership() const {
     UnitOwnership::CrossUnit firstCrossNode;
     // The root read through the face both representations share, so the answers are the graph's
     // own.
-    const camel::graph::DraftGraphAdapter view(rootGraph_->view());
+    const camel::graph::DraftGraphAdapter view(program_->rootGraph_->view());
     for (const camel::graph::NodeRef ref : view.nodes()) {
         ++nodeCount;
-        const ModuleUnit *owner = ref < rootNodeOwners_.size() ? rootNodeOwners_[ref] : nullptr;
+        const ModuleUnit *owner =
+            ref < program_->rootNodeOwners_.size() ? program_->rootNodeOwners_[ref] : nullptr;
         if (owner == nullptr) {
             ++unownedNodes;
             continue;
@@ -376,10 +395,11 @@ Builder::UnitOwnership Builder::unitOwnership() const {
     size_t instanceGraphs = 0;
     std::vector<std::string> instanceOwners;
     UnitOwnership::CrossUnit firstCrossGraph;
-    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
+    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
         ++graphCount;
-        const auto found        = rootSubGraphOwners_.find(graph.get());
-        const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : nullptr;
+        const auto found = program_->rootSubGraphOwners_.find(graph.get());
+        const ModuleUnit *owner =
+            found != program_->rootSubGraphOwners_.end() ? found->second : nullptr;
         if (owner == nullptr) {
             ++unownedGraphs;
             continue;
@@ -387,7 +407,7 @@ Builder::UnitOwnership Builder::unitOwnership() const {
         // An instance's body is the template's: it belongs to the unit that asked for it while its
         // nodes are written in the declaring unit's file, and the two naming different files is the
         // point. Who asked is the reading a unit's piece of the program needs, so it is named here.
-        if (genericInstanceGraphs_.contains(graph.get())) {
+        if (program_->genericInstanceGraphs_.contains(graph.get())) {
             ++instanceGraphs;
             const std::string &asker = owner->module->name();
             if (std::find(instanceOwners.begin(), instanceOwners.end(), asker) ==
@@ -422,7 +442,7 @@ Builder::UnitOwnership Builder::unitOwnership() const {
     const SegmentOutline outline = segmentOutline();
     std::size_t segmentTotal     = 0;
     std::vector<std::string> segmentNames;
-    for (const ModuleUnit *unit : unitOrder_) {
+    for (const ModuleUnit *unit : program_->unitOrder_) {
         const auto found = outline.graphs.find(unit);
         if (found == outline.graphs.end()) {
             continue;
@@ -443,8 +463,9 @@ Builder::UnitOwnership Builder::unitOwnership() const {
         if (!scanned.insert(graph.get()).second) {
             return;
         }
-        const auto found        = rootSubGraphOwners_.find(graph.get());
-        const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : inherited;
+        const auto found = program_->rootSubGraphOwners_.find(graph.get());
+        const ModuleUnit *owner =
+            found != program_->rootSubGraphOwners_.end() ? found->second : inherited;
         // A graph names another graph in a node payload: a call names its callee, an operator body
         // names the graphs it runs. Those are the numbers a segment would have to carry, so they
         // are what this reading counts -- once per graph, from the payload table the draft keeps.
@@ -477,7 +498,7 @@ Builder::UnitOwnership Builder::unitOwnership() const {
             scan(child, owner);
         }
     };
-    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
+    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
         scan(graph, unit_);
     }
     UnitOwnership ownership;
@@ -508,7 +529,7 @@ void Builder::reportUnitOwnership() const {
         return;
     }
     const auto *sourceContext = context_ != nullptr ? context_->sourceContext().get() : nullptr;
-    if (sourceContext == nullptr || rootGraph_ == nullptr) {
+    if (sourceContext == nullptr || program_->rootGraph_ == nullptr) {
         return;
     }
     const UnitOwnership ownership = unitOwnership();
@@ -570,21 +591,22 @@ void Builder::reportUnitOwnership() const {
 }
 
 void Builder::reportProgramReferences() const {
-    if (!programFrozen_ || programGraphs_.empty()) {
+    if (!program_->programFrozen_ || program_->programGraphs_.empty()) {
         return;
     }
     if (!::Logger::ShouldEmit(::LogLevel::Info, "ProgramReferences")) {
         return;
     }
     // The program is the graphs the freeze recorded, and its segments are the units those graphs
-    // belong to. A graph's owner is the unit whose build made it (`rootSubGraphOwners_`); a graph
-    // the table does not name belongs to the entry unit, because that is the unit the program is
-    // built from.
+    // belong to. A graph's owner is the unit whose build made it (`program_->rootSubGraphOwners_`);
+    // a graph the table does not name belongs to the entry unit, because that is the unit the
+    // program is built from.
     std::unordered_map<const ModuleUnit *, std::size_t> segmentGraphs;
     std::unordered_map<camel::runtime::GraphId, const ModuleUnit *> ownerOfGraphId;
-    for (const compile_graph_ptr_t &graph : programGraphs_) {
-        const auto found        = rootSubGraphOwners_.find(graph.get());
-        const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : unit_;
+    for (const compile_graph_ptr_t &graph : program_->programGraphs_) {
+        const auto found = program_->rootSubGraphOwners_.find(graph.get());
+        const ModuleUnit *owner =
+            found != program_->rootSubGraphOwners_.end() ? found->second : unit_;
         ownerOfGraphId[graph->graphId()] = owner;
         if (owner != nullptr) {
             ++segmentGraphs[owner];
@@ -592,7 +614,7 @@ void Builder::reportProgramReferences() const {
     }
     std::size_t segmentTotal = 0;
     std::string segmentNames;
-    for (const ModuleUnit *unit : unitOrder_) {
+    for (const ModuleUnit *unit : program_->unitOrder_) {
         const auto found = segmentGraphs.find(unit);
         if (found == segmentGraphs.end()) {
             continue;
@@ -612,9 +634,10 @@ void Builder::reportProgramReferences() const {
     std::size_t namelessFuncs = 0;
     std::string firstCross;
     std::string firstNotInProgram;
-    for (const compile_graph_ptr_t &graph : programGraphs_) {
-        const auto found        = rootSubGraphOwners_.find(graph.get());
-        const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : unit_;
+    for (const compile_graph_ptr_t &graph : program_->programGraphs_) {
+        const auto found = program_->rootSubGraphOwners_.find(graph.get());
+        const ModuleUnit *owner =
+            found != program_->rootSubGraphOwners_.end() ? found->second : unit_;
         const camel::graph::DraftGraphAdapter view(graph->view());
         for (const camel::graph::NodeRef ref : view.nodes()) {
             if (view.kindOf(ref) != camel::graph::NodeKind::Func) {
@@ -661,7 +684,7 @@ void Builder::reportProgramReferences() const {
         "program graphs {}; segments {} ({}); graph references {} (same segment {}, cross-segment "
         "{}, not in program {}); funcs naming no callee {}; first cross-segment: {}; first not in "
         "program: {}",
-        programGraphs_.size(),
+        program_->programGraphs_.size(),
         segmentGraphs.size(),
         segmentNames.empty() ? std::string("none") : segmentNames,
         sameSegment + crossSegment + notInProgram,
@@ -688,10 +711,10 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
     ensureRootGraph();
     recorder_ = static_cast<camel::compile::SemanticRecorder *>(
         context_ ? context_->semanticRecorder() : nullptr);
-    auto &slot = units_[module.get()];
+    auto &slot = program_->units_[module.get()];
     if (!slot) {
         slot = std::make_unique<ModuleUnit>();
-        unitOrder_.push_back(slot.get());
+        program_->unitOrder_.push_back(slot.get());
     }
     ModuleUnit &unit    = *slot;
     unit.module         = module;
@@ -775,7 +798,7 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
                     // debugger), unless it is the entry module's (design principles 10.2).
                     declaration->graph->setName(qualifiedName(unit, child->name()));
                 }
-                topLevelFunctions_[declaration->graph.get()] = declaration.get();
+                program_->topLevelFunctions_[declaration->graph.get()] = declaration.get();
                 unit.declarations.push_back(std::move(declaration));
                 continue;
             }
@@ -823,9 +846,10 @@ std::string Builder::shownName(const TopLevelDeclaration &declaration) const {
 void Builder::reportValueCycle(const TopLevelDeclaration &declaration) {
     // The chain from where the declaration started to be built to the reference that asks
     // for it again, each with where it is declared.
-    const auto start = std::find(buildStack_.begin(), buildStack_.end(), &declaration);
+    const auto start =
+        std::find(program_->buildStack_.begin(), program_->buildStack_.end(), &declaration);
     std::string chain;
-    for (auto it = start; it != buildStack_.end(); ++it) {
+    for (auto it = start; it != program_->buildStack_.end(); ++it) {
         const std::string where = sourceLocationOf((*it)->gct->origin());
         chain += shownName(**it) + (where.empty() ? "" : " (" + where + ")") + " -> ";
     }
@@ -834,7 +858,7 @@ void Builder::reportValueCycle(const TopLevelDeclaration &declaration) {
     // whose node would need itself.
     const TopLevelDeclaration *value = &declaration;
     if (declaration.graph != nullptr) {
-        for (auto it = start; it != buildStack_.end(); ++it) {
+        for (auto it = start; it != program_->buildStack_.end(); ++it) {
             if ((*it)->graph == nullptr) {
                 value = *it;
                 break;
@@ -861,14 +885,14 @@ void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
         break;
     }
     declaration.state = BuildState::Building;
-    buildStack_.push_back(&declaration);
+    program_->buildStack_.push_back(&declaration);
     UnitContext context(*this, *declaration.unit);
     // A declaration of the top level: no decorator is around it (language reference 7.6).
     AttrScope attrs(currentAttrs_, camel::core::attr::kNoAttrs);
     // Built in the namespace it is declared in, with the `using namespace` of its blocks.
     namespacePath_ = namespacesOf(declaration);
     UsingScope usings(*this, declaration.unit->tree->usingsOf(declaration.gct));
-    const size_t firstNode = rootGraph_->view().nodeSlotCount();
+    const size_t firstNode = program_->rootGraph_->view().nodeSlotCount();
     try {
         (void)visit(declaration.gct);
         reportTopLevelValueEffect(declaration, firstNode);
@@ -889,11 +913,11 @@ void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
             }
         }
         claimRootNodes(firstNode);
-        buildStack_.pop_back();
+        program_->buildStack_.pop_back();
         throw;
     }
     claimRootNodes(firstNode);
-    buildStack_.pop_back();
+    program_->buildStack_.pop_back();
 }
 
 void Builder::reportTopLevelValueEffect(const TopLevelDeclaration &declaration, size_t firstNode) {
@@ -907,13 +931,13 @@ void Builder::reportTopLevelValueEffect(const TopLevelDeclaration &declaration, 
     // allocates a resource and writes nothing -- so neither is a statement to move into a
     // function (design principles 10.1). `writesOutsideAtLoad` states the test; the diagnostic
     // names the value it was written in.
-    auto &draft = rootGraph_->transaction().edit();
+    auto &draft = program_->rootGraph_->transaction().edit();
     for (draft_node_ref_t id = static_cast<draft_node_ref_t>(firstNode); id < draft.nodeSlotCount();
          ++id) {
         if (!draft.alive(id)) {
             continue;
         }
-        if (!writesOutsideAtLoad(rootGraph_.get(), draft.ref(id))) {
+        if (!writesOutsideAtLoad(program_->rootGraph_.get(), draft.ref(id))) {
             continue;
         }
         if (!topLevelEffectsReported_.insert(static_cast<size_t>(id)).second) {
@@ -927,8 +951,8 @@ void Builder::reportTopLevelValueEffect(const TopLevelDeclaration &declaration, 
 }
 
 void Builder::ensureFunctionBuilt(const compile_graph_ptr_t &graph) {
-    const auto known = topLevelFunctions_.find(graph.get());
-    if (known == topLevelFunctions_.end()) {
+    const auto known = program_->topLevelFunctions_.find(graph.get());
+    if (known == program_->topLevelFunctions_.end()) {
         return; // not a function of a module's top level: built where it is written
     }
     TopLevelDeclaration &declaration = *known->second;
@@ -939,8 +963,9 @@ void Builder::ensureFunctionBuilt(const compile_graph_ptr_t &graph) {
     case BuildState::Building: {
         // A recursive use, fine in itself; but a value that started to be built since the
         // function did is needed by the function's body and needs the function: a cycle.
-        const auto at = std::find(buildStack_.begin(), buildStack_.end(), &declaration);
-        for (auto it = at; it != buildStack_.end(); ++it) {
+        const auto at =
+            std::find(program_->buildStack_.begin(), program_->buildStack_.end(), &declaration);
+        for (auto it = at; it != program_->buildStack_.end(); ++it) {
             if ((*it)->graph == nullptr) {
                 reportValueCycle(declaration);
             }
@@ -951,7 +976,7 @@ void Builder::ensureFunctionBuilt(const compile_graph_ptr_t &graph) {
         break;
     }
     declaration.state = BuildState::Building;
-    buildStack_.push_back(&declaration);
+    program_->buildStack_.push_back(&declaration);
     {
         UnitContext context(*this, *declaration.unit);
         AttrScope attrs(currentAttrs_, camel::core::attr::kNoAttrs);
@@ -967,15 +992,15 @@ void Builder::ensureFunctionBuilt(const compile_graph_ptr_t &graph) {
             declaration.state = BuildState::Failed;
         }
     }
-    buildStack_.pop_back();
+    program_->buildStack_.pop_back();
 }
 
 bool Builder::buildTopLevelValueNamed(const std::string &name) {
     if (!module_) {
         return false;
     }
-    const auto unit = units_.find(module_.get());
-    if (unit == units_.end()) {
+    const auto unit = program_->units_.find(module_.get());
+    if (unit == program_->units_.end()) {
         return false;
     }
     const auto value = unit->second->values.find(name);
@@ -1046,8 +1071,8 @@ void Builder::buildModuleBody(ModuleUnit &unit) {
 
 bool Builder::buildProgram() {
     ensureRootGraph();
-    const auto entryIt = units_.find(context_ ? context_->mainModule().get() : nullptr);
-    if (entryIt == units_.end()) {
+    const auto entryIt = program_->units_.find(context_ ? context_->mainModule().get() : nullptr);
+    if (entryIt == program_->units_.end()) {
         return false;
     }
     const bool built = buildFrom(*entryIt->second, true);
@@ -1063,8 +1088,8 @@ std::uint32_t Builder::unitIndexOf(const ModuleUnit *unit) const {
     }
     // The order the walk took the units in, which is the order the segments are laid out in: that
     // is why this index, and not the unit's address, is what a table keeps.
-    for (std::size_t i = 0; i < unitOrder_.size(); ++i) {
-        if (unitOrder_[i] == unit) {
+    for (std::size_t i = 0; i < program_->unitOrder_.size(); ++i) {
+        if (program_->unitOrder_[i] == unit) {
             return static_cast<std::uint32_t>(i);
         }
     }
@@ -1075,8 +1100,8 @@ std::uint32_t Builder::unitIndexOf(const DraftGraphBuilder *graph) const {
     if (graph == nullptr) {
         return kNoUnitIndex;
     }
-    const auto owner = rootSubGraphOwners_.find(const_cast<DraftGraphBuilder *>(graph));
-    return unitIndexOf(owner != rootSubGraphOwners_.end() ? owner->second : unit_);
+    const auto owner = program_->rootSubGraphOwners_.find(const_cast<DraftGraphBuilder *>(graph));
+    return unitIndexOf(owner != program_->rootSubGraphOwners_.end() ? owner->second : unit_);
 }
 
 camel::source::origin_id_t Builder::graphOriginOf(const DraftGraphBuilder *graph) const {
@@ -1104,17 +1129,18 @@ Builder::UnitGraphKey Builder::unitGraphKeyOf(const compile_graph_ptr_t &graph) 
     if (!graph) {
         return UnitGraphKey{};
     }
-    // Every graph has an owner (`rootSubGraphOwners_`, measured: 61 of 61 owned, no nested graph);
-    // a graph the table does not name is the unit being built, which is the only way one is left.
-    const auto owner = rootSubGraphOwners_.find(graph.get());
+    // Every graph has an owner (`program_->rootSubGraphOwners_`, measured: 61 of 61 owned, no
+    // nested graph); a graph the table does not name is the unit being built, which is the only way
+    // one is left.
+    const auto owner = program_->rootSubGraphOwners_.find(graph.get());
     return UnitGraphKey{
-        owner != rootSubGraphOwners_.end() ? owner->second : unit_,
+        owner != program_->rootSubGraphOwners_.end() ? owner->second : unit_,
         static_cast<uint32_t>(camel::runtime::toValue(graph->graphId()))};
 }
 
 Builder::UnitNumbers Builder::unitNumbers() const {
     UnitNumbers numbers;
-    if (rootGraph_ == nullptr) {
+    if (program_->rootGraph_ == nullptr) {
         return numbers;
     }
     // A graph id comes from one counter per context (`context.graphIds().allocate()`, builder.cpp
@@ -1139,10 +1165,10 @@ Builder::UnitNumbers Builder::unitNumbers() const {
     };
     std::size_t graphs = 0;
     std::size_t owned  = 0;
-    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
+    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
         ++graphs;
-        const auto found = rootSubGraphOwners_.find(graph.get());
-        if (found == rootSubGraphOwners_.end() || found->second == nullptr) {
+        const auto found = program_->rootSubGraphOwners_.find(graph.get());
+        if (found == program_->rootSubGraphOwners_.end() || found->second == nullptr) {
             continue;
         }
         ++owned;
@@ -1154,9 +1180,9 @@ Builder::UnitNumbers Builder::unitNumbers() const {
     // Order-independent, because the order the graphs inside a unit were made in is another
     // question: the digest answers only "is the set of the unit's own ids the same set".
     std::unordered_map<const ModuleUnit *, std::uint64_t> digests;
-    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
-        const auto found = rootSubGraphOwners_.find(graph.get());
-        if (found == rootSubGraphOwners_.end() || found->second == nullptr) {
+    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
+        const auto found = program_->rootSubGraphOwners_.find(graph.get());
+        if (found == program_->rootSubGraphOwners_.end() || found->second == nullptr) {
             continue;
         }
         std::uint64_t mixed = idOf(graph) - blocks[found->second].base;
@@ -1168,12 +1194,12 @@ Builder::UnitNumbers Builder::unitNumbers() const {
     // instance whose template has no name has no name either, and is not listed: a key made up for
     // it would be a key no other build answers the same way.
     std::unordered_map<const ModuleUnit *, std::vector<std::string>> instances;
-    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
-        if (!genericInstanceGraphs_.contains(graph.get()) || graph->name().empty()) {
+    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
+        if (!program_->genericInstanceGraphs_.contains(graph.get()) || graph->name().empty()) {
             continue;
         }
-        const auto found = rootSubGraphOwners_.find(graph.get());
-        if (found == rootSubGraphOwners_.end() || found->second == nullptr) {
+        const auto found = program_->rootSubGraphOwners_.find(graph.get());
+        if (found == program_->rootSubGraphOwners_.end() || found->second == nullptr) {
             continue;
         }
         instances[found->second].push_back(graph->name());
@@ -1187,7 +1213,7 @@ Builder::UnitNumbers Builder::unitNumbers() const {
     numbers.owned                = static_cast<std::uint32_t>(owned);
     numbers.nested               = static_cast<std::uint32_t>(graphs - owned);
     numbers.segments             = static_cast<std::uint32_t>(outline.graphs.size());
-    for (const ModuleUnit *unit : unitOrder_) {
+    for (const ModuleUnit *unit : program_->unitOrder_) {
         const auto found = blocks.find(unit);
         if (found == blocks.end()) {
             continue;
@@ -1213,7 +1239,7 @@ Builder::UnitNumbers Builder::unitNumbers() const {
 }
 
 void Builder::reportUnitNumbers() {
-    if (rootGraph_ == nullptr) {
+    if (program_->rootGraph_ == nullptr) {
         return;
     }
     const UnitNumbers numbers = unitNumbers();
@@ -1239,8 +1265,8 @@ void Builder::reportUnitNumbers() {
 }
 bool Builder::buildLibrary(const module_ptr_t &module) {
     ensureRootGraph();
-    const auto it = units_.find(module.get());
-    if (it == units_.end()) {
+    const auto it = program_->units_.find(module.get());
+    if (it == program_->units_.end()) {
         return false;
     }
     const bool built = buildFrom(*it->second, false);
@@ -1251,8 +1277,8 @@ bool Builder::buildLibrary(const module_ptr_t &module) {
 bool Builder::buildLibraryEntry(
     const module_ptr_t &module, const std::string &entryFunction, FunctionType *expected) {
     ensureRootGraph();
-    const auto it = units_.find(module.get());
-    if (it == units_.end()) {
+    const auto it = program_->units_.find(module.get());
+    if (it == program_->units_.end()) {
         return false;
     }
     libraryEntryFunction_ = entryFunction;
@@ -1269,34 +1295,34 @@ bool Builder::buildLibraryEntry(
 }
 
 void Builder::freezeProgram() {
-    programGraphs_.clear();
-    if (rootGraph_ == nullptr) {
-        programFrozen_ = false;
+    program_->programGraphs_.clear();
+    if (program_->rootGraph_ == nullptr) {
+        program_->programFrozen_ = false;
         return;
     }
-    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
-        programGraphs_.push_back(graph);
+    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
+        program_->programGraphs_.push_back(graph);
     }
-    programFrozen_ = true;
+    program_->programFrozen_ = true;
 }
 
 bool Builder::pruneToTheProgram() {
-    if (!programFrozen_ || rootGraph_ == nullptr) {
+    if (!program_->programFrozen_ || program_->rootGraph_ == nullptr) {
         return false;
     }
     std::unordered_set<const DraftGraphBuilder *> kept;
-    kept.reserve(programGraphs_.size());
-    for (const compile_graph_ptr_t &graph : programGraphs_) {
+    kept.reserve(program_->programGraphs_.size());
+    for (const compile_graph_ptr_t &graph : program_->programGraphs_) {
         kept.insert(graph.get());
     }
     std::vector<compile_graph_ptr_t> added;
-    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
+    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
         if (!kept.contains(graph.get())) {
             added.push_back(graph);
         }
     }
     for (const compile_graph_ptr_t &graph : added) {
-        rootGraph_->eraseSubGraph(graph);
+        program_->rootGraph_->eraseSubGraph(graph);
     }
     return true;
 }
@@ -1323,7 +1349,7 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
             return;
         }
         for (const auto &site : unit.module->importSites()) {
-            if (auto it = units_.find(site.mod.get()); it != units_.end()) {
+            if (auto it = program_->units_.find(site.mod.get()); it != program_->units_.end()) {
                 visitUnit(*it->second);
             }
         }
@@ -1340,8 +1366,8 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
         // could not be loaded.
         bool blocked = false;
         for (const auto &site : unit->module->importSites()) {
-            const auto imported = units_.find(site.mod.get());
-            if (imported == units_.end() || imported->second.get() == unit ||
+            const auto imported = program_->units_.find(site.mod.get());
+            if (imported == program_->units_.end() || imported->second.get() == unit ||
                 !inError(imported->second.get())) {
                 continue;
             }
@@ -1452,7 +1478,7 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
     if (ok) {
         UnitContext context(*this, entry);
         refOrigin_             = camel::source::kInvalidOriginId;
-        const size_t firstNode = rootGraph_->view().nodeSlotCount();
+        const size_t firstNode = program_->rootGraph_->view().nodeSlotCount();
         try {
             // Every direct call gets the captures of its callee; then the entry call, made
             // once `main` has all of its captures (its value holds them); then the captures
@@ -1521,7 +1547,7 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
                 if (unit->entry) {
                     // The top-level declarations run only as far as the call of `main`
                     // depends on them.
-                    reportDroppedEffects(rootGraph_);
+                    reportDroppedEffects(program_->rootGraph_);
                 }
             } catch (const BuildAbortException &) {
             } catch (Diagnostic &d) {
@@ -1550,18 +1576,18 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
     reportUnitNumbers();
 
     std::vector<compile_graph_ptr_t> imported;
-    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
+    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
         // What drops a graph is the source it is written in, which is the declaring unit where the
         // build's own owner would answer differently: the instance of a top-level generic is made
         // by whoever asked for it but its nodes are the template's, so it leaves with the module
         // that declared the template, as a graph that module wrote does.
         const ModuleUnit *owner = nullptr;
-        const auto declared     = rootSubGraphDeclarers_.find(graph.get());
-        if (declared != rootSubGraphDeclarers_.end()) {
+        const auto declared     = program_->rootSubGraphDeclarers_.find(graph.get());
+        if (declared != program_->rootSubGraphDeclarers_.end()) {
             owner = declared->second;
         } else if (
-            const auto built = rootSubGraphOwners_.find(graph.get());
-            built != rootSubGraphOwners_.end()) {
+            const auto built = program_->rootSubGraphOwners_.find(graph.get());
+            built != program_->rootSubGraphOwners_.end()) {
             owner = built->second;
         }
         const bool semanticBody = (graph->view().flags() & camel::runtime::kGraphFlagImplBody) != 0;
@@ -1570,7 +1596,7 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
         }
     }
     for (const compile_graph_ptr_t &graph : imported) {
-        rootGraph_->eraseSubGraph(graph);
+        program_->rootGraph_->eraseSubGraph(graph);
     }
 
     // What the build linked is the program (`freezeProgram`, and `pruneToTheProgram` for the
@@ -1587,7 +1613,7 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
     if (ok) {
         for (ModuleUnit *unit : order) {
             if (auto userModule = std::dynamic_pointer_cast<UserDefinedModule>(unit->module)) {
-                userModule->setProgramGraph(rootGraph_);
+                userModule->setProgramGraph(program_->rootGraph_);
             }
         }
     }

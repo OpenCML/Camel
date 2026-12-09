@@ -28,14 +28,20 @@ class Builder {
   public:
     /// A builder for a program of its own: it owns the program's export table (ProgramExports).
     explicit Builder(const camel::core::context::context_ptr_t &context)
-        : context_(camel::core::context::Context::handleOf(context)), exports_(&ownExports_) {}
+        : context_(camel::core::context::Context::handleOf(context)) {
+        programStorage_ = std::make_unique<ProgramState>();
+        program_        = programStorage_.get();
+    }
 
     /// A builder that declares its modules into `exports`: the program the table belongs to
     /// (the context's own program, whose table other readers use too).
     Builder(
         const camel::core::context::context_ptr_t &context,
         camel::core::module::ProgramExports &exports)
-        : context_(camel::core::context::Context::handleOf(context)), exports_(&exports) {}
+        : context_(camel::core::context::Context::handleOf(context)) {
+        programStorage_ = std::make_unique<ProgramState>(&exports);
+        program_        = programStorage_.get();
+    }
 
     /// The builder of the program compiled on `context`, created on first use.
     static Builder &of(const camel::core::context::context_ptr_t &context);
@@ -43,8 +49,8 @@ class Builder {
     /// The entities the modules of this program export. One table per program: declaring a
     /// module again for another program (a pass compiled as a program of its own) writes that
     /// program's table, not this one (task).
-    camel::core::module::ProgramExports &exports() { return *exports_; }
-    const camel::core::module::ProgramExports &exports() const { return *exports_; }
+    camel::core::module::ProgramExports &exports() { return *program_->exports_; }
+    const camel::core::module::ProgramExports &exports() const { return *program_->exports_; }
 
     // Loading is three steps (the graph model, 3.9.4): declare every module, build, link.
 
@@ -84,7 +90,7 @@ class Builder {
         const camel::core::module::module_ptr_t &module, const std::string &entryFunction,
         FunctionType *expected = nullptr);
 
-    compile_graph_ptr_t rootGraph() const { return rootGraph_; }
+    compile_graph_ptr_t rootGraph() const { return program_->rootGraph_; }
 
     /// Records what the program is made of: the root graph's subgraphs as this build left them,
     /// by identity. Called at the end of a build that calls an entry (`buildProgram`,
@@ -253,8 +259,9 @@ class Builder {
     /// way, long after the module was built, because a body build resolves names as the module
     /// does. Answers false when this builder declared no such module; the state is restored
     /// whatever `body` does, exception or not.
-    bool
-    inModule(const camel::core::module::module_ptr_t &module, const std::function<void()> &body);
+    bool inModule(
+        const camel::core::module::module_ptr_t &module,
+        const std::function<void(Builder &)> &body);
 
   private:
     // ---- The modules of the program ----
@@ -352,11 +359,8 @@ class Builder {
         std::unordered_set<std::string> sourceNames;
         bool sourceNamesRead = false;
     };
-    std::unordered_map<const camel::core::module::Module *, std::unique_ptr<ModuleUnit>> units_;
     // The module being built.
     ModuleUnit *unit_ = nullptr;
-    // The module whose top level put each node on the root graph, by node id: a warning about
-    // an unused value at the top level of a module is about its own nodes only.
     /// The name of a graph inside its own unit: the unit that built it, and the id it holds there.
     ///
     /// A graph id comes from one counter per context (`context.graphIds()`), so two units' numbers
@@ -409,14 +413,10 @@ class Builder {
         std::unordered_map<std::uint32_t, const ModuleUnit *> ownerOf;
     };
     SegmentOutline segmentOutline() const;
-    std::vector<const ModuleUnit *> rootNodeOwners_;
-    // The modules in the order they were declared.
-    std::vector<ModuleUnit *> unitOrder_;
+
     // The full name of `name` of `unit`: `module::path::name`, without the module for the
     // entry module (design principles 10.2: the module is left out where it is not needed).
     static std::string qualifiedName(const ModuleUnit &unit, const std::string &name);
-    // The top-level functions of every module by their graphs.
-    std::unordered_map<DraftGraphBuilder *, TopLevelDeclaration *> topLevelFunctions_;
     // A body-less declaration that runs the semantics of an `#impl` function (design
     // principles 10.4): the operator's URI, and the group a direct call of the function
     // resolves in (one rule, the kernel's).
@@ -433,15 +433,6 @@ class Builder {
         // (`checkNondeterministicImplementation`).
         camel::core::module::module_ptr_t declaringModule;
     };
-    // The semantic bodies of the `#impl` functions of every module, by their graphs (design
-    // principles 10.4): a direct call of the function is a call of the kernel instead; the
-    // graph is kept for what asks to look inside (autodiff, fusion, export, a rule).
-    std::unordered_map<DraftGraphBuilder *, ImplKernel> implKernels_;
-    // The name the function of an `#impl` kernel is declared under, by the URI of the kernel
-    // operator (`str:split` -> `split`): a message about a call that resolves in the kernel says
-    // the declaration's name, because the kernel is private to the module that writes it (design
-    // principles 10.4).
-    std::unordered_map<std::string, std::string> implDeclaredNames_;
     // The kernel a generic `#impl` function declares, by its template (rule impl-kernel-site;
     // design principles 10.4, one operator, per-type executors). A generic function's
     // instances have signatures of their own, so which rule of the kernel's declaration is the
@@ -457,7 +448,6 @@ class Builder {
         // (`ImplKernel::declaringModule`; `checkNondeterministicImplementation`).
         camel::core::module::module_ptr_t declaringModule;
     };
-    std::unordered_map<const GenericTemplate *, ImplTemplateKernel> implTemplateKernels_;
     // The applicability condition a rule of a body-less declaration was written with (design
     // principles 4.4: `when` says where a rule applies), by the rule's resolver. Its one reader
     // is the `#impl` machinery: for the kernel of an `#impl` function the condition is what says
@@ -470,44 +460,7 @@ class Builder {
         // wherever the instance that selects the rule is built (evaluateWhenCondition).
         const ModuleUnit *unit = nullptr;
     };
-    std::unordered_map<const camel::core::type::FuncTypeResolver *, NativeRuleCondition>
-        nativeRuleConditions_;
-    // The rules of the built-in operator groups the prelude's declarations claim, by group name and
-    // then by URI: a group is read from the built-in module once, however many of its rules the
-    // prelude declares.
-    std::unordered_map<
-        std::string,
-        std::unordered_map<std::string, std::vector<camel::core::type::resolver_ptr_t>>>
-        builtinRulesByName_;
-    // What a declaration's condition answered for one set of type arguments, while declarations
-    // are compared with the others of their name (declareNativeOperator): a condition is asked
-    // once per type, however many declarations of its name it is held against. Keyed by the
-    // condition node, the module it is read in and the bindings; only answers are kept, so a
-    // condition that throws is asked again.
-    std::map<
-        std::tuple<const void *, const ModuleUnit *, camel::core::type::type_bindings_t>,
-        WhenResult>
-        declaredWhenAnswers_;
-    // generic instance of one, a lambda at the top level): the root graph lists as its own
-    // functions only the entry module's, so that what the program does not use of the
-    // modules it imports is not part of it.
-    std::unordered_map<DraftGraphBuilder *, const ModuleUnit *> rootSubGraphOwners_;
-    // The unit whose source a root subgraph is written in, where that is not the unit whose build
-    // made it: the instance of a top-level generic is made by whoever asked for it and its nodes
-    // are written in the file the template is declared in. What the program keeps is read from here
-    // -- a program is the entry module's graphs plus what its calls reach, and a body an imported
-    // module declared is dropped as imported -- while the ownership table above answers which
-    // unit's output a graph belongs to, the reading a compile per unit starts from. A graph with no
-    // entry here is the build's own, so the table above answers for it.
-    std::unordered_map<DraftGraphBuilder *, const ModuleUnit *> rootSubGraphDeclarers_;
-    // The root subgraphs that are instances of a generic function. Their body is the template's, so
-    // the unit they belong to is the one that asked for the instance and the file their nodes are
-    // written in is the template's: a reader that compares the two has to know them apart from a
-    // graph a unit wrote.
-    std::unordered_set<DraftGraphBuilder *> genericInstanceGraphs_;
-    // What is being built on demand, outermost first: a top-level value or function. A value
-    // asked for while it is in here depends on itself (ModuleValueCycle).
-    std::vector<TopLevelDeclaration *> buildStack_;
+
     // Where the name being resolved is written: a diagnostic about what resolving it found
     // (a cycle, a late capture) is reported there.
     camel::source::origin_id_t refOrigin_ = camel::source::kInvalidOriginId;
@@ -656,7 +609,6 @@ class Builder {
         const camel::core::module::Module *module = nullptr;
         std::string name;
     };
-    std::unordered_map<node_handle_t, TopLevelValue> topLevelValues_;
     // The effect nodes a top-level value's build reported (design principles 205). A value whose
     // initializer needs another top-level value builds it inside its own range, and the nested
     // declaration reports its effect: this set is what keeps the outer declaration from reporting
@@ -666,12 +618,7 @@ class Builder {
     // The tree of the module being built. Nodes the builder writes itself (a compound
     // assignment spelled out, the tag operators of `??`) are made by it.
     GCT::Tree *tree_ = nullptr;
-    compile_graph_ptr_t rootGraph_;
     compile_graph_ptr_t currGraph_;
-    // The program's composition as its build left it (`freezeProgram`), by identity, and whether a
-    // build recorded one at all.
-    std::vector<compile_graph_ptr_t> programGraphs_;
-    bool programFrozen_ = false;
     // The function the root graph calls, when the build is a library used as a program of its
     // own (buildLibraryEntry); empty for a program, whose entry is `main`.
     std::string libraryEntryFunction_;
@@ -696,6 +643,26 @@ class Builder {
     std::unordered_map<std::string, std::vector<compile_graph_ptr_t>> preRegisteredGraphs_;
 
     camel::core::context::context_ptr_t context_;
+    /// The program-level state this builder reads and writes: the one it made, for a builder of a
+    /// program, or the program's, for a builder of one of its units. Its definition is at the end
+    /// of this class, where the types it holds (the top-level values, the kernel and rule tables)
+    /// are already declared.
+    struct ProgramState;
+    /// The builder of `unit`: one of its own, made the first time the unit's own work is done on
+    /// it. It holds what that unit's build keeps (see ProgramState::unitBuilders_), so that the
+    /// unit can be built without the builder of the unit that asked for it lending its state.
+    Builder &builderFor(ModuleUnit &unit);
+    /// A builder of one unit of `program` (see builderFor): it shares the program's state and its
+    /// "where it is" is the unit's top level from the start.
+    Builder(
+        ProgramState &program, const camel::core::context::context_ptr_t &context,
+        ModuleUnit &unit);
+    /// Puts this builder at the top level of `unit`: its tree, diagnostics and scopes, the root
+    /// graph as the graph being built, nothing of an enclosing construct in force, and the `using
+    /// namespace` of the module's top level in force everywhere in it.
+    void enterUnitTopLevel(ModuleUnit &unit);
+    std::unique_ptr<ProgramState> programStorage_;
+    ProgramState *program_ = nullptr;
     camel::core::module::module_ptr_t module_;
     camel::core::error::diagnostics_ptr_t diags_;
     /// The speculative scope in force, if any: the only thing it changes is what a *body build*
@@ -704,11 +671,7 @@ class Builder {
     /// `diags_` wherever it is made, scope or no scope.
     class SpeculativeInstantiation;
     SpeculativeInstantiation *speculative_ = nullptr;
-    /// The program's export table (see the constructors): `exports_` points at `ownExports_`
-    /// for a builder of a program of its own, or at the context's table for the context's
-    /// program. Never at a module's table: that is the module's own (native) declarations.
-    camel::core::module::ProgramExports ownExports_;
-    camel::core::module::ProgramExports *exports_;
+
     /// The modules the headed blocks whose bodies are being built read (design 15.1), innermost
     /// last: a name layer of those bodies only, pushed for a body and popped after it, so a name
     /// outside the body is not read from it (see `name_layers.h`, row `BlockHead`).
@@ -4008,7 +3971,7 @@ class Builder {
     std::optional<camel::core::module::entity> importedEntity(
         const Reference &ref,
         camel::core::module::ImportLayer layer = camel::core::module::ImportLayer::All) {
-        return exports_->importedEntity(*module_, ref, layer);
+        return program_->exports_->importedEntity(*module_, ref, layer);
     }
     /// A name the prelude exports, as the last layer carries it: the prelude is the built-in
     /// module's declaration file, and what it exports is what every module has unasked
@@ -4542,6 +4505,100 @@ class Builder {
     void checkDeclaredReturn(
         const compile_graph_ptr_t &graph, camel::core::type::Type *resultType, uint64_t origin,
         const GCT::node_ptr_t &value = nullptr);
+    /// The state a program's build keeps, apart from the state of the unit being built: the modules
+    /// of the program, the one root graph every module's top level writes into, which unit owns
+    /// which graph, the composition the freeze recorded, and the export table. A builder of a
+    /// program holds exactly one of these; the units' builders of a compile per unit reach the same
+    /// one, so what is true of the program is kept in one place and what is true of a unit is kept
+    /// with the unit.
+    struct ProgramState {
+        explicit ProgramState(camel::core::module::ProgramExports *table = nullptr) {
+            if (table != nullptr) {
+                exports_ = table;
+            }
+        }
+        // ---- The modules of the program ----
+        std::unordered_map<const camel::core::module::Module *, std::unique_ptr<ModuleUnit>> units_;
+        // The module whose top level put each node on the root graph, by node id: a warning about
+        // an unused value at the top level of a module is about its own nodes only.
+        std::vector<const ModuleUnit *> rootNodeOwners_;
+        // The modules in the order they were declared.
+        std::vector<ModuleUnit *> unitOrder_;
+        // ---- The root graph, and which unit owns which part of it ----
+        compile_graph_ptr_t rootGraph_;
+        // generic instance of one, a lambda at the top level): the root graph lists as its own
+        // functions only the entry module's, so that what the program does not use of the
+        // modules it imports is not part of it.
+        std::unordered_map<DraftGraphBuilder *, const ModuleUnit *> rootSubGraphOwners_;
+        // The unit whose source a root subgraph is written in, where that is not the unit whose
+        // build made it: the instance of a top-level generic is made by whoever asked for it and
+        // its nodes are written in the file the template is declared in. What the program keeps is
+        // read from here
+        // -- a program is the entry module's graphs plus what its calls reach, and a body an
+        // imported module declared is dropped as imported -- while the ownership table above
+        // answers which unit's output a graph belongs to, the reading a compile per unit starts
+        // from. A graph with no entry here is the build's own, so the table above answers for it.
+        std::unordered_map<DraftGraphBuilder *, const ModuleUnit *> rootSubGraphDeclarers_;
+        // The root subgraphs that are instances of a generic function. Their body is the
+        // template's, so the unit they belong to is the one that asked for the instance and the
+        // file their nodes are written in is the template's: a reader that compares the two has to
+        // know them apart from a graph a unit wrote.
+        std::unordered_set<DraftGraphBuilder *> genericInstanceGraphs_;
+        // The program's composition as its build left it (`freezeProgram`), by identity, and
+        // whether a build recorded one at all.
+        std::vector<compile_graph_ptr_t> programGraphs_;
+        bool programFrozen_ = false;
+        // The program's export table (see the constructors): `exports_` points at `ownExports_`
+        // for a builder of a program of its own, or at the context's table for the context's
+        // program. Never at a module's table: that is the module's own (native) declarations.
+        camel::core::module::ProgramExports ownExports_;
+        camel::core::module::ProgramExports *exports_ = &ownExports_;
+        // ---- The declarations the whole program shares: what its modules build ----
+        // The top-level functions of every module by their graphs.
+        std::unordered_map<DraftGraphBuilder *, TopLevelDeclaration *> topLevelFunctions_;
+        // The semantic bodies of the `#impl` functions of every module, by their graphs (design
+        // principles 10.4): a direct call of the function is a call of the kernel instead; the
+        // graph is kept for what asks to look inside (autodiff, fusion, export, a rule).
+        std::unordered_map<DraftGraphBuilder *, ImplKernel> implKernels_;
+        // The name the function of an `#impl` kernel is declared under, by the URI of the kernel
+        // operator (`str:split` -> `split`): a message about a call that resolves in the kernel
+        // says the declaration's name, because the kernel is private to the module that writes it
+        // (design principles 10.4).
+        std::unordered_map<std::string, std::string> implDeclaredNames_;
+        std::unordered_map<const GenericTemplate *, ImplTemplateKernel> implTemplateKernels_;
+        std::unordered_map<const camel::core::type::FuncTypeResolver *, NativeRuleCondition>
+            nativeRuleConditions_;
+        // The rules of the built-in operator groups the prelude's declarations claim, by group name
+        // and then by URI: a group is read from the built-in module once, however many of its rules
+        // the prelude declares.
+        std::unordered_map<
+            std::string,
+            std::unordered_map<std::string, std::vector<camel::core::type::resolver_ptr_t>>>
+            builtinRulesByName_;
+        // What a declaration's condition answered for one set of type arguments, while declarations
+        // are compared with the others of their name (declareNativeOperator): a condition is asked
+        // once per type, however many declarations of its name it is held against. Keyed by the
+        // condition node, the module it is read in and the bindings; only answers are kept, so a
+        // condition that throws is asked again.
+        std::map<
+            std::tuple<const void *, const ModuleUnit *, camel::core::type::type_bindings_t>,
+            WhenResult>
+            declaredWhenAnswers_;
+        std::unordered_map<node_handle_t, TopLevelValue> topLevelValues_;
+        // What is being built on demand, outermost first: a top-level value or function. A value
+        // asked for while it is in here depends on itself (ModuleValueCycle). It is the program's,
+        // not a unit's: a value of one unit is built on demand while another unit's build asks for
+        // it, so the stack a cycle shows up on crosses the units -- a per-unit stack would not see
+        // the far end of such a cycle at all.
+        std::vector<TopLevelDeclaration *> buildStack_;
+        // ---- A builder per unit ----
+        // What a unit's own build keeps is the unit's, not the program's: its tree, its
+        // diagnostics, its scopes, the graph being built. A builder of its own holds exactly that,
+        // so the unit's build never lends the state of the unit that asked for it. Made on first
+        // use (builderFor) and alive as long as the program: a unit's graphs outlive the build that
+        // made them.
+        std::unordered_map<const ModuleUnit *, std::unique_ptr<Builder>> unitBuilders_;
+    };
 };
 
 } // namespace camel::compile::gir

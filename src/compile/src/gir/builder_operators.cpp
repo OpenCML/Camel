@@ -367,7 +367,7 @@ const Builder::OperatorOverloads &Builder::importedOperatorOverloadsOf(const std
     // the overloads of modules written in Camel are functions and templates.
     OperatorOverloads set;
     std::vector<std::pair<std::string, resolver_ptr_t>> resolvers;
-    for (const auto &imported : exports_->importedOperatorOverloads(*module_, group)) {
+    for (const auto &imported : program_->exports_->importedOperatorOverloads(*module_, group)) {
         const auto &ent = imported.overloads;
         const std::string moduleName =
             imported.mod != nullptr ? imported.mod->name() : std::string();
@@ -432,12 +432,13 @@ Builder::preludeOperatorOverloadsOf(const std::string &group, bool fromInsidePre
     }
     OperatorOverloads set;
     const module_ptr_t prelude = context_ != nullptr ? context_->preludeModule() : nullptr;
-    if (prelude != nullptr && module_ != nullptr && exports_ != nullptr &&
+    if (prelude != nullptr && module_ != nullptr && program_->exports_ != nullptr &&
         (fromInsidePrelude || prelude.get() != module_.get())) {
         // Inside the prelude its names are its own, layer 2: a call there is resolved by the
         // module's declarations alone, and the builder of that module does not read this.
         const std::string name = prelude->name();
-        for (const auto &overload : exports_->exportedOperatorOverloads(*prelude, group)) {
+        for (const auto &overload :
+             program_->exports_->exportedOperatorOverloads(*prelude, group)) {
             const entity &ent = overload.overloads;
             if (camel::core::module::detail::EntityAccess::isGraphSet(ent)) {
                 for (const auto &graph :
@@ -562,7 +563,8 @@ Type *Builder::walkedElementTypeOf(Type *type) {
         }
     }
     for (const auto &[module, typeName] : declaringModulesOf({}, {type})) {
-        for (const auto &overload : exports_->exportedOperatorOverloads(*module, "__iter__")) {
+        for (const auto &overload :
+             program_->exports_->exportedOperatorOverloads(*module, "__iter__")) {
             const entity &exported = overload.overloads;
             if (!camel::core::module::detail::EntityAccess::isGraphSet(exported)) {
                 continue;
@@ -603,7 +605,8 @@ bool Builder::addDeclaringModuleOverloads(
     OperatorOverloads &set = known->second;
     bool added             = false;
     for (const auto &[module, typeName] : declaring) {
-        for (const auto &overload : exports_->exportedOperatorOverloads(*module, wanted)) {
+        for (const auto &overload :
+             program_->exports_->exportedOperatorOverloads(*module, wanted)) {
             const entity &exported = overload.overloads;
             if (camel::core::module::detail::EntityAccess::isGraphSet(exported)) {
                 for (const auto &graph : *asCompileGraphSet(
@@ -637,7 +640,7 @@ bool Builder::hasDeclaringModuleOperator(
         return false;
     }
     for (const auto &[module, typeName] : declaringModulesOf(withTypes, normTypes)) {
-        if (!exports_->exportedOperatorOverloads(*module, group).empty()) {
+        if (!program_->exports_->exportedOperatorOverloads(*module, group).empty()) {
             return true;
         }
     }
@@ -1022,7 +1025,7 @@ void Builder::exportOperatorOverloads(const std::string &group, const GCT::node_
     bool exported = false;
     if (auto graphs = graphScope_->get(group, false);
         graphs.has_value() && graphs.value() && !graphs.value()->empty()) {
-        exports_->exportEntity(
+        program_->exports_->exportEntity(
             *module_,
             Reference(group),
             camel::core::module::detail::EntityAccess::makeGraphSet(
@@ -1038,7 +1041,7 @@ void Builder::exportOperatorOverloads(const std::string &group, const GCT::node_
                 continue; // declared inside a function: not the module's
             }
             const Reference ref(std::format("{}#{}", group, index++));
-            exports_->exportEntity(
+            program_->exports_->exportEntity(
                 *module_,
                 ref,
                 camel::core::module::detail::EntityAccess::makeGenericTemplate(
@@ -1461,7 +1464,7 @@ std::optional<oper_idx_ptr_t> Builder::resolveGroupedCall(
         if (!chosen) {
             chosen = std::make_shared<OperatorIndex>(ops->name(), *result, uri, ops->operAt(i));
         }
-        if (ambiguous != nullptr && nativeRuleConditions_.contains(resolver.get())) {
+        if (ambiguous != nullptr && program_->nativeRuleConditions_.contains(resolver.get())) {
             // Named by its signature and its condition together: the two arms of one name share
             // the signature and are told apart by the condition alone, the way
             // WhenDeclarationOverlap and WhenConditionUnmet name them.

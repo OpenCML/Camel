@@ -280,10 +280,11 @@ void Builder::reportImportNameConflicts() {
         for (size_t later = 1; later < imports.size(); ++later) {
             bool reported = false;
             for (size_t earlier = 0; earlier < later && !reported; ++earlier) {
-                const auto first =
-                    exports_->exportedEntity(*imports[earlier].mod, imports[earlier].remote);
+                const auto first = program_->exports_->exportedEntity(
+                    *imports[earlier].mod,
+                    imports[earlier].remote);
                 const auto second =
-                    exports_->exportedEntity(*imports[later].mod, imports[later].remote);
+                    program_->exports_->exportedEntity(*imports[later].mod, imports[later].remote);
                 if (!first || !second) {
                     continue;
                 }
@@ -565,9 +566,9 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     // claimed by the declaration that names it, and nothing else.
     if (context_->preludeModule() != nullptr && unit_->module == context_->preludeModule()) {
         bool claimed = false;
-        auto rules   = builtinRulesByName_.find(name);
-        if (rules == builtinRulesByName_.end()) {
-            rules = builtinRulesByName_.emplace(name, decltype(rules->second){}).first;
+        auto rules   = program_->builtinRulesByName_.find(name);
+        if (rules == program_->builtinRulesByName_.end()) {
+            rules = program_->builtinRulesByName_.emplace(name, decltype(rules->second){}).first;
             if (const auto builtins = context_->importModule("")) {
                 if (const auto entity = builtins->getNativeEntity(Reference(name));
                     entity.has_value() && entity->isOperGroup()) {
@@ -783,13 +784,13 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         // The condition belongs to the declaration that wrote it and is answered in that
         // declaration's module, wherever the pair is being checked (evaluateWhenCondition).
         const auto key = std::make_tuple(static_cast<const void *>(condition), unit, bindings);
-        if (const auto cached = declaredWhenAnswers_.find(key);
-            cached != declaredWhenAnswers_.end()) {
+        if (const auto cached = program_->declaredWhenAnswers_.find(key);
+            cached != program_->declaredWhenAnswers_.end()) {
             return cached->second;
         }
         WhenResult answer =
             evaluateWhenCondition(condition, signature, bindings, {}, nullptr, unit);
-        declaredWhenAnswers_.emplace(key, answer);
+        program_->declaredWhenAnswers_.emplace(key, answer);
         return answer;
     };
     const auto sameName = unit_->nativeOperatorIndex.find(name);
@@ -809,12 +810,13 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
                 continue;
             }
             const auto *otherWhen = [&]() -> const GCT::Tree::WhenClause * {
-                const auto found = nativeRuleConditions_.find(other.get());
-                return found == nativeRuleConditions_.end() ? nullptr : &found->second.clause;
+                const auto found = program_->nativeRuleConditions_.find(other.get());
+                return found == program_->nativeRuleConditions_.end() ? nullptr
+                                                                      : &found->second.clause;
             }();
             const ModuleUnit *otherUnit = [&]() -> const ModuleUnit * {
-                const auto found = nativeRuleConditions_.find(other.get());
-                return found == nativeRuleConditions_.end() ? unit_ : found->second.unit;
+                const auto found = program_->nativeRuleConditions_.find(other.get());
+                return found == program_->nativeRuleConditions_.end() ? unit_ : found->second.unit;
             }();
             if (ownWhen != nullptr && otherWhen != nullptr) {
                 SpeculativeInstantiation quiet(*this);
@@ -870,7 +872,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         // rule applies, and the `#impl` machinery reads it as the arms of a kernel -- the
         // instances of the function this rule is the executor of (declaredRuleApplies). A pass
         // declaration is not an operator and is read before this point, so it never reaches here.
-        nativeRuleConditions_[resolver.get()] = NativeRuleCondition{*when, unit_};
+        program_->nativeRuleConditions_[resolver.get()] = NativeRuleCondition{*when, unit_};
     }
     if (sameName == unit_->nativeOperatorIndex.end()) {
         unit_->nativeOperatorIndex.emplace(name, unit_->nativeOperators.size());
@@ -958,8 +960,8 @@ std::optional<Builder::ImplKernel> Builder::implKernelOf(const graph_set_ptr_t &
     if (graphs == nullptr || graphs->size() != 1) {
         return std::nullopt;
     }
-    const auto found = implKernels_.find(graphs->front().get());
-    if (found == implKernels_.end()) {
+    const auto found = program_->implKernels_.find(graphs->front().get());
+    if (found == program_->implKernels_.end()) {
         return std::nullopt;
     }
     return found->second;
@@ -970,8 +972,8 @@ Builder::implKernelOfGraph(const compile_graph_ptr_t &graph) const {
     if (graph == nullptr) {
         return std::nullopt;
     }
-    const auto found = implKernels_.find(graph.get());
-    if (found == implKernels_.end()) {
+    const auto found = program_->implKernels_.find(graph.get());
+    if (found == program_->implKernels_.end()) {
         return std::nullopt;
     }
     return found->second;
@@ -984,7 +986,7 @@ std::optional<Builder::ImplKernel> Builder::implKernelOfGroup(const oper_group_p
     // The group of a kernel is made for the one function that adopts it, so the record is found
     // by the group a call resolved in: the call reaches the implementation, and this is the
     // record that says what the implementation's declaration grants.
-    for (const auto &[graph, kernel] : implKernels_) {
+    for (const auto &[graph, kernel] : program_->implKernels_) {
         if (kernel.group != nullptr && kernel.group.get() == ops.get()) {
             return kernel;
         }
@@ -1023,8 +1025,8 @@ void Builder::checkNondeterministicImplementation(
 // function resolves in, and its key is the kernel operator's URI: the declared name is what the
 // group says about the call, and the kernel's own name stays where it is written.
 std::string Builder::calleeNameForMessage(const std::string &uri) const {
-    const auto found = implDeclaredNames_.find(uri);
-    return found != implDeclaredNames_.end() ? found->second : "<" + uri + ">";
+    const auto found = program_->implDeclaredNames_.find(uri);
+    return found != program_->implDeclaredNames_.end() ? found->second : "<" + uri + ">";
 }
 
 std::string Builder::declaredNameOfKernelGroup(const oper_group_ptr_t &ops) const {
@@ -1032,7 +1034,7 @@ std::string Builder::declaredNameOfKernelGroup(const oper_group_ptr_t &ops) cons
         return {};
     }
     for (const auto &[uri, resolver] : ops->resolvers()) {
-        if (implDeclaredNames_.contains(uri)) {
+        if (program_->implDeclaredNames_.contains(uri)) {
             return calleeNameForMessage(uri);
         }
     }
@@ -1066,8 +1068,8 @@ Builder::RuleVerdict Builder::ruleVerdictForCall(
     const camel::core::type::resolver_ptr_t &rule, const std::string &name,
     const type_vec_t &withTypes, const type_vec_t &normTypes, std::string *conditionText,
     const type_vec_t &explicitTypes) {
-    const auto found = nativeRuleConditions_.find(rule.get());
-    if (found == nativeRuleConditions_.end()) {
+    const auto found = program_->nativeRuleConditions_.find(rule.get());
+    if (found == program_->nativeRuleConditions_.end()) {
         // No condition: the rule applies wherever its signature does.
         return RuleVerdict::Applies;
     }
@@ -1153,8 +1155,8 @@ void Builder::adoptImplKernel(
     if (tmpl == nullptr || graph == nullptr || funcType == nullptr) {
         return;
     }
-    const auto declared = implTemplateKernels_.find(tmpl.get());
-    if (declared == implTemplateKernels_.end()) {
+    const auto declared = program_->implTemplateKernels_.find(tmpl.get());
+    if (declared == program_->implTemplateKernels_.end()) {
         return;
     }
     const ImplTemplateKernel &kernel = declared->second;
@@ -1232,13 +1234,13 @@ void Builder::adoptImplKernel(
         kernel.group->name(),
         std::vector<std::pair<std::string, camel::core::type::resolver_ptr_t>>{{uri, executor}});
     // A call of the instance resolves in this group, and what it says is the function's name.
-    implDeclaredNames_[uri]   = tmpl->name;
-    implKernels_[graph.get()] = std::move(adopted);
+    program_->implDeclaredNames_[uri]   = tmpl->name;
+    program_->implKernels_[graph.get()] = std::move(adopted);
 }
 
 bool Builder::insideImplBody() const {
     for (DraftGraphBuilder *graph = currGraph_.get(); graph != nullptr;) {
-        if (implKernels_.find(graph) != implKernels_.end()) {
+        if (program_->implKernels_.find(graph) != program_->implKernels_.end()) {
             return true;
         }
         const graph_ptr_t &outer = graph->outerGraph();
@@ -1419,7 +1421,7 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
                         }
                     }
                 }
-                implTemplateKernels_[own.get()] = std::move(adopted);
+                program_->implTemplateKernels_[own.get()] = std::move(adopted);
                 continue;
             }
             if (funcType->hasConstas()) {
@@ -1501,8 +1503,8 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
             // A call of the function is a call of this kernel, so a message about the call says
             // the name the function is declared under, never the kernel's own (design principles
             // 10.4: the kernel is private to the module that writes it).
-            implDeclaredNames_[uri]  = functionName;
-            implKernels_[body.get()] = std::move(record);
+            program_->implDeclaredNames_[uri]  = functionName;
+            program_->implKernels_[body.get()] = std::move(record);
             // The graph stays the semantic body: expanding the function means reading this
             // graph, and a consumer that asks for it (autodiff, fusion, export, a rule) gets
             // exactly the graph the compiler built for the Camel body.
@@ -1528,7 +1530,7 @@ std::optional<camel::core::module::entity> Builder::ownNativeEntity(const Refere
     if (module_ == nullptr) {
         return std::nullopt;
     }
-    if (const auto unit = units_.find(module_.get()); unit != units_.end()) {
+    if (const auto unit = program_->units_.find(module_.get()); unit != program_->units_.end()) {
         if (const auto group = unit->second->nativeOperatorGroups.find(ref.toString());
             group != unit->second->nativeOperatorGroups.end()) {
             return camel::core::module::entity(group->second);
@@ -1638,7 +1640,7 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
                 // at once -- a call chooses among them by the parameters of what the decorators
                 // returned (design principles 4.4) -- so both are exported as one entity.
                 // Exporting the decorated one alone dropped the others without a word.
-                exports_->exportEntity(
+                program_->exports_->exportEntity(
                     *module_,
                     ref,
                     camel::core::module::detail::EntityAccess::makeDecoratedOverloads(
@@ -1646,7 +1648,7 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
                         eraseCompileGraphSet(overloads)));
                 continue;
             }
-            exports_->exportEntity(
+            program_->exports_->exportEntity(
                 *module_,
                 ref,
                 camel::core::module::detail::EntityAccess::makeDecoratedGraph(
@@ -1656,7 +1658,7 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
         if (auto declared = module_->declaredTag(name); declared.has_value()) {
             // A tag is a name the module exports like any other (design principles 6.2): a module
             // that imports it gets the tag itself, so a `#` use of it resolves there.
-            exports_->exportEntity(
+            program_->exports_->exportEntity(
                 *module_,
                 ref,
                 camel::core::module::detail::EntityAccess::makeTag(*declared));
@@ -1687,7 +1689,7 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
             auto exported         = std::make_unique<ExportedValue>();
             exported->name        = name;
             exported->declaration = &declaration;
-            exports_->exportEntity(
+            program_->exports_->exportEntity(
                 *module_,
                 ref,
                 camel::core::module::detail::EntityAccess::makeNode(exported.get()));
@@ -1695,7 +1697,7 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
             continue;
         }
         if (auto optGraph = graphsAt(name); optGraph.has_value()) {
-            exports_->exportEntity(
+            program_->exports_->exportEntity(
                 *module_,
                 ref,
                 camel::core::module::detail::EntityAccess::makeGraphSet(
@@ -1707,7 +1709,7 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
             // is one instance per set of types in the program (instantiateGeneric). A name
             // whose generic functions are several exports them all, so a call in the importing
             // module takes the overload its arguments fit (design principles 4.4, 5.5).
-            exports_->exportEntity(
+            program_->exports_->exportEntity(
                 *module_,
                 ref,
                 camel::core::module::detail::EntityAccess::makeGenericTemplates(

@@ -1393,7 +1393,7 @@ void Builder::measureInferredResources() {
     // starts at bottom for every body and grows to the least fixed point.
     inProgressReach_.clear();
     measuredThroughOpenCallee_ = false;
-    for (const ModuleUnit *unit : unitOrder_) {
+    for (const ModuleUnit *unit : program_->unitOrder_) {
         for (const compile_graph_ptr_t &graph : unit->builtBodies) {
             bodies.push_back(graph);
             inferredResources_[graph.get()] = emptyReach();
@@ -1557,7 +1557,7 @@ void Builder::orderEffectsOnOneResource() {
     //
     // It runs after measureInferredResources: a call's resources are the ones its callee settled
     // at, so the pairs can only be read once every body is built and the measurements agree.
-    for (const ModuleUnit *unit : unitOrder_) {
+    for (const ModuleUnit *unit : program_->unitOrder_) {
         for (const compile_graph_ptr_t &graph : unit->builtBodies) {
             orderEffectsOnOneResourceIn(graph.get());
             // The set is filled while bodies are lowered and read only by the pass above, so it is

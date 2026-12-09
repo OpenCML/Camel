@@ -555,7 +555,7 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
             draft.setNodeName(bound.id, camel::core::internSymbol(ident));
         }
     }
-    if (currGraph_ == rootGraph_ && !ident.empty() &&
+    if (currGraph_ == program_->rootGraph_ && !ident.empty() &&
         !std::isdigit(static_cast<unsigned char>(ident.front())) && ident.front() != '$') {
         // A value of the top level of the module: what the functions that use it capture. The
         // program's static area holds it from here to the program's end (`kGCNodeFlagStaticHold`),
@@ -563,7 +563,7 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         // tail-call chain (`exec_plan.cpp`, `keptByProgram`): the value outlives every read of it
         // in this graph, so a give-back at its last use here would release a box the binding's slot
         // still names.
-        topLevelValues_[bound] = {module_.get(), ident};
+        program_->topLevelValues_[bound] = {module_.get(), ident};
         setNodeStaticHold(bound, true);
     }
     if (recorder_ && !isDrefNode(bound)) {
@@ -913,8 +913,8 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         // A function with decorators of the top level is what its decorators make of it,
         // which exists once its body is built: built now when it is not.
         for (const auto &candidate : **named) {
-            auto known = topLevelFunctions_.find(candidate.get());
-            if (known == topLevelFunctions_.end()) {
+            auto known = program_->topLevelFunctions_.find(candidate.get());
+            if (known == program_->topLevelFunctions_.end()) {
                 continue;
             }
             if (!appliedDecoratorsOf(known->second->gct).empty()) {
