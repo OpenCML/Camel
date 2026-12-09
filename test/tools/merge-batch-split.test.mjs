@@ -97,8 +97,10 @@ write(
     'internal/tools/camel-remote.ps1',
     [
         '# The fixture\'s host half of the generated-file step: it fails on the trees this test wants.',
-        "if (Test-Path 'src/solo.txt') { Write-Error 'the generated file is stale on this tree'; exit 1 }",
-        "if ((Test-Path 'src/good.txt') -and (Test-Path 'src/bad.txt')) { Write-Error 'the generated file is stale on this tree'; exit 1 }",
+        '# A failed regeneration leaves what it wrote behind: an edited tracked file and an untracked one.',
+        "function Fail-Leaving { Add-Content 'gen/host.txt' 'half regenerated'; Set-Content 'gen/leftover.txt' 'left behind'; Write-Error 'the generated file is stale on this tree'; exit 1 }",
+        "if (Test-Path 'src/solo.txt') { Fail-Leaving }",
+        "if ((Test-Path 'src/good.txt') -and (Test-Path 'src/bad.txt')) { Fail-Leaving }",
         'exit 0',
         '',
     ].join('\n'),
@@ -186,6 +188,7 @@ const filesOf = (rev) => git(remote, ['ls-tree', '-r', '--name-only', rev]).spli
 // (both files are in that tree) and is returned to its owner.
 const before = remoteTip()
 const split = run(['topic/good', 'topic/bad'], ['--push'])
+const landedTip = (/MERGE_BATCH_SPLIT_RESULT (.*)/.exec(split.out) ? JSON.parse(/MERGE_BATCH_SPLIT_RESULT (.*)/.exec(split.out)[1]).landed[0]?.tip : '') ?? ''
 check('the run finishes with exit 0: the lane that held landed', split.status === 0, split.out)
 check(
     'the failure names no lane and the batch is taken apart',
@@ -209,9 +212,14 @@ check(
         !/skipped/.test(`merge-batch: split: lane topic\/bad: returned to its owner: ${split.split.returned[0].why}`),
     JSON.stringify(split.split && split.split.returned[0]),
 )
+check(
+    'the seat left dirty by the failed step is reset before the first lane is retried, and the line says what was dropped',
+    /merge-batch: split: lane topic\/good: the seat is reset to [0-9a-f]{12}; dropped 2 path\(s\) the failed step left: .*gen\/host\.txt.*gen\/leftover\.txt/.test(split.out) && !/is not the committed tree this batch reads/.test(split.out),
+    split.out,
+)
+check('the lane retried after a landing starts from that landing', new RegExp(`topic/bad: the seat is reset to ${landedTip.slice(0, 12)}`).test(split.out), split.out)
 check('the summary says what landed and what was returned', /merge-batch: split: landed 1 of 2 lane\(s\): topic\/good/.test(split.out) && /merge-batch: split: returned to the owner: topic\/bad/.test(split.out), split.out)
 check('the run does not end in the old "nothing was pushed and no lane was dropped"', !/nothing was pushed and no lane was dropped/.test(split.out), split.out)
-const landedTip = split.split?.landed?.[0]?.tip ?? ''
 check('integration advanced to the tip the good lane landed', split.split !== null && landedTip !== '' && remoteTip() === landedTip, `${remoteTip()} vs ${JSON.stringify(split.split && split.split.landed)}`)
 check(
     'integration holds the good lane and nothing of the returned one',

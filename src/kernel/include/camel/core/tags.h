@@ -332,6 +332,10 @@ void attachPermissionsToDeclaration(
 /// it names (`read_by`), then the facts attached to its declarations and fields. The form of
 /// `camel inspect --tags`; a graph dump shows `on nodes` facts as node attributes (`attrs=`).
 void dump(const module::Module &module, std::ostream &os);
+/// Prints the tags of the core itself (the ones a program writes without importing anything),
+/// each with the positions it allows, under `standard tags:`. The first part of
+/// `camel inspect --tags`; a tool that asks which tags the compiler knows reads this list.
+void dumpStandard(std::ostream &os);
 
 } // namespace tag
 } // namespace camel::core

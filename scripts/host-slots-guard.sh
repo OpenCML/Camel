@@ -46,7 +46,7 @@ esac
 
 # Our tree, and inside a slot: the pump holds it and says so in the environment.
 if [ "${CAMEL_SLOT_HELD:-}" = 1 ]; then
-    [ "$quiet" = 1 ] || echo "host-slots-guard: $what in $here is inside a slot (kind=${CAMEL_SLOT_KIND:-?} index=${CAMEL_SLOT_INDEX:-?})"
+    [ "$quiet" = 1 ] || echo "host-slots-guard: $what in $here is inside a slot (build slot ${CAMEL_SLOT_BUILD_INDEX:-none}, test slot ${CAMEL_SLOT_TEST_INDEX:-${CAMEL_SLOT_INDEX:-none}}); allowed"
     exit 0
 fi
 

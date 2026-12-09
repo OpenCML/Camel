@@ -322,19 +322,19 @@ function(camel_layout_add_blocks)
     foreach(_block IN LISTS CAMEL_LAYOUT_BLOCKS)
         set(_sources "")
         if(_block STREQUAL "third_party")
-            file(GLOB_RECURSE _sources
+            file(GLOB_RECURSE _sources CONFIGURE_DEPENDS
                 "${PROJECT_SOURCE_DIR}/third_party/*.cpp"
             )
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
         endif()
         if(_block STREQUAL "kernel_utils")
-            file(GLOB_RECURSE _sources
+            file(GLOB_RECURSE _sources CONFIGURE_DEPENDS
                 "${PROJECT_SOURCE_DIR}/src/kernel/utils/*.cpp"
             )
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
         endif()
         if(_block STREQUAL "kernel_core")
-            file(GLOB_RECURSE _sources
+            file(GLOB_RECURSE _sources CONFIGURE_DEPENDS
                 "${PROJECT_SOURCE_DIR}/src/kernel/abi/*.cpp"
                 "${PROJECT_SOURCE_DIR}/src/kernel/core/*.cpp"
                 "${PROJECT_SOURCE_DIR}/src/kernel/diagnostics/*.cpp"
@@ -350,38 +350,38 @@ function(camel_layout_add_blocks)
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
         endif()
         if(_block STREQUAL "kernel_ops")
-            file(GLOB_RECURSE _sources
+            file(GLOB_RECURSE _sources CONFIGURE_DEPENDS
                 "${PROJECT_SOURCE_DIR}/src/kernel/ops/*.cpp"
             )
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
         endif()
         if(_block STREQUAL "kernel_facts")
-            file(GLOB_RECURSE _sources
+            file(GLOB_RECURSE _sources CONFIGURE_DEPENDS
                 "${PROJECT_SOURCE_DIR}/src/kernel/facts/*.cpp"
             )
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
         endif()
         if(_block STREQUAL "kernel_graph")
-            file(GLOB_RECURSE _sources
+            file(GLOB_RECURSE _sources CONFIGURE_DEPENDS
                 "${PROJECT_SOURCE_DIR}/src/kernel/graph/*.cpp"
             )
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
         endif()
         if(_block STREQUAL "kernel_runtime")
-            file(GLOB_RECURSE _sources
+            file(GLOB_RECURSE _sources CONFIGURE_DEPENDS
                 "${PROJECT_SOURCE_DIR}/src/kernel/runtime/*.cpp"
             )
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
         endif()
         if(_block STREQUAL "parse")
-            file(GLOB_RECURSE _sources
+            file(GLOB_RECURSE _sources CONFIGURE_DEPENDS
                 "${PROJECT_SOURCE_DIR}/src/parse/include/camel/parse/*.cpp"
                 "${PROJECT_SOURCE_DIR}/src/parse/src/*.cpp"
             )
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
         endif()
         if(_block STREQUAL "compile")
-            file(GLOB_RECURSE _sources
+            file(GLOB_RECURSE _sources CONFIGURE_DEPENDS
                 "${PROJECT_SOURCE_DIR}/src/compile/include/camel/compile/*.cpp"
                 "${PROJECT_SOURCE_DIR}/src/compile/include/camel/service/*.cpp"
                 "${PROJECT_SOURCE_DIR}/src/compile/semantic/*.cpp"
@@ -390,7 +390,7 @@ function(camel_layout_add_blocks)
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
         endif()
         if(_block STREQUAL "lib_std")
-            file(GLOB_RECURSE _sources
+            file(GLOB_RECURSE _sources CONFIGURE_DEPENDS
                 # The block's own directory: this is where its installation entry lives
                 # (src/stdlib/std/install.cpp), and the globs below name subdirectories only.
                 "${PROJECT_SOURCE_DIR}/src/stdlib/std/*.cpp"
@@ -431,7 +431,7 @@ function(camel_layout_add_blocks)
             # out by itself, because this block's rule skips a directory that has a
             # `CMakeLists.txt` -- a module is built by its own `.cmo` target, never by `libcamel`.
             # `rulesets/` stays: it holds no C++ today, and the glob is what says so.
-            file(GLOB_RECURSE _sources
+            file(GLOB_RECURSE _sources CONFIGURE_DEPENDS
                 "${PROJECT_SOURCE_DIR}/src/stdlib/rulesets/*.cpp"
             )
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
@@ -442,7 +442,7 @@ function(camel_layout_add_blocks)
             # into a second object library and the link of libcamel failed on duplicate symbols. A
             # source is unplaced when it sits directly in `src/`; anything under `src/<block>/` is
             # that block's, above, and the standard library's is a module target of its own.
-            file(GLOB _sources
+            file(GLOB _sources CONFIGURE_DEPENDS
                 "${PROJECT_SOURCE_DIR}/src/*.cpp"
             )
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
@@ -459,7 +459,7 @@ function(camel_layout_add_blocks)
             # links no longer carries a tool's implementation. The glob stays so a directory that
             # comes back under `src/tools/codegen/source/` is named here and then ruled out in the
             # open, rather than silently joining the library again.
-            file(GLOB_RECURSE _sources
+            file(GLOB_RECURSE _sources CONFIGURE_DEPENDS
                 "${PROJECT_SOURCE_DIR}/src/tools/codegen/source/*.cpp"
             )
             list(FILTER _sources EXCLUDE REGEX "/tools/codegen/source/")
