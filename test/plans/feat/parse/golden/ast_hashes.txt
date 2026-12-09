@@ -2319,6 +2319,7 @@ f1a1dea4ac6d054e ok test/cases/compile/transforms/exp_gradient_through_the_libra
 8c99e606e07282a6 ok test/cases/compile/transforms/extent_of_is_not_shape.cml
 4aaf68e8a51073f6 ok test/cases/compile/transforms/extent_of_names_the_open_position.cml
 1e707c7bb31c20f2 ok test/cases/compile/transforms/extent_of_needs_a_type_that_states_its_shape.cml
+2061ff34d8a51c27 ok test/cases/compile/transforms/extent_of_negative_axis.cml
 7a34e58959740fd0 ok test/cases/compile/transforms/extent_of_open_rank.cml
 56cb8d87894e8f37 ok test/cases/compile/transforms/extent_of_refuses_an_open_rank_type.cml
 541d946e032f8a61 ok test/cases/compile/transforms/extent_of_stated_shape.cml
