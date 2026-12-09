@@ -552,6 +552,13 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
              .withCount         = funcType->withTypesCount(),
              .kernelDeclaration = gct->nativeDeclaration()});
     }
+    // The signature the declaration is written with, recorded before the declaration is judged:
+    // a `#impl` tag compares the kernel's written signature with the tagged function's, and that
+    // comparison needs no operator. A declaration whose URI names nothing loaded is refused below
+    // and makes no group, but it is still written down here.
+    if (funcType != nullptr) {
+        unit_->nativeOperatorSignatures.emplace(name, funcType);
+    }
     // The prelude's declaration file declares the built-in operators, whose rules the core
     // computes: the declaration gives each rule it names the parameter types every call is held
     // to, and declares nothing of its own. The URI is exact on both sides: a rule of the group is
@@ -1318,6 +1325,25 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
             const std::string kernelName = localName(tag->kernel);
             const auto declared          = unit_->nativeOperatorGroups.find(kernelName);
             if (declared == unit_->nativeOperatorGroups.end()) {
+                // The kernel's own declaration is still written down when its `#op` names an
+                // operator no loaded module implements (`NativeDeclarationNotLoaded`): the group
+                // is never made, but the rule the declaration wrote, and so its signature, is
+                // here. The signature comparison reads the two written signatures and needs
+                // nothing of the operator, so a mismatch is reported before the cascade, which
+                // goes on to say why the name is no kernel.
+                const auto written = unit_->nativeOperatorSignatures.find(kernelName);
+                if (written != unit_->nativeOperatorSignatures.end()) {
+                    FunctionType *fixed = written->second;
+                    if (fixed != nullptr && !sameSignature(funcType, fixed)) {
+                        diags_->of(SemanticDiag::ImplSignatureMismatch)
+                            .atOrigin(tag->origin)
+                            .commit(
+                                tag->kernel,
+                                functionName,
+                                fixed->toString(),
+                                funcType->toString());
+                    }
+                }
                 // A name of this module that has a body is not a kernel; a name an import
                 // brings is another module's kernel, which this module cannot use.
                 bool hasBody = false;

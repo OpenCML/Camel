@@ -315,6 +315,11 @@ class Builder {
         // private ones, which only its own bodies call. A module's
         // private operator is not an entity of the module.
         std::unordered_map<std::string, oper_group_ptr_t> nativeOperatorGroups;
+        // The signature each body-less declaration was written with, by name. The rules a name
+        // carries are cleared once its group is made, and no group is made at all for a name whose
+        // operator no loaded module implements; a `#impl` tag compares the kernel's written
+        // signature with the tagged function's, and that comparison needs neither.
+        std::unordered_map<std::string, FunctionType *> nativeOperatorSignatures;
         // The names of the body-less declarations of the module that declare a pass, not an
         // operator (design principles 9.3): `when is_function::<F>()` is the pass's
         // applicability. The pipeline reads the declaration from the module's `.cml` file and

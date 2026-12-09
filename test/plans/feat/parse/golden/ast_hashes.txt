@@ -1648,6 +1648,7 @@ c07c18c3c63facb4 ok test/cases/compile/native/impl_on_bodyless.cml
 d3569f5ed286f8fa ok test/cases/compile/native/impl_ordinary.cml
 9cd7cf94892509ca ok test/cases/compile/native/impl_pass_optimizer.cml
 24665014633057d2 ok test/cases/compile/native/impl_signature.cml
+b3e818ea47e48c6b ok test/cases/compile/native/impl_signature_unloaded.cml
 4eb3e8678a159e2a ok test/cases/compile/native/impl_syntax_args.cml
 33751e215494797b ok test/cases/compile/native/impl_unknown.cml
 557d8310a36103a3 ok test/cases/compile/native/incomplete.cml

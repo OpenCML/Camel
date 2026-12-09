@@ -1,0 +1,18 @@
+/**
+ * The kernel's operator is one no loaded module implements: `add_kernel` names
+ * `:op/add_l_missing`, so the declaration is refused (NativeDeclarationNotLoaded) and the `#impl`
+ * tag goes on to say the name is no body-less declaration. The kernel is still written down with
+ * two integers and the function takes two floats, so the signature mismatch is reported as well:
+ * the comparison reads the two written signatures and needs nothing of the operator.
+ */
+
+#op(':op/add_l_missing')
+func add_kernel(a: int, b: int) => int
+
+#impl(add_kernel)
+func add(a: float, b: float) => float {
+    return a + b
+}
+
+func main() sync {
+}

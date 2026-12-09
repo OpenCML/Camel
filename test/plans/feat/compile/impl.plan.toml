@@ -556,6 +556,20 @@ expect_diagnostic_column = 2
 expect_output_contains = ["The kernel 'add_kernel' of the '#impl' function 'add' has the signature (a: int, b: int) => int, but the function has (a: float, b: float) => float."]
 
 [[tests]]
+name = "impl.signature_unloaded"
+desc = "`#impl(add_kernel)` where the kernel's `#op` names an operator no module implements: the refusal and the `#impl` cascade both stand, and the signature mismatch is reported with them."
+kind = "negative"
+case = "../../../cases/compile/native/impl_signature_unloaded.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ImplSignatureMismatch"
+expect_diagnostic_code = "0x030001DB"
+expect_diagnostic_line = 12
+expect_diagnostic_column = 2
+expect_output_contains = ["The kernel 'add_kernel' of the '#impl' function 'add' has the signature (a: int, b: int) => int, but the function has (a: float, b: float) => float."]
+expect_stderr_contains = ["names the operator ':op/add_l_missing', which no loaded module implements", "is no body-less declaration"]
+
+[[tests]]
 name = "impl.kernel_has_body"
 desc = "`#impl(helper)` where `helper` has a body: the function already is the semantics, so it cannot be a kernel."
 kind = "negative"
