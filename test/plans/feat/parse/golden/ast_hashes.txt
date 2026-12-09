@@ -4820,7 +4820,8 @@ f3490803014c3792 ok test/cases/modules/tiles/sgd_tree.cml
 e1d7f76d7800d5f2 ok test/cases/modules/tiles/shape_index_sqrt.cml
 b4c9b8ea1bb6a6eb ok test/cases/modules/tiles/shape_metadata_list.cml
 d4b45403f17bff9f ok test/cases/modules/tiles/shared_callee_placement.cml
-7e0c820ce9dde1a2 ok test/cases/modules/tiles/shared_closure_placement.cml
+7ad31fb03ff0f94f ok test/cases/modules/tiles/shared_closure_placement.cml
+ae5cdef99bba281d ok test/cases/modules/tiles/shared_closure_specialized.cml
 d7866311d3cdf2a0 ok test/cases/modules/tiles/slice_bounds.cml
 2ceccb7bf55dc23f ok test/cases/modules/tiles/softmax.cml
 b7f6080298b27ce4 ok test/cases/modules/tiles/softmax_operators.cml
