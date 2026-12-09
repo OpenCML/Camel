@@ -49,3 +49,18 @@ bool kernelInstalled() { return ::camel::runtime::detail::isKernelInstalled(); }
 } // namespace camel::core::module
 
 extern "C" void camel_install_kernel() { ::camel::runtime::detail::installKernelTable(); }
+
+// The kernel's other two entries (design 3.6), empty on purpose: an entry whose registrations have
+// not moved yet is the honest state of the move, and the caller is written against the name now so
+// that filling it changes where the registrations are made and not who calls them.
+//
+//   camel_install_builtin         the executors behind the `""` and `array` protocols, the builtin
+//                                 modules the prelude needs and the debug build's `profiler`.
+//                                 `camel_install_std()` installs them today; they move wholesale
+//                                 when `src/kernel/builtin` lands.
+//   camel_install_kernel_analysis the four fact kinds (`core.shape`, `core.permissions`,
+//                                 `core.instance`, `core.reorder`). They are the facts block's
+//                                 today, and they come here when the facts block is split.
+extern "C" void camel_install_builtin() {}
+
+extern "C" void camel_install_kernel_analysis() {}

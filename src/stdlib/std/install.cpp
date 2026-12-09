@@ -33,6 +33,10 @@ extern "C" void camel_install_std() {
     // `camel_install_kernel()` first registers only what is left.
     std::call_once(stdOnce, [] {
         camel_install_kernel();
+        // The kernel's second entry, empty today: the builtin operators' registrations are `std`'s
+        // until they move into `src/kernel/builtin`, and the two calls below are what installs
+        // them. The order is the design's (3.6): the kernel's entries first, then `std`'s own.
+        camel_install_builtin();
         camel::runtime::detail::installStdModuleFactories();
         camel::registrations::std::installGraphCallers();
         camel::runtime::detail::installPassCallOperator();
