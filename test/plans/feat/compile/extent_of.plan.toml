@@ -64,13 +64,13 @@ timeout_ms = 20000
 
 [[tests]]
 name = "extent_of.axis_outside_the_rank_faults"
-desc = "An axis outside the rank is a fault, not a default: `dim<2>` on a rank-2 value stops the run with `RuntimeDiag::RuntimeError: dim: dim axis out of range`, after `dim<0>` has printed 2. Zero, one and `-1` would each be a shape the law builds zeros from and then reads elements out of."
+desc = "An axis outside the rank is a fault, not a default: `dim<2>` on a rank-2 value stops the run with `RuntimeDiag::InvalidArgument`, naming the axis and the rank it was read against, after `dim<0>` has printed 2. Zero, one and `-1` would each be a shape the law builds zeros from and then reads elements out of."
 kind = "negative"
 case = "../../../cases/compile/transforms/extent_of_axis_outside.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_stdout_contains = ["2"]
-expect_stderr_contains = ["dim: dim axis out of range"]
+expect_stderr_contains = ["'tensor:dim': the axis 2 is outside the rank 2 of the input [2, 3]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

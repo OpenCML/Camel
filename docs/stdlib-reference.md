@@ -2516,7 +2516,7 @@ The extent of one axis: the axis is a position counted from 0.
 
 - Pure.
 - Failure: fault `InvalidArgument` when the axis is negative.
-- Failure: fault `RuntimeError` when the axis is outside the rank.
+- Failure: fault `InvalidArgument` when the axis is outside the rank.
 - Example: `dim<1>(zeros::<f32>([2, 2]))` gives `2`
 
 #### `pick_at`

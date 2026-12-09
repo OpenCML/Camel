@@ -9,7 +9,7 @@
 // the law would read them off is the operand the cotangent comes back through.
 //
 // An axis outside the rank is a fault and not a default: `dim<2>` on this value stops with
-// `RuntimeDiag::RuntimeError: dim: dim axis out of range` (the case that pins
+// `RuntimeDiag::InvalidArgument`: the axis 2 is outside the rank 2 of the input [2, 3] (the case that pins
 // it is `extent_of.axis_outside_the_rank_faults`).
 import { dim, numel, shape, zeros } from tensor
 
