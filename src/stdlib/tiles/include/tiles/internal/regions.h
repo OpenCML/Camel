@@ -88,7 +88,9 @@ struct SegmentAnalysis {
         size_t operand;
     };
     std::optional<RuntimeShapeInput> runtimeShape;
-    std::vector<runtime::gc_node_ref_t> hostShapeNodes;
+    // Empty unless a reader fills it; the default keeps every braced initialization of the whole
+    // analysis complete when it names only the fields it means.
+    std::vector<runtime::gc_node_ref_t> hostShapeNodes{};
 };
 /// A capability census can examine every operator. Compilation may only replace nodes
 /// selected by the program's placement and specializes their shapes at invocation.
