@@ -293,10 +293,14 @@ runtime::gc_node_ref_t transferAggregate(
 
 using GraphEffects = std::unordered_map<runtime::GCGraph *, EffectOrder>;
 
-void writeBlockObservations(
-    runtime::RuntimeGraphDraftSession &session, const runtime::Program &staged,
-    const SegmentDeviceOps &device, std::span<const BlockObservation> observations,
-    GraphEffects &orders) {
+/// Writes every planned observation into the graph it was planned for, and answers whether it
+/// placed them all. The plan and the walk below are one set (`reuseResidentCaptures` keeps the plan
+/// inside the closure this walks), so a leftover is this pass losing its own proof: the value it
+/// names would be read on the host without its download.
+bool writeBlockObservations(
+    core::context::Context &context, runtime::RuntimeGraphDraftSession &session,
+    const runtime::Program &staged, const SegmentDeviceOps &device,
+    std::span<const BlockObservation> observations, GraphEffects &orders) {
     namespace rt = runtime;
     std::unordered_map<const rt::GCGraph *, std::vector<const BlockObservation *>> byGraph;
     for (const auto &observation : observations)
@@ -424,8 +428,34 @@ void writeBlockObservations(
         draft.setInsertRegion(0);
         byGraph.erase(items);
     }
-    if (!byGraph.empty())
-        throw std::logic_error("Tiles residency found an observation outside the rewrite closure");
+    if (byGraph.empty())
+        return true;
+    // A planned observation names a graph this walk does not visit, so no download would be written
+    // for it and the value would reach its host reader as it is. The message names the graph and
+    // the value, at the position the value is written: the fault is this pass losing its own proof,
+    // and a report without a position hides which value it lost.
+    auto diag       = context.rtmDiags()->of(core::error::RuntimeDiag::PassInternalError);
+    bool positioned = false;
+    std::string text;
+    for (const auto &[graph, items] : byGraph) {
+        for (const auto *observation : items) {
+            if (!text.empty())
+                text += "; ";
+            text += graph->name().empty() ? std::string("<unnamed>") : graph->name();
+            text += " node " + std::to_string(static_cast<unsigned long long>(observation->value));
+            if (positioned || observation->value == rt::kInvalidNodeRef)
+                continue;
+            const auto origin = graph->nodeOrigin(observation->value);
+            if (origin != camel::source::kInvalidOriginId) {
+                diag.atOrigin(origin);
+                positioned = true;
+            }
+        }
+    }
+    diag.commit(
+        "tiles::compile",
+        "Tiles residency found an observation outside the rewrite closure: " + text);
+    return false;
 }
 
 /// The node a block holds for a read of a value that happens under it: the reader itself when it is
@@ -1360,7 +1390,16 @@ static const runtime::Program *outlineRegionsAttempt(
             flowRefused = true;
             return program;
         }
-        writeBlockObservations(session, *firstPreview, *device, *observations, orders);
+        // The write names the value it could not place and reports it as this pass's own defect, so
+        // the attempt stops here: a second attempt would meet the same plan and report it again.
+        if (!writeBlockObservations(
+                context,
+                session,
+                *firstPreview,
+                *device,
+                *observations,
+                orders))
+            return program;
     }
     // The type over each body this pass rewrote, declared by this pass and not by the commit: the
     // bodies it made hold a device submission, which reaches the ambient `tiles:driver`, and the

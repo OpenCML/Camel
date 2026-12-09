@@ -19,6 +19,7 @@
 #include <span>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace camel::tiles {
@@ -197,6 +198,25 @@ std::set<Observation> key(std::span<const BlockObservation> observations) {
     return result;
 }
 
+/// The plan, kept to the graphs the rewrite visits. `writeBlockObservations` writes an observation
+/// into the graph it was planned for, and it visits the graphs of the commit closure: a graph the
+/// commit does not keep is not run, so no host read of its values exists to materialize, and an
+/// observation planned there is one the write can never place. Planning it anyway leaves the write
+/// with a promise it cannot keep, so the plan is cut here -- the pass's own scope is what it
+/// commits, and this is that scope stated where the plan is made rather than where it is written.
+std::vector<BlockObservation> withinRewriteClosure(
+    rt::RuntimeGraphDraftSession &session, const rt::Program &preview,
+    std::vector<BlockObservation> observations) {
+    std::unordered_set<const rt::GCGraph *> rewritten;
+    for (auto *graph : session.collectReachableRuntimeGraphs())
+        if (const auto *frozen = preview.graph(graph->id()))
+            rewritten.insert(frozen);
+    std::erase_if(observations, [&](const BlockObservation &observation) {
+        return !rewritten.contains(observation.graph);
+    });
+    return observations;
+}
+
 bool writesObjects(const rt::Program &program, const rt::GCGraph &graph, Node node) {
     const auto effects = rt::resourcesOf(program, graph, node);
     return std::ranges::any_of(effects.accesses, [](const auto &access) {
@@ -354,20 +374,21 @@ std::optional<std::vector<BlockObservation>> reuseResidentCaptures(
     for (auto *graph : session.collectReachableRuntimeGraphs())
         rememberReuses(session, preview, graph, retain, targets, changes, overrides);
     if (changes.empty())
-        return original;
+        return withinRewriteClosure(session, preview, std::move(*original));
 
     // Prove the alternate capture edges against the same private graph and node numbering.
     // An observing host edge may not be added by the optimization.
     auto proof = planBlockObservations(preview, root, overrides);
     if (!proof || key(*proof) != key(*original))
-        return original;
+        return withinRewriteClosure(session, preview, std::move(*original));
 
     for (const auto &change : changes) {
         auto &draft = session.edit(change.base).edit();
         rt::GraphDraft::NamedEdit edit(draft, rt::EditKind::Outline);
         draft.setWithInputs(change.capture, change.inputs);
     }
-    return proof;
+    // After the edits, so that the plan is cut by the same closure the write will walk.
+    return withinRewriteClosure(session, preview, std::move(*proof));
 }
 
 namespace {
