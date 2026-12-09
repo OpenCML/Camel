@@ -28,7 +28,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 )
 DEFAULT_CAMEL = os.path.join(ROOT, "out", "latest", "bin", "camel.exe" if os.name == "nt" else "camel")
 

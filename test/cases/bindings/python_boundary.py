@@ -23,11 +23,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve()
 CASES = HERE.parent
-REPO = HERE.parents[4]
+REPO = HERE.parents[3]
 
 # The package is a source tree, not a build product, so its directory is spelled (see
-# python_binding.py): it lives under `packaging/` and this line kept the place it had before the
-# move, which made the entry fail on `import camel` rather than on anything it asserts.
+# python_binding.py): it lives under `packaging/` of the repository root.
 sys.path.insert(0, str(REPO / "packaging" / "pypi" / "camel-lang" / "src"))
 os.environ.setdefault("CAMEL_HOME", str(REPO / "out" / "latest"))
 

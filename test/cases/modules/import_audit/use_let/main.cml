@@ -1,10 +1,8 @@
 /**
- * The other direction of the same rule: naming the module's top-level `let` is a dependency,
- * and the value is evaluated (design principles 3.1: a module-level `let` is a root-graph node,
- * evaluated when depended on). The flag file is not asserted *before* the use — a root-graph node
- * has no ordering against the importing function's first effects (3.3 orders effects within one
- * function body; a value crossing the call is not an effect pair), so only the state after the
- * value is named is the contract..
+ * The other direction of the same rule: the program calls the module's function, and the write
+ * that function holds runs (design principles 3.1: importing executes no code; 205: a write
+ * outside the program belongs in a function, and a function's body runs when it is called).
+ * The flag is read after the call -- that is the contract this case states.
  *
  * The module it imports is `use_let_writer.cml` (a copy kept in this directory); a copy named for this case keeps the
  * two programs independent.
@@ -12,10 +10,10 @@
 
 import { get_env } from env
 import { exists } from fs
-import { wrote } from use_let_writer
+import { write_the_flag } from use_let_writer
 
 func main() sync {
     let path = (get_env('CAMEL_TEST_TMPDIR') ?? '') + '/h222_use_let_flag.txt'
-    wrote
+    write_the_flag()
     println('after use, flag exists =', exists(path))
 }

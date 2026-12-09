@@ -20,10 +20,10 @@ func inc(x: int) => int {
     return x + 1
 }
 
-// The body the ordering reading splices in: the value it hands on is the print itself, so the node
-// the splice answers with is the node that writes -- which is the node the ordering is about.
-func announcing() => string sync {
-    return println('announced')
+// The body the ordering reading splices in: it writes, and the node the splice answers with is the
+// node that writes -- which is the node the ordering is about.
+func announcing() sync {
+    println('announced')
 }
 
 // The function every reading is about: two prints that are statements of the block's chain, two

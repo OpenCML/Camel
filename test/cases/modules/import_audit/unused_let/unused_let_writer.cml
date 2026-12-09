@@ -1,10 +1,17 @@
 /**
- * A module-level `let` whose initial value writes a file, behind an import nothing uses
- * (design principles 3.1: importing executes no code). The flag must never appear..
+ * The module an import never uses: importing it declares names and runs nothing
+ * (design principles 3.1), and the file its function would write never appears.
+ *
+ * The write lives in a function because a module's top level declares values and constants
+ * (design principles 205); a program that does not call the function writes nothing.
  */
 
 import { get_env } from env
 import { write_text } from fs
 
 let path = (get_env('CAMEL_TEST_TMPDIR') ?? '') + '/h222_unused_let_flag.txt'
-export let wrote = 'the root graph of an unused import ran'->write_text<path>
+
+export func write_the_flag() => int sync {
+    'the root graph of an unused import ran'->write_text<path>
+    return 0
+}
