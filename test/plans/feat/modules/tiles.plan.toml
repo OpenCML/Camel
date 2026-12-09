@@ -2074,3 +2074,23 @@ expect_exit = 0
 expect_stdout_contains = ["\"body\":\"gpu-required\"", "\"graph\":\"__g_64__\"", "\"blocks\":{\"device\":1,\"host\":0}", "[4.0, 6.0]"]
 timeout_ms = 180000
 
+[[tests]]
+name = "regions.host_shape_metadata"
+desc = "The region report states the nodes a plan attribute is built from (`hostShapeNodes`). A `#gpu` body whose extents come from `shape(y)` is answered without a device, so the list is empty and the analysis says why: the same query is still kept off the device side and named in the exclusions, and the list and the exclusions must agree. The positive reading needs a device, where `shape_metadata_list` proves the same rewrite by running."
+kind = "behavior"
+case = "../../../cases/modules/tiles/host_shape_metadata.cml"
+args = ["--devices", "cpu", "${case}", "std::nvm"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.stdout.trim().split(/\r?\n/)
+const plan = JSON.parse(lines.filter(line => line.startsWith("{")).pop())
+assert(Array.isArray(plan.host_shape_nodes), `the report must state the host shape list: ${JSON.stringify(plan).slice(0, 400)}`)
+const listed = plan.host_shape_nodes.slice().sort((a, b) => a - b)
+const named = plan.excluded.filter(n => n.reason === "host_shape_metadata").map(n => n.node).sort((a, b) => a - b)
+assert(JSON.stringify(listed) === JSON.stringify(named), `the list and the exclusions must say the same thing: list ${JSON.stringify(listed)} named ${JSON.stringify(named)}`)
+assert(listed.length === 0, `no device means no host plan list for this program, got ${JSON.stringify(listed)}`)
+assert(plan.host_reason === "runtime_shape_dependency" && typeof plan.shape_node === "number", `the analysis must say why the extents cannot be a plan attribute: ${JSON.stringify(plan).slice(0, 500)}`)
+}
+"""
+timeout_ms = 10000
