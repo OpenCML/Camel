@@ -2772,8 +2772,9 @@ values of the run states the operand's element type at a rank nobody fixed.
 softmax: (t: f32[...], axis?: int) => f32[...]
 ```
 
-The softmax over the axis (-1, the last axis, by default), computed as its normative
-definition in Camel, in `f32`.
+The softmax over `axis`, an axis being a position counted from 0; a caller that leaves it out
+gets the last position, `len(shape(t)) - 1`. Computed as its normative definition in Camel,
+in `f32`.
 
 - Pure.
 - Failure: fault `RuntimeError` when the axis is outside the rank.
@@ -2798,8 +2799,8 @@ given, so the result is `f64` as well.
 log_softmax: (t: f32[...], axis?: int) => f32[...]
 ```
 
-The log of the softmax over the axis (-1 by default), computed as its normative definition in
-Camel, in `f32`.
+The log of the softmax over `axis`, a position counted from 0 (left out, the last one,
+`len(shape(t)) - 1`), computed as its normative definition in Camel, in `f32`.
 
 - Pure.
 - Failure: fault `RuntimeError` when the axis is outside the rank.
