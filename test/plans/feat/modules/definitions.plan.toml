@@ -62,7 +62,7 @@ expect_output_not_contains = ["DEFINITION "]
 
 [[tests]]
 name = "kernels"
-desc = "The kernels of softmax and log_softmax (default, positive and negative axes, a large spread, a 3-d tensor, special values, an empty tensor), mean, relu and sigmoid on special values (NaN, infinities, signed zeros, subnormals) and pseudo-random inputs, every element printed exactly. The golden output is the one their expanded definitions give (kernels_expanded)."
+desc = "The kernels of softmax and log_softmax (default and stated axes, a large spread, a 3-d tensor, special values, an empty tensor), mean, relu and sigmoid on special values (NaN, infinities, signed zeros, subnormals) and pseudo-random inputs, every element printed exactly. The golden output is the one their expanded definitions give (kernels_expanded)."
 kind = "snapshot"
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
