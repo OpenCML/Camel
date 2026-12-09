@@ -641,12 +641,21 @@ if (!ranged) {
 } else {
   // The lines the diff from the base to the head adds, per file. A header's `+++` line is only read
   // between `diff --git` and the first hunk: inside a hunk a line that begins with `++` is content.
+  //
+  // Rename detection is on, and it is what "the lines a person wrote" means: a move writes no line.
+  // Read with `--no-renames`, every line of a moved file counts as written again, so an old comment
+  // in a file that only changed directory refuses a push that touched none of it. `-M` collapses a
+  // pure move to `similarity index 100%` and no hunk at all, and a move that also edited a line to
+  // that one line. `R` stays in the filter: a renamed file whose content changed keeps its hunks
+  // under the rename entry, and `A` alone would drop them. The push hook's header check reads the
+  // same range with `--no-renames`, for the opposite reason: it asks where a file lands, not which
+  // lines somebody wrote.
   let diff;
   try {
     // The empty tree is the base of a history that has no earlier commit; git knows its name but
     // only reads it once the object exists, and `mktree` writes that one object and nothing else.
     if (rangeBase === '4b825dc642cb6eb9a060e54bf8d69288fbee4904') execFileSync('git', ['-C', root, 'mktree'], { input: '', stdio: ['pipe', 'ignore', 'ignore'] });
-    diff = git('diff', '--no-color', '--no-ext-diff', '--no-renames', '-U0', '--diff-filter=AM', rangeBase, rangeHead, '--', ...dirs);
+    diff = git('diff', '--no-color', '--no-ext-diff', '-M', '-U0', '--diff-filter=AMR', rangeBase, rangeHead, '--', ...dirs);
   } catch (error) {
     const why = `${error.stderr ?? error.message}`.trim().split('\n')[0];
     console.log(`check-process-traces: the range ${rangeArg} could not be read: ${why}`);
