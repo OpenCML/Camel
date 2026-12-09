@@ -1,14 +1,14 @@
 {
   "kind": "promotion",
-  "promotion": 168,
-  "tip": "5402e5150a14854588d7197f92f9ebf7c2e669f6",
+  "promotion": 171,
+  "tip": "cf0a3a07904bf5b12aaa4d6cf08df0748ba38f35",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
-    "read": "fvm",
-    "why": "default (fvm)",
-    "note": "1123 entries of the fast layer declare more than one back end (3801 copies); the reading names fvm, so the other copies are not read",
+    "read": "all",
+    "why": "all (because src/compile/include/camel/compile/gir/draft_graph_builder.h (shared), src/compile/src/gir/draft_graph_builder.cpp (shared), src/kernel/core/error/diagnostics/base.cpp (shared), src/kernel/core/error/diagnostics/builder.cpp (shared), src/kernel/core/error/diagnostics/diagnostics.cpp (shared), src/kernel/core/tags.cpp (shared) changed)",
+    "note": "1123 entries of the fast layer declare more than one back end (3801 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1123,
     "copies": 3801,
     "names": [
@@ -479,32 +479,27 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 450,
-    "hash": "4a5fc3494aa9cb1cb1c8a088518d088415ced753c75a0356f6688f4f3637f8c2"
+    "hash": "4bf534f7ac4a7631a5e1c4352685dc7580752b0a24c872b413b90883acb8f228"
   },
   "jobs": 8,
-  "measured_at": "2026-12-09T12:33:36.540Z",
+  "measured_at": "2026-12-09T20:03:43.312Z",
   "readings": {
-    "total": 5536,
-    "pass": 5408,
-    "fail": 75,
-    "skip": 50,
-    "known": 3
+    "total": 8209,
+    "pass": 7983,
+    "fail": 145,
+    "skip": 76,
+    "known": 5
   },
   "comparison": {
-    "against": "2026-12-09-promotion-167-reds.tsv",
-    "new_reds": 5,
+    "against": "2026-12-10-promotion-170-reds.tsv",
+    "baseline_note": null,
+    "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "compile.native_declarations native.declaration_per_result_type",
-      "compile.overloads same_signature",
-      "compile.stream stream.type_alias_identity",
-      "defun defun.stream.pull_lowered",
-      "modules.import_unused_error import.unused_function_declaration_error_is_reported"
-    ],
-    "vanished_reds": 37,
+    "unattributed_reds": [],
+    "vanished_reds": 4,
     "known_by_card": [],
-    "red_names_file": "internal/reports/2026-12-09-promotion-168-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-10-promotion-171-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -515,35 +510,12 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-09-promotion-168-reds.tsv",
-  "red_table_rows": 75,
-  "durations_file": "internal/reports/2026-12-09-promotion-168-durations.tsv",
-  "durations_on": "record/promotion-168-5402e5150a14",
-  "next_promotion_compares_against": "internal/reports/2026-12-09-promotion-168-reds.tsv",
-  "new_red_names": [
-    "compile.native_declarations native.declaration_per_result_type",
-    "compile.overloads same_signature",
-    "compile.stream stream.type_alias_identity",
-    "defun defun.stream.pull_lowered",
-    "modules.import_unused_error import.unused_function_declaration_error_is_reported"
-  ],
-  "merges_in_range": [
-    "5402e5150a generated files checked and regenerated on the merged tree",
-    "ed154a3875 Merge lane/457 into integration",
-    "4c5445d989 Merge the batch built at 2fd9a7d9bb99: lane/480-repetition-in-place, lane/154-each-block-carried-slots",
-    "0161ff0e78 Merge record/promotion-167-a42a8dac18db into integration",
-    "c1874c322d Merge the card-table row for the fvm statistics case into integration",
-    "170cda8245 the tree the batch pushes is checked and regenerated",
-    "de3dda7924 Merge lane/release-0-3-0-libcamel-registrations-test-passes into integration",
-    "d3bf749e1b Merge docsgen/number-scope into integration",
-    "7c7f9bc11b Merge docs-hist-1209 into integration",
-    "ae4db90420 Merge lane/release-0-3-0-timeout-says-nothing into integration",
-    "1ce7a21d92 generated files checked and regenerated on the merged tree",
-    "5d53f65167 Merge lane/451-default-value-sees-the-module into integration"
-  ],
-  "cards_read_at": "48850bf8dafbae0b24e03118a38163f93add7e21",
+  "red_table": "internal/reports/2026-12-10-promotion-171-reds.tsv",
+  "red_table_rows": 145,
+  "durations_file": "internal/reports/2026-12-10-promotion-171-durations.tsv",
+  "durations_on": "record/promotion-171-cf0a3a07904b",
+  "next_promotion_compares_against": "internal/reports/2026-12-10-promotion-171-reds.tsv",
   "pushed_as": "develop",
-  "develop_before": "a42a8dac18db4c5b4419eda29fe3fc2fbf47ebe2",
-  "pushed_develop_sha": "5402e5150a14854588d7197f92f9ebf7c2e669f6",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "327ce44bd73d551f8ce14d495df52190604a567b",
+  "pushed_develop_sha": "cf0a3a07904bf5b12aaa4d6cf08df0748ba38f35"
 }
