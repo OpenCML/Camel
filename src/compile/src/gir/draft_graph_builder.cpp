@@ -183,11 +183,6 @@ void DraftGraphBuilder::setStaticSlot(runtime::gc_slot_idx_t index, slot_t slot)
     draft().setStaticSlot(static_cast<size_t>(-index), slot);
 }
 
-void DraftGraphBuilder::setStaticData(
-    runtime::gc_slot_idx_t index, const camel::core::data::data_ptr_t &data) {
-    setStaticSlot(index, makeStaticSlot(data, arena_->allocator()));
-}
-
 runtime::DraftNodeRef DraftGraphBuilder::addStaticDataNode(
     const camel::core::data::data_ptr_t &data, camel::core::type::Type *runtimeType) {
     auto *nodeType       = runtimeType ? runtimeType : data->type();
@@ -394,13 +389,6 @@ void DraftGraphBuilder::addDependencyGraph(const graph_ptr_t &graph) {
     }
 }
 
-void DraftGraphBuilder::eraseDependencyGraph(const graph_ptr_t &graph) {
-    if (!graph) {
-        return;
-    }
-    std::erase(dependencyGraphs_, graph);
-}
-
 void DraftGraphBuilder::addSubGraph(const graph_ptr_t &graph) {
     if (graph && std::find(subGraphs_.begin(), subGraphs_.end(), graph) == subGraphs_.end()) {
         subGraphs_.push_back(graph);
@@ -419,13 +407,6 @@ void DraftGraphBuilder::addStaticGraphRef(const graph_ptr_t &graph) {
                      staticGraphRefs_.end()) {
         staticGraphRefs_.push_back(graph);
     }
-}
-
-void DraftGraphBuilder::eraseStaticGraphRef(const graph_ptr_t &graph) {
-    if (!graph) {
-        return;
-    }
-    std::erase(staticGraphRefs_, graph);
 }
 
 void DraftGraphBuilder::addRuleGraphRef(const graph_ptr_t &graph) {

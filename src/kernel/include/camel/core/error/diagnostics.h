@@ -236,7 +236,6 @@ class Diagnostics {
     template <typename DiagEnum> DiagnosticBuilder of(DiagEnum err);
 
     // Query functions.
-    std::vector<const Diagnostic *> findByType(DiagType type) const;
     std::vector<const Diagnostic *> findBySeverity(Severity severity) const;
     std::vector<const Diagnostic *> findByTypeAndSeverity(DiagType type, Severity severity) const;
 
@@ -275,8 +274,6 @@ class Diagnostics {
     void locateByOriginFrom(size_t from);
     size_t count(Severity severity) const;
     size_t count(DiagType type) const;
-    std::unordered_map<Severity, size_t> countBySeverity() const;
-    std::unordered_map<DiagType, size_t> countByType() const;
     bool hasErrors() const;
     /// Whether this container already holds `d`. The criterion is the one `add` uses to recognise
     /// an error it has -- the same code, the same message and the same place -- with the place

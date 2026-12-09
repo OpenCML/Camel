@@ -26,7 +26,6 @@ class DiagnosticBuilder {
     // Position setting methods
     DiagnosticBuilder &at(const CharRange &range);
     DiagnosticBuilder &at(const TokenRange &range);
-    DiagnosticBuilder &atSpan(camel::source::span_id_t span);
     DiagnosticBuilder &atOrigin(camel::source::origin_id_t origin);
     DiagnosticBuilder &at(size_t token);
 
