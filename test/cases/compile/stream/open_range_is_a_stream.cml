@@ -4,7 +4,7 @@
 // compiled and not run: the walk has no last round.
 
 func open(i: int, stride: int) => Range {
-    return { start: i, stop: null, step: stride }
+    return { start: i as int?, stop: null as int?, step: stride }
 }
 
 func main() => int sync {
