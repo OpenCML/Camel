@@ -59,6 +59,6 @@ class CkptModule final : public BuiltinModule {
     }
 };
 } // namespace
-extern "C" Module *camel_module_create(Context *ctx) {
+extern "C" Module *camel_module_create_ckpt(Context *ctx) {
     return new CkptModule(ctx->shared_from_this());
 }

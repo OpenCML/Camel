@@ -45,5 +45,7 @@ class DupProbeModule final : public BuiltinModule {
 } // namespace
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new DupProbeModule(ctx->shared_from_this()); }
+Module *camel_module_create_dup_probe(Context *ctx) {
+    return new DupProbeModule(ctx->shared_from_this());
+}
 }

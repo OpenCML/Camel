@@ -35,6 +35,7 @@
 #include "camel/compile/gir/encode.h"
 #include "camel/core/debug_breakpoint.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/execute/compiler_service.h"
 #include "camel/parse/parse.h"
 #include "camel/utils/type.h"
 #include "src/compile/src/gct/builder.h"
@@ -503,8 +504,8 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
     }
 };
 
-/// The registration, made while the program loads: every module written in Camel is loaded
-/// through this object, and no kernel file names it.
+/// The loader this block contributes: every module written in Camel is loaded through this object,
+/// and no kernel file names it.
 SourceModuleFrontEnd theSourceModuleLoader;
 
 const void *UserDefinedModuleAccess::constructionTree(const UserDefinedModule &module) {
@@ -514,14 +515,19 @@ const void *UserDefinedModuleAccess::constructionTree(const UserDefinedModule &m
 
 } // namespace camel::core::module::detail
 
-// The compiler's installation entry: loading the library registers nothing by itself, and the
-// loader is registered when a host asks for it, once. A host that never asks never registers one,
-// and every module then reports that this build has no compiler for it.
+// The compiler's installation entry: loading the library registers nothing by itself, and the two
+// things the kernel needs from this block are published when a host asks for them, once. A host
+// that never asks has no compiler, and every module written in Camel reports that.
+//
+// One publication, not two registrations: `publishCompilerService` fills the reader first and the
+// loader second, and the loader is what the kernel reads as "the compiler is here".
 extern "C" void camel_install_compiler() {
     static std::once_flag once;
     std::call_once(once, [] {
-        camel::core::module::registerSourceModuleLoader(
-            &camel::core::module::detail::theSourceModuleLoader);
+        camel::execute::detail::CompilerService service;
+        service.loader = &camel::core::module::detail::theSourceModuleLoader;
+        service.reader = camel::execute::detail::thePassSourceReader();
+        camel::execute::detail::publishCompilerService(service);
     });
 }
 

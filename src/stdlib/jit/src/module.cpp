@@ -200,6 +200,7 @@ slot_t jitExecKernel(ArgsView &with, ArgsView &norm, camel::core::context::Conte
 
 } // namespace camel::jit
 
-extern "C" camel::core::module::Module *camel_module_create(camel::core::context::Context *ctx) {
+extern "C" camel::core::module::Module *
+camel_module_create_jit(camel::core::context::Context *ctx) {
     return new camel::jit::JitModule(ctx->shared_from_this());
 }

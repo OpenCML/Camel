@@ -80,7 +80,7 @@ using installed_executor_factory_t =
 /// library answers itself (the standard library's `std`). A context with no factory of its own for
 /// the protocol takes this one the first time the protocol is asked for, so a host that never loads
 /// the module which would otherwise have registered it still has the protocol. One registration per
-/// protocol: the first one stands, and the install entry runs once (`camel::boot`).
+/// protocol: the first one stands, and the install entry runs once (`camel::boot()`).
 void setInstalledExecutorFactory(std::string protocol, installed_executor_factory_t factory);
 
 class ExecutorManager {

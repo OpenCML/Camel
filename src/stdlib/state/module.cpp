@@ -257,6 +257,6 @@ class StateModule final : public BuiltinModule {
 } // namespace
 } // namespace camel::statemod
 
-extern "C" Module *camel_module_create(Context *ctx) {
+extern "C" Module *camel_module_create_state(Context *ctx) {
     return new camel::statemod::StateModule(ctx->shared_from_this());
 }

@@ -1,0 +1,9 @@
+/**
+ * A module reaches the program through its own entry: `math` lives in a `.cmo`, the lookup finds the
+ * file the name stands for, and the loader asks that file for the entry named after the module.
+ */
+import math
+
+func main() sync {
+    println(math::abs(-3))
+}

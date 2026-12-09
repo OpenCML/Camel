@@ -28,5 +28,5 @@ bool ParaModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new ParaModule(ctx->shared_from_this()); }
+Module *camel_module_create_para(Context *ctx) { return new ParaModule(ctx->shared_from_this()); }
 }

@@ -64,5 +64,7 @@ bool RandomModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new RandomModule(ctx->shared_from_this()); }
+Module *camel_module_create_random(Context *ctx) {
+    return new RandomModule(ctx->shared_from_this());
+}
 }

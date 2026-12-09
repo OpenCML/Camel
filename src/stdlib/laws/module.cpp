@@ -49,5 +49,5 @@ bool LawsModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new LawsModule(ctx->shared_from_this()); }
+Module *camel_module_create_laws(Context *ctx) { return new LawsModule(ctx->shared_from_this()); }
 }

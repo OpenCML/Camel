@@ -72,14 +72,11 @@ UserDefinedModule::UserDefinedModule(
         diagnostics_->setConfig(context_->diagConfig());
     }
     if (!kernelInstalled()) {
-        // A host that installed nothing reaches this before it can be told anything else: say so
-        // here and leave the module unbuilt, rather than importing from an empty registry.
-        diagnostics_->of(InternalDiag::KernelNotInstalled)
-            .commit(
-                std::format(
-                    "the process has no kernel installed, so the module '{}' cannot be built: call "
-                    "camel::boot() before a context is built",
-                    name_.empty() ? std::string("<entry>") : name_));
+        // The state `Context::create` refuses, seen from the one place that asks again: this
+        // process never called `camel::boot()`. One code and one sentence for it, whether it is
+        // noticed while a context is made or while a module is built; the module is left unbuilt
+        // rather than importing from an empty registry.
+        diagnostics_->of(SemanticDiag::RuntimeNotInstalled).commit();
         return;
     }
     // Automatically import the built-in module
@@ -99,13 +96,16 @@ void UserDefinedModule::reportWithoutLoader() {
     if (!diagnostics_ || diagnostics_->hasErrors()) {
         return;
     }
-    diagnostics_->of(InternalDiag::UnknownInternalError)
-        .commit(std::format(
-            "the module '{}' is written in Camel and this build has no compiler for it: no source "
-            "module loader is registered, so only modules written in C++ can be loaded here (the "
-            "file is '{}')",
-            name_.empty() ? std::string("<entry>") : name_,
-            path_.empty() ? std::string("<in-memory>") : path_));
+    diagnostics_->of(InternalDiag::KernelHasNoCompiler)
+        .commit(
+            std::format(
+                "the module '{}' is written in Camel and this build has no compiler for it: no "
+                "source "
+                "module loader is registered, so only modules written in C++ can be loaded here "
+                "(the "
+                "file is '{}')",
+                name_.empty() ? std::string("<entry>") : name_,
+                path_.empty() ? std::string("<in-memory>") : path_));
 }
 
 bool UserDefinedModule::compile(CompileStage till) {
@@ -383,7 +383,9 @@ bool installCompilerIfNeeded() {
     if (compilerProvider == nullptr) {
         return false;
     }
-    // The provider registers before it returns, so the slot is filled when the call is over.
+    // The provider registers before it returns, so the slot is filled when the call is over. The
+    // phase is the install, once: reading the service afterwards is a hot path and is not timed.
+    camel::utils::phase::Scope phaseScope("compiler_load");
     compilerProvider();
     return sourceModuleLoader() != nullptr;
 }

@@ -247,5 +247,5 @@ bool MathModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new MathModule(ctx->shared_from_this()); }
+Module *camel_module_create_math(Context *ctx) { return new MathModule(ctx->shared_from_this()); }
 }

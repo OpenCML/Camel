@@ -5279,6 +5279,6 @@ CAMEL_PASS_KERNEL(
         return std::make_unique<ExtractPass>(ctx, args.getFunction("cost"));
     });
 
-extern "C" Module *camel_module_create(Context *ctx) {
+extern "C" Module *camel_module_create_rewrite(Context *ctx) {
     return new RewriteModule(ctx->shared_from_this());
 }

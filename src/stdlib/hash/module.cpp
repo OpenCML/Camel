@@ -41,5 +41,5 @@ bool HashModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new HashModule(ctx->shared_from_this()); }
+Module *camel_module_create_hash(Context *ctx) { return new HashModule(ctx->shared_from_this()); }
 }

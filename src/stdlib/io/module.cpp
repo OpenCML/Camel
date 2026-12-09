@@ -75,5 +75,5 @@ bool IOModule::load() {
 
 extern "C" {
 
-Module *camel_module_create(Context *ctx) { return new IOModule(ctx->shared_from_this()); }
+Module *camel_module_create_io(Context *ctx) { return new IOModule(ctx->shared_from_this()); }
 }

@@ -65,5 +65,5 @@ bool JsonModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new JsonModule(ctx->shared_from_this()); }
+Module *camel_module_create_json(Context *ctx) { return new JsonModule(ctx->shared_from_this()); }
 }

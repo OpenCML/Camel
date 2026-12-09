@@ -439,11 +439,16 @@ module_ptr_t loadCmoModule(
         return nullptr;
     }
 
-    auto factory = getSymbol<CamelModuleFactory>(handle, "camel_module_create");
+    // The entry a module exports is named after the module, so a .cmo that is not the one that was
+    // asked for lacks exactly that symbol, and the report names the symbol and the module it
+    // belongs to: a wrong file says which entry it does not provide instead of binding whatever
+    // routine happens to carry the generic name.
+    const std::string entry = "camel_module_create_" + moduleName;
+    auto factory            = getSymbol<CamelModuleFactory>(handle, entry.c_str());
     if (!factory) {
-        CAMEL_LOG_WARN_S("Context", "camel_module_create not found in: {}", path);
+        CAMEL_LOG_WARN_S("Context", "{} not found in: {}", entry, path);
         closeDll(handle);
-        setErr("camel_module_create not found in " + path);
+        setErr("the module '" + moduleName + "' at " + path + " has no entry " + entry);
         return nullptr;
     }
 

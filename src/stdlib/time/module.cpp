@@ -81,5 +81,5 @@ bool TimeModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new TimeModule(ctx->shared_from_this()); }
+Module *camel_module_create_time(Context *ctx) { return new TimeModule(ctx->shared_from_this()); }
 }
