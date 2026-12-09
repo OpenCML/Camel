@@ -1,6 +1,6 @@
 # 错误、可空与故障
 
-本篇规定分支与 `match`、可空 `T?`、错误值 `T!`、`?`/`!`/`??`/`!!`/`->` 的传递、`fail`、故障、`try` 块与 `panic` 声明。设计见原则 3.7 至 3.9 与 `evaluation/errors.cn.md`。
+本篇规定分支与 `match`、可空 `T?`、错误值 `T!`、`?`/`!`/`??`/`!!`/`->` 的传递、`fail`、故障、`try` 块与 `panic` 声明。设计见原则 3.7 至 3.9 与 `docs/design/release/evaluation/errors.cn.md`。
 
 ## 1. 三样东西
 

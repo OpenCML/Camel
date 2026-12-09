@@ -1,6 +1,6 @@
 # 流
 
-本篇规定流类型 `T..`、流怎样产生与消费、按需推进与背压、取消、效应与扇出、流上的故障。设计见原则 5.4 与 `streams/`、`repetition/values.cn.md`。
+本篇规定流类型 `T..`、流怎样产生与消费、按需推进与背压、取消、效应与扇出、流上的故障。设计见原则 5.4 与 `streams/`、`docs/design/release/repetition/values.cn.md`。
 
 ## 1. 流是什么
 

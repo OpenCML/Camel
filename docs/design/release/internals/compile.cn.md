@@ -1,6 +1,6 @@
 # 编译：从 AST 到 GCT 与 GIR
 
-本篇写 AST 怎样变成程序的图：先降成图构造树（GCT），再由 GIR 建图器逐模块声明、建函数体与顶层值、链接，交出一张可冻结的图。读它的人是要改名字与类型的解析、重载选择、`var` 的降低、捕获、静态展开，或要新增一种语法结构的人。泛型的实例化见 `generics.cn.md`，名字的优先级见 `names.cn.md`，位置与诊断见 `diagnostics.cn.md`，前面的解析见 `parse.cn.md`。语言侧的规则见 `principles.cn.md` 的原则 2.1、3.5、10.1，以及设计组 `modules/` 的 `modules.cn.md` 与 `units.cn.md`。
+本篇写 AST 怎样变成程序的图：先降成图构造树（GCT），再由 GIR 建图器逐模块声明、建函数体与顶层值、链接，交出一张可冻结的图。读它的人是要改名字与类型的解析、重载选择、`var` 的降低、捕获、静态展开，或要新增一种语法结构的人。泛型的实例化见 `generics.cn.md`，名字的优先级见 `names.cn.md`，位置与诊断见 `diagnostics.cn.md`，前面的解析见 `parse.cn.md`。语言侧的规则见 `principles.cn.md` 的原则 2.1、3.5、10.1，以及设计组 `modules/` 的 `docs/design/release/modules/modules.cn.md` 与 `units.cn.md`。
 
 ## 1. 为什么分成 GCT 与 GIR 两步
 
@@ -99,7 +99,7 @@ GCT 的节点种类在 `src/compile/include/camel/compile/gct/types.h#NodeKind`�
 
 ### 4.4 类型与字面量
 
-建图器给每个节点建出时就定类型，并在期望类型存在的位置把它往下传（`expectedValueType_`，`visitInPosition`）。字面量保留写下的精确值直到上下文定出类型（原则 5.1）：只含字面量的表达式（`1 + 2`、`2 ^ 10`）精确折叠，没有中间溢出，也不在目标类型确定之前取整；字面量操作数取另一个操作数的类型。与 GCT 并行的编译期求值（类型函数、`when`、静态循环界）在这里一并发生，规则与执行器一致，不一致按缺陷处理（编译器是黑盒，见 `types/README.cn.md` 与原则 9.1）。
+建图器给每个节点建出时就定类型，并在期望类型存在的位置把它往下传（`expectedValueType_`，`visitInPosition`）。字面量保留写下的精确值直到上下文定出类型（原则 5.1）：只含字面量的表达式（`1 + 2`、`2 ^ 10`）精确折叠，没有中间溢出，也不在目标类型确定之前取整；字面量操作数取另一个操作数的类型。与 GCT 并行的编译期求值（类型函数、`when`、静态循环界）在这里一并发生，规则与执行器一致，不一致按缺陷处理（编译器是黑盒，见 `docs/design/release/types/README.cn.md` 与原则 9.1）。
 
 ### 4.5 `var` 与 SSA
 
