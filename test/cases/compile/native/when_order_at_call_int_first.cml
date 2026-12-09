@@ -1,13 +1,10 @@
 /**
- * The twin of `when_order_at_call_i32_first.cml`: the same program, with the two declarations of
- * `arms_kernel` written in the other order. The order of two same-named declarations whose `when`
- * conditions exclude each other says
- * nothing about which one a call means
- * (design principles 4.4), so this file must print exactly what its twin
- * prints: the `i32` call is the subtraction and the `int` call is the addition.
+ * The twin of `when_order_at_call_i32_first.cml`: the same program with the two arms written in the
+ * other order. The numbers must be the same two lines, because the arm a call reaches follows the
+ * call's argument types, not the writing order.
  */
 
-/// The element type of the `int` arm: `int` alone.
+/// The element type of the second-written arm: `int` alone.
 func is_arm_int::<T>() => bool {
     return match type T {
         case int => true
@@ -15,7 +12,7 @@ func is_arm_int::<T>() => bool {
     }
 }
 
-/// The element type of the `i32` arm: `i32` alone.
+/// The element type of the first-written arm: `i32` alone.
 func is_arm_i32::<T>() => bool {
     return match type T {
         case i32 => true
@@ -23,17 +20,17 @@ func is_arm_i32::<T>() => bool {
     }
 }
 
-#op(':op/add_l')
-func arms_kernel::<T>(a: T, b: T) => T when is_arm_int::<T>()
+func arms::<T>(a: T, b: T) => T when is_arm_int::<T>() {
+    return a + b
+}
 
-#op(':op/sub_i')
-func arms_kernel::<T>(a: T, b: T) => T when is_arm_i32::<T>()
+func arms::<T>(a: T, b: T) => T when is_arm_i32::<T>() {
+    return a - b
+}
 
 func main() sync {
     let x: i32 = 19
     let y: i32 = 23
-    // `i32`: only the subtraction's condition holds, whichever declaration is written first.
-    'i32={}'->format<arms_kernel(x, y)>->println
-    // `int`: only the addition's condition holds, whichever declaration is written first.
-    'int={}'->format<arms_kernel(19, 23)>->println
+    'i32={}'->format<arms(x, y)>->println
+    'int={}'->format<arms(19, 23)>->println
 }

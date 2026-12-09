@@ -1,25 +1,20 @@
 /**
- * The assumption of the agreement case, deliberately broken: `add` is the same Camel body
- * `a + b`, but its tag names the real `:op/sub_l` kernel. A direct call runs that kernel and
- * prints -4 where the body path prints 42. The differential test pins the difference, so it
- * cannot pass by checking that both paths merely ran or merely exited 0.
+ * The assumption of the agreement case, deliberately broken: the function's body `a + b` lives in
+ * `test_support`, and its tag names the subtract kernel
+ * `test_support:op/impl_disagreement_compile_sub_l`. A direct call runs that kernel and prints -4
+ * where the body path prints 42. The differential test pins the difference, so it cannot pass by
+ * checking that both paths merely ran or merely exited 0.
  *
- * The kernel is a real core operator, not a stub: the tag checks the signature, not the
- * semantics, so a wrong kernel is accepted by the builder and only a differential test can
+ * The kernel is a real operator of `test_support`, not a stub: the tag checks the signature, not
+ * the semantics, so a wrong kernel is accepted by the builder and only a differential test can
  * catch it.
  */
 
-#op(':op/sub_l')
-func sub_kernel(a: int, b: int) => int
-
-#impl(sub_kernel)
-func add(a: int, b: int) => int {
-    return a + b
-}
+import { impl_disagreement_compile } from test_support
 
 func main() sync {
-    let by_body = add
-    let k = add(19, 23)
+    let by_body = impl_disagreement_compile
+    let k = impl_disagreement_compile(19, 23)
     let b = by_body(19, 23)
     'kernel={} body={}'->format<k, b>->println
 }

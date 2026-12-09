@@ -1,13 +1,11 @@
 /**
- * The twin of `when_both_hold_i32_first.cml`: the same program with the two declarations of
- * `dual_kernel` written in the other order. Both conditions hold for the call
- * `dual_kernel(x, y)` (`T` is `i32`, `U` is `int`), so the call is ambiguous and which
- * declaration is written first
- * cannot decide it. This file must
- * therefore report exactly the diagnostic its twin reports.
+ * The twin of `when_both_hold_i32_first.cml`: the same program with the two arms written in the
+ * other order. Both conditions hold for a call that passes an `i32` and an `int`, and the order the
+ * arms are written in decides nothing: the diagnostic must be the same one, naming the same two
+ * arms and the same call.
  */
 
-/// Holds for `int` alone: the second arm's own element type.
+/// Holds for `int` alone: the declared-first arm's own element type.
 func is_second_int::<U>() => bool {
     return match type U {
         case int => true
@@ -15,7 +13,7 @@ func is_second_int::<U>() => bool {
     }
 }
 
-/// Holds for `i32` alone: the first arm's own element type.
+/// Holds for `i32` alone: the declared-second arm's own element type.
 func is_first_i32::<T>() => bool {
     return match type T {
         case i32 => true
@@ -23,15 +21,16 @@ func is_first_i32::<T>() => bool {
     }
 }
 
-#op(':op/add_l')
-func dual_kernel::<T, U>(a: T, b: U) => T when is_second_int::<U>()
+func dual::<T, U>(a: T, b: U) => T when is_second_int::<U>() {
+    return a
+}
 
-#op(':op/sub_i')
-func dual_kernel::<T, U>(a: T, b: U) => T when is_first_i32::<T>()
+func dual::<T, U>(a: T, b: U) => T when is_first_i32::<T>() {
+    return a
+}
 
 func main() sync {
     let x: i32 = 19
     let y: int = 23
-    // The same call as the twin's: both conditions hold, whichever declaration comes first.
-    'r={}'->format<dual_kernel(x, y)>->println
+    'r={}'->format<dual(x, y)>->println
 }

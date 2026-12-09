@@ -1,7 +1,7 @@
 /**
  * The cross-module `#impl` case: the tagged function's body lives in `test_support` and this
  * module only ever calls it directly, so `impl_ordinary(19, 23)` is one OPER of that module's
- * `:op/impl_ordinary_add_l` kernel, and nothing here takes the function's value.
+ * `std:op/impl_ordinary_add_l` kernel, and nothing here takes the function's value.
  *
  * A test module has no native side of its own, so it cannot declare the kernel an `#impl` needs;
  * the body therefore lives in the module that can, which is what "cross-module" means here: the

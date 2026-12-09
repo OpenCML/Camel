@@ -761,6 +761,19 @@ void writeAnalysis(
         out << "{\"node\":" << id << ",\"reason\":\"" << reasons[id] << "\"}";
     }
     out << ']';
+    // The nodes that build a host list only a plan attribute reads (`hostShapeNodes`). The decision
+    // keeps them out of the device selection, and the exclusions above name them one by one; this
+    // line states the whole list, which is the reading of that decision itself rather than
+    // something a reader has to reconstruct by filtering reasons.
+    out << ",\"host_shape_nodes\":[";
+    first = true;
+    for (auto node : analysis.hostShapeNodes) {
+        if (!first)
+            out << ',';
+        first = false;
+        out << static_cast<size_t>(node);
+    }
+    out << ']';
 }
 } // namespace
 std::string inspectRegions(

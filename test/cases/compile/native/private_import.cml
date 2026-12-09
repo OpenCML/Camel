@@ -2,8 +2,9 @@
  * The private operator is no entity of its module: naming it through the import is refused, rather
  * than reaching a rule only the module's own code may mean.
  */
-import { at } from private_module
+
+import { at_private } from test_support
 
 func main() sync {
-    at([1, 2, 3], 0)
+    at_private(1, 2)
 }

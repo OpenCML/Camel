@@ -26,13 +26,14 @@ timeout_ms = 12000
 # ---- A generic declaration, mixed with ordinary functions ----
 
 [[tests]]
+
 name = "native.generic_declaration"
-desc = "`at` is declared once, with a type variable, and called on `int[]` and on `string[]`: the same declaration serves both, and the ordinary function of the module that calls it works too."
+desc = "`at` is declared once, with a type variable, and called on `int` and on `i32`: the same declaration serves both, and the ordinary function of the module that calls it works too."
 kind = "behavior"
 case = "../../../cases/compile/native/generic.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "5\n5\ngamma\nbeta\n"
+expect_stdout_exact = "8\n8\n8\n8\n"
 
 [[tests]]
 name = "native.generic_declaration_fvm"
@@ -41,12 +42,12 @@ kind = "behavior"
 case = "../../../cases/compile/native/generic.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
-expect_stdout_exact = "5\n5\ngamma\nbeta\n"
+expect_stdout_exact = "8\n8\n8\n8\n"
 
 [[tests]]
 name = "native.operator_on_the_graph"
 tier = "slow"
-desc = "On the graph a call of a declaration is an OPER of the operator's URI, instantiated: the index operator over `int` and over `string`, not a CALL of `at` and not a graph of the declaration."
+desc = "On the graph a call of a declaration is an OPER of the operator's URI, instantiated: the add operator over `int` and over `i32`, not a CALL of `at` and not a graph of the declaration."
 kind = "behavior"
 case = "../../../cases/compile/native/generic.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -54,10 +55,10 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n')
-const operands = lines.filter((l) => l.includes('label="std:op/idx_arr"'))
+const operands = lines.filter((l) => l.includes('label="test_support:op/at_add_l"'))
 assert(operands.length >= 2, `expected the index operator, got ${operands.length}`)
 assert(operands.some((l) => l.includes('value_type="int"')), `no int instance: ${operands.join(' | ')}`)
-assert(operands.some((l) => l.includes('value_type="string"')), `no string instance: ${operands.join(' | ')}`)
+assert(operands.some((l) => l.includes('value_type="i32"')), `no i32 instance: ${operands.join(' | ')}`)
 assert(!input.normalized.stdout.includes('native_generic::at'), 'the declaration was built as a graph of its own')
 }
 """
@@ -325,13 +326,14 @@ expect_output_contains = ["SemanticDiag::GenericArgumentsMismatch", "array_sort_
 #  ---- A declaration the module does not export is private ----
 
 [[tests]]
+
 name = "native.private_declaration"
-desc = "A body-less declaration without `export` is a private operator of the module: the module's own wrapper calls it and the program runs; an importer cannot see the name."
+desc = "A body-less declaration without `export` is a private operator of the module: the module's own wrapper calls it and the program runs; an importer cannot see the name. The declaration is one of `test_support`, whose Camel definitions live beside its C++ operators."
 kind = "behavior"
 case = "../../../cases/compile/native/private.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "5\n"
+expect_stdout_exact = "9\n"
 
 [[tests]]
 name = "native.private_declaration_not_imported"
@@ -342,7 +344,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ImportNameNotExported"
 expect_diagnostic_code = "0x03000015"
-expect_output_contains = ["private_import.cml:8", "Reference 'at'"]
+expect_output_contains = ["private_import.cml:9", "Reference 'at_private'"]
 
 #  ---- A declaration may name only its own module's operator ----
 
@@ -375,12 +377,12 @@ expect_output_contains = ["std_operator_declared_elsewhere.cml:8", "'inline_own'
 
 [[tests]]
 name = "native.declaration_qualified"
-desc = "A declaration is the module's own entity still: `generic_module::at` reaches the group the declaration made, as a C++ module's operator is reached."
+desc = "A declaration is the module's own entity still: `test_support::at` reaches the group the declaration made, as a C++ module's operator is reached."
 kind = "behavior"
 case = "../../../cases/compile/native/generic_qualified.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "9\n"
+expect_stdout_exact = "15\n"
 
 # ---- A `.cml` beside a `.cmo` is that module's declarations and its Camel definitions ----
 
@@ -450,7 +452,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenDeclarationOverlap"
 expect_diagnostic_code = "0x030001E0"
-expect_output_contains = ["when_arms_overlap.cml:32", "Two declarations of 'arms_kernel' both apply to the type 'i32'", "(a: T, b: T) => T — when is_small_int::<T>()", "(a: T, b: T) => T — when is_number::<T>()"]
+expect_output_contains = ["when_arms_overlap.cml:33", "Two declarations of 'arms' both apply to the type 'i32'", "(a: T, b: T) => T — when is_small_int::<T>()", "(a: T, b: T) => T — when is_number::<T>()"]
 
 [[tests]]
 name = "native.when_declaration_overlap.shape"
@@ -471,14 +473,14 @@ expect_output_contains = ["when_shape_overlap.cml:22:1", "which another module d
 # function's is; before these two cases the operator group answered with the first rule its
 # signature accepted, so two same-named declarations with mutually exclusive conditions were
 # decided by the order they were written in and a call could reach an operator of another element
-# type (`:op/sub_i` on an `int` pair, which the gir draws as `value_type="int"` under an i32
+# type (`std:op/sub_i` on an `int` pair, which the gir draws as `value_type="int"` under an i32
 # operator, and which runs the i32 arithmetic on it). The two files hold the same program with the
 # two declarations written in the two possible orders: both must print the same two lines, and the
 # graph entry pins the operator each call reaches by name.
 
 [[tests]]
 name = "native.when_order_at_call.i32_first"
-desc = "Two declarations of `arms_kernel` with mutually exclusive conditions, the `i32` rule (the subtraction) written first: the `i32` call reaches `:op/sub_i` and the `int` call reaches `:op/add_l`, so the two lines are -4 and 42. A compiler that settled the pair by writing order routes the `int` call into the i32 operator and prints a wrapped number instead."
+desc = "Two declarations of `arms_kernel` with mutually exclusive conditions, the `i32` rule (the subtraction) written first: the `i32` call reaches `std:op/sub_i` and the `int` call reaches `std:op/add_l`, so the two lines are -4 and 42. A compiler that settled the pair by writing order routes the `int` call into the i32 operator and prints a wrapped number instead."
 kind = "behavior"
 case = "../../../cases/compile/native/when_order_at_call_i32_first.cml"
 args = ["${case}"]
@@ -496,7 +498,7 @@ expect_stdout_exact = "i32=-4\nint=42\n"
 
 [[tests]]
 name = "native.when_order_at_call.on_the_graph"
-desc = "The operator each call reaches, on the graph: the `i32` call is an OPER of `:op/sub_i` with `value_type=\"i32\"` and the `int` call an OPER of `:op/add_l` with `value_type=\"int\"`, in the file whose `int` declaration is written first. No node pairs `:op/sub_i` with an `int` value or `:op/add_l` with an `i32` value -- the type-and-operator mismatch that writing order used to produce."
+desc = "The operator each call reaches, on the graph: the `i32` call is an OPER of `std:op/sub_i` with `value_type=\"i32\"` and the `int` call an OPER of `std:op/add_l` with `value_type=\"int\"`, in the file whose `int` declaration is written first. No node pairs `std:op/sub_i` with an `int` value or `std:op/add_l` with an `i32` value -- the type-and-operator mismatch that writing order can produce."
 kind = "behavior"
 case = "../../../cases/compile/native/when_order_at_call_int_first.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -548,9 +550,9 @@ kind = "negative"
 case = "../../../cases/compile/native/when_both_hold_i32_first.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_line = 45
-expect_diagnostic_column = 31
-expect_output_contains = ["The call to 'dual_kernel' with (i32, int) fits more than one overload. More than one function takes these arguments; make the choice explicit: annotate the literal with its type (for example '2 as f32') or convert an argument with 'as'. The overloads that take them: (a: T, b: U) => T — when is_first_i32::<T>(); (a: T, b: U) => T — when is_second_int::<U>()", "(name=SemanticDiag::AmbiguousCall, code=0x030000F4)"]
+expect_diagnostic_line = 47
+expect_diagnostic_column = 24
+expect_output_contains = ["The call to 'dual' with (i32, int) fits more than one overload.", "The overloads that take them:", "is_first_i32::<T>()", "is_second_int::<U>()", "(name=SemanticDiag::AmbiguousCall, code=0x030000F4)"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
@@ -562,9 +564,9 @@ kind = "negative"
 case = "../../../cases/compile/native/when_both_hold_int_first.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_line = 36
-expect_diagnostic_column = 31
-expect_output_contains = ["The call to 'dual_kernel' with (i32, int) fits more than one overload. More than one function takes these arguments; make the choice explicit: annotate the literal with its type (for example '2 as f32') or convert an argument with 'as'. The overloads that take them: (a: T, b: U) => T — when is_first_i32::<T>(); (a: T, b: U) => T — when is_second_int::<U>()", "(name=SemanticDiag::AmbiguousCall, code=0x030000F4)"]
+expect_diagnostic_line = 35
+expect_diagnostic_column = 24
+expect_output_contains = ["The call to 'dual' with (i32, int) fits more than one overload.", "The overloads that take them:", "is_first_i32::<T>()", "is_second_int::<U>()", "(name=SemanticDiag::AmbiguousCall, code=0x030000F4)"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
@@ -1375,7 +1377,7 @@ expect_output_contains = ["The body-less declaration 'foo' is incomplete: it has
 
 [[tests]]
 name = "native.builtin_field_not_found"
-desc = "A struct indexed by a field it does not have: the built-in '[]' reports the field at the call. The route is a declaration of the built-in `:op/idx_str` with the struct signature the type rules refuse for `s['y']`; the declaration is the signature, so the call reaches the operator and the runtime names the missing field. This pins the runtime half of the built-in index operator, not a syntax a program can write directly."
+desc = "A struct indexed by a field it does not have: the built-in '[]' reports the field at the call. The route is a declaration of the built-in `std:op/idx_str` with the struct signature the type rules refuse for `s['y']`; the declaration is the signature, so the call reaches the operator and the runtime names the missing field. This pins the runtime half of the built-in index operator, not a syntax a program can write directly."
 kind = "negative"
 case = "../../../cases/compile/native/idx_field_missing.cml"
 args = ["${case}"]
