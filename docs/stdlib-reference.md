@@ -6424,6 +6424,151 @@ An ordinary int array with CUDA storage for host-access diagnostic tests.
 
 - Example: `device_array()`
 
+#### `impl_ordinary`
+
+```camel
+impl_ordinary: (a: int, b: int) => int
+```
+
+a - (0 - b): the body impl.ordinary_call and impl.ordinary_run read, folded into one call of
+test_support:op/impl_ordinary_add_l by the #impl tag.
+
+#### `impl_agreement`
+
+```camel
+impl_agreement: (a: int, b: int) => int
+```
+
+a - (0 - b): the body the agreement fixture compares against the kernel, written as the
+difference it is so the profile counts the body and the kernel apart.
+
+#### `impl_differential`
+
+```camel
+impl_differential: (a: int, b: int) => int
+```
+
+a + b written the way the differential fixture writes it: the same value, a different body.
+
+#### `impl_disagreement`
+
+```camel
+impl_disagreement: (a: T, b: T) => T
+```
+
+The body of impl.disagreement: it returns the second operand, which is not what the kernel
+computes.
+
+#### `impl_generic_add`
+
+```camel
+impl_generic_add: (a: T, b: T) => T
+```
+
+The body impl.generic calls at more than one element type.
+
+#### `impl_kernel_arms_add`
+
+```camel
+impl_kernel_arms_add: (a: int, b: int) => int
+```
+
+#### `impl_kernel_arms_sub`
+
+```camel
+impl_kernel_arms_sub: (a: int, b: int) => int
+```
+
+#### `impl_kernel_arms_plain`
+
+```camel
+impl_kernel_arms_plain: (a: T, b: T) => T
+```
+
+#### `impl_kernel_arms_agreement`
+
+```camel
+impl_kernel_arms_agreement: (a: int, b: int) => int
+```
+
+#### `impl_pass_optimizer`
+
+```camel
+impl_pass_optimizer: (a: T, b: T) => T
+```
+
+#### `when_arms_disjoint_sub`
+
+```camel
+when_arms_disjoint_sub: (a: int, b: int) => int
+```
+
+#### `when_arms_disjoint_add`
+
+```camel
+when_arms_disjoint_add: (a: T, b: T) => T
+```
+
+#### `nondeterministic_sub`
+
+```camel
+nondeterministic_sub: (a: T, b: T) => T
+```
+
+#### `tag_above_add`
+
+```camel
+tag_above_add: (a: T, b: T) => T
+```
+
+#### `tag_above_sub`
+
+```camel
+tag_above_sub: (a: T, b: T) => T
+```
+
+#### `tag_below_add`
+
+```camel
+tag_below_add: (a: T, b: T) => T
+```
+
+#### `tag_below_sub`
+
+```camel
+tag_below_sub: (a: T, b: T) => T
+```
+
+#### `impl_grad_body`
+
+```camel
+impl_grad_body: (a: f64, b: f64) => f64
+```
+
+#### `impl_grad_body_library`
+
+```camel
+impl_grad_body_library: (a: f64, b: f64) => f64
+```
+
+#### `impl_body_within`
+
+```camel
+impl_body_within: (a: f64, b: f64) => f64
+```
+
+#### `opt_keeps_body`
+
+```camel
+opt_keeps_body: (a: f64, b: f64) => f64
+```
+
+#### `held_graphs_add`
+
+```camel
+held_graphs_add: (a: T, b: T) => T
+```
+
 <a id="this"></a>
 
 ## `this`
@@ -9865,7 +10010,7 @@ condition refuses the sources it does not admit, which is the same question the 
 
 A batched conversion is the conversion of each element and nothing else: the batch keeps its rank
 and its length, and only the element type moves. `f32` is the destination this tree's corpus
-needs -- the `:op/dtof` of a `float` constant -- and every other destination is a rule of its own
+needs -- the `std:op/dtof` of a `float` constant -- and every other destination is a rule of its own
 with the same shape.
 
 #### `vmap_f32`
