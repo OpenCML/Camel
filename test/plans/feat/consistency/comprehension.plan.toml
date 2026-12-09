@@ -845,3 +845,66 @@ assert(answer === '31', `the answer is '${answer}', expected the last round's va
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
+[[tests]]
+cores = 8
+name = "each.race_with_a_function_value_arm_answers_every_call"
+desc = "Five calls of a race whose arms are function values, at `-t 8`: the arm runs on a worker and the caller waits for it, so the answer crosses a wait. The entry pins that every call answers (five lines, each one of the two arms' values) and not which call or which arm -- the shapes of the two rounds are not promised. Five calls and not one, because the value this reads is the one that has been handed out and joined: a call that answers and the call after it take the same path, and a value damaged on the way back shows on a later call. Five is the count of the shape that first showed the defect and not a rule (the case's header says so). The control is `each.race_with_direct_arms_answers_every_call` (same program, `spin(1500000)` written out) and the one-thread shape is `each.race_with_a_function_value_arm_answers_on_one_thread`."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_answers_every_call.cml"
+args = ["--threads", "${cores}", "${case}", "${backend}"]
+backends = ["prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+// Which round answers is not promised; that every call answers, with one of the arms' values, is.
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+assert(lines.length === 5, `${lines.length} answer(s), expected 5`)
+const allowed = ['986', '1124999250000']
+for (const line of lines) assert(allowed.includes(line), `a call answered ${line}, which is not one of the arms: ${lines.join(' ')}`)
+}
+"""
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "exhausted"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+[[tests]]
+cores = 1
+name = "each.race_with_a_function_value_arm_answers_on_one_thread"
+desc = "The entry above on one thread: no arm is handed out, the walk runs both rounds where it stands, and the answer never crosses a wait. It is the shape that says the defect is in the hand-out and not in the value the repetition computes."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_answers_every_call.cml"
+args = ["--threads", "1", "${case}", "${backend}"]
+backends = ["prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+assert(lines.length === 5, `${lines.length} answer(s), expected 5`)
+const allowed = ['986', '1124999250000']
+for (const line of lines) assert(allowed.includes(line), `a call answered ${line}, which is not one of the arms: ${lines.join(' ')}`)
+}
+"""
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "exhausted"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+[[tests]]
+cores = 8
+name = "each.race_with_direct_arms_answers_every_call"
+desc = "The control of `each.race_with_a_function_value_arm_answers_every_call`: the same program with the arms written as direct calls (`spin(1500000)`, `double(493)`). The wait, the rounds, the join and the five repeated calls are all still here and only the indirect call is gone, so a defect in handing a call out to a worker shows here too and a value damaged on the way back from a function value does not."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_with_direct_arms_answers_every_call.cml"
+args = ["--threads", "${cores}", "${case}", "${backend}"]
+backends = ["prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+assert(lines.length === 5, `${lines.length} answer(s), expected 5`)
+const allowed = ['986', '1124999250000']
+for (const line of lines) assert(allowed.includes(line), `a call answered ${line}, which is not one of the arms: ${lines.join(' ')}`)
+}
+"""
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "exhausted"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000

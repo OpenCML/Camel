@@ -1,0 +1,26 @@
+// The same program as `race_with_a_function_value_arm_answers_every_call.cml` with the function
+// value taken out: the arms are written as direct calls (`spin(1500000)`, `double(493)`). The wait,
+// the rounds, the join and the repeated calls are all still here; only the indirect call is gone.
+//
+// This is the control of that entry: a defect in the hand-out of a call that runs on a worker shows
+// here too, and a value damaged on the way back from a *function value* does not.
+
+func spin(n: int) => int {
+    return (loop s = 0, i = 0 while i < n do (s + i, i + 1)).0
+}
+
+func double(n: int) => int {
+    return n * 2
+}
+
+func run() => int? panic {
+    return race for x in [0, 1] do if x == 0 then spin(1500000) else double(493)
+}
+
+func main() sync {
+    println(run())
+    println(run())
+    println(run())
+    println(run())
+    println(run())
+}
