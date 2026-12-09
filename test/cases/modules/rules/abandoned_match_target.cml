@@ -1,0 +1,9 @@
+/**
+ * The target of `abandoned_match.cml`: one `+ 0` and nothing else, so the only thing a rule set
+ * can do to this program is rewrite that one node. It prints `3` whatever happened to it.
+ */
+
+func main() sync {
+    let a: int = 3
+    println(a + 0)
+}

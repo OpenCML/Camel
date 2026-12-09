@@ -1,0 +1,55 @@
+/**
+ * A match that a rule abandons lets the next rule at the same root apply.
+ *
+ * `faulting` matches `x + 0` and then abandons the application: its right side is the constant
+ * `1 / 0`, and a constant of a rule that faults while the right side is built is not an error of
+ * the program -- the application is dropped and the rest of the round goes on (`RuleSkipped`,
+ * raised where the rule's constants are evaluated and caught in the round). The question this case
+ * answers is what happens next *at that root*: the driver keeps trying the rules of the bucket, so
+ * `zero` -- the rule after it -- applies, and the run reports one rewrite. An implementation that
+ * dropped the whole root after the abandoned match would report no rewrite at all here, which is
+ * the reading `faulting` alone gives.
+ *
+ * Three runs of the same target, one rule set each:
+ *   faulting      -- `rewrites 0`: the root was asked (it is a candidate) and nothing was applied
+ *   zero          -- `rewrites 1`: the baseline, the rule alone applies once
+ *   faulting,zero -- `rewrites 1`: the abandoned match did not stop the next rule at the root
+ *
+ * Only `rewrites` is reported: the root asked, the rounds and the erased nodes are the engine's
+ * business and change with how a round is organised, while what the rules did to the program does
+ * not.
+ */
+
+import { Rule, Run, run } from rewrite
+
+rule faulting(x: int) { x + 0 => 1 / 0 }
+
+rule zero(x: int) { x + 0 => x }
+
+func report::<F>(label: string, r: Run<F>) => void sync {
+    println(label, 'rewrites', r.rewrites)
+}
+
+export func measure_faulting::<F>(p: F) => F! sync {
+    let rules: Rule[] = [faulting]
+    return p->run<rules>->func (r: Run<F>) sync {
+        report('faulting', r)
+        return r.result
+    }
+}
+
+export func measure_zero::<F>(p: F) => F! sync {
+    let rules: Rule[] = [zero]
+    return p->run<rules>->func (r: Run<F>) sync {
+        report('zero', r)
+        return r.result
+    }
+}
+
+export func measure_faulting_then_zero::<F>(p: F) => F! sync {
+    let rules: Rule[] = [faulting, zero]
+    return p->run<rules>->func (r: Run<F>) sync {
+        report('faulting_zero', r)
+        return r.result
+    }
+}

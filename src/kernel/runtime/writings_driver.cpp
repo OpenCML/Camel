@@ -163,9 +163,13 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
         };
         // Remove unread nodes admitted by the selected guards, then their unread inputs. Named
         // anchors and remaining users independently keep a node. No keeper restores a guard the
-        // caller disabled; a node that takes no part in a rewrite is asked again whether it may go, so
-        // an external access or a write that outlives the call is not erased on this path either.
-        // `step` records physical erasure, which is distinct from whether a retained node executes.
+        // caller disabled; a node that takes no part in a rewrite is asked again whether it may go,
+        // so an external access or a write that outlives the call is not erased on this path
+        // either. `step` records physical erasure, which is distinct from whether a retained node
+        // executes.
+        // What this application erased: the worksheet below counts it among the changes a round has
+        // to answer for, and the nodes it took out can no longer be asked about anything.
+        std::vector<gc_node_ref_t> erasedHere;
         const auto eraseUnused = [&](gc_node_ref_t first, RewriteStep *step) {
             std::vector<gc_node_ref_t> work{first};
             while (!work.empty()) {
@@ -194,6 +198,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                 }
                 draft_.eraseNode(node);
                 ++stats.erased;
+                erasedHere.push_back(node);
                 work.insert(work.end(), inputs.begin(), inputs.end());
             }
         };
@@ -229,19 +234,139 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             }
         }
 
+        // The roots a round looks at after the first. A match is read off the terms below its root,
+        // so an answer can only move when one of those terms changed: the first round looks at
+        // every candidate and later rounds look at what an application made or erased and at every
+        // node that reads one of those, transitively. Nothing else moved, so nothing else is asked
+        // -- this is the worksheet of design 8.2 item 1 (`final.cn.md`), the part the greedy driver
+        // lacked. An application still applies at the first matching rule in the bucket, in
+        // ascending node order, because the roots it is given are ascending and are a subsequence
+        // of the walk a full scan makes.
+        std::vector<uint8_t> dirty;         // by node id: this round's changes, closed up
+        std::vector<gc_node_ref_t> pending; // ascending roots for the next round
+        const auto markDirty = [&](gc_node_ref_t changed) {
+            std::vector<gc_node_ref_t> work{changed};
+            while (!work.empty()) {
+                const gc_node_ref_t at = work.back();
+                work.pop_back();
+                if (at == kInvalidNodeRef || at >= draft_.nodeSlotCount()) {
+                    continue;
+                }
+                if (at >= dirty.size()) {
+                    dirty.resize(draft_.nodeSlotCount(), 0);
+                }
+                if (dirty[at] != 0) {
+                    continue;
+                }
+                dirty[at] = 1;
+                for (auto users :
+                     {draft_.normUsersOf(at), draft_.withUsersOf(at), draft_.syncUsersOf(at)}) {
+                    for (gc_node_ref_t user : users) {
+                        work.push_back(user);
+                    }
+                }
+            }
+        };
+
+        // One rule's first match at a root, with everything the application of it needs: the
+        // bindings, the control inputs the match read (what the replacement has to wait for), the
+        // operator terms the left side read below its root (what may leave the chain with it) and
+        // the remainder of the last match taken, which the caller's deletion guards ask about.
+        struct RootMatch {
+            const Rule *rule = nullptr;
+            std::vector<gc_node_ref_t> bind;
+            std::vector<gc_node_ref_t> waits;
+            std::vector<gc_node_ref_t> terms;
+            MatchRemainder remainder;
+        };
+        // The first match of a rule at a root whose condition holds, or nothing. This is the one
+        // place a rule is matched at a root: the round asks it, and anything else that has to know
+        // whether a rule matches here asks the same question here.
+        const auto matchRuleAt = [&](gc_node_ref_t node,
+                                     camel::core::sem::PermissionMask context,
+                                     const Rule &rule) -> std::optional<RootMatch> {
+            // The first match of the rule whose condition holds.
+            std::vector<Item> work{{&rule.lhs, node}};
+            std::vector<gc_node_ref_t> bind(varCount, kInvalidNodeRef);
+            std::vector<uint8_t> bound(varCount, 0);
+            std::vector<gc_node_ref_t> matchedWaits;
+            // The operator terms the left side read below its root. The replacement takes
+            // the left side's place, and the terms it no longer reads have to leave the
+            // block's chain with it (below, before the place is handed over).
+            std::vector<gc_node_ref_t> matchedTerms;
+            // A statement of a `sync` block is ordered by the statement written before it, and
+            // that edge is a sync edge (docs/design/effects/edges.cn.md 1.5); a control input
+            // is the other kind of wait such a statement carries, and one taken from the node
+            // already sits in `matchedWaits`. Both are "everything the match read that ordered
+            // it" (below): a law over data inputs
+            // is sound whatever the node is ordered after, and the writing that replaces it
+            // must not be moved across an effect, whichever kind of wait named that effect.
+            for (gc_node_ref_t wait : draft_.waitInputsOf(node)) {
+                if (std::find(matchedWaits.begin(), matchedWaits.end(), wait) ==
+                    matchedWaits.end()) {
+                    matchedWaits.push_back(wait);
+                }
+            }
+            std::optional<std::vector<gc_node_ref_t>> chosen;
+            std::optional<std::vector<gc_node_ref_t>> chosenWaits;
+            std::optional<std::vector<gc_node_ref_t>> chosenTerms;
+            MatchRemainder remainder;
+            std::optional<MatchRemainder> chosenRemainder;
+            matchFrom(
+                context,
+                work,
+                0,
+                bind,
+                bound,
+                &matchedWaits,
+                &matchedTerms,
+                !ordered_,
+                [&] {
+                    if (!chosen && (!rule.when || rule.when(Match{*this, node, bind, remainder}))) {
+                        chosen          = bind;
+                        chosenWaits     = matchedWaits;
+                        chosenTerms     = matchedTerms;
+                        chosenRemainder = remainder;
+                        return true;
+                    }
+                    return false;
+                },
+                &remainder);
+            if (!chosen) {
+                return std::nullopt;
+            }
+            RootMatch found;
+            found.rule      = &rule;
+            found.bind      = std::move(*chosen);
+            found.waits     = std::move(*chosenWaits);
+            found.terms     = std::move(*chosenTerms);
+            found.remainder = *chosenRemainder;
+            return found;
+        };
+
         for (; stats.rounds < maxRounds;) {
             ++stats.rounds;
             size_t appliedInRound = 0;
-            const size_t slots    = draft_.nodeSlotCount();
-            for (const gc_node_ref_t node : candidates) {
+            // The roots this round asks: every candidate the first time, and after that only what
+            // the previous round's changes could have reached (`pending`, ascending).
+            const std::vector<gc_node_ref_t> &roots = stats.rounds == 1 ? candidates : pending;
+            // The collection pass: every match this round will consider is found before any is
+            // applied (rewrite design, one round). A root contributes the matches of every rule
+            // that names its operator, in the bucket's order, so that the apply pass can try them
+            // in the order the first-match walk used to.
+            struct RootCandidates {
+                gc_node_ref_t node = kInvalidNodeRef;
+                std::vector<RootMatch> matches;
+            };
+            std::vector<RootCandidates> plan;
+            for (const gc_node_ref_t node : roots) {
                 if (!draft_.alive(node) || !takesPart(node)) {
                     continue;
                 }
                 ++stats.visited;
                 // The root of a match is the node itself, and a rule names one operator at that
                 // root, so a node that is not an operator term -- or whose operator no rule names
-                // -- has nothing to answer. The bucket keeps the set's order, so the first rule
-                // that matches here is the one that matched when every rule was tried.
+                // -- has nothing to answer.
                 const auto *head = draft_.header(node);
                 if (head->kind != GCNodeKind::Oper) {
                     continue;
@@ -253,67 +378,54 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                 }
                 const camel::core::sem::PermissionMask context = contextOf(node);
                 matchPerms_                                    = head->permissions;
+                RootCandidates entry;
+                entry.node = node;
                 for (uint32_t ruleAt : bucket->second) {
                     const Rule &rule = rules[ruleAt];
                     if ((rule.needs & ~context) != 0) {
                         continue;
                     }
-                    // The first match of the rule whose condition holds.
-                    std::vector<Item> work{{&rule.lhs, node}};
-                    std::vector<gc_node_ref_t> bind(varCount, kInvalidNodeRef);
-                    std::vector<uint8_t> bound(varCount, 0);
-                    std::vector<gc_node_ref_t> matchedWaits;
-                    // The operator terms the left side read below its root. The replacement takes
-                    // the left side's place, and the terms it no longer reads have to leave the
-                    // block's chain with it (below, before the place is handed over).
-                    std::vector<gc_node_ref_t> matchedTerms;
-                    // A statement of a `sync` block is ordered by the statement written before it, and
-                    // that edge is a sync edge (docs/design/effects/edges.cn.md 1.5); a control input
-                    // is the other kind of wait such a statement carries, and one taken from the node
-                    // already sits in `matchedWaits`. Both are "everything the match read that ordered
-                    // it" (below): a law over data inputs
-                    // is sound whatever the node is ordered after, and the writing that replaces it
-                    // must not be moved across an effect, whichever kind of wait named that effect.
-                    for (gc_node_ref_t wait : draft_.waitInputsOf(node)) {
-                        if (std::find(matchedWaits.begin(), matchedWaits.end(), wait) ==
-                            matchedWaits.end()) {
-                            matchedWaits.push_back(wait);
-                        }
+                    std::optional<RootMatch> found = matchRuleAt(node, context, rule);
+                    if (!found) {
+                        continue;
                     }
-                    std::optional<std::vector<gc_node_ref_t>> chosen;
-                    std::optional<std::vector<gc_node_ref_t>> chosenWaits;
-                    std::optional<std::vector<gc_node_ref_t>> chosenTerms;
-                    MatchRemainder remainder;
-                    std::optional<MatchRemainder> chosenRemainder;
-                    matchFrom(
-                        context,
-                        work,
-                        0,
-                        bind,
-                        bound,
-                        &matchedWaits,
-                        &matchedTerms,
-                        !ordered_,
-                        [&] {
-                            if (!chosen &&
-                                (!rule.when || rule.when(Match{*this, node, bind, remainder}))) {
-                                chosen          = bind;
-                                chosenWaits     = matchedWaits;
-                                chosenTerms     = matchedTerms;
-                                chosenRemainder = remainder;
-                                return true;
-                            }
-                            return false;
-                        },
-                        &remainder);
-                    if (!chosen) {
+                    entry.matches.push_back(std::move(*found));
+                }
+                if (!entry.matches.empty()) {
+                    plan.push_back(std::move(entry));
+                }
+            }
+            // The apply pass: the collected matches in the order the collection found them, each
+            // re-checked against the draft as it stands now -- the applications before it may have
+            // changed the terms it read -- and skipped, for a later round to find again, when it
+            // does not hold any more (rewrite design, one round). A match that is applied ends its
+            // root, as the first match that applied always did.
+            for (RootCandidates &entry : plan) {
+                if (!draft_.alive(entry.node)) {
+                    continue;
+                }
+                const gc_node_ref_t node                       = entry.node;
+                matchPerms_                                    = draft_.header(node)->permissions;
+                const camel::core::sem::PermissionMask context = contextOf(node);
+                for (RootMatch &match : entry.matches) {
+                    const Rule &rule = *match.rule;
+                    // The re-check: the same rule, matched again at the same root. What it
+                    // binds now is what the application uses -- the applications before it may
+                    // have changed the terms its left side reads -- and a rule that does not
+                    // match any more is skipped, for a later round to find whatever is there then.
+                    const std::optional<RootMatch> again = matchRuleAt(node, context, rule);
+                    if (!again) {
                         continue;
                     }
                     // The caller selects which local deletion guards veto discarded bindings.
                     // Matching, numeric permissions and structural repair remain independent.
-                    if (dropsProtected(rule, *chosen, chosenRemainder.value_or(MatchRemainder{}))) {
+                    if (dropsProtected(rule, again->bind, again->remainder)) {
                         continue;
                     }
+                    const std::vector<gc_node_ref_t> &chosen{again->bind};
+                    const std::vector<gc_node_ref_t> &chosenWaits{again->waits};
+                    const std::vector<gc_node_ref_t> &chosenTerms{again->terms};
+                    const MatchRemainder &chosenRemainder{again->remainder};
                     const auto *h = draft_.header(node);
                     DraftNodeInit base;
                     base.dataType              = h->dataType;
@@ -325,10 +437,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     const ApplicationMark mark = markApplication();
                     gc_node_ref_t made         = kInvalidNodeRef;
                     try {
-                        made = build(
-                            rule.rhs,
-                            Match{*this, node, *chosen, chosenRemainder.value_or(MatchRemainder{})},
-                            base);
+                        made = build(rule.rhs, Match{*this, node, chosen, chosenRemainder}, base);
                     } catch (const RuleSkipped &) {
                         // The right side was abandoned partway through building it (a constant of the
                         // rule faults): one application is all or nothing, so what it had already made
@@ -345,8 +454,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     // sound whatever the node is ordered after, but the engine must not move the
                     // computation across an effect, so the writing that replaces it waits for all of
                     // them (design principles 3.3, 3.4).
-                    const std::vector<gc_node_ref_t> waits =
-                        chosenWaits.value_or(std::vector<gc_node_ref_t>{});
+                    const std::vector<gc_node_ref_t> &waits = chosenWaits;
                     // A node that already existed cannot be made to wait without risking a cycle.
                     if (!waits.empty() && made < before) {
                         abandonApplication(mark);
@@ -364,7 +472,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                         step->round  = stats.rounds;
                         step->matched.push_back(node);
                         step->matchedText.push_back(nodeText(transaction(), node));
-                        for (gc_node_ref_t bound : *chosen) {
+                        for (gc_node_ref_t bound : chosen) {
                             if (bound == kInvalidNodeRef ||
                                 std::find(step->matched.begin(), step->matched.end(), bound) !=
                                     step->matched.end()) {
@@ -432,8 +540,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     // plain unread-node one and no guard is asked about it: what a rewrite erases
                     // is the pass's to decide (design principles :684).
                     {
-                        const std::vector<gc_node_ref_t> leftSide =
-                            chosenTerms.value_or(std::vector<gc_node_ref_t>{});
+                        const std::vector<gc_node_ref_t> &leftSide = chosenTerms;
                         const auto sitsInLeftSide = [&](gc_node_ref_t at) {
                             return at == node || std::find(leftSide.begin(), leftSide.end(), at) !=
                                                      leftSide.end();
@@ -455,21 +562,31 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                             draft_.closeChainOver(inside);
                         }
                     }
+                    erasedHere.clear();
                     eraseUnused(node, recorded);
+                    // What the next round has to ask again: the node that took the place, and
+                    // everything this application erased (a statement whose chain was closed moved
+                    // its neighbours' waits). `markDirty` closes that upwards over the readers.
+                    markDirty(made);
+                    for (gc_node_ref_t erased : erasedHere) {
+                        markDirty(erased);
+                    }
                     if (log != nullptr) {
                         log->push_back(std::move(*step));
                     }
                     break;
                 }
             }
-            // The nodes this round made answered no rule before they existed. Their ids are larger
-            // than every id the walk has, so appending them keeps the list ascending, and the next
-            // round visits them where walking every slot would have reached them.
-            for (gc_node_ref_t node = slots; node < draft_.nodeSlotCount(); ++node) {
-                if (answersARule(node)) {
-                    candidates.push_back(node);
+            // The next round's roots: the dirty nodes that can be a rule's root, ascending. A node
+            // the walk would have reached and found nothing to do with is not listed again -- its
+            // terms did not move, so its answer did not either.
+            pending.clear();
+            for (gc_node_ref_t at = 0; at < dirty.size(); ++at) {
+                if (dirty[at] != 0 && answersARule(at)) {
+                    pending.push_back(at);
                 }
             }
+            std::fill(dirty.begin(), dirty.end(), 0);
             if (appliedInRound == 0) {
                 stats.fixpoint = true;
                 break;

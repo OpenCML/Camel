@@ -1,0 +1,42 @@
+/**
+ * A map is one iteration space, walked the same way by `for` and by `each` (design principles
+ * 3.10, 11.3): both resolve it through its `__iter__`, which answers the `(key, value)` pairs in
+ * key order, and the builder asks one function for the elements either of them walks. So one map
+ * walked both ways answers the same pairs, for the empty map too. A row prints both answers and
+ * whether they are equal, so the equality is read from text that is the assertion.
+ */
+func walked_by_for(m: Map<string, int>) => (string, int)[] {
+    let out: (string, int)[] = loop acc = [] for p in m do acc->append<p>
+    return out
+}
+
+func walked_by_each(m: Map<string, int>) => (string, int)[] {
+    return each for p in m do p
+}
+
+func keys_by_for(m: Map<string, int>) => string[] {
+    let out: string[] = loop acc = [] for p in m do acc->append<p.0>
+    return out
+}
+
+func keys_by_each(m: Map<string, int>) => string[] {
+    return each for p in m do p.0
+}
+
+func keys_above_one_by_for(m: Map<string, int>) => string[] {
+    let out: string[] = loop acc = [] for p in m do if p.1 > 1 then acc->append<p.0> else acc
+    return out
+}
+
+func keys_above_one_by_each(m: Map<string, int>) => string[] {
+    return each for p in m if p.1 > 1 do p.0
+}
+
+func main() sync {
+    let m = [('b', 2), ('a', 1), ('c', 3)] as Map<string, int>
+    let empty = [] as Map<string, int>
+    println(len(walked_by_for(m)), walked_by_for(m) == walked_by_each(m))
+    println(keys_by_for(m), keys_by_each(m), keys_by_for(m) == keys_by_each(m))
+    println(keys_above_one_by_for(m), keys_above_one_by_each(m), keys_above_one_by_for(m) == keys_above_one_by_each(m))
+    println(len(walked_by_for(empty)), walked_by_for(empty) == walked_by_each(empty))
+}

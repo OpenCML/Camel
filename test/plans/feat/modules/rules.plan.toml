@@ -1938,4 +1938,32 @@ args = ["${case}", "std::cxx::saturate", "rewrite::extract cost=rules::nodes", "
 expect_exit = 0
 expect_stdout_exact = "true\n"
 timeout_ms = 20000
+[[tests]]
+name = "rules.abandoned_match_alone"
+desc = "faulting alone: the rule matches x + 0 and abandons the application, so nothing is rewritten and the program prints what it printed."
+kind = "behavior"
+case = "../../../cases/modules/rules/abandoned_match_target.cml"
+args = ["${case}", "abandoned_match::measure_faulting", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["faulting rewrites 0\n3\n"]
+timeout_ms = 10000
 
+[[tests]]
+name = "rules.abandoned_match_baseline_zero"
+desc = "zero alone: the baseline, x + 0 becomes x, one rewrite."
+kind = "behavior"
+case = "../../../cases/modules/rules/abandoned_match_target.cml"
+args = ["${case}", "abandoned_match::measure_zero", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["zero rewrites 1\n3\n"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.abandoned_match_tries_the_next_rule_at_the_root"
+desc = "faulting, zero: the abandoned match does not stop the root, so the next rule applies and the run reports one rewrite; an implementation that skipped the root after the abandoned match reports none."
+kind = "behavior"
+case = "../../../cases/modules/rules/abandoned_match_target.cml"
+args = ["${case}", "abandoned_match::measure_faulting_then_zero", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["faulting_zero rewrites 1\n3\n"]
+timeout_ms = 10000

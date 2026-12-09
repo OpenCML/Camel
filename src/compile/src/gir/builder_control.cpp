@@ -4763,6 +4763,11 @@ node_handle_t Builder::buildCollectedLoop(
     // a value comparison cannot see. A one-round join hands the round's result on the same way, and
     // a round the condition drops hands on what it started with.
     node_handle_t statePort = nullptr;
+    // The rounds' next state, as the appends this builder made for it: a program-written loop's
+    // body *is* its state's next value, so a walk from the body's value finds the appends; a
+    // repetition's body hands a pack back (the state's next value is one element of a `:op/fill`),
+    // so the nodes are named where they are made and the same decision reads them.
+    std::vector<node_handle_t> stateAppends;
     arm_ptr_t loopBody;
     {
         ExpectedValueScope partScope(expectedValueType_, nullptr);
@@ -4774,6 +4779,7 @@ node_handle_t Builder::buildCollectedLoop(
                 return coerceTo(round, loopType, gct->eachBody());
             }
             node_handle_t appended = currGraph_->addOperNode(loopType, appendArrayOper());
+            stateAppends.push_back(appended);
             linkNodes(LinkType::Norm, state, appended);
             linkNodes(LinkType::With, round, appended);
             // The node is `append` by the id it was made with, and the collection recogniser reads
@@ -4931,6 +4937,20 @@ node_handle_t Builder::buildCollectedLoop(
         currGraph_->transaction().edit().setNodeAttrs(
             static_cast<runtime::gc_node_ref_t>(nodeIdOf(loopNode)),
             attrs);
+    }
+    // An append to the loop's state is the loop's own, whichever way the append was written: a
+    // `->append<v>` in a body the program wrote and the append this builder makes for a
+    // repetition are the same call on the same state, and the rule that decides whether the round
+    // may write it in place asks the nodes -- the state the append's input is, the copies it would
+    // overwrite, the arms that hand it on -- not who made them. The body's value is a pack here,
+    // so the round's next values are named where they were made; the judgement is the same one
+    // (markLoopStateInPlaceOne) and the port is the state's, at index one (the element is zero).
+    if (!oneRound && !stateAppends.empty()) {
+        std::vector<node_handle_t> initialState{initial};
+        markLoopStateInPlaceOne(loopBody, gct, initialState, 0, stateAppends, stateAppends, 1);
+        if (!initialState.empty() && initialState.front() != nullptr) {
+            initial = initialState.front();
+        }
     }
     linkNodes(LinkType::Norm, sequence, loopNode);
     linkNodes(LinkType::Norm, initial, loopNode);
@@ -5234,11 +5254,16 @@ void Builder::markLoopStateInPlaceOne(
         std::string form; // the URI of the form the loop owns the state with
     };
     const auto formOf = [&](node_handle_t node) -> std::optional<Update> {
-        const oper_idx_ptr_t *op = nodeGraphOf(node)->operTarget(node);
-        if (op == nullptr) {
+        // The operator is asked of the node's payload (`operIdOf`), which is the one place it is
+        // read: the table holds the declaration this builder resolved, and an append written by
+        // id alone -- a repetition's, which no call of the program resolved -- has none there.
+        // Asking the table first answered the repetition's append "not an update" while the same
+        // call written by hand was one, and the two are the same append on the same state.
+        const camel::core::OperId oper = operIdOf(node);
+        if (oper == camel::core::kNoOper) {
             return std::nullopt;
         }
-        const auto uri = table.inPlaceForm((*op)->uri());
+        const auto uri = table.inPlaceForm(table.uri(oper));
         if (!uri.has_value()) {
             return std::nullopt;
         }
