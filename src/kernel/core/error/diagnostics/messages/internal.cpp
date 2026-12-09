@@ -14,14 +14,6 @@ namespace camel::core::error {
 const std::unordered_map<InternalDiag, DiagInfo> &getInternalDiagInfoMap() {
     static const std::unordered_map<InternalDiag, DiagInfo> infoMap = {
         {
-            InternalDiag::KernelNotInstalled,
-            {
-                "KernelNotInstalled",
-                "This process has no kernel installed: a host calls camel::boot() before it builds a context.",
-                "The kernel's registrations are not in place, so a module cannot be built. The host starts with camel::boot(), or with camel_install_kernel() when it needs nothing else.",
-            },
-        },
-        {
             InternalDiag::KernelHasNoCompiler,
             {
                 "KernelHasNoCompiler",

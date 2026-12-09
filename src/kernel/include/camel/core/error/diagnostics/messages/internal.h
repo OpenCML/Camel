@@ -17,7 +17,6 @@
 namespace camel::core::error {
 
 enum class InternalDiag : uint32_t {
-    KernelNotInstalled   = 0x000001,
     KernelHasNoCompiler  = 0x000002,
     UnknownInternalError = 0x000000,
 };

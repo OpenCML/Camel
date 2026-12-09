@@ -18,11 +18,17 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/module/source_loader.h"
+#include "camel/core/module/userdef.h"
+#include "camel/execute/compiler_service.h"
 #include "camel/init.h"
 #include "camel/runtime/install.h"
+#include "camel/std/install.h"
 
+#include <atomic>
 #include <iostream>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -52,6 +58,70 @@ int useRuntime(bool installFirst) {
     }
 }
 
+/// The compiler is the third install entry, and it is not part of the kernel: this host installs the
+/// kernel and the standard library, builds a context, and asks for a module written in Camel. The
+/// report is the compiler's own code -- "this process has no compiler" -- and names the entry the
+/// host did not call.
+int useWithoutCompiler(const std::string &modulePath) {
+    camel_install_kernel();
+    camel_install_std();
+    try {
+        auto context = camel::core::context::Context::create(
+            camel::core::context::EntryConfig{}, camel::core::error::DiagsConfig{});
+        auto module = std::make_shared<camel::core::module::UserDefinedModule>(
+            "prog", modulePath, context);
+        module->compile();
+        // The JSON form carries each diagnostic's code, which is what the plan asserts on.
+        module->diagnostics()->dump(std::cout, /*json=*/true);
+        return module->diagnostics()->hasErrors() ? 1 : 0;
+    } catch (camel::core::error::Diagnostic &d) {
+        std::cerr << d.toText() << std::endl;
+        return 1;
+    }
+}
+
+/// Counts the calls to the provider, so that "installed once" is a number and not an impression.
+std::atomic<int> providerCalls{0};
+
+void countedProvider() {
+    providerCalls.fetch_add(1);
+    camel_install_compiler();
+}
+
+/// Two threads ask for the compiler at the same time, with nothing installed yet: the double check
+/// under the loader lock is what makes the provider run once, and both callers see one loader.
+int useConcurrentInstall() {
+    camel::boot();
+    camel::core::module::setCompilerProvider(&countedProvider);
+    std::atomic<bool> go{false};
+    bool firstLoader = false;
+    bool secondLoader = false;
+    std::thread first([&] {
+        while (!go.load(std::memory_order_acquire)) {
+        }
+        firstLoader = camel::core::module::installCompilerIfNeeded();
+    });
+    std::thread second([&] {
+        while (!go.load(std::memory_order_acquire)) {
+        }
+        secondLoader = camel::core::module::installCompilerIfNeeded();
+    });
+    go.store(true, std::memory_order_release);
+    first.join();
+    second.join();
+
+    const auto *service = camel::execute::detail::compilerService();
+    std::cout << "provider calls: " << providerCalls.load() << "\n";
+    std::cout << "first caller: " << (firstLoader ? "installed" : "missing") << "\n";
+    std::cout << "second caller: " << (secondLoader ? "installed" : "missing") << "\n";
+    std::cout << "service: " << (service != nullptr && service->complete() ? "whole" : "absent")
+              << "\n";
+    return (providerCalls.load() == 1 && firstLoader && secondLoader && service != nullptr &&
+            service->complete())
+               ? 0
+               : 1;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -61,6 +131,10 @@ int main(int argc, char **argv) {
         const std::string argument = argv[i];
         if (argument == "--install") {
             installFirst = true;
+        } else if (argument == "--without-compiler" && i + 1 < argc) {
+            return useWithoutCompiler(argv[++i]);
+        } else if (argument == "--concurrent-install") {
+            return useConcurrentInstall();
         } else {
             std::cerr << "camel-installcheck: unknown argument '" << argument << "'\n";
             return 2;

@@ -72,14 +72,11 @@ UserDefinedModule::UserDefinedModule(
         diagnostics_->setConfig(context_->diagConfig());
     }
     if (!kernelInstalled()) {
-        // A host that installed nothing reaches this before it can be told anything else: say so
-        // here and leave the module unbuilt, rather than importing from an empty registry.
-        diagnostics_->of(InternalDiag::KernelNotInstalled)
-            .commit(
-                std::format(
-                    "the process has no kernel installed, so the module '{}' cannot be built: call "
-                    "camel::boot() before a context is built",
-                    name_.empty() ? std::string("<entry>") : name_));
+        // The state `Context::create` refuses, seen from the one place that asks again: this
+        // process never called `camel::boot()`. One code and one sentence for it, whether it is
+        // noticed while a context is made or while a module is built; the module is left unbuilt
+        // rather than importing from an empty registry.
+        diagnostics_->of(SemanticDiag::RuntimeNotInstalled).commit();
         return;
     }
     // Automatically import the built-in module

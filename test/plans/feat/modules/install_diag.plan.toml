@@ -23,7 +23,7 @@ args = []
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RuntimeNotInstalled"
 expect_diagnostic_code = "0x03000235"
-expect_stderr_contains = ["The runtime of this process was not installed", "a host calls camel::boot() at startup"]
+expect_stderr_contains = ["The runtime of this process was not installed", "a host calls camel::boot() at startup", "there is no globals module for a program's names to be imported from"]
 expect_output_not_contains = ["terminate", "Assertion", "Segmentation", "SIGSEGV", "bad_optional_access"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
@@ -54,3 +54,33 @@ args = ["${case}", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["PASS one 'compiler_load' row"]
 timeout_ms = 60000
+# Two things a host can do wrong with the install entries, each read from its own side: no
+# compiler (kernel and standard library installed, a module written in Camel asked for) and two
+# threads asking for the compiler at the same moment. A host that installed nothing at all is the
+# first case of this plan, which reads the report `Context::create` gives it. The reports are the
+# catalogue's own codes, so a case that passed because something else failed cannot pass here.
+
+[[tests]]
+name = "install_diag.a_host_without_the_compiler_reports_it"
+desc = "A host installs the kernel and the standard library, builds a context and asks for a module written in Camel: the report is `InternalDiag::KernelHasNoCompiler` and names the entry the host did not call, rather than the compiler's generic internal-error code."
+kind = "negative"
+tool = "camel-installcheck"
+case = "../../../../test/tools/installcheck/main.cpp"
+args = ["--without-compiler", "test/cases/modules/install_diag/hello.cml"]
+expect_exit = 1
+expect_stdout_contains = ["\"code\":\"0x00000002\"", "has no compiler", "camel::boot()"]
+expect_output_not_contains = ["terminate", "Assertion", "Segmentation", "SIGSEGV"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 30000
+
+[[tests]]
+name = "install_diag.two_threads_install_the_compiler_once"
+desc = "Two threads ask for the compiler at the same moment with nothing installed: the provider runs once, both callers find it installed, and the service they find is whole. The count is read from the provider itself, not inferred from the absence of a crash."
+kind = "behavior"
+tool = "camel-installcheck"
+case = "../../../../test/tools/installcheck/main.cpp"
+args = ["--concurrent-install"]
+expect_exit = 0
+expect_stdout_contains = ["provider calls: 1", "first caller: installed", "second caller: installed", "service: whole"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 30000
