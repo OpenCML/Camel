@@ -1,0 +1,17 @@
+// The rounds of an `each` at eight threads are run in blocks on the pool. A block makes its own
+// frame: the values a round *reads* and does not bind are copied in from the frame the repetition
+// is in, while the values the round binds itself -- the element, the element's place when the body
+// declares one -- are written by the round. The four shapes below put a value on both sides of
+// that line, one shape each.
+func main() sync {
+    let k = 7
+    // Reads `k` from the frame the repetition is in; binds `i`.
+    println(each for i in 0..8 do i + k)
+    // The condition reads `k` and binds `i`.
+    println(each for i in 0..8 if i > k do i)
+    // The element is an array's; the body reads `k` beside it.
+    println(each for x in [10, 20, 30] do x + k)
+    // An inner repetition inside an outer round: the inner round's element belongs to the inner
+    // repetition, while `i` belongs to the outer one and is read by the inner body.
+    println(each for i in 0..4 do each for j in 0..3 do i * 10 + j)
+}

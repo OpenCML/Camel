@@ -1018,3 +1018,17 @@ expect_exit = 0
 expect_stdout_exact = "A\n7\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "each_block_frame_carries_reads"
+desc = "At `-t 8` the rounds of an `each` run in blocks on the pool, and each block's frame carries what its rounds read and not the slots a round binds itself. Four shapes put a value on both sides of that line -- a body reading a local of the enclosing frame, a condition reading one, an array element read beside one, and an inner repetition whose body reads the outer round's element -- and the values are the ones the same program gives when the rounds run one at a time. Judged on the Debug build, whose pool marks a slot never written and whose frame refuses to read one, so a carry that copied a round's own port is a message here rather than a stale value elsewhere."
+kind = "behavior"
+case = "../../../cases/para/core/each_block_frame_carries_reads.cml"
+args = ["-t", "8", "${case}", "std::prl"]
+cores = 8
+build = ["debug"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "[7, 8, 9, 10, 11, 12, 13, 14]\n[]\n[17, 27, 37]\n[[0, 1, 2], [10, 11, 12], [20, 21, 22], [30, 31, 32]]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
