@@ -370,7 +370,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     void statsBegin();
     void statsNoteGraph(camel::runtime::GCGraph *graph, size_t pc);
     void statsNoteCompiled(size_t pc);
-    bool statsWrite();
+    void statsWrite();
 
     // The settings this pass was made with, kept whole: the reading below prints the run's own,
     // and a build without a native code generator has no jitConfig_ to ask for the call count.
