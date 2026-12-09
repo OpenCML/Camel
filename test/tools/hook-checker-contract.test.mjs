@@ -19,6 +19,14 @@
  * the checker was given. The split is deliberate: the wrapper may hold no rule of its own, and
  * `scripts/check-hook-delegation.mjs` is the gate that keeps it to one line.
  *
+ * Two checkers are started by that one push, and both are asserted: the process traces a commit adds
+ * (`--root <tree> --range <base>..<tip>`) and the plan entries a batch removes or renames without a
+ * row (`--before <base> --after <tip>`). They read one range from two sides, so the assertion that
+ * they were given the same range is what a hole in one of them shows up as. The develop line is read
+ * too: the same two checks run there and the run then stops on the develop lock, which this fixture
+ * has no setting for -- the order is the point, because that branch is the one with work after the
+ * checks.
+ *
  * Why a throwaway repository instead of this tree: the checker read over this tree reads thousands
  * of files and judges them by a rule the tree is still being brought up to, so a run of it here
  * would be slow and red for reasons this file does not measure. The fixture's `src/` is clean and
@@ -59,6 +67,7 @@ const defaultHook = path.join(treeRoot, '.husky', 'pre-push');
 const defaultSource = path.join(treeRoot, 'scripts', 'hooks', 'pre-push');
 const checkerFile = path.join(treeRoot, 'scripts', 'check-process-traces.mjs');
 const checkerName = 'check-process-traces.mjs';
+const movedCheckerName = 'check-moved-entries.mjs';
 const zeros = '0'.repeat(40);
 const branch = 'refs/heads/a-branch-this-fixture-never-sends';
 const url = 'https://github.com/OpenCML/Camel.git';
@@ -180,20 +189,29 @@ function buildFixture(hookSource, sourceText) {
     // relaxation names a check that cannot run here, and the run goes on with a warning. The
     // process-trace check is not in this list: it is the one under measurement.
     write(dir, 'scripts/hooks/relaxed', 'work-panel\njs-syntax\n');
+    // The two checkers a push to the project's remote starts: the process traces a commit adds, and
+    // the plan entries a batch removes or renames without a row. Each is stood in for at the name the
+    // hook calls, and each stand-in runs the real one from `checker-real/`, so one run gives both
+    // readings: the arguments the hook passed, and whether the checker accepted them.
     write(
         dir,
         'scripts/check-process-traces.mjs',
         standIn(recordPath, path.join(dir, 'checker-real', 'check-process-traces.mjs')),
     );
-    // The checker answers with the names beside it: `./lib/child-process.mjs` for the one spawn it
-    // makes and `./process-traces-published.mjs` for the ledger it reads. They are copied at the
-    // position the name gives, and not into the fixture's `scripts/`, because the stand-in is what
-    // the fixture's `scripts/check-process-traces.mjs` has to be.
-    fs.cpSync(path.join(scripts, 'lib'), path.join(dir, 'checker-real', 'lib'), { recursive: true });
-    fs.copyFileSync(
-        path.join(scripts, 'process-traces-published.mjs'),
-        path.join(dir, 'checker-real', 'process-traces-published.mjs'),
+    write(
+        dir,
+        'scripts/check-moved-entries.mjs',
+        standIn(recordPath, path.join(dir, 'checker-real', 'check-moved-entries.mjs')),
     );
+    // The checkers answer with the names beside them (`./lib/child-process.mjs`, `./lib/plan-scope.mjs`,
+    // `./process-traces-published.mjs`), so the real `scripts/` tree is copied whole into
+    // `checker-real/`: a checker that stops at a missing module is read by the hook as a refusal, and
+    // that refusal would be this fixture's, not the contract's.
+    fs.cpSync(scripts, path.join(dir, 'checker-real'), { recursive: true });
+    // The ledger names commits of this tree, and the reader refuses a name its own repository does
+    // not have -- in a fixture with no such history that is the reader's other answer, not the
+    // contract this file measures.
+    fs.rmSync(path.join(dir, 'checker-real', 'process-traces-published.txt'), { force: true });
     // `scripts/headers.mjs` imports `../test/tools/runner-output.mjs`, so the fixture carries the
     // tools directory too: a checker that stops at a missing module is read by the hook as a refusal
     // of the header rule, and that refusal would be this fixture's, not the contract's.
@@ -237,9 +255,41 @@ function asKey(one, base) {
     return resolved.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 }
 
+// husky's dispatcher starts the hook as `sh -e`, and the line it prints when the hook fails is that
+// dispatcher's; the same flag is used here, or a hook whose first command fails would run on and
+// this file would measure a state a real push never reaches.
+function runHook(dir, ref, sha, shell) {
+    const refLine = `${ref} ${sha} ${ref} ${zeros}\n`;
+    try {
+        return {
+            status: 0,
+            output: execFileSync(shell.sh, ['-e', '.husky/pre-push', 'origin', url], {
+                cwd: dir,
+                env: hookEnv(shell.root),
+                input: refLine,
+                encoding: 'utf8',
+            }),
+        };
+    } catch (error) {
+        return {
+            status: typeof error.status === 'number' ? error.status : -1,
+            output: `${error.stdout ?? ''}${error.stderr ?? ''}`,
+        };
+    }
+}
+
+function readRecord(recordPath) {
+    if (!fs.existsSync(recordPath)) return [];
+    return fs
+        .readFileSync(recordPath, 'utf8')
+        .split('\n')
+        .filter((line) => line.trim())
+        .map((line) => JSON.parse(line));
+}
+
 function measure(hookSource, sourceText, shell) {
     const { dir, recordPath, sha } = buildFixture(hookSource, sourceText);
-    const readings = { dir, recordPath, entries: [] };
+    const readings = { dir, recordPath, entries: [], developEntries: [] };
     let removed = false;
     let removeError = '';
     try {
@@ -247,28 +297,18 @@ function measure(hookSource, sourceText, shell) {
             cwd: dir,
             encoding: 'utf8',
         }).trim();
-        // husky's dispatcher starts the hook as `sh -e`, and the line it prints when the hook fails
-        // is that dispatcher's; the same flag is used here, or a hook whose first command fails
-        // would run on and this file would measure a state a real push never reaches.
-        const refLine = `${branch} ${sha} ${branch} ${zeros}\n`;
-        try {
-            readings.hookOutput = execFileSync(
-                shell.sh,
-                ['-e', '.husky/pre-push', 'origin', url],
-                { cwd: dir, env: hookEnv(shell.root), input: refLine, encoding: 'utf8' },
-            );
-            readings.hookStatus = 0;
-        } catch (error) {
-            readings.hookStatus = typeof error.status === 'number' ? error.status : -1;
-            readings.hookOutput = `${error.stdout ?? ''}${error.stderr ?? ''}`;
-        }
-        if (fs.existsSync(recordPath)) {
-            readings.entries = fs
-                .readFileSync(recordPath, 'utf8')
-                .split('\n')
-                .filter((line) => line.trim())
-                .map((line) => JSON.parse(line));
-        }
+        const pushed = runHook(dir, branch, sha, shell);
+        readings.hookStatus = pushed.status;
+        readings.hookOutput = pushed.output;
+        readings.entries = readRecord(recordPath);
+        // The develop push is the other line the same hook is responsible for, and the two checks
+        // above exist for both. Read in its own record: the same commit is pushed, so an argument
+        // list cannot tell the two runs apart and a shared record would read them as one.
+        fs.rmSync(recordPath, { force: true });
+        const develop = runHook(dir, 'refs/heads/develop', sha, shell);
+        readings.developStatus = develop.status;
+        readings.developOutput = develop.output;
+        readings.developEntries = readRecord(recordPath);
     } finally {
         try {
             fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
@@ -343,6 +383,9 @@ try {
     cannotRead(`the fixture could not be read: ${error.message}`);
 }
 const calls = readings.entries.filter((entry) => String(entry.argv?.[0] ?? '').endsWith(checkerName));
+const movedCalls = readings.entries.filter((entry) =>
+    String(entry.argv?.[0] ?? '').endsWith(movedCheckerName),
+);
 for (const entry of readings.entries) {
     console.log(`  call  node ${entry.argv.join(' ')}  (exit ${entry.status})`);
 }
@@ -400,6 +443,58 @@ check(
     'a push from this tree would go through',
     readings.hookStatus === 0,
     `the hook exited ${readings.hookStatus}: ${`${readings.hookOutput}`.trim()}`,
+);
+
+// The second checker the same push starts. It is handed a different pair of words -- the base the
+// push is read from and the tip it brings -- and no `--root`, so it is asserted on those: the same
+// range the trace checker was given, read the same way.
+function rangeOf(entry) {
+    const args = Array.isArray(entry.argv) ? entry.argv : [];
+    const at = args.indexOf('--before');
+    const after = args.indexOf('--after');
+    if (at < 0 || after < 0) return undefined;
+    return { before: args[at + 1], after: args[after + 1] };
+}
+const movedRanges = movedCalls.map(rangeOf);
+check(
+    'the hook reaches the entry map too',
+    movedCalls.length > 0,
+    `no call to ${movedCheckerName} was recorded (${readings.entries.length} node script(s) started)`,
+);
+check(
+    'and the two checkers are asked about the same range',
+    movedCalls.length > 0 &&
+        movedRanges.every((one) => one !== undefined) &&
+        calls.every((entry) => {
+            const range = (String(entry.argv?.[entry.argv.indexOf('--range') + 1] ?? '') || '').split('..');
+            return (
+                range.length === 2 &&
+                movedRanges.every((one) => one.before === range[0] && one.after === range[1])
+            );
+        }),
+    `the trace checker was given ${calls.map((entry) => entry.argv?.[entry.argv.indexOf('--range') + 1]).join(', ') || '(nothing)'}; ` +
+        `the map checker was given ${movedRanges.map((one) => `${one?.before}..${one?.after}`).join(', ') || '(nothing)'}`,
+);
+
+// The develop line runs the same two checks first and then the develop lock, which this fixture has
+// no setting for. The assertion is that order: both checkers start, and the run stops on the
+// setting -- not on a trace or a moved entry. This is the branch of the hook the placement fix could
+// have broken, because it is the branch that already had work after the checks.
+const developReads = readings.developEntries.some((entry) =>
+    String(entry.argv?.[0] ?? '').endsWith(checkerName),
+);
+const developReadsMap = readings.developEntries.some((entry) =>
+    String(entry.argv?.[0] ?? '').endsWith(movedCheckerName),
+);
+check(
+    'a develop push is read the same way, then the develop lock answers',
+    developReads &&
+        developReadsMap &&
+        readings.developStatus !== 0 &&
+        /camel-gate\.local\.json/.test(readings.developOutput) &&
+        !/process traces in |moved-entries: .*refused/.test(readings.developOutput),
+    `the develop run exited ${readings.developStatus} with ${readings.developEntries.length} call(s): ` +
+        `${`${readings.developOutput}`.trim().split(/\r?\n/).slice(-4).join(' / ')}`,
 );
 check(
     'the fixture left nothing behind',
