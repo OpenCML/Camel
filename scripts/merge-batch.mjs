@@ -200,7 +200,7 @@ const UNBUILT_HOST_SKIP =
 
 // Why the whole generated-file step is not run: it regenerates files from the tree, and the part of
 // the tree that decides their content is the generators themselves and what they load.
-const NO_GENERATOR_SKIP = 'the batch changes no generator script and nothing a generator loads, so no generated file can have gone stale for a reason it brought'
+const NO_GENERATOR_SKIP = 'the batch changes no generator script, nothing a generator loads and no declared input of a generated file, so no generated file can have gone stale for a reason it brought'
 
 // What the run knows about its batch once the lanes are merged, so that a stop later on can say, in
 // the result line, which lane it blames. Null until then.
@@ -1784,6 +1784,8 @@ function main() {
     const buildSkipped = merged.length > 0 && !pagesOnly && buildHits.length === 0
     const generatorReading = pagesOnly ? { files: [], unreadable: [] } : generatorTouch(batchFiles, seat)
     const generatorsTouched = pagesOnly || generatorReading.files.length > 0
+    // A host entry whose declared inputs the batch changed is regenerated even when the batch is not built: it runs on the install this tree was built for.
+    const hostInputHit = (generatorReading.inputHits ?? []).some((one) => one.host)
     const unreadableText = (unreadable) => unreadable.map((one) => `${one.file} (${one.reason})`).join(', ')
     if (pagesOnly) {
         process.stdout.write(`merge-batch: the batch changes only pages and internal records (${batchFiles.length} file(s)); landing it as a documentation merge -- nothing is built and no plan is read\n`)
@@ -1889,7 +1891,7 @@ function main() {
             baseSha,
             tip,
             [],
-            pagesOnly ? PAGES_ONLY_HOST_SKIP : buildSkipped ? UNBUILT_HOST_SKIP : '',
+            pagesOnly ? PAGES_ONLY_HOST_SKIP : buildSkipped && !hostInputHit ? UNBUILT_HOST_SKIP : '',
             formatted,
             buildSkipped && !generatorsTouched ? NO_GENERATOR_SKIP : '',
         )
@@ -2059,7 +2061,7 @@ function main() {
                         landed,
                         landed,
                         arrivalGenerated,
-                        pagesOnly ? PAGES_ONLY_HOST_SKIP : buildSkipped ? UNBUILT_HOST_SKIP : '',
+                        pagesOnly ? PAGES_ONLY_HOST_SKIP : buildSkipped && !hostInputHit ? UNBUILT_HOST_SKIP : '',
                         [],
                         buildSkipped && !generatorsTouched && arrivalGenerated.length === 0 ? NO_GENERATOR_SKIP : '',
                     )

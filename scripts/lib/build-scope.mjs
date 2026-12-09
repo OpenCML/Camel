@@ -160,7 +160,13 @@ export function generatorPaths(root) {
         list = []
     }
     const scripts = new Set()
+    const inputs = []
     for (const one of list) {
+        // `inputs` is the entry's own statement of the data it is generated from: a changed path that
+        // matches one of its globs can make the file stale though no generator script changed.
+        if (typeof one.file === 'string' && Array.isArray(one.inputs)) {
+            for (const glob of one.inputs) if (typeof glob === 'string') inputs.push({ entry: one.file, host: one.host === true, glob, pattern: globPattern(glob) })
+        }
         // A file on the list that the batch itself changed is checked here too: a lane is not supposed
         // to write one, and if it did the step is what puts it back.
         if (typeof one.file === 'string') set.add(one.file)
@@ -173,18 +179,43 @@ export function generatorPaths(root) {
         set.add(one)
         for (const loaded of scriptClosure(root, [one]).files) set.add(loaded)
     }
-    const reading = { files: set, unreadable }
+    const reading = { files: set, inputs, unreadable }
     generatorSets.set(key, reading)
     return reading
 }
 
+/** A glob over repository-relative paths as a RegExp: `**` crosses directories, `*` and `?` stay inside one. */
+export function globPattern(glob) {
+    let out = ''
+    for (let i = 0; i < glob.length; i++) {
+        const c = glob[i]
+        if (c === '*' && glob[i + 1] === '*') {
+            i += 1
+            if (glob[i + 1] === '/') {
+                i += 1
+                out += '(?:.*/)?'
+            } else out += '.*'
+        } else if (c === '*') out += '[^/]*'
+        else if (c === '?') out += '[^/]'
+        else out += c.replace(/[.+^$|(){}[\]\\]/g, '\\$&')
+    }
+    return new RegExp(`^${out}$`)
+}
+
 /**
- * The changed files that are a generator or something a generator loads. Empty means the generated
- * files cannot have gone stale for a reason this batch brought -- the step may be skipped. A list
- * that could not be read returns every changed file, with `unreadable` naming the list.
+ * The changed files that are a generator, something a generator loads, or a path an entry names in
+ * its `inputs`. Empty means the generated files cannot have gone stale for a reason this batch
+ * brought -- the step may be skipped. `inputHits` names, for each changed file an entry's `inputs`
+ * matched, the entry it can make stale. A list that could not be read returns every changed file,
+ * with `unreadable` naming the list.
  */
 export function generatorTouch(files, root) {
     const reading = generatorPaths(root)
-    if (reading.unreadable.length > 0) return { files: [...files], unreadable: reading.unreadable }
-    return { files: files.filter((file) => reading.files.has(file)), unreadable: [] }
+    if (reading.unreadable.length > 0) return { files: [...files], inputHits: [], unreadable: reading.unreadable }
+    const inputHits = []
+    for (const file of files) {
+        for (const one of reading.inputs) if (one.pattern.test(file)) inputHits.push({ file, entry: one.entry, host: one.host, glob: one.glob })
+    }
+    const hit = new Set(inputHits.map((one) => one.file))
+    return { files: files.filter((file) => reading.files.has(file) || hit.has(file)), inputHits, unreadable: [] }
 }
