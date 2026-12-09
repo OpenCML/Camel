@@ -1261,7 +1261,7 @@ GCGraph *specializeGraphWithBindings(
 void bindFunctionCall(
     GraphTransaction &transaction, const Function *function,
     std::span<camel::core::type::Type *const> normTypes,
-    std::span<camel::core::type::Type *const> closureTypes) {
+    std::span<camel::core::type::Type *const> closureTypes, bool closureAlreadyBound) {
     // The graph is the transaction's: this helper edits it through the one handle.
     auto &draft = transaction.edit();
     ASSERT(function != nullptr, "bindFunctionCall requires a function.");
@@ -1271,15 +1271,19 @@ void bindFunctionCall(
             draft.closureNodes().begin(),
             draft.closureNodes().end());
         ASSERT(
-            tupleType != nullptr && tupleType->size() == nodes.size(),
+            closureAlreadyBound ? nodes.empty()
+                                : (tupleType != nullptr && tupleType->size() == nodes.size()),
             "Function closure size does not match its graph's closure layout.");
-        for (size_t i = 0; i < nodes.size(); ++i) {
-            const gc_node_ref_t value = draft.materializeStaticValue(
-                closure->get<slot_t>(i),
-                i < closureTypes.size() && closureTypes[i] ? closureTypes[i] : tupleType->typeAt(i),
-                kGCNodeFlagConstant);
-            draft.replaceAllValueUses(nodes[i], value);
-            eraseFormalFromDraft(draft, FormalKind::Closure, nodes[i]);
+        if (!closureAlreadyBound) {
+            for (size_t i = 0; i < nodes.size(); ++i) {
+                const gc_node_ref_t value = draft.materializeStaticValue(
+                    closure->get<slot_t>(i),
+                    i < closureTypes.size() && closureTypes[i] ? closureTypes[i]
+                                                               : tupleType->typeAt(i),
+                    kGCNodeFlagConstant);
+                draft.replaceAllValueUses(nodes[i], value);
+                eraseFormalFromDraft(draft, FormalKind::Closure, nodes[i]);
+            }
         }
     }
     const std::vector<gc_node_ref_t> ports(draft.normPorts().begin(), draft.normPorts().end());

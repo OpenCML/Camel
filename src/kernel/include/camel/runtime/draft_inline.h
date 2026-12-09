@@ -93,6 +93,6 @@ gc_node_ref_t resolveTupleProjection(const GraphDraft &draft, gc_node_ref_t id);
 void bindFunctionCall(
     GraphTransaction &transaction, const ::Function *function,
     std::span<camel::core::type::Type *const> normTypes,
-    std::span<camel::core::type::Type *const> closureTypes = {});
+    std::span<camel::core::type::Type *const> closureTypes = {}, bool closureAlreadyBound = false);
 
 } // namespace camel::runtime
