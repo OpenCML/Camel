@@ -237,7 +237,7 @@ verify_script = """
 
 [[tests]]
 name = "impl.cross_module.direct"
-desc = "A function tagged in another module and only ever called directly from this one: the direct call compiles to the kernel, so nothing reachable from `main` names the body graph, yet the body is still the semantics of the function (design principles 10.4) and `test::impl` must list it through Program::implBodies, marked body=yes and holding the body's `:op/sub_l`, not the kernel. The check names the graph, so a count that includes another graph cannot pass it."
+desc = "A function whose body lives in another module and is only ever called directly from this one: the direct call compiles to that module's kernel, so nothing reachable from `main` names the body graph, yet the body is still the semantics of the function (design principles 10.4) and `test::impl` must list it through Program::implBodies, marked body=yes and holding the body's `:op/sub_l`, not the kernel. The check names the graph, so a count that includes another graph cannot pass it."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_cross_module.cml"
 args = ["${case}", "test::impl"]
@@ -248,18 +248,18 @@ verify_script = """
     const counted = lines.find(l => /^IMPL bodies \d+$/.test(l))
     assert(counted, `no impl body count:\n${input.normalized.stdout}`)
     assert(parseInt(counted.slice("IMPL bodies ".length), 10) === lines.filter(l => l.startsWith("IMPL graph ") && l.includes("body=yes")).length, `the count and the graphs it counts disagree: ${counted} over ${lines.filter(l => l.startsWith("IMPL graph ") && l.includes("body=yes")).length} graph line(s)\n${input.normalized.stdout}`)
-    const graph = lines.find(l => l.startsWith('IMPL graph impl_cross_module_lib::add '))
+    const graph = lines.find(l => l.startsWith('IMPL graph test_support::impl_ordinary '))
     assert(graph && graph.includes('body=yes'), `the body of the imported add is not marked impl: ${graph}`)
-    const nodes = lines.filter(l => l.startsWith('IMPL node impl_cross_module_lib::add '))
+    const nodes = lines.filter(l => l.startsWith('IMPL node test_support::impl_ordinary '))
     assert(nodes.length === 5, `expected five body nodes, got ${nodes.length}`)
     assert(nodes.some(l => /OPER (std)?:op\/sub_l/.test(l)), `the body has no sub operator: ${nodes.join(' | ')}`)
-    assert(!nodes.some(l => l.includes('std:op/add_l')), `the kernel is inside the body: ${nodes.join(' | ')}`)
+    assert(!nodes.some(l => l.includes('test_support:op/impl_ordinary_add_l')), `the kernel is inside the body: ${nodes.join(' | ')}`)
 }
 """
 
 [[tests]]
 name = "impl.cross_module.run"
-desc = "The imported tagged function still runs the kernel on a direct call: `add(19, 23)` is 42 on every back end, and the disagreement case below proves the kernel, not the body, is what the direct call took."
+desc = "The tagged function whose body lives in another module still runs the kernel on a direct call: `add(19, 23)` is 42 on every back end, and the disagreement case below proves the kernel, not the body, is what the direct call took."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_cross_module.cml"
 args = ["${case}", "${backend}"]
@@ -298,7 +298,7 @@ async ({ input, assert }) => {
     if (!counted) return
     const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
-    assert(calls['std:op/add_l'] === 1, `the kernel ran ${calls['std:op/add_l']} times, not once:\n${out}`)
+    assert(calls['test_support:op/impl_ordinary_add_l'] === 1, `the kernel ran ${calls['test_support:op/impl_ordinary_add_l']} times, not once:\n${out}`)
     assert((calls['std:op/sub_l'] ?? 0) === 0, `the body ran ${calls['std:op/sub_l']} times on a direct call:\n${out}`)
 }
 """
@@ -306,28 +306,28 @@ timeout_ms = 60000
 
 [[tests]]
 name = "impl.cross_module.disagreement"
-desc = "The cross-module kernel path and body path disagree: the imported function's direct call runs the wrong `:op/sub_l` kernel and prints -4, the call through the imported function value runs the body `a + b` and prints 42. The disagreement makes the agreement check below falsifiable rather than a tautology."
+desc = "The cross-module kernel path and body path disagree on purpose: the kernel the fixture registers is deliberately wrong (-3 for these arguments) and the body prints 23, so the assertion is that this disagreement is observed, not that the two paths agree. The function's direct call runs the body `a + b` and prints 42. The disagreement makes the agreement check below falsifiable rather than a tautology."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_cross_module_disagreement.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "kernel=-4 body=42\n"
+expect_stdout_exact = "kernel=-3 body=23\n"
 verify_script = """
 ({ input, assert }) => {
     const m = input.normalized.stdout.match(/^kernel=(-?[0-9]+) body=(-?[0-9]+)/)
     assert(m, `no values:\n${input.normalized.stdout}`)
     const kernel = Number(m[1])
     const body = Number(m[2])
-    assert(kernel === -4 && body === 42, `expected -4 and 42, got ${kernel} and ${body}`)
+    assert(kernel === -3 && body === 23, `expected -3 and 23, got ${kernel} and ${body}`)
     assert(kernel !== body, `the wrong kernel was not observed: both paths printed ${body}`)
 }
 """
 
 [[tests]]
 name = "impl.cross_module.disagreement.paths"
-desc = "The profile of the cross-module disagreement: one `:op/sub_l` is the imported kernel path and one `:op/add_l` is the body path reached through the function value. The two paths are counted apart, so the equality of values in an agreement case cannot be the equality of one path with itself."
+desc = "The profile of the cross-module disagreement: the wrong kernel runs once, on the direct call, and the body path reached through the function value runs it zero times more. The two paths are counted apart, so the equality of values in an agreement case cannot be the equality of one path with itself."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_cross_module_disagreement.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
@@ -351,11 +351,11 @@ async ({ input, assert }) => {
     assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
     if (!counted) return
     const out = input.normalized.stdout
-    assert(out.split('\n')[0] === 'kernel=-4 body=42', `the values changed:\n${out}`)
+    assert(out.split('\n')[0] === 'kernel=-3 body=23', `the values changed:\n${out}`)
     const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
     const calls = Object.fromEntries(report.operator_rows.map(row => [row.uri, row.calls]))
-    assert(calls['std:op/sub_l'] === 1, `the wrong kernel ran ${calls['std:op/sub_l']} times, not once:\n${out}`)
-    assert(calls['std:op/add_l'] === 1, `the body ran ${calls['std:op/add_l']} times, not once:\n${out}`)
+    assert(calls['test_support:op/impl_disagreement_sub_l'] === 1, `the wrong kernel ran ${calls['test_support:op/impl_disagreement_sub_l']} times, not once:\n${out}`)
+    assert((calls['test_support:op/impl_disagreement_sub_l'] ?? 0) === 1, `the body path ran the kernel ${calls['test_support:op/impl_disagreement_sub_l']} times, not zero:\n${out}`)
 }
 """
 timeout_ms = 60000

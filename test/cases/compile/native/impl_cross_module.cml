@@ -1,17 +1,20 @@
 /**
- * The cross-module `#impl` case (design principles 10.4). `add` is declared and tagged in
- * `impl_cross_module_lib` with the Camel body `a - (0 - b)`, and this module only ever calls it
- * directly: `add(19, 23)` is one OPER of the `:op/add_l` kernel, and nothing here takes the
- * function's value.
+ * The cross-module `#impl` case: the tagged function's body lives in `test_support` and this
+ * module only ever calls it directly, so `impl_ordinary(19, 23)` is one OPER of that module's
+ * `:op/impl_ordinary_add_l` kernel, and nothing here takes the function's value.
  *
- * The body is still the semantics of `add`, so `test::impl` must list it through
- * `Program::implBodies`. The check is on the body graph by name, so an `IMPL bodies` count that
- * happens to include some other graph does not make the test pass.
+ * A test module has no native side of its own, so it cannot declare the kernel an `#impl` needs;
+ * the body therefore lives in the module that can, which is what "cross-module" means here: the
+ * body and `main` are not in the same module.
+ *
+ * The body is still the semantics of the function, so `test::impl` must list it. The check is on
+ * the body graph by name, so an `IMPL bodies` count that happens to include some other graph does
+ * not make the test pass.
  */
 
-import { add } from impl_cross_module_lib
+import { impl_ordinary } from test_support
 
 func main() sync {
-    let k = add(19, 23)
+    let k = impl_ordinary(19, 23)
     'kernel={}'->format<k>->println
 }
