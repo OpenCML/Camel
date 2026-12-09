@@ -61,11 +61,6 @@ export function redRowKeys(row) {
     return [`${row.plan}\t${row.test}`, `${row.test}\t${toSlashes(String(row.plan_path ?? ''))}`]
 }
 
-/** Whether a red of this run is one a table lists, with no environment entry in the judgement. */
-export function isKnownRed(row, known) {
-    return redRowKeys(row).some((key) => known.has(key))
-}
-
 const isInstant = (text) => typeof text === 'string' && text.trim() !== '' && Number.isFinite(Date.parse(text))
 
 /**

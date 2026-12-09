@@ -123,7 +123,7 @@ pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path . -Plan test/plans/f
 ```
 
 比对用仓外脚本喂 `summary.json`，输出逐名 `IN-TABLE`/`NOT-IN-TABLE` 与 `known/new` 计数；
-`known-reds.mjs` 的 `parseRedTable`/`redRowKeys`/`isKnownRed` 与 merge 读数同一条路径。
+`known-reds.mjs` 的 `parseRedTable`/`redRowKeys`/`verdictOf` 与 merge 读数同一条路径。
 
 ## 不要做
 

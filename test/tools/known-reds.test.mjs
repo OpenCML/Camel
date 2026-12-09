@@ -19,6 +19,7 @@
  */
 
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from '../../scripts/lib/child-process.mjs'
@@ -28,8 +29,10 @@ import {
     planPathOf,
     splitReds,
     unmeasuredSection,
+    verdictOf,
 } from '../../scripts/lib/known-reds.mjs'
 import { formatReadRecord, measuredAtOf } from '../../scripts/lib/read-record.mjs'
+import { mergeReadingKnownCounts } from './run-tests.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 /** The rows of a red table as plan and case, skipping its `#` lines. */
@@ -225,18 +228,35 @@ const judged161 = splitReds(rows161, {
     known: new Set(rows161.map((row) => `${row.plan}\t${row.test}`)),
     environment: { windows: treeCards.windows, claims: treeCards.claims, measuredAt: at161 },
 })
+// The tree's own claims, asked at the instant the 161 reading was measured at. No case an entry claims
+// is red in that table, so nothing came off it -- which is a fact about the table, not a pass: the
+// judgement firing is shown on the tree's own claim, below.
+const claimedRed161 = rows161.filter((row) => treeCards.claims.has(`${row.plan}\t${row.test}`))
 check(
-    'the 161 reading came after the load window, so the cases the entry held come off as new reds',
-    judged161.detached.length > 0 && judged161.newReds.some((row) => row.claimed_by === 'env-load-1208'),
-    JSON.stringify({ detached: judged161.detached.length, newReds: judged161.newReds.length }),
+    'no case the tree’s entries claim is red in the 161 table, so that reading met the entries nowhere',
+    claimedRed161.length === 0 && judged161.detached.length === 0,
+    JSON.stringify({ claimed: claimedRed161.map((row) => `${row.plan}/${row.test}`), detached: judged161.detached.length }),
 )
+const claim1207 = [...treeCards.claims.entries()].find(([, item]) => item === 'env-load-1207')
+const claim1208 = [...treeCards.claims.entries()].find(([, item]) => item === 'env-load-1208')
+const claimRow = (key) => ({ plan: key.split('\t')[0], test: key.split('\t')[1] })
+const judgedAt = (key, item, measuredAt) =>
+    verdictOf(claimRow(key), {
+        known: new Set([key]),
+        environment: { windows: treeCards.windows, claims: treeCards.claims, measuredAt },
+    })
+const claim161 = claim1207 ? judgedAt(claim1207[0], 'env-load-1207', at161) : { state: 'no env-load-1207 claim' }
 check(
-    'and one of them is the case that entry holds in this tree, named on the new-red list',
-    judged161.detached.some((one) => one.row.plan === 'modules.json_value' && one.row.test === 'json.gc.default.prl'),
-    JSON.stringify(judged161.detached.map((one) => `${one.row.plan}/${one.row.test}`)),
+    'a case the tree does claim comes off when judged at that instant, and the sentence names the entry and its window',
+    claim161.state === 'detached' &&
+        claim161.item === 'env-load-1207' &&
+        claim161.why.includes(at161) &&
+        claim161.why.includes(treeCards.windows.get('env-load-1207').from) &&
+        claim161.why.includes(treeCards.windows.get('env-load-1207').to),
+    JSON.stringify(claim161),
 )
 console.log(`environment: 161 measured at ${at161}; ${rows161.length} rows, ${judged161.detached.length} off an environment entry`)
-for (const one of judged161.detached) console.log(`  ${one.row.plan}/${one.row.test}: ${one.verdict.why}`)
+if (claim161.state === 'detached') console.log(`  claim: ${claim161.key.replace('\t', '/')} -> ${claim161.why}`)
 const record152 = 'record/promotion-152-e6cbbdcfbcfb'
 let has152 = false
 try {
@@ -256,11 +276,11 @@ if (has152) {
         judged152.detached.length === 0 && judged152.newReds.length === 0,
         JSON.stringify({ detached: judged152.detached.map((one) => `${one.row.plan}/${one.row.test}`), at: at152 }),
     )
-    const held152 = rows152.filter((row) => treeCards.claims.get(`${row.plan}\t${row.test}`) === 'env-load-1208')
+    const held152 = claim1208 ? judgedAt(claim1208[0], 'env-load-1208', at152) : { state: 'no env-load-1208 claim' }
     check(
-        'and the 152 table holds a case that entry claims, so the inside-of-window reading is not vacuous',
-        held152.length > 0 && held152.every((row) => typeof treeCards.claims.get(`${row.plan}\t${row.test}`) === 'string'),
-        JSON.stringify(held152.map((row) => `${row.plan}/${row.test}`)),
+        'and the same kind of claim reads as known at the 152 instant, which is inside that entry’s window',
+        held152.state === 'known',
+        JSON.stringify({ state: held152.state, at: at152, window: treeCards.windows.get('env-load-1208') ?? null }),
     )
     console.log(`environment: 152 measured at ${at152}; ${rows152.length} rows, ${judged152.detached.length} off an environment entry`)
 } else {
@@ -295,6 +315,54 @@ check(
     recordLines.filter((line) => line.startsWith('# unmeasured')).join('\n'),
 )
 console.log(recordLines.filter((line) => line.startsWith('# unmeasured')).join('\n'))
+
+// The consumer, not the library. A merge reading counts its reds with the runner's
+// `mergeReadingKnownCounts`, and a judgement that only the library knows is a run that still calls the
+// red known -- the state this change exists to end. The fixture is a small tree of its own: a reading
+// that lists one red, a cards table that gives it to an environment entry, and a window that does not
+// reach the instant the reading was measured at. Asking the count about that red is asking it the way
+// the runner asks -- a row of the merge reading, with the tree whose tables it compares.
+process.env.CAMEL_READING_MODE = 'merge'
+const consumerRow = (plan, test) => ({ plan, test, tier: 'fast', red: true })
+const smallTree = fs.mkdtempSync(path.join(os.tmpdir(), 'known-reds-consumer-'))
+const smallReports = path.join(smallTree, 'internal', 'reports')
+fs.mkdirSync(smallReports, { recursive: true })
+fs.writeFileSync(
+    path.join(smallReports, '2026-12-01-promotion-9-reds.tsv'),
+    '# plan\tcase\tkind\tdetail\nfixture.plan\theld.case\tassertion\tthe reading found this red\n',
+)
+fs.writeFileSync(
+    path.join(smallReports, '2026-12-01-promotion-9.record.json'),
+    JSON.stringify({ measured_at: '2026-12-09T01:02:03Z', pushed_develop_sha: 'a-fixture-sha' }),
+)
+fs.writeFileSync(
+    path.join(smallReports, '2026-12-01-promotion-reds-cards.tsv'),
+    '# plan\tentry\titem\nfixture.plan\theld.case\tenv-fixture\n' +
+        '# window\tenv-fixture\t2026-12-07T00:00:00Z\t2026-12-08T00:00:00Z\tthe load of the day before\n',
+)
+const counted = (rows, tree = undefined) =>
+    mergeReadingKnownCounts({ root: tree, targets: tree ? [] : [path.join('test', 'plans', 'feat', 'modules')] }, { timings: rows })
+const heldByWindow = counted([consumerRow('fixture.plan', 'held.case')], smallTree)
+check(
+    'the merge reading counts a red its entry’s window no longer reaches as new, and says so as one off an entry',
+    heldByWindow.known === 0 && heldByWindow.new === 1 && heldByWindow.detached === 1,
+    JSON.stringify(heldByWindow),
+)
+const cardRow = rows161.find((row) => !treeCards.claims.has(`${row.plan}\t${row.test}`))
+const countedCard = counted([consumerRow(cardRow.plan, cardRow.test)])
+check(
+    'and a red the same table lists for a card is still known, so the window did not widen the judgement',
+    countedCard.known === 1 && countedCard.new === 0 && countedCard.detached === 0,
+    JSON.stringify({ countedCard, row: cardRow }),
+)
+const countedAbsent = counted([consumerRow('nowhere.plan', 'nothing_here')])
+check(
+    'and a red no table lists is still new, and is not called one off an entry',
+    countedAbsent.known === 0 && countedAbsent.new === 1 && countedAbsent.detached === 0,
+    JSON.stringify(countedAbsent),
+)
+console.log(`consumer: 1 red the entry held -> known ${heldByWindow.known}, new ${heldByWindow.new}, off an entry ${heldByWindow.detached}`)
+delete process.env.CAMEL_READING_MODE
 
 const failed = checks.filter((one) => !one.holds)
 for (const one of failed) {
