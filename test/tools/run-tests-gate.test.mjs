@@ -122,6 +122,28 @@ const fixture = (name) => path.join(here, 'selftest', 'cap', name)
     check('a run the cap never reached has no capped field on its summary line', summaryOf(uncapped.output) !== '' && !/capped:/.test(summaryOf(uncapped.output)), summaryOf(uncapped.output))
 }
 
+// ---- an entry that says nothing, ended by the bound -------------------------------------------
+//
+// The plan's silence is an assertion of the ordinary end (`expect_exit = 0`), so a child the runner
+// ended at its bound is not a child that ended ordinarily. Read as "there is no exit code to compare
+// with", the killed case passed every entry that left the field out. The fixture holds three entries
+// differing only in how the child ends and in whether the entry writes the field: the quiet one, the
+// killed one that says nothing, and the killed one that asks for exit 0. The decided row is the
+// re-run's, whose bound is the first attempt's doubled (`RERUN_TIMEOUT_FACTOR`), so the number in
+// the sentence grows with the factor and the check reads the sentence rather than the number.
+{
+    const silent = run([fixture('silent.plan.toml')])
+    check(
+        'a case the bound ended, under an entry that says nothing about the exit code, is red',
+        silent.status === 1 &&
+            /\[FAIL\] silent\.killed/.test(silent.output) &&
+            /exited timeout after \d+ ms, and this entry says nothing about the exit code/.test(silent.output),
+        silent.output,
+    )
+    check('the quiet entry of the same plan is still green, so the red is the killed child', /\[PASS\] silent\.quick/.test(silent.output), silent.output)
+    check('an entry that writes `expect_exit` gets its own sentence for the same kill', /expected exit 0, got timeout after \d+ ms/.test(silent.output), silent.output)
+}
+
 fs.rmSync(install, { recursive: true, force: true })
 console.log(`${checks - failed}/${checks} checks passed`)
 process.exit(failed === 0 ? 0 : 1)
