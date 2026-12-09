@@ -1655,10 +1655,11 @@ slot_t __fill_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
 // printer says why), and `Builder::memberReadNodeOf` writes the member the type has as a constant
 // `with` argument. So the two reports below are the kernel's guard for a graph a tool builds by
 // hand, not a fault the language raises: the record states that a read cannot fault, which is what
-// the `ACCS` kind answered and what the declaration now states (design principles 3.9). They are
-// reported where `[]` reports the same two of the same value (`:op/idx_str`,
-// builtin/operators/ops.cpp): IndexOutOfRange and FieldNotFound, leaving the call without a value
-// instead of aborting the process.
+// the `ACCS` kind answered and what the declaration now states (design principles 3.9). The
+// index report is where `[]` reports the same one of the same value (`:op/idx_str`); the field
+// report is this read's own, because a field name is static and only a graph built by hand can
+// carry one the type does not have. Either way the call is left without a value instead of
+// aborting the process.
 slot_t __access_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)ctx;
     GUARD(

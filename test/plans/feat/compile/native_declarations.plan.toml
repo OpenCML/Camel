@@ -1375,18 +1375,7 @@ expect_diagnostic_line = 2
 expect_diagnostic_column = 1
 expect_output_contains = ["The body-less declaration 'foo' is incomplete: it has no result type."]
 
-[[tests]]
-name = "native.builtin_field_not_found"
-desc = "A struct indexed by a field it does not have: the built-in '[]' reports the field at the call. The route is a declaration of the built-in `std:op/idx_str` with the struct signature the type rules refuse for `s['y']`; the declaration is the signature, so the call reaches the operator and the runtime names the missing field. This pins the runtime half of the built-in index operator, not a syntax a program can write directly."
-kind = "negative"
-case = "../../../cases/compile/native/idx_field_missing.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::FieldNotFound"
-expect_diagnostic_code = "0x04000033"
-expect_diagnostic_line = 14
-expect_diagnostic_column = 12
-expect_output_contains = ["The struct has no field 'y'. A struct is indexed by the name of one of its fields."]
+
 
 [[tests]]
 name = "native.native_not_pass_shaped"
