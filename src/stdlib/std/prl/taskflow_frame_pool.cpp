@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <cstdlib>
+#include <format>
 
 namespace camel::core::context {
 
@@ -235,6 +236,21 @@ Frame *TaskflowFramePool::acquire(const camel::runtime::FrameLayout *layout) {
     }
     Frame *frame = local.free.back();
     local.free.pop_back();
+    // The frame's header is the pool's: the layout it was made with, at the offset every frame of
+    // this chunk has (`Frame::layoutOffset`). A frame whose header names another layout was
+    // written past its tail by the frame before it on the chunk -- `dynamicArea_` is the frame's
+    // flexible tail, so one slot too many lands in the header of the next frame, and every read
+    // after that resolves the frame's slots through a layout of another graph. The take is where
+    // it is caught: the store that did it is the defect, and this says which frame took the damage.
+    GUARD(
+        frame->frameLayout() == layout,
+        std::format(
+            "Taskflow frame taken for graph '{}' carries another layout (frame {}, carried {}, "
+            "asked {}): a frame of this chunk was written past its last slot",
+            layout->graph->name(),
+            static_cast<const void *>(frame),
+            static_cast<const void *>(frame->frameLayout()),
+            static_cast<const void *>(layout)));
 #ifndef NDEBUG
     std::fill_n(
         frame->slotBase(),

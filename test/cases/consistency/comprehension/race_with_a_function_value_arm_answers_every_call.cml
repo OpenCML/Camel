@@ -1,0 +1,36 @@
+// Five calls of the same program, so a call that answers and a call that answers *the same value*
+// are both read: the first call and the fifth one take the same path, and a value that comes back
+// damaged on a later call shows as a wrong line rather than as one lucky run.
+//
+// The arms are function values on purpose (`apply(f, x)` takes `f` from the caller), which is the
+// shape whose answer is carried across a wait: the arm runs on a worker and the caller waits for it.
+// `race_with_direct_arms_answers_every_call.cml` is the same program with the call written out
+// (`spin(1500000)`), and `race_with_a_function_value_arm_stays_an_each.cml` reads the graph shape.
+//
+// Five and not three: on the tree this case was written for, the third call is the first one that
+// could answer a damaged value, so the case carries the calls after it. A call count tuned to a tree
+// is not a rule -- what the entry pins is that every call answers.
+
+func apply(f: (x: int) => int, x: int) => int {
+    return f(x)
+}
+
+func spin(n: int) => int {
+    return (loop s = 0, i = 0 while i < n do (s + i, i + 1)).0
+}
+
+func double(n: int) => int {
+    return n * 2
+}
+
+func run() => int? panic {
+    return race for x in [0, 1] do if x == 0 then apply(spin, 1500000) else apply(double, 493)
+}
+
+func main() sync {
+    println(run())
+    println(run())
+    println(run())
+    println(run())
+    println(run())
+}

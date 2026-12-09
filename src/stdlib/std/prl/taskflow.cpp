@@ -2626,7 +2626,8 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         size_t ran      = 0; // rounds this block started
         Frame *frame    = nullptr;
         ::Array *kept   = nullptr;
-        slot_t found    = NullSlot;
+        // Which round kept the round's value, not the value: the word itself is read out of the
+        // block's frame at the merge, with the region held (see the merge below).
         bool foundRound = false;
         size_t foundAt  = 0;
         std::exception_ptr error;
@@ -2839,7 +2840,6 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                     if (oneRound) {
                         const slot_t value = child->get<slot_t>(loop.stateSlot);
                         if (value != NullSlot) {
-                            block.found      = value;
                             block.foundRound = true;
                             block.foundAt    = r;
                             publishHit(b, r);
@@ -2903,22 +2903,32 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             fault   = block.error;
         }
     }
+    // Which block kept the round's value, and which round of it: the block, not a copy of the
+    // value. A copy of the word is taken by the block's worker outside every region and then held
+    // across the whole flow, so a collection another worker starts meanwhile moves the box the
+    // round kept and the copy is left naming the space the collector evacuated -- which the heap
+    // verifier reports as a stale pointer in the caller frame's slot after the merge. The merge
+    // reads the value out of the block's own frame instead, with the region held: the frame is a
+    // root and the collector keeps its slot current, the same read the `keep` merge below makes of
+    // its array. The frame is not given back before this read.
     bool haveHit    = false;
     size_t hitAt    = std::numeric_limits<size_t>::max();
-    slot_t hitValue = NullSlot;
+    size_t hitBlock = std::numeric_limits<size_t>::max();
     if (oneRound) {
         const int64_t winner = shared.winner.load(std::memory_order_acquire);
         if (loop.join == ExecLoop::Join::Fastest && winner >= 0) {
-            const Block &block = blockRecords[static_cast<size_t>(winner)];
+            const auto at      = static_cast<size_t>(winner);
+            const Block &block = blockRecords[at];
             haveHit            = block.foundRound;
             hitAt              = block.foundAt;
-            hitValue           = block.found;
+            hitBlock           = at;
         } else {
-            for (const Block &block : blockRecords) {
+            for (size_t b = 0; b < blockRecords.size(); ++b) {
+                const Block &block = blockRecords[b];
                 if (block.foundRound && block.foundAt < hitAt) {
                     haveHit  = true;
                     hitAt    = block.foundAt;
-                    hitValue = block.found;
+                    hitBlock = b;
                 }
             }
         }
@@ -2938,7 +2948,11 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         std::rethrow_exception(fault);
     }
     if (haveHit) {
-        frame->set(loop.stateSlot, hitValue);
+        Frame *won = blockRecords[hitBlock].frame;
+        GUARD(
+            won != nullptr,
+            "Taskflow one-round join kept a value in a block whose frame is already given back.");
+        frame->set(loop.stateSlot, won->get<slot_t>(loop.stateSlot));
         releaseFrames();
         return true;
     }
