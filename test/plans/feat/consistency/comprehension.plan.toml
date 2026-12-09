@@ -579,6 +579,34 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 60000
 
 [[tests]]
+name = "each.and_for.over_string"
+desc = "One string walked by `for` and by `each` answers the same array: the two halves print both arrays and whether they are equal, for the empty string, one code point, code points outside ASCII, and the `map`/`filter` forms over the space the string names. The four back ends agree."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_vs_for_over_string.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "[] [] true\n1 true\n3 true\n[h, i] [h, i] true\n[1, 1, 1] [1, 1, 1] true\n2 true\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "each.and_for.over_map"
+desc = "One map walked by `for` and by `each` answers the same pairs: the two halves print both answers and whether they are equal, for a few keys in key order, a condition on the value, and the empty map. The four back ends agree."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_vs_for_over_map.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "3 true\n[a, b, c] [a, b, c] true\n[b, c] [b, c] true\n0 true\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
 name = "each.forms.four_backends"
 desc = "The sequence space of `each` on the four back ends: the program of `each.forms` (an array source, with and without a condition, `do` left out, two spaces paired, with a block body) prints one output."
 kind = "behavior"
