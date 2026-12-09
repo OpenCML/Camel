@@ -17,12 +17,15 @@
  *   a page, counts untouched           -> green: the debt is not this batch's finding, the baseline
  *                                         stays 5
  *   a count raised 6 -> 7              -> red, `rose from 6 to 7 -- NEW FINDING: 1 above the tip it
- *                                         merged onto`, the lane named, nothing pushed
+ *                                         merged onto`, the lane named with the commit it was merged
+ *                                         at, nothing pushed, and the stop is the tool's own (`exit 2`,
+ *                                         no stack) rather than it falling over describing why
  *   a count lowered 6 -> 3             -> green, the baseline is lowered to 3 in the same push, and
  *                                         `--enforce` accepts that tree
  *   a count raised 3 -> 4 after that   -> red (and `--enforce` is red on that tree too: past the debt,
  *                                         the baseline is the measure)
- *   a guard that cannot be read        -> red: a guard that reads nothing proves nothing
+ *   a guard that cannot be read        -> red: a guard that reads nothing proves nothing, and a stop
+ *                                         with no lane to name says so in words (no `undefined`)
  *   a page after all that              -> green, the baseline stays where it was left
  *
  * The counts are the fixture's own (`scripts/guards.mjs`, `scripts/guards-count.json` and
@@ -204,6 +207,16 @@ check(
     raise.out,
 )
 check('and it names the lane that raised it', /lane\/raise/.test(raise.out), raise.out)
+check(
+    'and the stop names the commit the lane was merged at, not only the lane',
+    raise.out.includes(`first failing lane: lane/raise (${git(seat, ['rev-parse', 'refs/heads/lane/raise']).slice(0, 12)})`),
+    raise.out,
+)
+check(
+    'and the stop is the tool stopping, not the tool falling over describing it',
+    raise.status === 2 && !/TypeError|Cannot read properties/.test(raise.out),
+    `${raise.status}: ${raise.out}`,
+)
 check('and nothing was pushed', remoteIntegration() === beforeRaise, `${beforeRaise} -> ${remoteIntegration()}`)
 
 // --- 3. a count it lowers: the baseline is lowered with the batch, and --enforce accepts it --------
@@ -246,6 +259,11 @@ check(
     'and the sentence says a guard that reads nothing proves nothing',
     /check-effect-facts could not be read, and a guard that reads nothing proves nothing/.test(unread.out),
     unread.out,
+)
+check(
+    'a stop with no lane to name says so in words, and prints neither a half attribution nor "undefined"',
+    unread.status === 2 && !/first failing lane|<no sha>|undefined/.test(unread.out),
+    `${unread.status}: ${unread.out}`,
 )
 check('and nothing was pushed', remoteIntegration() === beforeUnread, `${beforeUnread} -> ${remoteIntegration()}`)
 
