@@ -30,6 +30,7 @@ Camel 的程序是图。图上的节点只要输入到齐就能执行，没有"�
 | [`state.cn.md`](state.cn.md) | `var`、状态作为值、`Ref<T>`、局部可变的模式、代价 |
 | [`concurrency.cn.md`](concurrency.cn.md) | 竞争在哪里出现、一致性工具、`do atomic`、几次访问要连在一起、取消 |
 | [`effect-facts.cn.md`](effect-facts.cn.md) | 唯一的效应分析、由足迹回答的各个问题、提交检查、遍边界的比较 |
+| [`errors.cn.md`](errors.cn.md) | 分支与 `match`、可空 `T?`、错误 `T!` 与故障、`try`、`fail`、`panic`、诊断与越界 |
 
 ## 与目标架构的对应
 

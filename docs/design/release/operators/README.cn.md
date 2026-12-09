@@ -10,6 +10,7 @@
 | [floating.cn.md](floating.cn.md) | IEEE 浮点：规范算法、矩阵乘、超越函数、特殊值、`max`/`min`、归约的数值、半精度、浮点转文字 |
 | [permissions.cn.md](permissions.cn.md) | 数值许可：七项许可、默认与收紧、作用范围、图上的存放与改写中的传播、可复现、`nondeterministic` |
 | [integers.cn.md](integers.cn.md) | 整数、转换与故障：回绕、除法、字面量的精确运算、转换、故障从哪来、常量折叠 |
+| [syntax.cn.md](syntax.cn.md) | 词法与语句、运算符的语义（`&&` 与 `&`、`==` 与 `===`、区间、函数组合）、运算符重载 |
 
 ## 1. 为什么
 
