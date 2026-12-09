@@ -6,3 +6,6 @@
 |---|---|---|
 | [exec-plan.cn.md](exec-plan.cn.md) | `std/exec`、`kernel/runtime/exec_plan*` | 执行计划里有什么、谁建谁读、引用计数的行、共用的执行基础设施 |
 | [nvm.cn.md](nvm.cn.md) | `std/nvm` | 参考执行器：走法、分支与尾调用的帧、对外入口 |
+| [fvm.cn.md](fvm.cn.md) | `std/fvm` | 字节码的格式与指令、编译与链接、解释循环、窥孔优化、给别的调度器执行字节码 |
+| [jit.cn.md](jit.cn.md) | `std/fvm/jit` | 机器码：无帧与有帧两种代码、编译管线、故障出口、与回收器的关系、何时编译 |
+| [loops.cn.md](loops.cn.md) | `std/exec` 的 `loop_frame.h`、`loop_driver.h` | `LOOP`、`EACH` 在计划里的记录、三个事件、各后端怎样接 |
