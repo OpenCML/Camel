@@ -526,13 +526,16 @@ rand: () => float
 randn: () => float
 ```
 
-**`time`** — import { ... } from time — 4 name(s)
+**`time`** — import { ... } from time — 7 name(s)
 
 ```text
 now: () => float uses var clock
+until: (t: float) => float panic uses var clock
+sleep: (seconds: float) => void
 strftime: <format: string> (timestamp: float) => string panic
 strptime: <format: string> (text: string) => float!
-timed: (f: (x: T) => R, x: T) => (R, int)
+timed: (f: ((x: T) => R uses var clock), x: T) => (R, float)
+timed: (f: (() => R uses var clock)) => (R, float)
 ```
 
 **`fs`** — import { ... } from fs — 16 name(s)
@@ -567,10 +570,9 @@ get_char: () => string?
 clear_input_buffer: () => void
 ```
 
-**`process`** — import { ... } from process — 4 name(s)
+**`process`** — import { ... } from process — 3 name(s)
 
 ```text
-sleep: (seconds: float) => void panic
 exit: (code: int) => never uses var process
 user_name: () => string!
 cpu_count: () => int
@@ -657,11 +659,12 @@ replace: <pattern: string, new: string> (text: string) => string
 split: <pattern: string> (text: string) => string[]
 ```
 
-**`test_support`** — import { ... } from test_support — 6 name(s)
+**`test_support`** — import { ... } from test_support — 7 name(s)
 
 ```text
 rendezvous: (parties: int, timeout: float) => int panic
 thread_count: () => int panic uses process
+cpu_seconds: () => float panic uses process
 with_probe: <base: int, step: int = 10, mode: int = 0> (x: T) => int
 with_probe: <base: int, step: int = 10, mode: int = 0> (xs: int[]) => int
 arity_probe: <tag: int, extra: int[] = []> (f: F, example: E) => int when is_function::<F>()
