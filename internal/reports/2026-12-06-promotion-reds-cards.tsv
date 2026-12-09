@@ -444,3 +444,7 @@ trans.cml	print_then_run_agrees_with_the_origin	uncarded-reds-trans-and-ledger
 linear.captured_writes	order_direct_user.graph	uncarded-reds-trans-and-ledger
 tools.member_init	tools.member_init.sweep	uncarded-reds-trans-and-ledger
 compile.transforms	vjp_loop_escape.reads_outer.fvm	vjp-loop-escape-split
+compile.extent_of	extent_of.axis_outside_the_rank_faults	axis-out-of-range-diagnostic
+modules.ddpm_primitives	tiles.layout_grad.source.fvm	tiles-layout-grad-source
+modules.ddpm_primitives	tiles.layout_grad.source.jit	tiles-layout-grad-source
+modules.ddpm_primitives	tiles.layout_grad.source.nvm	tiles-layout-grad-source
