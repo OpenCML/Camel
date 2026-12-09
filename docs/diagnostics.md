@@ -11212,25 +11212,7 @@ The struct has no field '{0}'.
 A struct is indexed by the name of one of its fields.
 ```
 
-**Example** (`test/cases/compile/native/idx_field_missing.cml`, run as `camel test/cases/compile/native/idx_field_missing.cml`)
-
-```camel
-/// A struct indexed by a field name it does not have: the built-in '[]' reports the field.
-///
-/// The declaration is the only way to reach it: `s['y']` is refused when the program is
-/// compiled (the '[]' overloads take an array or a string), while a body-less declaration
-/// names the built-in operator with its own signature.
-
-type S = { x: int }
-
-#op('std:op/idx_str')
-func field(s: S, k: string) => int
-
-func main() => int sync {
-    let s: S = { x: 1 }
-    return field(s, 'y')
-}
-```
+*No example: no test small enough to show raises it.*
 
 ### InvalidArgument
 

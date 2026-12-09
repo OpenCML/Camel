@@ -812,18 +812,6 @@ slot_t __builtin__idx__(ArgsView &with, ArgsView &norm, Context &ctx) {
         }
     }
 
-    // Struct indexing: index must be String.
-    if (idxType == TypeCode::String) {
-        Struct *st                  = norm.get<Struct *>(0);
-        String *keyObj              = norm.get<String *>(1);
-        const std::string_view &key = keyObj->view();
-        const Type *structType      = norm.type(0);
-        if (!st->has(key, structType)) {
-            throwRuntimeFault(RuntimeDiag::FieldNotFound, std::string(key));
-        }
-        return st->get<slot_t>(key, structType);
-    }
-
     throwRuntimeFault(
         RuntimeDiag::OperandTypeUnsupported,
         "[]",

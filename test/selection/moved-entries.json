@@ -3450,5 +3450,11 @@
         "plan": "test/plans/feat/tools/selfchecks.plan.toml",
         "added": true,
         "why": "A self-test for the hook rule that a move must not carry a headerless file past the header check: no earlier entry starts a hook fixture in which a rename adds a file at its new path, so it has no source. It is red until the hook reads a rename as an addition at the path the file lands on."
-      }      ]
+      },
+        {
+          "old": "compile.native_declarations/native.builtin_field_not_found",
+          "plan": "test/plans/feat/compile/native_declarations.plan.toml",
+          "removed": true,
+          "why": "The run-time field check it read is gone with the struct-by-string-key branch of the built-in `[]`: a field is named where the program is written, so a name the struct does not have is a compile-time `Invalid access index`, and that refusal is already pinned by `fault.struct_field_static` in the consistency faults plan. Its case file is gone with it."
+        }      ]
 }
