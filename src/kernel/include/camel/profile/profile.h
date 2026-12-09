@@ -124,6 +124,64 @@ void planUpdateMarks(size_t reuseInput, size_t byArrayCount, size_t copy) noexce
 /// every update an in-place form runs.
 void arrayCountAnswer(bool inPlace) noexcept;
 
+/// Which array primitive moved the payload: one per place that copies a whole array's elements --
+/// the array primitives of `camel/core/rtdata/array.cpp`, and `Block::grow` in
+/// `camel/core/mm/block.cpp`, which moves the bytes when the block under a growing array is
+/// reallocated -- so a reading says where the copy came from and not only that one happened. The
+/// primitive names the storage it moved as well: `GrowSlots` and `SecondName`'s slot branch copy a
+/// slot array's own storage, the others copy a compact array's data block.
+enum class ArrayCopySite : std::uint8_t {
+    GrowSlots,   ///< `Array::reallocateSlots`: a slot array grew into its own storage
+    GrowBlock,   ///< `Array::growCompact`: inline data, or a shared block, moved into a fresh block
+    BlockGrow,   ///< `Block::grow`: the block under a growing array was reallocated and its bytes
+                 ///< moved
+    ReuseBlock,  ///< `Array::reusableBlock`: an update moved the payload into the block it will
+                 ///< write
+    EnsureBlock, ///< `Array::ensureBlock`: inline data moved into a block so another name can share
+                 ///< it
+    SecondName,  ///< `Array::shareForSecondName`: the second name got a copy of the inline payload
+    Clone,       ///< `Array::clone`: a whole array copied (the copying form of an operator runs it)
+    Count
+};
+
+inline constexpr size_t kArrayCopySites = static_cast<size_t>(ArrayCopySite::Count);
+
+/// What one array copy moved: how many elements it copied and the payload bytes they took.
+struct ArrayCopyCounts {
+    uint64_t calls    = 0;
+    uint64_t elements = 0;
+    uint64_t bytes    = 0;
+};
+
+/// What `arrayCopied` recorded so far, one record per site in `ArrayCopySite` order.
+struct ArrayCopyReading {
+    ArrayCopyCounts sites[kArrayCopySites];
+};
+
+/// Records one array copy: `site` is the primitive that moved the payload, `elements` how many
+/// elements it copied and `bytes` the payload bytes they took. Called from the array primitives
+/// while the session is on.
+void arrayCopied(ArrayCopySite site, uint64_t elements, uint64_t bytes) noexcept;
+
+/// What `arrayCopied` has recorded so far: the reading of what the arrays copied, and where from.
+/// It is the half the allocation counters cannot see -- a copy that reuses a block allocates
+/// nothing, so it is absent from every allocation count.
+ArrayCopyReading arrayCopyReading() noexcept;
+
+/// The name a reading prints for a site ("grow-block", "clone", ...).
+std::string_view arrayCopySiteName(ArrayCopySite site) noexcept;
+
+/// `arrayCopied`, asked the way the array primitives ask it: the call and its branch are absent
+/// from a release build (`camel/profile/build_mode.h`, `kProfile`), and a run with no session
+/// (`std::profile` off) pays one flag read and no atomic.
+inline void arrayCopy(ArrayCopySite site, uint64_t elements, uint64_t bytes) noexcept {
+    if constexpr (camel::profile::kProfile) {
+        if (enabledInline()) {
+            arrayCopied(site, elements, bytes);
+        }
+    }
+}
+
 /// What `planUpdateMarks` and `arrayCountAnswer` have recorded so far, together: the marks are what
 /// the plans decided and the counts are what the arrays answered when an in-place update asked, so
 /// the two halves of storage reuse can be read side by side. A reading prints them

@@ -206,6 +206,14 @@ std::atomic<uint64_t> gUpdatePlannedCopy{0};
 std::atomic<uint64_t> gArrayCountInPlace{0};
 std::atomic<uint64_t> gArrayCountCopied{0};
 
+/// Array copies, one record per `ArrayCopySite` (camel/profile/profile.h): what the array
+/// primitives moved, in elements and in payload bytes. The allocation counters above cannot see a
+/// copy that reuses a block, and a whole-array copy is exactly that shape -- the payload is moved
+/// with `memcpy` and no block is created -- so this is the reading of it.
+std::array<std::atomic<uint64_t>, kArrayCopySites> gArrayCopyCalls{};
+std::array<std::atomic<uint64_t>, kArrayCopySites> gArrayCopyElements{};
+std::array<std::atomic<uint64_t>, kArrayCopySites> gArrayCopyBytes{};
+
 Totals totalsNow() {
     Totals totals;
     totals.operators = gOperators.load(std::memory_order_relaxed);
@@ -577,6 +585,11 @@ void reset() {
     gUpdatePlannedCopy.store(0);
     gArrayCountInPlace.store(0);
     gArrayCountCopied.store(0);
+    for (size_t i = 0; i < kArrayCopySites; ++i) {
+        gArrayCopyCalls[i].store(0);
+        gArrayCopyElements[i].store(0);
+        gArrayCopyBytes[i].store(0);
+    }
     gFusionRuns.store(0);
     gFusionOperators.store(0);
     gFusionNs.store(0);
@@ -644,6 +657,48 @@ void arrayCountAnswer(bool inPlace) noexcept {
     } else {
         gArrayCountCopied.fetch_add(1, std::memory_order_relaxed);
     }
+}
+
+void arrayCopied(ArrayCopySite site, uint64_t elements, uint64_t bytes) noexcept {
+    const size_t index = static_cast<size_t>(site);
+    if (index >= kArrayCopySites) {
+        return;
+    }
+    gArrayCopyCalls[index].fetch_add(1, std::memory_order_relaxed);
+    gArrayCopyElements[index].fetch_add(elements, std::memory_order_relaxed);
+    gArrayCopyBytes[index].fetch_add(bytes, std::memory_order_relaxed);
+}
+
+ArrayCopyReading arrayCopyReading() noexcept {
+    ArrayCopyReading reading;
+    for (size_t i = 0; i < kArrayCopySites; ++i) {
+        reading.sites[i].calls    = gArrayCopyCalls[i].load(std::memory_order_relaxed);
+        reading.sites[i].elements = gArrayCopyElements[i].load(std::memory_order_relaxed);
+        reading.sites[i].bytes    = gArrayCopyBytes[i].load(std::memory_order_relaxed);
+    }
+    return reading;
+}
+
+std::string_view arrayCopySiteName(ArrayCopySite site) noexcept {
+    switch (site) {
+    case ArrayCopySite::GrowSlots:
+        return "grow-slots";
+    case ArrayCopySite::GrowBlock:
+        return "grow-block";
+    case ArrayCopySite::BlockGrow:
+        return "block-grow";
+    case ArrayCopySite::ReuseBlock:
+        return "reuse-block";
+    case ArrayCopySite::EnsureBlock:
+        return "ensure-block";
+    case ArrayCopySite::SecondName:
+        return "second-name";
+    case ArrayCopySite::Clone:
+        return "clone";
+    case ArrayCopySite::Count:
+        break;
+    }
+    return "?";
 }
 
 UpdateReuseCounters updateReuseCounters() noexcept {
@@ -1315,6 +1370,39 @@ void reportText(std::ostream &os, const ReportOptions &options) {
                 }
                 os << std::format("  {:<36} {:>12}\n", name, formatDuration(self[i]));
             }
+        }
+    }
+    // Array copies (camel/core/rtdata/array.cpp, `ArrayCopySite`): what the array primitives moved
+    // and from which one, last in the report because it is the line a reading of a copy per round
+    // looks for. A copy that reuses its block allocates nothing, so the allocation lines above
+    // cannot see it and this is where it is read. A run that copied no array prints nothing here,
+    // so the report of a program whose arrays never copy stays what it was.
+    const ArrayCopyReading copyReading = arrayCopyReading();
+    uint64_t copyCalls                 = 0;
+    uint64_t copyElements              = 0;
+    uint64_t copyBytes                 = 0;
+    for (const ArrayCopyCounts &counts : copyReading.sites) {
+        copyCalls += counts.calls;
+        copyElements += counts.elements;
+        copyBytes += counts.bytes;
+    }
+    if (copyCalls != 0) {
+        os << std::format(
+            "  array copies         {} in all: {} elements, {}\n",
+            copyCalls,
+            copyElements,
+            formatBytes(copyBytes));
+        for (size_t i = 0; i < kArrayCopySites; ++i) {
+            const ArrayCopyCounts &counts = copyReading.sites[i];
+            if (counts.calls == 0) {
+                continue;
+            }
+            os << std::format(
+                "    {:<18} {} calls, {} elements, {}\n",
+                arrayCopySiteName(static_cast<ArrayCopySite>(i)),
+                counts.calls,
+                counts.elements,
+                formatBytes(counts.bytes));
         }
     }
     os << std::flush;
