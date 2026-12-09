@@ -659,7 +659,7 @@ replace: <pattern: string, new: string> (text: string) => string
 split: <pattern: string> (text: string) => string[]
 ```
 
-**`test_support`** — import { ... } from test_support — 29 name(s)
+**`test_support`** — import { ... } from test_support — 35 name(s)
 
 ```text
 rendezvous: (parties: int, timeout: float) => int panic
@@ -673,21 +673,27 @@ impl_ordinary: (a: int, b: int) => int
 impl_agreement: (a: int, b: int) => int
 impl_differential: (a: int, b: int) => int
 impl_disagreement: (a: T, b: T) => T
+impl_disagreement_compile: (a: int, b: int) => int
 impl_generic_add: (a: T, b: T) => T
-impl_kernel_arms_add: (a: int, b: int) => int
-impl_kernel_arms_sub: (a: int, b: int) => int
-impl_kernel_arms_plain: (a: T, b: T) => T
-impl_kernel_arms_agreement: (a: int, b: int) => int
-impl_pass_optimizer: (a: T, b: T) => T
-when_arms_disjoint_sub: (a: int, b: int) => int
-when_arms_disjoint_add: (a: T, b: T) => T
+impl_kernel_arms_add: (a: T, b: T) => T
+impl_kernel_arms_sub: (a: T, b: T) => T
+impl_kernel_arms_plain: (a: int, b: int) => int
+impl_kernel_arms_agreement: (a: T, b: T) => T
+at: (a: T, b: T) => T panic
+second: (a: T, b: T) => T
+second_private: (a: T, b: T) => T
+impl_generic_fixed: (a: T, b: T) => T
+impl_pass_optimizer: (a: int, b: int) => int
+when_arms_disjoint: (a: T, b: T) => T
 nondeterministic_sub: (a: T, b: T) => T
 tag_above_add: (a: T, b: T) => T
 tag_above_sub: (a: T, b: T) => T
 tag_below_add: (a: T, b: T) => T
 tag_below_sub: (a: T, b: T) => T
-impl_grad_body: (a: f64, b: f64) => f64
-impl_grad_body_library: (a: f64, b: f64) => f64
+impl_grad_body: (a: float, b: float) => float
+impl_grad_body_ambiguous_first: (a: float, b: float) => float
+impl_grad_body_ambiguous_second: (a: float, b: float) => float
+impl_grad_body_library: (a: float, b: float) => float
 impl_body_within: (a: f64, b: f64) => f64
 opt_keeps_body: (a: f64, b: f64) => f64
 held_graphs_add: (a: T, b: T) => T

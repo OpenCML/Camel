@@ -6460,6 +6460,12 @@ impl_disagreement: (a: T, b: T) => T
 The body of impl.disagreement: it returns the second operand, which is not what the kernel
 computes.
 
+#### `impl_disagreement_compile`
+
+```camel
+impl_disagreement_compile: (a: int, b: int) => int
+```
+
 #### `impl_generic_add`
 
 ```camel
@@ -6471,43 +6477,68 @@ The body impl.generic calls at more than one element type.
 #### `impl_kernel_arms_add`
 
 ```camel
-impl_kernel_arms_add: (a: int, b: int) => int
+impl_kernel_arms_add: (a: T, b: T) => T
 ```
 
 #### `impl_kernel_arms_sub`
 
 ```camel
-impl_kernel_arms_sub: (a: int, b: int) => int
+impl_kernel_arms_sub: (a: T, b: T) => T
 ```
 
 #### `impl_kernel_arms_plain`
 
 ```camel
-impl_kernel_arms_plain: (a: T, b: T) => T
+impl_kernel_arms_plain: (a: int, b: int) => int
 ```
 
 #### `impl_kernel_arms_agreement`
 
 ```camel
-impl_kernel_arms_agreement: (a: int, b: int) => int
+impl_kernel_arms_agreement: (a: T, b: T) => T
+```
+
+#### `at`
+
+```camel
+at: (a: T, b: T) => T panic
+```
+
+A declaration of this module that it exports: the fixtures of the compile layer reach a
+declaration's group through it, and one of them tags it as another module's kernel.
+
+#### `second`
+
+```camel
+second: (a: T, b: T) => T
+```
+
+The module's own wrapper around `at`, which an importer reaches instead of the declaration.
+
+#### `second_private`
+
+```camel
+second_private: (a: T, b: T) => T
+```
+
+The exported wrapper around the private operator.
+
+#### `impl_generic_fixed`
+
+```camel
+impl_generic_fixed: (a: T, b: T) => T
 ```
 
 #### `impl_pass_optimizer`
 
 ```camel
-impl_pass_optimizer: (a: T, b: T) => T
+impl_pass_optimizer: (a: int, b: int) => int
 ```
 
-#### `when_arms_disjoint_sub`
+#### `when_arms_disjoint`
 
 ```camel
-when_arms_disjoint_sub: (a: int, b: int) => int
-```
-
-#### `when_arms_disjoint_add`
-
-```camel
-when_arms_disjoint_add: (a: T, b: T) => T
+when_arms_disjoint: (a: T, b: T) => T
 ```
 
 #### `nondeterministic_sub`
@@ -6543,13 +6574,25 @@ tag_below_sub: (a: T, b: T) => T
 #### `impl_grad_body`
 
 ```camel
-impl_grad_body: (a: f64, b: f64) => f64
+impl_grad_body: (a: float, b: float) => float
+```
+
+#### `impl_grad_body_ambiguous_first`
+
+```camel
+impl_grad_body_ambiguous_first: (a: float, b: float) => float
+```
+
+#### `impl_grad_body_ambiguous_second`
+
+```camel
+impl_grad_body_ambiguous_second: (a: float, b: float) => float
 ```
 
 #### `impl_grad_body_library`
 
 ```camel
-impl_grad_body_library: (a: f64, b: f64) => f64
+impl_grad_body_library: (a: float, b: float) => float
 ```
 
 #### `impl_body_within`
