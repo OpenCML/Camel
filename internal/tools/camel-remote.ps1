@@ -139,8 +139,11 @@
 #                          -NoBuild` keeps verifying out/debug without building;
 #   * no stamp, or a stamp from before the option record -> exit 4: it cannot be proven to match,
 #                          so it is refused rather than trusted; build once without -NoBuild;
-#   * -AllowStale       -> the mismatch is still printed, followed by "continuing anyway"; the run
-#                          proceeds (explicit, loud, and never implied).
+#   * -AllowStale       -> the mismatch of THIS tree's own out/<tag> is still printed, followed by
+#                          "continuing anyway"; the run proceeds (explicit, loud, and never implied).
+#                          It does not reach an install outside this run's tree: another checkout's or a
+#                          slot tree's build is another tree's reading, and the run is refused with that
+#                          path named, whatever the build type.
 #
 # Why content and not the commit: a commit that only touches docs/, test/ or scripts/ changes HEAD
 # but not one byte the build consumes, and refusing there would train people to pass the override.
@@ -520,7 +523,9 @@ param(
     # header. `-AllowStale` overrides the refusal explicitly.
     [switch]$NoBuild,
     # Run -NoBuild even when the install was built from different sources. The guard still prints
-    # the mismatch and says it is continuing; this switch is never implied.
+    # the mismatch and says it is continuing; this switch is never implied. It speaks for this run's
+    # own out/<tag> only: an install it finds in another checkout or in a slot's tree is refused by
+    # path (exit 4), because a number read from another tree's build is not this tree's number.
     [switch]$AllowStale,
     # Push from a tree that has no push hook anyway. The push is then unguarded -- no arrival rule, no
     # develop lock, no merge record, no trace check -- and the warning says so. This is never implied,
@@ -2995,7 +3000,7 @@ Publish-Run
 # -AllowStale has to be loud even when the guard then finds nothing: the caller asked for a run that
 # may not describe the tree (H149). Without -NoBuild there is no guard to override.
 if ($AllowStale -and $NoBuild) {
-    Write-Host "[camel-remote] -AllowStale: a -NoBuild run will proceed even when out/$verifyTag was built from different sources"
+    Write-Host "[camel-remote] -AllowStale: a -NoBuild run will proceed even when this tree's own out/$verifyTag was built from different sources (an install found outside this tree is refused, and named)"
 } elseif ($AllowStale) {
     Write-Host "[camel-remote] -AllowStale has no effect without -NoBuild (a build always stamps the install it produces)"
 }
@@ -5546,6 +5551,37 @@ if [ '$NoBuild' = 'True' ]; then
         echo '__CAMEL_REMOTE_STALE_BINARY__'
         exit 4
     fi
+    # The allowance -AllowStale grants is this tree's own staleness and nothing else. An install the
+    # search found in another checkout, or in a slot's tree, is that tree's build: the flag can make its
+    # stamp pass, and a number read from its binary is then not this tree's number. The path decides,
+    # here, once: everything below that would use the flag speaks only when the install is inside this
+    # run's tree. Every build type comes through this one place -- the tag is whatever the run asked for.
+    install_real=`$(cd "`$verify_dir" 2>/dev/null && pwd -P)
+    tree_real=`$(cd "`$R" 2>/dev/null && pwd -P)
+    install_outside=''
+    case "`$install_real/" in
+        "`$tree_real"/*) ;;
+        *) install_outside=1 ;;
+    esac
+    refuse_allow_stale_outside() {
+        echo "[camel-remote] -AllowStale refused: the install this run would read is not in this run's tree, so a reading from it would be another tree's"
+        echo "[camel-remote]   install: `$install_real"
+        echo "[camel-remote]   tree:    `$tree_real"
+        echo "[camel-remote] -AllowStale lets this tree's own out/<tag> be older than these sources; it does not reach a build another tree made -- run the same command with -Build in this tree, and the install is these sources'"
+        echo '__CAMEL_REMOTE_STALE_BINARY__'
+        exit 4
+    }
+    if [ '$AllowStale' = 'True' ] && [ -n "`$install_outside" ]; then
+        # Asked strictly, so a stamp that matches these sources still passes wherever it is (that is the
+        # search's ordinary answer, not an allowance); only a stamp the flag would be vouching for is
+        # judged by its path, and an outside one is refused before anything reads from it.
+        strict_out=`$(node scripts/build-info.js check --install "`$verify_dir" --root "`$R" $guardConfig 2>&1)
+        strict_rc=`$?
+        if [ "`$strict_rc" -ne 0 ]; then
+            printf '%s\n' "`$strict_out" | grep -v '^$' | head -3 | sed 's/^/[camel-remote]   /'
+            refuse_allow_stale_outside
+        fi
+    fi
     if [ "`$verify_dir" != "out/$verifyTag" ]; then
         echo "[camel-remote] -NoBuild: out/$verifyTag in this tree holds no install of these sources; found this tree's build by fingerprint at `$verify_dir"
         echo "[camel-remote] -NoBuild: install=`$verify_dir (found by fingerprint -- not by a directory or branch name -- so the plan and the checkers of this run read this path)"
@@ -5614,6 +5650,8 @@ if [ '$NoBuild' = 'True' ]; then
     if [ -n "`$art_replaced" ]; then
         echo "[camel-remote] -NoBuild refused: the products are not the ones this install's own build recorded: `$art_replaced"
         if [ '$AllowStale' = 'True' ]; then
+            # A product is this tree's product, or the flag would be reading another tree's build.
+            if [ -n "`$install_outside" ]; then refuse_allow_stale_outside; fi
             echo '[camel-remote] -AllowStale: continuing anyway -- the numbers below belong to the products named above'
             export CAMEL_GATE_STALE_ALLOWED="[STALE-ALLOWED products-replaced]"
         else
@@ -5624,6 +5662,8 @@ if [ '$NoBuild' = 'True' ]; then
     if [ -n "`$art_touched" ]; then
         echo "[camel-remote] -NoBuild refused: a product's mtime moved after the build while its bytes did not, so which build it belongs to can no longer be read from the product: `$art_touched"
         if [ '$AllowStale' = 'True' ]; then
+            # Same rule as the products above: the flag does not reach out of this tree.
+            if [ -n "`$install_outside" ]; then refuse_allow_stale_outside; fi
             echo '[camel-remote] -AllowStale: continuing anyway -- the product above no longer tells which build it is'
             export CAMEL_GATE_STALE_ALLOWED="[STALE-ALLOWED products-touched]"
         else
@@ -5645,6 +5685,8 @@ if [ '$NoBuild' = 'True' ]; then
         echo "[camel-remote] -NoBuild refused: this run sent sources that are newer than out/$verifyTag/bin/camel (`$art_note); the install below it was built before them"
         printf '%s\n' "`$art_newer" | sed 's/^/[camel-remote]   newer: /'
         if [ '$AllowStale' = 'True' ]; then
+            # And the same rule again: an install in another tree is not this run's reading.
+            if [ -n "`$install_outside" ]; then refuse_allow_stale_outside; fi
             echo '[camel-remote] -AllowStale: continuing anyway -- the numbers below belong to the install named above, not to this tree'
             export CAMEL_GATE_STALE_ALLOWED="[STALE-ALLOWED artifacts-newer-than-sources=`$(printf '%s' "`$art_newer" | head -1)]"
         else
