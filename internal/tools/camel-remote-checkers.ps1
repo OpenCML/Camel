@@ -389,6 +389,60 @@ function Get-CamelCheckExitCode {
     }
 }
 
+# A run that read no plan has no summary of its own, and a reading that stays on the console is a
+# reading half the readers cannot see. The file written here carries the keys a plan run's summary
+# carries -- the same names in the same place -- with the plan's own measurements at zero and a record
+# that says no plan was read, so a reader that compares two runs does not have to know which kind it
+# is looking at, and the check rows go into `checks` where they always go.
+function New-CamelCheckOnlySummary {
+    param([string]$Path, [string]$RunName, [string]$ApprovedBy = '', [double]$Seconds = 0)
+    $dir = Join-Path (Join-Path $Path 'test/results/fetched') $RunName
+    if (-not (Test-Path -LiteralPath $dir)) {
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    }
+    $file = Join-Path $dir 'summary.json'
+    $doc = [ordered]@{
+        generated_at   = (Get-Date).ToString('MM/dd/yyyy HH:mm:ss')
+        camel_exe      = ''
+        build          = ''
+        update_golden  = $false
+        tier           = $null
+        jobs           = 0
+        approved_by    = $ApprovedBy
+        capped         = $false
+        capped_unrun   = @()
+        wall_ms        = [int]($Seconds * 1000)
+        build_seconds  = 0
+        test_seconds   = 0
+        total_seconds  = $Seconds
+        test_root      = $null
+        test_root_kept = $false
+        summary        = [ordered]@{
+            pass = 0; fail = 0; skip = 0; xfail = 0; timedOut = 0; crashed = 0; skippedByBuild = 0
+            capped = 0; cappedRows = @(); capReached = $false; capLimitMs = 1800000
+            rerun = 0; rerunPassed = 0; knownRows = @(); notcomparable = 0; notComparableRows = @()
+        }
+        slot_timing    = @()
+        cpu_readings   = @()
+        test_timings   = @()
+        tree           = [ordered]@{
+            judged = $false; failed = $false; beforeCount = 0; afterCount = 0
+            appeared = @(); preexisting = @(); transient = @()
+            failure = 'no plan ran in this run'; watched = 0
+        }
+        reading_record = [ordered]@{
+            commit = ''; tree = ''; mode = 'check'; base = ''
+            cases = 0; plans = @(); backends = @(); backendsWhy = ''; backendsRead = $false
+            backendsCovered = 0; backEndsNotSelected = 0; backEndsNotSelectedNames = @()
+            tier = $null; dirty = $false; patch = ''; total = 0; pass = 0; fail = 0; reds = @()
+        }
+        load           = @()
+        checks         = @()
+    }
+    $doc | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $file -Encoding utf8
+    return $file
+}
+
 # The checkers' and the gpu observation's readings, written into the run's own `summary.json`: one entry
 # per name, with the status its exit code says, what it printed, and its reds in `reading_record.reds`
 # beside the plan's. A console line is a view of this list, never a second count of its own.

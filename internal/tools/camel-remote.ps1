@@ -799,6 +799,87 @@ if ($BuildJobs -ge 1 -and $BuildJobs -le 3) {
     exit 2
 }
 
+# --- the slot's order: a merge batch or a promotion goes first -------------------
+# A lane's reading waits its turn, but not in front of a merge batch: the run that pushes
+# `integration` or `develop` is the work every other run is waiting on, so a reading that is
+# waiting when a merge batch arrives yields the slot to it and takes its turn again after.
+#
+# The rule is a mark, not a queue: the queue is still `flock -n` and a 5 s poll, and nothing
+# here counts capacity or reorders two readings against each other.
+#   * A run started with `-Reserved` (a merge batch, a promotion, a bisect step, a revert) marks
+#     itself while it WAITS for a slot of one kind -- `priority-<pid>` beside the slot files,
+#     placed before the first poll of that wait -- and clears the mark the moment it has that
+#     slot. A merger that holds the slot is not in anybody's way: it is using it, and the next
+#     reading may take another slot of the same kind. When the merger must wait for the other
+#     kind of slot it marks again, and says its line again -- at most once per wait.
+#   * A run that may take any slot scans the marks before each attempt: a live mark means a
+#     merger is waiting, so this run says so once and waits another round; a mark whose pid is
+#     gone is removed and ignored there and then -- without that, one killed merge batch would
+#     block every reading for ever. The trap clears the mark on every way out that reaches a
+#     trap; a SIGKILL reaches none, which is why the scan reads the pid and not a timestamp.
+#   * A live mark is never timed out: a merger waits as long as it must, and a reading waits
+#     behind it for as long as it stays alive. With no mark present the loop is the one it
+#     always was.
+#
+# A mark that lived for the whole run was this change's first draft, and it is NOT this: a merger
+# holding its slot would then keep every reading off the other slot of the same kind for the
+# length of its run -- that is not "goes first", it is "holds the queue". The mark's life is one
+# wait, and it ends the moment the run has the slot it was waiting for.
+#
+# This is one single-quoted here-string so that the same text is what the generated shell runs
+# and what `camel-remote-check-tail.test.ps1` extracts and drives: nothing here is interpolated.
+$slotPrioritySh = @'
+slot_priority_mark() {   # place this run's mark, before the first poll of one wait
+    [ "${reserved_slot:-0}" = 1 ] || return 0
+    [ -n "${slot_dir:-}" ] || return 0
+    prio_said=0
+    : > "$slot_dir/priority-$$" 2>/dev/null || true
+}
+slot_priority_clear() {   # remove it: the caller clears it as it takes the slot it waited for
+    [ "${reserved_slot:-0}" = 1 ] || return 0
+    [ -n "${slot_dir:-}" ] || return 0
+    rm -f "$slot_dir/priority-$$" 2>/dev/null || true
+}
+slot_priority_waiting() {   # 0 when a live merge batch or a promotion is waiting for a slot
+    local f pid live=1
+    for f in "$slot_dir"/priority-*; do
+        [ -e "$f" ] || continue
+        pid=${f##*/priority-}
+        case "$pid" in
+            '' | *[!0-9]*)
+                rm -f "$f" 2>/dev/null
+                continue
+                ;;
+        esac
+        if [ "$pid" = "$$" ]; then
+            continue
+        fi
+        if kill -0 "$pid" 2>/dev/null; then
+            live=0
+        else
+            rm -f "$f" 2>/dev/null
+        fi
+    done
+    return "$live"
+}
+slot_may_take() {   # 0 when this run may try the locks now
+    if [ "${reserved_slot:-0}" = 1 ]; then
+        return 0
+    fi
+    if slot_priority_waiting; then
+        return 1
+    fi
+    return 0
+}
+slot_say_priority() {   # the one line a waiting run prints about it
+    if [ "${prio_said:-0}" = 1 ]; then
+        return 0
+    fi
+    echo "[camel-remote] a merge batch or a promotion is waiting for a slot"
+    prio_said=1
+}
+'@
+
 # --- the build configuration ---------------------------------------------------
 # `-Build` names the configuration by the name the build commands use (release | debug | profile)
 # and `-Config` by the CMake name (Release | Debug | RelWithDebInfo). One is derived from the other:
@@ -3774,39 +3855,52 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } elseif ($
 slot_dir="`${CAMEL_SLOT_DIR:-`$HOME/camel-slots}"
 reserved_slot='$reservedFlag'
 mkdir -p "`$slot_dir" 2>/dev/null || true
+$slotPrioritySh
 slot_first=1
 [ "`$reserved_slot" = 1 ] && slot_first=0
+# The mark is placed before the first poll (see `slot_priority_mark`): the plan child is its own
+# process, so it places its own mark and clears it as it takes the test slot -- and again from its
+# own EXIT trap if the wait ends any other way.
+slot_priority_mark
 while :; do
     slot_taken=0
-    slot_try=`$slot_first
-    while [ "`$slot_try" -le 2 ]; do
-        exec 9>"`$slot_dir/test-`$slot_try.lock"
-        if flock -n 9; then
-            CAMEL_SLOT_INDEX=`$slot_try
-            export CAMEL_SLOT_KIND=test CAMEL_SLOT_INDEX CAMEL_SLOT_HELD=1
-            # The scratch follows the test slot, not the lane: the runner's own directories are
-            # written under it, and two runs of one lane that hold two test slots must not read each
-            # other's half-written case. Printed because the path is the reading -- an exported
-            # variable nobody prints cannot be pasted into a report.
-            export CAMEL_TEST_TMP="`$HOME/$($cfg.hostWorkRoot)/.slots/test-tmp-`$CAMEL_SLOT_INDEX"
-            echo "[camel-remote] test slot `$slot_try"
-            # The plan's half of the reading. The test slot's own name in this block is
-            # ``CAMEL_SLOT_INDEX`` -- it is the one slot this child holds -- and reading
-            # ``CAMEL_SLOT_TEST_INDEX`` here would print ``none`` forever: that name is set by nothing
-            # in this child, which is why the second half of this line used to arrive as ``none``.
-            echo "HOST_SLOTS_HELD=`${CAMEL_SLOT_BUILD_INDEX:-none}/`${CAMEL_SLOT_INDEX:-none}"
-            echo "[camel-remote] plan scratch: `$CAMEL_TEST_TMP"
-            slot_taken=1
-            break
-        fi
-        exec 9>&-
-        slot_try=`$(( slot_try + 1 ))
-    done
+    if slot_may_take; then
+        slot_try=`$slot_first
+        while [ "`$slot_try" -le 2 ]; do
+            exec 9>"`$slot_dir/test-`$slot_try.lock"
+            if flock -n 9; then
+                CAMEL_SLOT_INDEX=`$slot_try
+                export CAMEL_SLOT_KIND=test CAMEL_SLOT_INDEX CAMEL_SLOT_HELD=1
+                # The scratch follows the test slot, not the lane: the runner's own directories are
+                # written under it, and two runs of one lane that hold two test slots must not read
+                # each other's half-written case. Printed because the path is the reading -- an
+                # exported variable nobody prints cannot be pasted into a report.
+                export CAMEL_TEST_TMP="`$HOME/$($cfg.hostWorkRoot)/.slots/test-tmp-`$CAMEL_SLOT_INDEX"
+                echo "[camel-remote] test slot `$slot_try"
+                # The plan's half of the reading. The test slot's own name in this block is
+                # ``CAMEL_SLOT_INDEX`` -- it is the one slot this child holds -- and reading
+                # ``CAMEL_SLOT_TEST_INDEX`` here would print ``none`` forever: that name is set
+                # by nothing in this child, which is why the second half of this line used to
+                # arrive as ``none``.
+                echo "HOST_SLOTS_HELD=`${CAMEL_SLOT_BUILD_INDEX:-none}/`${CAMEL_SLOT_INDEX:-none}"
+                echo "[camel-remote] plan scratch: `$CAMEL_TEST_TMP"
+                # The slot is this run's now: the mark said "I am waiting" and that is no longer
+                # true of this kind of slot. It comes off here, not when the run ends.
+                slot_priority_clear
+                slot_taken=1
+                break
+            fi
+            exec 9>&-
+            slot_try=`$(( slot_try + 1 ))
+        done
+    else
+        slot_say_priority
+    fi
     [ "`$slot_taken" = 1 ] && break
     echo "[camel-remote] waiting for a free test slot: every slot this run may take is held"
     sleep 5
 done
-trap 'echo "[camel-remote] test slot returned"; exec 9>&-' EXIT
+trap 'slot_priority_clear; echo "[camel-remote] test slot returned"; exec 9>&-' EXIT
 
 "@
         $runPlan = $testSlotHead + $runPlan
@@ -5082,6 +5176,7 @@ backfill_records() {
 
     $remoteScript = @"
 set -u
+$slotPrioritySh
 orphan_dir="`$HOME/$($cfg.hostWorkRoot)/.remote-runs"
 $orphanGuard
 # Where this run's output lives on this host, said before anything else runs. If the workstation side
@@ -5486,6 +5581,11 @@ others_now() {
 finish_probe() {
     # The slot reporter is a background loop; it must not outlive the run that started it.
     [ -n "`${slots_reporter:-}" ] && kill "`$slots_reporter" 2>/dev/null
+    # The slot's priority mark comes off on every way out that reaches this trap -- a normal
+    # exit, a `set -e` stop, Ctrl-C. A hard kill (SIGKILL, a reboot) never reaches a trap, and
+    # the mark it leaves is reaped by the liveness scan the waiting readings do before each
+    # attempt (`slot_priority_waiting`), not by a timeout here.
+    slot_priority_clear
     echo "HOST_LOAD_END=`$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo unknown)"
     echo "HOST_OVERLAP_END=`$(others_now)"
     rm -f "`$RUN_NOTE_DIR/'$($run.runId)'"
@@ -5561,22 +5661,32 @@ take_slot() {   # take_slot <kind> <fd>: hold one slot of that kind, waiting for
     slot_kind=`$1
     slot_fd=`$2
     first=`$(slot_first)
+    # The mark is placed BEFORE the first poll, so a reading that arrives after this line sees
+    # a merger waiting; one that was already waiting sees it on its next round. It says "I am
+    # waiting for one of these", and comes off the moment this run has one (`slot_priority_clear`
+    # below): a merger that holds the slot is not in a reading's way.
+    slot_priority_mark
     while :; do
-        i=`$first
-        while [ "`$i" -le 2 ]; do
-            open_slot_fd "`$slot_fd" "`$slot_dir/`$slot_kind-`$i.lock" || return 1
-            if flock -n "`$slot_fd"; then
-                echo "[camel-remote] `$slot_kind slot `$i"
-                if [ "`$slot_kind" = build ]; then
-                    CAMEL_SLOT_BUILD_INDEX=`$i
-                else
-                    CAMEL_SLOT_TEST_INDEX=`$i
+        if slot_may_take; then
+            i=`$first
+            while [ "`$i" -le 2 ]; do
+                open_slot_fd "`$slot_fd" "`$slot_dir/`$slot_kind-`$i.lock" || return 1
+                if flock -n "`$slot_fd"; then
+                    echo "[camel-remote] `$slot_kind slot `$i"
+                    slot_priority_clear
+                    if [ "`$slot_kind" = build ]; then
+                        CAMEL_SLOT_BUILD_INDEX=`$i
+                    else
+                        CAMEL_SLOT_TEST_INDEX=`$i
+                    fi
+                    return 0
                 fi
-                return 0
-            fi
-            close_slot_fd "`$slot_fd"
-            i=`$(( i + 1 ))
-        done
+                close_slot_fd "`$slot_fd"
+                i=`$(( i + 1 ))
+            done
+        else
+            slot_say_priority
+        fi
         echo "[camel-remote] waiting for a free `$slot_kind slot: every slot this run may take is held"
         sleep 5
     done
@@ -7818,6 +7928,16 @@ if ($FromThisRun -and $FetchFile -ne '') {
             -Incomparable @($gpuIncomparable) -Window $gpuComparabilityNote -Reading $gpuReading
     }
     if ($checkEntries.Count -gt 0) {
+        # A run that read no plan sent no summary back, and its readings would then live on the console
+        # only. The file is written where a fetched one would be, and the rows are written into it by
+        # the call below, the one a plan run uses: the console keeps the lines it printed.
+        if (-not $summarySentBack) {
+            $checkSeconds = if ($null -ne $checksStartedAt) { [math]::Round(((Get-Date) - $checksStartedAt).TotalSeconds) } else { 0 }
+            $summaryTarget = New-CamelCheckOnlySummary -Path $Path -RunName $runName -ApprovedBy $ApprovedBy -Seconds $checkSeconds
+            if ($summaryTarget) {
+                Write-Host "[camel-remote] readings: this run read no plan, so its summary.json is written at $summaryTarget -- the check readings are in it, and nothing a plan would have measured"
+            }
+        }
         # The one place a check result becomes a reading. It writes the entries and their reds into
         # `summary.json`, and says what it wrote; a run whose summary never came back keeps them on the
         # console, and the sentence says that instead of pretending a file was written.
