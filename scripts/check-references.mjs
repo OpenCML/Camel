@@ -91,6 +91,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseOptions } from './lib/args.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -328,6 +329,11 @@ function resolve(file, cited) {
     return { resolved: false }
 }
 
+parseOptions(process.argv.slice(2), {
+    label: 'check-references',
+    usage: 'node scripts/check-references.mjs [--enforce] [--path <p>]...',
+    options: [{ name: '--enforce' }, { name: '--path', value: true }],
+})
 const argv = process.argv.slice(2)
 const enforce = argv.includes('--enforce')
 const targets = []

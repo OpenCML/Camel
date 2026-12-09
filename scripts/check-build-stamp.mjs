@@ -33,6 +33,17 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import { pinnedFootprint, sourceFingerprint } from './common.js'
+import { parseOptions } from './lib/args.mjs'
+
+// This check takes no options: it writes its own small tree and states the properties there. A
+// word a caller adds is refused rather than ignored, so a run that thinks it chose a scope learns
+// that there is none to choose.
+parseOptions(process.argv.slice(2), {
+    label: 'check-build-stamp',
+    usage: 'node scripts/check-build-stamp.mjs',
+    options: [],
+})
+
 
 // The paths the build reads, one per fingerprint root that a one-byte change can reach, plus the
 // two single files at the repository root. `sourceFingerprint` walks these by name, so a root that

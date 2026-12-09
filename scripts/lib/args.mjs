@@ -48,15 +48,20 @@ function refuse(label, usage, token, why) {
  * answer is `{ has(name), value(name, fallback), values(name) }`; `values` is the list of every
  * occurrence, for the flags that repeat.
  */
-export function parseOptions(argv, { label, usage, options }) {
+export function parseOptions(argv, { label, usage, options, allowPositional = false }) {
     const declared = new Map(options.map((one) => [one.name, one]))
     const values = new Map()
+    const rest = []
     for (let at = 0; at < argv.length; ++at) {
         const token = argv[at]
         const option = declared.get(token)
         if (!option) {
             // A positional word is refused the same way: a check takes a scope by name, and a bare
-            // word is a scope nobody declared.
+            // word is a scope nobody declared. A script that does take words says so.
+            if (allowPositional && !token.startsWith('-')) {
+                rest.push(token)
+                continue
+            }
             refuse(label, usage, token)
         }
         if (!option.value) {

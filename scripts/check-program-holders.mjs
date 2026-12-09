@@ -62,6 +62,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scanDirs, PARTS } from './lib/source-roots.mjs'
+import { parseOptions } from './lib/args.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -369,6 +370,11 @@ function sourceFilesUnder(target) {
     return files
 }
 
+parseOptions(process.argv.slice(2), {
+    label: 'check-program-holders',
+    usage: 'node scripts/check-program-holders.mjs [--enforce] [--path <p>]...',
+    options: [{ name: '--enforce' }, { name: '--path', value: true }],
+})
 const argv = process.argv.slice(2)
 const enforce = argv.includes('--enforce')
 const paths = []

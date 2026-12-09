@@ -29,7 +29,13 @@
 import { execFileSync } from "./lib/child-process.mjs";
 import { readFileSync } from "node:fs";
 import { FALLBACK_REF, resolveChangedBase } from "./lib/changed-base.mjs";
+import { parseOptions } from './lib/args.mjs'
 
+parseOptions(process.argv.slice(2), {
+    label: 'check-invariant-owner',
+    usage: 'node scripts/check-invariant-owner.mjs [--since <ref>]',
+    options: [{ name: '--since', value: true }],
+})
 const argv = process.argv.slice(2);
 
 

@@ -34,6 +34,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
+import { parseOptions } from './lib/args.mjs'
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const THIS_FILE = path.join(SCRIPT_DIR, 'check-source-artifacts.mjs')
@@ -102,6 +103,11 @@ function usage(message) {
 }
 
 function main() {
+parseOptions(process.argv.slice(2), {
+    label: 'check-source-artifacts',
+    usage: 'node scripts/check-source-artifacts.mjs [--clean] [--dry-run] [--root <dir>]',
+    options: [{ name: '--clean' }, { name: '--dry-run' }, { name: '--root', value: true }],
+})
     const args = process.argv.slice(2)
     const clean = args.includes('--clean')
     const dryRun = args.includes('--dry-run')

@@ -81,6 +81,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scanDirs, PARTS } from './lib/source-roots.mjs'
+import { parseOptions } from './lib/args.mjs'
 
 const NAME = 'check-edge-kind-layer'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -199,6 +200,11 @@ function declaringFiles(files) {
     return declaring
 }
 
+parseOptions(process.argv.slice(2), {
+    label: 'check-edge-kind-layer',
+    usage: 'node scripts/check-edge-kind-layer.mjs [--enforce] [--path <p>]...',
+    options: [{ name: '--enforce' }, { name: '--path', value: true }],
+})
 const argv = process.argv.slice(2)
 const enforce = argv.includes('--enforce')
 const paths = []
