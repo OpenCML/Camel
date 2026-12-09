@@ -83,3 +83,104 @@ test('with no compiler at all the check says so instead of counting nothing', ()
     assert.match(run.stderr, /not "no switches", it is no reading/)
     assert.doesNotMatch(run.stdout, /guard-count:/)
 })
+/**
+ * The reading a batch takes: `--changed-since` reads the units the change touches and no others.
+ *
+ * The tree is a throwaway repository holding a copy of the tool, two units and one header only the
+ * first includes, so the selection is the thing under test and no compiler is needed: the driver is
+ * `node`, which cannot dump a C++ unit, so a unit that was selected shows up as unreadable and a
+ * unit that was not selected is never started.
+ */
+import fs from 'node:fs'
+import os from 'node:os'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, copyFileSync } from 'node:fs'
+import { unitTouchedBy } from './lib/kind-prefilter.mjs'
+
+const git = (cwd, ...args) =>
+    spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], {
+        cwd,
+        encoding: 'utf8',
+    })
+
+function batchTree(change) {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'node-kind-batch-'))
+    const put = (rel, text) => {
+        mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true })
+        writeFileSync(path.join(dir, rel), text)
+    }
+    put('scripts/check-node-kind-switch.mjs', fs.readFileSync(SCRIPT))
+    // The tool's own table names this repository's files; the tree under test has two units and no home.
+    put(
+        'scripts/home-ownership.json',
+        JSON.stringify({ schema: 1, scannedRoots: ['src'], extensions: ['.cpp', '.h'], splits: {}, enumHomes: { GCNodeKind: { declaredIn: ['src/a/h.h'], reason: 'the fixture' } }, knownOutside: {}, directoryHomes: {} }),
+    )
+    for (const one of ['child-process.mjs', 'home-ownership.mjs', 'kind-prefilter.mjs', 'changed-base.mjs'])
+        put(`scripts/lib/${one}`, fs.readFileSync(path.join(ROOT, 'scripts', 'lib', one)))
+    put('src/a/h.h', 'enum class GCNodeKind { A };\n')
+    put('src/a/a.cpp', '#include "h.h"\nint a() { return 0; }\n')
+    put('src/b/b.cpp', '// GCNodeKind is named here\nint b() { return 0; }\n')
+    put('docs/x.md', 'one\n')
+    const here = dir.split(path.sep).join('/')
+    const unit = (rel) => ({ directory: here, file: `${here}/${rel}`, arguments: ['clang', `-I${here}/src/a`, `${here}/${rel}`] })
+    put('compile_commands.json', JSON.stringify([unit('src/a/a.cpp'), unit('src/b/b.cpp')]))
+    git(dir, 'init', '-q', '-b', 'work')
+    git(dir, 'add', '-A')
+    git(dir, 'commit', '-q', '-m', 'base')
+    const base = git(dir, 'rev-parse', 'HEAD').stdout.trim()
+    change(put)
+    git(dir, 'add', '-A')
+    git(dir, 'commit', '-q', '-m', 'change')
+    return { dir, base }
+}
+
+function sinceRun(tree) {
+    const run = spawnSync(
+        process.execPath,
+        [path.join(tree.dir, 'scripts', 'check-node-kind-switch.mjs'), '--compile-commands', path.join(tree.dir, 'compile_commands.json'), '--changed-since', tree.base],
+        {
+            encoding: 'utf8',
+            cwd: tree.dir,
+            env: { ...process.env, CML_CLANG: process.execPath, CML_NODE_KIND_SWITCH_CACHE: path.join(tree.dir, 'cache') },
+        },
+    )
+    rmSync(tree.dir, { recursive: true, force: true })
+    return run
+}
+
+test('a change that touches only docs reaches no unit', () => {
+    const run = sinceRun(batchTree((put) => put('docs/x.md', 'two\n')))
+    assert.equal(run.status, 0, `stderr: ${run.stderr}`)
+    assert.match(run.stdout, /changed-since [0-9a-f]{40}: 0 unit\(s\) touched by the change, 0 read/)
+    assert.match(run.stdout, /^guard-count-changed: check-node-kind-switch 0$/m)
+    assert.doesNotMatch(run.stdout, /^guard-count:/m, 'a part of the tree may not wear the whole tree\'s name')
+})
+
+test('a changed header selects the unit that includes it and not the other', () => {
+    const run = sinceRun(batchTree((put) => put('src/a/h.h', 'enum class GCNodeKind { A, B };\n')))
+    assert.match(run.stdout, /changed-since [0-9a-f]{40}: 1 unit\(s\) touched by the change, 0 read/)
+    assert.match(run.stderr, /unreadable: src\/a\/a\.cpp:/)
+    assert.doesNotMatch(run.stderr, /src\/b\/b\.cpp/)
+    assert.equal(run.status, 2, 'a selected unit that could not be read is no reading')
+    assert.doesNotMatch(run.stdout, /guard-count/, 'an incomplete reading prints no count')
+})
+
+test('a changed unit selects itself', () => {
+    const run = sinceRun(batchTree((put) => put('src/b/b.cpp', '// GCNodeKind, edited\nint b() { return 1; }\n')))
+    assert.match(run.stdout, /1 unit\(s\) touched by the change, 0 read/)
+    assert.match(run.stderr, /unreadable: src\/b\/b\.cpp:/)
+    assert.doesNotMatch(run.stderr, /src\/a\/a\.cpp/)
+})
+
+test('the selection asks the include closure the cache key is made of', () => {
+    const tree = batchTree(() => {})
+    try {
+        const flags = ['-I', path.join(tree.dir, 'src', 'a')]
+        const a = path.join(tree.dir, 'src', 'a', 'a.cpp')
+        const b = path.join(tree.dir, 'src', 'b', 'b.cpp')
+        assert.equal(unitTouchedBy(tree.dir, a, flags, new Set(['src/a/h.h'])), true)
+        assert.equal(unitTouchedBy(tree.dir, b, flags, new Set(['src/a/h.h'])), false)
+        assert.equal(unitTouchedBy(tree.dir, a, flags, new Set(['docs/x.md'])), false)
+    } finally {
+        rmSync(tree.dir, { recursive: true, force: true })
+    }
+})

@@ -134,3 +134,24 @@ export function mayHoldSwitch(root, file, flags) {
     for (const one of closure.files) if (textNamesKind(one)) return true
     return false
 }
+/**
+ * The files a change can reach through an include: a source or a header, in the spellings a
+ * repository header takes. A changed page, plan or script is not named by any `#include`, so a
+ * change made only of those touches no unit and the closure of no unit has to be walked for it.
+ */
+const INCLUDABLE = /\.(?:c|cc|cpp|cxx|h|hh|hpp|hxx|inc|inl|ipp|tpp|def)$/i
+
+/**
+ * Whether the change reaches a unit: the unit itself, or a repository header in its include
+ * closure -- the same closure `repoIncludes` gives the cache key -- is one of the changed files.
+ * `changed` is the set of changed paths relative to the tree, with `/` separators.
+ */
+export function unitTouchedBy(root, file, flags, changed) {
+    const relOf = (one) => path.relative(root, one).split(path.sep).join('/')
+    const relevant = [...changed].filter((rel) => INCLUDABLE.test(rel))
+    if (relevant.length === 0) return false
+    if (changed.has(relOf(file))) return true
+    const closure = repoIncludes(root, file, includeDirsOf(flags))
+    for (const one of closure.files) if (changed.has(relOf(one))) return true
+    return false
+}

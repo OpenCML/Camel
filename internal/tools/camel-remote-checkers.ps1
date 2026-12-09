@@ -36,7 +36,7 @@ function Get-CamelCheckerProblem {
 # checker is pointed at (`out/<tag>/bin/camel`, relative to the checkout, which is the working
 # directory by then) and `$Jobs` is the width a compiling checker may narrow to the tokens it gets.
 function Get-CamelCheckerCommand {
-    param([string]$Name, $Spec, [string]$VerifyTag, [int]$Jobs)
+    param([string]$Name, $Spec, [string]$VerifyTag, [int]$Jobs, [string]$ChangedBase = '')
     $problem = Get-CamelCheckerProblem -Name $Name -Spec $Spec
     if ($problem) { throw $problem }
     $camelArg = if ($Spec.compiler) { " --camel `"out/$VerifyTag/bin/camel`"" } else { '' }
@@ -50,7 +50,11 @@ function Get-CamelCheckerCommand {
         foreach ($key in @($Spec.env.Keys | Sort-Object)) { $envWords += "$key=`"$($Spec.env[$key])`" " }
         $envWords = "env $envWords"
     }
-    return "$envWords$interp $($Spec.script) $(@($Spec.args) -join ' ')$camelArg$jobsArg"
+    # A row that reads the run's change writes `{base}` where the commit the change is measured from
+    # goes: the sha this side resolved, because the host holds the lane's commits and not the base
+    # branch. A run with no base leaves the word out and the checker resolves its own.
+    $argWords = @(@($Spec.args) | ForEach-Object { if ($_ -eq '{base}') { $ChangedBase } else { $_ } } | Where-Object { $_ -ne '' })
+    return "$envWords$interp $($Spec.script) $($argWords -join ' ')$camelArg$jobsArg"
 }
 
 # The words a failing script prints about itself. The list is deliberately small: it names what a
@@ -72,8 +76,8 @@ $CamelCheckErrorPattern = '(^|[^A-Za-z])(error|Error|ERROR|fail|Fail|FAIL|failed
 # `checkfail` carries the first failure out of the stage for a row that decides; a `reportOnly` row
 # keeps its exit code out of it and publishes its count instead, and its reason travels in the row.
 function Get-CamelCheckerBlock {
-    param([string]$Name, $Spec, [string]$VerifyTag, [int]$Jobs, [string]$RemoteScratch, [int]$TailLines = 40)
-    $shownCommand = Get-CamelCheckerCommand -Name $Name -Spec $Spec -VerifyTag $VerifyTag -Jobs $Jobs
+    param([string]$Name, $Spec, [string]$VerifyTag, [int]$Jobs, [string]$RemoteScratch, [int]$TailLines = 40, [string]$ChangedBase = '')
+    $shownCommand = Get-CamelCheckerCommand -Name $Name -Spec $Spec -VerifyTag $VerifyTag -Jobs $Jobs -ChangedBase $ChangedBase
     # Every checker runs as a plain command: the run's slot already says the host is not being asked for
     # more work than it has seats, and a checker takes no ticket of its own.
     # Standard input is /dev/null: a checker has nothing to read from the caller, and one that tried

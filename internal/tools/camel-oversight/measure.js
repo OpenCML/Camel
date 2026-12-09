@@ -476,7 +476,14 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
         fetched,
         develop: await remote(async () => ({
             head: await git(['rev-parse', '--short=9', 'origin/develop']),
-            ageMinutes: Math.round((Date.now() / 1000 - Number(await git(['log', '-1', '--format=%ct', 'origin/develop']))) / 60),
+            // How long since develop moved, not how old its tip commit is: a promotion publishes a commit
+            // that was made hours earlier, and the tip's own time would read that as develop standing
+            // still. The remote-tracking reflog records when this checkout saw develop move; the tip's
+            // commit time answers only when there is no reflog entry.
+            ageMinutes: Math.round((Date.now() / 1000 - Number(
+                (await git(['log', '-g', '-1', '--format=%ct', 'refs/remotes/origin/develop']).catch(() => '')) ||
+                    (await git(['log', '-1', '--format=%ct', 'origin/develop'])),
+            )) / 60),
         })),
         // The integration branch, when there is one: how old its tip is, and how far develop trails it.
         integration: await remote(async () => {
