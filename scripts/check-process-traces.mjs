@@ -91,52 +91,55 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from './lib/child-process.mjs';
+import { parseOptions } from './lib/args.mjs';
 import { readPublished } from './process-traces-published.mjs';
 
-const args = process.argv.slice(2);
+// The command line, read by the one parser every check shares: a token this script did not declare is
+// refused by name with this script's usage line, and the run ends before anything is scanned. A walk
+// that silently read a different window would answer about it in green.
+const cli = parseOptions(process.argv.slice(2), {
+  label: 'check-process-traces',
+  usage: 'node scripts/check-process-traces.mjs --root <dir> [--range <a>..<b>] [--ledger <path>] [--exempt-message <sha>] [--list]',
+  options: [
+    { name: '--root', value: true },
+    { name: '--range', value: true },
+    { name: '--ledger', value: true },
+    { name: '--exempt-message', value: true },
+    { name: '--list' },
+  ],
+});
 // A listing is not a verdict, so the flag is read before anything is scanned and never changes what
 // is scanned.
-const listOnly = args.includes('--list');
+const listOnly = cli.has('--list');
 // A message that is already published is read by the person who looks up why a line changed, and an
 // edit to it is a forced push, which this repository does not do. So a caller may name commits whose
 // MESSAGE is exempt -- and only their message: the lines such a commit added are read exactly like any
 // other commit's, and the count of what was waived is printed rather than left to the summary. The flag
 // repeats; the ledger that feeds it lives beside the walk (see check-process-traces-commits.mjs).
 const exemptMessages = new Set();
-for (let at = args.indexOf('--exempt-message'); at >= 0; at = args.indexOf('--exempt-message', at + 1)) {
-  const value = args[at + 1];
-  if (value === undefined || value.startsWith('--')) {
-    console.log(`check-process-traces: --exempt-message wants a commit, and got ${value === undefined ? 'nothing' : `'${value}'`}.`);
-    process.exit(2);
-  }
-  exemptMessages.add(value.trim());
-}
+for (const value of cli.values('--exempt-message')) exemptMessages.add(value.trim());
 // The ledger beside this walk is read by default. The push hook calls this script and can pass no flag,
 // so a commit whose message is already published has to be exempt on the way in, not on a caller's
 // memory: the ledger is the one record of that, and reading it here is what makes the exemption real.
 // `--ledger` names another file (the cases do), and `--exempt-message` stays for a caller holding one
 // commit. The ledger reader is `process-traces-published.mjs`, shared with the range tool.
-const ledgerAt = (() => {
-  const at = args.indexOf('--ledger');
-  return at >= 0 && args[at + 1] && !args[at + 1].startsWith('--')
-    ? args[at + 1]
-    : path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '')), 'process-traces-published.txt');
-})();
+const ledgerAt = cli.value(
+  '--ledger',
+  path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '')), 'process-traces-published.txt'),
+);
 for (const sha of readPublished(ledgerAt, 'check-process-traces').keys()) exemptMessages.add(sha);
-const rootAt = args.indexOf('--root');
-const root = rootAt >= 0 ? args[rootAt + 1] : '';
-if (!root || root.startsWith('--')) {
+const root = cli.value('--root');
+if (!root) {
   console.log(
     'check-process-traces: --root <dir> is required. The directory a tool was started in is not ' +
       'necessarily the tree to read, so the tree is named by the caller and never inherited.',
   );
   process.exit(2);
 }
-const rangeAt = args.indexOf('--range');
-const rangeArg = rangeAt >= 0 ? args[rangeAt + 1] : '';
+const rangeArg = cli.value('--range');
 let rangeBase = '';
 let rangeHead = '';
-if (rangeAt >= 0) {
+if (cli.has('--range')) {
   const parts = (rangeArg ?? '').split('..');
   if (parts.length !== 2 || !parts[0] || !parts[1] || parts[1].startsWith('.')) {
     console.log(`check-process-traces: --range wants <a>..<b>, and got '${rangeArg ?? ''}'.`);
@@ -144,7 +147,7 @@ if (rangeAt >= 0) {
   }
   [rangeBase, rangeHead] = parts;
 }
-const ranged = rangeAt >= 0;
+const ranged = cli.has('--range');
 
 function git(...gitArgs) {
   return execFileSync('git', ['-C', root, '-c', 'core.quotepath=false', ...gitArgs], {

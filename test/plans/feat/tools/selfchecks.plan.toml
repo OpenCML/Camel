@@ -1399,3 +1399,15 @@ expect_exit = 0
 expect_stdout_contains = [" fail 0"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+[[tests]]
+name = "selfchecks.lib_args"
+tier = "fast"
+desc = "`scripts/lib/args.mjs`: a check script reads its command line through one parser, and a token it did not declare ends the run with exit 2 before anything is read. The case the file exists for is a command line that looks like a scope and is not one -- `--root . --range <a>..<b>` on the commit walk is refused by name and prints no `0 commit(s)` line at all, a missing `--root` is named, an option that wants a word and gets none is named, and the two walks' own command lines still answer as they did."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/lib/args.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["args: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000

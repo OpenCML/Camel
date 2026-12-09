@@ -22,6 +22,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { parseOptions } from './lib/args.mjs'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -44,7 +45,12 @@ function hookFiles() {
 }
 
 function main() {
-    const json = process.argv.includes('--json')
+    const cli = parseOptions(process.argv.slice(2), {
+        label: 'check-hook-delegation',
+        usage: 'node scripts/check-hook-delegation.mjs [--json]',
+        options: [{ name: '--json' }],
+    })
+    const json = cli.has('--json')
     const found = hookFiles()
     if (found.problem) {
         console.error(`hook-delegation: ${found.problem}`)

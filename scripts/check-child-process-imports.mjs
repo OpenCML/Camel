@@ -36,6 +36,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { parseOptions } from './lib/args.mjs'
 import { fileURLToPath } from 'node:url'
 
 const NAME = 'check-child-process-imports'
@@ -144,13 +145,13 @@ function findingsIn(text) {
 }
 
 function main(argv) {
-    const enforce = argv.includes('--enforce')
-    const pathAt = argv.indexOf('--path')
-    const extra = pathAt === -1 ? null : argv[pathAt + 1]
-    if (pathAt !== -1 && !extra) {
-        console.error(`${NAME}: --path needs a file or directory`)
-        return 2
-    }
+    const cli = parseOptions(argv, {
+        label: NAME,
+        usage: 'node scripts/check-child-process-imports.mjs [--enforce] [--path <p>]',
+        options: [{ name: '--enforce' }, { name: '--path', value: true }],
+    })
+    const enforce = cli.has('--enforce')
+    const extra = cli.value('--path') || null
 
     const files = extra ? filesUnder(path.resolve(extra)) : SCANNED_DIRS.flatMap((dir) => filesUnder(dir))
     const scanned = files.filter((file) => path.resolve(file) !== path.resolve(DOOR))

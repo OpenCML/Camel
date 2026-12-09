@@ -38,13 +38,17 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from './lib/child-process.mjs'
+import { parseOptions } from './lib/args.mjs'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const args = process.argv.slice(2)
-const rootFlag = args.indexOf('--root')
-const root = path.resolve(rootFlag < 0 ? path.join(HERE, '..') : args[rootFlag + 1] ?? '')
-if (rootFlag >= 0 && (args[rootFlag + 1] === undefined || !fs.existsSync(root))) {
+const cli = parseOptions(process.argv.slice(2), {
+    label: 'check-internal-size',
+    usage: 'node scripts/check-internal-size.mjs [--root <dir>]',
+    options: [{ name: '--root', value: true }],
+})
+const root = path.resolve(cli.value('--root', path.join(HERE, '..')))
+if (cli.has('--root') && !fs.existsSync(root)) {
     console.error('--root: no such directory')
     process.exit(2)
 }
