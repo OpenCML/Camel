@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Coverage statistics of the bytecode VM and its JIT, off unless the environment variable
-// std::fvm stats="file" names a file. One JSON object is appended to the file for each run:
+// std::fvm stats="file" names a file. One JSON object is written to the file for each run:
 //
 //   {"jit": true, "graphs": [{"name": ..., "pc": ..., "ops": ..., "executed": ...,
 //     "status": "compiled" | "compilable" | "rejected" | "interpreter",
@@ -29,7 +29,6 @@
 #include "camel/execute/executor.h"
 #include "camel/utils/path.h"
 
-#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -173,9 +172,9 @@ void FastVMSchedPass::statsNoteCompiled(size_t pc) {
     }
 }
 
-bool FastVMSchedPass::statsWrite() {
+void FastVMSchedPass::statsWrite() {
     if (!stats_) {
-        return true;
+        return;
     }
     bool jit = false;
 #if ENABLE_FASTVM_JIT
@@ -230,19 +229,12 @@ bool FastVMSchedPass::statsWrite() {
     std::ofstream file(camel::utils::pathFromUtf8(stats_->path), std::ios::app);
     file << out;
     if (!file) {
-        // A run that was asked for statistics and cannot write them has not done what it was
-        // asked: the report is part of the request, so a missing one is a failed request and the
-        // exit code says so. A run that was asked for nothing keeps its own verdict -- the
-        // difference is whether a report was wanted, not what a report is worth.
+        // The statistics are a report about the run and not the run's verdict: a file that cannot
+        // be opened or written costs the report and nothing else, so the exit code stays the
+        // program's and this line says which report is missing. Silence here reads as a run that
+        // had nothing to report, and the file a reader goes looking for is not there.
         std::cerr << "camel: cannot append the VM statistics to " << stats_->path << std::endl;
-        opCounts_ = nullptr;
-        stats_.reset();
-        return false;
     }
-    const auto lines = static_cast<size_t>(std::count(out.begin(), out.end(), '\n'));
-    std::cerr << "camel: appended " << lines << (lines == 1 ? " line" : " lines")
-              << " of VM statistics to " << stats_->path << std::endl;
     opCounts_ = nullptr;
     stats_.reset();
-    return true;
 }
