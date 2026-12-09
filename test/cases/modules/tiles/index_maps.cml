@@ -6,7 +6,7 @@ func trans(x: f32[...]) => f32[...] {
     return transpose(x)
 }
 func axes(x: f32[...]) => f32[...] {
-    return permute<[-1, 0, 1]>(x)
+    return permute<[2, 0, 1]>(x)
 }
 // The last axis, from its seventh-from-last position up to its last, every second one: the count
 // from the end the rule deletes (`slice(x, -1, -6, -1, 2)`), written with the positive positions
