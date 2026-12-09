@@ -5108,6 +5108,7 @@ ccce9ed57dafda84 ok test/cases/opt/progen/judgement/macro_builtin_refused.cml
 48c72b06071db2d9 ok test/cases/opt/rewrite/abandoned_application.cml
 240b8e7533bc9168 ok test/cases/opt/rule_branch/program_if_control.cml
 a930506f6a23da58 ok test/cases/opt/rule_branch/rule_if_right_side.cml
+8c6a623eccd9fb66 ok test/cases/opt/special_values/fold_source.cml
 8d456a012b84976e ok test/cases/opt/struct_keyed_access/field_read.cml
 5a32c94536d2c3ba ok test/cases/para/core/arm_reads_outer_value.cml
 41679f64b34e7373 ok test/cases/para/core/asian_option_mc.cml
