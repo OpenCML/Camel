@@ -137,7 +137,6 @@ class DraftGraphBuilder {
         const camel::core::data::data_ptr_t &data, camel::core::type::Type *runtimeType = nullptr);
     runtime::gc_slot_idx_t addRuntimeSlot(camel::core::type::Type *type);
     void setStaticSlot(runtime::gc_slot_idx_t index, slot_t slot);
-    void setStaticData(runtime::gc_slot_idx_t index, const camel::core::data::data_ptr_t &data);
 
     runtime::DraftNodeRef addStaticDataNode(
         const camel::core::data::data_ptr_t &data, camel::core::type::Type *runtimeType = nullptr);
@@ -239,11 +238,9 @@ class DraftGraphBuilder {
         runtime::DraftEdgeKind kind, runtime::DraftNodeRef from, runtime::DraftNodeRef to,
         runtime::PortRole role = runtime::PortRole::Normal);
     void addDependencyGraph(const graph_ptr_t &graph);
-    void eraseDependencyGraph(const graph_ptr_t &graph);
     void addSubGraph(const graph_ptr_t &graph);
     void eraseSubGraph(const graph_ptr_t &graph);
     void addStaticGraphRef(const graph_ptr_t &graph);
-    void eraseStaticGraphRef(const graph_ptr_t &graph);
     /// A graph a declaration tag of this graph's declaration names (a derivative rule). It is
     /// kept in the reference table so that it is encoded with the program and can be read back
     /// from the frozen graph.
