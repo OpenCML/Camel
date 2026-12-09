@@ -4958,45 +4958,17 @@ An operator has one meaning for one call: which rule applies must be decided by 
 **Example** (`test/cases/compile/native/when_arms_disjoint.cml`, run as `camel test/cases/compile/native/when_arms_disjoint.cml std::fvm`)
 
 ```camel
-/// The element types of the first arm: `i32` alone.
-func is_arm_i32::<T>() => bool {
-    return match type T {
-        case i32 => true
-        case _ => false
-    }
-}
-
-/// The element types of the second arm: `int` alone. Disjoint from the first, so the two
-/// declarations of `arms_kernel` cover one family of element types each and may stand side by
-/// side where a second declaration of the same signature used to be
-/// `SemanticDiag::NativeDeclarationOverlap`.
-func is_arm_int::<T>() => bool {
-    return match type T {
-        case int => true
-        case _ => false
-    }
-}
-
-#op(':op/sub_i')
-func arms_kernel::<T>(a: T, b: T) => T when is_arm_i32::<T>()
-
-#op(':op/add_l')
-func arms_kernel::<T>(a: T, b: T) => T when is_arm_int::<T>()
-
-#impl(arms_kernel)
-func combine::<T>(a: T, b: T) => T {
-    return a * b
-}
+import { when_arms_disjoint } from test_support
 
 func main() sync {
     let x: i32 = 19
     let y: i32 = 23
     // `i32`: the first arm's executor.
-    'arm_i32={}'->format<combine(x, y)>->println
+    'arm_i32={}'->format<when_arms_disjoint(x, y)>->println
     // `int`: the second arm's executor.
-    'arm_int={}'->format<combine(19, 23)>->println
+    'arm_int={}'->format<when_arms_disjoint(19, 23)>->println
     // `float`: neither condition holds, so this instance has no executor and runs the body.
-    'body={}'->format<int(combine(19.0, 23.0))>->println
+    'body={}'->format<int(when_arms_disjoint(19.0, 23.0))>->println
 }
 ```
 
@@ -7063,7 +7035,7 @@ The body-less declaration '{0}' cannot carry '#impl({1})': it has no Camel body.
 **Example** (`test/cases/compile/native/impl_on_bodyless.cml`, run as `camel test/cases/compile/native/impl_on_bodyless.cml`)
 
 ```camel
-#op(':op/add_l')
+#op('std:op/add_l')
 #impl(add_kernel)
 func add_kernel(a: int, b: int) => int
 
@@ -7127,15 +7099,15 @@ A kernel is the implementation detail of the function that keeps it: declare the
 **Example** (`test/cases/compile/native/impl_foreign.cml`, run as `camel test/cases/compile/native/impl_foreign.cml`)
 
 ```camel
-import { at } from generic_module
+import { at } from test_support
 
 #impl(at)
-func first(xs: int[], i: int) => int {
-    return xs[i]
+func first(a: int, b: int) => int {
+    return a + b
 }
 
 func main() sync {
-    first([1, 2, 3], 0)
+    first(1, 2)
 }
 ```
 
@@ -7162,7 +7134,7 @@ The kernel is another implementation of the very same function: same 'with' and 
 **Example** (`test/cases/compile/native/impl_signature.cml`, run as `camel test/cases/compile/native/impl_signature.cml`)
 
 ```camel
-#op(':op/add_l')
+#op('std:op/add_l')
 func add_kernel(a: int, b: int) => int
 
 #impl(add_kernel)
@@ -7354,21 +7326,18 @@ func is_number::<T>() => bool {
     }
 }
 
-#op(':op/add_i')
-func arms_kernel::<T>(a: T, b: T) => T when is_small_int::<T>()
+func arms::<T>(a: T, b: T) => T when is_small_int::<T>() {
+    return a
+}
 
-#op(':op/sub_i')
-func arms_kernel::<T>(a: T, b: T) => T when is_number::<T>()
-
-#impl(arms_kernel)
-func combine::<T>(a: T, b: T) => T {
-    return a * b
+func arms::<T>(a: T, b: T) => T when is_number::<T>() {
+    return b
 }
 
 func main() sync {
     let x: i32 = 19
     let y: i32 = 23
-    println(combine(x, y))
+    println(arms(x, y))
 }
 ```
 
@@ -11254,7 +11223,7 @@ A struct is indexed by the name of one of its fields.
 
 type S = { x: int }
 
-#op(':op/idx_str')
+#op('std:op/idx_str')
 func field(s: S, k: string) => int
 
 func main() => int sync {
