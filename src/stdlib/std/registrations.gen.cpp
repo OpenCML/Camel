@@ -24,4 +24,12 @@ namespace camel::registrations::std {
     return executorFactoryCount();
 }
 
+::std::size_t installBuiltinModuleFactories() {
+    ::camel::builtin_modules::camelBuiltinModule_globals();
+#ifndef NDEBUG
+    ::camel::builtin_modules::camelBuiltinModule_profiler();
+#endif
+    return builtinModuleFactoryCount();
+}
+
 } // namespace camel::registrations::std

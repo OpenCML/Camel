@@ -33,6 +33,17 @@ void camelExecutorFactory_array(::camel::core::context::context_ptr_t ctx); // s
 
 } // namespace camel::executor_factories
 
+namespace camel::builtin_modules {
+
+// The function each CAMEL_BUILTIN_MODULE of this table defines: it fills the kernel's table of
+// built-in modules with its protocol.
+void camelBuiltinModule_globals(); // src/stdlib/std/builtin/modules/factories.cpp
+#ifndef NDEBUG
+void camelBuiltinModule_profiler(); // src/stdlib/std/builtin/modules/factories.cpp
+#endif
+
+} // namespace camel::builtin_modules
+
 namespace camel::registrations::std {
 
 /// The number of graph callers this table carries.
@@ -48,5 +59,14 @@ constexpr ::std::size_t executorFactoryCount() { return 2; }
 /// Registers, on `ctx`, every executor factory this table carries, and returns how many that was.
 /// Called from camel_install_std(); nothing here registers while the library loads.
 ::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx);
+
+/// The number of built-in module factories this table carries.
+/// A factory the source writes under `#ifndef NDEBUG` is carried in a debug build only, so a
+/// release build registers one fewer than this counts.
+constexpr ::std::size_t builtinModuleFactoryCount() { return 2; }
+
+/// Fills the kernel's table of built-in modules with every factory this table carries, and returns
+/// how many that was. Called from camel_install_std(); nothing here registers while the library loads.
+::std::size_t installBuiltinModuleFactories();
 
 } // namespace camel::registrations::std

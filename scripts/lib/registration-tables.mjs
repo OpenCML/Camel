@@ -30,6 +30,11 @@ export const GRAPH_CALLER = /^[ \t]*CAMEL_GRAPH_CALLER\(\s*([A-Za-z_]\w*)\s*\)/g
 export const EXECUTOR_FACTORY =
     /^[ \t]*CAMEL_EXECUTOR_FACTORY\(\s*([A-Za-z_]\w*)\s*,\s*"([^"]*)"\s*,/gm
 
+/// One `CAMEL_BUILTIN_MODULE(name, "protocol", make)` at the head of a line, for the "is this a
+/// registration kind at all" question. What the table needs beyond the pair is the preprocessor
+/// condition the macro is written under, which the collector below reads line by line.
+export const BUILTIN_MODULE = /^[ \t]*CAMEL_BUILTIN_MODULE\(\s*([A-Za-z_]\w*)\s*,\s*"([^"]*)"\s*,/gm
+
 const GRID = path.join(ROOT, 'cmake', 'components.json')
 
 /// The C++ keywords a unit's directory name can be. A namespace is written with the unit's name, so a
@@ -190,11 +195,69 @@ export function executorFactoriesUnder(dir) {
     return found
 }
 
+/// One `CAMEL_BUILTIN_MODULE(...)` at the head of a line, without the global flag: the collector
+/// reads a file line by line so that it also sees the preprocessor condition the macro sits in.
+const BUILTIN_MODULE_LINE = /^[ \t]*CAMEL_BUILTIN_MODULE\(\s*([A-Za-z_]\w*)\s*,\s*"([^"]*)"\s*,/
+
+/// One preprocessor opening, closing or alternate branch.
+const CONDITION = /^\s*#\s*(ifdef|ifndef|if|elif|else|endif)\b/
+
+/// The built-in module factories (`CAMEL_BUILTIN_MODULE`) the sources under `dir` write, with the
+/// protocol each answers, the file it is written in, and the condition it is written under.
+///
+/// A factory written under `#ifndef NDEBUG` is a debug build's factory -- the profiler is one -- and
+/// the table it is collected into carries the same condition, so which builds register it stays the
+/// source's fact rather than a guess made when generating. Any other condition is refused: the
+/// generated table is compiled on its own, so a condition it does not carry would either drop a
+/// registration that belongs in it or add one that does not.
+export function builtinModulesUnder(dir) {
+    const found = []
+    for (const rel of sourcesUnder(dir, [])) {
+        const text = fs.readFileSync(path.join(ROOT, rel), 'utf8')
+        const conditions = []
+        let lineNumber = 0
+        for (const line of text.split('\n')) {
+            lineNumber += 1
+            if (CONDITION.test(line)) {
+                if (/^\s*#\s*endif\b/.test(line)) conditions.pop()
+                else if (/^\s*#\s*(else|elif)\b/.test(line)) {
+                    // A macro under an alternate branch is under a condition this collector cannot
+                    // name, so it is not one it may carry.
+                    if (conditions.length > 0) conditions[conditions.length - 1] = 'other'
+                } else if (/^\s*#\s*ifndef\s+NDEBUG\b/.test(line)) conditions.push('debug-off')
+                else if (/^\s*#\s*ifdef\s+NDEBUG\b/.test(line)) conditions.push('debug-on')
+                else conditions.push('other')
+                continue
+            }
+            const match = BUILTIN_MODULE_LINE.exec(line)
+            if (!match) continue
+            if (conditions.includes('other')) {
+                throw new Error(
+                    `[registrations] ${rel}:${lineNumber}: a CAMEL_BUILTIN_MODULE is written under a ` +
+                        `condition that is not \`#ifndef NDEBUG\` or \`#ifdef NDEBUG\`; the generated ` +
+                        `table carries the condition, so it carries those two and no other`
+                )
+            }
+            found.push({
+                name: match[1],
+                protocol: match[2],
+                file: rel,
+                guarded: conditions.includes('debug-off')
+                    ? 'debug-off'
+                    : conditions.includes('debug-on')
+                      ? 'debug-on'
+                      : null,
+            })
+        }
+    }
+    return found
+}
+
 /// The units that carry a `registrations.gen.*` table (design 3.6): every block and every module
-/// whose sources write a registration kind no pass-kernel table carries -- the graph caller and the
-/// executor factory today. A block has to have one directory to put the file at its root: `compiler`
-/// is two (`src/parse` and `src/compile`), so it carries no table until a block root is written down
-/// for it.
+/// whose sources write a registration kind no pass-kernel table carries -- the graph caller, the
+/// executor factory and the built-in module factory today. A block has to have one directory to put
+/// the file at its root: `compiler` is two (`src/parse` and `src/compile`), so it carries no table
+/// until a block root is written down for it.
 export function registrationUnits(table) {
     const units = []
     const componentDirs = (table.components ?? []).map((c) => c.dirs?.[0]).filter(Boolean)
@@ -228,7 +291,9 @@ export function registrationUnits(table) {
 function registrationUnitOf(dir, id, called) {
     const graphCallers = graphCallersUnder(dir)
     const executorFactories = executorFactoriesUnder(dir)
-    if (graphCallers.length === 0 && executorFactories.length === 0) return null
+    const builtinModules = builtinModulesUnder(dir)
+    if (graphCallers.length === 0 && executorFactories.length === 0 && builtinModules.length === 0)
+        return null
     return {
         id,
         // The C++ namespace the table is written in. A unit's directory can be named after a
@@ -241,6 +306,7 @@ function registrationUnitOf(dir, id, called) {
         called,
         graphCallers,
         executorFactories,
+        builtinModules,
     }
 }
 
@@ -254,7 +320,9 @@ export function registrationsOutsideUnits(units) {
         const text = fs.readFileSync(path.join(ROOT, rel), 'utf8')
         GRAPH_CALLER.lastIndex = 0
         EXECUTOR_FACTORY.lastIndex = 0
-        if (!GRAPH_CALLER.test(text) && !EXECUTOR_FACTORY.test(text)) continue
+        BUILTIN_MODULE.lastIndex = 0
+        if (!GRAPH_CALLER.test(text) && !EXECUTOR_FACTORY.test(text) && !BUILTIN_MODULE.test(text))
+            continue
         if (!roots.some((r) => under(rel, r))) outside.push(rel)
     }
     return outside
