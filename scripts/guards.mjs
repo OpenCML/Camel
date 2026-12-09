@@ -113,6 +113,21 @@ export const GUARDS = [
         'check-builtin-module-registrations',
         'built-in module factories entered by a write that names its protocol at the write',
     ],
+    // Pass call operators and the kinds of fact: the kernel's slot for the operator that answers a
+    // pass call, and the two registries' kinds, were each filled by a write a reader could not
+    // enumerate -- a call in an install entry, a function-local `registerKind` on the first reader's
+    // call, and two file-scope objects that forced a kind to exist while the library loaded. The
+    // macros `CAMEL_PASS_CALL_OPERATOR` and `CAMEL_FACT_KIND` and the generated tables are what
+    // replaced them (split design 3.6). Both numbers are counts of the writes that are left, so zero
+    // is the whole invariant and a baseline of 0 makes any arrival a new finding.
+    [
+        'check-pass-call-operator-registrations',
+        'pass call operators handed over by a call outside the macro that names them',
+    ],
+    [
+        'check-fact-kind-registrations',
+        'fact kinds registered by a call outside a CAMEL_FACT_KIND',
+    ],
     // The kinds of a plan item in the parallel scheduler's walk: each has to say, in its case body,
     // what it does about the GC region -- leave it, take a safepoint, or hold it on purpose. Zero is
     // the whole invariant, so a kind added without an answer is a new finding (the one gap this
