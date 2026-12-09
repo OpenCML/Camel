@@ -733,16 +733,14 @@ void dumpDecl(const Decl *decl, std::ostream &os) {
         }
         os << ">";
     }
-    os << "
-";
+    os << "\n";
 }
 
 } // namespace
 
 void dumpStandard(std::ostream &os) {
     declareStandardTags();
-    os << "standard tags:
-";
+    os << "standard tags:\n";
     for (const TagId id : standardTagIds()) {
         if (const Decl *decl = get(id); decl != nullptr) {
             dumpDecl(decl, os);
@@ -754,8 +752,7 @@ void dump(const module::Module &module, std::ostream &os) {
     if (module.declaredTags().empty()) {
         return;
     }
-    os << "tags of " << module.name() << ":
-";
+    os << "tags of " << module.name() << ":\n";
     for (const auto &[written, id] : module.declaredTags()) {
         if (const Decl *decl = get(static_cast<TagId>(id)); decl != nullptr) {
             dumpDecl(decl, os);
@@ -767,13 +764,11 @@ void dump(const module::Module &module, std::ostream &os) {
             if (!signature.empty()) {
                 os << "<" << signature << ">";
             }
-            os << " : " << attr::text(facts) << "
-";
+            os << " : " << attr::text(facts) << "\n";
         }
     }
     for (const auto &[field, facts] : module.fieldTagSets()) {
-        os << "  " << field.first << "." << field.second << " : " << attr::text(facts) << "
-";
+        os << "  " << field.first << "." << field.second << " : " << attr::text(facts) << "\n";
     }
 }
 
