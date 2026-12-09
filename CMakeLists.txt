@@ -71,7 +71,7 @@ endif()
 # glob keeps only what no block claims: `third_party/`, and a source sitting directly in `src/`
 # (the `unplaced` block of `layout-blocks.cmake` applies the same rule, without recursing).
 # A block added under `src/` later has to be added to this list as well as to the layout.
-file(GLOB_RECURSE _ALL_SRC
+file(GLOB_RECURSE _ALL_SRC CONFIGURE_DEPENDS
     "${PROJECT_SOURCE_DIR}/src/*.cpp"
     "${PROJECT_SOURCE_DIR}/third_party/*.cpp"
 )

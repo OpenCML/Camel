@@ -657,7 +657,7 @@ function cmakeText (blocksInfo) {
   L.push('        set(_sources "")')
   for (const b of blocks) {
     L.push(`        if(_block STREQUAL "${b}")`)
-    L.push('            file(GLOB_RECURSE _sources')
+    L.push('            file(GLOB_RECURSE _sources CONFIGURE_DEPENDS')
     const trees = treesFor(b)
     // `dir/*.cpp` and not `dir/**/*.cpp`: `GLOB_RECURSE` already walks every subdirectory, and a
     // `**/` in the expression adds a level instead of allowing none -- which left every source
