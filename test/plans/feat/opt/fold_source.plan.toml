@@ -1,0 +1,19 @@
+id = "opt.special_values.fold_source"
+order = 357
+tier = "fast"
+tags = ["feat", "opt", "special-values", "diagnosis"]
+
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 20000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
+
+[[tests]]
+name = "opt.special_values.fold_source"
+desc = "A zero computed at compile time and the same zero computed at run time agree, and both follow IEEE: a product takes the exclusive or of the signs, a sum is negative only when both sides are, and a written negative zero stays one."
+case = "../../../cases/opt/special_values/fold_source.cml"
+args = ["${case}", "std::nvm"]
+expect_stdout_exact = "-0.0 -0.0\n-0.0 -0.0\n+0.0 +0.0\n-0.0 -0.0\n+0.0 +0.0\n-0.0 -0.0\n-0.0 -0.0\n"
+
+
