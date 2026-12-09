@@ -31,6 +31,14 @@
 // The check reads text and does not parse C++: a name that is brought in by a macro, or a
 // project type that shares its spelling with a standard one, is not seen or is seen wrongly.
 // `// std-includes: ignore` on a line switches the check off for that line.
+//
+// One name in the table is two functions of two headers and the table cannot tell them apart:
+// `std::remove(first, last, value)` is `<algorithm>`'s and `std::remove(path)` is `<cstdio>`'s,
+// and a regular expression cannot count the commas at its own depth. Either header answers for a
+// bare `remove` (see the rule below), so a file that includes `<cstdio>` and writes the
+// three-argument form without `<algorithm>` is a miss -- the residue of that rule, not a promise
+// this check makes. The type traits named `remove_*` are matched by their own spellings and are
+// not affected.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -173,11 +181,19 @@ const RULES = [
     [word('iota|accumulate|reduce|inner_product|partial_sum|adjacent_difference|gcd|lcm|midpoint|transform_reduce'), ['numeric'], 'std::accumulate'],
     [
         word(
-            '(?:stable_|partial_)?sort|find(?:_if|_if_not|_first_of|_end)?|count(?:_if)?|min|max|minmax|clamp|(?:min|max|minmax)_element|copy(?:_if|_n|_backward)?|fill(?:_n)?|transform|for_each(?:_n)?|all_of|any_of|none_of|reverse|rotate|unique|remove(?:_if)?|replace(?:_if)?|equal|mismatch|lexicographical_compare|(?:lower|upper)_bound|binary_search|equal_range|nth_element|is_sorted|merge|includes|set_(?:union|intersection|difference)|swap_ranges|search|generate(?:_n)?|shuffle|next_permutation|prev_permutation|partition|stable_partition|adjacent_find|is_permutation|(?:push|pop|make)_heap',
+            '(?:stable_|partial_)?sort|find(?:_if|_if_not|_first_of|_end)?|count(?:_if)?|min|max|minmax|clamp|(?:min|max|minmax)_element|copy(?:_if|_n|_backward)?|fill(?:_n)?|transform|for_each(?:_n)?|all_of|any_of|none_of|reverse|rotate|unique|remove_if|replace(?:_if)?|equal|mismatch|lexicographical_compare|(?:lower|upper)_bound|binary_search|equal_range|nth_element|is_sorted|merge|includes|set_(?:union|intersection|difference)|swap_ranges|search|generate(?:_n)?|shuffle|next_permutation|prev_permutation|partition|stable_partition|adjacent_find|is_permutation|(?:push|pop|make)_heap',
         ),
         ['algorithm'],
         'std::sort',
     ],
+    // A bare `remove` is two functions and the arguments do not separate them here: the one that
+    // takes a path is `<cstdio>`'s, the one that takes two iterators and a value is
+    // `<algorithm>`'s, and a regular expression cannot count the commas at its own depth -- the
+    // path form takes one argument and that argument is often a call (`std::remove(p.c_str())`),
+    // which is spelled like nothing the algorithm form can be. So either header answers for it.
+    // What that costs is one miss, stated rather than hidden: a file that includes `<cstdio>` for
+    // `fopen` and writes the three-argument form without `<algorithm>` is not reported.
+    [word('remove(?=\\s*\\()'), ['algorithm', 'cstdio'], 'std::remove'],
     [word('ranges\\s*::\\s*(?!views\\b|range\\b|view\\b|begin\\b|end\\b|size\\b|subrange\\b|to\\b|\\w+_range\\b|range_\\w+\\b|iterator_t\\b|sentinel_t\\b|empty\\b|data\\b|ssize\\b)\\w+'), ['algorithm'], 'std::ranges algorithm'],
     [word('views|ranges\\s*::\\s*(?:views|range|view|subrange|to|\\w+_range|range_\\w+|iterator_t|sentinel_t)'), ['ranges'], 'std::ranges / std::views'],
     [word('(?:unique|shared|weak)_ptr|make_(?:unique|shared)(?:_for_overwrite)?|enable_shared_from_this|allocator(?:_traits)?|addressof|construct_at|destroy_at|uninitialized_\\w+|(?:static|dynamic|const|reinterpret)_pointer_cast|default_delete'), ['memory'], 'std::unique_ptr'],
@@ -206,7 +222,7 @@ const RULES = [
     [word('initializer_list'), ['initializer_list'], 'std::initializer_list'],
     [word('source_location'), ['source_location'], 'std::source_location'],
     [word('expected|unexpected|unexpect|bad_expected_access'), ['expected'], 'std::expected'],
-    [word('(?:is|remove|add|make|has|common|underlying|conditional|enable_if|decay|invoke_result|void_t|true_type|false_type|integral_constant|bool_constant|conjunction|disjunction|negation|type_identity|aligned_storage|alignment_of|rank|extent)(?:_\\w+)?(?<!is_sorted|is_permutation|is_partitioned|is_heap|make_pair|make_tuple|make_unique|make_shared|make_optional|make_any|make_heap|make_error_code|make_format_args|make_exception_ptr|make_index_sequence|has_single_bit|remove_if|remove_copy|remove_copy_if|is_eq|is_neq|is_lt|is_gt|is_lteq|is_gteq)\\b(?=\\s*[<:{(]|\\s*$)'), ['type_traits'], 'type traits'],
+    [word('(?:is|remove_(?:all_extents|extent|cvref|cv|const|volatile|reference|pointer|restrict)|add|make|has|common|underlying|conditional|enable_if|decay|invoke_result|void_t|true_type|false_type|integral_constant|bool_constant|conjunction|disjunction|negation|type_identity|aligned_storage|alignment_of|rank|extent)(?:_\\w+)?(?<!is_sorted|is_permutation|is_partitioned|is_heap|make_pair|make_tuple|make_unique|make_shared|make_optional|make_any|make_heap|make_error_code|make_format_args|make_exception_ptr|make_index_sequence|has_single_bit|remove_if|remove_copy|remove_copy_if|is_eq|is_neq|is_lt|is_gt|is_lteq|is_gteq)\\b(?=\\s*[<:{(]|\\s*$)'), ['type_traits'], 'type traits'],
     [word('same_as|derived_from|convertible_to|integral|signed_integral|unsigned_integral|floating_point|invocable|regular_invocable|predicate|constructible_from|default_initializable|move_constructible|copy_constructible|movable|copyable|semiregular|regular|equality_comparable|totally_ordered|assignable_from|swappable|common_with|common_reference_with|destructible'), ['concepts'], 'concepts'],
     [word('(?:strong|weak|partial)_ordering|compare_three_way|three_way_comparable(?:_with)?|is_(?:eq|neq|lt|gt|lteq|gteq)'), ['compare'], 'std::strong_ordering'],
     [word('back_inserter|front_inserter|inserter|distance|next|prev|advance|(?:reverse|move|istream|ostream|istreambuf|ostreambuf|back_insert|insert)_iterator|make_(?:reverse|move)_iterator|iterator_traits|(?:input|output|forward|bidirectional|random_access|contiguous)_iterator(?:_tag)?|ssize|c?r?begin|c?r?end|size|empty|data|default_sentinel(?:_t)?|sentinel_for|iter_\\w+_t|indirectly_\\w+'), ['iterator', 'vector', 'string', 'array', 'map', 'set', 'unordered_map', 'unordered_set', 'deque', 'list', 'span', 'string_view', 'ranges'], 'iterator utilities'],
