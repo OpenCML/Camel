@@ -379,9 +379,16 @@ check_js_syntax
 #
 # The `Source headers` job reads the whole tree and fails on a member file without the header, and
 # it does so after the push is public. The question is asked here, of the files the push adds and of
-# nothing else: `git diff --diff-filter=A` over the push's own range, so a push that adds no file
-# pays one `git diff` and starts no node process. A walk of the whole tree at every push would read
-# every member file to answer about the one that was added.
+# nothing else: `git diff --no-renames --diff-filter=A` over the push's own range, so a push that
+# adds no file pays one `git diff` and starts no node process. A walk of the whole tree at every push
+# would read every member file to answer about the one that was added.
+#
+# `--no-renames` is part of the question and not a detail of it: this check asks where a file lands,
+# because which header it owes depends on its path, so a move is an addition at its new path. The
+# trace check below reads the same range with rename detection on, because it asks which lines
+# somebody wrote and a move writes none. Read through rename detection, a moved member file is one
+# `R100` row, this filter does not see it at all, and the new path never gets its header read -- a
+# headerless file is then published with every check green.
 #
 # The rules are not restated here: `scripts/headers.mjs` owns which paths are member files, and what
 # the two lines are in each comment syntax, so the check is that script with `--paths -`, given the
@@ -405,7 +412,7 @@ check_new_file_headers() {
         # The added files are the whole of what this check costs a push that adds none of them: one
         # `git diff`, and the answer is empty. Everything else (the checker, and the tree it is run
         # from) waits until there is a file to ask about.
-        hdr_added=$(git diff --name-only --diff-filter=A "$hdr_base" "$local_sha" 2>/dev/null)
+        hdr_added=$(git diff --name-only --no-renames --diff-filter=A "$hdr_base" "$local_sha" 2>/dev/null)
         hdr_state=$?
         if [ "$hdr_state" -ne 0 ]; then
             # A commit or base this repository does not hold cannot be sent either -- git refuses
