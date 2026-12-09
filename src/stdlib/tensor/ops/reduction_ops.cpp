@@ -49,6 +49,7 @@
 #include "../kernels/reduce.h"
 
 #include "camel/core/error/runtime.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/type/composite/array.h"
 #include "catalog.h"
 #include "support.h"
@@ -811,9 +812,9 @@ vjp_node_t lastAxis(VjpBuilder &b, vjp_node_t x) {
     const std::array<vjp_node_t, 1> operand{x};
     const vjp_node_t extents = b.addOper(shapeListType(b, x), "tensor:shape", operand);
     const std::array<vjp_node_t, 1> extentsList{extents};
-    const vjp_node_t rank = b.addOper(Type::Int64(), ":struct/len_arr", extentsList);
+    const vjp_node_t rank = b.addOper(Type::Int64(), camel::core::uri::StructLenArr, extentsList);
     const std::array<vjp_node_t, 2> subtraction{rank, staticInt(b, 1)};
-    return b.addOper(Type::Int64(), ":op/sub_l", subtraction);
+    return b.addOper(Type::Int64(), camel::core::uri::SubInt64, subtraction);
 }
 
 // y = log_softmax(x): dx = dy - exp(y) * sum(dy, axis, keepdims).
