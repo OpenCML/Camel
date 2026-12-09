@@ -1,0 +1,32 @@
+/**
+ * A position that writes a clause of its own fixes the resource variable an open function type
+ * carries (design principles 3.3: a function type that writes no clause is generic over resources
+ * in any position, and the instantiation fixes it). `time::timed`'s parameter is written
+ * `(x: T) => R uses var clock`, and a function value whose type writes no clause -- a lambda
+ * written in place, a named function whose resources are measured after this call site is
+ * checked, a parameter of function type handed on -- is a value of that variable, so it enters.
+ *
+ * The call through it takes its resources from the position it goes through, which is what
+ * `timed` documents: the value's own writes, none of them known here, are not the question the
+ * position asks.
+ */
+
+import { timed } from time
+
+func square(u: int) => int {
+    return u * u
+}
+
+func measure(f: (u: int) => int, x: int) => (int, float) {
+    return timed(f, x)
+}
+
+func main() => int {
+    let (written, _) = timed(func (u: int) => int { return u + 1 }, 6)
+    let (named, _) = timed(square, 7)
+    let (passed, _) = measure(square, 9)
+    println(written)
+    println(named)
+    println(passed)
+    return 0
+}

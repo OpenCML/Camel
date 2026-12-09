@@ -334,6 +334,16 @@ FunctionType *FunctionType::withWithTypeAt(size_t index, Type *type) const {
     return intern(changed);
 }
 
+FunctionType *FunctionType::withNormTypeAt(size_t index, Type *type) const {
+    Parts changed = parts();
+    const size_t normCount = changed.params.size() - changed.withCount;
+    if (index >= normCount) {
+        return const_cast<FunctionType *>(this);
+    }
+    changed.params[changed.withCount + index].first = type;
+    return intern(changed);
+}
+
 FunctionType *FunctionType::withExitType(Type *exitType) const {
     Parts changed    = parts();
     changed.exitType = exitType;
@@ -572,10 +582,34 @@ bool FunctionType::assignableFrom(Type *other) const {
         return false;
     }
 
-    // Resources (design effects plan 2.2, design principles 3.3): the rule is sem::covers, which
-    // the declaration-site check and the call site share with this one, so a signature that
-    // promises nothing accepts anything, and a Concrete target accepts a Concrete source that
-    // uses no more. A Generic source cannot be proved to fit a Concrete target.
+    // Resources (design effects plan 2.2, design principles 3.3): a function type's clause is read
+    // in the position it stands in, and the two directions are not the same question.
+    //
+    // A position that writes no clause is open: the type is generic over resources in any position
+    // and the instantiation fixes it (design principles 3.3), so an open source enters it as the
+    // variable it is. That open source is the form every value still being measured has at the call
+    // that hands it on -- a named function's resources are inferred after the call site is checked
+    // -- and the form a parameter of function type keeps.
+    //
+    // A position that writes `uses S` asks for *at least* S (release principles 3.3: `uses S` is the
+    // clause form that means at least; the other forms, `uses only [...]` and `pure`, are the ones
+    // that bound the value from above). So it does not compare the source's set with S: the call
+    // through the value is a call the position made, and the position's own clause is written into
+    // it, while the value keeps the resources its own type names. `time.cml`'s `timed` says the same
+    // of its parameter -- "a value with fewer resources fits a position that writes `clock`, and the
+    // call still takes its resources from the position it goes through" -- and the direction that
+    // sentence forbids is the other one: a value is not what the position must fit. `sem::covers`
+    // answers the upper-bound question, and is kept for `pure`.
+    if (otherFunc.resources_.mode == sem::ResourceSignature::Mode::Generic) {
+        return true;
+    }
+    // The bound is the *target's*: `pure` is a position that asks for no write at all and it refuses
+    // an impure value; a position that writes `uses S` is the clause read as "at least S" above and
+    // asks nothing of the value's own set. Reading the source where this reads the target inverts
+    // the relation and lets a `pure` position take a writer.
+    if (resources_.mode != sem::ResourceSignature::Mode::Generic && !resources_.pure()) {
+        return true;
+    }
     return sem::covers(resources_, otherFunc.resources_);
 }
 

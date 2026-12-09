@@ -718,6 +718,76 @@ bool covers(const ResourceSignature &target, const ResourceSignature &source) {
     return true;
 }
 
+ResourceSignature both(const ResourceSignature &left, const ResourceSignature &right) {
+    if (left.mode == ResourceSignature::Mode::Generic ||
+        right.mode == ResourceSignature::Mode::Generic) {
+        // Nothing is known of an open signature, so uniting it with anything still says nothing:
+        // the answer stays open, and an open signature covers nothing a Concrete one asks for.
+        return ResourceSignature{};
+    }
+    ResourceSignature united;
+    united.mode     = ResourceSignature::Mode::Concrete;
+    united.params   = left.params;
+    united.ambient  = left.ambient;
+    united.captures = left.captures;
+    united.anyOf    = left.anyOf;
+    for (const ResourceSignature::ParamUse &use : right.params) {
+        auto found = std::find_if(united.params.begin(), united.params.end(), [&](const auto &own) {
+            return own.index == use.index && own.cls == use.cls && own.name == use.name;
+        });
+        if (found == united.params.end()) {
+            united.params.push_back(use);
+        } else {
+            found->mode = uniteAccess(found->mode, use.mode);
+        }
+    }
+    for (const ResourceSignature::AmbientUse &use : right.ambient) {
+        auto found = std::find_if(
+            united.ambient.begin(), united.ambient.end(), [&](const auto &own) {
+                return own.name == use.name;
+            });
+        if (found == united.ambient.end()) {
+            united.ambient.push_back(use);
+        } else {
+            found->mode      = uniteAccess(found->mode, use.mode);
+            found->modifiers = uniteModifiers(found->modifiers, use.modifiers);
+        }
+    }
+    united.captures.insert(united.captures.end(), right.captures.begin(), right.captures.end());
+    std::sort(united.captures.begin(), united.captures.end());
+    united.captures.erase(
+        std::unique(united.captures.begin(), united.captures.end()), united.captures.end());
+    united.anyOf.insert(united.anyOf.end(), right.anyOf.begin(), right.anyOf.end());
+    std::sort(united.anyOf.begin(), united.anyOf.end());
+    united.anyOf.erase(std::unique(united.anyOf.begin(), united.anyOf.end()), united.anyOf.end());
+    // The order of `ResourceSignature::params` and its ambient list is part of the signature's
+    // identity (what a type's intern key and its mangled form read), so the united signature keeps
+    // the one order both halves have.
+    std::sort(united.params.begin(), united.params.end(), [](const auto &a, const auto &b) {
+        if (a.index != b.index) {
+            return a.index < b.index;
+        }
+        if (a.cls != b.cls) {
+            return static_cast<int>(a.cls) < static_cast<int>(b.cls);
+        }
+        return a.name < b.name;
+    });
+    std::sort(united.ambient.begin(), united.ambient.end(), [](const auto &a, const auto &b) {
+        return a.name < b.name;
+    });
+    if (!(left.result == right.result)) {
+        united.result = ResultAlias{ResultAlias::Kind::Unknown, 0xFF};
+    } else {
+        united.result = left.result;
+    }
+    if (left.allocates == right.allocates) {
+        united.allocates = left.allocates;
+    }
+    united.external = left.external || right.external;
+    united.spelling = left.spelling || right.spelling;
+    return united;
+}
+
 bool reachesOutside(ResourceClass cls) {
     switch (cls) {
     case ResourceClass::Variable:
