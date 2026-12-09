@@ -1,0 +1,13 @@
+title = "未被认领的红：打印/重编译链、canonical GIR、captured_writes、member_init 扫描"
+owner = "lane-ssa-tail"
+stage = "待派"
+since = "2026-12-10T01:40+08:00"
+branches = []
+criteria = [
+  "这 7 条在整层读数里消失、新增红 0：trans.cpp/agree_with_fvm、trans.cpp/every_expect_program_links_no_runtime、trans.canonical_gir/canonical_document_and_equivalence、trans.cml/print_and_recompile、trans.cml/print_then_run_agrees_with_the_origin、linear.captured_writes/order_direct_user.graph、tools.member_init/tools.member_init.sweep",
+  "每一条先给\"现象原文 + 树与 provenance\"，再判\"期望过期 / 真缺陷\"；期望过期要写清期望错在哪（算子已改名、扫描源根清单变了），不为变绿改语义",
+  "trans.cml 的 failure_note（test/plans/feat/trans/cml.plan.toml:16）与实测矛盾：它写\"Release is green\"，而 Release 上这两条今天都红 ⇒ 删掉那半句、写明今天红；note 属计划面，不是运行器的 known_fail",
+  "同一来源的多条合成一张卡：三笔改名（核心算子与转换的命名）之后的打印/重编译链若同因，只修一处、其余随之消失",
+]
+links = ["卡面来源：车道按 21 条点名跑得出的三分类表（块 3），现象与最可能来源逐条记在交回里", "相关历史：internal/work/core-ssa/history.md、core-editblocks/history.md"]
+notes = "这些红在 promotion 169 的红表里没有行（`runtime.graph_draft_ledger.never_rises` 例外，它在 169 表里），所以在晋级 170 上会被报成新红；开卡是为了让闸门的\"新红都有卡\"成立，不是宣布它们是新缺陷。最可能来源按车道给的提法：45c8aac19f / 15fa0660c5（核心算子与转换改名）、03ba3d5df3（读者改问图节点种类）、67e8cc9420（captured 绑定）、ebf69f6b1c（writings 持有者拆分）、38b25052e1（扫描脚本源根清单），均为\"最可能\"，未二分。"

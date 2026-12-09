@@ -67,11 +67,11 @@
 | 项 | 树的状态 |
 |---|---|
 | 规则引擎地基 | **未开**：`rewrite/rule_index.h:24` 只按"规则左式 head + 操作数个数"建键；`worklist` 只是图遍历；**没有 `matches` 匹配器**（`task-168` 今晚已派 `lane-rules-engine`） |
-| 流的核心 S0（删线性检查与 tee） | **部分**：`src/stdlib/stream.cml:20` 在、`src` 下无 `tee`；但**线性限制还在**：`type/composite/stream.h:20` "a stream is consumed once" |
+| 流的核心 S0（删线性检查与 tee） | **已落尖**：`0cf0730995`（12-07，57 files `+914/−2520`，`is-ancestor` exit 0）；`builder_linearity.cpp`、`StreamViolation`/`settleStreamLinearity`/`reportStreamLinearity`、三条诊断、`tee` 全为 0；`streamReadOnce` 在 `captures.cpp:35`。**仅剩一处文字**与新说法矛盾：`src/stdlib/stream.cml:13-16` 第一条 bullet 仍写 "second use is a compile-time error"（在改）；`type/composite/stream.h:20` 的类注释重写归 S2（规格 `:292`） |
 | 重构瘦身 | 12-07 记"删无用定义那一笔已落尖"，**本次未重核**（探针未覆盖） |
 | `C-1206-518` / `C-1206-520` | **本次未核**（探针未覆盖；`520` 的秩零半见"秩零规则收进一处"） |
 
-**与发单清单不一致的三处**（以树为准，已在上表各归其位）：① **流 S0 不算已落尖**——线性限制仍在（`type/composite/stream.h:20`）；② **值表示 V0 在代码里没有产物**，只有计划文字，不能记"已落尖"；③ **SSA 尾巴只核到"文件在"**，四块尾巴的行为读数仍缺。
+**与发单清单不一致的三处**（以树为准，已在上表各归其位）：① **流 S0 已落尖**（`0cf0730995`，12-07）——本页原先按旧尖把它记成"不算已落尖"，那是过期读数；现只剩 `src/stdlib/stream.cml:13-16` 一条 bullet 与新说法自相矛盾（在改），`stream.h` 类注释归 S2；② **值表示 V0 在代码里没有产物**，只有计划文字，不能记"已落尖"；③ **SSA 尾巴只核到"文件在"**，四块尾巴的行为读数仍缺。
 
 
 ## 周末判据（12-13）
