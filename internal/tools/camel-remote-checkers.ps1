@@ -329,14 +329,19 @@ function Get-CamelCheckTailReading {
 function Get-CamelCheckResult {
     param([string]$Name, [int]$Exit, [string[]]$Captured = @(), [int]$CapturedTotal = 0, $Tail = $null)
     $findings = $null
+    $findingsWhy = ''
     foreach ($line in @($Captured)) {
         if ($line -match '^check=[^ ]+ findings=([0-9]+) ') { $findings = [int]$Matches[1] }
+        elseif ($line -match '^check=[^ ]+ findings=unknown ') {
+            $findingsWhy = 'the checker printed no summary its findings expression reads'
+        }
     }
     return [pscustomobject]@{
         name      = $Name
         exit      = $Exit
         excerpt   = $(if ($null -ne $Tail) { @($Tail.excerpt) } else { @($Captured) })
         findings  = $findings
+        findings_why = $findingsWhy
         lines     = $(if ($null -ne $Tail) { [int]$Tail.lines } else { $CapturedTotal })
         truncated = $(if ($null -ne $Tail) { [bool]$Tail.truncated } else { $CapturedTotal -gt @($Captured).Count })
     }
@@ -354,9 +359,17 @@ function Get-CamelCheckEntry {
         [int]$Lines = 0,
         [bool]$Truncated = $false,
         $Findings = $null,
+        [string]$FindingsWhy = '',
         $Spec = $null
     )
     $reportOnly = [bool]($null -ne $Spec -and $Spec.reportOnly)
+    # A count that was not read says why: a row with no number and no reason would read like a zero
+    # nobody measured, or a count nobody asked for.
+    if ($null -ne $Findings) {
+        $FindingsWhy = ''
+    } elseif ([string]::IsNullOrWhiteSpace($FindingsWhy)) {
+        $FindingsWhy = if ($reportOnly) { 'no findings line reached the run' } else { 'a deciding check prints no count line' }
+    }
     return [pscustomobject]@{
         name      = $Name
         exit      = $Exit
@@ -367,6 +380,7 @@ function Get-CamelCheckEntry {
         reason    = $(if ($reportOnly) { [string]$Spec.reason } else { '' })
         excerpt   = @($Excerpt)
         findings  = $Findings
+        findings_why = $FindingsWhy
         lines     = [int]$Lines
         truncated = [bool]$Truncated
     }
@@ -461,7 +475,8 @@ function New-CamelCheckOnlySummary {
 # `Entries` are objects with `name`, `exit`, `status` (`pass`/`fail`), `severity` (`red`/`green`),
 # `plan` (`check`/`gpu`), `decides` (false only for a checker row that reports and does not decide; the gpu
 # row decides, because it is the run's reading of that layer), `reason` (the sentence a report-only row
-# does not decide by), `excerpt` (the lines the tail line carried) and, for the gpu row, `reds`: the
+# does not decide by), `excerpt` (the lines the tail line carried), `findings` (the count the check
+# printed; `unread` with `findings_why` when none was read) and, for the gpu row, `reds`: the
 # cases it is red for. The function returns one sentence: what it wrote, or why it wrote nothing.
 function Add-CamelCheckEntries {
     param([string]$SummaryPath, [object[]]$Entries)
@@ -482,6 +497,13 @@ function Add-CamelCheckEntries {
     }
     $rows = @()
     foreach ($entry in @($Entries)) {
+        # `findings` is the count the check printed, as an integer; a count that was not read is the word
+        # `unread` with the reason in `findings_why`, never null.
+        $hasCount = ($entry.PSObject.Properties.Name -contains 'findings') -and $null -ne $entry.findings
+        $why = if ($entry.PSObject.Properties.Name -contains 'findings_why') { [string]$entry.findings_why } else { '' }
+        if (-not $hasCount -and [string]::IsNullOrWhiteSpace($why)) {
+            $why = if ([string]$entry.plan -eq 'gpu') { 'the gpu row carries its counts in its excerpt' } else { 'no count came with this row' }
+        }
         $rows += [pscustomobject]@{
             name     = [string]$entry.name
             status   = [string]$entry.status
@@ -493,6 +515,8 @@ function Add-CamelCheckEntries {
             # an exemption must not read like a green run whose reading was a pass.
             reason   = $(if ($entry.PSObject.Properties.Name -contains 'reason') { [string]$entry.reason } else { '' })
             excerpt  = @($entry.excerpt)
+            findings = $(if ($hasCount) { [int]$entry.findings } else { 'unread' })
+            findings_why = $(if ($hasCount) { '' } else { $why })
             lines    = [int]$entry.lines
             truncated = [bool]$entry.truncated
         }

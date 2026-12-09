@@ -119,6 +119,21 @@ try {
     Check 'a report-only block keeps its exit code out of checkfail' (-not $report.Output.Where({ $_ -match 'checkfail=' }).Count)
     Check 'a report-only block prints its own count beside the tail' ($report.Output -match '^check=report findings=3 mode=report$')
     $reportEntry = Get-CamelCheckEntry -Name 'report' -Exit $report.Reading.exit -Excerpt $report.Reading.excerpt -Lines $report.Reading.lines -Truncated $report.Reading.truncated -Spec $reportSpec
+    # The count the block printed reaches the summary: the same console lines the run captures between
+    # the header and the footer, filed through the run's own functions, written and read back.
+    $reportResult = Get-CamelCheckResult -Name 'report' -Exit $report.Reading.exit -Captured @($report.Output | Where-Object { $_ -match '^check=report findings=' })
+    $reportCounted = Get-CamelCheckEntry -Name 'report' -Exit $reportResult.exit -Excerpt $report.Reading.excerpt -Lines $report.Reading.lines -Truncated $report.Reading.truncated -Findings $reportResult.findings -FindingsWhy $reportResult.findings_why -Spec $reportSpec
+    $countFile = New-CamelCheckOnlySummary -Path $root -RunName 'count-run' -Seconds 1
+    [void](Add-CamelCheckEntries -SummaryPath $countFile -Entries @($reportCounted))
+    $countRow = @((Get-Content -LiteralPath $countFile -Raw | ConvertFrom-Json).checks)[0]
+    Check 'a report-only check that printed findings=3 has findings 3 in summary.json' ($countRow.findings -is [int] -and $countRow.findings -eq 3) ($countRow | ConvertTo-Json -Compress)
+    $noCount = Get-CamelCheckEntry -Name 'report' -Exit 1 -Spec $reportSpec
+    [void](Add-CamelCheckEntries -SummaryPath $countFile -Entries @($noCount))
+    $noCountRow = @((Get-Content -LiteralPath $countFile -Raw | ConvertFrom-Json).checks)[0]
+    Check 'a count that was not read is `unread` with a reason, not null' ($noCountRow.findings -eq 'unread' -and $noCountRow.findings_why -like '*no findings line*') ($noCountRow | ConvertTo-Json -Compress)
+    $unknownResult = Get-CamelCheckResult -Name 'report' -Exit 1 -Captured @('check=report findings=unknown mode=report')
+    $unknownEntry = Get-CamelCheckEntry -Name 'report' -Exit 1 -Findings $unknownResult.findings -FindingsWhy $unknownResult.findings_why -Spec $reportSpec
+    Check 'a findings=unknown line is unread with the checker-side reason' ($null -eq $unknownEntry.findings -and $unknownEntry.findings_why -like '*printed no summary*')
     Check 'the report-only row is red and does not decide' ($reportEntry.severity -eq 'red' -and -not $reportEntry.decides)
     Check 'the report-only row carries the reason it does not decide' ($reportEntry.reason -eq 'the count coming down is the work item')
     Check 'a report-only red leaves the run exit 0' ((Get-CamelCheckExitCode -Code 0 -Entries @($reportEntry)).Code -eq 0)

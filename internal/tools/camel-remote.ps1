@@ -7929,7 +7929,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
         # passing reading has its output in the summary too.
         $checkEntries += Get-CamelCheckEntry -Name $result.name -Exit ([int]$result.exit) `
             -Excerpt @($result.excerpt) -Lines ([int]$result.lines) -Truncated ([bool]$result.truncated) `
-            -Findings $result.findings -Spec $spec
+            -Findings $result.findings -FindingsWhy ([string]$result.findings_why) -Spec $spec
     }
     foreach ($result in $gpuObserved) {
         # Two shapes: not applicable (no device to observe) or a reading this run judges. The window's
