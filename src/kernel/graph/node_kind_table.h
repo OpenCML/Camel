@@ -32,7 +32,6 @@
 #pragma once
 
 #include "camel/graph/graph_view.h"
-#include "camel/graph/stored_kind_name.h"
 #include "camel/graph/stored_kinds.h"
 
 #include <algorithm>
@@ -232,26 +231,35 @@ constexpr NodeKindInfo kindInfo(NodeKind kind) {
     return makeInfo(false, '?', {});
 }
 
-/// The stored kind of a node (`camel/runtime/node_kind.h`) and the kind the view gives it. The two
-/// number their kinds differently on purpose -- a stored number is a byte of the graph's format and
-/// is never renumbered, the view's are listed in the order the table reads them -- so the
-/// correspondence is stated here once and the two adapters ask for it.
+/// A kind a graph can hold, in one row: the number the payload stores
+/// (`camel/runtime/node_kind.h`), the kind the view gives it, the word a reading prints for it, and
+/// the name the language's `NodeKind` gives it.
+///
+/// The rows are in the order the language lists `NodeKind`'s variants, so a row's position is the
+/// number a program sees (`graph.kind`); a stored number is a byte of the graph's format and never
+/// moves with it. This row is where a kind is described once: the words `stored_kind_name.h` hands
+/// out and the variants `nodekind.cpp` builds both read it, so a new kind takes one row here, one
+/// value of `GCNodeKind` and one of `NodeKind`.
 struct StoredKindPair {
     camel::runtime::GCNodeKind stored;
     NodeKind view;
+    /// The word a reading prints for the kind ("DATA").
+    std::string_view word;
+    /// The variant's name in the language ("Data"), as `camel.graph.NodeKind` shows it.
+    std::string_view camelName;
 };
 
 inline constexpr StoredKindPair kStoredKinds[] = {
-    {camel::runtime::GCNodeKind::Data, NodeKind::Data},
-    {camel::runtime::GCNodeKind::Port, NodeKind::Port},
-    {camel::runtime::GCNodeKind::Oper, NodeKind::Oper},
-    {camel::runtime::GCNodeKind::Func, NodeKind::Func},
-    {camel::runtime::GCNodeKind::Call, NodeKind::Call},
-    {camel::runtime::GCNodeKind::Bind, NodeKind::Bind},
-    {camel::runtime::GCNodeKind::Brch, NodeKind::Brch},
-    {camel::runtime::GCNodeKind::Loop, NodeKind::Loop},
-    {camel::runtime::GCNodeKind::Each, NodeKind::Each},
-    {camel::runtime::GCNodeKind::Gate, NodeKind::Gate},
+    {camel::runtime::GCNodeKind::Data, NodeKind::Data, "DATA", "Data"},
+    {camel::runtime::GCNodeKind::Port, NodeKind::Port, "PORT", "Port"},
+    {camel::runtime::GCNodeKind::Bind, NodeKind::Bind, "BIND", "Bind"},
+    {camel::runtime::GCNodeKind::Brch, NodeKind::Brch, "BRCH", "Brch"},
+    {camel::runtime::GCNodeKind::Call, NodeKind::Call, "CALL", "Call"},
+    {camel::runtime::GCNodeKind::Func, NodeKind::Func, "FUNC", "Func"},
+    {camel::runtime::GCNodeKind::Oper, NodeKind::Oper, "OPER", "Oper"},
+    {camel::runtime::GCNodeKind::Gate, NodeKind::Gate, "GATE", "Gate"},
+    {camel::runtime::GCNodeKind::Loop, NodeKind::Loop, "LOOP", "Loop"},
+    {camel::runtime::GCNodeKind::Each, NodeKind::Each, "EACH", "Each"},
 };
 
 /// The view's kind of a stored one. A removed place (`Dead`) holds no kind and is asked about only
@@ -266,13 +274,12 @@ inline constexpr NodeKind viewKindOf(camel::runtime::GCNodeKind stored) {
     return NodeKind::Data;
 }
 
-/// The word a diagnostic prints for a view kind: the word of the stored kind it names, which is
-/// stated once in `stored_kind_name.h`. A reader that prints kinds asks this, so a message does
-/// not spell the words again and there is no second table to keep in step.
+/// The word a diagnostic prints for a view kind. A reader that prints kinds asks this, so a message
+/// does not spell the words again.
 constexpr std::string_view kindName(NodeKind kind) {
     for (const StoredKindPair &pair : kStoredKinds) {
         if (pair.view == kind) {
-            return camel::graph::liveKindName(pair.stored);
+            return pair.word;
         }
     }
     return {};

@@ -18,6 +18,7 @@
 #include "camel/graph/stored_kinds.h"
 
 #include <optional>
+#include <string_view>
 
 namespace camel::graphmod {
 
@@ -29,7 +30,7 @@ camel::core::type::EnumType *nodeKindType();
 /// build here until it is placed in the enum or left out on purpose.
 std::optional<uint32_t> nodeKindTag(camel::runtime::GCNodeKind kind);
 
-/// The name of the variant at `tag`.
-const char *nodeKindName(uint32_t tag);
+/// The name of the variant at `tag`, or nothing for a number the enum does not have.
+std::string_view nodeKindName(uint32_t tag);
 
 } // namespace camel::graphmod

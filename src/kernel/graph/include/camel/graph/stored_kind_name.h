@@ -4,11 +4,10 @@
 /*
  * The word a reading prints for a kind a graph can still hold.
  *
- * It is here, in the graph layer, because the names of the kinds are a fact of this layer: the ten
- * live kinds are declared by `camel/graph/stored_kinds.h` and paired with the view's kinds by
- * `node_kind_table.h`, and these are that fact's spelling. A second copy anywhere else is the
- * drift this header exists to prevent -- the dumps each kept their own table, so a reader that
- * added a kind had to find all of them.
+ * It is here, in the graph layer, because the names of the kinds are a fact of this layer: the live
+ * kinds are stated once, as the rows of `kStoredKinds` (`node_kind_table.h`), and these are those
+ * rows' words. A second copy anywhere else is the drift this header exists to prevent -- the dumps
+ * each kept their own table, so a reader that added a kind had to find all of them.
  *
  * `Dead` is not here, and neither are the numbers of removed kinds (2, 3, 4, 5, 7, 12, 14). A
  * removed place is a fact of the stored record rather than of the graph a reading reads; its word
@@ -20,35 +19,13 @@
 
 #pragma once
 
-#include <array>
-#include <string_view>
-#include <utility>
-
 #include "camel/graph/stored_kinds.h"
+
+#include <string_view>
 
 namespace camel::graph {
 
 /// The spelling of a live kind, or nothing for a kind the graph layer does not name.
-constexpr std::string_view liveKindName(camel::runtime::GCNodeKind kind) noexcept {
-    using camel::runtime::GCNodeKind;
-    constexpr std::array<std::pair<GCNodeKind, std::string_view>, 10> kNames{{
-        {GCNodeKind::Data, "DATA"},
-        {GCNodeKind::Port, "PORT"},
-        {GCNodeKind::Brch, "BRCH"},
-        {GCNodeKind::Call, "CALL"},
-        {GCNodeKind::Bind, "BIND"},
-        {GCNodeKind::Func, "FUNC"},
-        {GCNodeKind::Oper, "OPER"},
-        {GCNodeKind::Gate, "GATE"},
-        {GCNodeKind::Loop, "LOOP"},
-        {GCNodeKind::Each, "EACH"},
-    }};
-    for (const auto &entry : kNames) {
-        if (entry.first == kind) {
-            return entry.second;
-        }
-    }
-    return {};
-}
+std::string_view liveKindName(camel::runtime::GCNodeKind kind) noexcept;
 
 } // namespace camel::graph
