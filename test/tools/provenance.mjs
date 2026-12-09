@@ -28,6 +28,8 @@
  * the process that ran was.
  */
 
+import { execFileSync } from '../../scripts/lib/child-process.mjs'
+
 export function formatIsoTime(date) {
     if (!(date instanceof Date) || Number.isNaN(date.getTime())) return 'unknown'
     const pad = (value, width = 2) => String(value).padStart(width, '0')
@@ -60,7 +62,6 @@ export function formatIsoTime(date) {
 export function slotLeaseOf(tree) {
     try {
         if (!tree) return null
-        const { execFileSync } = require('node:child_process')
         const { readFileSync } = require('node:fs')
         const { basename, isAbsolute, join } = require('node:path')
         const common = execFileSync('git', ['-C', tree, 'rev-parse', '--git-common-dir'], {

@@ -14,7 +14,7 @@
  * tree exactly as it was.
  */
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

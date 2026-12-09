@@ -29,7 +29,7 @@
  * decides whether a promotion may publish.
  */
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from './child-process.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
