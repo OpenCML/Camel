@@ -251,14 +251,13 @@ DeclarationFile readDeclarations(const std::string &module, const std::string &p
     return read;
 }
 
-/// Installs the reader while the program loads, so the pipeline's own files can ask a question
-/// about a `.cml` file without owning the parser.
-struct ReaderInstalled {
-    ReaderInstalled() { setPassSourceReader({&readDeclarations, &parseSpec}); }
-};
-
-const ReaderInstalled readerInstalled;
-
 } // namespace
+
+const PassSourceReader &thePassSourceReader() {
+    // Built where its two functions are, published by the compiler's install entry: the parse layer
+    // implements the reader, and one place hands it over together with the loader.
+    static const PassSourceReader reader{&readDeclarations, &parseSpec};
+    return reader;
+}
 
 } // namespace camel::execute::detail

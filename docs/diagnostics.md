@@ -17,12 +17,13 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-357 diagnostics: 336 errors, 21 warnings. 15 carry a machine-applicable edit, 342 say why they carry none.
+358 diagnostics: 337 errors, 21 warnings. 15 carry a machine-applicable edit, 343 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
 | `0x00000000` | [InternalDiag::UnknownInternalError](#unknowninternalerror) | Error | no |
 | `0x00000001` | [InternalDiag::KernelNotInstalled](#kernelnotinstalled) | Error | no |
+| `0x00000002` | [InternalDiag::KernelHasNoCompiler](#kernelhasnocompiler) | Error | no |
 | `0x01000000` | [LexicalDiag::IllegalCharacter](#illegalcharacter) | Error | yes |
 | `0x01000001` | [LexicalDiag::InvalidNumberFormat](#invalidnumberformat) | Error | yes |
 | `0x01000002` | [LexicalDiag::UnclosedStringLiteral](#unclosedstringliteral) | Error | yes |
@@ -421,6 +422,28 @@ This process has no kernel installed: a host calls camel::boot() before it build
 
 ```text
 The kernel's registrations are not in place, so a module cannot be built. The host starts with camel::boot(), or with camel_install_kernel() when it needs nothing else.
+```
+
+*No example: no test small enough to show raises it.*
+
+### KernelHasNoCompiler
+
+`0x00000002` · Error · `InternalDiag::KernelHasNoCompiler`
+
+**Fix**
+
+None: internal: the host is started without the compiler, and there is nothing in the program to change
+
+**Message**
+
+```text
+This process has no compiler: a host hands the compiler's provider to camel::boot() before it loads a module written in Camel.
+```
+
+**Help**
+
+```text
+A module written in Camel was asked for in a process whose host installed the kernel and not the compiler: no source module loader is registered and no pass declaration can be read. The host starts with camel::boot(), which installs the compiler over the kernel; a host that installs only camel_install_kernel() loads the modules written in C++ and reports this for every module written in Camel.
 ```
 
 *No example: no test small enough to show raises it.*

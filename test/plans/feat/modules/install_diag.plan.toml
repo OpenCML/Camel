@@ -39,3 +39,18 @@ expect_exit = 0
 expect_stdout_contains = ["runtime: installed", "module: present"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
+
+# Installing the compiler is a phase of the run, and the report says so once. `camel::boot()` hands
+# the provider over; the first module written in Camel is what calls it, and the scope around that
+# call is the install -- not the read of the service, which is a hot path.
+
+[[tests]]
+name = "install_diag.compiler_install_is_one_timed_phase"
+desc = "`--time-phases` holds exactly one `compiler_load` row, nested inside the module load and with no detail: the install happens once, it is timed at the install and not at each read of the service, and it is a phase of loading rather than of compiling."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/modules/install_diag/compiler_load_is_timed_once.mjs"
+args = ["${case}", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS one 'compiler_load' row"]
+timeout_ms = 60000

@@ -22,6 +22,14 @@ const std::unordered_map<InternalDiag, DiagInfo> &getInternalDiagInfoMap() {
             },
         },
         {
+            InternalDiag::KernelHasNoCompiler,
+            {
+                "KernelHasNoCompiler",
+                "This process has no compiler: a host hands the compiler's provider to camel::boot() before it loads a module written in Camel.",
+                "A module written in Camel was asked for in a process whose host installed the kernel and not the compiler: no source module loader is registered and no pass declaration can be read. The host starts with camel::boot(), which installs the compiler over the kernel; a host that installs only camel_install_kernel() loads the modules written in C++ and reports this for every module written in Camel.",
+            },
+        },
+        {
             InternalDiag::UnknownInternalError,
             {
                 "UnknownInternalError",

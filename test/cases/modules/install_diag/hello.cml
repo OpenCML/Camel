@@ -1,0 +1,7 @@
+/**
+ * A program that asks for nothing special: running it makes the runtime load the module it is
+ * written in, which is the first thing that needs the compiler.
+ */
+func main() sync {
+    println(1)
+}
