@@ -62,5 +62,7 @@ bool AutodiffModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new AutodiffModule(ctx->shared_from_this()); }
+Module *camel_module_create_autodiff(Context *ctx) {
+    return new AutodiffModule(ctx->shared_from_this());
+}
 }

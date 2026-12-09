@@ -406,6 +406,6 @@ class GraphModule final : public BuiltinModule {
 
 } // namespace
 
-extern "C" Module *camel_module_create(Context *ctx) {
+extern "C" Module *camel_module_create_graph(Context *ctx) {
     return new GraphModule(ctx->shared_from_this());
 }

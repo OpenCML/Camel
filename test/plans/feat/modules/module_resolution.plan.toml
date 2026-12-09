@@ -177,3 +177,28 @@ args = ["${case}", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["PASS a CAMEL_HOME that names nothing is refused", "PASS the installation root the run measures still runs the program"]
 timeout_ms = 30000
+
+# A module is loaded through the entry named after the module it is, not through one name every
+# module carries: a `.cmo` that is not the module the name asked for is refused by the entry it
+# lacks. The pair below is a module of the installation that loads (it must keep working) and a
+# `.cmo` copied under another module's name (it must be refused, naming the entry).
+
+[[tests]]
+name = "a_module_loads_through_its_own_entry"
+desc = "`import math` runs `math::abs(-3)` and prints 3: the `.cmo` the lookup found is loaded through the entry named after the module."
+kind = "behavior"
+case = "../../../cases/modules/module_resolution/named_entry/loads.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 0
+expect_stdout_exact = "3\n"
+
+[[tests]]
+name = "an_entry_that_names_another_module_is_refused"
+desc = "A `.cmo` of the installation copied under the name `borrowed` is refused: the reason names `camel_module_create_borrowed` and the path, and the program does not run. A loader that bound a same-named routine, or reported a null factory, fails here."
+kind = "negative"
+tool = "node"
+case = "../../../cases/modules/module_resolution/named_entry_is_required.mjs"
+args = ["${case}", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS a module of the installation loads through its own entry", "PASS a .cmo with another module's entry is refused by name"]
+timeout_ms = 30000

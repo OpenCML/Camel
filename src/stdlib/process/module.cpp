@@ -62,5 +62,7 @@ bool ProcessModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new ProcessModule(ctx->shared_from_this()); }
+Module *camel_module_create_process(Context *ctx) {
+    return new ProcessModule(ctx->shared_from_this());
+}
 }

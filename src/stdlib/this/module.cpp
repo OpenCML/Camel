@@ -39,5 +39,5 @@ bool ThisModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new ThisModule(ctx->shared_from_this()); }
+Module *camel_module_create_this(Context *ctx) { return new ThisModule(ctx->shared_from_this()); }
 }

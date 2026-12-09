@@ -76,5 +76,7 @@ bool TestSupportModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new TestSupportModule(ctx->shared_from_this()); }
+Module *camel_module_create_test_support(Context *ctx) {
+    return new TestSupportModule(ctx->shared_from_this());
+}
 }

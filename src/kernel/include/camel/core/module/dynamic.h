@@ -24,7 +24,12 @@ extern "C" {
 #endif
 /** The .cmo must export this: returns CAMEL_MODULE_ABI_VERSION for pre-load version checks. */
 int camel_module_abi_version(void);
-/** Symbol required by third-party .cmo modules: returns a new-allocated Module* that the runtime
+/** The entry of a module built into this tree: named after the module,
+ * `camel_module_create_<name>`, so the loader asks for the module it wants instead of for a name
+ * every .cmo carries. The `camel_module_create` below is the contract a third-party .cmo still
+ * writes.
+ *
+ * Symbol required by third-party .cmo modules: returns a new-allocated Module* that the runtime
  *
  * will take over via shared_ptr. */
 Module *camel_module_create(camel::core::context::Context *ctx);

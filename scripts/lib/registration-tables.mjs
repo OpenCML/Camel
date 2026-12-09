@@ -100,12 +100,25 @@ export function moduleTables(table) {
             if (componentDirs.some((c) => under(dir, c) || under(c, dir))) continue
             const owners = macrosUnder(dir)
             if (owners.length === 0) continue
+            // The comment the table carries names the module's entry, so the entry has to be one a
+            // source under this directory writes: a table naming `camel_module_create_<dir>()` for a
+            // module whose entry is called something else would be the same drifted name the loader
+            // reports at load time, only written down where nobody reads it.
+            const entrySymbol = `camel_module_create_${entry.name}(`
+            const writesEntry = sourcesUnder(dir, []).some((rel) =>
+                fs.readFileSync(path.join(ROOT, rel), 'utf8').includes(entrySymbol)
+            )
+            if (!writesEntry) {
+                throw new Error(
+                    `[registrations] the module '${dir}' writes pass kernels but no source under it exports ${entrySymbol}...`
+                )
+            }
             tables.push({
                 id: entry.name,
                 root: dir,
                 header: `${dir}/pass_kernels.${entry.name}.generated.h`,
                 source: `${dir}/pass_kernels.${entry.name}.generated.cpp`,
-                called: `the ${entry.name} module's load entry`,
+                called: `the ${entry.name} module's load entry (camel_module_create_${entry.name}())`,
             })
         }
     }

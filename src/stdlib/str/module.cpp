@@ -44,5 +44,5 @@ bool StrModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new StrModule(ctx->shared_from_this()); }
+Module *camel_module_create_str(Context *ctx) { return new StrModule(ctx->shared_from_this()); }
 }

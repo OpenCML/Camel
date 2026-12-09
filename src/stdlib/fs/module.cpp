@@ -77,5 +77,5 @@ bool FsModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new FsModule(ctx->shared_from_this()); }
+Module *camel_module_create_fs(Context *ctx) { return new FsModule(ctx->shared_from_this()); }
 }

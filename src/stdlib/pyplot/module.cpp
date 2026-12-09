@@ -72,5 +72,7 @@ bool PyplotModule::load() {
 
 extern "C" {
 
-Module *camel_module_create(Context *ctx) { return new PyplotModule(ctx->shared_from_this()); }
+Module *camel_module_create_pyplot(Context *ctx) {
+    return new PyplotModule(ctx->shared_from_this());
+}
 }

@@ -34,5 +34,5 @@ bool SimModule::load() {
 }
 
 extern "C" {
-Module *camel_module_create(Context *ctx) { return new SimModule(ctx->shared_from_this()); }
+Module *camel_module_create_sim(Context *ctx) { return new SimModule(ctx->shared_from_this()); }
 }

@@ -50,6 +50,32 @@ function(add_camel_module)
   # Compiling a module needs only the headers, so this target's objects exist before libcamel
   # links; their undefined symbols are what decides libcamel's export list. Linking the
   # .cmo against libcamel would be the cycle otherwise.
+  # The entry symbol is the module's own name: `camel_module_create_<name>`. The source writes it in
+  # full and this function checks that what the source says is what the name says, so a module whose
+  # entry drifted from its NAME fails at configure with both names instead of at the first load of
+  # its .cmo. The file to read is the one in SOURCES, since a module may keep its sources under src/.
+  set(_camel_module_entry_files "")
+  foreach(_src IN LISTS _sources)
+    if(_src MATCHES "module\\.cpp$")
+      if(IS_ABSOLUTE "${_src}")
+        list(APPEND _camel_module_entry_files "${_src}")
+      else()
+        list(APPEND _camel_module_entry_files "${CMAKE_CURRENT_SOURCE_DIR}/${_src}")
+      endif()
+    endif()
+  endforeach()
+  set(_camel_module_entry_found FALSE)
+  foreach(_entry_file IN LISTS _camel_module_entry_files)
+    file(STRINGS "${_entry_file}" _camel_module_entry REGEX "camel_module_create_${_name}\\(")
+    if(_camel_module_entry)
+      set(_camel_module_entry_found TRUE)
+    endif()
+  endforeach()
+  if(_camel_module_entry_files AND NOT _camel_module_entry_found)
+    message(FATAL_ERROR
+      "add_camel_module(${_name}): its module.cpp must export camel_module_create_${_name}(...)")
+  endif()
+
   set(_objects ${_target}_objects)
   add_library(${_objects} OBJECT ${_sources})
   add_library(${_target} SHARED $<TARGET_OBJECTS:${_objects}>)
