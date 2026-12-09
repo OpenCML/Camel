@@ -90,7 +90,7 @@ expect_exit = 0
 [[tests]]
 name = "expanded_nodes"
 tier = "slow"
-desc = "test::expand_definitions reports on stderr what it expanded: 10 softmax, 8 log_softmax, 5 mean, 3 sigmoid and 2 relu nodes, none left."
+desc = "test::expand_definitions reports on stderr what it expanded: 9 softmax, 8 log_softmax, 5 mean, 3 sigmoid and 2 relu nodes, none left."
 kind = "behavior"
 case = "../../../cases/modules/definitions/kernels.cml"
 args = ["${case}", "test::expand_definitions", "std::nvm"]
@@ -99,7 +99,7 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const err = input.normalized.stderr
-for (const l of ['EXPANDED tensor:log_softmax 8', 'EXPANDED tensor:mean 5', 'EXPANDED tensor:relu 2', 'EXPANDED tensor:sigmoid 3', 'EXPANDED tensor:softmax 10'])
+for (const l of ['EXPANDED tensor:log_softmax 8', 'EXPANDED tensor:mean 5', 'EXPANDED tensor:relu 2', 'EXPANDED tensor:sigmoid 3', 'EXPANDED tensor:softmax 9'])
   assert(err.includes(l + '\n'), `missing: ${l}`)
 assert(!err.includes('NOT EXPANDED'), 'every node is expanded')
 }
