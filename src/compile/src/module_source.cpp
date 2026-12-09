@@ -525,10 +525,15 @@ const void *UserDefinedModuleAccess::constructionTree(const UserDefinedModule &m
 extern "C" void camel_install_compiler() {
     static std::once_flag once;
     std::call_once(once, [] {
-        // The kernel's analysis kinds first: a pass read from source is declared against them, and
-        // a host that installs the compiler without the standard library still gets the kinds the
-        // declarations name (design 3.6: `camel_install_std` and `camel_install_compiler` both
-        // install the kernel's analysis entry).
+        // The kernel's three entries first (design 3.6): a pass read from source is declared
+        // against the analysis kinds and its body calls the built-in operators, so a host that
+        // installs the compiler without the standard library still finds the kinds the declaration
+        // names and the operators the program names. Reaching this entry through the kernel's
+        // provider finds the kernel already installed, and `camel_install_builtin()` is empty until
+        // its registrations move into `src/kernel/builtin`; naming both keeps filling an entry a
+        // change of where a registration is made, not who calls it.
+        camel_install_kernel();
+        camel_install_builtin();
         camel_install_kernel_analysis();
         camel::execute::detail::CompilerService service;
         service.loader = &camel::core::module::detail::theSourceModuleLoader;
