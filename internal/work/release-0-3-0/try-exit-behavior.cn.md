@@ -19,17 +19,18 @@
 
 1. **GCT**（`gct/builder_expr.cpp` try 约 497–526、edit 约 445–459）：去掉 `attempt` 包装，直接调用块体 FUNC；edit 块体也打上同一标记。`gct/builder.h:365`、`tree.h` 的注释按代码改写。
 2. **GIR**：块体子图写 `FaultsBecomeErrors` 并按第 1 节给出 `T!`/`U!` 的类型；入口（`main` 与遍的根）写 `Terminate`。删除 `builder_call.cpp` 截 `attempt` 的分支、`builder_operators.cpp` 的 `attemptFunctionValue`、`faultIsolationBodies_` 及其在 `builder_resources.cpp` 的两个读者；块体的资源足迹按普通闭包调用量。
-3. **执行器按被调图的出口行为开边界**（异常仍是传递手段，这是过渡形态，见第 3 节）：
+3. **出口的装箱与转换只有一处**：`FaultsBecomeErrors` 图的正常出口把值装成成功形式、故障出口把故障变成错误值，这两步由内核提供的一对函数完成（放在今天 `kernel/execute/fault_isolation.cpp` 的位置，取代 `wrapIsolatedResult`/`isolatedFaultToError`），四个执行器与 cpp 运行时都只调它们。是否装箱按这张图返回值节点的静态类型判定（值类型已是 `U!` 就不再装），建图时即可定，不看运行时的值，也不看声明类型（声明类型分不开 `U` 与 `U!` 的来源）。编译期放行"声明 `T!`、值节点 `T`"与运行期装箱必须同一笔落，不许只有一半。
+4. **执行器按被调图的出口行为开边界**（异常仍是传递手段，这是过渡形态，见第 3 节）：
    - nvm：在 `call()` 进入被调图时，若其出口行为是 `FaultsBecomeErrors`，开边界、接住、转换；删 `evalMarkedOperator_isolate` 与分派。
    - fvm：调用 `FaultsBecomeErrors` 图时强制走嵌套活动（与今天 OPER 路径相同的代价，`try` 不在热路径上）；删 `MarkOpCode::Isolate` 及字节码映射。jit 遇到这类调用退回驱动（参照 SCHD 的写法）。
    - prl：故障域从"每个 isolate 节点"挪到"每次 `FaultsBecomeErrors` 激活"；`handoff` 的拒绝条件改按被调图的出口行为。
    - macro：`executeFunction` 的出口按出口行为处理；删 `eval.cpp` 的 isolate 分支。
-4. **不许把边界弄丢**：
+5. **不许把边界弄丢**：
    - 尾调用：对 `FaultsBecomeErrors` 图的调用不是尾调用；`FaultsBecomeErrors` 图体内的调用也不得替换这张图的帧（`exec_plan.cpp` 的尾调用判定与四个后端的尾调用路径都改）。
    - 内联、去虚、特化、defun：不把 `FaultsBecomeErrors` 的被调者溶进出口行为不同的调用者（`draft_inline.cpp` 的 `inlineCallableInDraft` 读标志拒绝；`cxx/opt/inline` 等经它）。
    - 派生图（`split.cpp`、`first_with_as_param_operator.cpp` 等照搬 flags 的地方）：新造的函数显式设出口行为，不继承原图的 `FaultsBecomeErrors`。
-5. **资源极限不转换**（第 1 节）随本笔改，用例期望同笔改。
-6. **转换器明确拒绝**：求导、vmap、onnx 遇到对 `FaultsBecomeErrors` 图的调用，按出口行为给出带位置的拒绝诊断（不再借"未知算子 `std:mark/isolate`"）；cpp 后端在调用这类图处生成 try/catch，`U!` 不再套一层的规则在生成器里按被调图类型给出。
+6. **资源极限不转换**（第 1 节）随本笔改，用例期望同笔改。
+7. **转换器明确拒绝**：求导、vmap、onnx 遇到对 `FaultsBecomeErrors` 图的调用，按出口行为给出带位置的拒绝诊断（不再借"未知算子 `std:mark/isolate`"）；cpp 后端在调用这类图处生成 try/catch，`U!` 不再套一层的规则在生成器里按被调图类型给出。
 
 判据：`consistency/attempt` 全部用例改写成 `try` 后四后端（nvm、fvm、jit、prl）一致通过；`edit` 相关约 70 个用例回归无新红；`try_block_value` 扩成四后端；`refuse_grad`、`attempt.refuse.onnx`、`attempt.translate.cpp` 的期望按新诊断与新生成形状改；`git grep exitBehavior()` 在四个执行器、尾调用判定、内联原语里各有读者；`depth_isolated` 期望改为终止。
 
