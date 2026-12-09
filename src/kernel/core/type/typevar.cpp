@@ -929,8 +929,7 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
                             undecided = true;
                             break;
                         }
-                        const std::optional<bool> answer =
-                            ask(tag, subject, effectiveBindings(bindings));
+                        const std::optional<bool> answer = ask(tag, subject);
                         if (!answer.has_value()) {
                             // A tag the build cannot name is no answer, so the arm is not taken and
                             // the match waits. The name is read where the module's imports are
