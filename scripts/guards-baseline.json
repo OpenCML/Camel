@@ -10,5 +10,6 @@
     "check-prl-item-disposition": 0,
     "check-layer-includes": 50,
     "check-internal-files": 300,
-    "check-internal-lines": 85000
+    "check-internal-lines": 85000,
+    "check-child-process-imports": 0
 }

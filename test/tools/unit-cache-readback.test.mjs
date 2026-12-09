@@ -18,7 +18,7 @@
  * built the tree has measured nothing and a check that answers nothing must not read as a pass.
  */
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
