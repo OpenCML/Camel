@@ -4734,11 +4734,11 @@ c9fc9e2dc7d06d9f ok test/cases/modules/tiles/host_region_selection.cml
 0622dd6e98d965b2 ok test/cases/modules/tiles/host_scalar_conversion.cml
 832588d88e0c6b0c ok test/cases/modules/tiles/host_shape_metadata.cml
 be0523e233ab5562 ok test/cases/modules/tiles/i64_slice_resident.cml
-4ccf370c43d0a8b4 ok test/cases/modules/tiles/index_maps.cml
+74628616ac6f1557 ok test/cases/modules/tiles/index_maps.cml
 b82a606b718f26a8 ok test/cases/modules/tiles/label_loss.cml
 5de6575ad74f87d3 ok test/cases/modules/tiles/label_loss_pair.cml
 828bd2cbcc3cf91f ok test/cases/modules/tiles/layer_norm_operators.cml
-61375144e85d878b ok test/cases/modules/tiles/layout_grad.cml
+b57df70c8f92ccc0 ok test/cases/modules/tiles/layout_grad.cml
 92a8ea8ffdf284e9 ok test/cases/modules/tiles/loop_benchmark.cml
 68a2bf6a48e0704e ok test/cases/modules/tiles/loop_benchmark_fault.cml
 2961e52d9b39167e ok test/cases/modules/tiles/loop_boundaries.cml
