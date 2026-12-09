@@ -69,6 +69,11 @@ using camel::runtime::GCNodeKind;
 using camel::runtime::GCOperBody;
 using camel::runtime::kInvalidNodeRef;
 
+/// `kindOfNode`'s absent answer, used as a `switch` condition: no `NodeKind` takes this value, so a
+/// place that holds no node (a removed place, a draft's placeholder) lands on the arm the switch
+/// gives a kind it does not name -- where the stored column's own `default` sent it.
+constexpr camel::graph::NodeKind kNoNodeKind = static_cast<camel::graph::NodeKind>(0xff);
+
 /// A structured plan obeys every edge kind, the order edge included. An order edge says which of
 /// two nodes that both run goes first (design principles 3.1, `docs/design/effects/edges.cn.md` 2),
 /// and no back end may ignore that: `std::nvm` walks one order and so obeys it, and the plan is cut
@@ -761,21 +766,21 @@ bool TaskflowExecSchedPass::boundedLight(GraphPlan &plan) {
 
 TaskflowExecSchedPass::LinearAction TaskflowExecSchedPass::linearActionOf(
     GCGraph *graph, gc_node_ref_t ref, camel::runtime::ExecStep step) {
-    const auto *node = requireNode(graph, ref);
-    switch (node->kind) {
-    case GCNodeKind::Func:
-    case GCNodeKind::Call:
+    (void)requireNode(graph, ref);
+    switch (graph->view().kindOfNode(ref).value_or(kNoNodeKind)) {
+    case camel::graph::NodeKind::Func:
+    case camel::graph::NodeKind::Call:
         return LinearAction::Call;
-    case GCNodeKind::Data:
-    case GCNodeKind::Port:
-    case GCNodeKind::Loop:
-    case GCNodeKind::Each:
+    case camel::graph::NodeKind::Data:
+    case camel::graph::NodeKind::Port:
+    case camel::graph::NodeKind::Loop:
+    case camel::graph::NodeKind::Each:
         return LinearAction::Skip;
-    case GCNodeKind::Brch:
+    case camel::graph::NodeKind::Brch:
         // The head chooses the arm; the merge is an ordinary node that takes the arm's value.
         return step == camel::runtime::ExecStep::BranchHead ? LinearAction::Brch
                                                             : LinearAction::LinearNode;
-    case GCNodeKind::Oper: {
+    case camel::graph::NodeKind::Oper: {
         const auto &table              = OperatorTable::instance();
         const camel::core::OperId oper = graph->nodeBodyAs<GCOperBody>(ref)->oper;
         if (table.isMarked(oper)) {
@@ -2350,7 +2355,7 @@ void TaskflowExecSchedPass::runLinearBody(
     uint32_t resumedLoop = camel::execute::kNoLoop;
     for (size_t i = 0; i < nodes.size(); ++i) {
         const gc_node_ref_t nodeRef = nodes[i];
-        const auto *node            = requireNode(graph, nodeRef);
+        (void)requireNode(graph, nodeRef);
         if (!atomicLast.empty()) {
             const uint32_t block =
                 camel::runtime::atomicRegionAround(*graph, graph->nodeRegion(nodeRef));
@@ -2470,25 +2475,25 @@ void TaskflowExecSchedPass::runLinearBody(
             continue;
         }
 
-        switch (node->kind) {
-        case GCNodeKind::Func:
+        switch (graph->view().kindOfNode(nodeRef).value_or(kNoNodeKind)) {
+        case camel::graph::NodeKind::Func:
             if (plan.isTailCall(nodeRef)) {
                 tailNode.store(nodeRef, std::memory_order_release);
                 return;
             }
             (void)executeCallNodeWithRows(graph, nodeRef, frame, region);
             break;
-        case GCNodeKind::Call:
+        case camel::graph::NodeKind::Call:
             (void)executeCallNodeWithRows(graph, nodeRef, frame, region);
             break;
-        case GCNodeKind::Data:
-        case GCNodeKind::Port:
+        case camel::graph::NodeKind::Data:
+        case camel::graph::NodeKind::Port:
             break;
-        case GCNodeKind::Loop:
-        case GCNodeKind::Each:
+        case camel::graph::NodeKind::Loop:
+        case camel::graph::NodeKind::Each:
             // The rounds ran at the events of the plan; the state is the value.
             break;
-        case GCNodeKind::Oper:
+        case camel::graph::NodeKind::Oper:
             if (OperatorTable::instance().isMarked(graph->nodeBodyAs<GCOperBody>(nodeRef)->oper)) {
                 region.leave();
                 (void)executeLinearMarkedOperator(graph, nodeRef, frame);
@@ -3555,12 +3560,12 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
         return camel::execute::mergeRuntimeBranch(*graph, *merge, *node, *frame);
     }
 
-    switch (node->kind) {
-    case GCNodeKind::Data:
-    case GCNodeKind::Port:
+    switch (graph->view().kindOfNode(nodeRef).value_or(kNoNodeKind)) {
+    case camel::graph::NodeKind::Data:
+    case camel::graph::NodeKind::Port:
         return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
 
-    case GCNodeKind::Gate: {
+    case camel::graph::NodeKind::Gate: {
         const slot_t value = readForwardedRuntimeValue(graph, nodeRef, frame);
         if (node->dataIndex != 0) {
             frame->set(node->dataIndex, value);
@@ -3568,8 +3573,8 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
         return value;
     }
 
-    case GCNodeKind::Func:
-    case GCNodeKind::Call: {
+    case camel::graph::NodeKind::Func:
+    case camel::graph::NodeKind::Call: {
         // The schedulers below run calls themselves (executeCallNode); this path serves the
         // task-graph builder kept for the dump pass. There is no item list around it, so there is
         // no caller's-next-step fact to pass on (`PlanItem::nextWaits` is the schedulers' answer).
@@ -3578,7 +3583,7 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
         return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
     }
 
-    case GCNodeKind::Oper: {
+    case camel::graph::NodeKind::Oper: {
         const auto *body = graph->nodeBodyAs<GCOperBody>(nodeRef);
         if (OperatorTable::instance().isMarked(body->oper)) {
             return executeLinearMarkedOperator(graph, nodeRef, frame);
@@ -3586,7 +3591,7 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
         return executePreparedOperator(graph, nodeRef, frame, plan);
     }
 
-    case GCNodeKind::Brch:
+    case camel::graph::NodeKind::Brch:
         return NullSlot;
 
     default: {
@@ -4027,23 +4032,23 @@ void TaskflowExecSchedPass::buildRuntimeNodeTasks(
         } else if (camel::execute::runtimeBranchOf(*graph, nodeRef) != nullptr) {
             task = flowLike.emplace([]() {}).name("JOIN");
         } else
-            switch (node->kind) {
-            case GCNodeKind::Data:
+            switch (graph->view().kindOfNode(nodeRef).value_or(kNoNodeKind)) {
+            case camel::graph::NodeKind::Data:
                 task = buildDataTask(flowLike, graph, nodeRef, frame);
                 break;
-            case GCNodeKind::Port:
+            case camel::graph::NodeKind::Port:
                 task = buildPortTask(flowLike, graph, nodeRef, frame);
                 break;
-            case GCNodeKind::Func:
+            case camel::graph::NodeKind::Func:
                 task = buildFuncTask(flowLike, graph, nodeRef, frame);
                 break;
-            case GCNodeKind::Call:
+            case camel::graph::NodeKind::Call:
                 task = buildCallTask(flowLike, graph, nodeRef, frame);
                 break;
-            case GCNodeKind::Oper:
+            case camel::graph::NodeKind::Oper:
                 task = buildOperTask(flowLike, graph, nodeRef, frame);
                 break;
-            case GCNodeKind::Gate:
+            case camel::graph::NodeKind::Gate:
                 task = flowLike
                            .emplace([graph, nodeRef, frame]() {
                                const auto *node = requireNode(graph, nodeRef);

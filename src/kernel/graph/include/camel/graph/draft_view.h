@@ -113,6 +113,7 @@ class DraftGraphAdapter final : public GraphView {
     std::uint32_t nodeSlotCount() const override;
     bool contains(NodeRef ref) const override;
     NodeKind kindOf(NodeRef ref) const override;
+    std::optional<NodeKind> kindOfNode(NodeRef ref) const override;
     const camel::core::type::Type *typeOf(NodeRef ref) const override;
     std::optional<::slot_t> constantOf(NodeRef ref) const override;
     std::optional<std::uint32_t> staticIndexOf(NodeRef ref) const override;
