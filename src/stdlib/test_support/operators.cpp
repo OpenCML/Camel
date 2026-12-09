@@ -109,6 +109,28 @@ std::unordered_map<std::string, operator_t> getTestSupportOpsMap() {
         {"with_probe", __test_support_with_probe__},
         {"with_probe_array", __test_support_with_probe_array__},
         {"arity_two", __test_support_arity_two__},
+        {"op/impl_ordinary_add_l", __test_support_add__},
+        {"op/impl_agreement_add_l", __test_support_add__},
+        {"op/impl_differential_add_l", __test_support_add__},
+        {"op/impl_generic_add_l", __test_support_add__},
+        {"op/impl_kernel_arms_add_i", __test_support_add__},
+        {"op/impl_kernel_arms_sub_i", __test_support_sub__},
+        {"op/impl_disagreement_sub_l", __test_support_sub_wrong__},
+        {"op/held_graphs_add_l", __test_support_add__},
+        {"op/opt_keeps_body_div_d", __test_support_div__},
+        {"op/impl_body_within_div_d", __test_support_div__},
+        {"op/impl_grad_body_library_div_d", __test_support_div__},
+        {"op/impl_grad_body_div_d", __test_support_div__},
+        {"op/tag_below_sub_l", __test_support_sub__},
+        {"op/tag_below_add_l", __test_support_add__},
+        {"op/tag_above_sub_l", __test_support_sub__},
+        {"op/tag_above_add_l", __test_support_add__},
+        {"op/nondeterministic_sub_l", __test_support_sub__},
+        {"op/when_arms_disjoint_add_l", __test_support_add__},
+        {"op/when_arms_disjoint_sub_i", __test_support_sub__},
+        {"op/impl_pass_optimizer_add_l", __test_support_add__},
+        {"op/impl_kernel_arms_agreement_add_i", __test_support_add__},
+        {"op/impl_kernel_arms_plain_sub_l", __test_support_sub__},
     };
 }
 
@@ -254,4 +276,61 @@ slot_t __test_support_with_probe_array__(ArgsView &with, ArgsView &norm, Context
 // `tag * 10 + length of the axes`: the two-argument declaration of the same name.
 slot_t __test_support_arity_two__(ArgsView &with, ArgsView &, Context &) {
     return toSlot(with.get<Int64>(0) * 10 + static_cast<Int64>(with.arrayValue(1)->size()));
+}
+
+// One add under the three operator names the #impl fixtures register: the tests pin that a direct
+// call of an #impl function is one call of its kernel operator, so what the kernel computes is the
+// sum of its two ordinary arguments at whichever type the call was instantiated with.
+slot_t __test_support_add__(ArgsView &, ArgsView &norm, Context &) {
+    switch (norm.code(0)) {
+    case camel::core::type::TypeCode::Int32:
+        return toSlot(norm.get<Int32>(0) + norm.get<Int32>(1));
+    case camel::core::type::TypeCode::Float32:
+        return toSlot(norm.get<Float32>(0) + norm.get<Float32>(1));
+    case camel::core::type::TypeCode::Float64:
+        return toSlot(norm.get<Float64>(0) + norm.get<Float64>(1));
+    default:
+        return toSlot(norm.get<Int64>(0) + norm.get<Int64>(1));
+    }
+}
+// The subtract the fixtures register.
+slot_t __test_support_sub__(ArgsView &, ArgsView &norm, Context &) {
+    switch (norm.code(0)) {
+    case camel::core::type::TypeCode::Int32:
+        return toSlot(norm.get<Int32>(0) - norm.get<Int32>(1));
+    case camel::core::type::TypeCode::Float32:
+        return toSlot(norm.get<Float32>(0) - norm.get<Float32>(1));
+    case camel::core::type::TypeCode::Float64:
+        return toSlot(norm.get<Float64>(0) - norm.get<Float64>(1));
+    default:
+        return toSlot(norm.get<Int64>(0) - norm.get<Int64>(1));
+    }
+}
+
+// Deliberately one more than the difference: impl.disagreement pins that the kernel and the body
+// are allowed to disagree, and the test reads which of the two answers it got.
+slot_t __test_support_sub_wrong__(ArgsView &, ArgsView &norm, Context &) {
+    switch (norm.code(0)) {
+    case camel::core::type::TypeCode::Int32:
+        return toSlot(norm.get<Int32>(0) - norm.get<Int32>(1) + 1);
+    case camel::core::type::TypeCode::Float32:
+        return toSlot(norm.get<Float32>(0) - norm.get<Float32>(1) + 1.0f);
+    case camel::core::type::TypeCode::Float64:
+        return toSlot(norm.get<Float64>(0) - norm.get<Float64>(1) + 1.0);
+    default:
+        return toSlot(norm.get<Int64>(0) - norm.get<Int64>(1) + 1);
+    }
+}
+// The divide the gradient fixtures register: the body those fixtures differentiate.
+slot_t __test_support_div__(ArgsView &, ArgsView &norm, Context &) {
+    switch (norm.code(0)) {
+    case camel::core::type::TypeCode::Int32:
+        return toSlot(norm.get<Int32>(0) / norm.get<Int32>(1));
+    case camel::core::type::TypeCode::Float32:
+        return toSlot(norm.get<Float32>(0) / norm.get<Float32>(1));
+    case camel::core::type::TypeCode::Float64:
+        return toSlot(norm.get<Float64>(0) / norm.get<Float64>(1));
+    default:
+        return toSlot(norm.get<Int64>(0) / norm.get<Int64>(1));
+    }
 }

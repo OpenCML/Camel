@@ -474,3 +474,86 @@ export func run::<F>(f: F) => F! when is_function::<F>()
 
 /// The garbage collector, written by its old spellings: one entry each for the snapshot, the
 /// verifier, the major collection and the readings/dumps beside them. The functions are
+
+// -----------------------------------------------------------------------------
+// The core's operators the compiler names and no program writes
+// -----------------------------------------------------------------------------
+//
+// The compiler and the passes build these nodes: the copy a rewritten loop starts from, indexing
+// with a stated axis, the rows many positions name, the two-array join, and the arrays autodiff
+// scatters a cotangent into. No program spells them, and a rule that names one reads it here --
+// the core declares each of them once, beside its kernels.
+
+namespace kernels {
+    /// The private copy of an array a rewritten loop starts from: the same elements in a block of
+    /// their own.
+    #op('std:struct/copy_arr')
+    export func copy_arr::<T>(xs: T[...]) => T[...] panic
+
+    /// The element at `i` of `x` along the dimension `at`: a subscript writes this by the position of
+    /// its dots, and a rule has to state the dimension, which a subscript cannot.
+    #op('std:op/idx_arr')
+    export func index_into_axis::<T>(x: T[...], i: int, at: int) => T[...] panic
+
+    /// The rows `positions` names, on the first dimension of `x`.
+    #op('std:op/idx_take')
+    export func index_take::<T>(x: T[...], positions: int[...]) => T[...] panic
+
+    /// The elements of `xs` followed by those of `ys`, as a new array: the join of two arrays, which
+    /// `concat` writes and a rule files its law under by this name.
+    #op('std:struct/concat_arr')
+    export func concat_arr::<T>(xs: T[], ys: T[]) => T[] panic
+
+    /// `n` zeros of `ct`'s own type, in a rank-one array.
+    #op('std:tangent/zeros_n')
+    export func zeros_n::<T>(ct: T, n: int) => T[] panic
+
+    /// All but the last element of `dy`.
+    #op('std:tangent/init_arr')
+    export func init_of::<T>(dy: T[]) => T[] panic
+
+    /// The last element of `dy`.
+    #op('std:tangent/last_arr')
+    export func last_of::<T>(dy: T[]) => T panic
+
+    /// `dx` added back into the slice of `like` that the forward read cut out.
+    #op('std:tangent/scatter_slice_arr')
+    export func scatter_slice::<T>(dx: T[...], like: T[...], axis: int, start: int, end: int, step: int, written: int) => T[...] panic
+
+    /// `dy` added back at the rows `indices` names, along the first axis of `xs`.
+    #op('std:tangent/scatter_take_arr')
+    export func scatter_rows::<T>(xs: T[...], indices: int[...], delta: T[...], axis: int) => T[...] panic
+
+    // The slice, as a rule's left side has to spell it: the node reads its words positionally (the
+    // value, the axis, the two bounds, the step and the mask saying which bound was written), and a
+    // subscript or the function form `slice<axis, start, end, step>(t)` cannot be written on a left
+    // side. One overload per word count: six (both bounds and the mask), five (the mask left out),
+    // four (the step and the mask left out), and seven with the value's extents stated as the last
+    // word, which the transposed half needs. What each count reads is in the kernel.
+
+    /// `slice(t, axis, start, end, step, written)`: the six words of a slice node.
+    #op('std:op/slice_sub')
+    export func slice::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: int) => T[...] panic
+
+    /// `slice(t, axis, start, end, step)`: the same node with the mask left out.
+    #op('std:op/slice_sub')
+    export func slice::<T>(t: T[...], axis: int, start: int, end: int, step: int) => T[...] panic
+
+    /// `slice(t, axis, start, end)`: the function form that states no step and no mask.
+    #op('std:op/slice_sub')
+    export func slice::<T>(t: T[...], axis: int, start: int, end: int) => T[...] panic
+
+    /// `slice(t, axis, start, end, step, written, extents)`: the same slice with the extents of the
+    /// value it was taken from stated as a seventh word, which the transposed half reads.
+    #op('std:op/slice_sub')
+    export func slice_stated::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: int, extents: int[]) => T[...] panic
+
+    /// `scatter_into(xs, i, delta)`: `delta` added into `xs` at position `i` of the first dimension --
+    /// the write a transposed read of one element scatters, at three words.
+    #op('std:tangent/scatter_add_arr')
+    export func scatter_into::<T>(xs: T[], i: int, delta: T) => T[] panic
+
+    /// `scatter_into_axis(xs, i, delta, at)`: the same write at the dimension the fourth word names.
+    #op('std:tangent/scatter_add_arr')
+    export func scatter_into_axis::<T>(xs: T[...], i: int, delta: T[...], at: int) => T[...] panic
+}

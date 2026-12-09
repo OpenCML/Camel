@@ -69,3 +69,213 @@ export func arity_probe::<F, E>(f: F, example: E) => int when is_function::<F>()
 /// @example device_array()
 #op('test_support:device_array')
 export func device_array() => int[]
+
+/// The kernel of impl_ordinary: private to this module, registered in C++, and the operator a direct
+/// call of that function folds into. The three fixtures below share one implementation and differ in
+/// the Camel body their #impl function keeps, so a test reads which body ran and which kernel did.
+#op('test_support:op/impl_ordinary_add_l')
+func impl_ordinary_kernel(a: int, b: int) => int panic
+
+/// a - (0 - b): the body impl.ordinary_call and impl.ordinary_run read, folded into one call of
+/// test_support:op/impl_ordinary_add_l by the #impl tag.
+#impl(impl_ordinary_kernel)
+export func impl_ordinary(a: int, b: int) => int {
+    return a - (0 - b)
+}
+
+/// The kernel of impl_agreement: the same C++ add, under its own operator name.
+#op('test_support:op/impl_agreement_add_l')
+func impl_agreement_kernel(a: int, b: int) => int panic
+
+/// a - (0 - b): the body the agreement fixture compares against the kernel, written as the
+/// difference it is so the profile counts the body and the kernel apart.
+#impl(impl_agreement_kernel)
+export func impl_agreement(a: int, b: int) => int {
+    return a - (0 - b)
+}
+
+/// The kernel of impl_differential: the same C++ add again, so the two functions differ only in
+/// their bodies.
+#op('test_support:op/impl_differential_add_l')
+func impl_differential_kernel(a: int, b: int) => int panic
+
+/// a + b written the way the differential fixture writes it: the same value, a different body.
+#impl(impl_differential_kernel)
+export func impl_differential(a: int, b: int) => int {
+    return a - (0 - b)
+}
+
+/// The kernel of impl_disagreement: registered in C++ as one more than the difference, so the body
+/// and the kernel answer differently and the fixture reads which answer it got.
+#op('test_support:op/impl_disagreement_sub_l')
+func impl_disagreement_kernel::<T>(a: T, b: T) => T panic
+
+/// The body of impl.disagreement: it returns the second operand, which is not what the kernel
+/// computes.
+#impl(impl_disagreement_kernel)
+export func impl_disagreement::<T>(a: T, b: T) => T {
+    return b
+}
+
+/// The kernel of impl_generic_add: the same C++ add, under the operator name that fixture reads.
+#op('test_support:op/impl_generic_add_l')
+func impl_generic_add_kernel::<T>(a: T, b: T) => T panic
+
+/// The body impl.generic calls at more than one element type.
+#impl(impl_generic_add_kernel)
+export func impl_generic_add::<T>(a: T, b: T) => T {
+    return a + b
+}
+
+/// The kernel of impl_kernel_arms_add: the same C++ add at the integer the arms fixture uses.
+#op('test_support:op/impl_kernel_arms_add_i')
+func impl_kernel_arms_add_kernel(a: int, b: int) => int panic
+
+#impl(impl_kernel_arms_add_kernel)
+export func impl_kernel_arms_add(a: int, b: int) => int {
+    return a + b
+}
+
+/// The kernel of impl_kernel_arms_sub: the C++ subtract, the other arm of the same fixture.
+#op('test_support:op/impl_kernel_arms_sub_i')
+func impl_kernel_arms_sub_kernel(a: int, b: int) => int panic
+
+#impl(impl_kernel_arms_sub_kernel)
+export func impl_kernel_arms_sub(a: int, b: int) => int {
+    return a - b
+}
+
+/// The kernel of impl_kernel_arms_plain: the C++ subtract, which the plain arm calls.
+#op('test_support:op/impl_kernel_arms_plain_sub_l')
+func impl_kernel_arms_plain_kernel::<T>(a: T, b: T) => T panic
+
+#impl(impl_kernel_arms_plain_kernel)
+export func impl_kernel_arms_plain::<T>(a: T, b: T) => T {
+    return a - b
+}
+
+/// The kernel of impl_kernel_arms_agreement: the C++ add at the integer the fixture calls it with.
+#op('test_support:op/impl_kernel_arms_agreement_add_i')
+func impl_kernel_arms_agreement_kernel(a: int, b: int) => int panic
+
+#impl(impl_kernel_arms_agreement_kernel)
+export func impl_kernel_arms_agreement(a: int, b: int) => int {
+    return a + b
+}
+
+/// The kernel of impl_pass_optimizer: the C++ add the optimizer fixture folds around.
+#op('test_support:op/impl_pass_optimizer_add_l')
+func impl_pass_optimizer_kernel::<T>(a: T, b: T) => T panic
+
+#impl(impl_pass_optimizer_kernel)
+export func impl_pass_optimizer::<T>(a: T, b: T) => T {
+    return a + b
+}
+
+/// The kernel of when_arms_disjoint_sub: the C++ subtract, the arm the fixture selects by its when.
+#op('test_support:op/when_arms_disjoint_sub_i')
+func when_arms_disjoint_sub_kernel(a: int, b: int) => int panic
+
+#impl(when_arms_disjoint_sub_kernel)
+export func when_arms_disjoint_sub(a: int, b: int) => int {
+    return a - b
+}
+
+/// The kernel of when_arms_disjoint_add: the C++ add, the other arm of the same fixture.
+#op('test_support:op/when_arms_disjoint_add_l')
+func when_arms_disjoint_add_kernel::<T>(a: T, b: T) => T panic
+
+#impl(when_arms_disjoint_add_kernel)
+export func when_arms_disjoint_add::<T>(a: T, b: T) => T {
+    return a + b
+}
+
+/// The kernel of nondeterministic_sub: the C++ subtract the granted fixture runs under its grant.
+#op('test_support:op/nondeterministic_sub_l')
+func nondeterministic_sub_kernel::<T>(a: T, b: T) => T panic
+
+#impl(nondeterministic_sub_kernel)
+export func nondeterministic_sub::<T>(a: T, b: T) => T {
+    return a - b
+}
+
+/// The kernel of tag_above_add: the operator whose declaration carries the tag above its doc comment.
+#op('test_support:op/tag_above_add_l')
+func tag_above_add_kernel::<T>(a: T, b: T) => T panic
+
+#impl(tag_above_add_kernel)
+export func tag_above_add::<T>(a: T, b: T) => T {
+    return a + b
+}
+
+/// The kernel of tag_above_sub: the second operator of the same fixture.
+#op('test_support:op/tag_above_sub_l')
+func tag_above_sub_kernel::<T>(a: T, b: T) => T panic
+
+#impl(tag_above_sub_kernel)
+export func tag_above_sub::<T>(a: T, b: T) => T {
+    return a - b
+}
+
+/// The kernel of tag_below_add: the operator whose declaration carries the tag below its doc comment.
+#op('test_support:op/tag_below_add_l')
+func tag_below_add_kernel::<T>(a: T, b: T) => T panic
+
+#impl(tag_below_add_kernel)
+export func tag_below_add::<T>(a: T, b: T) => T {
+    return a + b
+}
+
+/// The kernel of tag_below_sub: the second operator of the same fixture.
+#op('test_support:op/tag_below_sub_l')
+func tag_below_sub_kernel::<T>(a: T, b: T) => T panic
+
+#impl(tag_below_sub_kernel)
+export func tag_below_sub::<T>(a: T, b: T) => T {
+    return a - b
+}
+
+/// The kernel of impl_grad_body: the C++ divide whose body the gradient fixture differentiates.
+#op('test_support:op/impl_grad_body_div_d')
+func impl_grad_body_kernel(a: f64, b: f64) => f64 panic
+
+#impl(impl_grad_body_kernel)
+export func impl_grad_body(a: f64, b: f64) => f64 {
+    return a / b
+}
+
+/// The kernel of impl_grad_body_library: the same divide, under the name the library fixture reads.
+#op('test_support:op/impl_grad_body_library_div_d')
+func impl_grad_body_library_kernel(a: f64, b: f64) => f64 panic
+
+#impl(impl_grad_body_library_kernel)
+export func impl_grad_body_library(a: f64, b: f64) => f64 {
+    return a / b
+}
+
+/// The kernel of impl_body_within: the divide whose body sits within the declaration, the shape that fixture pins.
+#op('test_support:op/impl_body_within_div_d')
+func impl_body_within_kernel(a: f64, b: f64) => f64 panic
+
+#impl(impl_body_within_kernel)
+export func impl_body_within(a: f64, b: f64) => f64 {
+    return a / b
+}
+
+/// The kernel of opt_keeps_body: the divide the optimizer keeps a body for, to lift it later.
+#op('test_support:op/opt_keeps_body_div_d')
+func opt_keeps_body_kernel(a: f64, b: f64) => f64 panic
+
+#impl(opt_keeps_body_kernel)
+export func opt_keeps_body(a: f64, b: f64) => f64 {
+    return a / b
+}
+
+/// The kernel of held_graphs_add: the add the held graphs keep across a commit.
+#op('test_support:op/held_graphs_add_l')
+func held_graphs_add_kernel::<T>(a: T, b: T) => T panic
+
+#impl(held_graphs_add_kernel)
+export func held_graphs_add::<T>(a: T, b: T) => T {
+    return a + b
+}

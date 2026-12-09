@@ -51,6 +51,29 @@ bool TestSupportModule::load() {
             {"with_probe_array", true},
             // Reads its with arguments and nothing else.
             {"arity_two", true},
+            // The add the #impl fixtures register: reads its two arguments and nothing else.
+            {"op/impl_ordinary_add_l", true},
+            {"op/impl_agreement_add_l", true},
+            {"op/impl_differential_add_l", true},
+            {"op/impl_generic_add_l", true},
+            {"op/impl_kernel_arms_add_i", true},
+            {"op/impl_kernel_arms_sub_i", true},
+            {"op/impl_disagreement_sub_l", true},
+            {"op/held_graphs_add_l", true},
+            {"op/opt_keeps_body_div_d", true},
+            {"op/impl_body_within_div_d", true},
+            {"op/impl_grad_body_library_div_d", true},
+            {"op/impl_grad_body_div_d", true},
+            {"op/tag_below_sub_l", true},
+            {"op/tag_below_add_l", true},
+            {"op/tag_above_sub_l", true},
+            {"op/tag_above_add_l", true},
+            {"op/nondeterministic_sub_l", true},
+            {"op/when_arms_disjoint_add_l", true},
+            {"op/when_arms_disjoint_sub_i", true},
+            {"op/impl_pass_optimizer_add_l", true},
+            {"op/impl_kernel_arms_agreement_add_i", true},
+            {"op/impl_kernel_arms_plain_sub_l", true},
         });
     // What each touches (docs/design/op-semantics 8): the one meeting point of the process, and
     // the process itself. The declaration module names the same two resources.

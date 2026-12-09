@@ -22,5 +22,14 @@ slot_t __test_support_with_probe__(ArgsView &with, ArgsView &norm, ctx::Context 
 // The same for an array argument, so the operator is a set of two declarations.
 slot_t __test_support_with_probe_array__(ArgsView &with, ArgsView &norm, ctx::Context &ctx);
 slot_t __test_support_arity_two__(ArgsView &with, ArgsView &norm, ctx::Context &ctx);
+// A generic add under the operator names the #impl fixtures of the tests use: one kernel,
+// registered once per fixture operator (the tests pin a direct call folding into one kernel call).
+slot_t __test_support_add__(ArgsView &with, ArgsView &norm, ctx::Context &ctx);
+// The subtract the fixtures register; the second is deliberately wrong, which is what
+// impl.disagreement is for.
+slot_t __test_support_sub__(ArgsView &with, ArgsView &norm, ctx::Context &ctx);
+slot_t __test_support_sub_wrong__(ArgsView &with, ArgsView &norm, ctx::Context &ctx);
+// The divide the gradient fixtures register.
+slot_t __test_support_div__(ArgsView &with, ArgsView &norm, ctx::Context &ctx);
 
 std::unordered_map<std::string, operator_t> getTestSupportOpsMap();
