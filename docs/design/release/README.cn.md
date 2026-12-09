@@ -35,6 +35,8 @@
 | `principles.cn.md` 设计原则 | `docs/design-principles.cn.md` | 草稿 |
 | 主题文档组（15 组，见下表） | `docs/design/<主题>/` | 开写中 |
 
+0.3.0 发布前，`internals`、`reference`、`tutorial` 三组写在本目录的 `internals/`、`reference/`、`tutorial/` 下，与设计组一起审定，发布时挪到上表的正式位置。
+
 施工用的实施稿（分步改哪里、怎样验收）是临时文件，放在 `internal/work/`，施工完归档；落地后长期成立的实现说明写进 `docs/internals/`。
 
 主题分组（决策者拟，开写时可再并拆）：
