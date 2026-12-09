@@ -67,8 +67,42 @@ static slot_t deviceArray(ArgsView &, ArgsView &, Context &) {
     }
 }
 
+// The CPU time this process has used, in seconds: what its threads spent running, not the time
+// that passed. A wait the runtime holds adds almost nothing here while the wall clock goes by,
+// and a wait the program spins through adds all of it, so a test tells the two apart with this
+// reading.
+slot_t __test_support_cpu_seconds__(ArgsView &with, ArgsView &norm, Context &ctx) {
+#if defined(_WIN32)
+    FILETIME creation{};
+    FILETIME exit{};
+    FILETIME kernel{};
+    FILETIME user{};
+    if (!GetProcessTimes(GetCurrentProcess(), &creation, &exit, &kernel, &user)) {
+        throwRuntimeFault(
+            RuntimeDiag::RuntimeError,
+            "<cpu_seconds> the process's CPU time could not be read");
+    }
+    const auto secondsOf = [](const FILETIME &time) {
+        ULARGE_INTEGER ticks;
+        ticks.LowPart  = time.dwLowDateTime;
+        ticks.HighPart = time.dwHighDateTime;
+        return static_cast<double>(ticks.QuadPart) * 1.0e-7; // the unit is 100 ns
+    };
+    return toSlot(secondsOf(kernel) + secondsOf(user));
+#else
+    timespec cpu{};
+    if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &cpu) != 0) {
+        throwRuntimeFault(
+            RuntimeDiag::RuntimeError,
+            "<cpu_seconds> the process's CPU time could not be read");
+    }
+    return toSlot(static_cast<double>(cpu.tv_sec) + static_cast<double>(cpu.tv_nsec) * 1.0e-9);
+#endif
+}
+
 std::unordered_map<std::string, operator_t> getTestSupportOpsMap() {
     return {
+        {"cpu_seconds", __test_support_cpu_seconds__},
         {"device_array", deviceArray},
         {"rendezvous", __test_support_rendezvous__},
         {"thread_count", __test_support_thread_count__},

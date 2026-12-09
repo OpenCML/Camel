@@ -4,12 +4,14 @@
 #include "operators.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
+#include "camel/core/mm/blocking.h"
 #include "camel/core/operator.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/execute/arrival_table.h"
 #include "camel/execute/function_call.h"
 #include "camel/utils/strpt.h"
 #include <format>
@@ -33,7 +35,7 @@ using namespace camel::core::type;
 std::unordered_map<std::string, operator_t> getTimeOpsMap() {
     return {
         {"now", __time_now__},
-        {"timed", __time_timed__},
+        {"until", __time_until__},
         {"strftime", __time_strftime__},
         {"strptime", __time_strptime__},
     };
@@ -46,43 +48,20 @@ slot_t __time_now__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return toSlot(seconds);
 }
 
-// The function value this operator is given, run once, and how long that call took in whole
-// nanoseconds. The shape is `ElementShape::Isolate` (operator_semantics.h): the function is the
-// first ordinary operand and the rest are its arguments, so a call that reaches here hands the
-// function at operand 0. The call itself goes through the running backend's function-call service
-// (camel/execute/function_call.h): the fast VM re-enters through its own frames, so what is timed
-// is the computation and not a trampoline around it, and a backend that has no service refuses
-// here instead of answering a time for a call it did not make.
-//
-// `steady_clock` is the clock of a span and `system_clock` (what `now` reads) the clock of a
-// moment: the first cannot jump backwards when the machine's date is corrected, which is what
-// makes a measured span mean something. The duration is a whole number of nanoseconds although a
-// moment is a fraction of a second, because a span is counted and not known, and because a span
-// taken as a difference of two fractional seconds loses exactly the resolution it is asked for.
-slot_t __time_timed__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    using namespace std::chrono;
-    (void)with;
-    GUARD(norm.size() >= 1, "a timed call must be given the function it runs.");
-    Function *callee = norm.get<Function *>(0);
-    GUARD(callee != nullptr, "a timed call's function value is null.");
-    std::vector<slot_t> arguments;
-    arguments.reserve(norm.size() - 1);
-    for (size_t i = 1; i < norm.size(); ++i) {
-        arguments.push_back(norm.slot(i));
+// The wait belongs to the runtime: the moment is an entry of the arrival table and this thread
+// sleeps on that entry until the table's driver takes it. The wait is announced to the collector
+// for the reason any wait announces one (C24, MG/R5/BE/6): nothing may be collected behind a
+// waiting thread.
+slot_t __time_until__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    const double deadline = norm.get<Float64>(0);
+    if (!std::isfinite(deadline)) {
+        throwRuntimeFault(
+            RuntimeDiag::InvalidArgument,
+            "time.until",
+            std::format("the moment is {}; it must be a number", deadline));
     }
-    const auto begin   = steady_clock::now();
-    const slot_t value = camel::execute::invokeFunction(ctx, callee, {}, arguments);
-    const auto elapsed = duration_cast<nanoseconds>(steady_clock::now() - begin).count();
-    // The pair the declaration states: filled the way every tuple value is, through the type the
-    // call's result has. The caller roots the result after this returns (function_call.h).
-    const auto *resultType = static_cast<const TupleType *>(norm.resultType());
-    GUARD(
-        resultType != nullptr && resultType->code() == TypeCode::Tuple && resultType->size() == 2,
-        "a timed call answers the result of the call and the nanoseconds it took.");
-    auto *pair = Tuple::create(2, mm::autoSpace());
-    pair->set<slot_t>(0, value, resultType);
-    pair->set<slot_t>(1, toSlot(static_cast<Int64>(elapsed)), resultType);
-    return toSlot(pair);
+    camel::core::mm::BlockingWaitScope wait;
+    return toSlot(camel::execute::ArrivalTable::instance().waitFor(deadline));
 }
 
 // The text of a moment is always in UTC: the same moment gives the same text on every machine.

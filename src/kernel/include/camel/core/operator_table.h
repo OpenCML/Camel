@@ -434,6 +434,16 @@ class OperatorTable {
         return facts != nullptr && facts->outsideRegionKernel;
     }
 
+    /// A call of the operator does not answer where it is written
+    /// (`sem::OperatorSemantics::arrivesLater`): the node that holds it is complete when the
+    /// runtime's table takes the arrival, so a plan that can stop at a node stops here. Lock-free.
+    /// False when nobody declared it -- missing reads as not deferred, the conservative direction:
+    /// a plan that stopped at an ordinary operator would cut a graph where nothing ever arrives.
+    bool arrivesLater(OperId id) const {
+        const sem::OperatorSemantics *facts = semantics(id);
+        return facts != nullptr && facts->arrivesLater;
+    }
+
     /// An assignment (`:op/assn`, `:op/assn_l`, `:op/assn_add_i`, ...): `=` or a compound
     /// assignment, storing its second operand (or the result of the operation) into the
     /// variable cell that is its first. Lock-free.
@@ -558,6 +568,11 @@ class OperatorTable {
     /// of the global resource (design principles 3.3).
     bool writesForTheRegion(OperId id) const;
     bool writesForTheRegion(std::string_view uri) const;
+
+    /// The operator's declared `arrivesLater`, asked by URI: a compiler pass holds the name of the
+    /// operator a program wrote, and no such reader should keep an id of its own. False for a URI
+    /// nobody declared and for one that declared nothing about this.
+    bool arrivesLater(std::string_view uri) const;
 
     // ---- In-place forms (design principles 11.3) --------------------------------------
     //
@@ -900,6 +915,20 @@ class OperatorTable {
 
     /// declareOutsideRegionKernel for `protocol:name`, one name each (a module's load).
     void declareOutsideRegionKernel(
+        std::string_view protocol, std::initializer_list<std::string_view> operators);
+
+    /// Declares that a call of the operator `uri` does not answer where it is written
+    /// (`sem::OperatorSemantics::arrivesLater`): the node that holds it registers the wait with the
+    /// runtime's table and is complete when the arrival comes, so a walk that can stop at a node
+    /// stops here and one that cannot must refuse the graph. Its semantics record gets the fact, as
+    /// declareResources gives resources (a record of its own, or the existing one a minor version
+    /// up: a fact added). It is a promise about the kernel, not something the table can check: an
+    /// operator that declares it and then answers at once leaves a node waiting for an arrival
+    /// nothing will make.
+    void declareArrivesLater(std::string_view uri, bool arrives = true);
+
+    /// declareArrivesLater for `protocol:name`, one name each (a module's load).
+    void declareArrivesLater(
         std::string_view protocol, std::initializer_list<std::string_view> operators);
 
     /// declareResources for `protocol:name`, one `{name, resources}` each (a module's load).

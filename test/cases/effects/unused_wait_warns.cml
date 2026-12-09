@@ -1,0 +1,14 @@
+/**
+ * A wait that nothing uses (design principles 3.3): the moment it gives is read by no value and it
+ * is not a statement of a `sync` block, so it is not executed, and the compiler says so
+ * (`SemanticDiag::UnusedWait`). The body gives `void`, so what it ends with is not the program's
+ * result either.
+ *
+ * Run: camel test/cases/effects/unused_wait_warns.cml
+ */
+
+import { now, until } from time
+
+func main() {
+    until(now() + 0.01)
+}

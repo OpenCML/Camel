@@ -87,6 +87,6 @@ tool = "python"
 case = "../../../cases/opt/writings/effect_parallel_clock.py"
 args = ["${case}", "--camel", "${camel}", "--runs", "3"]
 expect_exit = 0
-expect_stdout_contains = ["two resources: `clock` (sleep, stdlib/process.cml:15) and `rendezvous_point` (stdlib/test_support.cml:17, unordered)", "wall clock", "serial    n=3", "parallel  n=3", "median serial / median parallel =", "reading: the two effects", "sync  serial 1001   parallel 1001", "free  serial 1001", "the same `free` pair with a 2000 ms window (10x DELAY_MS):", "free  serial 1001   parallel 2002", "two calls free of `sync` met on the parallel back end", "the parallel back end's decision for the program (std::prl diag=true):", "graph 'main': 1 scope(s), 1 run as task graphs"]
+expect_stdout_contains = ["two resources: `clock` (sleep, stdlib/time.cml:44) and `rendezvous_point` (stdlib/test_support.cml:17, unordered)", "wall clock", "serial    n=3", "parallel  n=3", "median serial / median parallel =", "reading: the two effects", "sync  serial 1001   parallel 1001", "free  serial 1001", "the same `free` pair with a 2000 ms window (10x DELAY_MS):", "free  serial 1001   parallel 2002", "two calls free of `sync` met on the parallel back end", "the parallel back end's decision for the program (std::prl diag=true):", "graph 'main': 1 scope(s), 1 run as task graphs"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000

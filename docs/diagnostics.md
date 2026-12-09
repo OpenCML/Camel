@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-357 diagnostics: 336 errors, 21 warnings. 15 carry a machine-applicable edit, 342 say why they carry none.
+358 diagnostics: 336 errors, 22 warnings. 15 carry a machine-applicable edit, 343 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -319,6 +319,7 @@ prints one entry.
 | `0x031001C2` | [SemanticDiag::StatementAfterFail](#statementafterfail) | Warn | no |
 | `0x031001C3` | [SemanticDiag::UnusedAssignedValue](#unusedassignedvalue) | Warn | no |
 | `0x031001C4` | [SemanticDiag::AtomicListedUntouched](#atomiclisteduntouched) | Warn | no |
+| `0x031001C5` | [SemanticDiag::UnusedWait](#unusedwait) | Warn | no |
 | `0x04000000` | [RuntimeDiag::RuntimeError](#runtimeerror) | Error | no |
 | `0x04000001` | [RuntimeDiag::DivisionByZero](#divisionbyzero) | Error | no |
 | `0x04000002` | [RuntimeDiag::IndexOutOfRange](#indexoutofrange) | Error | no |
@@ -10424,6 +10425,36 @@ func main() sync {
         state::set(a, 1)
     }
     println(state::get(a))
+}
+```
+
+### UnusedWait
+
+`0x031001C5` · Warn · `SemanticDiag::UnusedWait`
+
+**Fix**
+
+None: choice: the wait is either pointless or meant to be used, and which one was meant is the writer's decision
+
+**Message**
+
+```text
+This wait is used by nothing: no value reads the moment it gives, and it is not a statement of a 'sync' block.
+```
+
+**Help**
+
+```text
+A wait is used in one of two ways: a value reads the moment it gives, or the wait is a statement of a 'sync' block, where the statements after it run after it. A wait that is neither is not executed (design principles 3.3). Remove it, or use it: bind what it gives, or write it in a 'sync' block.
+```
+
+**Example** (`test/cases/effects/unused_wait_warns.cml`, run as `camel test/cases/effects/unused_wait_warns.cml std::nvm`)
+
+```camel
+import { now, until } from time
+
+func main() {
+    until(now() + 0.01)
 }
 ```
 

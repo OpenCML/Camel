@@ -6,7 +6,7 @@ measurement on **two resources the language declares apart**, and on what parts 
 
 The resources, as `stdlib` declares them:
 
-  clock              `sleep` waits on it (`stdlib/process.cml:15`, `@effect waits`); the six standard
+  clock              `sleep` waits on it (`stdlib/time.cml:44`, `@effect waits`); the six standard
                      resources are named in `src/core/resource_semantics.cpp:504`:
                      `stdout stderr stdin clock env fs`
   rendezvous_point   `stdlib/test_support.cml:17`, `export resource rendezvous_point unordered`, the
@@ -93,7 +93,7 @@ DELAY_MS = 200
 THREADS = "4"
 
 # One effect on the clock, one on the meeting point. `main` is not `sync`.
-TWO_RESOURCES = """import {{ sleep }} from process
+TWO_RESOURCES = """import {{ sleep }} from time
 import {{ rendezvous }} from test_support
 
 func wait_clock(ms: int) => int sync {{
@@ -220,7 +220,7 @@ def main():
     pair.write_text(TWO_RESOURCES, encoding="utf-8", newline="\n")
 
     say(f"program: {pair}")
-    say("two resources: `clock` (sleep, stdlib/process.cml:15) and `rendezvous_point` "
+    say("two resources: `clock` (sleep, stdlib/time.cml:44) and `rendezvous_point` "
         "(stdlib/test_support.cml:17, unordered)")
     say(f"one effect on each, {DELAY_MS} ms each, in a `main` that is not a `sync` body; "
         f"{RUNS} runs per back end, alternating serial and parallel")

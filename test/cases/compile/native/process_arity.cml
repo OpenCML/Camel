@@ -1,10 +1,10 @@
 /**
- * The declaration of `process:sleep` takes one ordinary argument: none is refused at the call,
+ * The declaration of `process:cpu_count` takes no ordinary argument: one is refused at the call,
  * and the overload the message lists is the declaration's.
  */
 
-import { sleep } from process
+import { cpu_count } from process
 
 func main() sync {
-    sleep()
+    cpu_count(1)
 }

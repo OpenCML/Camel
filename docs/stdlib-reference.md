@@ -5366,6 +5366,43 @@ reused for the other, and neither may be dropped because nothing reads what it a
 - With effects: writes the clock.
 - Example: `now()` gives `1791806400.25`
 
+#### `until`
+
+```camel
+until: (t: float) => float panic uses var clock
+```
+
+Waits until the clock reaches `t` and answers the moment it had when it did.
+
+The answer arrives when the clock reaches `t`: never earlier, and later by however long the
+schedule was late, so no moment read before the wait could have given it. Waiting is an access
+to the clock and therefore a write of it (design principles 3.3), ordered with the reads and
+writes of the function it is written in. The wait belongs to the runtime: the moment is held in
+its table and the caller's thread sleeps on that entry, so nothing runs on the caller's account
+while it waits and the wait itself costs no execution unit.
+
+- With effects: waits on the clock.
+- Failure: fault `InvalidArgument` when t is not a number.
+- Example: `until(now() + 0.05)` gives `1791806400.30`
+
+#### `sleep`
+
+```camel
+sleep: (seconds: float) => void
+```
+
+Waits `seconds` seconds: `sleep(d)` is `until(now() + d)`, and nothing else.
+
+The body is a `sync` block, so the wait is a statement of one: waiting is a write of the clock
+(design principles 3.3), a statement that writes runs even when nothing reads it, and code
+written after the call is ordered after the wait it holds. A `d` that is not a number faults
+`InvalidArgument` (that is `until`'s check); a negative `d` names a moment already gone, so the
+wait is over when it starts.
+
+- With effects: waits on the clock.
+- Failure: fault `InvalidArgument` when seconds is not a number.
+- Example: `sleep(0.1)`
+
 #### `strftime`
 
 ```camel
@@ -5393,24 +5430,39 @@ The moment a text gives when read with a strptime format; the fields are taken a
 #### `timed`
 
 ```camel
-timed: (f: (x: T) => R, x: T) => (R, int)
+timed: (f: ((x: T) => R uses var clock), x: T) => (R, float)
 ```
 
-Runs `f(x)` once and answers its result with how long the call took, in whole nanoseconds.
+Runs `f(x)` once and answers its result with how long the call took, in seconds.
 
-The call is measured as a dependency and not as a side observation: what `timed` answers is the
-result of this call, so the call cannot be computed early, moved, or merged with another, and a
-backend waits for the computation to finish before it reads the clock again (design principles
-3.4). A span is a count and not a moment, so the duration is an integer number of nanoseconds
-while `now()` answers a moment as a fraction of a second; taking a span as the difference of two
-such moments loses the resolution it is asked for, which is why this operator exists.
+The span is the difference of two `now()` moments taken around the call, and the parameter's type
+writes `uses var clock`, so the call through it is one write of the clock, ordered with the two
+reads the body makes (design principles 3.3). What `timed` answers is the result of this call, so
+the call cannot be computed early, moved, or merged with another, and a backend finishes the
+computation before it reads the clock again (design principles 3.4). `f` may be a pure function:
+a value with fewer resources fits a position that writes `clock` (5.2), and the call still takes
+its resources from the position it goes through.
 
 `timeit` (module `bench`) is built on this: it repeats the measurement and reports the statistics
 a benchmark needs, and it does not read the clock itself.
 
 - With effects: reads the clock; runs `f`.
 - Failure: fault `T` whatever `f(x)` raises, at the call's own position.
-- Example: `timed(func (x: int) => int { return x * x }, 7)` gives `(49, 120)`
+- Example: `timed(func (x: int) => int { return x * x }, 7)` gives `(49, 0.000002)`
+
+#### `timed`
+
+```camel
+timed: (f: (() => R uses var clock)) => (R, float)
+```
+
+The no-argument form of `timed`: runs `f()` once and answers its result with how long the call
+took, in seconds. A function that takes nothing is a different call, so it is a different
+signature and not a value of the one above.
+
+- With effects: reads the clock; runs `f`.
+- Failure: fault `T` whatever `f()` raises, at the call's own position.
+- Example: `timed(func () => int { return 6 * 7 })` gives `(42, 0.000002)`
 
 <a id="fs"></a>
 
@@ -5716,22 +5768,9 @@ Discards the input that is waiting.
 
 ## `process`: the process and the machine
 
-The process and the machine it runs on: waiting, ending, who runs it and how many threads it can
-have. Durations are seconds as a `float`, like `time::now`. The terminal is `io`'s, the
-environment `env`'s.
-
-#### `sleep`
-
-```camel
-sleep: (seconds: float) => void panic
-```
-
-Suspends the program for the given number of seconds. The wait is on the clock, so a call is
-never folded away and the work of other ready nodes goes on meanwhile.
-
-- With effects: waits.
-- Failure: fault `InvalidArgument` when seconds is negative or not a number.
-- Example: `sleep(0.1)`
+The process and the machine it runs on: ending it, who runs it and how many threads it can have.
+Durations are seconds as a `float`, like `time::now`. The terminal is `io`'s, the environment
+`env`'s, and waiting is `time`'s (`time::sleep`, over `time::until`).
 
 #### `exit`
 
@@ -6327,6 +6366,18 @@ reports for the process, not the number of processors. A test reads it to pin ho
 threads a run creates.
 
 - Example: `thread_count()` gives `1 at -t 1`
+
+#### `cpu_seconds`
+
+```camel
+cpu_seconds: () => float panic uses process
+```
+
+The CPU time this process has used, in seconds: the time its threads spent running, not the
+time that passed. A test reads it around a wait to pin that the wait was held by the runtime
+rather than spun through by the program.
+
+- Example: `cpu_seconds()` gives `0.031`
 
 #### `with_probe`
 

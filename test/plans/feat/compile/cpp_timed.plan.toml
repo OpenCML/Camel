@@ -2,22 +2,22 @@ id = "compile.cpp_timed"
 order = 334
 tier = "fast"
 tags = ["feat", "compile", "cpp", "time"]
-desc = "`time::timed` in the C++ that `std::cpp` writes: the operator has a translation, the source it writes builds, and the program it builds prints exactly what the back ends print."
+desc = "`time::timed` in the C++ that `std::cpp` writes: the body's two clock reads reach the source, the source it writes builds, and the program it builds prints exactly what the back ends print."
 
 # A column of the language comparison can measure the work segment of a program only if the pass
-# translates the operator that frames it: a graph the pass refuses leaves the column with
+# translates the timing path: a graph the pass refuses leaves the column with
 # `--time-phases` rows taken at depth 0, which is not the same measurement. This plan reads the
 # whole path rather than the pass alone -- the source is written, a C++20 compiler builds it with
 # the installation's headers, and the executable's text is the interpreter's text byte for byte.
 
 [[tests]]
 name = "timed"
-desc = "`time::timed(square, 7)`: the value is the call's own (49) and the span is a count of nanoseconds (not negative, under a minute). `std::cpp` writes the call of the standalone helper, the emitted source builds, and the program it builds prints exactly what `std::fvm` prints."
+desc = "`time::timed(square, 7)`: the value is the call's own (49) and the span is seconds (not negative, under a minute). `std::cpp` writes the body's two `rt::now()` reads around the call, the emitted source builds, and the program it builds prints exactly what `std::fvm` prints."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/cpp-timed-standalone.mjs"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["[fvm] exit 0 stdout=\"49truetrue\"", "timedAs=true", "[run] exit 0 stdout=\"49truetrue\"", "expect=identical"]
+expect_stdout_contains = ["[fvm] exit 0 stdout=\"49truetrue\"", "clockReads=2", "[run] exit 0 stdout=\"49truetrue\"", "expect=identical"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 300000

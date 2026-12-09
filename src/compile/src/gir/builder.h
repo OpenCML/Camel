@@ -3878,6 +3878,13 @@ class Builder {
     /// (UnusedFallibleValue): a statement of a body, a block's statement, the arm of an `if`
     /// without `else`, and what a `main` without a declared return type ends with.
     void reportUnusedFallibleValues();
+    /// Warns about every wait that nothing uses (UnusedWait): no value reads the moment it gives,
+    /// and it is not a statement of a `sync` block, so by design principles 3.3 it is not executed.
+    /// A wait is recognized by what its operator declares -- the result arrives later
+    /// (`sem::OperatorSemantics::arrivesLater`) -- and not by the operator's name: `time:until` is
+    /// the primitive a wait is written with and the first operator with the fact, and the `time`
+    /// functions a program waits with are library functions on top of it.
+    void reportUnusedWaits();
     /// Values dropped on purpose by `let _ = e`.
     std::unordered_set<node_handle_t> discardedValues_;
     /// The graph nodes that are stores, and which write each one is (AssignmentForm). Filled

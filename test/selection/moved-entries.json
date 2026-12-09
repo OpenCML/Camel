@@ -3337,6 +3337,47 @@
         "plan": "test/plans/feat/modules/module_resolution.plan.toml",
         "added": true,
         "why": "A reading this batch brings in with no earlier source: it holds the module loader to the ABI the headers declare, which no entry read before."
+      },
+      {
+        "old": "tools.grammar/grammar.scopes.real_snake",
+        "removed": true,
+        "why": "the golden is a snapshot that only a tree carrying the editor extension can generate, and this tree carries no `editors/` at all, so the entry measured nothing here and its snapshot trailed the program it was taken from once that program's imports changed; it belongs to the extension's own repository, where the tool that writes it lives, and the test stays with what it measures"
+      },
+      {
+        "new": "compile.effects_syntax/clock.until_waits_for_its_moment",
+        "plan": "test/plans/feat/compile/effects_syntax.plan.toml",
+        "added": true,
+        "why": "the wait's own reading, new with the change that made a wait an arrival: `until(t)` answers no earlier than `t` while the process's CPU time stays far under the wall time it waited, so a wait the program spun through cannot pass, and no earlier entry could read that because the language did not keep the wait as a call before this batch"
+      },
+      {
+        "new": "compile.effects_syntax/clock.unused_wait_warns",
+        "plan": "test/plans/feat/compile/effects_syntax.plan.toml",
+        "added": true,
+        "why": "the other half of the new fact: a wait written where no value reads it and no `sync` statement holds it is not executed, and the compiler says so on stderr; the warning did not exist before this batch, so there is no old entry it could have moved from"
+      },
+      {
+        "new": "compile.effects_syntax/clock.used_wait_is_silent",
+        "plan": "test/plans/feat/compile/effects_syntax.plan.toml",
+        "added": true,
+        "why": "the bound for the entry above: the two uses that must stay silent -- a value reads the moment the wait gives, and the wait stands as a statement of a `sync` block with code after it -- so a compiler that warned on every wait fails here"
+      },
+      {
+        "new": "compile.effects_syntax/clock.sleep_waits_in_order",
+        "plan": "test/plans/feat/compile/effects_syntax.plan.toml",
+        "added": true,
+        "why": "`sleep` is a library function over the primitive now, so what this entry pins is new: inside a `sync` block the lines after the call come out in written order, and the two moments read around it differ by at least the duration asked for -- a lower bound a loaded machine only makes larger"
+      },
+      {
+        "new": "compile.effects_syntax/clock.sleep_is_held_not_spun",
+        "plan": "test/plans/feat/compile/effects_syntax.plan.toml",
+        "added": true,
+        "why": "the cost reading for the function over the primitive: over a `0.2` second sleep the process's own CPU time stays under `0.1` s while the wall clock passes the deadline, which a program that spun through the deadline could not produce, and no earlier entry read the cost of a sleep"
+      },
+      {
+        "new": "compile.effects_syntax/clock.sleep_call_is_not_an_unused_wait",
+        "plan": "test/plans/feat/compile/effects_syntax.plan.toml",
+        "added": true,
+        "why": "a call of a library function is a use of the wait its body holds, so the unused-wait warning must not come from it whether the call's value is read or not: the warning is about the wait, not about the name, and this entry is what keeps that distinction readable"
       }
       ]
 }

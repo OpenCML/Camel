@@ -2002,8 +2002,9 @@ the review record.
 
 ### The one sweep, and what it expands to
 
-The milestone layer's whole derived part is one entry: the `[[sweeps]]` table of
-`test/plans/feat/mm/gc_poison_sweep.plan.toml#poison`. As the file writes it:
+The milestone layer's whole derived part was one entry: a `[[sweeps]]` table named `poison`.
+The plan file that carried it is no longer on the tree, so this section records the reading it
+produced while it was there, and the file that wrote it read:
 
 ```toml
 name = "poison"

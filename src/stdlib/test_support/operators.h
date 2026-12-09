@@ -11,9 +11,10 @@
 
 namespace ctx = camel::core::context;
 
-// The two probes of the module: the meeting point the calls of a test wait at, and the count of
-// the threads this process has.
+// The probes of the module: the meeting point the calls of a test wait at, the CPU time the
+// process has used, and the count of the threads it has.
 slot_t __test_support_rendezvous__(ArgsView &with, ArgsView &norm, ctx::Context &ctx);
+slot_t __test_support_cpu_seconds__(ArgsView &with, ArgsView &norm, ctx::Context &ctx);
 slot_t __test_support_thread_count__(ArgsView &with, ArgsView &norm, ctx::Context &ctx);
 // A native operator with a generic declaration and `with` parameters that have defaults: it gives
 // back its three `with` values as one number, so a test reads which defaults a call was given.

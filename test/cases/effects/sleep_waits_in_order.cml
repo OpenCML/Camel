@@ -1,0 +1,18 @@
+/**
+ * `sleep(d)` is `until(now() + d)`, and what is written after it in a `sync` block is ordered after
+ * the wait: the two lines below come out in that order, with at least `0.3` seconds between the
+ * moments read around the call (design principles 3.3, the wait is the clock's arrival).
+ *
+ * The elapsed time is a lower bound and nothing more: a loaded machine only makes it larger.
+ */
+
+import { now, sleep } from time
+
+func main() sync {
+    let before = now()
+    println('before')
+    sleep(0.3)
+    println('after')
+    let elapsed = now() - before
+    'elapsed: {:.3f}'->format<elapsed>->println
+}

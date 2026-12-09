@@ -1716,26 +1716,7 @@ Rules buildRules() {
     r[":op/parse_float"] = runtimeFunction("parseFloat", false);
 
     // ---- Modules with a standalone translation ----
-    r["time:now"]    = runtimeFunction("now", false);
-    // `time:timed` (modules/time/operators.cpp, __time_timed__): the value of the call and the
-    // nanoseconds it took, both from one evaluation. The span is the call's own and not an
-    // observation beside it (design principles 3.4), so the call cannot be computed early, moved
-    // to its one use or merged with another one: the operator is not inlinable, and what it emits
-    // is a statement whose one evaluation is the call. `rt::timedAs` writes the tuple the result
-    // type names, its two members in the order the type declares.
-    r["time:timed"] = {
-        [](OperatorCall &c) -> std::optional<std::string> {
-            if (c.normCount() != 2 || c.withCount() != 0) {
-                return std::nullopt;
-            }
-            return std::format(
-                "rt::timedAs<{}>({}, {}, depth)",
-                c.cppType(c.resultType()),
-                c.operand(0),
-                c.operand(1));
-        },
-        false,
-    };
+    r["time:now"] = runtimeFunction("now", false);
     // `time:strftime` (modules/time/operators.cpp, __time_strftime__): the C library's `strftime`
     // over the UTC `std::tm` of the moment, which is the library's own path (standalone/clock.h).
     // Its two refusals are the interpreter's -- a timestamp outside the range of calendar time and

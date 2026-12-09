@@ -12,7 +12,7 @@
  * (design principles 3.6: the smallest index; lowest_index.cml tells the elements apart).
  */
 
-import { sleep } from process
+import { sleep } from time
 
 func work(x: int) => int sync {
     println(format<x>('start {}'))

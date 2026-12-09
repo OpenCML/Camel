@@ -1,0 +1,20 @@
+/**
+ * A sleep is a wait the runtime holds, not a spin: over a `0.2` second sleep the process's own CPU
+ * time barely moves while the wall clock passes the deadline, the reading
+ * `clock.until_waits_for_its_moment` takes of the primitive below `sleep` (design principles 3.3).
+ *
+ * A sleep the program spun through would spend the deadline's whole 0.2 s of CPU.
+ */
+
+import { now, sleep } from time
+import { cpu_seconds } from test_support
+
+func main() sync {
+    let wallBefore = now()
+    let cpuBefore = cpu_seconds()
+    sleep(0.2)
+    let wall = now() - wallBefore
+    let cpu = cpu_seconds() - cpuBefore
+    'wall: {:.3f}'->format<wall>->println
+    'cpu: {:.3f}'->format<cpu>->println
+}

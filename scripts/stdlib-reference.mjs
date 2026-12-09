@@ -3293,8 +3293,6 @@ const EXCEPTIONS = {
                 'parameter 1 is `(...) => any`, a function type whose positions are not spelled',
             'first_with_as_param (transforms:first_with_as_param)#parameter':
                 'parameter 1 is `(...) => any`, a function type whose positions are not spelled',
-            'timed (time:timed)#parameter':
-                'parameter 1 is `(x: T) => R`, a function type whose positions name type variables; the declaration writes the same `(x: T) => R`, and this checker does not compare a function type',
             'split (transforms:split)#parameter':
                 'parameter 1 is `(float, float) => (float, float)`, a function type the declaration writes as a bare `F`',
             'split_transpose (transforms:split_transpose)#parameter':

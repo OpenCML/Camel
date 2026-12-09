@@ -4,16 +4,15 @@
 
 // `time::timed` in the C++ that `std::cpp` writes, read the way a user would read it.
 //
-// The pass writes a standalone program: it must translate the operator at all (before the rule the
-// pass refused the graph with "the operator 'time:timed' on a value of type '(x: int) => int pure'
-// has no translation in std::cpp yet"), the emitted C++ must build, and the program it builds must
-// print what the back ends print, byte for byte.
+// The pass writes a standalone program: the library function's body has to reach the source at all
+// (its two clock reads and the call between them), the emitted C++ must build, and the program it
+// builds must print what the back ends print, byte for byte.
 //
 // The case asserts three things and says each one as a line:
 //
 //   [fvm]   the reading the C++ has to reproduce: `camel <case> std::fvm`.
-//   [cpp]   `camel <case> std::cpp std::nop` exits 0 and its standard output has the call of the
-//           span helper in it (`rt::timedAs`).
+//   [cpp]   `camel <case> std::cpp std::nop` exits 0 and its standard output has the two clock
+//           reads the body makes around the call (`rt::now()`).
 //   [run]   the emitted source builds with the installation's headers (the command the generated
 //           file itself names), and the executable prints exactly what `std::fvm` printed.
 //
@@ -81,16 +80,19 @@ if (vm.status !== 0) {
     failures.push(`the back ends print ${JSON.stringify(vm.out)}, which is not the value 49: the case changed`)
 }
 
-// 2. The translation: it must exist, and it must be the C++ of the call.
+// 2. The translation: it must exist, and it must be the C++ of the body.
 const translated = run(camel, [program, 'std::cpp', 'std::nop'])
+const clockReads = (translated.out.match(/rt::now\(\)/g) || []).length
 said.push(
     `[cpp] exit ${translated.status} source=${translated.out.length} bytes ` +
-        `timedAs=${translated.out.includes('rt::timedAs<')}`,
+        `clockReads=${clockReads}`,
 )
 if (translated.status !== 0) {
     failures.push(`std::cpp refused the graph: ${translated.text.trim()}`)
-} else if (!translated.out.includes('rt::timedAs<')) {
-    failures.push('the emitted C++ has no `rt::timedAs` call: the operator was translated as something else')
+} else if (clockReads !== 2) {
+    failures.push(
+        `the emitted C++ has ${clockReads} call(s) of ` + '`rt::now()`, and the body reads the clock twice',
+    )
 }
 
 // 3. The program the C++ builds, read against step 1.

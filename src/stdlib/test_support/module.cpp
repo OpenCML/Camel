@@ -42,6 +42,8 @@ bool TestSupportModule::load() {
             {"rendezvous", false},
             // Reads the threads of this process.
             {"thread_count", false},
+            // Reads the CPU time of this process.
+            {"cpu_seconds", false},
             // The shape, data and device of this ordinary array are fixed.
             {"device_array", true},
             // Reads its with arguments and nothing else.
@@ -69,6 +71,7 @@ bool TestSupportModule::load() {
                      AccessMode::ReadModifyWrite,
                      camel::core::sem::ResourceModifiers{.unordered = true})},
                 {"thread_count", externalAmbient("process:process", AccessMode::Read)},
+                {"cpu_seconds", externalAmbient("process:process", AccessMode::Read)},
             });
     }
     loaded_ = true;
