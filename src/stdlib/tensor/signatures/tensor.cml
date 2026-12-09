@@ -302,8 +302,9 @@ export func argmin(t: float[...]) => int64[...]
 /// @example mean_axis_stated([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], 0, true, [2, 2])    // [[2.0, 3.0]]
 export func mean_axis_stated::<T>(t: T[...], axis: int, keepdims: bool, extents: int[]) => T[...]
 
-/// The softmax over the axis (-1, the last axis, by default), computed as its normative
-/// definition in Camel, in `f32`.
+/// The softmax over `axis`, an axis being a position counted from 0; a caller that leaves it out
+/// gets the last position, `len(shape(t)) - 1`. Computed as its normative definition in Camel,
+/// in `f32`.
 /// @pure
 /// @fails fault `RuntimeError` when the axis is outside the rank
 /// @example softmax([1.0, 1.0] as f32[])    // [0.5, 0.5]
@@ -317,8 +318,8 @@ export func softmax(t: f32[...], axis?: int) => f32[...]
 #op('tensor:softmax')
 export func softmax(t: float[...], axis?: int) => float[...]
 
-/// The log of the softmax over the axis (-1 by default), computed as its normative definition in
-/// Camel, in `f32`.
+/// The log of the softmax over `axis`, a position counted from 0 (left out, the last one,
+/// `len(shape(t)) - 1`), computed as its normative definition in Camel, in `f32`.
 /// @pure
 /// @fails fault `RuntimeError` when the axis is outside the rank
 /// @example log_softmax([1.0, 1.0] as f32[])    // [-0.6931472, -0.6931472]
