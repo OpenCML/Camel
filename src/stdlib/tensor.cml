@@ -73,7 +73,7 @@ export func numel::<T>(t: T[...]) => int when is_numeric::<T>()
 /// The extent of one axis: the axis is a position counted from 0.
 /// @pure
 /// @fails fault `InvalidArgument` when the axis is negative
-/// @fails fault `RuntimeError` when the axis is outside the rank
+/// @fails fault `InvalidArgument` when the axis is outside the rank
 /// @example dim<1>(zeros::<f32>([2, 2]))    // 2
 with <axis: int>
 export func dim::<T>(t: T[...]) => int when is_numeric::<T>()
