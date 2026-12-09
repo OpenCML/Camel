@@ -1481,18 +1481,21 @@ $checkers = [ordered]@{
     # a reader has to be able to argue with.
     'edge-kind-layer'       = @{ script = 'scripts/check-edge-kind-layer.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the target architecture asks for this guard; the tree still reads edge-kind calls the rule names, and the list coming down is the work item'; findings = 's/.*check-edge-kind-layer: ([0-9]+) edge-kind call.*/\1/p' }
     'effect-facts'          = @{ script = 'scripts/check-effect-facts.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the target architecture asks for this guard; the tree still reads an effect atom as itself in places, and the list coming down is the work item'; findings = 's/.*check-effect-facts: ([0-9]+) effect-atom call.*/\1/p' }
-    # Every switch over a stored node kind, read from the compiler's own AST instead of by a text
+    # Every switch over a stored node kind in the units the run's change reaches, read from the
+    # compiler's own AST instead of by a text
     # pattern: a qualified spelling, an alias and a `using enum` are one arm, and a fenced code block
     # in a page is not an arm. The flags are what decide that the enum in hand is the one being asked
     # about, so it reads the build's own `build/compile_commands.json`, which exists only where a build
     # ran; with no build directory the checker says it has no compile commands to read and exits 2, and
     # this entry is `reportOnly`, so that is a row saying "not measured this time" rather than a red
     # that decides a run -- while a green over nothing would need no line at all. `findings` is the
-    # checker's own `guard-count:` number, so the figure a lane pastes is the one it printed.
-    # `compiles` gives this one the run's job count: it starts one clang per translation unit, and
-    # serially the five hundred of them outlast the checker's own time limit, which reads as a check
-    # that could not be taken rather than a tree that failed it.
-    'node-kind-switch'      = @{ script = 'scripts/check-node-kind-switch.mjs'; args = @('--compile-commands', 'build/compile_commands.json'); compiler = $false; compiles = $true; env = @{ CML_NODE_KIND_SWITCH_CACHE = '$HOME/.cache/camel/check-node-kind-switch' }; reportOnly = $true; reason = 'the guard needs a build''s compile commands and a tree that has not been built has none: it reports that it measured nothing, and a report is not a red'; findings = 's/.*guard-count: check-node-kind-switch ([0-9]+).*/\1/p' }
+    # checker's own `guard-count-changed:` number, so the figure a lane pastes is the one it printed.
+    # One unit's dump is tens of seconds and the tree holds thousands, so the whole tree does not fit
+    # the checker's time limit: `--changed-since {base}` reads the units whose source or repository
+    # headers the change touches, from the run's base sha, and a change with no C++ file in it ends
+    # in seconds with zero units. The whole-tree reading is the checker run by hand.
+    # `compiles` gives this one the run's job count: it starts one clang per translation unit it reads.
+    'node-kind-switch'      = @{ script = 'scripts/check-node-kind-switch.mjs'; args = @('--compile-commands', 'build/compile_commands.json', '--changed-since', '{base}'); compiler = $false; compiles = $true; env = @{ CML_NODE_KIND_SWITCH_CACHE = '$HOME/.cache/camel/check-node-kind-switch' }; reportOnly = $true; reason = 'the guard needs a build''s compile commands and a tree that has not been built has none: it reports that it measured nothing, and a report is not a red'; findings = 's/.*guard-count-changed: check-node-kind-switch ([0-9]+).*/\1/p' }
     'operator-uri-literals' = @{ script = 'scripts/check-operator-uri-literals.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the target architecture asks for this guard; the tree still spells operator URIs outside their definitions and registries, and the list coming down is the work item'; findings = 's/.*check-operator-uri-literals: ([0-9]+) operator URI literal.*/\1/p' }
     # The link-time direction of the layer rule, read with `nm` over the objects this run built: an
     # object of a lower layer that leaves a symbol undefined which a higher layer defines. The
@@ -4286,6 +4289,10 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
     # The console shows one line per checker and the run summarises them at the end; `checkfail` carries
     # the first deciding failure out of the stage, which the caller turns into the run's exit code.
     $checkBlocks = ''
+    # The commit the run's change is measured from, resolved here where the base branch exists; a row
+    # that reads the change names it with `{base}`.
+    $checkBaseSha = ''
+    if ($changedBaseRef) { $checkBaseSha = "$(& git -C $Path merge-base $changedBaseRef HEAD 2>$null)".Trim() }
     # A checker that compiles starts its own workers at a fixed width; nothing here takes a lock on
     # its behalf: a hold opened in this shell would be invisible to the process it was meant to
     # protect, and the run's slot is what bounds how many checkers are on the host at once.
@@ -4318,7 +4325,7 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
         # checker's. A checker that started outside a slot would be the one path where that count went
         # above it, every run, silently -- which is what `scripts/host-slots-guard.sh` refuses.
         $checkBlocks += Get-CamelCheckerBlock -Name $checkName -Spec $checkerSpec `
-            -VerifyTag $verifyTag -Jobs $Jobs -RemoteScratch $remoteScratch
+            -VerifyTag $verifyTag -Jobs $Jobs -RemoteScratch $remoteScratch -ChangedBase $checkBaseSha
     }
 
     # --- the gpu observation -------------------------------------------------

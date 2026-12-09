@@ -41,6 +41,20 @@
  *   one line per file that holds a switch over the stored kind:
  *     `<path>: <switches> switch(es), <arms> arm(s), default <yes|no|mixed>, home <yes|no>`
  *   then the totals and a `guard-count:` line, the shape `scripts/guards-baseline.json` reads.
+ *   A reading taken with `--changed-since` prints `changed-since <ref>: N unit(s) touched by the
+ *   change, M read` after the rows and reports its arm count as `guard-count-changed:`, a number
+ *   about the units the change reaches; `guard-count:` is the whole tree's and a reading of a
+ *   part of the tree does not print it.
+ *
+ * --- the reading a batch takes -----------------------------------------------------------------
+ * One unit's dump is a clang run of tens of seconds, and the tree holds thousands of units, so the
+ * whole-tree reading is a manual one. The gate reads what each batch can have changed:
+ * `--changed-since <ref>` takes `git diff --name-only <ref>...HEAD` and reads a unit only when the
+ * unit itself, or a repository header in its include closure (`repoIncludes` over the unit's own
+ * include flags, the closure the cache key is made of), is in that list. A change with no C++ file
+ * in it reaches no unit and the reading ends at once with zero units. Without a ref the base is the
+ * one `scripts/test.js --changed` reads (`CAMEL_TEST_BASE`, else the merge base with
+ * `origin/integration`); a base that is the commit itself reads the change against `HEAD^1`.
  *
  * --- what a unit is worth when the reader stumbled ----------------------------------------------
  * A unit is counted only when three things hold: the compiler exited zero, its stderr carries no
@@ -53,12 +67,14 @@
  * answered from the prefix would be the guard that is quiet because it is blind.
  *
  * --- usage -----------------------------------------------------------------
+ *   node scripts/check-node-kind-switch.mjs --compile-commands <compile_commands.json> --changed-since [<git ref>]
  *   node scripts/check-node-kind-switch.mjs --compile-commands <compile_commands.json>
  *   node scripts/check-node-kind-switch.mjs --compile-commands <...> --enforce
  *   node scripts/check-node-kind-switch.mjs --compile-commands <...> --all-units
  *   node scripts/check-node-kind-switch.mjs --sample <file.cpp>
  *
- * `--enforce` exits 1 when a switch sits outside its home. Exit 2 is a reading that could not be
+ * `--changed-since` is the mode the build host's gate runs; the form without it reads every unit and is
+ * run by hand. `--enforce` exits 1 when a switch sits outside its home. Exit 2 is a reading that could not be
  * taken -- no table, no compile commands, no clang, a unit that will not parse -- never a green.
  * `--all-units` reads every unit the build names instead of only those whose text mentions the enum;
  * the mention filter is a time saver, and a reading taken with it says so.
@@ -71,7 +87,8 @@ import { createHash } from 'node:crypto'
 import { execFileSync, spawn } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { loadOwnership, TABLE_PATH } from './lib/home-ownership.mjs'
-import { includeDirsOf, mayHoldSwitch, repoIncludes } from './lib/kind-prefilter.mjs'
+import { includeDirsOf, mayHoldSwitch, repoIncludes, unitTouchedBy } from './lib/kind-prefilter.mjs'
+import { resolveChangedBase } from './lib/changed-base.mjs'
 
 const NAME = 'check-node-kind-switch'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -90,6 +107,7 @@ let noCache = false
 let jobs = null
 let compileCommands = null
 let sample = null
+let changedSince = null
 for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     if (arg === '--enforce') enforce = true
@@ -101,6 +119,16 @@ for (let index = 0; index < argv.length; index += 1) {
         if (!value || !/^[1-9][0-9]*$/.test(value)) die('--jobs needs a positive whole number')
         jobs = Number(value)
         index += 1
+    } else if (arg === '--changed-since') {
+        const value = argv[index + 1]
+        if (value !== undefined && !value.startsWith('--')) {
+            changedSince = value
+            index += 1
+        } else {
+            const base = resolveChangedBase({ cwd: ROOT })
+            if (base.refused) die(base.refused)
+            changedSince = base.ref
+        }
     } else if (arg === '--sample') {
         const value = argv[index + 1]
         if (!value) die('--sample needs a file')
@@ -115,6 +143,7 @@ for (let index = 0; index < argv.length; index += 1) {
 }
 if (sample === null && compileCommands === null)
     die('--compile-commands is required: the flags decide what the AST says (or --sample for one file)')
+if (sample !== null && changedSince !== null) die('--changed-since reads the units of a build; a --sample is one file')
 
 const ownership = (() => {
     try {
@@ -680,8 +709,42 @@ function unitAt(entry) {
     return { entry, rel, file, flags: localFlagsOf(entry, hostRoot).filter((word) => word !== file && word !== rel) }
 }
 
+/**
+ * The files `git diff --name-only <ref>...HEAD` names, as paths of this tree. A ref that does not
+ * resolve, or a diff git cannot take, is no reading: the units a change touches cannot be told from
+ * nothing, and "no unit" would be a green over a change nobody looked at. A ref that is this very
+ * commit (the build host's base is the commit the run just pushed) has no change in it, so the
+ * change is read against `HEAD^1`.
+ */
+function changedFilesSince(ref) {
+    const git = (args) => execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    let from = ref
+    try {
+        if (git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).trim() === git(['rev-parse', 'HEAD']).trim()) {
+            from = 'HEAD^1'
+            git(['rev-parse', '--verify', '--quiet', 'HEAD^1^{commit}'])
+        }
+        return {
+            ref: from === ref ? ref : `${ref} (this commit; read against HEAD^1)`,
+            files: new Set(git(['diff', '--name-only', `${from}...HEAD`]).split('\n').map((line) => line.trim()).filter(Boolean)),
+        }
+    } catch (error) {
+        die(`cannot read the change since ${ref}: ${String(error.stderr ?? error.message).trim().split('\n')[0]}`)
+    }
+}
+
+const touched = changedSince === null ? null : changedFilesSince(changedSince)
+const touchedUnits = []
+if (touched !== null) {
+    for (const entry of units) {
+        const unit = unitAt(entry)
+        if (unitTouchedBy(ROOT, unit.file, unit.flags, touched.files)) touchedUnits.push(entry)
+    }
+}
+const readSet = touched === null ? units : touchedUnits
+
 const work = []
-for (const entry of units) {
+for (const entry of readSet) {
     const unit = unitAt(entry)
     // The prefilter reads the unit and the repository headers it includes; a unit whose text names no
     // kind cannot hold a switch over the enum, so it is not dumped, and it is counted as a unit
@@ -776,7 +839,7 @@ const knownArms = known.reduce((sum, [, entry]) => sum + armsOf(entry), 0)
  */
 const incomplete = unreadable.length > 0
 const unitCensus =
-    `${NAME}: ${units.length} unit(s): ${census.read} read, ` +
+    `${NAME}: ${readSet.length} unit(s): ${census.read} read, ` +
     `${census.withoutEnum} without ${STORED_KIND_ENUM}, ${unreadable.length} unreadable`
 // Two lines that say how the reading was taken, so that "faster" is a fact about the run and not a
 // guess: which units were never dumped, and how many answers came out of the cache.
@@ -795,7 +858,8 @@ if (asJson) {
             {
                 compiler: version,
                 table: TABLE_PATH,
-                units: { total: units.length, ...census, unreadable: unreadable.length },
+                ...(touched === null ? {} : { changedSince: { ref: touched.ref, touched: touchedUnits.length, read: census.read } }),
+                units: { total: readSet.length, ...census, unreadable: unreadable.length },
                 cache: sample !== null || noCache ? { off: true } : { hits: cacheCount.hits, misses: cacheCount.misses },
                 lanes: width,
                 unreadable: unreadable.map((unit) => ({ unit: unit.rel, why: unit.why, diagnostics: unit.diagnostics })),
@@ -828,6 +892,8 @@ if (asJson) {
         console.log(`${file}: known outside the home (${row.migration}): ${row.reason}`)
     }
     for (const [file] of newOutside) console.log(`${file}: outside the home and not recorded as known`)
+    if (touched !== null)
+        console.log(`changed-since ${touched.ref}: ${touchedUnits.length} unit(s) touched by the change, ${census.read} read`)
     // The units the reader did not finish, named with its own words, before any total: whoever reads
     // this output has to be able to see which files the numbers below would have been missing.
     for (const unit of unreadable) {
@@ -857,8 +923,15 @@ if (asJson) {
         console.log(`${NAME}: home is ${TABLE_PATH} (the split, directory and enum table; see the file comment)`)
         console.log(`${NAME}: ${known.length} known-outside row(s), ${newOutside.length} new one(s)`)
         console.log(`${NAME}: home exceptions: ${known.length} files / ${knownArms} places`)
-        console.log(`guard-count: ${NAME} ${totals.arms}`)
-        console.log(`guard-count-raw: ${NAME} ${rawTotals.arms}`)
+        // A reading of the units a change touches is a number about those units, under a name of its
+        // own: the baseline's `guard-count:` is the whole tree's.
+        if (touched === null) {
+            console.log(`guard-count: ${NAME} ${totals.arms}`)
+            console.log(`guard-count-raw: ${NAME} ${rawTotals.arms}`)
+        } else {
+            console.log(`guard-count-changed: ${NAME} ${totals.arms}`)
+            console.log(`guard-count-changed-raw: ${NAME} ${rawTotals.arms}`)
+        }
     }
 }
 

@@ -156,6 +156,13 @@ Check 'the doc-links command is the script and not a bare interpreter' ($block -
 $kindCommand = Get-CamelCheckerCommand -Name 'node-kind-switch' -Spec $checkers['node-kind-switch'] -VerifyTag 'latest' -Jobs 8
 Check 'node-kind-switch carries its cache directory in the command' ($kindCommand.StartsWith('env CML_NODE_KIND_SWITCH_CACHE="$HOME/.cache/camel/check-node-kind-switch" node scripts/check-node-kind-switch.mjs')) $kindCommand
 Check 'the node-kind-switch cache is not under tmp/' ($kindCommand -notmatch 'CML_NODE_KIND_SWITCH_CACHE="[^"]*tmp/') $kindCommand
+# The gate reads the units the run's change touches: the base sha this side resolved is written where
+# the row says `{base}`, and a run with no base leaves the word out for the checker to resolve itself.
+$kindSince = Get-CamelCheckerCommand -Name 'node-kind-switch' -Spec $checkers['node-kind-switch'] -VerifyTag 'latest' -Jobs 8 -ChangedBase 'abc1234'
+Check 'node-kind-switch reads the change since the run base' ($kindSince -like '*--changed-since abc1234*') $kindSince
+Check 'node-kind-switch with no base names no ref of its own' ($kindCommand -match '--changed-since( |$)' -and $kindCommand -notmatch '{base}') $kindCommand
+Check 'node-kind-switch publishes the changed-units count, not the tree count' ($checkers['node-kind-switch'].findings -like '*guard-count-changed:*') $checkers['node-kind-switch'].findings
+Check 'node-kind-switch stays report-only' ($checkers['node-kind-switch'].reportOnly -eq $true)
 $kindBlock = Get-CamelCheckerBlock -Name 'node-kind-switch' -Spec $checkers['node-kind-switch'] -VerifyTag 'latest' -Jobs 8 -RemoteScratch '/tmp/s'
 Check 'the env sits after timeout in the block' ($kindBlock.Contains('timeout 2400 env CML_NODE_KIND_SWITCH_CACHE=')) $kindBlock
 $withEnv = @($checkers.Keys | Where-Object { $_ -ne 'node-kind-switch' -and (Get-CamelCheckerCommand -Name $_ -Spec $checkers[$_] -VerifyTag 'latest' -Jobs 8) -like 'env *' })
