@@ -9,7 +9,7 @@
  * back.
  */
 
-import { sleep } from process
+import { sleep } from time
 
 func label(i: int, k: int) => string {
     return 'v' + string(i) + '-' + string(k)

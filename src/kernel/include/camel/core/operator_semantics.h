@@ -517,6 +517,16 @@ struct OperatorSemantics {
     /// a plain operator says nothing and ends; a block over a body with a loop or a recursive call
     /// states it, and the fact layer's termination term reads it instead of a constant.
     bool mayNotTerminate = false;
+    /// A call of it does not answer where it is written: the node that holds it registers the wait
+    /// with the runtime's table, the walk stops at it, and the node is complete when the arrival
+    /// comes (design principles 3.3; docs/language/04_execution_model.md, "the wait belongs to the
+    /// runtime"). A walk that can stop (std::prl's linear walkers) treats the node as `Wait`; the
+    /// structured path refuses a graph that holds one; the back ends that run a call to its end
+    /// (std::nvm, std::fvm, std::jit) still call the kernel, and the node's completion is the
+    /// kernel's return. A declaration that says nothing reads as **not** deferred -- the
+    /// conservative direction: a plan that stopped at an ordinary operator would cut a graph where
+    /// nothing ever arrives.
+    bool arrivesLater = false;
     /// Its kernel may run outside the GC region of the thread that calls it: one long native
     /// computation that reads and writes only the bytes of `mm::Block`s -- data the type system
     /// proved holds no reference to a Camel object, and that the block space never moves -- and

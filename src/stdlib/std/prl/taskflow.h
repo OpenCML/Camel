@@ -462,6 +462,11 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         // (`sem::OperatorSemantics::outsideRegionKernel`). A fact of the graph version, read once
         // here like the two declarations above so the call itself asks nobody.
         bool outsideRegionKernel = false;
+        // Its declaration says the result arrives later (`sem::OperatorSemantics::arrivesLater`):
+        // the node is complete when the runtime's table takes the arrival, not when a kernel
+        // returns. Read once here, like the declaration above, so the walk asks nobody and the
+        // structured path can refuse the graph while it is being planned.
+        bool arrivesLater = false;
     };
     static constexpr size_t kNoBytecode = std::numeric_limits<size_t>::max();
     /// What the linear walk does at a node, worked out once when the plan is built: the node's kind

@@ -13,7 +13,7 @@
  * which must balance with the hold taken where the box is made rather than after the first reader.
  */
 
-import { sleep } from process
+import { sleep } from time
 import state
 
 func make_box(v: int) => state::Ref<int> {

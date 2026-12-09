@@ -1,0 +1,18 @@
+/**
+ * `until` answers a moment not earlier than the one it was given, and the wait it does is the
+ * runtime's: the process's own CPU time barely moves while the wall clock passes the deadline,
+ * which is what tells a wait held in the arrival table from a delay the program spins through.
+ */
+
+import { now, until } from time
+import { cpu_seconds } from test_support
+
+func main() {
+    let paid = 0.2
+    let deadline = now() + paid
+    let cpu_before = cpu_seconds()
+    let arrived = until(deadline)
+    let cpu_spent = cpu_seconds() - cpu_before
+    let early = deadline - arrived
+    println('UNTIL_READING early=', early, 'cpu=', cpu_spent, 'paid=', paid)
+}

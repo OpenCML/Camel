@@ -63,7 +63,7 @@ result may be any of them, and it has an external effect when its traits say so.
 | `tensor:load_npy_<dtype>` (`_f32`, `_f64`, `_i32`, `_i64`, `_bool`) | read `fs`, external; the module declares this on each of the five URIs, because `load_npy` is one operator per element type and the group's head (`tensor:load_npy`) is no operator (a declaration written there reached none of them, and two loads of two files were read as two writes of one resource) |
 | `ckpt:load_tree` | read `fs` and write `stderr`, external |
 | `rand:*` | write or read-modify-write `rng`, external |
-| `time:now`, `process:sleep` | read `clock`, external |
+| `time:now`, `time:until` | write `clock`, external; the clock moves on without the program, so taking a moment from it and waiting for one are writes (design principles 3.3) |
 | `time:strftime`, `time:strptime`, `env:get_env`, `env:get_cwd`, `process:user_name`, `process:cpu_count` | read `env`, external |
 | `process:exit` | read-modify-write `process`, external |
 | `:profiler/*`, `test_support:rendezvous`, `tensor:(set_)num_threads` | their ambient state, external |

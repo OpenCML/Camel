@@ -409,6 +409,11 @@ bool OperatorTable::writesForTheRegion(std::string_view uri) const {
     return !id || writesForTheRegion(*id);
 }
 
+bool OperatorTable::arrivesLater(std::string_view uri) const {
+    const auto id = lookup(uri);
+    return id && arrivesLater(*id);
+}
+
 namespace {
 
 /// The resource declaration against the `var` parameters of the signature (design principles
@@ -1152,6 +1157,38 @@ void OperatorTable::declareOutsideRegionKernel(
     std::string_view protocol, std::initializer_list<std::string_view> operators) {
     for (const std::string_view name : operators) {
         declareOutsideRegionKernel(std::string(protocol) + ":" + std::string(name));
+    }
+}
+
+void OperatorTable::declareArrivesLater(std::string_view uri, bool arrives) {
+    // A fact added to the operator's record, as declareResources adds one: a record of its own
+    // when the operator has none, otherwise the same record one minor version up. Only a
+    // declaration that says something new moves the version, so declaring the fact twice is one
+    // fact. Load time only: the read of the old record and the declaration are not one step, as
+    // for every declaration.
+    std::unique_lock lock(mutex_);
+    const OperId id                   = internLocked(uri);
+    Entry &entry                      = entries_[id];
+    const sem::OperatorSemantics *old = entry.facts.load(std::memory_order_relaxed);
+    sem::OperatorSemantics record;
+    if (old != nullptr && entry.declared.load(std::memory_order_relaxed) != nullptr) {
+        record = *old;
+        if (record.arrivesLater != arrives) {
+            ++record.key.minor;
+        }
+    } else {
+        record     = old != nullptr ? *old : sem::OperatorSemantics{};
+        record.key = sem::OperatorKey::of(uri);
+    }
+    record.arrivesLater = arrives;
+    lock.unlock();
+    declareSemantics(uri, std::move(record));
+}
+
+void OperatorTable::declareArrivesLater(
+    std::string_view protocol, std::initializer_list<std::string_view> operators) {
+    for (const std::string_view name : operators) {
+        declareArrivesLater(std::string(protocol) + ":" + std::string(name));
     }
 }
 

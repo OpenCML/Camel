@@ -3,10 +3,11 @@
  * the body it is written in is not a `sync` block: the effect decides whether the statement runs,
  * not whether anything reads it (design principles 3.3).
  *
- * The check is on the graph: `process:sleep` is a node of `main`, joined to the graph by an edge.
+ * The check is on the graph: the call to `time:sleep` is a node of `main`, joined to the graph by an
+ * edge, and the wait is a statement of the `sync` block `sleep`'s own body is.
  */
 
-import { sleep } from process
+import { sleep } from time
 
 func main() {
     sleep(0.01)

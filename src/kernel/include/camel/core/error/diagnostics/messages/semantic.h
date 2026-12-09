@@ -556,6 +556,10 @@ enum class SemanticDiag : uint32_t {
     /// thing, and the words are the words of a dropped value, not of an effect).
     UnusedAssignedValue   = 0x1001C3,
     AtomicListedUntouched = 0x1001C4,
+    // A wait nothing uses (design principles 3.3, "a wait is the clock's arrival"): a wait is used by
+    // the value it gives, or by standing in a `sync` block, whose statements run after it. A wait that
+    // is neither is not executed (docs/language/04_execution_model.md, the bullets after the paragraph).
+    UnusedWait = 0x1001C5,
 };
 
 constexpr DiagType diagTypeOf(SemanticDiag) { return DiagType::SemanticDiag; }

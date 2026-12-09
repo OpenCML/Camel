@@ -1,0 +1,26 @@
+/**
+ * The two ways a wait is used (design principles 3.3): a value reads the moment it gives, or the
+ * wait stands in a `sync` block, whose statements run after it. Neither wait is reported, and both
+ * read the clock, so the program prints `after the wait` and then reads the moment itself.
+ *
+ * Run: camel test/cases/effects/used_wait_is_silent.cml
+ */
+
+import { now, until } from time
+
+func ordered() {
+    sync {
+        until(now() + 0.01)
+        println('after the wait')
+    }
+}
+
+func read() => float {
+    let arrived = until(now() + 0.01)
+    return arrived
+}
+
+func main() sync {
+    ordered()
+    println(read() > 0.0)
+}

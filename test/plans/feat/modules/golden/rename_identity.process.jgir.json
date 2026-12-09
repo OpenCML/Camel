@@ -30,12 +30,12 @@
           "kind": "DATA",
           "label": "DATA",
           "origin": "<ORIGIN>",
-          "outputType": "() => void uses var clock, var console, env",
+          "outputType": "() => void uses var console, env",
           "roles": [],
           "source": {
             "end": {
               "character": 1,
-              "line": 11
+              "line": 10
             },
             "file": "<ROOT>/test/cases/modules/rename/process_identity.cml",
             "start": {
@@ -46,11 +46,6 @@
         },
         {
           "accesses": [
-            {
-              "class": "ambient",
-              "mode": "write",
-              "resource": "clock"
-            },
             {
               "class": "ambient",
               "mode": "write",
@@ -86,142 +81,83 @@
         },
         {
           "kind": "sync",
+          "source": "g1n0",
+          "target": "g1n1"
+        },
+        {
+          "kind": "normal",
+          "source": "g1n0",
+          "sourceIndex": 1,
+          "target": "g1n3",
+          "targetIndex": 0
+        },
+        {
+          "kind": "normal",
           "source": "g1n1",
-          "target": "g1n2"
+          "sourceIndex": 0,
+          "target": "g1n4",
+          "targetIndex": 0
         },
         {
           "kind": "normal",
           "source": "g1n2",
           "sourceIndex": 0,
-          "target": "g1n3",
-          "targetIndex": 0
-        },
-        {
-          "kind": "sync",
-          "source": "g1n2",
-          "target": "g1n3"
-        },
-        {
-          "kind": "normal",
-          "source": "g1n2",
-          "sourceIndex": 1,
-          "target": "g1n5",
-          "targetIndex": 0
+          "target": "g1n4",
+          "targetIndex": 1
         },
         {
           "kind": "normal",
           "source": "g1n3",
           "sourceIndex": 0,
-          "target": "g1n6",
-          "targetIndex": 0
+          "target": "g1n4",
+          "targetIndex": 2
+        },
+        {
+          "kind": "sync",
+          "source": "g1n1",
+          "target": "g1n4"
+        },
+        {
+          "kind": "sync",
+          "source": "g1n4",
+          "target": "g1n5"
         },
         {
           "kind": "normal",
           "source": "g1n4",
           "sourceIndex": 0,
           "target": "g1n6",
-          "targetIndex": 1
+          "targetIndex": 0
         },
         {
           "kind": "normal",
           "source": "g1n5",
           "sourceIndex": 0,
           "target": "g1n6",
-          "targetIndex": 2
+          "targetIndex": 1
         },
         {
           "kind": "sync",
-          "source": "g1n3",
+          "source": "g1n5",
           "target": "g1n6"
+        },
+        {
+          "kind": "normal",
+          "source": "g1n6",
+          "sourceIndex": 0,
+          "target": "g1n7",
+          "targetIndex": 0
         },
         {
           "kind": "sync",
           "source": "g1n6",
           "target": "g1n7"
-        },
-        {
-          "kind": "normal",
-          "source": "g1n6",
-          "sourceIndex": 0,
-          "target": "g1n8",
-          "targetIndex": 0
-        },
-        {
-          "kind": "normal",
-          "source": "g1n7",
-          "sourceIndex": 0,
-          "target": "g1n8",
-          "targetIndex": 1
-        },
-        {
-          "kind": "sync",
-          "source": "g1n7",
-          "target": "g1n8"
-        },
-        {
-          "kind": "normal",
-          "source": "g1n8",
-          "sourceIndex": 0,
-          "target": "g1n9",
-          "targetIndex": 0
-        },
-        {
-          "kind": "sync",
-          "source": "g1n8",
-          "target": "g1n9"
         }
       ],
-      "exit": "g1n9",
+      "exit": "g1n7",
       "id": "g1",
       "name": "main",
       "nodes": [
-        {
-          "id": "g1n0",
-          "kind": "DATA",
-          "label": "0.0",
-          "origin": "<ORIGIN>",
-          "outputType": "float",
-          "roles": [],
-          "source": {
-            "end": {
-              "character": 13,
-              "line": 9
-            },
-            "file": "<ROOT>/test/cases/modules/rename/process_identity.cml",
-            "start": {
-              "character": 10,
-              "line": 9
-            }
-          }
-        },
-        {
-          "accesses": [
-            {
-              "class": "ambient",
-              "mode": "write",
-              "resource": "clock"
-            }
-          ],
-          "id": "g1n1",
-          "kind": "OPER",
-          "label": "process:sleep",
-          "origin": "<ORIGIN>",
-          "outputType": "void",
-          "roles": [
-            "effect"
-          ],
-          "source": {
-            "end": {
-              "character": 9,
-              "line": 9
-            },
-            "file": "<ROOT>/test/cases/modules/rename/process_identity.cml",
-            "start": {
-              "character": 4,
-              "line": 9
-            }
-          }
-        },
         {
           "accesses": [
             {
@@ -230,7 +166,7 @@
               "resource": "env"
             }
           ],
-          "id": "g1n2",
+          "id": "g1n0",
           "kind": "OPER",
           "label": "process:user_name",
           "origin": "<ORIGIN>",
@@ -241,17 +177,17 @@
           "source": {
             "end": {
               "character": 21,
-              "line": 10
+              "line": 9
             },
             "file": "<ROOT>/test/cases/modules/rename/process_identity.cml",
             "start": {
               "character": 12,
-              "line": 10
+              "line": 9
             }
           }
         },
         {
-          "id": "g1n3",
+          "id": "g1n1",
           "kind": "OPER",
           "label": ":op/tag_is_error",
           "origin": "<ORIGIN>",
@@ -260,17 +196,17 @@
           "source": {
             "end": {
               "character": 26,
-              "line": 10
+              "line": 9
             },
             "file": "<ROOT>/test/cases/modules/rename/process_identity.cml",
             "start": {
               "character": 24,
-              "line": 10
+              "line": 9
             }
           }
         },
         {
-          "id": "g1n4",
+          "id": "g1n2",
           "kind": "DATA",
           "label": "DATA",
           "origin": "<ORIGIN>",
@@ -279,17 +215,17 @@
           "source": {
             "end": {
               "character": 29,
-              "line": 10
+              "line": 9
             },
             "file": "<ROOT>/test/cases/modules/rename/process_identity.cml",
             "start": {
               "character": 27,
-              "line": 10
+              "line": 9
             }
           }
         },
         {
-          "id": "g1n5",
+          "id": "g1n3",
           "kind": "OPER",
           "label": ":op/tag_error_value",
           "origin": "<ORIGIN>",
@@ -299,17 +235,17 @@
           "source": {
             "end": {
               "character": 26,
-              "line": 10
+              "line": 9
             },
             "file": "<ROOT>/test/cases/modules/rename/process_identity.cml",
             "start": {
               "character": 24,
-              "line": 10
+              "line": 9
             }
           }
         },
         {
-          "id": "g1n6",
+          "id": "g1n4",
           "kind": "BRCH",
           "label": "BRCH",
           "origin": "<ORIGIN>",
@@ -320,12 +256,12 @@
           "source": {
             "end": {
               "character": 26,
-              "line": 10
+              "line": 9
             },
             "file": "<ROOT>/test/cases/modules/rename/process_identity.cml",
             "start": {
               "character": 24,
-              "line": 10
+              "line": 9
             }
           }
         },
@@ -337,7 +273,7 @@
               "resource": "env"
             }
           ],
-          "id": "g1n7",
+          "id": "g1n5",
           "kind": "OPER",
           "label": "process:cpu_count",
           "origin": "<ORIGIN>",
@@ -348,12 +284,12 @@
           "source": {
             "end": {
               "character": 40,
-              "line": 10
+              "line": 9
             },
             "file": "<ROOT>/test/cases/modules/rename/process_identity.cml",
             "start": {
               "character": 31,
-              "line": 10
+              "line": 9
             }
           }
         },
@@ -365,7 +301,7 @@
               "resource": "console"
             }
           ],
-          "id": "g1n8",
+          "id": "g1n6",
           "kind": "OPER",
           "label": ":io/println",
           "origin": "<ORIGIN>",
@@ -376,17 +312,17 @@
           "source": {
             "end": {
               "character": 11,
-              "line": 10
+              "line": 9
             },
             "file": "<ROOT>/test/cases/modules/rename/process_identity.cml",
             "start": {
               "character": 4,
-              "line": 10
+              "line": 9
             }
           }
         },
         {
-          "id": "g1n9",
+          "id": "g1n7",
           "kind": "GATE",
           "label": "GATE",
           "outputType": "void",
@@ -398,19 +334,19 @@
         {
           "id": "g1r1",
           "kind": "arm",
-          "owner": "g1n6",
+          "owner": "g1n4",
           "parent": "g1r0",
-          "result": "g1n4"
+          "result": "g1n2"
         },
         {
           "id": "g1r2",
           "kind": "arm",
-          "owner": "g1n6",
+          "owner": "g1n4",
           "parent": "g1r0",
-          "result": "g1n5"
+          "result": "g1n3"
         }
       ],
-      "signature": "() => void uses var clock, var console, env"
+      "signature": "() => void uses var console, env"
     }
   ],
   "root": "g0",

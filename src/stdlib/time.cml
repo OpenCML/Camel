@@ -17,6 +17,20 @@
 /// @example now()    // 1791806400.25
 export func now() => float uses var clock
 
+/// Waits until the clock reaches `t` and answers the moment it had when it did.
+///
+/// The answer arrives when the clock reaches `t`: never earlier, and later by however long the
+/// schedule was late, so no moment read before the wait could have given it. Waiting is an access
+/// to the clock and therefore a write of it (design principles 3.3), ordered with the reads and
+/// writes of the function it is written in. The wait belongs to the runtime: the moment is held in
+/// its table and the caller's thread sleeps on that entry, so nothing runs on the caller's account
+/// while it waits and the wait itself costs no execution unit.
+/// @effect waits on the clock
+/// @fails fault `InvalidArgument` when t is not a number
+/// @example until(now() + 0.05)    // 1791806400.30
+#op('time:until')
+export func until(t: float) => float panic uses var clock
+
 /// The moment written with a strftime format, in UTC.
 /// @pure
 /// @fails fault `TimeFormatFailed` when the moment is outside the range of calendar time, or the format gives no text

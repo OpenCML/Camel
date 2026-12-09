@@ -6,15 +6,15 @@
  * run with as few as two workers (four rounds, 0.8 s) keeps 0.6 s for its overhead.
  *
  * The repetition is an `each`, and the promise it keeps is the one
- * `docs/design/repetition/README.cn.md` states. A sleep writes nothing, so no edge orders two rounds
- * against each other and the rounds stay unordered: an effect alone is not a reason to order them.
+ * `docs/design/repetition/README.cn.md` states. A sleep is `until(now() + d)`, and a wait's access
+ * to the clock happens at the moment of arrival and not while it is held, so two rounds' waits do
+ * not conflict and nothing orders them: an effect alone is not a reason to order the rounds.
  *
  * The round gives `0` because an `each` is a value built from what its rounds give; the design makes
  * a `void` body's value `void` and the front end does not accept that spelling yet.
  */
 
-import { sleep } from process
-import { now } from time
+import { now, sleep } from time
 
 func main() sync {
     let jobs = (0 .. 8)->to_array()
