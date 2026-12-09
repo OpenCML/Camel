@@ -3408,6 +3408,24 @@
         "plan": "test/plans/feat/modules/rules.plan.toml",
         "added": true,
         "why": "An abandoned match does not end the root: the next rule at the same root still applies and the run reports one rewrite, where an implementation that dropped the root after the abandoned match reports none."
+      },
+      {
+        "new": "consistency.comprehension/each.race_with_a_function_value_arm_answers_every_call",
+        "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+        "added": true,
+        "why": "A `race` whose arms are function values must answer every call: five calls in one program, each answer the value of the arm that won; the entries the plan held called the repetition at most twice, and the third call is where the block path damaged the answer."
+      },
+      {
+        "new": "consistency.comprehension/each.race_with_a_function_value_arm_answers_on_one_thread",
+        "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+        "added": true,
+        "why": "The same five calls on one thread: the rounds run in place, so the answers are the ones the arms give, and this is the reading the multi-threaded entry is compared against -- a wrong answer here is the repetition's, not the scheduling's."
+      },
+      {
+        "new": "consistency.comprehension/each.race_with_direct_arms_answers_every_call",
+        "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+        "added": true,
+        "why": "The control half of the pair: the same repetition with the arms written as plain calls, so a red in the function-value entry is read as the indirect call or the block path, and a red here says neither is involved."
       }
       ]
 }
