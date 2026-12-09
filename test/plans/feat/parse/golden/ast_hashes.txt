@@ -1795,6 +1795,8 @@ ff2fbbb9a304fad1 ok test/cases/compile/overloads/single_entering.cml
 fdb23defc4b04eb0 ok test/cases/compile/param_defaults/after_default.cml
 e5dfe82ea10024a3 ok test/cases/compile/param_defaults/constas_default.cml
 f4764fd68afd87d0 ok test/cases/compile/param_defaults/constas_default_after.cml
+0d15a300609a1646 ok test/cases/compile/param_defaults/default_call_after.cml
+0b5f1519733904a6 ok test/cases/compile/param_defaults/default_call_before.cml
 93654268ed1b115d ok test/cases/compile/param_defaults/default_not_constant.cml
 becd766ab50073c5 ok test/cases/compile/param_defaults/default_null_not_nullable.cml
 33e968ab7d7c870d ok test/cases/compile/param_defaults/default_nullable.cml
@@ -2752,8 +2754,8 @@ cf0890cd5ff28666 ok test/cases/compile/with_defaults/one_constant.cml
 fe19e78eded311e0 ok test/cases/compile/with_defaults/overload_default_hole.cml
 d8c1561435b1cf25 ok test/cases/compile/with_defaults/overload_names.cml
 b024b47148f83735 ok test/cases/compile/with_defaults/overloads.cml
-2d6811080988e068 ok test/cases/compile/with_defaults/rule_call.cml
-3d621fb066d5a6dd ok test/cases/compile/with_defaults/rule_value.cml
+64b5b35ef0ecd4f5 ok test/cases/compile/with_defaults/rule_call.cml
+f586ccb850e5e73c ok test/cases/compile/with_defaults/rule_value.cml
 0717c36af290f041 ok test/cases/compile/with_defaults/type_parameter.cml
 65cd87944a404c3b ok test/cases/compile/with_defaults/unknown_name.cml
 5dd7d23ec5c44c44 ok test/cases/compile/with_overloads/by_count.cml

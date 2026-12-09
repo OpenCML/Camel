@@ -1,0 +1,18 @@
+/**
+ * A default names a function of the same block, and the function is written before the
+ * declaration that defaults to it. The name resolves: the functions of a block are the names a
+ * default read where it is written sees (design principles 4.4), as a body of the block sees
+ * them. The value is not a compile-time constant, though -- the call is a body's, and a body's
+ * value is computed at run time; a call folded at compile time is another matter.
+ */
+func calls() => int {
+    return 2
+}
+
+func f(x: int, constas n: int = calls()) => int {
+    return x + n
+}
+
+func main() sync {
+    println(f(1))
+}
