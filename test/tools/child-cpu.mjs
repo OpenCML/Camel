@@ -68,7 +68,7 @@ function readToolReport(file, outcome) {
     try {
         text = fs.readFileSync(file, 'utf8')
     } catch (error) {
-        const said = (outcome.stderr || '')
+        const said = String(outcome.stderr || '')
             .trim()
             .split('\n')
             .filter(Boolean)

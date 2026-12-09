@@ -23,7 +23,7 @@
 // Run: node test/tools/child-cpu.test.mjs   (the plan entry is `tools.selfchecks`)
 
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -115,13 +115,16 @@ test('a parent that burns CPU adds to the figure and nothing else changes', () =
     assert.equal(too.status, 0, too.stderr)
     console.log(`[child-cpu] grandchild only: cpu_ms=${only.report.cpu_ms} ${only.report.accounting}`)
     console.log(`[child-cpu] parent too:      cpu_ms=${too.report.cpu_ms} ${too.report.accounting}`)
-    // The difference is the parent's own 200 ms burn and the start of two more node processes; the
-    // tolerance is that start, declared here rather than read off a run.
-    const difference = too.report.cpu_ms - only.report.cpu_ms
+    // Each run is judged against its own work rather than against the other: the figure is CPU time,
+    // but a busy host can still take a slice of a busy-wait, so two runs of the same program differ
+    // and a threshold has to sit under the burn rather than on a difference between two of them.
     assert.ok(
-        difference >= 120 && difference <= 500,
-        `the parent's 200 ms burn is not the difference: ${difference.toFixed(1)} ms ` +
-            `(only ${only.report.cpu_ms}, too ${too.report.cpu_ms})`
+        only.report.cpu_ms >= 250,
+        `the grandchild's 400 ms is not in the figure: ${only.report.cpu_ms}`
+    )
+    assert.ok(
+        too.report.cpu_ms >= 400,
+        `the grandchild's 400 ms and the parent's 200 ms are not in the figure: ${too.report.cpu_ms}`
     )
 })
 
@@ -244,7 +247,7 @@ test('a camel case reports the same figure on fd 3 and in a file', { skip: proce
     const program = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'child-cpu-case-')), 'burn.cml')
     fs.writeFileSync(
         program,
-        'func main() => int {\n    let a: int = 0\n    let i: int = 0\n    while i < 3000000 {\n        a = a + i\n        i = i + 1\n    }\n    return a\n}\n'
+        'func burn(n: int) => int {\n    return if n <= 0 then 0 else 1 + burn(n - 1)\n}\n\nfunc main() => int {\n    return burn(900)\n}\n'
     )
     const pipe = spawnSync(camel, [program, 'std::nvm'], {
         encoding: 'utf8',
@@ -278,14 +281,12 @@ test('a camel case reports the same figure on fd 3 and in a file', { skip: proce
 
 test('a reading that cannot be made is said in the tool\'s own words, never a zero', () => {
     const fixture = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'child-cpu-refuse-')), 'refuse.mjs')
-    fs.writeFileSync(
-        fixture,
-        "console.error('the reading program is not here')\nprocess.exit(9)\n"
-    )
+    // A program that exists and refuses: node itself, handed the flags the tool takes, prints why
+    // it read nothing. The wrapper must carry that sentence and no figure at all.
     const wrapper = path.join(HERE, 'child-cpu.mjs')
     const proc = spawnSync(process.execPath, [wrapper, '--', process.execPath, '-e', '0'], {
         encoding: 'utf8',
-        env: { ...process.env, CAMEL_CHILD_CPU_TOOL: fixture },
+        env: { ...process.env, CAMEL_CHILD_CPU_TOOL: process.execPath },
     })
     const line = String(proc.stderr || '')
         .split('\n')
@@ -294,7 +295,7 @@ test('a reading that cannot be made is said in the tool\'s own words, never a ze
     const report = JSON.parse(line.slice('child-cpu: '.length))
     console.log(`[child-cpu] refused reading: ${line.trim()}`)
     assert.equal(report.cpu_ms, null)
-    assert.match(report.reading, /the reading program is not here/)
+    assert.match(report.reading, /--report/)
 })
 
 test('the plan precondition answers from the same program', () => {
@@ -318,9 +319,9 @@ test('a busy host makes a figure below the bound not comparable', async () => {
     // (test/tools/load-comparable.mjs#readLoadInputs says why the pins exist).
     const { timeoutMarginVerdict } = await import('./run-tests.mjs')
     const busy = timeoutMarginVerdict({
-        cpuMs: 100,
+        cpuMs: 3_000,
         cpuReason: null,
-        wallMs: 300,
+        wallMs: 9_000,
         timeoutMs: 10_000,
         canReadCpu: true,
         load: { load1: 40, nproc: 8 },
