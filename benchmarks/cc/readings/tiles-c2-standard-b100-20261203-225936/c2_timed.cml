@@ -25,7 +25,7 @@ import { OptimizerState, adam, adam_state, softmax_cross_entropy } from nn
 import { trim } from str
 import { abs, argmax, load_npy, numel, relu, set_num_threads, shape, sum, take } from tensor
 import { now } from time
-import { tree_paths, tree_map, tree_reduce } from tree
+import { tree_paths, tree_map, tree_fold } from tree
 
 // The parameter tree: one type, four tensors.  `b1`/`b2` broadcast over the rows of the
 // batch, the same way PyTorch's `nn.Linear` adds its bias.

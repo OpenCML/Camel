@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The leaves of a parameter tree, as one flat tuple. `tree_map`, `tree_reduce` and `tree_unzip`
+// The leaves of a parameter tree, as one flat tuple. `tree_map`, `tree_fold` and `tree_unzip`
 // are Camel functions in `stdlib/tree.cml` now; this one cannot be: the result's type is the
 // concatenation of the leaves of every field, and Camel has no way to splice a tuple value's
 // elements into a tuple being built (a rest argument is only a call argument). The boundary

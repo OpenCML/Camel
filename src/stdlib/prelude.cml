@@ -1399,23 +1399,25 @@ export func fold::<U, T>(xs: T[]) => U when is_array::<T[]>() {
     return loop acc = initial for x in xs do f(acc, x)
 }
 
-/// The elements xs[lo] to xs[hi - 1] combined by op as a balanced tree: the two halves are reduced
-/// on their own and then combined, an empty range gives unit. What `reduce` is written with.
-func reduce_between::<T>(xs: T[], op: (a: T, b: T) => T, unit: T, lo: int, hi: int) => T {
-    return if hi - lo == 0 then unit else if hi - lo == 1 then xs[lo] else op(
-        reduce_between(xs, op, unit, lo, lo + (hi - lo) / 2),
-        reduce_between(xs, op, unit, lo + (hi - lo) / 2, hi)
+/// The elements xs[lo] to xs[hi - 1] combined by op as a balanced tree: the two halves are combined
+/// on their own and then combined. The range is never empty: the call that splits the array checks
+/// that before it splits. What `pairwise_fold` is written with.
+func pairwise_fold_between::<T>(xs: T[], op: (a: T, b: T) => T, lo: int, hi: int) => T {
+    return if hi - lo == 1 then xs[lo] else op(
+        pairwise_fold_between(xs, op, lo, lo + (hi - lo) / 2),
+        pairwise_fold_between(xs, op, lo + (hi - lo) / 2, hi)
     )
 }
 
 /// The elements combined by op as a balanced tree the number of elements fixes: the two halves of
-/// the array are reduced on their own and then combined, and an empty array gives unit. The tree is
-/// the same on every back end, so the result is, floats included; op need not be associative, and
-/// the result then differs from the left to right of `fold`. The calls on the two halves do not
-/// depend on each other.
-/// @example reduce([1, 2, 3, 4], func (a: int, b: int) => int { a + b }, 0)    // 10
-export func reduce::<T>(xs: T[], op: (a: T, b: T) => T, unit: T) => T when is_array::<T[]>() {
-    return reduce_between(xs, op, unit, 0, len(xs))
+/// the array are combined on their own and then combined. The tree is the same on every back end,
+/// so the result is, floats included; op need not be associative, and the result then differs from
+/// the left to right of `fold`. The calls on the two halves do not depend on each other.
+/// A pairwise fold has no initial value, so an array of no elements has no result.
+/// @fails fault `InvalidArgument` when the array has no elements.
+/// @example pairwise_fold([1, 2, 3, 4], func (a: int, b: int) => int { a + b })    // 10
+export func pairwise_fold::<T>(xs: T[], op: (a: T, b: T) => T) => T when is_array::<T[]>() {
+    return if len(xs) == 0 then fail('InvalidArgument', 'a pairwise fold over no elements') else pairwise_fold_between(xs, op, 0, len(xs))
 }
 
 /// Calls f for every element, in order.
