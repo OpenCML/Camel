@@ -1,0 +1,12 @@
+// A value of one lane asked for its lane by writing `-1`: the reduction refuses a negative axis
+// whether or not the value has an axis to count from the end (reduce.cpp, reduceAxis checks the
+// sign before the rank), so the reading here is the same refusal as the rank-two one. This is a
+// separate program because `sum<-1>` answers the element, and the pass writes that element out of
+// the lane walk rather than out of a second whole-run sum.
+
+import { sum } from tensor
+
+func main() sync {
+    let x = [1.0, 2.0, 3.0] as float[3]
+    println(x->sum<-1>)
+}

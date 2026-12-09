@@ -395,7 +395,7 @@ argmax: <axis: int, keepdims: bool = false> (xs: T[...]) => int[...] when is_int
 argmin: <axis: int, keepdims: bool = false> (xs: T[...]) => int[...] when is_integer::<T>() || is_float::<T>()
 shape: (xs: T[...]) => int[]
 numel: (xs: T[...]) => int
-dim: <axis: int> (xs: T[...]) => int panic
+dim: <axis: int> (xs: T[...]) => int when is_numeric::<T>()
 to_bytes: (xs: T[...]) => Bytes panic when is_plain::<T>()
 argsort: (keys: i32[]) => int[]
 argsort: (keys: int[]) => int[]

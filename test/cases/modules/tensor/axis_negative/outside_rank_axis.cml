@@ -1,0 +1,9 @@
+// An axis outside the rank: a position the value does not have, refused as a position and not as
+// the spelling of one. The report is the one the interpreter prints, with the two numbers in it.
+
+import { sum } from tensor
+
+func main() sync {
+    let x = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3]
+    println(x->sum<9, false>)
+}

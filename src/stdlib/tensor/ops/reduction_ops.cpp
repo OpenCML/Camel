@@ -49,6 +49,7 @@
 #include "../kernels/reduce.h"
 
 #include "camel/core/error/runtime.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/type/composite/array.h"
 #include "catalog.h"
 #include "support.h"
@@ -800,11 +801,28 @@ void softmaxVjp(VjpBuilder &b, const VjpCall &call) {
     }
 }
 
+// The last position of `x`, as a value: `len(shape(x)) - 1`, the way the library words the axis a
+// softmax-family call leaves out (`stdlib/rulesets/jvp.cml#jvp_log_softmax_axis_omitted` writes its
+// tangent with exactly this expression). A reduction is handed the *position*, not the shorthand:
+// an axis is counted from 0 and `sum_axis` refuses a negative one (design principles 5.4, and the
+// refusal in `stdlib/std/builtin/operators/array_axis.cpp`), so `-1` is a fault at run time rather
+// than another way to say "the last lane". The shape is a value, so this folds to a constant
+// wherever the rank is known and is computed where it is not.
+vjp_node_t lastAxis(VjpBuilder &b, vjp_node_t x) {
+    const std::array<vjp_node_t, 1> operand{x};
+    const vjp_node_t extents = b.addOper(shapeListType(b, x), "tensor:shape", operand);
+    const std::array<vjp_node_t, 1> extentsList{extents};
+    const vjp_node_t rank = b.addOper(Type::Int64(), camel::core::uri::StructLenArr, extentsList);
+    const std::array<vjp_node_t, 2> subtraction{rank, staticInt(b, 1)};
+    return b.addOper(Type::Int64(), camel::core::uri::SubInt64, subtraction);
+}
+
 // y = log_softmax(x): dx = dy - exp(y) * sum(dy, axis, keepdims).
 void logSoftmaxVjp(VjpBuilder &b, const VjpCall &call) {
     requireVjpInputs(call, 1, 2);
     if (auto dy = b.gradientOf(call.output)) {
-        const vjp_node_t axis = call.inputs.size() > 1 ? call.inputs[1] : staticInt(b, -1);
+        const vjp_node_t axis =
+            call.inputs.size() > 1 ? call.inputs[1] : lastAxis(b, call.inputs[0]);
         const vjp_node_t total =
             addTensorOper(b, "tensor:sum_axis", {*dy, axis, staticBool(b, true)});
         const vjp_node_t probs = addTensorOper(b, "tensor:exp", {call.output});

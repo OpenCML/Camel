@@ -14,7 +14,7 @@ func main() sync {
     println(sort(xs))
     println(merge_sorted(sort(xs), [5, 40]))
     println(sum(xs), min(xs), max(xs))
-    println(dim<0>(xs), dim<-1>(xs))
+    println(dim<0>(xs), dim<0>([0.5, 0.25, 1.0]))
     let fs = [0.5, 0.25, 1.0]
     println(sort(fs), sum(fs), min(fs), max(fs))
 }

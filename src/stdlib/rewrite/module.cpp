@@ -2693,8 +2693,29 @@ RefValue refBinary(
     return RefValue::ofTensor(std::move(out));
 }
 
-/// The axis a reduction over `rank` dimensions names, as a 0-based index.
-size_t refAxis(int64_t axis, size_t rank) {
+/// The axis a reduction over `rank` dimensions names, as a 0-based index: a position counted from
+/// 0, never one counted from the last. A negative axis is refused here, in the words the
+/// interpreter's kernel uses (modules/tensor/kernels/reduce.cpp, `reduceAxis`): a call that means a
+/// dimension has to say which one (design principles 5.4).
+size_t refReductionAxis(int64_t axis, size_t rank) {
+    if (axis < 0) {
+        throw std::invalid_argument(
+            "the axis " + std::to_string(axis) +
+            " is negative: an axis is a position counted from 0");
+    }
+    if (axis >= static_cast<int64_t>(rank)) {
+        throw std::invalid_argument(
+            "axis " + std::to_string(axis) + " is out of range for a rank-" + std::to_string(rank) +
+            " tensor");
+    }
+    return static_cast<size_t>(axis);
+}
+
+/// The axis a softmax over `rank` dimensions names, as a 0-based index: `-1` is the last axis here,
+/// which is the operator's own default (`softmax` and `log_softmax` are stated with `axis = -1`),
+/// so a negative axis is read from the last one and not refused. That is the acceptance these two
+/// operators have and a reduction does not.
+size_t refSoftmaxAxis(int64_t axis, size_t rank) {
     int64_t normalized = axis < 0 ? axis + static_cast<int64_t>(rank) : axis;
     if (normalized < 0 || normalized >= static_cast<int64_t>(rank)) {
         throw std::invalid_argument(
@@ -2708,7 +2729,7 @@ enum class RefReduce { Sum, Max, Min, Mean };
 
 /// The reduction of `x` over `axis`, keeping the reduced extent as 1 when `keep` is set.
 RefValue refReduce(const RefTensor &x, int64_t axisArg, bool keep, RefReduce kind) {
-    const size_t axis = refAxis(axisArg, x.shape.size());
+    const size_t axis = refReductionAxis(axisArg, x.shape.size());
     int64_t outer = 1, inner = 1;
     for (size_t d = 0; d < axis; ++d) {
         outer *= x.shape[d];
@@ -2765,7 +2786,7 @@ RefValue refReduce(const RefTensor &x, int64_t axisArg, bool keep, RefReduce kin
 /// `softmax(x, axis)` or `log_softmax(x, axis)` in the reference's precision, computed as its
 /// definition: the maximum is subtracted first, then exp, sum and divide (or `(x - m) - log s`).
 RefValue refSoftmax(const RefTensor &x, int64_t axisArg, bool logarithm) {
-    const size_t axis = refAxis(axisArg, x.shape.size());
+    const size_t axis = refSoftmaxAxis(axisArg, x.shape.size());
     int64_t outer = 1, inner = 1;
     for (size_t d = 0; d < axis; ++d) {
         outer *= x.shape[d];
@@ -4104,7 +4125,8 @@ bool takesAxisAt(std::string_view uri, size_t &index) {
 }
 
 /// Marks the parameters the rule's own operators use as an axis. An axis parameter is sampled
-/// from the valid range of its tensor's rank, and the tensor's rank is `axis + 1` at least.
+/// from the valid range of its tensor's rank -- a negative axis is not in that range -- and the
+/// tensor's rank is `axis + 1` at least.
 std::vector<uint8_t> axisPortsOf(const camel::runtime::GCGraph &graph) {
     std::vector<uint8_t> marks(graph.normPorts().size(), 0);
     for (camel::runtime::gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
@@ -4235,21 +4257,24 @@ void checkOneRule(
             if (i >= axisPorts.size() || axisPorts[i] == 0) {
                 continue;
             }
-            // The axis is an operand, not a free constant: cycle through the axes the rule's
-            // shapes need (rank 1, a matrix, a rank-3 reduction) and the last axis.
-            static constexpr int64_t kAxisCycle[] = {0, 1, 2, -1};
-            int64_t axis                          = kAxisCycle[sampleIndex % 4];
+            // The axis is an operand, not a free constant: cycle through the positions a vector, a
+            // matrix and a rank-3 tensor have, and stop at the last position of a rank the rule
+            // states. A tensor whose rank is not stated here is only known to have the first
+            // position, so that is the one drawn; a negative axis is not a position and is never
+            // drawn.
+            static constexpr int64_t kAxisCycle[] = {0, 1, 2};
+            int64_t axis                          = 0;
             if (knownRank && *knownRank > 0) {
-                axis = std::min<int64_t>(axis, static_cast<int64_t>(*knownRank) - 1);
+                axis = std::min<int64_t>(
+                    kAxisCycle[sampleIndex % 3],
+                    static_cast<int64_t>(*knownRank) - 1);
             }
             drawn[i] = sampler.fixedInt(lhsType->normTypeAt(i), axis);
-            if (axis >= 0) {
-                maxAxis = std::max(maxAxis, axis);
-            }
+            maxAxis  = std::max(maxAxis, axis);
         }
         const size_t rankHint = std::max<size_t>(
             static_cast<size_t>(1 + (sampleIndex % 3)),
-            maxAxis >= 0 ? static_cast<size_t>(maxAxis + 1) : 0);
+            static_cast<size_t>(maxAxis + 1));
         for (size_t i = 0; i < params; ++i) {
             if (i < axisPorts.size() && axisPorts[i] != 0) {
                 continue;
