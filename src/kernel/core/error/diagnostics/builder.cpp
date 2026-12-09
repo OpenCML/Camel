@@ -16,11 +16,6 @@ DiagnosticBuilder &DiagnosticBuilder::at(const TokenRange &range) {
     return *this;
 }
 
-DiagnosticBuilder &DiagnosticBuilder::atSpan(camel::source::span_id_t span) {
-    range_ = span;
-    return *this;
-}
-
 DiagnosticBuilder &DiagnosticBuilder::atOrigin(camel::source::origin_id_t origin) {
     range_ = origin;
     return *this;

@@ -542,18 +542,6 @@ void Diagnostics::clear() {
 }
 
 // ---- Query implementations ----
-std::vector<const Diagnostic *> Diagnostics::findByType(DiagType type) const {
-    std::lock_guard<std::mutex> lk(mtx_);
-    std::vector<const Diagnostic *> result;
-
-    for (const auto &d : storage_) {
-        if (d.type == type) {
-            result.push_back(&d);
-        }
-    }
-    return result;
-}
-
 std::vector<const Diagnostic *> Diagnostics::findBySeverity(Severity severity) const {
     std::lock_guard<std::mutex> lk(mtx_);
     std::vector<const Diagnostic *> result;
@@ -634,26 +622,6 @@ size_t Diagnostics::count(DiagType type) const {
         if (d.type == type) {
             ++result;
         }
-    }
-    return result;
-}
-
-std::unordered_map<Severity, size_t> Diagnostics::countBySeverity() const {
-    std::lock_guard<std::mutex> lk(mtx_);
-    std::unordered_map<Severity, size_t> result;
-
-    for (const auto &d : storage_) {
-        result[d.severity]++;
-    }
-    return result;
-}
-
-std::unordered_map<DiagType, size_t> Diagnostics::countByType() const {
-    std::lock_guard<std::mutex> lk(mtx_);
-    std::unordered_map<DiagType, size_t> result;
-
-    for (const auto &d : storage_) {
-        result[d.type]++;
     }
     return result;
 }
