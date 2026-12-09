@@ -1,0 +1,151 @@
+# 154 failed in this layer; 5 taken in as known; 149 left in this table
+# plan	test	class	evidence
+compile.collections	err_put_value	assertion	output does not contain '<:coll/map_put>: <key: K, value: V> (m: Map<K, V>) => Map<K, V>'
+compile.collections	err_subscript_key	assertion	output does not contain '<:coll/map_idx>: (m: Map<K, V>, key: K) => V?'
+compile.diag_render	render.sem_generic_instance	assertion	snapshot differs from golden
+compile.extent_of	extent_of.axis_outside_the_rank_faults	assertion	stderr does not contain 'dim: dim axis out of range'
+compile.function_values	operator_name_has_a_graph	assertion	stdout does not contain 'type="CALL", value_type="int"'
+compile.native_declarations	native.graph_declaration_import	assertion	expect_stdout_exact differs: first difference at offset 21 (expected 28 chars, got 26 chars): expected "main\ntrue\ntrue\n() => string\n", got "main\ntrue\ntrue\n() => void\n"
+compile.overloads	op_body_imported	exit	expected exit 0, got exit 1
+compile.overloads	op_body_imported_no_match	assertion	output does not contain 'SemanticDiag::NoMatchingFunction'
+compile.overloads	op_body_no_match	assertion	output does not contain 'SemanticDiag::NoMatchingFunction'
+compile.overloads	op_body_overloads	exit	expected exit 0, got exit 1
+compile.region_roots	region_roots.branch_value_dropped	assertion	verification exited 1
+compile.static_expansion	comprehension_graph	assertion	verification exited 1
+compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
+compile.tag_permissions	permissions.nondeterministic_granted	exit	expected exit 0, got exit 1
+compile.tag_permissions	permissions.nondeterministic_needs_grant	assertion	output does not contain 'no definite implementation'
+compile.tagged	match_missing_case	assertion	output does not contain 'This 'match' on a value of type 'int!' is not well formed: 'case error e' is missing.'
+consistency.attempt	attempt.library.inline_opt.fvm	assertion	snapshot differs from golden
+consistency.attempt	attempt.library.inline_opt.jit	assertion	snapshot differs from golden
+consistency.attempt	attempt.library.inline_opt.nvm	assertion	snapshot differs from golden
+consistency.attempt	attempt.library.inline_opt.prl	assertion	snapshot differs from golden
+consistency.entering	entering.fallback_chain.fvm	assertion	snapshot differs from golden
+consistency.entering	entering.fallback_chain.jit	assertion	snapshot differs from golden
+consistency.entering	entering.fallback_chain.nvm	assertion	snapshot differs from golden
+consistency.entering	entering.fallback_chain.prl	assertion	snapshot differs from golden
+consistency.entry	entry.error_json.fvm	assertion	verification exited 1
+consistency.entry	entry.error_json.jit	assertion	verification exited 1
+consistency.entry	entry.error_json.nvm	assertion	verification exited 1
+consistency.entry	entry.error_json.prl	assertion	verification exited 1
+cotangent_enter	cotangent_enter.the_numbers.nvm	assertion	stderr does not contain 'TRANSPOSE function=lane_mean entrance=:op/enter law=mean_axis_from_type_t port=float[...] ct=float'
+defun	defun.family_shape.by_structure	assertion	verification exited 1
+defun	defun.stream.pull_lowered	assertion	verification exited 1
+feat.modules.impl_body_effect_beyond_type	impl_body_effect.body_within_declaration	exit	expected exit 0, got exit 1
+feat.modules.impl_body_effect_beyond_type	impl_body_effect.declared_less_than_body	assertion	stderr does not contain ''t' is the '#impl' body of 'std:op/div_d''
+feat.modules.impl_body_effect_beyond_type	impl_body_effect.declared_less_than_body_without_passes	assertion	expected diagnostic RuntimeDiag::ImplBodyBeyondDeclaration, 0x040001CC
+loop_gradient	loop_gradient.loop_array_append_gradient.fvm	exit	expected exit 0, got exit 1
+loop_gradient	loop_gradient.loop_array_append_gradient.nvm	exit	expected exit 0, got exit 1
+modules.array_reduction_kernels	array_sum_kernel_overlap	assertion	output does not contain 'Two declarations of 'sum_kernel' both apply to the type 'int''
+modules.array_sort_kernels	array_sort_kernel_overlap	assertion	output does not contain 'Two declarations of 'sort_kernel' both apply to the type 'int''
+modules.autodiff_library_reverse	autodiff.append_both_legs.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.append_both_legs.nvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_collect_grad.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_collect_grad.nvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_collect_range.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_collect_range.nvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_collect_tangent.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_collect_tangent.nvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_in_place.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_in_place.nvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
+modules.ddpm_primitives	tiles.layout_grad.source.fvm	exit	expected exit 0, got exit 1
+modules.ddpm_primitives	tiles.layout_grad.source.jit	exit	expected exit 0, got exit 1
+modules.ddpm_primitives	tiles.layout_grad.source.nvm	exit	expected exit 0, got exit 1
+modules.graph	reads_of_one_graph	assertion	expect_stdout_exact differs: first difference at offset 39 (expected 312 chars, got 324 chars): expected "...: int, %1 Data : int, %2 Oper :op/mul_l : int, %3 Data : int, %4 Oper :op/add_l : int]\n[0, 0, 2, 0, ...", got "...: int, %1 Data : int, %2 Oper std:op/mul_l : int, %3 Data : int, %4 Oper std:op/add_l : int]\n[0, 0, ..."
+modules.graph	regions_after_inlining	assertion	expect_stdout_exact differs: first difference at offset 8 (expected 18 chars, got 26 chars): expected "2\n2\n0\n2\n9\n4\n4\n9\n3\n", got "2\n2\n0\n2\n6\n5\n0\n6\n9\n4\n4\n9\n3\n"
+modules.graph_edits	eval_folds_a_node_the_program_picked_at_run_time	assertion	expect_stdout_exact differs: first difference at offset 18 (expected 82 chars, got 85 chars): expected "[eval] which=0 op=:op/add_l operands=2\nsubject runs\n[run] the edited function: 45\n", got "[eval] which=0 op=std:op/add_l operands=2\nsubject runs\n[run] the edited function: 45\n"
+modules.graph_edits	replace_the_exit_points_the_graph_at_another_value	assertion	expect_stdout_exact differs: first difference at offset 16 (expected 155 chars, got 158 chars): expected "[before] handed=:op/mul_l muls=1\n[after] anchor_alive=true old_alive=true old_users=0 handed= muls=1\n[committed] muls=1\n[run] the edited function:\nfirst\n7\n", got "[before] handed=std:op/mul_l muls=1\n[after] anchor_alive=true old_alive=true old_users=0 handed= muls=1\n[committed] muls=1\n[run] the edited function:\nfirst\n7\n"
+modules.graph_facts	rewrite_inline	assertion	verification exited 1
+modules.graph_function	graph_function.inline_leaves_the_writes_unordered_and_the_commit_refuses	assertion	expect_stdout_exact differs: first difference at offset 127 (expected 541 chars, got 547 chars): expected "...ed: node 4 of graph 'square' (:io/println), in one region of graph 'square', has no order against no...", got "...ed: node 4 of graph 'square' (std:io/println), in one region of graph 'square', has no order against..."
+modules.graph_inline	inline_at_a_statement_takes_over_its_place	assertion	expect_stdout_exact differs: first difference at offset 227 (expected 807 chars, got 843 chars): expected "..._sum_region=true\n[pure] chain=:io/println<-:io/println gate<-:io/println -> :io/println<-:io/println...", got "..._sum_region=true\n[pure] chain=std:io/println<-std:io/println gate<-std:io/println -> std:io/println<..."
+modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	assertion	expect_stdout_exact differs: first difference at offset 70 (expected 633 chars, got 666 chars): expected "...[shape]  0/10:! 1/0: 2/3: 3/4::op/mul_l 4/5: 5/6::op/add_l 6/7: 7/8::op/mul_l 8/1: 9/2::io/println 1...", got "...[shape]  0/10:! 1/0: 2/3: 3/4:std:op/mul_l 4/5: 5/6:std:op/add_l 6/7: 7/8:std:op/mul_l 8/1: 9/2:std:..."
+modules.graph_outline	outline_delivers_the_graph_it_makes	assertion	expect_stdout_exact differs: first difference at offset 70 (expected 633 chars, got 666 chars): expected "...[shape]  0/10:! 1/0: 2/3: 3/4::op/mul_l 4/5: 5/6::op/add_l 6/7: 7/8::op/mul_l 8/1: 9/2::io/println 1...", got "...[shape]  0/10:! 1/0: 2/3: 3/4:std:op/mul_l 4/5: 5/6:std:op/add_l 6/7: 7/8:std:op/mul_l 8/1: 9/2:std:..."
+modules.index_semantics	declaration_evaluator	assertion	verification exited 1
+modules.naive_in_expert_out	train_step.loss.fvm	exit	expected exit 0, got exit 1
+modules.naive_in_expert_out	train_step.loss.jit	exit	expected exit 0, got exit 1
+modules.naive_in_expert_out	train_step.loss.nvm	exit	expected exit 0, got exit 1
+modules.onnx	export_each_if	exit	expected exit 0, got exit 1
+modules.onnx	refuse_each_string_element	assertion	stderr does not contain 'the array a comprehension walks has no element type'
+modules.operator_faults	declared_records	assertion	verification exited 1
+modules.operator_semantics	declared_math_numeric_semantics	assertion	verification exited 1
+modules.operator_semantics	registration_and_queries	assertion	verification exited 1
+modules.pass_as_value	value.core_pass_by_module_and_name	assertion	expect_stdout_exact differs: first difference at offset 10 (expected 41 chars, got 50 chars): expected "subject\n\n\n:op/add_l\n:op/mul_l\n\n:op/mul_l\n", got "subject\n\n\nstd:op/add_l\nstd:op/mul_l\n\nstd:op/mul_l\n"
+modules.pass_as_value	value.core_pass_by_named_import	assertion	expect_stdout_exact differs: first difference at offset 10 (expected 41 chars, got 50 chars): expected "subject\n\n\n:op/add_l\n:op/mul_l\n\n:op/mul_l\n", got "subject\n\n\nstd:op/add_l\nstd:op/mul_l\n\nstd:op/mul_l\n"
+modules.pass_as_value	value.program_call_after_the_collector_ran	assertion	expect_stdout_exact differs: first difference at offset 16 (expected 46 chars, got 55 chars): expected "10000\nsubject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n", got "10000\nsubject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
+modules.pass_as_value	value.program_call_fvm	assertion	expect_stdout_exact differs: first difference at offset 10 (expected 40 chars, got 49 chars): expected "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n", got "subject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
+modules.pass_as_value	value.program_call_nvm	assertion	expect_stdout_exact differs: first difference at offset 10 (expected 40 chars, got 49 chars): expected "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n", got "subject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
+modules.pass_as_value	value.reads_the_pass_graph_from_the_command_line	assertion	expect_stdout_exact differs: first difference at offset 10 (expected 40 chars, got 49 chars): expected "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n", got "subject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
+modules.pass_as_value	value.reads_the_pass_graph_from_the_command_line_fvm	assertion	expect_stdout_exact differs: first difference at offset 10 (expected 40 chars, got 49 chars): expected "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n", got "subject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
+modules.rules	rules.accuracy_check_compares_error	assertion	verification exited 1
+modules.rules	rules.accuracy_library_passes_the_check	assertion	output contains 'refuted'
+modules.rules	rules.the_translation_boundary_is_a_declared_table	assertion	stdout does not contain 'operators translated: :op/add_l :op/add_i :op/sub_l :op/sub_i :op/mul_l :op/mul_i :op/div_l :op/div_i :op/mod_l :op/mod_i :op/neg_l :op/neg_i'
+modules.rules_differential	rules.differential_every_law_keeps_its_value	assertion	verification exited 1
+modules.stdlib_registry	registry.verify_ops	exit	expected exit 0, got exit 1
+opt.algebra	graph.default	assertion	verification exited 1
+opt.algebra	graph.safe	assertion	verification exited 1
+opt.algebra	library.laws.graph	assertion	verification exited 1
+opt.algebra_rules	algebra_rules.divergence.by_cpp	assertion	snapshot differs from golden
+opt.algebra_rules	algebra_rules.divergence.differs	assertion	verification exited 1
+opt.camel_inline_order_edge	camel_inline.fs_copies_order	exit	expected exit 0, got exit 1
+opt.camel_inline_order_edge	camel_inline.two_call_sites.order_edge_and_boundary	assertion	verification exited 1
+opt.camel_optimize	camel_optimize.pass_word	assertion	expect_stdout_exact differs: first difference at offset 10 (expected 41 chars, got 50 chars): expected "subject\n\n\n:op/mul_l\n\n:op/mul_l\n:op/add_l\n", got "subject\n\n\nstd:op/mul_l\n\nstd:op/mul_l\nstd:op/add_l\n"
+opt.camel_optimize	camel_optimize.pass_word_rules_empty	assertion	expect_stdout_exact differs: first difference at offset 10 (expected 41 chars, got 50 chars): expected "subject\n\n\n:op/mul_l\n\n:op/mul_l\n:op/add_l\n", got "subject\n\n\nstd:op/mul_l\n\nstd:op/mul_l\nstd:op/add_l\n"
+opt.camel_optimize	camel_optimize.program_form	assertion	expect_stdout_exact differs: first difference at offset 10 (expected 20 chars, got 23 chars): expected "subject\n\n\n:op/mul_l\n", got "subject\n\n\nstd:op/mul_l\n"
+opt.camel_optimize	camel_optimize.rounds.by_camel	assertion	stdout does not contain '"nodes":14,'
+opt.camel_optimize	camel_optimize.rounds.by_cpp	assertion	stdout does not contain '"nodes":12,'
+opt.camel_optimize	camel_optimize.rounds.max_rounds	assertion	stdout does not contain '"nodes":18,'
+opt.camel_optimize	camel_optimize.rounds.one_round_is_not_enough	assertion	stdout does not contain '"nodes":18,'
+opt.camel_optimize	camel_optimize.rules_default_empty_accepted	exit	expected exit 0, got exit 1
+opt.camel_optimize	camel_optimize.same_stages	assertion	expect_stdout_exact differs: first difference at offset 10 (expected 20 chars, got 23 chars): expected "subject\n\n\n:op/mul_l\n", got "subject\n\n\nstd:op/mul_l\n"
+opt.camel_passes	camel_passes.cse.after_inline.by_cpp	assertion	stdout does not contain '"nodes":11'
+opt.camel_passes	camel_passes.dce.by_cpp	assertion	snapshot differs from golden
+opt.camel_passes	camel_passes.fold_fault.by_cpp	assertion	snapshot differs from golden
+opt.commit_fault_shapes	fig5_rejected_commit.effect_answered_first	assertion	stdout does not contain 'GraphInvalid'
+opt.commit_fault_shapes	fig5_rejected_commit.no_head_type	assertion	stdout does not contain 'GraphInvalid'
+opt.commit_fault_shapes	fig5_rejected_commit.pure_anchor_refused	assertion	stdout does not contain 'GraphInvalid'
+opt.commit_refusal	commit_refusal.loop_body_read	assertion	stdout does not contain 'refused at the commit: Runtime graph 'main' breaks the branch-arm invariant: OPER 25 (:op/copy) runs in the body (region 0) and reads OPER 15 (:op/fill), which lies in the body of LOOP 16 (region 2): a node reads only the values that run whenever it runs (see docs/technical/17_graph_rewrite_api_contracts.md, 4.1).'
+opt.cxx_isolation	cxx_isolation.inline_figure1.by_cpp	assertion	verification exited 1
+opt.generic	fold_cast.failing_is_kept	assertion	verification exited 1
+opt.generic	simplify_growth_budget.table_is_not_an_owner	assertion	verification exited 1
+opt.impl_bodies	a_direct_call_runs_the_kernel	exit	expected exit 0, got exit 1
+opt.impl_bodies	the_lift_reads_the_body_after_the_optimizer	exit	expected exit 0, got exit 1
+opt.impl_bodies	the_macro_and_the_optimizer_keep_the_body	exit	expected exit 0, got exit 1
+opt.impl_bodies	the_optimizer_keeps_the_body	exit	expected exit 0, got exit 1
+opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verification exited 1
+opt.jit_compile	run.exec.under.node.vm.refuses	assertion	output does not contain ''hot_sync''
+opt.splice_place	nn_grad_check.spliced_body_chain_is_one_chain	assertion	verification exited 1
+para.core	concurrent_recursion.prl	assertion	verification exited 1
+para.core	merge_sort_small.prl	assertion	verification exited 1
+para.core	ordered_operators_inline.prl	assertion	verification exited 1
+region.effects.each	region.effects.each_body_and_cond	assertion	stdout does not contain 'REGION-FX kg=EACH'
+runtime.add_param	runtime.add_param.the_declaration_is_the_other_half	assertion	expect_stdout_matches: /^  graph .+ declares 0 parameter\(s\) and holds 1 port node\(s\): port node [0-9]+ \(parameter 0\) is a parameter its signature does not declare$/ (a legal regular expression) matches no line of the normalized stdout
+runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	assertion	stdout does not contain 'BLOCK_TRAITS from_source.block_as_written uri=block:4c6a3928dacda9db pure=true mayFault=false mayNotTerminate=false foldable=true portable=92ad8dd85a634dde'
+runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected exit 0, got exit 1
+runtime.held_graphs	runtime.held_graphs.the_commit_retracts_no_body_the_program_holds	exit	expected exit 0, got exit 1
+runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	exit	expected exit 0, got exit 1
+runtime.held_graphs	runtime.held_graphs.the_program_runs_after_the_macro_commit	exit	expected exit 0, got exit 1
+runtime.held_graphs	runtime.held_graphs.the_program_runs_after_the_optimizer	exit	expected exit 0, got exit 1
+runtime.oper_shape	runtime.oper_shape.a_conversion_written_as_its_own_cast	assertion	stdout does not contain '[OPER_SHAPE] oper=:op/cast shape=conversion'
+runtime.oper_shape	runtime.oper_shape.a_conversion_written_as_the_operator	assertion	stdout does not contain '[OPER_SHAPE] oper=:op/cast shape=conversion'
+runtime.oper_shape	runtime.oper_shape.a_member_read_by_name_is_the_operator	assertion	stdout does not contain '[OPER_SHAPE] oper=:op/access_key shape=access'
+runtime.oper_shape	runtime.oper_shape.a_refinement_answers_its_own_shape	assertion	stdout does not contain '[OPER_SHAPE] oper=:op/refine_extent shape=refining'
+runtime.oper_shape	runtime.oper_shape.the_operator_and_the_kind_answer_one_shape	assertion	stdout does not contain '[OPER_SHAPE] oper=:op/fill shape=construction'
+runtime.range_function_value	range_function_value.element	exit	expected exit 0, got exit 1
+tools.arrangeable	facts.arrangeable_conversion_pair	assertion	verification exited 1
+tools.facts_compare	facts.arrangeable_fill_access	assertion	stdout does not contain 'FACTS_COMPARE answers_row node_kind=oper oper=:op/fill nodes=1 free=1 kept=0 no_fact=0'
+tools.selfchecks	selfchecks.known_reds	exit	expected exit 0, got exit 1
+trans.annotated_dump	boundaries.agir	assertion	snapshot differs from golden
+trans.annotated_dump	boundaries.argir	assertion	snapshot differs from golden
+trans.cml	comprehension_prints_as_the_each_it_is	exit	expected exit 0, got exit 1
+trans.cml	never_and_fallible_round_trip_is_the_same_text	exit	expected exit 0, got exit 1
+trans.cpp	named_struct_types	assertion	stdout does not contain 'Point{lit::record_3.x, lit::record_3.y}'
+trans.cpp	tensor_half	assertion	stdout does not contain 'rt::filledArray<rt::BF16>(lit::array_2, rt::BF16(1.0f), "ones", at_'
+trans.pass_dump	dump_after_each_pass	exit	expected exit 0, got exit 1
+transforms	jvp_structural_zero_at_the_half_widths.nvm	assertion	output does not contain 'REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=2 uris=:op/mul_bf,:op/set_field'
+transforms	jvp_structural_zero_at_the_wide_widths.nvm	assertion	output does not contain 'REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=3 uris=:op/mul_d,math:log_d,math:pow_d'
+transforms	pow_gradient_of_a_caret_through_the_library.nvm	assertion	output does not contain 'REINTERP jvp rule=jvp_pow omit=structurally-zero-tangent nodes=3 uris=:op/mul_d,math:log_d,math:pow_d'
+transforms	reading_refusal_is_one_cause_in_one_table	exit	expected exit 0, got exit 1
+transforms	transpose_element_read_unstated.nvm	assertion	output does not contain 'skip=parameter-shape uri=:op/idx_arr'
+transforms	transpose_loop_element_read_unstated.nvm	assertion	output does not contain 'skip=parameter-shape uri=:op/idx_arr'
