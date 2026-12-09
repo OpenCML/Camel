@@ -446,6 +446,17 @@ inline void ambientCarriesExternal(ResourceSignature &signature) {
 /// a read is a dependency and not an effect.
 bool covers(const ResourceSignature &target, const ResourceSignature &source);
 
+/// The signature that allows both of two `Concrete` signatures: what a call carries once a position
+/// written `uses S` -- at least S (release principles 3.3) -- is handed a value whose own type
+/// names resources as well. The call is the position's and the value's at once, so the answer is
+/// the union of the two sets: a parameter use is united by (parameter, class, resource) with the
+/// wider access mode, ambient uses by name, captures and classes by membership. What the two
+/// disagree about is read the wider way a caller can trust -- the result alias becomes `Unknown`,
+/// an allocation only one of them makes is dropped (a caller cannot be told the result is fresh),
+/// and `external` and `spelling` hold if either says so. A `Generic` half means nothing is known of
+/// it, and uniting it with anything is still an open signature.
+ResourceSignature both(const ResourceSignature &left, const ResourceSignature &right);
+
 /// Whether what a signature describes writes anything at all (design principles 3.3, "效应就是写"):
 /// an access whose mode writes, a capture (recorded where it is written), a cell the call lets
 /// escape, a resource it allocates, and an effect that reaches outside the program without naming a

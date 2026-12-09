@@ -1,0 +1,22 @@
+/**
+ * A `pure` parameter is the one function position that does not fix the variable: it asks for no
+ * write at all, so a value whose type writes a resource does not enter it, and the refusal is the
+ * ordinary one for a call that no signature accepts (design principles 3.3, the same refusal
+ * `err_pure_parameter_write.cml` pins). Here the value is a named function that waits on the
+ * clock: its type says `uses var clock`, and `pure` is not a position that writes that clause.
+ */
+
+import { sleep } from time
+
+func applyPure(f: (x: int) => int pure, x: int) => int pure {
+    return f(x)
+}
+
+func noisy(x: int) => int {
+    sleep(0.001)
+    return x
+}
+
+func main() sync {
+    println(applyPure(noisy, 3))
+}

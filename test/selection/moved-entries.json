@@ -3432,6 +3432,17 @@
         "plan": "test/plans/feat/tools/selfchecks.plan.toml",
         "added": true,
         "why": "A case about a request the run cannot honour: `std::fvm stats=\"file\"` asks for a report, and a run that leaves it without one must not exit 0. No entry before it asks for a missing report, so it has no source; the writable half it shares with nothing either, because no existing case reads a line count back against the file that was written."
-      }
-      ]
+      },
+      {
+        "new": "effects.function_value_clause/function_value_clause.opens_into_clause",
+        "plan": "test/plans/feat/effects/function_value_clause.plan.toml",
+        "added": true,
+        "why": "A function type that writes no resource clause is generic over resources in any position, and a position that writes one fixes that variable (design principles 3.3): `time::timed`'s parameter is such a position, so an inline lambda, a named function whose resources are measured after this call site is checked, and a parameter of function type all enter it and the call takes its resources from the position. Nothing else reads that a value still being measured is a value of the variable."
+      },
+      {
+        "new": "effects.function_value_clause/function_value_clause.pure_refuses_writer",
+        "plan": "test/plans/feat/effects/function_value_clause.plan.toml",
+        "added": true,
+        "why": "The clause a position writes bounds the value only where the position is `pure`, which asks for no write at all: a function value whose type writes `clock` is still refused there as one no signature accepts, and `err_pure_parameter_write.cml` refuses a module-state writer the same way, so this entry is the clock half of the boundary the open-clause rule must not cross."
+      }      ]
 }
