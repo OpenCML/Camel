@@ -4735,6 +4735,7 @@ f0e9a4c4947ef987 ok test/cases/modules/tiles/host_mirror_fork.cml
 130abe17625c4712 ok test/cases/modules/tiles/host_native_add.cml
 c9fc9e2dc7d06d9f ok test/cases/modules/tiles/host_region_selection.cml
 0622dd6e98d965b2 ok test/cases/modules/tiles/host_scalar_conversion.cml
+832588d88e0c6b0c ok test/cases/modules/tiles/host_shape_metadata.cml
 be0523e233ab5562 ok test/cases/modules/tiles/i64_slice_resident.cml
 4ccf370c43d0a8b4 ok test/cases/modules/tiles/index_maps.cml
 b82a606b718f26a8 ok test/cases/modules/tiles/label_loss.cml
