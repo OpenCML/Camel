@@ -626,7 +626,7 @@ o-child 只占 6.68%，页上那组是 91% 的另一形状）；W1-2/W1-3 → �
 实例：`rewrite-eqsat` 的 `commands` 原写 `camel … --time-phases=<f> (with the stage's own time::timed span around it)`；`notes` 写"the driver does not exist yet"。
 
 **④ 列与契约是否对得上。**
-比：产出的 CSV 与 `columns.json`（以及 `internal/plans/paper-data-mock/<族>.csv` 的 mock 形状）。做法：`node benchmarks/cc/paper-data/paper-data.mjs <族> [--<驱动选项> <reading>] --out <dir>` 之后跑 `check-headers.mjs --dir <dir>`，该族必须出现在 ok 里；再对一眼 mock 的列序与单位（秒/比例），以及空 cell 的数量——**空 cell 必须能在 meta 的 unreadable 里找到理由，找不到理由的空 cell 也是缺陷**。
+比：产出的 CSV 与 `columns.json`（以及 mock CSV 的列序与单位——mock 与 `make_mock.py` 现在只在归档仓 `CC2027/paper/data/mock`，本树不再留副本）。做法：`node benchmarks/cc/paper-data/paper-data.mjs <族> [--<驱动选项> <reading>] --out <dir>` 之后跑 `check-headers.mjs --dir <dir>`，该族必须出现在 ok 里；再对一眼 mock 的列序与单位（秒/比例），以及空 cell 的数量——**空 cell 必须能在 meta 的 unreadable 里找到理由，找不到理由的空 cell 也是缺陷**。
 实例：`perf-b1-size` 从"空表 + 无驱动"变成 `n,nvm,fvm,jit,cpp` 5 列、`empty_cells=0`，`check-headers` 该族全绿；此前 cpp 列恒空是驱动三处 bug（缺 `-I`、链接库名不分平台、size 没在运行期传），**不是后端不支持**。
 
 **收口**：四条全过，才允许说"这一族的读数有说明书"；有一条不过，就把那句假记录的成本算在本次交付里——它会让下一个人按错的说明书干活。
