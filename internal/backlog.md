@@ -5195,3 +5195,4 @@ commit c752444b6a: The two-line note beside the check recounted which class the 
 - **合并位报卡面与实际不符的那类核对要常态化**：`375` 的枝被实测发现**含两笔、动了 `scripts/merge-batch.mjs`（合并工具本体）**，而卡面写"只有检查脚本一个文件" ⇒ 拆枝（一件一条枝，铁律 31）后才进队。**合并位先核 `git log`/`diff --stat`/`merge-tree` 再起批**，比事后回退便宜得多。
 - **`check-process-traces` 对"新写的注释叙述历史"也生效**：`366` 的新注释里写了 "the kill **used to be** a red on every host"，被拒；改成说现在、不说过去后 `rc=0`。**注释不叙述历史**是那条规则的本意。它与 `370` 要修的不是同一个 bug（`370` 是 `R100` 让纯移动把整篇旧注释算成新增行），但同一条规则。
 - **`check-internal-files` 已到 299/300**：再往 `internal/` 加**一个**文件就撞顶，而撞顶时会**看起来像是那一笔的错**。要往 `internal/` 写东西之前先算这一格。
+- 文档描述了一个已被删除的机制：`cancellable` 在 `src` 里已是 0 处、裁定也明说删去，但 `docs/design-principles.cn.md:175`、`docs/design/concurrency/README.cn.md:78`、`docs/design/io-concurrency-streams/README.cn.md:59-60` 仍把它当有效声明。属文档缺陷（不是瘦身），随下一次文档批一并改。
