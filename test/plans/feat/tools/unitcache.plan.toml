@@ -1,0 +1,26 @@
+id = "tools.unitcache"
+order = 936
+tier = "fast"
+tags = ["feat", "tools", "module-cache", "cache"]
+
+# The container a compiled unit is cached in (`docs/design/module-cache/README.cn.md`): a text header
+# of the keys a unit is valid under, then the unit's record, then the unit's own bytes. A compiler in
+# this tree writes the header and the record and no unit bytes yet, so a read that agrees on every
+# key answers `RecordOnly` -- the record is there and the body a load would need is not -- and the
+# loading half is what no case reaches yet. `camel-unitcache --self-check` puts one source in a
+# temporary directory, writes the record a compile of it would write, reads the container back, and
+# answers whether the two are the same: the record byte for byte, the warnings in the order they
+# went in, the switch that turns both sides off at once, and the entry module that is never cached.
+
+[[tests]]
+name = "tools.unitcache.record_survives_a_write_and_a_read"
+desc = "One unit's record goes into `__cmc__/<stem>.cmc` beside its source and comes back unchanged: the read answers `RecordOnly` because every key agrees and no unit body is written by this tree, the record read back renders byte for byte as the record written, the two warnings come back in the order they went in with the `%` of the second one intact, the `--no-cache` switch refuses the write and the read together, and the entry module is the one unit that is never cached."
+kind = "behavior"
+tool = "camel-unitcache"
+case = "../../../tools/unitcache/main.cpp"
+args = ["--self-check"]
+expect_exit = 0
+expect_stdout_contains = ["unit unit_check", "interface sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f0", "top-segments 2", "function-graphs 3", "instance sum<float>", "instance sum<int>", "every key agrees and the record is there, and no unit body is written yet", "the record read back is the record written, byte for byte", "warning 1 came back unchanged: the unit was compiled with an import nothing uses", "warning 2 came back unchanged: 100% of the body was inlined, so the second warning is the one that holds a % sign", "the switch off refuses the write", "the entry module is not cached", "unitcache self-check: passed"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 20000

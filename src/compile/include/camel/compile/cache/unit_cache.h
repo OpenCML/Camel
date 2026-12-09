@@ -17,17 +17,24 @@
  * options. A cached unit is used only when all four agree, and the reading names the first that did
  * not.
  *
- * What is not here is why every read today answers "no file": there is no writer, no interface
- * fingerprint is computed for a unit yet, and the loading half -- mapping a stored unit's local ids
- * onto the program's -- is a later step. A loader handed a unit it cannot load would be worse than
- * one that compiles the source, so the reading is decided here and the load is not attempted: see
- * `recordReadBack`.
+ * The write side is here too, as one function: `writeUnitCache`. It is called on a miss, by the
+ * stage that has just compiled the unit, and it never reports an error -- a cache that cannot be
+ * written is a miss next time and nothing more.
+ *
+ * What is not here is the unit's frozen body and the loading half. The body is the graphs and
+ * segments a *loaded* unit would carry; the loader maps the stored local ids onto the program's.
+ * Neither is written by this tree yet, so `payload` is always 0 and a read that agrees on every key
+ * answers `RecordOnly`, not `Hit`: what it proves is that the container and the record survive a
+ * write and a read unchanged, which is what the rest of the cache will be built on. A loader handed
+ * a unit it cannot load would be worse than one that compiles the source, so the reading is decided
+ * here and the load is not attempted: see `recordReadBack`.
  */
 #pragma once
 
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace camel::compile::cache {
 
@@ -70,10 +77,75 @@ struct UnitCacheKeys {
     std::uint32_t optionsHash        = 0;
 };
 
-/// What a read found, and therefore what a loader does next.
+/// What a cached unit records about itself, apart from its frozen body.
+///
+/// What a unit produces, as `docs/design/module-cache/README.cn.md` ("于是每个单位的产出是") lists
+/// it:
+/// its own top-level segment and function graphs, the generic instances it asked for, and one
+/// interface -- the exported functions' signatures with their inferred result types, the effect
+/// summary, the module-level values their function bodies reach transitively, and the bodies of
+/// generic functions, which the importer instantiates for itself. A reference to another unit is
+/// never an id here: it is written as a module and a qualified name, and the loader is what turns
+/// the ids inside a unit into the program's.
+///
+/// The warnings are carried because a load from the cache must print them exactly as the compile
+/// that filled the cache did; a library that warned once and then went silent would make the
+/// cache's presence observable (`docs/design-principles.cn.md` §10.3).
+struct UnitRecord {
+    /// The unit's name: the file's stem, which is the module's name -- the only source of it.
+    std::string unit;
+    /// The interface's fingerprint: the one number an importer's cache is valid under, and the
+    /// same number this unit's importers store as their `imports` key.
+    std::string interfaceFingerprint;
+    /// How many top-level segments and function graphs the unit's body holds. Both are counts of
+    /// the body this record describes, and both are 0 until the body is written.
+    std::uint32_t topLevelSegments = 0;
+    std::uint32_t functionGraphs   = 0;
+    /// The generic instances the unit asked for, each named "template entity + type arguments",
+    /// as that page defines the key. Sorted and without repeats when rendered, so that two records
+    /// of the same unit compare equal.
+    std::vector<std::string> genericInstances;
+    /// The compiler warnings the unit's compile produced, in the order it produced them. The
+    /// reader hands them back unchanged; printing them is the loader's job.
+    std::vector<std::string> warnings;
+};
+
+/// The record as the container stores it: one `name value` line per field, then one `instance` line
+/// per generic instance and one `warning` line per warning. A warning's `%`, newlines and carriage
+/// returns are written as `%25`, `%0A` and `%0D`, so a record always occupies whole lines.
+std::string renderUnitRecord(const UnitRecord &record);
+
+/// The inverse of `renderUnitRecord`. False when a line is not one this format writes; a caller
+/// treats that as a miss, never as a partial record.
+bool parseUnitRecord(std::string_view text, UnitRecord &record);
+
+/// What a write did, and one line saying why when it wrote nothing.
+struct UnitCacheWrite {
+    bool written = false;
+    std::string detail;
+};
+
+/// Writes the container for `keys` and `record`: `__cmc__/<stem>.cmc` beside the source, through a
+/// temporary file renamed over the old one, so that a reader never sees a half-written container
+/// and two processes writing the same unit cannot corrupt it. Called on a miss only.
+///
+/// It never throws and never reports an error: the caller has just compiled the unit and has the
+/// right answer either way, a cache that cannot be written is a miss next time, and a run may not
+/// fail over an optimization's bookkeeping. The switch covers both sides -- with it off nothing is
+/// read and nothing is written.
+UnitCacheWrite writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record);
+
+/// Whether a unit of this kind may be cached at all: the entry module is not, because it is the
+/// file that changes most and recompiling it is cheap, while a run of a tree of small test programs
+/// would leave one cache file beside each (`docs/design/module-cache/README.cn.md`).
+bool unitIsCacheable(bool isEntry);
 enum class UnitCacheOutcome {
     /// The file is there, every key agrees, and it carries a unit.
     Hit,
+    /// The file is there, every key agrees, and it carries the unit's record but no frozen body:
+    /// what this tree writes. The loader compiles the source, and the record -- its interface
+    /// fingerprint above all -- is what the unit's importers will key on.
+    RecordOnly,
     /// The switch is off: neither read nor written.
     Disabled,
     /// No cache file beside the source: the ordinary first compile.
@@ -100,7 +172,18 @@ std::string_view outcomeName(UnitCacheOutcome outcome);
 struct UnitCacheReading {
     UnitCacheOutcome outcome = UnitCacheOutcome::NoFile;
     std::string detail;
+    /// The record the container carried, when one could be read. `recordPresent` says whether the
+    /// file held one at all -- an empty `record` is a record of a unit with no instances and no
+    /// warnings, which is not the same as a container that never wrote one.
+    UnitRecord record;
+    bool recordPresent = false;
 };
+
+/// The warnings a read must print, so that a load from the cache says exactly what the compile that
+/// filled it said (`docs/design-principles.cn.md` §10.3, "命中缓存时原样重放编译期警告"). Empty for
+/// every answer that carries no record. Printing them is the loader's job, and printing is not
+/// here.
+std::vector<std::string> warningsToReplay(const UnitCacheReading &reading);
 
 /// The switch `--no-cache` turns off. One flag covers both sides: a run that may not read what was
 /// written may not write what it will not read, so turning one off turns the other off with it.
