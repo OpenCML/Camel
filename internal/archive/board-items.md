@@ -6683,3 +6683,40 @@ D-1206-88 ②。pump 把 gpu 观测行写进读数 summary.json（宿主侧 inte
 
 写作用域只限 scripts/lib/read-record.mjs 与 internal/tools/camel-remote.ps1；scripts/promotion-record.mjs 归 task-753（lane-misc）写，本任务只在 hook 路径里调用它。
 
+
+## 已收口事项的存档
+
+`internal/work/` 下这两个目录已删，两个文件的内容收进这一节：一项一节，节首是 `item.toml` 的原文，
+随后是 `history.md` 的末条。`history.md` 的其余条目随目录一起删去，仓库里删前的那一版仍可查。
+
+### opt-impl-bodies
+
+```toml
+title = "std::opt 交回的程序不带 #impl 体，按需展开在优化之后拿不到体（优先级高）"
+owner = "coordinator"
+stage = "已完成"
+since = "2026-12-04T20:57+08:00"
+branches = ["lane/opt-impl-bodies-impl-body-effects", "lane/release-0-3-0-opt-impl-bodies"]
+criteria = ["判据一（复现，现尖已取到）：`std::opt test::impl` → `IMPL bodies 0`、`IMPL graph` 只剩 4 行（`__g_87__`/`__g_88__`/`__g_89__`/`__root__`），19 张被丢、四条 `body=yes`（`add`、`str::index_of`、`str::repeat`、`str::split`）全在其中；对照 `test::impl` 与 `std::macro test::impl` 都是 `IMPL bodies 4` + 23 行图（`held graphs 19` 那条旧读数在现尖复现不出来、作废）", "判据二（修点）：`std::opt` 交回程序时保留程序持有的 `#impl` 体，与 SUP-1 收回同一条“持有者”规则（`what the program holds is not this commit's to take`）；修饰读数 = `std::opt test::impl` 的 `IMPL bodies` 不为 0、四条 `body=yes` 图回来、交回的程序仍合法（不引入新红）", "判据三（边界，现尖红、修后必须绿）：`std::macro std::opt test::impl` **要过边界检查且 `IMPL bodies 4`**（现尖是 `error[RuntimeDiag::PassBoundaryResources]: Pass 'std::opt' changed the ambient resources … before console (write), fs (read), after console (write)`）；**修后仍拒收就单独归因是哪张图带走了 `fs(read)`，不许为过检查放宽边界规则**——它多半是同一缺陷在边界上的暴露（`std::opt` 丢了程序持有的图，`fs(read)` 随之从资源集消失），比新写用例更直接", "判据四（行为层用例，必带）：一条 `#impl` + `std::opt` + `jvp`/`pullback` 按需展开的用例，**改前（现尖）红、改后绿**，两条 stdout 原文交回——`test/cases/modules/autodiff/` 下现在没有任何 `.cml` 用 `#impl`，这条用例是“影响真实存在”的唯一证据", "判据五（影响面，已核）：`feat/modules.autodiff` 计划在现尖 **0 红**（`215` 条默认 / 全后端 `214/214`）；`feat/modules` 15 条红里 3 条 `autodiff.*` 全在 `modules.autodiff_library_reverse` 且逐条判“另有原因”（`refuses_nested_grad` 缺判词第二句、`tuple_state_while_write.{nvm,fvm}` 只差浮点末位 …7203/…7204）⇒ 本卡测试层面影响面 = 0，不得靠“修好那几条红”当判据", "判据六（为什么高优先级）：它让“遍可以接着组合”在 `std::opt` 之后断掉（`jvp`/`pullback` 拿不到体），是论文主张的那件事；不并进 autodiff 线", "判据七：`std::macro` 那一笔不改（`#impl` 体要活下来，已由 `test/plans/feat/runtime/held_graphs.plan.toml` 钉住，改前 `IMPL bodies 1`、改后 4）"]
+links = []
+```
+
+#### history 末条
+
+- 2026-12-05 17:20（协调者） **事项关闭（`D-1205-026 ①`）**：`lane/opt-impl-bodies-keep-held-bodies` 那 2 笔在尖上**已全覆盖**，不重做、不换底。逐处核过：`2914fa014d`（回归用例 `test/cases/runtime/held_graphs/held_graphs_survive_the_commit.cml` 与 `test/plans/feat/runtime/held_graphs.plan.toml`）与 `c9e584599b`（`program.h` 的 `holders()` + `draft_session.cpp:1902/2555` 两处按它走 + `test/plans/feat/opt/impl_bodies_kept.plan.toml` 与 `test/cases/opt/impl_bodies_kept/opt_keeps_the_body_for_a_later_lift.cml`）——**尖上这些文件都在**（`git cat-file -e 618922724127:<path>` 三个全 HAVE），源码侧 `program.h:228` 的 `Program::holders()` 是唯一持有者列表、`draft_session.cpp:1902`（提交带过去）与 `:2555`（撤回）都按它走，与决策者 `D-1205-026 ①` 所述一致。**处置**：先打存档 tag `archive/opt-impl-bodies-keep-held-bodies @ 3bcb2bb994`（本地留档，`铁律 12`），再删枝（已删）；两笔里 `coverage-table.json` 那两大块是生成物，**不摘**（合并时统一重生成，`铁律 31`）。事项 `opt-impl-bodies` 置 `stage = "已完成"`；另两条同名枝相对尖 **ahead=0**（已全落），`docsgen/opt-impl-bodies-holds` 仍是文档生成枝（1 笔，留待文档批）。
+
+### cli-pass-defaults
+
+```toml
+title = "命令行调用入口模块自己声明的遍时，省略带默认值的参数报 ParamArgumentMissing"
+owner = "coordinator"
+stage = "收口（内容已由已落地的 cli-pass-defaults-clean 取代；旧枝冻结后存档删除）"
+since = "2026-12-03T05:00+08:00"
+branches = ["lane/cli-pass-defaults"]
+criteria = [ "cli-pass-defaults：命令行上调用程序自己模块里导出的 Camel 遍、省略带默认值的参数时不再报 `SemanticDiag::ParamArgumentMissing`（对 `p5.cml`：`camel p5.cml p5::myopt std::nvm` 与 `... budget=0 std::nvm` 打印同一个 14）", "cli-pass-defaults：三种调法同答——命令行省略参数、命令行显式给参数、程序内 `(g->myopt)!(2)` 不写参数（都是同一个函数、同一份默认值）；钉成用例", "cli-pass-defaults：修在产出处——命令行与程序内调用共用同一套“实参缺省取声明默认”的规则，不另写一份（`pass.cpp` 把 `key=value` 绑成 `with` 实参那段与入口模块默认值的来源查清后改一处）", "cli-pass-defaults：未限定名字 `myopt` 找不到、而入口模块声明了同名函数时，诊断里提示“写成 `<模块>::myopt` 并 export”", "cli-pass-defaults：库里的 `opt::inline growth_budget`（命令行与程序内都正常）与程序内 `g->myopt` 两种既有调法不回归" ]
+links = [ "docs/cli.md" ]
+```
+
+#### history 末条
+
+- 2026-12-02 17:30（协调者）**交回摘要**：根因 = 遍的参数声明查表只扫 `ctx->searchPaths()`（模块根），入口程序目录按设计 10.2 不是模块根 ⇒ `findPassDeclaration` 返回 null、回退 `camel_pass.cpp` 注册表的 `PassDescriptor`（`required=true`、默认 `zeroOf(type)`），于是「程序声明的遍」的每个参数都被读成必填。拒绝原文：`SemanticDiag::ParamArgumentMissing: The call gives no value for the parameter 'budget' of 'entry_pass::myopt'`；反证：把入口目录临时加进 `CAMEL_PACKAGES` 后同命令 rc=0。改法（生产者侧一处、判据未动）：声明查找改问 `Context::getModulePath`、`.cmo` 取旁边 `.cml`、根扫描留兜底；新诊断 `RuntimeDiag::PassNameNeedsItsModule`（`0x0001B7`）；新计划 `pass_params_defaults` 在 88 主机 6/6 PASS。枝 `lane/cli-pass-defaults @ cdd2d5406e`（12 文件 +301/−8）。**剩余一步：枝面 `-AsMerge` 读数，已交合并位出**（原车道会话已不在）。

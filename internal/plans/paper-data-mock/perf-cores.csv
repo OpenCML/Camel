@@ -1,7 +1,0 @@
-# mock data: invented to show the layout; not a measurement (eval/DESIGN.md)
-cores,C0,C1,C2,C3,C4
-1,0.94,0.93,0.93,0.95,0.82
-2,0.93,1.86,1.84,1.86,1.5
-4,0.92,3.7,3.6,3.5,2.2
-8,0.91,7.6,7.0,6.0,2.8
-16,0.9,13.5,12.6,7.4,3.2

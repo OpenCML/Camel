@@ -1,5 +1,0 @@
-# mock data: invented to show the layout; not a measurement (eval/DESIGN.md)
-stage,lines_lang,lines_cxx,same_graph_pct,time_ratio,run_ratio
-fold,47,423,87.7,7.4,1.02
-cse,57,102,95.2,6.5,1.01
-dce,26,81,99.8,4.1,1.0
