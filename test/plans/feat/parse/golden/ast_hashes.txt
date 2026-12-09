@@ -5236,7 +5236,7 @@ f87e6a03a8933a4d ok test/cases/runtime/timed/measured_call.cml
 59b7eb78dac6f0af ok test/cases/showcase_s2/train_curve.cml
 c865e16892f38510 ok test/cases/smoke/core/fib10_pipeline.cml
 9b035fabea72a252 ok test/cases/smoke/core/prl_scheduler.cml
-d1523386132826a4 ok test/cases/stress/handoff_prl_poison.cml
+e2cbb9a190f7b828 ok test/cases/stress/handoff_prl_poison.cml
 5274076502ce49e5 ok test/cases/tools/arrangeable_fill_access.cml
 145f4411a9523543 ok test/cases/tools/debugger/fixtures/branch.cml
 93a3ea39f7724dcf ok test/cases/tools/debugger/fixtures/broken.cml
