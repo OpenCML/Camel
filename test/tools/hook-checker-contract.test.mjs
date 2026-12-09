@@ -11,25 +11,40 @@
  * word are both present for a grep, and the pairing between them is what was missing. So the hook
  * is run, and the arguments the checker is actually started with are written down.
  *
+ * The call sits one hop further than it used to, and both hops are measured here. `.husky/pre-push`
+ * was the caller itself: it read the refs off stdin, piped them into `scripts/hooks/pre-push`, and
+ * then ran the checker in its own loop. A wrapper that starts no node process would make every
+ * assertion below read an invocation that never happened, so the first check is that the file git
+ * runs hands argv and stdin to that script at all; the rest run the pair as git does and read what
+ * the checker was given. The split is deliberate: the wrapper may hold no rule of its own, and
+ * `scripts/check-hook-delegation.mjs` is the gate that keeps it to one line.
+ *
  * Why a throwaway repository instead of this tree: the checker read over this tree reads thousands
  * of files and judges them by a rule the tree is still being brought up to, so a run of it here
- * would be slow and red for reasons this file does not measure. The fixture's `src/` and `scripts/`
- * are clean, so a non-zero exit can only be the argument contract. Nothing is pushed and no remote
- * is contacted: the hook is started by hand, in a directory that is a repository and nothing else.
+ * would be slow and red for reasons this file does not measure. The fixture's `src/` is clean and
+ * carries the two-line header the header check asks for, so a non-zero exit can only be the argument
+ * contract. Nothing is pushed and no remote is contacted: the hook is started by hand, in a
+ * directory that is a repository and nothing else.
  *
  * The URL handed to the hook is the project's. The checker call sits behind the hook's test for the
  * project's remote, so any other URL skips the call and every assertion below would hold over an
  * invocation that never happened -- the vacuous reading is the one a reader reaches for first. The
- * push also names a real commit, because a push of nothing (or of a delete) reads no lines. The
- * hook's other half, the develop lock and the integration shape lock, is a stand-in here that
- * answers the project-remote question and nothing else: the real one is another file's subject.
+ * push also names a real commit, because a push of nothing (or of a delete) reads no lines, and the
+ * fixture keeps `refs/remotes/origin/integration` at the commit the pushed one is based on, because
+ * the hook asks what a new ref adds against the merge base with the published line.
  *
- * `--hook <file>` reads another hook instead of `.husky/pre-push`. It is how the negative control is
- * run without editing the hook: a copy with the required name removed must turn this file red. The
- * plan entry passes no flag, so what a run measures by default is the hook husky runs.
+ * The fixture's first commit holds everything else the run needs -- the whole `scripts/` directory,
+ * the hook, the source -- and the pushed commit adds one file. Only added files are judged by the
+ * header, syntax and trace checks, so the fixture's own furniture is not what a red here would be.
  *
- * Exit: 0 when every check holds, 1 when one does not, 2 when the hook or the shell git ships could
- * not be read -- a host that cannot run this cannot say the hook is fine.
+ * `--hook <file>` reads another hook instead of `.husky/pre-push`, and `--source <file>` reads
+ * another copy of `scripts/hooks/pre-push`. They are how the two controls are run without editing
+ * the tree: a wrapper that is the caller itself must turn this file red on the first check, and a
+ * source with a check removed must turn red on the assertion that check owns. The plan entry passes
+ * no flag, so what a run measures by default is the pair the tree ships.
+ *
+ * Exit: 0 when every check holds, 1 when one does not, 2 when a hook, the source or the shell git
+ * ships could not be read -- a host that cannot run this cannot say the hook is fine.
  */
 import './git-env.mjs';
 import fs from 'node:fs';
@@ -41,12 +56,16 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const treeRoot = path.resolve(here, '..', '..');
 const defaultHook = path.join(treeRoot, '.husky', 'pre-push');
+const defaultSource = path.join(treeRoot, 'scripts', 'hooks', 'pre-push');
 const checkerFile = path.join(treeRoot, 'scripts', 'check-process-traces.mjs');
 const checkerName = 'check-process-traces.mjs';
 const zeros = '0'.repeat(40);
 const branch = 'refs/heads/a-branch-this-fixture-never-sends';
 const url = 'https://github.com/OpenCML/Camel.git';
 const notNamed = '--root <dir> is required';
+// The line git runs: the wrapper hands its arguments and its stdin to this script. Read as a value
+// here, so the control can hand in a wrapper that is the caller itself and the first check goes red.
+const delegation = /^exec sh scripts\/hooks\/pre-push "\$@"$/;
 
 // --- the interpreter git itself would use ------------------------------------------------------
 // A hook is started by `sh`. On Windows that is the one Git for Windows installs beside git and not
@@ -102,6 +121,9 @@ function hookEnv(root) {
 // than one node script must not be read as the one invocation a reader hopes for.
 function standIn(recordPath, realChecker) {
     return [
+        '// Copyright (c) the OpenCML Organization',
+        '// SPDX-License-Identifier: MIT',
+        '',
         '// A stand-in for the checker: it writes down its arguments and then runs the real one.',
         "import fs from 'node:fs';",
         "import { spawnSync } from 'node:child_process';",
@@ -137,70 +159,65 @@ function write(dir, rel, text) {
     return full;
 }
 
+const header = '// Copyright (c) the OpenCML Organization\n// SPDX-License-Identifier: MIT\n\n';
+
 // A repository and nothing else: the hook resolves its tree through `git rev-parse --show-toplevel`
 // exactly as it does on a real push, so the value it passes has to be found the same way and not
 // inherited from a directory this file happened to be started in.
-function buildFixture(hookSource, sh) {
+//
+// The fixture carries the tree's whole `scripts/` directory, because the source that holds the rules
+// calls the other checkers beside it (`headers.mjs`, `check-moved-entries.mjs`, `work.mjs`); the
+// checker under measurement is then replaced by the stand-in. That furniture is in the first commit
+// and the pushed commit adds one file, so the checks that judge added files judge that file alone.
+function buildFixture(hookSource, sourceText) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hook-contract-'));
     const recordPath = path.join(dir, 'record.jsonl');
     write(dir, '.husky/pre-push', hookSource);
-    write(
-        dir,
-        'scripts/hooks/pre-push',
-        '#!/bin/sh\n' +
-            '# The develop lock and the arrival shape are the other hook\'s subject, and this fixture\n' +
-            '# sends neither a develop push nor an integration one: it exits where that hook does.\n' +
-            '# The project-remote test is answered the way the real one answers it, by URL.\n' +
-            'if [ "${1:-}" = --is-project-remote ]; then\n' +
-            '    case "${2:-}" in *github.com[:/]OpenCML/Camel*) exit 0 ;; esac\n' +
-            '    exit 1\n' +
-            'fi\n' +
-            '# Which commits a push adds is measured against the remote-tracking refs of the real\n' +
-            "# repository, and this fixture has none: the tip the target ref held is what the push\n" +
-            '# adds, and a push that creates the ref adds everything from the empty tree. Answered\n' +
-            '# here so that the range the hook asks for is a real one, not an empty string.\n' +
-            'if [ "${1:-}" = --judge-range ]; then\n' +
-            '    held="${3:-}"\n' +
-            '    case "$held" in\n' +
-            '        *[!0]*) : ;;\n' +
-            "        *) held='' ;;\n" +
-            '    esac\n' +
-            "    [ -n \"$held\" ] || held='4b825dc642cb6eb9a060e54bf8d69288fbee4904'\n" +
-            "    printf '%s..%s\\n' \"$held\" \"${2:-}\"\n" +
-            '    exit 0\n' +
-            'fi\n' +
-            'cat >/dev/null\n' +
-            'exit 0\n',
-    );
-    write(dir, 'src/clean.c', '// The program reads nothing and answers zero.\nint main(void) { return 0; }\n');
-    // The checker answers with the names beside it: `./lib/child-process.mjs` for the one spawn it
-    // makes and `./process-traces-published.mjs` for the ledger it reads. Copied alone into
-    // `checker-real/`, those names point at a directory the fixture never made, and the run stops
-    // at module-not-found before the argument contract is reached. The scripts that a name refers
-    // to are copied at the position the name gives: `lib/` whole, and the ledger module beside the
-    // checker. The ledger file itself is not copied: it names commits of this tree, and the reader
-    // refuses a name its own repository does not have -- in a fixture with no such history that is
-    // the reader's other answer, not the contract this file measures.
     const scripts = path.join(treeRoot, 'scripts');
-    fs.cpSync(path.join(scripts, 'lib'), path.join(dir, 'checker-real', 'lib'), { recursive: true });
-    fs.copyFileSync(
-        path.join(scripts, 'process-traces-published.mjs'),
-        path.join(dir, 'checker-real', 'process-traces-published.mjs'),
-    );
-    write(dir, 'checker-real/check-process-traces.mjs', fs.readFileSync(checkerFile, 'utf8'));
+    fs.cpSync(scripts, path.join(dir, 'scripts'), { recursive: true });
+    write(dir, 'scripts/hooks/pre-push', sourceText);
+    // The checks the fixture cannot satisfy are answered as the tree's own switch answers them: a
+    // relaxation names a check that cannot run here, and the run goes on with a warning. The
+    // process-trace check is not in this list: it is the one under measurement.
+    write(dir, 'scripts/hooks/relaxed', 'work-panel\njs-syntax\n');
     write(
         dir,
         'scripts/check-process-traces.mjs',
         standIn(recordPath, path.join(dir, 'checker-real', 'check-process-traces.mjs')),
     );
+    // The checker answers with the names beside it: `./lib/child-process.mjs` for the one spawn it
+    // makes and `./process-traces-published.mjs` for the ledger it reads. They are copied at the
+    // position the name gives, and not into the fixture's `scripts/`, because the stand-in is what
+    // the fixture's `scripts/check-process-traces.mjs` has to be.
+    fs.cpSync(path.join(scripts, 'lib'), path.join(dir, 'checker-real', 'lib'), { recursive: true });
+    fs.copyFileSync(
+        path.join(scripts, 'process-traces-published.mjs'),
+        path.join(dir, 'checker-real', 'process-traces-published.mjs'),
+    );
+    // `scripts/headers.mjs` imports `../test/tools/runner-output.mjs`, so the fixture carries the
+    // tools directory too: a checker that stops at a missing module is read by the hook as a refusal
+    // of the header rule, and that refusal would be this fixture's, not the contract's.
+    fs.cpSync(path.join(treeRoot, 'test', 'tools'), path.join(dir, 'test', 'tools'), { recursive: true });
+    write(dir, 'checker-real/check-process-traces.mjs', fs.readFileSync(checkerFile, 'utf8'));
+    write(dir, 'src/base.c', `${header}// The program reads nothing and answers zero.\nint main(void) { return 0; }\n`);
+    // The map the moved-entry check reads. It is in the first commit, so the check has one to read
+    // and the pushed commit adds no file it has to judge: a missing map is the check's refusal, and
+    // that refusal would be this fixture's, not the contract's.
+    write(dir, 'test/selection/moved-entries.json', '{"entries": []}\n');
     execFileSync('git', ['init', '--quiet', '--initial-branch=main', dir], { encoding: 'utf8' });
-    // The push names a commit, and the hook reads the lines that commit adds.
     const inFixture = (...gitArgs) =>
         execFileSync('git', ['-C', dir, '-c', 'user.email=t@example.invalid', '-c', 'user.name=t', ...gitArgs], {
             encoding: 'utf8',
         });
     inFixture('add', '-A');
-    inFixture('commit', '--quiet', '-m', 'fixture');
+    inFixture('commit', '--quiet', '-m', 'the tree the push is based on');
+    // The published line, so a push that creates a ref has a base to be read against.
+    inFixture('update-ref', 'refs/remotes/origin/integration', inFixture('rev-parse', 'HEAD').trim());
+    // The one file the pushed commit adds: a member file with the header, so the checks that judge
+    // added files have something clean to read.
+    write(dir, 'src/clean.c', `${header}// A file the pushed commit adds: the checker reads it.\nint clean(void) { return 1; }\n`);
+    inFixture('add', '-A');
+    inFixture('commit', '--quiet', '-m', 'the pushed commit');
     const sha = inFixture('rev-parse', 'HEAD').trim();
     return { dir, recordPath, sha };
 }
@@ -220,8 +237,8 @@ function asKey(one, base) {
     return resolved.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 }
 
-function measure(hookSource, shell) {
-    const { dir, recordPath, sha } = buildFixture(hookSource, shell.sh);
+function measure(hookSource, sourceText, shell) {
+    const { dir, recordPath, sha } = buildFixture(hookSource, sourceText);
     const readings = { dir, recordPath, entries: [] };
     let removed = false;
     let removeError = '';
@@ -267,13 +284,17 @@ function measure(hookSource, shell) {
 // --- arguments ---------------------------------------------------------------------------------
 const argv = process.argv.slice(2);
 let hookPath = defaultHook;
+let sourcePath = defaultSource;
 for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--hook' && argv[i + 1]) {
         hookPath = path.resolve(argv[i + 1]);
         i += 1;
+    } else if (argv[i] === '--source' && argv[i + 1]) {
+        sourcePath = path.resolve(argv[i + 1]);
+        i += 1;
     } else {
         console.log(`hook-checker-contract: cannot read this argument: '${argv[i]}'`);
-        console.log('usage: node test/tools/hook-checker-contract.test.mjs [--hook <file>]');
+        console.log('usage: node test/tools/hook-checker-contract.test.mjs [--hook <file>] [--source <file>]');
         process.exit(2);
     }
 }
@@ -291,16 +312,33 @@ function cannotRead(reason) {
     process.exit(2);
 }
 
-// --- the two files this measures, and the interpreter ------------------------------------------
-console.log(`hook-checker-contract: reading ${hookPath}`);
+// --- the files this measures, and the interpreter ----------------------------------------------
+console.log(`hook-checker-contract: reading ${hookPath} and ${sourcePath}`);
 if (!fs.existsSync(hookPath)) cannotRead(`${hookPath} is not there`);
+if (!fs.existsSync(sourcePath)) cannotRead(`${sourcePath} is not there`);
 if (!fs.existsSync(checkerFile)) cannotRead(`the checker is not there (${checkerFile})`);
 const shell = gitShell();
 if (shell.reason) cannotRead(shell.reason);
+const hookSource = fs.readFileSync(hookPath, 'utf8');
+const sourceText = fs.readFileSync(sourcePath, 'utf8');
+
+// The wrapper's half of the contract, read before it is run: git executes this file, so this file
+// must hand the push on rather than hold a rule of its own. A wrapper that is the caller itself (the
+// shape it had while it held the loop) fails here, which is what the `--hook` control demonstrates.
+const hookBody = hookSource
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+check(
+    'the file git runs hands the push to the script that holds the rules',
+    hookBody.length === 1 && delegation.test(hookBody[0]),
+    `its body is ${hookBody.length} line(s): ${hookBody.slice(0, 3).join(' | ') || '(nothing)'} -- ` +
+        'the one line is `exec sh scripts/hooks/pre-push "$@"`',
+);
 
 let readings = null;
 try {
-    readings = measure(fs.readFileSync(hookPath, 'utf8'), shell);
+    readings = measure(hookSource, sourceText, shell);
 } catch (error) {
     cannotRead(`the fixture could not be read: ${error.message}`);
 }
