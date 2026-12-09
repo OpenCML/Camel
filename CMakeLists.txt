@@ -472,6 +472,7 @@ add_subdirectory(test/tools/oprecord)
 add_subdirectory(test/tools/facts)
 add_subdirectory(test/tools/installcheck)
 add_subdirectory(test/tools/unitcache)
+add_subdirectory(test/tools/child-cpu)
 camel_layout_append_catchall()
 
 # ---------------------------------------------------------------------------------------------

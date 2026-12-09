@@ -1,37 +1,32 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// Run one command and report the CPU time (user + system) the kernel charged to it and to every
-// process it waited for. This is the reading the runner's timeout margin is judged against: the
-// process's own CPU time, not the wall clock, by the rule on the shared
-// host (the rule (a)):
+// Run one command and report the CPU time (user + system) the kernel charged it and every process it
+// started. This is the reading the runner's timeout margin is judged against: the process tree's own
+// CPU time, not the wall clock, by the rule on the shared host (the rule (a)):
 //
 //   "改量 CPU 时间，不量墙钟。共享主机上的墙钟随负载漂移 ... 进程的 CPU 时间（用户态 + 内核态）基本
 //    不随负载变"
 //
-// Why this is a process of its own instead of the runner measuring its child directly: the only
-// reading Node can make of a child's CPU is the delta of `cutime` + `cstime` in /proc/self/stat
-// (fields 16 and 17), the CPU of every child this process has reaped -- the reading
-// test/tools/startup-cost.mjs, scripts/perf-gate.mjs and test/tools/para-speedup.mjs make of the
-// one child they each run. The plan runner reaps every test's child from one process, so its own
-// delta would charge one test's CPU to another. This wrapper reaps exactly one command, so its
-// delta is that test's CPU alone: the reading stays exact while the whole layer runs in parallel.
-//
-// The kernel folds a reaped child's CPU into its parent's `cutime`/`cstime`, and the fold is
-// recursive, so one reading covers the whole tree: for a `tool = "python"` test it is the driver
-// process and every `camel` process the driver waited for.
+// The reading itself is `camel-child-cpu`'s (`test/tools/child-cpu/main.cpp`): a job object's
+// accounting on Windows, the delta of `getrusage(RUSAGE_CHILDREN)` on Linux and macOS, the same
+// number in milliseconds on all three. This wrapper keeps the channel the runner reads: one JSON
+// line on file descriptor 3, opened by the runner as a fourth pipe, with the command's own standard
+// output and standard error untouched.
 //
 //   node test/tools/child-cpu.mjs -- <command> [args...]
 //
-// The reading is one JSON line on file descriptor 3 -- `cpu_ms`, `exit_code`, `signal`, `error`,
-// `reading` -- which the runner opens as a fourth pipe. The command's own standard output and
-// standard error are the runner's pipes, untouched, so a test's output and its assertions are
-// exactly what they were. A hand run has no fourth pipe: the same line then goes to standard error
-// under the `child-cpu:` prefix, so the number is never lost.
+// Why the figure is not read here: a node process can read its children's CPU only as the delta of
+// `cutime` + `cstime` in /proc/self/stat, a file no platform but Linux has. The read lives in a
+// program of its own so that the same judgement is possible on every platform and the figure is the
+// same one on the host the gate runs on. That program writes its report to a file (`--report`)
+// rather than to a descriptor, because a native process on Windows is given descriptors 0, 1 and 2
+// and nothing else.
 //
-// A platform that cannot read a child's CPU time (no /proc/self/stat) reports `cpu_ms: null` with
-// the reason in `reading`; the runner fails a test whose margin has no reading, because a margin
-// the runner cannot read is not a bound.
+// A reading that cannot be made is `cpu_ms: null` with the tool's own words in `reading`; the runner
+// fails a test whose margin has no reading, because a margin the runner cannot read is not a bound.
+// `CAMEL_CHILD_CPU_TOOL` names another tool: the self-checks use it to ask what happens where the
+// reading is refused.
 //
 // The command's exit status is this process's status: a signal that killed the command is raised
 // against this process too, so the test's record keeps the command's own `signal` and not this
@@ -39,31 +34,22 @@
 
 import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-// /proc/<pid>/stat reports in USER_HZ ticks, 100 on every Linux architecture, the same number
-// scripts/perf-gate.mjs and test/tools/startup-cost.mjs divide the same two fields by.
-const CLOCK_TICKS = 100
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const REPO_ROOT = path.dirname(HERE)
 
-/**
- * The CPU seconds of every child this process has reaped so far, or a reason it cannot be read.
- * `/proc/self/stat` puts the executable's name in parentheses in field 2, and that name may hold
- * spaces and parentheses of its own; the fields after the last ')' are the fixed ones, so `cutime`
- * (field 16) is index 13 there and `cstime` (field 17) is index 14.
- */
-function childrenCpuSeconds() {
-    let text
-    try {
-        text = fs.readFileSync('/proc/self/stat', 'utf8')
-    } catch (error) {
-        return { seconds: null, reason: `no /proc/self/stat (${error.code || error.message})` }
-    }
-    const fields = text.slice(text.lastIndexOf(')') + 2).split(' ')
-    const cutime = Number(fields[13])
-    const cstime = Number(fields[14])
-    if (!Number.isFinite(cutime) || !Number.isFinite(cstime)) {
-        return { seconds: null, reason: '/proc/self/stat has no cutime/cstime fields' }
-    }
-    return { seconds: (cutime + cstime) / CLOCK_TICKS, reason: null }
+/** The tool that makes the reading: `CAMEL_CHILD_CPU_TOOL`, else the install's bin, else this tree. */
+function toolPath() {
+    if (process.env.CAMEL_CHILD_CPU_TOOL) return process.env.CAMEL_CHILD_CPU_TOOL
+    const home = process.env.CAMEL_HOME || path.join(REPO_ROOT, 'out', 'latest')
+    return path.join(
+        home,
+        'bin',
+        process.platform === 'win32' ? 'camel-child-cpu.exe' : 'camel-child-cpu'
+    )
 }
 
 /** The reading, on file descriptor 3 when the runner opened it, on standard error otherwise. */
@@ -76,37 +62,86 @@ function writeReport(report) {
     }
 }
 
+/** The JSON line the tool wrote, or the reason there is none. */
+function readToolReport(file, outcome) {
+    let text
+    try {
+        text = fs.readFileSync(file, 'utf8')
+    } catch (error) {
+        const said = String(outcome.stderr || '')
+            .trim()
+            .split('\n')
+            .filter(Boolean)
+            .pop()
+        return {
+            cpuMs: null,
+            reading: said
+                ? `the reading tool wrote no report (${error.code || error.message}): ${said}`
+                : `the reading tool wrote no report (${error.code || error.message})`,
+            timedOut: null,
+        }
+    }
+    try {
+        const report = JSON.parse(text.trim())
+        return {
+            cpuMs: Number.isFinite(report.cpu_ms) ? report.cpu_ms : null,
+            reading: Number.isFinite(report.cpu_ms)
+                ? null
+                : report.reading || 'the reading tool reported no CPU figure',
+            timedOut: report.timed_out ?? null,
+        }
+    } catch (error) {
+        // Half a line is what a killed tool leaves behind; it is a reason, not a zero.
+        return {
+            cpuMs: null,
+            reading: `the reading tool's report is not JSON (${error.message}): ${text.slice(0, 120)}`,
+            timedOut: null,
+        }
+    }
+}
+
 const separator = process.argv.indexOf('--')
 if (separator < 0 || separator + 1 >= process.argv.length) {
     console.error('child-cpu: usage: node test/tools/child-cpu.mjs -- <command> [args...]')
     process.exit(2)
 }
 const argv = process.argv.slice(separator + 1)
-const before = childrenCpuSeconds()
+const tool = toolPath()
+const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'child-cpu-'))
+const reportFile = path.join(directory, 'report.json')
 // Standard streams are inherited: the command's output goes to the runner's own pipes unchanged.
 // File descriptor 3 is not inherited but pointed at /dev/null, so nothing the command starts can
 // write into the report pipe or keep its read end open after this wrapper exits.
-const proc = spawnSync(argv[0], argv.slice(1), { stdio: ['inherit', 'inherit', 'inherit', 'ignore'] })
-const after = childrenCpuSeconds()
-
-const cpuMs = before.seconds === null || after.seconds === null
-    ? null
-    : (after.seconds - before.seconds) * 1000
+const proc = spawnSync(tool, ['--report', reportFile, '--', ...argv], {
+    stdio: ['inherit', 'inherit', 'pipe', 'ignore'],
+})
+const reading = readToolReport(reportFile, proc)
+try {
+    fs.rmSync(directory, { recursive: true, force: true })
+} catch {
+    /* the report is read; a temporary directory left behind is not a reading */
+}
 
 writeReport({
-    cpu_ms: cpuMs,
+    cpu_ms: reading.cpuMs,
     exit_code: typeof proc.status === 'number' ? proc.status : null,
     signal: proc.signal ?? null,
     error: proc.error ? proc.error.message : null,
-    reading: cpuMs === null ? after.reason || before.reason : null,
+    reading:
+        reading.reading ||
+        (proc.error ? `cannot start the reading tool ${tool}: ${proc.error.message}` : null),
+    timed_out: reading.timedOut,
 })
 if (proc.error) {
-    // The child never existed: the runner's log keeps the reason, and the exit status below is
-    // this wrapper's own (127: nothing ran).
-    console.error(`child-cpu: cannot run ${argv[0]}: ${proc.error.message}`)
+    // The tool never existed: the runner's log keeps the reason, and the exit status below is this
+    // wrapper's own (127: nothing ran).
+    console.error(`child-cpu: cannot run ${tool}: ${proc.error.message}`)
+} else if (proc.stderr) {
+    process.stderr.write(proc.stderr)
 }
 if (proc.signal) {
-    // Die of the same signal as the command, so the runner's record names the command's end.
+    // Die of the same signal as the tool, which died of the same signal as the command: the runner's
+    // record names the command's own end.
     try {
         process.kill(process.pid, proc.signal)
     } catch {

@@ -1485,3 +1485,14 @@ expect_exit = 0
 expect_stdout_contains = ["fvm-stats-write: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 180000
+[[tests]]
+name = "selfchecks.child_cpu"
+tier = "slow"
+desc = "`test/tools/child-cpu.test.mjs`: the reading a case's timeout margin is judged on, and the kill that ends a case's tree -- a grandchild's CPU is in the figure whether or not its parent burned CPU, a timeout leaves no process of the tree behind (the process table before and after the bound are printed as read, and the pid is gone between them), a report that cannot be written is exit 2 with the reason on stderr rather than a zero, and `--self-check` answers the host question in one JSON line with the mechanism named."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/child-cpu.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+timeout_ms = 180000

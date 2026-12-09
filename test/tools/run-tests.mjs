@@ -45,20 +45,69 @@ const VARS_PATH = path.join(TEST_ROOT, 'vars.toml')
 // process tree and reports the CPU time the kernel charged it on file descriptor 3 (its header
 // has the why; the rule it implements is quoted where the reading is judged, in runOneTest).
 const CHILD_CPU_TOOL = path.join(TOOLS_ROOT, 'child-cpu.mjs')
+// The program that makes the reading the wrapper forwards: a job object's accounting on Windows, the
+// delta of `getrusage(RUSAGE_CHILDREN)` on Linux and macOS (test/tools/child-cpu/main.cpp). It is
+// built with the rest of the tree and collected into the install's `bin`, like the other tools the
+// tests start.
+const CHILD_CPU_READER = path.join(
+    process.env.CAMEL_HOME || path.join(path.dirname(TEST_ROOT), 'out', 'latest'),
+    'bin',
+    process.platform === 'win32' ? 'camel-child-cpu.exe' : 'camel-child-cpu'
+)
 // Which run owns the `[TREE]` verdict, read once at load so that marking the children below cannot
 // be mistaken for this run's own role (test/tools/tree-guard.mjs#treeGuardRole): the outermost run
 // judges, and a run started inside it defers.
 const TREE_ROLE = treeGuardRole(process.env)
-// Whether this host's kernel can report the CPU time of a process tree at all: the reading
-// test/tools/child-cpu.mjs makes is `cutime` + `cstime` of /proc/self/stat, which no other platform
-// has. Where it exists the wrapper runs for every test and the margin rule is judged on CPU time;
-// where it does not (a Windows or macOS developer machine) the wrapper cannot report a figure
+// Whether this host can report the CPU time of a process tree at all, asked of the one program that
+// makes the reading (`--self-check`, one JSON line: `readable`, `reason`, `accounting`). Where it
+// says yes the wrapper runs for every test and the margin rule is judged on CPU time; where it says
+// no -- no such program, or a mechanism the host refuses -- the wrapper cannot report a figure
 // either, so it is not started for the tests that do not ask for one and the margin rule is skipped
-// with that reason -- never read off the wall clock, which there measures the host's load as much
-// as the test's work -- and the run says so, once, and again with its count at the end. The shared
-// host the gate runs on is Linux, so the skip never decides a gate. What no platform loses is the
-// timeout itself: runProcess kills a child at its `timeout_ms` whatever this rule can read.
-const CAN_READ_CHILD_CPU = fs.existsSync('/proc/self/stat')
+// with the program's own reason, never read off the wall clock, which on a shared host measures the
+// host's load as much as the test's work. The run says so, once, and again with its count at the
+// end. What no platform loses is the timeout itself: runProcess kills a child at its `timeout_ms`
+// whatever this rule can read.
+const CHILD_CPU_PROBE = probeChildCpu()
+const CAN_READ_CHILD_CPU = CHILD_CPU_PROBE.readable
+const CHILD_CPU_ABSENT_REASON = CHILD_CPU_PROBE.reason
+
+/**
+ * Asks `camel-child-cpu --self-check` whether a child tree's CPU time can be read here. A missing
+ * program, one that cannot run, and one that answers `readable: false` are the same answer with
+ * different words: the words are the program's `reason`, which the run repeats rather than writing
+ * a sentence of its own about a mechanism it did not ask.
+ */
+function probeChildCpu() {
+    let answer
+    try {
+        answer = spawnSync(CHILD_CPU_READER, ['--self-check'], { encoding: 'utf8', timeout: 60_000 })
+    } catch (error) {
+        return { readable: false, reason: `cannot run ${CHILD_CPU_READER}: ${error.message}` }
+    }
+    if (answer.error) {
+        return { readable: false, reason: `cannot run ${CHILD_CPU_READER}: ${answer.error.message}` }
+    }
+    const line = String(answer.stdout || '')
+        .split('\n')
+        .map((entry) => entry.trim())
+        .filter(Boolean)
+        .pop()
+    if (!line) {
+        return {
+            readable: false,
+            reason: `${CHILD_CPU_READER} --self-check printed nothing (exit ${answer.status}): ${(
+                answer.stderr || ''
+            ).trim()}`,
+        }
+    }
+    try {
+        const parsed = JSON.parse(line)
+        if (parsed.readable === true) return { readable: true, reason: null }
+        return { readable: false, reason: parsed.reason || `${line}` }
+    } catch (error) {
+        return { readable: false, reason: `${line} is not JSON (${error.message})` }
+    }
+}
 // Where a run's record goes. `test/results` unless CAMEL_TEST_RESULTS_ROOT names another tree: a
 // check that has to assert what the retention kept drives two real runs into a scratch tree
 // (test/cases/tools/retention/retention.mjs), and the tree it prunes is the one it writes.
@@ -1146,8 +1195,8 @@ export function isRedStatus(status) {
 export const CPU_READING_WRAPPED =
     'process-tree CPU time (user + system) the kernel charged this test, read by test/tools/child-cpu.mjs'
 export const CPU_READING_ABSENT =
-    'absent: this platform reports no per-process CPU time (there is no /proc/self/stat), and the ' +
-    'runner starts no process to invent one'
+    'absent: this host cannot report a process tree\'s CPU time (see the run\'s own note and ' +
+    'test/tools/child-cpu/main.cpp), and the runner judged no margin on the wall clock instead'
 
 /**
  * One case's CPU cost, as its record carries it. Three shapes, kept apart so that a later reader
@@ -4210,9 +4259,15 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // src/tools/camel-cli/cpu_report.cpp), so it starts directly instead of under a second node process,
     // which cost about as much as the small cases themselves. A program that ends on a signal reports
     // nothing; such a case has no CPU figure and its timeout margin is not judged.
-    const reportsItself = CAN_READ_CHILD_CPU && toolName === 'camel'
+    const reportsItself = CAN_READ_CHILD_CPU && toolName === 'camel' && !IS_WINDOWS
     const wrapForCpu = CAN_READ_CHILD_CPU && !reportsItself
     if (reportsItself) env.CAMEL_CPU_REPORT_FD = '3'
+    // The wrapper is told which program to ask, rather than looked up beside the install under test:
+    // the reading is a property of this host, and a case may name an install that holds no reader at
+    // all -- a self-check's fixture install does exactly that (`golden-scope.test.mjs` names an empty
+    // `camel` stand-in), and a wrapper that looked beside it would find no tool and report no figure.
+    // `CAMEL_CHILD_CPU_TOOL` is the wrapper's own override (test/tools/child-cpu.mjs#toolPath).
+    if (wrapForCpu) env.CAMEL_CHILD_CPU_TOOL = CHILD_CPU_READER
     // The compiler's thread count is a command-line option, not an environment variable
     // (`src/tools/camel-cli/config.cpp`: `-t/--threads`, `Run::maxThreads`), so a plan that wants
     // more than one core writes it there, at `${cores}`. The runner does not insert it: `camel
@@ -7512,10 +7567,12 @@ async function main() {
     }
     if (!CAN_READ_CHILD_CPU) {
         // Said once, and only where it changes what the run means: on this host no test's timeout
-        // margin is judged, because the kernel offers no CPU figure and the wall clock is not a
-        // reading of the test's work. The timeout itself is still the child's own bound.
+        // margin is judged, because the program that makes the reading says it cannot and the wall
+        // clock is not a reading of the test's work. Its own words are quoted rather than a sentence
+        // about a mechanism the runner did not ask. The timeout itself is still the child's own
+        // bound.
         console.log(
-            `${COLORS.yellow}[WARN]${COLORS.reset} no /proc/self/stat here: a test's timeout margin is ` +
+            `${COLORS.yellow}[WARN]${COLORS.reset} ${CHILD_CPU_ABSENT_REASON}: a test's timeout margin is ` +
                 `${NO_CPU_TIME_SKIP} on this host (the shared host judges it on CPU time); a test that ` +
                 `runs past its timeout still fails, and this rule only asks whether a passing test left room`
         )
