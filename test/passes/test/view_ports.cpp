@@ -98,6 +98,12 @@ ViewPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     size_t edgesCompared  = 0;
     size_t regionsCompared = 0;
     size_t columnsDiffer  = 0;
+    // The kind answers taken together: a reader that must tell a node from a place that holds none
+    // asks `kindOfNode` once, and that answer is present exactly where `contains` says the place
+    // holds a node, and equal to `kindOf` there. `absent` counts the places the face refused, so a
+    // walk that refused none cannot read as agreement about them.
+    size_t kindCompared = 0;
+    size_t absent       = 0;
     const auto note = [&](bool same, size_t &count) {
         ++count;
         if (!same) {
@@ -155,6 +161,14 @@ ViewPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &o
                 edgesCompared);
         }
         for (camel::runtime::gc_node_ref_t ref = 0; ref < target->nodeCount(); ++ref) {
+            const bool held   = view.contains(ref);
+            const auto kindAt = view.kindOfNode(ref);
+            note(held == kindAt.has_value(), kindCompared);
+            if (kindAt.has_value()) {
+                note(*kindAt == view.kindOf(ref), kindCompared);
+            } else {
+                ++absent;
+            }
             if (target->node(ref) == nullptr) {
                 continue;
             }
@@ -205,6 +219,8 @@ ViewPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     // The columns, the wait and the two side tables, with the counts printed for the same reason:
     // `regions` and `edges` are per graph and the rest are per node, and a comparison that reached
     // nothing must not read as agreement.
+    os << "[VK] agree=" << (columnsDiffer == 0 ? 1 : 0) << " kind=" << kindCompared
+       << " absent=" << absent << "\n";
     os << "[VW] agree=" << (columnsDiffer == 0 ? 1 : 0) << " attrs=" << attrsCompared
        << " perms=" << permsCompared << " wait=" << waitsCompared << " users=" << succsCompared
        << " edges=" << edgesCompared << " regions=" << regionsCompared << "\n";

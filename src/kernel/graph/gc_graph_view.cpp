@@ -147,6 +147,14 @@ NodeKind FrozenGraphAdapter::kindOf(NodeRef ref) const {
     return viewKind(node == nullptr ? GCNodeKind::Dead : node->kind);
 }
 
+std::optional<NodeKind> FrozenGraphAdapter::kindOfNode(NodeRef ref) const {
+    const GCNode *node = graph_.node(static_cast<camel::runtime::gc_node_ref_t>(ref));
+    if (!viewHasNode(node)) {
+        return std::nullopt;
+    }
+    return viewKind(node->kind);
+}
+
 const camel::core::type::Type *FrozenGraphAdapter::typeOf(NodeRef ref) const {
     const GCNode *node = graph_.node(static_cast<camel::runtime::gc_node_ref_t>(ref));
     // The record's type is the node's one type, and it is complete: the encoder folds the type a
