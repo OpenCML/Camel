@@ -1,0 +1,20 @@
+// A range held in a variable is a value the program names, not the interval a `for` head writes
+// (design principles 4.2): walking it asks the type for the stream `operator for` answers, so the
+// loop is the stream loop and no counted form is written. The two spellings walk the same integers
+// and answer the same number, so the difference is the form and not the value: the counted form is
+// the interval's two ends in the graph, and the ends of a value are not in the loop's head.
+
+func byValue(n: int) => int {
+    let r: Range = 0 .. n
+    return loop s = 0 for i in r do s + i
+}
+
+func byInterval(n: int) => int {
+    return loop s = 0 for i in 0 .. n do s + i
+}
+
+func main() => int sync {
+    println(byValue(5))
+    println(byInterval(5))
+    return 0
+}
