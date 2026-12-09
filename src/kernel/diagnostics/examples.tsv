@@ -185,7 +185,7 @@ SemanticDiag::ModuleValueCycle	test/cases/compile/module_load/value_cycle.cml
 SemanticDiag::NativeDeclarationForeignOperator	test/cases/compile/native/foreign_operator.cml
 SemanticDiag::NativeDeclarationIncomplete	test/cases/compile/native/incomplete.cml
 SemanticDiag::NativeDeclarationNotLoaded	test/cases/compile/native/missing.cml
-SemanticDiag::NativeDeclarationOverlap	test/cases/compile/native/overlap.cml
+SemanticDiag::NativeDeclarationOverlap	test/cases/compile/native/when_arms_disjoint.cml
 SemanticDiag::NativeResourceMismatch	test/cases/effects/native_clause_wrong.cml
 SemanticDiag::NativeTypeNotProvided	test/cases/compile/native_types/not_provided.cml
 SemanticDiag::NativeValueMismatch	test/cases/modules/math_kernels/err_value_type/math.cml
@@ -296,6 +296,7 @@ SemanticDiag::UnresolvedTypeReference	test/cases/compile/array_alias/bare_tensor
 SemanticDiag::UnusedAssignedValue	test/cases/compile/var/unused_assigned_value.cml
 SemanticDiag::UnusedFallibleValue	test/cases/compile/unused_values/fallible_sync.cml
 SemanticDiag::UnusedPureResult	test/cases/compile/var_closure/err_discarded_result_of_a_captured_name.cml
+SemanticDiag::UnusedWait	test/cases/effects/unused_wait_warns.cml
 SemanticDiag::UsesPromiseViolated	test/cases/effects/err_promise_through_parameter.cml
 SemanticDiag::ValueWhereTypeRequired	test/cases/compile/constas/err_constas_type_value_as_type.cml
 SemanticDiag::VarArgumentSameRoot	test/cases/compile/var_writeback/duplicate_root_refused.cml
