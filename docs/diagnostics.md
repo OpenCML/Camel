@@ -9923,17 +9923,10 @@ A declaration that carries '#{2}' says its implementation's result may change wi
 **Example** (`test/cases/compile/tags/nondeterministic_needs_grant.cml`, run as `camel test/cases/compile/tags/nondeterministic_needs_grant.cml`)
 
 ```camel
-#op(':op/sub_l')
-#nondeterministic
-func sub_kernel(a: int, b: int) => int
-
-#impl(sub_kernel)
-export func flipped(a: int, b: int) => int {
-    return a + b
-}
+import { nondeterministic_sub } from test_support
 
 func main() sync {
-    let value = flipped(19, 23)
+    let value = nondeterministic_sub(19, 23)
     'ungranted={}'->format<value>->println
 }
 ```
