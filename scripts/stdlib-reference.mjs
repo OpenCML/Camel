@@ -75,6 +75,7 @@ import { fileURLToPath } from 'url'
 import { refuseInstallNotOfThisTree } from './install-stamp.mjs'
 // The one default for the install a tool measures with no `--camel`: this tree's `out/latest`.
 import { defaultCamel } from '../test/tools/camel-arg.mjs'
+import { loadCompilerTags, refusedOnFunction } from './lib/compiler-tags.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 // The library, in any of the three layouts the tree has had. After the move it is
@@ -1003,9 +1004,13 @@ function readDeclarations(file, module, options = {}) {
                 // signatures/<module>.cml`, beside `#op('module:function')`). The page does not
                 // render the tag; what it records is the declaration and its doc comment.
             } else if (module.kind === 'cpp') {
-                // A signature file writes `#op(...)` or the language's `#macro` and nothing else:
-                // another tag there is a typo, not a declaration.
-                throw new Error(`${path.basename(file)}:${i + 1}: unknown tag on a declaration`)
+                // Any other tag a signature file carries is one the compiler registers for a
+                // function (`#nondeterministic`, `#strict`, ...): the compiler's own tag table
+                // decides, and the page does not render it. A name the table lacks is a typo.
+                const refused = refusedOnFunction(compilerTags(), trimmed)
+                if (refused.length > 0) {
+                    throw new Error(`${path.basename(file)}:${i + 1}: unknown tag on a declaration: ${refused.map((r) => r.reason).join('; ')}`)
+                }
             }
             continue
         }
@@ -2270,6 +2275,18 @@ function registeredByModule(operators) {
     }
     return table
 }
+// The tags the compiler registers, read once from `camel inspect --tags` the first time a signature
+// file carries a tag this page does not handle itself. A compiler that cannot be run fails the read
+// with the reason; there is no list of tags kept here.
+let compilerTagTable = null
+function compilerTags() {
+    if (compilerTagTable === null) {
+        const exe = thisTreeCamel('--tags')
+        compilerTagTable = loadCompilerTags({ exe, probe: PROBE, env: installEnvironment(exe) })
+    }
+    return compilerTagTable
+}
+
 function registeredOperators() {
     const exe = thisTreeCamel('--verify-ops')
     const run = spawnSync(exe, ['inspect', '--ops', PROBE], {

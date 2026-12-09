@@ -25,7 +25,7 @@ assert(text === '7', JSON.stringify(text))
 
 [[tests]]
 name = "decl.tags"
-desc = "`camel inspect --tags` prints the declaration of every tag (its positions, parameters and readers), and, for each declaration a tag was written on, the facts it carries: a function, a type and a field (`Bits.0`); a tag of `on nodes` is not on the declaration of its function."
+desc = "`camel inspect --tags` prints the tags of the core (`standard tags:`, which is the table a tool reads to know what a declaration may carry), then the declaration of every tag of the program (its positions, parameters and readers), and, for each declaration a tag was written on, the facts it carries: a function, a type and a field (`Bits.0`); a tag of `on nodes` is not on the declaration of its function."
 kind = "behavior"
 case = "../../../cases/compile/tags/decl.cml"
 args = ["inspect", "--tags", "${case}"]
@@ -34,6 +34,10 @@ verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
 for (const line of [
+  'standard tags:',
+  '  nondeterministic on nodes',
+  '  strict on func, nodes',
+  '  op on func<uri: string>',
   'decl::kernel on nodes',
   'decl::fast on func, nodes',
   'decl::readable on func',

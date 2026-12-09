@@ -622,6 +622,7 @@ int runCommand(int argc, char *argv[]) {
                 // What the program declares as tags, and the facts written on its declarations
                 // and fields (design principles 6.2). The `on nodes` facts are node attributes,
                 // shown by the graph dumps (`attrs=`).
+                camel::core::tag::dumpStandard(os);
                 auto modules = ctx->allUserModules();
                 for (const auto &module : modules) {
                     camel::core::tag::dump(*module, os);

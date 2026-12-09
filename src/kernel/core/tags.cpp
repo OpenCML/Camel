@@ -50,6 +50,13 @@ Registry &registry() {
     return r;
 }
 
+// The tags declareStandardTags registered: the names of the core, which `camel inspect --tags`
+// lists apart from what a program's modules declare.
+std::vector<TagId> &standardTagIds() {
+    static std::vector<TagId> ids;
+    return ids;
+}
+
 std::string qualified(std::string_view module, std::string_view ident) {
     if (module.empty()) {
         return std::string(ident);
@@ -62,14 +69,16 @@ std::string qualified(std::string_view module, std::string_view ident) {
 void declareStandardTags() {
     static std::once_flag once;
     std::call_once(once, [] {
-        const auto add = [](const char *name, sem::PermissionMask permission, Positions on) {
-            Decl decl;
-            decl.name       = name;
-            decl.ident      = name;
-            decl.on         = on;
-            decl.permission = permission;
-            declare(std::move(decl));
-        };
+        std::vector<TagId> &standard = standardTagIds();
+        const auto add =
+            [&standard](const char *name, sem::PermissionMask permission, Positions on) {
+                Decl decl;
+                decl.name       = name;
+                decl.ident      = name;
+                decl.on         = on;
+                decl.permission = permission;
+                standard.push_back(declare(std::move(decl)));
+            };
         const Positions on = Nodes;
         add("reassociate", sem::kReassociate, on);
         add("contract", sem::kContract, on);
@@ -95,7 +104,7 @@ void declareStandardTags() {
             Reference("no_infs"),
             Reference("no_signed_zeros"),
             Reference("flush_subnormals")};
-        declare(std::move(finite));
+        standard.push_back(declare(std::move(finite)));
         // `strict` (design principles 7.4): the function or block it marks uses no permission at
         // all, the default grants of 7.3 included. It is a tag, not a permission: it grants no
         // bit, and it is the one tag whose meaning is that the effective set is empty (see
@@ -104,7 +113,7 @@ void declareStandardTags() {
         strict.name  = "strict";
         strict.ident = "strict";
         strict.on    = static_cast<Positions>(Func | Nodes);
-        declare(std::move(strict));
+        standard.push_back(declare(std::move(strict)));
         // `op`, written before a body-less declaration: the URI of the operator the declaration
         // is, when the operator's name is not the declaration's. A name that follows the
         // convention (`bytes:size` for `size` of `bytes`) needs no tag (design principles 6.4;
@@ -114,7 +123,7 @@ void declareStandardTags() {
         op.ident  = "op";
         op.on     = Func;
         op.params = {{"uri", "string"}};
-        declare(std::move(op));
+        standard.push_back(declare(std::move(op)));
 
         // `impl<f>` (design principles 10.4): the Camel body of the function is its semantics,
         // and the body-less declaration `f` of the same module is the operator that runs it.
@@ -129,7 +138,7 @@ void declareStandardTags() {
         impl.names        = true;
         impl.namesAreTags = false;
         impl.params       = {{"kernel", "string"}};
-        declare(std::move(impl));
+        standard.push_back(declare(std::move(impl)));
 
         // `macro` (design principles 8): the function may be evaluated ahead of time by the
         // `std::macro` pass, which materialises the result as a constant of the graph. It is a
@@ -139,7 +148,7 @@ void declareStandardTags() {
         macro.name  = "macro";
         macro.ident = "macro";
         macro.on    = Func;
-        declare(std::move(macro));
+        standard.push_back(declare(std::move(macro)));
 
         // `#independent` on a function: its elements do not depend on each other (design
         // principles 3.6), so a scheduler may run its element calls at once. The fact is on
@@ -148,7 +157,7 @@ void declareStandardTags() {
         independent.name  = "independent";
         independent.ident = "independent";
         independent.on    = Func;
-        declare(std::move(independent));
+        standard.push_back(declare(std::move(independent)));
 
         // `#jit` on a function (the jit-compile plan): its calls are what the `jit::compile` pass
         // replaces with `jit:exec` nodes, which run the function's machine code compiled by the
@@ -161,7 +170,7 @@ void declareStandardTags() {
         jit.name   = "jit";
         jit.ident  = "jit";
         jit.on     = Func;
-        declare(std::move(jit));
+        standard.push_back(declare(std::move(jit)));
 
         // `#recompute` on a function (design principles 9.9): a call of it stores no residual
         // across a derivative's cut and is computed again on the backward pass from what the cut
@@ -172,7 +181,7 @@ void declareStandardTags() {
         recompute.name  = "recompute";
         recompute.ident = "recompute";
         recompute.on    = Func;
-        declare(std::move(recompute));
+        standard.push_back(declare(std::move(recompute)));
 
         // `#resource` on a type declaration (design effects plan 3.1): a value of the type is a
         // handle, one resource per value, named by the declaration. It is a standard tag, so a
@@ -192,7 +201,7 @@ void declareStandardTags() {
         resource.ident = "resource";
         resource.on    = Type;
         resource.key   = resourceKey;
-        declare(std::move(resource));
+        standard.push_back(declare(std::move(resource)));
 
         // The one placement fact (design principles 13.4, docs/design/gpu/README.cn.md 2.1): a
         // Symbol, `gpu` or `cpu`. Two labels write it, so a consumer reads one key whichever
@@ -226,7 +235,7 @@ void declareStandardTags() {
         gpu.on     = static_cast<Positions>(Func | Nodes | Module);
         gpu.key    = placement;
         gpu.value  = placementValue("gpu");
-        declare(std::move(gpu));
+        standard.push_back(declare(std::move(gpu)));
 
         // `#cpu`: the same placement fact with the other value. It says where the code is to
         // run, not that it must not use a device; no pass decides by it yet. Written as a
@@ -237,7 +246,7 @@ void declareStandardTags() {
         cpu.on     = static_cast<Positions>(Func | Nodes | Module);
         cpu.key    = placement;
         cpu.value  = placementValue("cpu");
-        declare(std::move(cpu));
+        standard.push_back(declare(std::move(cpu)));
     });
 }
 
@@ -697,42 +706,60 @@ void attachToField(
     module.setFieldTags(typeName, index, tags);
 }
 
+namespace {
+
+// One tag's line: its name, the positions it allows, its group members and its parameters.
+void dumpDecl(const Decl *decl, std::ostream &os) {
+    os << "  " << decl->name << " on ";
+    bool first = true;
+    for (const Position position : {Func, Type, Field, Nodes, Param}) {
+        if ((decl->on & position) == 0) {
+            continue;
+        }
+        os << (first ? "" : ", ") << positionName(position);
+        first = false;
+    }
+    if (decl->isGroup()) {
+        os << " = [";
+        for (size_t i = 0; i < decl->aliases.size(); ++i) {
+            os << (i == 0 ? "" : ", ") << decl->aliases[i].toString();
+        }
+        os << "]";
+    }
+    if (!decl->params.empty()) {
+        os << "<";
+        for (size_t i = 0; i < decl->params.size(); ++i) {
+            os << (i == 0 ? "" : ", ") << decl->params[i].name << ": " << decl->params[i].type;
+        }
+        os << ">";
+    }
+    os << "
+";
+}
+
+} // namespace
+
+void dumpStandard(std::ostream &os) {
+    declareStandardTags();
+    os << "standard tags:
+";
+    for (const TagId id : standardTagIds()) {
+        if (const Decl *decl = get(id); decl != nullptr) {
+            dumpDecl(decl, os);
+        }
+    }
+}
+
 void dump(const module::Module &module, std::ostream &os) {
     if (module.declaredTags().empty()) {
         return;
     }
-    os << "tags of " << module.name() << ":\n";
+    os << "tags of " << module.name() << ":
+";
     for (const auto &[written, id] : module.declaredTags()) {
-        const Decl *decl = get(static_cast<TagId>(id));
-        if (decl == nullptr) {
-            continue;
+        if (const Decl *decl = get(static_cast<TagId>(id)); decl != nullptr) {
+            dumpDecl(decl, os);
         }
-        os << "  " << decl->name << " on ";
-        bool first = true;
-        for (const Position position :
-             {Func, Type, Field, Nodes, Param}) {
-            if ((decl->on & position) == 0) {
-                continue;
-            }
-            os << (first ? "" : ", ") << positionName(position);
-            first = false;
-        }
-        if (decl->isGroup()) {
-            os << " = [";
-            for (size_t i = 0; i < decl->aliases.size(); ++i) {
-                os << (i == 0 ? "" : ", ") << decl->aliases[i].toString();
-            }
-            os << "]";
-        }
-        if (!decl->params.empty()) {
-            os << "<";
-            for (size_t i = 0; i < decl->params.size(); ++i) {
-                os << (i == 0 ? "" : ", ") << decl->params[i].name << ": "
-                   << decl->params[i].type;
-            }
-            os << ">";
-        }
-        os << "\n";
     }
     for (const auto &[name, overloads] : module.declarationTagSets()) {
         for (const auto &[signature, facts] : overloads) {
@@ -740,11 +767,13 @@ void dump(const module::Module &module, std::ostream &os) {
             if (!signature.empty()) {
                 os << "<" << signature << ">";
             }
-            os << " : " << attr::text(facts) << "\n";
+            os << " : " << attr::text(facts) << "
+";
         }
     }
     for (const auto &[field, facts] : module.fieldTagSets()) {
-        os << "  " << field.first << "." << field.second << " : " << attr::text(facts) << "\n";
+        os << "  " << field.first << "." << field.second << " : " << attr::text(facts) << "
+";
     }
 }
 
