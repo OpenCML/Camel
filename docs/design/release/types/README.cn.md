@@ -7,6 +7,7 @@
 | 本页 | 为什么、关键设计一览、类型的身份、实现的形态、与相邻主题的接口 |
 | [generics.cn.md](generics.cn.md) | 泛型函数：声明与推断、适用条件、实例与实例的键、名字查找、递归、泛型函数作为值 |
 | [structure.cn.md](structure.cn.md) | 按类型的结构展开（`match type`、`static for`、推导式、可变元数）与类型函数（写法、原语、函数类型的拆拼） |
+| [functions.cn.md](functions.cn.md) | 函数与参数的写法：`with` 参数与普通参数、默认值与具名实参、返回类型、lambda、适用条件 `when`、管道调用 |
 
 ## 1. 为什么
 
