@@ -1,60 +1,10 @@
-# 201 failed in this layer; 5 taken in as known; 196 left in this table
+# 147 failed in this layer; 5 taken in as known; 142 left in this table
 # plan	test	class	evidence
 compile.collections	err_put_value	assertion	output does not contain '<:coll/map_put>: <key: K, value: V> (m: Map<K, V>) => Map<K, V>'
 compile.collections	err_subscript_key	assertion	output does not contain '<:coll/map_idx>: (m: Map<K, V>, key: K) => V?'
 compile.diag_render	render.sem_generic_instance	assertion	snapshot differs from golden
 compile.function_values	operator_name_has_a_graph	assertion	stdout does not contain 'type="CALL", value_type="int"'
-compile.impl	impl.disagreement.fvm	exit	expected exit 0, got exit 1
-compile.impl	impl.disagreement.jit	exit	expected exit 0, got exit 1
-compile.impl	impl.disagreement.nvm	exit	expected exit 0, got exit 1
-compile.impl	impl.disagreement.paths	exit	expected exit 0, got exit 1
-compile.impl	impl.disagreement.prl	exit	expected exit 0, got exit 1
-compile.impl	impl.foreign_kernel	assertion	output does not contain 'The '#impl' tag of 'first' names 'at', which another module declares.'
-compile.impl	impl.generic_executor.fvm	exit	expected exit 0, got exit 1
-compile.impl	impl.generic_executor.jit	exit	expected exit 0, got exit 1
-compile.impl	impl.generic_executor.nvm	exit	expected exit 0, got exit 1
-compile.impl	impl.generic_executor.paths	exit	expected exit 0, got exit 1
-compile.impl	impl.generic_executor.prl	exit	expected exit 0, got exit 1
-compile.impl	impl.grad.body.fvm	exit	expected exit 0, got exit 1
-compile.impl	impl.grad.body.gir	exit	expected exit 0, got exit 1
-compile.impl	impl.grad.body.jit	exit	expected exit 0, got exit 1
-compile.impl	impl.grad.body.library.fvm	exit	expected exit 0, got exit 1
-compile.impl	impl.grad.body.library.nvm	exit	expected exit 0, got exit 1
-compile.impl	impl.grad.body.nvm	exit	expected exit 0, got exit 1
-compile.impl	impl.grad.body.prl	exit	expected exit 0, got exit 1
-compile.impl	impl.grad.body_ambiguous_kernel	assertion	output does not contain '2 semantic bodies of this program implement that kernel ('t', 'u')'
-compile.impl	impl.kernel_arms.agreement.expansion	exit	expected exit 0, got exit 1
-compile.impl	impl.kernel_arms.agreement.fvm	exit	expected exit 0, got exit 1
-compile.impl	impl.kernel_arms.agreement.jit	exit	expected exit 0, got exit 1
-compile.impl	impl.kernel_arms.agreement.nvm	exit	expected exit 0, got exit 1
-compile.impl	impl.kernel_arms.agreement.prl	exit	expected exit 0, got exit 1
-compile.impl	impl.kernel_arms.fvm	exit	expected exit 0, got exit 1
-compile.impl	impl.kernel_arms.jit	exit	expected exit 0, got exit 1
-compile.impl	impl.kernel_arms.nvm	exit	expected exit 0, got exit 1
-compile.impl	impl.kernel_arms.paths	exit	expected exit 0, got exit 1
-compile.impl	impl.kernel_arms.plain.fvm	exit	expected exit 0, got exit 1
-compile.impl	impl.kernel_arms.plain.jit	exit	expected exit 0, got exit 1
-compile.impl	impl.kernel_arms.plain.nvm	exit	expected exit 0, got exit 1
-compile.impl	impl.kernel_arms.plain.prl	exit	expected exit 0, got exit 1
-compile.impl	impl.kernel_arms.prl	exit	expected exit 0, got exit 1
-compile.impl	impl.when_arms_disjoint.fvm	exit	expected exit 0, got exit 1
-compile.impl	impl.when_arms_disjoint.jit	exit	expected exit 0, got exit 1
-compile.impl	impl.when_arms_disjoint.nvm	exit	expected exit 0, got exit 1
-compile.impl	impl.when_arms_disjoint.paths	exit	expected exit 0, got exit 1
-compile.impl	impl.when_arms_disjoint.prl	exit	expected exit 0, got exit 1
-compile.native_declarations	native.builtin_field_not_found	assertion	output does not contain 'The struct has no field 'y'. A struct is indexed by the name of one of its fields.'
-compile.native_declarations	native.declaration_qualified	exit	expected exit 0, got exit 1
-compile.native_declarations	native.generic_declaration	exit	expected exit 0, got exit 1
-compile.native_declarations	native.generic_declaration_fvm	exit	expected exit 0, got exit 1
 compile.native_declarations	native.graph_declaration_import	assertion	expect_stdout_exact differs: first difference at offset 21 (expected 28 chars, got 26 chars): expected "main\ntrue\ntrue\n() => string\n", got "main\ntrue\ntrue\n() => void\n"
-compile.native_declarations	native.private_declaration	exit	expected exit 0, got exit 1
-compile.native_declarations	native.private_declaration_not_imported	assertion	output does not contain 'private_import.cml:8'
-compile.native_declarations	native.when_both_hold.i32_first	assertion	output does not contain 'The call to 'dual_kernel' with (i32, int) fits more than one overload. More than one function takes these arguments; make the choice explicit: annotate the literal with its type (for example '2 as f32') or convert an argument with 'as'. The overloads that take them: (a: T, b: U) => T — when is_first_i32::<T>(); (a: T, b: U) => T — when is_second_int::<U>()'
-compile.native_declarations	native.when_both_hold.int_first	assertion	output does not contain 'The call to 'dual_kernel' with (i32, int) fits more than one overload. More than one function takes these arguments; make the choice explicit: annotate the literal with its type (for example '2 as f32') or convert an argument with 'as'. The overloads that take them: (a: T, b: U) => T — when is_first_i32::<T>(); (a: T, b: U) => T — when is_second_int::<U>()'
-compile.native_declarations	native.when_declaration_overlap	assertion	output does not contain 'Two declarations of 'arms_kernel' both apply to the type 'i32''
-compile.native_declarations	native.when_order_at_call.i32_first	exit	expected exit 0, got exit 1
-compile.native_declarations	native.when_order_at_call.int_first	exit	expected exit 0, got exit 1
-compile.native_declarations	native.when_order_at_call.on_the_graph	exit	expected exit 0, got exit 1
 compile.overloads	op_body_imported	exit	expected exit 0, got exit 1
 compile.overloads	op_body_imported_no_match	assertion	output does not contain 'SemanticDiag::NoMatchingFunction'
 compile.overloads	op_body_no_match	assertion	output does not contain 'SemanticDiag::NoMatchingFunction'
@@ -62,8 +12,6 @@ compile.overloads	op_body_overloads	exit	expected exit 0, got exit 1
 compile.region_roots	region_roots.branch_value_dropped	assertion	verification exited 1
 compile.static_expansion	comprehension_graph	assertion	verification exited 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
-compile.tag_permissions	permissions.nondeterministic_granted	exit	expected exit 0, got exit 1
-compile.tag_permissions	permissions.nondeterministic_needs_grant	assertion	output does not contain 'no definite implementation'
 compile.tagged	match_missing_case	assertion	output does not contain 'This 'match' on a value of type 'int!' is not well formed: 'case error e' is missing.'
 consistency.attempt	attempt.library.inline_opt.fvm	assertion	snapshot differs from golden
 consistency.attempt	attempt.library.inline_opt.jit	assertion	snapshot differs from golden
@@ -99,7 +47,6 @@ modules.autodiff_library_reverse	autodiff.loop_in_place.fvm	exit	expected exit 0
 modules.autodiff_library_reverse	autodiff.loop_in_place.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
-modules.graph	reads_of_one_graph	assertion	expect_stdout_exact differs: first difference at offset 39 (expected 312 chars, got 324 chars): expected "...: int, %1 Data : int, %2 Oper :op/mul_l : int, %3 Data : int, %4 Oper :op/add_l : int]\n[0, 0, 2, 0, ...", got "...: int, %1 Data : int, %2 Oper std:op/mul_l : int, %3 Data : int, %4 Oper std:op/add_l : int]\n[0, 0, ..."
 modules.graph	regions_after_inlining	assertion	expect_stdout_exact differs: first difference at offset 8 (expected 18 chars, got 26 chars): expected "2\n2\n0\n2\n9\n4\n4\n9\n3\n", got "2\n2\n0\n2\n6\n5\n0\n6\n9\n4\n4\n9\n3\n"
 modules.graph_edits	eval_folds_a_node_the_program_picked_at_run_time	assertion	expect_stdout_exact differs: first difference at offset 18 (expected 82 chars, got 85 chars): expected "[eval] which=0 op=:op/add_l operands=2\nsubject runs\n[run] the edited function: 45\n", got "[eval] which=0 op=std:op/add_l operands=2\nsubject runs\n[run] the edited function: 45\n"
 modules.graph_edits	replace_the_exit_points_the_graph_at_another_value	assertion	expect_stdout_exact differs: first difference at offset 16 (expected 155 chars, got 158 chars): expected "[before] handed=:op/mul_l muls=1\n[after] anchor_alive=true old_alive=true old_users=0 handed= muls=1\n[committed] muls=1\n[run] the edited function:\nfirst\n7\n", got "[before] handed=std:op/mul_l muls=1\n[after] anchor_alive=true old_alive=true old_users=0 handed= muls=1\n[committed] muls=1\n[run] the edited function:\nfirst\n7\n"
@@ -129,7 +76,6 @@ modules.rules	rules.accuracy_library_passes_the_check	assertion	output contains 
 modules.rules	rules.the_translation_boundary_is_a_declared_table	assertion	stdout does not contain 'operators translated: :op/add_l :op/add_i :op/sub_l :op/sub_i :op/mul_l :op/mul_i :op/div_l :op/div_i :op/mod_l :op/mod_i :op/neg_l :op/neg_i'
 modules.rules_differential	rules.differential_every_law_keeps_its_value	assertion	verification exited 1
 modules.stdlib_registry	registry.verify_ops	exit	expected exit 0, got exit 1
-modules.tiles	placement.shared_dynamic_closure	exit	expected exit 1, got exit 0
 opt.algebra	graph.default	assertion	verification exited 1
 opt.algebra	graph.safe	assertion	verification exited 1
 opt.algebra	library.laws.graph	assertion	verification exited 1
