@@ -5,6 +5,7 @@
  * constant. What the default may write is the empty set, `[]`.
  */
 
+import { Rule } from rewrite
 import rules
 
 with <rules: Rule[] = rules::optimizer_rules()>

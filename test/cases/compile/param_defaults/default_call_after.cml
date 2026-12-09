@@ -1,0 +1,17 @@
+/**
+ * The same as `default_call_before.cml` with the order swapped: the function is written after the
+ * declaration that defaults to it. A default is read where its declaration is written, and the
+ * names of the block are the ones it sees -- the order the two are written in does not decide
+ * whether the name resolves. The value is not a compile-time constant, as there.
+ */
+func f(x: int, constas n: int = calls()) => int {
+    return x + n
+}
+
+func calls() => int {
+    return 2
+}
+
+func main() sync {
+    println(f(1))
+}

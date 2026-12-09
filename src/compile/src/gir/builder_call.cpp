@@ -1346,7 +1346,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         // The node `lowerDecoratedGraphValue` returns is a call of the decorated graph, stamped
         // with that graph's exit type, and that function refuses the graph whose exit type is not
         // a function before it creates the node
-        // (`builder_decorators.cpp#Builder::lowerDecoratedGraphValue`). So the type here is a
+        // (`builder_annotated_blocks.cpp#Builder::lowerDecoratedGraphValue`). So the type here is a
         // function by that refusal, and the check states it where the cast spends it: a decorator
         // that answers something else is a program the builder has already reported, never a
         // value that reaches this line.
@@ -1671,8 +1671,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     // `buildDecoratedGraph` returned (`builder.cpp#Builder::visitFuncNode`), and
                     // that function sets the graph's exit type from the value its decorators
                     // answered only after refusing one that is not a function
-                    // (`builder_decorators.cpp#Builder::buildDecoratedGraph`). The exit type is
-                    // therefore a function by that refusal; the check states it where the cast
+                    // (`builder_annotated_blocks.cpp#Builder::buildDecoratedGraph`). The exit type
+                    // is therefore a function by that refusal; the check states it where the cast
                     // spends it.
                     Type *decoratedType = it->second->funcType()->exitType();
                     GUARD(

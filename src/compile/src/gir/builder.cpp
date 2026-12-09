@@ -1107,6 +1107,30 @@ parameterPortOrigins(const context_ptr_t &context, const GCT::node_ptr_t &gct) {
     return origins;
 }
 
+void Builder::registerOrdinaryFunctionGraphs(const GCT::node_ptr_t &exec) {
+    if (exec == nullptr || currGraph_ != rootGraph_) {
+        return;
+    }
+    for (size_t i = 0; i < exec->size(); ++i) {
+        const auto &child = exec->at(i);
+        if (child->type() != GCT::NodeKind::FUNC || child->nativeDeclaration()) {
+            continue;
+        }
+        const std::string name = child->name();
+        if (name.empty()) {
+            continue;
+        }
+        Type *type = child->at(0)->dataType();
+        if (isGenericHere(type, child)) {
+            continue;
+        }
+        enterScope(
+            tt::as_ptr<FunctionType>(boundType(type)),
+            name,
+            parameterPortOrigins(context_, child));
+        leaveScope();
+    }
+}
 compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
     ENTER("FUNC");
     // The function type the position of this lambda expects (design principles 5.9). A body
