@@ -28,9 +28,9 @@
 // the two lanes, `2` and `5`, added -- so the case pins the forward half and the backward half at
 // once, and the number is the one the engine's leg asserts, element for element.
 //
-// An axis outside the rank is still refused, and it is refused before this law runs: the operator
-// ends the forward half with `reduce: 'tensor:mean_axis': the axis 2 is outside the rank 2`, and a
-// negative axis gets its own sentence even earlier, before the law is reached at all.
+// An axis outside the rank is still refused, and it is refused where the program writes it: `mean<2>`
+// on a rank-2 value answers `the axis 2 is outside the rank 2 of the input [2, 3]`, and a negative
+// axis answers `the axis -1 is negative: an axis is a position counted from 0`.
 // What the law must not do is wrap it: the extents it states are the operand's own, so an
 // axis outside the rank is the operator's refusal and not a lane length this side invents.
 //

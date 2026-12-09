@@ -6,6 +6,7 @@
  */
 
 #include "support.h"
+#include "camel/core/rtdata/axis.h"
 
 #include "../dtype.h"
 #include "../interop.h"
@@ -364,24 +365,24 @@ reduceShape(const std::optional<StaticShape> &input, std::optional<int64_t> axis
                    ? std::nullopt
                    : std::optional<StaticShape>(StaticShape(input->size() - 1, std::nullopt));
     }
-    const auto rank = static_cast<int64_t>(input->size());
-    int64_t a       = *axis < 0 ? *axis + rank : *axis;
-    if (a < 0 || a >= rank) {
-        throw ShapeError(std::format(
-            "axis {} is out of range for the rank-{} input {}",
-            *axis,
-            rank,
-            formatShape(*input)));
-    }
+    const auto rank = input->size();
+    // An axis that is not a position is refused here when the type states the shape, in the
+    // sentence the kernel gives it at the run (`camel/core/rtdata/axis.h`): the two halves of one
+    // rule, and the fold declines a call it cannot state a shape for.
+    const auto a = camel::core::rtdata::requireAxis(
+        *axis,
+        rank,
+        [&](const std::string &why) { throw ShapeError(why); },
+        formatShape(*input));
     StaticShape out;
-    for (int64_t d = 0; d < rank; ++d) {
+    for (size_t d = 0; d < rank; ++d) {
         if (d == a) {
             if (keepDims) {
                 out.push_back(1);
             }
             continue;
         }
-        out.push_back((*input)[static_cast<size_t>(d)]);
+        out.push_back((*input)[d]);
     }
     return out;
 }

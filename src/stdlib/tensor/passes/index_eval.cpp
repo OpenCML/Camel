@@ -10,6 +10,7 @@
  */
 
 #include "index_eval.h"
+#include "camel/core/rtdata/axis.h"
 #include "camel/utils/int_div.h"
 
 #include "../interop.h"
@@ -924,8 +925,8 @@ Generator expandAxisCases() {
     return [](Rng &rng) {
         const size_t rank      = static_cast<size_t>(rng.range(1, 4));
         const StaticShape like = randomShape(rng, rank);
-        const int64_t axis     = rng.range(-static_cast<int64_t>(rank), static_cast<int64_t>(rank) - 1);
-        const size_t a         = static_cast<size_t>(axis < 0 ? axis + static_cast<int64_t>(rank) : axis);
+        const int64_t axis     = rng.range(0, static_cast<int64_t>(rank) - 1);
+        const size_t a         = static_cast<size_t>(axis);
         const bool keep        = rng.chance(50);
         StaticShape g;
         for (size_t k = 0; k < rank; ++k) {

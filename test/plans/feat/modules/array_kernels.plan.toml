@@ -48,7 +48,7 @@ kind = "negative"
 case = "../../../cases/modules/array_kernels/err_axis_range.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["'tensor:sum_axis': the axis 2 is outside the rank 2"]
+expect_output_contains = ["'tensor:sum_axis': the axis 2 is outside the rank 2 of the input [2, 2]"]
 
 [[tests]]
 name = "array_kernels.axis_empty"

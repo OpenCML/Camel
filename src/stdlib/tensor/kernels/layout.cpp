@@ -10,6 +10,7 @@
  */
 
 #include "layout.h"
+#include "camel/core/rtdata/axis.h"
 
 #include "parallel.h"
 
@@ -92,13 +93,12 @@ Shape permuteShape(std::span<const int64_t> input, std::span<const int64_t> perm
     std::vector<bool> seen(input.size(), false);
     Shape out(input.size());
     for (size_t i = 0; i < perm.size(); ++i) {
-        const int64_t axis = perm[i] < 0 ? perm[i] + static_cast<int64_t>(input.size()) : perm[i];
-        if (axis < 0 || axis >= static_cast<int64_t>(input.size()) ||
-            seen[static_cast<size_t>(axis)]) {
+        const std::optional<size_t> axis = camel::core::rtdata::axisIndex(perm[i], input.size());
+        if (!axis || seen[*axis]) {
             throw std::invalid_argument("permute: invalid permutation " + shapeText(perm));
         }
-        seen[static_cast<size_t>(axis)] = true;
-        out[i]                          = input[static_cast<size_t>(axis)];
+        seen[*axis] = true;
+        out[i]      = input[*axis];
     }
     return out;
 }
@@ -205,11 +205,12 @@ Shape concatShape(std::span<const std::span<const int64_t>> inputs, int64_t axis
     if (inputs.empty()) {
         throw std::invalid_argument("concat requires at least one tensor");
     }
-    const size_t rank = inputs[0].size();
-    int64_t axis      = axisArg < 0 ? axisArg + static_cast<int64_t>(rank) : axisArg;
-    if (axis < 0 || axis >= static_cast<int64_t>(rank)) {
-        throw std::invalid_argument("concat axis out of range");
-    }
+    const size_t rank  = inputs[0].size();
+    const int64_t axis = static_cast<int64_t>(camel::core::rtdata::requireAxis(
+        axisArg,
+        rank,
+        [&](const std::string &why) { throw std::invalid_argument(why); },
+        camel::core::rtdata::axisInputShape(inputs[0])));
     Shape out(inputs[0].begin(), inputs[0].end());
     for (size_t t = 1; t < inputs.size(); ++t) {
         if (inputs[t].size() != rank) {

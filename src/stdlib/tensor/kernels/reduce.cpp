@@ -10,6 +10,7 @@
  */
 
 #include "reduce.h"
+#include "camel/core/rtdata/axis.h"
 
 #include "elementwise.h"
 #include "minmax.h"
@@ -98,13 +99,9 @@ template <typename T> T logOf(T value) {
 } // namespace
 
 size_t normalizeAxis(int64_t axis, size_t rank) {
-    const auto signedRank = static_cast<int64_t>(rank);
-    if (axis < 0 || axis >= signedRank) {
-        throw std::invalid_argument(
-            "axis " + std::to_string(axis) + " is out of range for a rank-" + std::to_string(rank) +
-            " tensor");
-    }
-    return static_cast<size_t>(axis);
+    return camel::core::rtdata::requireAxis(axis, rank, [&](const std::string &why) {
+        throw std::invalid_argument(why);
+    });
 }
 
 Shape reducedShape(std::span<const int64_t> shape, size_t axis, bool keepDims) {
@@ -133,25 +130,27 @@ Array *reduceAxis(
                            : op == ReduceOp::Min    ? "tensor:min_axis"
                            : op == ReduceOp::ArgMax ? "tensor:argmax_axis"
                                                     : "tensor:argmin_axis";
-    const int64_t signedRank = static_cast<int64_t>(input->rank());
-    // A negative axis is refused at the operator rather than resolved to one counted from the
-    // last: the library used to spell "the last dimension" as `axis = -1`, and a call that means
-    // a dimension has to say which one (design principles 5.4). A caller that means the last
-    // dimension writes `rank - 1`, and `normalizeAxis` converts nothing: an axis reaches it as the
-    // position it names.
-    if (axisArg < 0) {
-        core::error::throwRuntimeFault(
-            core::error::RuntimeDiag::InvalidArgument,
-            axisName,
-            "the axis " + std::to_string(axisArg) +
-                " is negative: an axis is a position counted from 0");
-    }
-    if (axisArg >= signedRank) {
-        throw std::invalid_argument(
-            std::string("'") + axisName + "': the axis " + std::to_string(axisArg) +
-            " is outside the rank " + std::to_string(signedRank));
-    }
-    const size_t axis     = normalizeAxis(axisArg, input->rank());
+    // The axis is read once, by `camel/core/rtdata/axis.h`, and the two faults are told apart only
+    // so that the message can name this reduction: a negative axis is not a position (design
+    // principles 5.4) and a run-time fault names the operator, while an axis past the rank is the
+    // shape's own fault and says so.
+    const size_t axis = core::rtdata::requireAxis(
+        axisArg,
+        input->rank(),
+        [&](const std::string &why) {
+            switch (core::rtdata::axisVerdict(axisArg, input->rank())) {
+            case core::rtdata::AxisVerdict::Negative:
+                core::error::throwRuntimeFault(
+                    core::error::RuntimeDiag::InvalidArgument,
+                    axisName,
+                    why);
+            case core::rtdata::AxisVerdict::PastRank:
+                throw std::invalid_argument(std::string("'") + axisName + "': " + why);
+            case core::rtdata::AxisVerdict::Position:
+                break;
+            }
+        },
+        core::rtdata::axisInputShape(input->shapeSpan()));
     const AxisSplit split = splitAt(input->shapeSpan(), axis);
     if (op == ReduceOp::Mean && split.extent == 0) {
         core::error::throwRuntimeFault(

@@ -20,6 +20,7 @@
  */
 
 #include "indexing.h"
+#include "camel/core/rtdata/axis.h"
 
 #include "../kernels/layout.h"
 #include "../kernels/shape_rules.h"
@@ -56,13 +57,12 @@ bool fullyKnown(const StaticShape &shape) {
     return std::ranges::none_of(shape, [](const std::optional<int64_t> &e) { return !e; });
 }
 
-/// `axis` normalized against `rank` (negative counts from the end); nullopt out of range.
+/// `axis` as an index into `rank` dimensions, or nothing when it is not a position
+/// (`camel/core/rtdata/axis.h`): a negative axis is refused there rather than counted from the
+/// end, and a caller that gets nothing has no answer to give -- the kernel refuses that axis when
+/// the program runs, with the same sentence.
 std::optional<size_t> normalizeAxis(int64_t axis, size_t rank) {
-    const auto r = static_cast<int64_t>(rank);
-    if (axis < 0) {
-        axis += r;
-    }
-    return axis >= 0 && axis < r ? std::optional(static_cast<size_t>(axis)) : std::nullopt;
+    return camel::core::rtdata::axisIndex(axis, rank);
 }
 
 /// The coordinates d0, ..., of the dims appended so far, in order.

@@ -18,6 +18,6 @@ tool = "node"
 case = "../../../../tools/axis-negative-by-backend.mjs"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["[negative_sum_axis.cml] [cpp-run] exit=", "[negative_max_axis.cml] [cpp-run] exit=", "[negative_sum_axis_rank_one.cml] [cpp-run] exit=", "[negative_dim.cml] [cpp-run] exit=", "[tensor_dim_negative.cml] [cpp-run] exit=", "[dim_positions.cml] [cpp-run] exit=", "[nonnegative_axes.cml] [cpp-run] exit=", "[nonnegative_sum.cml] [cpp-run] exit=", "[outside_rank_axis.cml] [std::cpp] exit="]
+expect_stdout_contains = ["[negative_sum_axis.cml] [std::cpp] exit=1", "[negative_max_axis.cml] [std::cpp] exit=1", "[negative_sum_axis_rank_one.cml] [std::cpp] exit=1", "[negative_dim.cml] [cpp-run] exit=", "[tensor_dim_negative.cml] [cpp-run] exit=", "[dim_positions.cml] [cpp-run] exit=", "[nonnegative_axes.cml] [cpp-run] exit=", "[nonnegative_sum.cml] [cpp-run] exit=", "[outside_rank_axis.cml] [std::cpp] exit="]
 normalizers = ["normalize_newlines"]
 timeout_ms = 300000
