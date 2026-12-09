@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <new>
 
 namespace camel::core::context {
@@ -531,6 +532,15 @@ class FramePool {
 
     void *topAddr() { return &top_; }
 
+    /// Whether the memory `frame` stands in is this pool's arena. A frame the pool gave back is
+    /// still inside the arena, so this answers where the storage came from, which is the question
+    /// a caller that may not keep a pool frame asks: a released frame's storage is the next
+    /// acquire's.
+    bool owns(const Frame *frame) const {
+        auto *address = reinterpret_cast<const std::byte *>(frame);
+        return address >= base_ && address < end_;
+    }
+
     // A frame's own facts, read by every store that holds frames: what it keeps alive, whether its
     // dynamic area holds a managed reference, and the clearing of those slots when a frame starts.
     // The pool was the first store and `ActiveFrameStore` below is the second; a second copy of
@@ -730,6 +740,19 @@ class ActiveFrameStore {
             FramePool::clearGcSlots(frame);
         }
         frames_.push_back(frame);
+        return frame;
+    }
+
+    /// Takes a frame out of the pool an activation ran in and into this store: what a walk that
+    /// stopped short holds is the walk's, and the values it computed before it stopped come with
+    /// it, slot for slot. This copies; giving the pool's frame back stays its holder's business.
+    inline Frame *adopt(Frame *source) {
+        GUARD(
+            source != nullptr && source->frameLayout() != nullptr,
+            "Adopting a frame that has no layout: a suspended walk holds no such frame.");
+        Frame *frame          = acquire(source->frameLayout());
+        const size_t slotCount = source->runtimeDataLayout()->size();
+        std::memcpy(frame->slotBase(), source->slotBase(), slotCount * sizeof(slot_t));
         return frame;
     }
 

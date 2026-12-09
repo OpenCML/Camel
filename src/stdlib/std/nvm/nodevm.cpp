@@ -381,32 +381,53 @@ slot_t NodeVMSchedPass::call(
 
         currRecursionDepth_--;
         // A walk that stopped with work left is an activity: `Yielded` handed an element out and
-        // has more when next pulled. It keeps the frames a paused producer stopped in -- a pool is
-        // last in, first out, and a paused producer outlives the frames opened after it, so they
-        // cannot come from the pool -- and this run holds it. Letting the
-        // activity go is what frees them: one destructor, one exit, whether the run ended or the
-        // activity was abandoned.
+        // has more when next pulled. The frames it stopped in become the activity's, not the
+        // pool's: a pool is last in, first out, and a paused producer outlives the frames opened
+        // after it, so the walk's frame is taken out of the pool and held by the store the
+        // activity owns -- allocated one at a time, freed one at a time -- and the values the walk
+        // computed before it stopped go with it. Letting the activity go is what frees them: one
+        // destructor, one exit, whether the run ended or the activity was abandoned.
         if (outcome.answer != WalkAnswer::Done) {
             class WalkActivity final : public camel::execute::StreamActivity {
               public:
-                WalkActivity(NodeVMSchedPass *pass, const NodeWalk &walk)
-                    : pass_(pass), walk_(walk), outcome_{WalkAnswer::Done, slot_t{}} {}
-                ~WalkActivity() override { pass_->releaseFrames(walk_); }
+                WalkActivity(
+                    NodeVMSchedPass *pass, const NodeWalk &walk,
+                    std::unique_ptr<ActiveFrameStore> frames)
+                    : pass_(pass), walk_(walk), frames_(std::move(frames)) {}
                 void resume() override { outcome_ = pass_->run(walk_); }
                 bool done() const override { return outcome_.answer == WalkAnswer::Done; }
 
               private:
                 NodeVMSchedPass *pass_;
                 NodeWalk walk_;
-                WalkOutcome outcome_;
+                /// The frames this activation holds, and the collector's way to them: the store is
+                /// a root only while this object is, and letting it go frees what the walk left.
+                std::unique_ptr<ActiveFrameStore> frames_;
+                WalkOutcome outcome_{WalkAnswer::Done, slot_t{}};
             };
-            streamRuntime_.open(std::make_unique<WalkActivity>(this, walk));
+            // A producer makes no tail call (design/release/streams 2.3), so a frame a tail call
+            // may take over is the pool's still.
+            releaseTailFrames(walk.tailLow, walk.tailHigh);
+            auto frames = std::make_unique<ActiveFrameStore>();
+            frames->registerGcTracer();
+            Frame *held = frames->adopt(walk.rootFrame);
+            framePool_.release(walk.rootFrame);
+            walk.frame = walk.rootFrame = held;
+            EXEC_WHEN_DEBUG({
+                // The point of the store: a walk that may be resumed later may not keep a frame
+                // whose storage the pool hands out again in the meantime.
+                GUARD(
+                    !framePool_.owns(walk.rootFrame),
+                    "A suspended walk kept a frame of the frame pool: the pool is last in, first "
+                    "out, and a paused producer outlives the frames opened after it.");
+            });
+            streamRuntime_.open(std::make_unique<WalkActivity>(this, walk, std::move(frames)));
             return outcome.value;
         }
 
         // `Done`: the graph ran to its end, the value it answered is the call's, and the activation
         // is over, so its frames come back here. The other answers returned above, where a walk
-        // that stopped short hands its frames to the activity that holds it.
+        // that stopped short hands its frames to the store the activity holds.
         releaseFrames(walk);
 
         return outcome.value;
