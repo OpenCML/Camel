@@ -1078,6 +1078,7 @@ void TaskflowExecSchedPass::printSegments(const GraphPlan &plan) const {
 
 void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
     auto *graph            = plan.graph;
+    const camel::graph::GraphView &view = graph->view();
     const auto &topo       = plan.topo;
     const size_t blocks    = graph->nodeCount();
     constexpr uint32_t kNo = std::numeric_limits<uint32_t>::max();
@@ -1197,15 +1198,15 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
                 continue;
             }
 
-            switch (node->kind) {
-            case GCNodeKind::Func:
+            switch (view.kindOf(ref)) {
+            case camel::graph::NodeKind::Func:
                 item.kind     = ItemKind::Call;
                 item.tailCall = plan.isTailCall(ref);
                 break;
-            case GCNodeKind::Call:
+            case camel::graph::NodeKind::Call:
                 item.kind = ItemKind::Call;
                 break;
-            case GCNodeKind::Oper: {
+            case camel::graph::NodeKind::Oper: {
                 const auto *body  = graph->nodeBodyAs<GCOperBody>(ref);
                 const auto &table = OperatorTable::instance();
                 item.kind         = table.isMarked(body->oper)      ? ItemKind::Mark
