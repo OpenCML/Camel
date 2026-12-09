@@ -48,7 +48,6 @@ namespace {
 using camel::execute::makePass;
 using camel::execute::PassKernel;
 
-const PassKernel nodeBodyWithoutPayloadKernel(
-    kNodeBodyWithoutPayloadTestPass, makePass<NodeBodyWithoutPayloadTestPass>());
-
 } // namespace
+CAMEL_PASS_KERNEL(nodeBodyWithoutPayloadKernel, kNodeBodyWithoutPayloadTestPass, camel::execute::makePass<NodeBodyWithoutPayloadTestPass>());
+

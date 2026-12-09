@@ -194,14 +194,14 @@ using camel::execute::PassKernel;
 
 /// The test-only passes this file implements. Each name is the constant its own header
 /// declares, so the name a pipeline writes and the class that answers it are one fact.
-const PassKernel failsWithValueKernel(kFailsWithValueTestPass, makePass<FailsWithValueTestPass>());
-const PassKernel breakJoinKernel(kBreakJoinTestPass, makePass<BreakJoinTestPass>());
-const PassKernel breakExitKernel(kBreakExitTestPass, makePass<BreakExitTestPass>());
-const PassKernel breakPortsKernel(kBreakPortsTestPass, makePass<BreakPortsTestPass>());
-const PassKernel danglePortKernel(kDanglePortTestPass, makePass<DanglePortTestPass>());
-const PassKernel nestedBreakKernel(kNestedBreakTestPass, makePass<NestedBreakTestPass>());
 
 } // namespace
+CAMEL_PASS_KERNEL(failsWithValueKernel, kFailsWithValueTestPass, camel::execute::makePass<FailsWithValueTestPass>());
+CAMEL_PASS_KERNEL(breakJoinKernel, kBreakJoinTestPass, camel::execute::makePass<BreakJoinTestPass>());
+CAMEL_PASS_KERNEL(breakExitKernel, kBreakExitTestPass, camel::execute::makePass<BreakExitTestPass>());
+CAMEL_PASS_KERNEL(breakPortsKernel, kBreakPortsTestPass, camel::execute::makePass<BreakPortsTestPass>());
+CAMEL_PASS_KERNEL(danglePortKernel, kDanglePortTestPass, camel::execute::makePass<DanglePortTestPass>());
+CAMEL_PASS_KERNEL(nestedBreakKernel, kNestedBreakTestPass, camel::execute::makePass<NestedBreakTestPass>());
 
 namespace {
 
@@ -209,11 +209,12 @@ using camel::execute::PassKernel;
 
 /// A pass that refuses to be built. The throw is the point: it is what the construction receiver
 /// exists to turn into a named diagnostic instead of a terminate.
-const PassKernel brokenMakerKernel(
+
+} // namespace
+CAMEL_PASS_KERNEL(
+    brokenMakerKernel,
     kBrokenMakerTestPass,
     [](const camel::core::context::context_ptr_t &,
        const PassArgs &) -> std::unique_ptr<GraphIRPass> {
-        throw std::runtime_error("this test pass refuses to be built, and says so");
-    });
+        throw std::runtime_error("this test pass refuses to be built, and says so");});
 
-} // namespace

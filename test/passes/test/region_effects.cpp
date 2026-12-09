@@ -89,6 +89,6 @@ class RegionEffectsPrinter : public RuntimeGraphRewritePass {
 using camel::execute::makePass;
 using camel::execute::PassKernel;
 
-const PassKernel regionEffectsKernel(kRegionEffectsTestPass, makePass<RegionEffectsPrinter>());
-
 } // namespace
+CAMEL_PASS_KERNEL(regionEffectsKernel, kRegionEffectsTestPass, camel::execute::makePass<RegionEffectsPrinter>());
+

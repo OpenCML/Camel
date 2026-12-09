@@ -5570,8 +5570,16 @@ void Builder::markLoopStateInPlaceOne(
         }
         node_handle_t copy = currGraph_->addOperNode(*copyOp, 0);
         stampPermissions(copy);
-        const size_t initialAt = index < loop->loopStateCount() ? index : 0;
-        registerNodeOrigin(context_, copy, loop->loopInitial(initialAt), "gir.loop.copy");
+        // The node the copy stands for: a LOOP's j-th initial, or the repetition itself when a
+        // repetition's ordered shape asks. A repetition carries no state names for a LOOP accessor
+        // to read -- its LOOP is made after this rule runs, since the rule is what decides the
+        // first value the LOOP is linked with -- so the origin is the repetition the program wrote
+        // where the copy is made.
+        const GCT::node_ptr_t copiedFrom =
+            loop->type() == GCT::NodeKind::LOOP
+                ? loop->loopInitial(index < loop->loopStateCount() ? index : 0)
+                : loop;
+        registerNodeOrigin(context_, copy, copiedFrom, "gir.loop.copy");
         linkNodes(LinkType::Norm, initial[index], copy);
         initial[index] = copy;
     }

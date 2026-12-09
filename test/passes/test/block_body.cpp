@@ -810,6 +810,8 @@ namespace {
 using camel::execute::makePass;
 using camel::execute::PassKernel;
 
-const PassKernel blockBodyKernel(kBlockBodyTestPass, makePass<BlockBodyTestPass>());
 
 } // namespace
+
+// The kernels this file implements, registered by the table the module's load entry walks.
+CAMEL_PASS_KERNEL(blockBodyKernel, kBlockBodyTestPass, camel::execute::makePass<BlockBodyTestPass>());

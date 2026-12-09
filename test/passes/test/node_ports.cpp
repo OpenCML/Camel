@@ -167,6 +167,6 @@ namespace {
 using camel::execute::makePass;
 using camel::execute::PassKernel;
 
-const PassKernel nodePortsKernel(kNodePortsTestPass, makePass<NodePortsTestPass>());
-
 } // namespace
+CAMEL_PASS_KERNEL(nodePortsKernel, kNodePortsTestPass, camel::execute::makePass<NodePortsTestPass>());
+

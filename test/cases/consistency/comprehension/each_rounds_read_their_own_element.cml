@@ -1,0 +1,21 @@
+// The rounds of an `each` at eight threads run in blocks on the scheduler's pool. Each block makes
+// its own frame and binds the round's own values in it -- the element, and the round's number when
+// the body or the condition declares one -- while the values a round *reads* and does not bind (a
+// local of the frame the repetition is in, a parameter of the graph it is in) are carried in from
+// that frame.
+//
+// The element is not one of the carried ones: the frame the blocks are made from never holds it --
+// the round binds it in its own frame -- so a carry that copied it read a slot that frame never
+// wrote. What a Debug build does with such a slot is the reason this case exists: the pool fills a
+// frame with the marker of a slot never written and `Frame::get` refuses to read it
+// (`camel/core/context/frame.h`, "Accessing uninitialized slot"), while a Release build has no
+// marker and copies the residual silently -- harmless in most runs and a stale handle in the rest,
+// which is the `SIGSEGV` a Release run of the function-value race showed about once in sixty-five.
+// So this case is judged on the Debug build (`build = ["debug"]` in the entry): there it is 0.2 s
+// and certain, and the shapes below are the three a round can bind its own values in -- no
+// condition, a condition, and a body that reads the element of an array.
+func main() sync {
+    println(each for i in 0..8 do i * 2)
+    println(each for i in 0..8 if i % 2 == 0 do i)
+    println(each for x in [10, 20, 30, 40, 50, 60, 70, 80] do x + 1)
+}

@@ -2801,6 +2801,7 @@ c54ea4b7b647a64b ok test/cases/consistency/comprehension/each_forms.cml
 90857619059ab918 ok test/cases/consistency/comprehension/each_names_stay_names.cml
 bdf6bf08658e6f3d ok test/cases/consistency/comprehension/each_over_map.cml
 e55e4230fe7ec6d4 ok test/cases/consistency/comprehension/each_over_string.cml
+aaadfe763c480633 ok test/cases/consistency/comprehension/each_rounds_read_their_own_element.cml
 be64b23e9ffd3e75 ok test/cases/consistency/comprehension/each_vs_for_over_map.cml
 e6f1dc96b0896810 ok test/cases/consistency/comprehension/each_vs_for_over_string.cml
 3dc1e8ff8f46f1f2 ok test/cases/consistency/comprehension/each_zip_unequal.cml
@@ -3195,6 +3196,8 @@ a62acb77ba3095e4 ok test/cases/effects/used_wait_is_silent.cml
 abea5b513fea3561 ok test/cases/effects/uses_ambient_covers_body.cml
 24044b8ebf15b760 ok test/cases/effects/var_parameter_write_outside_sync.cml
 4246fadca226b020 ok test/cases/effects/writer_table_through_callee.cml
+56b6d012c5884fff ok test/cases/effects/function_value_clause/opens_into_clause.cml
+5eb4b835d83f9aa3 ok test/cases/effects/function_value_clause/pure_refuses_writer.cml
 ab8f0622363f1af8 ok test/cases/effects/unreachable_pair/with/reading.cml
 958d3a1d4a53093a ok test/cases/effects/unreachable_pair/without/reading.cml
 d0181e041c829cb5 ok test/cases/format/comments_after_brace.cml

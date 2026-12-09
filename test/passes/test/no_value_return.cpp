@@ -88,9 +88,9 @@ namespace {
 using camel::execute::makePass;
 using camel::execute::PassKernel;
 
-const PassKernel
-    noValueReturnKernel(kNoValueReturnTestPass, makePass<NoValueReturnTestPass>());
-const PassKernel
-    noValueReturnRunKernel(kNoValueReturnRunTestPass, makePass<NoValueReturnRunTestPass>());
 
 } // namespace
+
+// The kernels this file implements, registered by the table the module's load entry walks.
+CAMEL_PASS_KERNEL(noValueReturnKernel, kNoValueReturnTestPass, camel::execute::makePass<NoValueReturnTestPass>());
+CAMEL_PASS_KERNEL(noValueReturnRunKernel, kNoValueReturnRunTestPass, camel::execute::makePass<NoValueReturnRunTestPass>());

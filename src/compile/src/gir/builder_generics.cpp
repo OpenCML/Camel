@@ -1548,13 +1548,16 @@ generic_template_ptr_t Builder::chooseGenericOverload(
 
 namespace {
 
-/// The prefix of the extra binding of an instance that carries the function type a `with` parameter
-/// takes in it: the parameter's declared type with the resources of the function the call gives it
-/// (the declared type writes none). The rest of the name only says which parameter; what makes two
-/// calls one instance is the typed component, and function types with equal resources are equal.
+/// The prefix of the extra binding of an instance that carries the function type a parameter takes
+/// in it: the parameter's declared type with the resources of the function the call gives it. The
+/// rest of the name only says which parameter; what makes two calls one instance is the typed
+/// component, and function types with equal resources are equal.
 constexpr std::string_view kClauseBindingPrefix = "$resources:";
 
-/// `funcType` with each such parameter's type taking the resources the call's function has.
+/// `funcType` with each such parameter's type taking the resources the call's function has, `with`
+/// parameters and ordinary ones alike (release principles 3.3: a parameter's clause is read at the
+/// call, whichever kind of parameter carries it; the rebuild deletes the difference the
+/// `$resources:` binding once stood for).
 FunctionType *adoptCallbackClauses(FunctionType *funcType, const type_bindings_t &bindings) {
     for (const auto &[name, bound] : bindings) {
         if (name.rfind(kClauseBindingPrefix, 0) != 0 || bound == nullptr ||
@@ -1570,6 +1573,17 @@ FunctionType *adoptCallbackClauses(FunctionType *funcType, const type_bindings_t
             }
             const auto *ownFn = tt::as_ptr<FunctionType>(own);
             funcType          = funcType->withWithTypeAt(
+                i,
+                ownFn->withResources(tt::as_ptr<FunctionType>(bound)->resources()));
+        }
+        for (size_t i = 0; i < funcType->normTypesCount(); ++i) {
+            Type *own = funcType->normTypeAt(i);
+            if (funcType->argNameAt(funcType->withTypesCount() + i) != param || own == nullptr ||
+                own->code() != TypeCode::Function) {
+                continue;
+            }
+            const auto *ownFn = tt::as_ptr<FunctionType>(own);
+            funcType          = funcType->withNormTypeAt(
                 i,
                 ownFn->withResources(tt::as_ptr<FunctionType>(bound)->resources()));
         }
@@ -2153,6 +2167,41 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                     std::string(signature->argNameAt(runtimeWithIndices[i])),
                 declaredFn->withResources(actualFn->resources()));
         }
+    }
+    // ...and the same for an ordinary parameter that takes a function (`with` parameters and
+    // ordinary ones are one mechanism here; release principles 3.3, and the rebuild removes the
+    // difference). Its clause is read in the position the call puts the value in: `uses S` asks for
+    // *at least* S, so the instance carries the position's set united with the value's own
+    // (`sem::both`); a declaration that writes no clause is open and takes the value's set. A
+    // `pure` parameter bounds the value from above and adopts nothing: the value's writes are
+    // already proved absent there, and its reads are its own body's.
+    for (size_t i = 0; i < normCount && i < normTypes.size(); ++i) {
+        Type *declared = signature->normTypeAt(i);
+        Type *actual   = valueTypeOf(normTypes[i]);
+        if (declared == nullptr || actual == nullptr || declared->code() != TypeCode::Function ||
+            actual->code() != TypeCode::Function) {
+            continue;
+        }
+        const auto *declaredFn       = tt::as_ptr<FunctionType>(declared);
+        const auto *actualFn         = tt::as_ptr<FunctionType>(actual);
+        const auto declaredResources = declaredFn->resources();
+        const auto actualResources   = actualFn->resources();
+        if (actualResources.mode != camel::core::sem::ResourceSignature::Mode::Concrete) {
+            continue;
+        }
+        camel::core::sem::ResourceSignature adopted = declaredResources;
+        if (declaredResources.mode == camel::core::sem::ResourceSignature::Mode::Generic) {
+            adopted = actualResources;
+        } else if (!declaredResources.pure()) {
+            adopted = camel::core::sem::both(declaredResources, actualResources);
+        }
+        if (adopted == declaredResources) {
+            continue;
+        }
+        bindings.emplace_back(
+            std::string(kClauseBindingPrefix) +
+                std::string(signature->argNameAt(signature->withTypesCount() + i)),
+            declaredFn->withResources(adopted));
     }
     return instantiateGeneric(tmpl, bindings, extents, constas, call);
 }

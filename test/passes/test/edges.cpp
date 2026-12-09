@@ -1293,31 +1293,27 @@ using camel::execute::PassKernel;
 
 /// The test-only passes this file implements. Each name is the constant its own header
 /// declares, so the name a pipeline writes and the class that answers it are one fact.
-const PassKernel edgesCycleKernel(kEdgesCycleTestPass, makePass<EdgesCycleTestPass>());
-const PassKernel edgesTypeKernel(kEdgesTypeTestPass, makePass<EdgesTypeTestPass>());
-const PassKernel edgesOkKernel(kEdgesOkTestPass, makePass<EdgesOkTestPass>());
-const PassKernel commitConflictKernel(kCommitConflictTestPass, makePass<CommitConflictTestPass>());
-const PassKernel commitMergeKernel(kCommitMergeTestPass, makePass<CommitMergeTestPass>());
-const PassKernel edgesOrderOkKernel(kEdgesOrderOkTestPass, makePass<EdgesOrderOkTestPass>());
-const PassKernel edgesOrderPureKernel(kEdgesOrderPureTestPass, makePass<EdgesOrderPureTestPass>());
-const PassKernel
-    edgesOrderScheduleKernel(kEdgesOrderScheduleTestPass, makePass<EdgesOrderScheduleTestPass>());
-const PassKernel
-    edgesOrderSpliceKernel(kEdgesOrderSpliceTestPass, makePass<EdgesOrderSpliceTestPass>());
-const PassKernel
-    edgesOrderReplaceKernel(kEdgesOrderReplaceTestPass, makePass<EdgesOrderReplaceTestPass>());
-const PassKernel edgesSyncGateKernel(kEdgesSyncGateTestPass, makePass<EdgesSyncGateTestPass>());
-const PassKernel edgesSyncForkKernel(kEdgesSyncForkTestPass, makePass<EdgesSyncForkTestPass>());
-const PassKernel
-    edgesSyncForkGateKernel(kEdgesSyncForkGateTestPass, makePass<EdgesSyncForkGateTestPass>());
-const PassKernel
-    edgesSyncGateManyKernel(kEdgesSyncGateManyTestPass, makePass<EdgesSyncGateManyTestPass>());
-const PassKernel edgesSyncCycleKernel(kEdgesSyncCycleTestPass, makePass<EdgesSyncCycleTestPass>());
-const PassKernel edgesEditOnlyKernel(kEdgesEditOnlyTestPass, makePass<EdgesEditOnlyTestPass>());
-const PassKernel edgesCommitDifferentialKernel(
-    kEdgesCommitDiffTestPass, makePass<EdgesCommitDifferentialTestPass>());
-const PassKernel
-    edgesDeliveryCheckKernel(kEdgesDeliveryCheckTestPass, makePass<EdgesDeliveryCheckTestPass>());
-const PassKernel edgeUsersKernel(kEdgeUsersTestPass, makePass<EdgeUsersTestPass>());
 
 } // namespace
+
+
+// The kernels this file implements, registered by the table the module's load entry walks.
+CAMEL_PASS_KERNEL(edgesCycleKernel, kEdgesCycleTestPass, camel::execute::makePass<EdgesCycleTestPass>());
+CAMEL_PASS_KERNEL(edgesTypeKernel, kEdgesTypeTestPass, camel::execute::makePass<EdgesTypeTestPass>());
+CAMEL_PASS_KERNEL(edgesOkKernel, kEdgesOkTestPass, camel::execute::makePass<EdgesOkTestPass>());
+CAMEL_PASS_KERNEL(commitConflictKernel, kCommitConflictTestPass, camel::execute::makePass<CommitConflictTestPass>());
+CAMEL_PASS_KERNEL(commitMergeKernel, kCommitMergeTestPass, camel::execute::makePass<CommitMergeTestPass>());
+CAMEL_PASS_KERNEL(edgesOrderOkKernel, kEdgesOrderOkTestPass, camel::execute::makePass<EdgesOrderOkTestPass>());
+CAMEL_PASS_KERNEL(edgesOrderPureKernel, kEdgesOrderPureTestPass, camel::execute::makePass<EdgesOrderPureTestPass>());
+CAMEL_PASS_KERNEL(edgesOrderScheduleKernel, kEdgesOrderScheduleTestPass, camel::execute::makePass<EdgesOrderScheduleTestPass>());
+CAMEL_PASS_KERNEL(edgesOrderSpliceKernel, kEdgesOrderSpliceTestPass, camel::execute::makePass<EdgesOrderSpliceTestPass>());
+CAMEL_PASS_KERNEL(edgesOrderReplaceKernel, kEdgesOrderReplaceTestPass, camel::execute::makePass<EdgesOrderReplaceTestPass>());
+CAMEL_PASS_KERNEL(edgesSyncGateKernel, kEdgesSyncGateTestPass, camel::execute::makePass<EdgesSyncGateTestPass>());
+CAMEL_PASS_KERNEL(edgesSyncForkKernel, kEdgesSyncForkTestPass, camel::execute::makePass<EdgesSyncForkTestPass>());
+CAMEL_PASS_KERNEL(edgesSyncForkGateKernel, kEdgesSyncForkGateTestPass, camel::execute::makePass<EdgesSyncForkGateTestPass>());
+CAMEL_PASS_KERNEL(edgesSyncGateManyKernel, kEdgesSyncGateManyTestPass, camel::execute::makePass<EdgesSyncGateManyTestPass>());
+CAMEL_PASS_KERNEL(edgesSyncCycleKernel, kEdgesSyncCycleTestPass, camel::execute::makePass<EdgesSyncCycleTestPass>());
+CAMEL_PASS_KERNEL(edgesEditOnlyKernel, kEdgesEditOnlyTestPass, camel::execute::makePass<EdgesEditOnlyTestPass>());
+CAMEL_PASS_KERNEL(edgesCommitDifferentialKernel, kEdgesCommitDiffTestPass, camel::execute::makePass<EdgesCommitDifferentialTestPass>());
+CAMEL_PASS_KERNEL(edgesDeliveryCheckKernel, kEdgesDeliveryCheckTestPass, camel::execute::makePass<EdgesDeliveryCheckTestPass>());
+CAMEL_PASS_KERNEL(edgeUsersKernel, kEdgeUsersTestPass, camel::execute::makePass<EdgeUsersTestPass>());
