@@ -133,6 +133,29 @@ const SCRIPT = "import { one } from './lib/used.mjs'\nexport const two = one\n"
     )
 }
 
+// 5. An entry's `inputs` make a changed path a hit, and name the entry it can make stale.
+{
+    const root = tree({
+        'scripts/generated-files.json': JSON.stringify({
+            generated: [
+                { file: 'golden/hashes.txt', regenerate: 'node scripts/gen.mjs', check: 'node scripts/gen.mjs --check', host: true, inputs: ['**/*.cml'] },
+                { file: 'table.json', regenerate: 'node scripts/gen.mjs', check: 'node scripts/gen.mjs --check', inputs: ['test/plans/**'] },
+            ],
+        }),
+        'scripts/gen.mjs': 'export {}\n',
+    })
+    const added = generatorTouch(['test/cases/each/new_case.cml', 'top.cml'], root)
+    check(
+        'a changed .cml is a hit on the entry whose inputs name it, at any depth',
+        added.files.length === 2 && added.inputHits.length === 2 && added.inputHits.every((one) => one.entry === 'golden/hashes.txt' && one.host === true && one.glob === '**/*.cml'),
+        JSON.stringify(added),
+    )
+    const plan = generatorTouch(['test/plans/feat/parse/plan.json'], root)
+    check('a path under a directory glob is a hit on that entry only', plan.inputHits.length === 1 && plan.inputHits[0].entry === 'table.json', JSON.stringify(plan))
+    const page = generatorTouch(['docs/guide/intro.md', 'test/plans.txt'], root)
+    check('a page and a path outside every glob are not hits', page.files.length === 0 && page.inputHits.length === 0, JSON.stringify(page))
+}
+
 for (const root of made) fs.rmSync(root, { recursive: true, force: true })
 
 console.log('')
