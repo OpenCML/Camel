@@ -15,6 +15,16 @@
 | [facts.cn.md](facts.cn.md) | 事实：种类、锚点、读记录与失效、执行计划与规范顺序等派生数据放在哪里 |
 | [rewrite.cn.md](rewrite.cn.md) | 改写：带多种写法的值、规则的编译与引擎、饱和与提取、`graph` 模块的句柄与编辑算子 |
 | [commit.cn.md](commit.cn.md) | 提交：会话怎样收口、封印检查查什么、按编辑种类分档的两项检查、遍的驱动在遍前遍后查什么 |
+| [exec-plan.cn.md](exec-plan.cn.md) | 执行计划：里面有什么、谁建谁读、引用计数的行、共用的执行基础设施 |
+| [nvm.cn.md](nvm.cn.md) | 节点虚拟机：参考执行器的走法、分支与尾调用的帧、对外入口 |
+| [fvm.cn.md](fvm.cn.md) | 字节码虚拟机：字节码的格式与指令、编译与链接、解释循环、窥孔优化、给别的调度器执行字节码 |
+| [jit.cn.md](jit.cn.md) | 机器码：无帧与有帧两种代码、编译管线、故障出口、与回收器的关系、何时编译 |
+| [loops.cn.md](loops.cn.md) | 重复的执行：`LOOP`、`EACH` 在计划里的记录、三个事件、各后端怎样接 |
+| [prl.cn.md](prl.cn.md) | 并行调度：一份镜像、分叉点与分叉指令、记号与拿走、汇合、故障与早停、内存与计数 |
+| [faults.cn.md](faults.cn.md) | 故障与同步的执行：失败值沿依赖传播、故障向外传、`try` 块的边界、递归上限 |
+| [tail-calls.cn.md](tail-calls.cn.md) | 尾调用：判据只在计划里写一遍，各后端怎样兑现 |
+| [macro.cn.md](macro.cn.md) | 宏求值器：三层、一轮的次序、求值怎样执行、上限 |
+| [streams.cn.md](streams.cn.md) | 流的运行时：配方与活动、拉取协议、暂停与恢复、驻留执行 |
 | [values-and-memory.cn.md](values-and-memory.cn.md) | 值与内存：对象头与三态计数、各种值的表示、持有与交还、释放、数据块、图空间的追踪回收、原地更新、生成的程序的句柄 |
 | [operators-and-resources.cn.md](operators-and-resources.cn.md) | 算子、登记与资源：算子记录与登记表、URI 与执行器、内建算子与模块的 C++ 算子、算子的契约、定义图、资源的表示与分析 |
 | [modules-and-units.cn.md](modules-and-units.cn.md) | 模块、编译单位与模块缓存：模块对象、导入的解析、内核与编译器之间的装载接口、单位的产出与装载、缓存容器 |
