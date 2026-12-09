@@ -865,7 +865,7 @@ class Encoder {
         emitBytes({0x8b, modrm});
         asmLine(std::string("mov eax, ") + regName(reg));
     }
-    // mov reg, eax (32-bit, zero-extends to 64), used to write back results for VAdd32, etc.
+    // mov reg, eax (32-bit, zero-extends to 64), for writing back results for VAdd32, etc.
     void movRegFromEax(uint8_t reg) {
         if (reg == 0)
             return;
