@@ -156,3 +156,23 @@
 ⇒ **一次 rc=0 的"什么都没量"，而且看起来像成功**。正确写法是先单独跑一次 `-Clean`，构建/读数另起一趟。
 
 **判据**：① 起构建前确认这条命令里**没有** `-Clean`；② 拿不到 `BUILD_EXIT` 的那趟记第三态（"未取得"），**不许当快或慢**；③ 判"这一趟真的跑了吗"看 `run-registry.jsonl` 有没有那行、`fetched/` 有没有新目录——**不看 rc**。
+
+## 取文件不是只读：`-FetchFile … -FromThisRun` 会起一趟 run
+
+`camel-remote.ps1 -FetchFile <rel> -FromThisRun` 并不是"把上次的文件取回来"：它按 profile 起了一次运行（实测 `test-tiers-thin exit 2`、`transfer 31.2 s`、**`build 19.3 s`**、`total 52 s`），然后才报 `run … has no <rel> … nothing was fetched`。⇒ **回取要占一个构建/测试槽位，而且可能什么都没取到**。
+
+**判据**：起 `-FetchFile` 之前先想清楚"这趟值不值一个槽位"；**"取不到读数"的处置是记第三态并写明来源，不是换个命令再试一次**。
+
+## `-QueueOnTreeLock` 挡不住"被 kill 的远端 run"
+
+本地 `kill` 掉一条 `camel-remote` 调用**不等于**远端那趟停了：远端 `run.sh`（自己的 pid）还活着，继续锁着 checkout（`/tmp/camel-tree-*.lock`），后续每次都被挡成 `this checkout is held by another run`（`-QueueOnTreeLock` 等满 300 s 后 `exit 4`）。
+
+⇒ **两件事一起做**：① 结束自己起的远程运行时用工具自己的关法 `-Cancel -CancelCheckout '<tree>'`；② 真要清残留锁，**按远端 pid**（`ssh` 上宿主按 pid 结束**自己那趟**，不按名字、不碰别人的 run），看到 `nothing on this machine is attached to it any more` 才算清干净。
+
+**判据**：下一次运行从 `state=noslot` 变成能拿到槽位，才算锁清了；**不要用 `-Clean` 去"顺手清锁"**（那是删 checkout，另一件事）。
+
+## `moved-entries` 的 map 必须先进提交
+
+`check-moved-entries --before <基> --after HEAD` 读的是**提交里**的 `test/selection/moved-entries.json`：map 改动还在工作树、没提交时，工具报 "0 map entries"，看起来像判据坏了。
+
+**判据**：先 `git add` 并提交 map，再拿 `--after HEAD` 跑；报 0 entries 时第一步查"这份 map 在 HEAD 里吗"。
