@@ -257,11 +257,6 @@ const EXCUSED = [
         pattern: /括号形式（`std::opt\(safe_fp=true\)`）、命令行上的冒号写法/,
         reason: '同 docs/cli.md：说明三种写法已删除，并给出现在的写法',
     },
-    {
-        file: 'docs/design/gpu/plan.cn.md',
-        pattern: /没有 `tiles::compile\(device=\)`/,
-        reason: 'quotes the review question and answers it in the negative: only `--devices` stays',
-    },
 ]
 
 const problems = []
