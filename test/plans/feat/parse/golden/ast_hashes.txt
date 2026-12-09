@@ -746,7 +746,7 @@ e065061c9e91b782 ok src/stdlib/statistics.cml
 56da49fdffb01c5d ok src/stdlib/std.cml
 1e853ee4b632ef01 ok src/stdlib/str.cml
 68515228d94e6c7c ok src/stdlib/stream.cml
-468a8cba6165b711 ok src/stdlib/tensor.cml
+b2219df630a93f20 ok src/stdlib/tensor.cml
 0a8c2f754784aa48 ok src/stdlib/tensor_definitions.cml
 eea8351a11e98878 ok src/stdlib/test_support.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
@@ -3508,7 +3508,7 @@ bff99b83ccf0ecf5 ok test/cases/modules/tree_operations.cml
 4e9fa08498bfea77 ok test/cases/modules/tree_shape_error.cml
 597bd739eea52eba ok test/cases/modules/tree_training.cml
 5159ea9fa729fa95 ok test/cases/modules/array_kernels/argsort.cml
-ff2305795736af9a ok test/cases/modules/array_kernels/axis.cml
+08c9c0f4723a741f ok test/cases/modules/array_kernels/axis.cml
 11b3a81256cd0498 ok test/cases/modules/array_kernels/enumerate.cml
 79b75c55761f9134 ok test/cases/modules/array_kernels/err_axis_empty.cml
 f147349e2cda7075 ok test/cases/modules/array_kernels/err_axis_negative.cml

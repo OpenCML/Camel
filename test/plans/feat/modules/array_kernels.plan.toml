@@ -10,7 +10,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "array_kernels.layout"
-desc = "The extents, the element count, one extent by axis (a negative axis counts from the last) and the elements as little-endian bytes (f32, i32, bool)."
+desc = "The extents, the element count, one extent by axis as the position it is, and the elements as little-endian bytes (f32, i32, bool)."
 kind = "behavior"
 case = "../../../cases/modules/array_kernels/layout.cml"
 args = ["${case}", "${backend}"]

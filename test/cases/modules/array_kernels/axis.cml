@@ -1,7 +1,7 @@
 /**
  * The reductions along an axis (stdlib/array.cml): `sum`, `mean`, `min`, `max`, `argmax` and
  * `argmin` with an axis in angle brackets, the axis removed or kept with extent 1 (`<axis, true>`),
- * a negative axis counting from the last. A float element type is summed in f64 and rounded once
+ * the axis a position counted from 0. A float element type is summed in f64 and rounded once
  * into the element type, an integer one wraps; `min` and `max` are the IEEE 754-2019 pair (a NaN
  * wins, -0 is below +0); `argmax` and `argmin` take the first NaN, put +0 above -0 and keep the
  * earlier position on a tie.

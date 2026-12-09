@@ -280,9 +280,9 @@ export func matmul_stated::<T>(a: T[...], b: T[...], sa: int[], sb: int[]) => T[
 /// accumulation in `f64`, the element type and the one rounding are the definition's own -- and
 /// `extents` is checked against the tensor's shape. `rulesets.transpose`'s `sum_axis_stated_t` reads
 /// the three stated values and nothing of the operand: the adjoint of a lane sum spreads each lane's
-/// cotangent back over the lane, which is a shape of the primal. A negative axis counts from the last
-/// one, as it does in the axis form: the reduction normalizes it on entry and this spelling hands it
-/// over unchanged.
+/// cotangent back over the lane, which is a shape of the primal. The axis is a position counted from
+/// 0, as it is in the axis form: this spelling hands the axis to the same kernel, which refuses a
+/// negative one rather than reading it from the last.
 /// @pure
 /// @fails fault `RuntimeError` when `extents` disagrees with the tensor's shape, or the axis is
 /// outside the rank
