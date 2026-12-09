@@ -26,8 +26,8 @@ import {
     ROOT,
     allTables,
     allUnits,
-    graphCallersOutsideUnits,
     macrosUnder,
+    registrationsOutsideUnits,
     tableRoots,
 } from './lib/registration-tables.mjs'
 import { collect, files } from './generate-pass-kernel-registry.mjs'
@@ -63,33 +63,94 @@ function banner(unit) {
 }
 
 /// The two files one unit's registration table is written from: the header declares what the
-/// macros define, the source hands each of them over.
+/// macros define, the source hands each of them over. A kind the unit writes nothing of gets no
+/// section at all: an install call with nothing under it names a loader whose work is empty, and the
+/// table exists for what the loader does carry.
 function registrationFiles(unit) {
     const callers = unit.graphCallers
-    const header = `${banner(unit)}
-#pragma once
+    const factories = unit.executorFactories ?? []
 
-#include <cstddef>
+    const includes = ['#include <cstddef>']
+    if (callers.length > 0) includes.push('#include "camel/execute/pass/detail/graph_caller.h"')
+    if (factories.length > 0) includes.push('#include "camel/core/context/context.h"')
 
-#include "camel/execute/pass/detail/graph_caller.h"
-
-namespace camel::graph_callers {
+    const callerBlock =
+        callers.length === 0
+            ? ''
+            : `namespace camel::graph_callers {
 
 // The function each CAMEL_GRAPH_CALLER of this table defines.
 ${callers.map((c) => `::camel::execute::detail::GraphCaller camelGraphCaller_${c.name}(); // ${c.file}`).join('\n')}
 
 } // namespace camel::graph_callers
 
-namespace camel::registrations::${unit.id} {
+`
 
-/// The number of graph callers this table carries.
+    const factoryBlock =
+        factories.length === 0
+            ? ''
+            : `namespace camel::executor_factories {
+
+// The function each CAMEL_EXECUTOR_FACTORY of this table defines: it registers its protocol on the
+// context it is handed.
+${factories.map((f) => `void camelExecutorFactory_${f.name}(::camel::core::context::context_ptr_t ctx); // ${f.file}`).join('\n')}
+
+} // namespace camel::executor_factories
+
+`
+
+    const callerDecl =
+        callers.length === 0
+            ? ''
+            : `/// The number of graph callers this table carries.
 constexpr ::std::size_t graphCallerCount() { return ${callers.length}; }
 
 /// Hands over, in one call, every graph caller this table carries, and returns how many that was.
 /// Called from ${unit.called}; nothing here registers while the library loads.
 ::std::size_t installGraphCallers();
 
-} // namespace camel::registrations::${unit.id}
+`
+
+    const factoryDecl =
+        factories.length === 0
+            ? ''
+            : `/// The number of executor factories this table carries.
+constexpr ::std::size_t executorFactoryCount() { return ${factories.length}; }
+
+/// Registers, on \`ctx\`, every executor factory this table carries, and returns how many that was.
+/// Called from ${unit.called}; nothing here registers while the library loads.
+::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx);
+
+`
+
+    const header = `${banner(unit)}
+#pragma once
+
+${includes.join('\n\n')}
+
+${callerBlock}${factoryBlock}namespace camel::registrations::${unit.id} {
+
+${callerDecl}${factoryDecl}} // namespace camel::registrations::${unit.id}
+`
+
+    const callerInstall =
+        callers.length === 0
+            ? ''
+            : `::std::size_t installGraphCallers() {
+${callers.map((c) => `    ::camel::execute::detail::setGraphCaller(::camel::graph_callers::camelGraphCaller_${c.name}());`).join('\n')}
+    return graphCallerCount();
+}
+
+`
+
+    const factoryInstall =
+        factories.length === 0
+            ? ''
+            : `::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx) {
+${factories.map((f) => `    ::camel::executor_factories::camelExecutorFactory_${f.name}(ctx);`).join('\n')}
+    return executorFactoryCount();
+}
+
 `
 
     const source = `${banner(unit)}
@@ -97,24 +158,19 @@ constexpr ::std::size_t graphCallerCount() { return ${callers.length}; }
 
 namespace camel::registrations::${unit.id} {
 
-::std::size_t installGraphCallers() {
-${callers.map((c) => `    ::camel::execute::detail::setGraphCaller(::camel::graph_callers::camelGraphCaller_${c.name}());`).join('\n')}
-    return graphCallerCount();
-}
-
-} // namespace camel::registrations::${unit.id}
+${callerInstall}${factoryInstall}} // namespace camel::registrations::${unit.id}
 `
 
     return { header, source }
 }
 
-// Every registration kind that is not a pass kernel goes into its block's own table, so the block
-// has to be a unit this script knows: a macro written where no unit collects it is a registration
-// the unit's entry never makes.
+// Every registration kind that is not a pass kernel goes into its unit's own table, so the unit has
+// to be one this script knows: a macro written where no unit collects it is a registration the
+// unit's entry never makes.
 const units = allUnits()
-for (const file of graphCallersOutsideUnits(units)) {
+for (const file of registrationsOutsideUnits(units)) {
     problems.push(
-        `'${file}' writes CAMEL_GRAPH_CALLER outside every registration table: no install entry walks it`
+        `'${file}' writes a registration macro outside every registration table: no install entry walks it`
     )
 }
 
@@ -163,12 +219,17 @@ for (const { table, kernels } of rendered) {
 }
 for (const { unit } of renderedUnits) {
     console.log(
-        `[registrations]   ${unit.id.padEnd(12)} ${unit.root.padEnd(22)} ${String(unit.graphCallers.length).padStart(3)} graph caller(s)  called from ${unit.called}`
+        `[registrations]   ${unit.id.padEnd(12)} ${unit.root.padEnd(22)} ` +
+            `${String(unit.graphCallers.length).padStart(3)} graph caller(s)  ` +
+            `${String(unit.executorFactories.length).padStart(3)} executor factor(y/ies)  ` +
+            `called from ${unit.called}`
     )
 }
 console.log(
     `[registrations] ${rendered.length} kernel table(s), ${rendered.reduce((n, r) => n + r.kernels.length, 0)} kernel(s); ` +
-        `${renderedUnits.length} registration table(s), ${renderedUnits.reduce((n, r) => n + r.unit.graphCallers.length, 0)} graph caller(s)`
+        `${renderedUnits.length} registration table(s), ` +
+        `${renderedUnits.reduce((n, r) => n + r.unit.graphCallers.length, 0)} graph caller(s), ` +
+        `${renderedUnits.reduce((n, r) => n + r.unit.executorFactories.length, 0)} executor factor(ies)`
 )
 
 for (const problem of problems) console.error(`[registrations] ${problem}`)

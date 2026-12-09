@@ -25,6 +25,11 @@ export const MACRO = /^[ \t]*CAMEL_PASS_KERNEL\(\s*([A-Za-z_]\w*)\s*,/gm
 /// One `CAMEL_GRAPH_CALLER(name)` at the head of a line: the macro is the whole of the fact.
 export const GRAPH_CALLER = /^[ \t]*CAMEL_GRAPH_CALLER\(\s*([A-Za-z_]\w*)\s*\)/gm
 
+/// One `CAMEL_EXECUTOR_FACTORY(name, "protocol", make)` at the head of a line: the macro names the
+/// protocol it answers, so the pair is the whole of the fact.
+export const EXECUTOR_FACTORY =
+    /^[ \t]*CAMEL_EXECUTOR_FACTORY\(\s*([A-Za-z_]\w*)\s*,\s*"([^"]*)"\s*,/gm
+
 const GRID = path.join(ROOT, 'cmake', 'components.json')
 
 function blockTable() {
@@ -153,38 +158,83 @@ export function graphCallersUnder(dir) {
     return found
 }
 
-/// The units that carry a `registrations.gen.*` table (design 3.6): every block of the block table
-/// whose sources write a registration kind no pass-kernel table carries -- today the graph caller.
-/// A block has to have one directory to put the file at its root: `compiler` is two (`src/parse`
-/// and `src/compile`), so it carries no table until a block root is written down for it.
+/// The executor factories (`CAMEL_EXECUTOR_FACTORY`) the sources under `dir` write, with the
+/// protocol each answers and the file it is written in. Not a pass kernel either: they are collected
+/// into the unit's `registrations.gen.*` table, so the entry that installs the unit is the one place
+/// that registers them and a static link cannot drop one silently.
+export function executorFactoriesUnder(dir) {
+    const found = []
+    for (const rel of sourcesUnder(dir, [])) {
+        const text = fs.readFileSync(path.join(ROOT, rel), 'utf8')
+        EXECUTOR_FACTORY.lastIndex = 0
+        let match
+        while ((match = EXECUTOR_FACTORY.exec(text)) !== null)
+            found.push({ name: match[1], protocol: match[2], file: rel })
+    }
+    return found
+}
+
+/// The units that carry a `registrations.gen.*` table (design 3.6): every block and every module
+/// whose sources write a registration kind no pass-kernel table carries -- the graph caller and the
+/// executor factory today. A block has to have one directory to put the file at its root: `compiler`
+/// is two (`src/parse` and `src/compile`), so it carries no table until a block root is written down
+/// for it.
 export function registrationUnits(table) {
     const units = []
+    const componentDirs = (table.components ?? []).map((c) => c.dirs?.[0]).filter(Boolean)
     for (const component of table.components ?? []) {
         const dir = component.dirs?.length === 1 ? component.dirs[0] : null
         if (!dir || !fs.existsSync(path.join(ROOT, dir))) continue
-        const graphCallers = graphCallersUnder(dir)
-        if (graphCallers.length === 0) continue
-        units.push({
-            id: component.name,
-            root: dir,
-            header: `${dir}/registrations.gen.h`,
-            source: `${dir}/registrations.gen.cpp`,
-            called: `camel_install_${component.name}()`,
-            graphCallers,
-        })
+        const unit = registrationUnitOf(dir, component.name, `camel_install_${component.name}()`)
+        if (unit) units.push(unit)
+    }
+    for (const root of table.modules?.roots ?? []) {
+        const full = path.join(ROOT, root)
+        if (!fs.existsSync(full)) continue
+        for (const entry of fs.readdirSync(full, { withFileTypes: true })) {
+            if (!entry.isDirectory()) continue
+            const dir = `${root}/${entry.name}`.replace(/\/+/g, '/')
+            if (componentDirs.some((c) => under(dir, c) || under(c, dir))) continue
+            const unit = registrationUnitOf(
+                dir,
+                entry.name,
+                `the ${entry.name} module's load entry (camel_module_create_${entry.name}())`
+            )
+            if (unit) units.push(unit)
+        }
     }
     return units
 }
 
-/// The files under `src` that write a graph caller macro outside every unit root: a caller its
-/// unit's entry does not walk, which is the failure the macro exists to make impossible.
-export function graphCallersOutsideUnits(units) {
+/// One unit's files and the registrations its sources write into them. The table exists when the
+/// unit writes at least one kind this file collects: an empty one would name a loader that registers
+/// nothing, and the point of the table is what the loader does carry.
+function registrationUnitOf(dir, id, called) {
+    const graphCallers = graphCallersUnder(dir)
+    const executorFactories = executorFactoriesUnder(dir)
+    if (graphCallers.length === 0 && executorFactories.length === 0) return null
+    return {
+        id,
+        root: dir,
+        header: `${dir}/registrations.gen.h`,
+        source: `${dir}/registrations.gen.cpp`,
+        called,
+        graphCallers,
+        executorFactories,
+    }
+}
+
+/// Every file under `src` that writes a registration macro this kind collects outside every unit
+/// root: a registration whose unit's entry does not walk it, which is the failure the macro exists
+/// to make impossible.
+export function registrationsOutsideUnits(units) {
     const roots = units.map((u) => u.root)
     const outside = []
     for (const rel of sourcesUnder('src', [])) {
         const text = fs.readFileSync(path.join(ROOT, rel), 'utf8')
         GRAPH_CALLER.lastIndex = 0
-        if (!GRAPH_CALLER.test(text)) continue
+        EXECUTOR_FACTORY.lastIndex = 0
+        if (!GRAPH_CALLER.test(text) && !EXECUTOR_FACTORY.test(text)) continue
         if (!roots.some((r) => under(rel, r))) outside.push(rel)
     }
     return outside

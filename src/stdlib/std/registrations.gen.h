@@ -15,12 +15,23 @@
 
 #include "camel/execute/pass/detail/graph_caller.h"
 
+#include "camel/core/context/context.h"
+
 namespace camel::graph_callers {
 
 // The function each CAMEL_GRAPH_CALLER of this table defines.
 ::camel::execute::detail::GraphCaller camelGraphCaller_callOnReferenceExecutor(); // src/stdlib/std/nvm/nodevm.cpp
 
 } // namespace camel::graph_callers
+
+namespace camel::executor_factories {
+
+// The function each CAMEL_EXECUTOR_FACTORY of this table defines: it registers its protocol on the
+// context it is handed.
+void camelExecutorFactory_prelude(::camel::core::context::context_ptr_t ctx); // src/stdlib/std/builtin/modules/globals.cpp
+void camelExecutorFactory_array(::camel::core::context::context_ptr_t ctx); // src/stdlib/std/builtin/modules/globals.cpp
+
+} // namespace camel::executor_factories
 
 namespace camel::registrations::std {
 
@@ -30,5 +41,12 @@ constexpr ::std::size_t graphCallerCount() { return 1; }
 /// Hands over, in one call, every graph caller this table carries, and returns how many that was.
 /// Called from camel_install_std(); nothing here registers while the library loads.
 ::std::size_t installGraphCallers();
+
+/// The number of executor factories this table carries.
+constexpr ::std::size_t executorFactoryCount() { return 2; }
+
+/// Registers, on `ctx`, every executor factory this table carries, and returns how many that was.
+/// Called from camel_install_std(); nothing here registers while the library loads.
+::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx);
 
 } // namespace camel::registrations::std
