@@ -1108,7 +1108,7 @@ kind = "negative"
 case = "../../../cases/modules/tiles/shared_closure_placement.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::fvm"]
 expect_exit = 1
-expect_stderr_contains = ["GpuScopeUnsupported", "the callee has no proven device placement at this call", "shared_closure_placement.cml:5:52"]
+expect_stderr_contains = ["GpuScopeUnsupported", "the callee has no proven device placement at this call", "shared_closure_placement.cml:9:52"]
 
 [[tests]]
 name = "placement.query"

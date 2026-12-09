@@ -1,3 +1,7 @@
+/** A function value the compiler cannot name a target for: it is read out of an array at a runtime
+ * index, and that read happens on the host; the `#gpu` body only receives the value. The call
+ * inside the device body therefore has no proven device placement, and the pass must refuse it
+ * rather than guess which side it runs on. */
 import tensor
 type Worker = (x: f32[2]) => f32[2]
 func make(a: f32[2]) => Worker { return func (x: f32[2]) => f32[2] { return a + x } }
@@ -5,7 +9,10 @@ func make(a: f32[2]) => Worker { return func (x: f32[2]) => f32[2] { return a + 
 func card(f: Worker, x: f32[2]) => f32[2] { return f(x) }
 func main() sync {
     let x = [2.0, 3.0] as f32[2]
-    let f = make(x)
-    println(f(x))
+    let y = [1.0, 1.0] as f32[2]
+    let fs = [make(x), make(y)]
+    let i = 1
+    let f = fs[i]
+    println(fs[0](x))
     println(card(f, x))
 }
