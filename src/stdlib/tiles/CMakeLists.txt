@@ -7,6 +7,10 @@ add_camel_module(
   EXTRA_LIBS nlohmann_json::nlohmann_json ${CMAKE_DL_LIBS}
 )
 
+# The registration table, generated from the CAMEL_EXECUTOR_FACTORY macros in this directory
+# by scripts/gen-registrations.mjs; the load entry calls it.
+target_sources(tiles_cmo_objects PRIVATE registrations.gen.cpp)
+
 # Native contract tests build with the standard build, without needing a CUDA device.
 #
 # The sources are an OBJECT library and the executable links from it, so the check target's

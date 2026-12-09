@@ -105,6 +105,10 @@ endif()
 set(CAMEL_PYTHON_DEV_AVAILABLE TRUE PARENT_SCOPE)
 add_camel_module(NAME python SOURCES executor.cpp module.cpp operators.cpp type.cpp USE_PYTHON)
 
+# The registration table, generated from the CAMEL_EXECUTOR_FACTORY macros in this directory
+# by scripts/gen-registrations.mjs; the load entry calls it.
+target_sources(python_cmo_objects PRIVATE registrations.gen.cpp)
+
 # Multi-target bridge build: one bridge DLL per sdk folder (python3xx), or one from interpreter prefix (PyPI).
 set(_sdk_dirs "")
 if(NOT "$ENV{CAMEL_PYPI_SDK_ROOT}" STREQUAL "" AND NOT _rollup_mm STREQUAL "")

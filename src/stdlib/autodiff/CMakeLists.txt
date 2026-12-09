@@ -13,3 +13,7 @@ add_camel_module(
   LINK_MODULES
     transforms
 )
+
+# The registration table, generated from the CAMEL_EXECUTOR_FACTORY macros in this directory
+# by scripts/gen-registrations.mjs; the load entry calls it.
+target_sources(autodiff_cmo_objects PRIVATE registrations.gen.cpp)

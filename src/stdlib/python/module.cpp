@@ -19,6 +19,7 @@
 #include "executor.h"
 #include "operators.h"
 
+#include "registrations.gen.h"
 #include <exception>
 #include <initializer_list>
 #include <mutex>
@@ -97,8 +98,7 @@ bool PythonModule::load() {
     // purity of the operators, which the declaration loader needs, and nothing that touches
     // CPython. The interpreter is created by the first operator call (`ensurePythonInterpreter`),
     // or attached to when `pyplot` created it first.
-    context_ptr_t ctx = context_;
-    context_->registerExecutorFactory("python", [ctx]() { return createPythonExecutor(ctx); });
+    ::camel::registrations::python::installExecutorFactories(context_);
     // The purity of every operator of the module (design principles 3.3), which the declaration
     // loader requires before it accepts a body-less declaration (`Builder::declareNativeOperator`,
     // src/compile/gir/builder_modules.cpp#declareNativeOperator). All nine are effectful: each one
@@ -174,3 +174,7 @@ Module *camel_module_create_python(Context *ctx) {
     return new PythonModule(ctx->shared_from_this());
 }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(python, "python", createPythonExecutor);

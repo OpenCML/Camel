@@ -5,3 +5,7 @@ include(${PROJECT_SOURCE_DIR}/cmake/camel_module.cmake)
 # attaches to the interpreter that module creates, so the two are one runtime and pyplot names the
 # module it shares: a build with no `python` module has nothing for pyplot to attach to.
 add_camel_module(NAME pyplot USE_PYTHON LINK_MODULES python)
+
+# The registration table, generated from the CAMEL_EXECUTOR_FACTORY macros in this directory
+# by scripts/gen-registrations.mjs; the load entry calls it.
+target_sources(pyplot_cmo_objects PRIVATE registrations.gen.cpp)

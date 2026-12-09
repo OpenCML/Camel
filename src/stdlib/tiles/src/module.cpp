@@ -24,6 +24,7 @@
 #include "camel/execute/function_call.h"
 #include "camel/profile/profile.h"
 #include "camel/utils/log.h"
+#include "registrations.gen.h"
 #include "src/stdlib/tensor/ops/registry.h"
 #include "src/stdlib/tensor/tensor.h"
 #include "src/stdlib/tensor/type.h"
@@ -1010,32 +1011,7 @@ class TilesModule final : public BuiltinModule {
                 camel::profile::setDevice(name);
             }
         };
-        context_->registerExecutorFactory("tiles", [ctx = context_]() -> executor_ptr_t {
-            return std::make_shared<Executor>(
-                ctx,
-                std::unordered_map<std::string, operator_t>{
-                    {"run_compiled", &runCompiledKernel},
-                    {"run_compiled_device", &runCompiledDeviceKernel},
-                    {"test_call", &testNativeCall},
-                    {"test_compiled_call", &testCompiledCall},
-                    {"retain_host", &retainHostKernel},
-                    {"retain_preferred", &retainPreferredKernel},
-                    {"run_preferred_resident", &runPreferredResidentKernel},
-                    {"retain_block", &retainBlockKernel},
-                    {"exec_block", &runBlockKernel},
-                    {"download_block", &downloadBlockKernel},
-                    {"run_host_resident", &runHostResidentKernel},
-                    {"upload", &uploadKernel},
-                    {"download", &downloadKernel},
-                    {"source", &sourceKernel},
-                    {"inspect", &inspectKernel},
-                    {"regions", &regionsKernel},
-                    {"benchmark", &benchmarkKernel},
-                    {"available", &availableKernel},
-                    {"memory_stats", &memoryStatsKernel},
-                    {"synchronize", &synchronizeKernel},
-                    {"device", &deviceKernel}});
-        });
+        ::camel::registrations::tiles::installExecutorFactories(context_);
         core::OperatorTable::instance().set("tiles:retain_host", {.pure = false});
         core::OperatorTable::instance().set(
             "tiles:run_host_resident",
@@ -1224,3 +1200,32 @@ extern "C" void camel_tiles_gpu_info_v1(void (*writeReport)(const char *)) {
     };
     writeReport(report.dump(-1, ' ', true, json::error_handler_t::replace).c_str());
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(tiles, "tiles", [](::camel::core::context::context_ptr_t ctx) {
+    return std::make_shared<Executor>(
+        ctx,
+        std::unordered_map<std::string, operator_t>{
+            {"run_compiled", &camel::tiles::runCompiledKernel},
+            {"run_compiled_device", &camel::tiles::runCompiledDeviceKernel},
+            {"test_call", &camel::tiles::testNativeCall},
+            {"test_compiled_call", &camel::tiles::testCompiledCall},
+            {"retain_host", &camel::tiles::retainHostKernel},
+            {"retain_preferred", &camel::tiles::retainPreferredKernel},
+            {"run_preferred_resident", &camel::tiles::runPreferredResidentKernel},
+            {"retain_block", &camel::tiles::retainBlockKernel},
+            {"exec_block", &camel::tiles::runBlockKernel},
+            {"download_block", &camel::tiles::downloadBlockKernel},
+            {"run_host_resident", &camel::tiles::runHostResidentKernel},
+            {"upload", &camel::tiles::uploadKernel},
+            {"download", &camel::tiles::downloadKernel},
+            {"source", &camel::tiles::sourceKernel},
+            {"inspect", &camel::tiles::inspectKernel},
+            {"regions", &camel::tiles::regionsKernel},
+            {"benchmark", &camel::tiles::benchmarkKernel},
+            {"available", &camel::tiles::availableKernel},
+            {"memory_stats", &camel::tiles::memoryStatsKernel},
+            {"synchronize", &camel::tiles::synchronizeKernel},
+            {"device", &camel::tiles::deviceKernel}});
+});

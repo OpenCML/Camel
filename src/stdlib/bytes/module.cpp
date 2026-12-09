@@ -16,6 +16,7 @@
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/execute/executor.h"
+#include "registrations.gen.h"
 #include <cstring>
 #include <limits>
 
@@ -99,9 +100,7 @@ class BytesModule final : public BuiltinModule {
     bool load() override {
         if (loaded_)
             return true;
-        context_->registerExecutorFactory("bytes", [ctx = context_]() {
-            return std::make_shared<BytesExecutor>(ctx);
-        });
+        ::camel::registrations::bytes::installExecutorFactories(context_);
         camel::core::OperatorTable::instance().declare(
             "bytes",
             {{"encode", true}, {"decode", true}, {"from_array", true}, {"to_array", true}});
@@ -113,3 +112,9 @@ class BytesModule final : public BuiltinModule {
 extern "C" Module *camel_module_create_bytes(Context *ctx) {
     return new BytesModule(ctx->shared_from_this());
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(bytes, "bytes", [](::camel::core::context::context_ptr_t ctx) {
+    return std::make_shared<BytesExecutor>(ctx);
+});

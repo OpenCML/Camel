@@ -7,6 +7,7 @@
 #include "camel/core/context/context.h"
 #include "camel/core/operator_traits.h"
 #include "executor.h"
+#include "registrations.gen.h"
 
 using namespace camel::core::context;
 using namespace camel::core::module;
@@ -28,7 +29,7 @@ module_ptr_t SimModule::create(context_ptr_t ctx) { return std::make_shared<SimM
 bool SimModule::load() {
     if (loaded_)
         return true;
-    context_->registerExecutorFactory("sim", [ctx = context_]() { return createSimExecutor(ctx); });
+    ::camel::registrations::sim::installExecutorFactories(context_);
     loaded_ = true;
     return true;
 }
@@ -36,3 +37,7 @@ bool SimModule::load() {
 extern "C" {
 Module *camel_module_create_sim(Context *ctx) { return new SimModule(ctx->shared_from_this()); }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(sim, "sim", createSimExecutor);

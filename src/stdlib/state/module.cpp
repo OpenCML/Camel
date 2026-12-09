@@ -43,6 +43,7 @@
 #include "camel/execute/function_call.h"
 #include "camel/utils/assert.h"
 
+#include "registrations.gen.h"
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -174,9 +175,7 @@ class StateModule final : public BuiltinModule {
         if (loaded_) {
             return true;
         }
-        context_->registerExecutorFactory("state", [ctx = context_]() {
-            return std::make_shared<StateExecutor>(ctx);
-        });
+        ::camel::registrations::state::installExecutorFactories(context_);
         auto &table = OperatorTable::instance();
         // `get` promises no write -- a read is a dependence, not an effect (design principles 3.3,
         // `design-principles.cn.md` 161-163), and 760 says a read of a read-only resource does not
@@ -260,3 +259,9 @@ class StateModule final : public BuiltinModule {
 extern "C" Module *camel_module_create_state(Context *ctx) {
     return new camel::statemod::StateModule(ctx->shared_from_this());
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(state, "state", [](::camel::core::context::context_ptr_t ctx) {
+    return std::make_shared<camel::statemod::StateExecutor>(ctx);
+});

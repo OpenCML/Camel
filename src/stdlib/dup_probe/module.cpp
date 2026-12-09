@@ -16,6 +16,7 @@
 #include "camel/core/module/builtin.h"
 #include "camel/execute/executor.h"
 
+#include "registrations.gen.h"
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -34,9 +35,7 @@ class DupProbeModule final : public BuiltinModule {
         if (loaded_) {
             return true;
         }
-        context_->registerExecutorFactory("io", [ctx = context_]() {
-            return std::make_shared<Executor>(ctx, std::unordered_map<std::string, operator_t>{});
-        });
+        ::camel::registrations::dup_probe::installExecutorFactories(context_);
         loaded_ = true;
         return true;
     }
@@ -49,3 +48,9 @@ Module *camel_module_create_dup_probe(Context *ctx) {
     return new DupProbeModule(ctx->shared_from_this());
 }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(dup_probe, "io", [](::camel::core::context::context_ptr_t ctx) {
+    return std::make_shared<Executor>(ctx, std::unordered_map<std::string, operator_t>{});
+});
