@@ -2505,9 +2505,10 @@ dim: <axis: int> (t: T[...]) => int when is_numeric::<T>()
 dim: <axis: i32> (t: T[...]) => int when is_numeric::<T>()
 ```
 
-The extent of one axis; a negative axis counts from the last one (`-1` is the last axis).
+The extent of one axis: the axis is a position counted from 0.
 
 - Pure.
+- Failure: fault `InvalidArgument` when the axis is negative.
 - Failure: fault `RuntimeError` when the axis is outside the rank.
 - Example: `dim<1>(zeros::<f32>([2, 2]))` gives `2`
 
@@ -4156,13 +4157,15 @@ The number of elements of an array: the product of its extents.
 #### `dim`
 
 ```camel
-dim: <axis: int> (xs: T[...]) => int panic
+dim: <axis: int> (xs: T[...]) => int when is_numeric::<T>()
 ```
 
-The extent of one axis: the axis is a position counted from 0.
+The extent of one axis: the axis is a position counted from 0, and the operator is the one
+`tensor` declares, so that a name has one implementation.
 
-- A native operator of this module: an opaque node, pure.
-- Failure: fault `InvalidArgument` when the axis is negative or outside the rank.
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Failure: fault `InvalidArgument` when the axis is negative.
+- Failure: fault `RuntimeError` when the axis is outside the rank.
 - Example: `([[1.0, 2.0, 3.0]] as f32[1, 3])->dim<1>` gives `3`
 
 ### Binary form
