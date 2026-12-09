@@ -1,0 +1,36 @@
+import { inf, nan, is_nan } from math
+
+/// Two shapes that the build-time evaluation cannot hold: a value that is not a finite number, and a
+/// zero raised to a negative power. Each line prints the class of the constant expression beside the
+/// class of the same expression computed from a variable, so the two answers are visible side by side.
+func cls(v: float) => string {
+    return if is_nan(v) then 'nan' else finite(v)
+}
+
+func finite(v: float) => string {
+    return if v == inf then '+inf' else notBig(v)
+}
+
+func notBig(v: float) => string {
+    return if v == -inf then '-inf' else notInf(v)
+}
+
+func notInf(v: float) => string {
+    return if v == 0.0 then zero(v) else 'finite'
+}
+
+func zero(v: float) => string {
+    return if 1.0 / v < 0.0 then '-0.0' else '+0.0'
+}
+
+func main() sync {
+    let i = inf
+    let n = nan
+    let q = 0.0
+    let z = -0.0
+    println(cls(inf * 2.0), cls(i * 2.0))
+    println(cls(inf - inf), cls(i - i))
+    println(cls(nan + 1.0), cls(n + 1.0))
+    println(cls(0.0 ^ -1.0), cls(q ^ -1.0))
+    println(cls(-0.0 ^ -1.0), cls(z ^ -1.0))
+}
