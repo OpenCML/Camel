@@ -460,7 +460,13 @@ function readGeneratedList(ref) {
     let text
     if (ref) {
         const shown = git(['show', `${ref}:scripts/generated-files.json`], { allowFailure: true })
-        if (shown.code !== 0) return []
+        if (shown.code !== 0) {
+            // A revision that resolves and holds no such path has no list; a revision git cannot read at
+            // all, or a path it fails on, gives no reading and stops the tool.
+            const listed = git(['ls-tree', '--name-only', ref, '--', 'scripts/generated-files.json'], { allowFailure: true })
+            if (listed.code === 0 && !listed.out) return []
+            fail(2, `the generated-file list could not be read: git show ${ref}:scripts/generated-files.json failed (${shown.err || shown.out || `exit ${shown.code}`}); nothing was pushed`)
+        }
         text = shown.out
     } else {
         const file = path.join(seat, 'scripts', 'generated-files.json')
@@ -549,10 +555,16 @@ function blobOfBytes(bytes) {
  * The timestamp pair alone is not the test either. A lane that changes a file the tip changed later
  * elsewhere is a normal merge whose result combines both versions, and refusing it would be wrong;
  * only a whole-side winner counts as a revert.
+ *
+ * Returns `{ risks, unread }`: `unread` is non-empty when no common ancestor could be found, in which
+ * case the revert check was not taken and the lane must not be merged on its word.
  */
 function revertRisks(onto, laneSha) {
-    const base = git(['merge-base', onto, laneSha], { allowFailure: true }).out
-    if (!base) return []
+    const found = git(['merge-base', onto, laneSha], { allowFailure: true })
+    if (!found.out) {
+        return { unread: `git merge-base ${onto} ${laneSha} gave no common ancestor (${found.err || `exit ${found.code}`})`, risks: [] }
+    }
+    const base = found.out
     const files = git(['diff', '--name-only', base, laneSha]).out.split('\n').filter(Boolean)
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-batch-revert-'))
     const risks = []
@@ -588,7 +600,7 @@ function revertRisks(onto, laneSha) {
     } finally {
         fs.rmSync(scratch, { recursive: true, force: true })
     }
-    return risks
+    return { risks, unread: '' }
 }
 
 /// The `internal/work/<id>/item.toml` files the batch touches and that the reader cannot take, with where
@@ -669,7 +681,14 @@ function dropAddedDurations() {
 function mergeOne(lane, laneSha, intoName, baseSha, allowRevert) {
     // What this merge would undo, said before it is attempted: `--allow-revert` merges anyway (the
     // lines stay in the result, because the human who passed it should still see what it costs).
-    const risks = revertRisks('HEAD', laneSha)
+    const { risks, unread } = revertRisks('HEAD', laneSha)
+    if (unread) {
+        process.stdout.write(`merge-batch: revert risk not read for ${lane.branch}: ${unread}\n`)
+        return {
+            ok: false,
+            reason: `the revert risk of ${lane.branch} could not be read: ${unread} -- whether the lane would erase lines on the tip is unknown, so it is not in the batch`,
+        }
+    }
     if (risks.length > 0) {
         for (const risk of risks) {
             process.stdout.write(
@@ -1100,7 +1119,10 @@ function gateTreeToPush(tip) {
 function formatBatch(baseSha) {
     // A tree that carries no formatter -- a fixture, a minimal checkout -- has nothing to run, and the
     // batch's paths are left as they are rather than this tool inventing a formatter.
-    if (!fs.existsSync(path.join(seat, 'scripts', 'format.js'))) return []
+    if (!fs.existsSync(path.join(seat, 'scripts', 'format.js'))) {
+        process.stdout.write('merge-batch: the seat tree has no scripts/format.js, so this batch is not formatted\n')
+        return []
+    }
     const changed = git(['diff', '--name-only', '--diff-filter=ACMR', baseSha, '--'])
         .out.split('\n')
         .map((line) => line.trim())
