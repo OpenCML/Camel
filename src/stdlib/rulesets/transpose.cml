@@ -1329,24 +1329,25 @@ export rule reshape_stated_t::<T, X, D, E>(t: X, shape: D, extents: E) when is_f
 //
 // A slice takes a range of positions along one axis, so its adjoint is an array of the parent's
 // shape with the cotangent at the positions the range took and zero everywhere else. The write is
-// `:tangent/scatter_slice_arr(dx, like, axis, start, end, step, written)`, the core's reverse of a
+// `:tangent/scatter_slice_arr(dx, like, axis, start, end, step)`, the core's reverse of a
 // slice: `like` is an array of the parent's shape (only its shape and its element type are read),
-// and the axis, bounds, step and mask are the forward's own words, a negative step included.
+// and the axis, bounds and step are the forward's own words, a negative step included. A bound the
+// forward left null is passed through as null, so the scatter reads the same side's own end.
 //
 // The parent's extents are not in the cotangent, and the transposed map is handed nothing of the
-// operand, so the forward half states them as a seventh word (`rulesets.jvp`'s `slice_stated`) and
+// operand, so the forward half states them as a sixth word (`rulesets.jvp`'s `slice_stated`) and
 // the law reads that word and builds `like` from it: the same arrangement as `take_stated`.
 
 /// The reverse of a slice, declared privately for this ruleset: `like` is the parent's shape.
 
-/// `slice(t, axis, start, end, step, written, extents)`: the call form of `:op/slice_sub` with the
-/// parent's extents stated as a seventh word, and the left side this rule is filed under.
+/// `slice(t, axis, start, end, step, extents)`: the call form of `:op/slice_sub` with the
+/// parent's extents stated as a sixth word, and the left side this rule is filed under.
 
-/// The cotangent of `slice_stated(t, axis, start, end, step, written, extents)`: `ct` placed back at the
+/// The cotangent of `slice_stated(t, axis, start, end, step, extents)`: `ct` placed back at the
 /// positions the range took, in an array of `extents` whose other positions are zero. The law reads the
 /// words the forward wrote and nothing of `t`.
-export rule slice_stated_t::<T, X, A, B, E, S, W, L>(t: X, axis: A, start: B, end: E, step: S, written: W, extents: L) when is_float::<T>() { slice_stated(t, axis, start, end, step, written, extents) => func (ct: T[...]) {
-    scatter_slice(ct, zeros_of_shape(ct, extents), axis, start, end, step, written)
+export rule slice_stated_t::<T, X, A, B, E, S, L>(t: X, axis: A, start: B, end: E, step: S, extents: L) when is_float::<T>() { slice_stated(t, axis, start, end, step, extents) => func (ct: T[...]) {
+    scatter_slice(ct, zeros_of_shape(ct, extents), axis, start, end, step)
 } }
 
 // ---- the transpose rule of `tensor:take` ----

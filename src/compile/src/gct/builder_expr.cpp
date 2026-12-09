@@ -996,6 +996,9 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
         const auto intConstant = [this](int64_t value) {
             return tree_->makeData(makeDataFromLiteral<int64_t>(value));
         };
+        // The value of `null`: what a bound the slice node's port leaves open stands for, and the
+        // same data the `null` literal lowers to (`builder_data.cpp`).
+        const auto nullConstant = [this]() { return tree_->makeData(Data::null()); };
         // The operator of one dimension's node: the subscript's own operator, which is what a
         // diagnostic about any of the dimensions it wrote points at.
         const auto makeOperator = [&](const char *group) {
@@ -1050,11 +1053,10 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
         };
         // A dimension written as a range: the slice node along it, which is the value with that
         // dimension taking the positions the range names. The call is the slice node itself: the
-        // value, the axis, the two bounds, the step, and a two-bit mask (bit 0 end, bit 1 start)
-        // saying which of the start and the end the program wrote -- `t[a..]` and `t[..b]` differ,
-        // and a negative step needs to know whether the start was given. A part that was not
-        // written is passed as the value it stands for, 0 for the start and 1 for the step; the
-        // end is read only when written.
+        // value, the axis, the two bounds and the step. A bound the range did not write is null
+        // (`t[a..]` leaves the end null, `t[..b]` the start), which is the fact the kernel reads to
+        // tell the two apart; the step a range left out stands for 1. The null is a null constant,
+        // the value the `null` literal lowers to, and the port's type is `int?`.
         const auto buildSlice = [&](const SubscriptDimension &dim, const node_ptr_t &base) {
             const AST::node_ptr_t &boundsOf = dim.item;
             node_ptr_t bound[3]             = {nullptr, nullptr, nullptr};
@@ -1065,10 +1067,9 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
                     bound[i] = visitData(boundsOf->at(i));
                 }
             }
-            bound[0]                  = written[0] ? bound[0] : intConstant(0);
-            bound[1]                  = written[1] ? bound[1] : intConstant(0);
+            bound[0]                  = written[0] ? bound[0] : nullConstant();
+            bound[1]                  = written[1] ? bound[1] : nullConstant();
             bound[2]                  = written[2] ? bound[2] : intConstant(1);
-            node_ptr_t endWrittenNode = intConstant((written[1] ? 1 : 0) | (written[0] ? 2 : 0));
             node_ptr_t opNode         = makeOperator("__slice__");
             node_ptr_t node           = tree_->makeLink(2);
             *node << opNode << base << intConstant(static_cast<int64_t>(dim.axis));
@@ -1092,7 +1093,6 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
                         i == 0 ? "start" : (i == 1 ? "end" : "step")));
                 }
             }
-            *node << endWrittenNode;
             setOriginFromAst(
                 context_,
                 node,
