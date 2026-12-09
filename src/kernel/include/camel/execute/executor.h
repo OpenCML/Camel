@@ -65,6 +65,20 @@ class Executor : public std::enable_shared_from_this<Executor> {
 /// answers no operator.
 void setPassCallOperator(operator_t op);
 
+/// The macro a pass call operator is written with. The unit that answers the passes a program names
+/// as values writes one `CAMEL_PASS_CALL_OPERATOR` naming the operator, and
+/// `scripts/gen-registrations.mjs` collects it into that unit's `registrations.gen.*` table, which
+/// the unit's entry walks:
+///
+///     CAMEL_PASS_CALL_OPERATOR(passCall, camel::execute::passCallOperator);
+///
+/// The macro defines a function, and nothing is handed over while the library loads. The slot holds
+/// one operator, so a unit's table carries one use of this macro.
+#define CAMEL_PASS_CALL_OPERATOR(name, ...)                                                        \
+    namespace camel::pass_call_operators {                                                         \
+    void camelPassCallOperator_##name() { ::setPassCallOperator(&__VA_ARGS__); }                   \
+    }
+
 using executor_ptr_t     = std::shared_ptr<Executor>;
 using executor_factory_t = std::function<executor_ptr_t()>;
 

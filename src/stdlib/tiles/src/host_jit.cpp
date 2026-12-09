@@ -5,6 +5,7 @@
 
 #include "tiles/internal/host_jit.h"
 #include "camel/core/rtdata/func.h"
+#include "camel/facts/registration.h"
 #include "camel/runtime/facts.h"
 #include "tiles/device.h"
 
@@ -302,8 +303,11 @@ namespace {
 // Target is fixed for a module build. The fact store also keys by graph revision and declaration
 // epoch. Each cached image owns only its sealed instructions and buffer layout.
 constexpr uint64_t x64SseTarget = 0x7836347373650001ULL;
-runtime::fact::KindId hostImageKind() {
-    static const auto kind = runtime::fact::registerKind<std::shared_ptr<const HostKernel>>(
+} // namespace
+
+CAMEL_FACT_KIND(
+    camel::tiles::kernel, hostImageKind,
+    runtime::fact::registerKind<std::shared_ptr<const HostKernel>>(
         {.key               = "tiles.host_f32_add",
          .owner             = "tiles",
          .cls               = runtime::fact::FactClass::Target,
@@ -311,10 +315,7 @@ runtime::fact::KindId hostImageKind() {
          .readsDeclarations = true,
          .print             = [](const std::shared_ptr<const HostKernel> &) {
              return std::string("x64 SSE f32 addition");
-         }});
-    return kind;
-}
-} // namespace
+         }}));
 
 std::shared_ptr<const HostKernel>
 hostExecutable(Function *function, runtime::fact::FactStore &facts, std::string &reason) {

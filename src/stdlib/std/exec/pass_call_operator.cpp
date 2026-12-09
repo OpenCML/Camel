@@ -4,6 +4,7 @@
 #include "camel/execute/pass_call.h"
 
 #include "builtin/executors/builtin.h"
+#include "registrations.gen.h"
 #include "std_pass_call.h"
 
 #include "camel/core/error/diagnostics.h"
@@ -251,7 +252,7 @@ namespace camel::runtime::detail {
 /// before any module loads, so a call to it from here stops the process on the first URI of the
 /// list -- the kernels are filed twenty lines above that check's own home, not above this one.
 void installPassCallOperator() {
-    ::setPassCallOperator(&camel::execute::passCallOperator);
+    ::camel::registrations::std::installPassCallOperators();
     ::setInstalledExecutorFactory(
         "std",
         [](camel::core::context::context_ptr_t ctx) -> ::executor_ptr_t {
@@ -274,3 +275,8 @@ void installPassCallOperator() {
 }
 
 } // namespace camel::runtime::detail
+
+// The operator this file answers a pass call with, named where the table that hands it over reads
+// it: `camel_install_std()` walks the table when the runtime is installed, so the slot is filled
+// during the load phase and not by a static object while the library loads.
+CAMEL_PASS_CALL_OPERATOR(passCall, camel::execute::passCallOperator);

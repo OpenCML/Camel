@@ -1012,6 +1012,10 @@ class TilesModule final : public BuiltinModule {
             }
         };
         ::camel::registrations::tiles::installExecutorFactories(context_);
+        // The kinds of fact this module files (`tiles.compiled_scope` and its family): registered
+        // when the module loads, not on the first reader's call, so `registeredKinds` names them as
+        // soon as anything can ask about the module's graphs.
+        ::camel::registrations::tiles::installFactKinds();
         core::OperatorTable::instance().set("tiles:retain_host", {.pure = false});
         core::OperatorTable::instance().set(
             "tiles:run_host_resident",

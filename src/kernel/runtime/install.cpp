@@ -5,6 +5,7 @@
 #include "camel/core/module/source_loader.h"
 
 #include "camel/execute/pass_kernels.kernel.generated.h"
+#include "camel/registrations.kernel.generated.h"
 #include "camel/utils/log.h"
 
 #include <atomic>
@@ -15,6 +16,7 @@ namespace camel::runtime::detail {
 
 namespace {
 std::once_flag kernelOnce;
+std::once_flag kernelAnalysisOnce;
 std::atomic<bool> kernelInstalledFlag{false};
 } // namespace
 
@@ -40,6 +42,17 @@ void installKernelTable() {
 
 bool isKernelInstalled() { return kernelInstalledFlag.load(std::memory_order_acquire); }
 
+void installKernelAnalysis() {
+    std::call_once(kernelAnalysisOnce, [] {
+        // The kinds the facts block defines, in the order the macros are written. The table is what
+        // says which kinds this block carries: nothing here registers while the library loads, and
+        // a kind that is not in the table is a check failure rather than a kind `registeredKinds`
+        // silently cannot name.
+        const std::size_t kinds = ::camel::registrations::kernel::installFactKinds();
+        CAMEL_LOG_INFO_S("install", "runtime analysis table: {} kind(s)", kinds);
+    });
+}
+
 } // namespace camel::runtime::detail
 
 namespace camel::core::module {
@@ -50,17 +63,22 @@ bool kernelInstalled() { return ::camel::runtime::detail::isKernelInstalled(); }
 
 extern "C" void camel_install_kernel() { ::camel::runtime::detail::installKernelTable(); }
 
-// The kernel's other two entries (design 3.6), empty on purpose: an entry whose registrations have
-// not moved yet is the honest state of the move, and the caller is written against the name now so
-// that filling it changes where the registrations are made and not who calls them.
+// The kernel's other two entries (design 3.6): one filled, one still waiting for its registrations.
 //
 //   camel_install_builtin         the executors behind the `""` and `array` protocols, the builtin
 //                                 modules the prelude needs and the debug build's `profiler`.
 //                                 `camel_install_std()` installs them today; they move wholesale
 //                                 when `src/kernel/builtin` lands.
-//   camel_install_kernel_analysis the four fact kinds (`core.shape`, `core.permissions`,
-//                                 `core.instance`, `core.reorder`). They are the facts block's
-//                                 today, and they come here when the facts block is split.
+//   camel_install_kernel_analysis the kinds of fact this block defines (`core.shape`,
+//                                 `core.permissions`, `core.instance`, `core.reorder`,
+//                                 `core.arrangeable` and the control-region kind). They were
+//                                 function-local registrations made on the first reader's call, two
+//                                 of them forced to exist at library load by a file-scope object;
+//                                 the table is walked here instead, so `registeredKinds` names
+//                                 every kind this block carries as soon as the analysis entry is
+//                                 installed.
 extern "C" void camel_install_builtin() {}
 
-extern "C" void camel_install_kernel_analysis() {}
+extern "C" void camel_install_kernel_analysis() {
+    ::camel::runtime::detail::installKernelAnalysis();
+}
