@@ -31,6 +31,19 @@ export func now() => float uses var clock
 #op('time:until')
 export func until(t: float) => float panic uses var clock
 
+/// Waits `seconds` seconds: `sleep(d)` is `until(now() + d)`, and nothing else.
+///
+/// The body is a `sync` block, so the wait is a statement of one: waiting is a write of the clock
+/// (design principles 3.3), a statement that writes runs even when nothing reads it, and code
+/// written after the call is ordered after the wait it holds. A `d` that is not a number faults
+/// `InvalidArgument` (that is `until`'s check); a negative `d` names a moment already gone, so the
+/// wait is over when it starts.
+/// @effect waits on the clock
+/// @fails fault `InvalidArgument` when seconds is not a number
+/// @example sleep(0.1)
+export func sleep(seconds: float) => void sync {
+    until(now() + seconds)
+}
 
 /// The moment written with a strftime format, in UTC.
 /// @pure

@@ -1,0 +1,23 @@
+/**
+ * `sleep` is a library function over the primitive, so a call of it is a use of the wait its body
+ * holds: `UnusedWait` (design principles 3.3) is reported for a `time:until` whose moment nothing
+ * reads and which no `sync` block orders, and the wait `sleep` holds stands in a `sync` block of
+ * its own body. A call that reads nothing and a call in a body that is not `sync` are both kept.
+ *
+ * The reading is that no `UnusedWait` is reported anywhere in this program.
+ */
+
+import { sleep } from time
+
+func ordered() sync {
+    sleep(0.01)
+}
+
+func plain() {
+    sleep(0.01)
+}
+
+func main() sync {
+    ordered()
+    plain()
+}
