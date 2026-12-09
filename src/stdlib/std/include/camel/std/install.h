@@ -14,12 +14,3 @@ extern "C" {
 void camel_install_std();
 
 } // extern "C"
-
-namespace camel::runtime::detail {
-
-/// The builtin module factories the standard library carries: the default module and the
-/// profiler. Defined in src/stdlib/std/builtin/modules/factories.cpp, called by
-/// camel_install_std().
-void installStdModuleFactories();
-
-} // namespace camel::runtime::detail

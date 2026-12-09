@@ -17,6 +17,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/execute/executor.h"
+#include "registrations.gen.h"
 
 using namespace camel::core::context;
 using namespace camel::core::module;
@@ -44,9 +45,7 @@ bool DebugModule::load() {
     if (loaded_) {
         return true;
     }
-    context_->registerExecutorFactory("debug", [ctx = context_]() -> executor_ptr_t {
-        return std::make_shared<DebugExecutor>(ctx);
-    });
+    ::camel::registrations::debug::installExecutorFactories(context_);
     loaded_ = true;
     return true;
 }
@@ -54,3 +53,9 @@ bool DebugModule::load() {
 extern "C" {
 Module *camel_module_create_debug(Context *ctx) { return new DebugModule(ctx->shared_from_this()); }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(debug, "debug", [](::camel::core::context::context_ptr_t ctx) {
+    return std::make_shared<DebugExecutor>(ctx);
+});

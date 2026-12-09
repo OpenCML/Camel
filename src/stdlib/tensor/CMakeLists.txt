@@ -46,6 +46,10 @@ add_camel_module(
     passes/index_eval.cpp
 )
 
+# The registration table, generated from the CAMEL_EXECUTOR_FACTORY macros in this directory
+# by scripts/gen-registrations.mjs; the load entry calls it.
+target_sources(tensor_cmo_objects PRIVATE registrations.gen.cpp)
+
 # Contraction (a * b + c into one fused multiply-add) is off in the whole project (top-level
 # CMakeLists.txt), the GEMM units included: matmul's canonical algorithm is a chain of fused
 # multiply-adds in ascending k (design principles 7.1), and gemm_blocked.inl writes each one

@@ -5,7 +5,8 @@
 //
 // Every registration table in the tree is written from here: one table per module that writes pass
 // kernels, and one `registrations.gen.*` per block for the registration kinds that are not pass
-// kernels (the graph caller today). The list of loaders is read from `cmake/components.json`
+// kernels (the graph caller, the executor factory and the built-in module factory today). The list
+// of loaders is read from `cmake/components.json`
 // (design 3.4: the block table is the one truth; design 3.6: one macro per registration kind, one
 // table per block or module, walked by that unit's own entry), so a unit that starts writing a
 // macro gets a table without anyone retyping a list.
@@ -26,8 +27,8 @@ import {
     ROOT,
     allTables,
     allUnits,
-    graphCallersOutsideUnits,
     macrosUnder,
+    registrationsOutsideUnits,
     tableRoots,
 } from './lib/registration-tables.mjs'
 import { collect, files } from './generate-pass-kernel-registry.mjs'
@@ -63,58 +64,166 @@ function banner(unit) {
 }
 
 /// The two files one unit's registration table is written from: the header declares what the
-/// macros define, the source hands each of them over.
+/// macros define, the source hands each of them over. A kind the unit writes nothing of gets no
+/// section at all: an install call with nothing under it names a loader whose work is empty, and the
+/// table exists for what the loader does carry.
 function registrationFiles(unit) {
     const callers = unit.graphCallers
-    const header = `${banner(unit)}
-#pragma once
+    const factories = unit.executorFactories ?? []
+    const builtins = unit.builtinModules ?? []
 
-#include <cstddef>
+    const includes = ['#include <cstddef>']
+    if (callers.length > 0) includes.push('#include "camel/execute/pass/detail/graph_caller.h"')
+    if (factories.length > 0) includes.push('#include "camel/core/context/context.h"')
 
-#include "camel/execute/pass/detail/graph_caller.h"
+    // A factory the source writes under `#ifndef NDEBUG` is a debug build's factory, so the table
+    // carries the same condition: the generated file is compiled on its own, and a condition left
+    // behind in the source would register it in every build.
+    const guarded = (line, guard) =>
+        guard === 'debug-off'
+            ? `#ifndef NDEBUG\n${line}\n#endif`
+            : guard === 'debug-on'
+              ? `#ifdef NDEBUG\n${line}\n#endif`
+              : line
 
-namespace camel::graph_callers {
+    const callerBlock =
+        callers.length === 0
+            ? ''
+            : `namespace camel::graph_callers {
 
 // The function each CAMEL_GRAPH_CALLER of this table defines.
 ${callers.map((c) => `::camel::execute::detail::GraphCaller camelGraphCaller_${c.name}(); // ${c.file}`).join('\n')}
 
 } // namespace camel::graph_callers
 
-namespace camel::registrations::${unit.id} {
+`
 
-/// The number of graph callers this table carries.
+    const factoryBlock =
+        factories.length === 0
+            ? ''
+            : `namespace camel::executor_factories {
+
+// The function each CAMEL_EXECUTOR_FACTORY of this table defines: it registers its protocol on the
+// context it is handed.
+${factories.map((f) => `void camelExecutorFactory_${f.name}(::camel::core::context::context_ptr_t ctx); // ${f.file}`).join('\n')}
+
+} // namespace camel::executor_factories
+
+`
+
+    const builtinBlock =
+        builtins.length === 0
+            ? ''
+            : `namespace camel::builtin_modules {
+
+// The function each CAMEL_BUILTIN_MODULE of this table defines: it fills the kernel's table of
+// built-in modules with its protocol.
+${builtins.map((b) => guarded(`void camelBuiltinModule_${b.name}(); // ${b.file}`, b.guarded)).join('\n')}
+
+} // namespace camel::builtin_modules
+
+`
+
+    const callerDecl =
+        callers.length === 0
+            ? ''
+            : `/// The number of graph callers this table carries.
 constexpr ::std::size_t graphCallerCount() { return ${callers.length}; }
 
 /// Hands over, in one call, every graph caller this table carries, and returns how many that was.
 /// Called from ${unit.called}; nothing here registers while the library loads.
 ::std::size_t installGraphCallers();
 
-} // namespace camel::registrations::${unit.id}
+`
+
+    const factoryDecl =
+        factories.length === 0
+            ? ''
+            : `/// The number of executor factories this table carries.
+constexpr ::std::size_t executorFactoryCount() { return ${factories.length}; }
+
+/// Registers, on \`ctx\`, every executor factory this table carries, and returns how many that was.
+/// Called from ${unit.called}; nothing here registers while the library loads.
+::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx);
+
+`
+
+    const builtinDecl =
+        builtins.length === 0
+            ? ''
+            : `/// The number of built-in module factories this table carries.${
+                  builtins.some((b) => b.guarded !== null)
+                      ? `
+/// A factory the source writes under \`#ifndef NDEBUG\` is carried in a debug build only, so a
+/// release build registers one fewer than this counts.`
+                      : ''
+              }
+constexpr ::std::size_t builtinModuleFactoryCount() { return ${builtins.length}; }
+
+/// Fills the kernel's table of built-in modules with every factory this table carries, and returns
+/// how many that was. Called from ${unit.called}; nothing here registers while the library loads.
+::std::size_t installBuiltinModuleFactories();
+
+`
+
+    const header = `${banner(unit)}
+#pragma once
+
+${includes.join('\n\n')}
+
+${callerBlock}${factoryBlock}${builtinBlock}namespace camel::registrations::${unit.namespaceId} {
+
+${callerDecl}${factoryDecl}${builtinDecl}} // namespace camel::registrations::${unit.namespaceId}
+`
+
+    const callerInstall =
+        callers.length === 0
+            ? ''
+            : `::std::size_t installGraphCallers() {
+${callers.map((c) => `    ::camel::execute::detail::setGraphCaller(::camel::graph_callers::camelGraphCaller_${c.name}());`).join('\n')}
+    return graphCallerCount();
+}
+
+`
+
+    const factoryInstall =
+        factories.length === 0
+            ? ''
+            : `::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx) {
+${factories.map((f) => `    ::camel::executor_factories::camelExecutorFactory_${f.name}(ctx);`).join('\n')}
+    return executorFactoryCount();
+}
+
+`
+
+    const builtinInstall =
+        builtins.length === 0
+            ? ''
+            : `::std::size_t installBuiltinModuleFactories() {
+${builtins.map((b) => guarded(`    ::camel::builtin_modules::camelBuiltinModule_${b.name}();`, b.guarded)).join('\n')}
+    return builtinModuleFactoryCount();
+}
+
 `
 
     const source = `${banner(unit)}
 #include "registrations.gen.h"
 
-namespace camel::registrations::${unit.id} {
+namespace camel::registrations::${unit.namespaceId} {
 
-::std::size_t installGraphCallers() {
-${callers.map((c) => `    ::camel::execute::detail::setGraphCaller(::camel::graph_callers::camelGraphCaller_${c.name}());`).join('\n')}
-    return graphCallerCount();
-}
-
-} // namespace camel::registrations::${unit.id}
+${callerInstall}${factoryInstall}${builtinInstall}} // namespace camel::registrations::${unit.namespaceId}
 `
 
     return { header, source }
 }
 
-// Every registration kind that is not a pass kernel goes into its block's own table, so the block
-// has to be a unit this script knows: a macro written where no unit collects it is a registration
-// the unit's entry never makes.
+// Every registration kind that is not a pass kernel goes into its unit's own table, so the unit has
+// to be one this script knows: a macro written where no unit collects it is a registration the
+// unit's entry never makes.
 const units = allUnits()
-for (const file of graphCallersOutsideUnits(units)) {
+for (const file of registrationsOutsideUnits(units)) {
     problems.push(
-        `'${file}' writes CAMEL_GRAPH_CALLER outside every registration table: no install entry walks it`
+        `'${file}' writes a registration macro outside every registration table: no install entry walks it`
     )
 }
 
@@ -163,12 +272,19 @@ for (const { table, kernels } of rendered) {
 }
 for (const { unit } of renderedUnits) {
     console.log(
-        `[registrations]   ${unit.id.padEnd(12)} ${unit.root.padEnd(22)} ${String(unit.graphCallers.length).padStart(3)} graph caller(s)  called from ${unit.called}`
+        `[registrations]   ${unit.id.padEnd(12)} ${unit.root.padEnd(22)} ` +
+            `${String(unit.graphCallers.length).padStart(3)} graph caller(s)  ` +
+            `${String(unit.executorFactories.length).padStart(3)} executor factor(y/ies)  ` +
+            `${String((unit.builtinModules ?? []).length).padStart(3)} builtin module factor(y/ies)  ` +
+            `called from ${unit.called}`
     )
 }
 console.log(
     `[registrations] ${rendered.length} kernel table(s), ${rendered.reduce((n, r) => n + r.kernels.length, 0)} kernel(s); ` +
-        `${renderedUnits.length} registration table(s), ${renderedUnits.reduce((n, r) => n + r.unit.graphCallers.length, 0)} graph caller(s)`
+        `${renderedUnits.length} registration table(s), ` +
+        `${renderedUnits.reduce((n, r) => n + r.unit.graphCallers.length, 0)} graph caller(s), ` +
+        `${renderedUnits.reduce((n, r) => n + r.unit.executorFactories.length, 0)} executor factor(ies), ` +
+        `${renderedUnits.reduce((n, r) => n + (r.unit.builtinModules ?? []).length, 0)} builtin module factor(ies)`
 )
 
 for (const problem of problems) console.error(`[registrations] ${problem}`)

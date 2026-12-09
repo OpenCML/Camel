@@ -16,6 +16,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/operator_traits.h"
 #include "executor.h"
+#include "registrations.gen.h"
 
 using namespace camel::core::context;
 using namespace camel::core::module;
@@ -27,8 +28,7 @@ module_ptr_t IOModule::create(context_ptr_t ctx) { return std::make_shared<IOMod
 bool IOModule::load() {
     if (loaded_)
         return true;
-    context_ptr_t ctx = context_;
-    context_->registerExecutorFactory("io", [ctx]() { return createIOExecutor(ctx); });
+    ::camel::registrations::io::installExecutorFactories(context_);
     // The terminal is not a function of its arguments: every operator is effectful (design
     // principles 3.3).
     camel::core::OperatorTable::instance().declare(
@@ -77,3 +77,7 @@ extern "C" {
 
 Module *camel_module_create_io(Context *ctx) { return new IOModule(ctx->shared_from_this()); }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(io, "io", createIOExecutor);

@@ -16,6 +16,7 @@
 #include "camel/core/type/resolver.h"
 #include "camel/execute/executor.h"
 #include "include/ckpt/checkpoint.h"
+#include "registrations.gen.h"
 
 namespace {
 using namespace camel::core::type;
@@ -49,9 +50,7 @@ class CkptModule final : public BuiltinModule {
                 "tree_leaves", {{"ckpt:tree_leaves", std::make_shared<TreeLeavesResolver>()}}));
     }
     bool load() override {
-        context_->registerExecutorFactory("ckpt", [ctx = context_]() {
-            return std::make_shared<CkptExecutor>(ctx, camel::ckptlib::checkpointKernels());
-        });
+        ::camel::registrations::ckpt::installExecutorFactories(context_);
         camel::ckptlib::declareCheckpointResources();
         camel::core::OperatorTable::instance().declare("ckpt", {{"tree_leaves", true}});
         loaded_ = true;
@@ -62,3 +61,9 @@ class CkptModule final : public BuiltinModule {
 extern "C" Module *camel_module_create_ckpt(Context *ctx) {
     return new CkptModule(ctx->shared_from_this());
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(ckpt, "ckpt", [](::camel::core::context::context_ptr_t ctx) {
+    return std::make_shared<CkptExecutor>(ctx, camel::ckptlib::checkpointKernels());
+});

@@ -14,6 +14,7 @@
 #include "operators.h"
 #include "semantics.h"
 
+#include "registrations.gen.h"
 #include <array>
 #include <limits>
 #include <numbers>
@@ -204,8 +205,7 @@ module_ptr_t MathModule::create(context_ptr_t ctx) { return std::make_shared<Mat
 bool MathModule::load() {
     if (loaded_)
         return true;
-    context_ptr_t ctx = context_;
-    context_->registerExecutorFactory("math", [ctx]() { return createMathExecutor(ctx); });
+    ::camel::registrations::math::installExecutorFactories(context_);
     // Every math operator is a function of its arguments.
     for (const auto &[name, op] : getMathOpsMap()) {
         camel::core::OperatorTable::instance().set(
@@ -252,3 +252,7 @@ bool MathModule::load() {
 extern "C" {
 Module *camel_module_create_math(Context *ctx) { return new MathModule(ctx->shared_from_this()); }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(math, "math", createMathExecutor);

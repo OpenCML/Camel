@@ -16,6 +16,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/execute/executor.h"
+#include "registrations.gen.h"
 
 using namespace camel::core::context;
 using namespace camel::core::module;
@@ -41,9 +42,7 @@ bool LawsModule::load() {
     if (loaded_) {
         return true;
     }
-    context_->registerExecutorFactory("laws", [ctx = context_]() -> executor_ptr_t {
-        return std::make_shared<LawsExecutor>(ctx);
-    });
+    ::camel::registrations::laws::installExecutorFactories(context_);
     loaded_ = true;
     return true;
 }
@@ -51,3 +50,9 @@ bool LawsModule::load() {
 extern "C" {
 Module *camel_module_create_laws(Context *ctx) { return new LawsModule(ctx->shared_from_this()); }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(laws, "laws", [](::camel::core::context::context_ptr_t ctx) {
+    return std::make_shared<LawsExecutor>(ctx);
+});
