@@ -164,10 +164,17 @@
  * reader's half of the same rule is `Sync-StagingIntegration` in `internal/tools/camel-remote.ps1`:
  * before every run it compares the two sides and brings the mirror forward, or refuses and prints both.
  *
+ * The stop file: `.merge-batch-stop` in the seat's root. The run looks for it at every stage boundary
+ * -- after the lanes are merged (before the build), after the build (before the generated-file step),
+ * after the generated-file step (before the checks), and after the checks (before the push) -- and
+ * when it is there the run prints where it stopped, puts the seat back on the commit the run started
+ * from with nothing else in it (`resetSeatTo`), deletes the file and exits 9, with nothing pushed.
+ * Once the push has started it is not looked for again: a push is not interrupted half way.
+ *
  * Exit codes: 0 done (lanes may have been skipped; read the summary), 2 the tool could not do its
  * job (bad arguments, dirty seat, a git command that failed, a build that gave no verdict), 3 the
  * push was refused, 4 the seat's checkout was held by another run (the code camel-remote gives for
- * it), 6 the batch this one stacks on did not land (nothing pushed), 7 the integration tip itself
+ * it), 9 the stop file was found and the run stopped before the push (nothing pushed), 6 the batch this one stacks on did not land (nothing pushed), 7 the integration tip itself
  * does not build (nothing dropped, nothing pushed; fix the tip first), 8 the batch landed on
  * integration but the host staging could not be brought to it (the mirror, described above; every
  * reading through it will refuse until it is). Exit 2 also covers a seat that would push with no
@@ -209,6 +216,12 @@ const UNBUILT_HOST_SKIP =
 // Why the whole generated-file step is not run: it regenerates files from the tree, and the part of
 // the tree that decides their content is the generators themselves and what they load.
 const NO_GENERATOR_SKIP = 'the batch changes no generator script, nothing a generator loads and no declared input of a generated file, so no generated file can have gone stale for a reason it brought'
+
+// The file whose presence in the seat's root stops the run at the next stage boundary (see the usage above).
+const STOP_FILE = '.merge-batch-stop'
+
+// The commit the seat was on when the run started: what a stop puts it back on.
+let runStart = ''
 
 // What the run knows about its batch once the lanes are merged, so that a stop later on can say, in
 // the result line, which lane it blames. Null until then.
@@ -1432,7 +1445,7 @@ function oneLineOf(text) {
  * a split starts from `checkout --detach --force <base>` and `clean -fdq`, the reset the measuring
  * tree of promote.mjs takes. Only this seat is touched, and the paths dropped are printed.
  */
-function resetSeatTo(base, what) {
+function resetSeatTo(base, what, prefix = 'split') {
     const state = git(['-c', 'core.quotepath=false', 'status', '--porcelain', '--untracked-files=all'], { allowFailure: true })
     const paths = state.out.split('\n').filter((line) => line !== '')
     git(['checkout', '--quiet', '--detach', '--force', base])
@@ -1440,9 +1453,23 @@ function resetSeatTo(base, what) {
     const more = paths.length > 6 ? `, and ${paths.length - 6} more` : ''
     process.stdout.write(
         paths.length === 0
-            ? `merge-batch: split: ${what}: the seat is reset to ${base.slice(0, 12)}; nothing was left in it\n`
-            : `merge-batch: split: ${what}: the seat is reset to ${base.slice(0, 12)}; dropped ${paths.length} path(s) the failed step left: ${paths.slice(0, 6).map((line) => line.trim()).join(', ')}${more}\n`,
+            ? `merge-batch: ${prefix}: ${what}: the seat is reset to ${base.slice(0, 12)}; nothing was left in it\n`
+            : `merge-batch: ${prefix}: ${what}: the seat is reset to ${base.slice(0, 12)}; dropped ${paths.length} path(s) the failed step left: ${paths.slice(0, 6).map((line) => line.trim()).join(', ')}${more}\n`,
     )
+}
+
+/**
+ * The stop file, looked for at a stage boundary: `stage` names what would run next. When it is there the
+ * run says where it stopped, puts the seat back on the commit it started from, deletes the file and
+ * exits 9. Nothing is pushed on this path, and nothing calls it once the push has started.
+ */
+function stopIfAsked(stage) {
+    const file = path.join(seat, STOP_FILE)
+    if (!fs.existsSync(file)) return
+    process.stdout.write(`merge-batch: stop requested (${STOP_FILE}); stopping before ${stage}; nothing was pushed\n`)
+    resetSeatTo(runStart, 'the seat', 'stop')
+    fs.rmSync(file, { force: true })
+    process.exit(9)
 }
 
 /**
@@ -1573,7 +1600,7 @@ function refuseUncommittedSeat() {
     // `core.quotepath=false` so a name outside ASCII reaches the reader as it is: the list is there to
     // be acted on, and `"\346\234\252..."` is not a name anyone can hand back to a shell.
     const state = git(['-c', 'core.quotepath=false', 'status', '--porcelain', '--untracked-files=all'])
-    const paths = state.out.split('\n').filter((line) => line !== '')
+    const paths = state.out.split('\n').filter((line) => line !== '' && line.slice(3) !== STOP_FILE)
     if (paths.length === 0) return
     const listed = paths.map((line) => `  ${line}`).join('\n')
     fail(
@@ -1646,6 +1673,7 @@ function main() {
         process.stdout.write('merge-batch: --build names its own command, so the configuration is whatever that command builds\n')
     }
     refuseUncommittedSeat()
+    runStart = head()
     if (args.push) refuseUnhookedSeat()
     if (args.fetch) {
         git(['fetch', '--quiet', args.remote])
@@ -1860,6 +1888,7 @@ function main() {
             fail(2, `${left.length} lane(s) of the atomic batch were not merged, so nothing was pushed:\n  ${left.map((one) => `${one.branch}: ${one.reason}`).join('\n  ')}`)
         }
     }
+    stopIfAsked('the build')
     // Formatting is part of making the tree the batch measures: a source file the batch left unformatted
     // is one the build reads in a shape nobody committed to, and a formatting commit written after the
     // build would arrive after the build that certified the tree. It runs here, before the build, on this
@@ -1932,6 +1961,7 @@ function main() {
         formatted = formatBatch(baseSha)
     }
 
+    stopIfAsked('the generated-file step')
     let tip = merged.length ? merged[merged.length - 1].sha : baseSha
     git(['checkout', '--quiet', '--detach', tip])
     if (merged.length > 0) {
@@ -1956,6 +1986,7 @@ function main() {
         }
     }
 
+    stopIfAsked('the checks')
     if (merged.length > 0) {
         const added = planFieldsAdded(baseSha, git(['diff', '--name-only', baseSha, tip]).out.split('\n').filter(Boolean))
         if (added !== null) {
@@ -1996,6 +2027,7 @@ function main() {
           if (tip !== guarded) carryRecords(guarded, tip)
     }
 
+    stopIfAsked('the push')
     let pushed = false
     let pushCode = 0
     // What the staging could not be brought to, if anything: the push itself succeeded, so this is
@@ -2027,6 +2059,7 @@ function main() {
         }
     }
     if (args.push && merged.length > 0 && !stackLost) {
+        stopIfAsked('the push')
         // A batch builds and reads for minutes, and integration may move meanwhile. When what arrived
         // touches nothing the build reads (a page, a backlog row), the batch is merged onto the new tip
         // as one merge: its first parent is the tip integration now has, as the hook asks of every
