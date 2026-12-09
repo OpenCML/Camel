@@ -61,9 +61,10 @@
 #     per-checkout lock is free, no process's cwd or executable is inside it, it was not written in
 #     the last ten minutes). A reading that failed is never read as "gone": the run then removes
 #     nothing and says why. `internal/tools/camel-remote-cleanup.test.ps1` is the proof of that;
-#   * `-Clean` drops one checkout by name when a task is finished. It drops that lane's sources; the
-#     build tree belongs to the slot and stays where it is, because the next lane in that slot is
-#     what it is for.
+#   * `-Clean` drops one checkout by name when a task is finished. It drops that lane's sources and the
+#     `build/` of the build slot this checkout's last run used (`.slots/build-<slot>/build`, read from
+#     the run registry; no other slot is touched, and a slot another run holds is left alone). One line
+#     says which directory went and how large it was.
 #
 # Exit code is the exit code of the build or of the plan run, or 11 when a check that decides came back
 # red. A report-only check is not in it: a reading that came back is a reading, and a check that does
@@ -549,8 +550,10 @@ param(
     # and it exists because a machine that cannot install the hook must still be able to take a
     # reading rather than be locked out of one.
     [switch]$AllowNoHooks,
-    # Drop this worktree's checkout on the host, build directory included, and stop. The branch
-    # itself lives in the bare repository and locally; only the compiled output is lost.
+    # Drop this worktree's checkout on the host and the `build/` of the build slot its last run used
+    # (`~/<workroot>/.slots/build-<slot>/build`, the slot recorded in the run registry; only that one
+    # slot, and not while another run holds it), print which directory was removed and its size, and
+    # stop. The branch itself lives in the bare repository and locally; only the compiled output is lost.
     [switch]$Clean,
     # The disk guard's reclaim as a reading instead of a removal: when the host is under the threshold,
     # say which checkouts it would remove and how much that is, remove nothing, and stop before the build.
@@ -2316,8 +2319,8 @@ orphan_end() {
 orphan_begin "$PPID"
 # --- end host orphan guard ---
 '@
-# One checkout per worktree name, kept for its incremental build directory. `-Clean` throws that
-# away when a task is finished; the stale ones are reclaimed at the start of a run, but only those
+# One checkout per worktree name, kept for its sources; its build directory is its slot's. `-Clean` throws
+# the checkout and that slot's `build/` away when a task is finished; the stale ones are reclaimed at the start of a run, but only those
 # that carry a creation record (`~/camel-work/.records/`) and that no run is inside -- a checkout
 # whose local worktree is gone is only disk, and "looks only like disk" is not a reading.
 if ($DryRun -and ($Clean -or $Cancel)) {
@@ -2345,6 +2348,9 @@ if ($Clean -or $Cancel -or $CancelCheckout) {
     }
 }
 if ($Clean) {
+    # The build slot this checkout's last run took, from the run registry: a slot is taken per run, so the
+    # registry is where "the slot this checkout used" is written down. Empty when no run of it recorded one.
+    $cleanSlot = Get-CamelLastBuildSlot -RegistryPath (Join-Path $cfg.stateDir 'run-registry.jsonl') -Worktree $name
     # The reading's save point, from the one function the run script also uses (`$saveReadings`): what
     # the checkout holds is copied beside it before the checkout is removed. `-EveryRun` is this
     # caller's alone -- the checkout is going, so every run directory still in it is worth saving -- and
@@ -2374,6 +2380,26 @@ $cleanSaveReadings
 # makes the test false while the directory still exists, and the next clone then refuses a
 # non-empty destination. Report what was there and remove it either way.
 if [ -e "`$d" ]; then n=`$(du -sm "`$d" 2>/dev/null | cut -f1); rm -rf "`$d"; if [ -e "`$d" ]; then echo "still there after rm -rf: `$d"; else echo "removed `$n MB"; fi; else echo 'already gone'; fi
+# The build directory of the one slot this checkout's last run used, and nothing of any other slot. A
+# slot's lock is taken without waiting: a run that holds the slot is building in that directory, and
+# removing it under that run is not a cleanup.
+slot_n='$cleanSlot'
+if [ -z "`$slot_n" ]; then
+    echo 'no build slot recorded for this checkout: no build directory removed'
+else
+    b="`$root/.slots/build-`$slot_n/build"
+    lock="`${CAMEL_SLOT_DIR:-`$HOME/camel-slots}/build-`$slot_n.lock"
+    if [ -d "`$b" ]; then
+        n=`$(du -sm "`$b" 2>/dev/null | cut -f1)
+        if ( flock -n 9 || exit 1; rm -rf "`$b"; rm -f "`$root/.slots/build-`$slot_n.tree" ) 9>>"`$lock" && [ ! -e "`$b" ]; then
+            echo "removed build directory `$b (`$n MB)"
+        else
+            echo "kept build directory `$b (`$n MB): slot `$slot_n is held by a run or the removal failed"
+        fi
+    else
+        echo "no build directory at `$b: nothing to remove"
+    fi
+fi
 rm -f "`$root/.records/$name"
 # `-Clean` removes a checkout, not what the checkout left behind as a reading. The kept readings live
 # beside the checkouts (`~/<workroot>/.readings/<run id>/`), are counted here so a person can see they

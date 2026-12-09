@@ -602,6 +602,24 @@ Check 'the build''s width comes from -BuildJobs and not from the plan''s -Jobs' 
 Check 'and it says which of the two numbers decided' `
     ($toolText -match 'the width -BuildJobs names') ''
 
+# --- -Clean removes the build directory of the slot the checkout's last run used ------------------
+$regFile = Join-Path $scratch 'clean-registry.jsonl'
+New-Item -ItemType Directory -Path $scratch -Force | Out-Null
+@(
+    '{"runId":"1-a","worktree":"lane-a","slots":"2/1"}',
+    '{"runId":"2-b","worktree":"lane-b","slots":"1/2"}',
+    '{"runId":"3-a","worktree":"lane-a"}',
+    'not json',
+    '{"runId":"4-c","worktree":"lane-c","slots":"none/1"}'
+) | Set-Content -LiteralPath $regFile -Encoding utf8
+Check '-Clean names the slot its worktree''s last run took' ((Get-CamelLastBuildSlot -RegistryPath $regFile -Worktree 'lane-a') -eq 2)
+Check 'another worktree''s slot is its own' ((Get-CamelLastBuildSlot -RegistryPath $regFile -Worktree 'lane-b') -eq 1)
+Check 'a run that never held a build slot names none' ($null -eq (Get-CamelLastBuildSlot -RegistryPath $regFile -Worktree 'lane-c'))
+Check 'an unknown worktree names none' ($null -eq (Get-CamelLastBuildSlot -RegistryPath $regFile -Worktree 'nobody'))
+Check 'a missing registry names none' ($null -eq (Get-CamelLastBuildSlot -RegistryPath (Join-Path $scratch 'absent.jsonl') -Worktree 'lane-a'))
+Check '-Clean removes that slot''s build/ only, under the slot lock, and prints which directory and how large' `
+    (($toolText -match '\.slots/build-`\$slot_n/build') -and ($toolText -match 'flock -n 9') -and ($toolText -match 'removed build directory'))
+
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }

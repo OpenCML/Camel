@@ -598,3 +598,23 @@ function Get-CamelBuildJobs {
     if ($BuildJobs -gt 0) { return $BuildJobs }
     return 10
 }
+
+# The build slot a worktree's most recent run took, read from the run registry (one JSON line per
+# snapshot; a row's `slots` is `<build>/<test>` once the host has said which slots the run holds, and
+# is absent before that). `$null` when the registry is missing or no run of that worktree recorded a
+# build slot; the caller then removes no build directory rather than guessing one.
+function Get-CamelLastBuildSlot {
+    param(
+        [Parameter(Mandatory = $true)][string]$RegistryPath,
+        [Parameter(Mandatory = $true)][string]$Worktree
+    )
+    if (-not (Test-Path -LiteralPath $RegistryPath)) { return $null }
+    $lines = @(Get-Content -LiteralPath $RegistryPath)
+    for ($i = $lines.Count - 1; $i -ge 0; $i--) {
+        if ([string]::IsNullOrWhiteSpace($lines[$i])) { continue }
+        try { $row = $lines[$i] | ConvertFrom-Json } catch { continue }
+        if ($row.worktree -ne $Worktree) { continue }
+        if ("$($row.slots)" -match '^(\d+)/') { return [int]$Matches[1] }
+    }
+    return $null
+}
