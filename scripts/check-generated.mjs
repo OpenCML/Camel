@@ -177,17 +177,22 @@ const OWNED = [
 
 // The exit a gate that ran earlier reported, when `scripts/gates.mjs` started this run: it hands each
 // gate the exits of the gates before it, so the pointer below can carry a reading instead of a guess.
-// A direct run has no such reading and says so; it does not borrow one.
+// A direct run has no such reading and says so; it does not borrow one. A value that is set but
+// does not parse is a broken environment, and stops the run with the value it held.
 function gateExit(number) {
     const handed = process.env.CAMEL_GATES_EXITS
     if (!handed) return undefined
     let exits
     try {
         exits = JSON.parse(handed)
-    } catch {
-        return undefined
+    } catch (error) {
+        console.error(`[${NAME}] CAMEL_GATES_EXITS does not parse as JSON (${error.message}): ${JSON.stringify(handed)}`)
+        process.exit(2)
     }
-    if (!Array.isArray(exits)) return undefined
+    if (!Array.isArray(exits)) {
+        console.error(`[${NAME}] CAMEL_GATES_EXITS is not a JSON array: ${JSON.stringify(handed)}`)
+        process.exit(2)
+    }
     const found = exits.find((entry) => entry && entry.number === number)
     return found ? found.code : undefined
 }
@@ -391,6 +396,8 @@ function main(argv) {
         } else if (argument === '-h' || argument === '--help') usage()
         else usage(`unknown argument '${argument}'`)
     }
+
+    gateExit(0) // a broken CAMEL_GATES_EXITS stops the run here, before any generator runs
 
     const { shadow, missing } = makeShadow()
     // Two endings, because two things went wrong. `finish` prints the detail and closes the copy;

@@ -315,11 +315,11 @@ function main(argv) {
             )
         }
     }
-    const unbaselined = mode === 'baseline' ? Object.keys(counts).filter((name) => baseline[name] === undefined && !update) : []
+    const unbaselined = Object.keys(counts).filter((name) => baseline[name] === undefined && !update)
     if (mode === 'batch') {
         console.log(
             `${NAME}: ${rose.length} guard(s) above the tip it merged onto, ${overCap.length} over a cap, ` +
-                `${unreadable.length} unreadable`,
+                `${unreadable.length} unreadable, ${unbaselined.length} without a baseline`,
         )
     } else {
         console.log(
@@ -329,7 +329,7 @@ function main(argv) {
     }
     if (json) {
         console.log(
-            JSON.stringify({ mode, counts, caps: [...caps], overCap, unreadable, baseline, tip: tip ?? {}, rose }),
+            JSON.stringify({ mode, counts, caps: [...caps], overCap, unreadable, unbaselined, baseline, tip: tip ?? {}, rose }),
         )
     }
     if (unreadable.length > 0 || unbaselined.length > 0) return 1
