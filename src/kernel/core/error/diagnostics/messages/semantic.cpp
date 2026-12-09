@@ -1234,7 +1234,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "WithDefaultNotConstant",
                 "The default of the 'with' parameter '{0}' is not a compile-time constant: {1}.",
-                "A default is evaluated where the declaration is, not at each call, so it can only be a constant expression: a literal, or operands of an operator that is computed at compile time.",
+                "A default is evaluated where the declaration is, not at each call, so it can only be a constant expression.",
             },
         },
         {

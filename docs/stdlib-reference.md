@@ -857,8 +857,9 @@ Whether r holds no integer.
 map: <f: (item: int) => U> (r: Range) => U[] when !is_array::<Range>()
 ```
 
-f applied to every integer r names; the calls have no order among them, and the result is by
-position, as `map` on the array the range names.
+f applied to every integer r names. No round is ordered before another, so what f does in one
+round is not ordered against what it does in another; the result is by position all the same --
+the value of round `i` is the element at index `i`. f is not required to be pure.
 
 - Example: `(0 .. 3)->map<func (x: int) => int { x * 2 }>` gives `[0, 2, 4]`
 
@@ -868,7 +869,9 @@ position, as `map` on the array the range names.
 filter: <f: (item: int) => bool> (r: R) => int[] when is_same::<R, Range>()
 ```
 
-The integers of r for which f is true, in order; the calls of f have no order among them.
+The integers of r for which f is true, by position. No round is ordered before another, so what f
+does in one round is not ordered against what it does in another; which integers are kept is what
+f says of each of them, and they stay in the order r names them. f is not required to be pure.
 
 - Example: `(0 .. 5)->filter<func (x: int) => bool { x % 2 == 0 }>` gives `[0, 2, 4]`
 
@@ -1075,10 +1078,12 @@ call does is what f does.
 map: <f: (item: T) => U> (xs: T[]) => U[] when is_array::<T[]>()
 ```
 
-f applied to every element; the calls have no order among them. One call batches one array,
-along the one axis that array has, and the result is by position: a function of one value
-becomes a function of an array of them, and of nothing else. Batching a second array, choosing
-or naming the axis, and applying the batch where no array is written yet are not this function.
+f applied to every element. No round is ordered before another, so what f does in one round is
+not ordered against what it does in another; the result is by position all the same -- the value
+of round `i` is the element at index `i` -- and f is not required to be pure. One call batches
+one array, along the one axis that array has: a function of one value becomes a function of an
+array of them, and of nothing else. Batching a second array, choosing or naming the axis, and
+applying the batch where no array is written yet are not this function.
 
 - Example: `[1, 2, 3]->map<func (x) { x * 2 }>` gives `[2, 4, 6]`
 
@@ -1088,7 +1093,9 @@ or naming the axis, and applying the batch where no array is written yet are not
 filter: <f: (item: T) => bool> (xs: T[]) => T[] when is_array::<T[]>()
 ```
 
-The elements for which f is true, in order; the calls of f have no order among them.
+The elements for which f is true, by position. No round is ordered before another, so what f does
+in one round is not ordered against what it does in another; which elements are kept is what f
+says of each of them, and they stay in the order xs has them. f is not required to be pure.
 
 - Example: `[1, 2, 3, 4]->filter<func (x) { x % 2 == 0 }>` gives `[2, 4]`
 

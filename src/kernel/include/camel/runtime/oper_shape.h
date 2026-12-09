@@ -64,7 +64,7 @@ inline OperShape shapeOfOperator(camel::core::OperId id) noexcept {
 /// that printed its own word for it printed the same word before this table moved. A dump that
 /// needs its own word for a kind says so itself ("?" / "UNKNOWN" / "NODE"), since that word is the
 /// dump's and not the kind's.
-constexpr std::string_view storedKindName(camel::runtime::GCNodeKind kind) noexcept {
+inline std::string_view storedKindName(camel::runtime::GCNodeKind kind) noexcept {
     if (kind == camel::runtime::GCNodeKind::Dead) {
         return "DEAD";
     }

@@ -320,7 +320,7 @@ semantic	WithArgumentDuplicate	0x0001B8	error	The 'with' parameter '{0}' of '{1}
 #/ A call gives no value for a `with` parameter that has no default.
 semantic	WithArgumentMissing	0x0001B9	error	The call gives no value for the 'with' parameter '{0}' of '{1}', and it has no default.	Give the parameter, or write a default where the parameter is declared ('with <name: type = value>').	none: choice: the repair is a decision only the writer can make	gir
 #/ The default of a `with` parameter is not a compile-time constant.
-semantic	WithDefaultNotConstant	0x0001BA	error	The default of the 'with' parameter '{0}' is not a compile-time constant: {1}.	A default is evaluated where the declaration is, not at each call, so it can only be a constant expression: a literal, or operands of an operator that is computed at compile time.	none: choice: the repair is a decision only the writer can make	gir
+semantic	WithDefaultNotConstant	0x0001BA	error	The default of the 'with' parameter '{0}' is not a compile-time constant: {1}.	A default is evaluated where the declaration is, not at each call, so it can only be a constant expression.	none: choice: the repair is a decision only the writer can make	gir
 #/ The default of a `with` parameter has a type that does not fit the parameter.
 semantic	WithDefaultWrongType	0x0001BB	error	The default of the 'with' parameter '{0}' has type '{1}', not '{2}'.	The default is a value of the parameter's type, as an argument at the call would be.	none: choice: the repair is a decision only the writer can make	gir
 #/ A `with` parameter without a default follows one that has a default.

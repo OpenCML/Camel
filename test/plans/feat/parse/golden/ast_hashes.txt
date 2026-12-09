@@ -732,7 +732,7 @@ e5ac0f8ac779eb20 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 3c13f3c3b645b4ec ok src/stdlib/para.cml
 156d93a3b69eac55 ok src/stdlib/perf.cml
-ced18911c5e4a987 ok src/stdlib/prelude.cml
+b9396075f857ebd0 ok src/stdlib/prelude.cml
 0a2356410c7e5b3c ok src/stdlib/process.cml
 8f9a9b5b4701c251 ok src/stdlib/pyplot.cml
 541e8000d41e5e1a ok src/stdlib/python.cml
@@ -5140,6 +5140,7 @@ d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
 c481ba6ed942d399 ok test/cases/para/core/independent_pair_fork.cml
 bfa9997ea08e6452 ok test/cases/para/core/keep_keeps_every_round.cml
 5467783045874fb2 ok test/cases/para/core/map_chunks.cml
+9f0fcd5d99aa3f02 ok test/cases/para/core/map_effects_reach_every_round.cml
 da969897f7686242 ok test/cases/para/core/map_ordered_effects.cml
 5f0c69b5dbc4fc05 ok test/cases/para/core/map_result_order.cml
 1bcc2824bb9a8952 ok test/cases/para/core/merge_sort.cml

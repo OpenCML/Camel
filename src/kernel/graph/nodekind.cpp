@@ -3,38 +3,28 @@
 
 #include "camel/graph/nodekind.h"
 
+#include "graph/node_kind_table.h"
+
 #include <iterator>
+#include <string>
+#include <vector>
 
 namespace camel::graphmod {
 
 using camel::core::type::EnumDecl;
 using camel::core::type::EnumType;
 using camel::core::type::EnumVariant;
+using camel::graph::kStoredKinds;
+using camel::graph::StoredKindPair;
 using camel::runtime::GCNodeKind;
-
-namespace {
-
-constexpr std::pair<GCNodeKind, const char *> kNodeKinds[] = {
-    {GCNodeKind::Data, "Data"},
-    {GCNodeKind::Port, "Port"},
-    {GCNodeKind::Bind, "Bind"},
-    {GCNodeKind::Brch, "Brch"},
-    {GCNodeKind::Call, "Call"},
-    {GCNodeKind::Func, "Func"},
-    {GCNodeKind::Oper, "Oper"},
-    {GCNodeKind::Gate, "Gate"},
-    {GCNodeKind::Loop, "Loop"},
-    {GCNodeKind::Each, "Each"},
-};
-
-} // namespace
 
 EnumType *nodeKindType() {
     static EnumType *type = [] {
         EnumDecl *decl = EnumDecl::create("NodeKind", {});
         std::vector<EnumVariant> variants;
-        for (const auto &entry : kNodeKinds) {
-            variants.push_back(EnumVariant{.name = entry.second});
+        variants.reserve(std::size(kStoredKinds));
+        for (const StoredKindPair &pair : kStoredKinds) {
+            variants.push_back(EnumVariant{.name = std::string(pair.camelName)});
         }
         decl->define(std::move(variants));
         return decl->prototype();
@@ -56,8 +46,8 @@ std::optional<uint32_t> nodeKindTag(GCNodeKind kind) {
     case GCNodeKind::Gate:
     case GCNodeKind::Loop:
     case GCNodeKind::Each:
-        for (uint32_t i = 0; i < std::size(kNodeKinds); ++i) {
-            if (kNodeKinds[i].first == kind) {
+        for (uint32_t i = 0; i < std::size(kStoredKinds); ++i) {
+            if (kStoredKinds[i].stored == kind) {
                 return i;
             }
         }
@@ -65,6 +55,8 @@ std::optional<uint32_t> nodeKindTag(GCNodeKind kind) {
     return std::nullopt;
 }
 
-const char *nodeKindName(uint32_t tag) { return kNodeKinds[tag].second; }
+std::string_view nodeKindName(uint32_t tag) {
+    return tag < std::size(kStoredKinds) ? kStoredKinds[tag].camelName : std::string_view{};
+}
 
 } // namespace camel::graphmod
