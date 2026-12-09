@@ -209,20 +209,34 @@ guard refuses the run (exit 4) when the install's stamp records another one, pri
 builds`. A run that names neither passes no configuration and reads whatever install it finds, which is
 what makes a lane's `-NoBuild` re-run a reading of the build that is there rather than a refusal.
 
-Exit codes: the build's or the plan's own; `5` when the gpu observation read a case red that its
+Exit codes: the build's or the plan's own; `11` when a check that decides came back red (the deciding
+reds are named on the `checks:` line); `8` when the host checkout could not be updated, so nothing was built and no plan ran; `5` when the gpu observation read a case red that its
 baseline does not record; `4` when the `-NoBuild` guard refused, when the host's slot guard refused a
 stage started outside a slot, or when a run could not take its own checkout within the wait (`state=noslot`:
 a run that measured nothing is not a red); `3` when the host is short of disk; `2` when the worktree,
-the push, the transfer or a `-Check` name was wrong.
+the push, the transfer or a `-Check` name was wrong; `6` when the tree under test changed while the run
+held it, or the probe that reads that could not read it.
 
 The checkers are rows of a reading, not gates of their own. Each one becomes an entry of the run's
-`summary.json` under `checks` -- its `name`, its `status`, its `severity`, its `exit`, its `plan`, and
-the tail of what it printed -- and a red one is appended to `reading_record.reds`, the same list the
-plan's reds are in, so a comparison of readings finds both without knowing which field to look in. The
-console's `checks: N run, M failed` is those entries counted: `N` is the `check` rows, `M` is the reds
-that decide, and a report-only red is counted in a clause of its own rather than hidden or dropped. A
-red checker does not set this run's exit code: a reading that came back is a reading, and the row that
-is red says so by name.
+`summary.json` under `checks` -- its `name`, its `status`, its `severity`, its `exit`, its `plan`, its
+`decides`, its `reason` when it does not decide, and what it printed -- and a red one is appended to
+`reading_record.reds`, the same list the plan's reds are in, so a comparison of readings finds both
+without knowing which field to look in. The console's `checks: N run, M failed` is those entries
+counted: `N` is the `check` rows, `M` is the reds that decide, and a report-only red is counted in a
+clause of its own rather than hidden or dropped.
+
+A red that decides is not a report: it gives this run exit `11` (a run that was already red for the
+build's or a plan's own reason keeps its code, and the line still names the red). A check that should
+not decide says so on its own row -- `reportOnly = $true` with a `reason` -- and the reason is refused
+if it is missing and shown beside the row in the summary and on the console: an exemption nobody wrote
+down is a check nobody can argue with. A `reportOnly` red changes no exit code, and its reason is what
+tells a reader of a green run that the row was a reading and not a pass.
+
+What a checker printed travels on one line of its own, base64-encoded, as the first line that names a
+problem and then its last 40 lines; the entry's `excerpt` is decoded from it, `lines` is how many lines
+the checker printed and `truncated` says whether the tail was the whole output. Every row is captured,
+passing or failing, and a checker that printed nothing says exactly that rather than leaving the entry
+empty: an empty `excerpt` reads as "nobody looked", which is the one thing this list must never mean.
 
 Reading the host's locks: `fuser -v` lists the processes that have a file **open**, which is not the
 same as holding the lock. A run that opened the descriptor and never took the lock still appears; a
