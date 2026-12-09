@@ -746,7 +746,7 @@ e065061c9e91b782 ok src/stdlib/statistics.cml
 ce59d8d9edbaf6d1 ok src/stdlib/std.cml
 1e853ee4b632ef01 ok src/stdlib/str.cml
 a7bdf16d0ed76c0a ok src/stdlib/stream.cml
-b2219df630a93f20 ok src/stdlib/tensor.cml
+baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
 03c9743a732fc8d1 ok src/stdlib/test_support.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
@@ -2312,13 +2312,13 @@ f1a1dea4ac6d054e ok test/cases/compile/transforms/exp_gradient_through_the_libra
 0a4b12cbc9bd443b ok test/cases/compile/transforms/extent_of_answers_the_type.cml
 7ffca2ce1419e349 ok test/cases/compile/transforms/extent_of_array_of_arrays.cml
 5256c779a60817f2 ok test/cases/compile/transforms/extent_of_array_of_arrays_four.cml
-5a22f61b24631431 ok test/cases/compile/transforms/extent_of_axis_outside.cml
+4b81236e63d24f69 ok test/cases/compile/transforms/extent_of_axis_outside.cml
 4abddb0c7c9bcaba ok test/cases/compile/transforms/extent_of_filling_the_named_position_answers.cml
 8c99e606e07282a6 ok test/cases/compile/transforms/extent_of_is_not_shape.cml
 4aaf68e8a51073f6 ok test/cases/compile/transforms/extent_of_names_the_open_position.cml
 1e707c7bb31c20f2 ok test/cases/compile/transforms/extent_of_needs_a_type_that_states_its_shape.cml
 2061ff34d8a51c27 ok test/cases/compile/transforms/extent_of_negative_axis.cml
-7a34e58959740fd0 ok test/cases/compile/transforms/extent_of_open_rank.cml
+7f5b5029dd48b3dd ok test/cases/compile/transforms/extent_of_open_rank.cml
 56cb8d87894e8f37 ok test/cases/compile/transforms/extent_of_refuses_an_open_rank_type.cml
 541d946e032f8a61 ok test/cases/compile/transforms/extent_of_stated_shape.cml
 381b2dcee9e1a3b8 ok test/cases/compile/transforms/f32_elementwise_gradient.cml
