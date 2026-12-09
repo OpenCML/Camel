@@ -1,0 +1,17 @@
+id = "opt.special_values.fold_nonfinite"
+order = 358
+tier = "fast"
+tags = ["feat", "opt", "special-values", "diagnosis"]
+
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 20000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
+
+[[tests]]
+name = "opt.special_values.fold_nonfinite"
+desc = "A constant expression that is an infinity, a NaN or a zero to a negative power gives the answer the same expression computed at run time gives."
+case = "../../../cases/opt/special_values/fold_nonfinite.cml"
+args = ["${case}", "std::nvm"]
+expect_stdout_exact = "+inf +inf\nnan nan\nnan nan\n+inf +inf\n-inf -inf\n"
