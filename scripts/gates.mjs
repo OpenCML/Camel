@@ -29,12 +29,14 @@
  *                                       there (a rule that matches no file selects nothing)
  *   5  check-grammar --check            the grammar blocks, the token table and the node kinds agree
  *   6  headers --check                  every hand-written source carries the two-line header
- *   7  check-ast-hashes                 every `.cml` file's AST is the one the golden records
- *   8  check-operator-panic             every operator that can fail declares that it can
- *   9  check-generated                  every file a generator writes is byte for byte what that
+ *   7  check-hook-delegation            the hook git runs is one line that hands the push to the
+ *                                       one script holding the rules (.husky/pre-push)
+ *   8  check-ast-hashes                 every `.cml` file's AST is the one the golden records
+ *   9  check-operator-panic             every operator that can fail declares that it can
+ *  10  check-generated                  every file a generator writes is byte for byte what that
  *                                       generator produces now, and the artifacts it could not
  *                                       regenerate are named rather than counted as green
- *  10  guards                           the section-7 guards of the architecture (edge kinds, effects,
+ *  11  guards                           the section-7 guards of the architecture (edge kinds, effects,
  *                                       operator URIs, layer includes), each count printed beside its
  *                                       baseline in scripts/guards-baseline.json; a count above it is
  *                                       reported as a new finding, and the gate does not fail on it yet
@@ -112,6 +114,9 @@ let GATES = [
         args: ['scripts/headers.mjs', '--check'],
     },
     {
+        name: 'hook delegation: git runs one line that hands the push to scripts/hooks/pre-push',
+        args: ['scripts/check-hook-delegation.mjs'],
+    },    {
         name: 'ast hashes: every .cml file is the AST the golden records',
         args: ['scripts/check-ast-hashes.mjs'],
         // Reads the whole corpus through the parser, and re-records through python when asked to.
