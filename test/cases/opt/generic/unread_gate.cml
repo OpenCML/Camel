@@ -11,7 +11,8 @@ func constant() => int sync {
 
 func effect_value() => int sync {
     println(3)
-    return println(4)
+    println(4)
+    return 4
 }
 
 func main() sync {

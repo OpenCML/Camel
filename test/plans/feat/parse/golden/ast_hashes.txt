@@ -3796,7 +3796,7 @@ a572e603ef05eb03 ok test/cases/modules/graph_function/commit_effect.cml
 a610548882b4fdd2 ok test/cases/modules/graph_function/edit_nothing.cml
 c6e1c9201ed255d7 ok test/cases/modules/graph_function/erase_anchor_refused.cml
 b25a21a3084327b6 ok test/cases/modules/graph_function/eval_node.cml
-9eb435141a9b18c9 ok test/cases/modules/graph_function/inline.cml
+ddb2962dc448175c ok test/cases/modules/graph_function/inline.cml
 584986c19362f435 ok test/cases/modules/graph_function/inline_args.cml
 0ce3924b0b2e57e7 ok test/cases/modules/graph_function/inline_args_arities.cml
 d1ea0128fb28527f ok test/cases/modules/graph_function/inline_args_type_refused.cml
@@ -3878,10 +3878,10 @@ e2c40662898f32e4 ok test/cases/modules/graph_values/rewrite_rule.cml
 750e862e7763fb11 ok test/cases/modules/import_audit/unused_decl_error/unused_decl_writer.cml
 7e1233758ddfff3e ok test/cases/modules/import_audit/unused_error/main.cml
 a4237c45327f47e1 ok test/cases/modules/import_audit/unused_error/unused_error_writer.cml
-0bbc73b1672ed048 ok test/cases/modules/import_audit/unused_let/main.cml
-8f6537cf4c645253 ok test/cases/modules/import_audit/unused_let/unused_let_writer.cml
-c47d0c081c2a679d ok test/cases/modules/import_audit/use_let/main.cml
-2bf8db7f1dbfce52 ok test/cases/modules/import_audit/use_let/use_let_writer.cml
+36d1bcca6ea1189c ok test/cases/modules/import_audit/unused_let/main.cml
+17ebf8bbcd3e23cb ok test/cases/modules/import_audit/unused_let/unused_let_writer.cml
+1b996d7cd58ee2f5 ok test/cases/modules/import_audit/use_let/main.cml
+e5bb31b99d56c27f ok test/cases/modules/import_audit/use_let/use_let_writer.cml
 ee349e7aec2172c0 ok test/cases/modules/install_diag/hello.cml
 f8a98bbc313de0de ok test/cases/modules/io/effect_graph.cml
 f61e3c2ed4818fc5 ok test/cases/modules/io/eprintln.cml
@@ -5036,7 +5036,7 @@ bfddedc2c07f2d8c ok test/cases/opt/generic/specialize_element_type_nest.cml
 001fd08c7e3421b0 ok test/cases/opt/generic/specialize_growing_shape.cml
 61cd647cc95a4662 ok test/cases/opt/generic/specialize_growing_shape_more_levels.cml
 c7c415ea4fe573e2 ok test/cases/opt/generic/static_branches.cml
-d7a14b7fa1162705 ok test/cases/opt/generic/unread_gate.cml
+6bee0b04f3a0c64b ok test/cases/opt/generic/unread_gate.cml
 576c6ff84743adfe ok test/cases/opt/generic/unused_effect_chain.cml
 59e0671b5323a102 ok test/cases/opt/generic/unused_effect_chain_param.cml
 063939ff26c3436d ok test/cases/opt/generic/unused_pure_chain.cml

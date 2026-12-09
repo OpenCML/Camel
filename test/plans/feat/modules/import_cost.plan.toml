@@ -2,7 +2,7 @@ id = "modules.import_audit"
 order = 372
 tier = "fast"
 tags = ["feat", "modules", "import", "cost"]
-desc = "`import` executes no code (design principles 3.1): every module's import declares names and nothing else, the module-level `let` probes show the root graph running only when depended on, and the modules that still work at import time are named with their class and price."
+desc = "`import` executes no code (design principles 3.1): every module's import declares names and nothing else, a module's function writes only when the program calls it, and the modules that still work at import time are named with their class and price."
 
 # The audit of, one probe per module of the standard library: a program that imports the
 # module and does nothing else must exit 0, print nothing and create no file. The tool also scans
@@ -34,7 +34,7 @@ timeout_ms = 120000
 tier = "slow"
 [[tests]]
 name = "import.unused_import_runs_nothing"
-desc = "A module imported by a program that never names its exports runs nothing at all: the flag its top-level `let` would write never appears."
+desc = "A module imported by a program that never calls it runs nothing at all: the flag its function would write never appears."
 kind = "behavior"
 case = "../../../cases/modules/import_audit/unused_let/main.cml"
 args = ["${case}"]
@@ -45,7 +45,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "import.dependent_module_let_runs"
-desc = "Naming a module-level `let` is a dependency, and the value is evaluated: the flag the module's top-level `write_text` writes exists after the use."
+desc = "A program that calls the module's function writes its flag: the import itself runs nothing, and the call after it is what the flag records."
 kind = "behavior"
 case = "../../../cases/modules/import_audit/use_let/main.cml"
 args = ["${case}"]

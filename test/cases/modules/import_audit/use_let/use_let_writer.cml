@@ -1,11 +1,15 @@
 /**
- * A module-level `let` whose initial value writes a flag file, for the dependent half of the
- * rule (design principles 3.1: 被依赖才求值). The importing program `main.cml` names `wrote`,
- * which is the dependency that evaluates it.
+ * The module the dependent half of the rule uses: the program calls its function, and the flag
+ * that call writes appears (design principles 3.1: importing executes no code; 205: a write
+ * outside the program belongs in a function, and this is the function).
  */
 
 import { get_env } from env
 import { write_text } from fs
 
 let path = (get_env('CAMEL_TEST_TMPDIR') ?? '') + '/h222_use_let_flag.txt'
-export let wrote = 'evaluated because the program depended on it'->write_text<path>
+
+export func write_the_flag() => int sync {
+    'evaluated because the program depended on it'->write_text<path>
+    return 0
+}
