@@ -1234,6 +1234,19 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 180000
 
 [[tests]]
+name = "selfchecks.merge_batch_stale_generated"
+tier = "slow"
+desc = "`test/tools/merge-batch-stale-generated.test.mjs`: a batch that changes the input of a generated file without regenerating it, or lands on a tip that is already stale, pushes a tree whose generated files pass their own check, with one generated-file commit and none when no entry reads the batch."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-stale-generated.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch-stale-generated: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
 name = "selfchecks.merge_batch_docs_only"
 tier = "slow"
 desc = "`test/tools/merge-batch-docs-only.test.mjs`: a batch that changes only pages and internal records lands as a documentation merge, builds nothing, reads no plan and writes no `Lane-Reading` line."
