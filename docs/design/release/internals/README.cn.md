@@ -9,3 +9,8 @@
 | [fvm.cn.md](fvm.cn.md) | `std/fvm` | 字节码的格式与指令、编译与链接、解释循环、窥孔优化、给别的调度器执行字节码 |
 | [jit.cn.md](jit.cn.md) | `std/fvm/jit` | 机器码：无帧与有帧两种代码、编译管线、故障出口、与回收器的关系、何时编译 |
 | [loops.cn.md](loops.cn.md) | `std/exec` 的 `loop_frame.h`、`loop_driver.h` | `LOOP`、`EACH` 在计划里的记录、三个事件、各后端怎样接 |
+| [prl.cn.md](prl.cn.md) | `std/prl`、`std/exec` 的工作窃取池 | 并行调度：一份镜像、分叉点与分叉指令、记号与拿走、汇合、故障与早停、内存与计数 |
+| [faults.cn.md](faults.cn.md) | `std/exec`、各后端的故障路径 | 同步的执行、失败值沿依赖传播、故障向外传、`try` 块的边界、递归上限 |
+| [tail-calls.cn.md](tail-calls.cn.md) | 执行计划与各后端 | 尾调用的判据（只在计划里写一遍）与各后端的兑现 |
+| [macro.cn.md](macro.cn.md) | `std/macro` | 宏调用的求值器：三层、一轮的次序、求值怎样执行、上限 |
+| [streams.cn.md](streams.cn.md) | `std/exec` 的 `stream_runtime`、`std/prl` 的驻留执行 | 流的配方与活动、拉取协议、暂停与恢复、驻留执行 |
