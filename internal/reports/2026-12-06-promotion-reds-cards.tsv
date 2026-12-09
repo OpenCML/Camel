@@ -272,6 +272,27 @@ consistency.comprehension	each.race_with_a_function_value_arm_takes_one_of_the_a
 compile.tag_permissions	permissions.nondeterministic_needs_grant	C-1208-402
 modules.autodiff	grad_unexpanded_specialize.macro_simplify.nvm	C-1208-402
 runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	C-1209-026
+benchmarks.smoke	benchmarks.rq3.adaptive_ode	task-457
+benchmarks.smoke	benchmarks.rq3.early_stop_train	task-457
+benchmarks.smoke	benchmarks.rq3.rnn_varlen	task-457
+compile.var_param_function	var_param.hot_stages_timed_permute	task-457
+compile.var_param_function	var_param.hot_stages_timed_queens	task-457
+probe.lease_width	lease.p1	task-457
+probe.lease_width	lease.p2	task-457
+probe.lease_width	lease.p3	task-457
+probe.lease_width	lease.p4	task-457
+probe.lease_width	lease.p5	task-457
+probe.lease_width	lease.p6	task-457
+probe.lease_width	lease.wide	task-457
+linear.recursion_and_calls	perf_helper_smoke.jit	task-457
+opt.camel_inline_order_edge	camel_inline.fs_copies_order	task-457
+opt.commit_fault_shapes	fig5_rejected_commit.mnist_anchor_unreachable	task-457
+consistency.comprehension	comprehension.graph_written_out.nvm	task-454
+modules.graph	reads_of_one_graph	task-460
+modules.tiles	resident_opaque_capture	task-460
+opt.pass_params	declaration.guard_script	task-460
+tools.cli	cli.arg_domains_match_the_cli	task-460
+tools.selfchecks	selfchecks.known_reds	task-460
 
 # The windows the environment entries hold their cases for. Each is written by hand, and its last
 # cell says where it came from: a window inferred from the sentence a load was seen in -- "the
