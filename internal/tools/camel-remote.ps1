@@ -1408,7 +1408,10 @@ $checkers = [ordered]@{
     # this entry is `reportOnly`, so that is a row saying "not measured this time" rather than a red
     # that decides a run -- while a green over nothing would need no line at all. `findings` is the
     # checker's own `guard-count:` number, so the figure a lane pastes is the one it printed.
-    'node-kind-switch'      = @{ script = 'scripts/check-node-kind-switch.mjs'; args = @('--compile-commands', 'build/compile_commands.json'); compiler = $false; reportOnly = $true; reason = 'the guard needs a build''s compile commands and a tree that has not been built has none: it reports that it measured nothing, and a report is not a red'; findings = 's/.*guard-count: check-node-kind-switch ([0-9]+).*/\1/p' }
+    # `compiles` gives this one the run's job count: it starts one clang per translation unit, and
+    # serially the five hundred of them outlast the checker's own time limit, which reads as a check
+    # that could not be taken rather than a tree that failed it.
+    'node-kind-switch'      = @{ script = 'scripts/check-node-kind-switch.mjs'; args = @('--compile-commands', 'build/compile_commands.json'); compiler = $false; compiles = $true; reportOnly = $true; reason = 'the guard needs a build''s compile commands and a tree that has not been built has none: it reports that it measured nothing, and a report is not a red'; findings = 's/.*guard-count: check-node-kind-switch ([0-9]+).*/\1/p' }
     'operator-uri-literals' = @{ script = 'scripts/check-operator-uri-literals.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the target architecture asks for this guard; the tree still spells operator URIs outside their definitions and registries, and the list coming down is the work item'; findings = 's/.*check-operator-uri-literals: ([0-9]+) operator URI literal.*/\1/p' }
     # The link-time direction of the layer rule, read with `nm` over the objects this run built: an
     # object of a lower layer that leaves a symbol undefined which a higher layer defines. The
