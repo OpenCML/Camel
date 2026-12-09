@@ -16,6 +16,12 @@
  * they went in, because a load must print them as the compile did; and the switch turns both
  * sides off at once, while the entry module is never cached at all.
  *
+ * `--read <source>` says what the container beside a source holds, for the check that reads what a
+ * real compile wrote. It prints two answers, because they are not the same question: what a *load*
+ * would get under the keys this build computes -- `keyunavailable` today, since the compiler
+ * fingerprint and the front-end options are not computed in this tree -- and the record itself,
+ * parsed by `parseUnitRecord` on its own, without asking the keys.
+ *
  * It writes nothing outside its temporary directory and deletes that directory on the way out.
  */
 
@@ -29,6 +35,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -96,10 +104,91 @@ UnitRecord recordOfTheUnit() {
 
 } // namespace
 
+/// What the container beside `source` holds: the answer a load would get under this build's keys,
+/// and then the record, parsed on its own. The second is read without the keys on purpose -- the
+/// writer of this build leaves three key groups unset, so a load's answer is `keyunavailable`
+/// long before the record is reached, and a check of what a compile wrote still needs to see it.
+int readBeside(const std::string &source) {
+    const std::string path = camel::compile::cache::unitCachePath(source);
+    std::cout << "container: " << path << '\n';
+    std::ifstream input(camel::utils::pathFromUtf8(path), std::ios::binary);
+    if (!input) {
+        std::cout << "FAIL no container beside " << source << '\n';
+        return 1;
+    }
+    const std::string text(
+        (std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+
+    const camel::compile::cache::UnitCacheReading underKeys =
+        camel::compile::cache::readUnitCache(camel::compile::cache::keysForUnit(source));
+    std::cout << "a load under this build's keys: "
+              << camel::compile::cache::outcomeName(underKeys.outcome) << " (" << underKeys.detail
+              << ")\n";
+
+    // The header, the blank line, then the record: the layout `writeUnitCache` writes.
+    const std::size_t split = text.find("\n\n");
+    if (split == std::string::npos) {
+        std::cout << "FAIL the container has no blank line after its header\n";
+        return 1;
+    }
+    const std::string header = text.substr(0, split);
+    const std::string body   = text.substr(split + 2);
+    std::cout << "header:\n" << header << '\n';
+
+    std::int64_t recordBytes = -1;
+    std::istringstream headerLines(header);
+    std::string line;
+    while (std::getline(headerLines, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        const std::size_t space = line.find(' ');
+        if (space == std::string::npos || line.compare(0, space, "record") != 0) {
+            continue;
+        }
+        try {
+            recordBytes = std::stoll(line.substr(space + 1));
+        } catch (const std::exception &) {
+            recordBytes = -1;
+        }
+    }
+    if (recordBytes < 0) {
+        std::cout << "FAIL the header names no record\n";
+        return 1;
+    }
+    if (static_cast<std::size_t>(recordBytes) > body.size()) {
+        std::cout << "FAIL the file ends inside the record (" << recordBytes << " bytes named, "
+                  << body.size() << " there)\n";
+        return 1;
+    }
+    UnitRecord record;
+    if (!camel::compile::cache::parseUnitRecord(
+            body.substr(0, static_cast<std::size_t>(recordBytes)), record)) {
+        std::cout << "FAIL the record is not one this format writes\n";
+        return 1;
+    }
+    std::cout << "record, " << recordBytes << " bytes:\n"
+              << camel::compile::cache::renderUnitRecord(record);
+    std::cout << "camel-unitcache --read: the container holds a record\n";
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const std::string mode = argc > 1 ? argv[1] : "--self-check";
+    if (mode == "--read") {
+        if (argc < 3) {
+            std::cout << "usage: camel-unitcache --read <source>\n";
+            return 2;
+        }
+        try {
+            return readBeside(argv[2]);
+        } catch (const std::exception &exception) {
+            std::cout << "FAIL the read threw: " << exception.what() << '\n';
+            return 1;
+        }
+    }
     if (mode != "--self-check") {
-        std::cout << "usage: camel-unitcache --self-check\n";
+        std::cout << "usage: camel-unitcache --self-check | --read <source>\n";
         return 2;
     }
     try {
@@ -148,6 +237,12 @@ int main(int argc, char **argv) {
                 replayed[index] == written.warnings[index],
                 "warning " + std::to_string(index + 1) + " came back unchanged: " + replayed[index]);
         }
+
+        // The same container, read the way a check of a real compile reads one: `--read` is the
+        // mode that answers for a container this tool did not write, so it is exercised here
+        // against one it did.
+        const int readBackExit = readBeside(source);
+        check(readBackExit == 0, "a container reads back through --read as well");
 
         camel::compile::cache::setEnabled(false);
         const auto refused = camel::compile::cache::writeUnitCache(keys, written);
