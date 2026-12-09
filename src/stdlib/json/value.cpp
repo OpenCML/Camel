@@ -15,8 +15,12 @@
 #include "camel/core/type/intern.h"
 #include "camel/utils/assert.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <ostream>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace camel::json {
 
@@ -227,9 +231,115 @@ Object *JsonValue::clone(mm::IAllocator &allocator, const Type *type, bool deep)
     return create(kind_, payload, allocator);
 }
 
+namespace {
+
+/// The JSON text of a value, on one line, written with an explicit stack.
+///
+/// A document is walked by recursion in two places: `toJson()` builds the document by visiting
+/// each member, and nlohmann's serializer writes it the same way. A value deep enough therefore
+/// runs out of native stack before anything is written, and how deep a value may be is not
+/// bounded by anything a program does: the limit on reading a text bounds the text of a
+/// document, and the value of a document at that limit is a value a program holds and prints.
+///
+/// So the containers are walked here, one entry per stack frame, and only the leaves go through
+/// the serializer -- that is where the spelling of a number and of a string lives, and a leaf
+/// costs no recursion. The text is the one `dump()` writes: the members of an object in the
+/// order of its keys, a `,` between the elements of a container, no space anywhere.
+class Writer {
+  public:
+    explicit Writer(std::ostream &os) : os_(os) {}
+
+    void write(const JsonValue &value) {
+        if (!isContainer(value)) {
+            os_ << value.toJson().dump();
+            return;
+        }
+        stack_.push_back(Frame{&value, 0, false, {}});
+        while (!stack_.empty()) {
+            Frame &frame      = stack_.back();
+            const bool object = frame.value->kind() == JsonValue::Kind::Object;
+            if (!frame.opened) {
+                os_ << (object ? '{' : '[');
+                if (object) {
+                    frame.members = membersOf(*frame.value);
+                }
+                frame.opened = true;
+            }
+            const std::size_t count = object ? frame.members.size() : arraySize(*frame.value);
+            if (frame.index == count) {
+                os_ << (object ? '}' : ']');
+                stack_.pop_back();
+                continue;
+            }
+            if (frame.index > 0) {
+                os_ << ',';
+            }
+            const JsonValue *child = nullptr;
+            if (object) {
+                os_ << nlohmann::json(frame.members[frame.index].first).dump() << ':';
+                child = frame.members[frame.index].second;
+            } else {
+                child = arrayAt(*frame.value, frame.index);
+            }
+            ++frame.index;
+            if (isContainer(*child)) {
+                stack_.push_back(Frame{child, 0, false, {}});
+            } else {
+                os_ << child->toJson().dump();
+            }
+        }
+    }
+
+  private:
+    struct Frame {
+        const JsonValue *value;
+        std::size_t index;
+        bool opened;
+        std::vector<std::pair<std::string, const JsonValue *>> members;
+    };
+
+    static bool isContainer(const JsonValue &value) {
+        return value.kind() == JsonValue::Kind::Array || value.kind() == JsonValue::Kind::Object;
+    }
+
+    static std::size_t arraySize(const JsonValue &value) {
+        return fromSlot<Array *>(value.payload())->size();
+    }
+
+    static const JsonValue *arrayAt(const JsonValue &value, std::size_t index) {
+        return fromSlot<JsonValue *>(fromSlot<Array *>(value.payload())->getSlot(index));
+    }
+
+    /// The members of an object, ordered by key.
+    ///
+    /// The map keeps its entries in that order and `dump()` writes them in it, so the order is
+    /// taken from the keys rather than from whatever order the table's walk happens to use.
+    static std::vector<std::pair<std::string, const JsonValue *>>
+    membersOf(const JsonValue &value) {
+        std::vector<std::pair<std::string, const JsonValue *>> members;
+        table::forEachEntry(
+            fromSlot<Table *>(value.payload()),
+            jsonObjectType(),
+            [&members](slot_t key, slot_t member) {
+                members.emplace_back(
+                    fromSlot<String *>(key)->toString(),
+                    fromSlot<JsonValue *>(member));
+            });
+        std::sort(members.begin(), members.end(), [](const auto &left, const auto &right) {
+            return left.first < right.first;
+        });
+        return members;
+    }
+
+    std::ostream &os_;
+    std::vector<Frame> stack_;
+};
+
+} // namespace
+
 void JsonValue::print(std::ostream &os, const Type *type) const {
     (void)type;
-    os << toJson().dump();
+    Writer(os).write(*this);
 }
 
 void JsonValue::updateRefs(const Object::RefRelocator &relocate, const Type *type) {
