@@ -1,14 +1,14 @@
 {
   "kind": "promotion",
-  "promotion": 170,
-  "tip": "41528f26624ce55ba6248f12028efb187bd735e8",
+  "promotion": 173,
+  "tip": "193618c7fc5ffa7da04c3c91d6178d6796a0b39a",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
-    "read": "all",
-    "why": "all (because src/compile/src/gir/builder.cpp (shared), src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_calls.cpp (shared), src/compile/src/gir/builder_control.cpp (shared), src/compile/src/gir/builder_diagnostics.cpp (shared), src/compile/src/gir/builder_expr.cpp (shared) and 9 more changed)",
-    "note": "1123 entries of the fast layer declare more than one back end (3801 copies); the reading names all, so the other copies are not read",
+    "read": "fvm",
+    "why": "default (fvm)",
+    "note": "1123 entries of the fast layer declare more than one back end (3801 copies); the reading names fvm, so the other copies are not read",
     "entries_declaring_more_than_one": 1123,
     "copies": 3801,
     "names": [
@@ -479,44 +479,27 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 450,
-    "hash": "fdad3eda141ea726d820f26d57c62e130b6a6d772df67e945dd07f12b135f0a9"
+    "hash": "7f95b6ff2ec8f62bfbd7104b5e72ba16284a7fb42fe3d3dd085d18884af577c2"
   },
   "jobs": 8,
-  "measured_at": "2026-12-09T18:03:07.691Z",
+  "measured_at": "2026-12-09T23:45:31.677Z",
   "readings": {
-    "total": 8209,
-    "pass": 7980,
-    "fail": 149,
-    "skip": 75,
-    "known": 5
+    "total": 5540,
+    "pass": 5361,
+    "fail": 124,
+    "skip": 52,
+    "known": 3
   },
   "comparison": {
-    "against": "2026-12-09-promotion-169-reds.tsv",
+    "against": "2026-12-10-promotion-172-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 51,
-    "known_by_card": [
-      {
-        "case": "compile.extent_of extent_of.axis_outside_the_rank_faults",
-        "card": "axis-out-of-range-diagnostic"
-      },
-      {
-        "case": "modules.ddpm_primitives tiles.layout_grad.source.fvm",
-        "card": "tiles-layout-grad-source"
-      },
-      {
-        "case": "modules.ddpm_primitives tiles.layout_grad.source.jit",
-        "card": "tiles-layout-grad-source"
-      },
-      {
-        "case": "modules.ddpm_primitives tiles.layout_grad.source.nvm",
-        "card": "tiles-layout-grad-source"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-10-promotion-170-reds.tsv"
+    "vanished_reds": 18,
+    "known_by_card": [],
+    "red_names_file": "internal/reports/2026-12-10-promotion-173-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -527,18 +510,12 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "declared_removed_cases": [
-    {
-      "case": "compile.native_declarations/native.builtin_field_not_found",
-      "why": "The run-time field check it read is gone with the struct-by-string-key branch of the built-in `[]`: a field is named where the program is written, so a name the struct does not have is a compile-time `Invalid access index`, and that refusal is already pinned by `fault.struct_field_static` in the consistency faults plan. Its case file is gone with it."
-    }
-  ],
-  "red_table": "internal/reports/2026-12-10-promotion-170-reds.tsv",
-  "red_table_rows": 149,
-  "durations_file": "internal/reports/2026-12-10-promotion-170-durations.tsv",
-  "durations_on": "record/promotion-170-41528f26624c",
-  "next_promotion_compares_against": "internal/reports/2026-12-10-promotion-170-reds.tsv",
+  "red_table": "internal/reports/2026-12-10-promotion-173-reds.tsv",
+  "red_table_rows": 124,
+  "durations_file": "internal/reports/2026-12-10-promotion-173-durations.tsv",
+  "durations_on": "record/promotion-173-193618c7fc5f",
+  "next_promotion_compares_against": "internal/reports/2026-12-10-promotion-173-reds.tsv",
   "pushed_as": "develop",
-  "develop_before": "7a22f1707d8fd8fe302715953d2bd2a1422de8c9",
-  "pushed_develop_sha": "41528f26624ce55ba6248f12028efb187bd735e8"
+  "develop_before": "abc66f01899b94c0686b7808f8a93839245f88aa",
+  "pushed_develop_sha": "193618c7fc5ffa7da04c3c91d6178d6796a0b39a"
 }
