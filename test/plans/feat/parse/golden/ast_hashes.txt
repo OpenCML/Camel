@@ -5133,6 +5133,7 @@ c93b7abca81a2187 ok test/cases/opt/special_values/control.cml
 be462ea3bc83ce30 ok test/cases/para/core/concurrent_readers_of_a_call_box.cml
 d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
 62821e4f68166bc9 ok test/cases/para/core/console_file_whole_writes.cml
+3a8bd99e0c6fbdde ok test/cases/para/core/each_block_frame_carries_reads.cml
 03423a028903fff9 ok test/cases/para/core/file_chunk_hash.cml
 c481ba6ed942d399 ok test/cases/para/core/independent_pair_fork.cml
 bfa9997ea08e6452 ok test/cases/para/core/keep_keeps_every_round.cml
