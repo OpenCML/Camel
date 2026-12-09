@@ -1,0 +1,25 @@
+import { shape, sum_to } from tensor
+import { regions } from tiles
+
+// `to_shape` sums `x` down to the extents `y` states, and the list it passes is `shape(y)` -- a host
+// value whose only job is to say which plan a device body needs. The analysis has a place for such
+// nodes (`hostShapeNodes`): it keeps them out of the device selection and names them
+// `host_shape_metadata` in the exclusions.
+//
+// On a machine with no device that place stays empty for this program: the extents cannot be proved
+// here, so the analysis answers with a runtime shape dependency instead of a plan attribute. The
+// report states both facts, which is what this case reads -- the list (`host_shape_nodes`) and the
+// exclusions must agree, and the shape query is still kept off the device side. The positive
+// reading needs a device: `shape_metadata_list` in `test/plans/gpu/transformer.plan.toml` proves the
+// same rewrite by running it, and is skipped where none is present.
+#gpu
+func to_shape(x: f32[...], y: f32[...]) => f32[...] {
+    let dims = shape(y)
+    let a = sum_to(x, dims)
+    let b = sum_to(x, dims)
+    return a + b
+}
+
+func main() sync {
+    println(regions<to_shape>())
+}
