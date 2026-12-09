@@ -102,9 +102,14 @@ inline TypeCaseGuardEvaluator &typeCaseGuardEvaluator() {
  * The answer is true (the type carries the tag), false (it does not, and the match goes on with
  * the case written after it), or nothing when no build can answer -- which leaves the `match type`
  * waiting, as an unsettled guard does, rather than taking a case the program did not ask for.
+ *
+ * No bindings are passed with the subject: a tag is asked only once the subject itself was
+ * substituted and holds no type variable (`substituteTypeVars` asks after substituting the subject
+ * and only inside its `containsTypeVar(subject)` branch), so there is nothing left in it for a
+ * binding to name. A tag pattern binds nothing either -- the arm is the tag alone.
  */
-using TypeCaseTagEvaluator = std::function<std::optional<bool>(
-    const std::string &tag, Type *subject, const type_bindings_t &bindings)>;
+using TypeCaseTagEvaluator =
+    std::function<std::optional<bool>(const std::string &tag, Type *subject)>;
 
 /// The evaluator in force on this thread; empty outside a build.
 inline TypeCaseTagEvaluator &typeCaseTagEvaluator() {

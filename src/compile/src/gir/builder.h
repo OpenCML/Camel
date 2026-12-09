@@ -296,10 +296,11 @@ class Builder {
         // The type arguments of the instance, when the kernel's variable is stated by them alone
         // (`T[..]` only in the result): a direct call resolves the kernel with them.
         camel::core::type::type_vec_t types;
-        // Whether the declaration of the operator this call reaches grants `nondeterministic`
-        // (design principles 10.5, contract 6): the implementation's result may change with the
-        // schedule, so a call of it is a use of that permission and the call site has to grant it.
-        bool nondeterministic = false;
+        // The module that declares the operator this call reaches: it is where `nondeterministic`
+        // is written (design principles 10.5, contract 6), so the check reads the answer there
+        // rather than carrying a copy of it into every record
+        // (`checkNondeterministicImplementation`).
+        camel::core::module::module_ptr_t declaringModule;
     };
     // The semantic bodies of the `#impl` functions of every module, by their graphs (design
     // principles 10.4): a direct call of the function is a call of the kernel instead; the
@@ -320,9 +321,10 @@ class Builder {
         std::string uri;
         // The kernel's declaration as a whole: the rules an instance may adopt.
         oper_group_ptr_t group;
-        // Whether the kernel's declaration grants `nondeterministic`, carried to every instance
-        // that adopts a rule of it (`ImplKernel::nondeterministic`).
-        bool nondeterministic = false;
+        // The module that declares the kernel: its declaration is where `nondeterministic` is
+        // written, and every instance that adopts a rule of it asks there
+        // (`ImplKernel::declaringModule`; `checkNondeterministicImplementation`).
+        camel::core::module::module_ptr_t declaringModule;
     };
     std::unordered_map<const GenericTemplate *, ImplTemplateKernel> implTemplateKernels_;
     // The applicability condition a rule of a body-less declaration was written with (design
@@ -2113,10 +2115,9 @@ class Builder {
     bool typeCarriesTag(camel::core::type::Type *type, camel::core::tag::TagId tagId) const;
     /// The answer of a tag pattern for the type layer: true, false, or nothing when this build
     /// cannot say (a name it cannot resolve). Installed for as long as this build compiles
-    /// (TagScope).
-    std::optional<bool> caseTagAnswer(
-        const std::string &tag, camel::core::type::Type *subject,
-        const camel::core::type::type_bindings_t &bindings);
+    /// (TagScope). The subject arrives substituted and with no type variable in it, so no bindings
+    /// come with it (typevar.h `TypeCaseTagEvaluator`).
+    std::optional<bool> caseTagAnswer(const std::string &tag, camel::core::type::Type *subject);
     /// Makes this builder the one the type layer asks whether a type carries a tag, and puts the
     /// previous one back when it goes out of scope. Beside GuardScope and for the same reason: the
     /// type layer selects a `match type` case with no builder in hand.
@@ -2124,11 +2125,8 @@ class Builder {
       public:
         explicit TagScope(Builder &self) : previous_(camel::core::type::typeCaseTagEvaluator()) {
             camel::core::type::typeCaseTagEvaluator() =
-                [&self](
-                    const std::string &tag,
-                    camel::core::type::Type *subject,
-                    const camel::core::type::type_bindings_t &bindings) {
-                    return self.caseTagAnswer(tag, subject, bindings);
+                [&self](const std::string &tag, camel::core::type::Type *subject) {
+                    return self.caseTagAnswer(tag, subject);
                 };
         }
         ~TagScope() { camel::core::type::typeCaseTagEvaluator() = previous_; }

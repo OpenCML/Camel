@@ -992,7 +992,14 @@ void Builder::checkNondeterministicImplementation(
         // is the semantics, not a use of the kernel's permission.
         return;
     }
-    if (!kernel.nondeterministic ||
+    // Whether the implementation this call reaches grants `nondeterministic`: the declaration of
+    // the kernel wrote it, in the module that declares the kernel -- which is not the module
+    // holding the call site, so the answer is asked there and not carried here.
+    const camel::core::sem::PermissionMask declared =
+        kernel.declaringModule != nullptr && !kernel.name.empty()
+            ? kernel.declaringModule->declarationPermissions(Reference(kernel.name))
+            : camel::core::sem::kNoPermissions;
+    if ((declared & camel::core::sem::kNonDeterministic) == 0 ||
         (numericPermissions_ & camel::core::sem::kNonDeterministic) != 0) {
         return;
     }
@@ -1212,8 +1219,8 @@ void Builder::adoptImplKernel(
     adopted.uri   = uri;
     adopted.types = statedTypes;
     // The instance calls the same implementation the template's declaration describes, so it
-    // says of itself what the declaration says (design principles 10.5, contract 6).
-    adopted.nondeterministic = kernel.nondeterministic;
+    // reads the answer where that declaration wrote it (design principles 10.5, contract 6).
+    adopted.declaringModule  = kernel.declaringModule;
     adopted.group            = OperatorGroup::create(
         kernel.group->name(),
         std::vector<std::pair<std::string, camel::core::type::resolver_ptr_t>>{{uri, executor}});
@@ -1369,12 +1376,10 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
                 adopted.name  = tag->kernel;
                 adopted.uri   = group->resolvers().front().first;
                 adopted.group = group;
-                // What the kernel's declaration grants, read where the declaration recorded it:
+                // What the kernel's declaration grants is asked where the declaration wrote it:
                 // every instance that adopts a rule of this kernel calls an implementation that
                 // says the same of itself (design principles 10.5, contract 6).
-                adopted.nondeterministic =
-                    (unit_->module->declarationPermissions(Reference(tag->kernel)) &
-                     camel::core::sem::kNonDeterministic) != 0;
+                adopted.declaringModule = unit_->module;
                 // The template this very declaration made: a name with several generic
                 // declarations (`abs` for the reals and for each complex width) has a group, and
                 // the kernel belongs to the one that wrote the tag.
@@ -1464,10 +1469,9 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
                     {uri, executor}});
             // What the kernel's declaration grants (design principles 10.5, contract 6): the
             // declaration is the one place a module says its implementation's result may change
-            // with the schedule, and a call of this function is a call of that implementation.
-            record.nondeterministic =
-                (unit_->module->declarationPermissions(Reference(tag->kernel)) &
-                 camel::core::sem::kNonDeterministic) != 0;
+            // with the schedule, and a call of this function is a call of that implementation. The
+            // check reads the permission there, not a copy of the answer here.
+            record.declaringModule = unit_->module;
             // A call of the function is a call of this kernel, so a message about the call says
             // the name the function is declared under, never the kernel's own (design principles
             // 10.4: the kernel is private to the module that writes it).
