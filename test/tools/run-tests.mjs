@@ -4262,6 +4262,12 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     const reportsItself = CAN_READ_CHILD_CPU && toolName === 'camel' && !IS_WINDOWS
     const wrapForCpu = CAN_READ_CHILD_CPU && !reportsItself
     if (reportsItself) env.CAMEL_CPU_REPORT_FD = '3'
+    // The wrapper is told which program to ask, rather than looked up beside the install under test:
+    // the reading is a property of this host, and a case may name an install that holds no reader at
+    // all -- a self-check's fixture install does exactly that (`golden-scope.test.mjs` names an empty
+    // `camel` stand-in), and a wrapper that looked beside it would find no tool and report no figure.
+    // `CAMEL_CHILD_CPU_TOOL` is the wrapper's own override (test/tools/child-cpu.mjs#toolPath).
+    if (wrapForCpu) env.CAMEL_CHILD_CPU_TOOL = CHILD_CPU_READER
     // The compiler's thread count is a command-line option, not an environment variable
     // (`src/tools/camel-cli/config.cpp`: `-t/--threads`, `Run::maxThreads`), so a plan that wants
     // more than one core writes it there, at `${cores}`. The runner does not insert it: `camel
