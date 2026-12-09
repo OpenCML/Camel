@@ -26,7 +26,7 @@
 | 设计（本目录：`principles.cn.md` 与主题文档组） | 设计与评审语言的人 | 设计原则；各主题的设计细则与取舍 | 按"规范地位"一节审定；只随设计裁定改 | `docs/design-principles.cn.md`、`docs/design/<主题>/` |
 | `docs/internals/` | 改编译器、运行时与标准库的人 | 按代码模块每个模块一篇：数据结构、各执行器的做法、不变量、模块之间的接口；第一篇是整体的分层与模块边界 | 改变模块行为或不变量的提交，同一笔改对应的那篇 | `docs/design/architecture/`、`docs/technical/` |
 | `docs/reference/` | 查语言规则的人 | 规范性的语言参考与标准库参考，按主题成篇 | 从设计组写出；设计裁定落地时同步改 | `docs/language/`、`docs/stdlib-reference.md` |
-| `docs/book/` | 初学者 | 教程，由浅入深，按主题成章 | 最后从设计与参考写出 | `docs/tutorial/` |
+| `docs/tutorial/` | 初学者 | 教程，由浅入深，按主题成章 | 最后从设计与参考重写 | 同目录的旧教程 |
 
 设计组的状态：
 
