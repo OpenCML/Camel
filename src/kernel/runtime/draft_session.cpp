@@ -480,13 +480,15 @@ std::vector<GraphId> collectDraftStaticGraphRefs(
 /// a rewrite of the program drop a declaration: the walk that decides what a commit keeps follows
 /// the root, the re-encoded root stopped naming the declaration, and the commit took it away
 /// although no rewrite deleted it. Only deleting the declaration deletes it, so the root keeps
-/// every nested graph its draft holds (`keepDeclarations`).
+/// every nested graph its draft holds -- the draft says which one that is
+/// (`GraphDraft::isModuleRoot`, set where it is made), so nothing passes it in.
 std::vector<GraphId> collectDraftSubGraphs(
     const GraphTransaction &transaction, const std::vector<GraphId> &dependencies,
-    const std::vector<GraphId> &staticGraphRefs, bool keepDeclarations) {
+    const std::vector<GraphId> &staticGraphRefs) {
+    const bool keepsDeclarations = transaction.graph().isModuleRoot();
     std::vector<GraphId> subGraphs;
     for (GraphId graph : transaction.graph().subGraphs()) {
-        if (keepDeclarations ||
+        if (keepsDeclarations ||
             std::find(dependencies.begin(), dependencies.end(), graph) != dependencies.end() ||
             std::find(staticGraphRefs.begin(), staticGraphRefs.end(), graph) !=
                 staticGraphRefs.end()) {
@@ -503,13 +505,12 @@ uint64_t draftGraphOrigin(
     const GraphTransaction &transaction);
 
 // Encodes `draft` into `target` (`bytes` reserved), rewriting every graph reference through
-// `rewritten`, which must cover all graphs the draft refers to. `keepDeclarations` is the module
-// root's own: the nested graphs it holds are what the module declares, kept whether a call names
-// them or not (`collectDraftSubGraphs`).
+// `rewritten`, which must cover all graphs the draft refers to. Whether the draft is the module
+// root's -- the nested graphs it holds are what the module declares, kept whether a call names them
+// or not -- is the draft's own answer (`collectDraftSubGraphs`, `GraphDraft::isModuleRoot`).
 GCGraph *encodeDraftGraph(
     const camel::core::context::context_ptr_t &context, const RuntimeDraftIdentity &identity,
-    GraphTransaction &transaction, const Program *program, GCGraph *target, size_t bytes,
-    bool keepDeclarations = false) {
+    GraphTransaction &transaction, const Program *program, GCGraph *target, size_t bytes) {
     const auto &draft = transaction.graph();
     // A graph built from nothing is the compiler's or a pass's own product (a macro expansion
     // builds its graphs this way), so the record of each operator's call is written here from the
@@ -584,7 +585,7 @@ GCGraph *encodeDraftGraph(
     const std::vector<GraphId> staticGraphRefs =
         collectDraftStaticGraphRefs(context, transaction, staticDataType);
     const std::vector<GraphId> subGraphs =
-        collectDraftSubGraphs(transaction, dependencies, staticGraphRefs, keepDeclarations);
+        collectDraftSubGraphs(transaction, dependencies, staticGraphRefs);
     const std::vector<GraphId> ruleGraphs(draft.ruleGraphs().begin(), draft.ruleGraphs().end());
 
     std::vector<slot_t> staticSlots(draft.staticSlots().begin(), draft.staticSlots().end());
@@ -679,7 +680,7 @@ GCGraph *encodeDraftGraph(
 
 size_t draftGraphBytes(
     const camel::core::context::context_ptr_t &context, const GraphTransaction &transaction,
-    const GCGraph *fallback, bool keepDeclarations) {
+    const GCGraph *fallback) {
     const auto &draft         = transaction.graph();
     TupleType *staticDataType = draftStaticDataType(transaction, fallback);
     const std::vector<GraphId> dependencyGraphs = collectDraftDependencyGraphs(transaction);
@@ -687,8 +688,7 @@ size_t draftGraphBytes(
         collectDraftStaticGraphRefs(context, transaction, staticDataType);
     const std::vector<GraphId> dependencyPlaceholders(dependencyGraphs.size(), kInvalidGraphId);
     const std::vector<GraphId> subGraphPlaceholders(
-        collectDraftSubGraphs(transaction, dependencyGraphs, staticRefGraphs, keepDeclarations)
-            .size(),
+        collectDraftSubGraphs(transaction, dependencyGraphs, staticRefGraphs).size(),
         kInvalidGraphId);
     const std::vector<GraphId> staticRefPlaceholders(staticRefGraphs.size(), kInvalidGraphId);
     const std::vector<GraphId> ruleGraphPlaceholders(draft.ruleGraphs().size(), kInvalidGraphId);
@@ -1333,6 +1333,10 @@ GraphTransaction &RuntimeGraphDraftSession::ensureDraft(GCGraph *graph) {
             graph->name());
         entry->transaction = GraphTransaction::decode(*work_, graph);
         entry->transaction->edit().setRefsEpoch(refsEpoch_.get());
+        // The program's root is the module root: the graph whose nested graphs are the functions
+        // the module declares. Every other draft of this session is over a graph the root names,
+        // and a graph another graph holds keeps only what still names its nested graphs.
+        entry->transaction->edit().setModuleRoot(work().root() == graph);
         CAMEL_LOG_INFO_S(
             "DraftSession",
             "Decoded runtime graph '{}' into editable draft.",
@@ -2038,14 +2042,12 @@ const Program *RuntimeGraphDraftSession::runCommit(
     std::vector<GCGraph *> order; // the graphs encoded, in the order they were allocated
     // The module root's nested graphs are the module's declarations: a graph nothing calls is kept
     // by the root naming it, so the encoding of the root must not filter them out
-    // (`collectDraftSubGraphs`).
-    const auto declares = [&](const GCGraph *graph) {
-        return base->root() != nullptr && graph == base->root();
-    };
+    // (`collectDraftSubGraphs`). The draft opened over the root is the one that answers this
+    // (`GraphDraft::isModuleRoot`, set by `ensureDraft`); no caller passes it.
     const auto allocate = [&](GCGraph *graph) {
         ensureDraft(graph);
         const DraftEntry &entry = *drafts_.at(graph);
-        const size_t bytes = draftGraphBytes(context_, *entry.transaction, graph, declares(graph));
+        const size_t bytes      = draftGraphBytes(context_, *entry.transaction, graph);
         auto *copy = allocateGraph(context_, entry.identity, *entry.transaction, bytes);
         fresh.emplace(graph, copy);
         allocatedBytes.emplace(graph, bytes);
@@ -2061,8 +2063,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
             *entry.transaction,
             committed,
             fresh.at(graph),
-            allocatedBytes.at(graph),
-            declares(graph));
+            allocatedBytes.at(graph));
     };
     const auto heldBefore = [&](const GCGraph *graph) {
         return program_->graph(graph->id()) == graph;

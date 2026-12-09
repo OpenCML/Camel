@@ -88,6 +88,44 @@ class EngineRootScope {
 
 using namespace detail;
 
+namespace {
+
+/// The operator a node's body names: only asked of a node `rootedOperator` said is an operator
+/// term.
+camel::core::OperId rootOperatorOf(const GraphDraft &draft, gc_node_ref_t node) {
+    return reinterpret_cast<const GCOperBody *>(draft.payloadOf(node).data())->oper;
+}
+
+/// Whether a node may be a rule's root at all: an operator term the draft still has. Which rules
+/// exist is not this question -- a driver looks its rules up by the operator at the node -- so the
+/// draft's table holds every operator node and each driver asks its own rules of it.
+bool rootedOperator(const GraphDraft &draft, gc_node_ref_t node) {
+    if (!draft.alive(node)) {
+        return false;
+    }
+    const auto *h = draft.header(node);
+    return h != nullptr && h->kind == GCNodeKind::Oper;
+}
+
+} // namespace
+
+void DraftWritings::rebuildRootCandidates() {
+    index_->roots.order.clear();
+    index_->roots.byOper.clear();
+    appendRootCandidates(0);
+}
+
+void DraftWritings::appendRootCandidates(size_t from) {
+    Index::RootCandidates &roots = index_->roots;
+    for (gc_node_ref_t node = from; node < draft_.nodeSlotCount(); ++node) {
+        if (!rootedOperator(draft_, node)) {
+            continue;
+        }
+        roots.order.push_back(node);
+        roots.byOper[rootOperatorOf(draft_, node)].push_back(node);
+    }
+}
+
 RewriteStats
 DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog *log) {
     for (const Rule &rule : rules) {
@@ -216,23 +254,15 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
         }
 
         // The nodes a rule can be rooted at, ascending, kept instead of walking every slot each
-        // round: an operator whose operator some rule names at its root. Nothing an application
-        // does changes a slot's own kind or operator -- a rule hands its place to a node it built
-        // and the node it replaced is erased rather than rewritten in place -- and an erased id is
+        // round: an operator term every round's walk would reach. Nothing an application does
+        // changes a slot's own kind or operator -- a rule hands its place to a node it built and
+        // the node it replaced is erased rather than rewritten in place -- and an erased id is
         // never handed out again, so a node an application makes is appended at the end of its
-        // round (below) and the list holds what walking every slot would give, in that order.
-        std::vector<gc_node_ref_t> candidates;
-        const auto answersARule = [&](gc_node_ref_t node) {
-            const auto *h = draft_.header(node);
-            return draft_.alive(node) && h != nullptr && h->kind == GCNodeKind::Oper &&
-                   ix.byRoot.contains(
-                       reinterpret_cast<const GCOperBody *>(draft_.payloadOf(node).data())->oper);
-        };
-        for (gc_node_ref_t node = 0; node < draft_.nodeSlotCount(); ++node) {
-            if (answersARule(node)) {
-                candidates.push_back(node);
-            }
-        }
+        // round (`appendRootCandidates`) and the table holds what walking every slot would give,
+        // in that order. The table is the draft's, shared with the saturation driver; this one
+        // walks it, and a node whose operator no rule names is passed over below, where the rule
+        // buckets are asked.
+        rebuildRootCandidates();
 
         // The roots a round looks at after the first. A match is read off the terms below its root,
         // so an answer can only move when one of those terms changed: the first round looks at
@@ -347,38 +377,37 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
         for (; stats.rounds < maxRounds;) {
             ++stats.rounds;
             size_t appliedInRound = 0;
+            const size_t slots    = draft_.nodeSlotCount();
             // The roots this round asks: every candidate the first time, and after that only what
-            // the previous round's changes could have reached (`pending`, ascending).
-            const std::vector<gc_node_ref_t> &roots = stats.rounds == 1 ? candidates : pending;
+            // the previous round's changes could have reached (`pending`, ascending). The first
+            // round's list is the candidate table the index keeps.
+            const std::vector<gc_node_ref_t> &roots = stats.rounds == 1 ? ix.roots.order : pending;
             // The collection pass: every match this round will consider is found before any is
             // applied (rewrite design, one round). A root contributes the matches of every rule
             // that names its operator, in the bucket's order, so that the apply pass can try them
             // in the order the first-match walk used to.
-            struct RootCandidates {
+            struct RootPlan {
                 gc_node_ref_t node = kInvalidNodeRef;
                 std::vector<RootMatch> matches;
             };
-            std::vector<RootCandidates> plan;
+            std::vector<RootPlan> plan;
             for (const gc_node_ref_t node : roots) {
                 if (!draft_.alive(node) || !takesPart(node)) {
                     continue;
                 }
-                ++stats.visited;
                 // The root of a match is the node itself, and a rule names one operator at that
-                // root, so a node that is not an operator term -- or whose operator no rule names
-                // -- has nothing to answer.
-                const auto *head = draft_.header(node);
-                if (head->kind != GCNodeKind::Oper) {
-                    continue;
-                }
-                const auto bucket = ix.byRoot.find(
-                    reinterpret_cast<const GCOperBody *>(draft_.payloadOf(node).data())->oper);
+                // root, so a node whose operator no rule names has nothing to answer: it is not
+                // visited. The bucket keeps the set's order, so the first rule that matches here
+                // is the one that matched when every rule was tried.
+                const auto bucket = ix.byRoot.find(rootOperatorOf(draft_, node));
                 if (bucket == ix.byRoot.end()) {
                     continue;
                 }
+                ++stats.visited;
+                const auto *head                               = draft_.header(node);
                 const camel::core::sem::PermissionMask context = contextOf(node);
                 matchPerms_                                    = head->permissions;
-                RootCandidates entry;
+                RootPlan entry;
                 entry.node = node;
                 for (uint32_t ruleAt : bucket->second) {
                     const Rule &rule = rules[ruleAt];
@@ -400,7 +429,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             // changed the terms it read -- and skipped, for a later round to find again, when it
             // does not hold any more (rewrite design, one round). A match that is applied ends its
             // root, as the first match that applied always did.
-            for (RootCandidates &entry : plan) {
+            for (RootPlan &entry : plan) {
                 if (!draft_.alive(entry.node)) {
                     continue;
                 }
@@ -577,12 +606,15 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     break;
                 }
             }
+            // The nodes this round made join the table at the end, where walking every slot would
+            // have reached them: their ids are larger than every id it holds.
+            appendRootCandidates(slots);
             // The next round's roots: the dirty nodes that can be a rule's root, ascending. A node
             // the walk would have reached and found nothing to do with is not listed again -- its
             // terms did not move, so its answer did not either.
             pending.clear();
             for (gc_node_ref_t at = 0; at < dirty.size(); ++at) {
-                if (dirty[at] != 0 && answersARule(at)) {
+                if (dirty[at] != 0 && rootedOperator(draft_, at)) {
                     pending.push_back(at);
                 }
             }
@@ -630,27 +662,12 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
         countVars(rule.lhs);
         countVars(rule.rhs);
     }
-    // The nodes a rule may be rooted at, by operator, ascending, kept across the rounds instead of
-    // rebuilt in each. The ids the draft hands out only grow and a slot's kind and operator never
-    // change in place -- a rule hands its place to a node it built, and the node it replaced is
-    // erased -- so a node a round makes is appended at the end of its round (below) and the buckets
-    // stay what rebuilding them from every slot would give, in that order.
-    std::unordered_map<camel::core::OperId, std::vector<gc_node_ref_t>> byOper;
-    // The one question both ends of this index ask: may this node be a rule's root at all. It is
-    // asked when the buckets are built and asked again for each node a round appends, and it holds
-    // no condition of its own about which rules exist -- a saturation looks its rules up by the
-    // operator at the node, so a node needs no bucket to be a candidate the way the greedy driver's
-    // `answersARule` does.
-    const auto mayBeRooted = [&](gc_node_ref_t node) {
-        const auto *h = draft_.header(node);
-        return draft_.alive(node) && h != nullptr && h->kind == GCNodeKind::Oper && takesPart(node);
-    };
-    for (gc_node_ref_t node = 0; node < draft_.nodeSlotCount(); ++node) {
-        if (mayBeRooted(node)) {
-            byOper[reinterpret_cast<const GCOperBody *>(draft_.payloadOf(node).data())->oper]
-                .push_back(node);
-        }
-    }
+    // The nodes a rule may be rooted at, by operator, ascending: the draft's one candidate table,
+    // shared with the greedy driver (`rebuildRootCandidates`, writings_internal.h
+    // `Index::RootCandidates`). This driver looks its rules up in the buckets instead of walking
+    // the table's order, and asks `alive` at each node because a taken-back round may have erased
+    // the node a bucket names (rebuilding from every slot would never have listed it).
+    rebuildRootCandidates();
     for (; stats.rounds < budget.rounds; ++stats.rounds) {
         // All the matches of the round are found before any is applied.
         std::vector<Found> found;
@@ -663,11 +680,11 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
             if (rule.lhs.kind != Pattern::Kind::Op) {
                 continue;
             }
-            const auto candidates = byOper.find(rule.lhs.oper);
-            if (candidates == byOper.end()) {
+            const auto bucket = index_->roots.byOper.find(rule.lhs.oper);
+            if (bucket == index_->roots.byOper.end()) {
                 continue;
             }
-            for (gc_node_ref_t node : candidates->second) {
+            for (gc_node_ref_t node : bucket->second) {
                 // A round that was taken back erased the nodes it made, and their ids were
                 // appended to these buckets as it went: a bucket may name a node the draft no
                 // longer has, which rebuilding from every slot would never have listed.
@@ -798,14 +815,9 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
         stats.unions           += roundUnions;
         stats.appliedThisRound  = appliedThisRound;
         // The nodes this round made were in no bucket while the round found its matches. They join
-        // now, at the end of their own operator's list -- their ids are larger than every id a
-        // bucket holds -- so the next round finds them where rebuilding would have put them.
-        for (gc_node_ref_t node = slots; node < draft_.nodeSlotCount(); ++node) {
-            if (mayBeRooted(node)) {
-                byOper[reinterpret_cast<const GCOperBody *>(draft_.payloadOf(node).data())->oper]
-                    .push_back(node);
-            }
-        }
+        // the table now, at the end of the order and of their own operator's list, where rebuilding
+        // would have put them.
+        appendRootCandidates(slots);
         rebuild();
         stats.applySeconds +=
             std::chrono::duration<double>(std::chrono::steady_clock::now() - applyBegan).count();

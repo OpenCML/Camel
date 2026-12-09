@@ -71,6 +71,21 @@ struct DraftWritings::Index {
     std::vector<uint8_t> takes;
     // 0 unknown, 1 not written in place, 2 written.
     std::vector<uint8_t> written;
+    /// The nodes a rule may be rooted at: every operator node the draft has, in id order
+    /// (`order`) and grouped by the operator its body names (`byOper`). One table, kept across the
+    /// rounds of a driver call and read by both drivers -- the greedy one walks `order`, the
+    /// saturation one looks its rules up in the buckets -- so the cross-round invariant has one
+    /// holder instead of one copy per driver. The invariant: a draft only appends nodes, at ids
+    /// larger than every id it has handed out, and a slot's kind and operator never change in
+    /// place (a rule hands its place to the node it built, and the node it replaced is erased), so
+    /// a round's new nodes appended at the end keep `order` ascending and each bucket in the order
+    /// a rebuild from every slot would give. An id of an erased node may stay in the table; every
+    /// reader asks `alive` before it uses one.
+    struct RootCandidates {
+        std::vector<gc_node_ref_t> order;
+        std::unordered_map<camel::core::OperId, std::vector<gc_node_ref_t>> byOper;
+    };
+    RootCandidates roots;
 };
 
 namespace detail {
