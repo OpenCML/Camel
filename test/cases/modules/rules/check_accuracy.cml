@@ -3,8 +3,8 @@
  * `log(1 + x)` into `log1p(x)` improves the near-zero region and passes; the same law written in
  * the other direction is worse there and fails, and the failing sample is printed. The
  * log-of-softmax rule is checked on a vector, a matrix and a rank-3 tensor so that every axis it
- * needs is sampled: the tensor's rank follows the axis operand, and the axis cycles through 0, 1,
- * 2 and -1.
+ * needs is sampled: each of the three states its own rank, and the axis operand cycles through the
+ * positions that rank has (0 on the vector, 0 and 1 on the matrix, 0, 1 and 2 on the rank-3 one).
  */
 
 import { log as scalar_log, log1p } from math

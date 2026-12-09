@@ -4125,7 +4125,8 @@ bool takesAxisAt(std::string_view uri, size_t &index) {
 }
 
 /// Marks the parameters the rule's own operators use as an axis. An axis parameter is sampled
-/// from the valid range of its tensor's rank, and the tensor's rank is `axis + 1` at least.
+/// from the valid range of its tensor's rank -- a negative axis is not in that range -- and the
+/// tensor's rank is `axis + 1` at least.
 std::vector<uint8_t> axisPortsOf(const camel::runtime::GCGraph &graph) {
     std::vector<uint8_t> marks(graph.normPorts().size(), 0);
     for (camel::runtime::gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
@@ -4256,21 +4257,24 @@ void checkOneRule(
             if (i >= axisPorts.size() || axisPorts[i] == 0) {
                 continue;
             }
-            // The axis is an operand, not a free constant: cycle through the axes the rule's
-            // shapes need (rank 1, a matrix, a rank-3 reduction) and the last axis.
-            static constexpr int64_t kAxisCycle[] = {0, 1, 2, -1};
-            int64_t axis                          = kAxisCycle[sampleIndex % 4];
+            // The axis is an operand, not a free constant: cycle through the positions a vector, a
+            // matrix and a rank-3 tensor have, and stop at the last position of a rank the rule
+            // states. A tensor whose rank is not stated here is only known to have the first
+            // position, so that is the one drawn; a negative axis is not a position and is never
+            // drawn.
+            static constexpr int64_t kAxisCycle[] = {0, 1, 2};
+            int64_t axis                          = 0;
             if (knownRank && *knownRank > 0) {
-                axis = std::min<int64_t>(axis, static_cast<int64_t>(*knownRank) - 1);
+                axis = std::min<int64_t>(
+                    kAxisCycle[sampleIndex % 3],
+                    static_cast<int64_t>(*knownRank) - 1);
             }
             drawn[i] = sampler.fixedInt(lhsType->normTypeAt(i), axis);
-            if (axis >= 0) {
-                maxAxis = std::max(maxAxis, axis);
-            }
+            maxAxis  = std::max(maxAxis, axis);
         }
         const size_t rankHint = std::max<size_t>(
             static_cast<size_t>(1 + (sampleIndex % 3)),
-            maxAxis >= 0 ? static_cast<size_t>(maxAxis + 1) : 0);
+            static_cast<size_t>(maxAxis + 1));
         for (size_t i = 0; i < params; ++i) {
             if (i < axisPorts.size() && axisPorts[i] != 0) {
                 continue;
