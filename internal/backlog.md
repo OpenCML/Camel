@@ -5061,3 +5061,98 @@ commit c752444b6a: The two-line note beside the check recounted which class the 
   **自测两条**（决策者点名）：① 在临时树里造一处 `std include` 缺失 → 晋级记录**点名那项与那个文件**；② 该红**无卡**时发布步**拒绝**（判词原文）、标记有卡后发布放行。③ 第三读数：现尖上本来就有一条**有卡的**静态红（`std includes`，14 处，`task-288` 在修）⇒ 对现尖跑必须**点名它且仍放行**。
   **回归**：`promote.test.mjs --sections publish` 现状 `32 checks, 0 failed`，前后各贴一次。
   **为什么这条不走合并批**：合并批只编译、整树只由晋级读（`owner-rules:11`）；把 13 项塞进合并批会让每次合并多跑与编译无关的东西。
+
+- **`NOTE-update-is-a-third-access`（12-09，`D-1207-391`）**：访问方式**三种**——读、**写**、**更新（update）**；**`Update` 是读与写不可分的一种**，**等式（规律）由操作给**：`fetch_add` → unordered、`set_if_null` → idempotent、`compare_and_set` → **无**。**把它压成“写 + unordered”是错的**：那会把 `compare_and_set` 当成可与别的写交换 ⇒ 冲突判定漏判。表示上 `resource::AccessKind` 有第三值 `Update`，`AtomicUpdate` 映射到它（**一条**，不是写+规律位）。
+  **判别这一笔改对了没有，靠一条读数**：`compare_and_set` 的写**不被当作可交换**——这是改动唯一真正的行为差别；只跑“改完能编”说明不了它。
+  **教训**：我曾裁“`AtomicUpdate` 与 `unordered` 声明上的普通写同值是有意合并、可逆”，决策者指出按规格它根本不是同一种访问 ⇒ **“两个值看起来一样”不等于“它们是同一个值”**，形状相似时先问“规格把它们分成几种”。
+
+- **`NOTE-grouped-reds-lie-about-builds`（12-09，量具层第三条证据）**：一趟坏构建把 **49 条用例读成红**（`total 143, pass 73, fail 51`），失败形态**同一个因**——`PassNotApplicable: its library 'opt' does not compile`：`std::opt` 编不过，于是所有用到它的条目**一起倒**。推翻它靠两步：**同树单条重跑直接 PASS**（同一笔改动不可能整组红而单条绿）+ **同树整组重跑**回到 `143/122/2/19`（只剩两条已登记红）。
+  **口径三条**：① **读数前先亮 `[TREE] state=` 与 `[provenance]`**（树 clean、二进制是本趟产物，带 `sha256`）；② **成组红先单条重跑一条再判**——“重跑绿了”本身不是证据，**产物来源才是**；③ **编不过 ≠ 用例红**：一个库编不过时依赖它的条目应是“读数不可用”，混在正常红里时**没有任何读数能区分**。工具怎么改归决策者。
+  **同源证据**：`[TREE] state=dirty`、`lane-libcamel-s2` 的 675 条 D（生成物与源不同步）；根子在**槽树被并发使用/清理后生成物不对**（`pass_kernels.*.generated.h`）。
+
+- **`NOTE-compile-only-batch-runtime-red`（12-09，一条红暴露的结构事实）**：表示的迁移枝 `clauseOf` 自调（`resource_semantics.cpp:713`，`-Winfinite-recursion`）⇒ **27 个用例 SIGSEGV、形态同一个**（`expected exit 0, got signal SIGSEGV (rc=139)`、stdout 空），`-fsyntax-only` 看不见它、**远程构建的 `-Winfinite-recursion` 才看见**。
+  **两条教训**：① **合并批只编译 + 静态检查，运行时崩一律放过**（负责人定 compile-only）⇒ **红枝交回会被合进 integration，直到下次晋级才炸**，而那次崩会被算“新红”、算不清是谁的 ⇒ **车道自己的点名读数是这条线上唯一的闸**；② **动“适配器/转发函数”时 `-fsyntax-only` 不够**，至少对那个 TU 做一次真编译（`-Wall -Wextra` 或远程构建）。
+  **修法禁令**：**不许只加基例让递归停下**（会把“查不到”变成返回默认子句，子句是判定输入，默认值静默改动 `matches`/`accepts`）⇒ 适配器**只转发、不自调**。
+
+- **`NOTE-hooks-have-two-sources`（12-09，`D-1207-399`，一晚付清代价的一条）**：钩子有**两份**——真源 `scripts/hooks/pre-push`（44 236 字节）与**被 git 跟踪**的 `.husky/pre-push`（8 031 字节，差 920 行，`two-line header` **0 vs 2**）。执行链是 `git → .husky/_/pre-push`（39 字节 shim）`→ .husky/_/h`（551 字节）`→ <worktree>/.husky/pre-push` ⇒ **真源根本不在链上**。今晚三处钩子改动（base 改 merge-base、新增文件头检查、`used to` 形状）**都写进真源、从未生效**；缺两行头的新文件因此一路走到**发布那一步**才被下游拒。
+  **两条口径**：① **钩子只留一个真源**：`.husky/{pre-push,pre-commit}` 只留一行 `exec sh scripts/hooks/<hook> "$@"`，**参数与 stdin 原样转交**（stdin 是 `<local ref> <local sha> <remote ref> <remote sha>`），并加**自检**（内容不是那一行就红）；② **判“某检查会不会拦我”之前先看 `core.hooksPath` 指向哪份**，别假设是 `scripts/hooks/` 那份。**“被跟踪”尤其阴**：`git reset --hard` 换不掉它，每次重置都“看起来更新了”。
+
+- **`NOTE-slot-build-residue-voids-readings`（12-09，`D-1207-395`/`D-1207-397`，一晚五条独立确认）**：工具把 checkout `tar` 进槽**保留 mtime**、槽里 `build/`/`out/` 不清 ⇒ 别棵树更新过的对象盖过本树源码。同一形状当晚至少五次：`camel::core::module::kernelInstalled()`、`camel::pass_kernels::camelRegisterPass_gcMinorKernel()`、`OperatorGroup::indexAt(...)`（**该符号在其树 `src`/`test` 下 `git grep` 0 命中**）、清空槽后构建绿且 `nm -D` 里 `kernelInstalled` 是 `T`、换底后首趟 5 条红而 `-Clean` 后只剩 2 条。
+  **口径**：① **槽里出现“源码 0 命中的未定义符号”的读数一律作废、不当红记**；② **过渡期“链接类读数先 `-Clean`”**（ccache 下 30 秒），**根修一落就撤，不许变成掩住根子的长期习惯**；③ 同族第二条：`cmake/layout-blocks.cmake:321` 的 `file(GLOB_RECURSE)` **没有 `CONFIGURE_DEPENDS`** ⇒ 老配置目录看不见新增源文件，增量必炸。**根修**：槽记**内容指纹**（不是 mtime），本趟不同就**拿到槽锁后**清 `build/`，且 `tar` 不保留 mtime。
+
+- **`NOTE-sampling-domain-is-finite`（12-09，`D-1207-398`）**：精度检查的**抽样域是有限值**——`nan`/`±inf` 上“误差”没有意义。`softmax_matrix` 那条“反例”含 `nan`（`ratio 1.00003`）**不算数**，缺陷在**采样器定义域**，不在规则、也不在命题。
+  **两条分开记**：① **`nan`/`inf` 的传播是否保持**是**另一条命题**（两侧同一位置给出同类特殊值、逐位相等），单独判、单独一行证据，**不并进精度**；② **有限值上的驳斥是诚实答案**：`array_log_softmax_of_softmax` 在 `3.4e+38`（有限、会上溢）被驳 ⇒ **期望改 `refuted` 并写明在哪个点、为什么**，**不是放宽**；规则若要在那里成立，就给它加**定义域条件**。
+
+- **`NOTE-thread-budget-is-the-runs`（12-09，`D-1207-397` ⑤-②）**：`Context::threadLimit()` 默认取**整机核数**（本机 32），而测试 `--jobs N` 并跑时是 **N×32 条线程在抢**——实测 `-Jobs 8` 下 `.prl` 用例 `cpu/child 5.150`，`-Jobs 1` 仍 `4.685`（**不随 `--jobs` 缩放**）。
+  **口径**：**线程数该取本趟的预算**——运行器给每个进程传它分到的线程数（条目写了 `cores` 按 `cores`，否则整机核数 ÷ `--jobs`）；**进程默认值不动**（用户直接跑仍是整机核数）。**读数的形状**：修好后 `--jobs 8` 的 `cpu/child` 应回到 `--jobs 1` 的量级，而默认路径的读数不变。
+
+## 2026-12-09 08:55 backlog 补行（任务板保洁：删前归队，`D-1207-415`）
+
+板上“没有车道在做的 in_progress”已清 43 张（先写工作站日志、再删）。回头对过一遍：**其中 10 张在 backlog 里没有对应行**，逐张补在这里；另外 2 张删前已核出**尖上已经做完**（不入 backlog）：
+
+- `task-44`（tiles/transformer/gpu 调用方仍写 `-1` 轴）⇒ **尖上已做**：`src/stdlib/tiles/src/compiler.cpp:2387` 的注释已写 “`-1` here once was that sentinel”，`axis < 0` 走拒绝分支。
+- `task-148`（`check-doc-links` 因夹具字面路径 exit 1）⇒ **尖上已修**：`node scripts/check-doc-links.mjs --citations` **exit 0**，`934 of 934 symbol citation(s) verified, 2881 path citation(s)`。
+
+未完成、仍要追踪的 8 张（标题 ｜ 未完成的那一句 ｜ 原卡号）：
+
+- 流的核心 S0 交回 + S1 可暂停对象 ｜ 未完成：S1——nvm 的 walk 成为可挂起对象（S0 已落尖）｜ 原卡 `task-9`
+- 拆库第一步——清 S1 残留（按 `libcamel-split-design` 新稿）｜ 未完成：按新稿 S1 一节逐项清残留并各给一行理由 ｜ 原卡 `task-59`
+- 值表示统一 V1 的前置清单与第一项 ｜ 未完成：V1 的前置清单与其中一项 ｜ 原卡 `task-61`
+- 晋升 153 的 12 条 EACH 面新红 ｜ 未完成：12 条逐条复现与归属（含 `Host operator 'each'` 是否该出现）｜ 原卡 `task-83`
+- 晋级缺席核算读 `moved-entries` 的 `removed` 声明 ｜ 未完成：`promote.mjs` 缺席核仍只认 `--accept-missing`，未读 `removed: true` ｜ 原卡 `task-121`
+- 类型表地址稳定（已建类型永不移动）+ 收集槽契约经 `LoopLayout` 进尖 ｜ 未完成：类型表地址稳定这一段（诊断坐实后才做）｜ 原卡 `task-146`
+- 规则引擎地基（工作表＋两段式轮＋`matches`/`at:`＋选参）｜ 未完成：`matches`/`at:` 界面（`rewrite.cml` 今天仍无 `matches`，C++ 侧匹配器已有）｜ 原卡 `task-168`
+- 属性装饰器 A 半核对 ｜ 未完成：`#kernel` 仍生效的正例/反例读数未取（`declareGrant` 全树只剩一条注释，已核）｜ 原卡 `task-171`
+
+## 2026-12-09 09:02 backlog 补行（任务板保洁第二批：待删卡先归队，`D-1207-415`）
+
+以下是**板上没有车道在做、backlog 里也没有对应行**的卡。按决策者口径，**先在 backlog 留一行（标题 ｜ 未完成的那一句 ｜ 原卡号）再删卡**。
+
+### 一、in_progress 但 owner 车道已不在跑（12 张）
+
+- libcamel 注册表按加载者拆分（S2，只做 S2）｜ 未完成：S2 的注册表拆分未交回 ｜ 原卡 `task-177`
+- `load-readings.mjs` 加一份 `load-baseline.json` ｜ 未完成：baseline 未加、读数未取 ｜ 原卡 `task-190`
+- S1-7 执行器工厂表按页上四条交验收读数 ｜ 未完成：四条验收读数未取 ｜ 原卡 `task-201`
+- 新红 A——`permissions.nondeterministic_needs_grant` 在尖上红 ｜ 未完成：定性未做 ｜ 原卡 `task-214`
+- 归因 CPU 台阶（晋级 131 第二趟，`cpu_ms` 126.7→1063.5）｜ 未完成：并行度/自旋未查 ｜ 原卡 `task-220`
+- C-1201-031 · R1 完成：按 §2.1.1 填表示、迁全部 60 个读者并删旧路 ｜ 未完成：迁移未做 ｜ 原卡 `task-244`
+- C-1201-032 · `until` 原语与定时表 ｜ 未完成：未做 ｜ 原卡 `task-245`
+- C-1201-033 · V1 baseline，并说明还有哪条规则拒绝叶子 ｜ 未完成：未做 ｜ 原卡 `task-246`
+- C-1201-034 · libcamel S2 余下部分（`camel::boot` 形状与生成器接线）｜ 未完成：未做 ｜ 原卡 `task-247`
+- C-1201-039 · 一张 kind 名表与三处仍读存储列的读者 ｜ 未完成：未做 ｜ 原卡 `task-254`
+- release-0-3-0 · V1 第一批：poison 指的是被释放的内存，被扫的计划要说清 ｜ 未完成：未做 ｜ 原卡 `task-264`
+- 精度检查的抽样域＝有限值（采样器只抽有限值、规则页写死、配一例）｜ 未完成：规则页与用例未落 ｜ 原卡 `task-291`
+
+### 二、pending 却没人在取（7 张；另有 `task-260`/`task-261` 是合并队列卡，留在板上不删）
+
+- core-ssa 收口：cell 残留全删（先交 53 点对照）｜ 未完成：53 点对照未交 ｜ 原卡 `task-18`
+- merge-batch 起批先解析每条 lane，解析不出就整批拒（元层）｜ 未完成：未做 ｜ 原卡 `task-31`
+- 晋升 153 的 `loops.hof_compact_element_view` 三条计数红（`1` 变整宽）｜ 未完成：未定性 ｜ 原卡 `task-84`
+- jvp：收集一个值的抬升循环，其切线存在且不应被收集 ｜ 未完成：未做 ｜ 原卡 `task-129`
+- 只读审计——还有哪些地方写结点属性是“整份替换”、会抹掉别人写的键 ｜ 未完成：未做 ｜ 原卡 `task-142`
+- 把标签求值器从进程级全局改成显式参数（`substituteTypeVars` 传参）｜ 未完成：未做 ｜ 原卡 `task-280`
+- 合记录枝进 integration 只取 `record.json` 与 `reds.tsv`，durations 留在原地 ｜ 未完成：未做 ｜ 原卡 `task-284`
+
+## 2026-12-09 09:10 新发现（元层缺口，记行不派工）
+
+- **同一名字被两条 `import { … }` 按名绑定时，第二条静默失效、顺序决定语义**（`lane-editview` 的 `task-309` 读数，run `20261209_083031_3700_6ooy`）：`import {dim} from array` + `import {dim, zeros} from tensor` ⇒ **无任何诊断**，`array` 的赢；两行对调 ⇒ `tensor` 的赢；只有两条 `using namespace` 才报 `AmbiguousName: The name 'dim' is ambiguous here: array::dim, tensor::dim.`。定位在 `name_layers.h` 的 `ImportedByName` 行（只留第一个，第二行不报错也不生效）。**这是模块系统的元层缺陷（同 `using namespace` 有防护、按名 import 没有）**，按铁律 18 归决策者的层，本行只记缺口与读数，**不派车道**。要的判据：按名两次绑定同一名字 ⇒ `AmbiguousName` 或等价诊断，`using namespace` 那条不变。
+- **`tensor:dim` 接受负轴、`array:dim` 拒绝负轴**（同一份读数）⇒ 已派 `task-310`（`lane-editview`）按既有裁定（`e54fb4eedb` / `D-1207-409` / `task-302`）统一成"拒负轴 + 一个实现"，`std::cpp` 的 `tensor:dim` 规则同笔补上。
+
+## 2026-12-09 09:20 合并位读数（对账用，不派工）
+
+- **工具批的 `builds` 不为 0，原因不是"免编译判法没改"，而是生成物那一步要"安装与这棵源一致"**：`child-process-single-source`（12 文件全在 `scripts/`、`test/tools/`，**未进构建面**）落批时 `builds 1 / 153.7 s / total 876.1 s`，判词原文 `the install here was not built from the sources this run sent (the -NoBuild guard refused it); building it once and regenerating with that build`。⇒ **免编译那条（`D-1207-203`，`reachesBuild` 判法）省掉的是整树编译，省不掉这一趟安装重建**；清过保留槽的 `build/`+`out/` 之后每批都重建一次。要真省掉，得让生成物那一步能在"没有一致安装"时按已知输入生成，或让安装按槽缓存并在批记录里带上它的 sha —— **两者都是工具行为，归决策者**，本行只记读数。
+
+## 2026-12-09 09:34 钩子单源空跑表与待改枝（`D-1207-418`）
+
+- **判据窄处照默认**：`check-process-traces` 只放行 `used to be` 形式，`used to write back results`（purpose 用法）也拒；决策者裁定**判据不动**，宁可误拒，改写成 `for writing back results` 即过。**枝进队时改注释，不为它放宽检查器。**
+- **8 条红枝（`296` 空跑结果）进队前要先处理**：`C-1201-041-tag-and-kernel-answers`（提交信息，已派 `task-316` reword）、`misc-slot-priority`（注释 2 处）、`release-0-3-0-core-operator-uri`（计划 desc 里写过程）、`release-0-3-0-graph-drivers`（`draft.h:452` 真叙述）、`release-0-3-0-run-script-comment`（日期+过程叙述 2 处）、`release-0-3-0-s1-2-s1-9`（purpose 用法）、`prl-item-disposition`（规则修好后已 clean）。**排队时把"reword/改注释"和枝一起派，别让批推被钩子拒了才回头。**
+- **`296` 空跑口径备忘**：工作枝本来就不许上远端，所以"39 条全红"是规定不是发现；跨枝空跑里头检查读的是**当前检出**（`headers.mjs --paths -` 从工作树读），那种头判定不可信，头检查要用 scratch 裸库 + 真推送取；`moved-entries` 39/39 clean。
+
+## 2026-12-09 09:45 钩子窗口与两条"参数错被读成判错"（记行，卡见下）
+
+- **`296` 的覆盖率回退（已修、已落尖）**：`f12647da22`（08:03）把搬来的 `process traces` 与 `moved-entries` 放在真源 `scripts/hooks/pre-push` 的 `[ -n "$develop_push" ] || exit 0`（L742）**之后** ⇒ 08:03–09:10 之间推 integration 的批**这两项一项都没跑**（只有形状检查在）。`lane-prl-each` 做契约夹具时撞出来；`ce3c2135a1` 把两段搬回 `check_integration_built` 与那句 guard 之间，`e7940a9ca1` 落尖（`builds 0`），`f27d23439c` 再补"`check-moved-entries` 也被起 + 两个 checker 问同一区间 + develop 不回归"（`11 checks, 0 failed`，三条阳性对照互不串）。
+- **判据与合并工具的消息模板互相打架（真发现，已按默认处置并报决策者）**：`check-process-traces` 拒提交信息里的 `task-<n>`，而 `merge-batch` 的 subject 模板是 `Merge lane/<枝名> into integration` ⇒ **枝名带 `task-<n>` 的批落尖时会被真源钩子拒**；`check-process-traces-commits` 按设计不读合并提交，所以这条路径一直没暴露。窗口内两次落尖（`51b491c3a3` Merge `lane/task-295`、`787221116d` Merge `lane/task-288`）。处置：唯一在队的这类枝改名（`lane/task-306-slot-lease` → `lane/release-0-3-0-slot-lease`，sha 不变）、枝名一律以事项编号开头、已落尖两条不动历史；**预判前移到入口**由 `D-1207-424` 批的工具卡做（`merge-batch` 选批时用同一份规则判将要生成的 subject；`new-worktree.ps1` 建树前判 `-Branch`；判据只留 `scripts/lib` 一份）。
+- **"参数写错"被读成"判据判错"（两次，都是我自己给的命令行写错）**：① `check-process-traces-commits` 不认 `--range`——缺 `--root` 时 exit 2，**加上 `--root .` 之后静默忽略 `--range`、回落 `origin/integration..HEAD`、打印 `0 commit(s)` 的假绿**（正确写法 `--root . --base <ref> --tip <ref>`）；② `check-moved-entries --before <父尖>. --after <sha>.` **带句点 rc=2 假红**（`git show <sha>.:` 失败），去掉句点才 rc=0。⇒ 决策者批了 `D-1207-423`：检查脚本遇不认识的参数一律 `exit 2` 并点名，参数解析收成一份共用函数；并要一例专钉"`--root .` + `--range` 必须 rc=2、绝不能静默回落默认区间"。
+- **`310` 落尖无红**：`9778fd10f1` + 两笔生成物重生成（`c00c7cd0ab`、`4db69e34bb`），`builds 1 / 148.8 s / total 759.2 s`，`compile: 9 of the batch's 24 file(s) reach the build`，生成页四项全 exit 0，`coverage-table.json` 先 exit 1 后重生成 exit 0（自愈）。三条既有红（族 `C-1209-031`）形态由"报告量不到"变成"行在、被量到、判反例"。
+- **`builds 1` 撞尖的代价量到了**：`286` 首趟 `builds 1 / 447.8 s / total 1016.6 s` 被 `310` 的两笔生成物提交抢掉（`exit 3`）——`builds 0` 的批撞尖只白跑检查（`295` 三趟 929 s），`builds 1` 的批撞尖**真烧编译槽**。这正是 `D-1207-421` 要量的那一档；另记：**生成物重生成会推两笔并让别人重编** ⇒ 这类批单独成批、在通道说一句。
+- **新增条目的登记欠账**：`310` 新增 `test/plans/feat/modules/tensor/axis_negative.plan.toml` ⇒ 手动闸 `check-moved-entries` 报 `8196 before, 8197 after; expected 8196 … 1 problem(s)`；`295` 落尖时同一形状（`8194→8196`）。**真源钩子跑的是 `--only-registration`（新增不判）**，所以推送没被拒；全量检查会一直报。已开卡先盘"新增该不该登记"，若工具本就没有该入口，则属判据与工具冲突（`D-1207-413` 口径）。
