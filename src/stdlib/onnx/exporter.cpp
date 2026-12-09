@@ -6093,7 +6093,17 @@ Model exportBound(
         // Captured values are constants of the model: they get the types their values fix.
         std::vector<type::Type *> captureTypes;
         if (const ::Tuple *captured = fn->tuple(); captured && fn->tupleType()) {
-            for (size_t i = 0; i < captured->size() && i < fn->tupleType()->size(); ++i) {
+            // The tuple and its type describe one closure, so a size difference is the fact to
+            // report: clamping the loop to the shorter of the two would read a closure that is not
+            // the one either of them names, and hide the difference instead of naming it.
+            if (captured->size() != fn->tupleType()->size()) {
+                throw ExportError(
+                    std::format(
+                        "the function carries {} captured values but its type names {}",
+                        captured->size(),
+                        fn->tupleType()->size()));
+            }
+            for (size_t i = 0; i < captured->size(); ++i) {
                 captureTypes.push_back(
                     exactTypeOf(captured->get<slot_t>(i), fn->tupleType()->typeAt(i)));
             }
