@@ -1629,10 +1629,8 @@ e5ae98dd181ec93a ok test/cases/compile/native/hash_declaration_import.cml
 ec76860fcee22f38 ok test/cases/compile/native/hash_type.cml
 c1ea9d80ef8498c1 ok test/cases/compile/native/idx_field_missing.cml
 ccce405e64a0f1ad ok test/cases/compile/native/impl_agreement.cml
-a9a60d7ed51690ba ok test/cases/compile/native/impl_cross_module.cml
-a2daefe0c07d19c0 ok test/cases/compile/native/impl_cross_module_disagreement.cml
-bd600680e69c6499 ok test/cases/compile/native/impl_cross_module_disagreement_lib.cml
-18b3e97ea3d1f626 ok test/cases/compile/native/impl_cross_module_lib.cml
+43c16d5fa700e29e ok test/cases/compile/native/impl_cross_module.cml
+1a362cd1f6b02a1c ok test/cases/compile/native/impl_cross_module_disagreement.cml
 6d2d69baa5b5e58f ok test/cases/compile/native/impl_differential.cml
 ba6962d303bfa26b ok test/cases/compile/native/impl_disagreement.cml
 e8f69c2a1c99482b ok test/cases/compile/native/impl_foreign.cml
