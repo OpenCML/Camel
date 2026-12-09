@@ -270,7 +270,7 @@ expect_stdout_not_contains = ["TILES_CALL_TARGETS "]
 
 [[tests]]
 name = "resident_opaque_capture"
-desc = "A private callback gets a host capture and host result at its opaque call. A dormant pullback family can keep its tape on the device without broadening the runtime call report."
+desc = "A private callback keeps its device capture on the device and the host reads the call's result through one download. A dormant pullback family can keep its tape on the device without broadening the runtime call report."
 kind = "behavior"
 case = "../../../cases/modules/tiles/resident_opaque_capture.cml"
 args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "report_calls=true", "std::jgir", "std::fvm"]
@@ -297,20 +297,39 @@ verify_script = """
 
     const main = named('main')
     const gather = named('gather')
-    assert(main && gather, 'the program must export the main and gather graphs')
-    const timer = main.nodes.find(node => node.label === 'time:timed')
-    assert(timer, 'the main graph must hold the time:timed call')
+    const twiceGraph = named('twice')
+    assert(main && gather && twiceGraph, 'the program must export the main, gather and twice graphs')
+    const timer = main.nodes.find(
+        node => node.label === 'time::timed<int, f32[...], (x: T) => R uses var clock>')
+    assert(timer, 'the main graph must hold the time::timed call')
     const callback = operand(main, timer, 'normal', 0)
     const capture = operand(main, callback, 'context', 0)
-    assert(callback.kind === 'BIND' && capture.label === 'tiles:download_block',
-        'the opaque call must receive a closure with a host capture')
-    assert(operand(main, capture, 'normal', 0).callee === gather.id &&
-        node(gather, gather.exit).label === 'tiles:exec_block',
+    assert(callback.kind === 'BIND' && capture.callee === gather.id,
+        'the opaque call must receive a closure whose capture is the device result itself')
+    assert(node(gather, gather.exit).label === 'tiles:exec_block',
         'the gather result must stay resident until the opaque call')
+
+    // The closure reads its capture only with a device call, so the value stays on the device
+    // inside the closure too: the body's device call reads the captured port itself.
     const callbackGraph = graphs.find(graph => graph.id === callback.callee)
     assert(callbackGraph, 'the closure the opaque call receives must have a graph of its own')
-    assert(node(callbackGraph, callbackGraph.exit).label === 'tiles:download_block',
-        'the opaque caller must receive a host result')
+    const doubled = node(callbackGraph, callbackGraph.exit)
+    assert(doubled.kind === 'FUNC' && doubled.callee === twiceGraph.id &&
+        node(twiceGraph, twiceGraph.exit).label === 'tiles:exec_block',
+        'the closure must return the device result of its own device call')
+    const captured = operand(callbackGraph, doubled, 'normal', 0)
+    assert(captured.kind === 'PORT' && captured.label === 'data',
+        'the captured device result must reach the device call without a download')
+
+    // The host reads the call's result outside the closure, and that read is where it downloads.
+    const read = main.nodes.find(node => node.label === 'std:op/access' &&
+        main.edges.some(edge => edge.source === timer.id && edge.target === node.id &&
+            edge.kind === 'normal' && edge.targetIndex === 0))
+    assert(read, 'the timer result must be read on the host')
+    assert(main.nodes.some(node => node.label === 'tiles:download_block' &&
+        main.edges.some(edge => edge.source === read.id && edge.target === node.id &&
+            edge.kind === 'normal' && edge.targetIndex === 0)),
+        'the host read of the timer result must be a download')
 
     const tape = named('make_tape')
     assert(tape, 'the program must export the make_tape graph')
@@ -352,15 +371,29 @@ verify_script = """
         .filter(edge => edge.target === target.id && edge.kind === kind)
         .sort((a, b) => a.targetIndex - b.targetIndex)
         .map(edge => main.nodes.find(node => node.id === edge.source))
-    const timer = main.nodes.find(node => node.label === 'time:timed')
+    const timer = main.nodes.find(
+        node => node.label === 'time::timed<int, f32[...], (x: T) => R uses var clock>')
+    assert(timer, 'the main graph must hold the time::timed call')
     const [callback] = inputs(timer, 'normal')
     assert(callback.kind === 'BIND', 'the timer must receive a bound callback')
+    // Each capture is the distinct device result its own gather call produced; the closure reads
+    // both of them on the host, so each one is downloaded at the port it enters by.
     const captures = inputs(callback, 'context')
-    assert(captures.length === 2 && captures.every(node => node.label === 'tiles:download_block'),
-        'both callback captures must be downloaded at the host reader')
-    const sources = captures.map(download => inputs(download, 'normal')[0])
-    assert(sources[0].id !== sources[1].id && sources.every(node => node.callee === gather.id),
-        'each capture must read its own gather call')
+    assert(captures.length === 2 && captures[0].id !== captures[1].id &&
+        captures.every(capture => capture.callee === gather.id),
+        'each capture must be its own gather call')
+    const body = graphs.find(graph => graph.id === callback.callee)
+    assert(body, 'the closure the timer receives must have a graph of its own')
+    const downloads = body.nodes.filter(node => node.label === 'tiles:download_block')
+    assert(downloads.length === 2, 'both callback captures must be downloaded at the host reader')
+    const ports = downloads.map(download => {
+        const edge = body.edges.find(edge => edge.target === download.id &&
+            edge.kind === 'normal' && edge.targetIndex === 0)
+        assert(edge, 'a download must read one operand')
+        return body.nodes.find(node => node.id === edge.source)
+    })
+    assert(ports.every(port => port.kind === 'PORT') && ports[0].label !== ports[1].label,
+        'each download must read its own captured port')
     assert(gather.nodes.find(node => node.id === gather.exit).label === 'tiles:exec_block',
         'the shared producer must return a device value')
 }
