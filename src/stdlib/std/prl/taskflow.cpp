@@ -2680,9 +2680,48 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             const auto slotCount =
                 static_cast<camel::runtime::gc_data_idx_t>(child->runtimeDataLayout()->size());
             std::vector<camel::runtime::gc_data_idx_t> carried;
+            // What a carry is: a slot a round of this block *reads* and this round does not *bind*.
+            // The slots a round binds are the repetition's own ports, and the plan's slot table
+            // names them by segment (`ExecLoop::loopSlots`, exec_plan.cpp): the condition's ports
+            // first -- the round's element and, when the condition declares it, the round's number,
+            // both bound by `bindEachRound` -- and then the body's ports, written by `loopTest`
+            // once the round is kept (loop_frame.h).
+            //
+            // `slots[0]` is the condition's first port, not the segment's first slot: the two
+            // readers of these ports index them the same way from 0 (`bindEachRound` is called with
+            // `first = 0` by the linear walk and by this one), so a segment that held anything
+            // before the condition's ports would make both wrong together. It holds nothing: an
+            // EACH's state count is 0 by construction (exec_plan.cpp, the `each ? 0 : ...` it sets
+            // `stateCount` with), and a repetition that carries state never reaches a block at all
+            // (a LOOP carries state, so its rounds have an order and it runs linearly). The bound
+            // below is therefore not dead: it is the range `bindEachRound` writes.
+            const auto boundByRound = [&](camel::runtime::gc_data_idx_t slotIdx) {
+                if (slotIdx <= 0) {
+                    return false;
+                }
+                const auto tableSize =
+                    static_cast<size_t>(plan.execPlan->loopSlots.size() - loop.slotsOffset);
+                for (uint32_t i = 0; i < loop.condPortCount; ++i) {
+                    const auto at = static_cast<size_t>(i);
+                    if (at < tableSize && loop.slots[at] == slotIdx) {
+                        return true;
+                    }
+                }
+                if (!loop.iterates) {
+                    return false;
+                }
+                // The body's ports: `slots[bodyPortsOffset]` is its element, and its index port,
+                // when the body declares one, is named by the plan beside the table.
+                if (loop.bodyPortsOffset < tableSize &&
+                    loop.slots[loop.bodyPortsOffset] == slotIdx) {
+                    return true;
+                }
+                return loop.indexPortSlot == slotIdx;
+            };
             const auto carryInput = [&](const gc_node_ref_t inputRef) {
                 const auto slotIdx = dataIndexOf(graph, inputRef);
-                if (slotIdx <= 0 || slotIdx >= slotCount || writtenInRound(slotIdx)) {
+                if (slotIdx <= 0 || slotIdx >= slotCount || writtenInRound(slotIdx) ||
+                    boundByRound(slotIdx)) {
                     return;
                 }
                 if (std::find(carried.begin(), carried.end(), slotIdx) != carried.end()) {

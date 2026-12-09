@@ -2489,6 +2489,12 @@
         "plan": "test/plans/feat/linear/fvm_config.plan.toml",
         "added": true,
         "why": "The other half of the same reading: without it the line above has no bound, and a run that printed it on every statistics write would still pass. No earlier entry asserts that the line is absent when the file is written."
+      },
+      {
+        "new": "para.core/each_block_frame_carries_reads",
+        "plan": "test/plans/feat/para/core.plan.toml",
+        "added": true,
+        "why": "The guard a block of rounds needs: at eight threads the rounds of an each run in blocks on the pool, and each block frame carries what its rounds read and not the slots a round binds itself, so a carry that copies a port the round binds itself is a refusal on the Debug build whose frame marks a slot never written. The four shapes put a value on both sides of that line, and no earlier entry reads the frame a block is made from."
       }
       ]
 }
