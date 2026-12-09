@@ -28,6 +28,13 @@
  * the process that ran was.
  */
 
+// Module level, like every other script in the repository (scripts/lib/child-process.mjs is where
+// a child's console window is hidden on Windows): this is an ES module, and a `require` written
+// inside one throws `ReferenceError: require is not defined` at the call -- a failure the `try`
+// below answers with `null`, which reads as "this tree has no lease" rather than "this could not
+// be read". See `slotLeaseOf` for the two things `null` is allowed to mean.
+import { readFileSync } from 'node:fs'
+import { basename, isAbsolute, join } from 'node:path'
 import { execFileSync } from '../../scripts/lib/child-process.mjs'
 
 export function formatIsoTime(date) {
@@ -57,13 +64,13 @@ export function formatIsoTime(date) {
  * the git common directory, so every worktree of the repository sees the same leases.
  *
  * Returns `null` when the tree is not a pool slot, has no lease, or the store cannot be read: a tree
- * outside the pool is not an error, it simply has no slot.
+ * outside the pool is not an error, it simply has no slot. `null` means those and nothing else --
+ * the imports this uses are the module's, so a call cannot fail the way the `require` it used to
+ * call did (`ReferenceError` into the `catch` below, which answered `null` for every tree).
  */
 export function slotLeaseOf(tree) {
     try {
         if (!tree) return null
-        const { readFileSync } = require('node:fs')
-        const { basename, isAbsolute, join } = require('node:path')
         const common = execFileSync('git', ['-C', tree, 'rev-parse', '--git-common-dir'], {
             encoding: 'utf8',
             windowsHide: true,
