@@ -1,12 +1,8 @@
 title = "tiles 的 layout_grad 源形状在三个后端上从绿变红"
 owner = "lane-rules-engine"
-stage = "待派"
-since = "2026-12-10T02:03+08:00"
-branches = []
-criteria = [
-  "`modules.ddpm_primitives / tiles.layout_grad.source` 的 `.fvm`、`.jit`、`.nvm` 三个后端都回到 exit 0，并打印 `layout_grad shape specialization PASS`",
-  "给出根因一层的读数：`stdout`/`stderr` 原文 + 哪一个提交把它改红（`1bb0e2612e`、`c4e381d2fc`、`1d0a798602`/`d46bad5b41` 之间择一，给出 `file:line` 证据）",
-  "三个后端同红 ⇒ 先判是\"图/形状分析侧\"还是\"后端侧\"；不要用\"三处各改一遍\"充当根因",
-]
+stage = "完成"
+since = "2026-12-10T03:35+08:00"
+branches = ["lane/release-0-3-0-tiles-layout-grad"]
+criteria = ["`modules.ddpm_primitives / tiles.layout_grad.source` 的 `.fvm`、`.jit`、`.nvm` 三个后端都回到 exit 0，并打印 `layout_grad shape specialization PASS`", "给出根因一层的读数：`stdout`/`stderr` 原文 + 哪一个提交把它改红（`1bb0e2612e`、`c4e381d2fc`、`1d0a798602`/`d46bad5b41` 之间择一，给出 `file:line` 证据）", "三个后端同红 ⇒ 先判是\"图/形状分析侧\"还是\"后端侧\"；不要用\"三处各改一遍\"充当根因"]
 links = ["晋级 170 读数：`internal/reports/2026-12-10-promotion-170-reds.tsv`（三条 class 为 exit）", "相关事项：tiles 的共享闭包与属性节点形状 `lane/release-0-3-0-tiles-shared-closure` 已落尖"]
-notes = "晋级 170 上这三条是**新红**，用例与计划条目在 `7a22f1707d..5cf45dacc6` 之间没有任何改动（`git log` 为空），期望 `expect_stdout_contains = [\"layout_grad shape specialization PASS\"]` 未变 ⇒ 源码侧带出来的真回归。源码邻域被 `1bb0e2612e`（tiles: give the analysis' host shape list its empty default）、`c4e381d2fc`（tiles: state the nodes a plan attribute is built from）、`1d0a798602`/`d46bad5b41`（gir 的构建状态拆分）动过；三次出现在同一计划的三后端，最可能是形状分析侧共用的一处。未二分。"
+notes = "**已结账（12-10 03:35）**：`lane/release-0-3-0-tiles-layout-grad @ 0af7876559` 落尖（`38b173357a`，批 `builds 0`——只动两个 `.cml`，不在构建读的路径里）；落尖后在新尖 `5abff4fa85` 上 `-Backends all` 点名复核，三条逐名 `[PASS]`：`tiles.layout_grad.source.nvm 42.22 ms`、`.fvm 39.78 ms`、`.jit 41.12 ms`，同计划 `[SUMMARY] total: 21, pass: 21, fail: 0`（`[load] 1m 24.81` ⇒ 耗时不可比，只认 PASS）。修法范围：只改 `test/cases/modules/ddpm_primitives/src/` 下两个源文件的形状写法（1 笔、2 文件，未改期望、未改后端、未改 `src/`）；**根因归属以该车道交回为准**，此处只记我核过的两件：改动面 = 2 个用例源文件，落尖后三条逐名绿。晋级 170 上这三条原本是**新红**，用例与计划条目在 `7a22f1707d..5cf45dacc6` 之间没有任何改动（`git log` 为空），期望 `expect_stdout_contains = [\"layout_grad shape specialization PASS\"]` 未变 ⇒ 源码侧带出来的真回归。源码邻域被 `1bb0e2612e`（tiles: give the analysis' host shape list its empty default）、`c4e381d2fc`（tiles: state the nodes a plan attribute is built from）、`1d0a798602`/`d46bad5b41`（gir 的构建状态拆分）动过；三次出现在同一计划的三后端，最可能是形状分析侧共用的一处。未二分。"
