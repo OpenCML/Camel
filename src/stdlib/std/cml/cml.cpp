@@ -82,6 +82,11 @@ using camel::runtime::gc_node_ref_t;
 using camel::runtime::GCGraph;
 using camel::runtime::Program;
 
+/// `kindOfNode`'s absent answer, used as a `switch` condition: no `NodeKind` takes this value, so a
+/// place that holds no node lands on the arm the switch gives a kind it does not name -- where the
+/// stored column's own `default` sent it.
+constexpr camel::graph::NodeKind kNoNodeKind = static_cast<camel::graph::NodeKind>(0xff);
+
 /// Why the printer cannot write a value. It carries the node so `apply` can point at it.
 struct Refusal : std::exception {
     gc_node_ref_t ref;
@@ -1810,19 +1815,18 @@ class CmlPrinter {
     }
 
     bool nodeEffect(gc_node_ref_t ref) {
-        const camel::runtime::GCNode *node = graph_->node(ref);
-        switch (node->kind) {
-        case camel::runtime::GCNodeKind::Oper: {
+        switch (graph_->view().kindOfNode(ref).value_or(kNoNodeKind)) {
+        case camel::graph::NodeKind::Oper: {
             return !isPureOper(operOf(*graph_, ref));
         }
-        case camel::runtime::GCNodeKind::Func:
-        case camel::runtime::GCNodeKind::Call: {
+        case camel::graph::NodeKind::Func:
+        case camel::graph::NodeKind::Call: {
             auto *callee = program_.calleeOf(*graph_, ref);
             // A call through a function value: no graph to read, so it is an effect (see
             // `isEffectful` for why -- printing it away loses the write it makes).
             return callee == nullptr || isEffectful(callee);
         }
-        case camel::runtime::GCNodeKind::Brch: {
+        case camel::graph::NodeKind::Brch: {
             bool anyArm = false;
             for (const uint32_t arm : control_->armsOf(graph_->view().branchOf(ref))) {
                 anyArm = anyArm || arm != 0;
@@ -1835,7 +1839,7 @@ class CmlPrinter {
             return !camel::runtime::fact::regionEffectsOf(facts(), program_, *graph_, ref)
                         .arms.pure();
         }
-        case camel::runtime::GCNodeKind::Loop: {
+        case camel::graph::NodeKind::Loop: {
             const camel::runtime::fact::RegionEffects regions =
                 camel::runtime::fact::regionEffectsOf(facts(), program_, *graph_, ref);
             return !regions.body.pure() || !regions.cond.pure();
@@ -3419,11 +3423,11 @@ class CmlPrinter {
             }
             return;
         }
-        switch (node->kind) {
-        case camel::runtime::GCNodeKind::Port:
-        case camel::runtime::GCNodeKind::Gate:
+        switch (graph_->view().kindOfNode(ref).value_or(kNoNodeKind)) {
+        case camel::graph::NodeKind::Port:
+        case camel::graph::NodeKind::Gate:
             return;
-        case camel::runtime::GCNodeKind::Oper: {
+        case camel::graph::NodeKind::Oper: {
             const auto *body           = graph_->nodeBodyAs<camel::runtime::GCOperBody>(ref);
             const OperId oper          = body->oper;
             const std::string_view uri = body->uri();
