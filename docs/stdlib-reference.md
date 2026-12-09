@@ -4325,10 +4325,9 @@ is over. The consumer is `for x in s`, which the compiler expands on the graph i
 it already has (language reference 7.3.2), so nothing here needs a node kind of its own and
 nothing runs until something pulls.
 
-- A stream is consumed once: on every execution path a stream value has one consumer, and a
-  second use is a compile-time error (design principles 5.4). A function that takes a stream
-  takes it as an argument; a lambda cannot capture one. So every transformation below keeps the
-  upstream stream as the state of `unfold` (an argument of its step), never in a closure.
+- A stream crosses a function boundary as an argument and not through a closure: a lambda
+  cannot capture one, so every transformation below keeps the upstream stream as the state of
+  `unfold` (an argument of its step), never in a closure.
 - The transformations are pure and lazy: an element is computed when something pulls it, and
   not before. A stream is a value, so a second consumption runs it again.
 - A generator (`yield`) produces the same kind of value; `unfold` is the producer for a state
