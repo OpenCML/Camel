@@ -2825,8 +2825,10 @@ eca3da321cd33f8b ok test/cases/consistency/comprehension/race_error_value_is_a_v
 0e956ac2302d8b42 ok test/cases/consistency/comprehension/race_for_fastest_node.cml
 d2d2bb5d544a62f8 ok test/cases/consistency/comprehension/race_non_null_arm_wins.cml
 74257dcc8a853537 ok test/cases/consistency/comprehension/race_reports_the_earlier_round.cml
+a47ac5fb5e41e78b ok test/cases/consistency/comprehension/race_with_a_function_value_arm_answers_every_call.cml
 4d5d1d68635ec9f4 ok test/cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml
 72404b2f623ccdd9 ok test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml
+c0146234dd5ce090 ok test/cases/consistency/comprehension/race_with_direct_arms_answers_every_call.cml
 025ac3a81e5042c0 ok test/cases/consistency/comprehension/range_rounds.cml
 b1aa8b3516151f19 ok test/cases/consistency/comprehension/shadowed.cml
 3785a9eb5c3124ff ok test/cases/consistency/comprehension/unordered_writes_overlap.cml
