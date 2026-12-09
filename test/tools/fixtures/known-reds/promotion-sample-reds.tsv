@@ -1,0 +1,3 @@
+# plan	test	class	evidence
+compile.higher_order_clause	map.runtime_footprint	assertion	verification exited 1
+compile.with_defaults	with_defaults.rule_call	assertion	output does not contain 'default of the 'with' parameter 'rules' is not a compile-time constant'

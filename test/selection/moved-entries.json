@@ -3426,6 +3426,12 @@
         "plan": "test/plans/feat/consistency/comprehension.plan.toml",
         "added": true,
         "why": "The control half of the pair: the same repetition with the arms written as plain calls, so a red in the function-value entry is read as the indirect call or the block path, and a red here says neither is involved."
+      },
+      {
+        "new": "tools.selfchecks/selfchecks.fvm_stats_write",
+        "plan": "test/plans/feat/tools/selfchecks.plan.toml",
+        "added": true,
+        "why": "A case about a request the run cannot honour: `std::fvm stats=\"file\"` asks for a report, and a run that leaves it without one must not exit 0. No entry before it asks for a missing report, so it has no source; the writable half it shares with nothing either, because no existing case reads a line count back against the file that was written."
       }
       ]
 }
