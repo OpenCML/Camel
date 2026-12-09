@@ -44,6 +44,14 @@ void camelBuiltinModule_profiler(); // src/stdlib/std/builtin/modules/factories.
 
 } // namespace camel::builtin_modules
 
+namespace camel::pass_call_operators {
+
+// The function each CAMEL_PASS_CALL_OPERATOR of this table defines: it hands the operator that
+// answers a pass call to the kernel.
+void camelPassCallOperator_passCall(); // src/stdlib/std/exec/pass_call_operator.cpp
+
+} // namespace camel::pass_call_operators
+
 namespace camel::registrations::std {
 
 /// The number of graph callers this table carries.
@@ -68,5 +76,12 @@ constexpr ::std::size_t builtinModuleFactoryCount() { return 2; }
 /// Fills the kernel's table of built-in modules with every factory this table carries, and returns
 /// how many that was. Called from camel_install_std(); nothing here registers while the library loads.
 ::std::size_t installBuiltinModuleFactories();
+
+/// The number of pass call operators this table carries.
+constexpr ::std::size_t passCallOperatorCount() { return 1; }
+
+/// Hands the pass call operator over, and returns how many this table carried. Called from
+/// camel_install_std(); nothing here registers while the library loads.
+::std::size_t installPassCallOperators();
 
 } // namespace camel::registrations::std

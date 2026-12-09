@@ -32,4 +32,9 @@ namespace camel::registrations::std {
     return builtinModuleFactoryCount();
 }
 
+::std::size_t installPassCallOperators() {
+    ::camel::pass_call_operators::camelPassCallOperator_passCall();
+    return passCallOperatorCount();
+}
+
 } // namespace camel::registrations::std

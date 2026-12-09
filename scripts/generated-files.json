@@ -56,6 +56,12 @@
             "from": "the CAMEL_PASS_KERNEL macros under src/kernel"
         },
         {
+            "file": "src/kernel/include/camel/registrations.kernel.generated.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_FACT_KIND macros under src/kernel; the block's install entry is the table's only includer, so the definitions are inline in this one header"
+        },
+        {
             "file": "src/stdlib/rewrite/pass_kernels.rewrite.generated.h",
             "regenerate": "node scripts/gen-registrations.mjs",
             "check": "node scripts/gen-registrations.mjs --check",

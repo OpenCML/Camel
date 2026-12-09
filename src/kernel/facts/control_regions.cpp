@@ -16,6 +16,7 @@
  */
 
 #include "camel/facts/control_regions.h"
+#include "camel/facts/registration.h"
 
 #include "camel/graph/graph.h"
 #include "camel/graph/graph_view.h"
@@ -137,8 +138,9 @@ ControlRegionTree buildControlRegionTree(ReadLog &log, const graph::GraphView &v
 
 } // namespace
 
-KindId controlRegionKind() {
-    static const KindId id = registerKind<ControlRegionTree>(Kind<ControlRegionTree>{
+CAMEL_FACT_KIND(
+    camel::facts, controlRegionKind,
+    ::camel::facts::registerKind<ControlRegionTree>(::camel::facts::Kind<ControlRegionTree>{
         .key        = "core.controlRegions",
         .owner      = "core",
         .version    = 1,
@@ -146,9 +148,8 @@ KindId controlRegionKind() {
         .scope      = Scope::Graph,
         .dependence = Dependence::Reported,
         .monotone   = false,
-        .compute =
-            [](std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog &log)
-            -> std::optional<ControlRegionTree> {
+        .compute    = [](std::span<const Anchor> anchors, const GraphAccess &graphs,
+                         ReadLog &log) -> std::optional<ControlRegionTree> {
             if (anchors.size() != 1 || anchors[0].graph == nullptr ||
                 anchors[0].node != kWholeGraph || !graphs.view) {
                 return std::nullopt;
@@ -164,9 +165,7 @@ KindId controlRegionKind() {
         // version alone.
         .merge = {},
         .print = [](const ControlRegionTree &tree) { return toString(tree); },
-    });
-    return id;
-}
+    }));
 
 std::shared_ptr<const ControlRegionTree>
 controlRegionsOf(Store &store, const graph::Graph &graph) {
@@ -179,14 +178,4 @@ std::string toString(const ControlRegionTree &tree) {
     return std::format("{} control region(s) in the body", count);
 }
 
-} // namespace camel::facts
-
-namespace camel::facts {
-namespace {
-// Registered when the library loads, not when a reader first asks: a kind that exists only once
-// somebody has called `controlRegionsOf` is a kind `registeredKinds` cannot name and `computeAll`
-// cannot fill, so `camel inspect --facts` would leave it out of the table, and a reader could not
-// tell that from a graph with no control regions.
-[[maybe_unused]] const KindId kControlRegionKind = controlRegionKind();
-} // namespace
 } // namespace camel::facts

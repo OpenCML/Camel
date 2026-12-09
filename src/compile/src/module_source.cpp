@@ -37,6 +37,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/execute/compiler_service.h"
 #include "camel/parse/parse.h"
+#include "camel/runtime/install.h"
 #include "camel/utils/type.h"
 #include "src/compile/src/gct/builder.h"
 #include "src/compile/src/gir/builder.h"
@@ -524,6 +525,11 @@ const void *UserDefinedModuleAccess::constructionTree(const UserDefinedModule &m
 extern "C" void camel_install_compiler() {
     static std::once_flag once;
     std::call_once(once, [] {
+        // The kernel's analysis kinds first: a pass read from source is declared against them, and
+        // a host that installs the compiler without the standard library still gets the kinds the
+        // declarations name (design 3.6: `camel_install_std` and `camel_install_compiler` both
+        // install the kernel's analysis entry).
+        camel_install_kernel_analysis();
         camel::execute::detail::CompilerService service;
         service.loader = &camel::core::module::detail::theSourceModuleLoader;
         service.reader = camel::execute::detail::thePassSourceReader();

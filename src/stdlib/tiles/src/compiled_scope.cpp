@@ -8,6 +8,7 @@
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/facts/registration.h"
 #include "camel/runtime/facts.h"
 #include "camel/runtime/graph.h"
 #include "src/stdlib/tensor/ops/support.h"
@@ -23,8 +24,16 @@ namespace {
 // Changing the lowering policy must change this hash; device-specific machine
 // compilation remains in the backend's context-local source cache.
 constexpr uint64_t compiledScopeTarget = 0x74696c6573000004ULL;
-rt::fact::KindId compiledScopeKind() {
-    static const auto kind = rt::fact::registerKind<std::shared_ptr<const Program>>(
+struct InvocationTemplate {
+    // Interned, non-GC types. The graph owns one most-recent concrete signature.
+    std::vector<core::type::Type *> parameters;
+    Program program;
+};
+} // namespace
+
+CAMEL_FACT_KIND(
+    camel::tiles, compiledScopeKind,
+    ::camel::runtime::fact::registerKind<std::shared_ptr<const Program>>(
         {.key               = "tiles.compiled_scope",
          .owner             = "tiles",
          .cls               = rt::fact::FactClass::Target,
@@ -32,16 +41,11 @@ rt::fact::KindId compiledScopeKind() {
          .readsDeclarations = true,
          .print             = [](const std::shared_ptr<const Program> &program) {
              return "compiled CUDA template: " + std::to_string(program->nodes.size()) + " values";
-         }});
-    return kind;
-}
-struct InvocationTemplate {
-    // Interned, non-GC types. The graph owns one most-recent concrete signature.
-    std::vector<core::type::Type *> parameters;
-    Program program;
-};
-rt::fact::KindId invocationTemplateKind() {
-    static const auto kind = rt::fact::registerKind<std::shared_ptr<const InvocationTemplate>>(
+         }}));
+
+CAMEL_FACT_KIND(
+    camel::tiles, invocationTemplateKind,
+    ::camel::runtime::fact::registerKind<std::shared_ptr<const InvocationTemplate>>(
         {.key               = "tiles.invocation_template",
          .owner             = "tiles",
          .cls               = rt::fact::FactClass::Target,
@@ -50,9 +54,29 @@ rt::fact::KindId invocationTemplateKind() {
          .print             = [](const std::shared_ptr<const InvocationTemplate> &entry) {
              return "concrete CUDA template: " + std::to_string(entry->program.nodes.size()) +
                     " values";
-         }});
-    return kind;
-}
+         }}));
+
+CAMEL_FACT_KIND(
+    camel::tiles, queuedRegionKind,
+    ::camel::runtime::fact::registerKind<bool>(
+        {.key   = "tiles.queued_region",
+         .owner = "tiles",
+         .cls   = rt::fact::FactClass::Target,
+         .scope = rt::fact::Scope::Graph,
+         .print = [](bool queued) { return queued ? "queued" : "synchronous"; }}));
+
+CAMEL_FACT_KIND(
+    camel::tiles, shapeParametersKind,
+    ::camel::runtime::fact::registerKind<std::vector<size_t>>(
+        {.key   = "tiles.shape_parameters",
+         .owner = "tiles",
+         .cls   = rt::fact::FactClass::Target,
+         .scope = rt::fact::Scope::Graph,
+         .print = [](const std::vector<size_t> &positions) {
+             return std::to_string(positions.size()) + " host shape parameters";
+         }}));
+
+namespace {
 std::vector<core::type::Type *> invocationParameterTypes(const std::vector<Argument> &arguments) {
     using namespace core::type;
     std::vector<Type *> types;
@@ -81,26 +105,6 @@ std::vector<core::type::Type *> invocationParameterTypes(const std::vector<Argum
         types.push_back(type);
     }
     return types;
-}
-rt::fact::KindId queuedRegionKind() {
-    static const auto kind = rt::fact::registerKind<bool>(
-        {.key   = "tiles.queued_region",
-         .owner = "tiles",
-         .cls   = rt::fact::FactClass::Target,
-         .scope = rt::fact::Scope::Graph,
-         .print = [](bool queued) { return queued ? "queued" : "synchronous"; }});
-    return kind;
-}
-rt::fact::KindId shapeParametersKind() {
-    static const auto kind = rt::fact::registerKind<std::vector<size_t>>(
-        {.key   = "tiles.shape_parameters",
-         .owner = "tiles",
-         .cls   = rt::fact::FactClass::Target,
-         .scope = rt::fact::Scope::Graph,
-         .print = [](const std::vector<size_t> &positions) {
-             return std::to_string(positions.size()) + " host shape parameters";
-         }});
-    return kind;
 }
 } // namespace
 void markShapeParameters(
