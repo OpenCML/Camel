@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 166,
-  "tip": "5437a2fb5c40bf3bf6074a4554bd06de557999aa",
+  "promotion": 169,
+  "tip": "7a22f1707d8fd8fe302715953d2bd2a1422de8c9",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/prl/taskflow_frame_pool.cpp (prl), src/stdlib/std/cml/cml.cpp (cml) changed)",
-    "note": "1121 entries of the fast layer declare more than one back end (3793 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1121,
-    "copies": 3793,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/fastvm_stats.cpp (fvm), src/stdlib/std/fvm/inline_operators_registry.cpp (fvm), src/stdlib/std/prl/taskflow.cpp (prl) and 30 more changed)",
+    "note": "1123 entries of the fast layer declare more than one back end (3801 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1123,
+    "copies": 3801,
     "names": [
       "fvm",
       "inline_fvm",
@@ -193,6 +193,7 @@
       "test/plans/feat/consistency/values.plan.toml",
       "test/plans/feat/docs_headers.plan.toml",
       "test/plans/feat/effects/commit_tier_inplace.plan.toml",
+      "test/plans/feat/effects/function_value_clause.plan.toml",
       "test/plans/feat/effects/masking_transition.plan.toml",
       "test/plans/feat/format/comments.plan.toml",
       "test/plans/feat/format/core.plan.toml",
@@ -477,29 +478,553 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 449,
-    "hash": "bd9b3ee2ef577c0dbe5189e2d7331aa720374a1acaff0e060641c5b5e70f29c4"
+    "count": 450,
+    "hash": "1b7b5e4ecf2443892bb39a2bc99818989277342c451b31f6ea41547ca72aa206"
   },
   "jobs": 8,
-  "measured_at": "2026-12-09T10:56:22.922Z",
+  "measured_at": "2026-12-09T15:49:01.695Z",
   "readings": {
-    "total": 8194,
-    "pass": 8006,
-    "fail": 108,
-    "skip": 75,
+    "total": 8207,
+    "pass": 7932,
+    "fail": 196,
+    "skip": 74,
     "known": 5
   },
   "comparison": {
-    "against": "2026-12-09-promotion-165-reds.tsv",
-    "new_reds": 1,
+    "against": "2026-12-09-promotion-167-reds.tsv",
+    "baseline_note": "baseline is promotion 167: promotion 168 read fvm, which does not cover this reading's back ends (all)",
+    "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "opt.savepoint opt.savepoint.rewrite_and_round"
+    "unattributed_reds": [],
+    "vanished_reds": 42,
+    "known_by_card": [
+      {
+        "case": "compile.collections err_put_value",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.collections err_subscript_key",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.diag_render render.sem_generic_instance",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.disagreement.fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.disagreement.jit",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.disagreement.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.disagreement.paths",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.disagreement.prl",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.foreign_kernel",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.generic_executor.fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.generic_executor.jit",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.generic_executor.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.generic_executor.paths",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.generic_executor.prl",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.grad.body.fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.grad.body.gir",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.grad.body.jit",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.grad.body.library.fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.grad.body.library.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.grad.body.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.grad.body.prl",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.grad.body_ambiguous_kernel",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.kernel_arms.agreement.expansion",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.kernel_arms.agreement.fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.kernel_arms.agreement.jit",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.kernel_arms.agreement.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.kernel_arms.agreement.prl",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.kernel_arms.fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.kernel_arms.jit",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.kernel_arms.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.kernel_arms.paths",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.kernel_arms.plain.fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.kernel_arms.plain.jit",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.kernel_arms.plain.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.kernel_arms.plain.prl",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.kernel_arms.prl",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.when_arms_disjoint.fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.when_arms_disjoint.jit",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.when_arms_disjoint.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.when_arms_disjoint.paths",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.impl impl.when_arms_disjoint.prl",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.native_declarations native.builtin_field_not_found",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.native_declarations native.declaration_qualified",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.native_declarations native.generic_declaration",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.native_declarations native.generic_declaration_fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.native_declarations native.private_declaration",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.native_declarations native.private_declaration_not_imported",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.native_declarations native.when_both_hold.i32_first",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.native_declarations native.when_both_hold.int_first",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.native_declarations native.when_declaration_overlap",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.native_declarations native.when_order_at_call.i32_first",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.native_declarations native.when_order_at_call.int_first",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.native_declarations native.when_order_at_call.on_the_graph",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.overloads op_body_imported",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.overloads op_body_imported_no_match",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.overloads op_body_no_match",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.overloads op_body_overloads",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.static_expansion comprehension_graph",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.static_expansion static_tuple_function_materializes",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.tag_permissions permissions.nondeterministic_granted",
+        "card": "task-506"
+      },
+      {
+        "case": "compile.tag_permissions permissions.nondeterministic_needs_grant",
+        "card": "C-1208-402"
+      },
+      {
+        "case": "cotangent_enter cotangent_enter.the_numbers.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "defun defun.stream.pull_lowered",
+        "card": "task-497"
+      },
+      {
+        "case": "feat.modules.impl_body_effect_beyond_type impl_body_effect.body_within_declaration",
+        "card": "task-506"
+      },
+      {
+        "case": "feat.modules.impl_body_effect_beyond_type impl_body_effect.declared_less_than_body",
+        "card": "task-506"
+      },
+      {
+        "case": "feat.modules.impl_body_effect_beyond_type impl_body_effect.declared_less_than_body_without_passes",
+        "card": "task-506"
+      },
+      {
+        "case": "loop_gradient loop_gradient.loop_array_append_gradient.fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "loop_gradient loop_gradient.loop_array_append_gradient.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.array_reduction_kernels array_sum_kernel_overlap",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.array_sort_kernels array_sort_kernel_overlap",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.append_both_legs.fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.append_both_legs.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.loop_collect_grad.fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.loop_collect_grad.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.loop_collect_range.fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.loop_collect_range.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.loop_collect_tangent.fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.loop_collect_tangent.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.loop_in_place.fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.loop_in_place.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.two_loops.fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.two_loops.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.graph reads_of_one_graph",
+        "card": "task-460"
+      },
+      {
+        "case": "modules.graph_edits eval_folds_a_node_the_program_picked_at_run_time",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.graph_edits replace_the_exit_points_the_graph_at_another_value",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.graph_function graph_function.inline_leaves_the_writes_unordered_and_the_commit_refuses",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.graph_outline outline_delivers_a_graph_the_bytecode_vm_can_compile",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.graph_outline outline_delivers_the_graph_it_makes",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.operator_faults declared_records",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.operator_semantics registration_and_queries",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.pass_as_value value.core_pass_by_module_and_name",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.pass_as_value value.core_pass_by_named_import",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.pass_as_value value.program_call_after_the_collector_ran",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.pass_as_value value.program_call_fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.pass_as_value value.program_call_nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.pass_as_value value.reads_the_pass_graph_from_the_command_line",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.pass_as_value value.reads_the_pass_graph_from_the_command_line_fvm",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.rules rules.the_translation_boundary_is_a_declared_table",
+        "card": "task-506"
+      },
+      {
+        "case": "modules.stdlib_registry registry.verify_ops",
+        "card": "C-1204-263"
+      },
+      {
+        "case": "opt.algebra graph.default",
+        "card": "task-506"
+      },
+      {
+        "case": "opt.algebra graph.safe",
+        "card": "task-506"
+      },
+      {
+        "case": "opt.algebra_rules algebra_rules.divergence.by_cpp",
+        "card": "task-506"
+      },
+      {
+        "case": "opt.algebra_rules algebra_rules.divergence.differs",
+        "card": "task-506"
+      },
+      {
+        "case": "opt.camel_optimize camel_optimize.pass_word",
+        "card": "task-506"
+      },
+      {
+        "case": "opt.camel_optimize camel_optimize.pass_word_rules_empty",
+        "card": "task-506"
+      },
+      {
+        "case": "opt.camel_optimize camel_optimize.program_form",
+        "card": "task-506"
+      },
+      {
+        "case": "opt.camel_optimize camel_optimize.same_stages",
+        "card": "task-506"
+      },
+      {
+        "case": "opt.camel_passes camel_passes.fold_fault.by_cpp",
+        "card": "task-506"
+      },
+      {
+        "case": "opt.commit_fault_shapes fig5_rejected_commit.effect_answered_first",
+        "card": "task-506"
+      },
+      {
+        "case": "opt.commit_fault_shapes fig5_rejected_commit.no_head_type",
+        "card": "task-506"
+      },
+      {
+        "case": "opt.commit_fault_shapes fig5_rejected_commit.pure_anchor_refused",
+        "card": "task-506"
+      },
+      {
+        "case": "opt.commit_refusal commit_refusal.loop_body_read",
+        "card": "task-506"
+      },
+      {
+        "case": "opt.impl_bodies a_direct_call_runs_the_kernel",
+        "card": "task-506"
+      },
+      {
+        "case": "opt.impl_bodies the_lift_reads_the_body_after_the_optimizer",
+        "card": "task-506"
+      },
+      {
+        "case": "opt.impl_bodies the_macro_and_the_optimizer_keep_the_body",
+        "card": "task-506"
+      },
+      {
+        "case": "opt.impl_bodies the_optimizer_keeps_the_body",
+        "card": "task-506"
+      },
+      {
+        "case": "runtime.held_graphs runtime.held_graphs.the_program_runs_after_the_macro_commit",
+        "card": "task-506"
+      },
+      {
+        "case": "runtime.held_graphs runtime.held_graphs.the_program_runs_after_the_optimizer",
+        "card": "task-506"
+      },
+      {
+        "case": "runtime.oper_shape runtime.oper_shape.a_conversion_written_as_its_own_cast",
+        "card": "task-506"
+      },
+      {
+        "case": "runtime.oper_shape runtime.oper_shape.a_conversion_written_as_the_operator",
+        "card": "task-506"
+      },
+      {
+        "case": "runtime.oper_shape runtime.oper_shape.a_member_read_by_name_is_the_operator",
+        "card": "task-506"
+      },
+      {
+        "case": "runtime.oper_shape runtime.oper_shape.a_refinement_answers_its_own_shape",
+        "card": "task-506"
+      },
+      {
+        "case": "runtime.oper_shape runtime.oper_shape.the_operator_and_the_kind_answer_one_shape",
+        "card": "task-506"
+      },
+      {
+        "case": "tools.arrangeable facts.arrangeable_conversion_pair",
+        "card": "task-506"
+      },
+      {
+        "case": "tools.facts_compare facts.arrangeable_fill_access",
+        "card": "task-506"
+      },
+      {
+        "case": "trans.cml never_and_fallible_round_trip_is_the_same_text",
+        "card": "task-506"
+      },
+      {
+        "case": "transforms jvp_structural_zero_at_the_half_widths.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "transforms jvp_structural_zero_at_the_wide_widths.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "transforms pow_gradient_of_a_caret_through_the_library.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "transforms transpose_element_read_unstated.nvm",
+        "card": "task-506"
+      },
+      {
+        "case": "transforms transpose_loop_element_read_unstated.nvm",
+        "card": "task-506"
+      }
     ],
-    "vanished_reds": 6,
-    "known_by_card": [],
-    "red_names_file": "internal/reports/2026-12-09-promotion-166-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-09-promotion-169-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -510,37 +1035,12 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-09-promotion-166-reds.tsv",
-  "red_table_rows": 108,
-  "durations_file": "internal/reports/2026-12-09-promotion-166-durations.tsv",
-  "durations_on": "record/promotion-166-5437a2fb5c40",
-  "next_promotion_compares_against": "internal/reports/2026-12-09-promotion-166-reds.tsv",
-  "new_red_names": [
-    "opt.savepoint opt.savepoint.rewrite_and_round"
-  ],
-  "merges_in_range": [
-    "5437a2fb5c Merge record/promotion-165-a8ba514babb1 into integration",
-    "fea51ffd35 generated files checked and regenerated on the merged tree",
-    "f5446215be Merge the batch built at 4ccee170a857: lane/455-zero-fold-keeps-effects",
-    "0a1f237f85 The test surface's bookkeeping only reports: a moved entry, a missing case and a push's reading are listed, never refused",
-    "ff8d4c9f25 The coverage table is regenerated where the generated-file inputs changed, so the cheap check passes on the tip",
-    "98856c3e85 The card table takes the promotion's new reds: fifteen under one fix and five under the test surface's cards",
-    "88e3b19a28 Docs and the generated-file inputs: the design log, the citation paths, and a generated file that names its inputs",
-    "301a8c4a77 generated files checked and regenerated on the merged tree",
-    "c5fd7ed642 Merge lane/389-pending-call-answer into integration",
-    "a5b06f5f3f Merge lane/prl-each-copy-counter into integration",
-    "84058c35b2 generated files checked and regenerated on the merged tree",
-    "2413b99e12 Merge lane/release-0-3-0-rules-engine-foundation into integration",
-    "521585f2b3 Merge lane/release-0-3-0-v1-poison into integration",
-    "5d5062f1c3 the tree the batch pushes is checked and regenerated",
-    "a6d8c77378 Merge lane/426-each-array-map into integration",
-    "d3a573b12a Merge lane/release-0-3-0-r1-readers into integration",
-    "14e585d3b8 generated files checked and regenerated on the merged tree",
-    "7a3c4578b6 Merge lane/release-0-3-0-v1-poison into integration"
-  ],
-  "cards_read_at": "cb9ce0d39b2a7c39892143a3f8eff2e12c5f63e2",
+  "red_table": "internal/reports/2026-12-09-promotion-169-reds.tsv",
+  "red_table_rows": 196,
+  "durations_file": "internal/reports/2026-12-09-promotion-169-durations.tsv",
+  "durations_on": "record/promotion-169-7a22f1707d8f",
+  "next_promotion_compares_against": "internal/reports/2026-12-09-promotion-169-reds.tsv",
   "pushed_as": "develop",
-  "develop_before": "a8ba514babb11a8878ae429a8d194cf0f025da1b",
-  "pushed_develop_sha": "5437a2fb5c40bf3bf6074a4554bd06de557999aa",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "5402e5150a14854588d7197f92f9ebf7c2e669f6",
+  "pushed_develop_sha": "7a22f1707d8fd8fe302715953d2bd2a1422de8c9"
 }
