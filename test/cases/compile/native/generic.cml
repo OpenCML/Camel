@@ -1,14 +1,19 @@
 /**
- * The generic declaration is instantiated by the type of the arguments: `at` on `int[]` gives an
- * `int`, on `string[]` a `string`, and the same declaration serves both (step 1).
+ * The generic declaration is instantiated by the type of its arguments: `at` on `int` gives an
+ * `int`, on `i32` an `i32`, and the same declaration serves both (step 1).
+ *
+ * The declaration lives in `test_support`, the module that implements the operator it names: a
+ * module declares only the operators it implements, so a declaration of another module's operator
+ * is refused before it can be called.
  */
-import { at, second } from generic_module
+
+import { at, second } from test_support
 
 func main() sync {
-    let ints = [3, 5, 7]
-    println(at(ints, 1))
-    println(second(ints))
-    let words = ['alpha', 'beta', 'gamma']
-    println(at(words, 2))
-    println(second(words))
+    let x: i32 = 3
+    let y: i32 = 5
+    println(at(3, 5))
+    println(second(3, 5))
+    println(at(x, y))
+    println(second(x, y))
 }

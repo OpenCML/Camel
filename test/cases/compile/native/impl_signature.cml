@@ -3,7 +3,7 @@
  * returns one, `add` takes two floats, so the tag is refused (ImplSignatureMismatch).
  */
 
-#op(':op/add_l')
+#op('std:op/add_l')
 func add_kernel(a: int, b: int) => int
 
 #impl(add_kernel)

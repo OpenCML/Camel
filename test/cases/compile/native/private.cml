@@ -1,9 +1,10 @@
 /**
- * `second` is the module's export; the operator it wraps is the module's own, private to it
- * 
+ * `second_private` is the module's export; the operator it wraps is the module's own, private to it,
+ * and only the module's own code may mean it.
  */
-import { second } from private_module
+
+import { second_private } from test_support
 
 func main() sync {
-    println(second([4, 5, 6]))
+    println(second_private(4, 5))
 }
