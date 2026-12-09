@@ -124,15 +124,75 @@ function effectiveFields(planText, entryText) {
     return fields
 }
 
+/**
+ * The text of every named file at `ref`, read in one `git cat-file --batch` rather than one `git show`
+ * per file.
+ *
+ * This check reads every plan under `test/plans` at two refs, which is more than a thousand files;
+ * one process per file was the whole cost of the walk, and it is not a cost the answer pays for. One
+ * batch reads them in the same order they were asked for.
+ *
+ * `null` when the batch cannot be read at all -- a git without `--batch`, an object a shallow clone
+ * does not carry, a name git refuses. The walk then reads the plans one at a time: a tree this could
+ * not read is not an empty tree, and the caller says so rather than answering about nothing.
+ */
+function blobsAt(ref, files) {
+    if (files.length === 0) return new Map()
+    let out = null
+    let why = ''
+    try {
+        out = execFileSync('git', ['cat-file', '--batch'], {
+            cwd: ROOT,
+            input: `${files.map((file) => `${ref}:${file}`).join('\n')}\n`,
+            maxBuffer: 1 << 30,
+            stdio: ['pipe', 'pipe', 'ignore'],
+        })
+    } catch (error) {
+        why = error.message.split('\n')[0]
+    }
+    if (!out) {
+        process.stderr.write(`check-moved-entries: the plans at ${ref} could not be read in one batch (${why}); reading them one file at a time\n`)
+        return null
+    }
+    const bytes = Buffer.isBuffer(out) ? out : Buffer.from(`${out}`)
+    const texts = new Map()
+    let at = 0
+    const newline = (from) => bytes.indexOf(0x0a, from)
+    for (const file of files) {
+        const headerEnd = newline(at)
+        if (headerEnd < 0) {
+            process.stderr.write(`check-moved-entries: the batch read of ${ref} stopped after ${texts.size} of ${files.length} file(s); reading the rest one at a time\n`)
+            return null
+        }
+        const header = bytes.toString('utf8', at, headerEnd)
+        at = headerEnd + 1
+        if (/ missing$| ambiguous$/.test(header)) continue
+        const size = Number.parseInt(header.split(' ')[2], 10)
+        if (!Number.isFinite(size) || size < 0) {
+            process.stderr.write(`check-moved-entries: the batch read of ${ref} answered an unreadable header for ${file} (${header.slice(0, 60)}); reading the rest one at a time\n`)
+            return null
+        }
+        texts.set(file, bytes.toString('utf8', at, at + size))
+        at += size + 1
+    }
+    return texts
+}
+
 /** Every entry of every plan under test/plans at a ref, keyed by full name; a name declared twice keeps both. */
 function readTree(ref) {
     const files = git(['ls-tree', '-r', '--name-only', ref, '--', 'test/plans'])
         .split('\n')
         .filter((file) => file.endsWith('.plan.toml'))
+    const bulk = blobsAt(ref, files)
     const byName = new Map()
     let total = 0
     for (const file of files) {
-        const text = git(['show', `${ref}:${file}`])
+        let text = bulk ? bulk.get(file) : undefined
+        if (text === undefined) {
+            const one = blobAt(ref, file)
+            if (one === null) continue
+            text = `${one}`
+        }
         const cut = cutPlanText(text)
         const top = cut.lines.slice(0, cut.headers[0] ?? cut.lines.length).join('\n')
         const id = (top.match(/^id[ \t]*=[ \t]*"([^"]*)"/m) || [])[1] || path.posix.basename(file, '.plan.toml')
