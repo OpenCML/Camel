@@ -295,11 +295,11 @@ SavepointTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     // draft produces the program a run that never failed produces -- compared as the whole frozen
     // graph, node by node and edge by edge, not as a count.
     //
-    // The fault is not counted off a rule: it is asked of the engine, which asks a condition once
-    // for every match it goes on to apply. The second ask throws, so the first application has
-    // already been made and the draft holds the work of a rewrite stopped in the middle -- not one
-    // stopped before it began. What the run had put in is read at the throw, before the rollback
-    // takes it back: the drafts writes it made, the ids it spent, the nodes it took out.
+    // The fault is not counted off a rule: it is asked of the engine, which asks a condition of
+    // every rule it goes on to apply. The fault is raised once the draft holds work, whichever
+    // pass asks first after that, so the draft holds the work of a rewrite stopped in the middle
+    // -- not one stopped before it began. What the run had put in is read at the throw, before
+    // the rollback takes it back: the drafts writes it made, the ids it spent, the nodes it took out.
     struct Fault {
         bool raised    = false;
         size_t asked   = 0;
@@ -317,7 +317,7 @@ SavepointTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             auto inner = rule.when;
             rule.when  = [&fault, &draft, before, liveBefore, wroteBefore, inner](const Match &m) {
                 ++fault.asked;
-                if (fault.asked == 2) {
+                if (draft.mutations() > wroteBefore) {
                     fault.raised  = true;
                     fault.wrote   = draft.mutations() - wroteBefore;
                     fault.slots   = draft.nodeSlotCount() - before;
