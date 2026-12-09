@@ -1,0 +1,42 @@
+import { inf, nan, is_nan } from math
+
+/// The class of a float as one word. The words are compared, not the numbers, so `-0.0` and `+0.0`
+/// do not answer the same and a NaN answers for itself.
+func cls(v: float) => string {
+    return if is_nan(v) then 'nan' else finite(v)
+}
+
+func finite(v: float) => string {
+    return if v == inf then '+inf' else notBig(v)
+}
+
+func notBig(v: float) => string {
+    return if v == -inf then '-inf' else notInf(v)
+}
+
+func notInf(v: float) => string {
+    return if v == 0.0 then zero(v) else 'finite'
+}
+
+func zero(v: float) => string {
+    return if 1.0 / v < 0.0 then '-0.0' else '+0.0'
+}
+/// Two writings of one sum. `original` is what the source says; `folded` is what a rule that
+/// combines the coefficients writes. With same-sign coefficients that rule needs only
+/// `reassociate` (properties, section 7), and the claim under test is that the two writings give
+/// the same special value in the same place, bit for bit -- not equal within some error.
+func original(x: float) => float {
+    return x * 1.5 + x * 2.5
+}
+
+func folded(x: float) => float {
+    return x * 4.0
+}
+
+func main() sync {
+    let negzero = -0.0
+    println(cls(original(nan)), cls(folded(nan)))
+    println(cls(original(inf)), cls(folded(inf)))
+    println(cls(original(-inf)), cls(folded(-inf)))
+    println(cls(original(negzero)), cls(folded(negzero)))
+}

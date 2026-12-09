@@ -1,0 +1,40 @@
+import { inf, nan, is_nan } from math
+
+/// The class of a float as one word. The words are compared, not the numbers, so `-0.0` and `+0.0`
+/// do not answer the same and a NaN answers for itself.
+func cls(v: float) => string {
+    return if is_nan(v) then 'nan' else finite(v)
+}
+
+func finite(v: float) => string {
+    return if v == inf then '+inf' else notBig(v)
+}
+
+func notBig(v: float) => string {
+    return if v == -inf then '-inf' else notInf(v)
+}
+
+func notInf(v: float) => string {
+    return if v == 0.0 then zero(v) else 'finite'
+}
+
+func zero(v: float) => string {
+    return if 1.0 / v < 0.0 then '-0.0' else '+0.0'
+}
+/// The negative control: the same two-writings comparison on a form whose rewrite *does* change a
+/// special value. Mixed-sign coefficients cancel, and the fold gives `-0.0` where the original
+/// gives `+0.0` -- which is exactly why the rule that rewrites this form also carries
+/// `no_signed_zeros` (properties, section 7). A propagation check that cannot report this pair is
+/// not looking at the sign of zero at all.
+func original(x: float) => float {
+    return x * 1.0 + x * -1.0
+}
+
+func folded(x: float) => float {
+    return x * 0.0
+}
+
+func main() sync {
+    let negzero = -0.0
+    println(cls(original(negzero)), cls(folded(negzero)))
+}
