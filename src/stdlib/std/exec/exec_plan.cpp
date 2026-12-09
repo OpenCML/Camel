@@ -20,6 +20,7 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/facts/control_regions.h"
+#include "camel/facts/registration.h"
 #include "camel/graph/graph_view.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/control_regions.h"
@@ -2214,79 +2215,83 @@ namespace {
 /// `core.execPlan`'s.
 constexpr std::string_view kExecPlanKey = "std.execPlan";
 
-/// The registration, made while the program loads -- the moment and the way a pass's C++
-/// implementation is registered from the file that implements it (execute/pass/registration.h).
-/// `execPlanKind` below looks the kind up and never registers it, so a tree in which this object is
-/// gone is a tree with no such kind, and a reader there says so instead of computing a plan.
-/// Nothing names the id: it is kept for what registering it does.
-[[maybe_unused]] const facts::KindId kExecPlanKind = facts::registerKind(
-    facts::KindInfo{
-        .key        = std::string(kExecPlanKey),
-        .owner      = "std",
-        .version    = 1,
-        .payload    = typeid(ExecPlan),
-        .cls        = facts::Class::Derived,
-        .scope      = facts::Scope::Graph,
-        .dependence = facts::Dependence::Anchors,
-        .merges     = false,
-        .monotone   = false,
-        .perObject  = true,
-        .compute    = [](std::span<const facts::Anchor> anchors, const facts::GraphAccess &access,
-                         facts::ReadLog &) -> std::shared_ptr<const void> {
-            if (anchors.size() != 1 || anchors[0].graph == nullptr ||
-                anchors[0].node != facts::kWholeGraph) {
-                return nullptr;
-            }
-            // A plan is about a frozen graph version. An editing session's draft has none, and the
-            // answer there is that there is no fact -- not a plan built from something else.
-            const auto *frozen = dynamic_cast<const GCGraph *>(anchors[0].graph);
-            if (frozen == nullptr) {
-                return nullptr;
-            }
-            if (!frozen->executable()) [[unlikely]] {
-                throw std::logic_error(
-                    "Graph '" + frozen->name() +
-                    "' has values with several writings: it has no execution plan "
-                    "until they are extracted.");
-            }
-            const camel::profile::PhaseScope timed("exec:plan");
-            // A packed call's `var` part is the caller's place, and which part that is comes from
-            // the callee's function type. The computation is anchored on this graph and reaches the
-            // callee through the store's own resolver (facts.h, GraphAccess::callee): reading it
-            // out of a program here would be a second way of answering one question.
-            const CalleeGraphOf calleeOf =
-                [&access](const GCGraph &graph, gc_node_ref_t call) -> const GCGraph    *{
-                if (!access.callee) {
+} // namespace
+
+/// The registration, written with the macro every other kind is written with: the table `std`
+/// generates declares this accessor and calls it, so the kind is registered when
+/// `camel_install_std()` walks that table and not while the library loads. `execPlanFactKind` is
+/// named apart from the kernel's `camel::runtime::execPlanKind()` (the store's reader), which keeps
+/// the id this registration returns.
+///
+/// The expression inside is the type-erased registration because this kind needs two things the
+/// templated form `Kind<T>` cannot say: `perObject` -- a plan holds pointers into the graph object
+/// it was built from, so it goes with the object and does not move to the version that is still
+/// there -- and `equal`, which is `samePlanAs` and not an `operator==` on `ExecPlan`.
+CAMEL_FACT_KIND(
+    camel::runtime, execPlanFactKind,
+    ::camel::facts::registerKind(
+        ::camel::facts::KindInfo{
+            .key        = std::string(kExecPlanKey),
+            .owner      = "std",
+            .version    = 1,
+            .payload    = typeid(ExecPlan),
+            .cls        = facts::Class::Derived,
+            .scope      = facts::Scope::Graph,
+            .dependence = facts::Dependence::Anchors,
+            .merges     = false,
+            .monotone   = false,
+            .perObject  = true,
+            .compute = [](std::span<const facts::Anchor> anchors, const facts::GraphAccess &access,
+                          facts::ReadLog &) -> std::shared_ptr<const void> {
+                if (anchors.size() != 1 || anchors[0].graph == nullptr ||
+                    anchors[0].node != facts::kWholeGraph) {
                     return nullptr;
                 }
-                return dynamic_cast<const GCGraph *>(access.callee(graph, call));
-            };
-            std::unique_ptr<ExecPlan> built = buildExecPlan(*frozen, calleeOf);
-            return std::shared_ptr<const void>(std::move(built));
-        },
-        .merge = {},
-        .equal =
-            [](const void *left, const void *right) {
-                return samePlanAs(
-                    *static_cast<const ExecPlan *>(left),
-                    *static_cast<const ExecPlan *>(right));
+                // A plan is about a frozen graph version. An editing session's draft has none, and
+                // the answer there is that there is no fact -- not a plan built from something
+                // else.
+                const auto *frozen = dynamic_cast<const GCGraph *>(anchors[0].graph);
+                if (frozen == nullptr) {
+                    return nullptr;
+                }
+                if (!frozen->executable()) [[unlikely]] {
+                    throw std::logic_error(
+                        "Graph '" + frozen->name() +
+                        "' has values with several writings: it has no execution plan "
+                        "until they are extracted.");
+                }
+                const camel::profile::PhaseScope timed("exec:plan");
+                // A packed call's `var` part is the caller's place, and which part that is comes
+                // from the callee's function type. The computation is anchored on this graph and
+                // reaches the callee through the store's own resolver (facts.h,
+                // GraphAccess::callee): reading it out of a program here would be a second way of
+                // answering one question.
+                const CalleeGraphOf calleeOf =
+                    [&access](const GCGraph &graph, gc_node_ref_t call) -> const GCGraph * {
+                    if (!access.callee) {
+                        return nullptr;
+                    }
+                    return dynamic_cast<const GCGraph *>(access.callee(graph, call));
+                };
+                std::unique_ptr<ExecPlan> built = buildExecPlan(*frozen, calleeOf);
+                return std::shared_ptr<const void>(std::move(built));
             },
-        .print =
-            [](const void *value) {
-                const auto &plan = *static_cast<const ExecPlan *>(value);
-                return std::format("{} step(s), {} loop(s)", plan.topo.size(), plan.loops.size());
-            },
-    });
-
-/// The id, installed where the kernel reads it back: the reader of a plan is the kernel's
-/// (camel/runtime/exec_plan_store.h), so this module states which kind it is to find. The key stays
-/// here: the kernel never asks for `std.execPlan` by name.
-[[maybe_unused]] const bool execPlanKindInstalled = [] {
-    camel::runtime::setExecPlanKind(kExecPlanKind);
-    return true;
-}();
-
-} // namespace
+            .merge = {},
+            .equal =
+                [](const void *left, const void *right) {
+                    return samePlanAs(
+                        *static_cast<const ExecPlan *>(left),
+                        *static_cast<const ExecPlan *>(right));
+                },
+            .print =
+                [](const void *value) {
+                    const auto &plan = *static_cast<const ExecPlan *>(value);
+                    return std::format(
+                        "{} step(s), {} loop(s)",
+                        plan.topo.size(),
+                        plan.loops.size());
+                },
+        }));
 
 void rebuildLoopTablesForTests(const GCGraph &graph, ExecPlan &plan) {
     // What buildLoopTables appends to, given back first: the tables are a function of the order, so

@@ -17,6 +17,8 @@
 
 #include "camel/core/context/context.h"
 
+#include "camel/facts/facts.h"
+
 namespace camel::graph_callers {
 
 // The function each CAMEL_GRAPH_CALLER of this table defines.
@@ -52,6 +54,12 @@ void camelPassCallOperator_passCall(); // src/stdlib/std/exec/pass_call_operator
 
 } // namespace camel::pass_call_operators
 
+// The accessor each CAMEL_FACT_KIND of this table defines, declared in the namespace its code
+// lives in: the registration runs when the install entry calls it, not while the library loads.
+namespace camel::runtime {
+::camel::facts::KindId execPlanFactKind(); // src/stdlib/std/exec/exec_plan.cpp
+} // namespace camel::runtime
+
 namespace camel::registrations::std {
 
 /// The number of graph callers this table carries.
@@ -83,5 +91,12 @@ constexpr ::std::size_t passCallOperatorCount() { return 1; }
 /// Hands the pass call operator over, and returns how many this table carried. Called from
 /// camel_install_std(); nothing here registers while the library loads.
 ::std::size_t installPassCallOperators();
+
+/// The number of fact kinds this table carries.
+constexpr ::std::size_t factKindCount() { return 1; }
+
+/// Registers every fact kind this table carries, in the order the macros are written, and returns how
+/// many that was. Called from camel_install_std(); nothing here registers while the library loads.
+::std::size_t installFactKinds();
 
 } // namespace camel::registrations::std

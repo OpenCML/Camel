@@ -37,4 +37,9 @@ namespace camel::registrations::std {
     return passCallOperatorCount();
 }
 
+::std::size_t installFactKinds() {
+    ::camel::runtime::execPlanFactKind();
+    return factKindCount();
+}
+
 } // namespace camel::registrations::std
