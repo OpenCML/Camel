@@ -74,16 +74,16 @@ let hit = (each for x in xs->stream if p(x) do x)->first    // 下标最小的�
 
 对一个数组直接取 `->first`，意思是先算出整个数组再取第一个，所有的轮都会执行；想提前停，就让序列是流（`->stream`）。
 
-## 按到达的先后：`by arrival`
+## 按到达的先后：`each arrived`
 
 默认的结果按位置编号，第 k 轮的值排第 k，结果确定。想让"谁先算完谁排前"，要在 `each` 的头上显式写出来：
 
 ```camel
 // 同时问几个模型，谁先答谁在前
-let replies = each for m in models->stream by arrival do ask(m, question)
+let replies = each arrived for m in models->stream do ask(m, question)
 
 // 最先回答的那一个
-let fastest = (each for m in models->stream by arrival do ask(m, question))->first
+let fastest = (each arrived for m in models->stream do ask(m, question))->first
 ```
 
 这是唯一让 `each` 的结果随调度变化的写法，所以必须写在头上。库函数 `first_of`（最先完成的一轮）与 `merge`（把几条流按到达顺序并成一条）就是这样写的。`by` 后面也可以跟一个键，按键分组：同一个键里的先后不变，不同键之间的先后放开，用来表达"每个用户一条子流"之类的并行。

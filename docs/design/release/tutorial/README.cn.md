@@ -16,7 +16,7 @@
 | 6 | [重复：`loop` 与 `each`](06_repetition.cn.md) | 重复的值是各轮的值按位置排成的序列；`loop` 的状态；`each` 的并行；怎么选 |
 | 7 | [结构体、元组、`enum`、映射与集合](07_structs_and_enums.cn.md) | 把几个值组成一个值；`enum` 与 `match`；`==` 比内容 |
 | 8 | [缺失、错误与故障](08_missing_and_errors.cn.md) | `T?` 与 `T!`；`??`、`!!`、`->`；故障；`x!`；`try` |
-| 9 | [流](09_streams.cn.md) | `T..`；无限序列；生成器；`->stream`、`->collect`、`->first`；`by arrival` |
+| 9 | [流](09_streams.cn.md) | `T..`；无限序列；生成器；`->stream`、`->collect`、`->first`；`each arrived` |
 | 10 | [效应、资源与 `sync`](10_effects_and_order.cn.md) | 读是依赖、写是效应；`sync`；`uses` 与 `pure`；`Ref`；`atomic` |
 | 11 | [模块与库](11_modules_and_libraries.cn.md) | 文件即模块；导入与导出；标准库；一个词频统计小工具 |
 | 12 | [图与遍入门](12_graphs_and_passes.cn.md) | 遍与流水线；改写规则；事实；图原生意味着什么 |

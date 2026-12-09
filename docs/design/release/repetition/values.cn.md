@@ -38,12 +38,12 @@
 
 要惰性地处理一个数组，在迭代空间上写 `->stream`（原则 5.4），重复就交出流；要从流得到数组，在后面写 `->collect`。流进不了值的位置，数组可以进流的位置（原则 5.4）。这就是"序列函数的输出跟着输入走"，落在重复本身上，所以库函数各只有一份定义。
 
-### 3.4 按到达编号：`by arrival`
+### 3.4 按到达编号：`each arrived`
 
-`each` 头上的 `by` 说结果怎样组织：不写就是按位置；`by 键` 是按键分组（原则 5.4）；`by arrival` 是按到达——序列的第 k 位是第 k 个完成的那一轮的值。这是唯一让 `each` 的结果随调度变的写法，所以必须写在头上；`merge`、"谁先回来先处理谁"用它。`arrival` 只在 `by` 后面有这个意思。
+`each` 默认按位置编号。写成 `each arrived for …`，序列的第 k 位是第 k 个完成的那一轮的值：这是唯一让 `each` 的结果随调度变的写法，所以写在构造自己的头上，一眼可见；它只改编号，不改形状。`merge`、"谁先回来先处理谁"用它。`by 键` 照旧是按键分组（原则 5.4），两者是不同的修饰，可以同时写。
 
 ```camel
-let replies = each for m in models->stream by arrival do ask(m, q)    // 谁先答谁在前
+let replies = each arrived for m in models->stream do ask(m, q)    // 谁先答谁在前
 ```
 
 ### 3.5 取第一个：`->first`
@@ -52,7 +52,7 @@ let replies = each for m in models->stream by arrival do ask(m, q)    // 谁先�
 
 ```camel
 let hit    = (each for x in xs->stream if p(x) do x)->first                // 下标最小的命中
-let winner = (each for m in models->stream by arrival do ask(m, q))->first // 最先完成的一轮
+let winner = (each arrived for m in models->stream do ask(m, q))->first // 最先完成的一轮
 ```
 
 序列为空时 `first` 交出 `null`，值是 `T?`。故障照常：按位置时，第一个命中之前的某一轮出了故障，那个位置上就是故障，取到的就是它；按到达时，先到的故障先被取到。
@@ -98,7 +98,7 @@ let lazy   = each for x in xs->stream do f(x)                    // 数组当流
 - `scan` 是 `loop acc = init for x in xs do f(acc, x)`；
 - `fold` 是 `(loop acc = init for x in xs->stream do f(acc, x))->last`，零轮时是 `init`：内部把输入当流遍历，全程只有一个状态在流动，不存序列；
 - `foreach` 是 `loop for x in xs do f(x)`；
-- `find` 是 `(each for x in xs->stream if p(x) do x)->first`，`any` 是 `find` 不为空，`all` 是找不到反例；`first_of` 是 `(each for x in xs->stream by arrival do f(x))->first`；`merge` 是对几条流 `by arrival` 的 `each`：内部都把输入当流遍历，命中即停由语义保证；
+- `find` 是 `(each for x in xs->stream if p(x) do x)->first`，`any` 是 `find` 不为空，`all` 是找不到反例；`first_of` 是 `(each arrived for x in xs->stream do f(x))->first`；`merge` 是对几条流的 `each arrived`：内部都把输入当流遍历，命中即停由语义保证；
 - `pairwise_fold`、`pairwise_scan` 是 `loop` 逐层、`each` 做层内各对。
 
 `map`、`filter` 的元素函数不要求纯：`each` 是程序对"各轮不定先后"的声明，各轮访问同一资源时可以交错，每次访问原子，要连成整体写 `do atomic`（原则 3.3、3.6）。

@@ -8,7 +8,7 @@
 2. **重复的值是各轮的值按位置排成的序列**；体的值是 `void` 时，重复的值是 `void`。第 k 位是第 k 轮的值。
 3. **每一轮只有一个值，就是体的值。** 重复交出的值只来自它自己这一层：没有越层的 `yield`，`return` 只决定当前块的值，`sync` 不向内继承。
 4. **交付跟着迭代空间走**：迭代空间是数组、有限范围、字符串、映射，交出数组；是流、没有终点的范围，或只有 `while` 没有 `for`，交出流（第 5 节）。
-5. **结果默认确定**：不确定只出现在程序明写的地方（`each` 的轮间先后，`by arrival`）。
+5. **结果默认确定**：不确定只出现在程序明写的地方（`each` 的轮间先后，`each arrived`）。
 6. 没有内置的重复算子，也没有回调后端的算子；库里的重复全部用这两个表达式与普通递归写成（第 10 节）。
 
 ## 2. `loop`
@@ -116,21 +116,21 @@ let ws   = lines->map<f>->collect                    // 流收成数组
 
 ## 6. `by`：结果怎样组织
 
-`each` 头上的 `by` 说结果怎样组织：不写是按位置；`by arrival` 是按到达；`by 键` 是按键分组。
+`each` 默认按位置编号；`each arrived` 按到达编号（只改编号，不改形状）；`by 键` 是按键分组。两种修饰各管一件事，可以同时写。
 
 ### 6.1 按位置
 
 默认。序列的第 k 位是第 k 轮的值，由轮次的下标决定，与哪一轮先算完无关。位置是数据，不是时间。
 
-### 6.2 按到达：`by arrival`
+### 6.2 按到达：`each arrived`
 
 序列的第 k 位是第 k 个**完成**的那一轮的值。这是唯一让 `each` 的结果随调度变化的写法，所以必须写在头上；`arrival` 只在 `by` 后面有这个意思。`merge`、"谁先回来先处理谁"用它。
 
 ```camel
-let replies = each for m in models->stream by arrival do ask(m, q)    // 谁先答谁在前
+let replies = each arrived for m in models->stream do ask(m, q)    // 谁先答谁在前
 ```
 
-顺序执行的后端按下标逐轮跑，交出下标顺序，这是 `by arrival` 的一个合法结果。
+顺序执行的后端按下标逐轮跑，交出下标顺序，这是 `each arrived` 的一个合法结果。
 
 ### 6.3 按键分组：`by 键`
 
@@ -152,7 +152,7 @@ each for ({ id: k, amount: a }, { order_id: k, paid: p }) in (orders, payments) 
 
 ```camel
 let hit    = (each for x in xs->stream if p(x) do x)->first                  // 下标最小的命中
-let winner = (each for m in models->stream by arrival do ask(m, q))->first   // 最先完成的一轮
+let winner = (each arrived for m in models->stream do ask(m, q))->first   // 最先完成的一轮
 ```
 
 - 按位置的第一个是下标最小的命中，按到达的第一个是最先完成的一轮。
@@ -191,8 +191,8 @@ let winner = (each for m in models->stream by arrival do ask(m, q))->first   // 
 | `foreach` | `loop for x in xs do f(x)` |
 | `find` | `(each for x in xs->stream if p(x) do x)->first` |
 | `any`、`all` | `find` 不为空；找不到反例 |
-| `first_of` | `(each for x in xs->stream by arrival do f(x))->first` |
-| `merge` | 对几条流 `by arrival` 的 `each`，输出的顺序随到达而变 |
+| `first_of` | `(each arrived for x in xs->stream do f(x))->first` |
+| `merge` | 对几条流的 `each arrived`，输出的顺序随到达而变 |
 | `pairwise_fold`、`pairwise_scan` | `loop` 逐层、`each` 做层内各对 |
 
 - 数组版与流版是同一份定义：数组进数组出、流进流出由第 5 节给出。`find`、`any`、`all`、`first_of`、`merge` 把输入当流遍历，命中即停由语义保证，不依赖优化。
