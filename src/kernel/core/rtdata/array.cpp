@@ -966,6 +966,10 @@ void Array::reallocateSlots(size_t newCapacity, const type::ArrayType *arrayType
     if (newCapacity <= kInlineSlots) {
         if (fixedArray_ != nullptr && size_ > 0) {
             std::memcpy(inlineData_, dataPtr_, size_ * sizeof(slot_t));
+            camel::profile::arrayCopy(
+                camel::profile::ArrayCopySite::GrowSlots,
+                size_,
+                size_ * sizeof(slot_t));
         }
         fixedArray_ = nullptr;
         dataPtr_    = reinterpret_cast<std::byte *>(inlineData_);
@@ -975,6 +979,10 @@ void Array::reallocateSlots(size_t newCapacity, const type::ArrayType *arrayType
     FixedArray *newArray = FixedArray::create(newCapacity, *allocator_);
     if (size_ > 0) {
         std::memcpy(newArray->data(), dataPtr_, size_ * sizeof(slot_t));
+        camel::profile::arrayCopy(
+            camel::profile::ArrayCopySite::GrowSlots,
+            size_,
+            size_ * sizeof(slot_t));
     }
     fixedArray_ = newArray;
     dataPtr_    = reinterpret_cast<std::byte *>(newArray->data());
@@ -992,6 +1000,7 @@ void Array::growCompact(uint64_t newCapacity) {
         const size_t used = byteSize();
         if (used > 0) {
             std::memcpy(block->data(), dataPtr_, used);
+            camel::profile::arrayCopy(camel::profile::ArrayCopySite::GrowBlock, numel_, used);
         }
         block_   = block;
         dataPtr_  = block->data();
@@ -1002,7 +1011,14 @@ void Array::growCompact(uint64_t newCapacity) {
         return;
     }
     if (block_->unique() && offset_ == 0 && !view_) {
+        // `Block::grow` reallocates and moves the payload when the new size does not fit, which is
+        // the growth copy a collecting loop pays for; the element count here is this array's,
+        // because the block does not know it.
+        const size_t before = block_->capacity();
         block_->grow(newBytes);
+        if (newBytes > before) {
+            camel::profile::arrayCopy(camel::profile::ArrayCopySite::BlockGrow, numel_, byteSize());
+        }
         dataPtr_  = block_->data();
         capacity_ = newCapacity;
         noteBlockHeld(block_);
@@ -1014,6 +1030,7 @@ void Array::growCompact(uint64_t newCapacity) {
     const size_t used = byteSize();
     if (used > 0) {
         std::memcpy(block->data(), dataPtr_, used);
+        camel::profile::arrayCopy(camel::profile::ArrayCopySite::GrowBlock, numel_, used);
     }
     Block *old = block_;
     block_     = block;
@@ -1072,6 +1089,10 @@ Array::Block *Array::reusableBlock(size_t newBytes) {
     const size_t used = std::min(byteSize(), newBytes);
     if (used > 0 && dataPtr_ != nullptr) {
         std::memcpy(block->data(), dataPtr_, used);
+        camel::profile::arrayCopy(
+            camel::profile::ArrayCopySite::ReuseBlock,
+            elementSize_ == 0 ? 0 : used / elementSize_,
+            used);
     }
     return block;
 }
@@ -1125,6 +1146,7 @@ void Array::ensureBlock() {
     Block *block     = camel::core::mm::Block::create(bytes);
     if (bytes > 0) {
         std::memcpy(block->data(), dataPtr_, bytes);
+        camel::profile::arrayCopy(camel::profile::ArrayCopySite::EnsureBlock, numel_, bytes);
     }
     block_   = block;
     dataPtr_  = block->data();
@@ -1161,6 +1183,10 @@ Array *Array::shareForSecondName(camel::core::mm::IAllocator &allocator) {
         Array *second = createCompact(allocator, elemType_, extents, nullptr, 0, false, false);
         if (numel_ > 0) {
             std::memcpy(second->dataPtr_, dataPtr_, byteSize());
+            camel::profile::arrayCopy(
+                camel::profile::ArrayCopySite::SecondName,
+                numel_,
+                byteSize());
         }
         return second;
     }
@@ -1352,6 +1378,7 @@ rtdata::Object *Array::clone(
                 false);
             if (byteCount > 0) {
                 std::memcpy(copy->dataPtr_, bytes.data(), byteCount);
+                camel::profile::arrayCopy(camel::profile::ArrayCopySite::Clone, numel_, byteCount);
             }
             return copy;
         }
@@ -1360,6 +1387,7 @@ rtdata::Object *Array::clone(
             false);
         if (byteSize() > 0) {
             std::memcpy(copy->dataPtr_, dataPtr_, byteSize());
+            camel::profile::arrayCopy(camel::profile::ArrayCopySite::Clone, numel_, byteSize());
         }
         return copy;
     }
@@ -1392,6 +1420,10 @@ rtdata::Object *Array::clone(
             }
             copy->inlineData_[i] = rtdata::toSlot(stored);
         }
+        camel::profile::arrayCopy(
+            camel::profile::ArrayCopySite::Clone,
+            numel_,
+            numel_ * sizeof(slot_t));
         return copy;
     }
 
@@ -1402,6 +1434,10 @@ rtdata::Object *Array::clone(
     } else {
         std::memcpy(copy->inlineData_, dataPtr_, numel_ * sizeof(slot_t));
     }
+    camel::profile::arrayCopy(
+        camel::profile::ArrayCopySite::Clone,
+        numel_,
+        numel_ * sizeof(slot_t));
     return copy;
 }
 
