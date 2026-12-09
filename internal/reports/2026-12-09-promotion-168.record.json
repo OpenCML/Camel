@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 165,
-  "tip": "a8ba514babb11a8878ae429a8d194cf0f025da1b",
+  "promotion": 168,
+  "tip": "5402e5150a14854588d7197f92f9ebf7c2e669f6",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
-    "read": "all",
-    "why": "all (because src/stdlib/std/fvm/include/camel/jit/x64_encoder.h (fvm), src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp (fvm), src/stdlib/std/fvm/jit/backend/x64/x64_backend.h (fvm), src/stdlib/std/fvm/jit/mir/mir_encode.h (fvm), src/stdlib/jit/src/module.cpp (jit), src/stdlib/std/prl/taskflow.cpp (prl) and 8 more changed)",
-    "note": "1119 entries of the fast layer declare more than one back end (3785 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1119,
-    "copies": 3785,
+    "read": "fvm",
+    "why": "default (fvm)",
+    "note": "1123 entries of the fast layer declare more than one back end (3801 copies); the reading names fvm, so the other copies are not read",
+    "entries_declaring_more_than_one": 1123,
+    "copies": 3801,
     "names": [
       "fvm",
       "inline_fvm",
@@ -193,6 +193,7 @@
       "test/plans/feat/consistency/values.plan.toml",
       "test/plans/feat/docs_headers.plan.toml",
       "test/plans/feat/effects/commit_tier_inplace.plan.toml",
+      "test/plans/feat/effects/function_value_clause.plan.toml",
       "test/plans/feat/effects/masking_transition.plan.toml",
       "test/plans/feat/format/comments.plan.toml",
       "test/plans/feat/format/core.plan.toml",
@@ -477,294 +478,72 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 449,
-    "hash": "7591d82a507fe6fcb940f563c8060bc1ffbcfac90d374fa194419cca6c83bcc1"
+    "count": 450,
+    "hash": "4a5fc3494aa9cb1cb1c8a088518d088415ced753c75a0356f6688f4f3637f8c2"
   },
   "jobs": 8,
-  "measured_at": "2026-12-09T10:22:21.041Z",
+  "measured_at": "2026-12-09T12:33:36.540Z",
   "readings": {
-    "total": 8180,
-    "pass": 7988,
-    "fail": 113,
-    "skip": 73,
-    "known": 5,
-    "crashed": 0,
-    "hung": 0,
-    "load_induced": 0,
-    "unmeasured": 1
+    "total": 5536,
+    "pass": 5408,
+    "fail": 75,
+    "skip": 50,
+    "known": 3
   },
   "comparison": {
-    "against": "2026-12-09-promotion-164-reds.tsv",
-    "new_reds": 21,
+    "against": "2026-12-09-promotion-167-reds.tsv",
+    "new_reds": 5,
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [
-      "benchmarks.smoke benchmarks.rq3.adaptive_ode",
-      "benchmarks.smoke benchmarks.rq3.early_stop_train",
-      "benchmarks.smoke benchmarks.rq3.rnn_varlen",
-      "compile.var_param_function var_param.hot_stages_timed_permute",
-      "compile.var_param_function var_param.hot_stages_timed_queens",
-      "consistency.comprehension comprehension.graph_written_out.nvm",
-      "linear.recursion_and_calls perf_helper_smoke.jit",
-      "modules.graph reads_of_one_graph",
-      "modules.tiles resident_opaque_capture",
-      "opt.camel_inline_order_edge camel_inline.fs_copies_order",
-      "opt.commit_fault_shapes fig5_rejected_commit.mnist_anchor_unreachable",
-      "opt.pass_params declaration.guard_script",
-      "probe.lease_width lease.p1",
-      "probe.lease_width lease.p2",
-      "probe.lease_width lease.p3",
-      "probe.lease_width lease.p4",
-      "probe.lease_width lease.p5",
-      "probe.lease_width lease.p6",
-      "probe.lease_width lease.wide",
-      "tools.cli cli.arg_domains_match_the_cli",
-      "tools.selfchecks selfchecks.known_reds"
+      "compile.native_declarations native.declaration_per_result_type",
+      "compile.overloads same_signature",
+      "compile.stream stream.type_alias_identity",
+      "defun defun.stream.pull_lowered",
+      "modules.import_unused_error import.unused_function_declaration_error_is_reported"
     ],
-    "vanished_reds": 18,
-    "known_by_card": [
-      {
-        "case": "consistency.attempt attempt.library.inline_opt.jit",
-        "card": "C-1204-214"
-      },
-      {
-        "case": "consistency.attempt attempt.library.inline_opt.nvm",
-        "card": "C-1204-214"
-      },
-      {
-        "case": "consistency.attempt attempt.library.inline_opt.prl",
-        "card": "C-1204-214"
-      },
-      {
-        "case": "consistency.entering entering.fallback_chain.jit",
-        "card": "C-1204-259"
-      },
-      {
-        "case": "consistency.entering entering.fallback_chain.nvm",
-        "card": "C-1204-259"
-      },
-      {
-        "case": "consistency.entering entering.fallback_chain.prl",
-        "card": "C-1204-259"
-      },
-      {
-        "case": "consistency.entry entry.error_json.jit",
-        "card": "C-1204-260"
-      },
-      {
-        "case": "consistency.entry entry.error_json.nvm",
-        "card": "C-1204-260"
-      },
-      {
-        "case": "consistency.entry entry.error_json.prl",
-        "card": "C-1204-260"
-      },
-      {
-        "case": "modules.definitions kernels.jit",
-        "card": "C-1208-299"
-      },
-      {
-        "case": "modules.definitions kernels.nvm",
-        "card": "C-1208-299"
-      },
-      {
-        "case": "modules.definitions kernels.prl",
-        "card": "C-1208-299"
-      },
-      {
-        "case": "modules.definitions kernels_expanded.jit",
-        "card": "C-1204-280"
-      },
-      {
-        "case": "modules.definitions kernels_expanded.nvm",
-        "card": "C-1204-280"
-      },
-      {
-        "case": "modules.definitions kernels_expanded.prl",
-        "card": "C-1204-280"
-      },
-      {
-        "case": "modules.naive_in_expert_out train_step.loss.jit",
-        "card": "C-1204-281"
-      },
-      {
-        "case": "modules.naive_in_expert_out train_step.loss.nvm",
-        "card": "C-1204-281"
-      },
-      {
-        "case": "modules.std array.sort_reference",
-        "card": "task-381"
-      },
-      {
-        "case": "para.core bootstrap_medians.nvm",
-        "card": "task-381"
-      },
-      {
-        "case": "para.core bootstrap_medians.prl",
-        "card": "task-381"
-      },
-      {
-        "case": "runtime.range_function_value range_function_value.element",
-        "card": "C-1207-525"
-      },
-      {
-        "case": "runtime.timed timed.fvm",
-        "card": "C-1204-265"
-      },
-      {
-        "case": "runtime.timed timed.jit",
-        "card": "C-1204-265"
-      },
-      {
-        "case": "runtime.timed timed.nvm",
-        "card": "C-1204-265"
-      },
-      {
-        "case": "runtime.timed timed.prl",
-        "card": "C-1204-265"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-09-promotion-165-reds.tsv"
+    "vanished_reds": 37,
+    "known_by_card": [],
+    "red_names_file": "internal/reports/2026-12-09-promotion-168-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 5,
+    "count": 0,
     "run_alone": true,
     "limit_factor": 2,
     "green": [],
-    "still_red_not_timeout": [
-      {
-        "case": "para.core/bootstrap_medians.nvm",
-        "reason": "the re-run ended fail"
-      },
-      {
-        "case": "para.core/bootstrap_medians.fvm",
-        "reason": "the re-run ended fail"
-      },
-      {
-        "case": "para.core/bootstrap_medians.prl",
-        "reason": "the re-run ended fail"
-      },
-      {
-        "case": "modules.std/array.sort_reference",
-        "reason": "the re-run ended fail"
-      },
-      {
-        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual",
-        "reason": "timed out again at the doubled limit"
-      }
-    ]
+    "still_red_not_timeout": []
   },
-  "host_fate": {
-    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
-    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
-    "hung_cpu_share": 0.25,
-    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
-    "crashed": [],
-    "hung": [],
-    "load_induced": [],
-    "unmeasured": [
-      {
-        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual",
-        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
-      }
-    ]
-  },
-  "accepted_missing_cases": [
-    "feat.runtime.jit_rounds/jit_rounds.poison.jit",
-    "mm.moves/mm.moves.generational_moves.nvm",
-    "mm.moves/mm.moves.mark_sweep_moves_nothing.nvm"
-  ],
-  "accepted_missing": {
-    "count": 3,
-    "names": [
-      "feat.runtime.jit_rounds/jit_rounds.poison.jit",
-      "mm.moves/mm.moves.generational_moves.nvm",
-      "mm.moves/mm.moves.mark_sweep_moves_nothing.nvm"
-    ],
-    "sentence": "3 case(s) the previous reading had and this one does not are absent by the caller's own word (--accept-missing), not by a move or a removal the tree declares: feat.runtime.jit_rounds/jit_rounds.poison.jit, mm.moves/mm.moves.generational_moves.nvm, mm.moves/mm.moves.mark_sweep_moves_nothing.nvm"
-  },
-  "declared_removed_cases": [
-    {
-      "case": "modules.json_value/json.gc.generational.fvm",
-      "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
-    },
-    {
-      "case": "modules.json_value/json.gc.generational.nvm",
-      "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
-    },
-    {
-      "case": "modules.json_value/json.gc_macro.generational.fvm",
-      "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
-    },
-    {
-      "case": "modules.json_value/json.gc_macro.generational.nvm",
-      "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
-    },
-    {
-      "case": "prl_handoff_functional/prl.gc_stress_generational",
-      "why": "It selected a generational dimension (a young generation, a minor collection, a promotion step, or the major/minor pair); one collected space has none of them, so the dimension it varied is gone."
-    },
-    {
-      "case": "tools.grammar/grammar.scopes.real_snake",
-      "why": "the golden is a snapshot that only a tree carrying the editor extension can generate, and this tree carries no `editors/` at all, so the entry measured nothing here and its snapshot trailed the program it was taken from once that program's imports changed; it belongs to the extension's own repository, where the tool that writes it lives, and the test stays with what it measures"
-    }
-  ],
-  "red_table": "internal/reports/2026-12-09-promotion-165-reds.tsv",
-  "red_table_rows": 113,
-  "durations_file": "internal/reports/2026-12-09-promotion-165-durations.tsv",
-  "durations_on": "record/promotion-165-a8ba514babb1",
-  "next_promotion_compares_against": "internal/reports/2026-12-09-promotion-165-reds.tsv",
+  "red_table": "internal/reports/2026-12-09-promotion-168-reds.tsv",
+  "red_table_rows": 75,
+  "durations_file": "internal/reports/2026-12-09-promotion-168-durations.tsv",
+  "durations_on": "record/promotion-168-5402e5150a14",
+  "next_promotion_compares_against": "internal/reports/2026-12-09-promotion-168-reds.tsv",
   "new_red_names": [
-    "benchmarks.smoke benchmarks.rq3.adaptive_ode",
-    "benchmarks.smoke benchmarks.rq3.early_stop_train",
-    "benchmarks.smoke benchmarks.rq3.rnn_varlen",
-    "compile.var_param_function var_param.hot_stages_timed_permute",
-    "compile.var_param_function var_param.hot_stages_timed_queens",
-    "consistency.comprehension comprehension.graph_written_out.nvm",
-    "linear.recursion_and_calls perf_helper_smoke.jit",
-    "modules.graph reads_of_one_graph",
-    "modules.tiles resident_opaque_capture",
-    "opt.camel_inline_order_edge camel_inline.fs_copies_order",
-    "opt.commit_fault_shapes fig5_rejected_commit.mnist_anchor_unreachable",
-    "opt.pass_params declaration.guard_script",
-    "probe.lease_width lease.p1",
-    "probe.lease_width lease.p2",
-    "probe.lease_width lease.p3",
-    "probe.lease_width lease.p4",
-    "probe.lease_width lease.p5",
-    "probe.lease_width lease.p6",
-    "probe.lease_width lease.wide",
-    "tools.cli cli.arg_domains_match_the_cli",
-    "tools.selfchecks selfchecks.known_reds"
+    "compile.native_declarations native.declaration_per_result_type",
+    "compile.overloads same_signature",
+    "compile.stream stream.type_alias_identity",
+    "defun defun.stream.pull_lowered",
+    "modules.import_unused_error import.unused_function_declaration_error_is_reported"
   ],
   "merges_in_range": [
-    "a8ba514bab docs: the release record, the design citations, and the page that cited a removed plan",
-    "5c1e97019a generated files checked and regenerated on the merged tree",
-    "493f6e6a90 Merge lane/release-0-3-0-until-second into integration",
-    "22b519c04b generated files checked and regenerated on the merged tree",
-    "b99ec77124 Merge docs/fsh-dev into integration",
-    "e097fad952 generated files checked and regenerated on the merged tree",
-    "5061a7db1f Merge lane/release-0-3-0-value-repr-v1 into integration",
-    "54b0835336 Merge lane/release-0-3-0-s1-2-s1-9 into integration",
-    "b0f0668199 generated files checked and regenerated on the merged tree",
-    "8b74fb42e5 Merge lane/426-each-array-map into integration",
-    "08775405a8 generated files checked and regenerated on the merged tree",
-    "d95b225a49 Merge lane/misc-kind-name-table into integration",
-    "6ddb3997f8 generated files checked and regenerated on the merged tree",
-    "081bada547 Merge lane/release-0-3-0-libcamel-s2 into integration",
-    "1ac08c7d84 generated files checked and regenerated on the merged tree",
-    "57b5986154 Merge lane/release-0-3-0-s1-2-s1-9 into integration",
-    "9f11cda6ca Merge record/promotion-164-42e013fde402 into integration",
-    "7fdb38b9c9 the tree the batch pushes is checked and regenerated",
-    "70e4398f60 Merge lane/prl-item-disposition into integration",
-    "0f8d3c0a76 generated files checked and regenerated on the merged tree",
-    "d4406642c3 Merge lane/release-0-3-0-r1-readers into integration"
+    "5402e5150a generated files checked and regenerated on the merged tree",
+    "ed154a3875 Merge lane/457 into integration",
+    "4c5445d989 Merge the batch built at 2fd9a7d9bb99: lane/480-repetition-in-place, lane/154-each-block-carried-slots",
+    "0161ff0e78 Merge record/promotion-167-a42a8dac18db into integration",
+    "c1874c322d Merge the card-table row for the fvm statistics case into integration",
+    "170cda8245 the tree the batch pushes is checked and regenerated",
+    "de3dda7924 Merge lane/release-0-3-0-libcamel-registrations-test-passes into integration",
+    "d3bf749e1b Merge docsgen/number-scope into integration",
+    "7c7f9bc11b Merge docs-hist-1209 into integration",
+    "ae4db90420 Merge lane/release-0-3-0-timeout-says-nothing into integration",
+    "1ce7a21d92 generated files checked and regenerated on the merged tree",
+    "5d53f65167 Merge lane/451-default-value-sees-the-module into integration"
   ],
-  "cards_read_at": "0a1f237f857f33fb87e8151de19c923cbc876101",
+  "cards_read_at": "48850bf8dafbae0b24e03118a38163f93add7e21",
   "pushed_as": "develop",
-  "develop_before": "42e013fde402b6968fcc6ff1a31bc7e9cb2cb6a7",
-  "pushed_develop_sha": "a8ba514babb11a8878ae429a8d194cf0f025da1b",
+  "develop_before": "a42a8dac18db4c5b4419eda29fe3fc2fbf47ebe2",
+  "pushed_develop_sha": "5402e5150a14854588d7197f92f9ebf7c2e669f6",
   "published_by": "promote.mjs publish, after the measurement"
 }
