@@ -1,18 +1,18 @@
 // `time::timed` through `std::cpp`: the value is the call's own and the number is its span.
 //
 // Two readings of one program: the four back ends and the C++ that `std::cpp` writes must print
-// the same text. The value is `square(7)` = 49, and the span is a count of nanoseconds of a call
-// that only multiplies, so what the program asserts about it is that it is a count (not negative,
-// under a minute) and not what it is. `main` returns nothing, so the text is only what the program
-// prints: a `main` that returns a number has that number printed by the command line as well,
-// which a standalone program does not write.
+// the same text. The value is `square(7)` = 49, and the span is the seconds the call took, so what
+// the program asserts about it is that it is a span (not negative, under a minute) and not what it
+// is. `main` returns nothing, so the text is only what the program prints: a `main` that returns a
+// number has that number printed by the command line as well, which a standalone program does not
+// write.
 import { timed } from time
 
 func square(x: int) => int { return x * x }
 
 func main() {
-    let (r, ns) = timed(square, 7)
+    let (r, seconds) = timed(square, 7)
     print(r)
-    print(ns >= 0)
-    print(ns < 60000000000)
+    print(seconds >= 0.0)
+    print(seconds < 60.0)
 }

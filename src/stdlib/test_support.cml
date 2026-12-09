@@ -35,6 +35,13 @@ export func rendezvous(parties: int, timeout: float) => int panic
 #op('test_support:thread_count')
 export func thread_count() => int panic uses process
 
+/// The CPU time this process has used, in seconds: the time its threads spent running, not the
+/// time that passed. A test reads it around a wait to pin that the wait was held by the runtime
+/// rather than spun through by the program.
+/// @example cpu_seconds()    // 0.031
+#op('test_support:cpu_seconds')
+export func cpu_seconds() => float panic uses process
+
 /// `base * 10000 + step * 100 + mode`: the three `with` values the call ended with, the defaults of
 /// the parameters it left out among them. A native operator with a generic declaration, for the
 /// tests that pin where the names and the defaults of a call come from.

@@ -1502,6 +1502,7 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
             try {
                 // Before the bodies are let go by reportDroppedEffectsOfBodies.
                 reportUnusedFallibleValues();
+                reportUnusedWaits();
                 reportEffectfulConditions();
                 // Before the bodies are let go, like reportDroppedEffectsOfBodies below.
                 checkInferredResources();

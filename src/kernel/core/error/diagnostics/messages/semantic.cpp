@@ -2173,6 +2173,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
                 "The list names the resources the block locks; a resource nothing in the block touches is locked for no reason. Remove it from the list, or write the access that was meant.",
             },
         },
+        {
+            SemanticDiag::UnusedWait,
+            {
+                "UnusedWait",
+                "This wait is used by nothing: no value reads the moment it gives, and it is not a statement of a 'sync' block.",
+                "A wait is used in one of two ways: a value reads the moment it gives, or the wait is a statement of a 'sync' block, where the statements after it run after it. A wait that is neither is not executed (design principles 3.3). Remove it, or use it: bind what it gives, or write it in a 'sync' block.",
+            },
+        },
     };
     return infoMap;
 }

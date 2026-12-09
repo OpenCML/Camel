@@ -1,5 +1,5 @@
 import { set_terminal_raw_mode, has_input, get_char, clear_input_buffer } from io
-import { sleep } from process
+import { sleep } from time
 
 // Map size
 let WIDTH = 20

@@ -1787,6 +1787,77 @@ void Builder::reportUnusedFallibleValues() {
     }
 }
 
+void Builder::reportUnusedWaits() {
+    // Design principles 3.3 and the timing section of the execution model
+    // (docs/language/04_execution_model.md): a wait is used by the moment it gives -- a value reads
+    // it -- or by standing in a `sync` block, whose statements run after it. A wait that is neither
+    // is not executed, and this report is the compiler's warning about it.
+    //
+    // The primitive a wait is written with is an operator whose record says its result arrives
+    // later (`sem::OperatorSemantics::arrivesLater`): `time:until` is it today, and the `time`
+    // functions a program waits with (`sleep`, `ticks`, `with_timeout`) are library functions
+    // written on top of it, so a call of one of those is a use of the wait its body holds and
+    // nothing here names them. The fact is asked of the operator's record, not of its name: an
+    // operator nobody declared keeps `arrivesLater` false, the conservative reading.
+    auto sourceContext = context_ ? context_->sourceContext() : nullptr;
+    // The entry function, when it declares no return type: what its body ends with is not the
+    // result of the program (design principles 9.8), so nothing takes that either -- the same
+    // reading reportUnusedFallibleValues makes of the same body.
+    DraftGraphBuilder *undeclaredMain = nullptr;
+    if (context_ && module_ && context_->mainModule() == module_) {
+        if (auto mains = graphsAt("main");
+            mains.has_value() && !mains.value()->empty() &&
+            inferredExitGraphs_.contains(unitGraphKeyOf(mains.value()->front()))) {
+            undeclaredMain = mains.value()->front().get();
+        }
+    }
+    for (const compile_graph_ptr_t &graph : unit_->builtBodies) {
+        auto &draft = graph->transaction().edit();
+        if (draft.exitNode() == runtime::kInvalidNodeRef) {
+            continue; // the body did not build (an error was reported)
+        }
+        const auto isExit = [&](draft_node_ref_t id) {
+            return id == draft.exitNode() || id == draft.outputNode() || id == draft.returnNode();
+        };
+        // Whether what a body ends with is the function's result: a value the caller reads is a use
+        // of the wait that gives it, and a body that gives `void` -- or `main`, whose body's value
+        // is not the program's result -- hands nothing on.
+        const bool bodyGivesAValue = graph.get() != undeclaredMain &&
+                                     graph->funcType() != nullptr &&
+                                     !isVoidGraphExitType(graph->funcType()->exitType());
+        for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+            if (!draft.alive(id)) {
+                continue;
+            }
+            node_handle_t node = draft.ref(id);
+            if (!nodeIsKind(node, runtime::GCNodeKind::Oper)) {
+                continue; // not an operator, and a wait is one
+            }
+            const oper_idx_ptr_t *op = graph->operTarget(node);
+            if (op == nullptr ||
+                !camel::core::OperatorTable::instance().arrivesLater((*op)->uri())) {
+                continue;
+            }
+            if (isExit(id) && bodyGivesAValue) {
+                continue; // the moment is the body's result, and the caller reads it
+            }
+            if (!draft.normUsersOf(id).empty() || !draft.withUsersOf(id).empty()) {
+                continue; // a value reads the moment
+            }
+            // "Ordered" here means a statement of a `sync` block: the edge that says so is a sync
+            // edge (reportUnusedFallibleValues reads the same edge).
+            if (!draft.syncUsersOf(id).empty()) {
+                continue;
+            }
+            camel::source::origin_id_t origin = nodeDraftOf(node)->nodeOrigin(nodeIdOf(node));
+            if (origin == camel::source::kInvalidOriginId && sourceContext) {
+                origin = graphOriginOf(graph);
+            }
+            diags_->of(SemanticDiag::UnusedWait).atOrigin(origin).commit();
+        }
+    }
+}
+
 void Builder::rejectNameWithoutValue(
     node_handle_t node, const std::string &name, const GCT::node_ptr_t &origin) {
     if (!isDrefNode(node)) {

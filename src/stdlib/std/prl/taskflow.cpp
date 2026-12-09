@@ -833,6 +833,10 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
         // Whether its kernel may leave the region, from the declaration the operator carries.
         oper.outsideRegionKernel =
             OperatorTable::instance().outsideRegionKernel(graph->nodeBodyAs<GCOperBody>(ref)->oper);
+        // Whether the result arrives later, from the same record: a fact the walk and the
+        // structured plan both read once here, at plan build, and never again.
+        oper.arrivesLater =
+            OperatorTable::instance().arrivesLater(graph->nodeBodyAs<GCOperBody>(ref)->oper);
     }
 
     // What the walk does at each node of the linear order, and -- for an operator whose function is
@@ -1096,6 +1100,21 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
     // one thread: the node-by-node evaluator does that (runLinearBody), the scopes do not.
     if (graphHasAtomicRegion(graph)) {
         throw PlanMismatch{"it has an atomic block"};
+    }
+    // A node whose result arrives later (a wait: `time:until` today) is complete only when the
+    // runtime's table takes the arrival, and a scope runs each node through to its value in place:
+    // this path cannot end a node and finish it later, so the graph is evaluated node by node,
+    // where the walk can stop at it (design principles 3.3). Which node it is comes from what the
+    // operator declares, not from its name, so the next operator with the fact refuses its own
+    // graph by the same sentence.
+    for (size_t i = 0; i < topo.size(); ++i) {
+        const gc_node_ref_t ref = topo[i];
+        if (ref >= blocks || !plan.opers[ref].arrivesLater) {
+            continue;
+        }
+        throw PlanMismatch{std::format(
+            "it has a wait (`{}`), and the structured path cannot end a node and finish it later",
+            OperatorTable::instance().uri(graph->nodeBodyAs<GCOperBody>(ref)->oper))};
     }
     std::vector<uint32_t> pos(blocks, kNo);
     for (size_t i = 0; i < topo.size(); ++i) {

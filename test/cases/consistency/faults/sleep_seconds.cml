@@ -2,7 +2,7 @@
  * sleep takes a number of seconds as a float: a fraction of a second waits and the program goes on.
  */
 
-import { sleep } from process
+import { sleep } from time
 
 func main() sync {
     println('before')

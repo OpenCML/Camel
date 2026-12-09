@@ -8,19 +8,18 @@ import { timed } from time
 
 // One repetition: how long `fn` took, printed in this repetition's line.
 //
-// The span comes from `time::timed`, which measures one call as a dependency and answers it in whole
-// nanoseconds (design principles 3.4): the clock is read around the call by the operator, on the
-// backend's own frames, so what is timed is the computation and not a trampoline around it. This
-// module therefore reads no clock of its own -- a benchmark taking its span from two `now()` moments
-// would be a second timing channel beside the operator's, and a span taken as the difference of two
-// moments loses exactly the resolution it is asked for.
-func measure(fn: () => void, label: int) => float sync {
-    // `timed` runs a function of one argument; `fn` takes none, so the repetition's call is wrapped
-    // once. The wrapper adds the call it was written as and nothing else, so the number means what
-    // it meant before.
-    let call = func (u: int) => void { fn() }
-    let (_, nanoseconds) = timed(call, 0)
-    let duration = float(nanoseconds) / 1000000000.0
+// The span comes from `time::timed`, which measures one call and answers the span in seconds
+// (design principles 3.4): the call through its parameter is one write of the clock, ordered with
+// the two `now()` reads around it, so what is timed is the computation and not an observation
+// beside it. This module therefore reads no clock of its own: a benchmark taking its span from two
+// `now()` moments of its own would be a second timing channel beside `timed`'s.
+//
+// `fn` is handed to `timed` itself, and its type says it writes the clock: a signature written
+// without a resource clause is a resource variable, and a variable cannot be proved to fit the
+// clock-writing position `timed` takes its parameter at. The clause is what lets the measured
+// function be the one the clock is read around -- a wrapper around it would be timed in its place.
+func measure(fn: (() => int uses var clock), label: int) => float sync {
+    let (_, duration) = timed(fn)
     '[{:>3}] {:.6f} s'->format<label, duration>->println
     return duration
 }
@@ -37,7 +36,7 @@ func measure(fn: () => void, label: int) => float sync {
 // `perf_fib_smoke` read 121.6 ms instead of 0.043 ms on `std::prl`) and their lines come out in any
 // order. A fold's accumulator orders them.
 with <repeat: int>
-export func timeit(fn: () => void) => float[] sync {
+export func timeit(fn: (() => int uses var clock)) => float[] sync {
     if repeat <= 0 then {
         return []
     } else sync {
@@ -49,7 +48,7 @@ export func timeit(fn: () => void) => float[] sync {
 }
 
 with <repeat: int>
-export func perfms(fn: () => void) => (float, float) sync {
+export func perfms(fn: (() => int uses var clock)) => (float, float) sync {
     let results = timeit<repeat>(fn)
     
     // 计算均值和标准差

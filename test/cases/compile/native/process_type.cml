@@ -1,11 +1,11 @@
 /**
- * A string where the declaration of `process:sleep` says `int`: the call is refused at the
- * declaration's type, and the message prints the declaration's own parameter name
- * (`milliseconds`) -- the one source is `stdlib/process.cml`, not the C++ module.
+ * A string where the declaration of `process:exit` says `int`: the call is refused at the
+ * declaration's type, and the message prints the declaration's own parameter name (`code`) -- the
+ * one source is `stdlib/process.cml`, not the C++ module.
  */
 
-import { sleep } from process
+import { exit } from process
 
 func main() sync {
-    sleep('later')
+    exit('done')
 }

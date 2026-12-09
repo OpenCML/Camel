@@ -37,14 +37,12 @@ bool ProcessModule::load() {
         {
             // The process and the machine it runs on. The terminal is `io`'s.
             {"exit", false},
-            {"sleep", false},
             {"user_name", false},
             {"cpu_count", false},
         });
-    // What each touches (docs/design/op-semantics 8): the process and the machine. A wait is a
-    // **write** of the clock it waits on (design principles 3.3): the moment the program resumes
-    // is not the moment it paused, so the access is an effect and a statement that reads nothing
-    // still runs.
+    // What each touches (docs/design/op-semantics 8): the process and the machine. A wait is not
+    // one of them: it is `time::sleep`, a library function over `time::until`, and the clock it
+    // waits on is the one `time` writes.
     {
         using camel::core::sem::AccessMode;
         using camel::core::sem::externalAmbient;
@@ -52,7 +50,6 @@ bool ProcessModule::load() {
             "process",
             {
                 {"exit", externalAmbient("process:process", AccessMode::ReadModifyWrite)},
-                {"sleep", externalAmbient("clock", AccessMode::Write)},
                 {"user_name", externalAmbient("env", AccessMode::Read)},
                 {"cpu_count", externalAmbient("env", AccessMode::Read)},
             });

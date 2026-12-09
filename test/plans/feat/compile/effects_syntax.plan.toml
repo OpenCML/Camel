@@ -769,10 +769,11 @@ timeout_ms = 30000
 #
 # The clock is the resource whose value moves on without the program, so taking a moment from it or
 # waiting on it is a write of it rather than a read (design principles 3.3). Each place states that
-# where its own declaration lives: `now` in `src/stdlib/time.cml` (`uses var clock`), and
-# `process:sleep`, still an operator, in `externalAmbient("clock", AccessMode::Write)` at
-# src/stdlib/process/module.cpp. Two readings follow: a clause that promises a read alone is not
-# kept, and a statement of a wait runs even though no value is read.
+# where its own declaration lives: `now` and `until` in `src/stdlib/time.cml` (`uses var clock`), and
+# `time:until` in `externalAmbient("clock", AccessMode::Write)` at src/stdlib/time/module.cpp.
+# `sleep` is a library function over `until`, so a call of it is a statement whose wait is a write.
+# Two readings follow: a clause that promises a read alone is not kept, and a statement of a wait
+# runs even though no value is read.
 
 [[tests]]
 name = "clock.clause_promises_the_write"
@@ -798,7 +799,7 @@ expect_output_contains = ["clock"]
 
 [[tests]]
 name = "clock.a_wait_statement_is_kept"
-desc = "A wait written as a statement of a body that is not `sync`, with no value read: `process:sleep` is still a node of the graph, joined to it by an edge, so the wait runs."
+desc = "A wait written as a statement of a body that is not `sync`, with no value read: the call to `time::sleep` is a node of `main`, joined to it by an edge, and the document also holds the body it calls, whose `time:until` is the wait the runtime holds. `sleep` is a library function and not an operator, so the statement that must be kept is the call, and what it keeps is the wait in its own body."
 kind = "behavior"
 case = "../../../cases/effects/a_wait_statement_is_kept.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -808,12 +809,36 @@ expect_stdout_contains = ["\"format\": \"camel.gir\""]
 verify_script = '''
 ({ input, assert }) => {
   const doc = JSON.parse(input.normalized.stdout)
-  const graphs = doc.graphs.filter(g => (g.nodes || []).some(n => String(n.label).includes('process:sleep')))
-  assert(graphs.length === 1, 'the wait is not a node of the graph: ' + JSON.stringify(doc.graphs.flatMap(g => (g.nodes || []).map(n => n.label))))
+  const labels = doc.graphs.flatMap(g => (g.nodes || []).map(n => String(n.label))).join(', ')
+  const graphs = doc.graphs.filter(g => (g.nodes || []).some(n => String(n.label) === 'time::sleep'))
+  assert(graphs.length === 1, 'the call is not a node of the graph: ' + labels)
   const graph = graphs[0]
-  const wait = graph.nodes.find(n => String(n.label).includes('process:sleep'))
+  const wait = graph.nodes.find(n => String(n.label) === 'time::sleep')
   const joined = (graph.edges || []).filter(e => e.source === wait.id || e.target === wait.id)
-  assert(joined.length > 0, 'the wait stands in the graph with no edge: ' + JSON.stringify({ wait: wait.id, edges: (graph.edges || []).length }))
+  assert(joined.length > 0, 'the call stands in the graph with no edge: ' + JSON.stringify({ wait: wait.id, edges: (graph.edges || []).length }))
+  assert(labels.includes('time:until'), 'the body the call keeps is not in the document: ' + labels)
+}
+'''
+
+[[tests]]
+name = "clock.until_waits_for_its_moment"
+desc = "`until(t)` answers a moment no earlier than `t`, and the wait is held by the runtime rather than spun through by the program: while the wall clock passes the deadline the process's own CPU time barely moves (design principles 3.3, \"a wait is the clock's arrival\"). The case prints `early` -- the deadline minus the arrival, zero or below -- and `cpu`, the CPU seconds the wait took; a wait the program spun through would spend the deadline's whole 0.2 s of CPU."
+kind = "behavior"
+case = "../../../cases/effects/until_waits_for_the_clock.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["UNTIL_READING"]
+verify_script = '''
+({ input, assert }) => {
+  const line = String(input.normalized.stdout).split('\n').find(l => l.includes('UNTIL_READING'))
+  assert(line, 'the case printed no reading: ' + JSON.stringify(input.normalized.stdout))
+  const number = '([-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?)'
+  const early = new RegExp('early= ' + number).exec(line)
+  const cpu = new RegExp('cpu= ' + number).exec(line)
+  assert(early && cpu, 'the reading is not the two numbers the case prints: ' + line)
+  assert(Number(early[1]) <= 0, 'the wait ended before the moment it was given: ' + line)
+  assert(Number(cpu[1]) < 0.1, 'the wait occupied an execution unit while it waited: ' + line)
 }
 '''
 
@@ -914,3 +939,95 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout = "5\n5\n"
+# A wait the program cannot use (design principles 3.3, and the timing section of the execution
+# model): a wait is used by the moment it gives -- a value reads it -- or by standing in a `sync`
+# block, whose statements run after it. A wait that is neither is not executed, and the compiler
+# says so (`SemanticDiag::UnusedWait`).
+[[tests]]
+name = "clock.unused_wait_warns"
+desc = "`until(t)` written where nothing uses it: no value reads the moment it gives, and it is not a statement of a `sync` block, so the wait is not executed (design principles 3.3). The body gives `void`, so what it ends with is not the program's result either. The warning is on stderr and the program still builds (exit 0)."
+kind = "behavior"
+case = "../../../cases/effects/unused_wait_warns.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_diagnostic_name = "SemanticDiag::UnusedWait"
+expect_diagnostic_code = "0x031001C5"
+expect_output_contains = ["This wait is used by nothing"]
+
+[[tests]]
+name = "clock.used_wait_is_silent"
+desc = "The two uses of a wait report nothing: a value reads the moment it gives, and the wait stands in a `sync` block with a statement after it. Both waits run, so the program prints the line after the wait and then a value read from the moment itself."
+kind = "behavior"
+case = "../../../cases/effects/used_wait_is_silent.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "after the wait\ntrue\n"
+verify_script = '''
+({ input, assert }) => {
+  assert(!input.stderr.includes('UnusedWait'), 'a wait a value reads, and one a `sync` block orders, are used: ' + input.stderr)
+}
+'''
+
+[[tests]]
+name = "clock.sleep_waits_in_order"
+desc = "`sleep(d)` is `until(now() + d)`: the lines written after it in a `sync` block come out in that order, and the two moments read around the call differ by at least the `0.3` seconds it asked for. The bound is a lower one -- a loaded machine only makes the reading larger -- so a sleep that returned at once cannot pass it."
+kind = "behavior"
+case = "../../../cases/effects/sleep_waits_in_order.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+verify_script = '''
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+assert(lines.length === 3, `${lines.length} line(s): ${lines.join(' | ')}`)
+assert(lines[0] === 'before', `the first line is ${lines[0]}`)
+assert(lines[1] === 'after', `the second line is ${lines[1]}`)
+const m = lines[2].match(/^elapsed: ([0-9.]+)$/)
+assert(m, `no elapsed reading: ${lines[2]}`)
+const elapsed = parseFloat(m[1])
+assert(elapsed >= 0.3, `the sleep took ${elapsed} s, under the 0.3 s it asked for`)
+}
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "clock.sleep_is_held_not_spun"
+desc = "A sleep is a wait the runtime holds: over a `0.2` second sleep the wall clock passes the deadline while the process's own CPU time barely moves. A sleep the program spun through would spend the deadline's whole `0.2` s of CPU, so the `cpu` reading is asserted under `0.1` s and the `wall` reading at or over `0.2` s."
+kind = "behavior"
+case = "../../../cases/effects/sleep_is_held_not_spun.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+verify_script = '''
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+assert(lines.length === 2, `${lines.length} line(s): ${lines.join(' | ')}`)
+const wall = lines[0].match(/^wall: ([0-9.]+)$/)
+const cpu = lines[1].match(/^cpu: ([0-9.]+)$/)
+assert(wall && cpu, `no wall/cpu reading: ${lines.join(' | ')}`)
+assert(parseFloat(wall[1]) >= 0.2, `the sleep waited ${wall[1]} s, under the 0.2 s it asked for`)
+assert(parseFloat(cpu[1]) < 0.1, `the sleep spent ${cpu[1]} s of CPU: it was spun through, not held`)
+}
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "clock.sleep_call_is_not_an_unused_wait"
+desc = "`sleep` is a library function over the primitive, so a call of it is a use of the wait its body holds: no `UnusedWait` is reported, whether the call reads nothing or stands in a body that is not `sync`. The reading is that the program compiles with no `UnusedWait` and runs."
+kind = "behavior"
+case = "../../../cases/effects/sleep_call_is_not_an_unused_wait.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+verify_script = '''
+({ input, assert }) => {
+assert(!input.stderr.includes('UnusedWait'), 'a call of `sleep` is a use of the wait its body holds: ' + input.stderr)
+assert(!input.stderr.includes('[Error]'), 'the program did not run: ' + input.stderr)
+}
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

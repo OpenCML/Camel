@@ -2,18 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The process and the machine it runs on: waiting, ending, who runs it and how many threads it can
- * have. Durations are seconds as a `float`, like `time::now`. The terminal is `io`'s, the
- * environment `env`'s.
+ * The process and the machine it runs on: ending it, who runs it and how many threads it can have.
+ * Durations are seconds as a `float`, like `time::now`. The terminal is `io`'s, the environment
+ * `env`'s, and waiting is `time`'s (`time::sleep`, over `time::until`).
  */
-
-/// Suspends the program for the given number of seconds. The wait is on the clock, so a call is
-/// never folded away and the work of other ready nodes goes on meanwhile.
-/// @effect waits
-/// @fails fault `InvalidArgument` when seconds is negative or not a number
-/// @example sleep(0.1)
-#op('process:sleep')
-export func sleep(seconds: float) => void panic
 
 /// The process as a resource: ending it is an effect on it, and a test that reads the number of its
 /// threads (`test_support::thread_count`) reads it too.
