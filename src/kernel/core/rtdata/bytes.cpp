@@ -71,7 +71,6 @@ void BytesObject::print(std::ostream &os, const type::Type *) const {
     }
     os << ']';
 }
-void BytesObject::onMoved() {}
 void BytesObject::updateRefs(const RefRelocator &, const type::Type *) {}
 void BytesObject::finalize() noexcept {
     if (block_ != nullptr) {

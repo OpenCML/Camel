@@ -120,7 +120,7 @@ class ProofObject final : public rtdata::Object {
         return cloneImpl(allocator, type, deep);
     }
     void print(std::ostream &os, const Type *type) const override { printImpl(os, type); }
-    void onMoved() override {}
+
     void updateRefs(const rtdata::Object::RefRelocator &relocate, const Type *type) override {
         updateRefsImpl(relocate, type);
     }

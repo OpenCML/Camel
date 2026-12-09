@@ -293,7 +293,7 @@ void TaskflowGcGate::reportStats(std::ostream &os) const {
     os << std::format(
         "[taskflow] gc: pending_polls={} collections={} in_flow={} empty={} capped={} "
         "gave_up={} backoff={} wait_ms={:.1f} max_wait_ms={:.1f} collect_ms={:.1f} "
-        "heap_major={} heap_requested={} heap_deferred={} heap_elder_overflow={} rss_mb={}\n",
+        "heap_major={} heap_requested={} heap_deferred={} rss_mb={}\n",
         stats_.pendingPolls.load(),
         stats_.collections.load(),
         stats_.collectionsInFlow.load(),
@@ -307,7 +307,6 @@ void TaskflowGcGate::reportStats(std::ostream &os) const {
         heap.majorCollections,
         heap.requestedCollections,
         heap.deferredCollections,
-        heap.elderOverflowAllocations,
         residentMegabytes());
 }
 
@@ -456,7 +455,7 @@ void TaskflowGcGate::collect(ThreadState &ts, std::string_view reason) {
         if (quiet) {
             const auto collectionsSoFar = []() {
                 const auto heap = camel::core::mm::autoSpace().stats();
-                return heap.minorCollections + heap.majorCollections;
+                return heap.majorCollections;
             };
             const uint64_t before = collectionsSoFar();
             const int64_t begin   = steadyNowNs();

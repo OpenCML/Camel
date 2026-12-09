@@ -86,10 +86,6 @@ JsonValue *JsonValue::create(Kind kind, slot_t payload, mm::IAllocator &allocato
         throw std::bad_alloc();
     }
     auto *value = new (mem) JsonValue(kind, payload);
-    if (Type *payloadType = JsonValue::payloadType(kind);
-        payloadType != nullptr && payloadType->isGCTraced()) {
-        mm::writeBarrier(value, nullptr, payload, payloadType);
-    }
     return value;
 }
 

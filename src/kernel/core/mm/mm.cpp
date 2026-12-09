@@ -24,8 +24,7 @@ std::atomic<uint32_t> nativeCodeDepth{0};
 
 namespace {
 
-// --gc: what the command line chose before the allocator existed (-1: nothing).
-std::atomic<int> selectedCollectorMode{-1};
+// --gc and --spaces: what the command line chose before the allocator existed (0: the default).
 std::atomic<bool> autoSpaceCreated{false};
 
 // --gc and --spaces: the sizing and the checks the command line chose before the
@@ -106,26 +105,11 @@ size_t largeObjectGrowthPercent() {
     return percent != 0 ? percent : 400;
 }
 
-/// The collection a stress point performs, as `--gc-stress kind=...` names it.
-GenerationalAllocatorWithGC::CollectionKind collectionKindOf(AllocatorChecks::Stress stress) {
-    switch (stress) {
-    case AllocatorChecks::Stress::Minor:
-        return GenerationalAllocatorWithGC::CollectionKind::Minor;
-    case AllocatorChecks::Stress::Both:
-        return GenerationalAllocatorWithGC::CollectionKind::MinorAndMajor;
-    case AllocatorChecks::Stress::Major:
-    case AllocatorChecks::Stress::None:
-        break;
-    }
-    return GenerationalAllocatorWithGC::CollectionKind::Major;
-}
 GenerationalAllocatorWithGC::DebugConfig debugConfig() {
     GenerationalAllocatorWithGC::DebugConfig config{};
     config.stressEveryNAllocations = selectedChecks.stressEveryAllocations;
     config.stressEveryNSafepoints  = selectedChecks.stressEverySafepoints;
-    config.stressCollection        = collectionKindOf(selectedChecks.stress);
-    config.logMovements            = selectedChecks.logMoves;
-    config.poisonAtSafepoints      = selectedChecks.poison;
+    config.stressCollection        = GenerationalAllocatorWithGC::CollectionKind::Major;
     config.checkMarks              = selectedChecks.markCheck;
     config.verifyBeforeGC          = selectedChecks.verifyBefore;
     config.verifyAfterGC           = selectedChecks.verifyAfter;
@@ -136,70 +120,27 @@ const char *collectionKindName(GenerationalAllocatorWithGC::CollectionKind kind)
     switch (kind) {
     case GenerationalAllocatorWithGC::CollectionKind::None:
         return "none";
-    case GenerationalAllocatorWithGC::CollectionKind::Minor:
-        return "minor";
     case GenerationalAllocatorWithGC::CollectionKind::Major:
         return "major";
-    case GenerationalAllocatorWithGC::CollectionKind::MinorAndMajor:
-        return "minor+major";
     }
     return "unknown";
 }
 
-void maybePrintDebugConfig(
-    bool youngCopying, const GenerationalAllocatorWithGC::DebugConfig &config) {
+void maybePrintDebugConfig(const GenerationalAllocatorWithGC::DebugConfig &config) {
     if (!selectedChecks.printConfig) {
         return;
     }
-    std::cerr << "[camel] GC config:" << " youngCopying=" << (youngCopying ? "true" : "false")
+    std::cerr << "[camel] GC config:"
               << " verifyBefore=" << (config.verifyBeforeGC ? "true" : "false")
               << " verifyAfter=" << (config.verifyAfterGC ? "true" : "false")
               << " stressAlloc=" << config.stressEveryNAllocations
               << " stressSafepoint=" << config.stressEveryNSafepoints
               << " stressMode=" << collectionKindName(config.stressCollection)
-              << " logMoves=" << (config.logMovements ? "true" : "false")
-              << " poison=" << (config.poisonAtSafepoints ? "true" : "false")
               << " mark=" << (config.checkMarks ? "true" : "false") << '\n';
 }
 
 } // namespace
 
-const char *collectorModeName(CollectorMode mode) {
-    return mode == CollectorMode::Generational ? "generational" : "mark-sweep";
-}
-
-std::optional<CollectorMode> parseCollectorMode(std::string_view text) {
-    if (text == "generational" || text == "gen" || text == "1") {
-        return CollectorMode::Generational;
-    }
-    if (text == "mark-sweep" || text == "marksweep" || text == "0") {
-        return CollectorMode::MarkSweep;
-    }
-    return std::nullopt;
-}
-
-bool selectCollectorMode(CollectorMode mode) {
-    if (autoSpaceCreated.load(std::memory_order_acquire)) {
-        return false;
-    }
-    selectedCollectorMode.store(static_cast<int>(mode), std::memory_order_release);
-    return true;
-}
-
-CollectorMode collectorMode() {
-    if (autoSpaceCreated.load(std::memory_order_acquire)) {
-        return autoSpace().youngGenCopyingEnabled() ? CollectorMode::Generational
-                                                    : CollectorMode::MarkSweep;
-    }
-    // Safepoint poisoning is a mode of the moving collector, so it turns it on.
-    if (selectedChecks.poison) {
-        return CollectorMode::Generational;
-    }
-    const int selected = selectedCollectorMode.load(std::memory_order_acquire);
-    // Generational is the default (design principles 10.5: generational collection is the
-    // default once usable); --gc names the other collector.
-    return selected >= 0 ? static_cast<CollectorMode>(selected) : CollectorMode::Generational;
-}
 
 bool selectAllocatorSizing(const AllocatorSizing &sizing) {
     if (autoSpaceCreated.load(std::memory_order_acquire)) {
@@ -220,13 +161,6 @@ bool selectAllocatorChecks(const AllocatorChecks &checks) {
 }
 
 const AllocatorChecks &allocatorChecks() { return selectedChecks; }
-
-MovementStats movementStats() {
-    // The heap is laid out once and carries the counters; asking it is the only way to know what
-    // the collector did, and it takes the heap's lock for the read (gc_debug.cpp).
-    const GenerationalAllocatorWithGC::RuntimeStats stats = autoSpace().stats();
-    return MovementStats{stats.movedObjects, stats.promotedObjects};
-}
 
 bool selectBlockSpaceLimit(size_t bytes) {
     if (blockSpaceCreated.load(std::memory_order_acquire)) {
@@ -258,52 +192,21 @@ bool blockTraceEnabled() noexcept { return requestedBlockTrace.load(std::memory_
 GenerationalAllocatorWithGC &autoSpace() {
     static auto *allocator = [] {
         const auto debug = debugConfig();
-        // Safepoint poisoning is a mode of the moving collector, so it turns it on.
-        const bool youngCopying = collectorMode() == CollectorMode::Generational;
         autoSpaceCreated.store(true, std::memory_order_release);
-        // The birth space (--gc nursery_mb, default 64). Untouched pages cost nothing, so the
-        // mark-sweep collector, which does not use it, does not pay for it. The minor trigger fires
-        // at `minorGCTriggerRatio` of this size, so the birth space is also the floor under how
-        // often a minor collection happens: a few megabytes of it is a world stop every few
-        // milliseconds on a program that allocates a gigabyte a second.
-        const size_t nurseryMb = selectedSizing.nurseryMb;
-        const size_t nurseryBytes =
-            std::clamp<size_t>(nurseryMb != 0 ? nurseryMb : 64, 1, 1024) * MB;
-        // What counts as a large object (--gc large_threshold_kb). Large objects get a
-        // block of their own and never move. With mark-sweep the threshold is 4 KB. With the
-        // generational collector it is 64 KB: an object born outside the birth space is old
-        // from birth, and an array of a few thousand elements that dies young would keep
-        // every young element it points at alive until the next major collection.
+        // What counts as a large object (--gc large_threshold_kb): a payload at or above it gets
+        // a block of its own and is swept with the large-object space.
         const size_t thresholdKb = selectedSizing.largeThresholdKb;
-        const size_t largeThreshold =
-            thresholdKb != 0
-                ? std::min(thresholdKb * KB, nurseryBytes / 8)
-                : (youngCopying ? std::min<size_t>(64 * KB, nurseryBytes / 8) : 4 * KB);
-        auto *instance = new GenerationalAllocatorWithGC(
+        const size_t largeThreshold = thresholdKb != 0 ? thresholdKb * KB : 4 * KB;
+        auto *instance              = new GenerationalAllocatorWithGC(
             GenerationalAllocatorWithGC::Config{
-                .birthSize = nurseryBytes,
-                // Under safepoint poisoning nothing is promoted by age, so the survivor spaces
-                // must hold whatever the birth space can.
-                .havenSize    = debug.poisonAtSafepoints ? nurseryBytes : nurseryBytes / 4,
-                .elderGenSize = 32 * MB,
-                // Minor collections an object survives before it is promoted
-                // (--gc promotion_age, 1 to 15; 1 promotes at the first one, which is the
-                // setting that shows missing write barriers).
-                .promotionAgeThreshold = std::clamp<size_t>(
-                    selectedSizing.promotionAge != 0 ? selectedSizing.promotionAge : 4,
-                    1,
-                    15),
+                .elderGenSize      = 32 * MB,
                 .largeObjThreshold = largeThreshold,
                 // Large-object bytes between collections (--gc large_budget_mb overrides).
                 .largeObjCollectionBudget = largeObjectBudget(),
                 .largeObjGrowthPercent    = largeObjectGrowthPercent(),
-                .minorGCTriggerRatio      = 0.9f,
-                .heapLimitBytes           = selectedSizing.heapLimitMb * MB,
-                // Production remains address-stable by default; Phase 3 tests can opt into the
-                // copying path explicitly to exercise remembered-set behavior.
-                .enableYoungGenCopying = youngCopying});
+                .heapLimitBytes           = selectedSizing.heapLimitMb * MB});
         instance->configureDebug(debug);
-        maybePrintDebugConfig(youngCopying, debug);
+        maybePrintDebugConfig(debug);
         // std::profile gc_stats=1: one line of pacing statistics on stderr at exit; =2: also
         // one line per major collection. The request is kept until the allocator exists, since
         // the pass may run before the heap is first used.

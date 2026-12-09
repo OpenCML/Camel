@@ -22,9 +22,6 @@ Stream *Stream::createSequence(
     stream->sequenceType_ = sourceType;
     stream->elemType_     = elemType;
     stream->count_        = count;
-    // The stream holds the sequence: the barrier is what tells a moving collector that a heap
-    // object's slot now names an object that was already there.
-    camel::core::mm::writeBarrier(stream, sourceType, source, sourceType);
     return stream;
 }
 
@@ -41,9 +38,6 @@ Stream *Stream::createRegion(
     stream->construct_   = construct;
     stream->captures_    = captures;
     stream->captureType_ = captureType;
-    if (captures != nullptr) {
-        camel::core::mm::writeBarrier(stream, captureType, captures, captureType);
-    }
     return stream;
 }
 
@@ -108,12 +102,6 @@ Stream::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bo
     copy->captureType_  = captureType_;
     copy->sequence_     = sequence_;
     copy->captures_     = captures_;
-    if (sequence_ != nullptr) {
-        camel::core::mm::writeBarrier(copy, type, sequence_, sequenceType_);
-    }
-    if (captures_ != nullptr) {
-        camel::core::mm::writeBarrier(copy, type, captures_, captureType_);
-    }
     (void)deep;
     return reinterpret_cast<rtdata::Object *>(copy);
 }

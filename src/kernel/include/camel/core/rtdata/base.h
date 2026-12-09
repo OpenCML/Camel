@@ -79,13 +79,12 @@ class Object {
         camel::core::mm::IAllocator &allocator, const camel::core::type::Type *type,
         bool deep = false) const                                                    = 0;
     virtual void print(std::ostream &os, const camel::core::type::Type *type) const = 0;
-    virtual void onMoved()                                                          = 0;
+
     virtual void finalize() noexcept {}
     /// The data block this value holds (core/mm/block.h), or null when its data is inline or in
-    /// the collected heap. The collector reads it when it promotes a value and when it measures
-    /// the elder live base: a block held by an elder value can be released only by a major
-    /// collection, and a block reached through several views is counted once, by its identity
-    /// (gen.cpp, forward / sweepOldGen; mm/alloc/allocator.h, noteBlockHeld).
+    /// the collected heap. The collector reads it when it measures the live base: a block held by
+    /// a value can be released only by a collection, and a block reached through several views is
+    /// counted once, by its identity (gen.cpp, sweepOldGen; mm/alloc/allocator.h, noteBlockHeld).
     virtual camel::core::mm::Block *heldBlock() const noexcept { return nullptr; }
     virtual void updateRefs(const RefRelocator &relocate, const camel::core::type::Type *type) = 0;
 
@@ -121,13 +120,6 @@ constexpr Object *NullRef = nullptr;
 
 namespace camel::core::mm {
 
-void writeBarrier(
-    camel::core::rtdata::Object *ownerObject, const camel::core::type::Type *ownerType,
-    slot_t storedSlot, const camel::core::type::Type *storedType);
-
-void writeBarrier(
-    camel::core::rtdata::Object *ownerObject, const camel::core::type::Type *ownerType,
-    camel::core::rtdata::Object *storedObject, const camel::core::type::Type *storedType);
 
 } // namespace camel::core::mm
 

@@ -44,7 +44,7 @@ class Frame : public rtdata::Object {
 
     // Runtime graph identity is the primary execution carrier. The frame holds the graph's record
     // (camel/runtime/frame_layout.h) and not the graph's definition: `graph` is the one field of
-    // that record the collector rewrites, and it is the record's `onMoved` hook that rewrites it.
+    // that record names, and it is the record that keeps the name current.
     camel::runtime::GCGraph *graph() { return layout_ != nullptr ? layout_->graph : nullptr; }
     const camel::runtime::GCGraph *graph() const {
         return layout_ != nullptr ? layout_->graph : nullptr;
@@ -275,8 +275,6 @@ class Frame : public rtdata::Object {
         os << "Frame(dynamicSize=" << dynamicAreaType_->size()
            << ", staticSize=" << staticArea_->size() << ")";
     }
-
-    virtual void onMoved() override {}
 
     slot_t *slotBase() { return dynamicArea_; }
     const slot_t *slotBase() const { return dynamicArea_; }
@@ -563,8 +561,8 @@ class FramePool {
         // The graph being run stays: its version may be held by no program any more. The frame
         // reaches it through its record and marks it as it goes (frame.cpp, `markFrameGraph`,
         // the one place that needs the graph's definition for the cast to its object base). The
-        // record's own pointer back to the graph is `GCGraph::onMoved`'s to rewrite when the
-        // collector moves it, so nothing here writes to the record.
+        // record's own pointer back to the graph is the record's to keep current, so nothing here
+        // writes to the record.
         if (frame->layout_ != nullptr) {
             markFrameGraph(frame, relocate);
         }

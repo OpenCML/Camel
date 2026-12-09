@@ -31,10 +31,8 @@ ForeignPinnedHandle::ForeignPinnedHandle(
     std::string name)
     : root_(allocator, object, type, name.empty() ? "ForeignPinnedHandle" : std::move(name)) {
     CAMEL_ASSERT_NOT_VIEW(rtdata::toSlot(object), type, "a foreign pinned handle");
-    if (object && !allocator.isObjectAddressStable(object)) {
-        throw std::runtime_error(
-            "foreign pinned handle requires an object in a non-moving allocation region");
-    }
+    // Every address is stable in this heap, so what this handle promises is what a rooted handle
+    // promises. The class stays because native code asks for a pinned handle by name.
     pinnedAddress_ = object;
     rtdata::noteForeignPinnedHandleCreated();
 }
@@ -44,9 +42,8 @@ ForeignPinnedHandle::~ForeignPinnedHandle() { rtdata::noteForeignPinnedHandleDes
 namespace {
 
 struct CountingResource {
-    int value            = 0;
-    int *disposeCount    = nullptr;
-    int *moveNotifyCount = nullptr;
+    int value         = 0;
+    int *disposeCount = nullptr;
 };
 
 rtdata::ForeignResourceDescriptor selfTestDescriptor() {
@@ -62,13 +59,6 @@ rtdata::ForeignResourceDescriptor selfTestDescriptor() {
             },
         .clone = {},
         .trace = {},
-        .onMoved =
-            [](void *resource) {
-                auto *counter = static_cast<CountingResource *>(resource);
-                if (counter->moveNotifyCount) {
-                    ++*counter->moveNotifyCount;
-                }
-            },
         .containsCamelReferences = false,
         .finalizable             = true,
         .movable                 = true,
@@ -81,12 +71,10 @@ rtdata::ForeignResourceDescriptor selfTestDescriptor() {
 bool debugRunForeignResourceSelfTest(GenerationalAllocatorWithGC &allocator) {
     rtdata::resetForeignResourceStatsForTests();
 
-    int disposeCount    = 0;
-    int moveNotifyCount = 0;
-    auto *resource      = new CountingResource{
-        .value           = 7,
-        .disposeCount    = &disposeCount,
-        .moveNotifyCount = &moveNotifyCount,
+    int disposeCount = 0;
+    auto *resource   = new CountingResource{
+        .value        = 7,
+        .disposeCount = &disposeCount,
     };
     // The count looks for the kind the state module's reference descriptor carries, so a block of
     // any other kind must not be counted: this is the half of the check that a Ref-only program
@@ -110,16 +98,10 @@ bool debugRunForeignResourceSelfTest(GenerationalAllocatorWithGC &allocator) {
             nullptr,
             "GC.foreign_resource.selftest.rooted");
 
-        // A pinned handle needs a non-moving object, and an object becomes non-moving by being
-        // promoted. Eight collections were enough only while the promotion threshold was at most
-        // eight, which it never was in this configuration; collect until the allocator reports the
-        // address stable, with a bound so a broken promotion path fails here instead of looping.
-        size_t collections = 0;
-        while (!allocator.isObjectAddressStable(rooted.getAs<rtdata::ForeignResourceObject>()) &&
-               collections < 64) {
-            allocator.minorGC();
-            ++collections;
-        }
+        // The heap never moves a value, so the object a rooted handle names is at the same
+        // address after a collection as it was before it. The test runs one anyway: that
+        // property is what the pinned handle below is allowed to assume.
+        allocator.majorGC();
 
         object = rooted.getAs<rtdata::ForeignResourceObject>();
         if (!object || object->resourceAs<CountingResource>()->value != 7) {

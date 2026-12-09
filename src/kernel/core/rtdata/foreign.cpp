@@ -223,26 +223,6 @@ void ForeignResourceControlBlock::trace(
     descriptor_.trace(resource(), relocate, typeInfo);
 }
 
-void ForeignResourceControlBlock::onWrapperMoved() noexcept {
-    if (!descriptor_.onMoved || disposed()) {
-        return;
-    }
-
-    void *resource = nullptr;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        resource = resource_;
-    }
-    if (!resource) {
-        return;
-    }
-
-    try {
-        descriptor_.onMoved(resource);
-    } catch (...) {
-        // Movement callbacks are observational hooks and cannot abort GC relocation.
-    }
-}
 
 ForeignResourceObject *ForeignResourceObject::create(
     camel::core::mm::IAllocator &allocator, ForeignResourceDescriptor descriptor, void *resource) {
@@ -427,11 +407,6 @@ void ForeignResourceObject::print(std::ostream &os, const camel::core::type::Typ
        << (disposed() ? " disposed" : " live") << ">";
 }
 
-void ForeignResourceObject::onMoved() {
-    if (control_) {
-        control_->onWrapperMoved();
-    }
-}
 
 void ForeignResourceObject::finalize() noexcept {
     // Called by the collector, inside the collection and with the allocator locked. Running

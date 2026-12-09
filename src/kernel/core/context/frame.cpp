@@ -46,7 +46,7 @@ void FramePool::markFrameGraph(Frame *frame, const rtdata::Object::RefRelocator 
     }
     // The frame's record is what the collector is told to look at, but the value it is told about
     // is the graph itself: what comes back is the graph at its new address, and the record's own
-    // copy of that address is `GCGraph::onMoved`'s to rewrite, not this call's.
+    // copy of that address is the frame record's to keep current, not this call's.
     relocate(
         static_cast<rtdata::Object *>(graph),
         nullptr,

@@ -174,7 +174,6 @@ class Struct : public rtdata::Object {
         }
         // Debug builds: after materialisation, a view reaching the slot is an escape.
         CAMEL_ASSERT_NOT_VIEW(slot, fieldType, "struct field");
-        camel::core::mm::writeBarrier(this, structType, slot, fieldType);
         data_[index] = slot;
     }
 
@@ -315,7 +314,6 @@ class Struct : public rtdata::Object {
                 }
 
                 reinterpret_cast<rtdata::Object **>(dst)[i] = newRef;
-                camel::core::mm::writeBarrier(newStruct, structType, newRef, structType->typeAt(i));
             } else {
                 // Non-reference types: copy the slot data directly.
                 dst[i] = src[i];
@@ -354,9 +352,6 @@ class Struct : public rtdata::Object {
         os << " }";
     }
 
-    virtual void onMoved() override {
-        // No adjustment is needed.
-    }
 
     virtual void
     updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override {

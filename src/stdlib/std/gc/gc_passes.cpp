@@ -3,8 +3,8 @@
 
 /*
  * The core's allocator passes (`std::gc::*`). Each one reads one fact about the collector of the
- * running program and hands the program on unchanged: `gc.verify` walks the heap, `gc.minor` and
- * `gc.major` collect, `gc.snapshot`, `gc.config`, `gc.summary` and `gc.blocks` print what the
+ * running program and hands the program on unchanged: `gc.verify` walks the heap, `gc.major`
+ * collects, `gc.snapshot`, `gc.config`, `gc.summary` and `gc.blocks` print what the
  * profiler knows, and the self-testing ones run a check the allocator carries for the tests. They
  * are named by their declarations in `stdlib/std.cml`; this file is their implementation.
  */
@@ -142,29 +142,6 @@ class GcBlocksPass final : public GraphIRPass {
     }
 };
 
-class GcRememberedSetPass final : public GraphIRPass {
-  public:
-    explicit GcRememberedSetPass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
-
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
-        camel::core::mm::autoSpace().debugRunRememberedSetSelfTest();
-        os << "{\"ok\":true,\"kind\":\"gc.remembered_set\"}\n";
-        return program;
-    }
-};
-
-class GcPoisonPass final : public GraphIRPass {
-  public:
-    explicit GcPoisonPass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
-
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override {
-        camel::core::mm::autoSpace().debugRunPoisonSelfTest();
-        os << "{\"ok\":true,\"kind\":\"gc.poison\"}\n";
-        return program;
-    }
-};
 
 class GcTupleMembersPass final : public GraphIRPass {
   public:
@@ -253,10 +230,8 @@ CAMEL_PASS_KERNEL(gcSummaryKernel, "std:gc::summary", makePass<GcSummaryPass>())
 CAMEL_PASS_KERNEL(gcBlocksKernel, "std:gc::blocks", makePass<GcBlocksPass>());
 CAMEL_PASS_KERNEL(gcViewsKernel, "std:gc::views", makePass<GcViewsPass>());
 CAMEL_PASS_KERNEL(gcViewsEscapeKernel, "std:gc::views_escape", makePass<GcViewsEscapePass>());
-CAMEL_PASS_KERNEL(gcRememberedSetKernel, "std:gc::remembered_set", makePass<GcRememberedSetPass>());
 CAMEL_PASS_KERNEL(
     gcForeignResourceKernel, "std:gc::foreign_resource", makePass<GcForeignResourcePass>());
-CAMEL_PASS_KERNEL(gcPoisonKernel, "std:gc::poison", makePass<GcPoisonPass>());
 CAMEL_PASS_KERNEL(
     gcTupleMembersKernel, "std:gc::tuple_members", makePass<GcTupleMembersPass>(true));
 CAMEL_PASS_KERNEL(

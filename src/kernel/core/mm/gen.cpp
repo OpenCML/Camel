@@ -47,19 +47,10 @@ constexpr const char *kHeapLimitSetting           = "--gc heap_limit_mb=";
 
 double megabytes(uint64_t bytes) { return static_cast<double>(bytes) / (1024.0 * 1024.0); }
 
-bool isLiveGraphCarrierReference(rtdata::Object *ref, const rtdata::RefTraceInfo &info) {
-    return ref != nullptr &&
-           (info.slotName == "graph" || info.slotName == "graph-edge" ||
-            info.slotName == "program") &&
-           graphSpace().isAllocated(ref);
-}
-
 } // namespace
 
 GenerationalAllocatorWithGC::GenerationalAllocatorWithGC(const Config &config)
-    : birthSpace_(config.birthSize, "auto.birth"), havenSpace_(config.havenSize, "auto.haven"),
-      cacheSpace_(config.havenSize, "auto.cache"),
-      elderGenSpace_(
+    : elderGenSpace_(
           GrowableSpaceConfig{
               .name            = "auto.elder",
               .holds           = "run-time values",
@@ -71,27 +62,13 @@ GenerationalAllocatorWithGC::GenerationalAllocatorWithGC(const Config &config)
               .limitEnv         = "",
               .sizesFromHeaders = true,
           }),
-      largeObjSpace_("auto.large"), promotionAgeThreshold_(config.promotionAgeThreshold),
-      largeObjThreshold_(config.largeObjThreshold),
+      largeObjSpace_("auto.large"), largeObjThreshold_(config.largeObjThreshold),
       largeObjMinBudget_(config.largeObjCollectionBudget),
       largeObjGrowthPercent_(config.largeObjGrowthPercent),
       largeObjBudget_(config.largeObjCollectionBudget), elderMinBudget_(config.elderGenSize),
       elderBudget_(config.elderGenSize), elderBlockBudget_(config.largeObjCollectionBudget),
-      minorTriggerBytes_(
-          static_cast<size_t>(
-              static_cast<double>(config.birthSize) *
-              std::clamp(static_cast<double>(config.minorGCTriggerRatio), 0.1, 1.0))),
-      heapLimitBytes_(config.heapLimitBytes), enableYoungGenCopying_(config.enableYoungGenCopying) {
+      heapLimitBytes_(config.heapLimitBytes) {
 
-    // A threshold the age field cannot reach silently disables promotion: `incAge` saturates at
-    // 15 (a four-bit field, and `setAge` guards the same bound), so a threshold of 16 leaves every
-    // object short of it forever and nothing is ever promoted.
-    if (promotionAgeThreshold_ > 15) {
-        throw std::runtime_error(
-            "GC promotionAgeThreshold is " + std::to_string(promotionAgeThreshold_) +
-            ", but the age field saturates at 15: a threshold the age field cannot reach silently "
-            "disables promotion");
-    }
     // Reserve the first elder segment now (untouched pages cost nothing), so the space shows
     // up in snapshots from the start as it did when it was a single block.
     elderGenSpace_.free(elderGenSpace_.alloc(sizeof(slot_t)));
@@ -111,21 +88,12 @@ void GenerationalAllocatorWithGC::free(void *ptr) {
     ASSERT(false, "GenerationalAllocatorWithGC does not support manual free");
 }
 
-void GenerationalAllocatorWithGC::noteFinalizable(void *payload) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (enableYoungGenCopying_ && payload && inYoungGenSpace(headerOf(payload))) {
-        youngFinalizables_.push_back(static_cast<rtdata::Object *>(payload));
-    }
-}
-
 void GenerationalAllocatorWithGC::noteBlockHeld(rtdata::Object *owner, Block *block) {
     if (owner == nullptr || block == nullptr) {
         return;
     }
     std::lock_guard<std::mutex> lock(mutex_);
-    // Only a block held by the elder space is beyond a minor collection. A young array that
-    // grows its block is counted when it is promoted (forward); a large object is measured by
-    // the large-object budget.
+    // The block of a large object is measured by the large-object budget instead.
     if (!inElderGenSpace(headerOf(owner))) {
         return;
     }
@@ -142,24 +110,9 @@ void GenerationalAllocatorWithGC::noteElderBlockBytesUnlocked(Block *block) {
     }
     elderBlockBytesSinceSweep_ += added;
     if (UNLIKELY(elderBlockBytesSinceSweep_ >= elderBlockBudget_) &&
-        pendingSafepointCollection_ != CollectionKind::Major &&
-        pendingSafepointCollection_ != CollectionKind::MinorAndMajor) {
+        pendingSafepointCollection_ != CollectionKind::Major) {
         requestCollectionAtSafepointUnlocked(CollectionKind::Major, kCauseElderBlockBudget);
     }
-}
-
-bool GenerationalAllocatorWithGC::isObjectAddressStable(rtdata::Object *object) const {
-    if (!object) {
-        return true;
-    }
-
-    std::lock_guard<std::mutex> lock(mutex_);
-    ObjectHeader *header = autoHeaderForPayload(object);
-    if (header) {
-        return inElderGenSpace(header) || inLargeObjSpace(header);
-    }
-
-    return graphSpace().contains(object) || permSpace().contains(object);
 }
 
 void GenerationalAllocatorWithGC::registerObjectRootSet(
@@ -214,7 +167,6 @@ void GenerationalAllocatorWithGC::collectGraphSpace() {
     for (const auto &entry : graphSweepers_) {
         entry.sweeper();
     }
-    pruneRememberedSetUnlocked();
 }
 
 void GenerationalAllocatorWithGC::requestMajorCollection(std::string_view reason) {
@@ -284,89 +236,11 @@ void GenerationalAllocatorWithGC::unregisterExternalRootTracer(const void *owner
     });
 }
 
-void writeBarrier(
-    rtdata::Object *ownerObject, const type::Type *ownerType, slot_t storedSlot,
-    const type::Type *storedType) {
-    autoSpace().writeBarrier(ownerObject, ownerType, storedSlot, storedType);
-}
-
-void writeBarrier(
-    rtdata::Object *ownerObject, const type::Type *ownerType, rtdata::Object *storedObject,
-    const type::Type *storedType) {
-    autoSpace().writeBarrier(ownerObject, ownerType, storedObject, storedType);
-}
-
-void GenerationalAllocatorWithGC::writeBarrier(
-    rtdata::Object *ownerObject, const type::Type *ownerType, slot_t storedSlot,
-    const type::Type *storedType) {
-    if (!storedType || !storedType->isGCTraced() || storedSlot == NullSlot) {
-        return;
-    }
-    writeBarrier(
-        ownerObject,
-        ownerType,
-        rtdata::fromSlot<rtdata::Object *>(storedSlot),
-        storedType);
-}
-
-void GenerationalAllocatorWithGC::writeBarrier(
-    rtdata::Object *ownerObject, const type::Type *ownerType, rtdata::Object *storedObject,
-    const type::Type *storedType) {
-    if (!enableYoungGenCopying_ || !ownerObject || !storedObject || !storedType ||
-        !storedType->isGCTraced()) {
-        return;
-    }
-    // The common cases are decided without the lock. The bounds of the young spaces change
-    // only inside a collection, when no other thread runs a barrier.
-    //  - A young owner needs no entry: the collector reaches it by copying it.
-    //  - A target that is neither young nor born old since the last minor collection is not
-    //    something a minor collection moves or has to scan.
-    const auto isYoungAddress = [this](rtdata::Object *object) {
-        return birthSpace_.contains(object) || havenSpace_.contains(object) ||
-               cacheSpace_.contains(object);
-    };
-    if (isYoungAddress(ownerObject)) {
-        return;
-    }
-    if (!isYoungAddress(storedObject) && !anyFreshOld_.load(std::memory_order_acquire)) {
-        return;
-    }
-
-    std::lock_guard<std::mutex> lock(mutex_);
-    ++stats_.writeBarriers;
-    recordObjectTypeUnlocked(ownerObject, ownerType);
-    recordObjectTypeUnlocked(storedObject, storedType);
-
-    // A reference to an object born old since the last minor collection counts like one to
-    // a young object: that collection finds the object through its owner (see freshOld_).
-    ObjectHeader *storedHeader = autoHeaderForPayload(storedObject);
-    if (!youngOrFreshUnlocked(storedHeader)) {
-        return;
-    }
-
-    ObjectHeader *ownerHeader = autoHeaderForPayload(ownerObject);
-    if (!ownerHeader || (!inElderGenSpace(ownerHeader) && !inLargeObjSpace(ownerHeader))) {
-        return;
-    }
-
-    rememberedSet_[ownerHeader] = RememberedSetEntry{
-        .object = ownerObject,
-        .type   = ownerType,
-    };
-}
-
-void GenerationalAllocatorWithGC::recordOldToYoungRef(
-    rtdata::Object *oldObj, const type::Type *oldType, rtdata::Object *youngObj,
-    const type::Type *youngType) {
-    ASSERT(youngType != nullptr, "recordOldToYoungRef requires the stored object's precise type.");
-    writeBarrier(oldObj, oldType, youngObj, youngType);
-}
-
 void GenerationalAllocatorWithGC::publishSafepointSlowPathUnlocked() {
     // The one predicate the schedulers read before they enter the allocator (gen.h).
     detail::autoSpaceSafepointSlowPath.store(
         debugConfig_.stressEveryNAllocations != 0 || debugConfig_.stressEveryNSafepoints != 0 ||
-            debugConfig_.poisonAtSafepoints || pendingSafepointCollection_ != CollectionKind::None,
+            pendingSafepointCollection_ != CollectionKind::None,
         std::memory_order_release);
 }
 
@@ -414,10 +288,6 @@ void GenerationalAllocatorWithGC::safepoint(std::string_view reason) {
             ++stats_.inhibitedSafepoints;
             return;
         }
-        if (debugConfig_.poisonAtSafepoints) {
-            // Every safepoint moves every young object (minorGCUnlocked poisons what they leave).
-            requestCollectionAtSafepointUnlocked(CollectionKind::Minor, "safepoint poisoning");
-        }
 
         requested                       = pendingSafepointCollection_;
         pendingSafepointCollection_     = CollectionKind::None;
@@ -433,29 +303,6 @@ void GenerationalAllocatorWithGC::safepoint(std::string_view reason) {
     if (requested != CollectionKind::None) {
         noteBlockBytesAfterDeferredReleases();
     }
-}
-
-void GenerationalAllocatorWithGC::minorGC() {
-#ifndef NDEBUG
-    observeSafepoint("manual minor GC");
-    AllocationDebugScope debugScope;
-#endif
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        SafepointScope atSafepoint(atSafepoint_);
-        ++stats_.safepoints;
-        requestCollectionAtSafepointUnlocked(CollectionKind::Minor, "manual minor GC");
-        CollectionKind requested    = pendingSafepointCollection_;
-        pendingSafepointCollection_ = CollectionKind::None;
-        collectAtSafepointUnlocked(requested, "manual minor GC");
-        pendingCause_ = {};
-        publishSafepointSlowPathUnlocked();
-    }
-    // The collection is over and the allocator unlocked: release what the wrappers it
-    // found dead were holding (see ForeignResourceObject::finalize), then start the next
-    // pacing window from what remains.
-    runDeferredReleases();
-    noteBlockBytesAfterDeferredReleases();
 }
 
 void GenerationalAllocatorWithGC::majorGC() {
@@ -481,144 +328,6 @@ void GenerationalAllocatorWithGC::majorGC() {
     noteBlockBytesAfterDeferredReleases();
 }
 
-bool GenerationalAllocatorWithGC::debugRunRememberedSetSelfTest() {
-    if (!enableYoungGenCopying_) {
-        throw std::runtime_error(
-            "GC remembered-set self-test requires the generational collector (--gc generational)");
-    }
-
-    auto *stringType = type::Type::String();
-    auto *tupleType  = type::TupleType::create(std::vector<type::Type *>{stringType});
-    Tuple *owner     = Tuple::create(1, *this);
-    RootHandle ownerRoot(*this, owner, tupleType, "GC.remembered_set.selftest.owner");
-
-    for (size_t i = 0; i < promotionAgeThreshold_; ++i) {
-        minorGC();
-    }
-
-    owner = ownerRoot.getAs<Tuple>();
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (!inElderGenSpace(autoHeaderForPayload(owner))) {
-            throw std::runtime_error("GC remembered-set self-test failed to promote owner object");
-        }
-    }
-
-    String *child = String::from("remembered-child", *this);
-    owner->set<rtdata::Object *>(0, child, tupleType);
-
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (rememberedSet_.empty()) {
-            throw std::runtime_error(
-                "GC remembered-set self-test did not record old-to-young edge");
-        }
-    }
-
-    // Two minor collections prove the entry is retained after the first relocation; otherwise the
-    // second collection would leave the old tuple pointing into the reset survivor-from space.
-    minorGC();
-    minorGC();
-
-    owner             = ownerRoot.getAs<Tuple>();
-    auto *storedChild = owner->get<String *>(0);
-    if (!storedChild || storedChild->view() != "remembered-child") {
-        throw std::runtime_error("GC remembered-set self-test lost the young child reference");
-    }
-
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (!inYoungGenSpace(autoHeaderForPayload(storedChild))) {
-            throw std::runtime_error(
-                "GC remembered-set self-test child was not kept in young space");
-        }
-        if (rememberedSet_.empty()) {
-            throw std::runtime_error(
-                "GC remembered-set self-test did not retain old-to-young edge");
-        }
-    }
-
-    auto *arrayType   = type::ArrayType::create(stringType);
-    Array *arrayOwner = Array::create(*this, 11);
-    RootHandle arrayRoot(*this, arrayOwner, arrayType, "GC.remembered_set.selftest.array_owner");
-
-    for (size_t i = 0; i < promotionAgeThreshold_; ++i) {
-        minorGC();
-    }
-
-    arrayOwner = arrayRoot.getAs<Array>();
-    {
-        std::lock_guard<std::mutex> arrayLock(mutex_);
-        if (!inElderGenSpace(autoHeaderForPayload(arrayOwner))) {
-            throw std::runtime_error(
-                "GC remembered-set self-test failed to promote array owner object");
-        }
-    }
-
-    String *arrayChild = String::from("remembered-array-child", *this);
-    arrayOwner->set<rtdata::Object *>(10, arrayChild, arrayType);
-    verifyHeapOrThrow("during GC remembered-set self-test array store");
-
-    minorGC();
-    (void)String::from("array-overwrite", *this);
-    minorGC();
-
-    arrayOwner             = arrayRoot.getAs<Array>();
-    auto *storedArrayChild = arrayOwner->get<String *>(10);
-    if (!storedArrayChild || storedArrayChild->view() != "remembered-array-child") {
-        throw std::runtime_error("GC remembered-set self-test lost the array child reference");
-    }
-
-    std::lock_guard<std::mutex> arrayLock(mutex_);
-    if (!inYoungGenSpace(autoHeaderForPayload(storedArrayChild))) {
-        throw std::runtime_error(
-            "GC remembered-set self-test array child was not kept in young space");
-    }
-    return true;
-}
-
-bool GenerationalAllocatorWithGC::debugRunPoisonSelfTest() {
-    if (!debugConfig().poisonAtSafepoints) {
-        throw std::runtime_error("GC poison self-test requires --gc-check poison");
-    }
-    const slot_t poisonWord = poison::word();
-
-    String *text = String::from("poison-selftest", *this);
-    RootHandle root(*this, text, type::Type::String(), "GC.poison.selftest.string");
-    // What a violation of the handle rules looks like: the address, kept in a C++ variable.
-    const auto *stale = reinterpret_cast<const slot_t *>(text);
-
-    safepoint("GC poison self-test");
-
-    String *moved = root.getAs<String>();
-    if (moved == text) {
-        throw std::runtime_error("GC poison self-test: the safepoint did not move a young object");
-    }
-    if (moved->view() != "poison-selftest") {
-        throw std::runtime_error("GC poison self-test: the rooted object lost its contents");
-    }
-    // The first word of an object is its vtable pointer: a virtual call through the stale
-    // address would load the poison and fault in the guard page.
-    if (stale[0] != poisonWord || !poison::isPoison(stale[0])) {
-        throw std::runtime_error(
-            "GC poison self-test: the address an object moved away from was not poisoned");
-    }
-
-    // The addresses stay poisoned over the following safepoints, not just the first.
-    for (int i = 0; i < 8; ++i) {
-        (void)String::from("poison-selftest-filler", *this);
-        safepoint("GC poison self-test");
-        if (stale[0] != poisonWord) {
-            throw std::runtime_error(
-                "GC poison self-test: an evacuated address was handed out again too early");
-        }
-    }
-    if (root.getAs<String>()->view() != "poison-selftest") {
-        throw std::runtime_error("GC poison self-test: the rooted object lost its contents");
-    }
-    return true;
-}
-
 void *GenerationalAllocatorWithGC::allocUnlocked(size_t payloadSize, size_t align) {
     ASSERT(align == alignof(slot_t), "Alignment other than 8 bytes is not supported");
     ++stats_.allocations;
@@ -632,31 +341,7 @@ void *GenerationalAllocatorWithGC::allocUnlocked(size_t payloadSize, size_t alig
         return allocLargeUnlocked(payloadSize, align);
     }
 
-    if (!enableYoungGenCopying_) {
-        return allocElderUnlocked(payloadSize, align);
-    }
-
-    // Try allocating in the birth space first.
-    void *ptr               = birthSpace_.alloc(payloadSize, align);
-    const bool minorPending = pendingSafepointCollection_ == CollectionKind::Minor ||
-                              pendingSafepointCollection_ == CollectionKind::MinorAndMajor;
-    if (UNLIKELY(!ptr)) {
-        // No room, and an allocation site is no safepoint: the object is born old (and
-        // tracked as such until the minor collection that the next safepoint runs).
-        if (!minorPending) {
-            requestCollectionAtSafepointUnlocked(CollectionKind::Minor, "birth space full");
-        }
-        return allocElderUnlocked(payloadSize, align);
-    }
-
-    stats_.youngBytesAllocated += payloadSize;
-    headerOf(ptr)->setRegion(AllocRegion::YoungGen);
-    if (UNLIKELY(
-            !minorPending &&
-            birthSpace_.used() + blockBytesGrowthUnlocked() >= minorTriggerBytes_)) {
-        requestCollectionAtSafepointUnlocked(CollectionKind::Minor, "birth space nearly full");
-    }
-    return ptr;
+    return allocElderUnlocked(payloadSize, align);
 }
 
 size_t GenerationalAllocatorWithGC::oldBytesHeldUnlocked() const {
@@ -728,10 +413,6 @@ void *GenerationalAllocatorWithGC::allocLargeUnlocked(size_t payloadSize, size_t
     auto *header = headerOf(ptr);
     header->setRegion(AllocRegion::LargeObj);
     objectTypes_.erase(header);
-    if (enableYoungGenCopying_) {
-        freshOld_.insert(header);
-        anyFreshOld_.store(true, std::memory_order_release);
-    }
     // Large objects never exhaust a space, so pace their reclamation by volume:
     // once the budget is spent, ask for a major collection at the next safepoint. The request is
     // made once per pending collection, as allocElderUnlocked() makes it: a program whose arrays
@@ -743,8 +424,7 @@ void *GenerationalAllocatorWithGC::allocLargeUnlocked(size_t payloadSize, size_t
     stats_.largeHighWaterMark =
         std::max(stats_.largeHighWaterMark, largeLiveBytes_ + largeBytesSinceSweep_);
     if (largeBytesSinceSweep_ + blockBytesGrowthUnlocked() >= largeObjBudget_ &&
-        pendingSafepointCollection_ != CollectionKind::Major &&
-        pendingSafepointCollection_ != CollectionKind::MinorAndMajor) {
+        pendingSafepointCollection_ != CollectionKind::Major) {
         requestCollectionAtSafepointUnlocked(CollectionKind::Major, kCauseLargeBudget);
     }
     return ptr;
@@ -768,27 +448,11 @@ void *GenerationalAllocatorWithGC::allocElderUnlocked(size_t payloadSize, size_t
     auto *header = headerOf(ptr);
     header->setRegion(AllocRegion::ElderGen);
     objectTypes_.erase(header);
-    if (enableYoungGenCopying_) {
-        freshOld_.insert(header);
-        anyFreshOld_.store(true, std::memory_order_release);
-    }
     if (UNLIKELY(elderBytesSinceSweep_ + blockBytesGrowthUnlocked() >= elderBudget_) &&
-        pendingSafepointCollection_ != CollectionKind::Major &&
-        pendingSafepointCollection_ != CollectionKind::MinorAndMajor) {
+        pendingSafepointCollection_ != CollectionKind::Major) {
         requestCollectionAtSafepointUnlocked(CollectionKind::Major, kCauseElderExhausted);
     }
     return ptr;
-}
-
-GenerationalAllocatorWithGC::CollectionKind
-GenerationalAllocatorWithGC::combineCollectionKinds(CollectionKind lhs, CollectionKind rhs) {
-    if (lhs == CollectionKind::None) {
-        return rhs;
-    }
-    if (rhs == CollectionKind::None || lhs == rhs) {
-        return lhs;
-    }
-    return CollectionKind::MinorAndMajor;
 }
 
 void GenerationalAllocatorWithGC::requestStressCollectionUnlocked(std::string_view reason) {
@@ -813,10 +477,9 @@ void GenerationalAllocatorWithGC::requestCollectionAtSafepointUnlocked(
             ++stats_.otherRequests;
         }
     }
-    pendingSafepointCollection_ = combineCollectionKinds(pendingSafepointCollection_, kind);
-    // Allocation and stress sites only request moving-capable GC. The actual collection must wait
-    // for an explicit safepoint where roots can be relocated, so publish that pending work to
-    // scheduler-level safepoint polls.
+    pendingSafepointCollection_ = kind;
+    // The request waits for an explicit safepoint, where the roots the program holds are known, so
+    // publish that pending work to scheduler-level safepoint polls.
     detail::autoSpaceSafepointSlowPath.store(true, std::memory_order_release);
 }
 
@@ -843,14 +506,7 @@ void GenerationalAllocatorWithGC::collectAtSafepointUnlocked(
     const auto begin = std::chrono::steady_clock::now();
     try {
         switch (kind) {
-        case CollectionKind::Minor:
-            minorGCUnlocked();
-            break;
         case CollectionKind::Major:
-            majorGCUnlocked();
-            break;
-        case CollectionKind::MinorAndMajor:
-            minorGCUnlocked();
             majorGCUnlocked();
             break;
         case CollectionKind::None:
@@ -870,13 +526,8 @@ void GenerationalAllocatorWithGC::collectAtSafepointUnlocked(
             static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                       std::chrono::steady_clock::now() - begin)
                                       .count());
-        if (kind == CollectionKind::Minor) {
-            stats_.minorPauseNs += pause;
-            stats_.minorPauseMaxNs = std::max(stats_.minorPauseMaxNs, pause);
-        } else {
-            stats_.majorPauseNs += pause;
-            stats_.majorPauseMaxNs = std::max(stats_.majorPauseMaxNs, pause);
-        }
+        stats_.majorPauseNs += pause;
+        stats_.majorPauseMaxNs = std::max(stats_.majorPauseMaxNs, pause);
     }
     // The pacing base is *not* taken here: the finalizers this collection ran only queued the
     // blocks of the arrays they found dead (see Block::releaseFromFinalizer), and those bytes
@@ -886,16 +537,8 @@ void GenerationalAllocatorWithGC::collectAtSafepointUnlocked(
     // high-water mark climbs as if nothing were ever released. The callers take the base after
     // runDeferredReleases() (see noteBlockBytesAfterDeferredReleases).
 
-    if (heapLimitBytes_ != 0 && kind == CollectionKind::Minor &&
-        oldBytesHeldUnlocked() > heapLimitBytes_ && !heapLimitExceeded_) {
-        // Promotion took the old spaces over the limit (it cannot be refused in the middle of
-        // a collection). Part of what they hold may be garbage: a major collection decides.
-        heapLimitExceeded_ = true;
-        heapLimitRequest_  = oldBytesHeldUnlocked() - heapLimitBytes_;
-        requestCollectionAtSafepointUnlocked(CollectionKind::Major, kCauseHeapLimit);
-    }
-    if (heapLimitBytes_ != 0 && kind != CollectionKind::Minor) {
-        // A major collection has run. What the old spaces still hold is alive; if that alone
+    if (heapLimitBytes_ != 0) {
+        // A major collection has run. What the heap still holds is alive; if that alone
         // exceeds the limit the program does not fit.
         heapLimitExceeded_ = false;
         if (const size_t held = oldBytesHeldUnlocked(); held > heapLimitBytes_) {
@@ -924,9 +567,7 @@ void GenerationalAllocatorWithGC::noteBlockBytesAfterDeferredReleases() {
 
 void GenerationalAllocatorWithGC::reportFatalCollectionFailure(
     CollectionKind kind, std::string_view reason) {
-    const char *what = kind == CollectionKind::Minor   ? "minor"
-                       : kind == CollectionKind::Major ? "major"
-                                                       : "minor and major";
+    const char *what = kind == CollectionKind::Major ? "major" : "unrequested";
     try {
         std::string detail = "an unnamed exception";
         if (std::exception_ptr current = std::current_exception()) {
@@ -939,8 +580,8 @@ void GenerationalAllocatorWithGC::reportFatalCollectionFailure(
             }
         }
         std::cerr << std::format(
-            "camel: fatal: the {} collection started for '{}' threw ({}); the heap is half "
-            "relocated and cannot be used again\n",
+            "camel: fatal: the {} collection started for '{}' threw ({}); the heap cannot be "
+            "used again\n",
             what,
             reason,
             detail);
@@ -951,151 +592,10 @@ void GenerationalAllocatorWithGC::reportFatalCollectionFailure(
     std::terminate();
 }
 
-void GenerationalAllocatorWithGC::minorGCUnlocked() {
-    if (!enableYoungGenCopying_) {
-        return;
-    }
-    // Reentrancy is a programming error, not a state to carry on from: nothing that runs inside a
-    // collection allocates through this allocator, and a collection only starts at a safepoint, so
-    // this means a caller collected from inside one. Returning here silently would skip a
-    // requested collection without saying so (C24, MG/R8).
-    ASSERT(!inGC_, "A minor collection was started while one was already running.");
-    if (inGC_) {
-        throw std::logic_error(
-            "GC invariant violated: a minor collection was started while one was running");
-    }
-    inGC_ = true;
-    ++stats_.minorCollections;
-
-    try {
-        relocationScan_.clear();
-        relocationScanIndex_ = 0;
-
-        // 1. Swap Cache and Haven
-        cacheSpace_.swap(havenSpace_);
-        if (debugConfig_.poisonAtSafepoints) {
-            // The new To space was poisoned when it was emptied; keep that poison in place
-            // for as long as the survivors fit above it.
-            havenSpace_.rewindIfShort(birthSpace_.used() + cacheSpace_.used());
-        } else {
-            havenSpace_.reset(); // Clear the new Haven (To) space
-        }
-
-        minorTracedGraphs_.clear();
-        minorGraphScan_.clear();
-        auto relocateYoung =
-            [this](rtdata::Object *ref, const type::Type *refType, const rtdata::RefTraceInfo &info)
-            -> rtdata::Object * { return relocateForMinor(ref, refType, info); };
-
-        // 2. Forward young-gen objects referenced from roots. The root set currently stores
-        // runtime GCGraph carriers, which live in graphSpace rather than autoSpace; tracing the
-        // root object's fields is therefore required to update static data roots.
-        if (!objectRootSets_.empty()) {
-            for (const ObjectRootSetEntry &entry : objectRootSets_) {
-                if (entry.set == nullptr) {
-                    continue;
-                }
-                for (rtdata::Object *&rootObj : *entry.set) {
-                    if (!rootObj) {
-                        continue;
-                    }
-
-                    rootObj = forwardYoungRef(rootObj, nullptr);
-                    if (minorTracedGraphs_.insert(rootObj).second) {
-                        rootObj->updateRefs(relocateYoung, nullptr);
-                    }
-                }
-            }
-        }
-        for (const auto &entry : externalRootTracers_) {
-            entry.tracer(relocateYoung);
-        }
-        for (RootHandle *handle = rootHandles_; handle != nullptr; handle = handle->next_) {
-            handle->trace(relocateYoung);
-        }
-
-        // 3. Process old-to-young references and old references to graph carriers. Entries stay
-        // while either kind of reference still needs a minor scan; clearing them blindly would
-        // lose the edge on the next collection.
-        std::unordered_map<ObjectHeader *, RememberedSetEntry> retainedRememberedSet;
-        for (const auto &[oldHeader, entry] : rememberedSet_) {
-            if (!oldHeader || !oldHeader->isValid())
-                continue;
-
-            rtdata::Object *oldObj =
-                entry.object ? entry.object : payloadOf<rtdata::Object>(oldHeader);
-            const type::Type *oldType =
-                entry.type ? entry.type : knownObjectTypeUnlocked(oldHeader);
-
-            // Walk and update refs in old-gen objects (layout is per Object / allocator contract).
-            oldObj->updateRefs(relocateYoung, oldType);
-            recordObjectTypeUnlocked(oldObj, oldType);
-            retainedRememberedSet[oldHeader] = RememberedSetEntry{
-                .object = oldObj,
-                .type   = oldType,
-            };
-        }
-
-        // 4. Scan copied/promoted objects, objects born old and late-found graphs with their
-        // static layouts.
-        scanRelocatedObjects();
-        // From here on "young" means young only: nothing is fresh any more.
-        freshOld_.clear();
-        anyFreshOld_.store(false, std::memory_order_release);
-        // Keep owners of young references and of graph carriers whose static areas need another
-        // minor scan, then remember promoted and born-old objects with either kind of reference.
-        rememberedSet_.clear();
-        for (const auto &[oldHeader, entry] : retainedRememberedSet) {
-            if (rememberedEntryNeedsMinorScanUnlocked(oldHeader, entry)) {
-                rememberedSet_[oldHeader] = entry;
-            }
-        }
-        for (const TraceEntry &entry : relocationScan_) {
-            rememberOldObjectForMinorScanUnlocked(entry.object, entry.type);
-        }
-        minorTracedGraphs_.clear();
-        minorGraphScan_.clear();
-
-        // 5. Finalize dead young wrappers, then reset Birth and Cache. Forwarded source objects
-        // still have a live copy in Haven/Elder, so finalizing only unforwarded payloads preserves
-        // the "moving the wrapper does not retain/release the native resource" contract.
-        finalizeDeadYoungUnlocked();
-        if (debugConfig_.poisonAtSafepoints) {
-            // Whatever still points at the objects that were here reads the poison word from
-            // now on, and the addresses are not handed out again while a quarter of the space
-            // remains above them.
-            const slot_t poisonWord = poison::word();
-            birthSpace_.resetPoisoned(poisonWord, birthSpace_.capacity() / 4);
-            cacheSpace_.resetPoisoned(poisonWord, 0);
-        } else {
-            birthSpace_.reset();
-            cacheSpace_.reset();
-        }
-
-        relocationScan_.clear();
-        relocationScanIndex_ = 0;
-        inGC_                = false;
-    } catch (...) {
-        relocationScan_.clear();
-        relocationScanIndex_ = 0;
-        inGC_                = false;
-        throw;
-    }
-}
-
 void GenerationalAllocatorWithGC::majorGCUnlocked() {
     ++stats_.majorCollections;
 
-    if (enableYoungGenCopying_) {
-        // Moving major collection must first relocate young objects into their final locations.
-        // Marking before promotion can leave newly promoted elder objects unmarked and therefore
-        // sweep live objects. After the minor pass, roots and remembered-set edges point at the
-        // final young/elder objects, so the full mark phase sees the heap shape that sweep will
-        // use.
-        minorGCUnlocked();
-    }
-
-    // Mark all reachable objects in their final locations for this major cycle.
+    // Mark all reachable objects.
     markPhase();
 
     // The graph space holds Programs and graph versions: the unmarked ones are freed, by every
@@ -1103,7 +603,6 @@ void GenerationalAllocatorWithGC::majorGCUnlocked() {
     for (const GraphSweeperEntry &entry : graphSweepers_) {
         entry.sweeper();
     }
-    pruneRememberedSetUnlocked();
 
     // Sweep old generation (mark-sweep; no compaction here).
     sweepOldGen();
@@ -1116,18 +615,10 @@ ObjectHeader *GenerationalAllocatorWithGC::autoHeaderForPayload(rtdata::Object *
     if (!object) {
         return nullptr;
     }
-    if (birthSpace_.contains(object) || havenSpace_.contains(object) ||
-        cacheSpace_.contains(object) || elderGenSpace_.contains(object) ||
-        largeObjSpace_.contains(object)) {
+    if (elderGenSpace_.contains(object) || largeObjSpace_.contains(object)) {
         return headerOf(object);
     }
     return nullptr;
-}
-
-bool GenerationalAllocatorWithGC::inYoungGenSpace(ObjectHeader *header) const {
-    return header && header->region_ == AllocRegion::YoungGen &&
-           (birthSpace_.contains(header) || havenSpace_.contains(header) ||
-            cacheSpace_.contains(header));
 }
 
 bool GenerationalAllocatorWithGC::inElderGenSpace(ObjectHeader *header) const {
@@ -1151,13 +642,7 @@ void GenerationalAllocatorWithGC::recordObjectTypeUnlocked(
     if (!recordLayouts_ || !isPreciseGCType(objectType) || !object) {
         return;
     }
-    // Layouts are kept for old objects only (the remembered set and the verifier ask for
-    // them). A young object is always reached with its layout, and keeping one entry per
-    // young object made every minor collection pay for the dead ones too.
-    if (birthSpace_.contains(object) || havenSpace_.contains(object) ||
-        cacheSpace_.contains(object)) {
-        return;
-    }
+
     if (ObjectHeader *header = autoHeaderForPayload(object)) {
         objectTypes_[header] = objectType;
     }
@@ -1168,315 +653,12 @@ const type::Type *GenerationalAllocatorWithGC::knownObjectTypeUnlocked(ObjectHea
     return it == objectTypes_.end() ? nullptr : it->second;
 }
 
-std::vector<GenerationalAllocatorWithGC::RememberedEdge>
-GenerationalAllocatorWithGC::collectYoungReferenceEdges(
-    rtdata::Object *object, const type::Type *objectType) const {
-    std::vector<RememberedEdge> edges;
-    ObjectHeader *ownerHeader = autoHeaderForPayload(object);
-    if (!ownerHeader || !object) {
-        return edges;
-    }
-
-    object->updateRefs(
-        [&](rtdata::Object *ref,
-            const type::Type *refType,
-            const rtdata::RefTraceInfo &info) -> rtdata::Object * {
-            if (ref && youngOrFreshUnlocked(autoHeaderForPayload(ref))) {
-                edges.push_back(
-                    RememberedEdge{
-                        .ownerHeader = ownerHeader,
-                        .owner       = object,
-                        .ownerType   = objectType,
-                        .target      = ref,
-                        .slotType    = refType,
-                        .info        = info,
-                    });
-            }
-            return ref;
-        },
-        objectType);
-    return edges;
-}
-
-bool GenerationalAllocatorWithGC::hasYoungRefsUnlocked(
-    rtdata::Object *object, const type::Type *objectType) const {
-    bool found = false;
-    object->updateRefs(
-        [&](rtdata::Object *ref,
-            const type::Type *,
-            const rtdata::RefTraceInfo &) -> rtdata::Object * {
-            if (!found && ref) {
-                // Range checks first: the lookup of a large object takes that space's lock.
-                found = birthSpace_.contains(ref) || havenSpace_.contains(ref) ||
-                        cacheSpace_.contains(ref) ||
-                        (!freshOld_.empty() && freshOld_.contains(headerOf(ref)));
-            }
-            return ref;
-        },
-        objectType);
-    return found;
-}
-
-bool GenerationalAllocatorWithGC::hasGraphCarrierRefsUnlocked(
-    rtdata::Object *object, const type::Type *objectType) const {
-    bool found = false;
-    object->updateRefs(
-        [&](rtdata::Object *ref,
-            const type::Type *,
-            const rtdata::RefTraceInfo &info) -> rtdata::Object * {
-            if (!found && isLiveGraphCarrierReference(ref, info)) {
-                found = true;
-            }
-            return ref;
-        },
-        objectType);
-    return found;
-}
-
-void GenerationalAllocatorWithGC::rememberOldObjectForMinorScanUnlocked(
-    rtdata::Object *object, const type::Type *objectType) {
-    if (!object || birthSpace_.contains(object) || havenSpace_.contains(object) ||
-        cacheSpace_.contains(object)) {
-        return;
-    }
-    ObjectHeader *header = autoHeaderForPayload(object);
-    if (!header || (!inElderGenSpace(header) && !inLargeObjSpace(header))) {
-        return;
-    }
-    recordObjectTypeUnlocked(object, objectType);
-    if (hasYoungRefsUnlocked(object, objectType) ||
-        hasGraphCarrierRefsUnlocked(object, objectType)) {
-        rememberedSet_[header] = RememberedSetEntry{
-            .object = object,
-            .type   = objectType,
-        };
-    }
-}
-
-bool GenerationalAllocatorWithGC::rememberedEntryNeedsMinorScanUnlocked(
-    ObjectHeader *header, const RememberedSetEntry &entry) const {
-    rtdata::Object *object       = entry.object ? entry.object : payloadOf<rtdata::Object>(header);
-    const type::Type *objectType = entry.type ? entry.type : knownObjectTypeUnlocked(header);
-    return hasYoungRefsUnlocked(object, objectType) ||
-           hasGraphCarrierRefsUnlocked(object, objectType);
-}
-
-void GenerationalAllocatorWithGC::pruneRememberedSetUnlocked() {
-    std::erase_if(rememberedSet_, [this](const auto &item) {
-        ObjectHeader *header = item.first;
-        if (!header || !header->isValid() ||
-            (!inElderGenSpace(header) && !inLargeObjSpace(header))) {
-            return false;
-        }
-        return !rememberedEntryNeedsMinorScanUnlocked(header, item.second);
-    });
-}
-
-void GenerationalAllocatorWithGC::finalizeDeadYoungUnlocked() {
-    // Before the From spaces are reset: their headers still say what was copied. A copied
-    // wrapper is the same wrapper (the copy owns the resource; nothing is retained or
-    // released by the move) and stays on the list while it is young.
-    std::vector<rtdata::Object *> stillYoung;
-    for (rtdata::Object *object : youngFinalizables_) {
-        ObjectHeader *header = headerOf(object);
-        if (!header->forwarded()) {
-            object->finalize();
-            continue;
-        }
-        auto *moved = static_cast<rtdata::Object *>(header->forwardedAddr());
-        if (inYoungGenSpace(headerOf(moved))) {
-            stillYoung.push_back(moved);
-        }
-    }
-    youngFinalizables_.swap(stillYoung);
-}
-
 void GenerationalAllocatorWithGC::finalizeObjects(const std::vector<ObjectHeader *> &objects) {
     for (ObjectHeader *header : objects) {
         if (!header) {
             continue;
         }
         payloadOf<rtdata::Object>(header)->finalize();
-    }
-}
-
-rtdata::Object *
-GenerationalAllocatorWithGC::forward(rtdata::Object *obj, const type::Type *objType) {
-    ObjectHeader *header = headerOf(obj);
-    ASSERT(header->isValid(), "Invalid ObjectHeader encountered during forwarding");
-
-    // Already forwarded: return the forwardee.
-    if (header->forwarded()) {
-        auto *forwarded = static_cast<rtdata::Object *>(header->forwardedAddr());
-        recordObjectTypeUnlocked(forwarded, objType);
-        return forwarded;
-    }
-
-    size_t objSize = header->objSize();
-
-    // Bump survival age.
-    header->incAge();
-    uint64_t age = header->age();
-
-    void *newObj            = nullptr;
-    ObjectHeader *newHeader = nullptr;
-
-    // Promotion cannot fail short of the host refusing memory (the elder space grows), and
-    // must not collect: a collection is already running. What it takes counts against the
-    // elder budget, so a major collection follows at a later safepoint.
-    const auto promote = [&]() {
-        newObj = elderGenSpace_.alloc(objSize, alignof(slot_t));
-        elderBytesSinceSweep_ += objSize;
-        if (UNLIKELY(elderBytesSinceSweep_ + blockBytesGrowthUnlocked() >= elderBudget_) &&
-            pendingSafepointCollection_ != CollectionKind::Major &&
-            pendingSafepointCollection_ != CollectionKind::MinorAndMajor) {
-            requestCollectionAtSafepointUnlocked(CollectionKind::Major, kCauseElderExhausted);
-        }
-        // A block this value holds moves with it into the elder space, and only a major
-        // collection sweeps the elder space, so these bytes can no longer be reclaimed by the
-        // minor collections the blocks pace. Count them and ask for the major when enough have
-        // accumulated since the last sweep. The block is counted by identity: a second view of
-        // it that is promoted later adds nothing.
-        noteElderBlockBytesUnlocked(obj->heldBlock());
-        newHeader = headerOf(newObj);
-        newHeader->setAge(age);
-        newHeader->setRegion(AllocRegion::ElderGen);
-        objectTypes_.erase(newHeader);
-    };
-
-    bool promoted = false;
-    if (UNLIKELY(age >= promotionAgeThreshold_)) {
-        promote();
-        promoted = true;
-    } else {
-        // Copy into survivor To; when it is full, promote instead.
-        newObj = havenSpace_.alloc(objSize, alignof(slot_t));
-        if (UNLIKELY(!newObj)) {
-            promote();
-            promoted = true;
-        } else {
-            newHeader = headerOf(newObj);
-            newHeader->setAge(age);
-            newHeader->setRegion(AllocRegion::YoungGen);
-        }
-    }
-
-    // Copy payload bytes.
-    std::memcpy(newObj, (void *)obj, objSize);
-
-    // Notify the moved object (fix interior pointers, etc.).
-    rtdata::Object *gcObj = reinterpret_cast<rtdata::Object *>(newObj);
-    gcObj->onMoved();
-    relocationScan_.push_back(TraceEntry{gcObj, objType});
-    ++stats_.movedObjects;
-    if (promoted) {
-        ++stats_.promotedObjects;
-    }
-    recordObjectTypeUnlocked(gcObj, objType);
-    if (debugConfig_.logMovements) {
-        CAMEL_LOG_INFO_S(
-            "GC",
-            "move object old={} new={} type={} region={}",
-            formatAddress(obj, true),
-            formatAddress(newObj, true),
-            objType ? objType->toString() : std::string{"<unknown>"},
-            promoted ? "elder" : "young");
-    }
-
-    // Install forwarding pointer in the old header.
-    header->forward(newObj);
-
-    return static_cast<rtdata::Object *>(newObj);
-}
-
-bool GenerationalAllocatorWithGC::youngOrFreshUnlocked(ObjectHeader *header) const {
-    return header &&
-           (inYoungGenSpace(header) || (!freshOld_.empty() && freshOld_.contains(header)));
-}
-
-rtdata::Object *GenerationalAllocatorWithGC::relocateForMinor(
-    rtdata::Object *ref, const type::Type *refType, const rtdata::RefTraceInfo &info) {
-    if (!ref) {
-        return nullptr;
-    }
-    if (refType == nullptr && isLiveGraphCarrierReference(ref, info)) {
-        // A graph carrier (graph space, never moved). Program graphs are roots and were
-        // traced at the start; a graph created while the program runs (an autodiff gradient
-        // graph, an attached rule) is reached only here, through the Function that owns it or
-        // through another graph. Its static area can hold young constants, so it is traced
-        // once per collection like a root.
-        //
-        // The Function may itself be dead: a minor collection also follows what a dead but
-        // not yet swept old object refers to. Its graph can then have been released already
-        // (GCGraphManager frees the graphs a rewrite replaced), so the carrier is traced only
-        // if the graph space still holds it. A new graph at the same address is a live graph,
-        // and tracing a live graph once more is harmless.
-        if (minorTracedGraphs_.insert(ref).second) {
-            minorGraphScan_.push_back(ref);
-        }
-        return ref;
-    }
-    return forwardYoungRef(ref, refType);
-}
-
-rtdata::Object *
-GenerationalAllocatorWithGC::forwardYoungRef(rtdata::Object *ref, const type::Type *refType) {
-    if (!ref) {
-        return nullptr;
-    }
-    ObjectHeader *refHeader = headerOf(ref);
-    // Everything the To space holds was copied there by this collection and is final. A slot
-    // can be visited more than once (the static area of a graph is traced as a graph root and
-    // again through every active frame of that graph): copying the copy would leave the first
-    // one behind as a forwarded husk in the To space, and the next collection would follow
-    // its forwarding pointer into the space it is evacuating.
-    if (havenSpace_.contains(refHeader)) {
-        return ref;
-    }
-    if (inYoungGenSpace(refHeader)) {
-        return forward(ref, refType);
-    }
-    if (UNLIKELY(!freshOld_.empty())) {
-        // Born old since the last minor collection: it does not move, but nothing recorded
-        // what it points at. Scan it. With a precise layout once is enough; without one (a
-        // self-describing object, or an untyped reference) it is scanned through every
-        // reference that reaches it, and a later typed one still finds it here.
-        if (auto it = freshOld_.find(refHeader); it != freshOld_.end()) {
-            const type::Type *type =
-                isPreciseGCType(refType) ? refType : knownObjectTypeUnlocked(refHeader);
-            if (isPreciseGCType(type)) {
-                freshOld_.erase(it);
-                recordObjectTypeUnlocked(ref, type);
-            }
-            relocationScan_.push_back(TraceEntry{ref, type ? type : refType});
-        }
-    }
-    return ref;
-}
-
-void GenerationalAllocatorWithGC::scanRelocatedObjects() {
-    const auto relocate =
-        [this](rtdata::Object *ref, const type::Type *refType, const rtdata::RefTraceInfo &info)
-        -> rtdata::Object * { return relocateForMinor(ref, refType, info); };
-    for (;;) {
-        if (relocationScanIndex_ < relocationScan_.size()) {
-            TraceEntry entry = relocationScan_[relocationScanIndex_++];
-            if (!entry.object) {
-                continue;
-            }
-            // Without a layout the composite values trace nothing, but objects that describe
-            // themselves (a Function, a tensor view, an optimizer state) do, and must: they
-            // were just copied and still point at where their referents were.
-            entry.object->updateRefs(relocate, entry.type);
-            continue;
-        }
-        if (!minorGraphScan_.empty()) {
-            rtdata::Object *graph = minorGraphScan_.back();
-            minorGraphScan_.pop_back();
-            graph->updateRefs(relocate, nullptr);
-            continue;
-        }
-        break;
     }
 }
 
@@ -1513,11 +695,6 @@ void GenerationalAllocatorWithGC::markPhase() {
 }
 
 void GenerationalAllocatorWithGC::clearMarks() {
-    // Young generation marks matter when the copying collector is enabled. Clearing them keeps
-    // a later major collection from skipping an already-marked survivor and missing its edges.
-    birthSpace_.iterateAllocated([](ObjectHeader *header) { header->unmark(); });
-    havenSpace_.iterateAllocated([](ObjectHeader *header) { header->unmark(); });
-    cacheSpace_.iterateAllocated([](ObjectHeader *header) { header->unmark(); });
 
     elderGenSpace_.iterateAllocated([](ObjectHeader *header) { header->unmark(); });
     largeObjSpace_.iterateAllocated([](ObjectHeader *header) { header->unmark(); });
@@ -1578,7 +755,7 @@ void GenerationalAllocatorWithGC::clearMarks() {
                 continue;
             }
             ObjectHeader *header = headerOf(root);
-            if (!inYoungGenSpace(header) && !inElderGenSpace(header) && !inLargeObjSpace(header)) {
+            if (!inElderGenSpace(header) && !inLargeObjSpace(header)) {
                 header->unmark();
             }
         }
@@ -1648,7 +825,7 @@ void GenerationalAllocatorWithGC::sweepOldGen() {
     stats_.freedElderObjects += unreachable.size();
     finalizeObjects(unreachable);
     for (ObjectHeader *header : unreachable) {
-        rememberedSet_.erase(header);
+
         objectTypes_.erase(header);
     }
     elderGenSpace_.freeBulk(unreachable);
@@ -1681,7 +858,7 @@ void GenerationalAllocatorWithGC::sweepLargeObjects() {
     stats_.freedLargeObjects += unreachable.size();
     finalizeObjects(unreachable);
     for (ObjectHeader *header : unreachable) {
-        rememberedSet_.erase(header);
+
         objectTypes_.erase(header);
     }
     largeObjSpace_.freeBulk(unreachable);
@@ -1732,13 +909,11 @@ void GenerationalAllocatorWithGC::reportStats(std::ostream &os) const {
     os << std::format(
         "[camel] gc: major={} requested={} deferred={} by_large_budget={} by_elder_exhausted={} "
         "by_elder_block_budget={} "
-        "by_other={} alloc_young_mb={:.1f} alloc_elder_mb={:.1f} alloc_large_mb={:.1f} "
-        "elder_overflow_objects={} elder_overflow_mb={:.1f} large_live_mb={:.1f} "
-        "large_high_water_mb={:.1f} budget_mb={:.1f} growth_percent={} minor={} moved={} "
-        "promoted={} elder_live_mb={:.1f} elder_reserved_mb={:.1f} elder_segments={} "
+        "by_other={} alloc_elder_mb={:.1f} alloc_large_mb={:.1f} large_live_mb={:.1f} "
+        "large_high_water_mb={:.1f} budget_mb={:.1f} growth_percent={} "
+        "elder_live_mb={:.1f} elder_reserved_mb={:.1f} elder_segments={} "
         "elder_block_live_mb={:.1f} elder_block_budget_mb={:.1f} "
-        "minor_pause_ms={:.2f} minor_pause_max_ms={:.3f} major_pause_ms={:.2f} "
-        "major_pause_max_ms={:.3f}\n",
+        "major_pause_ms={:.2f} major_pause_max_ms={:.3f}\n",
         s.majorCollections,
         s.requestedCollections,
         s.deferredCollections,
@@ -1746,25 +921,17 @@ void GenerationalAllocatorWithGC::reportStats(std::ostream &os) const {
         s.elderExhaustedRequests,
         s.elderBlockBudgetRequests,
         s.otherRequests,
-        megabytes(s.youngBytesAllocated),
         megabytes(s.elderBytesAllocated),
         megabytes(s.largeBytesAllocated),
-        s.elderOverflowAllocations,
-        megabytes(s.elderOverflowBytes),
         megabytes(s.largeLiveBytes),
         megabytes(s.largeHighWaterMark),
         megabytes(s.largeBudgetBytes),
         s.largeGrowthPercent,
-        s.minorCollections,
-        s.movedObjects,
-        s.promotedObjects,
         megabytes(s.elderLiveBytes),
         megabytes(s.elderReservedBytes),
         s.elderSegments,
         megabytes(s.elderBlockLiveBytes),
         megabytes(s.elderBlockBudgetBytes),
-        static_cast<double>(s.minorPauseNs) / 1e6,
-        static_cast<double>(s.minorPauseMaxNs) / 1e6,
         static_cast<double>(s.majorPauseNs) / 1e6,
         static_cast<double>(s.majorPauseMaxNs) / 1e6);
 }

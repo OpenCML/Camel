@@ -473,32 +473,9 @@ std::vector<JitBlocker> collectRuntimeConstructs(const CompilationUnit &unit, bo
     //    hold object references, e.g. a var parameter that a self call passes on. The
     //    allocator refuses a safepoint reached under frameless code
     //    (mm::detail::nativeCodeDepth, counted in FastVMSchedPass::invokeOwnedJitFrame).
-    // 2. The code outlives any number of collections, so it must not contain the address of an
-    //    object. When objects can move, an object constant is read from the static area each
-    //    time (loadStaticConst in compileBytecodeWith): the area is a root the collector
-    //    updates in place. The one place that has no such load is a call or self tail call
-    //    with more arguments than are passed in registers, which copies constants as
-    //    immediates; a graph that passes an object constant there is framed code.
-    const bool objectsMove            = camel::core::mm::autoSpace().youngGenCopyingEnabled();
-    const auto *staticLayoutOfGraph   = unit.runtimeGraph->staticDataType();
-    auto passesObjectConstantInMemory = [&](const Bytecode &bc) {
-        if (!objectsMove || staticLayoutOfGraph == nullptr)
-            return false;
-        const data_arr_t srcArgs  = bc.directCallSrcArgs();
-        const data_arr_t dstSlots = bc.directCallDstSlots();
-        size_t moved              = 0;
-        bool objectConstant       = false;
-        for (size_t i = 0; i < srcArgs.size() && i < dstSlots.size(); ++i) {
-            if (bc.opcode == OpCode::TAIL && srcArgs[i] == dstSlots[i])
-                continue;
-            ++moved;
-            const auto index = static_cast<size_t>(-srcArgs[i]);
-            objectConstant   = objectConstant ||
-                               (srcArgs[i] < 0 && index < staticLayoutOfGraph->size() &&
-                                camel::core::type::isGCTraced(staticLayoutOfGraph->codeAt(index)));
-        }
-        return objectConstant && moved > kMaxRegisterArgs;
-    };
+    // 2. The code outlives any number of collections. Nothing in the heap moves, so the address
+    //    of an object constant stays its address and embedding it in the code is correct; an
+    //    object constant may be passed as an immediate anywhere, framed or not.
     const size_t graphEnd = unit.entryPc + unit.graphLength;
     GUARD(
         graphEnd <= unit.bytecodes.size(),
@@ -534,8 +511,8 @@ std::vector<JitBlocker> collectRuntimeConstructs(const CompilationUnit &unit, bo
             add(pc, "ACCS", fallback + " contains ACCS");
             break;
         case OpCode::LEN:
-            // An array's length is read by the bytecode helper, which calls into C++: the array is
-            // an object the collector moves, and its size is the runtime's answer. Frameless code
+            // An array's length is read by the bytecode helper, which calls into C++: its size is
+            // the runtime's answer. Frameless code
             // calls into C++ nowhere -- it has no safepoint and no stack map -- so a unit whose
             // only such construct is a LEN has to be framed as well; lowered frameless, the helper
             // call it emits is one nothing set up for, and the code dereferences what is not there.
@@ -591,13 +568,6 @@ std::vector<JitBlocker> collectRuntimeConstructs(const CompilationUnit &unit, bo
                         pc,
                         target ? target->name() : "<null>",
                         static_cast<const void *>(target)));
-            } else if (passesObjectConstantInMemory(bc)) {
-                add(pc,
-                    "object-constant-arg",
-                    std::format(
-                        "graph needs the runtime: pc={} passes an object constant among more "
-                        "arguments than fit registers, and the collector moves objects",
-                        pc));
             } else if (bc.opcode == OpCode::FUNC && frameBytes > x64::kMaxNativeFrameBytes) {
                 add(pc,
                     "frame-too-large",
@@ -780,26 +750,10 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     x64::MirBuffer mirBuf;
     x64::MirBuilder build(mirBuf);
     x64::VRegId nextVReg = 0;
-    // A constant is read at compile time and becomes an immediate, except an object constant
-    // when the collector moves objects (the code outlives collections; the static area is
-    // where the collector keeps the reference up to date) and in framed code under either
-    // collector. A register that holds such a reference is not live across a safepoint:
-    // frameless code has none between its entry and its return, and in framed code no value
-    // lives across a helper call, an exit or a poll.
-    const bool objectsMove = camel::core::mm::autoSpace().youngGenCopyingEnabled();
-    auto loadStaticConst   = [&](data_idx_t idx, x64::VRegId v) {
-        const auto index = static_cast<size_t>(-idx);
-        if ((framed || objectsMove) && staticLayout != nullptr && index < staticLayout->size() &&
-            camel::core::type::isGCTraced(staticLayout->codeAt(index))) {
-            build.emitVLoadFromMemAt(v, reinterpret_cast<uint64_t>(staticBase + index));
-        } else {
-            emitLoadStaticConst(staticBase, idx, v, build);
-        }
-    };
-    auto isObjectConstant = [&](data_idx_t idx) {
-        const auto index = static_cast<size_t>(-idx);
-        return idx < 0 && staticLayout != nullptr && index < staticLayout->size() &&
-               camel::core::type::isGCTraced(staticLayout->codeAt(index));
+    // A constant is read at compile time and becomes an immediate. Nothing moves, so an object
+    // constant's address is the same in every collection the code outlives.
+    auto loadStaticConst = [&](data_idx_t idx, x64::VRegId v) {
+        emitLoadStaticConst(staticBase, idx, v, build);
     };
     const uint64_t helperOper      = reinterpret_cast<uint64_t>(&jitHelperOper);
     const uint64_t helperIndexRead  = reinterpret_cast<uint64_t>(&jitHelperIndexRead);
@@ -1566,12 +1520,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             for (size_t ai = 0; ai < srcArgs.size(); ++ai) {
                 NativeJitCallParams::Arg arg;
                 arg.dstDisp = slotDisp(dstSlots[ai]);
-                if (srcArgs[ai] < 0 && objectsMove && isObjectConstant(srcArgs[ai])) {
-                    // Read from the static area at every call (collectRuntimeConstructs keeps
-                    // such an argument to calls whose arguments are all in registers).
-                    arg.vreg = nextVReg++;
-                    loadStaticConst(srcArgs[ai], arg.vreg);
-                } else if (srcArgs[ai] <= 0) {
+                if (srcArgs[ai] <= 0) {
                     arg.isImm = true;
                     arg.imm   = staticBase[static_cast<size_t>(-srcArgs[ai])];
                 } else {
@@ -1612,11 +1561,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             if (framed) {
                 // A tail call of another graph is the driver's (it replaces the frame). So is
                 // a self tail call that would stage an object constant on the machine stack.
-                bool viaDriver = !selfTail;
-                if (moved.size() > kMaxRegisterArgs) {
-                    for (const size_t i : moved)
-                        viaDriver = viaDriver || isObjectConstant(srcArgs[i]);
-                }
+                const bool viaDriver = !selfTail;
                 if (viaDriver) {
                     build.emitExitToDriver(static_cast<uint32_t>(pc), x64::JitExitKind::Tail);
                     slotCache.clear();
