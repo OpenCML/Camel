@@ -9,3 +9,7 @@ add_camel_module(
   EXTRA_LIBS
     nlohmann_json::nlohmann_json
 )
+
+# The registration table, generated from the CAMEL_EXECUTOR_FACTORY macros in this directory
+# by scripts/gen-registrations.mjs; the load entry calls it.
+target_sources(json_cmo_objects PRIVATE registrations.gen.cpp)

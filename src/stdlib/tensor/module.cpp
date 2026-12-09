@@ -34,6 +34,7 @@
 #include "ops/catalog.h"
 #include "ops/registry.h"
 #include "passes/fuse.h"
+#include "registrations.gen.h"
 #include "tensor.h"
 #include "type.h"
 
@@ -190,9 +191,7 @@ bool TensorModule::load() {
     // what the library starts with; a product that runs is what creates more (gemm.cpp).
     camel::tensor::kernels::setGemmBudget(
         context_->maxThreads() > 0 ? static_cast<int>(context_->maxThreads()) : 1);
-    context_->registerExecutorFactory("tensor", [ctx = context_]() -> executor_ptr_t {
-        return std::make_shared<TensorExecutor>(ctx, OpRegistry::instance().kernelMap("tensor"));
-    });
+    ::camel::registrations::tensor::installExecutorFactories(context_);
     // The results of these operators may cross the bridge into a generated program as runtime
     // objects (docs/design/cpp-standalone/README.cn.md 9). The signature here says only what kind
     // of value they return; one call's concrete type depends on the type argument and on the
@@ -347,3 +346,9 @@ Module *camel_module_create_tensor(Context *ctx) {
     return new TensorModule(ctx->shared_from_this());
 }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(tensor, "tensor", [](::camel::core::context::context_ptr_t ctx) {
+    return std::make_shared<TensorExecutor>(ctx, OpRegistry::instance().kernelMap("tensor"));
+});

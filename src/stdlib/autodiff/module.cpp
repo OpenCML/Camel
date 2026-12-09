@@ -13,6 +13,7 @@
 #include "camel/core/node_attrs.h"
 #include "camel/core/tags.h"
 #include "camel/execute/executor.h"
+#include "registrations.gen.h"
 
 using namespace camel::core::context;
 using namespace camel::core::module;
@@ -54,9 +55,7 @@ bool AutodiffModule::load() {
     if (loaded_) {
         return true;
     }
-    context_->registerExecutorFactory("autodiff", [ctx = context_]() -> executor_ptr_t {
-        return std::make_shared<AutodiffExecutor>(ctx);
-    });
+    ::camel::registrations::autodiff::installExecutorFactories(context_);
     loaded_ = true;
     return true;
 }
@@ -66,3 +65,9 @@ Module *camel_module_create_autodiff(Context *ctx) {
     return new AutodiffModule(ctx->shared_from_this());
 }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(autodiff, "autodiff", [](::camel::core::context::context_ptr_t ctx) {
+    return std::make_shared<AutodiffExecutor>(ctx);
+});

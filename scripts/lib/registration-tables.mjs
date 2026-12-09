@@ -32,6 +32,22 @@ export const EXECUTOR_FACTORY =
 
 const GRID = path.join(ROOT, 'cmake', 'components.json')
 
+/// The C++ keywords a unit's directory name can be. A namespace is written with the unit's name, so a
+/// unit called after one of these needs the name its block table would give it instead.
+const CPP_KEYWORDS = new Set([
+    'alignas', 'alignof', 'and', 'and_eq', 'asm', 'auto', 'bitand', 'bitor', 'bool', 'break',
+    'case', 'catch', 'char', 'char8_t', 'char16_t', 'char32_t', 'class', 'compl', 'concept',
+    'const', 'consteval', 'constexpr', 'constinit', 'const_cast', 'continue', 'co_await',
+    'co_return', 'co_yield', 'decltype', 'default', 'delete', 'do', 'double', 'dynamic_cast',
+    'else', 'enum', 'explicit', 'export', 'extern', 'false', 'float', 'for', 'friend', 'goto',
+    'if', 'inline', 'int', 'long', 'mutable', 'namespace', 'new', 'noexcept', 'not', 'not_eq',
+    'nullptr', 'operator', 'or', 'or_eq', 'private', 'protected', 'public', 'register',
+    'reinterpret_cast', 'requires', 'return', 'short', 'signed', 'sizeof', 'static',
+    'static_assert', 'static_cast', 'struct', 'switch', 'template', 'this', 'thread_local',
+    'throw', 'true', 'try', 'typedef', 'typeid', 'typename', 'union', 'unsigned', 'using',
+    'virtual', 'void', 'volatile', 'wchar_t', 'while', 'xor', 'xor_eq',
+])
+
 function blockTable() {
     if (!fs.existsSync(GRID)) {
         console.error(`[registrations] no ${path.relative(ROOT, GRID)}: the block table is missing`)
@@ -215,6 +231,10 @@ function registrationUnitOf(dir, id, called) {
     if (graphCallers.length === 0 && executorFactories.length === 0) return null
     return {
         id,
+        // The C++ namespace the table is written in. A unit's directory can be named after a
+        // keyword -- the `this` module is -- and a namespace cannot: such a unit gets the name its
+        // block table would give it, `<id>_module`, and the source that calls the table spells that.
+        namespaceId: CPP_KEYWORDS.has(id) ? `${id}_module` : id,
         root: dir,
         header: `${dir}/registrations.gen.h`,
         source: `${dir}/registrations.gen.cpp`,

@@ -39,6 +39,7 @@
 #include "ort_library.h"
 
 #include "../tensor/ops/support.h"
+#include "registrations.gen.h"
 #include <cstring>
 #include <filesystem>
 #include <format>
@@ -724,9 +725,7 @@ bool OnnxModule::load() {
     if (loaded_) {
         return true;
     }
-    context_->registerExecutorFactory("onnx", [ctx = context_]() -> executor_ptr_t {
-        return std::make_shared<OnnxExecutor>(ctx);
-    });
+    ::camel::registrations::onnx::installExecutorFactories(context_);
     // The purity of every operator (design principles 3.3). `model` translates a function value and
     // answers the result as a value, so it writes nothing outside the program;
     // supported_operators only reads the lowering table compiled into the module, which is why
@@ -818,3 +817,9 @@ bool OnnxModule::load() {
 extern "C" {
 Module *camel_module_create_onnx(Context *ctx) { return new OnnxModule(ctx->shared_from_this()); }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(onnx, "onnx", [](::camel::core::context::context_ptr_t ctx) {
+    return std::make_shared<OnnxExecutor>(ctx);
+});

@@ -15,6 +15,7 @@
 #include "operators.h"
 #include "src/stdlib/python/embed.h"
 
+#include "registrations.gen.h"
 #include <exception>
 #include <string>
 
@@ -50,8 +51,7 @@ bool PyplotModule::load() {
     // purity of the operator, which the declaration loader needs, and nothing that touches CPython.
     // The interpreter is created by the first `plot` (`ensurePyplotInterpreter`), or attached to
     // when `python` created it first.
-    context_ptr_t ctx = context_;
-    context_->registerExecutorFactory("pyplot", [ctx]() { return createPyplotExecutor(ctx); });
+    ::camel::registrations::pyplot::installExecutorFactories(context_);
     // The purity of the module's operator (design principles 3.3). `plot` writes an image file
     // (or opens a window when matplotlib shows one): no pass may fold, merge or drop the call.
     // Without this entry the declaration loader refuses a body-less declaration of `pyplot:plot`
@@ -76,3 +76,7 @@ Module *camel_module_create_pyplot(Context *ctx) {
     return new PyplotModule(ctx->shared_from_this());
 }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(pyplot, "pyplot", createPyplotExecutor);

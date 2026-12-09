@@ -3,3 +3,7 @@ add_camel_module(
   NAME jit
   SOURCES src/module.cpp src/compile_pass.cpp
 )
+
+# The registration table, generated from the CAMEL_EXECUTOR_FACTORY macros in this directory
+# by scripts/gen-registrations.mjs; the load entry calls it.
+target_sources(jit_cmo_objects PRIVATE registrations.gen.cpp)

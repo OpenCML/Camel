@@ -32,6 +32,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 
+#include "registrations.gen.h"
 #include <optional>
 
 using namespace camel::core::context;
@@ -180,9 +181,7 @@ class GraphModule final : public BuiltinModule {
     bool load() override {
         if (loaded_)
             return true;
-        context_->registerExecutorFactory("graph", [ctx = context_]() {
-            return std::make_shared<GraphExecutor>(ctx);
-        });
+        ::camel::registrations::graph::installExecutorFactories(context_);
         // The purity of every operator (design principles 3.3): a Program is immutable. The
         // names are the ones stdlib/graph.cml declares; `eq`/`ne` belong to the operator groups
         // (`==` is declared, `!=` stays in C++) and `current`/`id` to the read side.
@@ -409,3 +408,9 @@ class GraphModule final : public BuiltinModule {
 extern "C" Module *camel_module_create_graph(Context *ctx) {
     return new GraphModule(ctx->shared_from_this());
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(graph, "graph", [](::camel::core::context::context_ptr_t ctx) {
+    return std::make_shared<GraphExecutor>(ctx);
+});

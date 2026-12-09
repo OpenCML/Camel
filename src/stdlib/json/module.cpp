@@ -19,6 +19,7 @@
 #include "operators.h"
 #include "value.h"
 
+#include "registrations.gen.h"
 #include <optional>
 
 using namespace camel::core::context;
@@ -40,9 +41,7 @@ module_ptr_t JsonModule::create(context_ptr_t ctx) { return std::make_shared<Jso
 bool JsonModule::load() {
     if (loaded_)
         return true;
-    context_->registerExecutorFactory("json", [ctx = context_]() {
-        return createJsonExecutor(ctx);
-    });
+    ::camel::registrations::json::installExecutorFactories(context_);
     // The purity of every operator (design principles 3.3).
     camel::core::OperatorTable::instance().declare(
         "json",
@@ -67,3 +66,7 @@ bool JsonModule::load() {
 extern "C" {
 Module *camel_module_create_json(Context *ctx) { return new JsonModule(ctx->shared_from_this()); }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(json, "json", createJsonExecutor);

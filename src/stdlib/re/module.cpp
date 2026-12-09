@@ -15,6 +15,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/operator_traits.h"
 #include "executor.h"
+#include "registrations.gen.h"
 
 using namespace camel::core::context;
 using namespace camel::core::module;
@@ -26,7 +27,7 @@ module_ptr_t ReModule::create(context_ptr_t ctx) { return std::make_shared<ReMod
 bool ReModule::load() {
     if (loaded_)
         return true;
-    context_->registerExecutorFactory("re", [ctx = context_]() { return createReExecutor(ctx); });
+    ::camel::registrations::re::installExecutorFactories(context_);
     // A pattern is matched against its arguments, so the operator is pure (design principles 3.3).
     // The purity is a fact of the implementation, so it stays here; the signature is the
     // declaration module's.
@@ -44,3 +45,7 @@ bool ReModule::load() {
 extern "C" {
 Module *camel_module_create_re(Context *ctx) { return new ReModule(ctx->shared_from_this()); }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(re, "re", createReExecutor);

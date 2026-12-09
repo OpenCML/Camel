@@ -14,6 +14,7 @@
 #include "executor.h"
 #include "layers.h"
 #include "optim.h"
+#include "registrations.gen.h"
 #include "state.h"
 
 using namespace camel::core::context;
@@ -59,7 +60,7 @@ bool NnModule::load() {
     if (loaded_) {
         return true;
     }
-    context_->registerExecutorFactory("nn", [ctx = context_]() { return createNnExecutor(ctx); });
+    ::camel::registrations::nn::installExecutorFactories(context_);
     // The optimizers are functions of their arguments: they return new trees and states.
     for (const char *uri :
          {"nn:sgd",
@@ -107,3 +108,7 @@ bool NnModule::load() {
 extern "C" {
 Module *camel_module_create_nn(Context *ctx) { return new NnModule(ctx->shared_from_this()); }
 }
+
+// The executor factory of this module: the protocol it answers and how its executor is built. The
+// table generated from this macro registers it when the module loads.
+CAMEL_EXECUTOR_FACTORY(nn, "nn", createNnExecutor);

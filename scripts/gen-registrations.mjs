@@ -128,9 +128,9 @@ constexpr ::std::size_t executorFactoryCount() { return ${factories.length}; }
 
 ${includes.join('\n\n')}
 
-${callerBlock}${factoryBlock}namespace camel::registrations::${unit.id} {
+${callerBlock}${factoryBlock}namespace camel::registrations::${unit.namespaceId} {
 
-${callerDecl}${factoryDecl}} // namespace camel::registrations::${unit.id}
+${callerDecl}${factoryDecl}} // namespace camel::registrations::${unit.namespaceId}
 `
 
     const callerInstall =
@@ -156,9 +156,9 @@ ${factories.map((f) => `    ::camel::executor_factories::camelExecutorFactory_${
     const source = `${banner(unit)}
 #include "registrations.gen.h"
 
-namespace camel::registrations::${unit.id} {
+namespace camel::registrations::${unit.namespaceId} {
 
-${callerInstall}${factoryInstall}} // namespace camel::registrations::${unit.id}
+${callerInstall}${factoryInstall}} // namespace camel::registrations::${unit.namespaceId}
 `
 
     return { header, source }
