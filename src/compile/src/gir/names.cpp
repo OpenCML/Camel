@@ -49,8 +49,8 @@ Builder::ModuleUnit *Builder::currentModuleUnit() const {
     if (!module_) {
         return nullptr;
     }
-    const auto it = units_.find(module_.get());
-    return it == units_.end() ? nullptr : it->second.get();
+    const auto it = program_->units_.find(module_.get());
+    return it == program_->units_.end() ? nullptr : it->second.get();
 }
 
 bool Builder::declaredLocally(const std::string &name) const {
@@ -217,7 +217,7 @@ Builder::throughUsing(const std::string &written, const GCT::node_ptr_t &at) {
 }
 
 std::optional<camel::core::module::entity> Builder::preludeEntity(const std::string &name) {
-    if (module_ == nullptr || exports_ == nullptr || context_ == nullptr) {
+    if (module_ == nullptr || program_->exports_ == nullptr || context_ == nullptr) {
         return std::nullopt;
     }
     const module_ptr_t prelude = context_->preludeModule();
@@ -226,7 +226,7 @@ std::optional<camel::core::module::entity> Builder::preludeEntity(const std::str
         // module's own declarations alone.
         return std::nullopt;
     }
-    auto found = exports_->exportedEntity(*prelude, Reference(name));
+    auto found = program_->exports_->exportedEntity(*prelude, Reference(name));
     if (!found.has_value() || found->isTag()) {
         return std::nullopt;
     }
@@ -256,7 +256,7 @@ auto Builder::valueNameByRow(
                 // no scope outside it gains a name (design 15.1). The innermost head answers first;
                 // a block inside a block reads the inner head's module, and the outer head's names
                 // stay in force below it as the scopes of the outer body do.
-                if (exports_ == nullptr) {
+                if (program_->exports_ == nullptr) {
                     return RowAnswer<ValueName>::absent();
                 }
                 for (auto head = blockHeadModules_.rbegin(); head != blockHeadModules_.rend();
@@ -264,7 +264,7 @@ auto Builder::valueNameByRow(
                     if (*head == nullptr) {
                         continue;
                     }
-                    auto found = exports_->exportedEntity(**head, Reference(written));
+                    auto found = program_->exports_->exportedEntity(**head, Reference(written));
                     if (found.has_value() && !found->isTag()) {
                         return RowAnswer<ValueName>::has(ValueName{std::move(found), {}});
                     }

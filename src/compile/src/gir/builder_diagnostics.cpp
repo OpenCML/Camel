@@ -468,7 +468,7 @@ void Builder::layRegionWriteEdges() {
     // *value* is read from -- for a body whose statements end in a value nobody returns, `return`
     // names a node of another type (`test/cases/undefined/chain_place_after_a_branch.cml`).
     regionWrites_.clear();
-    for (const ModuleUnit *unit : unitOrder_) {
+    for (const ModuleUnit *unit : program_->unitOrder_) {
         for (const compile_graph_ptr_t &graph : unit->builtBodies) {
             regionWrites_.clear();
             DraftGraphBuilder *body = graph.get();
@@ -798,7 +798,7 @@ void Builder::settleEffectfulGraphs() {
     // are the warnings issued, per module, in the order its bodies were built.
     for (size_t known = effectfulGraphs_.size() + 1; known != effectfulGraphs_.size();) {
         known = effectfulGraphs_.size();
-        for (const ModuleUnit *unit : unitOrder_) {
+        for (const ModuleUnit *unit : program_->unitOrder_) {
             for (const compile_graph_ptr_t &graph : unit->builtBodies) {
                 reportDroppedEffects(graph, false);
             }
@@ -1145,7 +1145,8 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         if (!draft.alive(id)) {
             continue;
         }
-        if (graph == rootGraph_ && !(id < rootNodeOwners_.size() && rootNodeOwners_[id] == unit_)) {
+        if (graph == program_->rootGraph_ &&
+            !(id < program_->rootNodeOwners_.size() && program_->rootNodeOwners_[id] == unit_)) {
             continue; // another module's top-level write, reported by that module's own pass
         }
         node_handle_t node = draft.ref(id);
@@ -1225,7 +1226,8 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         if (!draft.alive(id) || needed.contains(id)) {
             continue;
         }
-        if (graph == rootGraph_ && !(id < rootNodeOwners_.size() && rootNodeOwners_[id] == unit_)) {
+        if (graph == program_->rootGraph_ &&
+            !(id < program_->rootNodeOwners_.size() && program_->rootNodeOwners_[id] == unit_)) {
             continue; // another module's top-level `fail`, reported by that module's own pass
         }
         node_handle_t node = draft.ref(id);
@@ -1271,7 +1273,8 @@ std::vector<Builder::RuleCondition> Builder::ruleConditionsIn(
         if (!draft.alive(id)) {
             continue;
         }
-        if (ownedByUnit && id < rootNodeOwners_.size() && rootNodeOwners_[id] != unit_) {
+        if (ownedByUnit && id < program_->rootNodeOwners_.size() &&
+            program_->rootNodeOwners_[id] != unit_) {
             // Another module's top-level value: its own pass over the root graph reports it.
             continue;
         }
@@ -1505,9 +1508,9 @@ void Builder::reportEffectfulConditions() {
     // A rule of a module's top level is a value of the root graph, and one written inside a
     // function is in that function's graph; the bodies of the module are still here (the dropped
     // effects of the same step clear them). The root graph holds the top levels of every module,
-    // so a rule reported from it is the one `unit_` wrote (`rootNodeOwners_`).
+    // so a rule reported from it is the one `unit_` wrote (`program_->rootNodeOwners_`).
     std::vector<compile_graph_ptr_t> roots = unit_->builtBodies;
-    roots.push_back(rootGraph_);
+    roots.push_back(program_->rootGraph_);
     auto sourceContext = context_ ? context_->sourceContext() : nullptr;
     std::unordered_set<const void *> searched;
     // The name the rule is written with: a condition is `<rule>__when`, possibly qualified by the
@@ -1536,7 +1539,7 @@ void Builder::reportEffectfulConditions() {
     };
     for (const compile_graph_ptr_t &graph : roots) {
         std::vector<RuleCondition> conditions =
-            ruleConditionsIn(graph, searched, graph == rootGraph_);
+            ruleConditionsIn(graph, searched, graph == program_->rootGraph_);
         for (const RuleCondition &condition : conditions) {
             if (condition.entry != nullptr) {
                 // A rule whose head declares type parameters: what its condition writes where the
@@ -1915,10 +1918,10 @@ Builder::BodyKey Builder::bodyKeyOf(const DraftGraphBuilder *graph) const {
     // The unit is part of the body's name for the reason `UnitGraphKey` is: a compile per unit
     // names each unit's graphs from that unit's own counter, so a body's id alone does not say
     // whose it is.
-    const auto owner = rootSubGraphOwners_.find(const_cast<DraftGraphBuilder *>(graph));
+    const auto owner = program_->rootSubGraphOwners_.find(const_cast<DraftGraphBuilder *>(graph));
     return BodyKey{
         false,
-        owner != rootSubGraphOwners_.end() ? owner->second : unit_,
+        owner != program_->rootSubGraphOwners_.end() ? owner->second : unit_,
         camel::runtime::toValue(graph->graphId())};
 }
 

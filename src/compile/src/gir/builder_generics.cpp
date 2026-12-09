@@ -331,7 +331,8 @@ void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
         tmpl->attrs          = currentAttrs_;
         // A generic function of a namespace (registered at the top level) is in that
         // namespace; one written in a body is where the body is.
-        tmpl->namespacePath = currGraph_ == rootGraph_ ? Reference(name).paths() : namespacePath_;
+        tmpl->namespacePath =
+            currGraph_ == program_->rootGraph_ ? Reference(name).paths() : namespacePath_;
         tmpl->usingFrames   = usingFrames_;
         if (const auto *usings = GCT::Tree::of(child)->usingsOf(child)) {
             tmpl->usingFrames.push_back(usings);
@@ -2909,22 +2910,22 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         graph = tmpl->name.empty()
                     ? createCompileGraph(graphId, funcType, currGraph_)
                     : createCompileGraph(graphId, funcType, currGraph_, instanceName);
-        if (const auto declaring = units_.find(tmpl->module.get());
-            declaring != units_.end() && !tmpl->name.empty()) {
+        if (const auto declaring = program_->units_.find(tmpl->module.get());
+            declaring != program_->units_.end() && !tmpl->name.empty()) {
             // Shown with the module that declares it (design principles 10.2).
             graph->setName(qualifiedName(*declaring->second, instanceName));
         }
-        if (currGraph_ == rootGraph_) {
+        if (currGraph_ == program_->rootGraph_) {
             // The instance of a top-level generic function belongs to the unit that asked for it:
             // what the instance is made of is the template's body, but which unit's output carries
             // it is answered by who needed it. Where the template was declared is a fact of the
             // source, not of the graph -- and it is what the program keeps its graphs by, so it is
             // recorded beside the owner.
-            rootSubGraphOwners_[graph.get()] = unit_;
-            const auto declarer              = units_.find(tmpl->module.get());
-            rootSubGraphDeclarers_[graph.get()] =
-                declarer != units_.end() ? declarer->second.get() : unit_;
-            genericInstanceGraphs_.insert(graph.get());
+            program_->rootSubGraphOwners_[graph.get()] = unit_;
+            const auto declarer                        = program_->units_.find(tmpl->module.get());
+            program_->rootSubGraphDeclarers_[graph.get()] =
+                declarer != program_->units_.end() ? declarer->second.get() : unit_;
+            program_->genericInstanceGraphs_.insert(graph.get());
         }
         tmpl->instances.push_back({bindings, constas, extents, graph, false});
         // A generic `#impl` function's executor is chosen here, at instantiation, because this

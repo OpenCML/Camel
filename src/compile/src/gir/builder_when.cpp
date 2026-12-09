@@ -920,8 +920,8 @@ class Builder::ConditionContext {
           namespacePath_(builder.namespacePath_), usingFrames_(builder.usingFrames_) {
         ModuleUnit *target = const_cast<ModuleUnit *>(contextUnit);
         if (target == nullptr && declaring != nullptr) {
-            const auto found = builder.units_.find(declaring->module.get());
-            if (found != builder.units_.end()) {
+            const auto found = builder.program_->units_.find(declaring->module.get());
+            if (found != builder.program_->units_.end()) {
                 target = found->second.get();
             }
         }
@@ -992,8 +992,8 @@ class Builder::ConditionContext {
 };
 
 auto Builder::unitOfFunction(const compile_graph_ptr_t &graph) const -> const ModuleUnit * {
-    const auto owner = rootSubGraphOwners_.find(graph.get());
-    return owner == rootSubGraphOwners_.end() ? nullptr : owner->second;
+    const auto owner = program_->rootSubGraphOwners_.find(graph.get());
+    return owner == program_->rootSubGraphOwners_.end() ? nullptr : owner->second;
 }
 
 bool Builder::whenPredicateAmbiguous(const std::string &written, WhenResult &problem) {
@@ -1015,7 +1015,7 @@ bool Builder::whenPredicateAmbiguous(const std::string &written, WhenResult &pro
         std::vector<std::string> modules;
         bool ordinary = false;
         for (const auto &import : imports) {
-            const auto entity = exports_->exportedEntity(*import.mod, import.remote);
+            const auto entity = program_->exports_->exportedEntity(*import.mod, import.remote);
             if (!entity.has_value()) {
                 continue;
             }
@@ -1174,7 +1174,7 @@ auto Builder::whenPredicateNamed(
                 // for a predicate (design 4.4, 15.1). A block head cuts no scope around its body:
                 // what its module does not export is left to the module's own names, the imports
                 // and the prelude, which the rows above and below this one ask.
-                if (exports_ == nullptr) {
+                if (program_->exports_ == nullptr) {
                     return RowAnswer<generic_ref_t>::absent();
                 }
                 for (auto head = blockHeadModules_.rbegin(); head != blockHeadModules_.rend();
@@ -1182,7 +1182,8 @@ auto Builder::whenPredicateNamed(
                     if (*head == nullptr) {
                         continue;
                     }
-                    const auto found = exports_->exportedEntity(**head, Reference(written));
+                    const auto found =
+                        program_->exports_->exportedEntity(**head, Reference(written));
                     if (!found.has_value() || found->isTag()) {
                         continue;
                     }
@@ -1211,7 +1212,7 @@ auto Builder::whenPredicateNamed(
 
 std::string Builder::whenPredicateElsewhere(const std::string &written) const {
     const camel::core::module::Module *here = module_ != nullptr ? module_.get() : nullptr;
-    for (const auto &[module, unit] : units_) {
+    for (const auto &[module, unit] : program_->units_) {
         if (module == here || unit == nullptr) {
             continue;
         }
@@ -1304,8 +1305,8 @@ WhenResult Builder::evaluateGuardNode(
     const ModuleUnit *unit = nullptr;
     if (moduleContext != nullptr) {
         const auto *declared = static_cast<const camel::core::module::Module *>(moduleContext);
-        const auto found     = units_.find(declared);
-        if (found == units_.end()) {
+        const auto found     = program_->units_.find(declared);
+        if (found == program_->units_.end()) {
             // A guard is identified by what it says, so a type interned by an earlier compile of
             // the same module can be met again with the tree of that compile behind it. The tree
             // is that build's, not this one's: the predicate is undecided here rather than read
@@ -2277,8 +2278,8 @@ bool Builder::foldTargetOfFunction(
             FoldRefusal::NotAProgramCall,
             "it is decorated, and a decoration is code the call runs");
     }
-    const auto declaration = topLevelFunctions_.find(graph.get());
-    if (declaration == topLevelFunctions_.end() || declaration->second == nullptr) {
+    const auto declaration = program_->topLevelFunctions_.find(graph.get());
+    if (declaration == program_->topLevelFunctions_.end() || declaration->second == nullptr) {
         return refuseFold(
             result,
             FoldRefusal::NotAProgramCall,

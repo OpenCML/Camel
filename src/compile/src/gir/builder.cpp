@@ -43,16 +43,16 @@ using namespace camel::core::type;
 namespace camel::compile::gir {
 
 void Builder::ensureRootGraph() {
-    if (rootGraph_) {
+    if (program_->rootGraph_) {
         return;
     }
-    rootGraph_ = createCompileGraph(
+    program_->rootGraph_ = createCompileGraph(
         context_->graphIds().allocate(),
         FunctionType::create(),
         nullptr,
         "__root__");
     if (auto sourceContext = context_ ? context_->sourceContext() : nullptr) {
-        rootGraph_->setExtra<camel::source::SourceContext, kSourceContextExtraIndex>(
+        program_->rootGraph_->setExtra<camel::source::SourceContext, kSourceContextExtraIndex>(
             sourceContext.get());
     }
 }
@@ -91,10 +91,13 @@ void Builder::buildEntryCall() {
         if (auto sourceContext = context_ ? context_->sourceContext() : nullptr) {
             const auto mainOrigin = graphOriginOf(entryGraph);
             if (mainOrigin != camel::source::kInvalidOriginId) {
-                sourceContext->debugMap().registerGraphOrigin(rootGraph_->graphId(), mainOrigin);
+                sourceContext->debugMap().registerGraphOrigin(
+                    program_->rootGraph_->graphId(),
+                    mainOrigin);
                 sourceContext->debugMap().registerUnitGraphOrigin(
-                    unitIndexOf(rootGraph_),
-                    static_cast<std::uint32_t>(camel::runtime::toValue(rootGraph_->graphId())),
+                    unitIndexOf(program_->rootGraph_),
+                    static_cast<std::uint32_t>(
+                        camel::runtime::toValue(program_->rootGraph_->graphId())),
                     mainOrigin);
                 // Also as the origin of the entry function: the entry graph is rewritten (and
                 // renamed) by passes, the question "where is main" outlives that. That question
@@ -134,16 +137,20 @@ void Builder::buildEntryCall() {
                 const bool isVar       = entryType->withIsVarAt(i);
                 Type *type             = entryType->withTypeAt(i);
                 rootTypeFactory.addWithArg(name, type, isVar);
-                entryWithArgs.push_back(
-                    rootGraph_->addPortNode(isVar ? TupleType::cell(type) : type, name, true));
+                entryWithArgs.push_back(program_->rootGraph_->addPortNode(
+                    isVar ? TupleType::cell(type) : type,
+                    name,
+                    true));
             }
             for (size_t i = 0; i < entryType->normTypesCount(); ++i) {
                 const std::string name = nameAt(entryType->withTypesCount() + i, "__n", i);
                 const bool isVar       = entryType->normIsVarAt(i);
                 Type *type             = entryType->normTypeAt(i);
                 rootTypeFactory.addNormArg(name, type, isVar);
-                entryNormArgs.push_back(
-                    rootGraph_->addPortNode(isVar ? TupleType::cell(type) : type, name, false));
+                entryNormArgs.push_back(program_->rootGraph_->addPortNode(
+                    isVar ? TupleType::cell(type) : type,
+                    name,
+                    false));
             }
             if (!libraryEntryFunction_.empty()) {
                 // A library built as a program of its own has the signature of the function it
@@ -151,14 +158,15 @@ void Builder::buildEntryCall() {
                 // reads the same result as from a call of that function.
                 rootTypeFactory.setExitType(entryType->exitType());
             }
-            rootGraph_->setFuncType(rootTypeFactory.build());
+            program_->rootGraph_->setFuncType(rootTypeFactory.build());
         } else if (!libraryEntryFunction_.empty()) {
             FunctionTypeFactory rootTypeFactory;
             rootTypeFactory.setExitType(entryType->exitType());
-            rootGraph_->setFuncType(rootTypeFactory.build());
+            program_->rootGraph_->setFuncType(rootTypeFactory.build());
         }
         auto entryFuncValue = createFuncDataNode(entryGraph, true, false);
-        auto entryCall      = addCallSite(rootGraph_, entryGraph->funcType()->loweredExitType());
+        auto entryCall =
+            addCallSite(program_->rootGraph_, entryGraph->funcType()->loweredExitType());
         linkNodes(LinkType::With, entryFuncValue, entryCall);
         for (node_handle_t arg : entryWithArgs) {
             linkNodes(LinkType::With, arg, entryCall);
@@ -167,7 +175,7 @@ void Builder::buildEntryCall() {
             linkNodes(LinkType::Norm, arg, entryCall);
         }
         setGraphReturnFromResult(
-            rootGraph_,
+            program_->rootGraph_,
             nodeIdOf(entryCall),
             nodeIdOf(entryCall),
             entryGraph->funcType()->exitType());
@@ -183,13 +191,17 @@ void Builder::buildEntryCall() {
         // well-formed exit: the graph dumps (std::gir, std::jgir, `inspect -g`) and every
         // reachability walk end at it, and an invalid exit is not a graph one can encode.
         // Nothing executes this root, so the exit is an empty (void) return.
-        auto empty = rootGraph_->addStaticDataNode(Data::null());
-        setGraphReturnFromResult(rootGraph_, nodeIdOf(empty), nodeIdOf(empty), Type::Void());
+        auto empty = program_->rootGraph_->addStaticDataNode(Data::null());
+        setGraphReturnFromResult(
+            program_->rootGraph_,
+            nodeIdOf(empty),
+            nodeIdOf(empty),
+            Type::Void());
     }
     // The module's own root graph holds the top-level statements and is finished here, where no
     // `registerBuiltBody` sees it: an order edge from the module's earlier code into a loop it
     // writes is written on the loop node like the edges of every other body.
-    rehomeOrderEdges(rootGraph_);
+    rehomeOrderEdges(program_->rootGraph_);
 }
 
 void Builder::registerBuiltBody(const compile_graph_ptr_t &graph) {
@@ -348,7 +360,7 @@ compile_graph_ptr_t Builder::enterScope(
     staticAccessCache_.clear();
     std::string scopeName = name;
     if (name.empty()) {
-        const bool atRoot = currGraph_ == rootGraph_;
+        const bool atRoot = currGraph_ == program_->rootGraph_;
         currGraph_        = createCompileGraph(
             context_->graphIds().allocate(),
             funcType,
@@ -356,7 +368,7 @@ compile_graph_ptr_t Builder::enterScope(
             "",
             parameterOrigins);
         if (atRoot) {
-            rootSubGraphOwners_[currGraph_.get()] = unit_;
+            program_->rootSubGraphOwners_[currGraph_.get()] = unit_;
         }
     } else {
         // The functions of one name declared in one block are overloads, one graph each. A
@@ -381,8 +393,8 @@ compile_graph_ptr_t Builder::enterScope(
                 name,
                 parameterOrigins);
             insertGraph(name, found);
-            if (currGraph_ == rootGraph_) {
-                rootSubGraphOwners_[found.get()] = unit_;
+            if (currGraph_ == program_->rootGraph_) {
+                program_->rootSubGraphOwners_[found.get()] = unit_;
             }
         }
         currGraph_ = found;
@@ -1108,7 +1120,7 @@ parameterPortOrigins(const context_ptr_t &context, const GCT::node_ptr_t &gct) {
 }
 
 void Builder::registerOrdinaryFunctionGraphs(const GCT::node_ptr_t &exec) {
-    if (exec == nullptr || currGraph_ != rootGraph_) {
+    if (exec == nullptr || currGraph_ != program_->rootGraph_) {
         return;
     }
     for (size_t i = 0; i < exec->size(); ++i) {

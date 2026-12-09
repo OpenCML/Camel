@@ -687,8 +687,8 @@ const Builder::TopLevelDeclaration *Builder::ruleBindingOf(const compile_graph_p
     if (graph == nullptr) {
         return nullptr;
     }
-    const auto known = topLevelFunctions_.find(graph.get());
-    if (known == topLevelFunctions_.end() || known->second == nullptr ||
+    const auto known = program_->topLevelFunctions_.find(graph.get());
+    if (known == program_->topLevelFunctions_.end() || known->second == nullptr ||
         known->second->gct == nullptr || !known->second->gct->ruleBinding()) {
         return nullptr;
     }

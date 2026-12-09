@@ -56,8 +56,8 @@ bool streamReadOnce(const camel::core::type::Type *type, int depth = 0) {
 namespace camel::compile::gir {
 
 std::string Builder::captureNameOf(node_handle_t origin, const std::string &fallback) const {
-    const auto it = topLevelValues_.find(origin);
-    if (it == topLevelValues_.end()) {
+    const auto it = program_->topLevelValues_.find(origin);
+    if (it == program_->topLevelValues_.end()) {
         return fallback;
     }
     // A value of the current module is shown as the module writes it; one of another module
@@ -301,7 +301,7 @@ bool Builder::closureCapturedName(node_handle_t node) const {
     }
     // A name of the top level of a module is left to the module `var`'s own rule.
     const auto port = captureOriginOf_.find(node);
-    return port != captureOriginOf_.end() && !topLevelValues_.contains(port->second);
+    return port != captureOriginOf_.end() && !program_->topLevelValues_.contains(port->second);
 }
 
 void Builder::requireCapturedNameWritable(
