@@ -1286,13 +1286,29 @@ timeout_ms = 300000
 [[tests]]
 name = "selfchecks.merge_batch_split"
 tier = "slow"
-desc = "`test/tools/merge-batch-split.test.mjs`: `scripts/merge-batch.mjs` takes a batch apart when a step fails and no lane can be named for it -- each lane is retried as a batch of its own and pushed on its own, the lane that holds lands on integration, the lane that fails is returned to its owner with the step that failed and one line of its own words (not as `skipped`), a two-lane batch whose steps hold is still merged, built and pushed once and is not taken apart, and a batch of one lane stops in the old words instead of splitting."
+desc = "`test/tools/merge-batch-split.test.mjs`: `scripts/merge-batch.mjs` takes a batch apart when a step fails and no lane can be named for it -- each lane is retried as a batch of its own and pushed on its own, the lane that holds lands on integration, the lane that fails is returned to its owner with the step that failed and one line of its own words (not as `skipped`), a two-lane batch whose steps hold is still merged, built and pushed once and is not taken apart, a batch of one lane stops in the old words instead of splitting, the split says which branches it will push one by one before it starts, and with `--atomic` the same failing batch is not taken apart and nothing is pushed."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/merge-batch-split.test.mjs"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["merge-batch-split: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+# The stop file `.merge-batch-stop`: found at a stage boundary it stops the run before the push with
+# nothing pushed, the seat back on the commit the run started from, and the file deleted (exit 9).
+# Stands up its own remote and stub build; no `pwsh` needed.
+[[tests]]
+name = "selfchecks.merge_batch_stop"
+tier = "slow"
+desc = "`test/tools/merge-batch-stop.test.mjs`: `scripts/merge-batch.mjs` stops at the stage boundary where `.merge-batch-stop` is found (before the build, before the generated-file step, before the push), pushes nothing, puts the seat back on the commit the run started from, deletes the file and exits 9; the same batch without the file is pushed."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/merge-batch-stop.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["merge-batch-stop: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 300000
 
