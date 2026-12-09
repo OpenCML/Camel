@@ -375,6 +375,30 @@ function splitArguments(text) {
   return out.map(s => s.trim()).filter((s, i, all) => i < all.length - 1 || s.length > 0)
 }
 
+/**
+ * Where each argument of a call is written: the spans between the commas of the call's parenthesised
+ * body `text.slice(from, to)`, at the same depth rule as `splitArguments`. The argument of a
+ * registration is read off the raw text at these offsets -- the protocol is a literal, which
+ * `blank` erases -- so the positions have to survive, and a comment inside the arguments must not
+ * be one of the ones that is split at.
+ */
+function argumentSpans(text, from, to) {
+  const spans = []
+  let depth = 0
+  let start = from
+  for (let i = from; i < to; i++) {
+    const c = text[i]
+    if ('([{<'.includes(c)) depth++
+    else if (')]}>'.includes(c)) depth--
+    else if (c === ',' && depth === 0) {
+      spans.push({ start, end: i })
+      start = i + 1
+    }
+  }
+  spans.push({ start, end: to })
+  return spans
+}
+
 // ---- the functions of one file --------------------------------------------
 
 /**
@@ -1284,12 +1308,28 @@ function readStatements(file, blanked, text, record) {
  * answers the protocol `rand` -- and it is not inferred from the declaration side, which would be
  * the check reading its own answer. It is stated twice in C++, and this joins the two:
  *
- *   1. `registerExecutorFactory("<module>", ...)` names the protocol and writes the executor that
- *      answers it (`src/stdlib/re/module.cpp`, `src/stdlib/std/builtin/modules/globals.cpp`);
+ *   1. one of three spellings names the protocol and writes the executor that answers it. They say
+ *      the same thing and differ in which argument carries the name, so each is read with its own
+ *      (`PROTOCOL_FORMS`):
+ *        - `registerExecutorFactory("<module>", ...)`: the module's load registering its own
+ *          factory, which is how every module wrote it before the registrations became tables;
+ *        - `CAMEL_EXECUTOR_FACTORY(name, "<module>", ...)`: the macro the units' generated
+ *          registries collect and the `camel_install_*` entries call, which is how the tree writes
+ *          it now (`src/stdlib/<module>/module.cpp`, `src/stdlib/std/builtin/modules/globals.cpp`). The
+ *          registry lists the factories (`camelExecutorFactory_<name>`); the protocol and the map
+ *          are written at the call the generator reads, so that call is the text stating both;
+ *        - `setInstalledExecutorFactory("<module>", ...)`: the runtime installing one factory for a
+ *          protocol no module owns (`std`, from `src/stdlib/std/exec/pass_call_operator.cpp`);
  *   2. that expression names the map, directly or through the function or the class it builds
  *      from: `getArrayOpsMap()` outright, `createReExecutor` -> `getReOpsMap()`, `GraphExecutor`'s
  *      initializer list -> `kernels()`, `BasicBuiltinExecutor::create` -> `getOpsImplMap()` ->
  *      `makeOpsImplMap()`.
+ *
+ * The installed factory is read in a pass of its own, after the modules' spellings, and it takes
+ * only a map no module claimed: the `std` protocol's table is built from the core's table plus its
+ * own (`getOpsImplMap()` merged with `getStdProtocolOpsMap()`), and the core's table belongs to the
+ * module that registered it, not to the protocol that also serves it. Two passes are also what keeps
+ * the reading from depending on the order the files are read in.
  *
  * So the walk starts at a factory's expression and follows the names it writes into the
  * definitions of this repository, stopping at the region a map is written in. A name with more
@@ -1303,52 +1343,71 @@ function readStatements(file, blanked, text, record) {
  */
 function readMapModules(regions, loadedRegions, files, texts, raws) {
   const claimed = new Map() // map region key -> Set of modules
-  const FACTORY = /registerExecutorFactory\s*\(/g
+  // Each spelling that names a protocol: which argument carries the literal, what to follow after
+  // it (`-1` is the whole argument list), and whether it is the runtime's installed factory, which
+  // is read in a pass of its own.
+  const PROTOCOL_FORMS = [
+    { call: /registerExecutorFactory\s*\(/g, protocol: 0, follow: -1, installed: false },
+    { call: /CAMEL_EXECUTOR_FACTORY\s*\(/g, protocol: 1, follow: 2, installed: false },
+    { call: /setInstalledExecutorFactory\s*\(/g, protocol: 0, follow: -1, installed: true },
+  ]
   const definitionsIn = (file, definition) =>
     texts.get(file).slice(definition.from, definition.close + 1)
-  for (const file of files) {
-    const text = texts.get(file)
-    const raw = raws.get(file)
-    FACTORY.lastIndex = 0
-    let m
-    while ((m = FACTORY.exec(text))) {
-      const open = m.index + m[0].length - 1
-      const close = closeParen(text, open)
-      if (close < 0) continue
-      // The protocol is a string literal, which `blank` erases: it is read off the raw text.
-      const named = /^\s*"([^"]*)"/.exec(raw.slice(open + 1, close + 1))
-      if (!named) continue
-      const module = named[1]
-      let frontier = text.slice(open + 1, close).match(/[A-Za-z_]\w*/g) ?? []
-      const followed = new Set()
-      for (let depth = 0; depth <= 4 && frontier.length; depth++) {
-        const next = []
-        for (const name of frontier) {
-          if (followed.has(name)) continue
-          followed.add(name)
-          const candidates = definitionsByName.get(name) ?? []
-          const here = candidates.filter(candidate => candidate.file === file)
-          const definition = here.length === 1 ? here[0] : here.length ? null : candidates.length === 1 ? candidates[0] : null
-          if (!definition) continue
-          let loadedHere = false
-          for (const region of regions) {
-            if (
-              region.file === definition.file &&
-              region.open >= definition.definition.from &&
-              region.close <= definition.definition.close
-            ) {
-              if (loadedRegions.has(region.key)) loadedHere = true
-              if (!claimed.has(region.key)) claimed.set(region.key, new Set())
-              claimed.get(region.key).add(module)
+  for (const installed of [false, true]) {
+    for (const file of files) {
+      const text = texts.get(file)
+      const raw = raws.get(file)
+      for (const form of PROTOCOL_FORMS) {
+        if (form.installed !== installed) continue
+        form.call.lastIndex = 0
+        let m
+        while ((m = form.call.exec(text))) {
+          const open = m.index + m[0].length - 1
+          const close = closeParen(text, open)
+          if (close < 0) continue
+          // The protocol is a string literal, which `blank` erases: it is read off the raw text, at
+          // the argument's own span (the spans are the blanked text's, which has the same length).
+          const spans = argumentSpans(text, open + 1, close)
+          if (spans.length <= form.protocol) continue
+          const protocolSpan = spans[form.protocol]
+          const named = /^\s*"([^"]*)"/.exec(raw.slice(protocolSpan.start, protocolSpan.end))
+          if (!named) continue
+          const module = named[1]
+          const followSpan = form.follow < 0 ? { start: open + 1, end: close } : spans[form.follow]
+          const followedText = text.slice(followSpan.start, followSpan.end)
+          let frontier = followedText.match(/[A-Za-z_]\w*/g) ?? []
+          const followed = new Set()
+          for (let depth = 0; depth <= 4 && frontier.length; depth++) {
+            const next = []
+            for (const name of frontier) {
+              if (followed.has(name)) continue
+              followed.add(name)
+              const candidates = definitionsByName.get(name) ?? []
+              const here = candidates.filter(candidate => candidate.file === file)
+              const definition = here.length === 1 ? here[0] : here.length ? null : candidates.length === 1 ? candidates[0] : null
+              if (!definition) continue
+              let loadedHere = false
+              for (const region of regions) {
+                if (
+                  region.file === definition.file &&
+                  region.open >= definition.definition.from &&
+                  region.close <= definition.definition.close
+                ) {
+                  if (loadedRegions.has(region.key)) loadedHere = true
+                  if (!claimed.has(region.key)) claimed.set(region.key, new Set())
+                  // A map another module registered is that module's, whatever else serves it.
+                  if (!(form.installed && claimed.get(region.key).size > 0)) claimed.get(region.key).add(module)
+                }
+              }
+              // A map with registrations in it is the end of the road: what it writes are kernel
+              // names, and no map is reachable through them. A shape that only looks like one (a
+              // function returning a map, say) is walked through, because the map it builds is past it.
+              if (loadedHere) continue
+              next.push(...(definitionsIn(definition.file, definition.definition).match(/[A-Za-z_]\w*/g) ?? []))
             }
+            frontier = next
           }
-          // A map with registrations in it is the end of the road: what it writes are kernel
-          // names, and no map is reachable through them. A shape that only looks like one (a
-          // function returning a map, say) is walked through, because the map it builds is past it.
-          if (loadedHere) continue
-          next.push(...(definitionsIn(definition.file, definition.definition).match(/[A-Za-z_]\w*/g) ?? []))
         }
-        frontier = next
       }
     }
   }
