@@ -339,6 +339,24 @@ bool readsInPlace(
     return !passesOrdinaryArgument(program, graph, ref);
 }
 
+/// Whether a call writes its own value back to the host. A call hands the value to a callee the
+/// run only knows, to one that declares an ordinary parameter, or to one whose body is the host's:
+/// the callee writes it out, so the value the call leaves behind is the host's too. Where the call
+/// is *written* does not answer this: a `#cpu` call inside a `#gpu` body is written where the body
+/// is, and still runs, and writes, on the host. The reading that answers it is the callee's, which
+/// `passesOrdinaryArgument` and `bodyPlacementOf` read.
+bool hostBoundaryCall(
+    const rt::Program &program, const rt::GCGraph &graph, const rt::GCNode &node,
+    rt::gc_node_ref_t ref) {
+    if (node.kind != rt::GCNodeKind::Func && node.kind != rt::GCNodeKind::Call)
+        return false;
+    const auto *callee = calleeGraphOf(program, graph, ref);
+    if (callee == nullptr)
+        return true;
+    return !bodyPlacementOf(callee->view()).onDevice() ||
+           passesOrdinaryArgument(program, graph, ref);
+}
+
 } // namespace
 
 ResidencyPlan planResidency(
@@ -358,6 +376,12 @@ ResidencyPlan planResidency(
                                                                        : Placement::Host;
         else
             value.block = placementOf(graph.view(), id);
+        // A call that writes its value back to the host holds a host value, wherever it is written:
+        // the nearest region's fact says where the code sits, not where what the call leaves lives.
+        // The answer is reported as no written fact, because no symbol answered it: the call
+        // convention did, and the callee's own body.
+        if (value.block.onDevice() && hostBoundaryCall(program, graph, *node, id))
+            value.block = PlacementDecision{};
         value.readsInPlace = readsInPlace(program, graph, *node, id);
     }
     return planResidency(facts, nodes, regions);
