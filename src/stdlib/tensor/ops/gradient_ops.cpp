@@ -18,8 +18,10 @@
 #include "../kernels/normalization.h"
 #include "../type.h"
 #include "camel/core/derivative.h"
+#include "camel/core/error/runtime.h"
 #include "catalog.h"
 #include "support.h"
+#include <format>
 
 namespace camel::tensor::ops {
 
@@ -51,11 +53,19 @@ slot_t numelKernel(ArgsView &, ArgsView &norm, context::Context &) {
 
 slot_t dimKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("dim", [&] {
-        const Array *t        = tensorMetadataArg(norm, 0, true);
-        const auto rank       = static_cast<int64_t>(t->rank());
-        int64_t axis          = intArg(norm, 1);
-        axis                  = axis < 0 ? axis + rank : axis;
-        if (axis < 0 || axis >= rank) {
+        const Array *t     = tensorMetadataArg(norm, 0, true);
+        const auto rank    = static_cast<int64_t>(t->rank());
+        const int64_t axis = intArg(norm, 1);
+        // A negative axis is refused rather than resolved to one counted from the last: an axis is
+        // a position counted from 0, and a call that means a dimension has to say which one
+        // (design principles 5.4). A caller that means the last dimension writes `rank - 1`.
+        if (axis < 0) {
+            camel::core::error::throwRuntimeFault(
+                camel::core::error::RuntimeDiag::InvalidArgument,
+                "tensor:dim",
+                std::format("the axis {} is negative: an axis is a position counted from 0", axis));
+        }
+        if (axis >= rank) {
             throw std::invalid_argument("dim axis out of range");
         }
         return camel::core::rtdata::toSlot(static_cast<int64_t>(t->dim(static_cast<size_t>(axis))));

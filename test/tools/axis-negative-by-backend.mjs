@@ -36,6 +36,7 @@ const cases = process.argv.length > 2
           'negative_sum_axis_rank_one.cml',
           'negative_dim.cml',
           'tensor_dim_negative.cml',
+          'dim_positions.cml',
           'nonnegative_axes.cml',
           'nonnegative_sum.cml',
           'outside_rank_axis.cml',

@@ -53,7 +53,6 @@ slot_t __array_max_d__(ArgsView &with, ArgsView &norm, camel::core::context::Con
 // declarations of stdlib/array.cml, one executor each, reading the element type of the array.
 slot_t __array_shape__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __array_numel__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __array_dim__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __array_elements__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __array_to_bytes__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __array_sum_axis__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);

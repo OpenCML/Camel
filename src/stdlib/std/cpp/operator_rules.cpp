@@ -882,10 +882,10 @@ Rules buildRules() {
             false,
         };
     }
-    // `array:dim`: the extent of one axis, an axis being a position counted from 0 -- a negative
-    // one is refused, with the sentence the shape reader raises -- and an axis outside the rank
-    // InvalidArgument, with the two numbers in the sentence the interpreter prints.
-    r["array:dim"] = {
+    // `tensor:dim`: the extent of one axis, an axis being a position counted from 0 -- a negative
+    // one is refused, with the sentence the interpreter's reader raises -- and an axis outside the
+    // rank InvalidArgument, with the two numbers in the sentence the interpreter prints.
+    r["tensor:dim"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             if (c.normCount() != 1 || c.withCount() != 1) {
                 return std::nullopt;
@@ -894,10 +894,10 @@ Rules buildRules() {
                 "rt::dim({}, {}, {}, {})",
                 c.operand(0),
                 c.with(0).text,
-                negativeAxis(c, "array.dim"),
+                negativeAxis(c, "tensor:dim"),
                 c.site(
                     RuntimeDiag::InvalidArgument,
-                    {"array.dim",
+                    {"tensor:dim",
                      std::format(
                          "the axis {} is outside the rank {}",
                          SiteTable::valueMark(0),

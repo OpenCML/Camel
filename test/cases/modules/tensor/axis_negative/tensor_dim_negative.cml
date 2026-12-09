@@ -1,8 +1,7 @@
-// The extent of an axis asked for by writing `-1`, through `tensor`'s reader: this implementation of
-// the name is the one that counts a negative axis from the last (modules/tensor/ops/gradient_ops.cpp,
-// dimKernel), and it answers the last extent. Read here because two implementations of `dim` read an
-// axis in two ways, and the C++ pass has no rule for this one at all -- it refuses to write the
-// program -- so the reading is the interpreter answering what the reference document says it does.
+// The extent of an axis asked for by writing `-1`, through `tensor`'s `dim`: an axis is a position
+// counted from 0, and this reader refuses a negative one, naming the axis in the sentence. The pass
+// has a rule for this operator, so the program is written and it is the built program that refuses
+// -- the reading this case is here for.
 
 import { dim } from tensor
 

@@ -1490,12 +1490,12 @@ template <typename T> T maxOf(const Array<T> &xs, const Site &site) {
     return extremeOf<T, true>(xs, site);
 }
 
-/// `array:dim` (src/builtin/operators/array_axis.cpp, `normalizedAxis`): the extent of one axis, an
-/// axis being a position counted from 0 -- a negative one is refused there and refused here, in the
-/// same sentence -- and an axis outside the rank a fault (`InvalidArgument`, "the axis N is outside
-/// the rank R"), which is the runtime's own report with the two numbers in it, so it is written
-/// here with them. (`tensor:dim` is the other implementation of this name and it does count a
-/// negative axis from the last; it is not this operator and has no standalone helper of its own.)
+/// `tensor:dim` (modules/tensor/ops/gradient_ops.cpp, `dimKernel`): the extent of one axis, an axis
+/// being a position counted from 0 -- a negative one is refused there and refused here, in the same
+/// sentence -- and an axis outside the rank a fault (`InvalidArgument`, "the axis N is outside the
+/// rank R"), which is the runtime's own report with the two numbers in it, so it is written here
+/// with them. The statement is the one axis reader the name has: `array`'s `dim` calls the operator
+/// this rule writes.
 template <typename T>
 int64_t dim(const Array<T> &xs, int64_t axis, const Site &negative, const Site &invalid) {
     const int64_t rank = static_cast<int64_t>(xs.rank());

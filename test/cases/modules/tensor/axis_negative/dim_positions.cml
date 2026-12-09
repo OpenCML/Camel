@@ -1,0 +1,13 @@
+// The extent of an axis written as the position it is, through both readers of the name: `array`'s
+// `dim` calls the operator `tensor` declares, so the two answer the same numbers. `0` and `1` are
+// the two axes a rank-two value has, and these are the readings a refused negative axis must leave
+// alone -- on the interpreter and on the program `std::cpp` writes.
+
+import { dim } from array
+import { dim as tensor_dim } from tensor
+
+func main() sync {
+    let x = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3]
+    println(dim<0>(x), dim<1>(x))
+    println(tensor_dim<0>(x), tensor_dim<1>(x))
+}
