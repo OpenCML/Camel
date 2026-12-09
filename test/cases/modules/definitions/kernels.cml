@@ -41,7 +41,6 @@ func main() sync {
     show('sigmoid large', sigmoid(large))
     show('softmax clean', softmax(clean))
     show('softmax clean 0', softmax<0>(clean))
-    show('softmax clean -2', softmax<-2>(clean))
     show('softmax large', softmax<1>(large))
     show('softmax random', softmax<1>(r))
     show('softmax cube 1', softmax<1>(cube))

@@ -3772,7 +3772,7 @@ e98457264d0e285d ok test/cases/modules/definitions/broken_definitions.cml
 20b9a3ffb0079b2c ok test/cases/modules/definitions/grad.cml
 e635efe534638abd ok test/cases/modules/definitions/identity.cml
 64eff1b0c8a6de55 ok test/cases/modules/definitions/identity_definitions.cml
-a46ea0617c243c90 ok test/cases/modules/definitions/kernels.cml
+5f1633e2ed953354 ok test/cases/modules/definitions/kernels.cml
 58bae7d7cf0cd99a ok test/cases/modules/definitions/mean_axis_empty.cml
 c7c25a24ee1bd136 ok test/cases/modules/definitions/mean_empty.cml
 5f43172549ec1e74 ok test/cases/modules/definitions/mean_empty_int.cml
