@@ -204,10 +204,11 @@ const noInstant = thrownBy(() =>
 )
 check('a claim judged without the instant it was measured at is refused too', /names no measured_at/.test(noInstant), noInstant)
 
-// The two real readings: promotion 152 was measured inside the load window, promotion 161 after it,
-// and both tables the same host. The windows and the cards table are this tree's, the 161 record is
-// this tree's, and the 152 record is on the record branch the publish left.
-const reports = path.join(root, 'internal', 'reports')
+// Two readings: one is a fixed sample beside this test, the other is the record the publish left on
+// its own branch. The windows and the cards table are this tree's, and the sample is judged by the
+// same rule a promotion's record is judged by -- which is what keeps this half runnable on a checkout
+// that holds no promotion record of its own.
+const sampleDir = path.join(root, 'test', 'tools', 'fixtures', 'known-reds')
 const treeCards = cardsTable(root)
 check(
     'the tree keeps a window for every entry its cards table holds a red for',
@@ -222,20 +223,20 @@ check(
         windows: [...treeCards.windows.keys()],
     }),
 )
-const at161 = measuredAtOf(JSON.parse(fs.readFileSync(path.join(reports, '2026-12-09-promotion-161.record.json'), 'utf8')))
-const rows161 = rowsOfTable(fs.readFileSync(path.join(reports, '2026-12-09-promotion-161-reds.tsv'), 'utf8'))
-const judged161 = splitReds(rows161, {
-    known: new Set(rows161.map((row) => `${row.plan}\t${row.test}`)),
-    environment: { windows: treeCards.windows, claims: treeCards.claims, measuredAt: at161 },
+const atSample = measuredAtOf(JSON.parse(fs.readFileSync(path.join(sampleDir, 'promotion-sample.record.json'), 'utf8')))
+const rowsSample = rowsOfTable(fs.readFileSync(path.join(sampleDir, 'promotion-sample-reds.tsv'), 'utf8'))
+const judgedSample = splitReds(rowsSample, {
+    known: new Set(rowsSample.map((row) => `${row.plan}\t${row.test}`)),
+    environment: { windows: treeCards.windows, claims: treeCards.claims, measuredAt: atSample },
 })
-// The tree's own claims, asked at the instant the 161 reading was measured at. No case an entry claims
+// The tree's own claims, asked at the instant the sample was measured at. No case an entry claims
 // is red in that table, so nothing came off it -- which is a fact about the table, not a pass: the
 // judgement firing is shown on the tree's own claim, below.
-const claimedRed161 = rows161.filter((row) => treeCards.claims.has(`${row.plan}\t${row.test}`))
+const claimedRedSample = rowsSample.filter((row) => treeCards.claims.has(`${row.plan}\t${row.test}`))
 check(
-    'no case the tree’s entries claim is red in the 161 table, so that reading met the entries nowhere',
-    claimedRed161.length === 0 && judged161.detached.length === 0,
-    JSON.stringify({ claimed: claimedRed161.map((row) => `${row.plan}/${row.test}`), detached: judged161.detached.length }),
+    'no case the tree’s entries claim is red in the sample, so that reading met the entries nowhere',
+    claimedRedSample.length === 0 && judgedSample.detached.length === 0,
+    JSON.stringify({ claimed: claimedRedSample.map((row) => `${row.plan}/${row.test}`), detached: judgedSample.detached.length }),
 )
 const claim1207 = [...treeCards.claims.entries()].find(([, item]) => item === 'env-load-1207')
 const claim1208 = [...treeCards.claims.entries()].find(([, item]) => item === 'env-load-1208')
@@ -245,18 +246,18 @@ const judgedAt = (key, item, measuredAt) =>
         known: new Set([key]),
         environment: { windows: treeCards.windows, claims: treeCards.claims, measuredAt },
     })
-const claim161 = claim1207 ? judgedAt(claim1207[0], 'env-load-1207', at161) : { state: 'no env-load-1207 claim' }
+const claimSample = claim1207 ? judgedAt(claim1207[0], 'env-load-1207', atSample) : { state: 'no env-load-1207 claim' }
 check(
     'a case the tree does claim comes off when judged at that instant, and the sentence names the entry and its window',
-    claim161.state === 'detached' &&
-        claim161.item === 'env-load-1207' &&
-        claim161.why.includes(at161) &&
-        claim161.why.includes(treeCards.windows.get('env-load-1207').from) &&
-        claim161.why.includes(treeCards.windows.get('env-load-1207').to),
-    JSON.stringify(claim161),
+    claimSample.state === 'detached' &&
+        claimSample.item === 'env-load-1207' &&
+        claimSample.why.includes(atSample) &&
+        claimSample.why.includes(treeCards.windows.get('env-load-1207').from) &&
+        claimSample.why.includes(treeCards.windows.get('env-load-1207').to),
+    JSON.stringify(claimSample),
 )
-console.log(`environment: 161 measured at ${at161}; ${rows161.length} rows, ${judged161.detached.length} off an environment entry`)
-if (claim161.state === 'detached') console.log(`  claim: ${claim161.key.replace('\t', '/')} -> ${claim161.why}`)
+console.log(`environment: sample measured at ${atSample}; ${rowsSample.length} rows, ${judgedSample.detached.length} off an environment entry`)
+if (claimSample.state === 'detached') console.log(`  claim: ${claimSample.key.replace('\t', '/')} -> ${claimSample.why}`)
 const record152 = 'record/promotion-152-e6cbbdcfbcfb'
 let has152 = false
 try {
@@ -293,8 +294,8 @@ if (has152) {
 
 // What the host ended without measuring is written out one by one: a case absent from the red table is
 // what a reader takes for green when nothing else says otherwise.
-const record161 = JSON.parse(fs.readFileSync(path.join(reports, '2026-12-09-promotion-161.record.json'), 'utf8'))
-const unanswered = unmeasuredSection(record161)
+const recordSample = JSON.parse(fs.readFileSync(path.join(sampleDir, 'promotion-sample.record.json'), 'utf8'))
+const unanswered = unmeasuredSection(recordSample)
 check(
     'the cases the host ended without measuring are named, not left out of the table',
     unanswered.length === 5 && unanswered.some((one) => one.case === 'benchmarks.smoke/benchmarks.rq3.rnn_residual'),
@@ -348,7 +349,7 @@ check(
     heldByWindow.known === 0 && heldByWindow.new === 1 && heldByWindow.detached === 1,
     JSON.stringify(heldByWindow),
 )
-const cardRow = rows161.find((row) => !treeCards.claims.has(`${row.plan}\t${row.test}`))
+const cardRow = rowsSample.find((row) => !treeCards.claims.has(`${row.plan}\t${row.test}`))
 const countedCard = counted([consumerRow(cardRow.plan, cardRow.test)])
 check(
     'and a red the same table lists for a card is still known, so the window did not widen the judgement',

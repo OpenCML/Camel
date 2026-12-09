@@ -2240,6 +2240,26 @@ if ($DryRun -and ($Clean -or $Cancel)) {
     Write-Host '[camel-remote] -DryRun reports what the disk guard would reclaim, so it cannot be combined with -Clean or -Cancel, which are removals of their own'
     exit 2
 }
+
+# -Clean removes the checkout and exits before anything is built, planned or measured, so it is an
+# action of its own and not a modifier of another one. Beside another action the combination is
+# refused: a run that removes the checkout and has nothing to report must not be read as a run that
+# measured nothing and passed, so the refusal names the two steps it needs -- clean first, then a
+# second run that asks for what was asked here. `-Cancel` and `-CancelCheckout` are actions of the
+# same kind and answer the same way.
+if ($Clean -or $Cancel -or $CancelCheckout) {
+    $cleanAction = if ($Clean) { '-Clean' } elseif ($Cancel) { '-Cancel' } else { '-CancelCheckout' }
+    $cleanAlsoGiven = @(
+        'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
+        'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
+        'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends'
+    ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
+    if (@($cleanAlsoGiven).Count -gt 0) {
+        $cleanNamed = (@($cleanAlsoGiven) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
+        Write-Host "[camel-remote] $cleanAction removes the checkout and exits, building and measuring nothing, so it is an action of its own: it cannot be given beside $cleanNamed. Run $cleanAction first, then start a second run that asks for $cleanNamed."
+        exit 2
+    }
+}
 if ($Clean) {
     # The reading's save point, from the one function the run script also uses (`$saveReadings`): what
     # the checkout holds is copied beside it before the checkout is removed. `-EveryRun` is this

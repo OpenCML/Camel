@@ -111,6 +111,12 @@ write(path.join(repo, 'test/runner.mjs'), "export function main() { console.log(
 
 const first = commitAll(repo, 'first')
 git(repo, ['update-ref', 'refs/remotes/origin/develop', first])
+// A bare repository as this tree's own remote. The publish reads develop back from the remote after
+// the push, so a test whose publish is a stub needs somewhere for that read to look: the stub moves
+// this repository's develop, and the read-back is of a remote, not of the tree that wrote it.
+const originRemote = path.join(root, 'origin.git')
+git(root, ['init', '--quiet', '--bare', '-b', 'develop', originRemote])
+git(repo, ['remote', 'add', 'origin', slash(originRemote)])
 write(path.join(repo, 'internal/reports/2026-11-24-promotion-4-reds.tsv'), 'p\told_red\nq\tother_old_red\n')
 write(path.join(repo, 'internal/reports/2026-11-24-promotion-4-durations.tsv'), "# plan_id\tcase\tstatus\tchild_ms\tslot_ms\np\tok\tpass\t1\t1\np\told_red\tfail\t1\t1\np\tknown\txfail\t1\t1\nq\tskipped\tskip\t1\t1\nq\tslow\tpass\t1\t1\n")
 write(path.join(repo, 'internal/reports/2026-11-24-promotion-4.record.json'), JSON.stringify({ kind: 'promotion', promotion: 4, tip: first }))
@@ -242,8 +248,13 @@ console.log('cases: ' + (scenario.treeCases ?? []).length)
 write(
     path.join(stubs, 'publish.mjs'),
     `import fs from 'node:fs'
-const [sha, worktree, file] = process.argv.slice(2)
+import { execFileSync } from 'node:child_process'
+const [sha, worktree, file, bare] = process.argv.slice(2)
 fs.writeFileSync(file, JSON.stringify({ sha, worktree }))
+// What a publish leaves behind on its remote: develop moved to the commit it published. The
+// promotion reads it back and compares it with the commit it measured. Pushed from the worktree,
+// which is a checkout of that commit and so holds the object the ref has to name.
+execFileSync('git', ['-C', worktree, 'push', '--quiet', '--force', bare, sha + ':refs/heads/develop'], { stdio: 'ignore' })
 `,
 )
 write(
@@ -316,10 +327,9 @@ function scenario(overrides) {
         '--layer', `node ${q(path.join(stubs, 'layer.mjs'))} "{worktree}" ${q(path.join(dir, 'scenario.json'))} --tier fast`,
         '--tree-maker', `node ${q(path.join(stubs, 'treemaker.mjs'))} "{repo}" "{tree}" {sha} ${q(path.join(dir, 'scenario.json'))} {hooks}`,
         '--cleanup', `node ${q(path.join(stubs, 'cleanup.mjs'))} ${q(path.join(dir, 'cleanup.log'))}`,
-        '--publish-command', `node ${q(path.join(stubs, 'publish.mjs'))} {sha} "{worktree}" ${q(path.join(dir, 'published.json'))}`,
+        '--publish-command', `node ${q(path.join(stubs, 'publish.mjs'))} {sha} "{worktree}" ${q(path.join(dir, 'published.json'))} ${q(originRemote)}`,
         '--list-cases-command', `node ${q(path.join(stubs, 'listcases.mjs'))} ${q(path.join(dir, 'scenario.json'))}`,
         '--no-fetch',
-        '--no-verify-publish',
         '--heartbeat-interval', '1',
     ]
     return { dir, args, state: path.join(dir, 'state'), file: (name) => path.join(dir, name) }
@@ -1265,7 +1275,7 @@ if (want('publish')) {
         git(root, ['init', '--quiet', '--bare', '-b', 'develop', bare])
         git(repo, ['remote', 'add', 'up', bare])
         git(repo, ['push', '--quiet', 'up', `${first}:refs/heads/develop`])
-        const real = (s) => s.args.filter((arg, i, all) => !['--no-fetch', '--no-verify-publish', '--publish-command'].includes(arg) && all[i - 1] !== '--publish-command')
+        const real = (s) => s.args.filter((arg, i, all) => !['--no-fetch', '--publish-command'].includes(arg) && all[i - 1] !== '--publish-command')
         const s = scenario({})
         promote('start', [...real(s), '--remote', 'up'])
         const { job } = await until(s, ended)
@@ -1291,7 +1301,7 @@ if (want('publish')) {
 if (want('publish-tag')) {
 {
     const publishJob = (s, job, extra = []) => promote('publish', ['--repo', repo, '--state-dir', s.state, '--job', job.id, ...extra])
-    const real = (s) => s.args.filter((arg, i, all) => !['--no-fetch', '--no-verify-publish', '--publish-command'].includes(arg) && all[i - 1] !== '--publish-command')
+    const real = (s) => s.args.filter((arg, i, all) => !['--no-fetch', '--publish-command'].includes(arg) && all[i - 1] !== '--publish-command')
     // A remote that hangs on the tag push, as one that closes the connection mid-push does: develop
     // has already moved, so the job reads published, says the tag did not arrive, and the steps
     // after the tag still run.

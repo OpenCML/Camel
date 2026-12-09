@@ -1454,3 +1454,15 @@ expect_exit = 0
 expect_stdout_contains = ["args: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+[[tests]]
+name = "selfchecks.fvm_stats_write"
+tier = "slow"
+desc = "`test/tools/fvm-stats-write.test.mjs`: `std::fvm stats=\"file\"` names a report, so a run that cannot write it has not done what it was asked. The case runs one program three times: a path under a directory that does not exist must exit 1, name the path and say the report was not written, with no file; a writable path must keep the program's own exit code, leave the file, and say how many lines it appended, checked against the file's own newlines; and a run given no stats word must keep its exit code and say nothing about a report. The writable run also walks the success path, which clears the counter pointer before dropping the statistics -- a pointer cleared only on the failing path would dangle here."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/fvm-stats-write.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["fvm-stats-write: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000

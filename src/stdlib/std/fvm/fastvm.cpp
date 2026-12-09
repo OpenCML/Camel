@@ -903,6 +903,11 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
         opperf::stop();
         opperf::report(std::cout);
         context_->captureProcessExitCode(runtimeRoot, result);
+        if (!statsWrite()) {
+            throw std::runtime_error(
+                "std::fvm stats= was asked for and the report could not be written; a run that "
+                "loses the report it was asked for has not done what it was asked");
+        }
         return nullptr;
     }
     CAMEL_LOG_INFO_S(
@@ -927,6 +932,11 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     opperf::stop();
     opperf::report(std::cout);
     camel::execute::printExecPlanCountsIfWanted();
+    if (!statsWrite()) {
+        throw std::runtime_error(
+            "std::fvm stats= was asked for and the report could not be written; a run that "
+            "loses the report it was asked for has not done what it was asked");
+    }
     return nullptr;
 }
 

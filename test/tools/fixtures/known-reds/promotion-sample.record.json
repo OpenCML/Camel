@@ -1,0 +1,28 @@
+{
+  "measured_at": "2026-12-09T10:00:00+08:00",
+  "pushed_develop_sha": "a-sample-sha",
+  "host_fate": {
+    "unmeasured": [
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual",
+        "reason": "the host ended the run before this case was measured"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.residual",
+        "reason": "the host ended the run before this case was measured"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.mlp.deep",
+        "reason": "the host ended the run before this case was measured"
+      },
+      {
+        "case": "perf.para/fanout.eight",
+        "reason": "the host ended the run before this case was measured"
+      },
+      {
+        "case": "perf.linear/sort.large",
+        "reason": "the host ended the run before this case was measured"
+      }
+    ]
+  }
+}

@@ -297,7 +297,9 @@ verify_script = """
 
     const main = named('main')
     const gather = named('gather')
+    assert(main && gather, 'the program must export the main and gather graphs')
     const timer = main.nodes.find(node => node.label === 'time:timed')
+    assert(timer, 'the main graph must hold the time:timed call')
     const callback = operand(main, timer, 'normal', 0)
     const capture = operand(main, callback, 'context', 0)
     assert(callback.kind === 'BIND' && capture.label === 'tiles:download_block',
@@ -306,17 +308,22 @@ verify_script = """
         node(gather, gather.exit).label === 'tiles:exec_block',
         'the gather result must stay resident until the opaque call')
     const callbackGraph = graphs.find(graph => graph.id === callback.callee)
+    assert(callbackGraph, 'the closure the opaque call receives must have a graph of its own')
     assert(node(callbackGraph, callbackGraph.exit).label === 'tiles:download_block',
         'the opaque caller must receive a host result')
 
     const tape = named('make_tape')
+    assert(tape, 'the program must export the make_tape graph')
     const pair = node(tape, tape.exit)
+    assert(pair, 'the tape graph must have an exit node')
     assert(pair.label === ':op/fill', 'the tape must construct the result tuple')
     const pullback = operand(tape, pair, 'normal', 2)
     const saved = operand(tape, pullback, 'context', 0)
     const twice = named('twice')
     const dormant = named('dormant')
+    assert(twice && dormant, 'the program must export the twice and dormant graphs')
     const backwardCall = dormant.nodes.find(node => node.kind === 'CALL')
+    assert(backwardCall, 'the dormant graph must call the tape back')
     assert(pullback.kind === 'BIND' && saved.callee === twice.id &&
         node(twice, twice.exit).label === 'tiles:exec_block',
         'the dormant tape must capture the device result directly')

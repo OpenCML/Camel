@@ -1,6 +1,17 @@
 cmake_minimum_required(VERSION 3.25)
 project(camel)
 
+# Two builds of one commit and one configuration are the same bytes only if the linker is told to
+# leave the clock out. It writes the link time into the COFF header and mints a CodeView GUID per
+# link, so two builds a minute apart differ in bytes that mean nothing about the build; and it writes
+# the absolute path of the PDB into the binary, so two builds of one tree differ by where the tree was
+# checked out. `/Brepro` makes the stamp a function of the input and the GUID follow it, and the
+# remap reports the build directory as `/build` rather than as a machine's path.
+if(WIN32)
+    add_link_options("LINKER:/Brepro")
+    add_link_options("LINKER:/pathmap:${CMAKE_BINARY_DIR}=/build")
+endif()
+
 # Object libraries whose undefined symbols decide what libcamel exports. Every target that
 # is compiled separately and links libcamel registers its OBJECT library here; the generation at
 # the end of this file reads them all. The function is defined in the top-level directory, so the
@@ -9,8 +20,14 @@ function(camel_register_export_scan_target target)
     set_property(GLOBAL APPEND PROPERTY CAMEL_EXPORT_SCAN_TARGETS "${target}")
 endfunction()
 
+# A build's name is a function of its sources and configuration, never of when it was configured:
+# `scripts/common.js` hands a content key in, and the CLI compiles whatever arrives here into its
+# `--version`. A clock stood in this place and made that string name a moment instead of a build --
+# a configure of unchanged sources printed a new name, so two builds of one tree read as two builds.
+# Directly configuring with `cmake` (not through the build script) gets this name, which says that it
+# is not one; nothing here may read the clock.
 if(NOT DEFINED BUILD_FOOTPRINT)
-    string(TIMESTAMP BUILD_FOOTPRINT "%y%m%d_%H%M%S")
+    set(BUILD_FOOTPRINT "unversioned")
 endif()
 
 # CLI config is compiled in camel-cli; this file only reserves BUILD_FOOTPRINT (passed in by camel-cli).
