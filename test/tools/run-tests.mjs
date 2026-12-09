@@ -1227,6 +1227,42 @@ export function timeoutMarginVerdict({
 }
 
 /**
+ * The verdict for a test its own bound ended, once the kill is a fact and the question is what it
+ * says. The bound stays a safety net and still ends the child on every platform; what this rule
+ * decides is what the kill is read as.
+ *
+ * A kill says the case did not finish inside `timeout_ms` of wall clock. On a host shared with other
+ * work, part of that wall clock was not the case's: `loadClassOf` answers whether the host was
+ * carrying more work than it has cores, and when it was, and the case's own CPU time is under the
+ * bound, the kill states the scheduling the case got rather than work over the line. That reading is
+ * kept, stated and counted apart (`notcomparable`), neither red nor pass.
+ *
+ * The kill stays a red when
+ *   * the host was below its core count: the wall clock was the case's own, so the overrun is real;
+ *   * the case's own CPU time reached the bound: the work is over the line whatever the host carried;
+ *   * this host reports no CPU time for a child: nothing says the case was under its bound, and a
+ *     reading that is missing is not a reading under the line -- the kill is red as it was before
+ *     this rule existed.
+ */
+export function timeoutKillVerdict({ cpuMs, cpuReason, timeoutMs, canReadCpu, load = null }) {
+    const loadClass = loadClassOf(load || {})
+    const recorded = { notComparable: null, load: loadClass, reason: null }
+    if (!canReadCpu) return { ...recorded, reason: NO_CPU_TIME_SKIP }
+    if (cpuMs === null || cpuMs === undefined) {
+        return { ...recorded, reason: cpuReason || 'the wrapper reported no CPU figure' }
+    }
+    if (cpuMs >= timeoutMs) return recorded
+    if (loadClass.comparable) return recorded
+    const used = `${cpuMs.toFixed(0)} ms of CPU against a ${timeoutMs.toFixed(0)} ms wall clock`
+    return {
+        ...recorded,
+        notComparable:
+            `the wall clock ended it at its bound after ${used}, ` +
+            `and ${loadClass.sentence}: the kill states the scheduling the case got, not work past its bound`,
+    }
+}
+
+/**
  * The three numbers that answer "how far from the line did this test run": the CPU time the kernel
  * charged its own process tree, the line its cost verdict was read against, and how many times that
  * reading fits under that line. They are recorded for **every** test, not only for the ones that
@@ -4199,7 +4235,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // compile is the question, and everything the entry would have judged besides compiling is
     // "not this question" -- never a failure, and never silently dropped either, because a red
     // nobody explains gets read as a defect.
-    const failures = logContext.options.compileOnly
+    let failures = logContext.options.compileOnly
         ? test.__notJudged || result.exitCode === 0 || expectsRefusal
             ? []
             : [
@@ -4256,9 +4292,34 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
             marginSkippedTests++
         }
     }
+    // The bound is a safety net: it ends the child whatever this rule can read, and that is unchanged.
+    // What the kill is read as is the question here, and it is asked only of a case the bound is the
+    // whole of: one failure, and it is the exit shape the bound produced. A case that also failed an
+    // assertion, or whose verification said no, is red whatever the host was carrying -- the kill did
+    // not make that reading, and dropping it here would be laundering a red into the third state. The
+    // rule itself is `timeoutKillVerdict`; this is where its answer is applied.
+    let killedNotComparable = null
+    if (result.timedOut === true && failures.length === 1 && failures.kind === 'exit') {
+        const kill = timeoutKillVerdict({
+            cpuMs: cpuReading.cpuMs,
+            cpuReason: cpuReading.reason,
+            timeoutMs,
+            canReadCpu: CAN_READ_CHILD_CPU,
+            load,
+        })
+        if (kill.notComparable) {
+            killedNotComparable = kill.notComparable
+            // The failure was the kill's, and the kill is now a reading of the host: the row is the
+            // third answer, so the failure it carried is not a red any more and the sentence below
+            // is what says why.
+            failures = []
+        }
+    }
+    if (killedNotComparable && !notComparable) notComparable = killedNotComparable
     // `notcomparable` is a third answer, not a shade of `pass`: the case went neither wrong nor
     // right, its own field counts it, and `isRedStatus` does not. A real failure still wins -- the
-    // margin verdict only reaches here when nothing else failed.
+    // margin verdict only reaches here when nothing else failed, and the kill rule only when the
+    // bound was the whole of the failure.
     const status = failures.length === 0 ? (notComparable ? 'notcomparable' : 'pass') : 'fail'
     // Why this case is red, in one word, decided here and nowhere else, because this is where each
     // fact is still a fact: the bound's (`timedOut` -- the runner ended the child, whatever the

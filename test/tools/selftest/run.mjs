@@ -52,7 +52,7 @@ import { execFileSync, spawnSync } from '../../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'url'
 import { changedBase, plansForChanges, resolvedSelection } from '../../runner.mjs'
 import { describeChangedBase, resolveChangedBase } from '../../../scripts/lib/changed-base.mjs'
-import { measuredInstall, negativeSweepAccounting, negativeSweepLine } from '../run-tests.mjs'
+import { measuredInstall, negativeSweepAccounting, negativeSweepLine, timeoutKillVerdict } from '../run-tests.mjs'
 import { cudaVisibilityAudit } from '../check-cuda-visibility.mjs'
 import { planKindProblems } from '../plan-kinds.mjs'
 
@@ -2001,6 +2001,45 @@ if (noCpuReading) {
     if (!/not comparable: selftest\.load_class\.tight\/tight_bound \(load 40\.00 of 8 cores/.test(unreadable.output)) {
         problems.push(`the roster does not name the case and the window it was withheld for: ${unreadable.output}`)
     }
+}
+// --- the bound's kill: the shape the third state answers for too --------------------------------
+// The margin rule above judges a case that finished. A case the runner's own `timeout_ms` ended is
+// the other shape: on a host carrying more work than it has cores, part of the wall clock the bound
+// measured belongs to somebody else, and a case that used a fraction of its bound's CPU is ended for
+// a delay it did not cause. The rule reads the two figures the reading already carries -- the case's
+// own CPU time and the host's load -- and the three answers are pinned here, because this is a
+// function and not a host: the load is passed in, so the answer does not depend on what the machine
+// running this file is doing.
+//
+//   * over the host's core count and under the bound in CPU time: not comparable, not red;
+//   * a quiet host: the wall clock was the case's own, so the kill is a red;
+//   * CPU time at the bound: the work is over the line whatever the host carried, so a red again.
+const overCores = { load1: 40, nproc: 8 }
+const belowCores = { load1: 3, nproc: 8 }
+const killedUnder = (cpuMs, load) =>
+    timeoutKillVerdict({ cpuMs, timeoutMs: 2000, canReadCpu: true, load })
+if (!killedUnder(300, overCores).notComparable) {
+    problems.push('a case the wall clock ended under load 40 of 8 after 300 ms of CPU is not the third state')
+}
+if (killedUnder(2000, overCores).notComparable) {
+    problems.push('a case whose own CPU time reached its bound is not comparable under load 40 of 8')
+}
+if (killedUnder(2000, belowCores).notComparable) {
+    problems.push('a case whose own CPU time reached its bound is not comparable under a quiet host')
+}
+if (killedUnder(300, belowCores).notComparable) {
+    problems.push('a case the wall clock ended on a quiet host (load 3 of 8) is not comparable')
+}
+if (killedUnder(null, overCores).notComparable) {
+    problems.push('a case with no CPU reading is not comparable: a missing figure is not a reading under the bound')
+}
+if (timeoutKillVerdict({ cpuMs: 300, timeoutMs: 2000, canReadCpu: false, load: overCores }).notComparable) {
+    problems.push('a host that reports no CPU time for a child made a kill not comparable')
+}
+// The sentence a reader gets carries both figures and the window, not the word alone.
+const killSentence = killedUnder(300, overCores).notComparable || ''
+if (!/300 ms of CPU against a 2000 ms wall clock/.test(killSentence) || !/load 40/.test(killSentence)) {
+    problems.push(`the not-comparable sentence does not carry the two figures and the load: ${killSentence}`)
 }
 // The reason each red row gives, and the sentence beside it. The runner decides why a case is red
 // where the verdict is made -- the margin rule knows when its own sentence is the failure, and the
