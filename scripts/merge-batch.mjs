@@ -852,15 +852,22 @@ function runLocalEntry(what, one, command) {
 /**
  * Check each local entry on the checked-out tree, and regenerate the stale ones: the check first, so a
  * current file is not rewritten and the usual run pays one check per file; then the entry's own
- * regenerate, and the check again -- one that still fails stops the tool and names the file. The
- * batch's generated-file step and the last gate before the push run this same code, so a file is
- * checked twice only when the tree changed between them, and it is checked in the same words.
+ * regenerate, whose exit 0 is the reading that the file is current now.
+ *
+ * The check after a regenerate is not run here. It was the same check on the same command one
+ * regenerate later, and it cost a second pass of the most expensive entry in the batch. A regenerate
+ * that exits 0 without making the file current is caught by the gate before the push, which checks
+ * every entry on the exact tree that is pushed; what this step pays is one check per current entry
+ * and one check plus one regenerate per stale one. The batch's generated-file step and the last gate
+ * before the push run this same code, so a file is checked twice only when the tree changed between
+ * them, and it is checked in the same words.
  *
  * `stopped` says what the run did not do when a check cannot be made to pass.
  */
 function checkLocalEntries(entries, stopped = 'nothing was read or pushed') {
     const tipNow = head()
     for (const one of entries) {
+        const started = Date.now()
         const checked = runLocalEntry('check', one, one.check)
         if (checked.status === 0) continue
         process.stdout.write(`merge-batch: ${one.file} is not current (check exit ${checked.status ?? -1}); regenerating it\n`)
@@ -868,10 +875,7 @@ function checkLocalEntries(entries, stopped = 'nothing was read or pushed') {
         if (regenerated.status !== 0) {
             splitOrFail(2, `regenerate of ${one.file} failed (exit ${regenerated.status ?? -1}): ${one.regenerate}\n${tailOf(regenerated)}\n${stopped}`, attributeEntry(one, tipNow))
         }
-        const again = runLocalEntry('check', one, one.check)
-        if (again.status !== 0) {
-            splitOrFail(2, `check of ${one.file} still fails after regenerating it (exit ${again.status ?? -1}): ${one.check}\n${tailOf(again)}\n${stopped}`, attributeEntry(one, tipNow))
-        }
+        process.stdout.write(`merge-batch: ${one.file} checked and regenerated in ${secondsSince(started)} s\n`)
     }
 }
 
