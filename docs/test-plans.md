@@ -532,6 +532,24 @@ test is marked instead of being dropped:
   `--threads ${cores}`. The runner does not count a test's threads or children: a test that keeps
   more cores busy than it declares still overloads the host. A test that runs alone
   (`parallel = false`, a benchmark) holds every slot whatever it declares.
+- **The runner gives every child the threads it holds.** It writes `-t N` for the share the entry
+  was given: `cores` when it declares one, otherwise the machine's processor count divided by
+  `--jobs`, rounded down and at least 1 (`--jobs 1` therefore hands a case the whole machine). The
+  word goes where every run setting goes, before the case file. An entry that starts with an
+  information subcommand (`docs`, `about`, `zen`, `explain`, `check`, `inspect`) gets no `-t`:
+  those subcommands refuse it, one as an unknown option and the other as a run setting written
+  before the subcommand, so there is nowhere honest to put it. This is not a refinement of the
+  rule above -- it is what makes `--jobs` mean what it says. A batch of eight tests used to be
+  eight programs each starting the machine's whole pool, so the host was subscribed eight times
+  over and the CPU a case was charged read as a case doing eight times the work: one timing case
+  was charged 13633 ms of CPU against a 10000 ms bound and failed on the margin rule while its
+  wall clock read 3088 ms, and the same case read 152 ms once each process held its own share.
+  What a case is charged now is the work of the threads it was actually given.
+- `threads = "machine"` says the runner writes no `-t`: the case starts the pool of the machine's
+  full size. A case that compares the pool against the machine's processor count has to say this,
+  or the default it reads is the runner's share and not the machine's (`modules.threads`'
+  `count.default_hardware` and `count.env_ignored` say it for exactly that reason). The program's
+  own default is unchanged -- asked for no `-t`, the pool still starts one worker per processor.
 
 Use `parallel = false` only when a test shares something outside `${test_tmp}`: a compiler
 cache or a build directory, a port, a global counter file. A fixed output path under `tmp/test`
