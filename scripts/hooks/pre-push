@@ -738,107 +738,6 @@ if [ -n "$integration_pushes" ]; then
     check_integration_built
 fi
 
-# Nothing here is about another branch: a hook that speaks on every push is read as noise.
-[ -n "$develop_push" ] || exit 0
-
-top=$(git rev-parse --show-toplevel 2>/dev/null) || {
-    echo "pre-push: refusing to push $develop_push: this is not inside a worktree, so which tree is" >&2
-    echo "pre-push: pushing cannot be answered -- and 只有合并位能推 develop (only the merge worktree may)." >&2
-    exit 1
-}
-config="$top/internal/tools/camel-gate.local.json"
-
-if ! command -v node >/dev/null 2>&1; then
-    echo "pre-push: refusing to push $develop_push: node is not on PATH, so $config cannot be read." >&2
-    echo "pre-push: an unreadable rule is not an absent one -- 只有合并位能推 develop." >&2
-    exit 1
-fi
-
-allowed=$(node -e '
-const fs = require("fs")
-let doc
-try {
-    doc = JSON.parse(fs.readFileSync(process.argv[1], "utf8"))
-} catch (error) {
-    process.exit(4)
-}
-const value = doc.mergeWorktree
-const list = (Array.isArray(value) ? value : [value])
-    .flatMap((one) => String(one).split(";"))
-    .map((one) => one.trim())
-    .filter(Boolean)
-if (list.length === 0) process.exit(3)
-process.stdout.write(list.join("\n"))
-' "$config")
-state=$?
-
-if [ "$state" -eq 3 ]; then
-    echo "pre-push: refusing to push $develop_push: $config has no 'mergeWorktree'." >&2
-    echo "pre-push: 只有合并位能推 develop -- write that key with the merge worktree's absolute path" >&2
-    echo "pre-push: (internal/tools/camel-gate.example.json shows the shape; the file is git-ignored)." >&2
-    exit 1
-elif [ "$state" -ne 0 ]; then
-    echo "pre-push: refusing to push $develop_push: $config could not be read as JSON (node exit $state)." >&2
-    echo "pre-push: 只有合并位能推 develop -- an unreadable setting is not an absent one." >&2
-    exit 1
-fi
-
-# Paths on one machine, written by different tools: `D:\Projects\X`, `D:/Projects/X` and a trailing
-# separator are the same tree, and a comparison that says otherwise would refuse the merge lane.
-normalize() {
-    printf '%s' "$1" | tr 'A-Z' 'a-z' | tr '\\' '/' | sed -e 's:/*$::'
-}
-
-here=$(normalize "$top")
-match=''
-while IFS= read -r candidate; do
-    [ -n "$candidate" ] || continue
-    if [ "$(normalize "$candidate")" = "$here" ]; then
-        match="$candidate"
-    fi
-done <<EOF
-$allowed
-EOF
-
-if [ -z "$match" ]; then
-    echo "pre-push: refusing to push $develop_push from this tree: 只有合并位能推 develop" >&2
-    echo "pre-push: (only the merge worktree may push develop)." >&2
-    echo "pre-push:   this tree:      $top" >&2
-    echo "pre-push:   merge worktree: $(printf '%s' "$allowed" | tr '\n' ' ')" >&2
-    echo "pre-push:   $config, key 'mergeWorktree', names the tree that may write develop." >&2
-    echo "pre-push: push your own branch and hand it to the merge lane; develop is merged there." >&2
-    exit 1
-fi
-
-# The tree rule above says *who* may write develop. This says *what* may be written: the tip this
-# push publishes has to carry a promotion record -- the whole layer measured on that tip, the
-# comparison with the previous promotion case by case, and what its timeouts said once they were run
-# alone. A tip is read against the layer, not against the tree it lands on.
-if [ -n "$develop_local" ]; then
-    node "$top/scripts/promotion-record.mjs" "$develop_local" >&2
-    state=$?
-    if [ "$state" -eq 1 ]; then
-        if relaxed_check promotion-record; then
-            # The switch names the gap instead of refusing: the record this tip would need was not read,
-            # and the push was asked for anyway. The unreadable case below stays a refusal -- a record
-            # that cannot be read has not been answered for, and the switch is not an answer either.
-            echo "pre-push: warning: 缺晋级记录 -- the tip $develop_local has no promotion record (promotion-record is relaxed):" >&2
-            echo "pre-push: (the reading that covers a tip is the layer measured on it, the comparison with the" >&2
-            echo "pre-push: previous promotion, and its timeouts run alone; this push publishes the tip without it)." >&2
-        else
-            echo "pre-push: refusing to push $develop_push: 缺晋级记录" >&2
-            echo "pre-push: (the tip $develop_local has no promotion record -- the reading that covers a tip is the" >&2
-            echo "pre-push: layer measured on it, the comparison with the previous promotion, and its timeouts run" >&2
-            echo "pre-push: alone)." >&2
-            exit 1
-        fi
-    elif [ "$state" -ne 0 ]; then
-        echo "pre-push: refusing to push $develop_push: the promotion record could not be read (node exit $state)." >&2
-        echo "pre-push: an unreadable record is not an absent one." >&2
-        exit 1
-    fi
-fi
-
 # --- the two checks that used to live in `.husky/pre-push` ---------------------------------------
 #
 # `.husky/pre-push` was a second copy of this chain: it read the refs off stdin, piped them into this
@@ -851,6 +750,13 @@ fi
 # Both ask only about pushes to the project's remote: a gate run's staging push goes to the host's
 # bare repository by URL and is left out, so a measurement stays possible on a tree whose comments
 # still have to be cleaned, which is the order the work happens in.
+#
+# Where this sits matters and is not free to move: it is above the `[ -n "$develop_push" ] || exit 0`
+# guard below. That guard reads "nothing after this line is about another branch", and it is true of
+# the develop lock and the tree it reads -- but the wrapper these two checks came from ran them on
+# every push to the project's remote, integration's own arrivals included, which is the push they
+# exist for. Put below the guard, they ran on develop pushes only and an arrival on integration was
+# read by nobody: the shape rule above still ran, the traces and the removed plan entries did not.
 if is_project_remote "${2:-}"; then
     traces_top=$(git rev-parse --show-toplevel 2>/dev/null) || traces_top='.'
 
@@ -956,5 +862,107 @@ EOT2
 
     [ "$traces_status" -eq 0 ] || exit 1
 fi
+
+# Nothing here is about another branch: a hook that speaks on every push is read as noise.
+[ -n "$develop_push" ] || exit 0
+
+top=$(git rev-parse --show-toplevel 2>/dev/null) || {
+    echo "pre-push: refusing to push $develop_push: this is not inside a worktree, so which tree is" >&2
+    echo "pre-push: pushing cannot be answered -- and 只有合并位能推 develop (only the merge worktree may)." >&2
+    exit 1
+}
+config="$top/internal/tools/camel-gate.local.json"
+
+if ! command -v node >/dev/null 2>&1; then
+    echo "pre-push: refusing to push $develop_push: node is not on PATH, so $config cannot be read." >&2
+    echo "pre-push: an unreadable rule is not an absent one -- 只有合并位能推 develop." >&2
+    exit 1
+fi
+
+allowed=$(node -e '
+const fs = require("fs")
+let doc
+try {
+    doc = JSON.parse(fs.readFileSync(process.argv[1], "utf8"))
+} catch (error) {
+    process.exit(4)
+}
+const value = doc.mergeWorktree
+const list = (Array.isArray(value) ? value : [value])
+    .flatMap((one) => String(one).split(";"))
+    .map((one) => one.trim())
+    .filter(Boolean)
+if (list.length === 0) process.exit(3)
+process.stdout.write(list.join("\n"))
+' "$config")
+state=$?
+
+if [ "$state" -eq 3 ]; then
+    echo "pre-push: refusing to push $develop_push: $config has no 'mergeWorktree'." >&2
+    echo "pre-push: 只有合并位能推 develop -- write that key with the merge worktree's absolute path" >&2
+    echo "pre-push: (internal/tools/camel-gate.example.json shows the shape; the file is git-ignored)." >&2
+    exit 1
+elif [ "$state" -ne 0 ]; then
+    echo "pre-push: refusing to push $develop_push: $config could not be read as JSON (node exit $state)." >&2
+    echo "pre-push: 只有合并位能推 develop -- an unreadable setting is not an absent one." >&2
+    exit 1
+fi
+
+# Paths on one machine, written by different tools: `D:\Projects\X`, `D:/Projects/X` and a trailing
+# separator are the same tree, and a comparison that says otherwise would refuse the merge lane.
+normalize() {
+    printf '%s' "$1" | tr 'A-Z' 'a-z' | tr '\\' '/' | sed -e 's:/*$::'
+}
+
+here=$(normalize "$top")
+match=''
+while IFS= read -r candidate; do
+    [ -n "$candidate" ] || continue
+    if [ "$(normalize "$candidate")" = "$here" ]; then
+        match="$candidate"
+    fi
+done <<EOF
+$allowed
+EOF
+
+if [ -z "$match" ]; then
+    echo "pre-push: refusing to push $develop_push from this tree: 只有合并位能推 develop" >&2
+    echo "pre-push: (only the merge worktree may push develop)." >&2
+    echo "pre-push:   this tree:      $top" >&2
+    echo "pre-push:   merge worktree: $(printf '%s' "$allowed" | tr '\n' ' ')" >&2
+    echo "pre-push:   $config, key 'mergeWorktree', names the tree that may write develop." >&2
+    echo "pre-push: push your own branch and hand it to the merge lane; develop is merged there." >&2
+    exit 1
+fi
+
+# The tree rule above says *who* may write develop. This says *what* may be written: the tip this
+# push publishes has to carry a promotion record -- the whole layer measured on that tip, the
+# comparison with the previous promotion case by case, and what its timeouts said once they were run
+# alone. A tip is read against the layer, not against the tree it lands on.
+if [ -n "$develop_local" ]; then
+    node "$top/scripts/promotion-record.mjs" "$develop_local" >&2
+    state=$?
+    if [ "$state" -eq 1 ]; then
+        if relaxed_check promotion-record; then
+            # The switch names the gap instead of refusing: the record this tip would need was not read,
+            # and the push was asked for anyway. The unreadable case below stays a refusal -- a record
+            # that cannot be read has not been answered for, and the switch is not an answer either.
+            echo "pre-push: warning: 缺晋级记录 -- the tip $develop_local has no promotion record (promotion-record is relaxed):" >&2
+            echo "pre-push: (the reading that covers a tip is the layer measured on it, the comparison with the" >&2
+            echo "pre-push: previous promotion, and its timeouts run alone; this push publishes the tip without it)." >&2
+        else
+            echo "pre-push: refusing to push $develop_push: 缺晋级记录" >&2
+            echo "pre-push: (the tip $develop_local has no promotion record -- the reading that covers a tip is the" >&2
+            echo "pre-push: layer measured on it, the comparison with the previous promotion, and its timeouts run" >&2
+            echo "pre-push: alone)." >&2
+            exit 1
+        fi
+    elif [ "$state" -ne 0 ]; then
+        echo "pre-push: refusing to push $develop_push: the promotion record could not be read (node exit $state)." >&2
+        echo "pre-push: an unreadable record is not an absent one." >&2
+        exit 1
+    fi
+fi
+
 echo "pre-push: $develop_push from the merge worktree ($top): allowed" >&2
 exit 0
