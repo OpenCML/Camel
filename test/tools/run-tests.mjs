@@ -2045,6 +2045,26 @@ function describeExit(result) {
     return `exit ${result.exitCode}`
 }
 
+/**
+ * What an entry that says nothing about the exit code owes a child that did not end ordinarily, or
+ * null when it did. A plan that writes `expect_exit` asks its own question and never reaches this;
+ * an entry that writes nothing is asserting the ordinary end (`expect_exit = 0`), which is the
+ * default the schema documents and `expectedSignalNumber` states in one sentence.
+ *
+ * The bound belongs to that question: a child the runner ended at its `timeout_ms` leaves no exit
+ * code, and an exit code compared with nothing reads as the ordinary end. So the row would say the
+ * case passed while the bound is what ended it -- a green no red can correct, because the margin
+ * rule that asks about the bound runs only when nothing failed. The verdict names the end it was
+ * (`describeExit` prints `timeout after N ms`), so the row carries the bound and its number.
+ */
+export function unsaidExitVerdict(result) {
+    if (!result.timedOut && result.exitCode === 0) return null
+    return (
+        `exited ${describeExit(result)}, and this entry says nothing about the exit code: an entry ` +
+        'expects the ordinary end of a process unless it writes `expect_exit`'
+    )
+}
+
 /** The number a signal name stands for, as this platform numbers it; undefined for no signal. */
 function signalNumberOf(name) {
     const signals = (os.constants && os.constants.signals) || {}
@@ -3679,19 +3699,20 @@ async function validateTest(test, result, context) {
     } else if (typeof test.expect_exit === 'number' && result.exitCode !== test.expect_exit) {
         failures.push(`expected exit ${test.expect_exit}, got ${describeExit(result)}`)
         kind = 'exit'
-    } else if (typeof test.expect_exit !== 'number' && test.expect_exit !== 'script' && !result.timedOut && result.exitCode !== 0) {
+    } else if (typeof test.expect_exit !== 'number' && test.expect_exit !== 'script') {
         // The default the schema documents -- `expectedSignalNumber` above says it in one sentence,
         // "an entry that says nothing is asserting it" -- was not the default this check applied: it
         // ran only when a plan wrote `expect_exit`, so an entry that forgot the field judged nothing
         // about a crash. Measured before this line existed, on a plan whose case called
         // `process.exit(1)`: `[PASS]`, `total: 1, pass: 1`, run exit 0. A green a crash cannot turn
         // red is worse than a red the machine caused, so an absent field now means zero rather than
-        // "no question asked".
-        failures.push(
-            `exited ${describeExit(result)}, and this entry says nothing about the exit code: an entry ` +
-            'expects the ordinary end of a process unless it writes `expect_exit`',
-        )
-        kind = 'exit'
+        // "no question asked". The bound is read here rather than beside it: a child the runner ended
+        // at its `timeout_ms` did not end the way the absent field asserts either.
+        const unsaid = unsaidExitVerdict(result)
+        if (unsaid) {
+            failures.push(unsaid)
+            kind = 'exit'
+        }
     }
     for (const rawNeedle of test.expect_stdout_contains || []) {
         const needle = expandTextTokens(rawNeedle, scope)

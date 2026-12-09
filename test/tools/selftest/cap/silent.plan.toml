@@ -1,0 +1,33 @@
+# Fixture of test/tools/run-tests-gate.test.mjs: an entry that says nothing about the exit code, and
+# the child the bound ends. `silent.killed` sleeps far past its bound and writes no `expect_exit`, so
+# the silence is the assertion that the ordinary end did not happen; `silent.quick` ends at once under
+# the same silence; `silent.stated` writes `expect_exit = 0` and is ended by its bound too, which is
+# the same red said by the branch that writes the field.
+id = "selftest.silent_timeout"
+order = 5
+tier = "fast"
+
+[defaults]
+tool = "node"
+kind = "behavior"
+case = "../timeout/sleep_ms.mjs"
+normalizers = ["normalize_newlines"]
+
+[[tests]]
+name = "silent.quick"
+desc = "Ends at once with no expect_exit: the ordinary end the absent field asserts."
+args = ["${case}", "0"]
+timeout_ms = 4000
+
+[[tests]]
+name = "silent.killed"
+desc = "Still sleeping when the bound ends it, and the entry says nothing about the exit code."
+args = ["${case}", "5000"]
+timeout_ms = 400
+
+[[tests]]
+name = "silent.stated"
+desc = "Still sleeping when the bound ends it, and the entry asks for exit 0."
+args = ["${case}", "5000"]
+timeout_ms = 400
+expect_exit = 0

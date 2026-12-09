@@ -65,10 +65,13 @@
  */
 
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import { execFileSync, spawn } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { loadOwnership, TABLE_PATH } from './lib/home-ownership.mjs'
+import { includeDirsOf, mayHoldSwitch, repoIncludes } from './lib/kind-prefilter.mjs'
 
 const NAME = 'check-node-kind-switch'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -83,6 +86,8 @@ const argv = process.argv.slice(2)
 let enforce = false
 let asJson = false
 let allUnits = false
+let noCache = false
+let jobs = null
 let compileCommands = null
 let sample = null
 for (let index = 0; index < argv.length; index += 1) {
@@ -90,7 +95,13 @@ for (let index = 0; index < argv.length; index += 1) {
     if (arg === '--enforce') enforce = true
     else if (arg === '--json') asJson = true
     else if (arg === '--all-units') allUnits = true
-    else if (arg === '--sample') {
+    else if (arg === '--no-cache') noCache = true
+    else if (arg === '--jobs') {
+        const value = argv[index + 1]
+        if (!value || !/^[1-9][0-9]*$/.test(value)) die('--jobs needs a positive whole number')
+        jobs = Number(value)
+        index += 1
+    } else if (arg === '--sample') {
         const value = argv[index + 1]
         if (!value) die('--sample needs a file')
         sample = path.resolve(value)
@@ -503,6 +514,102 @@ function runReaderOnce(driver, file, flags, unitRel, hostRoot, switchAt) {
     })
 }
 
+
+// The cache lives under the checkout's ignored `tmp/` by default; `CML_NODE_KIND_SWITCH_CACHE` names
+// another directory, which is how a test starts from nothing and how a run can keep its cache off a
+// checkout other runs share.
+const CACHE_DIR = process.env.CML_NODE_KIND_SWITCH_CACHE
+    ? path.resolve(process.env.CML_NODE_KIND_SWITCH_CACHE)
+    : path.join(ROOT, 'tmp', 'check-node-kind-switch')
+const CACHE_SCHEME = 1
+
+/**
+ * The version every cached reading is bound to: this tool's own text and the two modules its
+ * judgement comes through. A cache key that did not carry it would answer for a tool that no longer
+ * exists -- a change to the reader would hit the previous reader's rows and the reading would look
+ * unchanged because nothing was read.
+ */
+const SCRIPT_VERSION = (() => {
+    const hash = createHash('sha256')
+    for (const one of [
+        'scripts/check-node-kind-switch.mjs',
+        'scripts/lib/home-ownership.mjs',
+        'scripts/lib/kind-prefilter.mjs',
+        'scripts/lib/child-process.mjs',
+    ]) {
+        try {
+            hash.update(fs.readFileSync(path.join(ROOT, one)))
+        } catch {
+            hash.update(`missing ${one}`)
+        }
+    }
+    return hash.digest('hex')
+})()
+
+/**
+ * One unit's cache key: the tool's version, the compiler's, the unit, the flags it is read with,
+ * and every file whose text could change the answer -- the unit and the repository headers it
+ * includes, by content. A header edited in place changes the key of every unit that reads it, which
+ * is the difference between a cache and a guess.
+ */
+function cacheKeyOf(rel, file, flags) {
+    const hash = createHash('sha256')
+    hash.update(JSON.stringify({ scheme: CACHE_SCHEME, version: SCRIPT_VERSION, driver: version, rel, flags }))
+    const closure = repoIncludes(ROOT, file, includeDirsOf(flags))
+    const deps = [file, ...closure.files].sort()
+    for (const one of deps) {
+        hash.update(`\n${path.relative(ROOT, one).split(path.sep).join('/')}\n`)
+        try {
+            hash.update(fs.readFileSync(one))
+        } catch {
+            hash.update('unreadable')
+        }
+    }
+    if (closure.unknown) hash.update('\nunresolved include')
+    return hash.digest('hex')
+}
+
+/** The switches a previous run stored for this key, or null. A cache is a reading or it is nothing. */
+function loadCached(key) {
+    let stored
+    try {
+        stored = JSON.parse(fs.readFileSync(path.join(CACHE_DIR, `${key}.json`), 'utf8'))
+    } catch {
+        return null
+    }
+    if (stored.scheme !== CACHE_SCHEME || stored.version !== SCRIPT_VERSION) return null
+    if (!Array.isArray(stored.switches)) return null
+    return new Map(stored.switches.map(([file, items]) => [file, new Map(items)]))
+}
+
+function storeCached(key, switches) {
+    fs.mkdirSync(CACHE_DIR, { recursive: true })
+    fs.writeFileSync(
+        path.join(CACHE_DIR, `${key}.json`),
+        JSON.stringify({ scheme: CACHE_SCHEME, version: SCRIPT_VERSION, switches: [...switches].map(([file, items]) => [file, [...items]]) }),
+    )
+}
+
+/**
+ * Runs `worker` over the items with at most `width` in flight. The units do not depend on each other,
+ * so the width is the machine's cores and not a reading of the load: a reader that waits for a quiet
+ * host is a reader that reports "could not measure" on the host it was asked to measure.
+ */
+async function mapConcurrent(items, width, worker) {
+    const results = new Array(items.length)
+    let next = 0
+    const lane = async () => {
+        for (;;) {
+            const index = next
+            next += 1
+            if (index >= items.length) return
+            results[index] = await worker(items[index], index)
+        }
+    }
+    await Promise.all(Array.from({ length: Math.min(Math.max(1, width), items.length) }, lane))
+    return results
+}
+
 async function readUnit(entry, driver) {
     const { rel, hostRoot } = relOf(entry)
     const file = path.resolve(ROOT, rel)
@@ -563,19 +670,51 @@ const units = (() => {
 
 const perFile = new Map()
 const unreadable = []
-const census = { read: 0, withoutEnum: 0 }
+const census = { read: 0, withoutEnum: 0, prefiltered: 0 }
+const cacheCount = { hits: 0, misses: 0 }
+
+/** A unit's own file, its flags once the build's `-c`/`-o` are gone, and the name this tree gives it. */
+function unitAt(entry) {
+    const { rel, hostRoot } = relOf(entry)
+    const file = path.resolve(ROOT, rel)
+    return { entry, rel, file, flags: localFlagsOf(entry, hostRoot).filter((word) => word !== file && word !== rel) }
+}
+
+const work = []
 for (const entry of units) {
-    const rel = relOf(entry).rel
-    if (!allUnits && sample === null) {
-        let text
-        try {
-            text = fs.readFileSync(path.resolve(ROOT, rel), 'utf8')
-        } catch {
-            continue
-        }
-        if (!text.includes(STORED_KIND_ENUM)) continue
+    const unit = unitAt(entry)
+    // The prefilter reads the unit and the repository headers it includes; a unit whose text names no
+    // kind cannot hold a switch over the enum, so it is not dumped, and it is counted as a unit
+    // without the enum rather than dropped from the census.
+    if (!allUnits && sample === null && !mayHoldSwitch(ROOT, unit.file, unit.flags)) {
+        census.prefiltered += 1
+        census.withoutEnum += 1
+        continue
     }
-    const result = await readUnit(entry, driver)
+    work.push(unit)
+}
+
+// The units do not depend on each other: the width is the machine's cores, not a reading of the
+// load. A `--jobs` override exists for a test that wants a fixed schedule, not as the default.
+const width = sample !== null ? 1 : Math.max(1, jobs ?? os.availableParallelism())
+const outcomes = await mapConcurrent(work, width, async (unit) => {
+    const useCache = sample === null && !noCache
+    if (!useCache) return readUnit(unit.entry, driver)
+    const key = cacheKeyOf(unit.rel, unit.file, unit.flags)
+    const cached = loadCached(key)
+    if (cached !== null) {
+        cacheCount.hits += 1
+        return { rel: unit.rel, switches: cached }
+    }
+    cacheCount.misses += 1
+    const result = await readUnit(unit.entry, driver)
+    // A unit that could not be read is not stored: the next run has to try it again, not inherit a
+    // reading that never happened.
+    if (result !== null && result.unreadable === undefined) storeCached(key, result.switches)
+    return result
+})
+
+for (const result of outcomes) {
     // A unit whose source is not in this tree was never part of this reading: the compile commands
     // can name a file from another checkout, and its absence here is not the reader stumbling.
     if (result === null) continue
@@ -639,6 +778,16 @@ const incomplete = unreadable.length > 0
 const unitCensus =
     `${NAME}: ${units.length} unit(s): ${census.read} read, ` +
     `${census.withoutEnum} without ${STORED_KIND_ENUM}, ${unreadable.length} unreadable`
+// Two lines that say how the reading was taken, so that "faster" is a fact about the run and not a
+// guess: which units were never dumped, and how many answers came out of the cache.
+const prefilterLine =
+    `${NAME}: prefilter: ${census.prefiltered} unit(s) not dumped (neither the unit nor the repository ` +
+    'headers it includes name a kind)'
+const cacheLine =
+    sample !== null || noCache
+        ? `${NAME}: cache off (${sample !== null ? 'a sample is one file' : '--no-cache'}): ${work.length} unit(s) read`
+        : `${NAME}: cache ${cacheCount.hits} hit(s), ${cacheCount.misses} miss(es) in ` +
+          `${path.relative(ROOT, CACHE_DIR).split(path.sep).join('/')}/ (${width} lane(s))`
 
 if (asJson) {
     console.log(
@@ -647,6 +796,8 @@ if (asJson) {
                 compiler: version,
                 table: TABLE_PATH,
                 units: { total: units.length, ...census, unreadable: unreadable.length },
+                cache: sample !== null || noCache ? { off: true } : { hits: cacheCount.hits, misses: cacheCount.misses },
+                lanes: width,
                 unreadable: unreadable.map((unit) => ({ unit: unit.rel, why: unit.why, diagnostics: unit.diagnostics })),
                 files: rows.map(([file, entry]) => ({
                     file,
@@ -690,9 +841,14 @@ if (asJson) {
                 '(a reading that missed a unit cannot say how many arms the tree holds)',
         )
     } else {
+        // How the reading was taken, beside the reading itself: a run that skipped units and a run
+        // that read them all print the same totals otherwise, and a cached answer is not a second
+        // reading of the tree.
+        console.log(prefilterLine)
+        console.log(cacheLine)
         console.log(
             `${NAME}: comparable ${totals.switches} switch(es) over ${STORED_KIND_ENUM}, ${totals.arms} arm(s), ` +
-                `${totals.files} file(s), read with ${version}${allUnits ? '' : ' (units whose text mentions the enum)'}`,
+                `${totals.files} file(s), read with ${version}${allUnits ? '' : ' (units whose text, or a header they include, mentions the enum)'}`,
         )
         console.log(
             `${NAME}: raw ${rawTotals.switches} switch(es), ${rawTotals.arms} arm(s), ${rawTotals.files} file(s) ` +
