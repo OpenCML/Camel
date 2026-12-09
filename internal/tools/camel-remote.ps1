@@ -477,6 +477,13 @@
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Config Debug -Plan smoke -Tier debug
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Plan feat/opt -Check plan-debt
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Clean
+#
+# `-Clean` is an action of its own, not a modifier that clears the tree before a run: an invocation
+# that carries it drops the host checkout, keeps the readings, and returns. Naming it together with
+# another action (`-Build`, `-Plan`, `-Entry`, `-Changed`, `-Generate`, ...) is refused rather than
+# silently doing one of the two, the way an unknown parameter is refused -- one switch keeps one
+# meaning, so a run that wants a fresh build asks for `-Clean` first and builds in a second
+# invocation.
 
 # Named binding only: a token that is not a switch must not become the next parameter by position.
 # Without this, `-Path <worktree> smoke` binds `smoke` to -LocalConfig -- a run that looks right and
