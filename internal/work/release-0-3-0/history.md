@@ -1100,3 +1100,122 @@ C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `pre
 - **排法（协调者，开工前报给决策者）**：①a 单独落 GCT/GIR/类型（`lane/release-0-3-0-try-exit-1a-graph`，基=起批时尖），①b–①f 五车以 ①a 枝尖为基并行：`nvm+macro` / `fvm+jit` / `prl` / `遍与边界守卫（exec_plan 尾调用判定、draft_inline、派生图）` / `转换器与资源极限（grad/vmap/onnx 拒绝、cpp try/catch、isIsolatableFault、depth_isolated 期望）`；② 以 ① 全落尖为基，③ 收尾。写区按文件切，执行器车各自改自己的尾调用路径、判定归 ①e。
 - **一处判断依据**：`isIsolatableFault` 与 `depth_isolated` 期望不放进 ①a——它改的是"转不转换"的运行时判据，与图/类型不是一层；放 ①f 才能与四执行器并行一次量到。
 - **换手记录**：第一手（`lane-enter-shape`）在起手时如实退回"余量不够跑第二轮读数"，未动树；转 `lane-rules-engine`，工作树 `D:\Projects\Camel-wt\try-syntax`。它留下的"起手顺序"六步（其中第 3 步：**先取改前 dump 再动手**）已并入派工。
+
+### 12-10 03:45 出口行为这一批：七枝成形，fvm/nvm/prl 三格拿到验收读数
+
+- **地基（只读取证，`①a` 车道）**：`try`/`attempt` 的故障边界**写的地方有、读的地方没有** —— 写：`builder.cpp:1287`（块体图 `__g_64__`…`__g_67__` 四张全带 `FaultsBecomeErrors`）、`builder.cpp:205`（根图 `Terminate`）；读：全仓只有 `graph_edges.cpp:415/1161`（冻结期）与 `engine.cpp:1197`（内联守卫），**`src/kernel/execute/` 与 fvm/nvm/jit/prl 四个执行器 0 处**。⇒ `nvm` 与 `fvm` 同症状是必然而非后端差异。附带隐患：`isTryBlock` 的 mark 是**指针身份**（`unordered_set<const Node*>`），`visitTryExpr` 与建图之间若有 FUNC 节点重建会**静默丢边界**，且 `std::gir`/`std::jgir` 都不画出口行为，dump 看不出来。
+- **`①c`（fvm，默认后端）：`try_block_value` 绿。**根因不是骨架，是**按谁的账本取参**：旧算子路 `nargs[0]` 是函数值、实参从 1 起，而 CALL 路 `function` 在 `wargs[0]`、`nargs` 就是实参 ⇒ 新代码把第一个实参当 `Function*` 解引用。改三处（`gotovm.cpp` 传入已解析的 `function`、`fastvm.h` 签名、`fastvm.cpp` 不再 `+1`），仍是既有嵌套执行（`IsolationFloor` + `framePool_` + `FaultIsolationScope` + `callElement`）。读数：`[PASS] try_block_value`、`killed by a signal` 0；`compile.tagged -Tier all` **72 pass / 2 red**；`consistency.attempt` pass 3→5、signal 72→43。另在“更真实形状”上验过：两层嵌套 `try`（内层吞、外层见值）、`each` 体里的 `try`（每轮独立）、故障穿过普通调用到边界（exit 0）。
+- **`①b`（nvm）：边界开了，错在“装了两半”。**`faultToExitError` 造出的**已经是出口形态**（`fault_isolation.cpp:114`），再 `wrapExitResult` 一次就是箱里装箱，使用点按 `T` 读 ⇒ 打出槽位数字。改法：`wrapExitResult` 移进 `try` 的成功分支（`call(...)` 之后），`catch` 里只留 `faultToExitError`；两处（间接/直接调用臂）同形。读数：点名 `std::nvm` 得 `Negative / 4 / 7 / 9`、stderr 空、`[PASS]`。
+- **`①d`（prl）：根因比调用约定还早一层。**`handoff.cpp#obstacleOf` 只问“调用方图有没有调边界图”、没问“被交出去的图自己是不是边界”，于是边界图被当可编译串行图交给解释器：≥2 worker 故障被记成诊断（exit 1）、1 worker 读到出口区域假设不符的帧（SIGSEGV）。修：`obstacleOf` 直接拒交 + `callGraph` 把边界判定提到 bytecode 早退之前。读数：宽度矩阵 7/7（nested/each × 1/2/4/8）、全量 289/167/9、**9 红与基逐名相同、0 新红、signal 归零**；`XFAIL` 已撤，那两条现在是真绿。
+- **`①e`（macro）**：边界在 `MacroEvaluator::executeFunction` 激活入口开；`trans.macro` 33/33、三条老红逐名不变、`loweredExitType` 归零。
+- **`①f`（转换器）**：`draft_clone.cpp:495` 的 `PassOn` 显式化 + 深度递归两条；换底后**新绿 1 条**（`attempt.depth.limit.fvm`）、**新红 0**。
+- **`①g`（守卫）**：`engine.cpp:1199` 的 `InlineDecline::FaultBoundary` 是 ①a 的（pass 拒绝点），①g 的是 `draft_inline.cpp:2356` 共用拼接原语（5 个调用者），**不是重复**；两笔都留，等语义绿了再用一个调用点造读数决定要不要“只留一处”。
+- **两道批闸（读数都在，批不能落）**：① `consistency.attempt` 那 13 条在 `①a+①c+①d` 上仍 **0 绿 / 10 SIGSEGV**，全是 `std::cxx::inline std::opt` 流水线 + `refuse.onnx`，且三后端一致 ⇒ **闭包提升/其它拷贝路径仍会丢边界**（`pipeline.inline` 单门即红），已单开一条枝修；② `consistency.attempt` 138 红的构成被拆开：nvm/prl 各 34 是“没读者”、fvm/jit 26+22 是 `backends_agree` 拿坏掉的 nvm 当基准的级联，**期望过期只有 2 条**（一处列号、一处 golden 行号）⇒ “批量把 attempt 改写成 try”这条活不存在。
+
+### 12-10 04:25 那 10 个 SIGSEGV 的根：null 槽被当成可错值装箱
+
+- **最小复现（14 行，不含任何会失败的表达式）**：`println(kind(try { func () { 0 }() }))`。`std::opt` 只是放大，**`①a` 单枝上 fvm_plain 也崩** ⇒ 与优化无关、与故障无关，是图的形状。
+- **真因（GIR 侧）**：`try` 体图在“值没人用”的位置不声明出口类型、也没有值返回节点（`builder.cpp:1323` 以 `hasExitType()` 为前提；`setGraphReturnFromResult` 的 `None`/`Void` 分支会走到）。于是 `exitValueType(*graph)` 返回 `nullptr`、`RETN` 槽为 0。修：`try` 体图**一律 `T!`**，`T` 取自体自己的返回值节点（不是 `funcType()->exitType()`），体无值可装箱时**编译期**报 `BodyGivesNoValue`（复用既有诊断号，不开新 id）。读数：14 行片段 fvm/jit `exit 0`、stdout `0`。
+- **nvm 侧另一处（同一症状、不同落点）**：`nodevm.cpp:1182-1199` 的边界出口装箱读**静态** `target->funcType()->loweredExitType()`，而 fvm 有 `exitValueType(*graph) != nullptr` 的**运行时**核对。静态类型恒为 `int!` ⇒ `wrapExitResult` 见到“可错类型”就原样返回 null 槽（`fault_isolation.cpp:107-110`）⇒ 打标签处断言。修：改读运行时 `exitValueType`，为 `nullptr` 就不设槽、不装箱（边界照开、故障照变值）。
+- **内联那条被排除**：14 行片段上开 `-vv` 数两支判据，engine 候选 **0 次**、`inlineCallableInDraft` 拼接 6 次全是非边界图 ⇒ “在拼接处拒绝”挡下 0 例，**不加第二份判据**。剩下的 5 条 `attempt.pipeline.*` 红指向 `devirtualizeClosureCallInDraft`（`draft_inline.cpp:1909`）把调用换指到 `__g_68__$lift0` 副本之后，执行器读哪张图的 `exitBehavior`——判据问题，交执行器侧定位。
+- **另一处同族缺口（水位）**：`FaultIsolationScope` 只加 TLS 深度、不设 `FramePool::isolationFloor_`；nvm 的故障路径 `giveBackOpenLoopsOfEveryFrame` 在 `isolationFloor_ == nullptr` 时把**每一帧**当正在解卷（`frame.h:594-605`）⇒ 边界一接住故障，**边界之外仍在跑的 `foreach` 帧**的 loop 状态被一起还掉：`concurrent.nvm` 40 行全变 0、`lowest_index.nvm` 的 40 轮塌成 1 轮。fvm 早在 `fastvm.cpp:1081` 设了地板（注释“the caller's are not”），nvm 两臂与宏求值器都缺。
+
+### 12-10 04:5x 一夜里五次「读数对、前提错」——四条常例
+
+1. **卡面的数字一律当「某棵树某一刻的读数」**，不当现状。实例：`check-moved-entries` 早已不再核对条目计数（`282`）；`374` 的七笔内容已在尖上（`cherry` 全 `-`，`merge-tree` 冲突的成因是「内容已存在」而非「写法不同」）；`prl/taskflow.cpp` 的行号从 `4251` 漂到 `4322`。
+2. **同一个名字不构成同一个用例**。`test/cases/compile/generics/pipelines.cml` 与 `test/cases/consistency/attempt/pipelines.cml` 同名不同目录 ⇒ 一次「五条 pipeline 不红」的误判。规矩：贴读数必须连 `case =` 那行原文一起贴；`-Entry` 的条目全名是 `<plan 目录名>.<条目名>.<后端>`（同一用例还有 `.fold`/`.none`/`.inline` 三张变体）。
+3. **同一个符号在不同代的树上计数不同** ⇒ 报任何计数/命中，先报「树名 + 枝尖 sha + 是否 fetch 过」。实例：`git grep loweredExitType -- src/stdlib/std/nvm` 在现尖是 **1**（`nodevm.cpp:1198`），在 `①a` 之后的枝上是 **0**（那一节已被改写成运行时 `exitValueType`）——两个数字放一起看像矛盾，其实是两代树。
+4. **接活第一件事是核树**：`git rev-parse --abbrev-ref HEAD` + `git status --porcelain`，与池树登记对照；不匹配先问。池子里 77 棵树，**没有「车道 → 工作树」登记表** ⇒ 一条车道「没有我的树」就会去拿别人的，代价是一次作废读数加一轮复测（`value-repr` 在 04:17 被切走，对方 04:18 的读数作废）。派工要**连树名一起给**。
+
+**另一类同形**：`merge-batch` 那句 `the tree that is pushed was stale; it is regenerated in …` 与随后 `pre-push` 的「文件缺两行头」是**两个闸**——重生成救不了缺头；而批的「会倒退」闸（`would revert 2 file(s)`）拦下的是「枝落后于它要合的树」，比钩子更早也更准。
+
+### 12-10 04:5x 三条判据口径（今夜最后定稿，写进军规前先落这里）
+
+1. **读数必须报「它量的那个枝尖」**。今晚三次判错都出在这句没落地：车道改完枝要重量（一次 rebase 后旧读数作废）；合并位报账要报**实际推上去的尖**（一批的合并尖 `bc57f0fa48` 与推上去的 `76c4d230a1` 是两个东西，中途尖走了两笔、工具 re-merge 后直接推）；老树读数要报树名与 sha。**“读数 = 完整 `[SUMMARY]` + `[provenance]` 逐字”**，只走到 push gate 没出 `[SUMMARY]` 的那趟**记作空转、不算读数**。
+2. **判据服从语义，不反过来**。给 `kernel-three-entries` 写的“`git diff --stat` 只含 `install.cpp`”是错的（三行接线在 `module_source.cpp`）；车道**按落法做、没有为迁就判据把调用挪位置**，这才是对的做法。同理：读数工具在 Windows 上把 `key` 转成 `path.sep` 再打印，导致 `src\moved.c` 与期望 `/src\/moved\.c/` 不符——**该改的是打印口径，不是期望**。
+3. **“读到的不是全部”是同一个根因**。今晚三次同类误判：`stdout` 缓冲 `(empty)`、只截前 160 字符、`Select-String` 只留一行。**以后读数先落文件、再整段打印**；判“某行没出现”之前，先确认自己拿到的是全文。
+
+**另两条工具事实**：`merge-batch` 那句 `the tree that is pushed was stale; it is regenerated in …` 与随后 `pre-push` 的“文件缺两行头”是**两个闸**（重生成救不了缺头）；批自己的 `keptTip` 闸（`merge-batch.mjs:516 revertRisks()` 判“合了等于没发生”）比 `merge-tree rc=0` 更接近“值不值得合”——今晚板面 6 张“可合”5 张败在它。
+
+## 12-10 05:0x 每日审查的 A①②：「为让检查变绿改语义」与「负轴的第二份真相」
+
+- **审查页**（`fsh-dev e6500aba02`，`internal/plans/2026-12-10-daily-review.cn.md`）：A 节 5 条已核直接修、B 节 7 条车道先核、C 节不改、D 节归负责人。①②各一张卡（`C-1210-553`/`C-1210-554`），当轮派出。
+- **①（`C-1210-553`）已交付**：`15fa0660c5`（核心算子协议改名）对 `scripts/check-prl-item-disposition.mjs` **+31/−202**，把 `07c5eac6d0` 的“只在代码里认答案、不数注释”加固**整块退回**，并把它的 153 行测试**整份删掉**（`git cat-file -t HEAD:…test.mjs` → does not exist；尖上 `git grep codeOnly -- scripts` 本来就无命中）。修复 `AA…`两笔：恢复加固+测试、删一次性工具 `scripts/v1-assert-table.mjs`（374 行）。
+- **负向对照（这一条比正向绿更有用）**：把 `taskflow.cpp:2195` 的 `region.leave();` 改成注释里的假答案 ⇒ `Mark: no answer in code -- its case body names one only in a comment, a string or a literal-false branch`、`guard-count: check-prl-item-disposition 1`。**这个守卫的进程退出码恒为 0，非零计数才是信号** —— 报“绿”之前要看计数，不是看退出码。
+- **同一笔的四邻只读核查（判词与上面相反）**：`15fa0660c5` 还动了 `check-arrangeable`（+1/−1）、`check-operator-panic`（+1/−1）、`check-operator-uri-literals`（+21/−3）、`vjp-parity`（+7/−5），**四处都是改名需要**。其中 `check-operator-uri-literals` 是**加固**：旧网 `"(:[A-Za-z_]\w*/[^"\n]*)"` 在新拼写下一处都匹配不到（提交消息里 380→381→380 那个陷阱），新网 `(?:std)?` 同时认两种拼写。⇒ **常例：一笔改名同时改检查，先判方向 —— 把严网换成松实现（要回退）还是把会漏的网加宽（是加固）。**
+- **卡面判据会过期到“永远为 0”**：审查给 `git grep -n '":op/' -- src/stdlib` 作验收；实测**动手前就已经 0 命中**（它查“引号紧贴冒号”，树里的旧拼写是不带引号的 `(:op/idx_arr)`）。可执行写法：`git grep -nE '[(".](op|io|struct|coll|str|mark|range|enum|tangent|macro|mod|profiler)/' -- src/stdlib | grep -v 'std:'` ⇒ 动手前 **308 处**（`array.h` 单文件 18 处）。本笔只清点名处 + 同类纯注释两处（`taskflow.h:326`、`time/operators.cpp:53`），**全 std 308 处另开卡**。`taskflow.cpp:501/516` 的编号在**诊断字符串**里（会动可见输出、golden 可能钉着）⇒ 不动、另卡。**“注释是给人看的，诊断是程序说的话。”**
+
+## 12-10 05:0x `ticks` 的口径落定：故障是对的，改口径不改实现
+
+- **交付**（`time.cml` +40、`attempt`-free 的新用例、新计划 `runtime.clock_stream`）：无终点流、第一个拉取在 `t0`、第 `k` 个在 `t0+k*d`、值是**计划时刻**、慢消费**丢而不补**、非正周期被拒；读数 `[PASS] clock_stream.planned_instants.nvm`、`[SUMMARY] total 1, pass 1`、`check-doc-links exit 0`。
+- **偏离与裁定**：`d` 非正数交出的是**故障**而不是**错误值**。实测三条路都堵死：`try { <流> }` 被拒（“a stream is read once, and a closure outlives the read”）、`attempt` 要更宽的 uses 承诺（对 stdlib 公开面不合适）、stdlib 里交出错误值的全是 `#op` 内核（**没有 Camel 写的先例**）。决策者裁定（`D-1207-544`）：**故障是对的，改口径不改实现**——流进不了值的位置所以流装不进 `T!`；非正周期与整数除零同类。**“本应交错误值”的卡撤掉**；`->first`/`with_timeout` 未进库也是对的（属 `->first` 取代 `find` 那批）。
+- **交回措辞的教训（车道自己改对的）**：`try { collect(take<2>(ticks(d))) }` 证明的是**能捕获到 `InvalidArgument`**，不是 `ticks` 交出了错误值 —— **“用例证明能捕获到，不等于函数交出了错误值”**。可观察的区分：`try` 外面调用拿不到任何值，程序带故障终止（`time.cml:65:9` 原样逃出、退出码 1）。
+
+## 12-10 05:0x `try` 批八条被一处“pin 与语义错位”挡住：批的闸照出了真账
+
+- **现场**：八条全合进树、`builds 1 / 132.3 s / BUILD_EXIT=0`，卡在生成物那一步：`diagnostics-catalog --verify-doc` exit 1 —— `SemanticDiag::ArgumentsMismatch` 的 pin（`examples.tsv:63`）指着 `consistency/attempt/bad_call_argument.cml`，而 `①a` 把该用例的期望诊断换成了 `NoMatchingFunction`（`risky(d: int)` 只有一个候选，参数类型不对 ⇒ “没有可匹配的函数”才是对的）。`--write` 修不了，因为 pin 是**人填的**，工具只能报“它对不上”。
+- **处置**：判为“**pin 过期、`①a` 自洽**”⇒ 补一条只改 pin 的枝（排第 9 条、最后合，前八条 sha 一条不换），**没有用 `--write` 去掩盖**。`docs/diagnostics.md` 的 `+8/−7` 里第二处是 `DivisionByZero` 那节嵌的 `fault_outside.cml` 源码**随 `①a` 改用例而陈旧** —— **改用例要连带跑生成器**，这是新常例。
+- **合并位的账**：`totalSeconds 683.9`、`pushed: false`（原文 `nothing was read or pushed`）。**这不是合错了，是闸把一处真实的错位照出来了。**
+
+## 12-10 05:0x `attempt.pipeline.*` 五红：三次收窄后仍在“执行前”一侧
+
+- **先否掉两条捷径**：dump **读不出** `exitBehavior`（`std::gir` 的 DOT 没有 exit 属性；`std::jgir` 的 `{"exit", exitId(g)}` 是**出口类型 id**）；“派生处丢标志”也不成立 —— `draft_clone.cpp:490`、`draft.cpp:873`、`draft_session.cpp:627` 三层都沿用来源 flags，`encodeSpecializedGraph`（`draft_inline.cpp:719`，命名 `base->name()+"$spec"/"$lift"`+nonce）也走这条。
+- **图上的事实**：`__g_68__`（`try` 体图，`type="FUNC" value_type="int!"`）在 `std::opt` 前后都在，after 多出 `$spec12/$spec13` 副本 ⇒ **边界没被溶掉**。DOT 的边类型全集是 `EXIT,NORM,ORDER,SYNC,WITH,NORM_PORT` —— **没有 `CALL`**，调用是 FUNC 节点 + 端口边，所以“逐条调用边”这个形状根本不存在。
+- **两次裁决都作废了错的修法**：决策者先否 `(a)`（按 `funcType` 出口 fallible 判边界，会让 `func s => int! { s[100] }` 的越界故障变成错误值，与原则 3.9 冲突），改定为“**出口行为是图的数据、派生图沿用来源；任何遍不得把边界图的体溶进出口行为不同的图**”。按此读码，派生处三处都合规 ⇒ **不改派生处**。
+- **解释器侧五次探针全空**（`std::opt std::fvm` 下按 `__g_68__` 前缀过滤 `probed_cases=0`）⇒ 最可疑的已不是“没有那次调用”，而是**探针取数**（`programs_.graphOf(function)` 若返回 null，printf 永不执行）。**常例：探针空手五次，先核取数那一步，再核“东西不在”**。
+
+## 12-10 05:0x 一条 21.8 小时的逾期枝：不是没做，是被别的枝先做了
+
+- `lane/release-0-3-0-sleep-library-function @ f333ff942f`（7 笔：`sleep` 库化、`UnusedWait`、ast 快照）逾期 21.8 小时、落后 27 笔。逐项核：尖上 `time.cml` 的 `sleep` **已经是库函数**（注释 “`sleep(d)` is `until(now() + d)`, and nothing else”）、`UnusedWait` 在 `semantic.cpp` 已有；而 `merge-tree` 出来的树与尖 diff **要删 230 行**（`time/module.cpp`、`ast_hashes` 44 行等）⇒ **合它等于倒退**。
+- **处置**：`git tag archive/release-0-3-0-sleep-library-function-f333ff942f` 存档后删枝。**今晚第二次“逾期不是没做，是被别的枝先做了”（第一次是 281/388 的零重放）** ⇒ 逾期枝的第一件事是**比树**（`merge-tree` 出的树 == 尖的树，或 diff 为纯删除），不是看它等了多少小时。
+
+## 12-10 05:1x `try` 批第二次被挡：这次挡它的不是人也不是读数，是合并工具的一条机制
+
+- **第一次停（05:0x）**：九条里的 `①a` 用一处 pin 过期（`diagnostics` 的 `ArgumentsMismatch` pin 指向已改用例）挡住批，判“pin 过期、`①a` 自洽”，**补第 9 条只改 pin**，不用 `--write` 掩盖。
+- **第二次停（05:1x）**：`check-plan-fields` 报 `findings 2 / baseline 0 / delta +2 / ratchet grown`，而那两条 `plan-field` **归不到车道**（`no lane is named: cannot attribute on the intermediate trees`）⇒ `merge-batch` 转入 **split**。工具原文（`scripts/merge-batch.mjs:1445-1450`）：“the batch is retried one lane at a time … **each lane is merged onto integration, built, generated and pushed** as a batch of its own” ⇒ **它会把九条逐条单独推**，第一条就是 `①a`，而 `①a` 单独在尖上是 `pass 4 / fail 38`。**合并位在它推之前停手（`Stop-Process` 两棵进程树），尖未脏**：三个本地合并提交逐个 `git merge-base --is-ancestor origin/integration` 均为假、`nothing was pushed`、座位 `porcelain 0`、无 `index.lock`/`MERGE_HEAD`。
+- **那 2 条的真凶是 `①f`（`413aa73e71`）**：它把 `attempt.plan.toml:64/:81` 的 `attempt.depth`、`attempt.depth.limit` 改成 `kind = "negative"`，**却没删 `golden = "golden/attempt_depth{,_limit}.txt"`** —— negative 不读 `golden` ⇒ `unread-field golden`。**只合 `①f` 一条也复现**（在尖上重放九条成树、只合 `①f` 就跑 `check-plan-fields`，同样两条、`rc=1`），所以不是九条相互作用。**改用例的 `kind` 要连它读的 pin 一起去掉**，与“改用例要连带跑生成器”同族。
+- **决策者补工具（`D-1207-547`）**：(甲) `merge-batch` 加 `--atomic`（失败一律不拆批不推送；不带时进拆批前先打印“将逐条单独推：<枝名>”）；(乙) 座位根放 `.merge-batch-stop`，工具在推送前各阶段边界看见就复位座位、什么都不推、删文件退出。**`try` 批之后一律带 `--atomic`。**
+- **一处工具事实**：`merge-batch` **没有外部停止入口**（全文搜 `SIGINT|SIGTERM|stopFile|abort` 只有 `git merge --abort`）⇒ 停在闸前只能 `Stop-Process`。这条与 (乙) 是同一处缺口的两个面。
+
+## 12-10 05:2x 我读了 `①f` 的 diff：那 5 行正好是裁定的反面（`D-1207-548`）
+
+- **原文**：`draft_clone.cpp` 在 `draft.setFlags(sourceGraph->flags());` 之后新增 `draft.setExitBehavior(GraphExitBehavior::PassOn);`（连 4 行注释，共 5 行），提交消息“a cloned graph states what its exit does instead of inheriting it”。
+- **与裁定冲突**：`D-1207-542` 判“出口行为是图的数据、**派生图沿用来源**（在派生/特化处从源图 flags 取，**与 clone/split 同一个规则**）”。两条不能同时为真。
+- **裁定（`D-1207-548`）**：`①f` 那 5 行**判错**，另起一笔撤掉；规则写准为 —— **复制出的图若仍是同一个函数**（编辑草稿的写时复制、按类型实参的特化、opt 的折叠/复制），它的体就是原函数的体，**出口行为跟着走**（`setFlags(source->flags())` 本来就带着）；**只有变换造出“不同的函数”**（求导、split 的前向/反向、`first_with_as_param` 这类）时，才由造它的那一处**显式写新图的出口行为**。`D-1207-542` 照旧。
+- **教训（决策者称“记下很好”）**：**先读 diff，再读红。** 我一整晚都在读 `①f` 造成的读数，却没读它改的那五行 —— 判一条枝的成本里，读 diff 是最便宜的一步。
+- **落法**：补丁枝两笔 —— `8d597e5efc`（删两行 `golden` pin + 两个 golden 文件）、`7f037fa00e`（撤那 5 行），`diff --stat` 4 文件 `3+/9−`；排批的第 10 位，原九条 sha 一条不换。
+
+## 12-10 05:2x `attempt.pipeline.*` 五红的真因定死，落法比原计划小得多
+
+- **真因**：**`fvm` 后端不知道“边界”这件事** —— `git grep exitBehavior -- src/stdlib/std/fvm` 是 **0 行**；`std::fvm` 的解释器（`gotovm.cpp`：`label_CALL:616`、`label_FUNC:679`、`label_TAIL:802`，**行号取自现尖 `42909960d0`**）三个 handler 都是 **`push` + `JUMP`**，被调图与调用者在同一个 `execute()` 循环里跑 ⇒ **没有 C++ 栈帧可以 `try`**。对照 `nvm`：`nodevm.cpp:801/912` 按 `exitBehavior` 开 `FaultIsolationScope` + `IsolationFloor`、出口 `wrapExitResult`。
+- **`①c` 其实已经做了半边**：`b3c2e124e0` 在 `label_CALL` 臂上加了 9 行 —— 按 `programs_.graphOf(function)` 的 `exitBehavior() == FaultsBecomeErrors` 调 `runFaultBoundaryCall(...)`；缺的是 `label_FUNC`（`OpCode::FUNC`，`__g_68__` 走的那条）。**`①c` 的 `runFaultBoundaryCall` 已经满足“出口只调内核那对函数”（运行时 `exitValueType`），所以修法从“新造嵌套激活”缩成“在 `label_FUNC` 臂上照同形加一次、复用同一个 helper”。**
+- **但 `①c` 漏了计划行**：解释器写结果时由 `label_RETN` 跑 `runNode(...)`（`gotovm.cpp:608-613`），而 `runFaultBoundaryCall(...); NEXT();` **绕过了 RETN**，helper 里只有 `currFrame.set(...)` ⇒ 那个调用位置上的出生计数/归还**静默不跑**，成功与故障两条路径都没有红会亮。修在共用的内层，一次覆盖两条臂。
+- **落法（两层）**：`runFaultBoundaryNested(self, calleeGraph, calleeFrame)` 承接 floor + scope + 嵌套激活 + 内核出口 + **两条路径各 `set` + `runNode` 一次**；`runFaultBoundaryCall`（`①c` 签名不变，先 `populateMarkedCallFrame`）与新的 `label_FUNC` 路径（先 `populateDirectCallFrame`）各自填帧后调它 —— **出口逻辑只此一份**。`compile.cpp:513` 的三元式加前置条件：**边界图不选 `TAIL`**（尾调用复用调用者激活，边界没有“一次调用”可包）。
+- **探针在 `-Build release` 下不能走日志**（`CAMEL_LOG_DEBUG/TRACE` 编译期剔除）⇒ 探针用 `std::fprintf(stderr, …)`，读法是把 `expect_stdout_exact` 故意写成哨兵让运行失败、从 `[stderr]` 段取回；**哨兵与探针提交前按文件删除**，交回贴“改前/加哨兵/删除后”三态 `porcelain` 与 `diff --stat`。
+
+## 12-10 05:3x 行号这件事：两条车道都对，错的是我
+
+- **现象**：`label_FUNC`/`label_TAIL` 一处报 `679/802`、另一处报 `688/811`，各差 9 行。核下来：**`679/802` 是现尖**（`git grep -n '<pat>' origin/integration -- <path>`），**`688/811` 是 `①c` 自己的枝**（同一命令换 rev）—— 那 9 行正是 `①c` 加的边界代码，**不是探针**（探针已 `git checkout --` 还原、`porcelain 0`）。
+- **口径**：**行号必须连 rev 一起报**（`git grep -n '<pat>' <rev> -- <path>`，或 `git show <rev>:<path>` 数一遍）；同一文件在不同枝差几行是正常的，不是谁记错。**我给出去的两组数字一组完全错（把调试用的 `inspectInstruction` 当执行器）、一组漂了 9 行（把我从别枝读到的当现尖）**，两次都是我。
+
+## 12-10 05:3x 审查 B 节：七条核下来，三处“处方比病灶大”
+
+- **B6（`std:op/*` 约 480 处）**：真实结构 **944 行 / 1038 处**，其中**登记键 818 行（87%）**、**拼接 66 行（7%，`operator_rules.cpp` 43 + `onnx/lowering.cpp` 11 + `globals.cpp` 8 + `builtin_semantics.cpp` 4）**、诊断文本 12、身份比较 19、注释引用 29。闸 `check-operator-uri-literals` 报 **380**（按文件划线、不扫 `.cml`、抹注释），与实际 944 是两个口径。**处置：只改 `builtin_semantics.cpp` 那 4 行**（同文件 605 行已用 `kCoreOperatorProtocol`，一文件两套写法才是真问题）；`operator_rules.cpp` + `onnx` 那 54 行**是登记表**，该**加进闸的 home 名单**（改判据不改代码，归决策者）；`globals.cpp` 8 行是预处理器相邻字面量，不动。**由此得一条：闸看不见 `builtin/**` 里最典型的几条（整片放过），却看得见外面的。**`380→380` 是对的、不是没生效。
+- **B10（`notrun` 按输出句子 / `env-` 按前缀）**：**两处性质不同，不能并成“都是按名字的特例”**。`notrun` 是**没有别的来源** —— 运行器侧唯一结构化候选 `options.libraryReds` 自己也是正则从 probe 文本里认的（`run-tests.mjs:974`），编译器侧把库名造成**一句 `problem` 字符串**（`definitions.cpp:243` **与 `:344`** 两处、`pass_declarations.cpp:161`）；`env-` 是**有结构化表但缺一列 `kind`**（`known-reds.mjs:262` 读 `internal/reports/<date>-promotion-reds-cards.tsv` 第三格前缀，同表另一读者 `promotion-cards.mjs:32-52` 完全不看前缀）。**前者要编译器加字段/带 code 的诊断，后者只要给表加一列** —— 都归元层。
+- **B12（`GraphDraft::moduleRoot_` 与 `RecordOnly`）**：**两处都不是缺陷、都不动码。**`moduleRoot_` 是**被带的常量事实**：唯一读取点在 `collectDraftSubGraphs`（`draft_session.cpp:488`），该函数只握 `GraphTransaction`，会话侧的 `work().root()` **到不了这里**；要删得把根 id 传进它及全部调用者（接口改动）。`RecordOnly` 是**桥**：`unit_cache.cpp:596-599` 写明“no compiler in this tree freezes a unit yet”，拆除条件 = 某个编译器开始冻结单元、写出真实 payload 之后，删四处（`unit_cache.cpp:460`/`:643`、`unit_cache.h:148`、`:247`）。**常例：“恒走的分支”先问“它的反例什么时候才会出现”—— 答得出是桥，答不出且是被带的常量事实，也不是缺陷。**
+- **B7（`prl` 的 `boundByRound`）**：判 **甲（等价但重复）** —— 它把“一轮绑哪些槽”第二次写了一遍，起点写成字面 `0`（靠注释里“EACH 的 `stateCount` 恒 0”兜住）。修法一处：改读 `ExecLoop` 的 `[stateCount, bodyPortsOffset)`，**不新增内核 API**、只动 `taskflow.cpp`；加负向对照（起点写回字面 0，读数必须变）与越界防。
+- **B11（`bindFunctionCall` 的 `closureAlreadyBound`）**：判 **甲** —— 只有 onnx 一个用户，且 `draft_inline.cpp:1281` 的 `closureTypes` 只在 `if (!closureAlreadyBound)` 里被读 ⇒ **接口在同一处既要求“给更精确的捕获类型”又要求“别用它们”，这就是单用户开关的形状**。落法：内核回四参、`closureAlreadyBound` 标识符整个消失、onnx 侧用公开 API 自己表达，**原有两道尺寸检查必须仍在**。
+
+## 12-10 05:3x `C-1210-555`（softmax 的 `axis == -1` 哨兵）：框架该长出“没写这个操作数”
+
+- **前提成立**：`DefinitionDefault` 是 `std::variant<int64_t,double,bool>` ⇒ **只能表达“写了一个值”，表达不了“调用没写这个操作数”**，所以定义分不开“省略”与“显式 `-1`”。
+- **三条路**：(A) 框架加 `std::monostate` 并在绑定处把“写了的操作数”按 `enter` 进入 `T?`（约 20–40 行，动 kernel/compile 两处）；(B) 加“缺省 = 取操作数 rank-1”这种**缺省种类**；(C) 定义不接管省略、改 5 条期望。
+- **裁定（`D-1207-549`）**：**(A)**。原话：“`T` 进 `T?` 的位置在语言里本来就成立，定义展开时的绑定也该做同一件事 —— **用与普通调用同一处的“进入 `T?`”规则，不在定义绑定里另写一份**。”(B) 是第二份真相，(C) 弱化了“定义是规范”。
+- **落点（只读核回）**：判定用 `camel::core::type::entersImplicitly`（`tuple.h:229` / `tuple.cpp:589`，普通调用在 `builder_call.cpp:1125` 问同一句）；写节点用 `constructedOperators().enter`（`operator_table.h:208-224`），kernel 侧两处先例同款（`cotangent.cpp:331-333`、`walkmachinery.cpp:770-773`）。**不需要先抽共用入口** —— 规则本身就在内核。
+- **判据**：`definitions.plan.toml` 那 5 条回绿；`tensor.plan.toml` 122/74/0 不回退；两条可见行为用例（`softmax(x)` ≡ `softmax<1>(x)` ≢ `softmax<0>(x)`、`softmax<-1>(x)` 被拒）**加回但注明它们在基线上就通过**，锁的是 kernel 的可见行为、不是“定义那半边修好了”的证据。
+
+## 12-10 05:3x 两张卡：一张清注释清到“判据永远不动”，一张是畸形不猜
+
+- **`C-1210-557`（std 注释里的旧协议拼写）**：我给的判据（`git grep -nE '[(".](op|io|…)/' -- src/stdlib | grep -v 'std:'`）**又被命中物的形态骗了** —— 它命中的 **535 行全是代码里的登记键**（`builtin.cpp` 481 处 `{"op/atoi", …}` 这类“只有路径、协议由表补”的写法），注释 0 处 ⇒ **这条判据永远不动**。可执行替代：**注释内核心旧拼写 396 → 1**（80 文件、525+/503−，机械自检“非注释改动行 = 0”），模块自己的命名空间 `test_support:op/…` 28 处不动。
+- **一处畸形不猜**：`transforms/rule_expand.cpp:336` 的 `` `:op/at od` `` 里是**空格**（应为一个下划线？还是两个词？），**改成什么都要靠猜** ⇒ 原样留着，在交回里写明“猜不出原文”。**留一处看得见的畸形，比造一处看不出的错好。**
+- **常例（今晚第三次同一个坑）**：**判据先问“它命中的是什么形态”，再问“它是不是 0”。**
