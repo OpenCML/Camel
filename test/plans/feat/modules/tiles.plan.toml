@@ -11,7 +11,7 @@ name = "compiled_region_fresh_inputs"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/compiled_region.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--devices", "cpu", "--gc", "kind=generational", "${case}", "tiles::test_outline_compiled", "${backend}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "--devices", "cpu",  "${case}", "tiles::test_outline_compiled", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 2\n[4.0, 16.0, 36.0]\n[2.0, 4.0, 6.0]\n[8.0, 10.0, 12.0]\n[64.0, 100.0, 144.0]\n[4.0, 16.0, 36.0]\n"
@@ -42,7 +42,7 @@ name = "compiled_region_tuple_and_embedded_axis"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--devices", "cpu", "--gc", "kind=generational", "${case}", "tiles::test_outline_compiled", "${backend}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "--devices", "cpu",  "${case}", "tiles::test_outline_compiled", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 5\n364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"
@@ -53,7 +53,7 @@ name = "compiled_region_parallel"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/native_parallel.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--devices", "cpu", "--gc", "kind=generational", "${case}", "tiles::test_outline_compiled", "std::prl bytecode=false"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "--devices", "cpu",  "${case}", "tiles::test_outline_compiled", "std::prl bytecode=false"]
 expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 2\n23296.0\n"
 timeout_ms = 180000
@@ -674,7 +674,7 @@ name = "host_resident_region_execution"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_host_resident", "${backend}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::test_outline_host_resident", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
@@ -686,7 +686,7 @@ name = "outlined_region_execution"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline", "${backend}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::test_outline", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 5\n364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"
@@ -697,7 +697,7 @@ name = "native_region_invocation"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_native", "${backend}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::test_outline_native", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 5\n364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"
@@ -708,7 +708,7 @@ name = "native_region_invocation.jit_hot"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_native", "std::jit hot_threshold=0"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::test_outline_native", "std::jit hot_threshold=0"]
 expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 5\n364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"
 timeout_ms = 10000
@@ -718,7 +718,7 @@ name = "host_resident_parallel"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/native_parallel.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_host_resident", "std::prl bytecode=false"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::test_outline_host_resident", "std::prl bytecode=false"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 2\n23296.0\n"
@@ -729,7 +729,7 @@ name = "native_parallel"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/native_parallel.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_native", "std::prl"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::test_outline_native", "std::prl"]
 expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 2\n23296.0\n"
 timeout_ms = 10000
@@ -739,7 +739,7 @@ name = "native_parallel.scheduler"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/native_parallel.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_native", "std::prl bytecode=false"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::test_outline_native", "std::prl bytecode=false"]
 expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 2\n23296.0\n"
 timeout_ms = 10000
@@ -749,7 +749,7 @@ name = "native_parallel.linear"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/native_parallel.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_native", "std::prl linear=true"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::test_outline_native", "std::prl linear=true"]
 expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 2\n23296.0\n"
 timeout_ms = 10000
@@ -759,7 +759,7 @@ name = "gpu_preference.no_device"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_fallback.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "${backend}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit_hot_threshold0", "prl"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
@@ -1132,7 +1132,7 @@ name = "preferred_resident_execution"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_preferred", "${backend}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::test_outline_preferred", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
@@ -1144,7 +1144,7 @@ name = "public_region_pass"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/public_pass.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::compile", "${backend}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::compile", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
@@ -1915,8 +1915,7 @@ verify_script = """
   for (const [scope, expected] of [
     ['model_step', ['Model']],
     ['empty_leaf', ['f32[3]', 'f32[3]']],
-    ['string_leaf', ['f32[3]', 'f32[3]']],
-  ]) {
+    ['string_leaf', ['f32[3]', 'f32[3]']]]) {
     const actual = parameterTypes(scope)
     assert(JSON.stringify(actual) === JSON.stringify(expected), scope + ': ' + JSON.stringify(actual))
   }
@@ -1926,8 +1925,7 @@ verify_script = """
     'model second [6.0, 16.0, 30.0]',
     'model repeated [10.0, 21.0, 36.0]',
     'empty leaf [2.0, 4.0, 6.0]',
-    'string leaf [5.0, 7.0, 9.0]',
-  ]), JSON.stringify(values))
+    'string leaf [5.0, 7.0, 9.0]']), JSON.stringify(values))
 }
 """
 timeout_ms = 30000

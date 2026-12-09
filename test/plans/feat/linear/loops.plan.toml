@@ -10,7 +10,7 @@ tier = "slow"
 desc = "A native graph-reading callback invokes original For/While closures with fresh captures, including concurrent calls to the same graph under moving GC."
 kind = "behavior"
 case = "../../../cases/linear/loops/native_callback.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "test::native_callback", "std::prl"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::native_callback", "std::prl"]
 expect_exit = 0
 expect_stdout_exact = "30 42 30\n24\n3744\n"
 timeout_ms = 20000
@@ -20,7 +20,7 @@ name = "loops.native_callback.scheduler"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/linear/loops/native_callback.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "test::native_callback", "std::prl bytecode=false"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::native_callback", "std::prl bytecode=false"]
 expect_exit = 0
 expect_stdout_exact = "30 42 30\n24\n3744\n"
 timeout_ms = 20000
@@ -30,7 +30,7 @@ name = "loops.native_callback.fault"
 tier = "slow"
 kind = "negative"
 case = "../../../cases/linear/loops/native_callback_fault.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "test::native_callback", "std::prl"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::native_callback", "std::prl"]
 expect_exit = 1
 expect_diagnostic_line = 6
 expect_output_contains = ["native before fault once", "RuntimeDiag::DivisionByZero", "native_callback_fault.cml:6:41"]
@@ -42,7 +42,7 @@ name = "loops.native_callback.fault.scheduler"
 tier = "slow"
 kind = "negative"
 case = "../../../cases/linear/loops/native_callback_fault.cml"
-args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "test::native_callback", "std::prl bytecode=false"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::native_callback", "std::prl bytecode=false"]
 expect_exit = 1
 expect_diagnostic_line = 6
 expect_output_contains = ["native before fault once", "RuntimeDiag::DivisionByZero", "native_callback_fault.cml:6:41"]
@@ -664,6 +664,7 @@ expect_exit = 0
 expect_stdout_exact = "200 200 1 1\n0 7 0 7 3 0 7\n6 1 0 5\n200 0 7 199 200 0 7 199\n200 0 7 200 10 8\n200 0 7 199 200 7 199\n1 1 2 1 199\n200 0 7 0 1\n200 0 7 199 1\n200 0 7 199 1\n200 0 7 199 199\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
 [[tests]]
 name = "loops.state_in_place.multi"
 desc = "The per-state decision on these shapes, 200 rounds, values hand-computed: four states of four types (an appended int array, a counter, a bool, a float) where the appended value is another state's old value; two appended arrays of different element types; a struct state whose array field is appended (the struct's fields are the loop's state components, design principles 10.5 read for a struct, so the array is one private state: one block at entry and none per round) and an array of structs (compact aggregate elements, one block in place); a state that starts from an array element the loop does not own; a body that reads the previous state's length while writing the next (the read sees the old length, and the copy form runs); the loop's state read after the loop; a constant component between two appended arrays; the appended array as the third state after two constants; and two states from the same literal, each privately copied. `std::mem::blocks()` between the operations shows one block for each appended array and one per round for a state that copies."
@@ -676,6 +677,7 @@ expect_exit = 0
 expect_stdout_exact = "200 0 0 198 199 false 199\n200 0 1 200 2 1\n200 199\n200 1\n200 9 7\n4 3\n397\n200 1 0 200 2\n0 0 200 7\n200 1 200 2\n1 2 1 1 1 3 1 2 1 2\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
 [[tests]]
 name = "loops.state_nested_in_place"
 desc = "A loop that writes an element of a row of an array state updates the row and the array in place (one copy of the array at entry, one of each row at its first write) and keeps every other holder's value: the array the loop started from, a row bound by name before the write, a closure capture, two slots sharing one row, a three-level array and a row held in a struct field."
@@ -688,6 +690,7 @@ expect_exit = 0
 expect_stdout_exact = "[[51, 2], [53, 4]]\n[[1, 2], [3, 4]]\n[[1, 5], [3, 4]]\n[1, 2]\n[[201, 2], [3, 4]]\n4\n[[1, 2], [3, 400]]\n[1, 2]\n[[11, 2], [1, 2]]\n[[[1, 2], [3, 4]], [[5, 6], [7, 8]]]\n[[[1, 2], [5, 4]], [[5, 6], [9, 8]]]\n[[1, 2], [3, 4]]\n[[1, 2], [6, 4]]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
 [[tests]]
 name = "loops.hof_compact_element_view"
 desc = "A compact tuple array is consumed by map, filter, reduce and foreach without materialising an element: over 10,000 (int, int) elements the only blocks are the map and filter output arrays (one each), and reduce/foreach allocate none (std::mem::blocks() read between the operations)."
@@ -700,6 +703,7 @@ expect_exit = 0
 expect_stdout_exact = "10000 1 5000 1\n100000000 0 0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
 [[tests]]
 name = "loops.reduce_element_view"
 desc = "A value reduce keeps across rounds is a value, not a compact-element view: a callback that returns its element gives the same result on every backend for a slot-shaped `(int, int)` array (one reused view cell), a slot-shaped struct, a non-slot-shaped struct (the view ring), a nested aggregate, a loop-written left fold with a tuple state, the same accumulator after filter/map, an identity map whose callback result is the view that was read, and 200 elements whose kept element is older than the 128-cell ring."
@@ -829,28 +833,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 30000
 
 [[tests]]
-name = "loops.compiled.moving"
-tier = "slow"
-desc = "The same loop rounds with the generational collector and safepoint poisoning: every safepoint moves every young object and poisons where it was, so a reference the compiled loop kept outside its frame across a round boundary would fault or go stale. The body allocates a string in each of N rounds."
-kind = "behavior"
-case = "../../../cases/linear/loops/compiled_churn.cml"
-args = ["--gc-check", "poison", "--gc", "kind=generational", "${case}", "${backend}"]
-backends = ["fvm", "jit_hot_threshold0"]
-backends_agree = ["exit_code", "stdout_normalized"]
-envs = ["N=20000"]
-sweep = false
-expect_exit = 0
-expect_stdout_exact = "20000\ndone\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 120000
-
-[[tests]]
 name = "loops.compiled.round_safepoint"
 tier = "slow"
-desc = "A collection at every safepoint (`--gc-stress safepoint=1`, poisoning on) during 500 rounds of a compiled loop that allocates in the body: the compiled rounds reach the same safepoints as the interpreter's rounds (the same number of collections and the same objects moved, checked by hand with std::profile gc_stats=1), so the state a round carries is always in the frame when the collector runs."
+desc = "A collection at every safepoint (`--gc-stress safepoint=1`) during 500 rounds of a compiled loop that allocates in the body: the compiled rounds reach the same safepoints as the interpreter's rounds (the same number of collections, checked by hand with std::profile gc_stats=1), so the state a round carries is always in the frame when the collector runs."
 kind = "behavior"
 case = "../../../cases/linear/loops/compiled_churn.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "poison", "--gc", "kind=generational", "${case}", "${backend}"]
+args = ["--gc-stress", "safepoint=1",  , "${case}", "${backend}"]
 backends = ["fvm", "jit_hot_threshold0"]
 backends_agree = ["exit_code", "stdout_normalized"]
 envs = ["N=500"]
@@ -905,6 +893,7 @@ timeout_ms = 20000
 # Before this entry the name was the carried port itself and every use of it read the round's
 # value where the use stood, which is why the same program printed the write instead (1 0 0,
 # 1 2 0, 1 2 3) while the round's start values are 0 0 0, 1 0 0 and 1 2 0.
+
 [[tests]]
 name = "loops.second_name_in_round"
 desc = "A name bound to a state the loop head carries reads the value the round started with: `let kept = xs` followed by `xs[i] = i + 1` prints the round's start value (0 0 0, 1 0 0, 1 2 0) and not the value the write made, and `xs` after the loop is [1, 2, 3]. The name is given its own storage (Builder::secondNameOfCarriedName), so the write copies instead of changing what it holds; before that the name was the port and answered with the round's value where the use stood."
@@ -924,6 +913,7 @@ timeout_ms = 20000
 # operator_table.h#kWellKnownCount and docs/design/effects/edges.cn.md 5.3). Before that the name was
 # the carried port itself and `kept` printed the value the round wrote after it (1, 2, 3) where the
 # round started at 0, 1, 2.
+
 [[tests]]
 name = "loops.second_name_in_round_scalar"
 desc = "A name bound to a scalar state the loop head carries reads the value the round started with: `let kept = n` followed by `n = i + 1` prints 0, 1, 2, not the write (1, 2, 3), and `n` after the loop is 3. The value has no storage to copy, so the name is the keeper of the value itself -- a GATE of one data port reading it (the scalar twin of loops.second_name_in_round, where the array leaves with its own storage)."

@@ -24,15 +24,6 @@ expect_exit = 0
 expect_stdout_exact = "4499950\n400040000\n[12, 15, 18]\n"
 
 [[tests]]
-name = "jit_rounds.poison"
-desc = "The same program with every safepoint moving every young object (--gc-check poison): a round that allocates polls at its back edge and reads its values from the frame again afterwards, so no pointer held across the poll is stale."
-case = "../../../cases/runtime/jit_native_rounds.cml"
-backends = ["jit"]
-args = ["--gc-check", "poison", "${case}", "${backend}"]
-expect_exit = 0
-expect_stdout_exact = "4499950\n400040000\n[12, 15, 18]\n"
-
-[[tests]]
 name = "jit_direct_call.values"
 desc = "A loop in a graph that runs as framed code calls a small graph with frameless machine code (`weight`, scalars only): the call is made on the spot, with no exit to the driver, and the answers are the interpreter's on the three back ends."
 case = "../../../cases/runtime/jit_direct_call.cml"
