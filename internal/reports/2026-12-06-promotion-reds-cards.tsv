@@ -293,6 +293,7 @@ modules.tiles	resident_opaque_capture	task-460
 opt.pass_params	declaration.guard_script	task-460
 tools.cli	cli.arg_domains_match_the_cli	task-460
 tools.selfchecks	selfchecks.known_reds	task-460
+opt.savepoint	opt.savepoint.rewrite_and_round	task-476
 
 # The windows the environment entries hold their cases for. Each is written by hand, and its last
 # cell says where it came from: a window inferred from the sentence a load was seen in -- "the
