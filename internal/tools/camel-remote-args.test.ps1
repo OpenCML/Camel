@@ -151,6 +151,16 @@ Check 'the doc-links header names its script and argument' ($block.Contains("ech
 # shape no row can have. The block's own words are what these lines read: the header, the command,
 # and the file the output is teed into.
 Check 'the doc-links command is the script and not a bare interpreter' ($block -match 'timeout 2400 node scripts/check-doc-links\.mjs --citations < /dev/null > "\$out" 2>&1') $block
+# The node-kind-switch cache lives in a host directory no run clears, written as a double-quoted
+# `$HOME` path so the host shell expands it; no other row sets an environment.
+$kindCommand = Get-CamelCheckerCommand -Name 'node-kind-switch' -Spec $checkers['node-kind-switch'] -VerifyTag 'latest' -Jobs 8
+Check 'node-kind-switch carries its cache directory in the command' ($kindCommand.StartsWith('env CML_NODE_KIND_SWITCH_CACHE="$HOME/.cache/camel/check-node-kind-switch" node scripts/check-node-kind-switch.mjs')) $kindCommand
+Check 'the node-kind-switch cache is not under tmp/' ($kindCommand -notmatch 'CML_NODE_KIND_SWITCH_CACHE="[^"]*tmp/') $kindCommand
+$kindBlock = Get-CamelCheckerBlock -Name 'node-kind-switch' -Spec $checkers['node-kind-switch'] -VerifyTag 'latest' -Jobs 8 -RemoteScratch '/tmp/s'
+Check 'the env sits after timeout in the block' ($kindBlock.Contains('timeout 2400 env CML_NODE_KIND_SWITCH_CACHE=')) $kindBlock
+$withEnv = @($checkers.Keys | Where-Object { $_ -ne 'node-kind-switch' -and (Get-CamelCheckerCommand -Name $_ -Spec $checkers[$_] -VerifyTag 'latest' -Jobs 8) -like 'env *' })
+Check 'no other row sets an environment' ($withEnv.Count -eq 0) ($withEnv -join ', ')
+
 Check 'a wall checker feeds checkfail' ($block.Contains('checkfail=$c')) $block
 
 

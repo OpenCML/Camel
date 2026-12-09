@@ -43,7 +43,14 @@ function Get-CamelCheckerCommand {
     # Every row but the generated-file pair is a node script; those two name their own interpreter.
     $interp = if ($Spec.interpreter) { $Spec.interpreter } else { 'node' }
     $jobsArg = if ($Spec.compiles) { " --jobs $Jobs" } else { '' }
-    return "$interp $($Spec.script) $(@($Spec.args) -join ' ')$camelArg$jobsArg"
+    # A row may set environment variables for its command (`env`, name to value). A value is written
+    # inside double quotes, so the host shell expands `$HOME` and the like to the host's own path.
+    $envWords = ''
+    if ($Spec.env) {
+        foreach ($key in @($Spec.env.Keys | Sort-Object)) { $envWords += "$key=`"$($Spec.env[$key])`" " }
+        $envWords = "env $envWords"
+    }
+    return "$envWords$interp $($Spec.script) $(@($Spec.args) -join ' ')$camelArg$jobsArg"
 }
 
 # The words a failing script prints about itself. The list is deliberately small: it names what a
