@@ -2801,6 +2801,7 @@ c54ea4b7b647a64b ok test/cases/consistency/comprehension/each_forms.cml
 90857619059ab918 ok test/cases/consistency/comprehension/each_names_stay_names.cml
 bdf6bf08658e6f3d ok test/cases/consistency/comprehension/each_over_map.cml
 e55e4230fe7ec6d4 ok test/cases/consistency/comprehension/each_over_string.cml
+aaadfe763c480633 ok test/cases/consistency/comprehension/each_rounds_read_their_own_element.cml
 be64b23e9ffd3e75 ok test/cases/consistency/comprehension/each_vs_for_over_map.cml
 e6f1dc96b0896810 ok test/cases/consistency/comprehension/each_vs_for_over_string.cml
 3dc1e8ff8f46f1f2 ok test/cases/consistency/comprehension/each_zip_unequal.cml
