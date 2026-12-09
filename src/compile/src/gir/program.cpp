@@ -293,14 +293,42 @@ void Builder::claimRootNodes(size_t firstNode) {
     }
 }
 
-void Builder::reportUnitOwnership() const {
-    // Nothing is walked when the line would not be written: this is a reading, not a build step.
-    if (!::Logger::ShouldEmit(::LogLevel::Info, "UnitOwnership")) {
-        return;
+Builder::SegmentOutline Builder::segmentOutline() const {
+    SegmentOutline outline;
+    if (rootGraph_ == nullptr) {
+        return outline;
     }
+    // A graph is walked once: a body that is also listed as a nested graph of another would
+    // otherwise be counted twice and its children walked twice with it.
+    std::unordered_set<const DraftGraphBuilder *> walked;
+    std::function<void(const compile_graph_ptr_t &, const ModuleUnit *)> claim;
+    claim = [&](const compile_graph_ptr_t &graph, const ModuleUnit *inherited) {
+        if (!walked.insert(graph.get()).second) {
+            return;
+        }
+        const auto found        = rootSubGraphOwners_.find(graph.get());
+        const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : inherited;
+        outline.ownerOf[static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId()))] =
+            owner;
+        if (owner != nullptr) {
+            ++outline.graphs[owner];
+        }
+        for (const compile_graph_ptr_t &child : graph->subGraphs()) {
+            claim(child, owner);
+        }
+    };
+    outline.ownerOf[static_cast<std::uint32_t>(camel::runtime::toValue(rootGraph_->graphId()))] =
+        unit_;
+    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
+        claim(graph, unit_);
+    }
+    return outline;
+}
+
+Builder::UnitOwnership Builder::unitOwnership() const {
     const auto *sourceContext = context_ != nullptr ? context_->sourceContext().get() : nullptr;
     if (sourceContext == nullptr || rootGraph_ == nullptr) {
-        return;
+        return {};
     }
     // The file an origin is written in: a node's owner is the module that file belongs to, and the
     // two are one reading only when they name the same path.
@@ -312,7 +340,7 @@ void Builder::reportUnitOwnership() const {
     size_t unownedNodes    = 0;
     size_t sourcelessNodes = 0;
     size_t crossNodes      = 0;
-    std::string firstCrossNode;
+    UnitOwnership::CrossUnit firstCrossNode;
     // The root read through the face both representations share, so the answers are the graph's
     // own.
     const camel::graph::DraftGraphAdapter view(rootGraph_->view());
@@ -335,20 +363,19 @@ void Builder::reportUnitOwnership() const {
             continue;
         }
         ++crossNodes;
-        if (firstCrossNode.empty()) {
-            firstCrossNode = std::format(
-                "node {} owned by {} but written in {}",
-                ref,
-                owner->module->name(),
-                file);
+        if (!firstCrossNode.present) {
+            firstCrossNode.id        = ref;
+            firstCrossNode.owner     = owner->module->name();
+            firstCrossNode.writtenIn = file;
+            firstCrossNode.present   = true;
         }
     }
     size_t graphCount     = 0;
     size_t unownedGraphs  = 0;
     size_t crossGraphs    = 0;
     size_t instanceGraphs = 0;
-    std::string instanceOwners;
-    std::string firstCrossGraph;
+    std::vector<std::string> instanceOwners;
+    UnitOwnership::CrossUnit firstCrossGraph;
     for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
         ++graphCount;
         const auto found        = rootSubGraphOwners_.find(graph.get());
@@ -362,9 +389,10 @@ void Builder::reportUnitOwnership() const {
         // point. Who asked is the reading a unit's piece of the program needs, so it is named here.
         if (genericInstanceGraphs_.contains(graph.get())) {
             ++instanceGraphs;
-            if (instanceOwners.find(owner->module->name()) == std::string::npos) {
-                instanceOwners += instanceOwners.empty() ? "" : ",";
-                instanceOwners += owner->module->name();
+            const std::string &asker = owner->module->name();
+            if (std::find(instanceOwners.begin(), instanceOwners.end(), asker) ==
+                instanceOwners.end()) {
+                instanceOwners.push_back(asker);
             }
             continue;
         }
@@ -375,12 +403,12 @@ void Builder::reportUnitOwnership() const {
             continue;
         }
         ++crossGraphs;
-        if (firstCrossGraph.empty()) {
-            firstCrossGraph = std::format(
-                "graph {} owned by {} but written in {}",
-                camel::runtime::toText(graph->graphId()),
-                owner->module->name(),
-                file);
+        if (!firstCrossGraph.present) {
+            firstCrossGraph.id =
+                static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId()));
+            firstCrossGraph.owner     = owner->module->name();
+            firstCrossGraph.writtenIn = file;
+            firstCrossGraph.present   = true;
         }
     }
     // ---- The segments: a unit's piece of the program, and whether those pieces refer to each
@@ -391,42 +419,16 @@ void Builder::reportUnitOwnership() const {
     // per unit and a cache entry are cut on, so the reading below answers the two questions the
     // cache design turns on: how many segments there are, and whether a segment's graphs refer to
     // another segment's.
-    std::unordered_map<camel::runtime::GraphId, const ModuleUnit *> ownerOfGraphId;
-    std::unordered_map<const ModuleUnit *, std::size_t> segmentGraphs;
-    // A graph is walked once: a body that is also listed as a nested graph of another would
-    // otherwise be counted twice and its children walked twice with it.
-    std::unordered_set<const DraftGraphBuilder *> walked;
-    std::function<void(const compile_graph_ptr_t &, const ModuleUnit *)> claim;
-    claim = [&](const compile_graph_ptr_t &graph, const ModuleUnit *inherited) {
-        if (!walked.insert(graph.get()).second) {
-            return;
-        }
-        const auto found        = rootSubGraphOwners_.find(graph.get());
-        const ModuleUnit *owner = found != rootSubGraphOwners_.end() ? found->second : inherited;
-        ownerOfGraphId[graph->graphId()] = owner;
-        if (owner != nullptr) {
-            ++segmentGraphs[owner];
-        }
-        for (const compile_graph_ptr_t &child : graph->subGraphs()) {
-            claim(child, owner);
-        }
-    };
-    ownerOfGraphId[rootGraph_->graphId()] = unit_;
-    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
-        claim(graph, unit_);
-    }
-    std::size_t segmentTotal = 0;
-    std::string segmentNames;
+    const SegmentOutline outline = segmentOutline();
+    std::size_t segmentTotal     = 0;
+    std::vector<std::string> segmentNames;
     for (const ModuleUnit *unit : unitOrder_) {
-        const auto found = segmentGraphs.find(unit);
-        if (found == segmentGraphs.end()) {
+        const auto found = outline.graphs.find(unit);
+        if (found == outline.graphs.end()) {
             continue;
         }
         segmentTotal += found->second;
-        if (!segmentNames.empty()) {
-            segmentNames += ",";
-        }
-        segmentNames += unit->module->name();
+        segmentNames.push_back(unit->module->name());
     }
     // A call names its callee by value as a `GraphId`, so a reference that lands in another segment
     // is one a segment cannot carry alone: it would have to name a graph the loaded program
@@ -434,7 +436,7 @@ void Builder::reportUnitOwnership() const {
     std::size_t crossRefs   = 0;
     std::size_t callSites   = 0;
     std::size_t payloadRefs = 0;
-    std::string firstCrossRef;
+    UnitOwnership::CrossSegment firstCrossRef;
     std::unordered_set<const DraftGraphBuilder *> scanned;
     std::function<void(const compile_graph_ptr_t &, const ModuleUnit *)> scan;
     scan = [&](const compile_graph_ptr_t &graph, const ModuleUnit *inherited) {
@@ -454,22 +456,21 @@ void Builder::reportUnitOwnership() const {
         }
         for (const camel::runtime::GraphId referenced : graph->view().payloadGraphs()) {
             ++payloadRefs;
-            const auto target = ownerOfGraphId.find(referenced);
-            if (target == ownerOfGraphId.end() || target->second == owner) {
+            const auto target = outline.ownerOf.find(
+                static_cast<std::uint32_t>(camel::runtime::toValue(referenced)));
+            if (target == outline.ownerOf.end() || target->second == owner) {
                 continue;
             }
             ++crossRefs;
-            if (firstCrossRef.empty()) {
-                const std::string from =
-                    owner != nullptr ? owner->module->name() : std::string("?");
-                const std::string to =
+            if (!firstCrossRef.present) {
+                firstCrossRef.graph =
+                    static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId()));
+                firstCrossRef.from = owner != nullptr ? owner->module->name() : std::string("?");
+                firstCrossRef.referenced =
+                    static_cast<std::uint32_t>(camel::runtime::toValue(referenced));
+                firstCrossRef.to =
                     target->second != nullptr ? target->second->module->name() : std::string("?");
-                firstCrossRef = std::format(
-                    "graph {} ({}) names graph {} ({}) in a payload",
-                    camel::runtime::toText(graph->graphId()),
-                    from,
-                    camel::runtime::toText(referenced),
-                    to);
+                firstCrossRef.present = true;
             }
         }
         for (const compile_graph_ptr_t &child : graph->subGraphs()) {
@@ -479,29 +480,93 @@ void Builder::reportUnitOwnership() const {
     for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
         scan(graph, unit_);
     }
+    UnitOwnership ownership;
+    ownership.nodes                      = static_cast<std::uint32_t>(nodeCount);
+    ownership.unownedNodes               = static_cast<std::uint32_t>(unownedNodes);
+    ownership.sourcelessNodes            = static_cast<std::uint32_t>(sourcelessNodes);
+    ownership.crossUnitNodes             = static_cast<std::uint32_t>(crossNodes);
+    ownership.firstCrossNode             = std::move(firstCrossNode);
+    ownership.graphs                     = static_cast<std::uint32_t>(graphCount);
+    ownership.unownedGraphs              = static_cast<std::uint32_t>(unownedGraphs);
+    ownership.crossUnitGraphs            = static_cast<std::uint32_t>(crossGraphs);
+    ownership.instanceGraphs             = static_cast<std::uint32_t>(instanceGraphs);
+    ownership.instanceOwners             = std::move(instanceOwners);
+    ownership.firstCrossGraph            = std::move(firstCrossGraph);
+    ownership.segments                   = static_cast<std::uint32_t>(outline.graphs.size());
+    ownership.segmentNames               = std::move(segmentNames);
+    ownership.segmentGraphs              = static_cast<std::uint32_t>(segmentTotal);
+    ownership.payloadGraphReferences     = static_cast<std::uint32_t>(payloadRefs);
+    ownership.crossSegmentReferences     = static_cast<std::uint32_t>(crossRefs);
+    ownership.callSites                  = static_cast<std::uint32_t>(callSites);
+    ownership.firstCrossSegmentReference = std::move(firstCrossRef);
+    return ownership;
+}
+
+void Builder::reportUnitOwnership() const {
+    // Nothing is walked when the line would not be written: this is a reading, not a build step.
+    if (!::Logger::ShouldEmit(::LogLevel::Info, "UnitOwnership")) {
+        return;
+    }
+    const auto *sourceContext = context_ != nullptr ? context_->sourceContext().get() : nullptr;
+    if (sourceContext == nullptr || rootGraph_ == nullptr) {
+        return;
+    }
+    const UnitOwnership ownership = unitOwnership();
+    const auto join               = [](const std::vector<std::string> &names) {
+        std::string joined;
+        for (const std::string &name : names) {
+            if (!joined.empty()) {
+                joined += ",";
+            }
+            joined += name;
+        }
+        return joined;
+    };
+    const std::string crossNode  = ownership.firstCrossNode.present
+                                       ? std::format(
+                                             "node {} owned by {} but written in {}",
+                                             ownership.firstCrossNode.id,
+                                             ownership.firstCrossNode.owner,
+                                             ownership.firstCrossNode.writtenIn)
+                                       : std::string("none");
+    const std::string crossGraph = ownership.firstCrossGraph.present
+                                       ? std::format(
+                                             "graph {} owned by {} but written in {}",
+                                             ownership.firstCrossGraph.id,
+                                             ownership.firstCrossGraph.owner,
+                                             ownership.firstCrossGraph.writtenIn)
+                                       : std::string();
+    const std::string crossRef   = ownership.firstCrossSegmentReference.present
+                                       ? std::format(
+                                             "graph {} ({}) names graph {} ({}) in a payload",
+                                             ownership.firstCrossSegmentReference.graph,
+                                             ownership.firstCrossSegmentReference.from,
+                                             ownership.firstCrossSegmentReference.referenced,
+                                             ownership.firstCrossSegmentReference.to)
+                                       : std::string();
     CAMEL_LOG_INFO_S(
         "UnitOwnership",
         "root nodes {} (unowned {}, no file {}, cross-unit {}); root subgraphs {} (unowned {}, "
         "cross-unit {}, generic instances {}, asked by {}); segments {} ({}); segment graphs {}; "
         "payload graph refs {} (cross-segment {}); call sites {}; first cross-unit: {}{}{}",
-        nodeCount,
-        unownedNodes,
-        sourcelessNodes,
-        crossNodes,
-        graphCount,
-        unownedGraphs,
-        crossGraphs,
-        instanceGraphs,
-        instanceOwners.empty() ? std::string("none") : instanceOwners,
-        segmentGraphs.size(),
-        segmentNames.empty() ? std::string("none") : segmentNames,
-        segmentTotal,
-        payloadRefs,
-        crossRefs,
-        callSites,
-        firstCrossNode.empty() ? std::string("none") : firstCrossNode,
-        firstCrossGraph.empty() ? "" : "; ",
-        firstCrossRef.empty() ? firstCrossGraph : firstCrossRef);
+        ownership.nodes,
+        ownership.unownedNodes,
+        ownership.sourcelessNodes,
+        ownership.crossUnitNodes,
+        ownership.graphs,
+        ownership.unownedGraphs,
+        ownership.crossUnitGraphs,
+        ownership.instanceGraphs,
+        ownership.instanceOwners.empty() ? std::string("none") : join(ownership.instanceOwners),
+        ownership.segments,
+        ownership.segmentNames.empty() ? std::string("none") : join(ownership.segmentNames),
+        ownership.segmentGraphs,
+        ownership.payloadGraphReferences,
+        ownership.crossSegmentReferences,
+        ownership.callSites,
+        crossNode,
+        crossGraph.empty() ? "" : "; ",
+        crossRef.empty() ? crossGraph : crossRef);
 }
 
 void Builder::reportProgramReferences() const {
@@ -1047,9 +1112,10 @@ Builder::UnitGraphKey Builder::unitGraphKeyOf(const compile_graph_ptr_t &graph) 
         static_cast<uint32_t>(camel::runtime::toValue(graph->graphId()))};
 }
 
-void Builder::reportUnitNumbers() {
+Builder::UnitNumbers Builder::unitNumbers() const {
+    UnitNumbers numbers;
     if (rootGraph_ == nullptr) {
-        return;
+        return numbers;
     }
     // A graph id comes from one counter per context (`context.graphIds().allocate()`, builder.cpp
     // and builder_generics.cpp), so a unit built after another starts at a higher base and the ids
@@ -1059,14 +1125,15 @@ void Builder::reportUnitNumbers() {
     //
     // The counts before them say how much of the program is a unit's at all: a graph written down
     // as a unit's top-level one is `owned`; one made inside a body (`nested`) belongs to the unit
-    // whose function holds it, but nothing in the builder says which, and a compile per unit has to
-    // know that before it writes a segment per unit. `graphs` is every graph of the program.
-    struct Numbers {
+    // whose function holds it, which the ownership table does not say -- the segment walk does, by
+    // handing a root subgraph's owner down to the graphs nested in it (`segmentOutline`), and that
+    // walk is where `segmentGraphs` comes from. `graphs` is every graph of the program.
+    struct Block {
         std::size_t count  = 0;
         std::uint32_t base = UINT32_MAX;
         std::uint32_t top  = 0;
     };
-    std::unordered_map<const ModuleUnit *, Numbers> numbers;
+    std::unordered_map<const ModuleUnit *, Block> blocks;
     const auto idOf = [](const compile_graph_ptr_t &graph) {
         return static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId()));
     };
@@ -1079,7 +1146,7 @@ void Builder::reportUnitNumbers() {
             continue;
         }
         ++owned;
-        Numbers &entry = numbers[found->second];
+        Block &entry = blocks[found->second];
         ++entry.count;
         entry.base = std::min(entry.base, idOf(graph));
         entry.top  = std::max(entry.top, idOf(graph));
@@ -1092,32 +1159,79 @@ void Builder::reportUnitNumbers() {
         if (found == rootSubGraphOwners_.end() || found->second == nullptr) {
             continue;
         }
-        std::uint64_t mixed = idOf(graph) - numbers[found->second].base;
+        std::uint64_t mixed = idOf(graph) - blocks[found->second].base;
         mixed               = (mixed ^ (mixed >> 30)) * 0xbf58476d1ce4e5b9ULL;
         mixed               = (mixed ^ (mixed >> 27)) * 0x94d049bb133111ebULL;
         digests[found->second] ^= (mixed ^ (mixed >> 31));
     }
-    std::string line = std::format(
-        "graphs {} owned {} nested {} segments {}",
-        graphs,
-        owned,
-        graphs - owned,
-        numbers.size());
-    for (const ModuleUnit *unit : unitOrder_) {
-        const auto found = numbers.find(unit);
-        if (found == numbers.end()) {
+    // The generic instances a unit asked for at the top level, by the name their graph carries. An
+    // instance whose template has no name has no name either, and is not listed: a key made up for
+    // it would be a key no other build answers the same way.
+    std::unordered_map<const ModuleUnit *, std::vector<std::string>> instances;
+    for (const compile_graph_ptr_t &graph : rootGraph_->subGraphs()) {
+        if (!genericInstanceGraphs_.contains(graph.get()) || graph->name().empty()) {
             continue;
         }
-        const std::uint64_t span =
-            static_cast<std::uint64_t>(found->second.top) - found->second.base + 1;
+        const auto found = rootSubGraphOwners_.find(graph.get());
+        if (found == rootSubGraphOwners_.end() || found->second == nullptr) {
+            continue;
+        }
+        instances[found->second].push_back(graph->name());
+    }
+    for (auto &[unit, names] : instances) {
+        std::sort(names.begin(), names.end());
+        names.erase(std::unique(names.begin(), names.end()), names.end());
+    }
+    const SegmentOutline outline = segmentOutline();
+    numbers.graphs               = static_cast<std::uint32_t>(graphs);
+    numbers.owned                = static_cast<std::uint32_t>(owned);
+    numbers.nested               = static_cast<std::uint32_t>(graphs - owned);
+    numbers.segments             = static_cast<std::uint32_t>(outline.graphs.size());
+    for (const ModuleUnit *unit : unitOrder_) {
+        const auto found = blocks.find(unit);
+        if (found == blocks.end()) {
+            continue;
+        }
+        UnitNumbers::Unit entry;
+        entry.module         = unit->module.get();
+        entry.functionGraphs = static_cast<std::uint32_t>(found->second.count);
+        entry.base           = found->second.base;
+        entry.span           = static_cast<std::uint32_t>(
+            static_cast<std::uint64_t>(found->second.top) - found->second.base + 1);
+        entry.contiguous  = entry.span == entry.functionGraphs;
+        entry.relativeIds = digests[unit];
+        if (const auto segment = outline.graphs.find(unit); segment != outline.graphs.end()) {
+            entry.topLevelSegments = 1;
+            entry.segmentGraphs    = segment->second;
+        }
+        if (const auto named = instances.find(unit); named != instances.end()) {
+            entry.genericInstances = named->second;
+        }
+        numbers.units.push_back(std::move(entry));
+    }
+    return numbers;
+}
+
+void Builder::reportUnitNumbers() {
+    if (rootGraph_ == nullptr) {
+        return;
+    }
+    const UnitNumbers numbers = unitNumbers();
+    std::string line          = std::format(
+        "graphs {} owned {} nested {} segments {}",
+        numbers.graphs,
+        numbers.owned,
+        numbers.nested,
+        numbers.segments);
+    for (const UnitNumbers::Unit &unit : numbers.units) {
         line += std::format(
             "; {} graphs {} base {} span {} contiguous {} rel {:016x}",
-            unit->module->name(),
-            found->second.count,
-            found->second.base,
-            span,
-            span == found->second.count ? 1 : 0,
-            digests[unit]);
+            unit.module->name(),
+            unit.functionGraphs,
+            unit.base,
+            unit.span,
+            unit.contiguous ? 1 : 0,
+            unit.relativeIds);
     }
     // The scope is Module on purpose: it is one the wall prints, so `-vv` alone shows this line
     // without asking for a scope by name.
