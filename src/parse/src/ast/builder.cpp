@@ -402,11 +402,16 @@ Value Builder::visitStmtBlock(cst::StmtBlock context) {
         if (const auto list = context->get<cst::DataList>()) {
             // The resources the block locks, as expressions; the block builder reads them by this
             // name, so the decorators and tags that join the block later keep their places.
+            //
+            // The expressions are visited into the container the block reads rather than wrapped
+            // by it: `visitDataList` makes a `Data` container and puts each expression in it, and a
+            // node a container holds cannot be attached to a second one (`operator<<` takes a node
+            // only while it belongs to no container, tree.h). One list, one parent.
             node_ptr_t locks = createNodeAs<RepeatedLoad>("AtomicLock");
             setNodeTokenRangeByContext(locks, list);
-            const node_ptr_t items = any2node(visitDataList(list));
-            for (const auto &item : *items) {
-                *locks << item;
+            locks->reserveChildren(list->exprs().size());
+            for (const auto &dataExpr : list->exprs()) {
+                *locks << any2node(visitExpr(dataExpr));
             }
             *blockNode << locks;
         }
