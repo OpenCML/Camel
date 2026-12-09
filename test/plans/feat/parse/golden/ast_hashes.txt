@@ -1626,7 +1626,6 @@ a337839647f1cc80 ok test/cases/compile/native/graph_declaration_import.cml
 9f189c92998a709b ok test/cases/compile/native/hash_arity.cml
 e5ae98dd181ec93a ok test/cases/compile/native/hash_declaration_import.cml
 ec76860fcee22f38 ok test/cases/compile/native/hash_type.cml
-7aaf084dc4129ad0 ok test/cases/compile/native/idx_field_missing.cml
 ccce405e64a0f1ad ok test/cases/compile/native/impl_agreement.cml
 90aa2b73b116f59d ok test/cases/compile/native/impl_cross_module.cml
 1a362cd1f6b02a1c ok test/cases/compile/native/impl_cross_module_disagreement.cml
