@@ -518,6 +518,28 @@ function endConditionHasArrived(test, output) {
 }
 
 /**
+ * Writes a case's final verdict onto the row `test_timings[]` already holds for it.
+ *
+ * A row is written when the case settles, with the verdict it reached then (`slotTiming`, in
+ * `runOneTest`'s `finally`). Two verdicts are decided after that, and both are re-filings of the same
+ * case rather than second attempts at it: `fail -> notrun` when the case's own output names a library
+ * that did not compile (`printResult`), and `xfail -> fail` when a mark's ending has arrived
+ * (`settlePassesConditions`). Leaving the row on the old verdict made one line and one roster say
+ * two different things about one case -- a run of 4,136 cases read `fail: 88` with 89 rows saying
+ * `fail`, and the missing one was `not run: 1` -- while `total` still added up, which is how a
+ * two-record defect stays invisible to an arithmetic check.
+ */
+function refileTimingRow(entry, status) {
+    if (!entry || !entry.timing) return
+    entry.timing.status = status
+    entry.timing.red = isRedStatus(status)
+    // A row that is no longer red has no reason to give: `red_reason` is the first line of the
+    // failure, and the failure this case carried belongs to the library, which the run counts as its
+    // own red (`summary.libraryReds`) and names on the line under it.
+    if (!entry.timing.red) entry.timing.red_reason = null
+}
+
+/**
  * The `passes` shape, taken once every case has settled: it is a reading of another case's verdict,
  * and the case a mark waits on may be the last one to finish, so it cannot be taken where the mark
  * fires. A mark whose ending has arrived moves out of the excused reds and into the failing ones --
@@ -537,6 +559,9 @@ function settlePassesConditions(entries, completed, summary) {
         entry.outcome.status = 'fail'
         if (entry.outcome.result) entry.outcome.result.status = 'fail'
         entry.outcome.failures = [...(entry.outcome.failures || []), line]
+        // The row was written as `xfail` when the case settled; this run counts it as a red, so the
+        // row says `fail` too (`refileTimingRow`).
+        refileTimingRow(entry, 'fail')
         summary.xfail--
         summary.fail++
         summary.knownRows = summary.knownRows.filter((row) => row.name !== listedName(entry.plan, entry.test))
@@ -6701,6 +6726,10 @@ async function executePlans(plans, options, sharedVars, logDir) {
                 outcome.status = 'notrun'
                 outcome.library = refusal.library
                 summary.notrun++
+                // The row was written when the case settled, with the verdict it had then (`fail`).
+                // This run files the case under `not run`, so the row is brought to that verdict
+                // here: one case, one status, whoever reads it (`refileTimingRow`).
+                refileTimingRow(entry, 'notrun')
                 const sentence =
                     `未跑：库 ${refusal.library} 编不过` +
                     (refusal.diagnostic ? `（第一条诊断：${refusal.diagnostic}）` : '')

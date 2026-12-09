@@ -1,0 +1,62 @@
+# Fixture of test/tools/selftest/run.mjs: the `[SUMMARY]` line's fields are the rows' own count.
+#
+# One run, one case per verdict the line has a field for, and two of them are verdicts the runner
+# reaches *after* the case's row in `test_timings[]` was written:
+#   * `tally.notrun`    -- the case's own output names a library that does not compile, so the runner
+#                          files it under `not run` instead of `fail`;
+#   * `tally.known_ended` -- a mark whose ending has arrived (`passes "tally.pass"`), filed under
+#                          `fail` instead of `known`.
+# One case, one verdict: whichever field the summary files a case under, its row must carry the same
+# word, or the line and the rows disagree while `total` still adds up. The self-test reads
+# this run twice -- `test_timings[]` and the transcript -- and each field must equal the rows that say
+# it. The plan is not under `test/plans`, so no `--tier` selection reaches it.
+id = "selftest.tally"
+order = 27
+tier = "fast"
+
+[defaults]
+tool = "node"
+kind = "behavior"
+case = "tally_case.mjs"
+normalizers = ["normalize_newlines"]
+
+[[tests]]
+name = "tally.pass"
+desc = "The green case, and the entry `tally.known_ended` waits on: the mark's ending has arrived."
+args = ["${case}", "pass"]
+expect_exit = 0
+expect_stdout_contains = ["OK fixture=tally mode=pass"]
+
+[[tests]]
+name = "tally.fail"
+desc = "An ordinary red: the case exits 1 where the plan asks for 0."
+args = ["${case}", "fail"]
+expect_exit = 0
+
+[[tests]]
+name = "tally.skip"
+desc = "A case its precondition leaves out: counted under `skip`, and it never starts."
+args = ["${case}", "pass"]
+skip_unless = ["node", "-e", "process.exit(1)"]
+expect_exit = 0
+
+[[tests]]
+name = "tally.timeout"
+desc = "A case the bound takes twice: red, and counted as a timeout on both attempts."
+args = ["${case}", "timeout"]
+timeout_ms = 800
+
+[[tests]]
+name = "tally.notrun"
+desc = "A case whose output names a library that does not compile: filed under `not run`, not `fail`."
+args = ["${case}", "refused"]
+expect_exit = 0
+
+[[tests]]
+name = "tally.known_ended"
+desc = "A marked case whose `passes` ending has arrived: strict xfail, filed under `fail` and told to delete the mark."
+args = ["${case}", "fail"]
+known_fail = true
+known_fail_owner = "the runner self-test"
+known_fail_reason = "the fixture stops at `WALL fixture=tally`, so the run is red on purpose; its ending has arrived"
+known_fail_ends_when = { passes = "tally.pass" }

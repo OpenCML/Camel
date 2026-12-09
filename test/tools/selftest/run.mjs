@@ -1928,6 +1928,93 @@ if (!signalRunName) {
     }
 }
 
+// --- the summary's fields are the rows' own count ------------------------------------------------
+// `[SUMMARY]` prints one number per verdict, and `test_timings[]` holds one row per case with the
+// same verdict on it: two readings of one run, so each field must equal the number of rows that say
+// it and the fields must add up to the rows. They did not. A case whose own output names a library
+// that does not compile is re-filed from `fail` to `notrun` after its row was written, and a marked
+// case whose `passes` ending has arrived is re-filed from `xfail` to `fail` the same way: the summary
+// moved, the row did not, and a 4,136-case run read `fail: 88` with 89 rows saying `fail` while
+// `total` still added up. The fixture has both re-filings plus an ordinary red, a
+// timeout and a precondition's skip, and the transcript is read the same way -- it is the copy a
+// person reads, and it must agree with the record a machine reads.
+const tallyRun = runRunner([path.join(here, 'tally', 'tally.plan.toml')])
+const tallyRunName = runDirOf(tallyRun.pid)
+if (!tallyRunName) {
+    problems.push(`tally: no log directory for the tally run (${logRoot})`)
+} else {
+    try {
+        const record = JSON.parse(fs.readFileSync(path.join(logRoot, tallyRunName, 'summary.json'), 'utf8'))
+        const timings = Array.isArray(record.test_timings) ? record.test_timings : []
+        const summary = record.summary || {}
+        const fields = ['pass', 'fail', 'skip', 'xfail', 'capped', 'notcomparable', 'notrun']
+        for (const field of fields) {
+            const rows = timings.filter((row) => row.status === field).length
+            const said = summary[field] || 0
+            if (rows !== said) {
+                problems.push(`tally: ${rows} row(s) in test_timings say '${field}', the summary counts ${said}`)
+            }
+        }
+        const rowsTotal = timings.length
+        const fieldsTotal = fields.reduce((sum, field) => sum + (summary[field] || 0), 0)
+        if (rowsTotal !== fieldsTotal) {
+            problems.push(
+                `tally: test_timings holds ${rowsTotal} row(s), the summary's fields add to ${fieldsTotal}`
+            )
+        }
+        // The same verdicts as the line printed them. `[NOTRUN]` and `[XFAIL]`/`[FAIL]` are where the
+        // two re-filings show on a person's copy: the `notrun` case's line is printed after the
+        // re-filing (it is printed where the case is filed), while the mark whose ending arrived
+        // printed `[XFAIL]` when it settled and is told about on a `[KNOWN]` line after the run --
+        // the transcript is a record of lines already written, and the runner does not edit it.
+        const tags = {
+            PASS: 'pass',
+            FAIL: 'fail',
+            SKIP: 'skip',
+            XFAIL: 'xfail',
+            CAPPED: 'capped',
+            NOTCOMPARABLE: 'notcomparable',
+            NOTRUN: 'notrun',
+        }
+        const converted = 'tally.known_ended'
+        for (const [tag, field] of Object.entries(tags)) {
+            const printed = (tallyRun.output.match(new RegExp(`^\\[${tag}\\] `, 'gm')) || []).length
+            let expected = summary[field] || 0
+            // The mark whose ending arrived printed `[XFAIL]` when it settled and is counted as a
+            // `fail` now, so the transcript says one `xfail` too many and one `fail` too few -- the
+            // runner does not edit a line it has already written. Both halves are spelled out here
+            // rather than dropped, so the exception is asserted instead of skipped.
+            if (field === 'xfail') expected += 1
+            if (field === 'fail') expected -= 1
+            if (printed !== expected) {
+                problems.push(
+                    `tally: ${printed} [${tag}] line(s) in the transcript, expected ${expected}`
+                )
+            }
+        }
+        // The one announcement that is not a case line: the mark whose ending arrived is told about
+        // there -- by the condition it waits on, not by its name -- and its row says `fail`, the
+        // ledger the run is audited by.
+        const announced = tallyRun.output
+            .split('\n')
+            .filter((line) => line.startsWith('[KNOWN] '))
+            .some((line) => line.includes(`known failure has ended: this entry waits on \`${'tally.pass'}\``))
+        if (!announced) {
+            problems.push(
+                `tally: no [KNOWN] line says the mark whose ending arrived on tally.pass has ended (${summaryLine(tallyRun.output)})`
+            )
+        }
+        const convertedRow = timings.find((row) => row.test === converted)
+        if (!convertedRow || convertedRow.status !== 'fail' || convertedRow.red !== true) {
+            problems.push(
+                `tally: ${converted}'s row says ${convertedRow ? `${convertedRow.status} (red ${convertedRow.red})` : 'no row'}, expected fail and red`
+            )
+        }
+    } catch (error) {
+        problems.push(`tally: the run's records could not be read (${error.message})`)
+    }
+}
+
 // A reading, printed and used by nothing: how many child runs it took, what width this file put
 // them at, and what the run cost in wall time on this host. `timeout_ms` is untouched -- that is
 // what makes this line safe to add, and why it is a reading rather than a decision.
