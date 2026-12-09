@@ -83,16 +83,41 @@ function hashPrefix(sha) {
     return sha.slice(0, n)
 }
 
+/**
+ * The same-tree scripts the hook starts, read out of the hook's own text instead of written down
+ * here a second time: a checker the hook gains arrives in the fixture with it. A fixture with its own
+ * list goes quietly blind at the first script the hook runs and the list lacks -- the chain stops
+ * there, every push is refused for a reason that is not the rule under test, and the refusal reads
+ * like the rule working.
+ *
+ * Only the scripts the hook starts with `node` are taken: a script named in a message the hook prints
+ * is not one it runs.
+ */
+function hookChainScripts(hookRoot) {
+    const found = new Set()
+    for (const one of ['.husky/pre-push', 'scripts/hooks/pre-push']) {
+        const text = fs.readFileSync(path.join(hookRoot, one), 'utf8')
+        for (const match of text.matchAll(/node\s+"\$[A-Za-z_][A-Za-z0-9_]*\/(scripts\/[A-Za-z0-9_./-]+\.mjs)"/g)) {
+            found.add(match[1])
+        }
+    }
+    return [...found].sort()
+}
+
 /** A repository holding the real hook files and one commit; returns the directory and that commit. */
 function fixture(baseSource) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'push-trace-range-'))
     git(dir, 'init', '--quiet', '--initial-branch=main')
-    // The hook and the checker it runs, with every module they import: the fixture must run the
-    // shipped checker, not stop at its first missing import.
+    // The hook and every script it runs, with every module they import: the fixture must run the
+    // shipped chain, not stop at its first missing script. The move map is the one data file the
+    // chain reads (`check-moved-entries.mjs`'s own default path, read out of the pushed commit), so
+    // the fixture commits it as well: without it the checker refuses with a usage line, and a reader
+    // looking at the exit code alone would take that for the trace rule refusing.
     copyWithImports(root, dir, [
         '.husky/pre-push',
         'scripts/hooks/pre-push',
-        'scripts/check-process-traces.mjs',
+        'test/selection/moved-entries.json',
+        ...hookChainScripts(root),
     ])
     put(dir, 'src/a.c', baseSource)
     git(dir, 'add', '-A')
@@ -150,7 +175,12 @@ function check(name, ok, detail = '') {
     process.stdout.write(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `: ${detail}`}\n`)
 }
 
-const cleanBase = 'int main(void) { return 0; }\n'
+// The fixture's files carry the two-line header the hook's header check wants: the chain runs past
+// the trace rule to the next check, and a push refused by a check the test is not about says nothing
+// about the rule it is about. The header is the same in base and in the change, so it is never among
+// the lines a push adds.
+const header = `// Copyright (c) the OpenCML Organization\n// SPDX-License-Identifier: MIT\n\n`
+const cleanBase = `${header}int main(void) { return 0; }\n`
 // The fixtures' comments are built here and not written out, so that this file's own text carries no
 // comment marker or date inside a string for the checker to read as a trace.
 const note = (text) => `${'/'}${'/'} ${text}\n`
@@ -160,7 +190,7 @@ function run(name, base, source, remote, url, expected, line = null, extra = () 
     const fx = fixture(base)
     dir.push(fx.dir)
     const got = push(fx, typeof source === 'function' ? source(fx) : source, remote, url, line)
-    check(name, got.status === expected && extra(got.text), `exit ${got.status}, expected ${expected}: ${got.text.trim().slice(0, 300)}`)
+    check(name, got.status === expected && extra(got.text), `exit ${got.status}, expected ${expected}: ${got.text.trim().slice(0, 2000)}`)
 }
 
 try {
@@ -218,13 +248,13 @@ try {
         check(
             'a fast-forward over published commits is not read as new lines',
             overPublished.status === 0 && /nothing judged/.test(overPublished.text) && !/scanned/.test(overPublished.text),
-            `exit ${overPublished.status}: ${overPublished.text.trim().slice(0, 300)}`,
+            `exit ${overPublished.status}: ${overPublished.text.trim().slice(0, 2000)}`,
         )
         const sameCommit = hook(fx, `refs/heads/x ${fx.base} refs/heads/x ${fx.base}`)
         check(
             'a ref updated to the commit the remote already holds has nothing to read',
             sameCommit.status === 0 && /nothing judged/.test(sameCommit.text),
-            `exit ${sameCommit.status}: ${sameCommit.text.trim().slice(0, 300)}`,
+            `exit ${sameCommit.status}: ${sameCommit.text.trim().slice(0, 2000)}`,
         )
     }
     {
@@ -239,7 +269,7 @@ try {
         check(
             'a commit on top of published history is judged, and passes when it is clean',
             readClean.status === 0 && /scanned/.test(readClean.text) && !/nothing judged/.test(readClean.text),
-            `exit ${readClean.status}: ${readClean.text.trim().slice(0, 300)}`,
+            `exit ${readClean.status}: ${readClean.text.trim().slice(0, 2000)}`,
         )
         put(fx.dir, 'src/a.c', `${cleanBase}${note(`Held on ${stamp(2026)}.`)}int third(void) { return 2; }\n`)
         git(fx.dir, 'add', '-A')
@@ -249,7 +279,7 @@ try {
         check(
             'a trace written on top of published history is still refused',
             readTraced.status === 1 && /scanned/.test(readTraced.text) && /Held on/.test(readTraced.text),
-            `exit ${readTraced.status}: ${readTraced.text.trim().slice(0, 300)}`,
+            `exit ${readTraced.status}: ${readTraced.text.trim().slice(0, 2000)}`,
         )
     }
     // A branch based before a published commit that carries a trace, and that merged that commit in:
@@ -279,14 +309,14 @@ try {
         check(
             'a branch based before a published commit with a trace, and merged with it, is not refused for that commit',
             readClean.status === 0 && !/Held on/.test(readClean.text),
-            `exit ${readClean.status}: ${readClean.text.trim().slice(0, 300)}`,
+            `exit ${readClean.status}: ${readClean.text.trim().slice(0, 2000)}`,
         )
         const own = stage(note(`Own note from ${stamp(2027)}.`))
         const readOwn = hook(own.fx, `refs/heads/lane ${own.tip} refs/heads/lane ${zeros}`)
         check(
             'the same branch carrying a trace of its own is refused for that line only',
             readOwn.status === 1 && /Own note from/.test(readOwn.text) && !/Held on/.test(readOwn.text),
-            `exit ${readOwn.status}: ${readOwn.text.trim().slice(0, 300)}`,
+            `exit ${readOwn.status}: ${readOwn.text.trim().slice(0, 2000)}`,
         )
         // The remote-tracking ref is older than the remote: it still names the base, while the push
         // line carries the value the remote holds now.
@@ -295,7 +325,21 @@ try {
         check(
             'a stale remote-tracking ref does not make the published commit count as written by the push',
             stale.status === 0 && !/Held on/.test(stale.text),
-            `exit ${stale.status}: ${stale.text.trim().slice(0, 300)}`,
+            `exit ${stale.status}: ${stale.text.trim().slice(0, 2000)}`,
+        )
+    }
+    // What every pass above rests on, checked the other way round: take one script the hook runs out
+    // of the fixture and a push that should pass must be refused for that missing script, not for a
+    // trace. A fixture that is not running the chain cannot show what the chain says.
+    {
+        const fx = fixture(cleanBase)
+        dir.push(fx.dir)
+        fs.rmSync(path.join(fx.dir, 'scripts', 'check-moved-entries.mjs'))
+        const got = push(fx, `${cleanBase}int other(void) { return 1; }\n`, 'gh', project)
+        check(
+            'a fixture missing a script the hook runs is refused for that, so a pass above is the chain and not a gap',
+            got.status === 1 && /check-moved-entries/.test(got.text) && !/process traces in comments/.test(got.text),
+            `exit ${got.status}: ${got.text.trim().slice(0, 2000)}`,
         )
     }
 } finally {
