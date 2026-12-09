@@ -1,0 +1,17 @@
+/**
+ * The text a JSON value prints is the text `encode` writes: a quote and a backslash inside a
+ * string are escaped, a newline, a tab and a control character are written as `\n`, `\t` and
+ * `\u00XX`, and a character outside ASCII is written as itself. The values here are made from
+ * text that spells those characters with escapes, so the same characters come out of the
+ * printing side and the golden pins the spelling.
+ */
+
+import { decode } from json
+
+func main() sync {
+    let text = r#""a\"b\\c\nd\te\u0001f\u00e9g""#
+    println(string(decode(text)))
+    println(string(decode(r#"["q\"r", "s\\t", "u\nv"]"#)))
+    println(string(decode(r#"[1, -0.0, 0.1, 1e300, 9007199254740993]"#)))
+    println(string(decode(r#"{"a\"b": 1, "c\\d": 2}"#)))
+}
