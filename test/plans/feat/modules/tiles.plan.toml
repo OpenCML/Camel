@@ -708,7 +708,6 @@ assert(ordered.excluded.some(n => n.reason === "control_edge") && ordered.region
 """
 timeout_ms = 10000
 
-
 [[tests]]
 name = "host_resident_region_execution"
 tier = "slow"
@@ -1849,7 +1848,6 @@ expect_stdout_exact = "TILES_CENSUS ops=2 device=1 gap=1\nTILES_CENSUS_DEVICE te
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
 
-
 # --- The device is named by its ordinal ---------------------------------------------------------
 # `--devices` takes `cpu` or CUDA ordinals in the order the pipeline may use them, never a name:
 # `--devices cuda` is refused before anything runs, and an ordinal this machine does not have is a
@@ -2064,3 +2062,15 @@ verify_script = """
 }
 """
 timeout_ms = 20000
+
+[[tests]]
+name = "placement.shared_callee_is_one_device_unit"
+desc = "The decision that a function the device alone calls is one unit, pinned where it shows: the callee handed over as an argument and called only inside the `#gpu` body is specialised by its execution placement, so the body reports itself as one device unit, the closure gets a graph of its own, and both calls print the same array."
+kind = "behavior"
+case = "../../../cases/modules/tiles/shared_closure_specialized.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
+envs = ["CUDA_VISIBLE_DEVICES=-1"]
+expect_exit = 0
+expect_stdout_contains = ["\"body\":\"gpu-required\"", "\"graph\":\"__g_64__\"", "\"blocks\":{\"device\":1,\"host\":0}", "[4.0, 6.0]"]
+timeout_ms = 180000
+
