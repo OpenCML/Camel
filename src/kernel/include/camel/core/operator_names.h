@@ -58,23 +58,18 @@ inline constexpr std::string_view kAssignmentGroup = "__assn__";
 /// constant rather than a sweep of prefix tests in the kernel, the compiler and the semantics.
 inline constexpr std::string_view kCoreOperatorProtocol = "std";
 
-/// Whether `uri` names an operator of the core rather than one of a module. Two spellings are read
-/// while the tree is halfway through the move that gives the core a name: the one the definitions
-/// still carry (an empty protocol and the colon that starts the path, `:op/add_i`, `:enum/make`)
-/// and the one they carry once they have moved (`std:op/add_i`, `std:enum/make`). A tree is not
-/// half-moved for good: the empty branch is the transition's, and it retires with the last
-/// definition that still writes it -- the conversions of the core's own types are the family that
-/// still does, because their registration is read as one key by the executor and the operator
-/// table. The table's `kFamilyBuiltin` bit, the refusal of a built-in operator that itemizes no
-/// access, and the compiler's reading of a declaration's owning module all ask this one answer
-/// rather than comparing `':'` themselves.
+/// Whether `uri` names an operator of the core rather than one of a module. The core writes its
+/// protocol like every other owner (`std:op/add_i`, `std:enum/make`), so the answer is that
+/// protocol and the colon that starts the path and nothing else: the empty-protocol spelling the
+/// definitions carried during the move (`:op/add_i`) is retired with the move, and a reader that
+/// still accepted it would answer for a name no definition has any more. The table's
+/// `kFamilyBuiltin` bit, the refusal of a built-in operator that itemizes no access, and the
+/// compiler's reading of a declaration's owning module all ask this one answer rather than
+/// comparing `':'` themselves.
 inline bool isCoreOperatorUri(std::string_view uri) {
-    if (uri.size() > kCoreOperatorProtocol.size() &&
-        uri.substr(0, kCoreOperatorProtocol.size()) == kCoreOperatorProtocol &&
-        uri[kCoreOperatorProtocol.size()] == ':') {
-        return true;
-    }
-    return !uri.empty() && uri.front() == ':';
+    return uri.size() > kCoreOperatorProtocol.size() &&
+           uri.substr(0, kCoreOperatorProtocol.size()) == kCoreOperatorProtocol &&
+           uri[kCoreOperatorProtocol.size()] == ':';
 }
 
 /// The path of the core operator `uri`: what follows its protocol and colon (`op/add_i` for
