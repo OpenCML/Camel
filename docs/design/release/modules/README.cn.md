@@ -9,6 +9,7 @@
 | [units.cn.md](units.cn.md) | 编译单位：单位是什么、单位的产出、接口与指纹、编号、装载与链接、泛型实例的合并、编译的顺序 |
 | [cache.cn.md](cache.cn.md) | 模块缓存：存什么、放在哪、何时有效、读写、诊断的重放、检验 |
 | [libraries.cn.md](libraries.cn.md) | 库：内核与模块的分界、`.cml` 加 `.cmo`、语义原子与实现原子、C++ 扩展库、标准库的组织 |
+| [stdlib.cn.md](stdlib.cn.md) | 标准库的约定：字符串与 `Bytes`、`Json`、集合与排序、调用风格、输出与格式 |
 
 ## 1. 为什么
 
