@@ -36,6 +36,8 @@
  *   node scripts/promote.mjs status [<id>] [--lines <n>] [--json]
  *   node scripts/promote.mjs cancel [<id>]
  *   node scripts/promote.mjs publish --job <id> [--state-dir <dir>] [--no-verify-publish]
+ *   node scripts/promote.mjs tag --job <id> [--state-dir <dir>]
+ *   node scripts/promote.mjs tag --promotion <n> [--repo <path>] [--remote <name>]
  *   node scripts/promote.mjs run --job <id> --state-dir <dir>        (what `start` launches)
  *
  * A promotion is started in a seat tree checked out at the measured commit; the main checkout is not
@@ -296,7 +298,7 @@ function parseArgs(argv) {
         'tip', 'repo', 'state-dir', 'layer', 'cleanup', 'publish-command', 'publish-worktree', 'tree-maker', 'remote',
         'develop', 'reports', 'reports-ref', 'jobs', 'heartbeat-limit', 'heartbeat-interval', 'lines', 'job',
         'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command', 'approved-by', 'unread',
-        'reread-command', 'rerun-alone-command',
+        'reread-command', 'rerun-alone-command', 'promotion',
     ])
     const bare = new Set(['publish', 'no-fetch', 'no-verify-publish', 'json'])
     for (let i = 0; i < argv.length; i += 1) {
@@ -2803,6 +2805,138 @@ function cardsAtPublish(config, repo, dir) {
     return { sha, rows, file }
 }
 
+// ---------------------------------------------------------------- the tag of a promotion
+
+/**
+ * The tag a promotion publishes, pushed again when the publish could not deliver it.
+ *
+ * `promotion/<n>` is the machine-readable record of which tip a promotion published: the next
+ * promotion counts from it, so a tag that never arrived leaves the record stopping at the last one
+ * that did. The publish tries it three times and says so when all three fail; pushing it by hand
+ * would work and is not allowed, because a tag written outside this entry point is a record no
+ * check saw.
+ *
+ * It is reentrant by reading the answer rather than remembering it. A tag already on the remote is
+ * reported and nothing is pushed, so a second run of the same promotion changes no ref; a tag on
+ * the remote that names another commit is a refusal and not something to force, because which tip
+ * a promotion published is not this subcommand's to move.
+ *
+ * No lock is taken. The lock guards develop and the record branch; this writes one tag ref, whose
+ * value comes from a record that is already written, and two runs of it converge on the same sha.
+ */
+function doTag(flags) {
+    const repoHere = path.resolve(flags.repo || SCRIPT_REPO)
+    let settings = null
+    try {
+        settings = localSettings(repoHere)
+    } catch {
+        settings = null
+    }
+    const repo = path.resolve(flags.repo || SCRIPT_REPO)
+    const remote = flags.remote || (settings && settings.remote) || 'origin'
+    const reports = flags.reports || (settings && settings.reports) || 'internal/reports'
+    const reportsRef = flags['reports-ref'] || (settings && settings.reportsRef) || `${remote}/integration`
+    let wanted = null
+    let tip = null
+    let whence = ''
+    if (flags.job) {
+        const root = stateRootOf(flags, repoHere)
+        const id = flags.job
+        const job = readJob(jobDirOf(root, id))
+        if (!job) fail(2, `no job '${id}' under ${root}`)
+        const recordPath = (job.files || []).find((file) => String(file).endsWith('.record.json'))
+        let record = null
+        try {
+            record = recordPath ? JSON.parse(fs.readFileSync(recordPath, 'utf8')) : null
+        } catch {
+            record = null
+        }
+        if (record && record.promotion !== undefined && record.promotion !== null) wanted = String(record.promotion)
+        if (record && typeof record.tip === 'string' && record.tip) {
+            tip = record.tip
+            whence = `job ${id}'s record`
+        } else if (typeof job.tip === 'string' && job.tip) {
+            tip = job.tip
+            whence = `job ${id}`
+        }
+    } else if (flags.promotion) {
+        wanted = String(flags.promotion)
+    } else {
+        fail(2, 'tag needs --job <id> or --promotion <n>')
+    }
+    if (!/^[1-9][0-9]*$/.test(String(wanted || ''))) {
+        fail(2, `the promotion number could not be read (${wanted === null ? 'the job names none' : `'${wanted}'`}): pass --promotion <n>`)
+    }
+    const tag = `promotion/${wanted}`
+    // The local tag first: it is what the publish wrote, and it outlives the job directory -- the
+    // case this subcommand exists for is a promotion whose job is long gone and whose tag is not.
+    const atLocal = git(repo, ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`], { allowFailure: true })
+    if (atLocal) {
+        if (tip && tip !== atLocal) {
+            fail(2, `the tag ${tag} here names ${atLocal.slice(0, 12)}, and ${whence} names ${tip.slice(0, 12)}: one of the two is not this promotion's tip, and this subcommand does not choose`)
+        }
+        if (!tip) {
+            tip = atLocal
+            whence = `this tree's tag ${tag}`
+        }
+    }
+    // A promotion that has neither a tag nor a job still has its record, and the record says which
+    // tip it was: read from the reports directory of the ref the settings name, never from a guess.
+    if (!tip) {
+        const listing = git(repo, ['ls-tree', '--name-only', `${reportsRef}:${reports}`], { allowFailure: true }) || ''
+        const file = listing
+            .split('\n')
+            .map((line) => line.trim())
+            .filter((line) => line.endsWith('.record.json') && line.includes(`-promotion-${wanted}.`))
+            .sort()
+            .pop()
+        const text = file ? git(repo, ['show', `${reportsRef}:${reports}/${file}`], { allowFailure: true }) : null
+        let record = null
+        try {
+            record = text ? JSON.parse(text) : null
+        } catch {
+            record = null
+        }
+        if (!record || typeof record.tip !== 'string' || !record.tip) {
+            fail(2, `${tag} cannot be pushed: this tree has no such tag, and ${reportsRef} holds no ${reports}/*-promotion-${wanted}.record.json to read its tip from`)
+        }
+        tip = record.tip
+        whence = `the record at ${reportsRef}`
+    }
+    const listed = git(repo, ['ls-remote', '--tags', remote, `refs/tags/${tag}`], { allowFailure: true })
+    if (listed === null) fail(2, `${remote} could not be read: git ls-remote failed, so where ${tag} stands is unknown`)
+    const atRemote = listed.split(/\s+/)[0] || ''
+    if (atRemote === tip) {
+        say(`tag ${tag}: already there (${tip.slice(0, 12)} on ${remote}); nothing pushed`)
+        return
+    }
+    if (atRemote) {
+        fail(2, `${tag} is on ${remote} at ${atRemote.slice(0, 12)}, and ${whence} names ${tip.slice(0, 12)}: a promotion's tag is not moved by this subcommand`)
+    }
+    if (!atLocal) {
+        git(repo, ['tag', tag, tip])
+        say(`tag ${tag}: created here at ${tip.slice(0, 12)} (${whence})`)
+    }
+    // The push is one ref, and its own hook reads it: the checks answer `nothing judged` for it and
+    // the lines git prints are passed on as they are, so a refusal is read where it happened.
+    const pushed = spawnSync('git', ['-C', repo, 'push', remote, `refs/tags/${tag}`], {
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+    })
+    for (const line of `${pushed.stderr || ''}${pushed.stdout || ''}`.split(/\r?\n/).map((one) => one.trim())) {
+        if (line) process.stderr.write(`${line}\n`)
+    }
+    if (pushed.status !== 0) {
+        fail(1, `${tag} did not reach ${remote}: the push failed (${pushed.error ? pushed.error.message : `git exited ${pushed.status}`}); the lines above are its own`)
+    }
+    const after = git(repo, ['ls-remote', '--tags', remote, `refs/tags/${tag}`], { allowFailure: true }) || ''
+    const now = after.split(/\s+/)[0] || ''
+    if (now !== tip) {
+        fail(1, `${tag} was pushed but ${remote} reads ${now ? now.slice(0, 12) : 'nothing'} for it, not ${tip.slice(0, 12)}`)
+    }
+    say(`tag ${tag}: ${tip.slice(0, 12)} is on ${remote}`)
+}
+
 // ---------------------------------------------------------------- dispatch
 
 const [command, ...rest] = process.argv.slice(2)
@@ -2811,4 +2945,5 @@ if (command === 'start') doStart(flags)
 else if (command === 'status') doStatus(flags, positional)
 else if (command === 'cancel') doCancel(flags, positional)
 else if (command === 'publish') await publishLater(flags)
+else if (command === 'tag') doTag(flags)
 else if (command === 'run') await runWorker(flags)

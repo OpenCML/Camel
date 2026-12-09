@@ -822,6 +822,32 @@ expect_stdout_contains = ["push-trace-range: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
+[[tests]]
+name = "selfchecks.pre_push_tag_fast"
+tier = "slow"
+desc = "`test/tools/pre-push-tag-fast.test.mjs`: a push of nothing but tags runs the whole pre-push chain and every check answers that it had nothing to judge, in about a second, while the same hook refuses that answer for a branch push that does carry commits -- a fast path that answered every push would pass the first half and fail the control."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/pre-push-tag-fast.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["pre-push-tag-fast: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.promote_tag"
+tier = "slow"
+desc = "`test/tools/promote-tag.test.mjs`: `promote.mjs tag` pushes the tag a promotion publishes, says the same thing on a second run and changes no ref, reads the tip from the record of the ref the settings name when the job is gone, refuses a tag the remote holds at another commit without moving it, and refuses a promotion it can find neither a tag nor a record for."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/promote-tag.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["promote-tag: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
 # Fast: under 1 s. The coordinator's children counted by slot: the binding table's pure parts and the
 # development-slot verdict of `lanes-below`, run without the host.
 [[tests]]

@@ -179,6 +179,35 @@ done <<EOF
 $refs
 EOF
 
+# A push of nothing but tags adds no commit of its own: a tag names a commit that is already in the
+# repository, so no check below has a line to read in it. Which pushes those are is decided once, here,
+# beside `develop_push` and `integration_pushes`: a second reading of "what is being pushed" would be a
+# second truth about it.
+tag_only=1
+sealed=''
+while IFS=' ' read -r tag_local_ref tag_local_sha tag_remote_ref tag_remote_sha; do
+    [ -n "${tag_remote_ref:-}" ] || continue
+    sealed=1
+    case "$tag_remote_ref" in
+        refs/tags/*) ;;
+        *) tag_only='' ;;
+    esac
+done <<EOF
+$refs
+EOF
+[ -n "$sealed" ] || tag_only=''
+
+# Every check answers a push of tags with this line and nothing else: a check that did not run must not
+# read like one that passed, and a tag push has no lines for any of them to read. The line names the
+# check itself, so the hook log of a publish's tag push shows each one answering instead of four checks
+# missing from it. This is not an exemption: the check is started and reports; it is the input that is
+# empty, and the report says which input.
+nothing_to_judge() {
+    [ -n "$tag_only" ] || return 1
+    echo "pre-push: $1: nothing judged (a tag names a commit and writes no lines)" >&2
+    return 0
+}
+
 # --- no force push: a protected line only moves forward --------------------------
 #
 # `integration`, `develop`, the branches lanes hand work over on and the decision-maker's own line are
@@ -187,6 +216,7 @@ EOF
 # history under them moves. A push that only adds commits is a fast-forward and is left alone; anything
 # else stops here, with the two commits named so the pusher can see which side it is behind.
 check_no_force_push() {
+    nothing_to_judge no-force-push && return 0
     while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
         [ -n "${remote_ref:-}" ] || continue
         [ "$local_ref" != '(delete)' ] || continue
@@ -245,6 +275,7 @@ check_no_force_push
 # about everything it adds, as its later pushes are.
 
 check_conflict_markers() {
+    nothing_to_judge conflict-markers && return 0
     empty_tree='4b825dc642cb6eb9a060e54bf8d69288fbee4904'
     while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
         [ -n "${local_ref:-}" ] || continue
@@ -299,6 +330,7 @@ check_conflict_markers
 # its module kind, so the kind is stated by the extension: .mjs and .cjs as they are, and a .js
 # that has a top-level import or export line is read as a module, any other as a script.
 check_js_syntax() {
+    nothing_to_judge js-syntax && return 0
     empty_tree='4b825dc642cb6eb9a060e54bf8d69288fbee4904'
     scratch=$(mktemp -d 2>/dev/null) || return 0
     while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
@@ -356,6 +388,7 @@ check_js_syntax
 # added paths one a line. A second table of header formats in a hook is a table that drifts from the
 # one the CI job reads, and the drift shows up as a CI failure nobody can reproduce from the tree.
 check_new_file_headers() {
+    nothing_to_judge new-file-headers && return 0
     hdr_empty_tree='4b825dc642cb6eb9a060e54bf8d69288fbee4904'
     while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
         [ -n "${local_ref:-}" ] || continue
@@ -451,6 +484,7 @@ fi
 # is a lane commit that went in without a merge, and a chain that does not end at the remote tip is
 # integration having been merged into the seat.
 check_integration_shape() {
+    nothing_to_judge integration-shape && return 0
     while IFS=' ' read -r local_ref local_sha remote_sha; do
         # A delete carries no commit to have a shape.
         [ "$local_ref" != '(delete)' ] || continue
@@ -551,6 +585,7 @@ owner_rule_text_changed() {
 }
 
 check_owner_rule_change() {
+    nothing_to_judge owner-rule-change && return 0
     paths='internal/collab/owner-rules.md test/tools/owner-rules.test.mjs'
     while IFS=' ' read -r local_ref local_sha remote_sha; do
         [ "$local_ref" != '(delete)' ] || continue
@@ -625,6 +660,7 @@ fi
 # push waits for the file to be fixed. A `node` that is not there refuses rather than passing silently,
 # because a check that did not run must not read like one that passed.
 check_work_panel() {
+    nothing_to_judge work-panel && return 0
     top=$(git rev-parse --show-toplevel 2>/dev/null) || top=''
     if [ -z "$top" ]; then
         echo "pre-push: refusing to push to $integration_ref: the tree doing the push could not be found, so internal/work could not be read." >&2
@@ -673,6 +709,7 @@ fi
 # merge seat that merged, built once and pushed is a merge that did its work. A range that changes no
 # build input needs no record at all.
 check_integration_built() {
+    nothing_to_judge integration-built && return 0
     # `--git-common-dir` answers relative to the current directory when it is not absolute; the
     # absolute form is made here rather than asked of git, because `--path-format` needs git 2.31
     # and the build host's is older.
@@ -776,6 +813,10 @@ if is_project_remote "${2:-}"; then
             *[!0]*) : ;;
             *) continue ;;
         esac
+        if [ -n "$tag_only" ]; then
+            echo "process-traces: $local_ref adds no commit; nothing judged" >&2
+            continue
+        fi
         # `set -e` is what these hooks run under, so the status of the range is read where it is
         # produced: an assignment that fails would end the push with no line saying why.
         if ranges=$(sh "$traces_top/scripts/hooks/pre-push" --judge-range "$local_sha" "${remote_sha:-}"); then
@@ -829,6 +870,10 @@ EOT
             *[!0]*) : ;;
             *) continue ;;
         esac
+        if [ -n "$tag_only" ]; then
+            echo "moved-entries: $local_ref adds no commit; nothing judged" >&2
+            continue
+        fi
         # The base is what the pushed tip and the remote hold in common, never the remote's tip: a
         # branch made against an older integration does not hold the entries integration gained since,
         # and read from that tip every one of them is an entry this batch removed. `--judge-base`
@@ -863,8 +908,21 @@ EOT2
     [ "$traces_status" -eq 0 ] || exit 1
 fi
 
-# Nothing here is about another branch: a hook that speaks on every push is read as noise.
-[ -n "$develop_push" ] || exit 0
+# Nothing here is about another branch: a hook that speaks on every push is read as noise. A push of
+# tags only is the one exception, and it is answered here rather than below: the four checks that an
+# `integration` push asks are asked of it too, and each says on its own line that it had nothing to
+# judge, so the log of a publish's tag push is the whole chain answering rather than four checks missing
+# from it. A check added to this chain is added here as well, and runs on both kinds of push.
+if [ -z "$develop_push" ]; then
+    if [ -n "$tag_only" ]; then
+        check_integration_shape
+        check_owner_rule_change
+        check_work_panel
+        check_integration_built
+        echo 'pre-push: a push of tags only: allowed (nothing judged above)' >&2
+    fi
+    exit 0
+fi
 
 top=$(git rev-parse --show-toplevel 2>/dev/null) || {
     echo "pre-push: refusing to push $develop_push: this is not inside a worktree, so which tree is" >&2
