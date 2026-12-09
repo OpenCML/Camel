@@ -1,0 +1,15 @@
+/** The decision of 12-05 pinned where it shows: a function the device alone calls is one unit, so a
+ * callee handed over as an argument and only ever called inside the `#gpu` body is specialised by
+ * its execution placement rather than refused. The closure gets a graph of its own (`__g_64__`) and
+ * the `#gpu` body reports itself as one device unit, while both calls print the same array. */
+import tensor
+type Worker = (x: f32[2]) => f32[2]
+func make(a: f32[2]) => Worker { return func (x: f32[2]) => f32[2] { return a + x } }
+#gpu
+func card(f: Worker, x: f32[2]) => f32[2] { return f(x) }
+func main() sync {
+    let x = [2.0, 3.0] as f32[2]
+    let f = make(x)
+    println(f(x))
+    println(card(f, x))
+}
