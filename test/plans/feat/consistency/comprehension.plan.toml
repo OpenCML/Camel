@@ -691,6 +691,26 @@ expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
+# The values are what the four back ends have to agree on, and they are compared as stdout: a
+# profile build's parallel scheduler prints its join wait on stderr (`[prl-join] join_wait_ns=<n>
+# workers=<n> wall_ns=<n>`, `taskflow.h`, "the reading, not a diagnostic counter"), and a wall
+# clock reading is not a value any two runs share. What each back end has to get right besides the
+# agreement is pinned on the entry itself (`expect_stdout_exact` for every one of them).
+[[tests]]
+name = "race.over_string"
+desc = "`race for c in s` walks the space `for` and `each` walk -- a string's code points in order -- and answers the round that hands out a non-null value: a round that hands out `null` did not answer, so a string where exactly one round answers has one answer on every back end, and null when none does. The value is that round's, and its type is the round's; the three answers run on the four back ends with one output."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_over_string.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "€\nnull\n1\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
 [[tests]]
 name = "each.imported_stream_for_walks"
 desc = "`for` over a type imported from another module: the import brings the module's `operator for` into this program's overloads (design principles 10.1), the space is the stream it answers, and the rounds are 2, 3, 4 -- printed as 234 -- with a second loop starting the generator over and counting 3. The same reading the single-module case records, now across an import: what is new here is that the resolution crosses a module boundary. The EACH over the same space is not asserted yet -- it walks a stream too, and that form lands with the stream core."
