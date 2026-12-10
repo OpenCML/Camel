@@ -2474,7 +2474,12 @@ echo "readings kept: `$kept run director(ies) under `$root/.readings (not remove
     # One line per thing that happened: the script now names every run it saved before removing the
     # checkout, and an array interpolated into one string would join them with spaces -- the save list
     # (and the kept count after it) would arrive as one unreadable line exactly when it is longest.
-    $freed = @(& $sshExe -o ConnectTimeout=20 $sshHost $cleanScript 2>&1 | ForEach-Object { "$_" })
+    $cleanWait = Start-CamelWait -What "the host checkout clean-up (ssh)" -Where "checkout $name on $sshHost"
+    try {
+        $freed = @(& $sshExe -o ConnectTimeout=20 $sshHost $cleanScript 2>&1 | ForEach-Object { "$_" })
+    } finally {
+        Stop-CamelWait $cleanWait
+    }
     $cleanExit = $LASTEXITCODE
     foreach ($line in $freed) { Write-Host "[camel-remote] host checkout $name`: $line" }
     # A refusal is not a cleanup: report it as one, so a script calling `-Clean` cannot read
@@ -2720,7 +2725,12 @@ exit 0
     # CR before a newline makes the remote shell read `fi` as `fi\r` -- the script then ends at its own
     # syntax error and the checkout stays held, which is the opposite of what -Cancel is for.
     $cancelScript = $cancelScript -replace "`r", ""
-    $cancelOutput = & $sshExe -o ConnectTimeout=20 $sshHost $cancelScript 2>&1
+    $cancelWait = Start-CamelWait -What "the cancel on the host (ssh)" -Where "checkout $name on $sshHost"
+    try {
+        $cancelOutput = & $sshExe -o ConnectTimeout=20 $sshHost $cancelScript 2>&1
+    } finally {
+        Stop-CamelWait $cancelWait
+    }
     $cancelExit = $LASTEXITCODE
     foreach ($one in $cancelOutput) { Write-Host $one }
     exit $cancelExit
@@ -3560,7 +3570,12 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
     # The copy goes to a directory of its own: the run's scratch directory is what `scp -r` is asked to
     # create, and a target that already exists receives the local directory as a child of itself, so the
     # two must not share a name. The content and the meaning of the copy are unchanged.
-    Send-StagingPushPhasesToHost -Record $pushPhases -SshExe $sshExe -SshHost $sshHost -ScpExe $scpExe -RemoteDir "/tmp/camel-remote-$name-$($run.runId)-phases"
+    $phasesWait = Start-CamelWait -What "the copy of the staging push phases to the host (ssh and scp)" -Where "$($pushPhases.Path) -> $sshHost`:/tmp/camel-remote-$name-$($run.runId)-phases"
+    try {
+        Send-StagingPushPhasesToHost -Record $pushPhases -SshExe $sshExe -SshHost $sshHost -ScpExe $scpExe -RemoteDir "/tmp/camel-remote-$name-$($run.runId)-phases"
+    } finally {
+        Stop-CamelWait $phasesWait
+    }
     if ($pushExit -ne 0) {
         # A push failure is not a reading: nothing was built, no plan ran, and the words the reader
         # gets must not be the ones a red build or a red test prints. Both tries are named with their
@@ -7987,7 +8002,12 @@ if ($FromThisRun -and $FetchFile -ne '') {
         if (Test-Path -LiteralPath $fetchTarget) {
             Remove-Item -LiteralPath $fetchTarget -Force
         }
-        $scpOutput = & $scpExe -q "${sshHost}:$fileOnHost" $fetchTarget 2>&1
+        $fetchWait = Start-CamelWait -What "the copy of this run's reading back from the host (scp)" -Where "${sshHost}:$fileOnHost -> $fetchTarget"
+        try {
+            $scpOutput = & $scpExe -q "${sshHost}:$fileOnHost" $fetchTarget 2>&1
+        } finally {
+            Stop-CamelWait $fetchWait
+        }
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $fetchTarget)) {
             Write-Host ("[camel-remote] -FetchFile -FromThisRun: 本趟读数没有回传 -- this run's reading was not sent back: {0} is at {1} but could not be copied ({2})" -f
                 $fetchSuffix, $fileOnHost, ($scpOutput | Out-String).Trim())
@@ -8690,9 +8710,12 @@ if ($FromThisRun -and $FetchFile -ne '') {
     # (`cleanup_camel_scratch`, a day back). Best-effort like every other write here: an unreachable
     # host leaves one ref, which that sweep collects.
     if ($scratchRef -ne '' -and $sshHost -ne '' -and $bare -ne '') {
+        $refWait = Start-CamelWait -What "the removal of the scratch ref (ssh)" -Where "ref $scratchRef on $sshHost`:$bare"
         try {
             & $sshExe -o ConnectTimeout=10 $sshHost "git -C `"$bare`" update-ref -d `"$scratchRef`" 2>/dev/null" | Out-Null
         } catch {
+        } finally {
+            Stop-CamelWait $refWait
         }
     }
     # Whatever happened -- normal finish, exception, Ctrl-C -- no holder may keep claiming that this
