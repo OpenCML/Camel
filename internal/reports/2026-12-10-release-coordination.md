@@ -256,3 +256,12 @@ run.json    revision 9600550550
 今晚一度按“未合 `lane/` 超过 40 条不开新枝”办，四条车道因此被限在既有枝上、两条撞到“没有可复用的既有枝”的墙（一条批了新枝、一条先按例外批、随后又被撤回）。
 决策者的裁定：**40 是管理读数，不是闸** —— 现阶段不往各处加关卡；**积压靠合并消化**（合并批现在每批 10 分钟上下），不靠不开枝。开枝不再逐条报例外，按事项编号直接开（`lane/<事项>-<描述>`），在报点累计“新开枝数 / 未合枝总数”。
 **仍硬守的一条**：`check-layer-includes` 现在正好 **50（零余量）**，所以动内核/标准库装载边界的那类改动，**一条上层包含都不许新增**；冲突就停下记缺陷，不为绿改语义。
+### 8. 推送卡在 `pack-start` 之后：抓现场的四个位置（`D-1207-625`）
+那趟 `staging push` 卡了 30 分钟：`push gate: permit 0` → `waiting for the staging push (refs/camel-scratch/…)` → `staging push phases: gate=… ssh=… receive-pack=… advertisement=… pack-start=…`，之后零字节增长。**不要专门复现**；下次卡住时（等待提示每 60 秒报一次）**当场**取这四样，并回报 `hostname`：
+```
+① 工作站侧：git pack-objects 进程在不在、CPU 占用（`Get-Process git`）
+② 宿主侧：`ps` 里 git receive-pack / index-pack / gc 的进程与已运行时长
+③ staging 仓库里：锁文件（`*.lock`、`gc.pid`、`gc.log`）
+④ `git count-objects -v`（对象数、打包是否失控）
+```
+判读顺序：**客户端打包慢**（①有进程且在吃 CPU）/ **宿主收包慢**（②有 receive-pack 或 index-pack 在跑）/ **自动 gc 占锁**（③有 `gc.pid`/`*.lock`，④对象数暴涨）。三者处置不同，先分清再修。
