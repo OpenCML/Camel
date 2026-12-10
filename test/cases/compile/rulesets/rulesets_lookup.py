@@ -24,7 +24,7 @@ operator itself (`camel/core/forward.h#ruleKeyOf`): `:op/add_d` is written `+` w
 because that is what `add` means, and `tensor:pick_at` is written `pick_at(...)` because that is
 the operator's own name, at whatever count the family filed it under. Eight operators cannot be written
 that way, and those eight are the whole of `ruleKeyExceptions()`: `:op/idx_arr` (`xs[i]` is a bracket
-form with no token), `tensor:multiply` (`*/2` is already `:op/mul_d`'s key), and the six axis
+form with no token), `tensor:multiply` (`*/2` is already `std:op/mul_d`'s key), and the six axis
 reductions, whose URI keeps an identity of the implementation while the one spelling a program writes
 is the whole reduction's name with the axis and the flag in `<>` (`sum<axis, keepdims>(xs)`, author's
 rule). With

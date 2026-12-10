@@ -25,7 +25,7 @@
   {
    "elementwise": false,
    "graph": "main",
-   "operators": "std:op/access, :op/access_key, tensor:multiply, tensor:subtract, :op/fill, :op/add_l",
+   "operators": "std:op/access, std:op/access_key, tensor:multiply, tensor:subtract, std:op/fill, std:op/add_l",
    "origin": "L0",
    "reason": "no device region covers this loop, and its body could not be one kernel even then: the body calls a function. It runs in the host interpreter.",
    "tensor": false
@@ -40,6 +40,16 @@
   }
  ],
  "operator_rows": [
+  {
+   "alloc_blocks": 0,
+   "alloc_bytes": 0,
+   "alloc_calls": 16,
+   "alloc_ns": 0,
+   "calls": 1,
+   "device": "cpu",
+   "ns": 0,
+   "uri": "autodiff:with_grad"
+  },
   {
    "alloc_blocks": 0,
    "alloc_bytes": 0,
@@ -99,16 +109,6 @@
    "device": "cpu",
    "ns": 0,
    "uri": "std:str/format"
-  },
-  {
-   "alloc_blocks": 0,
-   "alloc_bytes": 0,
-   "alloc_calls": 16,
-   "alloc_ns": 0,
-   "calls": 1,
-   "device": "cpu",
-   "ns": 0,
-   "uri": "autodiff:with_grad"
   },
   {
    "alloc_blocks": 0,

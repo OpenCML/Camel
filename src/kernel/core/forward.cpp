@@ -7,6 +7,7 @@
 #include "camel/core/type/base.h"
 
 #include <array>
+#include <format>
 #include <utility>
 
 namespace camel::core {
@@ -142,8 +143,10 @@ const std::array<RuleKeyException, 14> kRuleKeyExceptions{{
     {"tensor:multiply",
      "mul_tensor",
      2,
-     "`*/2` is already `:op/mul_d`'s key and one key holds one rule, so the array product's rule "
-     "is filed under the call `mul_tensor(x, w)`"},
+     std::format(
+         "`*/2` is already `{}`'s key and one key holds one rule, so the array product's rule "
+         "is filed under the call `mul_tensor(x, w)`",
+         uri::MultiplyDouble)},
 
     {"tensor:sum_axis",
      "sum",

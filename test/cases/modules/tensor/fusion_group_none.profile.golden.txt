@@ -21,13 +21,13 @@ steps - the loop at test/cases/modules/tensor/fusion_group_none.cml:24:26: 3 rou
 
 operators (device, calls, total, first call, mean after the first, share of operator time,
  allocation: time (share of the row), allocator calls, block payloads, payload bytes)
- cpu :io/println 1 <time> <time> - <pct> <time> (<pct>) 0 0 <bytes>
- cpu :op/add_l 3 <time> <time> <time> <pct> <time> (<pct>) 0 0 <bytes>
+ cpu autodiff:with_grad 1 <time> <time> - <pct> <time> (<pct>) 16 0 <bytes>
+ cpu std:io/println 1 <time> <time> - <pct> <time> (<pct>) 0 0 <bytes>
+ cpu std:op/add_l 3 <time> <time> <time> <pct> <time> (<pct>) 0 0 <bytes>
  cpu std:op/dtof 3 <time> <time> <time> <pct> <time> (<pct>) 0 0 <bytes>
  cpu std:op/ftod 3 <time> <time> <time> <pct> <time> (<pct>) 0 0 <bytes>
- cpu :op/lt_l 4 <time> <time> <time> <pct> <time> (<pct>) 0 0 <bytes>
- cpu :str/format 1 <time> <time> - <pct> <time> (<pct>) 1 0 <bytes>
- cpu autodiff:with_grad 1 <time> <time> - <pct> <time> (<pct>) 16 0 <bytes>
+ cpu std:op/lt_l 4 <time> <time> <time> <pct> <time> (<pct>) 0 0 <bytes>
+ cpu std:str/format 1 <time> <time> - <pct> <time> (<pct>) 1 0 <bytes>
  cpu tensor:add 5 <time> <time> <time> <pct> <time> (<pct>) 5 0 <bytes>
  cpu tensor:broadcast_like 3 <time> <time> <time> <pct> <time> (<pct>) 3 0 <bytes>
  cpu tensor:multiply 18 <time> <time> <time> <pct> <time> (<pct>) 18 0 <bytes>
@@ -42,16 +42,18 @@ phases - runtime work that is not an operator call (spans, total, first, mean af
 
 hints - loops that run on the host element by element
  test/cases/modules/tensor/fusion_group_none.cml:24:26 (main) - element-wise loop
- operators :op/access, :op/access_key, tensor:multiply, tensor:subtract, :op/fill, :op/add_l
+ operators std:op/access, std:op/access_key, tensor:multiply, tensor:subtract, std:op/fill, std:op/add_l
  rounds 3
  why on the host no device region covers this loop, and its body could not be one kernel even then: the body calls a function. It runs in the host interpreter.
 
 compilation - self time by phase
  parse fusion_group_none <time>
  compile fusion_group_none <time>
+ cache.miss prelude <time>
  parse prelude <time>
  gct prelude <time>
  resolve types <time>
+ cache.miss types <time>
  parse types <time>
  gct types <time>
  declare types <time>
@@ -61,9 +63,11 @@ compilation - self time by phase
  cmo_load autodiff <time>
  resolve tensor <time>
  cmo_load tensor <time>
+ cache.miss autodiff <time>
  parse autodiff <time>
  gct autodiff <time>
  declare autodiff <time>
+ cache.miss tensor <time>
  parse tensor <time>
  gct tensor <time>
  resolve types <time>
@@ -71,5 +75,6 @@ compilation - self time by phase
  declare fusion_group_none <time>
  gir fusion_group_none <time>
  encode <time>
+ commit <time>
  pass std::profile top=0 <time>
  pass std::nvm <time>

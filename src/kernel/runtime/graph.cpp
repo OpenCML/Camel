@@ -39,6 +39,7 @@
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/tags.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/composite.h"
 #include "camel/core/type/intern.h"
 #include "camel/ops/operator_record.h"
@@ -426,7 +427,6 @@ struct GraphArenaLayout {
     size_t normPortBytes    = 0;
     size_t withPortBytes    = 0;
     size_t closureBytes     = 0;
-    size_t localPortBytes   = 0;
     size_t frameLayoutBytes = 0;
     size_t totalBytes       = 0;
 };
@@ -479,14 +479,11 @@ GraphArenaLayout planGraphArenaLayout(
         .closureBytes = camel::core::mm::alignUp(
             bytesForArray<gc_node_ref_t>(payload.closureCount),
             alignof(gc_node_ref_t)),
-        .localPortBytes = camel::core::mm::alignUp(
-            bytesForArray<gc_node_ref_t>(payload.localPortCount),
-            alignof(gc_node_ref_t)),
     };
     const size_t beforeFrameLayout =
         layout.graphBytes + layout.refBytes + layout.refRoleBytes + layout.tupleBytes +
         layout.chunkDirBytes + layout.regionBytes + layout.regionPortBytes + layout.writingBytes +
-        layout.normPortBytes + layout.withPortBytes + layout.closureBytes + layout.localPortBytes;
+        layout.normPortBytes + layout.withPortBytes + layout.closureBytes;
     // The frame layout comes last. The arrays before it may end at any 4-byte boundary, so the
     // padding up to the layout's alignment is part of its share.
     if (frameSlots) {
@@ -587,137 +584,6 @@ void validateRuntimeRegions(const GCGraph *graph) {
     }
 }
 
-
-/// The checks a commit owes about a construction's local resource port (streams note 1.6): where it
-/// may be, who may read it, and what a `yield`'s first input may point at.
-///
-/// "Exactly one" is asked as "at most one, and it is a port of the function body". The storage
-/// holds one reference -- a graph's exit is one stream or none -- so a second one is not a state
-/// the encoding can be in; and "a place that must have one has none" is not askable here, because a
-/// graph's exit being a stream *is* its local port's presence (streams note 1.1: the region's port
-/// says so, and no flag beside it does). The two halves that remain are what a graph read back can
-/// still be wrong about, and they are what this asks.
-void validateRuntimeLocalPorts(const GCGraph *graph) {
-    const auto localPorts = graph->localPorts();
-    if (localPorts.size() > 1) {
-        throw std::runtime_error(
-            std::format(
-                "Runtime graph '{}' has {} local resource ports; a graph's exit is one stream or "
-                "none.",
-                graph->name(),
-                localPorts.size()));
-    }
-    if (localPorts.empty()) {
-        return;
-    }
-    const gc_node_ref_t port = localPorts.front();
-    if (port == kInvalidNodeRef || !graph->containsNodeRef(port)) {
-        throw std::runtime_error(
-            std::format(
-                "Runtime graph '{}' names {} as its local resource port, which is not a node of "
-                "it.",
-                graph->name(),
-                port));
-    }
-    const GCNode *node = graph->node(port);
-    if (node == nullptr || node->kind != GCNodeKind::Port) {
-        throw std::runtime_error(
-            std::format(
-                "Runtime graph '{}' names node {} as its local resource port, and that node is not "
-                "a PORT: the local resource is a port of the region it belongs to, not a value a "
-                "node computes.",
-                graph->name(),
-                port));
-    }
-    if (graph->nodeRegion(port) != 0) {
-        throw std::runtime_error(
-            std::format(
-                "Runtime graph '{}' has its local resource port at node {}, in region {}: the port "
-                "of a graph's own stream is a port of the function body, so that it is read "
-                "whenever the body runs.",
-                graph->name(),
-                port,
-                graph->nodeRegion(port)));
-    }
-    // Who may read it: the first input of a `yield`, and the exit gate's data input. A reader that
-    // is neither would carry the resource out of the construction, which is the one thing the port
-    // is not for (it is not a parameter, so nothing at a call site may name it).
-    for (gc_node_ref_t reader : graph->normUsersOf(port)) {
-        const GCNode *readerNode = graph->node(reader);
-        if (readerNode == nullptr) {
-            continue;
-        }
-        if (readerNode->kind == GCNodeKind::Gate) {
-            continue;
-        }
-        if (readerNode->kind == GCNodeKind::Oper &&
-            graph->nodeBodyAs<GCOperBody>(reader)->uri() == kYieldOperatorUri) {
-            continue;
-        }
-        throw std::runtime_error(
-            std::format(
-                "Runtime graph '{}' has its local resource port at node {} read by node {} (kind "
-                "{}): the only readers of a local resource are a `yield` and the exit gate that "
-                "hands the stream on.",
-                graph->name(),
-                port,
-                reader,
-                static_cast<int>(readerNode->kind)));
-    }
-    // A `yield` writes the local resource of its own construction: its first input is a port of the
-    // region the `yield` sits in, or of one of that region's ancestors -- the innermost
-    // construction whose exit is a stream (streams note 1.2). A port outside that chain belongs to
-    // a construction the `yield` cannot see.
-    for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
-        const GCNode *candidate = graph->node(ref);
-        if (candidate == nullptr || candidate->kind != GCNodeKind::Oper) {
-            continue;
-        }
-        if (graph->nodeBodyAs<GCOperBody>(ref)->uri() != kYieldOperatorUri) {
-            continue;
-        }
-        const auto inputs = graph->normInputsOf(ref);
-        const gc_node_ref_t target =
-            inputs.empty() ? kInvalidNodeRef : static_cast<gc_node_ref_t>(inputs.front());
-        const GCNode *targetNode = target == kInvalidNodeRef ? nullptr : graph->node(target);
-        if (targetNode == nullptr || targetNode->kind != GCNodeKind::Port) {
-            throw std::runtime_error(
-                std::format(
-                    "Runtime graph '{}' has a `yield` at node {} whose first input is {}, not a "
-                    "port of the construction it writes.",
-                    graph->name(),
-                    ref,
-                    target));
-        }
-        const uint32_t writes = graph->nodeRegion(target);
-        bool onTheChain       = false;
-        uint32_t region       = graph->nodeRegion(ref);
-        for (;;) {
-            if (region == writes) {
-                onTheChain = true;
-                break;
-            }
-            if (region == 0) {
-                break;
-            }
-            region = graph->region(region)->parent;
-        }
-        if (!onTheChain) {
-            throw std::runtime_error(
-                std::format(
-                    "Runtime graph '{}' has a `yield` at node {} (region {}) writing the port at "
-                    "node {}, which is in region {}: a `yield` writes the local resource of its "
-                    "own "
-                    "construction or of one it is nested in.",
-                    graph->name(),
-                    ref,
-                    graph->nodeRegion(ref),
-                    target,
-                    writes));
-        }
-    }
-}
-
 void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
     if (!graph) {
         return;
@@ -801,13 +667,119 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
     for (gc_node_ref_t ref : graph->closureNodes()) {
         validateRef(ref, "closure-node");
     }
-    for (gc_node_ref_t ref : graph->localPorts()) {
-        validateRef(ref, "local-port");
+
+    // What a sequence is handed on as (streams note 1.1, 1.6): a `LOOP`/`EACH` that keeps the
+    // rounds' values hands a stream on only when the space it walks need never end -- the space is
+    // itself a stream, or the loop is the `while` form, whose condition alone decides when it
+    // stops. A finite space -- an array, a bounded interval pair -- is materialised instead (the
+    // loop's collection slots), and a value holding a stream would name elements that arrive after
+    // the value was made. A `Range` with no upper bound has no `LoopIterableForm` yet, so a graph
+    // built from one is asked the finite-space question and refused here as one; the form is the
+    // decision of the lane that gives ranges an iteration space, and this check grows with it.
+    //
+    // A stream is also a value of its own and not a thing inside another (streams note 3, "where a
+    // stream may stand"): not an element of a collection, and not a value a closure captures to run
+    // later -- "later" is what the elements of a stream do not promise across the boundary of the
+    // call that holds it. The front end refuses both; this asks the same of the graph read back, so
+    // that a graph from anywhere is asked it.
+    const auto typeOf = [&](gc_node_ref_t ref) -> camel::core::type::Type * {
+        const GCNode *node = graph->node(ref);
+        return node == nullptr ? nullptr : node->dataType();
+    };
+    const auto isStreamType = [](const camel::core::type::Type *type) {
+        return type != nullptr && type->code() == camel::core::type::TypeCode::Stream;
+    };
+    // A loop with state hands on the state and the sequence, so its stream is a component of a
+    // tuple and not the value itself.
+    const auto holdsStreamType = [&](const camel::core::type::Type *type) {
+        if (isStreamType(type)) {
+            return true;
+        }
+        if (type == nullptr || type->code() != camel::core::type::TypeCode::Tuple) {
+            return false;
+        }
+        for (const camel::core::type::Type *part :
+             static_cast<const camel::core::type::TupleType *>(type)->types()) {
+            if (isStreamType(part)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
+        const GCNode *node = graph->node(ref);
+        if (node == nullptr) {
+            continue;
+        }
+        if (node->kind == GCNodeKind::Loop && holdsStreamType(node->dataType())) {
+            bool spaceMayNotEnd = false;
+            for (gc_node_ref_t space : graph->normInputsOf(ref)) {
+                spaceMayNotEnd = spaceMayNotEnd || isStreamType(typeOf(space));
+            }
+            if (node->hasPayload() &&
+                graph->nodeBodyAs<GCLoopBody>(ref)->kind == camel::core::LoopKind::While) {
+                spaceMayNotEnd = true;
+            }
+            if (!spaceMayNotEnd) {
+                throw std::runtime_error(
+                    std::format(
+                        "Runtime graph '{}' has its loop at node {} handing a stream on, and its "
+                        "iteration space is one that ends: a sequence is handed on as a stream "
+                        "only when the space it comes from need never end -- the space is a "
+                        "stream, or the loop is the `while` form.",
+                        graph->name(),
+                        ref));
+            }
+        }
+        if (node->kind == GCNodeKind::Each && holdsStreamType(node->dataType())) {
+            bool spaceMayNotEnd = false;
+            for (gc_node_ref_t space : graph->normInputsOf(ref)) {
+                spaceMayNotEnd = spaceMayNotEnd || isStreamType(typeOf(space));
+            }
+            if (!spaceMayNotEnd) {
+                throw std::runtime_error(
+                    std::format(
+                        "Runtime graph '{}' has its `each` at node {} handing a stream on, and its "
+                        "iteration space is one that ends: a sequence is handed on as a stream "
+                        "only when the space it comes from need never end.",
+                        graph->name(),
+                        ref));
+            }
+        }
+        camel::core::type::Type *value = node->dataType();
+        if (value != nullptr && value->code() == camel::core::type::TypeCode::Array &&
+            isStreamType(static_cast<const camel::core::type::ArrayType *>(value)->elemType())) {
+            throw std::runtime_error(
+                std::format(
+                    "Runtime graph '{}' has node {} whose value is a collection of streams: a "
+                    "stream is a value of its own and not an element of a collection.",
+                    graph->name(),
+                    ref));
+        }
+        if (node->kind == GCNodeKind::Bind) {
+            for (gc_node_ref_t actual : graph->normInputsOf(ref)) {
+                if (isStreamType(typeOf(actual))) {
+                    throw std::runtime_error(
+                        std::format(
+                            "Runtime graph '{}' has node {} binding a stream as a captured value: "
+                            "a closure does not capture a stream.",
+                            graph->name(),
+                            ref));
+                }
+            }
+        }
     }
-    // The local resource port: where it may be, who may read it, and what a `yield` writes. Nothing
-    // builds one yet, so this answers "nothing to check" for every graph in the tree, and will
-    // answer for the graphs the front end starts producing.
-    validateRuntimeLocalPorts(graph);
+    if (const camel::core::type::TupleType *captured = graph->closureType()) {
+        for (const camel::core::type::Type *part : captured->types()) {
+            if (isStreamType(part)) {
+                throw std::runtime_error(
+                    std::format(
+                        "Runtime graph '{}' captures a stream: a closure does not capture one.",
+                        graph->name()));
+            }
+        }
+    }
+
     const size_t runtimeSlotCount = graph->runtimeDataType() ? graph->runtimeDataType()->size() : 0;
     const size_t staticSlotCount  = graph->staticSlots().size();
 
@@ -1228,9 +1200,6 @@ GCGraphPayloadShape describeDraftPayload(const GraphDraft &draft, const DraftPay
         .normPortCount    = static_cast<gc_cnt_t>(draft.normPorts().size()),
         .withPortCount    = static_cast<gc_cnt_t>(draft.withPorts().size()),
         .closureCount     = static_cast<gc_cnt_t>(draft.closureNodes().size()),
-        // One or none: the graph's local resource port is a single port of region 0 when its exit
-        // is a stream (PortGroup::Local), and no graph has one until the front end builds one.
-        .localPortCount = static_cast<gc_cnt_t>(draft.localPort() == kInvalidNodeRef ? 0 : 1),
         .permissions    = std::any_of(
             plan.nodes.begin(),
             plan.nodes.end(),
@@ -1504,14 +1473,6 @@ void emitDraftPayload(
     }
     for (size_t i = 0; i < draft.closureNodes().size(); ++i) {
         payload.closure[i] = plan.runtimeRefsByDraftId[draft.closureNodes()[i]];
-    }
-    // The graph's local resource port, when the draft has one (PortGroup::Local): a single port, so
-    // it follows the same numbering as the other ports -- a port the encoding does not keep is
-    // "none", as one to a node a rewrite erased is.
-    if (draft.localPort() != kInvalidNodeRef) {
-        payload.localPorts[0] = draft.localPort() < plan.runtimeRefsByDraftId.size()
-                                    ? plan.runtimeRefsByDraftId[draft.localPort()]
-                                    : kInvalidNodeRef;
     }
 
     // The regions: the node references in them follow the numbering of the nodes; one to a node
@@ -2359,14 +2320,12 @@ allocPayloadInArena(FixedBufferAllocator &arena, const GCGraphPayloadShape &shap
     payload.normPorts        = arenaAllocArray<gc_node_ref_t>(arena, shape.normPortCount);
     payload.withPorts        = arenaAllocArray<gc_node_ref_t>(arena, shape.withPortCount);
     payload.closure          = arenaAllocArray<gc_node_ref_t>(arena, shape.closureCount);
-    payload.localPorts       = arenaAllocArray<gc_node_ref_t>(arena, shape.localPortCount);
     payload.nodeCount        = shape.nodeCount;
     payload.edgeCount        = shape.edgeCount;
     payload.payloadWordCount = shape.payloadWordCount;
     payload.normPortCount    = shape.normPortCount;
     payload.withPortCount    = shape.withPortCount;
     payload.closureCount     = shape.closureCount;
-    payload.localPortCount   = shape.localPortCount;
     return payload;
 }
 
@@ -2402,14 +2361,12 @@ GCGraphPayloadArena makePayloadArenaView(GCGraphNativePayload &payload, PayloadS
         .normPorts        = payload.normPorts,
         .withPorts        = payload.withPorts,
         .closure          = payload.closure,
-        .localPorts       = payload.localPorts,
         .nodeCount        = payload.nodeCount,
         .edgeCount        = payload.edgeCount,
         .payloadWordCount = payload.payloadWordCount,
         .normPortCount    = payload.normPortCount,
         .withPortCount    = payload.withPortCount,
         .closureCount     = payload.closureCount,
-        .localPortCount   = payload.localPortCount,
         .entryNode        = payload.entryNode,
         .exitNode         = payload.exitNode,
         .outputNode       = payload.outputNode,
@@ -3858,13 +3815,6 @@ std::span<const gc_node_ref_t> GCGraph::closureNodes() const {
     return {payload.closure, payload.closureCount};
 }
 
-std::span<const gc_node_ref_t> GCGraph::localPorts() const {
-    const auto &payload = nativePayload_;
-    if (!payload.localPorts || payload.localPortCount == 0) {
-        return {};
-    }
-    return {payload.localPorts, payload.localPortCount};
-}
 
 gc_cnt_t GCGraph::armCountOf(gc_node_ref_t brchRef) const {
     const GCNode *n = node(brchRef);

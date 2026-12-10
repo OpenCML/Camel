@@ -4,7 +4,7 @@ digraph GraphIR {
     edge [minlen=2];
     subgraph cluster_F01 {
         label="main";
-        tooltip="() => int uses var console";
+        tooltip="() => void uses var console";
         subgraph cluster_F02 {
             label="add";
             tooltip="(a: int, b: int) => int pure";
@@ -12,7 +12,7 @@ digraph GraphIR {
             O02 [label="EXIT", type="EXIT", style=dashed, shape=circle];
             N00 [label="a", type="PORT", param_name="a", param_kind="normal", param_index="0", value_type="int", origin=<ORIGIN>, span="3:9-3:15", srcfile="<ROOT>/docs/tutorial/examples/13_graph.cml", shape=circle, style=solid, tooltip="a\nadd::node#1"];
             N01 [label="b", type="PORT", param_name="b", param_kind="normal", param_index="1", value_type="int", origin=<ORIGIN>, span="3:17-3:23", srcfile="<ROOT>/docs/tutorial/examples/13_graph.cml", shape=circle, style=solid, tooltip="b\nadd::node#2"];
-            N02 [label="std:op/\nadd_l", type="OPER", shape=diamond, style=solid, value_type="int", origin=<ORIGIN>, span="4:13-4:14", srcfile="<ROOT>/docs/tutorial/examples/13_graph.cml", tooltip="std:op/add_l\nadd::node#3"];
+            N02 [label="std:op\n/add_l", type="OPER", shape=diamond, style=solid, value_type="int", origin=<ORIGIN>, span="4:13-4:14", srcfile="<ROOT>/docs/tutorial/examples/13_graph.cml", tooltip="std:op/add_l\nadd::node#3"];
             F02 -> N00 [label="0", type="NORM_PORT", style=solid];
             F02 -> N01 [label="1", type="NORM_PORT", style=solid];
             N02 -> O02 [label="0", type="EXIT", style=solid];
@@ -23,19 +23,18 @@ digraph GraphIR {
         N03 [label="1", type="DATA", shape=circle, style=solid, value_type="int", origin=<ORIGIN>, span="8:16-8:17", srcfile="<ROOT>/docs/tutorial/examples/13_graph.cml", tooltip="1\nmain::node#-1"];
         N04 [label="2", type="DATA", shape=circle, style=solid, value_type="int", origin=<ORIGIN>, span="8:19-8:20", srcfile="<ROOT>/docs/tutorial/examples/13_graph.cml", tooltip="2\nmain::node#-2"];
         N05 [label="add", type="FUNC", shape=Mdiamond, style=solid, width=1.1, height=1.1, value_type="int", origin=<ORIGIN>, span="8:12-8:21", srcfile="<ROOT>/docs/tutorial/examples/13_graph.cml", tooltip="add\nmain::node#1"];
-        N06 [label="std:io/p\nrintln", type="OPER", shape=diamond, style=solid, value_type="int", origin=<ORIGIN>, span="9:4-9:11", srcfile="<ROOT>/docs/tutorial/examples/13_graph.cml", tooltip="std:io/println\nmain::node#2"];
-        N07 [label="GATE", type="GATE", shape=diamond, style=dashed, value_type="int", tooltip="GATE\nmain::node#2"];
+        N06 [label="std:io/\nprintln", type="OPER", shape=diamond, style=solid, value_type="void", origin=<ORIGIN>, span="9:4-9:11", srcfile="<ROOT>/docs/tutorial/examples/13_graph.cml", tooltip="std:io/println\nmain::node#2"];
+        N07 [label="GATE", type="GATE", shape=diamond, style=dashed, value_type="void", tooltip="GATE\nmain::node#2"];
         N07 -> O01 [label="0", type="EXIT", style=solid];
         N03 -> N05 [label="0|0", type="NORM"];
         N04 -> N05 [label="0|1", type="NORM"];
         N05 -> N06 [label="0|0", type="NORM"];
         N06 -> N07 [label="0|0", type="NORM"];
-        N06 -> N07 [label="0|0", type="CTRL", style=dashed, arrowhead=empty];
         N06 -> N07 [label="SYNC", type="SYNC", style=solid, arrowhead=diamond];
     }
     O00 [label="EXIT", type="EXIT", style=dashed, shape=circle];
-    N08 [label="Functio\nn(gr...", type="DATA", shape=circle, style=solid, value_type="() => int uses var console", origin=<ORIGIN>, span="7:0-10:1", srcfile="<ROOT>/docs/tutorial/examples/13_graph.cml", tooltip="Function(graph=main, tupleSlots=0)\n__root__::node#-1"];
-    N09 [label="CALL", type="CALL", shape=diamond, style=solid, value_type="int", tooltip="CALL\n__root__::node#1"];
+    N08 [label="Functio\nn(gr...", type="DATA", shape=circle, style=solid, value_type="() => void uses var console", origin=<ORIGIN>, span="7:0-10:1", srcfile="<ROOT>/docs/tutorial/examples/13_graph.cml", tooltip="Function(graph=main, tupleSlots=0)\n__root__::node#-1"];
+    N09 [label="CALL", type="CALL", shape=diamond, style=solid, value_type="void", tooltip="CALL\n__root__::node#1"];
     N09 -> O00 [label="0", type="EXIT", style=solid];
     N08 -> N09 [label="0|0", type="WITH", style=dashed];
 }

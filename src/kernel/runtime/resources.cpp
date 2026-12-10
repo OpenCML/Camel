@@ -454,13 +454,6 @@ GraphFootprint FootprintWalk::of(const GCGraph *graph) {
                     sem::ResourceBinding::Kind::With,
                     static_cast<uint8_t>(placement->index)};
                 break;
-            case camel::graph::PortGroup::Local:
-                // A construction's own local resource (its exit is a stream): a port of the graph
-                // and not an argument, so nothing at a call site names it and no declared clause
-                // can name it either -- the same reading as a port the graph does not number, and
-                // not a capture whose number might match one a clause wrote.
-                addAny(fp, access.resource.cls);
-                continue;
             case camel::graph::PortGroup::Capture:
                 binding = {
                     sem::ResourceBinding::Kind::Capture,

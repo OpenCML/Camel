@@ -1,0 +1,45 @@
+/**
+ * Three `race`s over the same three rounds, and what each round hands out -- the settlement rule that
+ * decides a race:
+ *
+ * - a round that hands out `null` did not answer, so it cannot win;
+ * - an error value is an ordinary value, so a round that hands one out has answered;
+ * - a round that faults is not a value: it ends the race instead of answering it
+ *   (`find_fault_propagates.cml` reads that half; `race` reports the fault of the round earlier in
+ *   program order, `race_reports_the_earlier_round.cml`).
+ *
+ * Each row has exactly one round that answers, so the answer is the same on every back end, in every
+ * run: the value that round handed out. The rows differ only in what that round hands out -- an error
+ * value, a plain value, and nothing at all -- so a reading that took an error value for a fault, or a
+ * `null` for an answer, lands on a different line.
+ *
+ * `race`'s answer is a `T?` around the round's own `string!`, and the `??` reads it down to the
+ * round's value: the fallback stands for a race where no round answered, and the sentence it hands
+ * back is read as `none` rather than as a value the rounds could have handed out.
+ */
+
+func bad() => string! {
+    return error('Bad', 'an error value is a value')
+}
+
+func answered() => string! {
+    return 'the one answer'
+}
+
+func nothing() => string! {
+    return 'the race did not answer'
+}
+
+func shown(r: string!) => string {
+    return match r {
+        case error e => 'error ' + e.kind
+        case w => if w == 'the race did not answer' then 'none' else 'value ' + w
+    }
+}
+
+func main() sync {
+    let rounds = [0, 1, 2]
+    println(shown(((race for i in rounds do if i == 1 then bad() else null) ?? nothing()) ?? nothing()))
+    println(shown(((race for i in rounds do if i == 1 then answered() else null) ?? nothing()) ?? nothing()))
+    println(shown(((race for i in rounds do if i > 9 then bad() else null) ?? nothing()) ?? nothing()))
+}

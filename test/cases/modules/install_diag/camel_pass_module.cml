@@ -1,0 +1,8 @@
+/**
+ * A module written in Camel that exports one pass. Naming `camel_pass_module::layer` on a pipeline
+ * makes the pipeline load this file, which is what a pass written in Camel costs: the module is
+ * compiled as a program whose entry is the function, so the load needs the compiler.
+ */
+export func layer::<F>(f: F) => F! {
+    return f
+}
