@@ -1,4 +1,4 @@
-# 147 failed in this layer; 5 taken in as known; 142 left in this table
+# 148 failed in this layer; 5 taken in as known; 143 left in this table
 # plan	test	class	evidence
 compile.collections	err_put_value	assertion	output does not contain '<:coll/map_put>: <key: K, value: V> (m: Map<K, V>) => Map<K, V>'
 compile.collections	err_subscript_key	assertion	output does not contain '<:coll/map_idx>: (m: Map<K, V>, key: K) => V?'
@@ -13,10 +13,6 @@ compile.region_roots	region_roots.branch_value_dropped	assertion	verification ex
 compile.static_expansion	comprehension_graph	assertion	verification exited 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
 compile.tagged	match_missing_case	assertion	output does not contain 'This 'match' on a value of type 'int!' is not well formed: 'case error e' is missing.'
-consistency.attempt	attempt.library.inline_opt.fvm	assertion	snapshot differs from golden
-consistency.attempt	attempt.library.inline_opt.jit	assertion	snapshot differs from golden
-consistency.attempt	attempt.library.inline_opt.nvm	assertion	snapshot differs from golden
-consistency.attempt	attempt.library.inline_opt.prl	assertion	snapshot differs from golden
 consistency.entering	entering.fallback_chain.fvm	assertion	snapshot differs from golden
 consistency.entering	entering.fallback_chain.jit	assertion	snapshot differs from golden
 consistency.entering	entering.fallback_chain.nvm	assertion	snapshot differs from golden
@@ -37,6 +33,8 @@ modules.array_reduction_kernels	array_sum_kernel_overlap	assertion	output does n
 modules.array_sort_kernels	array_sort_kernel_overlap	assertion	output does not contain 'Two declarations of 'sort_kernel' both apply to the type 'int''
 modules.autodiff_library_reverse	autodiff.append_both_legs.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.append_both_legs.nvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.fvm	assertion	stdout does not contain 'machine_branch library=51.58650000000001 hand=51.5865 agrees=true fd_agrees=true'
+modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.nvm	assertion	stdout does not contain 'machine_branch library=51.58650000000001 hand=51.5865 agrees=true fd_agrees=true'
 modules.autodiff_library_reverse	autodiff.loop_collect_grad.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_collect_grad.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_collect_range.fvm	exit	expected exit 0, got exit 1
@@ -102,6 +100,7 @@ opt.commit_refusal	commit_refusal.loop_body_read	assertion	stdout does not conta
 opt.cxx_isolation	cxx_isolation.inline_figure1.by_cpp	assertion	verification exited 1
 opt.generic	fold_cast.failing_is_kept	assertion	verification exited 1
 opt.generic	simplify_growth_budget.table_is_not_an_owner	assertion	verification exited 1
+opt.generic	specialize_dim_name_recursion.bounded	assertion	verification exited 1
 opt.impl_bodies	a_direct_call_runs_the_kernel	exit	expected exit 0, got exit 1
 opt.impl_bodies	the_lift_reads_the_body_after_the_optimizer	exit	expected exit 0, got exit 1
 opt.impl_bodies	the_macro_and_the_optimizer_keep_the_body	exit	expected exit 0, got exit 1
@@ -142,3 +141,5 @@ transforms	pow_gradient_of_a_caret_through_the_library.nvm	assertion	output does
 transforms	reading_refusal_is_one_cause_in_one_table	exit	expected exit 0, got exit 1
 transforms	transpose_element_read_unstated.nvm	assertion	output does not contain 'skip=parameter-shape uri=:op/idx_arr'
 transforms	transpose_loop_element_read_unstated.nvm	assertion	output does not contain 'skip=parameter-shape uri=:op/idx_arr'
+transforms	vjp_loop_escape.reads_outer.fvm	exit	expected exit 0, got exit 1
+transforms	vjp_loop_escape.reads_outer.nvm	exit	expected exit 0, got exit 1
