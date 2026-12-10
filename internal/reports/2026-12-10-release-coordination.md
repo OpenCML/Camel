@@ -680,3 +680,12 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 ## 等槽时长（今天四条样本）
 
 `editview` 改前读数等槽 **2460 s（41 分钟）**；`slimming` 两次等槽 **17 分钟**；`oper-shape-guard` 三趟共排 **约 14 分钟**；`each-strings` 那轮未见长等。⇒ 结论仍是“构建槽是今天的瓶颈”，不是“读数慢”。
+## 面板的“落后/未合”数与现跑 git 不是一回事
+
+`oversight_readings` 报主检出“落后 48 笔”，我现跑 `git rev-list --count HEAD..origin/develop` 是 **0**（主检出已 `ed8fec02b`，与 `origin/develop` 同值）；同一份读数里 `branches.unmerged 28` 与 `lane/*` 实有 35 条也是**不同口径**（面板不算存档枝、也不算刚合尚未清理的枝）。
+
+⇒ 口径：**“多少笔、多少条”现跑 git 为准；面板的数当提示，不当证据。** 与今天另外三条同族：卡片行号会过期、存在≠已落、读数是旧尖量的、规格是旧版 —— 共同点是**读数带着时间与出处，不带着的时候就要问**。
+
+## 文档枝的钩子预检
+
+推之前先跑一遍 `node scripts/check-process-traces.mjs --root . --range origin/integration..HEAD`（注意选项是 `--range`，不是 `--commits`；`--commits` 会被判 unknown option）。今天这一遍：`scanned 6 commit message(s), no trace`、`guard-count: check-process-traces 0`、`exit=0`。
