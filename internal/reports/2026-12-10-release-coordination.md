@@ -573,3 +573,20 @@ develop 2f8a355ea6 → b047645a4ca2（104 笔）；新红 0、消失 11 条
 | 不加 `-Backends`（普通 fast 门，`default_backend = fvm`） | `pass 55, skip 58`，其中 **57 条 `back end not selected`** | 只有 fvm 真跑过 |
 
 所以“每个后端都回到绿”这句话，只有显式 `-Backends` 那一趟才作数；平时白拿的绿只证明 fvm。决策者定的口径（`D-1207-682`）：**不为此新增量具** —— 晋级在后端相关文件变动时本来就按 all 读全部后端（174/176 就是），新用例的其他后端在下一次全后端晋级里自然被读到；**只报告这个时间差**。
+## 生成物那两行的第三种措辞，以及它说清了一件旧措辞没说清的事
+
+今天见过三种：
+
+| 措辞 | 那一批 | 实际发生了什么 |
+|---|---|---|
+| `the batch changes no generator script; the generated-file step is skipped` + `regenerate on the host took 191.1 s (after one build)` | `701` 方案 2 | 检查那一步不跑，但**生成物照样在宿主重算**（要再建一次） |
+| `the generated-file step is skipped` + `regenerate on the host took 71.3 s` | 值表示三笔 | 同上，只是手上已有一棵按合并树建好的 install |
+| `not running the host half of the generated-file step (…): this batch changes nothing a build sees, so it was not built, and the entries whose generator needs the built compiler are left to the host` | `520 + 519` | **两半都不跑**，没有重算耗时 |
+
+第三条把前两条含混的地方说清了：**“没动构建看的东西 ⇒ 不建 ⇒ 宿主那半也不跑”**。前两条读到 `skipped` 时，重算其实跑了 71–191 秒；第三条读到这句话时，重算**一次都没有**。同一个词根（`skip`）落在两种完全不同的账上——这正是今天反复出现的那个坑：**读措辞之前先看它后面跟的是哪两行**。
+
+## 一条元层的洞（已报决策者）
+
+`520` 那批的 guards 只有 13 条，**`check-std-includes` 不在清单里** —— 那个 checker 是 520 自己带进树的（`scripts/check-std-includes.mjs` + 89 行自带测试），但 `guards.mjs` 不认识它，于是“批里看它是否仍绿”这件事**做不到**。合并位按规矩停下、自己手跑：`EXIT=0`、1565 个源文件、`fail 0`、1002.8 ms —— 然后写了一句：“判据绿，但绿是我手跑的、不是批判的。”
+
+这件事的形状值得记住：**新增一道检查时，也要让它进“谁会跑它”的清单**；否则它只在别人记得手跑的时候存在。
