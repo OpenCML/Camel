@@ -31,6 +31,13 @@
  *
  * Both halves run the same steps (`useRuntime`); only the call at the start differs, which is what
  * makes the pair a reading of the entry rather than of two programs.
+ *
+ * This is a test host and not a shipping tool, and one of its modes reaches a header that is not
+ * under `src/kernel/include`: naming a pass the way a pipeline names one needs the resolution the
+ * executor layer declares to the pass table's callers (`kernel/execute/camel_pass.h`, on the tools'
+ * include path). A call like that is what the tools' export scan puts in libcamel's export list, so
+ * a mode of this file is a commitment that the symbol stays exported for as long as the tool is
+ * built. A host that is shipped would need the name to be a public entry instead.
  */
 
 #include "camel/core/context/context.h"
