@@ -50,11 +50,13 @@ namespace type   = camel::core::type;
  * A native source (a clock, a file read line by line) is not a third form: it is written as a
  * generator and is a `Region`, so a consumer reads the same thing from every producer.
  *
- * One stream value is consumed once (a stream is linear), which is why it cannot be an element of
- * an array, a map or a set: the type system refuses that (StreamType,
- * `SemanticDiag::StreamInContainer`) and this object never has to answer what a second consumer
- * would see -- two consumers are two `Region` recipes with their own activities
- * (design/release/streams, section 3).
+ * A stream value is a recipe and is consumed as many times as a program consumes it: each
+ * consumption is an activity that keeps its own state (design principles 5.4, "consuming it twice
+ * runs it twice"; the linear-consumption check was removed for this reason). A stream value still
+ * cannot be an element of an array, a map or a set -- the type system refuses that (StreamType,
+ * `SemanticDiag::StreamInContainer`) -- but the reason is the value's type, not a rule that a
+ * value may be read once: a value in a container would share one recipe between many readers,
+ * which is what consumers of a sequence-valued recipe must not do.
  */
 class Stream : public rtdata::Object {
   public:
@@ -96,15 +98,13 @@ class Stream : public rtdata::Object {
     /// The type of one element of the stream.
     const type::Type *elemType() const { return elemType_; }
 
-    /// How many elements the sequence has, and how many pulls have been answered. A `Region` recipe
-    /// answers 0 and is not counted: its end is the producer's, not a length.
+    /// How many elements the sequence has. A `Region` recipe answers 0 and is not counted: its
+    /// end is the producer's, not a length. Where a consumption has read up to belongs to that
+    /// consumption, not to this value: the value is the recipe, and a copy of it starts nothing
+    /// (design principles 5.4, "consuming a stream twice runs it twice"). The position is kept by
+    /// the activity that reads (stream_runtime, `SequenceActivity`), so two consumers of one value
+    /// each read it from the beginning.
     size_t count() const { return count_; }
-    size_t position() const { return position_; }
-    /// One pull of a `Sequence` recipe: the position this pull is for, and the move past it. False
-    /// when there is nothing left to pull, which is a consumer's `End`. Reading the element at
-    /// `index` is the consumer's work: the array or range knows how to hand one out, and this value
-    /// only keeps the position, so a stream over a sequence allocates nothing per element.
-    bool nextPosition(size_t &index);
 
     /// The graph a `Region` recipe produces from, its version, the construct in its plan, and the
     /// values it captured. All empty on a `Sequence` recipe.
@@ -133,7 +133,6 @@ class Stream : public rtdata::Object {
     const type::Type *sequenceType_ = nullptr;
     const type::Type *elemType_     = nullptr;
     size_t count_                   = 0;
-    size_t position_                = 0;
     // `Region`: the recipe. The program outlives the stream (the stream is a value of a running
     // program), the captures are traced.
     const camel::runtime::Program *program_ = nullptr;

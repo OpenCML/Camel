@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "camel/core/context/frame_activities.h"
 #include "camel/core/operator.h"
 #include "camel/core/rtdata.h"
 #include "camel/core/rtdata/aggregate.h"
@@ -692,6 +693,7 @@ class ActiveFrameStore {
         // A frame still here when the store goes belongs to an activation that was never resumed.
         // It is not in any arena, so the store is the only thing that can free it.
         for (Frame *frame : frames_) {
+            camel::core::context::FrameActivities::releaseAll(frame);
             frame->~Frame();
             std::free(frame);
         }
@@ -789,6 +791,7 @@ class ActiveFrameStore {
             found != frames_.end(),
             "Releasing a suspended-activation frame this store does not hold.");
         frames_.erase(found);
+        camel::core::context::FrameActivities::releaseAll(frame);
         frame->~Frame();
         std::free(frame);
     }

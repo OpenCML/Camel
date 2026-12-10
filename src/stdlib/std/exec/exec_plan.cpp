@@ -286,6 +286,7 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
     std::vector<Event> events;
     std::vector<uint32_t> guarded; // the repetitions that get a guard record
     std::optional<ControlRegions> regions;
+    uint32_t streamLoops = 0; // the place of each stream-space loop in the frame's table
     for (uint32_t li = 0; li < plan.topo.size(); ++li) {
         const gc_node_ref_t ref = plan.topo[li];
         // A repetition is asked by the face: its kind, its form, the regions it owns and the ports
@@ -364,6 +365,18 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         loop.origin = view.originOf(ref);
         if (loop.iterates) {
             loop.iterableSlot = dataIndexOf(graph, valueBehindGates(graph, norm.front()));
+            if (!each) {
+                // A stream's elements do not exist until they are asked for, so the loop reads
+                // through an activity the frame keeps. The plan names it by the ordinal of the
+                // stream-space loops: the frame's table is a dense array, and the topo index a
+                // `position` holds is not dense.
+                const camel::core::type::Type *spaceType =
+                    view.typeOf(valueBehindGates(graph, norm.front()));
+                if (spaceType != nullptr &&
+                    spaceType->code() == camel::core::type::TypeCode::Stream) {
+                    loop.cursorSlot = streamLoops++;
+                }
+            }
             // The form of the space is the node's own payload, both for a LOOP and for an EACH: an
             // array, or a range iterated by index (设计 4.2, "范围直接按下标迭代，不先转成数组").
             // One field, one reading: an EACH that iterates a range and a LOOP that iterates one
