@@ -1,0 +1,16 @@
+// `race` over a string (design principles 3.10): the rounds are the code points in order -- the
+// space `for` and `each` walk -- and the value is the round that hands out a non-null one. A round
+// that hands out `null` did not answer (design 6.8.7), so a string where exactly one round answers
+// has one answer whatever the timing is, on every back end and in every run. Which round answers
+// when two of them do is the timing, and no entry here asks that.
+//
+// The rounds print nothing, so the answer is the whole output: three lines, each the value the one
+// answering round handed out, or `null` when no round answered. The same space by `each` is
+// each_over_string.cml, and by `find` it is find_over_string.cml.
+
+func main() sync {
+    let s = 'h€a'
+    println(race for c in s do if c == '€' then c else null)
+    println(race for c in s do if c == 'z' then c else null)
+    println(race for c in s do if c > 'i' then len(c) else null)
+}

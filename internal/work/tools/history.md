@@ -912,3 +912,11 @@ Two runs, verbatim, the same: \	otal: 69, pass: 50, fail: 3, skip: 16\; the thre
 ## 2026-12-07T00:29+08:00 决策者：结项
 
 本事项的工具枝都已经 integration 落地，`trp-tools3` 那条由 `test/tools/run-tests.mjs` 承担（存档标签 05502d1f3d）。判据里两件遗留：无 JIT 构建的 `JitRefusal` 已挪出 `#if ENABLE_FASTVM_JIT`（`fastvm.h:298`）；`fastvm_stats.cpp:228-229` 写统计文件失败仍静默，转入 `release-0-3-0` 第 1 周小项（照 `phase_timer` 的形：一行 stderr、保留程序退出码）。以后的元层工具各立事项，不再进这个桶。
+
+## 2026-12-10T14:10+08:00 lane-misc：阶段
+
+重开：完成 → 开发。为装 `lane/gate-doc-pass-forms`（`cmc-readback` 判它归本事项）—— 给每条门禁加一条 pass-form 读数。**枝名按现名登记**：现尖上只有 `lane/gate-doc-pass-forms`；README 的 `lane/<编号>-<描述>` 形应是 `lane/tools-gate-doc-pass-forms`，等它改名这一行再换。
+
+## 2026-12-10T14:18+08:00 lane-misc：安排
+
+无归属枝登记：branches 加上今天无归属清单里归本事项的 6 条 —— "lane/C-1210-589-std-includes"、"lane/C-1210-594-guard-count"、"lane/C-1210-608-stale-golden-lines"、"lane/D-1207-561-counter-assertions"、"lane/D-1207-609-mask-in-grain"、"lane/D-1207-628-spelling-after-protocol-prefix"。

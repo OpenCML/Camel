@@ -472,3 +472,200 @@ try 批的枝 `8dbec67e98` 与对照侧 `2f8a355ea6` **不是祖先关系**（me
 ### 本轮新开的卡
 
 `706`（formatter 钉子的旧拼写）、`707`（“重复的值”：循环的值是各轮之后状态的序列）、`708`（转置引擎“无线性输入不需要律”）、`709`（封闭程序不装 std 时 10 条 `std:` URI 失去 pure，归 S7/S8）、`710`（库 `find` 内部改到重复构造之上，等 `->first`/`->stream`）、`711`（内核读 `std::profile`/`opstats` 是漏搬，改成安装时登记钩子，算 S1 剩余项）。
+### 批中途换尖：自愈第一次真跑通
+
+`570`+`697` 那批第一次推被“非快进”拒（1 号位先推了 `fsh-dev` 整枝）。第二次从新尖重起时，尖在批中途又前进了 8 笔（文档批），工具这次**没有整批重来**：它认出那 8 笔**不碰构建输入**，于是只重跑两个与 `internal/` 相关的检查（`check-doc-links`、`reports-index --check`），把生成物那一步与 67 个注册件检查**全部 `skipped`**。这就是“重起 vs 原地重合并”的分界证据；此前一直看不到 `ran/skipped` 行，不是它没工作，是当时尖没有在批中途前进过。
+
+同一批还给了闸修复（`9d245ccc1f`）的第一个真实通过：`push gate: permit 0` 一次拿到闸位，不再出现 `waiting … all 3 busy` 与 `abandoned mutex`。
+
+### 两条读数受限的事实
+
+**全树 `node-kind-switch` 读数在 `camel-remote` 这道闸里取不到**：checker 本体 2,398 s 撞它自己的 40 分钟时限（`exit 124`），包装器注释自陈“the whole tree does not fit the checker's time limit”。⇒ 每日全树读数（`D-1207-646` 交给决策者的那件）**需在宿主上无时限直接跑，或按目录分批**；车道侧改走“关键子集 + 交接页”，子集读数明确标注“不是全树基线”。
+
+**`8 of 8` 属于哪棵树**：`merge_sort_small.prl` 的 `8 of 8` 只在**含 `570`** 的树上出现过（`e7bc493f2f`、`2a549b825a`）；**不含 `570` 的树不是 `6 of 8` 而是 `0 of 8`**（`582e0acc9d`、`c10273195c`、当尖 `a2d47721d6` 共 8 次读数，40.08–40.11 s，8×5 s 首尾相接）。⇒ `C-1210-700` 的 fix 是 `570`；`C-1210-705` 的“8 线程不稳定”只在含 `570` 的树上见过一次，**不含 `570` 的树上不存在这个现象**。一处易混：`c10273195c` 上的 `8 of 8` 是 637 的两个改写探针 case，不是这条用例。
+### 晋级 176：`develop` 快进 104 笔，`check-doc-links` 第一次在晋级账上转绿
+
+```
+pass 8015 / fail 132 / skip 76 / xfail 5 / crashed 0 / timedOut 0 / notrun 0 (上一轮 172：pass 7986 / fail 141 / notrun 1)
+check-doc-links = pass（172 是 fail）
+develop 2f8a355ea6 → b047645a4ca2（104 笔）；新红 0、消失 11 条
+```
+消失的 11 条里有一条是闭环样本：`opt.jit_compile|run.exec.under.node.vm.refuses` 由 `679`（13:07 落地）治好，`679` 的枝在 13:07 合入、176 的账上它转绿 —— “合并 → 晋级 → 转绿”这条链今天第一次能被逐条指出来。`check-doc-links` 转绿则是三笔合起来的结果（`6678acf64a` 的四模式修、本日文档批、决策者那条断链修复），任何单独一笔都不够。
+
+### 读数与账的两个坑（今天各踩过一次，都已更正）
+
+**`MERGE_BATCH_RESULT.tip` 不等于“推上去的 tip”。** 在“批中途换尖、工具原地重合并”那条自愈路径上，`tip` 是**批的树尖**（如 `5d0fa2262851`），远端是**合并提交**（如 `e852063261`）。只看 `tip` 的人会拿到一个不在 `integration` 上的 sha。⇒ 合并位交回必须两行分开报。
+
+**“只加 N 行”要读成“只加 N 条”。** `scripts/home-ownership.json` 里每条是一个 JSON 对象（键 + `reason` + `migration` + 收尾），6 条就是 24 行。合并位核出 `+24/−0` 与纸面的“6 行”不一致时报了出来，是对的：对账要对“条”不对“行”。
+### 176 消失的 11 条：11 条都能指到单一落点，但要分成两类
+
+| 消失的红 | 落点 | 性质 |
+|---|---|---|
+| `compile.tagged\|match_missing_case` | `014b104633`（可失败 match 的缺 case 报告带绑定） | 行为被修好 |
+| `modules.operator_semantics\|declared_math_numeric_semantics` | `365380ef10`（按树现在读到的样子重录期望） | **期望重录** |
+| `modules.naive_in_expert_out\|train_step.loss.{fvm,jit,nvm}`（3 条） | 同上 `365380ef10` | **期望重录** |
+| `opt.camel_optimize\|camel_optimize.rules_default_empty_accepted` | 同上 `365380ef10` | **期望重录** |
+| `opt.jit_compile\|run.exec.under.node.vm.refuses` | `e7622aa627`（被重写的节点按被替换节点的位置报告；`af3b570237` 只是钉位） | 行为被修好 |
+| `para.core\|{concurrent_recursion,merge_sort_small}.prl`（2 条） | `2a549b825a`（分支的臂不再被告知“调用者没活”） | 行为被修好 |
+| `region.effects.each\|region.effects.each_body_and_cond` | `d62077ac88`（该条目改写一个 `each` 的用例） | 行为被修好 |
+| `trans.cml\|never_and_fallible_round_trip_is_the_same_text` | `d8dd8b2bf1`（泛型实例的调用按泛型函数自己的形式写） | 行为被修好 |
+
+两类必须分开写：`365380ef10` 一条吃掉 5 条，但它的性质是**把期望按新树重录**；其余 6 条才是“行为被修好、于是该红消失”。合成一句“修好了 11 条”会把这两种事抹平。
+
+三轮整树快层的走势：172 `pass 7986 / fail 141 / notrun 1` → 175 `pass 7994 / fail 142 / notrun 1`（verdict `new red`）→ 176 `pass 8015 / fail 132 / notrun 0`（verdict `no new red`）；172→176 `pass +29 / fail −9`。
+### 第三个读数坑：`builds 0` 不等于“跳过了生成物”
+
+`merge-batch` 的日志里，`builds N` 与“生成物重算”是**两条路**。`builds 0` 只说明**这批的 4 个文件都不是构建读的路径**，构建步骤因此不跑；只要批碰了生成物输入，生成物那条路照样跑，而且它自己会**临时建一次 install**。今晚 `701` + `known-outside-six` 那一批就是：`builds 0`，而生成物重算花了 **192.5 s**（“the install here was not built from the sources this run sent (the -NoBuild guard refused it); building it once and regenerating with that build”），总 385.5 s 的大头在生成物这半。
+
+判“绿是不是比实际宽”只看一句：日志出现 `the generated-file step is skipped` 才是跳过；只出现 `carries every generated file current` 是**跑完了**。
+### 今日 42 个推成的批：分档与长尾
+
+| 档 | 条数 | `total` 均值（min–max） | `builds` 均值（min–max） |
+|---|---|---|---|
+| 纯文档/记录（`builds 0`） | 14 | 664 s（172–1820） | — |
+| 只改测试数据（`builds 1`，<170 s） | 21 | 973 s（370–2656） | 97 s（47–167） |
+| 碰模块注册面（`builds 1`，≥170 s） | 7 | 696 s（501–974） | 200 s（170–255） |
+
+四条从表里读出来的：
+
+- **`builds` 的时长才是分档依据**：`≥170 s` 的 7 条全落在碰模块注册面（`slim2 177`、`streams0 217`、`structfield 170`、`t4-neg 201`、`506b 206`、`703 174`、`S1 255`）；`≤167 s` 全是小改。
+- **`total` 的长尾不在构建**：`seat2-513` 2656 s 而 `builds` 只有 72 s，`batch-kernel3r2` 2269 s 而 `builds` 78 s —— 长尾是生成物检查加宿主负载。
+- **`builds 0` 不等于改动小**：`batch-604` 是 `builds 0` 但 `moved-entries +2`；`graphpin` 同样 0 构建而两条是行为改动。`0 构建`只说明没有文件到达构建。
+- **自愈 5 次全推成**：`4lanes3`、`603`、`570-697`、`649-643`、`S1` —— 自愈不是失败，是省掉一次整批重来。
+
+另有 9 个批被拒、15 个 nothing-to-push；被拒的集中在 `553` 那四次与早上的非快进。
+**最纯的一格样本**（`701` 方案 2 那批）：`builds 0（0.0 s）` —— 批里的文件一个都不进构建 —— 但生成物重算 `191.1 s`，因为 `ast_hashes.txt` 要用**按合并树建出来的 install** 才能算，于是它先建了一次。345.3 s 里有 191.1 s 在这条路上。`ast_hashes.txt` 是合批时**重算并格式化**的（“carries every generated file current”），枝上那份没有沿用、也没有手抄。
+
+所以交回固定两行：`generated-file step: skipped|ran` 与 `host regenerate: <耗时>|none`。只写“跳过了 148 条检查”会漏掉这 191 s。
+## 合并成本：`regenerate` 不是一个数，是两种
+
+同一批（`6917757357 → 07c9e68f35`，三条：值表示的块大小公式、`--alloc` 的正式实现、一行注释）：`builds 1 / 199.4 s`（碰了 `src/kernel/core/mm/**`、`runtime/**`、`std/macro/eval.cpp`、`profile.cpp`），`host regenerate` **71.3 s，不带 "after one build"** —— 这次构建产物直接可用。
+
+对照 `701` 方案 2 那批：`builds 0`，但 `host regenerate` **191.1 s，带 "after one build"**。差别不是批的大小，是**重算时手上有没有一棵按合并树建好的 install**：
+
+| 形态 | 读数 | 例子 |
+|---|---|---|
+| 复用本次构建 | ≈71 s | 三条一批（`builds 1 / 199.4 s`） |
+| 再建一次再算 | ≈103–192 s | `701` 方案 2（`builds 0`）、退场 4 条（103.0 s） |
+
+所以成本表要记两行：`builds`（0 或 N）+ `host regenerate`（耗时，以及带不带 `after one build`）。只写“总时长”会把这两笔混在一起。
+
+今天落尖序列：`9d72ccccb3`（703）→ `4e29ebf1c5`（176 记录）→ `e852063261`（S1 批，自愈）→ `b437ce16d3`（已知六处之外）→ `b926ee596e`（687 键墙 + 708 闸门）→ `1bc64bd075`（`701` 方案 2）→ `6917757357`（退场 4 条，`removed 4`）→ `07c9e68f35`（值表示块大小 + `--alloc` + 一行注释）。
+## `694` 的前提在实现前被推翻：`lhsOperatorUri` 是“实例”的事实，不是“律”的事实
+
+决策者认了 (d)「把律的声明写对」，探针三版也证明了机制成立（声明写对 → 头就是那个算子）。但接手工单的车道在读落点时撞到一层结构：
+
+- `lhsOperatorUri` **今天就存在**，住在 `GenericRuleInstance` 上（`src/compile/include/camel/compile/gir/rule_templates.h:87`），注释原话是“a fact about **this instance**”；两处赋值都在实例上（`rule_templates.cpp:185` / `:337`）。
+- 泛型律**懒实例化**：`settleGenericRuleMaker`（`builder_generics.cpp:566`）只 `registerGenericRule`，不建实例；模板 `GenericTemplate.func` 是没有图的 `node_ptr_t` ⇒ “settle 之后回写 URI”这条路不是慢，是**不可能**。
+- 一条律**有多个 URI**：`jvp_mul::<T>` 在 `float`/`f32`/`int` 上分别是 `mul_d`/`mul_f`/`mul_i32` ⇒ `RuleObject` 上放一个 `std::string` 只能记住其中一个。
+- 在 `program.cpp:1464 indexRule(...)` 那一刻，单态律有 URI、泛型律没有。
+
+所以“索引按 URI 改键”不是一次改名，它要选一条路：预建实例（实例化时机前移）、多键懒填（查律顺序要改）、或把“声明写对”推广到全部律（head 即 URI）。**先数清第三种要改多少条**再选——14 行证据表里多数律的 lhs 已经是算子形式（`idx_take`/axis 归约/conversion/`append`/`add`/`mul`/`matmul` 实测等于节点 URI），真正“lhs 是普通函数调用”的也许只有少数几条。
+
+这条记在这里，是因为它和今天反复出现的同一件事同构：**一个字段叫“算子的 URI”，但它记的其实是“某个实例上读到的那个 URI”**；名字看起来是律的属性，实际是实例的属性。读的人按名字理解，就会像今天这样，在实现前一刻才被推翻。
+## “四后端全绿”与“fast 门绿”是两个数
+
+同一份 `comprehension` 计划今天量了两次：
+
+| 怎么跑 | `[SUMMARY]` | 读到的意思 |
+|---|---|---|
+| `-Backends nvm,fvm,jit,prl` | `total 113, pass 112, fail 0, skip 1` | 四个后端各跑一遍，逐字相同 |
+| 不加 `-Backends`（普通 fast 门，`default_backend = fvm`） | `pass 55, skip 58`，其中 **57 条 `back end not selected`** | 只有 fvm 真跑过 |
+
+所以“每个后端都回到绿”这句话，只有显式 `-Backends` 那一趟才作数；平时白拿的绿只证明 fvm。决策者定的口径（`D-1207-682`）：**不为此新增量具** —— 晋级在后端相关文件变动时本来就按 all 读全部后端（174/176 就是），新用例的其他后端在下一次全后端晋级里自然被读到；**只报告这个时间差**。
+## 生成物那两行的第三种措辞，以及它说清了一件旧措辞没说清的事
+
+今天见过三种：
+
+| 措辞 | 那一批 | 实际发生了什么 |
+|---|---|---|
+| `the batch changes no generator script; the generated-file step is skipped` + `regenerate on the host took 191.1 s (after one build)` | `701` 方案 2 | 检查那一步不跑，但**生成物照样在宿主重算**（要再建一次） |
+| `the generated-file step is skipped` + `regenerate on the host took 71.3 s` | 值表示三笔 | 同上，只是手上已有一棵按合并树建好的 install |
+| `not running the host half of the generated-file step (…): this batch changes nothing a build sees, so it was not built, and the entries whose generator needs the built compiler are left to the host` | `520 + 519` | **两半都不跑**，没有重算耗时 |
+
+第三条把前两条含混的地方说清了：**“没动构建看的东西 ⇒ 不建 ⇒ 宿主那半也不跑”**。前两条读到 `skipped` 时，重算其实跑了 71–191 秒；第三条读到这句话时，重算**一次都没有**。同一个词根（`skip`）落在两种完全不同的账上——这正是今天反复出现的那个坑：**读措辞之前先看它后面跟的是哪两行**。
+
+## 一条元层的洞（已报决策者）
+
+`520` 那批的 guards 只有 13 条，**`check-std-includes` 不在清单里** —— 那个 checker 是 520 自己带进树的（`scripts/check-std-includes.mjs` + 89 行自带测试），但 `guards.mjs` 不认识它，于是“批里看它是否仍绿”这件事**做不到**。合并位按规矩停下、自己手跑：`EXIT=0`、1565 个源文件、`fail 0`、1002.8 ms —— 然后写了一句：“判据绿，但绿是我手跑的、不是批判的。”
+
+这件事的形状值得记住：**新增一道检查时，也要让它进“谁会跑它”的清单**；否则它只在别人记得手跑的时候存在。
+## 批与晋级撞在同一个窗口：自愈是怎么发生的
+
+`521`（`594-guard-count`）起跑时基是 `124cde54d0`；跑到一半，`177` 的晋级记录笔（`3bc12c3338`，合并成 `8710c7fa4d`）推进了 integration。批没有失败，它自己说：
+
+```
+the tip moved from 124cde54d03c to 8710c7fa4d2a, the 2 new commit(s) touch no build input;
+after the re-merge it ran: reports-index.mjs --check; skipped: the generated-file step, test/tools/check-plan-fields.mjs, check of test/selection/coverage-table.json, …
+```
+
+于是这一批**批的树尖**（`717fc45102a7`）与**实际推上去的 tip**（`29a1835a8d`）不同 —— 后者是自愈后在真尖上重算的结果。今天第二次见“两行 tip 不同”（第一次是 S1 那批），两次都是同一形状：**窗口里插进来一笔不碰构建输入的提交**，批重做检查、跳过生成物那一步。
+
+读的人要注意的：`merged 1` 说的是合进来的车道数；**“两行 tip 不同”不是异常**，它说明这一批是在一个移动的尖上收口的。真正的异常是“批的树尖 != 推上去的 tip **且** 那两笔碰了构建输入”—— 那时才该停。
+
+## 177 晋级
+
+`develop` `b047645a4c` → `ed8fec02b9`：177 之后又有 48 笔进尖（自 176 起）。晋级记录以合并笔进 integration（`3bc12c3338` → `8710c7fa4d`），所以下一次批的基就是这个记录笔，而不是 177 判定的那个尖。
+## 177：“消失 18 条”不是一个数，三个数
+
+晋级 177（job `20261210-070504-ed8fec02`，起跑尖 `ed8fec02b9`，整树 fast、`-Reserved`、Release）：`pass 8033 / fail 114 / skip 76 / xfail 5 / crashed 0 / timedOut 0`，**新红 0**，消失 18。三行对照：
+
+| 晋级 | pass / fail |
+|---|---|
+| 172 | 7986 / 141 |
+| 175 | 7994 / 142 |
+| 176 | 8015 / 132 |
+| **177** | **8033 / 114** |
+
+消失的 18 条按性质分三档，**只有 10 条是行为被修好**：
+
+| 档 | 条数 | 出处 | 读法 |
+|---|---|---|---|
+| 真修好 | 10 | `5a6e60a8c8`“transpose: a step whose operator registers no gradient needs no law” | 176 的证言是 `expected exit 0, got exit 1`（求导缺 law 直接报错），这笔治的是根 |
+| 用例退役 | 4 | `f52015a49f`“the impl body cases under feat/opt retire” | 覆盖由 `impl.body_after_opt` 接手，删掉的是旧条目，**不是修好** |
+| 证言修正 | 4 | `e33fac13dc`“the held-graphs witness reads its body from the library” | witness 改了读法（从库里读 body），期望跟着变 |
+
+写法上的规矩：报点页里这三行必须并排出现。把 18 写成“修好 18 条”就是把“用例退役”和“证言修正”也算成修好了 —— 这正是今天一直在防的那类读数滑坡。
+## 两个新的镜像错误（今天下午各踩一次）
+
+- **“卡片自己引的 `file:line` 会过期”**：`C-1210-711` 的卡面引 `src/kernel/execute/pass.cpp:2734,2750`，车道在一棵**落后 111 笔**的树上核，得“未落地”；尖上那两行已不存在，而它描述的钩子形状（`registerKernelTimingProbe` 安装时登记、内核只遍历探测器表不问名字）**早在 `cd157c48ab` 就落了**（经 `5d0fa22628` 合入）。⇒ 核卡面之前先核“我读的是哪棵树”。
+- **“存在 ≠ 已落”**：`C-1210-574` 的 case 判读，车道按字符串命中（尖上也有 `ORDER begin`）当成“已落”；实际尖上那份是**故意必红的旧探针版**（打印 `begin i+1`、断言必须失败）。⇒ 判“已落”要看**同一份内容**，不是看同一个记号名。
+
+## 决策者裁的三件（`D-1207-686`）
+
+- **`dispatch-meta` 放行**，口径原话：“超时照旧判红（跑过时限就是红），只是‘离时限近’不再判红、记进行里——构建机上的计时本来就不当判据用，与‘预警要归因’一致。”
+- **`check-std-includes` 的假报**：`std::remove` 既在 `<algorithm>` 也在 `<cstdio>`；名字在多个头里都有时，**任一个被 include 到就算到达**。改 checker 这一处，`cpu_report.cpp:49` 作反例（保持原样）。
+- **`C-1210-719` 缺规则**：给 `unitcache.plan.toml` 补一条选它的规则，一行级。**实测成因**：该计划的 `case` 是 `test/tools/unitcache/main.cpp`，`test/cases` 下没有镜像目录 ⇒ **目录规则永远走不到**，必须补文件规则。
+
+## 一条量具形状的确认（`594` 的验收）
+
+`guard-count` **不是** `-Check` 名字表里的名字；合并位改用它表里有的三条点名跑（`effect-facts`/`node-kind-switch`/`program-holders`），读到各自的自印行 `guard-count: … 0`、`…-readings 6`、`… 0`（raw 也 0）、`… 14` —— **没有一条从 0 变非 0**，且三条都标 `report only / does not decide the run`。这正是 `594` 要的形状：报告行读 checker 自己的 `guard-count:` 行，而不是转抄句子。
+## 一次自己造成的写坏（15:57，已复原）
+
+用 PowerShell 批量改 `internal/backlog.md` 的几行时写成 `$l=[IO.File]::ReadAllLines(...)` 再 `$L = New-Object ArrayList`，然后 `foreach($x in $l)` —— **PowerShell 变量名不分大小写，`$l` 与 `$L` 是同一个变量**，于是遍历的是一个刚建好的空表，脚本把整份文件写成了 3 行。发现后：`git checkout <上一个提交> -- internal/backlog.md` 复原 5546 行；随后 `git reset --mixed <上一个提交>` 把这条坏提交从本地历史里摘掉（**文档枝未推远端，可以摘；已推的一律作新提交撤**），再改名变量重做，写成 5549 行、`porcelain 0`。
+
+⇒ 记两条：① **PowerShell 变量不分大小写**，同一作用域里 `$l`/`$L`、`$args`/`$Args` 都会互相覆盖；② 批量改长文件前先打印"读了多少行、要写多少行"，对不上就停 —— 这次的教训不是"小心"，是**没有先做那个对照**。
+## 待派队列（分支闸关着时的排队顺序）
+
+`lane/` 未合 43 条 > 20 ⇒ 不开新车道；下列活**有卡、有枝、没有车道**，闸一开或某条车道空出来就按此序派：
+
+1. `C-1210-554` 负轴统一（→ 2 依赖它） 2. `C-1210-555` softmax 轴 3. `C-1210-557` 注释里 308 处空协议写法 4. `C-1210-558` 诊断正文里的派工编号 5. `C-1210-562-stale-half-width-uris` 期望过期 6. `C-1210-596` `guard-count` 统一打印 7. `C-1210-566-dispatch-value` 分派值不值（`taskflow.cpp:1971-2008`） 8. `C-1210-720`–`727` 八条旧枝对应的卡（`bind-call-param` / `builtin-uri-protocol` / `clock-stream` / `cml-kind-sentinel` / `gate-doc-pass-forms` / `vjp-parity` / `counter-assertions` / 拼写对齐）
+
+**判**：前七条是“有主、有枝、落后 >100 笔”的，换底成本与收益要一起看 —— 换底后一次只接一件事，别把八条塞给一条车道。八条旧枝对应的卡**先不换底**：它们的枝都在 `lane/` 下、落后 100–350 笔，闸开时再按“最近一笔最值”排序。
+## `D-1207-687`：S2a 的删除依据两边其实一致（旧规格 vs 现行规格）
+
+车道交回时引“spec §5 的删除清单里没有 Local 端口这一项”，据此说口径要定；决策者裁：**现行规格**（`internal/work/release-0-3-0/streams-core-spec.cn.md`，`c52f1cd64e` 起）**§0.11** 列出局部资源端口的全部位置，**§5 第 297 行**就是删除项（端口组、草稿与冻结图上的端口、算子名、`validateRuntimeLocalPorts`、读者、测试遍与计划条目、用例），**§7 第 338 行**也写着删 0.11 ⇒ **删得对，不补行**；车道手里是**旧版规格**。
+
+⇒ 记一条口径：**车道引规格条款时，先核手里那份是不是现行版**（同一个文件在 `internal/work/` 里会随事项前进而改），否则“文档与施工不一致”会是假的不一致 —— 与“卡片引的 `file:line` 会过期”“读数是旧尖量的”是同一族错误。
+## 自愈的边界（今天四次实例之后的规矩写法）
+
+`merge-batch` 在“批跑到一半尖前进”时有两条路，**分界线是新增的那几笔碰不碰构建输入**：
+
+| 情形 | 工具原文 | 处置 |
+|---|---|---|
+| 新增提交**不碰**构建输入 | `the tip moved from <a> to <b>, the 2 new commit(s) touch no build input; after the re-merge it ran: …` | **自愈**：自动重跑并推成（今天两次：`570+697`、`521`） |
+| 新增提交**碰**构建输入 | `the tip moved from <a> to <b> and the new commits touch build inputs (<文件清单>); stopped before pushing, rebase the batch on the new tip` | **不自愈**：`stopped before pushing`，座位原子复位（`this batch is atomic: it was not taken apart and no lane was pushed on its own`），需在**新尖**上重起 |
+
+复位目标值得单记：`atomic: the seat: the seat is reset to <本批基>; nothing was left in it` —— **复位回到本批基，不追远端**，所以重起前必须自己 `git reset --hard origin/integration`，否则会拿旧尖再跑一次（今天 `522` 重起时差点这样）。
+
+推拒侧的原文是推送自己的：`! [rejected] HEAD -> integration (non-fast-forward)` / `error: failed to push some refs to 'github.com:OpenCML/Camel.git'`。
