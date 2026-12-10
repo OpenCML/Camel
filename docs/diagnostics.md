@@ -12420,15 +12420,7 @@ A body written in Camel is the operator's semantics, so what it does is what a c
 ```camel
 import rulesets.jvp
 import { jvp } from transforms
-
-#op(':op/div_d')
-func div_kernel(a: float, b: float) => float
-
-#impl(div_kernel)
-func t(a: float, b: float) => float sync {
-    println(b)
-    return a * a
-}
+import { impl_body_beyond as t } from impl_body
 
 func u(x: float) => float {
     return t(x, 2.0)

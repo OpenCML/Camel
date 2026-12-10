@@ -764,7 +764,7 @@ b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
 49409125540ca52e ok src/stdlib/rulesets/transpose.cml
-4ff6140d662b7610 ok src/stdlib/rulesets/vmap.cml
+5dd8c87a24b51c9f ok src/stdlib/rulesets/vmap.cml
 ed0d8e78c9b5b9bf no src/stdlib/tensor/signatures/tensor.cml
 e8f8a7dd6fa0eb20 ok src/stdlib/tiles/signatures/tiles.cml
 c64a18cd693951aa no src/stdlib/transforms/signatures/transforms.cml
@@ -1937,7 +1937,7 @@ cad029ab06f72d6e ok test/cases/compile/return_type/accepted.cml
 1cf31a310df8c93c ok test/cases/compile/return_type/string_as_int.cml
 96b8c6f6ffe53c22 ok test/cases/compile/return_type/tensor_shape.cml
 67e102a4fa162e80 ok test/cases/compile/rulesets/jvp_lift.cml
-b9701d2ce2c96672 ok test/cases/compile/rulesets/ruleset_index_bodies.cml
+84d5ad926e677cac ok test/cases/compile/rulesets/ruleset_index_bodies.cml
 3cdd87a9af38dc5d ok test/cases/compile/rulesets/ruleset_index_only.cml
 5aac6ff8fe8304e1 ok test/cases/compile/rulesets/rulesets.err_duplicate_head.cml
 d1b7297140212e26 ok test/cases/compile/rulesets/rulesets.err_duplicate_two_spellings.cml
