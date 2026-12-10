@@ -726,3 +726,14 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 ## 环境告警（第一次见）
 
 合并位的 `git merge-tree` stderr 带 `warning: unable to access 'D:/Projects/Camel/.git/config': Permission denied` —— 座位是主检出的工作树，git 找共享 config 时被拒。目前只是 warning，`merge-tree` 照常给 rc 与树；**若批里出现同类 warning 且读不到配置，第一嫌疑是它，那时停批报出来，不绕**。
+## 十一支落后过百的枝：七支存档删掉，四支还被老工作树占着
+
+`git cherry origin/integration <枝>` 逐个量过：**十一支都有未合内容**（`unmerged` 1–4 笔，少则 1 文件 1 行，多则 97 文件 1184/960），所以没有一支是“已经落尖忘了删”。处置按“存档后删”：
+
+- **存档并删掉（7）**：`554-negative-axis`、`555-softmax-axis`、`566-dispatch-value`（内容已由 `566-570-dispatch-prl` 落尖）、`D-1207-561-counter-assertions`、`autodiff-vjp-parity-table`、`release-0-3-0-bind-call-param`、`release-0-3-0-cml-kind-sentinel`。标签名 = `archive/<枝名>-<sha8>`，本地保留。
+- **只存档、枝留着（4）**：`558-diagnostic-numbering`、`596-exceptions-keys`、`try-exit-batch`、`694-rule-index-by-uri` —— `git branch -D` 被拒，因为它们**还被工作树占用**（`c520-tip-baseline`、`check-fifteen`、`env-ledger`/`slimming`、`ssa-tail2`）。这些工作树是旧车道留下的，里面可能还有未提交的东西，**不在这里强拆**；标签已打，枝留着不影响板。
+- **`557-old-protocol-comments` 已经不在**（今天早些时候存档删过），面板那条是旧读数 —— 又一次“面板晚于 git”。
+
+## 一个命名缺陷（我自己的）
+
+`lane/each-and-find-over-string`、`lane/each-and-race-over-map`、`lane/find-and-race-over-string` 三支**没有以事项编号开头**（铁律 30）。枝已排进合并队列，改名会动 pin 与合并位的记录，所以**这一轮不改名**，只把它们登记进事项的 `branches`；下一次这类活一律写 `lane/C-1210-<编号>-…`。
