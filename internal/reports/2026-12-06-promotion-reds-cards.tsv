@@ -460,3 +460,5 @@ trans.cpp	named_struct_types	C-1204-272
 trans.cpp	tensor_half	C-1204-272
 modules.autodiff_library_reverse	probe.avg_reverse.nvm	C-1210-810
 modules.autodiff_library_reverse	probe.max_reverse.nvm	C-1210-810
+compile.index_axis	probe.t317_axis_read	C-1210-835
+modules.autodiff_library_reverse	autodiff.slice_and_take_both_legs	C-1210-835
