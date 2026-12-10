@@ -1219,3 +1219,68 @@ C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `pre
 - **`C-1210-557`（std 注释里的旧协议拼写）**：我给的判据（`git grep -nE '[(".](op|io|…)/' -- src/stdlib | grep -v 'std:'`）**又被命中物的形态骗了** —— 它命中的 **535 行全是代码里的登记键**（`builtin.cpp` 481 处 `{"op/atoi", …}` 这类“只有路径、协议由表补”的写法），注释 0 处 ⇒ **这条判据永远不动**。可执行替代：**注释内核心旧拼写 396 → 1**（80 文件、525+/503−，机械自检“非注释改动行 = 0”），模块自己的命名空间 `test_support:op/…` 28 处不动。
 - **一处畸形不猜**：`transforms/rule_expand.cpp:336` 的 `` `:op/at od` `` 里是**空格**（应为一个下划线？还是两个词？），**改成什么都要靠猜** ⇒ 原样留着，在交回里写明“猜不出原文”。**留一处看得见的畸形，比造一处看不出的错好。**
 - **常例（今晚第三次同一个坑）**：**判据先问“它命中的是什么形态”，再问“它是不是 0”。**
+
+## 2026-12-10T14:05+08:00 lane-misc：交接
+
+- `branches` 里 12 条枝已删、有存档引用，改指存档名（旧 → 新）：
+  - `lane/C-1210-548-fvm-boundary` → `archive/C-1210-548-fvm-boundary-7ced4020`
+  - `lane/fixed-array-append-shape` → `archive/fixed-array-append-shape-dbc89b3c57`
+  - `lane/release-0-3-0-ruleset-pass-param` → `archive/release-0-3-0-ruleset-pass-param-7bead45200`
+  - `lane/release-0-3-0-control-region-one-reading` → `archive/release-0-3-0-control-region-one-reading-681def37dc`
+  - `lane/release-0-3-0-inline-cycle-reading` → `archive/release-0-3-0-inline-cycle-reading-9036618a1d`
+  - `lane/154-each-block-carried-slots` → `archive/154-each-block-carried-slots-50f2c6d05e`
+  - `lane/451-default-value-sees-the-module` → `archive/451-default-value-sees-the-module-0f08feb8e6`
+  - `lane/498-tiles-residency-closure` → `archive/498-tiles-residency-closure-9f78625fc5`
+  - `lane/499-json-print-depth` → `archive/499-json-print-depth-e317cc4c1d`
+  - `lane/500-capture-count-on-tip` → `archive/500-capture-count-on-tip-19c7663ce9`
+  - `lane/498-case-shape` → `archive/498-case-shape-74366b5bab`
+  - `lane/negative-axis-refused` → `archive/negative-axis-refused-e4856923a9`
+- `lane/C-1210-548-fvm-boundary` 存档前那 **5 笔 fvm/jit 边界开启的改动未落地**（存档名见上）。
+- 仍取不到、也没有存档引用的 18 条名字**原样留着**（删了就抹账）：`lane/389-pending-call-answer`、`dm/review-sup1-fs-read`、`lane/release-0-3-0-loop-slot-builder-2`、`lane/task-167`、`lane/prl-item-disposition`、`lane/308-fold-vs-runtime`、`lane/497-pre-registered-graph-on-tip`、`lane/506-core-operator-uri-cases`、`lane/release-0-3-0-child-cpu-three-platforms`、`lane/434-two-diffs`、`lane/release-0-3-0-prl-each-two-rounds`、`lane/498-runtime-shape-input-init`、`lane/release-0-3-0-tiles-shared-closure`、`lane/host-shape-metadata-reading`、`lane/misc-summary-tally-refile`、`lane/release-0-3-0-finite-range-interval`、`lane/C-1210-565-block-parallel-shape`、`lane/C-1210-569-heavy-scope-dispatch`
+
+## 2026-12-10T14:18+08:00 lane-misc：安排
+
+无归属枝登记：branches 加上今天无归属清单里归本事项的 4 条 —— "lane/C-1210-602-value-repr-v0"、"lane/release-0-3-0-clock-stream-planned-instants"、"lane/release-0-3-0-known-outside-six"、"lane/release-0-3-0-value-repr-count-reclaim"。
+
+## 2026-12-10T14:32+08:00 lane-misc：安排
+
+branches 加上 "lane/C-1210-701-held-graphs-rewrite"：卡片 701 的方案 1（held-graphs 见证从库里读体）在退场清单里，归本事项；原先记在 core-no-publish 的那一笔已摘掉（那不是同一个目标）。
+
+## 2026-12-10T14:51+08:00 lane-misc：交接
+
+`src/stdlib/std/profile/profile.cpp:105` 注释里那个旧名字（`camel::execute::pipelineAsksKernelTiming`）已由一条独立一笔改掉，只动注释、不涉语义；这里记一笔免得有人当它是遗留。
+
+## 2026-12-10T14:52+08:00 lane-misc：读数
+
+`node scripts/work.mjs` 的这一行里有 29 个名字报「不见」，逐个查过 `refs/heads`、`refs/tags` 与远端：**没有一条能改成现存名**。分三类：
+- `archive/` 打头的 11 条（`fixed-array-append-shape-dbc89b3c57`、`release-0-3-0-ruleset-pass-param-7bead45200`、`release-0-3-0-control-region-one-reading-681def37dc`、`release-0-3-0-inline-cycle-reading-9036618a1d`、`154-each-block-carried-slots-50f2c6d05e`、`451-default-value-sees-the-module-0f08feb8e6`、`498-tiles-residency-closure-9f78625fc5`、`499-json-print-depth-e317cc4c1d`、`500-capture-count-on-tip-19c7663ce9`、`498-case-shape-74366b5bab`、`negative-axis-refused-e4856923a9`）在本地是 **tag**；`work.mjs` 只解 `refs/heads`，所以永远显示不见 —— 这是元层的事（该工具要不要认 tag），账上保留名字不动。
+- 其余 18 条里 16 条是本仓已不存在的枝（既无同名 branch、也无含该名字的 tag，远端 `refs/heads/lane/*` 也已空）：账上保留名字作为唯一记录，不改成猜出来的相似名。
+- 两条像被改名（`C-1210-565-block-parallel-shape` ↔ 现存 `lane/C-1210-565-block-grain-shape`、`C-1210-569-heavy-scope-dispatch` ↔ 现存 `lane/C-1210-566-570-dispatch`），**但 tip sha 对不上、提不出改名证据**，所以照“不编”的口径没动，报给协调者判。
+
+## 2026-12-10T15:40+08:00 lead：下午的车道交回与落地（摘要）
+
+**落尖的批（integration 从 `9d72ccccb3` 一路到 `d6bc57db15`）**
+
+| 批 | 落点 | 读数要点 |
+|---|---|---|
+| `609` mask-in-grain + `fsh-dev` | `ed8fec02b9` | `merged 2`、`builds 1 / 71.9 s`、`moved-entries 8095 → 8096` |
+| `520 + 519` | `124cde54d0` | `builds 0`、`moved-entries 8096 → 8097`（`para.core/each_block_frame_carries_reads.one_thread`） |
+| `521` | `29a1835a8d`（自愈：177 的记录笔插进窗口） | `builds 0`、`moved-entries` 不动 |
+| `518` | `e854986609` | `builds 1 / 82.4 s`，`reach the build` 点名 `taskflow.cpp (build-input)` |
+| `524 + 523` | `d6bc57db15` | `builds 1 / 89.0 s`、`moved-entries 8097 → 8098`（`tools.unitcache/body_bytes_survive_a_write_and_a_read`） |
+| `522` libcamel-s2 | 重起中 | 首次被非快进推拒：窗口里 16 笔碰构建输入 ⇒ 工具不自愈、原子复位（正确行为） |
+
+**晋级**：177 完成并发布，`develop b047645a4c → ed8fec02b9`（48 笔）；`pass 8033 / fail 114 / crashed 0`，新红 0，消失 18 = **真修好 10（`5a6e60a8c8`）+ 用例退役 4（`f52015a49f`）+ 证言修正 4（`e33fac13dc`）**。三档必须分行写，合成“修好 18 条”就是读数滑坡。
+
+**车道交回**
+
+- `cmc-readback` S1：单位体字节格式（6 文件 `+743/−33`），写→读→再写逐字节相同（`b63e8788…b43e`），两套导入顺序下每个 callee 的（模块键, localId）恒等而程序号不同；`Hit` 仍不可达，`cache.hit` 断言未动。换底到当尖后同一轮重跑 `pass 6 / fail 0`。
+- `libcamel-s2` §1+§4：`.cmo` 平名回退（`dynamic.cpp:446-467`），`camel-pr` 接上 `phase_timer.h:65` 已声明的相位入口（此前根本没有 `--time-phases`，是接入不是新增开关）；10 个装载计划同名逐条零变化、两条新条目 PASS。
+- `witness` 探针：目标不变式（`contiguous`）零出现；挖到一条更硬的 —— **8 行程序、四后端、不跑优化遍**就 100% 复现 branch-arm 内部错误。决策者定为**前端该报编译错误**（`values.cn.md:32`，原则 3.6），检查器不动。
+- `enter-shape` `C-1210-715`：卡片两条前提都被推翻 —— `registry` 计划在尖上是 **7 红 / 15**（不是 1 条）；`verify_ops` 的 exit 1 来自三条 problem（`test_support.cml` 两处缺 `@example` + 异常表一条过期项），**不是** `split_transpose` 的函数类型（那落在“未比较”的统计里、只报告）。修三处后 `8 pass / 7 fail → 11 pass / 4 fail`，多条同因转绿。
+- `misc`：`C-1210-706` 其实早已落尖（四个钉子都是 `std:op/…`）；`check-std-includes` 那两处是**量具假报**（`std::remove` 一个名字跨三个头，按名字判不了）。
+- `slimming`：老枝清点（同一 pin 上分区），删 11 条已全在尖上的枝并全部先打 `archive/<枝名>-<sha8>`；`try-exit-batch` 换底成功（另起 `-rebased` 枝，4 笔全重放，唯一冲突按两侧并集解）。
+- `editview`：8 条无主老枝判词表（全部未被尖包含；1/4/7 直接进队列、3/6 换底去重、2 先核重叠、5 最大一档、8 需工具授权）。
+- `oper-shape-guard`：`C-1210-711` 已落地（`cd157c48ab` + `5c63519bc5`，经 `5d0fa22628` 合入）；上一轮判成“没落地”是因为卡片引的 `file:line` 取自**落后 111 笔**的树 —— **卡片自己引的行号也会过期**。
+
+**新增卡**：`C-1210-713`（嵌套重复与执行顺序）、`714`（each 体里给外面 var 赋值前端不报）、`715`（registry 三条 problem）、`716`（`check-operator-panic` 量具追不动）、`717`（`std::remove` 假报）、`718`（函数类型作为参数不可读，11 处，只报告）、`719`（`plan-selection` 缺规则：`unitcache.plan.toml` 无 case 路径选中）。**可关闭**：`703`、`705`、`706`、`708`。

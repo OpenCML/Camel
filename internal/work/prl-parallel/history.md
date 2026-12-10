@@ -697,3 +697,7 @@ db7d934528   10-21   0.666         66.6
 - 记录在案：untime.timed/timed.prl 已连续两次 
 otcomparable（143、144），晋级按名重读一次仍不可比 ⇒ 已写进 
 ot_judgeable_twice 记录并打印，**不做第三次豁免**。
+
+## 2026-12-10T14:18+08:00 lane-misc：安排
+
+无归属枝登记：branches 加上今天无归属清单里归本事项的 3 条 —— "lane/C-1208-348-each-linear-says-why"、"lane/C-1210-565-block-grain-shape"、"lane/C-1210-566-570-dispatch"。
