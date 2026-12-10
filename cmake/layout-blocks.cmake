@@ -31,6 +31,7 @@ set(CAMEL_LAYOUT_BLOCKS
     kernel_facts
     kernel_graph
     kernel_runtime
+    kernel_builtin
     parse
     compile
     lib_std
@@ -82,6 +83,11 @@ set(CAMEL_LAYOUT_BLOCK_kernel_runtime_ROOTS
     ${PROJECT_SOURCE_DIR}/src/kernel
     ${PROJECT_SOURCE_DIR}/src/kernel/runtime
 )
+set(CAMEL_LAYOUT_BLOCK_kernel_builtin_ROOTS
+    ${PROJECT_SOURCE_DIR}/.
+    ${PROJECT_SOURCE_DIR}/src/kernel
+    ${PROJECT_SOURCE_DIR}/src/kernel/builtin
+)
 set(CAMEL_LAYOUT_BLOCK_parse_ROOTS
     ${PROJECT_SOURCE_DIR}/.
     ${PROJECT_SOURCE_DIR}/src/parse/include
@@ -95,7 +101,6 @@ set(CAMEL_LAYOUT_BLOCK_compile_ROOTS
 )
 set(CAMEL_LAYOUT_BLOCK_lib_std_ROOTS
     ${PROJECT_SOURCE_DIR}/src/stdlib/std
-    ${PROJECT_SOURCE_DIR}/src/stdlib/std/builtin
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/include
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/cml
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/cml/include
@@ -203,6 +208,7 @@ set(CAMEL_LAYOUT_CATCHALL_ROOTS
     ${PROJECT_SOURCE_DIR}/include
     ${PROJECT_SOURCE_DIR}/src/kernel
     ${PROJECT_SOURCE_DIR}/src/kernel/abi
+    ${PROJECT_SOURCE_DIR}/src/kernel/builtin
     ${PROJECT_SOURCE_DIR}/src/kernel/core
     ${PROJECT_SOURCE_DIR}/src/kernel/diagnostics
     ${PROJECT_SOURCE_DIR}/src/kernel/execute
@@ -251,7 +257,6 @@ set(CAMEL_LAYOUT_CATCHALL_ROOTS
     ${PROJECT_SOURCE_DIR}/src/stdlib/state
     ${PROJECT_SOURCE_DIR}/src/stdlib/statistics
     ${PROJECT_SOURCE_DIR}/src/stdlib/std
-    ${PROJECT_SOURCE_DIR}/src/stdlib/std/builtin
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/include
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/cml
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/cml/include
@@ -373,6 +378,12 @@ function(camel_layout_add_blocks)
             )
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
         endif()
+        if(_block STREQUAL "kernel_builtin")
+            file(GLOB_RECURSE _sources CONFIGURE_DEPENDS
+                "${PROJECT_SOURCE_DIR}/src/kernel/builtin/*.cpp"
+            )
+            list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
+        endif()
         if(_block STREQUAL "parse")
             file(GLOB_RECURSE _sources CONFIGURE_DEPENDS
                 "${PROJECT_SOURCE_DIR}/src/parse/include/camel/parse/*.cpp"
@@ -394,7 +405,6 @@ function(camel_layout_add_blocks)
                 # The block's own directory: this is where its installation entry lives
                 # (src/stdlib/std/install.cpp), and the globs below name subdirectories only.
                 "${PROJECT_SOURCE_DIR}/src/stdlib/std/*.cpp"
-                "${PROJECT_SOURCE_DIR}/src/stdlib/std/builtin/*.cpp"
                 "${PROJECT_SOURCE_DIR}/src/stdlib/std/cml/*.cpp"
                 "${PROJECT_SOURCE_DIR}/src/stdlib/std/cml/include/camel/passes/trans/cml/*.cpp"
                 "${PROJECT_SOURCE_DIR}/src/stdlib/std/cpp/*.cpp"

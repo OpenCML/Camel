@@ -15,8 +15,6 @@
 
 #include "camel/execute/pass/detail/graph_caller.h"
 
-#include "camel/core/context/context.h"
-
 #include "camel/facts/facts.h"
 
 namespace camel::graph_callers {
@@ -25,25 +23,6 @@ namespace camel::graph_callers {
 ::camel::execute::detail::GraphCaller camelGraphCaller_callOnReferenceExecutor(); // src/stdlib/std/nvm/nodevm.cpp
 
 } // namespace camel::graph_callers
-
-namespace camel::executor_factories {
-
-// The function each CAMEL_EXECUTOR_FACTORY of this table defines: it registers its protocol on the
-// context it is handed.
-void camelExecutorFactory_array(::camel::core::context::context_ptr_t ctx); // src/stdlib/std/builtin/modules/globals.cpp
-
-} // namespace camel::executor_factories
-
-namespace camel::builtin_modules {
-
-// The function each CAMEL_BUILTIN_MODULE of this table defines: it fills the kernel's table of
-// built-in modules with its protocol.
-void camelBuiltinModule_globals(); // src/stdlib/std/builtin/modules/factories.cpp
-#ifndef NDEBUG
-void camelBuiltinModule_profiler(); // src/stdlib/std/builtin/modules/factories.cpp
-#endif
-
-} // namespace camel::builtin_modules
 
 namespace camel::pass_call_operators {
 
@@ -67,22 +46,6 @@ constexpr ::std::size_t graphCallerCount() { return 1; }
 /// Hands over, in one call, every graph caller this table carries, and returns how many that was.
 /// Called from camel_install_std(); nothing here registers while the library loads.
 ::std::size_t installGraphCallers();
-
-/// The number of executor factories this table carries.
-constexpr ::std::size_t executorFactoryCount() { return 1; }
-
-/// Registers, on `ctx`, every executor factory this table carries, and returns how many that was.
-/// Called from camel_install_std(); nothing here registers while the library loads.
-::std::size_t installExecutorFactories(const ::camel::core::context::context_ptr_t &ctx);
-
-/// The number of built-in module factories this table carries.
-/// A factory the source writes under `#ifndef NDEBUG` is carried in a debug build only, so a
-/// release build registers one fewer than this counts.
-constexpr ::std::size_t builtinModuleFactoryCount() { return 2; }
-
-/// Fills the kernel's table of built-in modules with every factory this table carries, and returns
-/// how many that was. Called from camel_install_std(); nothing here registers while the library loads.
-::std::size_t installBuiltinModuleFactories();
 
 /// The number of pass call operators this table carries.
 constexpr ::std::size_t passCallOperatorCount() { return 1; }

@@ -73,13 +73,13 @@
             "check": "node scripts/gen-registrations.mjs --check",
             "from": "the CAMEL_PASS_KERNEL macros under src/stdlib/rewrite"
         },        {
-            "file": "src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.h",
+            "file": "src/stdlib/std/pass_kernels.std_module.generated.h",
             "regenerate": "node scripts/generate-pass-kernel-registry.mjs",
             "check": "node scripts/generate-pass-kernel-registry.mjs --check",
             "from": "the CAMEL_PASS_KERNEL macros under src/stdlib/std"
         },
         {
-            "file": "src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.cpp",
+            "file": "src/stdlib/std/pass_kernels.std_module.generated.cpp",
             "regenerate": "node scripts/generate-pass-kernel-registry.mjs",
             "check": "node scripts/generate-pass-kernel-registry.mjs --check",
             "from": "the CAMEL_PASS_KERNEL macros under src/stdlib/std"

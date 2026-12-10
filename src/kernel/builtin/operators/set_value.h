@@ -21,8 +21,8 @@ slot_t __builtin__set_field__(ArgsView &with, ArgsView &norm, camel::core::conte
 /// `set_index(array, index, value)`: a new array with the element at `index` replaced. Pure.
 slot_t __builtin__set_index__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 /// The in-place form of :op/set_index: the array may be written and is returned.
-slot_t __builtin__set_index_in_place__(
-    ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t
+__builtin__set_index_in_place__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 
 /// The operator group of the three operators, exported by the core module (globals.cpp).
 std::vector<oper_group_ptr_t> getSetValueOperatorGroups();

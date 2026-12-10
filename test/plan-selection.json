@@ -480,7 +480,7 @@
         },
         {
             "comment": "The rest of src/: the built-in operators and their semantic tables (src/builtin) are the core every module plan runs on, so feat/modules is included; the services, profiler helpers and utilities are reached through the compiler and the runtime. The specific rules above stay narrower.",
-            "paths": ["src/kernel/", "src/stdlib/std/builtin/"],
+            "paths": ["src/kernel/"],
             "plans": ["smoke", "feat/compile", "feat/trans", "feat/linear", "feat/modules"]
         },
         {

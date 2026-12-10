@@ -38,9 +38,9 @@
 #include "camel/core/rtdata.h"
 #include "camel/core/rtdata/half.h"
 #include "camel/core/type.h"
-#include "camel/utils/type.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/utils/type.h"
 
 #include <cstdint>
 

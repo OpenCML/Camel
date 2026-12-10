@@ -28,7 +28,7 @@
  * A rule about **files**, written down rather than a list of paths kept in step by hand. A file is a
  * definition or a registry, and its URI literals are not findings, when
  *
- *   1. it sits under `src/stdlib/std/builtin/` -- the built-in operators' definitions, the executors
+ *   1. it sits under `src/kernel/builtin/` -- the built-in operators' definitions, the executors
  *      that run them, and the module registries that fill the table with them;
  *   2. it is `src/kernel/core/operator_table.cpp` or `src/kernel/core/operator_names.cpp`;
  *   3. it is `src/kernel/include/camel/core/operator_table.h` or `.../operator_names.h`;
@@ -88,7 +88,7 @@ const HOME_FILES = new Set([
 const HOME_NAME = /(?:traits|registry)/i
 
 /** The one directory whose whole tree is a definition: the built-in operators and their executors. */
-const HOME_TREE = 'src/stdlib/std/builtin/'
+const HOME_TREE = 'src/kernel/builtin/'
 
 /** Replaces `#include` lines with spaces: a header path is not an operator name. */
 export function stripIncludes(text) {

@@ -96,26 +96,28 @@ export function macrosUnder(dir) {
     return owners
 }
 
-/// The two block tables. Their file names are not derivable: the kernel's table sits where the
-/// kernel's install entry can include it, and the std block's where `camel_install_std` can. An
-/// install entry walks its own table, so the std kernels are not filed by a module's load entry.
+/// The pass-kernel tables of the blocks. Each block declares its own under `tables.passKernels` in
+/// `cmake/components.json`: the root its sources live under, the two generated files (their names are
+/// not derivable -- a block's table sits where the entry that walks it can include it) and that
+/// entry. An install entry walks its own table, so a block's kernels are not filed by a module's load
+/// entry. A block that declares none keeps its pass kernels where its sources are written them: the
+/// module tables carry them instead.
 function componentTables(table) {
-    return [
-        {
-            id: 'kernel',
-            root: 'src/kernel',
-            header: 'src/kernel/include/camel/execute/pass_kernels.kernel.generated.h',
-            source: 'src/kernel/execute/pass_kernels.kernel.generated.cpp',
-            called: 'camel_install_kernel()',
-        },
-        {
-            id: 'std_module',
-            root: 'src/stdlib/std',
-            header: 'src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.h',
-            source: 'src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.cpp',
-            called: 'camel_install_std()',
-        },
-    ].filter((t) => fs.existsSync(path.join(ROOT, t.root)))
+    const tables = []
+    for (const component of table.components ?? []) {
+        const declared = component.tables?.passKernels
+        if (!declared) continue
+        const root = declared.root ?? component.dirs?.[0]
+        if (!root || !fs.existsSync(path.join(ROOT, root))) continue
+        tables.push({
+            id: declared.id ?? component.name,
+            root,
+            header: declared.header,
+            source: declared.source,
+            called: declared.called,
+        })
+    }
+    return tables
 }
 
 /// Every module root's immediate subdirectories, minus the blocks' own directories, whose sources
@@ -295,36 +297,23 @@ export function builtinModulesUnder(dir) {
     return found
 }
 
-/// Where a block's registration table sits when the block's own root is not an include root. The
-/// kernel's table is reached as `camel/registrations.kernel.generated.h` from the block's install
-/// entry, so it lives under the block's include tree and carries the name the block's other generated
-/// table carries (`pass_kernels.kernel.generated.h`) rather than the module convention
-/// `registrations.gen.*`: a bare `registrations.gen.h` would also resolve, under
-/// `CAMEL_LAYOUT_TRANSITIONAL`, through another block's include root.
-const BLOCK_TABLE_PATHS = {
-    kernel: {
-        header: 'src/kernel/include/camel/registrations.kernel.generated.h',
-        source: null,
-        // The kernel has three entries (design 3.6) and this table belongs to the second: the kinds of
-        // fact a pass, an analysis or `camel inspect --facts` reads are installed by the analysis
-        // entry, not by `camel_install_kernel()`, which a closed program calls and which must not
-        // pull the facts block in.
-        called: 'camel_install_kernel_analysis()',
-    },
-}
-
 /// The units that carry a `registrations.gen.*` table (design 3.6): every block and every module
 /// whose sources write a registration kind no pass-kernel table carries -- the graph caller, the
 /// executor factory and the built-in module factory today. A block has to have one directory to put
 /// the file at its root: `compiler` is two (`src/parse` and `src/compile`), so it carries no table
 /// until a block root is written down for it.
+///
+/// A block whose table is not at its root says so under `tables.registrations` in
+/// `cmake/components.json` -- the header it is included as, the source when it has one, and the entry
+/// that walks it. A block that declares nothing keeps the module convention (`registrations.gen.*` at
+/// its root), which is what `std` does.
 export function registrationUnits(table) {
     const units = []
     const componentDirs = (table.components ?? []).map((c) => c.dirs?.[0]).filter(Boolean)
     for (const component of table.components ?? []) {
         const dir = component.dirs?.length === 1 ? component.dirs[0] : null
         if (!dir || !fs.existsSync(path.join(ROOT, dir))) continue
-        const paths = BLOCK_TABLE_PATHS[component.name] ?? null
+        const paths = component.tables?.registrations ?? null
         const unit = registrationUnitOf(
             dir,
             component.name,

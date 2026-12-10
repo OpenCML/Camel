@@ -70,12 +70,11 @@ bool kernelInstalled() { return ::camel::runtime::detail::isKernelInstalled(); }
 
 extern "C" void camel_install_kernel() { ::camel::runtime::detail::installKernelTable(); }
 
-// The kernel's other two entries (design 3.6): one filled, one still waiting for its registrations.
+// The kernel's other two entries (design 3.6).
 //
-//   camel_install_builtin         the executors behind the `""` and `array` protocols, the builtin
-//                                 modules the prelude needs and the debug build's `profiler`.
-//                                 `camel_install_std()` installs them today; they move wholesale
-//                                 when `src/kernel/builtin` lands.
+//   camel_install_builtin         defined in `src/kernel/builtin/install.cpp`: the builtin block
+//                                 owns the registrations it installs, the way `camel_install_std`
+//                                 is defined by the block that carries `std`'s.
 //   camel_install_kernel_analysis the kinds of fact this block defines (`core.shape`,
 //                                 `core.permissions`, `core.instance`, `core.reorder`,
 //                                 `core.arrangeable` and the control-region kind). They were
@@ -84,8 +83,6 @@ extern "C" void camel_install_kernel() { ::camel::runtime::detail::installKernel
 //                                 the table is walked here instead, so `registeredKinds` names
 //                                 every kind this block carries as soon as the analysis entry is
 //                                 installed.
-extern "C" void camel_install_builtin() {}
-
 extern "C" void camel_install_kernel_analysis() {
     ::camel::runtime::detail::installKernelAnalysis();
 }

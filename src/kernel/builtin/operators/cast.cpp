@@ -318,21 +318,22 @@ slot_t __cast_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
     camel::core::type::Type *source = norm.type(0);
     GUARD(target != nullptr, "a conversion must state the type it produces.");
     GUARD(source != nullptr, "a conversion must state the type of its operand.");
-    // A conversion the **program** wrote is a value check, and the check is the type's own: every kind
-    // of target that states an `Unsafe` pair also states how to read the value -- an array checks
-    // its element type and shape, a set or a map checks the values it holds (`castSlotFrom` of the
-    // type) -- and the fault it raises where the value does not fit is the one the declaration
-    // promised. So this kernel asks no safety table of its own and hands the value to the type.
+    // A conversion the **program** wrote is a value check, and the check is the type's own: every
+    // kind of target that states an `Unsafe` pair also states how to read the value -- an array
+    // checks its element type and shape, a set or a map checks the values it holds (`castSlotFrom`
+    // of the type) -- and the fault it raises where the value does not fit is the one the
+    // declaration promised. So this kernel asks no safety table of its own and hands the value to
+    // the type.
     //
     // It used to ask one: a pair the table does not call `Safe` raised
     // `InvalidArgument` here instead of reaching `castSlotFrom`. That is measurably wrong for the
-    // pairs above -- an empty `[]` becoming a `Set<int>` and an `f32[...]` whose shape is only known
-    // when it runs becoming an `f32[6]` are both `Unsafe` and both conversions the language
+    // pairs above -- an empty `[]` becoming a `Set<int>` and an `f32[...]` whose shape is only
+    // known when it runs becoming an `f32[6]` are both `Unsafe` and both conversions the language
     // performs, and the rule refused 77 of them across `compile.collections` and
     // `compile.extent_expressions`. What that commit was after is a pair the type layer refuses
     // outright, and no program reaches one through `as` or `cast`: a pair with no conversion is
-    // refused where the program is read (`DynamicCastForbidden`), and a primitive pair is refused by
-    // the graph's own edge check.
+    // refused where the program is read (`DynamicCastForbidden`), and a primitive pair is refused
+    // by the graph's own edge check.
     return target->castSlotFrom(norm.slot(0), source);
 }
 

@@ -31,7 +31,8 @@ template <typename Half> float operand(ArgsView &norm, size_t index) {
 }
 
 /// A binary operation: widen both operands, compute in f32, round once into the element type.
-template <typename Half> slot_t binary(ArgsView &norm, const std::function<float(float, float)> &op) {
+template <typename Half>
+slot_t binary(ArgsView &norm, const std::function<float(float, float)> &op) {
     return halfFromFloat<Half>(op(operand<Half>(norm, 0), operand<Half>(norm, 1)));
 }
 
@@ -44,9 +45,9 @@ slot_t comparison(ArgsView &norm, const std::function<bool(float, float)> &op) {
 /// gives is the version of the variable: the cell itself, holding what was written.
 template <typename Half>
 slot_t assign(ArgsView &norm, const std::function<float(float, float)> &op) {
-    Tuple *cell = variableOf(norm);
-    const float lhs = halfToFloat<Half>(cell->get<slot_t>(0));
-    const float rhs = operand<Half>(norm, 1);
+    Tuple *cell         = variableOf(norm);
+    const float lhs     = halfToFloat<Half>(cell->get<slot_t>(0));
+    const float rhs     = operand<Half>(norm, 1);
     const slot_t result = halfFromFloat<Half>(op(lhs, rhs));
     cell->set<slot_t>(0, result);
     return toSlot(cell);
