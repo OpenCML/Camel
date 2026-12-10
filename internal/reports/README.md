@@ -5,10 +5,11 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：5 页（`<日期>-<主题>.cn.md`）
+## 索引：6 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-12-10 | [`2026-12-10-value-repr-allocation.cn`](2026-12-10-value-repr-allocation.cn.md) — 值表示的分配计数（V1 前后并排） |
 | 2026-12-08 | [`2026-12-08-array-reduction-counts-replacement.cn`](2026-12-08-array-reduction-counts-replacement.cn.md) — `array_reduction_kernels` 的 50 / 1：测的是什么，删 `:mark/*_arr` 之后从哪读 |
 | 2026-12-08 | [`2026-12-08-prl-each-two-spellings-inventory.cn`](2026-12-08-prl-each-two-spellings-inventory.cn.md) — two-spellings（B7 ④）依赖清单：`unordered_foreach`、`unordered_reduce`、`:mark/*_arr` |
 | 2026-12-08 | [`2026-12-08-promotion-152.cn`](2026-12-08-promotion-152.cn.md) — 晋级 152：`e6cbbdcfbc` 发布，新增红 0 |
