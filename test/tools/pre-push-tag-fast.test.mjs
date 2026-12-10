@@ -113,7 +113,7 @@ try {
     check(
         'the two commit-reading checks say it too',
         linesOf(created.out).includes(`process-traces: refs/tags/promotion/154 adds no commit; nothing judged`) &&
-            linesOf(created.out).includes(`moved-entries: refs/tags/promotion/154 adds no commit; nothing judged`),
+            linesOf(created.out).includes(`moved-entries: refs/tags/promotion/154 adds no commit; nothing listed`),
         created.out,
     )
     check('the push is done in well under a second', created.seconds < 5, `${created.seconds}s`)
