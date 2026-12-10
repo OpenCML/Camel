@@ -7,6 +7,8 @@
 #include <memory>
 #include <vector>
 
+#include "camel/core/rtdata/stream.h"
+
 namespace camel::execute {
 
 /// One consumption of a stream's recipe: a run of that recipe that has started, and that may have
@@ -27,6 +29,42 @@ class StreamActivity {
     virtual void resume() = 0;
     /// Whether the run has reached the end of what it produces.
     virtual bool done() const = 0;
+};
+
+/// One consumption of a `Sequence` recipe: the recipe, and where *this* consumption has read up
+/// to. The position is here and not in the value (design principles 5.4, "consuming a stream twice
+/// runs it twice"): a value consumed by two `for`s is read twice, each time from the beginning, and
+/// a copy of the value starts nothing (streams-core-spec, `SequenceStream`).
+///
+/// The elements are already there, so a pull is one index and the move past it: nothing is
+/// executed and nothing is allocated. Reading the element at the index is the consumer's work (the
+/// array or a range knows how to hand one out from the recipe's sequence at that position).
+class SequenceActivity final : public StreamActivity {
+  public:
+    explicit SequenceActivity(Stream *recipe) : recipe_(recipe) {}
+
+    /// The index this pull is for, and the move past it. False when this consumption has read
+    /// everything: a pull after the end answers nothing more.
+    bool nextIndex(std::size_t &index) {
+        if (index_ >= recipe_->count()) {
+            return false;
+        }
+        index = index_;
+        ++index_;
+        return true;
+    }
+    /// The common protocol's "go on": for a sequence that is one position, and the element that
+    /// position holds is read by whoever pulls (nextIndex).
+    void resume() override {
+        if (index_ < recipe_->count()) {
+            ++index_;
+        }
+    }
+    bool done() const override { return index_ >= recipe_->count(); }
+
+  private:
+    Stream *recipe_;
+    std::size_t index_ = 0;
 };
 
 /// The activities one run holds. A value is a recipe and an activation belongs to the place that
