@@ -345,6 +345,11 @@
             "plans": ["feat/linear/backend_differential.plan.toml", "smoke", "feat/consistency/runner.plan.toml"]
         },
         {
+            "comment": "The unit cache's self-check tool (`test/tools/unitcache/main.cpp`, run as `camel-unitcache --self-check` by `feat/tools/unitcache.plan.toml`). The plan's `case` is the tool itself and the corpus has no mirror of it under test/cases, so no directory rule reaches this plan: measured 2026-12-10, the runner self-test reported it among the plans no case path selects, which is a plan `--changed` can never run. The directory holds that tool and its CMakeLists only, so the rule names the directory and reads the plan as a whole -- its one entry is a 20 s self-check of exactly this file. This rule comes before the general test/tools rule below, which it replaces for this path.",
+            "paths": ["test/tools/unitcache/"],
+            "plans": ["feat/tools/unitcache.plan.toml"]
+        },
+        {
             "comment": "The other test harnesses (cppexec, parsecheck, jitcov, gcbench, ...): no plan tests a harness directly, and naming the plan that invokes one would mean naming most of feat/. The smallest honest check is smoke plus the runner plan, which is what a harness change can break first. The specific debugger and LSP clients above are narrower because their plans own them. Three plans that run a harness file of their own are named by ownership (`ownCases`), so their own case reaches them and nothing else in this directory does: `feat/compile/cpp_timed` (test/tools/cpp_timed.py), `feat/modules/install_diag` (test/tools/installcheck/install_diag.py) and `feat/opt/commit_fault_shapes` (test/tools/faultshapes/...).",
             "paths": ["test/tools/"],
             "plans": ["smoke", "feat/consistency/runner.plan.toml", "feat/tools/plan_launch.plan.toml", "feat/trans/source_spelling.plan.toml", "feat/docs_headers.plan.toml", { "plan": "feat/compile/cpp_timed.plan.toml", "ownCases": true }, { "plan": "feat/modules/install_diag.plan.toml", "ownCases": true }, { "plan": "feat/opt/commit_fault_shapes.plan.toml", "ownCases": true }]
