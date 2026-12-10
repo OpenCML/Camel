@@ -1377,8 +1377,10 @@ export func filter::<T>(xs: T[]) => T[] when is_array::<T[]>() {
 /// The element of `xs` that position `i` takes: the element itself when `xs` holds one, the `i`th one
 /// otherwise. One value standing for a whole array is the same value at every position -- the reading
 /// an elementwise operator makes of an operand of one row -- and `select` is the one array function
-/// whose arms are written by a transform, so the reading is written here once.
-/// @example one_row([2.0], 1)    // 2.0
+/// whose arms are written by a transform, so the reading is written here once. It is private to the
+/// prelude, which is why its reading is a sentence here rather than an `@example`: an example is
+/// compiled outside this file and can name only the prelude's exported declarations. The reading
+/// of `one_row([2.0], 1)` is `2.0`.
 func one_row::<T>(xs: T[], i: int) => T {
     return if len(xs) == 1 then xs[0] else xs[i]
 }

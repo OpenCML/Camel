@@ -176,8 +176,9 @@ nvm 是参考实现，先做；其余后端见 2.10。
 ### 2.2 活动与拉取协议
 
 - 一次消费（一个消费者 `LOOP`/`EACH` 开始遍历）从配方开出一个**活动**；扇出时各开各的（2.6）。
-- 拉取：`PullResult next(Activation&)`，三种回答：`Element(slot)`、`End`、`Fault(…)`（故障是值落地之前，`Fault` 就是今天那样抛 C++ 异常）；另有 `Pending`（这次拿不到，但流没完），只在 `each … by` 的路由（2.9）用到。
-- 共享代码放在 `src/stdlib/std/exec/`（`include/camel/execute/stream_runtime.h` 与 `stream_runtime.cpp`）：配方的创建、活动的开关、`SequenceStream` 的拉取（下标加一）；`RegionStream` 的拉取调用后端提供的"恢复"（2.3），后端不提供时用 nvm 安装的参考实现（与 `graphCaller` 同一种安装方式，`nodevm.cpp:1173-1202`）。
+- 值只是配方（`Stream`，`Sequence` 与 `Region` 两种形，`src/kernel/include/camel/core/rtdata/stream.h`），不持任何"已经开始"的状态；这一次消费走到哪里由活动（`StreamActivity`，`src/stdlib/std/exec/include/camel/execute/stream_runtime.h`）持有。同一个值被两个消费者各消费一次，就是两个活动、各从头走一遍。
+- 拉取是活动上的一次"接着走"，回答三种之一：一个元素、结束（`End`）、`Pending`（这次拿不到但流没完，只在 `each … by` 的路由（2.9）用到）。故障是值落地之前的事，就是今天那样抛 C++ 异常，不另设回答。
+- 共享代码放在 `src/stdlib/std/exec/`（`stream_runtime.h` 与 `stream_runtime.cpp`）：活动的开关与 `Sequence` 形的活动（持下标，拉取即下标加一、读出那个元素）；`Region` 形的活动调用后端提供的"恢复"（2.3），后端不提供时用 nvm 安装的参考实现（与 `graphCaller` 同一种安装方式，`nodevm.cpp:1173-1202`）。
 - 消费者一侧放进 `loop_frame.h`：`loopBegin` 对流迭代空间开活动、存到 `ExecLoop` 新增的游标槽；`loopTest` 拉取，`End` 就结束循环，`Element` 绑到这一轮的元素端口；循环结束、出故障或被放弃时关掉活动（`giveBackOpenLoopsOfEveryFrame` 一并关）。nvm、prl、fvm 都经 `stepLoops`/`LBEG-LTST-LEND` 读同一份 `ExecLoop`，所以消费者一侧三个后端一次就有。
 
 ### 2.3 可暂停的区域帧（nvm）
