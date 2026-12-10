@@ -670,6 +670,136 @@ function readCorpora(root) {
     return dirs
 }
 
+// What a case *asserts* about a diagnostic does not all live in the plan entry that runs it. Four
+// more places hold it, and each is read here through the file the case names:
+//
+//   - a snapshot's golden file, named by `golden = "..."` and compared byte for byte
+//     (`snapshot_compare = "text_exact"`), so a rendered name in it is required of the run;
+//   - the cpp harness's expected output (`test/tools/cppexec/expect.txt`), against which every
+//     program the harness runs is compared;
+//   - a case script under `test/cases` -- `.mjs`, `.js` or `.py` -- whose assertions are
+//     `assert name in output` or `stderr.includes(name)`: the text it reads is the report;
+//   - a plan's `expect_output_contains` / `expect_stderr_contains` / `expect_stdout_contains`
+//     needles and the strings a `verify_script` reads, both of which pass only when the run
+//     produced the words.
+//
+// What stays out is the prose: a `desc`, a comment, and an `expect_..._not_contains` list, whose
+// name must be *absent* and is therefore the opposite of an assertion.
+function stripAbsenceLists(text) {
+    const marker = /expect_[a-z_]*not_contains\s*=\s*\[/g
+    let out = ''
+    let last = 0
+    for (let match = marker.exec(text); match; match = marker.exec(text)) {
+        out += text.slice(last, match.index)
+        let depth = 1
+        let index = marker.lastIndex
+        let quote = null
+        for (; index < text.length; index++) {
+            const char = text[index]
+            if (quote) {
+                if (char === '\\') index++
+                else if (char === quote) quote = null
+                continue
+            }
+            if (char === '"' || char === "'") quote = char
+            else if (char === '[') depth++
+            else if (char === ']') {
+                depth--
+                if (depth === 0) {
+                    index++
+                    break
+                }
+            }
+        }
+        last = index
+        marker.lastIndex = index
+    }
+    return out + text.slice(last)
+}
+
+// The text of a file with the parts that only talk *about* a diagnostic taken out. A plan's `desc`
+// is prose about the case, not something the case does; a comment is the same. An absence list goes
+// too (see `stripAbsenceLists`).
+function assertionText(text, file) {
+    if (file.endsWith('.toml')) {
+        return stripAbsenceLists(
+            text
+                .replace(/^\s*#.*$/gm, '')
+                .replace(/desc\s*=\s*"""[\s\S]*?"""/g, '')
+                .replace(/^\s*desc\s*=.*$/gm, '')
+        )
+    }
+    if (/\.(mjs|js)$/.test(file)) {
+        return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    }
+    if (file.endsWith('.py')) {
+        return text.replace(/"""[\s\S]*?"""/g, '').replace(/^\s*#.*$/gm, '')
+    }
+    return text
+}
+
+// A section-qualified name and a number, read as whole words so a longer identifier or number that
+// happens to contain them is not read as a mention. Both are normalised the way the registry spells
+// them, so `code=0x30001F6` and `code=0x030001F6` are the same number.
+function mentionsIn(text, out) {
+    for (const match of text.matchAll(/\b(Internal|Lexical|Syntax|Semantic|Runtime)Diag::([A-Za-z_]\w*)/g)) {
+        out.add(`${match[1]}Diag::${match[2]}`)
+    }
+    // The number a report prints: `code=0x030001F6` in a needle, `expect_diagnostic_code = "0x…"`
+    // in a plan entry, `.code === '0x…'` in a `verify_script`. Normalised so the spelling of the
+    // leading zeros does not decide whether two texts name the same code. No word boundary before
+    // `code`: `expect_diagnostic_code` ends in `code` and `_` is a word character, so `\bcode` would
+    // not see it.
+    for (const match of text.matchAll(/(?:expect_diagnostic_code|\b\.?code)\s*(?:={1,3}|:)\s*["']?(0[xX][0-9A-Fa-f]{1,8})/g)) {
+        const value = Number(match[1])
+        // Lower case, the spelling `asserted` has always held numbers in.
+        if (Number.isFinite(value)) out.add(hex8(value).toLowerCase())
+    }
+    return out
+}
+
+// A plan's golden files are named relative to the plan, and only the ones an entry names are read:
+// a snapshot no entry compares is a file of an old revision, not an assertion.
+function goldenFiles(plans) {
+    const files = []
+    for (const plan of plans) {
+        const text = fs.readFileSync(plan, 'utf8')
+        for (const match of text.matchAll(/^\s*golden\s*=\s*["']([^"']+)["']/gm)) {
+            const file = path.resolve(path.dirname(plan), match[1])
+            if (fs.existsSync(file)) files.push(file)
+        }
+    }
+    return files
+}
+
+function caseScripts(root) {
+    return walk(path.join(root, 'test', 'cases'), (file) => /\.(mjs|js|py)$/.test(file))
+}
+
+// The expected output of the cpp harness: it is the assertion of every program that harness runs,
+// and it is a file of `test/tools`, which the corpus list does not name because the corpus is the
+// programs, not the table they are compared against.
+function expectationFiles(root) {
+    return [path.join(root, 'test', 'tools', 'cppexec', 'expect.txt')].filter((file) => fs.existsSync(file))
+}
+
+// The kinds an error value can carry. The bridge renders a fault with an empty `d.name` as
+// `RuntimeDiag::<kind>` (`src/stdlib/std/cpp/standalone_bridge.cpp`), so a test that asserts that
+// rendering names a *kind*, not a registered code -- the registry declares the codes a report can
+// carry, and a kind is data the program chose. A kind is read from the stdlib that makes it: the
+// literal `makeError` is given, and the name a `kindOf`-style helper returns.
+function errorValueKinds(root) {
+    const kinds = new Set()
+    for (const file of walk(path.join(root, 'src', 'stdlib'), (f) => /\.(cpp|h|hpp|cc)$/.test(f))) {
+        const text = fs.readFileSync(file, 'utf8')
+        for (const match of text.matchAll(/\bmakeError\s*\(\s*"([A-Za-z_]\w*)"/g)) kinds.add(match[1])
+        if (/\bkind(?:Of|Name)\s*\(/.test(text)) {
+            for (const match of text.matchAll(/\breturn\s+"([A-Za-z_]\w*)";/g)) kinds.add(match[1])
+        }
+    }
+    return kinds
+}
+
 // The codes some code constructs. A producer is an occurrence of the name in the compiler's own
 // sources -- the block directories `kernel`, `compile`, `parse` and the modules under `lib` -- with
 // comments removed and the message table left out (the table names every code, including one
@@ -1078,6 +1208,7 @@ if (mode === '--coverage' || mode === '--coverage-check') {
             // tables that assert a diagnostic, not the `.cml` programs they run (a program's text
             // states no expectation, and an old one cites the diagnostic of another revision).
             .flatMap((dir) => walk(dir, (f) => /\.(mjs|js|py|json|toml|md)$/.test(f))),
+        ...expectationFiles(root),
     ]
     const corpus = files.map((f) => fs.readFileSync(f, 'utf8')).join('\n')
     // A test mentions a code by its name (`SemanticDiag::UnresolvedReference`, the `name=` field of
@@ -1135,12 +1266,38 @@ if (mode === '--coverage' || mode === '--coverage-check') {
     const inRegistryByName = new Set(entries.map((e) => e.fullName))
     const inRegistryByNameOnly = new Set(entries.map((e) => e.name))
     const inRegistryByCode = new Set(entries.map((e) => hex8(e.code)))
+    // A name a test cites that the registry does not declare is a problem, with one exception: an
+    // error value's *kind*. The bridge renders a fault whose report has no name of its own as
+    // `RuntimeDiag::<kind>` (`src/stdlib/std/cpp/standalone_bridge.cpp`), and a case that asserts
+    // that rendering -- the checkpoint refusal in `test/cases/modules/tiles/c2_training.py` asserts
+    // `RuntimeDiag::IOError` -- names data the program chose, not a code the registry declares: the
+    // registry lists the reports the compiler can make, and the kind of a value it handed back is
+    // not one. The kinds are counted apart rather than dropped, so the reading still says which
+    // names it set aside and why.
+    const kinds = errorValueKinds(root)
+    const dynamicKinds = [...citedNames]
+        .filter((name) => !inRegistryByName.has(name) && !inRegistryByNameOnly.has(name))
+        .filter((name) => {
+            const match = /^RuntimeDiag::([A-Za-z_]\w*)$/.exec(name)
+            return match !== null && kinds.has(match[1])
+        })
+        .sort()
+    const dynamic = new Set(dynamicKinds)
     const inTestsOnly = [
         ...[...citedNames]
             .filter((name) => !inRegistryByName.has(name) && !inRegistryByNameOnly.has(name))
+            .filter((name) => !dynamic.has(name))
             .map((n) => `'${n}'`),
         ...[...citedCodes].filter((code) => !inRegistryByCode.has(code)).map((c) => `'${c}'`),
     ].sort()
+    if (dynamicKinds.length) {
+        console.log(
+            `dynamic kinds a report renders, which the registry does not declare: ${dynamicKinds.length}`
+        )
+        for (const name of dynamicKinds) {
+            console.log(`  dynamic ${name}: an error value's kind, rendered \`RuntimeDiag::<kind>\``)
+        }
+    }
     const problems = []
     if (entries.length === 0) problems.push('the registry declares no code; nothing was compared')
     if (missing.length === entries.length) {
@@ -1591,23 +1748,26 @@ if (mode === '--pinned-coverage' || mode === '--pinned-coverage-check') {
     const entries = catalogEntries(records)
     const plans = walk(path.join(root, 'test', 'plans'), (f) => f.endsWith('.plan.toml'))
     const asserted = new Set()
-    for (const file of plans) {
-        const text = fs
-            .readFileSync(file, 'utf8')
-            .replace(/^\s*#.*$/gm, '')
-            .replace(/desc\s*=\s*"""[\s\S]*?"""/g, '')
-            .replace(/^\s*desc\s*=.*$/gm, '')
-        for (const m of text.matchAll(/expect_diagnostic_name\s*=\s*["']([A-Za-z]+::[A-Za-z0-9_]+)["']/g)) {
-            asserted.add(m[1])
-        }
-        for (const m of text.matchAll(/expect_diagnostic_code\s*=\s*["']?(0[xX][0-9A-Fa-f]{8})["']?/g)) {
-            asserted.add(m[1].toLowerCase())
-        }
-        for (const m of text.matchAll(/\.name\s*===\s*["']([A-Za-z]+::[A-Za-z0-9_]+)["']/g)) {
-            asserted.add(m[1])
-        }
-        for (const m of text.matchAll(/\.code\s*===\s*["'](0[xX][0-9A-Fa-f]{8})["']/g)) {
-            asserted.add(m[1].toLowerCase())
+    // The assertion surface, as `assertionText` and `mentionsIn` describe it: the plan entries, the
+    // golden files they name, the cpp harness's expected output, and the case scripts under
+    // `test/cases`. A code counts when one of those texts names it (or its number, through the
+    // `code=` form a report prints) and is not prose: a `desc`, a comment and an absence list are
+    // taken out before a name is read.
+    const read = (text, file) => mentionsIn(file ? assertionText(text, file) : text, asserted)
+    for (const file of plans) read(fs.readFileSync(file, 'utf8'), file)
+    for (const file of goldenFiles(plans)) read(fs.readFileSync(file, 'utf8'), null)
+    for (const file of expectationFiles(root)) read(fs.readFileSync(file, 'utf8'), null)
+    for (const file of caseScripts(root)) read(fs.readFileSync(file, 'utf8'), file)
+    // A case script may name a diagnostic without its section: `check_refusal(file, "CmlBigConstant",
+    // …)` compares the report's name, and `/PassNeedsExtraction/.test(output)` reads it out of the
+    // text. Both assert the same identity a section-qualified name does, so a registry name written
+    // bare in a case script counts too. Only the case scripts are read this way -- a plan writes the
+    // name with its section, and a bare name in a plan's prose is the `desc` this reading drops.
+    const byName = new Map(entries.map((entry) => [entry.name, entry.fullName]))
+    const bareNames = new RegExp(`\\b(${entries.map((entry) => entry.name).join('|')})\\b`, 'g')
+    for (const file of caseScripts(root)) {
+        for (const match of assertionText(fs.readFileSync(file, 'utf8'), file).matchAll(bareNames)) {
+            asserted.add(byName.get(match[1]))
         }
     }
     const excepted = new Set(PINNED_COVERAGE_EXCEPTIONS.map((e) => e.fullName))
