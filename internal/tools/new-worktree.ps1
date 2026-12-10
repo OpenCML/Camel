@@ -279,9 +279,9 @@ if ($VerifyOnly) {
 #
 # An expired lease is not reclaimed on its own: the next lane to take the slot records the
 # takeover ("lease expired, taken over by X at sha Y"), marks the old holder's readings void,
-# and gets a fresh lease. A holder is named by CAMEL_SLOT_HOLDER when that is set, and by
-# user@machine#pid otherwise: two runs of one lane that must own the same slot throughout set
-# the variable once.
+# and gets a fresh lease. A holder is named by CAMEL_SLOT_HOLDER when that is set, and otherwise by
+# user@machine:<the lane's own checkout, the resolved -FromCheckout>, the same for every run of
+# one lane; user@machine#pid is the last resort when no -FromCheckout is given.
 function Get-LeaseStorePath {
     $common = "$(& git -C $repoRoot rev-parse --git-common-dir 2>$null)".Trim()
     if (-not $common) { return $null }
@@ -348,6 +348,10 @@ function ConvertTo-UtcInstant {
 }
 function Get-HolderName {
     if ($env:CAMEL_SLOT_HOLDER) { return "$($env:CAMEL_SLOT_HOLDER)".Trim() }
+    if ($FromCheckout) {
+        $lane = [System.IO.Path]::GetFullPath($FromCheckout).TrimEnd('\', '/')
+        return ("{0}@{1}:{2}" -f [Environment]::UserName, [Environment]::MachineName, $lane)
+    }
     return ("{0}@{1}#{2}" -f [Environment]::UserName, [Environment]::MachineName, $PID)
 }
 function Get-LeaseExpiry {

@@ -60,10 +60,6 @@ function Write-FixtureFile {
     [System.IO.File]::WriteAllText($full, "$Text`n", (New-Object System.Text.UTF8Encoding($false)))
 }
 
-# Every run of the script gets its own process id, so without a fixed holder name the leases one
-# run writes would belong to a stranger to the next: the fixture is one lane throughout.
-$env:CAMEL_SLOT_HOLDER = 'fixture-lane'
-
 $script = Join-Path $PSScriptRoot 'new-worktree.ps1'
 $shell = (Get-Process -Id $PID).Path
 
@@ -191,6 +187,14 @@ try {
     Check 'release of a slot under another holder''s live lease is refused (exit 3)' ($liveRelease.Exit -eq 3) "exit $($liveRelease.Exit): $($liveRelease.Text)"
     Check 'the refused release left the lease as it was' ((Get-Content -LiteralPath $leaseStore -Raw) -eq $storeBefore)
     Remove-Item -LiteralPath $leaseStore -Force
+
+    # Two lanes are two checkouts: a live lease taken from one -FromCheckout is not the other's to release.
+    $laneTake = Invoke-Script @('-Reuse', $s1, '-Branch', 'lane/again', '-Base', 'origin/integration', '-FromCheckout', $repo, '-NoFetch')
+    Check 'a slot is taken under this lane''s own checkout (exit 0)' ($laneTake.Exit -eq 0) $laneTake.Text
+    $otherLane = Invoke-Script @('-Release', $s1, '-FromCheckout', $s2, '-NoFetch')
+    Check 'a different -FromCheckout is another holder: its release of a live lease is refused (exit 3)' ($otherLane.Exit -eq 3) "exit $($otherLane.Exit): $($otherLane.Text)"
+    $ownLane = Invoke-Script @('-Release', $s1, '-FromCheckout', $repo, '-NoFetch')
+    Check 'the same -FromCheckout releases its own live lease (exit 0)' ($ownLane.Exit -eq 0) $ownLane.Text
 
     # --- 6. the listing ------------------------------------------------------
     # slot-1 is released (free); slot-2 is on the second branch, clean and with nothing of its own (busy: it holds
