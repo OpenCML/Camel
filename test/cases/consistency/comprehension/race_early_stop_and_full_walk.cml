@@ -1,0 +1,24 @@
+/**
+ * Two `race`s over the same thirty-two rounds, and the two stops they make. The first has one answering
+ * round -- round 0 hands out a value and every round above it hands out `null`, a round that did not
+ * answer -- so the walk stops there. The second has no answer until round 31, so nothing stops the walk
+ * above it and the whole space is walked. Both print the same word -- `answered` -- because what each
+ * prints is that a round answered, not which one, so the printed text cannot tell the two apart.
+ *
+ * The count can, and it is the scheduler's own line (`std::prl diag=true` writes it on stderr):
+ * `[taskflow] each '<graph>' at origin <n>: <started> of <rounds> round(s) started, <blocks>
+ * block(s), fastest`. One line reports fewer rounds started than the space names, the other reports the
+ * space's own size; that difference is the early stop, read as a count and not as a time.
+ *
+ * The first line also reads the `null` rule: the rounds that hand out `null` do not answer, so the
+ * space has one answering round whatever the timing is, and the line prints `answered` only if such a
+ * round answered at all.
+ */
+
+func main() sync {
+    let xs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
+    let early = ((race for i in xs do if i == 0 then i + 100 else null) ?? -1) ?? -1
+    println(if early != -1 then 'answered' else 'none')
+    let late = ((race for i in xs do if i == 31 then i + 100 else null) ?? -1) ?? -1
+    println(if late != -1 then 'answered' else 'none')
+}

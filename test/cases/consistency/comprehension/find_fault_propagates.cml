@@ -1,0 +1,26 @@
+/**
+ * A round that faults ends the `find`: the fault is not "no answer", it is reported. The space is the
+ * eight rounds `xs`, round 3 is the one whose condition holds, and that round's body burns and then
+ * fails -- so the answer is neither `3` nor `null`: it is round 3's fault, with its kind and message,
+ * and the program exits with it.
+ *
+ * A condition that never holds keeps the failure away (the body of a round whose condition does not
+ * hold never runs), so a reading that took the fault for "no answer" would print `null` and exit 0.
+ */
+func burn(n: int) => int {
+    return loop i = 0 while i < n do i + 1
+}
+
+func asked(i: int) => bool {
+    return i == 3
+}
+
+func failing(x: int) => int {
+    let b = burn(4000000)
+    return fail('FindFault', 'the round whose condition holds faults')
+}
+
+func main() sync {
+    let xs = [0, 1, 2, 3, 4, 5, 6, 7]
+    println(find for x in xs if asked(x) do failing(x))
+}
