@@ -3,7 +3,7 @@
 
 #include "camel/runtime/install.h"
 
-#include "camel/registrations.kernel.generated.h"
+#include "camel/registrations.kernel.builtin.generated.h"
 
 #include "builtin/executors/builtin.h"
 

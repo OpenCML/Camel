@@ -273,6 +273,23 @@ int askFactKind(bool withAnalysis) {
     return registered ? 0 : 1;
 }
 
+/// The kernel's entry alone: install it, build a context, and report. A closed program's host
+/// calls this entry and nothing else, so this is the smallest use of the runtime that does not
+/// install the standard library.
+int useKernelOnly() {
+    camel_install_kernel();
+    std::cout << "kernel: installed\n";
+    try {
+        auto context = camel::core::context::Context::create(
+            camel::core::context::EntryConfig{}, camel::core::error::DiagsConfig{});
+        std::cout << "context: created\n";
+        return context ? 0 : 1;
+    } catch (camel::core::error::Diagnostic &d) {
+        std::cerr << d.toText() << std::endl;
+        return 1;
+    }
+}
+
 int main(int argc, char **argv) {
     camel::initialize();
     bool installFirst = false;
@@ -286,6 +303,8 @@ int main(int argc, char **argv) {
             return useConcurrentInstall();
         } else if (argument == "--load-module" && i + 1 < argc) {
             return loadModuleEntry(argv[++i]);
+        } else if (argument == "--kernel-only") {
+            return useKernelOnly();
         } else if (argument == "--fact-kinds") {
             // `--without-analysis` on the same command asks the one question that says where the
             // answer comes from: a host with only the kernel knows no kind.
