@@ -282,7 +282,7 @@ const scope = { ...sharedVars, cores: caseThreads }
 
 **口径**：① 判"工作树干净"用 **`git status --porcelain`**（不带 `-u`），并**另附一条交叉核**：`git status --short` 的行数，或 `git diff --stat` 为空；② **任何"0 行"的读数都要问一句：这条命令在不干净时会不会也输出 0 行**——它若会，这个 0 不是读数，是命令形状错了；③ 与"失败态读数看起来正常"（第五条）并列：**两类假绿，一类来自读数对象的状态，一类来自命令本身**。
 
-## 12-11 凌晨三条新口径
+## 12-11 凌晨四条新口径
 
 ### 七、合并批在飞时，文档批可以直接推——合并批会自己重合，不重编
 
@@ -311,3 +311,19 @@ HTTPS ls-remote 两次一致     ：develop 3b39d96743、ageMinutes 6（183 刚�
 ```
 
 **口径**：① 插件凡是关于 **develop/integration 位置、落后多少笔、多久没前进**的告警，**先用 `git ls-remote https://github.com/OpenCML/Camel.git` 核一次再动，不按它追**；② **`refsStale: false` 不是"引用已刷新"的证据**（旧版本根本不写这个字段）；③ 上报时**两个值并列**写（插件读到的、HTTPS 读到的）加上各自时刻，别只写一个；④ 与铁律 13 同一条根：**"读不到"不是"没变化"**，而这里是"读到了旧值"——比读不到更危险，因为它长得像正常读数；⑤ 这是**元层**（量具），归决策者；在负责人定 HTTPS 或点重载之前，上述核一次的动作由协调者与合并位各自做。
+
+### 十、`-Entry` 跑红时，用 `-FetchFile` 定点取那条用例的 stdout（12-11 实测，`D-1207-774` 认作读数口径）
+
+`-Entry` 只点名一条用例、跑红时**默认不落 `output.txt`**（整份计划跑才有）。于是"红了"只有一行 `expected exit 0, got exit 1`，看不到用例自己印的那几行。
+
+**做法**：
+```powershell
+internal/tools/camel-remote.ps1 -Path <树> -Plan test/plans/feat/tools/debugger.plan.toml `
+  -Entry tools.debugger/debugger.dap_session -Tier slow -Jobs 8 `
+  -FetchFile "fail/tools.debugger/debugger.dap_session/stdout.txt" -FromThisRun
+```
+文件落在 `test/results/fetched/<run>/failures/fail/<plan-id>/<entry>/stdout.txt`。
+
+**当晚的实例**：`debugger.dap_session` 的 `[FAIL]` 只给 `expected exit 0, got exit 1`；定点取回 stdout 才看到 **`4 of 106 checks failed`** 与四条 `expected "int? = 9" actual "int? = <not evaluated>"` ⇒ 归因从"某条用例红了"变成"值面在 try-exit 之后读不到"。
+
+**口径**：① **红了先定点取回 stdout**，再谈归因——"没看到原因"往往只是没取，不是取不到；② 取的路径写进交回（`fail/<plan-id>/<entry>/stdout.txt`），别人能复核；③ 不因此手工复跑同一条用例（省一次构建，也不引入"两次实验"）；④ 与"只认 pass 态读数"并列：**pass 态看格，fail 态看正文**。
