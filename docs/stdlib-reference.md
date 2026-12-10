@@ -1708,9 +1708,10 @@ print: (x: T, place: string = '') => T panic
 Writes the value to the standard error with the place of the call in front of it, and gives
 the value back, so the observation can be written in the middle of an expression. The second
 position is where the call was written: the compiler fills it with the place of the call, so a
-program writes `debug::print(x)` and never the place itself.
+program writes `debug::print(x)` and never the place itself. Inside this module the name is
+`print`, which is the spelling an `@example` written here is compiled with.
 
-- Example: `debug::print(1)` gives `writes 1, and where the call was written, to the standard error`
+- Example: `print(1)` gives `writes 1, and where the call was written, to the standard error`
 
 <a id="tree"></a>
 
