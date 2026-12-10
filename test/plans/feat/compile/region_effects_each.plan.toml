@@ -1,13 +1,13 @@
 id = "region.effects.each"
 tier = "fast"
-desc = "The core.regionEffects fact answers for an EACH: its body region's effects, and a condition region only where the comprehension wrote an `if`."
+desc = "The core.regionEffects fact answers for an EACH: its body region's effects, and a condition region only where the each wrote an `if`."
 tags = ["feat", "facts"]
 
 [[tests]]
 name = "region.effects.each_body_and_cond"
-desc = "An each whose comprehension wrote no `if` answers with its body's effects and an empty condition; one that wrote an `if` answers with a condition too. Asking used to answer `no answer` for every each."
+desc = "An each written without an `if` answers with its body's effects and an empty condition; one written with an `if` answers with a condition too, and the fact names the region that decides."
 kind = "behavior"
-case = "../../../cases/compile/comprehension_context/annotated.cml"
+case = "../../../cases/compile/comprehension_context/each_regions.cml"
 args = ["${case}", "test::region_effects", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["REGION-FX kg=EACH", "condRegion=absent", "condRegion=present", "REGION-FX done"]

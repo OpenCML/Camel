@@ -1,0 +1,12 @@
+/**
+ * Two `each` expressions, one written without a condition and one written with it. An `each` is the
+ * EACH node (`docs/design/repetition/README.cn.md`), so `core.regionEffects` answers for its body
+ * region and names a condition region only where the each wrote an `if`; a comprehension is the
+ * LOOP that collects its rounds, whatever the same file may also write.
+ */
+
+func main() sync {
+    let xs = [1, 2, 3, 4]
+    println(each for x in xs do x + 1)
+    println(each for x in xs if x > 2 do x * 10)
+}
