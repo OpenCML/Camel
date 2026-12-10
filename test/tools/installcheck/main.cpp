@@ -273,12 +273,16 @@ int askFactKind(bool withAnalysis) {
     return registered ? 0 : 1;
 }
 
-/// The kernel's entry alone: install it, build a context, and report. A closed program's host
-/// calls this entry and nothing else, so this is the smallest use of the runtime that does not
-/// install the standard library.
+/// The kernel's two entries and no other: install them, build a context, and report. A closed
+/// program's host installs the kernel and its built-in modules and never the standard library, so
+/// this is the smallest use of the runtime a context can be made in. `Context::create` imports the
+/// built-in module the empty name stands for, and that factory is the built-in entry's, so the
+/// kernel's entry alone is not enough for one.
 int useKernelOnly() {
     camel_install_kernel();
     std::cout << "kernel: installed\n";
+    camel_install_builtin();
+    std::cout << "builtin: installed\n";
     try {
         auto context = camel::core::context::Context::create(
             camel::core::context::EntryConfig{}, camel::core::error::DiagsConfig{});
