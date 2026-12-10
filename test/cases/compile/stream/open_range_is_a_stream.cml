@@ -1,0 +1,13 @@
+// A range with no end is walked as the stream it is (design principles 4.2): `Range`'s `for`
+// operator answers `range_from` when the end is left out, and the loop that walks it is the stream
+// loop, because the counted form is the interval's two ends and this range has one. The program is
+// compiled and not run: the walk has no last round.
+
+func open(i: int, stride: int) => Range {
+    return { start: i as int?, stop: null as int?, step: stride }
+}
+
+func main() => int sync {
+    let n = loop s = 0 for i in open(0, 1) do s + 1
+    return n
+}

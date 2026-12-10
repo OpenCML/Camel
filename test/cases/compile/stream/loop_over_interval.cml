@@ -1,0 +1,29 @@
+// A finite interval is a finite iteration space: the rounds are the interval's own count
+// `(b - a + step - 1) / step`, which the compiler has from the two ends, so the repetition is
+// written as the counted form (`LoopIterableForm::Interval`, the two ends and the step) and no
+// array of the range is built and no stream is pulled (design
+// docs/design/release/repetition/values.cn.md 3.3). Only a range with no end is a stream.
+//
+// The same run prints the graph the compiler wrote (`std::jgir canonical=true`) and the values the
+// loops hand out: `collect(4)` walks `0 .. 4` as four rounds, `three()` walks `0 .. 3` as three and
+// `six()` walks `1 .. 7` as six, and each hands out the array of its rounds.
+
+func collect(n: int) => int[] {
+    return loop acc = [] as int[] for i in 0 .. n do acc->append<i * 2>
+}
+
+func three() => int[] {
+    return loop acc = [] as int[] for i in 0 .. 3 do acc->append<i>
+}
+
+func six() => int[] {
+    return loop acc = [] as int[] for i in 1 .. 7 do acc->append<i>
+}
+
+func main() => int sync {
+    let xs = collect(4)
+    println(xs)
+    println(len(three()))
+    println(len(six()))
+    return len(xs)
+}

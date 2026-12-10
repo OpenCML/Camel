@@ -956,15 +956,15 @@ timeout_ms = 20000
 
 [[tests]]
 name = "transpose_runs_a_loop_rounds_backwards"
-desc = "`transpose` of a loop whose body only uses constants: the rounds run in the other direction, and a constant multiplier is the same multiplier whatever order it arrives in, so a loop of the same number of rounds with each rule replaced by its transpose is the pullback. The round count is the loop's own -- the two bounds of the interval are copied with the loop, and nothing in the case says three -- which the four-round loop in the same file settles: it answers 16 where the three-round one answers 8. For `thrice(x) = loop s = x for i in 0..3 do s * 2.0` the value at x = 1 is 2*2*2 = 8 and the pullback of 1.0 is 8 too; a pullback is linear in its cotangent, so 2.0 at x = 1 pulls back to 16, and that is the same graph read twice. A body that needed the round's own state would be refused by name (`skip=state` with the origin), never answered with a cotangent from nowhere. The `nodes=36` the two lines carry is the **machine loop's** shape, not the iterating shape these pins used to state: the front end builds such a loop as a `While` over a stream (`loopHasIterable == false`), so its transpose has no tape to read and recomputes the round count in a loop of its own -- pull the same stream, count the pulls -- and pays the condition region and the round component the reverse loop needs and an iterating loop does not (re-counted-round-count loop + condition region + round component). `thrice` and `quad` answer the same 36 and differ only in the number of rounds they read, which is what says the count belongs to the shape and not to a case."
+desc = "`transpose` of a loop whose body only uses constants: the rounds run in the other direction, and a constant multiplier is the same multiplier whatever order it arrives in, so a loop of the same number of rounds with each rule replaced by its transpose is the pullback. The round count is the loop's own -- the two bounds of the interval are copied with the loop, and nothing in the case says three -- which the four-round loop in the same file settles: it answers 16 where the three-round one answers 8. For `thrice(x) = loop s = x for i in 0..3 do s * 2.0` the value at x = 1 is 2*2*2 = 8 and the pullback of 1.0 is 8 too; a pullback is linear in its cotangent, so 2.0 at x = 1 pulls back to 16, and that is the same graph read twice. A body that needed the round's own state would be refused by name (`skip=state` with the origin), never answered with a cotangent from nowhere. The `nodes=11` the two lines carry is the transposed **iterating** loop's shape: a finite interval is a counted repetition (design principles 3.3), so the forward loop is a `for` over the interval (`loopHasIterable == true`) and its transpose reads the round count off the interval's two bounds -- `upper - lower` (`transforms/transpose/members/loop.cpp:127-152`) -- instead of re-counting a stream's pulls, and the reverse loop iterates the integers `range(n - 1, -1, -1)` as an array (`:166-174`). What the pin's old 34 paid for -- a loop of its own that re-counted the rounds by pulling the stream again, the condition region and the round component only a stream-driven reverse loop needs -- is not in this shape at all. `thrice` and `quad` answer the same 11 and differ only in the number of rounds they read, which is what says the count belongs to the shape and not to a case."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_loop.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
-expect_output_contains = ["TRANSPOSE function=thrice graph=", "type=(float) => (float,)", "nodes=34 arms=0 rhs=mul_t", "TRANSPOSE function=quad graph=", "8.0", "16.0"]
-# Both loop lines are pinned one by one, because "34" is a claim about the shape and the two functions
+expect_output_contains = ["TRANSPOSE function=thrice graph=", "type=(float) => (float,)", "nodes=11 arms=0 rhs=mul_t", "TRANSPOSE function=quad graph=", "8.0", "16.0"]
+# Both loop lines are pinned one by one, because "11" is a claim about the shape and the two functions
 # are the two different round counts in it: a substring shared by the whole output would stay green if
 # one line's count moved and the other's did not.
 verify_script = """
@@ -979,8 +979,8 @@ const field = (text, name) => Number(text.split(name + '=')[1].split(/[ ,\]]/)[0
 const shape = 'type=(float) => (float,) nodes=<> arms=0 rhs=mul_t'
 const three = pin(input.normalized.stderr, 'TRANSPOSE function=thrice graph=<> ' + shape)
 const four = pin(input.normalized.stderr, 'TRANSPOSE function=quad graph=<> ' + shape)
-assert(field(three, 'nodes') === 34, `thrice: nodes=${field(three, 'nodes')}, the machine loop's member is 34 nodes`)
-assert(field(four, 'nodes') === 34, `quad: nodes=${field(four, 'nodes')}, the machine loop's member is 34 nodes`)
+assert(field(three, 'nodes') === 11, `thrice: nodes=${field(three, 'nodes')}, the iterating loop's member is 11 nodes`)
+assert(field(four, 'nodes') === 11, `quad: nodes=${field(four, 'nodes')}, the iterating loop's member is 11 nodes`)
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1025,7 +1025,7 @@ timeout_ms = 20000
 # lands when the walk does; this note is what tells the next reader why the better pin is absent.
 [[tests]]
 name = "transpose_loop_escape.names_the_value_one_read"
-desc = "`read_one(x) = loop s = x for i in 0..3 do 2.0*s + x` reads the parameter inside the loop body, so every round's cotangent lands on `x` and has to leave the loop. The loop carries it as a second state and answers 15 -- `s = 2s + x` three times is `8x + 7x`, the state's own cotangent 8 plus the carried sum 7 -- where before this cut it refused with `skip=state`. The reading is kept: `carried=1` in place of `skip=state`, `answer=summed` because the escaped value is the one the state starts from, `captures=1`, and the `ESCAPE` line still names the parameter port as the target and the body's `add` as the product that handed the cotangent out. A channel that dropped that line when it started working could not be compared with the refusal it replaced. The `ESCAPE` line's `norm` has three entries and its `with` three, where this pin used to state two and two: the loop here is the front end's machine loop, so `norm` is the re-counted round, the seed and the escaped value's zero, and `with` is the region's result, the condition's result and the round's slot (an iterating loop has no condition region and states two). One `<>` per entry is what keeps that exact: `<>` is rewritten to `\d+`, so a pin of the old arity cannot match a three-entry list and reports `found 0` -- an arity that moved, not a wildcard that broke. The pin's second relation is the same shape question: a machine loop's body result is the tuple `{stream, flag, state}`, so the product that handed the cotangent out is *inside* the loop's first `with` input and not equal to it; the reading therefore prints `inside=`, the nodes the first `with` input can be made of -- the body region's own and every region inside it -- beside `with=`, and the pin asks containment there -- the identity stays the reading for the form whose body result is the state itself."
+desc = "`read_one(x) = loop s = x for i in 0..3 do 2.0*s + x` reads the parameter inside the loop body, so every round's cotangent lands on `x` and has to leave the loop. The loop carries it as a second state and answers 15 -- `s = 2s + x` three times is `8x + 7x`, the state's own cotangent 8 plus the carried sum 7 -- where before this cut it refused with `skip=state`. The reading is kept: `carried=1` in place of `skip=state`, `answer=summed` because the escaped value is the one the state starts from, `captures=1`, and the `ESCAPE` line still names the parameter port as the target and the body's `add` as the product that handed the cotangent out. A channel that dropped that line when it started working could not be compared with the refusal it replaced. The `ESCAPE` line's `norm` has two entries and its `with` two, where a stream-driven machine loop stated three and three: a finite interval is a counted repetition (design principles 3.3), so the loop here is an iterating loop -- `norm` is the interval's two bounds and the seed, and `with` is the region's result and the round's slot, because an iterating loop has no condition region. One `<>` per entry is what keeps that exact: `<>` is rewritten to `\d+`, so a pin of the old arity cannot match a two-entry list and reports `found 0` -- an arity that moved, not a wildcard that broke. The pin's second relation is the same shape question: the value result of an iterating loop's body is the state itself, so the product that handed the cotangent out is one of the loop's `with` inputs; the reading still prints `inside=`, the nodes the first `with` input can be made of -- the body region's own and every region inside it -- beside `with=`, and the pin asks containment there, which holds at the identity and stays the reading for whichever form the loop takes."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_loop_escape_reads_one.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -1045,7 +1045,7 @@ expect_exit = 0
 # starts from, so the escape's `target` has to be one of the loop's `norm` inputs; and the `from`,
 # the body's product that handed the cotangent out, has to be one of the loop's `with` inputs. The
 # node the line names is the loop those two lists belong to.
-expect_output_contains = ["TRANSPOSE function=read_one graph=", "type=(float) => (float,) nodes=35 arms=0 rhs=add_t,mul_t", "15.0"]
+expect_output_contains = ["TRANSPOSE function=read_one graph=", "type=(float) => (float,) nodes=12 arms=0 rhs=add_t,mul_t", "15.0"]
 verify_script = """
 ({ input, assert }) => {
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/<>/g, '\\d+')
@@ -1063,19 +1063,18 @@ const prefix = (stream, line) => {
   return hits[0]
 }
 pin(input.normalized.stderr, 'TRANSPOSE function=read_one carried=1 node=<> origin=0 captures=1 answer=summed')
-const escape = prefix(input.normalized.stderr, 'ESCAPE target=<> from=<> kindOfFrom=11 kindOfTarget=1 typeOfTarget=float norm=[<>,<>,<>,] with=[<>,<>,<>,]')
+const escape = prefix(input.normalized.stderr, 'ESCAPE target=<> from=<> kindOfFrom=11 kindOfTarget=1 typeOfTarget=float norm=[<>,<>,] with=[<>,<>,]')
 const target = field(escape, 'target')
 const from = field(escape, 'from')
 const norm = list(escape, 'norm')
 const withs = list(escape, 'with')
 const insides = list(escape, 'inside')
-assert(norm.length === 3 && withs.length === 3, `the machine loop states three norm and three with entries; the line states ${norm.length} and ${withs.length}`)
+assert(norm.length === 2 && withs.length === 2, `an iterating loop states two norm and two with entries; the line states ${norm.length} and ${withs.length}`)
 assert(norm.includes(target), `answer=summed: the escaped value ${target} has to be one of the loop's norm inputs ${norm}`)
-// A machine loop's body result is the tuple {stream, flag, state}, so the product that handed the
-// cotangent out is *inside* the loop's first `with` input and not equal to it; `inside=` lists the
-// nodes of the body region and of every region inside it (an arm builds a member as readily as the
-// body does), and the claim is containment. The identity -- the product IS a `with` input -- is what
-// that same fact reads as when the body's result is the state itself.
+// An iterating loop's body result is the state itself, so the product that handed the cotangent out is
+// one of the loop's `with` inputs; `inside=` lists the nodes of the body region and of every region
+// inside it (an arm builds a member as readily as the body does), and the claim is containment, which
+// holds at the identity and needs no separate branch per form.
 assert(insides.includes(from), `the product ${from} that handed the cotangent out has to be inside the loop's first with input: ${insides}`)
 }
 """
@@ -1084,14 +1083,14 @@ timeout_ms = 20000
 
 [[tests]]
 name = "transpose_loop_escape.one_value_read_twice_is_one_capture"
-desc = "`read_twice(x) = loop s = x for i in 0..3 do 2.0*s + x + x` reads the parameter through two different `add`s, so two products hand a cotangent to the same value. The count is `captures=1`: the collection is keyed by the value that escaped, not by the product, and the two products' cotangents add into one sum, so the line says `answer=summed` -- 22, since `s = 2s + 2x` three times is `8x + 14x`, where keying by product would hand the cotangent back twice and 15 would be the previous file's number. `from` names the product the reverse walk reached first. Its member is 38 nodes and its `ESCAPE` line states three `norm` entries and three `with` entries, both for the same reason as the reading above: this loop is the front end's machine loop, not an iterating one, so the count carries the re-counted round, the lists carry the condition's result and the round's slot, and `inside=` lists the body region's nodes and those of the regions inside it, because the body's result is the tuple `{stream, flag, state}` -- the escaped product is inside the loop's first `with` input, not equal to it."
+desc = "`read_twice(x) = loop s = x for i in 0..3 do 2.0*s + x + x` reads the parameter through two different `add`s, so two products hand a cotangent to the same value. The count is `captures=1`: the collection is keyed by the value that escaped, not by the product, and the two products' cotangents add into one sum, so the line says `answer=summed` -- 22, since `s = 2s + 2x` three times is `8x + 14x`, where keying by product would hand the cotangent back twice and 15 would be the previous file's number. `from` names the product the reverse walk reached first. Its member is 13 nodes and its `ESCAPE` line states two `norm` entries and two `with` entries, both for the same reason as the reading above: a finite interval is a counted repetition (design principles 3.3), so the loop here is an iterating one -- the count is the interval's two bounds and the seed, the lists are the region's result and the round's slot -- and `inside=` lists the body region's nodes and those of the regions inside it, because the pin asks containment of the loop's first `with` input."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_loop_escape_reads_twice.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-expect_output_contains = ["22.0", "type=(float) => (float,) nodes=36 arms=0 rhs=add_t,mul_t"]
+expect_output_contains = ["22.0", "type=(float) => (float,) nodes=13 arms=0 rhs=add_t,mul_t"]
 # The same two relations as the reading above, for the same reason: the positions are `<>`, the rest
 # of each line is exact, and the claim lives in the numbers' relation. The escaped value is the
 # state's initial (one of the loop's `norm` inputs -- `answer=summed`), and the product `from` names,
@@ -1115,16 +1114,16 @@ const prefix = (stream, line) => {
   return hits[0]
 }
 pin(input.normalized.stderr, 'TRANSPOSE function=read_twice carried=1 node=<> origin=0 captures=1 answer=summed')
-const escape = prefix(input.normalized.stderr, 'ESCAPE target=<> from=<> kindOfFrom=11 kindOfTarget=1 typeOfTarget=float norm=[<>,<>,<>,] with=[<>,<>,<>,]')
+const escape = prefix(input.normalized.stderr, 'ESCAPE target=<> from=<> kindOfFrom=11 kindOfTarget=1 typeOfTarget=float norm=[<>,<>,] with=[<>,<>,]')
 const target = field(escape, 'target')
 const from = field(escape, 'from')
 const norm = list(escape, 'norm')
 const withs = list(escape, 'with')
 const insides = list(escape, 'inside')
-assert(norm.length === 3 && withs.length === 3, `the machine loop states three norm and three with entries; the line states ${norm.length} and ${withs.length}`)
+assert(norm.length === 2 && withs.length === 2, `an iterating loop states two norm and two with entries; the line states ${norm.length} and ${withs.length}`)
 assert(norm.includes(target), `answer=summed: the escaped value ${target} has to be one of the loop's norm inputs ${norm}`)
-// The same reading as the entry above: the product is inside the loop's first `with` input, and
-// `inside=` is the list that says so.
+// The same reading as the entry above: the product is one of the loop's first `with` input's nodes,
+// and `inside=` is the list that says so.
 assert(insides.includes(from), `the product ${from} that handed the cotangent out has to be inside the loop's first with input: ${insides}`)
 }
 """
