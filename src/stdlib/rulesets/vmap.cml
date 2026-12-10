@@ -40,7 +40,7 @@
  * `node scripts/stdlib-reference.mjs --write`.
  */
 
-import { argmax, argmin, concat, dim, matmul, max, mean, min, numel, permute, reshape, shape, sum, transpose, unsqueeze, where } from tensor
+import { argmax, argmin, concat, dim, matmul, max, mean, min, mul_stated, numel, permute, reshape, shape, sum, transpose, unsqueeze, where } from tensor
 
 // `tensor` is imported for its operators, not its names. A rule is written as the primitive's own
 // spelling (`x * w`), and it is instantiated at the type the primitive works on -- a row, `f32[3]`,
@@ -280,10 +280,17 @@ export rule vmap_rule_f32(x: float) { f32(x) => func (bx: Lift<float>) {
 
 /// The product of two values of one type, at any rank: what `tensor:multiply` means, and the left side
 /// this rule is filed under.
-/// @example mul_tensor(2.0, 3.0)    // 6.0
+///
+/// The body is the operator's own product with the two operands' extents stated, and not the infix
+/// `x * w`: an infix `*` on two arrays is resolved to an overload by the operands' types, and the open
+/// rank a rule is written at is a rank no overload names. The two are the same kernel and the same
+/// bits -- stating the extents takes nothing from the value. Nothing calls this body: a rule's left
+/// side is a key the index reads, never a call the compiler types, so a body that cannot type-check is
+/// a defect that waits for the first reader who instantiates it.
+/// @example mul_tensor([1.0, 2.0] as f32[2], [3.0, 4.0] as f32[2])    // [3.0, 8.0]
 /// @example mul_tensor([[1.0, 2.0], [3.0, 4.0]] as f32[2, 2], [[1.0, 10.0], [100.0, 1000.0]] as f32[2, 2])    // [[1.0, 20.0], [300.0, 4000.0]]
 func mul_tensor::<T>(x: T[...], w: T[...]) => T[...] when is_numeric::<T>() {
-    return x * w
+    return mul_stated(x, w, shape(x), shape(w))
 }
 
 /// The product of two batches: the whole batch multiplied at once, which for an elementwise product is
