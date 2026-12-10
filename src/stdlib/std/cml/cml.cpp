@@ -390,7 +390,6 @@ class CmlPrinter {
         assignFunctionNames();
         collectTopLevelNames(root);
         findEntry(root);
-        collectOperatorModules();
         collectConstructionTemplates();
         collectImports();
         // The named struct types have to be known before a signature is validated: a signature
@@ -475,8 +474,8 @@ class CmlPrinter {
     // was given; the driver owns it for the translation.
     const Program &program_;
     /// The context the program was compiled on, for the one fact the printer cannot read off a
-    /// graph: which module a name belongs to (see `collectOperatorModules`). Null when a caller
-    /// builds a printer without one, and then a URI's own prefix is all there is.
+    /// graph: which module a name belongs to (see `moduleNameOf`). Null when a caller
+    /// builds a printer without one, and then no name is qualified and none is imported.
     const camel::core::context::Context *context_ = nullptr;
     std::ostream &out_;
     size_t maxLiteralBytes_;
@@ -549,10 +548,9 @@ class CmlPrinter {
     /// imported whole brings the declaration in.
     std::set<std::string> moduleImports_;
     /// The module each operator the text names belongs to, by the URI it was declared under (see
-    /// `collectOperatorModules`), and the module a URI's prefix answers on. Both hold the name a
-    /// program *imports*, which is not always the spelling the operator's URI uses.
+    /// `moduleNameOf`): the name a program *imports*, which is not always the spelling the
+    /// operator's URI uses.
     std::unordered_map<std::string, std::string> operatorModule_;
-    std::unordered_map<std::string, std::string> protocolModule_;
     /// The template constants of constructions whose every slot is written by the construction
     /// (see `collectConstructionTemplates`): shapes, not values the program writes. The graph is
     /// part of the key: a node reference is only an index inside one graph, and a reference held
@@ -921,8 +919,8 @@ class CmlPrinter {
     ///
     /// Two things follow, and both are about what the printed file needs. The name is in scope in
     /// every program without an import (the prelude's names are, which is why
-    /// `collectOperatorModules` skips it), so a printed file may name `Range` where a type has to
-    /// be written; and no `type` statement is written for it, because the declaration is the
+    /// `moduleNameOf` answers nothing for one), so a printed file may name `Range` where a type has
+    /// to be written; and no `type` statement is written for it, because the declaration is the
     /// prelude's and not this program's, which declares only the types it declares itself -- a
     /// `type Range = { ... }` in the printed file would be a second declaration of a type that
     /// already exists, and the fields it states are the prelude's to state.
@@ -2091,38 +2089,21 @@ class CmlPrinter {
     // asked which of them exports the operator. The prelude and the entry module are not
     // candidates: their names are in scope without an import, so qualifying a call with one would
     // write a name the printed file does not have.
-    void collectOperatorModules() {
-        if (context_ == nullptr) {
-            return;
-        }
-        const auto entry   = context_->mainModule();
-        const auto prelude = context_->preludeModule();
-        for (const auto &module : context_->allUserModules()) {
-            if (module == nullptr || module == entry || module == prelude ||
-                module->name().empty()) {
-                continue;
-            }
-            for (const std::string &protocol : module->operatorProtocols()) {
-                if (!protocol.empty()) {
-                    protocolModule_.try_emplace(protocol, module->name());
-                }
-            }
-        }
-    }
+    //
+    // The asking is the *only* answer, for a prefixed URI as much as for one of the core's own
+    // (`std:io/println`): a prefix names the protocol an operator is executed under, not the module
+    // that declares the name a program writes. The two agreed until the core's operators were
+    // renamed onto the `std:` protocol, and then `std` -- a module of the core's *passes*, which
+    // exports none of these names -- took every one of them: the printed file carried `import std`
+    // and `std::println`, and the program it printed could not be read back
+    // (`SemanticDiag::ImportNameNotExported`). A module's `operatorProtocols()` is therefore not
+    // read here at all.
 
     /// The module a printed call of `uri` is qualified with and imported from, or empty when the
-    /// name is in scope by itself (`println`, `+`, `map`) and no import is needed. A prefix no
-    /// module claims is the answer, which keeps the reading a URI's own spelling gives wherever
-    /// the two agree.
+    /// name is in scope by itself (`println`, `+`, `map`) and no import is needed.
     std::string moduleNameOf(std::string_view uri) {
-        const size_t colon = uri.find(':');
-        if (colon == std::string_view::npos) {
+        if (uri.find(':') == std::string_view::npos) {
             return {};
-        }
-        if (colon != 0) {
-            const std::string prefix(uri.substr(0, colon));
-            const auto known = protocolModule_.find(prefix);
-            return known != protocolModule_.end() ? known->second : prefix;
         }
         const std::string key(uri);
         const auto cached = operatorModule_.find(key);
