@@ -2,6 +2,6 @@ title = "核心算子与 std 协议一份真相"
 owner = "decision-maker"
 stage = "讨论"
 since = "2026-12-10T14:19+08:00"
-branches = ["lane/C-1210-556-core-operator-protocol"]
+branches = []
 criteria = []
 links = []

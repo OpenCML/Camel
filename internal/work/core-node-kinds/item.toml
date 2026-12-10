@@ -2,6 +2,6 @@ title = "核心层按设计换实现：节点种类（FILL/ACCS 并入 OPER、BI
 owner = "decision-maker"
 stage = "等第二阶段"
 since = "2026-12-02T11:32+08:00"
-branches = ["lane/C-1210-611-graph-draft-ledger-record"]
+branches = []
 criteria = ["负责方是决策者，开发由他那边的子代理做，推 `dm/core-*` 枝；协调者一侧只构建、跑测试、查根因、回报读数与根因，不在其枝上改代码", "目标节点集按 `docs/design/graph-model/`：`FILL` 与 `ACCS` 并入 `OPER`，`BIND` 按设计确立，`DREF` 移出图模型", "判据：全层 `-Tier all`、全后端相对当前红表 0 新红；全语料 cell 计数为 0；性能矩阵程序输出逐字不变；构建机上的节点数/指令数不回退；工作站初步计时不回退超过 5%", "换实现期间新旧表示不得长期并存：有两套要么当轮消除，要么交回里点名谁还在走旧路、几步内消掉", "与 `core-ssa`、`core-brch-regions`、`core-edges` 同属一次图模型迁移，四件事不许互相回退"]
 links = ["docs/design/graph-model/"]

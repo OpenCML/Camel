@@ -331,3 +331,87 @@ switch-gaps exit 4 (checkout held by another run; … load (min 1m) 43.65)
 ### `work.mjs` 的事项 id 只收小写字母、数字、连字符（12-10）
 
 `node scripts/work.mjs new C-1210-797 "…"` 被拒：`id 'C-1210-797' may only hold lowercase letters, digits and single hyphens`。→ **事项走文档树的 slug**（`release-0-3-0` 这种），**车道分支仍用 `C-1210-<号>` 的卡号习惯**（`lane/C-1210-797-streams-s2-delivered-round`）。这两套编号今天并存，写派工时别混。
+
+### 读得到，但读到的是旧的（12-10，合并位一次、文档树一次）
+
+「读不到 ≠ 没变化」有第三种形态：**读得到，值也不报错，但它是旧引用**。今晚两例：
+
+1. **合并位取尖**：探窗脚本用 `git rev-parse origin/integration` 取 base，而座位探窗前**没有 fetch** ⇒ 返回本地陈旧引用 `07b965b7e1`（远端真值 `56c86a0af9`）。**它不报错、有值、格式正确**，批就按旧 base 起了。改法：`fetch → 探窗 → 现取远端 → 不相等就 exit 8`，并把两个值都写进日志（`base=… remote=… 相同=False`）。
+2. **文档树推批**：`git checkout -B tmp origin/integration` 直接 `fatal`——`refs/heads/tmp/498-measure-all` 已存在，`tmp` 不能既当枝名又是别人的前缀。**而那次失败先把 index 写成 43 项变更**，`git status` 看起来像“合并到一半”。处置：先 `reset --hard` 回自己的枝，再换名 `docs-push-tmp`，一步一读，不连着做。
+
+⇒ 两条：**要远端值就 fetch 后取，或者直接用 `ls-remote`**；**"看起来像合并到一半"的状态先当成"命令失败留下的索引"，回退到已知点再重做**，不在它上面修补。取两个值并列写出来（`rev-parse` 与 `ls-remote`），是这两例共同唯一能早发现的办法。
+
+### 合一条枝之前先问"它有没有内容"（12-10，`fsh-dev`）
+
+插件报"`fsh-dev` 有一笔没进尖"，按指针看是真的；按内容看是空的：
+
+```
+git log --oneline --no-merges origin/integration..origin/fsh-dev   → 空
+git diff --stat origin/integration...origin/fsh-dev                → 空
+git merge-tree --write-tree <integration> <fsh-dev> 的树 == integration^{tree}
+```
+
+那笔 `2288ddac61` 本身是 `Merge gh/integration into fsh-dev`——**它的内容是 integration 自己的**。合它只会造一个内容为空的合并提交。⇒ **"枝上有提交"与"枝上有内容"是两件事**；判"要不要合"用三点差与 `merge-tree` 的树，不用 `log` 的笔数。
+
+### 合并位编译用的是 profile，不是 release（12-10，问出来的一条）
+
+看到合并批日志写 `[camel-remote] build configuration: RelWithDebInfo (-Build profile)` 时，先别当成“谁把参数带错了”：那是 `scripts/merge-batch.mjs` 的**默认**（`DEFAULT_BUILD` 在 `:205-206`，`out.buildConfig` 默认 `'profile'`）。工具自己在 `:134-138` 写了理由：
+
+> "The default build runs … with no plan, which builds on the host and runs nothing else. It builds the profile configuration (`RelWithDebInfo`, `--build-config release` switches it back): **the diagnostic counts are compiled out of Release, so a Release-only merge gate read the diagnostics' refusal branch and never their accepting one.**"
+
+⇒ 合并位编译**就是用 profile**，用途只有一个：**这棵树能编**（合并位不跑计划、不读判词）。转述给负责人时必须写明“本趟编译用的是 `RelWithDebInfo`（profile）”——**“合并位编译通过”这句话对 release 与 profile 不是同一个承诺**。
+
+### 尾部相邻追加：一条计划文件被两处同时往末尾加条目（12-10，`786`/`787` 实测）
+
+`794` 落尖时往 `install_diag.plan.toml` 与 `facts.plan.toml` 的**尾部追加**了条目（`moved-entries` 三条：`install_diag` 两条 + `facts` 一条）。随后 `786`/`787` 的预演在新尖上给出 `mt_rc=1`：两份 `.plan.toml` 各一处 `CONFLICT (content)`。
+
+三件事：
+
+1. **同一天里两条枝各自往同一份计划的末尾加条目，就会在第三批落地后冲突**——它们彼此没有交集，冲突的是**各自与尖**。
+2. 处置：**内容冲突且不是 `scripts/generated-files.json` 里的生成物 ⇒ 退回车道判语义**，合并不替人判；`786` 的 `test/tools/installcheck/main.cpp` 就是这种（不是生成物、是内容冲突）。
+3. **换底之后必须重跑判据**：两条枝原来的绿是在**没有 `794` 的旧尖**上取的，而 `794` 改了 `--fact` 的行为 ⇒ 旧绿不能当新绿。
+
+### `exit 1` 只说"进程非零退出"，不说"谁拒的"（12-10，同一形状第二次）
+
+一条用例报 `exit 1` 就判"守卫在工作"，今晚错了两次：
+
+1. **`790` 的 (A)**：`[PASS] reachable_graph_refuses`（`expect_exit=1`、实测 1）被当成"守卫拒了多写法图"。真因是**编译错误** `UnresolvedReference: 'g'` —— 补上 `import` 之后同一条变成 `exit 0`。**那条绿是假阳性**，据此得出的"结构可构造"结论跟着作废。
+2. 更早的同族：`[FAIL] 行不等于红`（自检里 11 条故意构造的 `[FAIL]`）、`-UpdateGolden` 的绿只证明"写成功"。
+
+⇒ **取证顺序**：**先看 stderr/stdout 是谁的话，再看 exit code。** 一条读数要说清"**这条退出码是谁给的**"——守卫、编译错误、运行器超时、夹具自己 `exit 1`，四种都会给 1。
+
+配套的一条：**判断被自己的读数推翻时，把"被哪条读数推翻"写进交回**，不只写最终结论——下一个人踩的是同一条路（`790` 这条车道上，同一件事的判断翻了两次：不可构造 → 可构造 → 待定，每一次都是被一条新读数推翻的）。
+
+### 同一棵树龄里"哪一版工具"也是读数的一部分（12-10，`795` 那条归因上量到的）
+
+在一棵旧树（`9131c7e707`）上点名跑一条用例，`camel-remote` 报：
+
+> `-Entry narrows a -UpdateGolden recording; a checking run selects by -Plan`（`exit=2`）
+
+⇒ **旧树自带的那版工具不接 `-Entry` 的 checking 跑**。处置是按它接受的方式跑（`-Plan` 全份，取其中那一行），**不是给旧树塞新脚本**（那会变成"用新工具量旧语义"）。
+
+规矩：**读数要连着"在哪棵树 + 用哪一版工具"一起说**。树龄换一版工具的口径，`-Entry`/`-Plan`/`-AsMerge` 的可接受形状就跟着变；只说 `[PASS]` 而不说这两样，下一个人复现不出来。
+
+### 一条 `slow` 层的红是怎么从"没跑到"变成"永不进表"的（12-10，`795` 的归因给出完整链条）
+
+一条金标期望在 `test/plans/feat/tutorial_examples.plan.toml:3` 的 `tier = "slow"` 上。事件的完整链条：
+
+1. **改它的那一笔自己的门是 fast 层** ⇒ 那一刻这条 entry **根本没跑**，改完没人红（`25` 份带 `CTRL` 的期望里 `19` 份同一笔改干净，漏的这一份正因为不在 fast 层）；
+2. **红了之后也不进表**：`179` 的红表里 `docs|tutorial` 一条也没有，因为整类被 fast 层排除在外。
+
+⇒ 两件事是同一处缺口的两个面：**先是"改的时候没跑到"，后是"红了也不进表"**。`C-1210-799` 记的就是后一面；前一面靠"改一条 slow 层的期望时，除了自己的门，还要点名跑那一份计划"来补——**主动跑一次，比以后从卡表里发现便宜**。
+
+### 改源码做"临时对照"不能只放工作区——构建槽按提交还原（12-10，`790` 的正对照上量到的）
+
+想在一条枝上取"把这一处改回旧样子会怎样"的对照，顺手把源码改在工作区里就跑：**槽会把它丢掉**。原文：
+
+```
+[camel-remote] restoring /home/…/.slots/build-1 to 34c9c0d718…:
+  discarding 3 change(s): src/stdlib/std/exec/graph_runtime_support.cpp, test/cases/rewrite/, test/plans/feat/rewrite/
+```
+
+⇒ 那次构建**没有**那个临时改动，`provenance` 只写 `dirty: 2 files`（两个未跟踪目录），**读数看起来完全正常**——一条"旧判法绿了"的假读数。
+
+**唯一稳的形状**：把临时改动**做成一笔提交**，记下改动前的 sha → 跑 → `git reset --hard <那个 sha>` → 核 `porcelain 0` 与 tip 回到原处。**不新开枝、不碰别人的树**，这一笔不进批、不推。
+
+**同族**：`-Entry` 在不同树龄的工具上会被拒（"a checking run selects by `-Plan`"）、`-RunCamel` 不送未跟踪文件。**这三条都是同一件事：构建槽只认"提交里的树"，工作区的临时东西不是它读的对象。**
