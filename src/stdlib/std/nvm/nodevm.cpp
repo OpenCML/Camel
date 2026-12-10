@@ -376,37 +376,75 @@ slot_t NodeVMSchedPass::call(
     walk.rootFrame    = rootFrame;
     walk.program      = rootProgram;
 
+    // A walk that stops short has its frame copied slot for slot into an activity's store
+    // (`ActiveFrameStore::adopt`), so the width of that copy is this frame's own: the layout
+    // names the slots, and the frame's bytes are that count plus the header. Every activation a
+    // graph runs answers this -- one comparison, kept out of the debug-only blocks because it is
+    // the only reading there is of that width while no producer exists to run the copy itself.
+    if (walk.frame != nullptr) {
+        GUARD(
+            walk.frame->frameLayout()->frameSize ==
+                ActiveFrameStore::frameBytesOf(walk.frame->frameLayout()),
+            std::format(
+                "A frame of runtime graph '{}' is not the size its layout names: {} bytes for "
+                "{} slots, which is the count a suspended walk's frame is copied by.",
+                walk.frame->frameLayout()->name,
+                walk.frame->frameLayout()->frameSize,
+                walk.frame->runtimeDataLayout()->size()));
+    }
+
     try {
         const WalkOutcome outcome = run(walk);
 
         currRecursionDepth_--;
         // A walk that stopped with work left is an activity: `Yielded` handed an element out and
-        // has more when next pulled. It keeps the frames a paused producer stopped in -- a pool is
-        // last in, first out, and a paused producer outlives the frames opened after it, so they
-        // cannot come from the pool -- and this run holds it. Letting the
-        // activity go is what frees them: one destructor, one exit, whether the run ended or the
-        // activity was abandoned.
+        // has more when next pulled. The frames it stopped in become the activity's, not the
+        // pool's: a pool is last in, first out, and a paused producer outlives the frames opened
+        // after it, so the walk's frame is taken out of the pool and held by the store the
+        // activity owns -- allocated one at a time, freed one at a time -- and the values the walk
+        // computed before it stopped go with it. Letting the activity go is what frees them: one
+        // destructor, one exit, whether the run ended or the activity was abandoned.
         if (outcome.answer != WalkAnswer::Done) {
             class WalkActivity final : public camel::execute::StreamActivity {
               public:
-                WalkActivity(NodeVMSchedPass *pass, const NodeWalk &walk)
-                    : pass_(pass), walk_(walk), outcome_{WalkAnswer::Done, slot_t{}} {}
-                ~WalkActivity() override { pass_->releaseFrames(walk_); }
+                WalkActivity(
+                    NodeVMSchedPass *pass, const NodeWalk &walk,
+                    std::unique_ptr<ActiveFrameStore> frames)
+                    : pass_(pass), walk_(walk), frames_(std::move(frames)) {}
                 void resume() override { outcome_ = pass_->run(walk_); }
                 bool done() const override { return outcome_.answer == WalkAnswer::Done; }
 
               private:
                 NodeVMSchedPass *pass_;
                 NodeWalk walk_;
-                WalkOutcome outcome_;
+                /// The frames this activation holds, and the collector's way to them: the store is
+                /// a root only while this object is, and letting it go frees what the walk left.
+                std::unique_ptr<ActiveFrameStore> frames_;
+                WalkOutcome outcome_{WalkAnswer::Done, slot_t{}};
             };
-            streamRuntime_.open(std::make_unique<WalkActivity>(this, walk));
+            // A producer makes no tail call (design/release/streams 2.3), so a frame a tail call
+            // may take over is the pool's still.
+            releaseTailFrames(walk.tailLow, walk.tailHigh);
+            auto frames = std::make_unique<ActiveFrameStore>();
+            frames->registerGcTracer();
+            Frame *held = frames->adopt(walk.rootFrame);
+            framePool_.release(walk.rootFrame);
+            walk.frame = walk.rootFrame = held;
+            EXEC_WHEN_DEBUG({
+                // The point of the store: a walk that may be resumed later may not keep a frame
+                // whose storage the pool hands out again in the meantime.
+                GUARD(
+                    !framePool_.owns(walk.rootFrame),
+                    "A suspended walk kept a frame of the frame pool: the pool is last in, first "
+                    "out, and a paused producer outlives the frames opened after it.");
+            });
+            streamRuntime_.open(std::make_unique<WalkActivity>(this, walk, std::move(frames)));
             return outcome.value;
         }
 
         // `Done`: the graph ran to its end, the value it answered is the call's, and the activation
         // is over, so its frames come back here. The other answers returned above, where a walk
-        // that stopped short hands its frames to the activity that holds it.
+        // that stopped short hands its frames to the store the activity holds.
         releaseFrames(walk);
 
         return outcome.value;
@@ -567,8 +605,21 @@ loop_start: {
     resumedLoop            = camel::execute::kNoLoop;
 
     // The position is the walk's, not this round's: a walk that stops after a node leaves it where
-    // it stopped, and the round it runs next starts there.
-    for (walk.position = 0; walk.position < nodesSize; ++walk.position) {
+    // it stopped, and the round it runs next starts there. A walk no round has started begins at
+    // its first node -- `call` fills one, and the tail call below points this one at another graph,
+    // which it enters the same way.
+    if (!walk.started) {
+        walk.started  = true;
+        walk.position = 0;
+    }
+    GUARD(
+        walk.position <= nodesSize,
+        std::format(
+            "A walk of graph '{}' goes on at node {} of {}, which the graph does not have.",
+            currRuntimeGraph->name(),
+            walk.position,
+            nodesSize));
+    for (; walk.position < nodesSize; ++walk.position) {
         const size_t i                     = walk.position;
         const camel::runtime::ExecNode &en = currRecords[i];
         const gc_node_ref_t nodeRef        = en.ref;
@@ -862,6 +913,9 @@ loop_start: {
                         tailHigh,
                         layout,
                         argSlots);
+                    // The callee's graph is entered at its own first node: the position is the
+                    // walk's, and this walk is leaving the graph it had reached in the middle of.
+                    walk.position = 0;
                     goto loop_start;
                 }
 
