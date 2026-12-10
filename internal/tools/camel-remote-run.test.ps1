@@ -1,10 +1,11 @@
-# `camel-remote.ps1 -RunCamel '<file.cml> <passes...>'`: one read-only `camel` invocation on the host.
+# `camel-remote.ps1 -RunCamel '<words...>'`: one read-only `camel` invocation on the host.
 #
 # What is read here, with no host and no build:
 #
-#   * the request: a `.cml` path inside the repository is accepted, an absolute path, a drive, `~`, a
-#     `..` part or another extension is refused, and the words after the path are split on white space
-#     and kept as they were written;
+#   * the request: words split on white space; a word shaped like a path (a `/` or `\`, or ending in
+#     `.cml`) must be a relative path inside the repository, and an absolute path, a drive, `~` or a `..`
+#     part is refused wherever the word stands; any other word (a subcommand, `--flag`, `key=value`, a
+#     pass name) is kept as it was written;
 #   * the words reach `camel` as data: they travel in a file, one per line, the host script reads them
 #     into an array and starts `camel` with `"${argv[@]}"`, and none of them is written into the script
 #     (with Git for Windows' bash the script is run against a stand-in `camel` that prints what it got);
@@ -54,20 +55,26 @@ function Test-Refused {
 # --- the request ----------------------------------------------------------------------------
 $req = Resolve-CamelRunRequest -Text 'test/cases/a.cml std::jgir canonical=true'
 Check 'a path inside the repository and its words are accepted' `
-    ($req.File -eq 'test/cases/a.cml' -and ($req.Args -join '|') -eq 'std::jgir|canonical=true' -and ($req.Argv -join '|') -eq 'test/cases/a.cml|std::jgir|canonical=true') `
+    (($req.Paths -join '|') -eq 'test/cases/a.cml' -and ($req.Argv -join '|') -eq 'test/cases/a.cml|std::jgir|canonical=true') `
     ($req | Out-String)
-Check 'a path alone is a request with no words' ((Resolve-CamelRunRequest -Text 'a.cml').Args.Count -eq 0)
+Check 'a path alone is a request of one word' ((Resolve-CamelRunRequest -Text 'a.cml').Argv.Count -eq 1)
 Check 'a leading ./ and backslashes are written as the repository writes a path' `
-    ((Resolve-CamelRunRequest -Text '.\test\a.cml std::gir').File -eq 'test/a.cml')
+    ((Resolve-CamelRunRequest -Text '.\test\a.cml std::gir').Argv[0] -eq 'test/a.cml')
 Check 'words are split on any white space, runs of it are one split' `
-    (((Resolve-CamelRunRequest -Text "a.cml   std::gir`t canonical=true  ").Args -join '|') -eq 'std::gir|canonical=true')
+    (((Resolve-CamelRunRequest -Text "a.cml   std::gir`t canonical=true  ").Argv -join '|') -eq 'a.cml|std::gir|canonical=true')
 foreach ($bad in @(
         '/etc/x.cml', '\x.cml', 'C:/x.cml', 'C:\x.cml', '\\srv\share\x.cml', '~/x.cml',
-        '../x.cml', 'a/../x.cml', 'a/..', 'a//x.cml', './', 'x.txt', 'x.cml.txt', 'x', '', '   ')) {
+        '../x.cml', 'a/../x.cml', 'a/..', 'a//x.cml', './', '', '   ',
+        'inspect /etc/passwd', 'inspect ../x.cml', 'inspect C:\x', 'inspect ~/x', 'a.cml out=a/../b', 'a.cml ../y')) {
     Check "refused: '$bad'" (Test-Refused -Text $bad)
 }
-Check 'a word after the path may look like a path: it is the pass'' own argument, passed as written' `
-    (((Resolve-CamelRunRequest -Text 'a.cml out=/tmp/x ../y').Args -join '|') -eq 'out=/tmp/x|../y')
+$sub = Resolve-CamelRunRequest -Text 'inspect --facts'
+Check 'a subcommand form is accepted: words not shaped like paths go through as written, with no path' `
+    (($sub.Argv -join '|') -eq 'inspect|--facts' -and $sub.Paths.Count -eq 0)
+Check 'a path among other words is checked and written with forward slashes, the other words are kept' `
+    (((Resolve-CamelRunRequest -Text 'inspect .\src\a.cml key=v std::jgir').Argv -join '|') -eq 'inspect|src/a.cml|key=v|std::jgir')
+Check 'no name is special: any first word is passed' `
+    (((Resolve-CamelRunRequest -Text 'frobnicate x.txt').Argv -join '|') -eq 'frobnicate|x.txt')
 
 # --- the words are data -----------------------------------------------------------------------
 $hostile = @('std::jgir', '$(id)', ';rm', '-rf', "a'b", '"q"', '`x`', '&&', '|cat', '>f', '*', '$HOME', 'x=${R}')
