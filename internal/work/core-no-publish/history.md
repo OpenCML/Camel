@@ -61,3 +61,7 @@
 ## 2026-12-10T14:18+08:00 lane-misc：安排
 
 无归属枝登记：branches 加上今天无归属清单里归本事项的 1 条 —— "lane/C-1210-701-held-graphs-rewrite"。
+
+## 2026-12-10T14:32+08:00 lane-misc：交接
+
+把 "lane/C-1210-701-held-graphs-rewrite" 从 branches 摘掉：它做的是卡片 701 的方案 1（held-graphs 见证从库里读体），而 701 挂在 release 的退场清单里，归 release-0-3-0；本事项那条（语义层没有程序对象）是另一个目标。此处 branches 退回空。
