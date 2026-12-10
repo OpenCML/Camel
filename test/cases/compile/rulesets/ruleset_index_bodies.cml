@@ -9,9 +9,9 @@
  * The bodies are the smallest that reach each head: the scalar arithmetic on an element
  * (`x + 2.0`, `-x`), the whole-row reductions on a row (`sum`, `mean`, `max`, `min`, `argmax`,
  * `argmin`), the same six with an axis word, and a row's matrix product. `mul_tensor/2` and
- * `index_into/2` have no body here on purpose: they are the keys of a rule's own right side
- * (`vmap_matmul` multiplies through `mul_tensor`, `idx_batch` reads through `index_into`), and no
- * source spelling reaches them from outside the ruleset.
+ * `index_into/2` have no body here on purpose: they are the keys of a rule's own left side
+ * (`vmap_rule_mul_tensor` files the array product under `mul_tensor`, `vmap_rule_idx` files a row's
+ * element read under `index_into`), and no source spelling reaches them from outside the ruleset.
  */
 import rulesets.vmap
 import { argmax, argmin, concat, dim, matmul, max, mean, min, permute, reshape, sum, transpose, unsqueeze, where } from tensor

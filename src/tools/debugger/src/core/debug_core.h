@@ -48,6 +48,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 namespace camel::rewritemod {
@@ -136,8 +137,6 @@ class DebugCore final : public camel::execute::ExecutionObserver {
         int lastFile     = -1;                        // the line the frame is on (2.1)
         int lastLine     = 0;
         int lastFunction = -1;
-        int pendingNode  = -1;  // index of the node whose result is due
-        std::vector<bool> done; // by node index: has run in this activation
         uint32_t tailReplaced                        = 0;
         camel::execute::InstructionEffect lastEffect = camel::execute::InstructionEffect::None;
 
@@ -158,6 +157,20 @@ class DebugCore final : public camel::execute::ExecutionObserver {
         bool awaitingEntry = false;
         bool atEntry = false; // the current instruction is the first located one of this activation
     };
+
+    /// What an activation has computed so far. A value a node made is a fact of the activation,
+    /// not of the shadow frame that happens to stand for it: a frame is pushed again when the
+    /// graph it runs is one a pass folded into its caller, or when the run re-enters, and the
+    /// values already made must stay readable in the frame the user is looking at. Keyed by the
+    /// activation's own frame, so nothing crosses into another activation that reuses a position.
+    struct ActivationMarks {
+        const GraphInfo *info = nullptr; // the graph the marks below are indices into
+        std::vector<bool> done;          // by node index: has run in this activation
+        int pendingNode = -1;            // index of the node whose result is due
+    };
+    /// The marks of the activation `f` belongs to, made once.
+    ActivationMarks &marksOf(ShadowFrame &f);
+    std::unordered_map<const void *, ActivationMarks> marksByActivation_;
 
     struct Step {
         StepKind kind = StepKind::None;

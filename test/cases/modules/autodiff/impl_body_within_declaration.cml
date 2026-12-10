@@ -1,24 +1,22 @@
 /**
  * The same shape as `impl_body_beyond_declaration.cml`, with a body that does what its operator
- * declares: it is the negative control of the judgement, and the program reads as it did before the
+ * declares: it is the control of the judgement, and the program reads as it did before the
  * judgement existed.
  *
- * `t` is the same `#impl` function of the same operator, reached and expanded the same way -- `main`
- * calls it directly and takes a derivative through a function value -- and its body only computes:
- * no resource is touched, so every declaration covers it and the program publishes and runs. The
- * readings are the ones the carry of held graphs made possible: the forward call answers the
- * kernel's `4.0` for `t(2.0, 2.0)` and the lift answers from the body (`y=4.0 dy=4.0`).
+ * `t` is `impl_body_within` of the test-side module `impl_body_ok` (test/passes/impl_body_ok.cml): the
+ * same kernel shape (`impl_body_ok:op/impl_body_within_div_d`, the divide, declared `panic`), reached
+ * and expanded the same way -- `main` calls it directly and takes a derivative through a function
+ * value -- and its body only computes: no resource is touched, so every declaration covers it and the
+ * program publishes and runs. The forward call answers the kernel's `1.0` for `t(2.0, 2.0)` and the
+ * lift answers from the body (`y=4.0 dy=4.0`), which is what the carry of held graphs made possible.
+ *
+ * The body is in a module of its own because the judgement is on every `#impl` body of the module it
+ * loads: the other body of `impl_body` is beyond its declaration, so a program that imported that
+ * module would not load.
  */
 import rulesets.jvp
 import { jvp } from transforms
-
-#op(':op/div_d')
-func div_kernel(a: float, b: float) => float
-
-#impl(div_kernel)
-func t(a: float, b: float) => float sync {
-    return a * a
-}
+import { impl_body_within as t } from impl_body_ok
 
 func u(x: float) => float {
     return t(x, 2.0)

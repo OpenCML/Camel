@@ -47,7 +47,15 @@ class FastVMSchedPass {
 
     /// Whether `graph`'s version has machine code: an entry the back end compiled for that version
     /// and that is still the version's own.
+#if ENABLE_FASTVM_JIT
     bool ensureJitCodeFor(camel::runtime::GCGraph *graph, JitRefusal *why = nullptr);
+#else
+    /// A build without a code generator compiles no version, so no version has machine code: every
+    /// version answers no, which is the refusal `jit:exec` states rather than replaying the graph.
+    constexpr bool ensureJitCodeFor(camel::runtime::GCGraph *, JitRefusal * = nullptr) {
+        return false;
+    }
+#endif
 
 #if ENABLE_FASTVM_JIT
     /// The refusal recorded for `graph`'s version, when the back end would not compile it.
