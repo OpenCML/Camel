@@ -56,10 +56,22 @@
             "from": "the CAMEL_PASS_KERNEL macros under src/kernel"
         },
         {
-            "file": "src/kernel/include/camel/registrations.kernel.generated.h",
+            "file": "src/kernel/include/camel/registrations.kernel.analysis.generated.h",
             "regenerate": "node scripts/gen-registrations.mjs",
             "check": "node scripts/gen-registrations.mjs --check",
-            "from": "the CAMEL_FACT_KIND macros under src/kernel; the block's install entry is the table's only includer, so the definitions are inline in this one header"
+            "from": "the CAMEL_FACT_KIND macros under src/kernel/facts; camel_install_kernel_analysis() is the table's only includer, so the definitions are inline in this one header"
+        },
+        {
+            "file": "src/kernel/include/camel/registrations.kernel.builtin.generated.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_BUILTIN_MODULE macros under src/kernel/builtin; camel_install_builtin() is the table's only includer, so the definitions are inline in this one header"
+        },
+        {
+            "file": "src/kernel/include/camel/registrations.kernel.executors.generated.h",
+            "regenerate": "node scripts/gen-registrations.mjs",
+            "check": "node scripts/gen-registrations.mjs --check",
+            "from": "the CAMEL_EXECUTOR_FACTORY macros under src/kernel/builtin; the prelude builtin module's load() is the table's only includer, so the definitions are inline in this one header"
         },
         {
             "file": "src/stdlib/rewrite/pass_kernels.rewrite.generated.h",

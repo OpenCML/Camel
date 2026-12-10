@@ -76,7 +76,7 @@ function sourcesUnder(dir, out) {
             if (
                     rel.includes('pass_kernels.') ||
                     rel.includes('registrations.gen.') ||
-                    rel.includes('registrations.kernel.generated.')
+                    rel.includes('registrations.kernel.')
                 )
                     continue
             out.push(rel)
@@ -313,14 +313,18 @@ export function registrationUnits(table) {
     for (const component of table.components ?? []) {
         const dir = component.dirs?.length === 1 ? component.dirs[0] : null
         if (!dir || !fs.existsSync(path.join(ROOT, dir))) continue
-        const paths = component.tables?.registrations ?? null
-        const unit = registrationUnitOf(
-            dir,
-            component.name,
-            paths?.called ?? `camel_install_${component.name}()`,
-            paths
-        )
-        if (unit) units.push(unit)
+        const declared = component.tables?.registrations ?? null
+        const entries  = declared === null ? [null] : Array.isArray(declared) ? declared : [declared]
+        for (const entry of entries) {
+            const unit = registrationUnitOf(
+                dir,
+                component.name,
+                entry?.called ?? `camel_install_${component.name}()`,
+                entry,
+                entry?.kinds ?? null
+            )
+            if (unit) units.push(unit)
+        }
     }
     for (const root of table.modules?.roots ?? []) {
         const full = path.join(ROOT, root)
@@ -349,12 +353,16 @@ export function registrationUnits(table) {
 /// block's include tree with the same name the other kernel generated table carries rather than at
 /// the block root as `registrations.gen.*`. A module's root is an include root, so a module's table
 /// keeps the conventional name.
-function registrationUnitOf(dir, id, called, paths = null) {
-    const graphCallers = graphCallersUnder(dir)
-    const executorFactories = executorFactoriesUnder(dir)
-    const builtinModules = builtinModulesUnder(dir)
-    const passCallOperators = passCallOperatorsUnder(dir)
-    const factKinds = factKindsUnder(dir)
+function registrationUnitOf(dir, id, called, paths = null, kinds = null) {
+    // A block whose registration table is several -- the kernel's entries each walk their own --
+    // names under `kinds` the macro kinds its table carries, and the other kinds stay out of it.
+    const wanted = kinds ? new Set(kinds) : null
+    const takes = (kind) => wanted === null || wanted.has(kind)
+    const graphCallers = takes('graphCaller') ? graphCallersUnder(dir) : []
+    const executorFactories = takes('executorFactory') ? executorFactoriesUnder(dir) : []
+    const builtinModules = takes('builtinModule') ? builtinModulesUnder(dir) : []
+    const passCallOperators = takes('passCallOperator') ? passCallOperatorsUnder(dir) : []
+    const factKinds = takes('factKind') ? factKindsUnder(dir) : []
     if (
         graphCallers.length === 0 &&
         executorFactories.length === 0 &&

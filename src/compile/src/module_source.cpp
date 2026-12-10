@@ -528,10 +528,10 @@ extern "C" void camel_install_compiler() {
         // The kernel's three entries first (design 3.6): a pass read from source is declared
         // against the analysis kinds and its body calls the built-in operators, so a host that
         // installs the compiler without the standard library still finds the kinds the declaration
-        // names and the operators the program names. Reaching this entry through the kernel's
-        // provider finds the kernel already installed, and `camel_install_builtin()` is empty until
-        // its registrations move into `src/kernel/builtin`; naming both keeps filling an entry a
-        // change of where a registration is made, not who calls it.
+        // names and the operators the program names. The built-in entry is the kernel's own: it
+        // walks the built-in module factories and the operators' records under src/kernel/builtin,
+        // so naming all three entries installs what `camel::boot()` installs, and the compiler
+        // works in a host that never installs the standard library.
         camel_install_kernel();
         camel_install_builtin();
         camel_install_kernel_analysis();

@@ -29,7 +29,7 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/log.h"
 
-#include "camel/registrations.kernel.generated.h"
+#include "camel/registrations.kernel.executors.generated.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -2283,9 +2283,10 @@ bool GlobalsBuiltinModule::load() {
     // The standard block's table of pass kernels -- the passes whose C++ side is the standard
     // library's -- is walked by `camel_install_std()`, not here: a kernel belongs to the block that
     // defines it, and a module's load files the kernels the module itself defines.
-    // The two protocols this module answers, `std` and `array`: the kernel block's table, generated
-    // from the macros under this directory (`registrations.kernel.generated.h`), registers them
-    // here, so they appear when this module loads and not when the kernel installs.
+    // The two protocols this module answers, `std` and `array`: the block's table for this kind,
+    // generated from the macros under this directory
+    // (`registrations.kernel.executors.generated.h`), registers them here, so they appear when this
+    // module loads and not when the kernel installs.
     ::camel::registrations::kernel::installExecutorFactories(context_);
     // The native operators of `array`, the library written in Camel (`stdlib/array.cml`). A
     // module that has bodies cannot also be a `.cmo` module of the same name: the compiler

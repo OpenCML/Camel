@@ -273,6 +273,27 @@ int askFactKind(bool withAnalysis) {
     return registered ? 0 : 1;
 }
 
+/// The kernel's two entries and no other: install them, build a context, and report. A closed
+/// program's host installs the kernel and its built-in modules and never the standard library, so
+/// this is the smallest use of the runtime a context can be made in. `Context::create` imports the
+/// built-in module the empty name stands for, and that factory is the built-in entry's, so the
+/// kernel's entry alone is not enough for one.
+int useKernelOnly() {
+    camel_install_kernel();
+    std::cout << "kernel: installed\n";
+    camel_install_builtin();
+    std::cout << "builtin: installed\n";
+    try {
+        auto context = camel::core::context::Context::create(
+            camel::core::context::EntryConfig{}, camel::core::error::DiagsConfig{});
+        std::cout << "context: created\n";
+        return context ? 0 : 1;
+    } catch (camel::core::error::Diagnostic &d) {
+        std::cerr << d.toText() << std::endl;
+        return 1;
+    }
+}
+
 int main(int argc, char **argv) {
     camel::initialize();
     bool installFirst = false;
@@ -286,6 +307,8 @@ int main(int argc, char **argv) {
             return useConcurrentInstall();
         } else if (argument == "--load-module" && i + 1 < argc) {
             return loadModuleEntry(argv[++i]);
+        } else if (argument == "--kernel-only") {
+            return useKernelOnly();
         } else if (argument == "--fact-kinds") {
             // `--without-analysis` on the same command asks the one question that says where the
             // answer comes from: a host with only the kernel knows no kind.

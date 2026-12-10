@@ -11,11 +11,26 @@
           "source": "src/kernel/execute/pass_kernels.kernel.generated.cpp",
           "called": "camel_install_kernel()"
         },
-        "registrations": {
-          "header": "src/kernel/include/camel/registrations.kernel.generated.h",
-          "source": null,
-          "called": "camel_install_kernel_analysis()"
-        }
+        "registrations": [
+          {
+            "header": "src/kernel/include/camel/registrations.kernel.analysis.generated.h",
+            "source": null,
+            "called": "camel_install_kernel_analysis()",
+            "kinds": ["factKind"]
+          },
+          {
+            "header": "src/kernel/include/camel/registrations.kernel.builtin.generated.h",
+            "source": null,
+            "called": "camel_install_builtin()",
+            "kinds": ["builtinModule"]
+          },
+          {
+            "header": "src/kernel/include/camel/registrations.kernel.executors.generated.h",
+            "source": null,
+            "called": "the prelude builtin module's load()",
+            "kinds": ["executorFactory"]
+          }
+        ]
       },
       "public": [
         "src/kernel/include",

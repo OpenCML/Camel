@@ -5,7 +5,7 @@
 #include "camel/core/module/source_loader.h"
 
 #include "camel/execute/pass_kernels.kernel.generated.h"
-#include "camel/registrations.kernel.generated.h"
+#include "camel/registrations.kernel.analysis.generated.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/utils/log.h"
 
