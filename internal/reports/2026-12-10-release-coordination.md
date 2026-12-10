@@ -590,3 +590,19 @@ develop 2f8a355ea6 → b047645a4ca2（104 笔）；新红 0、消失 11 条
 `520` 那批的 guards 只有 13 条，**`check-std-includes` 不在清单里** —— 那个 checker 是 520 自己带进树的（`scripts/check-std-includes.mjs` + 89 行自带测试），但 `guards.mjs` 不认识它，于是“批里看它是否仍绿”这件事**做不到**。合并位按规矩停下、自己手跑：`EXIT=0`、1565 个源文件、`fail 0`、1002.8 ms —— 然后写了一句：“判据绿，但绿是我手跑的、不是批判的。”
 
 这件事的形状值得记住：**新增一道检查时，也要让它进“谁会跑它”的清单**；否则它只在别人记得手跑的时候存在。
+## 批与晋级撞在同一个窗口：自愈是怎么发生的
+
+`521`（`594-guard-count`）起跑时基是 `124cde54d0`；跑到一半，`177` 的晋级记录笔（`3bc12c3338`，合并成 `8710c7fa4d`）推进了 integration。批没有失败，它自己说：
+
+```
+the tip moved from 124cde54d03c to 8710c7fa4d2a, the 2 new commit(s) touch no build input;
+after the re-merge it ran: reports-index.mjs --check; skipped: the generated-file step, test/tools/check-plan-fields.mjs, check of test/selection/coverage-table.json, …
+```
+
+于是这一批**批的树尖**（`717fc45102a7`）与**实际推上去的 tip**（`29a1835a8d`）不同 —— 后者是自愈后在真尖上重算的结果。今天第二次见“两行 tip 不同”（第一次是 S1 那批），两次都是同一形状：**窗口里插进来一笔不碰构建输入的提交**，批重做检查、跳过生成物那一步。
+
+读的人要注意的：`merged 1` 说的是合进来的车道数；**“两行 tip 不同”不是异常**，它说明这一批是在一个移动的尖上收口的。真正的异常是“批的树尖 != 推上去的 tip **且** 那两笔碰了构建输入”—— 那时才该停。
+
+## 177 晋级
+
+`develop` `b047645a4c` → `ed8fec02b9`：177 之后又有 48 笔进尖（自 176 起）。晋级记录以合并笔进 integration（`3bc12c3338` → `8710c7fa4d`），所以下一次批的基就是这个记录笔，而不是 177 判定的那个尖。
