@@ -66,7 +66,7 @@ verify_script = '''
     const cells = text.split('std:var/').length - 1
     const writes = text.split('std:op/assn_l').length - 1
     if (cells !== 0 || writes !== 0) {
-        fail("the graph holds " + cells + " :var/ operator(s) and " + writes + " :op/assn_l node(s), expected none")
+        fail("the graph holds " + cells + " :var/ operator(s) and " + writes + " std:op/assn_l node(s), expected none")
     }
 }
 '''

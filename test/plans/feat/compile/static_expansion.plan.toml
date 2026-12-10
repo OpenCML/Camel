@@ -271,7 +271,7 @@ const nodes = lines.slice(at, end).filter((line) => /\[label=".*", type=/.test(l
 const labels = nodes
   .filter((line) => /label=":op\/access(_key)?"/.test(line))
   .map((line) => line.match(/\[label="([^"]*)"/)[1])
-assert(labels.join(",") === "std:op/access_key,:op/access,:op/access", `field accesses changed: ${labels.join(",")}`)
+assert(labels.join(",") === "std:op/access_key,std:op/access,std:op/access", `field accesses changed: ${labels.join(",")}`)
 const fills = nodes.filter((line) => /label=":op\/[^"]*fill"/.test(line)).length
 assert(fills === 2, `expected one FILL per struct/tuple, got ${fills}`)
 const left = nodes.filter((line) => /type="(SFOR|SACC|LOOP|BRCH|CASE)"/.test(line))

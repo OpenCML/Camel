@@ -71,7 +71,7 @@ kind = "behavior"
 case = "../../../cases/modules/graph_function/replace_exit.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "[before] handed=:op/mul_l muls=1\n[after] anchor_alive=true old_alive=true old_users=0 handed= muls=1\n[committed] muls=1\n[run] the edited function:\nfirst\n7\n"
+expect_stdout_exact = "[before] handed=std:op/mul_l muls=1\n[after] anchor_alive=true old_alive=true old_users=0 handed= muls=1\n[committed] muls=1\n[run] the edited function:\nfirst\n7\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -93,5 +93,5 @@ kind = "behavior"
 case = "../../../cases/modules/graph_function/eval_node.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "[eval] which=0 op=:op/add_l operands=2\nsubject runs\n[run] the edited function: 45\n"
+expect_stdout_exact = "[eval] which=0 op=std:op/add_l operands=2\nsubject runs\n[run] the edited function: 45\n"
 timeout_ms = 20000

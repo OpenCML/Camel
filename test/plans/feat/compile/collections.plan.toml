@@ -645,7 +645,7 @@ kind = "negative"
 case = "../../../cases/compile/collections/err_subscript_key.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["err_subscript_key.cml:4:14: [Error]: No matching function found", "(name=SemanticDiag::NoMatchingFunction, code=0x0300000F)", "(Map<string, int>, int)", "<:coll/map_idx>: (m: Map<K, V>, key: K) => V?"]
+expect_output_contains = ["err_subscript_key.cml:4:14: [Error]: No matching function found", "(name=SemanticDiag::NoMatchingFunction, code=0x0300000F)", "(Map<string, int>, int)", "<std:coll/map_idx>: (m: Map<K, V>, key: K) => V?"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
@@ -697,7 +697,7 @@ kind = "negative"
 case = "../../../cases/compile/collections/err_put_value.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["err_put_value.cml:4:13: [Error]: No matching function found", "(name=SemanticDiag::NoMatchingFunction, code=0x0300000F)", "<string, float> (Map<string, int>)", "<:coll/map_put>: <key: K, value: V> (m: Map<K, V>) => Map<K, V>"]
+expect_output_contains = ["err_put_value.cml:4:13: [Error]: No matching function found", "(name=SemanticDiag::NoMatchingFunction, code=0x0300000F)", "<string, float> (Map<string, int>)", "<std:coll/map_put>: <key: K, value: V> (m: Map<K, V>) => Map<K, V>"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000

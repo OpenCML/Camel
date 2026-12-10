@@ -40,8 +40,8 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
-const row = out.split('\n').find(l => l.startsWith('FACTS_COMPARE answers_row node_kind=oper oper=:op/cast '))
-assert(row, 'no answers row for :op/cast: the census did not print')
+const row = out.split('\n').find(l => l.startsWith('FACTS_COMPARE answers_row node_kind=oper oper=std:op/cast '))
+assert(row, 'no answers row for std:op/cast: the census did not print')
 const num = (name) => { const m = row.match(new RegExp(name + '=([0-9]+)')); assert(m, `${name} is missing from: ${row}`); return Number(m[1]) }
 assert(num('nodes') >= 2, `the program's two conversions were not both counted: ${row}`)
 assert(num('free') >= 1, `the conversion that cannot fail is not answered freely arrangeable: ${row}`)
@@ -68,7 +68,7 @@ tool = "node"
 case = "../../../../scripts/check-arrangeable.mjs"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["ARRANGEABLE_SWEEP files=", "ARRANGEABLE_KIND node_kind=oper", "ARRANGEABLE_ROW node_kind=oper oper=:op/cast", "every node the sweep read was answered by the fact"]
+expect_stdout_contains = ["ARRANGEABLE_SWEEP files=", "ARRANGEABLE_KIND node_kind=oper", "ARRANGEABLE_ROW node_kind=oper oper=std:op/cast", "every node the sweep read was answered by the fact"]
 # One `camel` per case, plus `std::gir` for each (the stopper that keeps a case from being executed:
 # the comparison pass hands the program on, and the next fallback would run it). What the sweep reads
 # is a fraction of the corpus (the script's `READ_FRACTION`), so no count belongs here: the bound is

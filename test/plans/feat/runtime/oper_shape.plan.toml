@@ -26,7 +26,7 @@ args = ["${case}", "test::oper_shape"]
 expect_exit = 0
 # The six forms the case writes, and the line the program prints: the case compiled, so the pass ran
 # and the program ran, and every one of these lines is a reading rather than a refusal.
-expect_stdout_contains = ["[OPER_SHAPE] oper=:op/fill shape=construction", "[OPER_SHAPE] oper=:op/copy shape=clone", "[OPER_SHAPE] oper=:op/access shape=access", "[OPER_SHAPE] oper=:op/access_key shape=access", "[OPER_SHAPE] oper=:op/enter shape=entering", "5 3 5 2 1 7 5"]
+expect_stdout_contains = ["[OPER_SHAPE] oper=std:op/fill shape=construction", "[OPER_SHAPE] oper=std:op/copy shape=clone", "[OPER_SHAPE] oper=std:op/access shape=access", "[OPER_SHAPE] oper=std:op/access_key shape=access", "[OPER_SHAPE] oper=std:op/enter shape=entering", "5 3 5 2 1 7 5"]
 # A form answerable only as "not one of the four" is the revert this case exists for. With the case
 # compiling, this reads the six forms above: a classifier that answered off the kind alone would
 # print `shape=none` on every `oper=` line and this would be the assertion that says so.
@@ -72,7 +72,7 @@ kind = "behavior"
 case = "../../../cases/runtime/oper_shape/cast_pair_conversion.cml"
 args = ["${case}", "test::oper_shape"]
 expect_exit = 0
-expect_stdout_contains = ["[OPER_SHAPE] oper=:op/cast shape=conversion", "[SHAPE_REGISTRY] unstated_is_none ok"]
+expect_stdout_contains = ["[OPER_SHAPE] oper=std:op/cast shape=conversion", "[SHAPE_REGISTRY] unstated_is_none ok"]
 expect_stdout_not_contains = ["shape=none", "not ok", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -91,7 +91,7 @@ kind = "behavior"
 case = "../../../cases/compile/array_alias/as_shape_check.cml"
 args = ["${case}", "test::oper_shape", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["[OPER_SHAPE] oper=:op/cast shape=conversion", "[OPER_SHAPE_COUNT] oper=:op/cast nodes=2"]
+expect_stdout_contains = ["[OPER_SHAPE] oper=std:op/cast shape=conversion", "[OPER_SHAPE_COUNT] oper=std:op/cast nodes=2"]
 expect_stdout_not_contains = ["shape=none", "not ok", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -108,7 +108,7 @@ kind = "behavior"
 case = "../../../cases/consistency/entering/rank_zero_edges.cml"
 args = ["${case}", "test::oper_shape", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["[OPER_SHAPE] oper=:op/refine_extent shape=refining", "[OPER_SHAPE] oper=:op/enter shape=entering", "[OPER_SHAPE_COUNT] oper=:op/refine_extent nodes=1", "[OPER_SHAPE_COUNT] oper=:op/enter nodes=1"]
+expect_stdout_contains = ["[OPER_SHAPE] oper=std:op/refine_extent shape=refining", "[OPER_SHAPE] oper=std:op/enter shape=entering", "[OPER_SHAPE_COUNT] oper=std:op/refine_extent nodes=1", "[OPER_SHAPE_COUNT] oper=std:op/enter nodes=1"]
 expect_stdout_not_contains = ["shape=none", "not ok", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -124,7 +124,7 @@ kind = "behavior"
 case = "../../../cases/compile/binding_join/join.cml"
 args = ["${case}", "test::oper_shape", "std::fvm"]
 expect_exit = 0
-expect_stdout_contains = ["[OPER_SHAPE] oper=:op/access_key shape=access"]
+expect_stdout_contains = ["[OPER_SHAPE] oper=std:op/access_key shape=access"]
 expect_stdout_not_contains = ["shape=none", "not ok", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000

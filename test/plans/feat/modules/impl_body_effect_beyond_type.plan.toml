@@ -15,7 +15,7 @@ operator, and the commit that publishes the program refuses a body that is not w
 anything runs.
 
 The first entry carries the program to the refusal: the body writes `console` and is visible outside
-the program while `:op/div_d` declares neither, so the load reports
+the program while `std:op/div_d` declares neither, so the load reports
 `RuntimeDiag::ImplBodyBeyondDeclaration` naming the body, the operator and both classes, and `main`
 never runs -- there is no `forward=` line and no `jvp` reading.
 
@@ -23,7 +23,7 @@ The second entry is the control, and it also records what the carry of the graph
 made possible: the same `#impl` of the same operator, reached and expanded the same way, with a body
 that only computes. The program publishes and runs -- the forward call answers `4.0` for
 `t(2.0, 2.0)`, and the lift answers from the body (`y=4.0 dy=4.0`) rather than the kernel's rule
-for `:op/div_d` (`dy=0.5`, which is what the same program answered before the body survived the
+for `std:op/div_d` (`dy=0.5`, which is what the same program answered before the body survived the
 commit).
 """
 

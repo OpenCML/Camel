@@ -1488,8 +1488,8 @@ normalizers = ["strip_ansi", "normalize_newlines"]
 verify_script = """
 ({ input, assert }) => {
 const gir = input.normalized.stdout
-assert(gir.includes('std:op/enter'), 'the graph holds no :op/enter node')
-assert(!gir.includes('std:op/cast'), 'the graph holds a :op/cast node a step the compiler wrote did not make')
+assert(gir.includes('std:op/enter'), 'the graph holds no std:op/enter node')
+assert(!gir.includes('std:op/cast'), 'the graph holds a std:op/cast node a step the compiler wrote did not make')
 }
 """
 timeout_ms = 12000
@@ -1505,7 +1505,7 @@ normalizers = ["strip_ansi", "normalize_newlines"]
 verify_script = """
 ({ input, assert }) => {
 const gir = input.normalized.stdout
-assert(gir.includes('std:op/cast'), 'the graph holds no :op/cast node for the conversion the program wrote')
+assert(gir.includes('std:op/cast'), 'the graph holds no std:op/cast node for the conversion the program wrote')
 }
 """
 timeout_ms = 12000

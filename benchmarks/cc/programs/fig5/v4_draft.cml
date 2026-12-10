@@ -16,7 +16,7 @@ func train(n: int) => int sync {
 func isMul(n: Node) => bool spelling {
     return match op(n) {
         case null => false
-        case o => op_name(o) == ':op/mul_l'
+        case o => op_name(o) == 'std:op/mul_l'
     }
 }
 
