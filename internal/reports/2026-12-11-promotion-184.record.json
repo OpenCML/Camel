@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 181,
-  "tip": "ef92ba1adfbdafd27e848a69d1aebdcdabb3a9c9",
+  "promotion": 184,
+  "tip": "e312fc95533f8621e3d55a2916f3522836d50118",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/gir/gir_metadata.cpp (gir), src/kernel/core/forward.cpp (shared), src/kernel/graph/draft_view.cpp (shared), src/kernel/graph/gc_graph_view.cpp (shared), src/kernel/graph/include/camel/graph/draft_view.h (shared), src/kernel/graph/include/camel/graph/gc_graph_view.h (shared) and 9 more changed)",
+    "why": "all (because src/compile/include/camel/compile/gir/rule_templates.h (shared), src/compile/src/gir/program.cpp (shared), src/compile/src/gir/rule_templates.cpp (shared), src/kernel/core/forward.cpp (shared), src/kernel/core/rule_index.cpp (shared) changed)",
     "note": "1133 entries of the fast layer declare more than one back end (3839 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1133,
     "copies": 3839,
@@ -478,47 +478,53 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 449,
-    "hash": "be49b58f98ef3eb2c27b32bb2f8a806d5b93542baa74f0d5a0174f979e02dd21"
+    "hash": "4097aa7019afa4d541764fbfce020b3ac0a071f273120c7a8d6e2d7ac46d7ce5"
   },
   "jobs": 8,
-  "measured_at": "2026-12-10T15:33:36.052Z",
+  "measured_at": "2026-12-10T18:51:32.755Z",
   "readings": {
-    "total": 8274,
-    "pass": 8129,
-    "fail": 63,
-    "skip": 77,
+    "total": 8278,
+    "pass": 8134,
+    "fail": 64,
+    "skip": 75,
     "known": 5
   },
   "comparison": {
-    "against": "2026-12-10-promotion-180-reds.tsv",
+    "against": "2026-12-11-promotion-183-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 3,
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 5,
-    "unread_reds": 3,
-    "unread_red_names": [
-      "compile.overloads op_body_imported",
-      "compile.overloads op_body_imported_no_match",
-      "compile.overloads op_body_overloads"
+    "unattributed_reds": [
+      "compile.index_axis probe.t317_axis_read",
+      "modules.autodiff_library_reverse autodiff.slice_and_take_both_legs.fvm",
+      "modules.autodiff_library_reverse autodiff.slice_and_take_both_legs.nvm"
     ],
-    "unread_note": "baseline read all, this reading read all; 3 red copies of the baseline were not read here and are not in the comparison",
+    "vanished_reds": 4,
+    "unread_reds": 0,
+    "unread_red_names": [],
+    "unread_note": null,
     "known_by_card": [
       {
-        "case": "mm.writings rules.from_functions",
-        "card": "C-1207-527"
+        "case": "modules.autodiff_library_forward autodiff.library_forward_rules_group_a.fvm",
+        "card": "C-1204-263"
       },
       {
-        "case": "runtime.block_body runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form",
-        "card": "C-1210-674"
-      },
-      {
-        "case": "runtime.range_function_value range_function_value.element",
-        "card": "C-1207-525"
+        "case": "modules.autodiff_library_forward autodiff.library_forward_rules_group_a.nvm",
+        "card": "C-1204-263"
       }
     ],
-    "red_names_file": "internal/reports/2026-12-10-promotion-181-reds.tsv"
+    "turned_red_with_card": [
+      {
+        "case": "modules.autodiff_library_forward autodiff.library_forward_rules_group_a.fvm",
+        "card": "C-1204-263"
+      },
+      {
+        "case": "modules.autodiff_library_forward autodiff.library_forward_rules_group_a.nvm",
+        "card": "C-1204-263"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-11-promotion-184-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -529,49 +535,47 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "missing_cases": [
-    "opt.commit_refusal/commit_refusal.local_port"
+  "red_table": "internal/reports/2026-12-11-promotion-184-reds.tsv",
+  "red_table_rows": 64,
+  "durations_file": "internal/reports/2026-12-11-promotion-184-durations.tsv",
+  "durations_on": "record/promotion-184-e312fc95533f",
+  "next_promotion_compares_against": "internal/reports/2026-12-11-promotion-184-reds.tsv",
+  "new_red_names": [
+    "compile.index_axis probe.t317_axis_read",
+    "modules.autodiff_library_reverse autodiff.slice_and_take_both_legs.fvm",
+    "modules.autodiff_library_reverse autodiff.slice_and_take_both_legs.nvm"
   ],
-  "declared_removed_cases": [
-    {
-      "case": "compile.overloads/op_body_imported",
-      "why": "An importing module receives the whole set of a name, which is exactly what `op_body_overload_native` reads: it imports `overload_set` from `test_support` and calls both halves of the set. No behavior was left for this entry to add, and its helper module `op_body_lib` had no other reader."
-    },
-    {
-      "case": "compile.overloads/op_body_imported_no_match",
-      "why": "The negative half of the same set is read by `op_body_no_match`, which now names the set `test_support` declares beside the operator it implements: two entries over one reading would have been one claim counted twice, and this one's case file is gone with it."
-    },
-    {
-      "case": "compile.overloads/op_body_overloads",
-      "why": "The judgment it pinned -- a body-less declaration and a body of one name are one overload set -- is read by `op_body_overload_native`, which writes the set where the operator is registered (`test_support:op/overload_set_add_l`). What this entry needed, a program file declaring the core's own operator, is refused since the core took its protocol (`std_operator_declared_elsewhere`), so its case file is gone with it."
-    }
+  "merges_in_range": [
+    "e312fc9553 One hour of the release, written down with the readings it turned on",
+    "7ff7a59c9b Give the debugger red its own card, and say how to read why a case failed",
+    "23de89ba96 the guards the batch lowered are lowered in the baseline it pushes",
+    "055530c851 generated files checked and regenerated on the merged tree",
+    "4926621e59 Merge lane/C-1210-694-rule-index-by-uri into integration",
+    "55216592f3 A staleness warning is a lead to verify, not a fact to act on",
+    "306bd8193b The tool item says what the batch landed and what seven self-checks read",
+    "5c74565a70 Merge record/promotion-183-3b39d96743bc into integration"
   ],
-  "red_table": "internal/reports/2026-12-10-promotion-181-reds.tsv",
-  "red_table_rows": 63,
-  "durations_file": "internal/reports/2026-12-10-promotion-181-durations.tsv",
-  "durations_on": "record/promotion-181-ef92ba1adfbd",
-  "next_promotion_compares_against": "internal/reports/2026-12-10-promotion-181-reds.tsv",
-  "cards_read_at": "ef92ba1adfbdafd27e848a69d1aebdcdabb3a9c9",
+  "cards_read_at": "c1117e78b7f4a57219e3b69d129bb31ab49aa33d",
   "cards_at_publish": {
-    "read_at": "ef92ba1adfbdafd27e848a69d1aebdcdabb3a9c9",
+    "read_at": "c1117e78b7f4a57219e3b69d129bb31ab49aa33d",
     "known_by_card": [
       {
-        "case": "mm.writings rules.from_functions",
-        "card": "C-1207-527"
+        "case": "compile.index_axis probe.t317_axis_read",
+        "card": "C-1210-835"
       },
       {
-        "case": "runtime.block_body runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form",
-        "card": "C-1210-674"
+        "case": "modules.autodiff_library_reverse autodiff.slice_and_take_both_legs.fvm",
+        "card": "C-1210-835"
       },
       {
-        "case": "runtime.range_function_value range_function_value.element",
-        "card": "C-1207-525"
+        "case": "modules.autodiff_library_reverse autodiff.slice_and_take_both_legs.nvm",
+        "card": "C-1210-835"
       }
     ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "5f6d8ff58abc85f97c17c203f4c4674dd50a36a0",
-  "pushed_develop_sha": "ef92ba1adfbdafd27e848a69d1aebdcdabb3a9c9",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "3b39d96743bce2a425e61a391cf49480a9b06cbf",
+  "pushed_develop_sha": "e312fc95533f8621e3d55a2916f3522836d50118",
+  "published_by": "promote.mjs publish, after the measurement"
 }
