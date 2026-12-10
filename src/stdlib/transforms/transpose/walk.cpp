@@ -10,6 +10,7 @@
 #include "jvp.h"
 #include "lift.h"
 #include "node_order.h"
+#include "operand_direction.h"
 #include "rule_expand.h"
 #include "split.h"
 #include "transpose/cotangent.h"
@@ -2188,18 +2189,22 @@ bool buildTransposeMember(
                 // one operand and it is an integer, so the round's cotangent does not reach it, and
                 // the loop needs no accumulator for it.
                 {
+                    // The answer's own space is a question about this node, not about its operands:
+                    // a step whose value holds no cotangent stops here, before any law is asked.
                     if (!hasTangentSpace(ref)) {
                         noteZero(ref, ref);
                         continue;
                     }
-                    bool anyReceiver = false;
-                    for (const gc_node_ref_t operand : function->normInputsOf(ref)) {
-                        if (!isConstant(operand) && hasTangentSpace(operand) &&
-                            reachesAReceiver(operand)) {
-                            anyReceiver = true;
-                            break;
-                        }
-                    }
+                    // The shared shape asks whether any operand carries a direction; what a
+                    // direction is here is a value with a cotangent space that is not a constant
+                    // whose cotangent lands in this arm -- the reachability question belongs to the
+                    // arm, not to the shape, because the receivers are the arm's stops.
+                    const bool anyReceiver = anyOperandWithADirection(
+                        function->normInputsOf(ref),
+                        [&](gc_node_ref_t operand) {
+                            return !isConstant(operand) && hasTangentSpace(operand) &&
+                                   reachesAReceiver(operand);
+                        });
                     if (!anyReceiver) {
                         for (const gc_node_ref_t operand : function->normInputsOf(ref)) {
                             if (!isConstant(operand)) {

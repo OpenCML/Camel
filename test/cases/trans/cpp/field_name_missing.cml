@@ -7,7 +7,7 @@
 
 type S = { x: int }
 
-#op(':op/idx_str')
+#op('std:op/idx_str')
 func field(s: S, k: string) => int
 
 func main() sync {

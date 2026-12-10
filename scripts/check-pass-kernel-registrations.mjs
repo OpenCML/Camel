@@ -24,18 +24,19 @@
 // registers exactly like one written on a single line, and a count that misses it reads 0 while a
 // pass still registers at load time.
 //
-//   node scripts/check-pass-kernel-registrations.mjs [--enforce] [--list-all]
+//   node scripts/check-pass-kernel-registrations.mjs [--root <dir>] [--enforce] [--list-all]
 //
-// `--list-all` prints every hit; by default only the first few are printed, since the count is the
-// reading and the list is for whoever is converting them.
+// `--root` reads the sources of another checkout (the branches and tags this is asked about are not
+// necessarily the one the tool was started in). `--list-all` prints every hit; by default only the
+// first few are printed, since the count is the reading and the list is for whoever is converting
+// them.
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const NAME = 'check-pass-kernel-registrations'
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const BASELINE = path.join(ROOT, 'scripts', 'guards-baseline.json')
+const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 /**
  * A namespace-scope object whose construction is the registration: `const PassKernel name(` with
@@ -45,14 +46,27 @@ const BASELINE = path.join(ROOT, 'scripts', 'guards-baseline.json')
 const OBJECT = /\bconst\s+(?:camel::execute::)?PassKernel\s+[A-Za-z_]\w*\s*[({]/g
 
 const argv = process.argv.slice(2)
-const enforce = argv.includes('--enforce')
-const listAll = argv.includes('--list-all')
-for (const a of argv) {
-    if (a !== '--enforce' && a !== '--list-all') {
+let rootArg = null
+let enforce = false
+let listAll = false
+for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i]
+    if (a === '--enforce') enforce = true
+    else if (a === '--list-all') listAll = true
+    else if (a === '--root') {
+        rootArg = argv[i + 1]
+        i += 1
+        if (!rootArg) {
+            console.error(`[${NAME}] --root needs a directory`)
+            process.exit(2)
+        }
+    } else {
         console.error(`[${NAME}] unknown argument '${a}'`)
         process.exit(2)
     }
 }
+const ROOT = rootArg ? path.resolve(rootArg) : HERE
+const BASELINE = path.join(HERE, 'scripts', 'guards-baseline.json')
 
 /** Every `.cpp` and `.h` under `src`, in a stable order. */
 function sources(dir, out) {

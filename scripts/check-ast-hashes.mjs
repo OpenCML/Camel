@@ -139,6 +139,14 @@
  * case runs it and the whole-corpus run stays where it was, so the two layers read the same record
  * at two prices and the slow one still answers about the whole tree.
  *
+ * A diff run reads the record against its own base as well. When the golden is itself among the
+ * changed files, every row the base's copy (at the merge base with REF) holds and this tree's copy
+ * does not is a row the diff removed: if its `.cml` is still in the tree the row is `missing` (the
+ * file is not in the diff, so no hash of it is read, but the record lost the line all the same); if
+ * the `.cml` is gone too, the removal is the deletion and nothing is reported. A row the diff adds
+ * for a path the tree does not hold is `gone`. Only the two versions' line sets and the tree's file
+ * list are compared, so this costs no reading of any `.cml`.
+ *
  * --- --update: the re-record, through `check.py snapshot` -------------------
  * The hash is not computed here and a second implementation of it never will be: `--update` hands
  * the work to `python3 test/tools/parsecheck/check.py snapshot --update --only <glob>` and prints
@@ -420,6 +428,73 @@ for (const rel of changed === null ? [...listed].sort() : changed) {
     if (fs.existsSync(path.join(ROOT, rel))) scope.push(rel)
     else absent.push(rel)
 }
+/**
+ * The rows this diff takes out of the record or puts into it wrongly, when the record is in the diff
+ * (see "the narrow scope"): a removed row whose `.cml` is still in the tree is `missing`, an added
+ * row whose `.cml` the tree does not hold is `gone`. Both versions are only read as line sets.
+ */
+function recordLoss() {
+    const lost = { missing: [], gone: [] }
+    if (changed === null) return lost
+    const inRecordDiff =
+        gitList(['diff', '--name-only', '-z', `${base}...HEAD`, '--', GOLDEN]).length > 0 ||
+        gitList(['diff', '--name-only', '-z', 'HEAD', '--', GOLDEN]).length > 0
+    if (!inRecordDiff) return lost
+    const mergeBase = spawnSync('git', ['merge-base', base, 'HEAD'], { cwd: ROOT, encoding: 'utf8' })
+    const from = mergeBase.status === 0 ? mergeBase.stdout.trim() : base
+    const shownBase = spawnSync('git', ['show', `${from}:${GOLDEN}`], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        maxBuffer: 64 << 20
+    })
+    if (shownBase.status !== 0) return lost
+    const before = new Map()
+    for (const line of shownBase.stdout.split('\n')) {
+        const match = READING.exec(line)
+        if (match !== null) before.set(match[3], { hash: match[1], verdict: match[2] })
+    }
+    const after = readRecord()
+    const held = (rel) => listed.has(rel) && inCorpus(rel) && fs.existsSync(path.join(ROOT, rel))
+    for (const [rel, was] of before) {
+        if (after.has(rel) || rel.startsWith(PROBE_PREFIX)) continue
+        if (held(rel)) lost.missing.push({ path: rel, was, why: 'the diff removed its row, the file is in the tree' })
+    }
+    for (const [rel, was] of after) {
+        if (before.has(rel) || rel.startsWith(PROBE_PREFIX)) continue
+        if (!held(rel)) lost.gone.push({ path: rel, was, why: 'the diff adds a row for a file the tree does not hold' })
+    }
+    return lost
+}
+const loss = recordLoss()
+const lossRows = (kind, rows) =>
+    rows.map(
+        (each) =>
+            `${kind.padEnd(8)} ${each.path}  recorded ${each.was.hash} ${each.was.verdict}  now - (${each.why})`
+    )
+if (scope.length === 0 && changed !== null && absent.length === 0 && loss.missing.length + loss.gone.length > 0) {
+    const count = loss.missing.length + loss.gone.length
+    console.log(
+        `[${NAME}] ${changed.length} .cml file(s) changed against ${base}, none of them to hash, but ` +
+            `${GOLDEN} is in the diff`
+    )
+    for (const line of [...lossRows('missing', loss.missing), ...lossRows('gone', loss.gone)]) console.log(line)
+    console.log(
+        `ast hashes: 0 file(s) read, ${count} stale ` +
+            `(0 mismatch, ${loss.missing.length} missing, ${loss.gone.length} gone)`
+    )
+    console.log(
+        `${NAME}: ${count} row(s) differ between the record's base and this tree for a file the tree ` +
+            "still holds (missing) or does not hold (gone); `--update --only '<glob>'` re-records a missing row."
+    )
+    finish('stale', 1, {
+        checked: 0,
+        stale: count,
+        unread: 0,
+        mismatch: 0,
+        missing: loss.missing.length,
+        gone: loss.gone.length
+    })
+}
 if (scope.length === 0 && changed !== null && absent.length === 0) {
     // The narrow run's own pass, in its own words: "no changed .cml" is the criterion's answer and
     // not a reading of the record, and the sentence says which of the two this is -- a `0 stale`
@@ -448,6 +523,21 @@ if (scope.length === 0 && changed !== null) {
             `${absent.length} gone from the tree`
     )
     for (const rel of absent) console.log(`[${NAME}] gone ${rel}`)
+    if (loss.missing.length > 0) {
+        for (const line of lossRows('missing', loss.missing)) console.log(line)
+        console.log(
+            `ast hashes: 0 file(s) read, ${lost.length + loss.missing.length} stale ` +
+                `(${loss.missing.length} missing, ${lost.length} gone); ${GOLDEN} is in the diff`
+        )
+        finish('stale', 1, {
+            checked: 0,
+            stale: lost.length + loss.missing.length,
+            unread: 0,
+            mismatch: 0,
+            missing: loss.missing.length,
+            gone: lost.length
+        })
+    }
     if (lost.length > 0) {
         const width = Math.min(Math.max(...lost.map((rel) => rel.length)), 72)
         for (const rel of lost) {
@@ -777,6 +867,8 @@ for (const [file, was] of recorded) {
         : 'probes.py no longer makes it'
     gone.push({ path: file, was, why })
 }
+for (const each of loss.missing) if (!missing.some((one) => one.path === each.path)) missing.push(each)
+for (const each of loss.gone) if (!gone.some((one) => one.path === each.path)) gone.push(each)
 const stale = mismatch.length + missing.length + gone.length
 const checked = now.size
 const unread = recorded.size - checked

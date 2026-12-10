@@ -1,0 +1,21 @@
+/**
+ * A body whose only `pow` reads two constants: nothing it reads can move, so its tangent is the zero
+ * of its own space. The question this file asks is whether the lift still asks for a forward rule at
+ * that step -- `REINTERP jvp rule=jvp_pow ...` -- or answers the zero without one. A rule is asked
+ * only where a law has something to answer; at a step every tangent of which is structurally zero,
+ * the answer is the zero of the answer's own space, and the reading is that the line about asking is
+ * absent while the printed value and tangent stay what the source says.
+ */
+import rulesets.jvp
+import { jvp } from transforms
+
+func from_constants(unused: float) => float {
+    let a = 2.0
+    let b = 3.0
+    return a ^ b
+}
+
+func main() sync {
+    let (value, tangent) = jvp(from_constants)(1.0, 1.0)
+    `value={} tangent={}`->format<value, tangent>->println
+}

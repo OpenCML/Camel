@@ -286,12 +286,14 @@ async function mergedByMessage(git, name, integration) {
 }
 
 async function branchState(git, name, refs, targets, now) {
+    // A name listed a moment ago can be gone by the time it is read (a branch deleted in between), and
+    // is then the same as a name never listed: not found, looked for by its merge message.
     const ref = refs.get(name)
-    if (!ref) {
+    const tip = ref ? await git(['rev-parse', '--verify', '-q', `${ref}^{commit}`]).catch(() => '') : ''
+    if (!tip) {
         const sha = await mergedByMessage(git, name, targets.integration)
         return sha ? { name, found: false, mergedByMessage: sha } : { name, found: false }
     }
-    const tip = await git(['rev-parse', `${ref}^{commit}`])
     const committed = Number(await git(['log', '-1', '--format=%ct', tip])) * 1000
     const behind = targets.integration ? Number(await git(['rev-list', '--count', `${tip}..${targets.integration.tip}`])) : null
     return {

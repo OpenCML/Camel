@@ -3456,5 +3456,24 @@
           "plan": "test/plans/feat/compile/native_declarations.plan.toml",
           "removed": true,
           "why": "The run-time field check it read is gone with the struct-by-string-key branch of the built-in `[]`: a field is named where the program is written, so a name the struct does not have is a compile-time `Invalid access index`, and that refusal is already pinned by `fault.struct_field_static` in the consistency faults plan. Its case file is gone with it."
-        }      ]
+        },
+        {
+          "old": "compile.overloads/op_body_overloads",
+          "plan": "test/plans/feat/compile/overloads.plan.toml",
+          "removed": true,
+          "why": "The judgment it pinned -- a body-less declaration and a body of one name are one overload set -- is read by `op_body_overload_native`, which writes the set where the operator is registered (`test_support:op/overload_set_add_l`). What this entry needed, a program file declaring the core's own operator, is refused since the core took its protocol (`std_operator_declared_elsewhere`), so its case file is gone with it."
+        },
+        {
+          "old": "compile.overloads/op_body_imported",
+          "plan": "test/plans/feat/compile/overloads.plan.toml",
+          "removed": true,
+          "why": "An importing module receives the whole set of a name, which is exactly what `op_body_overload_native` reads: it imports `overload_set` from `test_support` and calls both halves of the set. No behavior was left for this entry to add, and its helper module `op_body_lib` had no other reader."
+        },
+        {
+          "old": "compile.overloads/op_body_imported_no_match",
+          "plan": "test/plans/feat/compile/overloads.plan.toml",
+          "removed": true,
+          "why": "The negative half of the same set is read by `op_body_no_match`, which now names the set `test_support` declares beside the operator it implements: two entries over one reading would have been one claim counted twice, and this one's case file is gone with it."
+        }
+      ]
 }

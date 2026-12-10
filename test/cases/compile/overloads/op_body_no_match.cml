@@ -1,16 +1,13 @@
 /**
- * The reverse of `op_body_overloads`: one overload set does not mean every call is taken. A
- * call whose arguments fit neither the `#op` declaration nor the declaration with a body is
- * still refused at the call.
+ * The set that carries a native declaration still refuses a call that fits nothing, and the report
+ * lists the whole set rather than the one form the module happened to declare first: widening what a
+ * name answers with must not turn a mismatch into a match, nor hide the candidates the caller could
+ * have written. The declaration lives where the operator is registered (`test_support`), because a
+ * program file has no operator of its own to declare.
  */
 
-#op(':op/idx_arr')
-export func pick::<T>(xs: T[], i: int) => T
-
-export func pick(s: string) => string {
-    return 'body ' + s
-}
+import { overload_set } from test_support
 
 func main() sync {
-    println(pick(1.5))
+    println(overload_set(1.5))
 }

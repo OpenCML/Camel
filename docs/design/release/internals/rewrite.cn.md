@@ -56,7 +56,7 @@ rule mul_one(x: int) { x * 1 => x }
 - `check`、`check_over`、`check_text`：规则的验证，判决只有三个词，`proved`、`refuted`、`sampled`（`checkreport.h`）；证明路径经 `src/stdlib/rewrite/verify/` 把规则翻译成整数标量片段的逻辑项，翻译不了的规则一律标 `sampled` 并写原因，不猜；
 - `fact`：事实声明的内核；一个事实声明由前端编成函数与一次 `__fact` 调用，登记为种类 `user.fact.<键>`（`facts.cn.md` 第 4 节）。
 
-遍的形状是 `(f: F) => F!`，`rewrite` 与 `saturate` 不碰作为规则两边的函数（`__lhs`、`__rhs`、`__when`）。错误值：`RuleInvalid`、`RuleTwoWay`、`NoCostModel`。
+遍的形状是 `(f: F) => F!`，`rewrite` 与 `saturate` 不碰作为规则两边的函数（`__lhs`、`__rhs`、`__when`）。错误值：`RuleInvalid`、`RuleTwoWay`。`extract` 的代价是调用处给的函数值（`extract<cost>`，遍里写 `rewrite::extract cost=<模块>::<函数>`）；代价函数按值调用，一次运行从那张函数图开始、只检查它沿调用边能到的图，代价函数自己出错就报它自己的诊断。
 
 **因果**：`rewrite` 带 `RewriteLog *`，空则不记也不分配、匹配的热路径没有分支；有则每次改写记一条 `RewriteStep`：规则名与编号、所在的图与轮、被匹配的节点与各变量绑的节点（记录那一刻的文本 `%id kind [operator] : type`）、右边造出的节点、没人读而擦除的节点。文本在记录时取，因为被擦除或重编号的节点事后没有文本可读。`run` 的 `explain` 为真时内核由日志造一个 `Proof` 存进 `Run`；为假则 `explain` 一律答 `NoAttribution`，不用一个空链冒充。`explain<a, b>` 把记录当图读，一步是从被匹配的值到右边值的边，在一张图内沿边（正反都可）广度优先找最短链，不连续的中间值也照打；`why_not<规则, 值>` 回答不触发的原因：左边第一个没匹配上的项与程序在那里有什么、缺的许可、条件为假及它读到的值，或"其实触发过"。
 
