@@ -1156,8 +1156,8 @@ struct JvpLift {
         }
         return true;
     }
-    size_t copiedKinds;
-    size_t seenKinds;
+    size_t copiedKinds = 0;
+    size_t seenKinds   = 0;
     std::vector<std::string> usedRules;
     std::unordered_map<const Type *, gc_node_ref_t> zeroConstants;
     std::unordered_set<gc_node_ref_t> zeroMade;
@@ -1244,8 +1244,8 @@ struct JvpLift {
         zeroMade.insert(zero);
         return zero;
     }
-    size_t parameterCount;
-    size_t withCount;
+    size_t parameterCount = 0;
+    size_t withCount      = 0;
     std::vector<gc_node_ref_t> originalWith;
     std::vector<camel::core::type::Type *> valueTypes;
     std::vector<gc_node_ref_t> valuePorts;
@@ -1255,7 +1255,7 @@ struct JvpLift {
     std::unordered_map<gc_node_ref_t, gc_node_ref_t> withPortOf;
     std::unordered_map<gc_node_ref_t, gc_node_ref_t> capturePortOf;
     std::unordered_map<gc_node_ref_t, gc_node_ref_t> captureTangentPortOf;
-    const char *loopGiveUp;
+    const char *loopGiveUp = nullptr;
     std::string branchGiveUp;
     gc_node_ref_t addCopiedGate(gc_node_ref_t sourceGate, Type *gateType, gc_node_ref_t forwarded) {
         return copiedGate(function, store, transaction.edit(), sourceGate, gateType, forwarded);
@@ -1264,7 +1264,7 @@ struct JvpLift {
     std::unordered_map<gc_node_ref_t, std::vector<gc_node_ref_t>> membersOfFill;
     std::unordered_map<gc_node_ref_t, std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>>>
         fieldsOfStructFill;
-    bool complete;
+    bool complete = false;
     gc_node_ref_t fillWithPayload(
         Type *type, std::span<const size_t> slots, std::span<const gc_node_ref_t> members) {
         // The template is the shape the fill reads the slots it does not list from: a tuple of
@@ -1904,7 +1904,7 @@ struct JvpLift {
     std::unordered_set<gc_node_ref_t> loopElementPorts;
     std::unordered_set<gc_node_ref_t> liftedElementPorts;
     std::unordered_set<gc_node_ref_t> liftedElementLoops;
-    gc_node_ref_t emptyTangent;
+    gc_node_ref_t emptyTangent = rt::kInvalidNodeRef;
     auto tangentSlotOf(gc_node_ref_t input, const rt::GCNode *in) {
         if (in != nullptr &&
             (pairOf(in->dataType()) != nullptr || camel::core::hasPartialTangent(in->dataType()))) {
@@ -1987,8 +1987,8 @@ struct JvpLift {
         }
         return false;
     }
-    gc_node_ref_t stoppedAt;
-    gc_node_ref_t walkingOn;
+    gc_node_ref_t stoppedAt = rt::kInvalidNodeRef;
+    gc_node_ref_t walkingOn = rt::kInvalidNodeRef;
 
     JvpLift(
         LiftState &liftState, const camel::runtime::GCGraph &sourceFunction,
