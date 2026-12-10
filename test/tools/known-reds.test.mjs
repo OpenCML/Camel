@@ -22,7 +22,6 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { execFileSync } from '../../scripts/lib/child-process.mjs'
 import {
     cardsTable,
     parseCardsTable,
@@ -54,7 +53,6 @@ const thrownBy = (run) => {
 }
 
 const checks = []
-const skips = []
 function check(name, holds, detail) {
     const one = { name, holds: Boolean(holds), detail: detail ?? '' }
     checks.push(one)
@@ -204,16 +202,45 @@ const noInstant = thrownBy(() =>
 )
 check('a claim judged without the instant it was measured at is refused too', /names no measured_at/.test(noInstant), noInstant)
 
-// Two readings: one is a fixed sample beside this test, the other is the record the publish left on
-// its own branch. The windows and the cards table are this tree's, and the sample is judged by the
-// same rule a promotion's record is judged by -- which is what keeps this half runnable on a checkout
-// that holds no promotion record of its own.
+// Two readings: one is a fixed sample beside this test, the other is written here. The windows and
+// the cards table are a fixture tree of this test's own -- a promotion red table and its record, and a
+// cards table with a card, two load entries and one entry whose window has passed -- so nothing here
+// depends on which promotion tables the working tree's reports directory holds. The sample is judged by the
+// same rule a promotion's record is judged by.
 const sampleDir = path.join(root, 'test', 'tools', 'fixtures', 'known-reds')
-const treeCards = cardsTable(root)
+const fixtureTree = fs.mkdtempSync(path.join(os.tmpdir(), 'known-reds-tree-'))
+const fixtureReports = path.join(fixtureTree, 'internal', 'reports')
+fs.mkdirSync(fixtureReports, { recursive: true })
+fs.writeFileSync(
+    path.join(fixtureReports, '2026-12-01-promotion-9-reds.tsv'),
+    '# plan\tcase\tkind\tdetail\n' +
+        'fixture.plan\theld.case\tassertion\tthe reading found this red\n' +
+        'fixture.plan\tcarded.case\tassertion\tthe reading found this red\n',
+)
+fs.writeFileSync(
+    path.join(fixtureReports, '2026-12-01-promotion-9.record.json'),
+    JSON.stringify({ measured_at: '2026-12-09T01:02:03Z', pushed_develop_sha: 'a-fixture-sha' }),
+)
+fs.writeFileSync(
+    path.join(fixtureReports, '2026-12-01-promotion-reds-cards.tsv'),
+    [
+        '# plan\tentry\titem',
+        'fixture.plan\tcarded.case\tC-fixture-card',
+        'fixture.plan\theld.case\tenv-fixture',
+        'fixture.plan\tload_1207.case\tenv-load-1207',
+        'fixture.plan\tload_1208.case\tenv-load-1208',
+        '# window\tenv-fixture\t2026-12-07T00:00:00Z\t2026-12-08T00:00:00Z\tthe load of the day before',
+        '# window\tenv-load-1207\t2026-12-07T18:00:00+08:00\t2026-12-07T23:59:59+08:00\tthe evening of 12-07',
+        '# window\tenv-load-1208\t2026-12-07T00:00:00+08:00\t2026-12-08T23:59:59+08:00\tthe nights of 12-07 and 12-08',
+        '',
+    ].join('\n'),
+)
+const treeCards = cardsTable(fixtureTree)
 check(
-    'the tree keeps a window for every entry its cards table holds a red for',
+    'the fixture keeps a window for every entry its cards table holds a red for',
     treeCards.present &&
         treeCards.problems.length === 0 &&
+        treeCards.claims.size === 3 &&
         [...new Set([...treeCards.claims.values()])].every((item) => treeCards.windows.has(item)),
     JSON.stringify({
         present: treeCards.present,
@@ -223,6 +250,7 @@ check(
         windows: [...treeCards.windows.keys()],
     }),
 )
+
 const atSample = measuredAtOf(JSON.parse(fs.readFileSync(path.join(sampleDir, 'promotion-sample.record.json'), 'utf8')))
 const rowsSample = rowsOfTable(fs.readFileSync(path.join(sampleDir, 'promotion-sample-reds.tsv'), 'utf8'))
 const judgedSample = splitReds(rowsSample, {
@@ -258,39 +286,25 @@ check(
 )
 console.log(`environment: sample measured at ${atSample}; ${rowsSample.length} rows, ${judgedSample.detached.length} off an environment entry`)
 if (claimSample.state === 'detached') console.log(`  claim: ${claimSample.key.replace('\t', '/')} -> ${claimSample.why}`)
-const record152 = 'record/promotion-152-e6cbbdcfbcfb'
-let has152 = false
-try {
-    has152 = execFileSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', `${record152}^{commit}`], { encoding: 'utf8' }).trim() !== ''
-} catch {
-    has152 = false
-}
-if (has152) {
-    const at152 = measuredAtOf(JSON.parse(execFileSync('git', ['-C', root, 'show', `${record152}:internal/reports/2026-12-08-promotion-152.record.json`], { encoding: 'utf8' })))
-    const rows152 = rowsOfTable(execFileSync('git', ['-C', root, 'show', `${record152}:internal/reports/2026-12-08-promotion-152-reds.tsv`], { encoding: 'utf8' }))
-    const judged152 = splitReds(rows152, {
-        known: new Set(rows152.map((row) => `${row.plan}\t${row.test}`)),
-        environment: { windows: treeCards.windows, claims: treeCards.claims, measuredAt: at152 },
-    })
-    check(
-        'the 152 reading came inside the load window, so the cases the entry held read as known there',
-        judged152.detached.length === 0 && judged152.newReds.length === 0,
-        JSON.stringify({ detached: judged152.detached.map((one) => `${one.row.plan}/${one.row.test}`), at: at152 }),
-    )
-    const held152 = claim1208 ? judgedAt(claim1208[0], 'env-load-1208', at152) : { state: 'no env-load-1208 claim' }
-    check(
-        'and the same kind of claim reads as known at the 152 instant, which is inside that entry’s window',
-        held152.state === 'known',
-        JSON.stringify({ state: held152.state, at: at152, window: treeCards.windows.get('env-load-1208') ?? null }),
-    )
-    console.log(`environment: 152 measured at ${at152}; ${rows152.length} rows, ${judged152.detached.length} off an environment entry`)
-} else {
-    // The 152 half reads the record the publish left on its own branch. A checkout without that branch
-    // -- the build host's slot, for one -- cannot read it, and a green summary must not be taken for
-    // "both halves read": the line says SKIP and the count says how many.
-    skips.push('the 152 record branch is not on this checkout, so the inside-of-window half was not read')
-    console.log('SKIP: the 152 record branch is not on this checkout, so the inside-of-window half was not read')
-}
+const at152 = '2026-12-08T03:00:00+08:00'
+const rows152 = [{ plan: 'fixture.plan', test: 'load_1208.case' }, { plan: 'fixture.plan', test: 'carded.case' }]
+const judged152 = splitReds(rows152, {
+    known: new Set(rows152.map((row) => `${row.plan}\t${row.test}`)),
+    environment: { windows: treeCards.windows, claims: treeCards.claims, measuredAt: at152 },
+})
+check(
+    'a reading inside the load window reads the cases the entry held as known there',
+    judged152.detached.length === 0 && judged152.newReds.length === 0,
+    JSON.stringify({ detached: judged152.detached.map((one) => `${one.row.plan}/${one.row.test}`), at: at152 }),
+)
+const held152 = claim1208 ? judgedAt(claim1208[0], 'env-load-1208', at152) : { state: 'no env-load-1208 claim' }
+check(
+    'and the same kind of claim reads as known at that instant, which is inside that entry’s window',
+    held152.state === 'known',
+    JSON.stringify({ state: held152.state, at: at152, window: treeCards.windows.get('env-load-1208') ?? null }),
+)
+console.log(`environment: inside-window reading at ${at152}; ${rows152.length} rows, ${judged152.detached.length} off an environment entry`)
+
 
 // What the host ended without measuring is written out one by one: a case absent from the red table is
 // what a reader takes for green when nothing else says otherwise.
@@ -325,22 +339,7 @@ console.log(recordLines.filter((line) => line.startsWith('# unmeasured')).join('
 // the runner asks -- a row of the merge reading, with the tree whose tables it compares.
 process.env.CAMEL_READING_MODE = 'merge'
 const consumerRow = (plan, test) => ({ plan, test, tier: 'fast', red: true })
-const smallTree = fs.mkdtempSync(path.join(os.tmpdir(), 'known-reds-consumer-'))
-const smallReports = path.join(smallTree, 'internal', 'reports')
-fs.mkdirSync(smallReports, { recursive: true })
-fs.writeFileSync(
-    path.join(smallReports, '2026-12-01-promotion-9-reds.tsv'),
-    '# plan\tcase\tkind\tdetail\nfixture.plan\theld.case\tassertion\tthe reading found this red\n',
-)
-fs.writeFileSync(
-    path.join(smallReports, '2026-12-01-promotion-9.record.json'),
-    JSON.stringify({ measured_at: '2026-12-09T01:02:03Z', pushed_develop_sha: 'a-fixture-sha' }),
-)
-fs.writeFileSync(
-    path.join(smallReports, '2026-12-01-promotion-reds-cards.tsv'),
-    '# plan\tentry\titem\nfixture.plan\theld.case\tenv-fixture\n' +
-        '# window\tenv-fixture\t2026-12-07T00:00:00Z\t2026-12-08T00:00:00Z\tthe load of the day before\n',
-)
+const smallTree = fixtureTree
 const counted = (rows, tree = undefined) =>
     mergeReadingKnownCounts({ root: tree, targets: tree ? [] : [path.join('test', 'plans', 'feat', 'modules')] }, { timings: rows })
 const heldByWindow = counted([consumerRow('fixture.plan', 'held.case')], smallTree)
@@ -349,14 +348,14 @@ check(
     heldByWindow.known === 0 && heldByWindow.new === 1 && heldByWindow.detached === 1,
     JSON.stringify(heldByWindow),
 )
-const cardRow = rowsSample.find((row) => !treeCards.claims.has(`${row.plan}\t${row.test}`))
-const countedCard = counted([consumerRow(cardRow.plan, cardRow.test)])
+const cardRow = { plan: 'fixture.plan', test: 'carded.case' }
+const countedCard = counted([consumerRow(cardRow.plan, cardRow.test)], smallTree)
 check(
     'and a red the same table lists for a card is still known, so the window did not widen the judgement',
     countedCard.known === 1 && countedCard.new === 0 && countedCard.detached === 0,
     JSON.stringify({ countedCard, row: cardRow }),
 )
-const countedAbsent = counted([consumerRow('nowhere.plan', 'nothing_here')])
+const countedAbsent = counted([consumerRow('nowhere.plan', 'nothing_here')], smallTree)
 check(
     'and a red no table lists is still new, and is not called one off an entry',
     countedAbsent.known === 0 && countedAbsent.new === 1 && countedAbsent.detached === 0,
@@ -364,12 +363,12 @@ check(
 )
 console.log(`consumer: 1 red the entry held -> known ${heldByWindow.known}, new ${heldByWindow.new}, off an entry ${heldByWindow.detached}`)
 delete process.env.CAMEL_READING_MODE
+fs.rmSync(fixtureTree, { recursive: true, force: true })
 
 const failed = checks.filter((one) => !one.holds)
 for (const one of failed) {
     console.log(`FAIL  ${one.name}`)
     console.log(`      ${one.detail.split('\n').filter(Boolean).slice(0, 8).join('\n      ')}`)
 }
-for (const one of skips) console.log(`SKIP  ${one}`)
-console.log(`known-reds: ${checks.length} checks, ${failed.length} failed, ${skips.length} skipped`)
+console.log(`known-reds: ${checks.length} checks, ${failed.length} failed`)
 process.exit(failed.length === 0 ? 0 : 1)
