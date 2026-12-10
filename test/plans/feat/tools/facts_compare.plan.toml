@@ -47,6 +47,6 @@ kind = "behavior"
 case = "../../../cases/tools/arrangeable_fill_access.cml"
 args = ["${case}", "test::facts_compare"]
 expect_exit = 0
-expect_stdout_contains = ["FACTS_COMPARE answers_row node_kind=oper oper=:op/fill nodes=1 free=1 kept=0 no_fact=0", "FACTS_COMPARE answers_row node_kind=oper oper=:op/access nodes=1 free=1 kept=0 no_fact=0", "FACTS_COMPARE answers_row node_kind=oper oper=:op/access_key nodes=1 free=1 kept=0 no_fact=0"]
+expect_stdout_contains = ["FACTS_COMPARE answers_row node_kind=oper oper=std:op/fill nodes=1 free=1 kept=0 no_fact=0", "FACTS_COMPARE answers_row node_kind=oper oper=std:op/access nodes=1 free=1 kept=0 no_fact=0", "FACTS_COMPARE answers_row node_kind=oper oper=std:op/access_key nodes=1 free=1 kept=0 no_fact=0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

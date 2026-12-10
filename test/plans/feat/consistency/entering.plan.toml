@@ -482,9 +482,9 @@ normalizers = ["strip_ansi", "normalize_newlines"]
 verify_script = """
 ({ input, assert }) => {
 const gir = input.normalized.stdout
-assert(gir.includes('std:op/enter'), 'the entering into the open rank is not :op/enter')
-assert(gir.includes('std:op/refine_extent'), 'the read of the open rank as its element is not :op/refine_extent')
-assert(!gir.includes('std:op/cast'), 'the graph holds a :op/cast the program did not write')
+assert(gir.includes('std:op/enter'), 'the entering into the open rank is not std:op/enter')
+assert(gir.includes('std:op/refine_extent'), 'the read of the open rank as its element is not std:op/refine_extent')
+assert(!gir.includes('std:op/cast'), 'the graph holds a std:op/cast the program did not write')
 }
 """
 timeout_ms = 12000

@@ -57,4 +57,4 @@ args = ["--trace", "transforms", "${case}", "std::nvm"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["lane_mean value=2.5", "lane_mean d = 0.25 0.25 0.25 0.25"]
-expect_stderr_contains = ["TRANSPOSE function=lane_mean entrance=:op/enter law=mean_axis_from_type_t port=float[...] ct=float"]
+expect_stderr_contains = ["TRANSPOSE function=lane_mean entrance=std:op/enter law=mean_axis_from_type_t port=float[...] ct=float"]
