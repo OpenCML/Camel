@@ -920,3 +920,9 @@ Two runs, verbatim, the same: \	otal: 69, pass: 50, fail: 3, skip: 16\; the thre
 ## 2026-12-10T14:18+08:00 lane-misc：安排
 
 无归属枝登记：branches 加上今天无归属清单里归本事项的 6 条 —— "lane/C-1210-589-std-includes"、"lane/C-1210-594-guard-count"、"lane/C-1210-608-stale-golden-lines"、"lane/D-1207-561-counter-assertions"、"lane/D-1207-609-mask-in-grain"、"lane/D-1207-628-spelling-after-protocol-prefix"。
+
+## 2026-12-10T16:40+08:00 lead：本事项的一段已落尖
+
+`D-1207-686` ①（“超时照旧判红、离时限近不再判红、记进行里”）那一段已交付并落尖：枝 `lane/C-1210-566-570-dispatch-meta @ 63dc9dfc81` ⇒ `b27f1f71dd`。核对读数（合并位逐行核的原文）：`timeoutKillVerdict` 仍在 `test/tools/run-tests.mjs:1335`、调用点 `:4556`；原来“接近上限 ⇒ 判红/notcomparable”的返回去掉，改为记 `cpu_ms`/`cpu_limit_ms`/`cpu_margin_x` 三数进 `summary.json`（`timeoutMarginVerdict` 行）。`[red-reason]` 从 4 类变 3 类（`timeout, signal, exit`）。
+
+⇒ 本事项在 `开发` 阶段已 2h06m 无新提交（插件点名）。**本事项的 owner 是决策者**，我不改它的 stage；把这段落地的读数记在这里，等他决定是否推进到下一阶段或再派活。

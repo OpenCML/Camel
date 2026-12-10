@@ -669,3 +669,94 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 复位目标值得单记：`atomic: the seat: the seat is reset to <本批基>; nothing was left in it` —— **复位回到本批基，不追远端**，所以重起前必须自己 `git reset --hard origin/integration`，否则会拿旧尖再跑一次（今天 `522` 重起时差点这样）。
 
 推拒侧的原文是推送自己的：`! [rejected] HEAD -> integration (non-fast-forward)` / `error: failed to push some refs to 'github.com:OpenCML/Camel.git'`。
+## `total` 是展开后的拷贝数，不是条目数（我自己也在这里错了一次）
+
+`each-strings` 与 `slimming` 都主动写了“`total` 是展开后的拷贝数”，这句话是对的；**但我把它写进这一页时把前提写错了**：我写“`feat.consistency.attempt` 那轮 `total: 112`（计划 11 条条目）”——**11 是那次通过的行数，不是条目数**。`slimming` 核过计划文件：`attempt.plan.toml` 的 `[[tests]]` 是 **42 条**，`[defaults] backends = ["nvm","fvm","jit","prl"]`。
+
+而且 `total` 与条目数**不是乘法关系**：按“每条目的 `backends` 求条数再相加”算得 164，与日志 112 对不上 ⇒ 运行器另有合并/去重规则（条目只在“被要求且未选中”时计一次 SKIP 之类），**没人把映射推出来之前不许硬算**。
+
+⇒ 口径三条：① 报 `total` 必须同时给“条目数（计划文件数出来的）”与“`total`（日志原文）”，并写明后者是展开后的拷贝数；② **不同选择面下的 `total` 不可并排**（`117` 那次与 `112` 那次选择面不同，并排就是假对比）；③ 要并排就都用同一 `-Plan` 列表的读数。
+
+## 等槽时长（今天四条样本）
+
+`editview` 改前读数等槽 **2460 s（41 分钟）**；`slimming` 两次等槽 **17 分钟**；`oper-shape-guard` 三趟共排 **约 14 分钟**；`each-strings` 那轮未见长等。⇒ 结论仍是“构建槽是今天的瓶颈”，不是“读数慢”。
+## 面板的“落后/未合”数与现跑 git 不是一回事
+
+`oversight_readings` 报主检出“落后 48 笔”，我现跑 `git rev-list --count HEAD..origin/develop` 是 **0**（主检出已 `ed8fec02b`，与 `origin/develop` 同值）；同一份读数里 `branches.unmerged 28` 与 `lane/*` 实有 35 条也是**不同口径**（面板不算存档枝、也不算刚合尚未清理的枝）。
+
+⇒ 口径：**“多少笔、多少条”现跑 git 为准；面板的数当提示，不当证据。** 与今天另外三条同族：卡片行号会过期、存在≠已落、读数是旧尖量的、规格是旧版 —— 共同点是**读数带着时间与出处，不带着的时候就要问**。
+
+## 文档枝的钩子预检
+
+推之前先跑一遍 `node scripts/check-process-traces.mjs --root . --range origin/integration..HEAD`（注意选项是 `--range`，不是 `--commits`；`--commits` 会被判 unknown option）。今天这一遍：`scanned 6 commit message(s), no trace`、`guard-count: check-process-traces 0`、`exit=0`。
+## `-replace` 没匹配上时**静默返回原串**——今天两次差点当成已改
+
+改 backlog 某一行时用 `$x -replace '<旧的片段>','<新的片段>'`：片段写错一个字符（或原文里已有别的措辞），`-replace` **不报错、原样返回**，于是“改完提交”实际什么都没改。今天两次：一次是这条卡的判据段（`git commit` 报 `nothing to commit` 才发现），一次是同一条卡的另一段。
+
+⇒ 口诀与 `$l`/`$L` 那次同源：**写完先核“变了没有”** —— 对 `-replace` 是比长度/比 `git diff`（`nothing to commit` 就是最响的警报，别跳过它），对整文件重写是比行数。
+## 共享构建槽的 `restore` 会丢别人的未提交改动
+
+一条车道取读数时，工具把槽位树 `restore` 到它自己的 sha，**丢掉的未提交改动不打任何招呼**。今天实例（`witness` 那趟 `[provenance]` 原文）：
+
+```
+[provenance] tip 95805fcab9… | binary built 2026-12-10T16:34:37 | tree /home/zjwei/camel-work/.slots/build-2
+  | restored restoring … to 95805fcab9…: discarding 3 change(s):
+    test/plans/feat/compile/golden/diag_render/sem_generic_instance.txt,
+    test/plans/feat/opt/golden/algebra_rules.divergence.cpp.jgir,
+    test/plans/feat/opt/golden/camel_passes.fold_fault.jgir
+```
+
+那三个文件正是`misc` 当时在重录的 golden。⇒ **口径**：凡要在宿主槽位上改文件（`-UpdateGolden`、`-Generate`、重录类活），**先在枝上提交成关键改动、再去取读数**；只留在槽位树里的改动随时会被别人的 `restore` 清掉，而且清掉时没有任何提示。
+## 两条读数的口径（省摸索，`editview` 与 `each-strings` 各给一条）
+
+**① `-Entry` 的 id 不一定带后端后缀。** `opt.generic/fold_cast.failing_fails_at_run_time` 用 `${run_nvm}` 参数跑后端，id **没有** `.nvm`；`transforms` 那批条目自带 `backends = ["nvm"]`，id 才带 `.nvm`。判法是**看计划条目怎么声明后端**，不是一律加后缀。写错时工具会给 `closest: '<去掉后缀的名字>'`——那句 `closest` 就是答案。
+
+**② `-Check plan-debt` 只认同一趟里选中的那个计划的 run。** 单跑 `-Check plan-debt` 会写 `0 run(s) at this revision`、`0 plan(s) selected`，拿它当读数就是假绿/假红。⇒ 判据必须写成 `-Plan <计划> -Entry <条目> -Check plan-debt` **一趟跑**。
+
+两条合起来是一件事：**读数的判据里，工具的“选择面”与“命名”都是判据的一部分**，写错了量到的是空气。
+## 我收回一条自己下的口径：生成物**不为它单独提交**
+
+下午我让车道“生成物单独一笔”，理由是“内容与生成物分开、批里被盖掉也不可惜”。今晚这条口径被证伪两次：
+
+1. `lane/each-and-find-over-string`：内容那笔 + 只重生成 `coverage-table.json` 的一笔 ⇒ 批里 `merge-tree rc=1`；
+2. 车道按尖侧重做、重新生成，再次 `rc=1` —— 因为**它重生成之后尖又变了一次表**（基 `6169ad1e8a`；尖 `924b9c90d7`；枝 `59138a8fe0`，两侧都相对基改了同一张表）。
+
+铁律 31 原文就是“**不提交只改生成物的提交**（生成物在合并时统一重生成，车道生成的那份会被丢掉）”。⇒ 正解是**别让生成物进枝**，不是让车道追着尖跑：`reset --hard` 掉那笔、把表交给批在合并树上重算；车道那次 `--check identical` 的读数仍写进交回当“本地能复现”的证据，但不进历史。
+
+## 环境告警（第一次见）
+
+合并位的 `git merge-tree` stderr 带 `warning: unable to access 'D:/Projects/Camel/.git/config': Permission denied` —— 座位是主检出的工作树，git 找共享 config 时被拒。目前只是 warning，`merge-tree` 照常给 rc 与树；**若批里出现同类 warning 且读不到配置，第一嫌疑是它，那时停批报出来，不绕**。
+## 十一支落后过百的枝：七支存档删掉，四支还被老工作树占着
+
+`git cherry origin/integration <枝>` 逐个量过：**十一支都有未合内容**（`unmerged` 1–4 笔，少则 1 文件 1 行，多则 97 文件 1184/960），所以没有一支是“已经落尖忘了删”。处置按“存档后删”：
+
+- **存档并删掉（7）**：`554-negative-axis`、`555-softmax-axis`、`566-dispatch-value`（内容已由 `566-570-dispatch-prl` 落尖）、`D-1207-561-counter-assertions`、`autodiff-vjp-parity-table`、`release-0-3-0-bind-call-param`、`release-0-3-0-cml-kind-sentinel`。标签名 = `archive/<枝名>-<sha8>`，本地保留。
+- **只存档、枝留着（4）**：`558-diagnostic-numbering`、`596-exceptions-keys`、`try-exit-batch`、`694-rule-index-by-uri` —— `git branch -D` 被拒，因为它们**还被工作树占用**（`c520-tip-baseline`、`check-fifteen`、`env-ledger`/`slimming`、`ssa-tail2`）。这些工作树是旧车道留下的，里面可能还有未提交的东西，**不在这里强拆**；标签已打，枝留着不影响板。
+- **`557-old-protocol-comments` 已经不在**（今天早些时候存档删过），面板那条是旧读数 —— 又一次“面板晚于 git”。
+
+## 一个命名缺陷（我自己的）
+
+`lane/each-and-find-over-string`、`lane/each-and-race-over-map`、`lane/find-and-race-over-string` 三支**没有以事项编号开头**（铁律 30）。枝已排进合并队列，改名会动 pin 与合并位的记录，所以**这一轮不改名**，只把它们登记进事项的 `branches`；下一次这类活一律写 `lane/C-1210-<编号>-…`。
+## 合页第一轮落地：22 页并成 11 页，`internal` 从 297 到 282
+
+决策者 `D-1207-690` 要“不删内容，只合页”，`D-1207-694` 又点了 11 组中风险的；这一轮先落**低风险那 15 个**（`witness` 更正了我上一张表的 16 → **15**，A 组我多算了一条）：
+
+| 目标页 | 旧页 | 行数 |
+|---|---|---|
+| `work/release-0-3-0/audit.cn.md` | `audit-structure` + `audit-principles` | 279 → 291 |
+| `work/release-0-3-0/weeks.cn.md` | `week1` + `week2` | 232 → 244 |
+| `plans/daily-review.cn.md` | 12-07/08/09/10 四张 | 171 → 189 |
+| `plans/2026-12-04.cn.md` | `by-ten` + `freeze-acceptance` | 385 → 397 |
+| `collab/reading-discipline.md` | 本体 + `-ten` + `six-rules` + `number-scope` | 479 → 493 |
+| `collab/references/baseline-reds.md` | 本体 + `baseline-74` | 243 → 252 |
+| `collab/references/dead-and-live-trees.md` | `dead-tree-criteria` + `audit-by-content` | 156 → 168 |
+| `reports/prl-each-readings.cn.md` | 两张 prl-each | 110 → 122 |
+| `work/release-0-3-0/value-repr-readings.cn.md` | 本体 + `value-repr-allocation` | 131 → 140 |
+| `README.md` | 本体 + `retention-cleanup` | 102 → 111 |
+| `handoff/tasks.md` | `task-295` + `task-300` | 165 → 177 |
+
+**做法**：合并稿由 `witness` 出（脚本拼接 + 每页 `merged.includes(旧页正文)` 断言，22 个旧页全 `ok`），我落盘并 `git rm` 旧页。每页顶上第一行是 `> 本页并入旧页 X、Y（旧名保留，供检索）。` —— `internal` 不被 `check-doc-links` 扫（`RECORD_DIRS` 只含 `internal`/`docs/reviews` 的判定是“记录不扫”），真正的风险是 `backlog.md`/`work/*/history.md`/`item.toml` 里 19 处冻结引用，靠顶上那行兜住。
+
+**两处过期的 `README.md` 行一并改了**（不并页也早该改）：`questions/README.md` 已不在树上（目录里只剩 `collection-slot-presence.md`）；`reviews/` 这层已经不在树上，旧长页并进 `archive/`。
+
+**计数口径又一次咬人**：`witness` 上一张表的行数是 `Measure-Object -Line`（**不计空行**），合并稿里是总行数（含空行）—— 同一页 `reading-discipline.md` 会读到 236 与 166 两个数。合页的对照表必须写明“总行数还是非空行数”。
