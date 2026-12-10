@@ -3284,8 +3284,6 @@ const EXCEPTIONS = {
                 'the declaration writes one parameter and the rule registers six positions, so there is no position-by-position pair',
             'slice (:op/slice_sub)#parameter':
                 'the declaration writes one parameter and the rule registers six positions, so there is no position-by-position pair',
-            'upload (tiles:upload)#parameter':
-                'the declaration writes one parameter and the rule registers three, so there is no position-by-position pair',
         },
         'untyped pack ..rest': {
             'eprintln (:io/eprintln)#parameter':
@@ -3721,6 +3719,10 @@ function verifyOps() {
     // stated in a form neither side can be read from.
     let paramsCompared = 0
     const paramsUnchecked = []
+    // The operators whose position count the machine states and whose signature spells a position
+    // as a sentence: their counts are compared, their types are not. A bounded list of its own, so
+    // a case the class labels have no name for is still named instead of being counted as agreed.
+    const countsOnlyParams = []
     for (const module of MODULES.filter((m) => m.kind === 'cpp' || m.native)) {
         const registeredName = module.registered || module.name
         const file = path.relative(REPO_ROOT, sourceOf(module)).replace(/\\/g, '/')
@@ -3838,7 +3840,24 @@ function verifyOps() {
             // A kind this table does not hold, a parameter text that is not `name: type`, and a
             // declared type that is a bare variable or a module's own type are all "not compared":
             // counted and named, the same bounded list the result half has.
-            const ruleParams = signatureParams(op.signature)
+            // The arity is the machine's when the machine states one. The `matching` filter above
+            // kept only the declarations whose position counts agree with `op.with` and `op.norm`,
+            // so a signature text that splits into a different number of pieces is the text
+            // spelling one position as a sentence, not the two sides disagreeing about how many
+            // there are: the count comes from the machine and the text only supplies the types, so
+            // the text is used only when it enumerates exactly the positions the machine registers.
+            // `-2` is the resolver not telling, and there the text is the only reading -- which is
+            // what the `slice` overloads are.
+            const machineNorm = op.with >= 0 && op.norm >= 0 ? op.norm : null
+            const textParams = signatureParams(op.signature)
+            const ruleParams =
+                textParams !== null && (machineNorm === null || textParams.length === machineNorm) ? textParams : null
+            // The machine states a count and the text cannot enumerate that many positions: the
+            // counts are compared (they are the machine's) and the types are not. This is named in
+            // the run's output rather than counted as agreement -- one operator spells its single
+            // position as the kinds it accepts, and a comma in that sentence is not a second
+            // position.
+            const countsOnly = machineNorm !== null && textParams !== null && textParams.length !== machineNorm
             const promisedParams = []
             for (const entry of matching) {
                 const params = declaredParams(entry, ruleParams)
@@ -3867,6 +3886,11 @@ function verifyOps() {
                             `\`${one.params[at].type}\`, and ${op.uri} takes \`${ruleParams[at]}\`: ${op.signature}`,
                     )
                 }
+            } else if (countsOnly) {
+                // The machine states the positions and the signature spells one of them as a
+                // sentence, so which text is which position is not read. The count was compared by
+                // `matching`; the types are listed, with the machine's count, by the caller.
+                countsOnlyParams.push({ name: op.name, uri: op.uri, positions: machineNorm })
             } else {
                 // One side or the other is not readable as a type, so the overload is named with the
                 // piece that stopped the comparison, and that piece classifies the stop.
@@ -4092,6 +4116,7 @@ function verifyOps() {
         resultsCompared,
         paramsCompared,
         paramsUnchecked,
+        countsOnly: countsOnlyParams,
         found: { result: tally(unchecked), parameter: tally(paramsUnchecked) },
     }
 }
@@ -4412,7 +4437,8 @@ if (mode === '--write' || mode === '--verify-doc') {
     const resolve = (one) => (path.isAbsolute(one) ? one : path.join(REPO_ROOT, one))
     verifyMatchType(resolve(flags[1]), resolve(flags[2]))
 } else if (mode === '--verify-ops') {
-    const { problems, checked, unchecked, resultsCompared, paramsCompared, paramsUnchecked, found } = verifyOps()
+    const { problems, checked, unchecked, resultsCompared, paramsCompared, paramsUnchecked, countsOnly, found } =
+        verifyOps()
     for (const problem of problems) console.log(problem)
     // The overloads whose types could not be read on one side or the other: a bounded exception,
     // named, classified and never a silent skip. A name that leaves a list (its type became
@@ -4447,6 +4473,20 @@ if (mode === '--write' || mode === '--verify-doc') {
         found.parameter,
         (one) => `${one.name} (${one.uri}): ${one.detail}`,
     )
+    // The operators whose position count the machine states and whose signature spells a position as
+    // a sentence: the count is the one the machine registers (the text's own commas are not
+    // positions) and the types are not read. A reading of its own, not an exception class: it says
+    // how much was compared, and which operators are in it, so it cannot grow or shrink unseen.
+    if (countsOnly.length > 0) {
+        const spelled = countsOnly.map((one) => `${one.name} (${one.uri}): ${one.positions} position(s)`)
+        const shown = spelled.slice(0, EXCEPTIONS_SHOWN)
+        const more = spelled.length > shown.length ? `, and ${spelled.length - shown.length} more` : ''
+        console.log(
+            `the declared parameter types were compared by count only for ${spelled.length} operator(s) -- ` +
+                'the registered signature spells a position as a sentence, so which text is which position is not read: ' +
+                `${shown.join(', ')}${more}`,
+        )
+    }
     // The list is data: the run gathers its own exceptions by class and compares the members with the
     // members EXCEPTIONS holds, both ways round. A stop with no class fails, a member the table does
     // not hold fails with its name, and a member the run no longer finds fails with its name too, so
