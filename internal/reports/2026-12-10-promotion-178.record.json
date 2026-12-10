@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 175,
-  "tip": "2f8a355ea66e0fd5a95f7e7ccf366b576a5f0fa1",
+  "promotion": 178,
+  "tip": "8f300c11984d191b4db5eac9b45d4684d0005100",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/cpp/cpp_types.cpp (cpp), src/stdlib/std/cpp/include/camel/standalone/array.h (cpp), src/stdlib/std/cpp/operator_rules.cpp (cpp), src/stdlib/std/cpp/program_emitter.cpp (cpp), src/kernel/execute/entry_args.cpp (exec), src/compile/src/gct/builder_expr.cpp (shared) and 2 more changed)",
-    "note": "1123 entries of the fast layer declare more than one back end (3801 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1123,
-    "copies": 3801,
+    "why": "all (because src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/prl/taskflow.h (prl), src/compile/include/camel/compile/cache/unit_body.h (shared), src/compile/include/camel/compile/cache/unit_cache.h (shared), src/compile/src/cache/unit_body.cpp (shared), src/compile/src/cache/unit_cache.cpp (shared) and 5 more changed)",
+    "note": "1129 entries of the fast layer declare more than one back end (3825 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1129,
+    "copies": 3825,
     "names": [
       "fvm",
       "inline_fvm",
@@ -370,7 +370,6 @@
       "test/plans/feat/opt/generic.plan.toml",
       "test/plans/feat/opt/graph_faces.plan.toml",
       "test/plans/feat/opt/graph_identity.plan.toml",
-      "test/plans/feat/opt/impl_bodies_kept.plan.toml",
       "test/plans/feat/opt/inline.plan.toml",
       "test/plans/feat/opt/inline_cycle.plan.toml",
       "test/plans/feat/opt/inline_rule_tag.plan.toml",
@@ -478,33 +477,36 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 450,
-    "hash": "0e2655ab14df7265e0aa25e83528312ffaa58c2839a1533300037a233a5b4866"
+    "count": 449,
+    "hash": "b73cca6c862ab9a3f4fa1236d35ac9bd0c55247e2b824c6d1a15ddc305eafc5f"
   },
   "jobs": 8,
-  "measured_at": "2026-12-10T04:12:43.333Z",
+  "measured_at": "2026-12-10T10:17:17.792Z",
   "readings": {
-    "total": 8218,
-    "pass": 7994,
-    "fail": 143,
-    "skip": 76,
+    "total": 8249,
+    "pass": 8082,
+    "fail": 85,
+    "skip": 77,
     "known": 5
   },
   "comparison": {
-    "against": "2026-12-10-promotion-174-reds.tsv",
+    "against": "2026-12-10-promotion-177-reds.tsv",
     "baseline_note": null,
-    "new_reds": 1,
+    "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "opt.generic specialize_dim_name_recursion.bounded"
-    ],
-    "vanished_reds": 0,
+    "unattributed_reds": [],
+    "vanished_reds": 30,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
-    "known_by_card": [],
-    "red_names_file": "internal/reports/2026-12-10-promotion-175-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "para.core concurrent_alloc.prl_rounds",
+        "card": "C-1210-759"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-10-promotion-178-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -515,27 +517,18 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-10-promotion-175-reds.tsv",
-  "red_table_rows": 143,
-  "durations_file": "internal/reports/2026-12-10-promotion-175-durations.tsv",
-  "durations_on": "record/promotion-175-2f8a355ea66e",
-  "next_promotion_compares_against": "internal/reports/2026-12-10-promotion-175-reds.tsv",
-  "new_red_names": [
-    "opt.generic specialize_dim_name_recursion.bounded"
+  "missing_cases": [
+    "para.core/concurrent_alloc.prl_fans_out"
   ],
-  "merges_in_range": [
-    "2f8a355ea6 generated files checked and regenerated on the merged tree",
-    "71fee434da Merge origin/fsh-dev into integration",
-    "19e6942e89 Merge lane/release-0-3-0-slot-sync-rebase into integration",
-    "79cd75e301 Merge lane/release-0-3-0-member-init into integration",
-    "eb6444e0c7 Merge lane/C-1210-663-plan-reader-empty-element into integration",
-    "bed2cee736 Merge lane/C-1210-630-entry-result-type into integration",
-    "35cde6349d Merge the batch built at 805069d196e5: lane/C-1210-603-slice-optional-bounds",
-    "e99fc62fa2 Merge record/promotion-174-b81df0c45cf0 into integration"
-  ],
-  "cards_read_at": "582e0acc9d4ba282695210cf11c826fa08ad8077",
+  "red_table": "internal/reports/2026-12-10-promotion-178-reds.tsv",
+  "red_table_rows": 85,
+  "durations_file": "internal/reports/2026-12-10-promotion-178-durations.tsv",
+  "durations_on": "record/promotion-178-8f300c11984d",
+  "next_promotion_compares_against": "internal/reports/2026-12-10-promotion-178-reds.tsv",
   "pushed_as": "develop",
-  "develop_before": "b81df0c45cf0bedbf781fb23fc463a3700139c69",
-  "pushed_develop_sha": "2f8a355ea66e0fd5a95f7e7ccf366b576a5f0fa1",
+  "develop_before": "ed8fec02b9c3474acf8678307f4693490cb60e55",
+  "pushed_develop_sha": "8f300c11984d191b4db5eac9b45d4684d0005100",
+  "cards_read_at": null,
+  "cards_at_publish": null,
   "published_by": "promote.mjs publish, after the measurement"
 }
