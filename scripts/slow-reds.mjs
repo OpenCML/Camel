@@ -41,10 +41,12 @@
 //   * everything else is `isolated`: a plan with one failing case says nothing about a family until a
 //     second reading shows it again.
 //
-// The header is three lines and a column line, so the file can be read without this script:
+// The header is four lines and a column line, so the file can be read without this script:
 //
-//   # tree: merge of <branch sha> onto <integration sha> | <date> | host <hostname> | -Jobs 8 |
+//   # tree: merge of <branch sha> onto <integration sha> (or `tree <sha>, <mode>` when the reading
+//     has no base) | <date> | host <hostname> | -Jobs 8 |
 //     tier fast,slow | wall_ms <n> | run <run id> | build <release|debug|profile>
+//   # approved by: <dispatch id> (or `(not recorded)`)
 //   # <n> failed in this layer; class: assertion <n>, exit <n>, signal <n>, timeout <n>
 //   # family: <family> <n>, ...
 //   # plan	test	class	evidence	family	tier
@@ -249,14 +251,16 @@ async function cardsOf(summary, worktree) {
 
 function header(summary, rows, runFile, args, host, cards) {
     const record = summary.reading_record || {}
-    const tree = record.commit
-        ? `${record.mode || 'reading'} of ${shortSha(record.commit)} onto ${shortSha(record.base)}`
-        : `tree ${shortSha(record.tree)}`
+    const treeSha = record.commit || record.tree
+    const tree = record.base && record.mode === 'merge'
+        ? `merge of ${shortSha(record.commit)} onto ${shortSha(record.base)}`
+        : `tree ${shortSha(treeSha)}, ${record.mode || 'unknown mode'}`
     const lines = []
     lines.push(
         `# tree: ${tree} | ${dateOf(summary)} | host ${host} | -Jobs ${summary.jobs} | ` +
         `tier ${summary.tier} | wall_ms ${Math.round(summary.wall_ms)} | ` +
         `run ${runIdOf(runFile) || '(unnamed)'} | build ${summary.build}`)
+    lines.push(`# approved by: ${summary.approved_by || '(not recorded)'}`)
     lines.push(`# ${rows.length} failed in this layer; class: ` +
         countBy(rows, 'class').map(([k, n]) => `${k} ${n}`).join(', '))
     lines.push('# family: ' + countBy(rows, 'family').map(([k, n]) => `${k} ${n}`).join(', '))

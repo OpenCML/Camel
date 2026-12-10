@@ -91,5 +91,23 @@ check('a copy named with a back end suffix is owned by the card of its case', ji
 const pace = fresh.find((r) => r[1] === 'mm.gc_pacing') || []
 check('a case with no card stays unowned', pace[6] === '-', JSON.stringify(pace))
 
+const headOf = (extra) => {
+    const file = path.join(scratch, 'h.json')
+    fs.writeFileSync(file, JSON.stringify({ ...summary, ...extra }))
+    const r = spawnSync(process.execPath, [TOOL, '--from', file, '--worktree', repo, '--host', 'testhost', '--print'], { encoding: 'utf8' })
+    return r.stdout.split('\n')
+}
+const sha = 'cc063fc8f8aabbccddee'
+const named = headOf({ reading_record: { commit: sha, mode: 'named', base: '' } })[0]
+check('a named reading is described as a tree and its mode', named.startsWith('# tree: tree cc063fc8f8, named |'), named)
+const whole = headOf({ reading_record: { tree: sha, mode: 'whole' } })[0]
+check('a reading with no commit and no base still names its tree and mode', whole.startsWith('# tree: tree cc063fc8f8, whole |'), whole)
+const merged = headOf({ reading_record: { commit: sha, mode: 'merge', base: '1234567890abcdef' } })[0]
+check('a merge reading with a base is a merge onto it', merged.startsWith('# tree: merge of cc063fc8f8 onto 1234567890 |'), merged)
+const approved = headOf({ approved_by: 'D-1202-340' })
+check('the header names the dispatch that approved the run', approved.includes('# approved by: D-1202-340'), approved.join('\n'))
+const unapproved = headOf({ approved_by: null })
+check('a run with no approval id says it was not recorded', unapproved.includes('# approved by: (not recorded)'), unapproved.join('\n'))
+
 fs.rmSync(scratch, { recursive: true, force: true })
 finish()
