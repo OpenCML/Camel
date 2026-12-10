@@ -458,3 +458,5 @@ modules.rules_differential	rules.differential_every_law_keeps_its_value	C-1210-6
 runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	C-1210-674
 trans.cpp	named_struct_types	C-1204-272
 trans.cpp	tensor_half	C-1204-272
+modules.autodiff_library_reverse	probe.avg_reverse.nvm	C-1210-810
+modules.autodiff_library_reverse	probe.max_reverse.nvm	C-1210-810
