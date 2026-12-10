@@ -33,6 +33,7 @@
 #include "pass_declarations.h"
 #include "pass_spec.h"
 
+#include "camel/utils/assert.h"
 #include "camel/utils/log.h"
 #include "camel/utils/phase_timer.h"
 
@@ -2713,45 +2714,54 @@ bool passListEndsWithoutExecuting(const std::vector<std::string> &passes, const 
     return specName(passes.back()) == NopPass::kName;
 }
 
-/// True when the pipeline asks for the kernel-timing table (`std::profile opstats=true`).
+namespace {
+
+/// The readers `registerKernelTimingProbe` has taken. An install entry writes them before the
+/// first program compiles; a run only reads them.
+constexpr ::std::size_t kKernelTimingProbeLimit = 4;
+
+struct KernelTimingProbes {
+    KernelTimingProbe readers[kKernelTimingProbeLimit] = {};
+    ::std::size_t count                                = 0;
+};
+
+KernelTimingProbes &kernelTimingProbes() {
+    static KernelTimingProbes probes;
+    return probes;
+}
+
+} // namespace
+
+void registerKernelTimingProbe(KernelTimingProbe probe) {
+    GUARD(probe != nullptr, "a kernel-timing reader handed to the kernel");
+    KernelTimingProbes &probes = kernelTimingProbes();
+    GUARD(
+        probes.count < kKernelTimingProbeLimit,
+        "the kernel-timing readers registered must stay under the table's size");
+    probes.readers[probes.count++] = probe;
+}
+
+/// True when the pipeline asks for the kernel-timing table.
 ///
 /// The answer is a word of the pipeline, and it has to be known earlier than the pass that reads
 /// it: a module's kernel map is built while the program compiles (a native declaration is checked
 /// against the kernel that serves it), so the map holds timing trampolines only if the flag is set
-/// before the first module is parsed. Set in `ProfilePass`'s constructor, as it once was, the flag
-/// arrived after the map it decides had already been built: the table was asked for and never
-/// written (`test/plans/feat/modules/tensor.plan.toml`, `op_stats.table`).
+/// before the first module is parsed.
 ///
-/// The value is read the way the dispatch reads it -- the words are split by the specification
-/// reader and each one is bound to the parameter the declaration foresees, with its declared type
-/// deciding how the text becomes a value (design principles 9.3) -- so this asks the same question
-/// the pass is built from and answers no question of its own about the text. A specification that
-/// does not bind is left to the dispatch, which reports it with a position.
+/// Which pass asks, and through which of its parameters, is that pass's own statement: the reader
+/// answers it and `registerKernelTimingProbe` brings the reader here, so this asks a table and
+/// names no pass and no parameter of its own. A specification the dispatch will refuse is not the
+/// readers' question to answer: a reader leaves it to the dispatch, which reports it with a
+/// position.
 bool pipelineAsksKernelTiming(
     const std::vector<std::string> &passes, const camel::core::context::context_ptr_t &ctx) {
-    bool asked = false;
-    for (const auto &spec : passes) {
-        if (specName(spec) != "std::profile") {
-            continue;
-        }
-        camel::execute::detail::ParsedSpec parsed;
-        if (camel::execute::detail::parsePassSpec(spec, parsed)) {
-            continue;
-        }
-        const auto *declaration =
-            camel::execute::detail::findPassDeclaration("std", "profile", ctx);
-        if (declaration == nullptr) {
-            continue;
-        }
-        PassArgs args;
-        if (camel::execute::detail::bindArgs(parsed.name, declaration->params, parsed, args)) {
-            continue;
-        }
-        if (args.getBool("opstats")) {
-            asked = true;
+    const KernelTimingProbes &probes = kernelTimingProbes();
+    for (::std::size_t i = 0; i < probes.count; ++i) {
+        if (probes.readers[i](passes, ctx)) {
+            return true;
         }
     }
-    return asked;
+    return false;
 }
 
 std::optional<Diagnostic>

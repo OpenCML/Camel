@@ -37,6 +37,30 @@
     "src/kernel/include/camel/runtime/node_kind.h": {
       "reason": "the payload's own table: what each stored kind answers about itself (growth slack, carried references, effect, fault source); a reader of the view cannot answer growth slack, effect or fault source.",
       "migration": "none: the payload's facts are stated with the payload; the row ends only if the view takes those facts over"
+    },
+    "src/kernel/include/camel/runtime/node_operator.h": {
+      "reason": "the payload's own kind-to-case table: `NodeCase` says which case a copy walk switches a node on (the four families by their operator, every other kind by its kind), and a reader of the view cannot answer that case -- so the table sits with the payload it is computed from, beside `node_kind.h`'s growth-slack and effect rows.",
+      "migration": "moves into the home with the SSA tail"
+    },
+    "src/stdlib/rewrite/module.cpp": {
+      "reason": "the rewrite module builds its own expression out of a frozen node by asking the node's kind: `switch (node->kind)` turns a node into a constant, an argument or a call, which is this module's second model of a node rather than a reading of the graph's one.",
+      "migration": "moves into the home with the SSA tail"
+    },
+    "src/stdlib/std/exec/graph_runtime_support.cpp": {
+      "reason": "the execution support describes a node by reading its stored kind (`switch (node->kind)` around `extra`, answering `op=` and `callee=`): a rendering taken from the payload's column, where the view answers `kindOf` plus `operatorOf` and `calleeOf`.",
+      "migration": "moves into the home with the SSA tail"
+    },
+    "src/stdlib/std/fvm/compile.cpp": {
+      "reason": "the bytecode compiler picks an opcode from a node's stored kind and hands `record->dataIndex` on (`switch (record->kind)`): it reads the payload's kind column and its static-area column before the execution plan that owns the slot half exists.",
+      "migration": "moves into the home with the SSA tail"
+    },
+    "src/stdlib/transforms/reinterp_walk.cpp": {
+      "reason": "the reinterpret walk dispatches on the stored kind to decide what a lifted value means per kind (`switch (node->kind)`): a walk's own case list over the kind vocabulary, which the view answers as `kindOf` and, for the pieces it needs, `typeOf` and `inputs`.",
+      "migration": "moves into the home with the SSA tail"
+    },
+    "src/stdlib/std/cml/cml.cpp": {
+      "reason": "the CML printer chooses a node's expression form from its stored kind (`switch (node->kind)` -> data/port/oper/call/...): a rendering dispatch written against the payload's column, where the view answers `kindOf` with `constantOf`/`operatorOf`/`calleeOf`/`loopFormOf`.",
+      "migration": "moves into the home with the SSA tail"
     }
   },
   "directoryHomes": {

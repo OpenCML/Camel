@@ -142,19 +142,22 @@ void GCGraphManager::freeGraph(GCGraph *graph) {
         const auto bound = boundIds_.find(graph);
         camel::facts::forgetGraph(graph, bound != boundIds_.end() ? toValue(bound->second) : 0);
         boundIds_.erase(graph);
-        mm::graphSpace().free(graph);
+        // The graph's storage was laid out for its nodes; the block records that size and the
+        // release states it from there.
+        mm::graphSpace().free(graph, mm::headerOf(graph)->objSize());
         return;
     }
     boundIds_.erase(graph);
     delete graph->debug_;
     graph->releaseNodeChunks();
+    const size_t graphBytes = mm::headerOf(graph)->objSize();
     graph->~GCGraph();
-    mm::graphSpace().free(graph);
+    mm::graphSpace().free(graph, graphBytes);
 }
 
 void GCGraphManager::freeProgram(Program *program) {
     program->~Program();
-    mm::graphSpace().free(program);
+    mm::graphSpace().free(program, sizeof(Program));
 }
 
 const Program *makeProgram(

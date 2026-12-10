@@ -1719,17 +1719,24 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
         // numbers are a diagnostic and exist only in the profile build
         // (camel/profile/build_mode.h); a Release build says which reading is missing instead of
         // printing zeros.
+        //
+        // `mask` is the cores this process may run on, read here from the process's own affinity
+        // (`ctx::hardwareThreadCount`, `sched_getaffinity`), not from the machine's total and not
+        // from anything the caller wrote down: it is the figure the pool above was capped at, so
+        // `workers <= mask` is the one statement this line makes about the width the run really
+        // had. A reading of that width taken outside the process is a prediction about this number.
         if constexpr (camel::profile::kProfile) {
             const camel::profile::counters::ThreadCounts total = camel::profile::counters::since(
                 taskGraphBaseline_,
                 camel::profile::counters::totals());
             std::cerr << std::format(
-                "[taskflow] grain: asked={} taken={} in_place={} forced={} workers={}\n",
+                "[taskflow] grain: asked={} taken={} in_place={} forced={} workers={} mask={}\n",
                 total.grainAsked,
                 total.grainTaken,
                 total.grainInPlace,
                 total.grainForced,
-                executor_.num_workers());
+                executor_.num_workers(),
+                ctx::hardwareThreadCount());
         } else {
             std::cerr << "[taskflow] grain counts not recorded: asked, taken, in_place and forced "
                          "are kept only by a profile build (`npm run profile`), and this build is "

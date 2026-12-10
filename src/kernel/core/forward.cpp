@@ -258,8 +258,16 @@ ruleKeyOf(const std::string &family, const std::string &uri, std::optional<size_
             // Another name under `op/` -- a call of a function (`std:op/fail`), a variable read
             // (`std:op/var/get`), an operator of the core no ruleset writes a rule for. No key, no
             // guess.
+            return std::nullopt;
         }
-        return std::nullopt;
+        // A core-protocol path that is not `op/` is an operator a module of the standard library
+        // defines (`std:struct/append_arr`, `std:enum/make`): it is a call with a name and a rule
+        // like any module operator's, so it falls through to the branch below, which asks the
+        // operator's own registration for that name (`OperatorTable::writtenName`, which follows
+        // `setInPlaceForm`). Answering `nullopt` for every core-protocol URI is what left
+        // `std:struct/append_arr_owned` without a key: an operator whose registration already said
+        // which plain operator it is the in-place form of still had to be carried by a row of
+        // `kRuleKeyExceptions` instead.
     }
     // A module's operator: its rule's left side is written as a call of its own name
     // (`matmul(x, w)`, `sum<axis, keepdims>(xs)`), and how many operands that takes is what the

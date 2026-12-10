@@ -71,7 +71,7 @@ GenerationalAllocatorWithGC::GenerationalAllocatorWithGC(const Config &config)
 
     // Reserve the first elder segment now (untouched pages cost nothing), so the space shows
     // up in snapshots from the start as it did when it was a single block.
-    elderGenSpace_.free(elderGenSpace_.alloc(sizeof(slot_t)));
+    elderGenSpace_.free(elderGenSpace_.alloc(sizeof(slot_t)), sizeof(slot_t));
 }
 
 void *GenerationalAllocatorWithGC::alloc(size_t payloadSize, size_t align) {
@@ -83,8 +83,9 @@ void *GenerationalAllocatorWithGC::alloc(size_t payloadSize, size_t align) {
     return allocUnlocked(payloadSize, align);
 }
 
-void GenerationalAllocatorWithGC::free(void *ptr) {
-    (void)ptr;
+void GenerationalAllocatorWithGC::free(void *payload, size_t payloadSize) {
+    (void)payload;
+    (void)payloadSize;
     ASSERT(false, "GenerationalAllocatorWithGC does not support manual free");
 }
 
@@ -824,11 +825,15 @@ void GenerationalAllocatorWithGC::sweepOldGen() {
 
     stats_.freedElderObjects += unreachable.size();
     finalizeObjects(unreachable);
+    // The sweep states each object's payload size while the header that recorded it is still
+    // there, so the release carries the same fact a single release does.
+    std::vector<FreeRequest> release;
+    release.reserve(unreachable.size());
     for (ObjectHeader *header : unreachable) {
-
         objectTypes_.erase(header);
+        release.push_back(FreeRequest{payloadOf(header), header->objSize()});
     }
-    elderGenSpace_.freeBulk(unreachable);
+    elderGenSpace_.freeBulk(release);
     // The next budget: the floor, or the growth percentage of what is left alive (the rule
     // of the large-object space, see sweepLargeObjects).
     elderBytesSinceSweep_ = 0;
@@ -857,11 +862,14 @@ void GenerationalAllocatorWithGC::sweepLargeObjects() {
 
     stats_.freedLargeObjects += unreachable.size();
     finalizeObjects(unreachable);
+    // Same shape as the elder sweep: the size is stated while the header that recorded it exists.
+    std::vector<FreeRequest> release;
+    release.reserve(unreachable.size());
     for (ObjectHeader *header : unreachable) {
-
         objectTypes_.erase(header);
+        release.push_back(FreeRequest{payloadOf(header), header->objSize()});
     }
-    largeObjSpace_.freeBulk(unreachable);
+    largeObjSpace_.freeBulk(release);
 
     // The next budget scales with the surviving large-object volume, so the amortized cost of
     // collecting stays proportional to allocation: with a growth of g percent a program whose

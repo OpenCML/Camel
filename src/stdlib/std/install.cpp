@@ -3,10 +3,13 @@
 
 #include "camel/runtime/install.h"
 #include "camel/core/module/source_loader.h"
+#include "camel/execute/pass/base.h"
 #include "camel/runtime/exec_plan_store.h"
 #include "camel/std/install.h"
 
 #include "builtin/modules/pass_kernels.std_module.generated.h"
+#include "exec/std_pass_call.h"
+#include "profile/profile.h"
 #include "registrations.gen.h"
 
 #include <mutex>
@@ -49,10 +52,20 @@ extern "C" void camel_install_std() {
         // that installs the block walks it, not a module's `load()`: a kernel belongs to the block
         // that defines it, and a module's load files the kernels the module itself defines.
         static_cast<void>(::camel::pass_kernels::std_module::installAll());
+        // The traits of the passes a program may name as values: a call to a pass yields a program
+        // and reads nothing else, so it is pure. The check behind each URI is that the operator
+        // table holds a pass kernel for it, and the line above has just filed them; this runs
+        // before any declaration that names one of those passes is compiled.
+        declareStdPassCallTraits();
         camel::registrations::std::installBuiltinModuleFactories();
         camel::registrations::std::installGraphCallers();
         camel::registrations::std::installPassCallOperators();
         camel::registrations::std::installFactKinds();
+        // The reader behind the kernel's early question about a pipeline
+        // (`pipelineAsksKernelTiming`): the pass that asks is the one this block declares, and its
+        // own parameters say so, so the reader is handed over here. The driver asks it before the
+        // first module compiles -- after this entry has run, never while the library loads.
+        registerKernelTimingProbe(&profileAsksKernelTiming);
         // The execution plan's kind is `std`'s (the plan is computed here) and the kernel reads it
         // back through `camel::runtime::setExecPlanKind`: the table has just registered the kind,
         // so its id is stated here, once, instead of by an object that ran while the library

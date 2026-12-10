@@ -18,13 +18,13 @@ timeout_ms = 20000
 
 [[tests]]
 name = "frontend.ast_record_changed"
-desc = "The record read the cheap way, on the files a change touches, in the fast layer: `scripts/check-ast-hashes.mjs --changed` narrows to the corpus `.cml` files this tree changed against the base `scripts/test.js --changed` reads (`$CAMEL_TEST_BASE`, else the merge base with `origin/integration`, else `origin/develop`), hashes those files only and compares their rows, so the answer costs the diff and not the corpus. It is the same record and the same tool as `frontend.ast_record`, which stays a layer down and reads all of it: a comment edited in a `.cml` moves that file's hash, so this case is red on exactly the row the whole-corpus test would name. A change that touches no `.cml` is this case's own pass and says so in its words (`0 .cml file(s) changed against <ref>`, no line compared) rather than printing a `0 stale` about lines it never opened. Where no base resolves (a checkout holding neither `origin/integration` nor `origin/develop`) the script says so and reads the whole record, which ends `ast hashes: N file(s) checked, 0 stale`; the merge site sets `CAMEL_TEST_BASE` to the base it is merging onto."
+desc = "The record read the cheap way, on the files a change touches, in the fast layer: `scripts/check-ast-hashes.mjs --changed` narrows to the corpus `.cml` files this tree changed against the base `scripts/test.js --changed` reads (`$CAMEL_TEST_BASE`, else the merge base with `origin/integration`, else `origin/develop`), hashes those files only and compares their rows, so the answer costs the diff and not the corpus. It is the same record and the same tool as `frontend.ast_record`, which stays a layer down and reads all of it: a comment edited in a `.cml` moves that file's hash, so this case is red on exactly the row the whole-corpus test would name. A change that touches no `.cml` is this case's own pass and says so in its words (`0 .cml file(s) changed against <ref>`, no line compared) rather than printing a `0 stale` about lines it never opened. A diff that only deletes corpus `.cml` files is read the same way: the script prints one `gone <path>` line per file and the case passes only when `ast_hashes.txt` no longer names them -- a row the diff deletes and the record still keeps is `stale` (exit 1), so `gone` never stands for `any line that happens to print`. Where no base resolves (a checkout holding neither `origin/integration` nor `origin/develop`) the script says so and reads the whole record, which ends `ast hashes: N file(s) checked, 0 stale`; the merge site sets `CAMEL_TEST_BASE` to the base it is merging onto."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/check-ast-hashes.mjs"
 args = ["${case}", "--changed"]
 expect_exit = 0
-expect_stdout_matches = ["(ast hashes: [0-9]+ file\\(s\\) (read|checked), 0 stale|0 \\.cml file\\(s\\) changed against )"]
+expect_stdout_matches = ["(ast hashes: [0-9]+ file\\(s\\) (read|checked), 0 stale|0 \\.cml file\\(s\\) changed against |gone [^\\s]+\\.cml)"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 30000
 

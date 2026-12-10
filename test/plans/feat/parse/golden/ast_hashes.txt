@@ -2175,7 +2175,6 @@ d8818305d15e3196 ok test/cases/compile/stream/type_alias.cml
 fa456c0587af5e40 ok test/cases/compile/stream/type_as.cml
 dadb2f04432b32b8 ok test/cases/compile/stream/type_function_of_typeof.cml
 86ac860bafc7eb6e ok test/cases/compile/stream/type_function_of_typeof_nested.cml
-b888de5138c680b9 ok test/cases/compile/stream/type_impl_signature.cml
 e04ae43ea51afe64 ok test/cases/compile/stream/type_in_collection.cml
 bb67ec1bf28a9b3c ok test/cases/compile/stream/type_in_container.cml
 44fe21fdff697301 ok test/cases/compile/stream/type_signature.cml
@@ -3707,7 +3706,6 @@ c2e8a375e4a014e7 ok test/cases/modules/autodiff/loop_grad_tuple_state.cml
 adc997097611e44f ok test/cases/modules/autodiff/math_erf.cml
 61969638987783b8 ok test/cases/modules/autodiff/math_sqrt.cml
 cf00e49160268ef0 ok test/cases/modules/autodiff/nn_grad_check.cml
-af5171845f2fb0fc ok test/cases/modules/autodiff/opt_keeps_the_body_for_a_later_lift.cml
 783ddb2cd6429442 ok test/cases/modules/autodiff/pb_statics_gc.cml
 817ff70590f1bddf ok test/cases/modules/autodiff/probe_library_grad.cml
 864f59296cadc3af ok test/cases/modules/autodiff/refuse_container_concat.cml
@@ -5243,7 +5241,7 @@ c3a7fb632c18f4b6 ok test/cases/runtime/exit_type/void_undeclared.cml
 e282d6682be11121 ok test/cases/runtime/exit_type/void_value_anchor.cml
 dba0e7566d24e508 ok test/cases/runtime/fastvm_invoke/entry_answers_seven.cml
 0d0ee86e7501c5e0 ok test/cases/runtime/graph_draft_ledger/probe_handle.cml
-ee1d9f4122709ebe ok test/cases/runtime/held_graphs/held_graphs_survive_the_commit.cml
+6752595436f403b9 ok test/cases/runtime/held_graphs/held_graphs_survive_the_commit.cml
 d03197fa5c1a7ddd ok test/cases/runtime/jit_refusal/compiled_program.cml
 74dc90f6560c8c44 ok test/cases/runtime/no_value_return/program.cml
 a4616e94f870144c ok test/cases/runtime/oper_selection/plain.cml

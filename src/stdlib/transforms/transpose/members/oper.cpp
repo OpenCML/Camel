@@ -11,6 +11,8 @@
  * duplication this file makes visible beside its siblings is the next step's subject.
  */
 
+#include "camel/core/derivative.h"
+#include "camel/core/operator_table.h"
 #include "transpose/walk_member.h"
 
 #include <functional>
@@ -54,6 +56,20 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // holds the same numbers as the host value it was made from, so the cotangent at
     // such a step is one that exists somewhere, and a zero is a wrong number rather
     // than a missing one (design principles 9.9).
+    const auto *body           = function->nodeBodyAs<camel::runtime::GCOperBody>(ref);
+    const std::string_view uri = body->uri();
+    // An operator that registers `noGradient`
+    // (`src/kernel/include/camel/core/derivative.h#noGradient`) answers no cotangent at any
+    // operand: its result is the zero its own type states, and the cotangent arriving on it is
+    // discarded rather than handed on -- a step like `:tangent/zeros_arr`, whose only operand is
+    // read for its shape and element types and never for its values
+    // (`src/stdlib/std/builtin/operators/struct.cpp#__tangent_zeros_arr__`). That is a fact the
+    // derivative registry already states for the operator, per URI, so the walk reads it there
+    // instead of asking the rule library for a law no law should have to write.
+    const auto operatorId     = camel::core::OperatorTable::instance().lookup(uri);
+    const bool answersNothing = operatorId.has_value() &&
+                                camel::core::DerivativeRegistry::instance().findRule(*operatorId) ==
+                                    &camel::core::noGradient;
     {
         bool anyReceiver = false;
         for (const gc_node_ref_t operand : function->normInputsOf(ref)) {
@@ -62,7 +78,7 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                 break;
             }
         }
-        if (!anyReceiver) {
+        if (!anyReceiver || answersNothing) {
             for (const gc_node_ref_t operand : function->normInputsOf(ref)) {
                 if (!isConstant(operand)) {
                     noteZero(operand, ref);
@@ -71,8 +87,6 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
             return true;
         }
     }
-    const auto *body           = function->nodeBodyAs<camel::runtime::GCOperBody>(ref);
-    const std::string_view uri = body->uri();
     // The step's own operands, read here because the law's key depends on how many
     // there are: an operator can file one key at one count and another at another
     // (`:op/idx_arr` is `index_into(x, i)` at two operands and `index_into_axis(x, i,

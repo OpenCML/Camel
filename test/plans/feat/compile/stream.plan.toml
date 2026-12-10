@@ -256,21 +256,23 @@ expect_output_not_contains = ["UnknownInternalError", "Warning", "Unexpected"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
+# The tag compares signatures by type identity, and a stream is one of the types that identity
+# compares: `(a: int, b: int) => int` and `(a: int, b: int..) => int` are different functions. The
+# kernel a tag names has to be a body-less declaration of the function's own module, and a test
+# module has no native side, so the pair is made in a scratch declaration module out of the installed
+# `test_support.cmo`; the driver writes that file, runs the program that imports it, and reads the
+# refusal out of the diagnostics array. Line and column belong to the driver's own file, so they are
+# not pinned there.
 [[tests]]
 name = "stream.type_impl_signature"
-desc = "`#impl` matches the kernel's signature to the function's by type identity (design principles 10.4), and a stream type is one of the types that identity compares: `(a: int, b: int) => int` and `(a: int, b: int..) => int` are different functions, and the refusal prints the stream in the signature it names. Before the rule the spelling did not parse at all, so the kernel could not be compared to it."
-kind = "negative"
-case = "../../../cases/compile/stream/type_impl_signature.cml"
+desc = "`#impl` matches the kernel's signature to the function's by type identity (design principles 10.4), and a stream type is one of the types that identity compares: a kernel declared `(a: int, b: int) => int` and a function written `(a: int, b: int..) => int` are different functions, so the tag is refused with SemanticDiag::ImplSignatureMismatch and the refusal prints the stream in the signature it names. The kernel has to be a body-less declaration of the tag's own module, which a test module is not, so the driver makes that module in a scratch directory: the installed `test_support.cmo` carries the operator and a `.cml` beside it declares the kernel and writes the function over the stream type, one module holding both sides of the tag."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/compile/stream/type_impl_signature.mjs"
 args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::ImplSignatureMismatch"
-expect_diagnostic_code = "0x030001DB"
-expect_diagnostic_line = 12
-expect_diagnostic_column = 2
-expect_output_contains = ["has the signature (a: int, b: int) => int, but the function has (a: int, b: int..) => int."]
-expect_output_not_contains = ["UnknownInternalError", "Warning"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
+expect_exit = 0
+expect_stdout_contains = ["PASS"]
+timeout_ms = 120000
 
 [[tests]]
 name = "stream.comp_operand_generic"

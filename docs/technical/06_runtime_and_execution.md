@@ -88,11 +88,14 @@ independent work. The unordered ones hand their elements out in measured chunks 
 
 `std::prl fanout_all=true` switches the question off and hands every scope that is not totally
 ordered to the pool, for comparison. `std::prl stats=true` makes the run write the rule's own account
-on one line -- `[taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w>`, where
-every scope that asked is taken by a free worker, runs in place, or (under `fanout_all`) is forced
-out without asking, so `taken + in_place + forced == asked` -- and `std::prl gc_stats=1` writes the
-number of task graphs a run started and the number of workers (`[taskflow] run: task_graphs=N
-workers=W`; scopes, and unordered operators that asked for helpers).
+on one line -- `[taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w>
+mask=<c>`, where every scope that asked is taken by a free worker, runs in place, or (under
+`fanout_all`) is forced out without asking, so `taken + in_place + forced == asked`, and `mask` is
+the cores the process may run on as the process itself reads them (`sched_getaffinity`), which is
+the figure its pool was capped at -- so `workers <= mask` says the run was no wider than the cores
+it had, and a width read from outside the process is a prediction about this number -- and
+`std::prl gc_stats=1` writes the number of task graphs a run started and the number of workers
+(`[taskflow] run: task_graphs=N workers=W`; scopes, and unordered operators that asked for helpers).
 
 #### 4.3.2 What the parallel scheduler costs, and what it is for (开销模型)
 

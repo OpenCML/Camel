@@ -411,15 +411,16 @@ class MacroStaticAreaStore final : public mm::IAllocator {
         return ptr;
     }
 
-    void free(void *ptr) override {
-        if (!ptr) {
+    void free(void *payload, size_t payloadSize) override {
+        (void)payloadSize;
+        if (!payload) {
             return;
         }
-        auto it = std::find(allocations_.begin(), allocations_.end(), ptr);
+        auto it = std::find(allocations_.begin(), allocations_.end(), payload);
         if (it != allocations_.end()) {
             allocations_.erase(it);
         }
-        alignedFree(ptr);
+        alignedFree(payload);
     }
 
     ::Tuple *cloneStaticArea(const GCGraph *graph) {

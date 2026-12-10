@@ -180,7 +180,7 @@ void Block::releaseNow() noexcept {
     stats().frees.fetch_add(1, std::memory_order_acq_rel);
     if (owner_ == BlockOwner::Camel) {
         if (block_ != nullptr) {
-            blockSpace().free(block_);
+            blockSpace().free(block_, blockBytes());
             block_ = nullptr;
         }
     } else if (external_.release != nullptr) {
@@ -210,7 +210,7 @@ void Block::grow(size_t newBytes) {
         std::memcpy(data, data_, bytes_);
     }
     if (block_ != nullptr) {
-        blockSpace().free(block_);
+        blockSpace().free(block_, blockBytes());
     }
     noteBytesRemoved(capacity_);
     block_    = block;
