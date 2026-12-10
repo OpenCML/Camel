@@ -1,0 +1,9 @@
+/**
+ * The test-only pass `test::rule_heads_twice` needs a program to run on, and this one is the real
+ * ruleset whose table the pass prints beside its own two reads: importing `rulesets.jvp` is what
+ * makes that count 127, so the reading shows the double filing left the table's size alone.
+ */
+import rulesets.jvp
+
+func main() sync {
+}
