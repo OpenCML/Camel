@@ -13,6 +13,12 @@
  *                       on a commit that holds the arrival: a seat on the batch's own tip would
  *                       be behind integration and refused as a non-fast-forward by its next push.
  *
+ *   a quiet arrival    the log says where the tip moved from and to, that the generated-file step
+ *                       was skipped and the link check ran.
+ *   a build arrival    the run stops at once with the files named in the message; nothing is pushed.
+ *   a tip that keeps   the push hook moves integration before every push; after two re-merges the
+ *   moving             run stops, says how many times the tip moved, and pushes nothing.
+ *
  * Exit: 0 when every check holds, 1 when one does not.
  */
 import './git-env.mjs'
@@ -51,7 +57,7 @@ function identity(dir) {
 const top = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-batch-remerge-'))
 const RECORD = 'internal/reports/2026-12-06-cards.tsv'
 
-function scenario(tag, arrivalFile, withHook = false) {
+function scenario(tag, arrivalFile, withHook = false, hookArrivals = 0) {
     const root = path.join(top, tag)
     const remote = path.join(root, 'remote.git')
     const maker = path.join(root, 'maker')
@@ -87,6 +93,7 @@ function scenario(tag, arrivalFile, withHook = false) {
     fs.copyFileSync(path.join(path.dirname(checkerFile), 'process-traces-published.mjs'), path.join(maker, 'scripts', 'process-traces-published.mjs'))
     fs.mkdirSync(path.join(maker, 'scripts', 'lib'), { recursive: true })
     fs.copyFileSync(path.join(path.dirname(checkerFile), 'lib', 'child-process.mjs'), path.join(maker, 'scripts', 'lib', 'child-process.mjs'))
+    fs.copyFileSync(path.join(path.dirname(checkerFile), 'lib', 'args.mjs'), path.join(maker, 'scripts', 'lib', 'args.mjs'))
     write(maker, 'src/in.txt', '1\n')
     write(maker, RECORD, 'from 1\n')
     write(maker, 'docs/.gitkeep', '')
@@ -101,10 +108,10 @@ function scenario(tag, arrivalFile, withHook = false) {
     fs.writeFileSync(
         buildStub,
         `import fs from 'node:fs';import { execFileSync } from 'node:child_process';\n` +
-            `const flag = ${JSON.stringify(path.join(root, 'arrived'))};\nif (!fs.existsSync(flag)) {\n  fs.writeFileSync(flag, '1');\n` +
+            `const flag = ${JSON.stringify(path.join(root, 'arrived'))};\nif (${JSON.stringify(Boolean(arrivalFile))} && !fs.existsSync(flag)) {\n  fs.writeFileSync(flag, '1');\n` +
             `  const g = (a) => execFileSync('git', ['-C', ${JSON.stringify(maker)}, ...a]);\n` +
-            `  fs.mkdirSync(${JSON.stringify(path.dirname(path.join(maker, arrivalFile)))}, { recursive: true });\n` +
-            `  fs.writeFileSync(${JSON.stringify(path.join(maker, arrivalFile))}, 'x\\n');\n` +
+            `  fs.mkdirSync(${JSON.stringify(path.dirname(path.join(maker, arrivalFile ?? 'none')))}, { recursive: true });\n` +
+            `  fs.writeFileSync(${JSON.stringify(path.join(maker, arrivalFile ?? 'none'))}, 'x\\n');\n` +
             `  g(['add', '-A']); g(['commit', '--quiet', '-m', 'another lane adds a page']); g(['push', '--quiet', 'origin', 'integration']);\n}\n`,
     )
     execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', remote, seat])
@@ -121,6 +128,24 @@ while read lref lsha rref rsha; do
 done
 exit 0
 `, { mode: 0o755 })
+    }
+    if (hookArrivals > 0) {
+        // Before each of the first push attempts another lane lands a page on integration, so the
+        // push that follows is refused as a non-fast-forward.
+        const mover = path.join(root, 'mover.mjs')
+        const count = path.join(root, 'moves')
+        fs.writeFileSync(
+            mover,
+            `import fs from 'node:fs';import { execFileSync } from 'node:child_process';\n` +
+                `const n = fs.existsSync(${JSON.stringify(count)}) ? Number(fs.readFileSync(${JSON.stringify(count)}, 'utf8')) : 0;\n` +
+                `if (n < ${hookArrivals}) {\n  fs.writeFileSync(${JSON.stringify(count)}, String(n + 1));\n` +
+                `  const g = (a) => execFileSync('git', ['-C', ${JSON.stringify(maker)}, ...a]);\n` +
+                `  fs.writeFileSync(${JSON.stringify(path.join(maker, 'docs'))} + '/late-' + n + '.md', 'x\\n');\n` +
+                `  g(['add', '-A']); g(['commit', '--quiet', '-m', 'another lane adds a page']); g(['push', '--quiet', 'origin', 'integration']);\n}\n`,
+        )
+        const hook = path.join(seat, '.git', 'hooks', 'pre-push')
+        fs.mkdirSync(path.dirname(hook), { recursive: true })
+        fs.writeFileSync(hook, `#!/bin/sh\nnode "${mover.replace(/\\\\/g, '/')}"\nexit 0\n`, { mode: 0o755 })
     }
     const result = spawnSync(process.execPath, [tool, '--seat', seat, '--lane', 'lane/x', '--push', '--build', `node "${buildStub}"`], { encoding: 'utf8' })
     const out = `${result.stdout ?? ''}${result.stderr ?? ''}`
@@ -154,9 +179,25 @@ check(
 const built = scenario('built', 'src/arrival.cpp')
 check(
     'an arrival the build reads: nothing is pushed, and the batch is to be run again',
-    built.status !== 0 && git(built.remote, ['rev-parse', 'integration']) === built.arrived && built.out.includes('change the build reads'),
+    built.status !== 0 && git(built.remote, ['rev-parse', 'integration']) === built.arrived && built.out.includes('the new commits touch build inputs (src/arrival.cpp)') && built.out.includes('stopped before pushing, rebase the batch on the new tip'),
     built.out,
 )
+
+check(
+    'an arrival that touches no input of the generated files: the step is skipped and the log says so',
+    /the tip moved from [0-9a-f]{12} to [0-9a-f]{12}, the 1 new commit\(s\) touch no build input; after the re-merge it ran: [^\n]*check-doc-links\.mjs[^\n]*; skipped: [^\n]*the generated-file step/.test(clean.out),
+    clean.out,
+)
+check('a build-input arrival is not re-merged', !built.out.includes('after the re-merge'), built.out)
+
+const moving = scenario('moving', null, false, 3)
+check(
+    'a tip that keeps moving: stopped after two re-merges, nothing pushed',
+    moving.status !== 0 && /the tip moved 3 times while the batch ran/.test(moving.out) && git(moving.remote, ['show', 'integration:src/in.txt']) === '1',
+    moving.out,
+)
+const twice = scenario('twice', null, false, 2)
+check('a tip that moves twice: re-merged over both and pushed', twice.status === 0 && twice.out.includes('after the re-merge'), twice.out)
 
 const hooked = scenario('hooked', 'docs/arrival.md', true)
 const remoteTip = git(hooked.remote, ['rev-parse', 'integration'])
