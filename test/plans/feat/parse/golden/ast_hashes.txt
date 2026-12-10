@@ -2796,6 +2796,7 @@ cb485bf3c4c42961 ok test/cases/consistency/cleanup/python_output_before_fault.cm
 de4ef5a05d9a2c99 ok test/cases/consistency/cleanup/unflushed_print_fault.cml
 b1db9e7d5282a206 ok test/cases/consistency/comprehension/atomic_update_overlap.cml
 5889ec394ef59ab9 ok test/cases/consistency/comprehension/conflicting_rounds.cml
+5ee1e2948fc686ce ok test/cases/consistency/comprehension/each_accumulates_through_a_resource.cml
 961b42e18a20fb7b ok test/cases/consistency/comprehension/each_effect_joins.cml
 59ce087e4381d5a0 ok test/cases/consistency/comprehension/each_empty_space.cml
 c54ea4b7b647a64b ok test/cases/consistency/comprehension/each_forms.cml
@@ -2812,6 +2813,8 @@ f2bb9f4c4a749edd ok test/cases/consistency/comprehension/err_condition_type.cml
 f4303bddd522389e ok test/cases/consistency/comprehension/err_each_over_function.cml
 b833a8cfaa842e1e ok test/cases/consistency/comprehension/err_each_over_number.cml
 3fed363e17cd8adb no test/cases/consistency/comprehension/err_each_without_for.cml
+c5ca7850e5e7a584 ok test/cases/consistency/comprehension/err_each_writes_outside.cml
+4343e78caf82dd38 ok test/cases/consistency/comprehension/err_each_writes_outside_arm.cml
 59f77d6f846323e4 ok test/cases/consistency/comprehension/err_element_type.cml
 31df614adbdf4810 ok test/cases/consistency/comprehension/err_not_an_array.cml
 fd59ef47f4160339 ok test/cases/consistency/comprehension/fallback_reason_unnamed.cml
