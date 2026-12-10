@@ -1485,3 +1485,212 @@ args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["[2, 4, 6]\n[0, 2, 4, 6]\n642"]
 timeout_ms = 20000
+
+# Design `docs/design/release/repetition/values.cn.md` 3.3: a finite range is a finite iteration
+# space and the repetition hands out the array; the rounds are `(b - a + step - 1) / step`, which
+# the compiler has from the two ends, so the counted form is what it writes
+# (`LoopIterableForm::Interval`) and only a range with no end is a stream. The reading is the LOOP
+# node's own form in the canonical document plus the array the same run hands out.
+[[tests]]
+name = "stream.loop_over_interval_is_counted"
+desc = "A `loop` over a finite interval is the counted form of a repetition, not a stream: the rounds are the interval's own count `(b - a + step - 1) / step`, which the compiler has from the two ends, so every LOOP node of the program says `iterable = interval`, asks no condition region, and carries the two ends and the step instead of a function value (no `FnValue` residue in the node or its type). The rounds a counted interval gives are the count itself: `0 .. 3` is three rounds and `1 .. 7` is six, which the run says by the length of the array each loop hands out. The canonical document is read because the form the compiler chose is the fact, and the lengths are read because the count is what the form promises."
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_over_interval.cml"
+args = ["${case}", "std::jgir", "canonical=true", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[0, 2, 4, 6]", "3", "6"]
+verify_script = """
+({ input, assert }) => {
+const text = input.stdout
+const lines = text.split(/\r?\n/)
+const whole = lines.filter(line => line.trim().startsWith('{')).map(line => line.trim()).filter(line => { try { JSON.parse(line); return true } catch { return false } })
+let doc = whole.length > 0 ? JSON.parse(whole[whole.length - 1]) : null
+if (doc === null) {
+    const start = text.indexOf('{')
+    assert(start >= 0, `the canonical document must be printed: ${text.slice(0, 300)}`)
+    const BS = String.fromCharCode(92)
+    let depth = 0, end = -1, inString = false, escaped = false
+    for (let i = start; i < text.length; i++) {
+        const c = text[i]
+        if (inString) { if (escaped) escaped = false; else if (c === BS) escaped = true; else if (c === '"') inString = false; continue }
+        if (c === '"') { inString = true; continue }
+        if (c === '{') depth++
+        else if (c === '}') { depth--; if (depth === 0) { end = i; break } }
+    }
+    assert(end > start, 'the canonical document is not balanced')
+    doc = JSON.parse(text.slice(start, end + 1))
+}
+const loops = []
+const walk = (v) => {
+    if (Array.isArray(v)) { v.forEach(walk); return }
+    if (v && typeof v === 'object') {
+        if (v.loop) loops.push(v)
+        for (const k of Object.keys(v)) walk(v[k])
+    }
+}
+walk(doc)
+assert(loops.length === 3, `the program holds three repetitions, got ${loops.length}: ${JSON.stringify(loops.map(n => n.loop))}`)
+for (const node of loops) {
+    const loop = node.loop
+    assert(loop.kind === 'for', `a finite interval is a counted repetition, not a ${loop.kind} loop`)
+    assert(loop.iterable === 'interval', `a finite interval must be the counted form (iterable = interval), got ${JSON.stringify(loop)}`)
+    assert(loop.conditionRegion === undefined, `the counted form asks no condition, got ${JSON.stringify(loop)}`)
+    assert(loop.collectionCount === 1, `the loop hands out one collected array, got ${JSON.stringify(loop)}`)
+    assert(!JSON.stringify(node).includes('FnValue'), `the counted form carries the two ends, not a function value: ${JSON.stringify(node)}`)
+}
+}
+"""
+timeout_ms = 20000
+
+# The same design line for the comprehension, which is the other half of the two repetitions: the
+# iteration space is a finite range, so what it hands out is the array of the rounds' results and its
+# length is the round count. This entry is the guard that the two repetitions keep one answer, and it
+# is written as the same reading as the entry above so the two are compared line by line.
+[[tests]]
+name = "stream.comprehension_over_interval_yields_array"
+desc = "A comprehension over a finite range (`[i * i for i in 0 .. n]`) is a finite iteration space that hands out the array of the rounds' results, so its length is the round count `(b - a + step - 1) / step` (design `release/repetition/values.cn.md` 3.3): its LOOP is the counted form, asks no condition, and collects one array, and the run says the length -- three rounds give three values. The reading is the same one the `loop` statement's entry takes, so the two repetitions can be compared without translating between two readings."
+kind = "behavior"
+case = "../../../cases/compile/stream/comprehension_over_interval.cml"
+args = ["${case}", "std::jgir", "canonical=true", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[0, 1, 4]", "3"]
+verify_script = """
+({ input, assert }) => {
+const text = input.stdout
+const lines = text.split(/\r?\n/)
+const whole = lines.filter(line => line.trim().startsWith('{')).map(line => line.trim()).filter(line => { try { JSON.parse(line); return true } catch { return false } })
+let doc = whole.length > 0 ? JSON.parse(whole[whole.length - 1]) : null
+if (doc === null) {
+    const start = text.indexOf('{')
+    assert(start >= 0, `the canonical document must be printed: ${text.slice(0, 300)}`)
+    const BS = String.fromCharCode(92)
+    let depth = 0, end = -1, inString = false, escaped = false
+    for (let i = start; i < text.length; i++) {
+        const c = text[i]
+        if (inString) { if (escaped) escaped = false; else if (c === BS) escaped = true; else if (c === '"') inString = false; continue }
+        if (c === '"') { inString = true; continue }
+        if (c === '{') depth++
+        else if (c === '}') { depth--; if (depth === 0) { end = i; break } }
+    }
+    assert(end > start, 'the canonical document is not balanced')
+    doc = JSON.parse(text.slice(start, end + 1))
+}
+const loops = []
+const walk = (v) => {
+    if (Array.isArray(v)) { v.forEach(walk); return }
+    if (v && typeof v === 'object') {
+        if (v.loop) loops.push(v)
+        for (const k of Object.keys(v)) walk(v[k])
+    }
+}
+walk(doc)
+assert(loops.length === 1, `the program holds one repetition, got ${loops.length}: ${JSON.stringify(loops.map(n => n.loop))}`)
+const loop = loops[0].loop
+assert(loop.kind === 'for', `a finite interval is a counted repetition, not a ${loop.kind} loop`)
+assert(loop.iterable === 'interval', `a finite interval must be the counted form (iterable = interval), got ${JSON.stringify(loop)}`)
+assert(loop.conditionRegion === undefined, `the counted form asks no condition, got ${JSON.stringify(loop)}`)
+assert(loop.collectionCount === 1, `the loop hands out one collected array, got ${JSON.stringify(loop)}`)
+}
+"""
+timeout_ms = 20000
+
+# The negative control for the counted form: the two spellings that walk the same integers. The
+# interval's ends are in the graph only when the loop head writes them; a range held in a variable
+# is a value, and walking it asks its type for the stream `operator for` answers. So one of the two
+# loops is the counted form and the other is the stream loop -- the same number, two forms.
+[[tests]]
+name = "stream.interval_value_is_not_counted"
+desc = "A range held in a variable is a value the program names, not the interval a `for` head writes (design principles 4.2): `let r: Range = 0 .. n; loop s = 0 for i in r do s + i` walks it as the stream `operator for` answers, so its LOOP is the stream loop -- no `iterable = interval`, a condition region, and the round's element read from the stream -- while the same integers written in the head (`for i in 0 .. n`) are the counted form, with no condition. Both answer 15, so the difference is the form and not the value: the counted form is the interval's two ends in the graph, and the ends of a value are not in the loop's head."
+kind = "behavior"
+case = "../../../cases/compile/stream/interval_value_is_a_stream.cml"
+args = ["${case}", "std::jgir", "canonical=true", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["15", "15"]
+verify_script = """
+({ input, assert }) => {
+const text = input.stdout
+const lines = text.split(/\r?\n/)
+const whole = lines.filter(line => line.trim().startsWith('{')).map(line => line.trim()).filter(line => { try { JSON.parse(line); return true } catch { return false } })
+let doc = whole.length > 0 ? JSON.parse(whole[whole.length - 1]) : null
+if (doc === null) {
+    const start = text.indexOf('{')
+    assert(start >= 0, `the canonical document must be printed: ${text.slice(0, 300)}`)
+    const BS = String.fromCharCode(92)
+    let depth = 0, end = -1, inString = false, escaped = false
+    for (let i = start; i < text.length; i++) {
+        const c = text[i]
+        if (inString) { if (escaped) escaped = false; else if (c === BS) escaped = true; else if (c === '"') inString = false; continue }
+        if (c === '"') { inString = true; continue }
+        if (c === '{') depth++
+        else if (c === '}') { depth--; if (depth === 0) { end = i; break } }
+    }
+    assert(end > start, 'the canonical document is not balanced')
+    doc = JSON.parse(text.slice(start, end + 1))
+}
+const loops = []
+const walk = (v) => {
+    if (Array.isArray(v)) { v.forEach(walk); return }
+    if (v && typeof v === 'object') {
+        if (v.loop) loops.push(v)
+        for (const k of Object.keys(v)) walk(v[k])
+    }
+}
+walk(doc)
+assert(loops.length === 2, `the program walks one range twice, by value and by interval, got ${loops.length} repetition(s): ${JSON.stringify(loops.map(n => n.loop))}`)
+const counted = loops.filter(n => n.loop.iterable === 'interval')
+const streamed = loops.filter(n => n.loop.iterable === undefined)
+assert(counted.length === 1, `exactly one of the two walks is the counted form, got ${counted.length}: ${JSON.stringify(loops.map(n => n.loop))}`)
+assert(streamed.length === 1, `the walk of the range value must not be counted, got ${streamed.length} stream loop(s): ${JSON.stringify(loops.map(n => n.loop))}`)
+assert(counted[0].loop.conditionRegion === undefined, `the counted form asks no condition, got ${JSON.stringify(counted[0].loop)}`)
+assert(streamed[0].loop.conditionRegion !== undefined, `the stream loop asks a condition, got ${JSON.stringify(streamed[0].loop)}`)
+}
+"""
+timeout_ms = 20000
+
+# And the range with no end: the counted form is the pair of ends, and this one has one. `Range`'s
+# `for` operator answers `range_from`, so the loop is the stream loop; the case is compiled and not
+# run, because the walk has no last round.
+[[tests]]
+name = "stream.open_range_is_walked_as_a_stream"
+desc = "A range with no end is walked as the stream it is (design principles 4.2): the counted form is the interval's two ends and this range has one, so `Range`'s `for` operator answers `range_from` and the LOOP is the stream loop -- no `iterable = interval`, and a condition region where the program's walk ends. The program is compiled and not run: the walk has no last round, and what the entry reads is the form the compiler wrote."
+kind = "behavior"
+case = "../../../cases/compile/stream/open_range_is_a_stream.cml"
+args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const text = input.stdout
+const lines = text.split(/\r?\n/)
+const whole = lines.filter(line => line.trim().startsWith('{')).map(line => line.trim()).filter(line => { try { JSON.parse(line); return true } catch { return false } })
+let doc = whole.length > 0 ? JSON.parse(whole[whole.length - 1]) : null
+if (doc === null) {
+    const start = text.indexOf('{')
+    assert(start >= 0, `the canonical document must be printed: ${text.slice(0, 300)}`)
+    const BS = String.fromCharCode(92)
+    let depth = 0, end = -1, inString = false, escaped = false
+    for (let i = start; i < text.length; i++) {
+        const c = text[i]
+        if (inString) { if (escaped) escaped = false; else if (c === BS) escaped = true; else if (c === '"') inString = false; continue }
+        if (c === '"') { inString = true; continue }
+        if (c === '{') depth++
+        else if (c === '}') { depth--; if (depth === 0) { end = i; break } }
+    }
+    assert(end > start, 'the canonical document is not balanced')
+    doc = JSON.parse(text.slice(start, end + 1))
+}
+const loops = []
+const walk = (v) => {
+    if (Array.isArray(v)) { v.forEach(walk); return }
+    if (v && typeof v === 'object') {
+        if (v.loop) loops.push(v)
+        for (const k of Object.keys(v)) walk(v[k])
+    }
+}
+walk(doc)
+assert(loops.length === 1, `the program holds one repetition, got ${loops.length}: ${JSON.stringify(loops.map(n => n.loop))}`)
+const loop = loops[0].loop
+assert(loop.iterable === undefined, `a range with no end must not be the counted form, got ${JSON.stringify(loop)}`)
+assert(loop.conditionRegion !== undefined, `the walk of a stream asks a condition, got ${JSON.stringify(loop)}`)
+}
+"""
+timeout_ms = 20000
