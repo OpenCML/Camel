@@ -115,7 +115,7 @@
           {
             "site": "workstation",
             "cwd": "the tree",
-            "run": "pwsh internal/tools/rq1-cell-reps.ps1 -Csv <matrix-bench.csv> -Column exec_ms -Reps 3",
+            "run": "pwsh <the rq1-cell-reps script -- retired, it is in commit 29f633be28> -Csv <matrix-bench.csv> -Column exec_ms -Reps 3",
             "produces": "the per-cell aggregate of the repetitions"
           }
         ],
