@@ -148,6 +148,13 @@ class TaskflowGcGate {
         // Calls of graphs now open on this thread's native stack (for the diagnostic of a
         // recursion that is too deep).
         uint32_t callDepth = 0;
+        // This thread is running a repetition's round -- one block of an EACH whose rounds the
+        // pool split (`runEachInBlocks`, the only place a round runs). Set there, inherited by the
+        // tasks the round starts, and read by the run's scope question: a round is already the
+        // answer a repetition got from the pool, and the scopes inside it are that round's work,
+        // so they are measured by their own size (the floor) rather than by the presence of a call
+        // the way a scope of the caller's own walk is.
+        bool inRound = false;
         // Bounds of this thread's native stack (0: unknown).
         uintptr_t stackLow  = 0;
         uintptr_t stackHigh = 0;
@@ -436,6 +443,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         uint32_t parentDepth = 0;
         // The fault domain of the thread that runs the scope.
         TaskflowFaultDomain *parentDomain = nullptr;
+        // Whether the scope is the work of a repetition's round: its tasks continue that answer
+        // with it, like the depth and the domain above.
+        bool parentInRound = false;
     };
     struct PlanScope {
         std::vector<PlanItem> items; // linear order

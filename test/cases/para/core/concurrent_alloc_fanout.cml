@@ -1,0 +1,59 @@
+/**
+ * The twelve calls of `concurrent_alloc.cml` written at the top level instead of inside an `each`:
+ * twelve `part_sum` calls with no path between them, each sorting a slice of `data` and folding it,
+ * so a scheduler told to fan out (`std::prl fanout_all=true`) hands them to the pool and the
+ * program runs task graphs. The three lines are the ones the `each` form prints, from the same seed
+ * and the same calls: what moved is where the concurrency is, not what the program computes.
+ *
+ * This is the case that says the top level still fans out. In `concurrent_alloc.cml` the calls sit
+ * inside a repetition's rounds, which are that repetition's own work; on its own the automatic rule
+ * runs this program in one graph (task_graphs=1, measured at -t 4), and with the switch the twelve
+ * calls are handed out (task_graphs=322, same width).
+ */
+
+import { sort, merge_sorted } from array
+import { seed, shuffle, next_key } from random
+
+func mergesort(arr: int[]) => int[] {
+    return if len(arr) <= 4 then sort(arr) else {
+        let mid = len(arr) / 2
+        let lhs = arr[0..mid]->mergesort
+        let rhs = arr[mid..len(arr)]->mergesort
+        return merge_sorted(lhs, rhs)
+    }
+}
+
+func checksum(arr: int[]) => int {
+    let products = each for i in 0 .. len(arr) do arr[i] * (i + 1)
+    return products->fold<func (a: int, b: int) => int {
+        a + b
+    }, 0>
+}
+
+// One call: the eighth-offset suffix of `data` is sorted, then folded.
+func part_sum(data: int[], k: int) => int {
+    let part = data[k * 8..96]
+    return checksum(mergesort(part))
+}
+
+func main() sync {
+    seed(7)
+    let data = to_array(0 .. 96)->shuffle<next_key()>
+    let s0 = part_sum(data, 0)
+    let s1 = part_sum(data, 1)
+    let s2 = part_sum(data, 2)
+    let s3 = part_sum(data, 3)
+    let s4 = part_sum(data, 4)
+    let s5 = part_sum(data, 5)
+    let s6 = part_sum(data, 6)
+    let s7 = part_sum(data, 7)
+    let s8 = part_sum(data, 8)
+    let s9 = part_sum(data, 9)
+    let s10 = part_sum(data, 10)
+    let s11 = part_sum(data, 11)
+    let sums = [s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11]
+    sums->println
+    let kept = each for s in sums if s > 100000 do s
+    kept->println
+    mergesort(data)->println
+}

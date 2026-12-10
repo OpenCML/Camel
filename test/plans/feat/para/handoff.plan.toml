@@ -325,10 +325,11 @@ expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
 #
 # `fork_cost.cml` calls `fib(10)` once and `mix(7, 11)` once. The pair that does not depend on each
 # other is inside `fib`: `fib(n - 1)` and `fib(n - 2)` are two items with no path between them and
-# neither is the other's join, so every activation whose argument is above one holds a scope the rule
-# can hand to a worker, and a recursion of depth ten is deep enough that a pool of four finds work
-# while a pool of one finds none. `mix` is the other half of the case: one call whose body is a single
-# chain, so it asks nothing -- a call is not work the rule can take, whatever the callee costs.
+# neither is the other's join, so every activation whose argument is above one holds a scope with two
+# chains -- three items in all, against the rule's floor of 32, so that scope is answered in place.
+# What this case holds is a scope the rule is asked about, not one it hands out. `mix` is the other
+# half of the case: one call whose body is a single chain, so it asks nothing -- a call is not work the
+# rule can take, whatever the callee costs.
 # `std::prl stats=true` makes the run write the rule's own account on one line:
 #
 #   [taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w>
@@ -341,41 +342,31 @@ expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
 # written for, and eight is a pool wider than the work is deep, where the reservation rather than any
 # depth is the limit.
 
-# The four- and eight-worker readings below run `map_chunks.cml` rather than the case above. The two
-# items of `fib` above are calls, and a call is handed out whole -- one activation per walk, its scope
-# stays in place -- so that case reads `taken=0` at four and at eight workers while the run is faster
-# for it; a wider pool is not what turns a call's scope into work it can take. What those two readings
-# have left to measure is the element granularity, and the element loop is where the rule has elements
-# to take -- the wider pool is then the only difference between them, which is what the eight-worker
-# reading is about. The one-worker reading below still runs the case above, because what it says is
-# that a pool of one takes nothing.
+# The four- and eight-worker readings below run `map_chunks.cml` rather than the case above, because
+# the two cases answer in place for different reasons and this pair is about the second: `fib`'s
+# scopes hold calls, and a call is handed out whole -- one activation per walk, its scope stays in
+# place -- while `map_chunks`'s element-sized scopes, 5.87 items on average and 13 at most, are below
+# the floor of 32. Both readings are the same program at two widths, so the answer can be read as
+# unchanged by width: what a wider pool takes more of is the element loop's chunks, which is the run's
+# time and not this line.
+#
+# What `taken` counts in that program is not the element bodies: those are work of a repetition's
+# round, measured as the round's own work and never handed out. It is the four `checksum` calls
+# `main` holds, which are exempt from the floor because the cost of a call is the callee's and not
+# the item count. So the entries below run the program at two sizes as well
+# (`map_chunks_double.cml`, twice the elements and twice the rounds): `asked` twice as large, and
+# `taken` unchanged, compared in `verify/grain_scale.mjs`. The equality is the assertion -- a bound
+# would be a number that moves the day the case grows. The one-worker reading below still runs the
+# case above, because what it says is that a pool of one takes nothing.
 
 [[tests]]
 name = "grain.four_threads"
-desc = "The run's own account of the granularity rule at four workers (`std::prl stats=true`): `[taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w>`. With something to split and four workers, at least one scope is taken; `fanout_all` was not asked for, so nothing is forced, and the three answers add up to the scopes that asked. `workers` is the four the run was given. The program below is a loop over elements (`map` and `filter` over arrays of thousands), because elements are the size this rule hands out: two independent calls in one body -- the program this entry ran before -- are handed out at the call instead, one activation per walk, so their scopes run in place and read `taken=0` while the run is faster for it. That is the rule answering about a piece of a different size, not the rule gone; element granularity is what is measured here."
+desc = "The run's own account of the granularity rule at four workers (`std::prl stats=true`): `[taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w>`. The program is a loop over elements (`map`, `filter` and `each` over arrays of thousands, a recursion and a fold over the results), read twice: this case, and `map_chunks_double.cml`, the same program with twice the elements and twice the rounds. A scope below the rule's floor of 32 items is not worth a dispatch, and the element bodies of this program are 5.87 items on average and 13 at most, so they run in place however many rounds the loop runs; the scopes that are handed out are the four `checksum` calls `main` holds, which are exempt from the floor because the cost of a call is the callee's and not the item count. `taken=0` was this entry's assertion when the floor was written; it is not asserted as zero any more, because the count is the four calls and not nothing. What is asserted is that it does not move with the round count: `taken` equal at twice the elements while `asked` doubles, `taken + in_place + forced == asked` in both readings, `forced=0` because `fanout_all` was not asked for, and `workers` the four the run was given. `asked` is asserted as a lower bound of a thousand and not as an exact count: how many scopes a graph is divided into is the scheduler's own business, while the magnitude is this run's -- a program that never reached the element loop would answer a handful of times, and this one answers about six hundred thousand."
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "4", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-// Release and the profile build each give this entry one reading, and exactly one: the
-// counts asserted below, or the line that names what a non-profile build does not keep.
-// Both are the run's own output; the two fragments are quoted from the prints that write it.
-const stderr = input.normalized.stderr
-const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
-const counted = /\[taskflow\] grain: asked=/.test(stderr)
-assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${stderr}`)
-if (!counted) return
-const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+)/.exec(stderr)
-assert(m !== null, `no grain line: ${stderr}`)
-const asked = Number(m[1]), taken = Number(m[2]), inPlace = Number(m[3]), forced = Number(m[4]), workers = Number(m[5])
-assert(asked >= 1, `asked=${asked}: no scope reached the question, so this run exercised no rule`)
-assert(taken >= 1, `taken=${taken}: no scope was handed to a worker with four of them`)
-assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
-assert(taken + inPlace + forced === asked, `taken+in_place+forced=${taken + inPlace + forced} but asked=${asked}: the three answers are one answer each`)
-assert(workers === 4, `${workers} worker(s), not the four the run was given`)
-}
-"""
+verify_script_path = "./verify/grain_scale.mjs"
+verify_timeout_ms = 60000
 
 [[tests]]
 name = "grain.one_thread"
@@ -408,30 +399,12 @@ assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
 
 [[tests]]
 name = "grain.eight_threads"
-desc = "The same reading at eight workers: the reservation is the pool's width minus the caller, so a wider pool takes at least one element and the three answers still add up. It runs the same element loop as the four-worker reading, because a wider pool is not what makes a call's scope takeable -- that reading stays `taken=0` at any width -- while the elements of a loop are what a wider pool takes more of. This is where a rule that asks the pool and a rule read from a depth ceiling differ most: the old ceiling was a fixed depth whatever the pool was, and a wider pool is here the only difference."
+desc = "The same reading at eight workers, and the same pair of sizes: the pool's width is not what makes a scope worth a dispatch, so `taken` is the count the four-worker reading gives -- the four `checksum` calls of `main`, exempt from the floor because the cost of a call is the callee's -- and it is the same count at twice the elements (`map_chunks_double.cml`), while `asked` doubles (`verify/grain_scale.mjs`). The element bodies, 5.87 items on average and 13 at most, are below the floor of 32 and are work of a repetition's round besides, so they run in place however many rounds run; the reading that changes with width -- how much of the element loop one thread runs -- is the run's time, not this line. The two widths run the same program so that the answer can be read as the same answer. `taken=0` was this entry's assertion when the floor was written; it is not asserted as zero any more, for the reason the four-worker reading gives, and what is asserted is that the count does not move with the round count. `asked` is a lower bound of a thousand, not an exact count: the magnitude is what says the element loop was reached, the exact division into scopes is the scheduler's business."
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "8", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-// Release and the profile build each give this entry one reading, and exactly one: the
-// counts asserted below, or the line that names what a non-profile build does not keep.
-// Both are the run's own output; the two fragments are quoted from the prints that write it.
-const stderr = input.normalized.stderr
-const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
-const counted = /\[taskflow\] grain: asked=/.test(stderr)
-assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${stderr}`)
-if (!counted) return
-const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+)/.exec(stderr)
-assert(m !== null, `no grain line: ${stderr}`)
-const asked = Number(m[1]), taken = Number(m[2]), inPlace = Number(m[3]), forced = Number(m[4]), workers = Number(m[5])
-assert(asked >= 1, `asked=${asked}: no scope reached the question, so this run exercised no rule`)
-assert(taken >= 1, `taken=${taken}: no scope was handed to a worker with eight of them`)
-assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
-assert(taken + inPlace + forced === asked, `taken+in_place+forced=${taken + inPlace + forced} but asked=${asked}: the three answers are one answer each`)
-assert(workers === 8, `${workers} worker(s), not the eight the run was given`)
-}
-"""
+verify_script_path = "./verify/grain_scale.mjs"
+verify_timeout_ms = 60000
 
 [[tests]]
 name = "grain.mask_is_the_process_own"
