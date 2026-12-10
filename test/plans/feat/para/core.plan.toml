@@ -1019,18 +1019,72 @@ expect_stdout_exact = "A\n7\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
+# Whether a repetition was cut into blocks is stated by `diag=true`, one line per repetition that ran
+# that way: `each '<graph>' at origin <o>: N of M round(s) started, K block(s)`. That line is what the
+# two entries below assert. The `grain` counters are not: `asked`, `taken`, `in_place` and `forced` are
+# incremented in `runScope`, and a graph that holds a repetition is evaluated node by node (`it has a
+# loop`), so such a graph never has a structured plan and never has a scope to ask about -- every
+# program holding an `each` prints `grain: asked=0` whatever the shape of its repetitions. The count in
+# front of `block(s)` is the pool's answer at that instant (`min(rounds, freeWorkerSlots())`), so what
+# is pinned here is that a repetition was cut at all and how many rounds each cut started, not the
+# width of the pool: a `taken` in the grain line would be the same kind of answer, and would drift with
+# it.
 [[tests]]
 name = "each_block_frame_carries_reads"
-desc = "At `-t 8` the rounds of an `each` run in blocks on the pool, and each block's frame carries what its rounds read and not the slots a round binds itself. Four shapes put a value on both sides of that line -- a body reading a local of the enclosing frame, a condition reading one, an array element read beside one, and an inner repetition whose body reads the outer round's element -- and the values are the ones the same program gives when the rounds run one at a time. Judged on the Debug build, whose pool marks a slot never written and whose frame refuses to read one, so a carry that copied a round's own port is a message here rather than a stale value elsewhere."
+desc = "At `-t 8` the rounds of an `each` run in blocks on the pool -- the entry asserts the three `each 'main' at origin ...` lines that say so, one per repetition of the plain shape -- and each block's frame carries what its rounds read and not the slots a round binds itself. Four shapes put a value on both sides of that line -- a body reading a local of the enclosing frame, a condition reading one, an array element read beside one, and an inner repetition whose body reads the outer round's element -- and the values are the ones the same program gives when the rounds run one at a time. Judged on the Debug build, whose pool marks a slot never written and whose frame refuses to read one, so a carry that copied a round's own port is a message here rather than a stale value elsewhere. The one-thread entry beside this one is the control: the same values, and no block line at all."
 kind = "behavior"
 case = "../../../cases/para/core/each_block_frame_carries_reads.cml"
-args = ["-t", "8", "${case}", "std::prl"]
+args = ["-t", "8", "${case}", "std::prl diag=true"]
 cores = 8
 build = ["debug"]
 backends = ["prl"]
 expect_exit = 0
 expect_stdout_exact = "[7, 8, 9, 10, 11, 12, 13, 14]\n[]\n[17, 27, 37]\n[[0, 1, 2], [10, 11, 12], [20, 21, 22], [30, 31, 32]]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stderr.split(String.fromCharCode(10)).filter((line) => line.includes("each 'main' at origin"))
+assert(lines.length === 3, `expected three block lines, one per repetition of the plain shape, got ${lines.length}: ${input.normalized.stderr}`)
+const shapeOf = (line) => {
+    const body = line.slice("each 'main' at origin ".length).split(': ')[1]
+    const parts = body.split(', ')
+    const started = parts[0].split(' ')
+    const blocks = parts[1].split(' ')
+    return { rounds: Number(started[0]), of: Number(started[2]), blocks: Number(blocks[0]), join: parts[2] }
+}
+const seen = lines.map((line) => {
+    const shape = shapeOf(line)
+    assert(shape.join === 'collect' || shape.join === 'keep', `a block line did not read as one: ${line}`)
+    assert(Number.isInteger(shape.rounds) && Number.isInteger(shape.of) && Number.isInteger(shape.blocks), `a block line did not read as one: ${line}`)
+    return shape
+})
+assert(seen.every((s) => s.rounds === s.of), `a round of a repetition did not start: ${JSON.stringify(seen)}`)
+assert(JSON.stringify(seen.map((s) => [s.rounds, s.join])) === JSON.stringify([[8, 'collect'], [8, 'keep'], [3, 'collect']]),
+    `the repetitions did not start the rounds they have, in order: ${JSON.stringify(seen)}`)
+assert(seen.every((s) => s.blocks >= 2), `a repetition ran in a single block, so its rounds were not cut apart: ${JSON.stringify(seen)}`)
+assert(seen[2].blocks === 3, `three rounds did not take one block each: ${JSON.stringify(seen)}`)
+}
+"""
+timeout_ms = 120000
+
+[[tests]]
+name = "each_block_frame_carries_reads.one_thread"
+desc = "The same program at one thread: the rounds run one at a time, so no block line is printed, and the entry asserts that absence -- it is what says the block lines of the eight-thread entry come from the pool being cut rather than from the diagnostic being printed unconditionally -- while the values are the ones the eight-thread entry expects. The count in a block line is the pool's answer at that instant, so only its presence is pinned; `taken` in the `grain` line is the same kind of answer and would drift for the same reason."
+kind = "behavior"
+case = "../../../cases/para/core/each_block_frame_carries_reads.cml"
+args = ["-t", "1", "${case}", "std::prl diag=true"]
+cores = 1
+build = ["debug"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "[7, 8, 9, 10, 11, 12, 13, 14]\n[]\n[17, 27, 37]\n[[0, 1, 2], [10, 11, 12], [20, 21, 22], [30, 31, 32]]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stderr.split(String.fromCharCode(10)).filter((line) => line.includes("each 'main' at origin"))
+assert(lines.length === 0, `one thread still cut a repetition into blocks: ${lines.join(' | ')}`)
+}
+"""
 timeout_ms = 120000
 [[tests]]
 name = "map_effects_reach_every_round.one_thread"
