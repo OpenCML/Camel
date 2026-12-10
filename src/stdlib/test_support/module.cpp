@@ -77,6 +77,8 @@ bool TestSupportModule::load() {
             {"op/impl_pass_optimizer_add_l", true},
             {"op/impl_kernel_arms_agreement_add_i", true},
             {"op/impl_kernel_arms_plain_sub_l", true},
+            // The C++ add beside a same-named Camel body: reads its two arguments, nothing else.
+            {"op/overload_set_add_l", true},
         });
     // What each touches (docs/design/op-semantics 8): the one meeting point of the process, and
     // the process itself. The declaration module names the same two resources.

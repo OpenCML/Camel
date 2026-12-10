@@ -838,3 +838,53 @@ expect_diagnostic_name = "RuntimeDiag::RuntimeError"
 expect_diagnostic_line = 18
 expect_output_contains = ["autodiff: the call of an '#impl' function is one OPER of the", "impl_grad_body_ambiguous_div_d", "impl_grad_body_ambiguous_first", "impl_grad_body_ambiguous_second"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+# ---- The body of an imported #impl function survives a rewriting pass ----
+#
+# The program's body lives in `test_support` (`impl_disagreement_compile`: the tag names the
+# subtract kernel, the body is `a + b`), so the two answers are distinguishable and the listing is
+# about a body this file did not write. What a rewriting pass hands on is a program of its own
+# closure; the semantic body of the program's `#impl` function is not one of the graphs a rewrite
+# made, and the commit carries it (design principles 10.4). Reading it after the pass is what pins
+# that: the same two runs, one with `std::opt` alone and one with `std::macro` in front of it.
+[[tests]]
+name = "impl.body_after_opt"
+desc = "`std::opt` hands back a program that still holds the `#impl` body of the imported `impl_disagreement_compile`, listed by `test::impl` as `body=yes` with the body's own nodes. A program whose optimizer dropped the body lists no such graph, which is the form the defect printed."
+kind = "behavior"
+case = "../../../cases/compile/native/impl_disagreement.cml"
+args = ["${case}", "std::opt", "test::impl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const lines = input.normalized.stdout.split('\n')
+    const graph = lines.find(l => l.startsWith('IMPL graph test_support::impl_disagreement_compile '))
+    assert(graph, `the body is not listed after std::opt:\n${input.normalized.stdout}`)
+    assert(graph.includes('body=yes'), `the body is not marked impl after std::opt: ${graph}`)
+    assert(!lines.some(l => /^IMPL bodies 0$/.test(l)), `the optimizer dropped the body: ${graph}`)
+    const nodes = lines.filter(l => l.startsWith('IMPL node test_support::impl_disagreement_compile '))
+    assert(nodes.length > 0, `the body is listed without its nodes:\n${input.normalized.stdout}`)
+    assert(nodes.some(l => l.includes('std:op/add_l')), `the body's own operator is not among its nodes: ${nodes.join(' | ')}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "impl.body_after_macro_and_opt"
+desc = "The same reading with `std::macro` in front of `std::opt`: two rewriting passes and a commit between them, and the imported `#impl` body is still the program's -- listed as `body=yes` with its own `std:op/add_l` node, and not `IMPL bodies 0`."
+kind = "behavior"
+case = "../../../cases/compile/native/impl_disagreement.cml"
+args = ["${case}", "std::macro", "std::opt", "test::impl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const lines = input.normalized.stdout.split('\n')
+    const graph = lines.find(l => l.startsWith('IMPL graph test_support::impl_disagreement_compile '))
+    assert(graph, `the body is not listed after std::macro std::opt:\n${input.normalized.stdout}`)
+    assert(graph.includes('body=yes'), `the body is not marked impl after std::macro std::opt: ${graph}`)
+    assert(!lines.some(l => /^IMPL bodies 0$/.test(l)), `the passes dropped the body: ${graph}`)
+    const nodes = lines.filter(l => l.startsWith('IMPL node test_support::impl_disagreement_compile '))
+    assert(nodes.length > 0, `the body is listed without its nodes:\n${input.normalized.stdout}`)
+    assert(nodes.some(l => l.includes('std:op/add_l')), `the body's own operator is not among its nodes: ${nodes.join(' | ')}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
