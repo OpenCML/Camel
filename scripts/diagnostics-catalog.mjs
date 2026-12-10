@@ -750,7 +750,9 @@ function mentionsIn(text, out) {
     // leading zeros does not decide whether two texts name the same code. No word boundary before
     // `code`: `expect_diagnostic_code` ends in `code` and `_` is a word character, so `\bcode` would
     // not see it.
-    for (const match of text.matchAll(/(?:expect_diagnostic_code|\b\.?code)\s*(?:={1,3}|:)\s*["']?(0[xX][0-9A-Fa-f]{1,8})/g)) {
+    // `code=0x…`, `.code === '0x…'`, and the same field inside a JSON needle, where the quotes are
+    // escaped in the TOML string: `"code":"0x00000002"` is written `\"code\":\"0x00000002\"` there.
+    for (const match of text.matchAll(/(?:expect_diagnostic_code|\b\.?code)["\\']*\s*(?:={1,3}|:)\s*["\\']*(0[xX][0-9A-Fa-f]{1,8})/g)) {
         const value = Number(match[1])
         // Lower case, the spelling `asserted` has always held numbers in.
         if (Number.isFinite(value)) out.add(hex8(value).toLowerCase())
@@ -1743,24 +1745,26 @@ const PINNED_COVERAGE_EXCEPTIONS = [
 // `SemanticDiag::EachFallbackToOrderedLoop` was later deleted along with the front-end lowering it
 // reported, so the night's three are two.
 //
-// 11 is a reading of a wider surface, not a lowered floor. The counter read the four forms a plan
+// 10 is a reading of a wider surface, not a lowered floor. The counter read the four forms a plan
 // entry writes and nothing else, so a case that asserted a diagnostic some other way was counted as
 // no case: twelve codes were asserted all along -- in a snapshot's golden (`FormatFailed`,
 // `RegexInvalid`, `TimeFormatFailed`, `ImportedModuleHasErrors`), in `expect_output_contains` /
 // `expect_stderr_contains` needles (`ComprehensionSourceRefused`, `FunctionTypeArgumentNotInferred`,
 // `DimensionNameUsedOnce`, `HostArrayAccess`, `MemoryExhausted`), in a `verify_script` string
-// (`OptimizationStoppedShort`, `ExitInUnusedBranch`, `DefunctionalizationIncomplete`) -- and three
-// more by a bare name in a case script (`ModuleParseFailed` through
+// (`OptimizationStoppedShort`, `ExitInUnusedBranch`, `DefunctionalizationIncomplete`) -- three more
+// by a bare name in a case script (`ModuleParseFailed` through
 // `stderr.includes('ModuleParseFailed')`, `CmlBigConstant` through
 // `check_refusal(file, "CmlBigConstant", …)`, `PassNeedsExtraction` through
-// `/PassNeedsExtraction/.test(output)`). Reading those forms puts the count at 11. Of the eleven,
-// three arrived without any case (`AtomicEntryNotAResource`, `JitExecHasNoKernel`,
-// `PassAtomicOutsideEachBody`) and eight are named only in prose or in a test pass's own header
-// (`KernelHasNoCompiler`, `NativeDeclarationOverlap`, `OperatorSignatureUnresolved`,
-// `PassBoundaryResources`, `FieldNotFound`, `PassExclusiveOutsideAtomic`,
-// `DeclaredSignatureMismatch`, `DeclaredEffectExceeded`): a case to write, or a named exception
-// with its reason, not a number to raise.
-const PINNED_COVERAGE_RECORDED = 11
+// `/PassNeedsExtraction/.test(output)`), and one by the code a JSON needle spells with escaped
+// quotes (`\"code\":\"0x00000002\"`, which is `InternalDiag::KernelHasNoCompiler`). Reading those
+// forms puts the count at 10. Of the ten, three arrived without any case asserting anything
+// (`AtomicEntryNotAResource`, `JitExecHasNoKernel`, `PassAtomicOutsideEachBody`) and seven are named
+// only in prose, in a test pass's own header, or in a needle that matches a message without naming
+// the code (`NativeDeclarationOverlap`, `OperatorSignatureUnresolved`, `PassBoundaryResources`,
+// `FieldNotFound`, `PassExclusiveOutsideAtomic`, `DeclaredSignatureMismatch`,
+// `DeclaredEffectExceeded`): a case to write, or a named exception with its reason, not a number to
+// raise.
+const PINNED_COVERAGE_RECORDED = 10
 
 if (mode === '--pinned-coverage' || mode === '--pinned-coverage-check') {
     const entries = catalogEntries(records)
