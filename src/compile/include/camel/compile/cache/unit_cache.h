@@ -21,15 +21,18 @@
  * stage that has just compiled the unit, and it never reports an error -- a cache that cannot be
  * written is a miss next time and nothing more.
  *
- * What is not here is the unit's frozen body and the loading half. The body is the graphs and
- * segments a *loaded* unit would carry; the loader maps the stored local ids onto the program's.
- * Neither is written by this tree yet, so `payload` is always 0 and a read that agrees on every key
- * answers `RecordOnly`, not `Hit`: what it proves is that the container and the record survive a
- * write and a read unchanged, which is what the rest of the cache will be built on. A loader handed
- * a unit it cannot load would be worse than one that compiles the source, so the reading is decided
+ * What is not here is the loading half. A unit body is written and read as the bytes
+ * `unit_body.h` formats them, and no load is attempted: the loader maps the stored local ids onto
+ * the program's, and that is not in this tree. A container that carries a body is therefore read as
+ * its record and the unit is compiled from its source -- see `unitBodyLoadable` -- which is why no
+ * read answers `Hit`: what it proves is that the container, the record and the body survive a write
+ * and a read unchanged, which is what the rest of the cache will be built on. A loader handed a
+ * unit it cannot load would be worse than one that compiles the source, so the reading is decided
  * here and the load is not attempted: see `recordReadBack`.
  */
 #pragma once
+
+#include "camel/compile/cache/unit_body.h"
 
 #include <cstdint>
 #include <string>
@@ -125,26 +128,37 @@ struct UnitCacheWrite {
     std::string detail;
 };
 
-/// Writes the container for `keys` and `record`: `__cmc__/<stem>.cmc` beside the source, through a
-/// temporary file renamed over the old one, so that a reader never sees a half-written container
-/// and two processes writing the same unit cannot corrupt it. Called on a miss only.
+/// Writes the container for `keys`, `record` and the unit's own bytes: `__cmc__/<stem>.cmc` beside
+/// the source, through a temporary file renamed over the old one, so that a reader never sees a
+/// half-written container and two processes writing the same unit cannot corrupt it. Called on a
+/// miss only.
+///
+/// `body` is the unit body as `unit_body.h` formats it, and it is written after the record; an
+/// empty one writes `payload 0`, which is a container with a record and no unit. A body that is not
+/// that format is refused rather than written, because a reader that cannot parse it would answer a
+/// miss and the bytes would be worse than useless.
 ///
 /// It never throws and never reports an error: the caller has just compiled the unit and has the
 /// right answer either way, a cache that cannot be written is a miss next time, and a run may not
 /// fail over an optimization's bookkeeping. The switch covers both sides -- with it off nothing is
 /// read and nothing is written.
-UnitCacheWrite writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record);
+UnitCacheWrite
+writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::string &body = {});
 
 /// Whether a unit of this kind may be cached at all: the entry module is not, because it is the
 /// file that changes most and recompiling it is cheap, while a run of a tree of small test programs
 /// would leave one cache file beside each (`docs/design/module-cache/README.cn.md`).
 bool unitIsCacheable(bool isEntry);
 enum class UnitCacheOutcome {
-    /// The file is there, every key agrees, and it carries a unit.
+    /// The file is there, every key agrees, and it carries a unit body a load can take. Nothing in
+    /// this tree answers it: the loading half is not here (`unitBodyLoadable`), so a container that
+    /// carries a body is answered `RecordOnly` below.
     Hit,
-    /// The file is there, every key agrees, and it carries the unit's record but no frozen body:
-    /// what this tree writes. The loader compiles the source, and the record -- its interface
-    /// fingerprint above all -- is what the unit's importers will key on.
+    /// The file is there and every key agrees; it carries the unit's record, and the unit's body
+    /// when the compiler wrote one. The loader compiles the source either way -- a body no load can
+    /// take is not worth loading -- and the record, its interface fingerprint above all, is what
+    /// the
+    /// unit's importers will key on.
     RecordOnly,
     /// The switch is off: neither read nor written.
     Disabled,
@@ -177,6 +191,12 @@ struct UnitCacheReading {
     /// warnings, which is not the same as a container that never wrote one.
     UnitRecord record;
     bool recordPresent = false;
+    /// The unit body the container carried, when it carried one this build can read. `bodyPresent`
+    /// says whether the file held the body's bytes at all: a container written before bodies were
+    /// written carries a record and no body, which is not the same as a body of no graphs.
+    std::string bodyBytes;
+    UnitBody body;
+    bool bodyPresent = false;
 };
 
 /// The warnings a read must print, so that a load from the cache says exactly what the compile that

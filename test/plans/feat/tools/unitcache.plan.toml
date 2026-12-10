@@ -4,13 +4,20 @@ tier = "fast"
 tags = ["feat", "tools", "module-cache", "cache"]
 
 # The container a compiled unit is cached in (`docs/design/module-cache/README.cn.md`): a text header
-# of the keys a unit is valid under, then the unit's record, then the unit's own bytes. A compiler in
-# this tree writes the header and the record and no unit bytes yet, so a read that agrees on every
-# key answers `RecordOnly` -- the record is there and the body a load would need is not -- and the
-# loading half is what no case reaches yet. `camel-unitcache --self-check` puts one source in a
-# temporary directory, writes the record a compile of it would write, reads the container back, and
-# answers whether the two are the same: the record byte for byte, the warnings in the order they
-# went in, the switch that turns both sides off at once, and the entry module that is never cached.
+# of the keys a unit is valid under, then the unit's record, then the unit's own bytes. A compile in
+# this tree writes the header and the record and no unit bytes, so a read that agrees on every key
+# answers `RecordOnly` -- the record is there, and the body a load would need is not written by any
+# compile -- and the loading half is what no case reaches yet. `camel-unitcache --self-check` puts
+# one source in a temporary directory, writes the record a compile of it would write, reads the
+# container back, and answers whether the two are the same: the record byte for byte, the warnings in
+# the order they went in, the switch that turns both sides off at once, and the entry module that is
+# never cached.
+#
+# The unit's own bytes have a format of their own (`unit_body.h`), and `camel-unitcache --body` is
+# the check of it: one body encoded, decoded and encoded again unchanged; its callee table resolved
+# under two numberings of the same program, where the units are named in another order; and a
+# container written with the body and read back, whose answer is still `RecordOnly` because the
+# loading half that would take those bytes is not in this tree.
 
 [[tests]]
 name = "tools.unitcache.record_survives_a_write_and_a_read"
@@ -21,6 +28,19 @@ case = "../../../tools/unitcache/main.cpp"
 args = ["--self-check"]
 expect_exit = 0
 expect_stdout_contains = ["unit unit_check", "interface sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f0", "top-segments 2", "function-graphs 3", "instance sum<float>", "instance sum<int>", "every key agrees and the record is there, and no unit body is written yet", "the record read back is the record written, byte for byte", "warning 1 came back unchanged: the unit was compiled with an import nothing uses", "warning 2 came back unchanged: 100% of the body was inlined, so the second warning is the one that holds a % sign", "the switch off refuses the write", "the entry module is not cached", "unitcache self-check: passed"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 20000
+
+[[tests]]
+name = "tools.unitcache.body_bytes_survive_a_write_and_a_read"
+desc = "A unit's own bytes -- two graphs, one of them calling its own unit's graph and two other units' -- go through the body format unchanged: the bytes decode as a body and re-encode to the same bytes, so the two `sha256` lines are one value; a callee of another unit comes back as that unit's key and the graph's id in it; the same two units named in another order give every callee the same graph under another program number; and a container written with the body reads it back byte for byte and still answers `RecordOnly`, because the loading half that would take it is not in this tree."
+kind = "behavior"
+tool = "camel-unitcache"
+case = "../../../tools/unitcache/main.cpp"
+args = ["--body"]
+expect_exit = 0
+expect_stdout_contains = ["the body read back is the body written, byte for byte", "a callee of another unit came back as its unit's key and the graph's id in it", "the two orders name the same graph for every callee, and a different program number for each", "sha256 of the bytes written:    b63e8788b14c9afc63ce14d1506937c7698ca827a9f7be5ab7119dc4f613b43e", "sha256 of the bytes re-encoded: b63e8788b14c9afc63ce14d1506937c7698ca827a9f7be5ab7119dc4f613b43e", "the file carried the unit's body", "the body read out of the container is the body written, byte for byte", "a container with a body is a record and not a hit: no loading half is in this tree", "a body that is not this format is not written", "unitcache --body: passed"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 20000
