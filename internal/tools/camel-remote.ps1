@@ -1378,6 +1378,11 @@ $checkers = [ordered]@{
     # The include layering: the grouped list of upward edges and its guard-count line, the same reading
     # the merge's guard step compares with the baseline; here it reports and does not decide.
     'check-layer-includes' = @{ script = 'scripts/check-layer-includes.mjs'; args = @(); compiler = $false; reportOnly = $true; reason = 'the guard step of the merge compares its count with the baseline; this row only makes it callable by name' }
+    # The standard headers are reached or not, and which ones: the check prints its own count line and
+    # the sentence about every header the library uses. It is `namedOnly`: asked for by name and out of
+    # `all`, because making it a step of every batch would add a gate where a run passes today, and the
+    # decision was not to add one yet. It reports -- the count and the names are in the summary.
+    'check-std-includes'  = @{ script = 'scripts/check-std-includes.mjs'; args = @(); compiler = $false; namedOnly = $true; reportOnly = $true; reason = 'asked for by name only: a wall here would add a gate where a run passes today, and the decision was not to add one yet' }
     # The header check reads every tracked file's first lines and names the ones that are not canonical.
     # Eight member files and two undecided ones are red on this tree, and the debt is older than this
     # rule: a wall here would redden every run until those files are fixed, which is its own work item.
