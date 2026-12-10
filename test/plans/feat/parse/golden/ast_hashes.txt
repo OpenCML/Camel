@@ -748,7 +748,7 @@ e674ec42e3f72780 ok src/stdlib/std.cml
 a7bdf16d0ed76c0a ok src/stdlib/stream.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
-dcb0fba97e28c166 ok src/stdlib/test_support.cml
+c1f82ef397288786 ok src/stdlib/test_support.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
 3beedce471f19989 ok src/stdlib/tiles.cml
 fd80e1546ea4c275 ok src/stdlib/time.cml
@@ -1778,6 +1778,7 @@ a50797464e6b9dee ok test/cases/compile/overloads/generic_same_signature.cml
 876425be8244f30f ok test/cases/compile/overloads/op_body_imported_no_match.cml
 8d22a05ce73094fd ok test/cases/compile/overloads/op_body_lib.cml
 b92c5a90be5f19cc ok test/cases/compile/overloads/op_body_no_match.cml
+54e85f73639e6509 ok test/cases/compile/overloads/op_body_overload_native.cml
 8c8a5eabda0b3690 ok test/cases/compile/overloads/op_body_overloads.cml
 6beb5c596da499e2 ok test/cases/compile/overloads/overloaded_name_as_value.cml
 7188052d8fb8da77 ok test/cases/compile/overloads/overloads.cml
