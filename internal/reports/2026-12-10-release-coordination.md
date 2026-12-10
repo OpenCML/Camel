@@ -513,3 +513,8 @@ develop 2f8a355ea6 → b047645a4ca2（104 笔）；新红 0、消失 11 条
 两类必须分开写：`365380ef10` 一条吃掉 5 条，但它的性质是**把期望按新树重录**；其余 6 条才是“行为被修好、于是该红消失”。合成一句“修好了 11 条”会把这两种事抹平。
 
 三轮整树快层的走势：172 `pass 7986 / fail 141 / notrun 1` → 175 `pass 7994 / fail 142 / notrun 1`（verdict `new red`）→ 176 `pass 8015 / fail 132 / notrun 0`（verdict `no new red`）；172→176 `pass +29 / fail −9`。
+### 第三个读数坑：`builds 0` 不等于“跳过了生成物”
+
+`merge-batch` 的日志里，`builds N` 与“生成物重算”是**两条路**。`builds 0` 只说明**这批的 4 个文件都不是构建读的路径**，构建步骤因此不跑；只要批碰了生成物输入，生成物那条路照样跑，而且它自己会**临时建一次 install**。今晚 `701` + `known-outside-six` 那一批就是：`builds 0`，而生成物重算花了 **192.5 s**（“the install here was not built from the sources this run sent (the -NoBuild guard refused it); building it once and regenerating with that build”），总 385.5 s 的大头在生成物这半。
+
+判“绿是不是比实际宽”只看一句：日志出现 `the generated-file step is skipped` 才是跳过；只出现 `carries every generated file current` 是**跑完了**。
