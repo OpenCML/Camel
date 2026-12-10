@@ -11,6 +11,9 @@
  *                                  not a null module and not a crash
  *   camel-installcheck --install   the entry is called first, and the same steps pass: the
  *                                  context is made and its builtin module is there
+ *   camel-installcheck --load-module <path>
+ *                                  the loader is asked about one `.cmo`: the report says which
+ *                                  entry that file provides
  *
  * Both halves run the same steps (`useRuntime`); only the call at the start differs, which is what
  * makes the pair a reading of the entry rather than of two programs.
@@ -18,6 +21,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/module/dynamic.h"
 #include "camel/core/module/source_loader.h"
 #include "camel/core/module/userdef.h"
 #include "camel/execute/compiler_service.h"
@@ -122,6 +126,32 @@ int useConcurrentInstall() {
                : 1;
 }
 
+/// Loads one `.cmo` by path, so that the loader's answer about a file is a reading rather than a
+/// claim: a file that exports the entry named after the module it was asked for is the shape this
+/// tree builds, and one that exports the generic entry is the shape a module built elsewhere has.
+/// The loader reports the first thing it could not use, so the report says which entry the file
+/// provides: "returned null" means an entry was found and called, "has no entry" means none was.
+int loadModuleEntry(const std::string &path) {
+    camel::boot();
+    try {
+        auto context = camel::core::context::Context::create(
+            camel::core::context::EntryConfig{}, camel::core::error::DiagsConfig{});
+        std::string error;
+        auto module = camel::core::module::loadCmoModule("plainentry", path, context, &error);
+        if (module) {
+            std::cout << "load: created\n";
+            return 0;
+        }
+        std::cout << "load: " << error << "\n";
+        // The entry was reached when the report is the one the call produced; a file with neither
+        // entry never gets that far.
+        return error.find("camel_module_create returned null") != std::string::npos ? 0 : 1;
+    } catch (camel::core::error::Diagnostic &d) {
+        std::cerr << d.toText() << std::endl;
+        return 1;
+    }
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -135,6 +165,8 @@ int main(int argc, char **argv) {
             return useWithoutCompiler(argv[++i]);
         } else if (argument == "--concurrent-install") {
             return useConcurrentInstall();
+        } else if (argument == "--load-module" && i + 1 < argc) {
+            return loadModuleEntry(argv[++i]);
         } else {
             std::cerr << "camel-installcheck: unknown argument '" << argument << "'\n";
             return 2;
