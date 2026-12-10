@@ -833,3 +833,7 @@ eps=1\）。\perf-bounds\ 量具按判词修正：\T_serial\ 取在 \T1\ 内的�
 - 2026-12-05 09:05（协调者） **`lane/cc-eval-readings-element-grain-all @ 7387b35e35` 移出本事项**：内容是 prl 的语义改动（`taskflow.cpp/.h`「a scope of small operators runs inline instead of paying for a flow」），属 `prl-element-grain` 的第三种形状，已改名为 `lane/prl-element-grain-element-grain-all` 并记进那个事项；本事项（已搁置）不再持有它。
 
 - 2026-12-05 09:58（协调者） **`lane/cc-eval-readings-table2-lower @ ec501c7c4a` 改为存档并删**（判据早已定：不排合并车）：内容 = 记录页（`internal/reports/cc-prelim/readings-1204/table2-lower/` 五个文件，`铁律 31` 第二类）+ 本事项已按 `D-1205-001` **搁置**（CC 已投稿、读数只记账）。处置：`git tag archive/lane-cc-eval-readings-table2-lower ec501c7c4a` + 删本地枝（远端无同名）。交给负责人复现用那个 tag，不改枝。
+
+## 2026-12-10T14:52+08:00 lane-misc：读数
+
+`node scripts/work.mjs` 报 "dm/review-sup1-fs-read" 不见：本仓无同名 branch、无含该名字的 tag、远端也没有，改不成现存名；账上保留名字，等你判（存档删还是留着当记录）。

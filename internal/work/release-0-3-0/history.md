@@ -1249,3 +1249,10 @@ branches 加上 "lane/C-1210-701-held-graphs-rewrite"：卡片 701 的方案 1�
 ## 2026-12-10T14:51+08:00 lane-misc：交接
 
 `src/stdlib/std/profile/profile.cpp:105` 注释里那个旧名字（`camel::execute::pipelineAsksKernelTiming`）已由一条独立一笔改掉，只动注释、不涉语义；这里记一笔免得有人当它是遗留。
+
+## 2026-12-10T14:52+08:00 lane-misc：读数
+
+`node scripts/work.mjs` 的这一行里有 29 个名字报「不见」，逐个查过 `refs/heads`、`refs/tags` 与远端：**没有一条能改成现存名**。分三类：
+- `archive/` 打头的 11 条（`fixed-array-append-shape-dbc89b3c57`、`release-0-3-0-ruleset-pass-param-7bead45200`、`release-0-3-0-control-region-one-reading-681def37dc`、`release-0-3-0-inline-cycle-reading-9036618a1d`、`154-each-block-carried-slots-50f2c6d05e`、`451-default-value-sees-the-module-0f08feb8e6`、`498-tiles-residency-closure-9f78625fc5`、`499-json-print-depth-e317cc4c1d`、`500-capture-count-on-tip-19c7663ce9`、`498-case-shape-74366b5bab`、`negative-axis-refused-e4856923a9`）在本地是 **tag**；`work.mjs` 只解 `refs/heads`，所以永远显示不见 —— 这是元层的事（该工具要不要认 tag），账上保留名字不动。
+- 其余 18 条里 16 条是本仓已不存在的枝（既无同名 branch、也无含该名字的 tag，远端 `refs/heads/lane/*` 也已空）：账上保留名字作为唯一记录，不改成猜出来的相似名。
+- 两条像被改名（`C-1210-565-block-parallel-shape` ↔ 现存 `lane/C-1210-565-block-grain-shape`、`C-1210-569-heavy-scope-dispatch` ↔ 现存 `lane/C-1210-566-570-dispatch`），**但 tip sha 对不上、提不出改名证据**，所以照“不编”的口径没动，报给协调者判。

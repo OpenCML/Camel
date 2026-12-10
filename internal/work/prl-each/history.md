@@ -93,3 +93,7 @@ EACH 的并行执行（`taskflow.cpp`/`taskflow.h`，+460/+16）合入：枝面 
 ## 2026-12-10T14:10+08:00 lane-misc：交接
 
 `branches` 里 `lane/prl-each-single-overhead` 改指 `archive/prl-each-single-overhead-68fb0772`：这条枝**曾被推到远端**（全队只此一条 `refs/heads/lane/*`，违反「车道分支不推远端」），今天按铁律 12 收掉；本地留这一份存档枝，账跟着改。
+
+## 2026-12-10T14:52+08:00 lane-misc：读数
+
+`node scripts/work.mjs` 报 "lane/prl-call-safepoint" 不见：本仓无同名 branch、无含该名字的 tag、远端也没有，改不成现存名；账上保留名字，等你判（存档删还是留着当记录）。
