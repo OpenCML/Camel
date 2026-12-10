@@ -878,6 +878,9 @@ function doStatus(flags, positional) {
             if (job.backends.note) say(`  ${job.backends.note}`)
         }
         for (const red of job.newReds || []) say(`  new red: ${red}`)
+        if ((job.turnedRedWithCard || []).length) {
+            say(`${job.turnedRedWithCard.length} red(s) turned red this reading under an existing card: ${job.turnedRedWithCard.map((row) => `${row.case} (${row.card})`).join(", ")}`)
+        }
         if ((job.newReds || []).length) {
             say('merges in range (bisect these):')
             for (const merge of job.mergesInRange || []) say(`  ${merge}`)
@@ -2132,6 +2135,7 @@ async function runWorker(flags) {
             comparedWith: previous.table || 'nothing (no earlier promotion)',
             baselineNote: previous.baselineNote ?? null,
             newReds: newReds.map(display),
+            turnedRedWithCard: knownByCard,
             mergesInRange: merges,
             // Travels to `publish`: a publish that would say nothing about cases excused twice is
             // what this field exists to make impossible, on both publish paths.
@@ -2233,6 +2237,11 @@ async function runWorker(flags) {
                 // known by this table (it did not hold that exact name) nor new (the defect is
                 // answered for).
                 known_by_card: knownByCard,
+                // The same rows seen from the other side: a red this reading found that the previous red table did
+                // not hold, under a card that owns its case. Not counted in `new_reds` (the card answers for
+                // it), but a case that was green in between and red again is a regression on the record, so it
+                // is named here. Always present; empty when there is none.
+                turned_red_with_card: knownByCard,
                 red_names_file: `${config.reports}/${redsName}`,
                 // What this reading measured that the one before it did not. A layer added is a first
                 // reading of it: its reds are named, and they are neither known (nothing measured them
@@ -2329,6 +2338,9 @@ async function runWorker(flags) {
             // The line the release page quotes: the cases the previous reading had and this one lacks,
             // by name, so the next reader sees them without opening the record.
             appendLog(dir, `[records] missing from this reading, by name: ${absentCases.join(', ')}`)
+        }
+        if (knownByCard.length > 0) {
+            appendLog(dir, `[records] ${knownByCard.length} red(s) turned red this reading under an existing card: ${knownByCard.map((row) => `${row.case} (${row.card})`).join(", ")}`)
         }
         for (const key of firstRead) appendLog(dir, `[first read] ${display(key)} (nothing before promotion ${previous.n} measured it by name)`)
 

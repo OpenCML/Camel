@@ -655,6 +655,44 @@ const byCard = (job, files) => {
         `${job.verdict} ${JSON.stringify(job.newReds)} ${JSON.stringify(known)} ${job.error ?? ''}`,
     )
 }
+{
+    // A case the previous red table did not hold, red now, under a card: not new (the card answers for
+    // it), but named in `turned_red_with_card`. A red the previous table already held stays out of it.
+    const s = scenario({
+        repo: tableRepo,
+        tip: tableTip,
+        rows: [
+            ...BASE_ROWS,
+            row('modules.autodiff_library_reverse', 'autodiff.scalar_weight_in_tensor_loop.fvm', 'fail'),
+        ],
+    })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    const { record } = byCard(job, reportsOf(job))
+    const turned = record.comparison?.turned_red_with_card
+    check(
+        'a red that turned red under a card is named, and a red the previous table held is not',
+        job.verdict === 'no new red' &&
+            record.comparison?.new_reds === 0 &&
+            Array.isArray(turned) &&
+            turned.length === 1 &&
+            turned[0].card === 'C-1206-491' &&
+            /autodiff.scalar_weight_in_tensor_loop/.test(turned[0].case) &&
+            !turned.some((one) => one.case === 'p old_red'),
+        `${job.verdict} ${JSON.stringify(turned)} ${job.error ?? ''}`,
+    )
+}
+{
+    const s = scenario({})
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    const { record } = byCard(job, reportsOf(job))
+    check(
+        'turned_red_with_card is always present, an empty list when nothing turned red under a card',
+        Array.isArray(record.comparison?.turned_red_with_card) && record.comparison.turned_red_with_card.length === 0,
+        JSON.stringify(record.comparison?.turned_red_with_card),
+    )
+}
 
 // ---- the gpu observation is not this comparison's: one red is judged in one place
 // The layer's reds are rows of `test_timings`; the gpu observation is a second plan run and its reds
