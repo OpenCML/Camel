@@ -305,8 +305,8 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 **判**：**不装**。理由不是"红是坏的"，而是**"计划钉住的行为与实现现在不一致，且没有人能证明新行为是对的"**——冻结前不把一条"行为反向变化"的车塞进主干。枝已删（`lane/ssa-branch-carry-tuple-c`），原枝 `lane/ssa-branch-carry-tuple@558fc4a6e8` 未动。
 
 **覆盖不白丢（补丁已归档到本目录 `patches/`）**：
-- `2026-12-01-ssa-branch-carry-tuple-cover.patch`（6177 B）：两条新用例 `test/cases/compile/var/branch_join_{one_arm,two_names}.cml` + `ssa_lowering.plan.toml` 四条（`branch_two_names.legacy/.ssa`、`branch_one_arm.legacy/.ssa`）+ `ast_hashes.txt` 两行（**落到别的尖上要按实跑重录**；用例与四条条目本身自洽）。
-- `2026-12-01-ssa-branch-carry-tuple-narrow-fromBranch.patch`（3951 B）：这次收窄的 diff，留档说明"这条收窄救不回 `export_var_append`，别再重复试"。
+- `e76a405b29` 里的 cover 补丁（6177 B）：两条新用例 `test/cases/compile/var/branch_join_{one_arm,two_names}.cml` + `ssa_lowering.plan.toml` 四条（`branch_two_names.legacy/.ssa`、`branch_one_arm.legacy/.ssa`）+ `ast_hashes.txt` 两行（**落到别的尖上要按实跑重录**；用例与四条条目本身自洽）。
+- `e76a405b29` 里的 narrow-fromBranch 补丁（3951 B）：这次收窄的 diff，留档说明"这条收窄救不回 `export_var_append`，别再重复试"。
 
 **`cdba7074c4`（tuple 携带，换基后 `b1956629cb`，未进主干）的损失，一句记清**：它让**分支臂里写元组 `var`**（`t = (t.0 + 1.0, t.1 * 2.0)`）不再被判成"跨区域无人携带的写"（扫描先问 `EXEC::operands()` 的 scope 是不是程序自己的块，合成字面量的 `EXEC` 于是不开区域、不拒名字）。弃枝的损失 = **元组形状的 `var` 在分支臂里仍按"跨区域写"拒绝，而 `float` 形状同样写法一直是好的**——"值形状不该决定答案"这一点没有落进 integration。
 
