@@ -12,7 +12,7 @@ func risky(x: float) => float {
 
 with <x: float>
 func through() => float {
-    return (attempt(risky)(x) !! 0.0) * x
+    return ((try { risky(x) }) !! 0.0) * x
 }
 
 func main() sync {

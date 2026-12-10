@@ -2744,14 +2744,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     }
                 }
             }
-            if (targetOperator->uri() == camel::execute::kAttemptTransformUri) {
-                // `attempt(f)` (design principles 3.9) is a function transform and not a node:
-                // the call gives a function value whose body is the marked call of `f`. What the
-                // value captures is the argument, so no operand of this graph stands for it.
-                node_handle_t transformed = attemptFunctionValue(normInputs[0], gct);
-                LEAVE("LINK");
-                return transformed;
-            }
             if (!resolutionInputs.explicitTypes.empty()) {
                 // A call whose answer is a fact of the type arguments it names and which reads no
                 // operand (`extent_of::<float[2, 3]>()` is `[2, 3]`) is settled here: the rule is

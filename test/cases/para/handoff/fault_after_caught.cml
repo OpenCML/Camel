@@ -39,7 +39,7 @@ func row() => int[] {
 }
 
 func main() sync {
-    let r = attempt(row)()
+    let r = try { row() }
     let line = match r {
         case error e => e.message
         case v => 'no fault'

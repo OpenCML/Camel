@@ -1,6 +1,7 @@
 /**
- * The arguments of `attempt` are nodes of the enclosing graph: a fault raised while one of them
- * is evaluated is outside the boundary and ends the program.
+ * What a `try` block holds is the block's own body: a fault raised while its argument is
+ * evaluated is inside the boundary and becomes the block's error value. An argument evaluated
+ * before the block stands outside it, and a fault raised there ends the program.
  */
 
 func risky(d: int) => int {
@@ -9,7 +10,9 @@ func risky(d: int) => int {
 
 func main() sync {
     let z = 0
-    println(attempt(risky)(5) !! -1)
-    println(attempt(risky)(10 / z) !! -1)
+    println((try { risky(5) }) !! -1)
+    println((try { risky(10 / z) }) !! -1)
+    let outside = 10 / z
+    println((try { risky(outside) }) !! -1)
     println('not reached')
 }

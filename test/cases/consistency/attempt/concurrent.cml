@@ -1,7 +1,7 @@
 /**
  * Boundaries that run side by side. Every element of the outer map isolates the fault of its
  * own inner map; an element whose inner map does not fault must not be disturbed by the faults
- * its siblings isolate at the same time (each `attempt` is a fault domain of its own). The
+ * its siblings isolate at the same time (each a `try` block is a fault domain of its own). The
  * result is the same on every back end.
  */
 
@@ -12,9 +12,9 @@ func inv(x: int) => int {
 func row(i: int) => int {
     // Rows with an even i map over a range that contains 3: their map faults.
     let lo = if i % 2 == 0 then 0 else 4
-    let ys = attempt(func () {
+    let ys = (try { func () {
         (lo .. (lo + 8))->map<inv>
-    })() !! [0 - i]
+    }() }) !! [0 - i]
     return ys->fold<func (a: int, x: int) => int {
         a + x
     }, 0>

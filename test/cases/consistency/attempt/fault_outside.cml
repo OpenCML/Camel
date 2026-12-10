@@ -9,8 +9,8 @@ func risky(d: int) => int {
 }
 
 func main() sync {
-    println(attempt(risky)(0) !! -1)
-    println(attempt(risky)(4) !! -1)
+    println((try { risky(0) }) !! -1)
+    println((try { risky(4) }) !! -1)
     println(risky(0))
     println('not reached')
 }

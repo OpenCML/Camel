@@ -1347,3 +1347,40 @@ assert(out[1] === "counted", `the answering round's repetition left nothing behi
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "handle->disposed"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
+
+# A `try` block's fault domain is the call of the block's own graph, not a node of the caller: the
+# block's body is a graph whose exit turns a fault into the error of the value it hands on (design
+# principles 3.9). An element that divides by zero answers with the error value while the elements
+# beside it still answer -- the domain ends with the call, not with the run -- and the reading is
+# the same where the elements run on the pool, which is what `-t 8` here asks for.
+[[tests]]
+cores = 8
+name = "each.a_try_block_answers_each_element"
+desc = "A `try` block inside a comprehension element: the element whose body faults answers with the block's error value and the other elements answer with theirs, so the boundary is the call of the block's graph and its fault domain is that activation. The program goes on and prints one line per element."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/a_try_block_answers_each_element.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "[50, fault, 20, fault, 10]\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+# The same program on one thread. The graph whose exit is a fault boundary is never handed off
+# (`handoff.cpp`, "its own exit is a fault boundary"): an interpreter is a run of its own with no
+# fault domain to give, so the block's answer is read here the way it is at eight workers -- the
+# fault becomes the block's error value and the elements beside it still answer.
+[[tests]]
+cores = 1
+name = "each.a_try_block_answers_each_element_on_one_thread"
+desc = "The same program on one thread: the element that faults answers with the block's error value and the others with theirs, so the fault domain is the call of the block's graph and not the width it runs at."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/a_try_block_answers_each_element.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "[50, fault, 20, fault, 10]\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000

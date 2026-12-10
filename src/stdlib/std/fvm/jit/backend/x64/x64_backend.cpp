@@ -1475,8 +1475,15 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                 // another graph whose arguments are all scalars is handed to the helper that
                 // runs the callee's frameless code directly, when the callee has some; the
                 // helper answers whether it made the call, and the exit below is for the rest.
+                // Another graph whose exit turns faults into errors is a boundary: the call is
+                // one the driver makes, so that the callee runs nested under the boundary and a
+                // fault inside it becomes the failed form of the result. The helper below calls
+                // frameless code directly, with no boundary in between, so it is not for this
+                // callee (fastvm.cpp, `runFaultBoundaryNested`).
                 if (getFuncExtraRuntimeGraph(&bc) != unit.runtimeGraph &&
-                    callArgumentsAreScalar(bc)) {
+                    callArgumentsAreScalar(bc) &&
+                    getFuncExtraRuntimeGraph(&bc)->exitBehavior() !=
+                        camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
                     build.emitCallHelper(static_cast<uint32_t>(pc), helperDirectCall);
                     x64::VRegId vMade = nextVReg++;
                     build.emitVMovFromRax(vMade);

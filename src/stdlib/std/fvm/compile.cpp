@@ -42,6 +42,16 @@ runtimeDataIndexOf(const camel::runtime::GCGraph *graph, camel::runtime::gc_node
     return node->dataIndex;
 }
 
+/// A graph whose exit turns faults into errors is a boundary, and a boundary is not tail called.
+/// A tail call reuses its caller's activation, while a boundary is one call of its own: the frames
+/// a fault inside it unwinds are its own, and the value it hands on is boxed by its exit. Emitting
+/// the call as FUNC instead of TAIL gives the boundary the activation it needs -- the same rule
+/// that keeps an inline from dissolving a boundary's body into its caller.
+static bool isFaultBoundaryGraph(const camel::runtime::GCGraph *graph) {
+    return graph != nullptr &&
+           graph->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
+}
+
 /// Where a direct call's arguments go, and what the callee declares them to be. The two arrays are
 /// written side by side into the call's bytecode (BytecodeHeader::directCallDstSlots and
 /// directCallArgTypes), so the write that fills the callee's frame reads the declaration from the
@@ -75,15 +85,9 @@ static DirectCallLayout directCallLayoutOf(camel::runtime::GCGraph *targetRuntim
 /// The instruction that runs a marked operator (camel/core/operator_table.h), by the way its
 /// declaration says it calls its function (OperatorSemantics::elementCalls).
 static std::optional<MarkOpCode> markOpCodeOf(camel::core::OperId id) {
-    using camel::core::sem::ElementShape;
-    const auto *calls = camel::core::OperatorTable::instance().elementCalls(id);
-    if (calls == nullptr) {
-        return std::nullopt;
-    }
-    switch (calls->shape) {
-    case ElementShape::Isolate:
-        return MarkOpCode::Isolate;
-    }
+    (void)id;
+    // No element shape reaches a marked operator's own bytecode any more: the boundary is the
+    // call, and the instruction set has nothing left for a shape to name.
     return std::nullopt;
 }
 
@@ -120,8 +124,7 @@ static bytecode_vec_t compileRuntimeGraph(
     const auto returnNodeRef      = graph->returnNodeRef();
     const auto *returnNode        = graph->returnNode();
     const camel::core::type::FunctionType *funcType = graph->view().funcType();
-    const bool expectsValueReturn =
-        funcType && funcType->hasExitType() && funcType->loweredExitType() != Type::Void();
+    const bool expectsValueReturn = camel::execute::exitValueType(*graph) != nullptr;
     const bool hasValueReturn     = returnNodeRef != camel::runtime::kInvalidNodeRef &&
                                     returnNode != nullptr && returnNode->dataIndex != 0;
     if (expectsValueReturn && !hasValueReturn) {
@@ -510,7 +513,10 @@ static bytecode_vec_t compileRuntimeGraph(
                         directCall.slots.size()));
                 Bytecode *callBc = appendBytecode(
                     bytecodes,
-                    (opt.enableTailCallDetection && isTail) ? OpCode::TAIL : OpCode::FUNC,
+                    (opt.enableTailCallDetection && isTail &&
+                     !isFaultBoundaryGraph(targetRuntimeGraph))
+                        ? OpCode::TAIL
+                        : OpCode::FUNC,
                     record->dataIndex,
                     {},
                     normOps,

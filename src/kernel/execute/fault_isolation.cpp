@@ -7,6 +7,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/text.h"
+#include "camel/runtime/graph.h"
 #include "camel/utils/type.h"
 
 #include <format>
@@ -81,18 +82,36 @@ std::optional<Type *> resolveAttemptTransformType(const type_vec_t &with, const 
     return std::nullopt;
 }
 
-slot_t wrapIsolatedResult(slot_t value, const Type *calleeResultType, const Type *nodeType) {
-    ASSERT(nodeType != nullptr && nodeType->code() == TypeCode::Tuple, "Not a fallible node.");
-    const auto *fallibleType = tt::as_ptr<TupleType>(const_cast<Type *>(nodeType));
-    ASSERT(fallibleType->isFallible(), "The fault-isolation node must have a `T!` type.");
-    if (calleeResultType != nullptr && calleeResultType->code() == TypeCode::Tuple &&
-        tt::as_ptr<TupleType>(const_cast<Type *>(calleeResultType))->isFallible()) {
-        return value;
+const Type *exitValueType(const camel::runtime::GCGraph &graph) {
+    // The value a graph hands on is the value its exit node makes: the node, not the signature. The
+    // signature states the boundary's type -- a `try` block's graph declares the value with `!` --
+    // and answering with that would tell a caller the box is already there, which is exactly the
+    // thing the exit is here to apply, once.
+    if (graph.returnNodeRef() == camel::runtime::kInvalidNodeRef ||
+        graph.returnKind() == camel::runtime::GCReturnKind::None) {
+        return nullptr;
     }
-    return core::rtdata::makeOk(value, fallibleType);
+    const camel::runtime::GCNode *node = graph.returnNode();
+    return node == nullptr ? nullptr : node->dataType();
 }
 
-slot_t isolatedFaultToError(const core::error::Diagnostic &fault) {
+slot_t wrapExitResult(slot_t value, const Type *valueType) {
+    // A value that already is the error value stays as it is: the box is what makes a plain value
+    // an error value, and there is no `U!!` for it to be the success of.
+    if (valueType == nullptr) {
+        // Nothing says what the value is, so nothing says what to box it into: a value a boundary
+        // hands on always has a type (validateRuntimeGraph), so this is the total reading of a case
+        // that cannot arise rather than a promise it does not.
+        return value;
+    }
+    if (valueType->code() == TypeCode::Tuple &&
+        tt::as_ptr<TupleType>(const_cast<Type *>(valueType))->isFallible()) {
+        return value;
+    }
+    return core::rtdata::makeOk(value, TupleType::fallible(const_cast<Type *>(valueType)));
+}
+
+slot_t faultToExitError(const core::error::Diagnostic &fault) {
     std::string_view kind = fault.name;
     if (const size_t colons = kind.rfind("::"); colons != std::string_view::npos) {
         kind.remove_prefix(colons + 2);

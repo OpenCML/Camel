@@ -1,7 +1,7 @@
 /**
  * A pure program whose `main` computes through a fault boundary. ONNX has no counterpart for
  * the boundary (no value that "may have failed" in this sense), so onnx::export_model refuses the
- * graph with a diagnostic at the `attempt`; std::cpp translates it (a C++ try around the call).
+ * graph with a diagnostic at the `try` block; std::cpp translates the program.
  */
 
 func risky(x: float) => float {
@@ -9,7 +9,7 @@ func risky(x: float) => float {
 }
 
 func safe(x: float) => float {
-    return attempt(risky)(x) !! 0.0
+    return (try { risky(x) }) !! 0.0
 }
 
 func main() => float {

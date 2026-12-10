@@ -58,28 +58,28 @@ func each_faults() => int sync {
 func main() sync {
     // The same question many times: the answer may not depend on the run.
     (0 .. 40)->foreach<func (round: int) sync {
-        let r = attempt(all)()
+        let r = try { all() }
         println(match r {
             case error e => e.message
             case v => 'no fault'
         })
     }>
-    let s = attempt(some)()
+    let s = try { some() }
     println(match s {
         case error e => e.message
         case v => 'no fault'
     })
-    let k = attempt(kept)()
+    let k = try { kept() }
     println(match k {
         case error e => e.message
         case v => 'no fault'
     })
-    let n = attempt(nested)()
+    let n = try { nested() }
     println(match n {
         case error e => e.message
         case v => 'no fault'
     })
-    let f = attempt(each_faults)()
+    let f = try { each_faults() }
     println(match f {
         case error e => e.message
         case v => 'no fault'

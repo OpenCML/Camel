@@ -349,7 +349,7 @@ class EdgeChecker {
     /// from themselves -- the boxed form, which is the shape a second writing of the exit leaves
     /// out: that is how the node VM came to write a slot of another shape.
     ///
-    /// Three declared types are not judged, and each says why:
+    /// Four declared types are not judged, and each says why:
     ///
     ///   * `void`: a function that declares `void` hands on the value it computes and the caller
     ///     reads nothing back, so the value is kept in the graph and no return is recorded
@@ -363,6 +363,9 @@ class EdgeChecker {
     ///   * no declared exit type: the builder takes the exit type from the value the graph returns,
     ///     so there is no promise to break. Camel has no `any` to stand in for one (5.10) -- an
     ///     empty declaration is not "no type", it is "whatever the body returns".
+    ///   * a graph whose exit is a fault boundary (`FaultsBecomeErrors`, a `try` block's body): the
+    ///     value the body hands on is boxed by the exit itself, so the declared type is that
+    ///     value's with the boundary applied (see `checkReturnValueType`).
     ///
     /// Everything else is judged, tagged or not. With a rule library that replaces the node a
     /// function returns by a value of
@@ -401,6 +404,16 @@ class EdgeChecker {
             return;
         }
         if (declared->assignableFrom(actual)) {
+            return;
+        }
+        // A graph whose exit is a fault boundary (a `try` block's body, GraphExitBehavior::
+        // FaultsBecomeErrors) hands the caller its value boxed: the exit turns a fault that reached
+        // it into the error of that value, so what it declares is the value's own type with the
+        // boundary applied -- `T` gives `T!`, and a value that already is `U!` keeps it, because
+        // there is no `U!!` (design principles 3.9). The value node is the body's, and the exit is
+        // what makes it the declared type.
+        if (graph_.exitBehavior() == GraphExitBehavior::FaultsBecomeErrors &&
+            declared->equals(TupleType::fallible(actual))) {
             return;
         }
         const std::string_view name = graph_.nodeName(returned);
@@ -1136,13 +1149,26 @@ class EdgeChecker {
             callee->funcType() != nullptr ? callee->funcType()->loweredExitType() : nullptr;
         if (wanted != nullptr && node.dataType() != nullptr &&
             !compatible(wanted, node.dataType())) {
-            report(
-                ref,
-                std::format(
-                    "calls '{}', whose value is a {}, and is a {}",
-                    callee->name(),
-                    show(wanted),
-                    show(node.dataType())));
+            // A call of a graph whose own exit is a fault boundary hands on that exit's value in
+            // the failed form: the exit is where a fault that reached it becomes that form, so the
+            // call is a `T!` where the signature the graph states names the `T` its body gives (a
+            // `try` block's body graph; GraphExitBehavior::FaultsBecomeErrors, design principles
+            // 3.9). The two differ in exactly that shape -- this node is the fallible form of the
+            // exit type -- and in nothing wider: a call whose value is neither the exit type nor
+            // its failed form is still the graph's error, and one whose callee boxes nothing is
+            // too.
+            const bool exitBoxes =
+                callee->exitBehavior() == GraphExitBehavior::FaultsBecomeErrors &&
+                node.dataType()->equals(TupleType::fallible(wanted));
+            if (!exitBoxes) {
+                report(
+                    ref,
+                    std::format(
+                        "calls '{}', whose value is a {}, and is a {}",
+                        callee->name(),
+                        show(wanted),
+                        show(node.dataType())));
+            }
         }
     }
 

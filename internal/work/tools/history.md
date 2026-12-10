@@ -926,3 +926,12 @@ Two runs, verbatim, the same: \	otal: 69, pass: 50, fail: 3, skip: 16\; the thre
 `D-1207-686` ①（“超时照旧判红、离时限近不再判红、记进行里”）那一段已交付并落尖：枝 `lane/C-1210-566-570-dispatch-meta @ 63dc9dfc81` ⇒ `b27f1f71dd`。核对读数（合并位逐行核的原文）：`timeoutKillVerdict` 仍在 `test/tools/run-tests.mjs:1335`、调用点 `:4556`；原来“接近上限 ⇒ 判红/notcomparable”的返回去掉，改为记 `cpu_ms`/`cpu_limit_ms`/`cpu_margin_x` 三数进 `summary.json`（`timeoutMarginVerdict` 行）。`[red-reason]` 从 4 类变 3 类（`timeout, signal, exit`）。
 
 ⇒ 本事项在 `开发` 阶段已 2h06m 无新提交（插件点名）。**本事项的 owner 是决策者**，我不改它的 stage；把这段落地的读数记在这里，等他决定是否推进到下一阶段或再派活。
+## 2026-12-11T00:10+08:00 lead：枝改挂 fsh-dev（决策者 `D-1207-753`）
+
+branches 从 `lane/D-1207-628-spelling-after-protocol-prefix` 改成 `fsh-dev`：**工具修改直接落 `fsh-dev`**（现尖 `0edb7440fe`），628 那条是误挂；阶段照旧`开发`，今天在做的是 golden 带回、promote 发布字段、items 容错、ast-hashes 丢行，随下一批合。
+
+## 2026-12-11T00:12+08:00 lead：插件那条"开发两小时还没有分支"的前提已不成立（读数）
+
+`origin/fsh-dev` 现尖 `0edb7440fe`，`git log -1 --format=%cr` = **3 minutes ago** ⇒ 本事项名下**有一条活枝且在动**（插件点名时它还是 `deaab4a0c5`，那个尖已经落成 `1d5fd4e24a`，所以旧读数看不到它）。另核 `git diff --stat 1d5fd4e24a..origin/fsh-dev` = **14 文件 `+252/−85`**，其中 `src/` 4 个（`rewrite/module.cpp`、`std/exec/graph_runtime_support.cpp`、其头文件、`std/nvm/nodevm.cpp`）**都是 `790` 那批已落尖的内容**，不是本事项今天的新活 ⇒ 决策者说的四样（golden 带回、promote 发布字段、items 容错、ast-hashes 丢行）**还在他手上、尚未出现在 `fsh-dev` 的增量里**。
+
+⇒ 处置：**不改 `stage`、不派人**（`owner` 是他，他明说"今天在做"）；插件那条告警按"前提已不成立"记在这里，下一批合 `fsh-dev` 时应自然清掉。

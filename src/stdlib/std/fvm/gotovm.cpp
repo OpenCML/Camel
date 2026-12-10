@@ -623,6 +623,16 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         const data_arr_t wargs = bc->wargs();
         auto function          = currFrame->get<Function *>(wargs[0]);
         GUARD(function != nullptr, "GotoVM CALL resolved a null Function callee.");
+        // A call of a graph whose exit turns faults into errors opens a boundary: the body runs
+        // nested and a fault it raises becomes the failed form of the result. The exit behavior
+        // of the callee's graph decides this, not the type of the node the call writes; the call's
+        // `with` arguments are read from `wargs`, as the frame the call makes would take them.
+        if (auto *calleeGraph = programs_.graphOf(function);
+            calleeGraph != nullptr &&
+            calleeGraph->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
+            runFaultBoundaryCall(bc->result, function, nargs, wargs, *currFrame);
+            NEXT();
+        }
 #if ENABLE_FASTVM_JIT
         if (!useJit) {
 #endif
@@ -693,6 +703,28 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             GUARD(
                 runtimeTarget != nullptr,
                 "FastVM direct FUNC target must have a materialized runtime graph.");
+            // A call of a graph whose exit turns faults into errors opens a boundary: the callee
+            // runs nested and a fault it raises becomes the failed form of the result. The exit
+            // behaviour of the callee's graph decides this, not the type of the node the call
+            // writes, and a direct call answers exactly as a call through a function value does
+            // (label_CALL, above) -- both go through the one boundary in
+            // `runFaultBoundaryNested`, which also states the plan's rows at this position.
+            if (runtimeTarget->exitBehavior() ==
+                camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
+                runFaultBoundaryNested(
+                    bc->result,
+                    *currFrame,
+                    runtimeTarget,
+                    [&](Frame *calleeFrame) {
+                        populateDirectCallFrame(
+                            currFrame,
+                            calleeFrame,
+                            srcArgs,
+                            dstSlots,
+                            bc->directCallArgTypes());
+                    });
+                NEXT();
+            }
             // The push comes before the frame is taken: `push` is where the recursion limit is
             // checked, and it throws. A frame taken first would be in the pool but not on the call
             // stack this activation belongs to, and the unwinding path releases by that stack,
@@ -724,6 +756,23 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         GUARD(
             runtimeTarget != nullptr,
             "FastVM direct FUNC target must have a materialized runtime graph.");
+        // A call of a graph whose exit turns faults into errors opens a boundary, in a build that
+        // includes the JIT exactly as in one that does not: the callee runs nested and a fault it
+        // raises becomes the failed form of the result. Both of the exits below would run the
+        // callee without one -- the first as compiled code, the second as an activation this loop
+        // jumps into -- so the boundary comes first (fastvm.cpp, `runFaultBoundaryNested`).
+        if (runtimeTarget->exitBehavior() ==
+            camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
+            runFaultBoundaryNested(bc->result, *currFrame, runtimeTarget, [&](Frame *calleeFrame) {
+                populateDirectCallFrame(
+                    currFrame,
+                    calleeFrame,
+                    callSrcArgs,
+                    callDstSlots,
+                    bc->directCallArgTypes());
+            });
+            NEXT();
+        }
         if (getFuncExtraFn(bc) != nullptr) {
             JIT_SAVE_PC_BC(); /* save pc/bc before any call can clobber them (Build opt) */
             JitEntryFn fn = reinterpret_cast<JitEntryFn>(getFuncExtraFn(bc));

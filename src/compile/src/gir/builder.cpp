@@ -198,6 +198,11 @@ void Builder::buildEntryCall() {
             nodeIdOf(empty),
             Type::Void());
     }
+    // The root graph is the program's own exit: a fault that no `try` block of the program caught
+    // reaches it, and there the program ends at the position the fault carries (design principles
+    // 3.9). A pass's root is the root of the program it runs, so this is also where a pass says
+    // what happens to a fault that leaves it.
+    program_->rootGraph_->edit().setExitBehavior(camel::runtime::GraphExitBehavior::Terminate);
     // The module's own root graph holds the top-level statements and is finished here, where no
     // `registerBuiltBody` sees it: an order edge from the module's earlier code into a loop it
     // writes is written on the loop node like the edges of every other body.
@@ -1276,7 +1281,9 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
     // with a fault that reaches its exit is written on the graph itself -- the faults that arise in
     // it become error values -- so a reader of the graph (a scheduler, a pass that must not weld
     // across the boundary) asks the graph and not the name of the call that made it.
-    if (gct != nullptr && GCT::Tree::of(gct) != nullptr && GCT::Tree::of(gct)->isTryBlock(gct)) {
+    const bool tryBlock =
+        gct != nullptr && GCT::Tree::of(gct) != nullptr && GCT::Tree::of(gct)->isTryBlock(gct);
+    if (tryBlock) {
         graph->edit().setExitBehavior(camel::runtime::GraphExitBehavior::FaultsBecomeErrors);
     }
     // The construction node this graph is written as, so that a capture made inside the body can
@@ -1309,6 +1316,26 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
             enclosingDeclaration_ = tags.declaration;
         }
         buildFuncBody(gct, graph, funcType, name, tags, written);
+        // A `try` block's body is the graph whose exit turns a fault into an error value: the
+        // value that exit boxes is the body's own, so the type is read off the node the body
+        // returns -- not off `funcType`, which an open signature leaves unset and a written
+        // position may have narrowed, and not only where the call site takes the value. A
+        // body with no value has nothing to box, and a graph that declares that exit without
+        // one hands every back end a declared value with no node to read it from, so it is
+        // refused here rather than left to a back end.
+        if (tryBlock) {
+            const runtime::gc_node_ref_t returned = graph->edit().returnNode();
+            Type *const bodyValue                 = returned == runtime::kInvalidNodeRef
+                                                        ? nullptr
+                                                        : nodeTypeOf(graph->view().ref(returned));
+            if (bodyValue == nullptr || isVoidGraphExitType(bodyValue)) {
+                diags_->of(SemanticDiag::BodyGivesNoValue)
+                    .atOrigin(gct->origin())
+                    .commit(graph->funcType()->toString(), std::string("T!"));
+                throw BuildAbortException();
+            }
+            graph->setExitType(tryBlockExitType(bodyValue));
+        }
     }
     // A declaration tag whose argument names a function (`#vjp(cube_rule)`) keeps that graph
     // in the reference table of the function's graph: the fact is a graph reference, and the
@@ -1623,6 +1650,13 @@ void Builder::stampPermissions(node_handle_t operNode) const {
 
 namespace {
 
+/// Whether `gct` is the function node a `try` block's body was built as: the tree marks it where
+/// the expression is visited (`GCT::Tree::isTryBlock`), and the graph built from it is the one
+/// whose exit turns a fault into the error value of the block's own value.
+bool isTryBody(const GCT::node_ptr_t &gct) {
+    return gct != nullptr && GCT::Tree::of(gct) != nullptr && GCT::Tree::of(gct)->isTryBlock(gct);
+}
+
 /// Whether the GCT `node`, or something it contains, reads the value `name`. The body of a lambda
 /// is a GCT node by the time its graph is built, and a name the body does not declare stands in it
 /// as the reference it makes (NREF for a value, DREF for something reached as a declaration), so
@@ -1908,8 +1942,12 @@ void Builder::buildFuncBody(
         // A decorated block whose value nothing takes is a function whose value is dropped:
         // it returns nothing, and a `return` in it gives no value (visitExitNode). Not a sync
         // block: its statements run in order whatever is done with its value, as they do
-        // when the block is written without decorators.
-        const bool dropped = droppedBodies_.contains(gct->at(1)) && !gct->at(1)->synced();
+        // when the block is written without decorators. A `try` block's value is kept even
+        // when nothing takes it: the block's exit is where a fault becomes the failed form of
+        // that value, so the body has to say what that value is -- a dropped one leaves the
+        // exit nothing to box (see the exit type written after the body).
+        const bool dropped =
+            !isTryBody(gct) && droppedBodies_.contains(gct->at(1)) && !gct->at(1)->synced();
         if (dropped) {
             droppedGraphs_.insert(unitGraphKeyOf(graph));
         }

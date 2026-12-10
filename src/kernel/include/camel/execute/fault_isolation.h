@@ -12,7 +12,10 @@
  * that function. A fault raised inside the call becomes, at the node, the failed form of the
  * node's `T!`. Every scheduler runs that node itself (it declares how it calls its function:
  * ElementShape::Isolate); this header holds what both halves share: the names, the two type
- * rules, and the conversion of a fault that reached the boundary into an error value.
+ * rules, and what a fault boundary's exit reads and calls -- the type of the value its own exit
+ * node makes (`exitValueType`), the function that boxes that value on the normal path
+ * (`wrapExitResult`) and the one that turns a fault into the failed form (`faultToExitError`),
+ * which is where the exit's two outcomes are decided for every scheduler.
  */
 
 #pragma once
@@ -24,6 +27,10 @@
 #include <optional>
 #include <string_view>
 
+namespace camel::runtime {
+class GCGraph;
+}
+
 namespace camel::execute {
 
 /// The name the operator has in a program: `attempt`, settled by design principles 3.9. This
@@ -31,18 +38,17 @@ namespace camel::execute {
 /// contain it.
 inline constexpr const char *kFaultIsolationName = "attempt";
 
-/// The URI of the transform `attempt(f)`. It is not a node: the builder reads the call and makes
-/// the function value (Builder::attemptFunctionValue), so no scheduler ever sees this URI.
+/// The URI of the transform `attempt(f)`. It is a function transform and not a node: the value it
+/// gives is a closure whose body is the marked call below, so no scheduler sees this URI.
 inline constexpr std::string_view kAttemptTransformUri = "std:mark/attempt";
 
 /// The URI of the marked call the value of `attempt(f)` holds. Schedulers recognise it by its
 /// declaration, not its name: it declares ElementShape::Isolate (camel/core/operator_semantics.h).
 inline constexpr std::string_view kFaultIsolationUri = "std:mark/isolate";
 
-/// The name the marked call's operator is registered under. No program writes it: the builder
-/// builds that call (Builder::attemptFunctionValue), and what a program writes is `attempt`, the
-/// transform above. A name no program writes keeps the two apart, and being internal it is the
-/// one group no declaration writes either.
+/// The name the marked call's operator is registered under. No program writes it: the transform
+/// above is what a program writes, and its value holds that call. A name no program writes keeps
+/// the two apart, and being internal it is the one group no declaration writes either.
 inline constexpr const char *kFaultIsolationOperatorName = "__isolate__";
 
 /// The function `attempt(f)` gives: the parameters of `f`, and `f`'s result type plus `!`.
@@ -66,15 +72,28 @@ resolveAttemptTransformType(const core::type::type_vec_t &with, const core::type
 std::optional<core::type::Type *>
 resolveFaultIsolationType(const core::type::type_vec_t &with, const core::type::type_vec_t &norm);
 
-/// The value of the node after the callee returned `value` normally: `value` itself when the
-/// callee's result type is already the node's type (`U!`), otherwise `value` put into the
-/// node's `T!`. `calleeResultType` is the exit type of the callee graph.
-slot_t wrapIsolatedResult(
-    slot_t value, const core::type::Type *calleeResultType, const core::type::Type *nodeType);
+/// The static type of the value a graph hands its caller, read off the graph rather than off its
+/// signature: the type of the node at its exit (`returnNode`), not the type the signature declares
+/// and not the type a call's result is lowered to. The two differ wherever a fault boundary is
+/// involved -- a `try` block's graph declares `T!` while its exit node makes a `T` -- and it is the
+/// node's answer that decides the box (`wrapExitResult`), so a caller that must box reads the type
+/// here and nowhere else. nullptr when the graph hands no value on (no return node, or the return
+/// kind is `None`), and when the node states no type.
+const core::type::Type *exitValueType(const camel::runtime::GCGraph &graph);
 
-/// The failed `T!` for a fault that reached the boundary (core::error::isIsolatedFault): kind
-/// is the diagnostic's name without its type prefix, message its message, location
-/// `file:line:column` of the place it points at (the format `error(kind, message)` records).
-slot_t isolatedFaultToError(const core::error::Diagnostic &fault);
+/// The value a `FaultsBecomeErrors` exit hands its caller on the normal path: `value` itself when
+/// the node that produced it already gives the error value (`U!`), otherwise `value` put into
+/// `U!`. Whether a box is made is read off the static type of the node that produced the value, so
+/// the answer is settled when the graph is built and no scheduler asks the declaration at run time
+/// (the declared type cannot tell `U` from `U!` apart: a `try` block declares the boxed form of the
+/// value its body gives). `valueType` is that node's type -- for a fault boundary, the graph's
+/// return node.
+slot_t wrapExitResult(slot_t value, const core::type::Type *valueType);
+
+/// The failed form of the exit's value for a fault that reached the boundary
+/// (core::error::isIsolatedFault): kind is the diagnostic's name without its type prefix, message
+/// its message, location `file:line:column` of the place it points at (the format
+/// `error(kind, message)` records).
+slot_t faultToExitError(const core::error::Diagnostic &fault);
 
 } // namespace camel::execute

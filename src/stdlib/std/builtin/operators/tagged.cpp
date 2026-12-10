@@ -281,10 +281,11 @@ std::vector<oper_group_ptr_t> getTaggedOperatorGroups() {
                       }
                       return Type::Never();
                   })}}),
-        // Fault isolation (design principles 3.9): `attempt(f)` is a function transform. It
-        // gives the function whose parameters are `f`'s and whose result is `f`'s result plus
-        // `!`; the builder makes that value and the marked call it holds is the node the
-        // schedulers run themselves, which no program writes.
+        // Fault isolation (design principles 3.9): a `try` block's body graph is the boundary, and
+        // its
+        // exit is what turns a fault into an error value, so no transform is built any more. This
+        // group and the type rule under it stay registered only until the change that removes
+        // them: no declaration names `attempt`, so no program can write it.
         OperatorGroup::create(
             camel::execute::kFaultIsolationName,
             {{std::string(camel::execute::kAttemptTransformUri),
@@ -295,8 +296,7 @@ std::vector<oper_group_ptr_t> getTaggedOperatorGroups() {
                       return camel::execute::resolveAttemptTransformType(with, norm);
                   })}}),
         // The marked call itself, the body of the value `attempt(f)` gives. No program writes
-        // this name: the builder synthesises the call (Builder::attemptFunctionValue), and the
-        // schedulers run the node it resolves to themselves ("std:mark/...").
+        // this name: the schedulers run the node it resolves to themselves ("std:mark/...").
         OperatorGroup::create(
             camel::execute::kFaultIsolationOperatorName,
             {{std::string(camel::execute::kFaultIsolationUri),

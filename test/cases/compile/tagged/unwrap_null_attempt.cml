@@ -1,5 +1,5 @@
 /**
- * The checked unwrap refuses even inside `attempt`: a defect of the compiler is not a fault of the
+ * The checked unwrap refuses even inside `try`: a defect of the compiler is not a fault of the
  * program, so no boundary turns it into an error value.
  */
 
@@ -9,5 +9,5 @@ func unwrap_it(slot: int?) => int {
 
 func main() sync {
     let slot: int? = null
-    println(attempt(unwrap_it)(slot) !! -12345)
+    println((try { unwrap_it(slot) }) !! -12345)
 }

@@ -844,6 +844,25 @@ loop_start: {
                         "the call has no code to enter"));
 
                 requireRecursionRoom(currRuntimeGraph);
+                // A callee whose exit behaviour is `FaultsBecomeErrors` turns its faults into
+                // the failed form of its result. The boundary is opened here, at the call site,
+                // because the type the failed form is boxed at is the call site's declared
+                // result type, which the callee graph does not carry. The exit behaviour
+                // decides, never the type.
+                const bool isolatedCall = funcRuntimeGraph->exitBehavior() ==
+                                          camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
+                // The frames this call opens are the ones a fault inside it unwinds; the frames
+                // below the boundary go on running, their loops with them. The pool is told where
+                // the boundary starts before the callee's frame is acquired
+                // (camel/core/context/frame.h, `IsolationFloor`): without it the fault path's
+                // `giveBackOpenLoopsOfEveryFrame` gives back the loops of the caller too, and a
+                // loop this call is in stops after the round that faulted.
+                std::unique_ptr<camel::core::context::FramePool::IsolationFloor> isolatedFloor;
+                if (isolatedCall) {
+                    isolatedFloor =
+                        std::make_unique<camel::core::context::FramePool::IsolationFloor>(
+                            framePool_);
+                }
                 Frame *funcFrame = framePool_.acquire(funcRuntimeGraph->frameLayout());
                 camel::execute::fillFrameForIndirectCall(
                     currFrame,
@@ -851,7 +870,29 @@ loop_start: {
                     currRuntimeGraph,
                     nodeRef);
 
-                slot_t callResult = call(funcRuntimeGraph, funcFrame, func->program());
+                slot_t callResult = NullSlot;
+                if (isolatedCall) {
+                    const Type *calleeExit = camel::execute::exitValueType(*funcRuntimeGraph);
+                    try {
+                        camel::core::error::FaultIsolationScope boundary;
+                        callResult = call(funcRuntimeGraph, funcFrame, func->program());
+                        // The box at the exit is the kernel's, given the type of the value the
+                        // callee returns, so the rule that decides it is written once. It applies
+                        // to the value the call answered: the other half of the exit -- the failed
+                        // form the boundary makes -- already has the shape the exit hands on, and
+                        // boxing it again would put a box inside a box.
+                        if (n->dataIndex != 0) {
+                            callResult = camel::execute::wrapExitResult(callResult, calleeExit);
+                        }
+                    } catch (const Diagnostic &fault) {
+                        if (!camel::core::error::isIsolatedFault(fault)) {
+                            throw;
+                        }
+                        callResult = camel::execute::faultToExitError(fault);
+                    }
+                } else {
+                    callResult = call(funcRuntimeGraph, funcFrame, func->program());
+                }
                 if (n->dataIndex != 0) {
                     currFrame->set(n->dataIndex, callResult);
                 }
@@ -920,11 +961,44 @@ loop_start: {
                 }
 
                 requireRecursionRoom(currRuntimeGraph);
+                // The boundary this call may open needs the pool to know where the callee's frames
+                // start, before the frame is acquired (the CALL arm above says why).
+                const bool isolatedCall = runtimeTarget->exitBehavior() ==
+                                          camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
+                std::unique_ptr<camel::core::context::FramePool::IsolationFloor> isolatedFloor;
+                if (isolatedCall) {
+                    isolatedFloor =
+                        std::make_unique<camel::core::context::FramePool::IsolationFloor>(
+                            framePool_);
+                }
                 Frame *funcFrame    = framePool_.acquire(runtimeTarget->frameLayout());
                 const auto argSlots = currPlan->directCallArgSlotsOf(i);
                 const auto *layout  = &runtimeTarget->execPlan();
                 bindDirectCallFrameSlots(currFrame, funcFrame, layout, argSlots, callArgScratch_);
-                slot_t callResult = call(runtimeTarget, funcFrame, currProgram);
+                slot_t callResult = NullSlot;
+                if (isolatedCall) {
+                    // Not reachable for a tail call: that arm above rebinds this activation and
+                    // goes on, so the call always gets an activation of its own here, which is
+                    // what a boundary needs to have something to unwind.
+                    const Type *calleeExit = camel::execute::exitValueType(*runtimeTarget);
+                    try {
+                        camel::core::error::FaultIsolationScope boundary;
+                        callResult = call(runtimeTarget, funcFrame, currProgram);
+                        // The box belongs to the value the call answered; the failed form the
+                        // boundary makes already has the shape the exit hands on (see the CALL arm
+                        // above).
+                        if (n->dataIndex != 0) {
+                            callResult = camel::execute::wrapExitResult(callResult, calleeExit);
+                        }
+                    } catch (const Diagnostic &fault) {
+                        if (!camel::core::error::isIsolatedFault(fault)) {
+                            throw;
+                        }
+                        callResult = camel::execute::faultToExitError(fault);
+                    }
+                } else {
+                    callResult = call(runtimeTarget, funcFrame, currProgram);
+                }
 
                 if (n->dataIndex != 0) {
                     currFrame->set(n->dataIndex, callResult);
@@ -1202,63 +1276,9 @@ void NodeVMSchedPass::evalMarkedOperator(
         const auto slot = dataIndexOf(graph, graph->normInputsOf(nodeRef).front());
         currFrame.get<Array *>(slot)->requireHostElements(oper);
     }
-    switch (calls->shape) {
-    case camel::core::sem::ElementShape::Isolate:
-        evalMarkedOperator_isolate(graph, nodeRef, currFrame);
-        break;
-    }
 }
 
-// The fault-isolation node (docs/technical/33_fault_isolation.md): a call of the function value
-// given first, in which a fault of the program becomes the failed form of the node's `T!`.
-void NodeVMSchedPass::evalMarkedOperator_isolate(
-    camel::runtime::GCGraph *graph, gc_node_ref_t nodeRef, Frame &currFrame) {
-    const auto normInputs = graph->normInputsOf(nodeRef);
-    GUARD(!normInputs.empty(), "The fault-isolation node requires a function input.");
-    const auto resultSlot = dataIndexOf(graph, nodeRef);
-    Function *func        = currFrame.get<Function *>(dataIndexOf(graph, normInputs.front()));
-    GUARD(func != nullptr && programs_.graphOf(func) != nullptr, "Fault-isolation callee is null.");
-    auto *target = programs_.graphOf(func);
 
-    std::vector<slot_t> args;
-    args.reserve(normInputs.size() - 1);
-    for (size_t i = 1; i < normInputs.size(); ++i) {
-        args.push_back(currFrame.get<slot_t>(dataIndexOf(graph, normInputs[i])));
-    }
-
-    // The room for the call is the caller's: a recursion limit reached here is a fault of the
-    // enclosing graph, outside the boundary.
-    requireRecursionRoom(graph);
-    const size_t depthBefore = currRecursionDepth_;
-    (void)depthBefore;
-    // The frames of the call are the ones a fault inside it unwinds; the caller's are not.
-    const camel::core::context::FramePool::IsolationFloor floor(framePool_);
-    Frame *frame = framePool_.acquire(target->frameLayout());
-    bindMarkedFunctionFrame(frame, func, args);
-    slot_t value = NullSlot;
-    try {
-        camel::core::error::FaultIsolationScope boundary;
-        value = call(target, frame, func->program());
-    } catch (const Diagnostic &fault) {
-        if (!camel::core::error::isIsolatedFault(fault)) {
-            throw;
-        }
-        // Every activation inside the boundary released its frames and its depth count
-        // while the exception passed (see call()); nothing of the boundary is left.
-        GUARD(
-            currRecursionDepth_ == depthBefore,
-            "A fault left the call depth changed at its isolation boundary.");
-        currFrame.set(resultSlot, camel::execute::isolatedFaultToError(fault));
-        return;
-    }
-    const Type *calleeResult = target->funcType() ? target->funcType()->loweredExitType() : nullptr;
-    currFrame.set(
-        resultSlot,
-        camel::execute::wrapIsolatedResult(
-            value,
-            calleeResult,
-            currFrame.typeAt<Type>(resultSlot)));
-}
 
 // Keep callback state out of call()'s recursive native frame, like marked-operator helpers.
 slot_t NodeVMSchedPass::evalNativeOperator(

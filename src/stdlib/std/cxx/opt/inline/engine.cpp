@@ -1186,6 +1186,19 @@ const camel::runtime::Program *applyRuntimeOptimizeRewrite(
                     decline(InlineDecline::RuleTag);
                     continue;
                 }
+                // A graph whose own exit is a fault boundary (`try` block's body,
+                // GraphExitBehavior::FaultsBecomeErrors) hands its caller its value boxed: the
+                // exit is where a fault that reached it becomes the failed form of that value. A
+                // copy of the body carries no exit with it, so the copy would hand on the body's
+                // own value -- unboxed -- to a caller that is typed for the box. The boundary is
+                // the call, so the call stays a call. The question is the callee's exit, not
+                // whether a `try` block stands somewhere inside it: a function that contains one
+                // and whose own exit is not a boundary is inlined as any other.
+                if (calleeGraph->exitBehavior() ==
+                    camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
+                    decline(InlineDecline::FaultBoundary);
+                    continue;
+                }
                 if (shouldSkipRecursiveInline(
                         nextGraph,
                         calleeGraph,

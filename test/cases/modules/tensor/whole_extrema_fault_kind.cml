@@ -4,7 +4,7 @@
  * `InvalidArgument`, and the message names the operator that was asked -- four messages, one kind,
  * because 7.7 says which operator has no identity, not "a reduction".
  *
- * `attempt` isolates the fault at the function's boundary (design principles: the boundary of the
+ * a `try` block isolates the fault at the function's boundary (design principles: the boundary of the
  * subgraph is the boundary of the fault), so the program prints what the fault carried and goes on.
  * Without isolation the same call stops the program, which is what a fault is and not a refusal at
  * compile time (`whole_extrema_on_an_empty_tensor.cml`).
@@ -29,8 +29,8 @@ func wholeArgMin(t: f32[]) => int {
 
 func main() sync {
     let none: f32[0] = []
-    println(attempt(wholeMax)(none))
-    println(attempt(wholeMin)(none))
-    println(attempt(wholeArgMax)(none))
-    println(attempt(wholeArgMin)(none))
+    println(try { wholeMax(none) })
+    println(try { wholeMin(none) })
+    println(try { wholeArgMax(none) })
+    println(try { wholeArgMin(none) })
 }

@@ -52,7 +52,7 @@ func pairOk() => int {
 }
 
 func main() sync {
-    let caught = attempt(pair)()
+    let caught = try { pair() }
     let line = match caught {
         case error e => e.message
         case v => 'no fault'
