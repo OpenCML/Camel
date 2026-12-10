@@ -1,0 +1,24 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * The declarations of the test-side module `impl_body_ok`, which no install carries: the control of the
+ * load-time judgement on the body of an `#impl` function (`RuntimeDiag::ImplBodyBeyondDeclaration`).
+ *
+ * The kernel is the divide and the body is `a * a`, so a call that reached the kernel (1.0 for
+ * `(2.0, 2.0)`) is told apart from the body's answer (4.0). The body computes only and touches nothing,
+ * which the declaration of the operator covers, so loading this module is not the judgement -- and that
+ * is what makes the diagnostic the other module raises a reading rather than a rule against every body.
+ *
+ * It is a module of its own because the judgement is on every `#impl` body of the module it loads.
+ */
+
+/// The body of `impl_body_within`, which computes only: the same kernel and the same product, with
+/// nothing touched, so its declaration covers it.
+#op('impl_body_ok:op/impl_body_within_div_d')
+func impl_body_within_kernel(a: f64, b: f64) => f64 panic
+
+#impl(impl_body_within_kernel)
+export func impl_body_within(a: f64, b: f64) => f64 {
+    return a * a
+}

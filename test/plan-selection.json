@@ -444,6 +444,11 @@
             "plans": ["smoke", "feat/compile", "feat/linear", "feat/mm", "feat/modules", "feat/opt", "feat/runtime/draft_erase_unread.plan.toml", "feat/runtime/edit_record.plan.toml", "feat/runtime/block_body.plan.toml", "feat/runtime/block_scheduler.plan.toml"]
         },
         {
+            "comment": "The test-side modules (test/passes/impl_body*, the ones a test imports and no install carries): the plan that imports them and reads the channel they are built by.",
+            "paths": ["test/passes/impl_body/", "test/passes/impl_body.cml", "test/passes/impl_body_ok/", "test/passes/impl_body_ok.cml"],
+            "plans": ["feat/modules/impl_body_effect_beyond_type.plan.toml"]
+        },
+        {
             "comment": "Any other pass, including the shared pass machinery.",
             "paths": ["src/stdlib/std/macro/"],
             "plans": ["smoke", "feat/trans", "feat/opt", "feat/linear"]

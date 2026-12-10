@@ -3606,8 +3606,8 @@ e717636a9895602d ok test/cases/modules/autodiff/has_aux_library_plain.cml
 7a702677918846cc ok test/cases/modules/autodiff/has_aux_refused_shapes.cml
 38122ecb7d3b3d79 ok test/cases/modules/autodiff/has_aux_vjp_named.cml
 07bd2c1aaff29fdd ok test/cases/modules/autodiff/has_aux_vjp_pair.cml
-89abc57c789c7c30 ok test/cases/modules/autodiff/impl_body_beyond_declaration.cml
-b1d214da54a0ddb1 ok test/cases/modules/autodiff/impl_body_within_declaration.cml
+219f06584f44362c ok test/cases/modules/autodiff/impl_body_beyond_declaration.cml
+62d2c2b5c5e4f2d9 ok test/cases/modules/autodiff/impl_body_within_declaration.cml
 6d657e338474a297 ok test/cases/modules/autodiff/jax_batching.cml
 366ef2c9017f213d ok test/cases/modules/autodiff/jax_derivatives.cml
 75005bd2520b3b79 ok test/cases/modules/autodiff/jax_has_aux.cml
@@ -5525,6 +5525,8 @@ eb7e958a7ad298db ok test/exemplars/04_staticness/program.cml
 903683b07404ce65 ok test/exemplars/06_loop_carried_state/program.cml
 c0cd27a318dc0ff6 ok test/exemplars/07_export_integrity/program.cml
 4ece569e32e2bb8a ok test/exemplars/08_structured_control_flow/program.cml
+47e6ce4072967e5b ok test/passes/impl_body.cml
+ec8e2960ddbf1c9c ok test/passes/impl_body_ok.cml
 724036f73ea0fb56 ok test/plans/feat/docs_links/fixture/stdlib_ambiguous/array.cml
 edfa3cc0b7e69cbc ok test/plans/feat/docs_links/fixture/stdlib_ambiguous/prelude.cml
 57dc23cddf29dfb5 ok test/plans/feat/docs_links/fixture/stdlib_ambiguous/tensor.cml
