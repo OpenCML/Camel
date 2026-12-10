@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 184,
-  "tip": "e312fc95533f8621e3d55a2916f3522836d50118",
+  "promotion": 187,
+  "tip": "a13b40da618fcd95dfa70ecd9ec2cc03d85b4a92",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/compile/include/camel/compile/gir/rule_templates.h (shared), src/compile/src/gir/program.cpp (shared), src/compile/src/gir/rule_templates.cpp (shared), src/kernel/core/forward.cpp (shared), src/kernel/core/rule_index.cpp (shared) changed)",
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/include/camel/execute/loop_frame.h (exec), src/stdlib/std/exec/include/camel/execute/stream_runtime.h (exec), src/stdlib/std/exec/stream_runtime.cpp (exec), src/compile/src/gct/builder_expr.cpp (shared) and 13 more changed)",
     "note": "1133 entries of the fast layer declare more than one back end (3839 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1133,
     "copies": 3839,
@@ -478,53 +478,31 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 449,
-    "hash": "4097aa7019afa4d541764fbfce020b3ac0a071f273120c7a8d6e2d7ac46d7ce5"
+    "hash": "8852409391af8dd4af56ce5a0ed41e684890bf9d8a772b1abee1440dfc3a249b"
   },
   "jobs": 8,
-  "measured_at": "2026-12-10T18:51:32.755Z",
+  "measured_at": "2026-12-10T22:54:17.609Z",
   "readings": {
-    "total": 8278,
-    "pass": 8134,
-    "fail": 64,
+    "total": 8279,
+    "pass": 8144,
+    "fail": 55,
     "skip": 75,
     "known": 5
   },
   "comparison": {
-    "against": "2026-12-11-promotion-183-reds.tsv",
+    "against": "2026-12-11-promotion-186-reds.tsv",
     "baseline_note": null,
-    "new_reds": 3,
+    "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "compile.index_axis probe.t317_axis_read",
-      "modules.autodiff_library_reverse autodiff.slice_and_take_both_legs.fvm",
-      "modules.autodiff_library_reverse autodiff.slice_and_take_both_legs.nvm"
-    ],
-    "vanished_reds": 4,
+    "unattributed_reds": [],
+    "vanished_reds": 0,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
-    "known_by_card": [
-      {
-        "case": "modules.autodiff_library_forward autodiff.library_forward_rules_group_a.fvm",
-        "card": "C-1204-263"
-      },
-      {
-        "case": "modules.autodiff_library_forward autodiff.library_forward_rules_group_a.nvm",
-        "card": "C-1204-263"
-      }
-    ],
-    "turned_red_with_card": [
-      {
-        "case": "modules.autodiff_library_forward autodiff.library_forward_rules_group_a.fvm",
-        "card": "C-1204-263"
-      },
-      {
-        "case": "modules.autodiff_library_forward autodiff.library_forward_rules_group_a.nvm",
-        "card": "C-1204-263"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-11-promotion-184-reds.tsv"
+    "known_by_card": [],
+    "turned_red_with_card": [],
+    "red_names_file": "internal/reports/2026-12-11-promotion-187-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -535,47 +513,19 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-11-promotion-184-reds.tsv",
-  "red_table_rows": 64,
-  "durations_file": "internal/reports/2026-12-11-promotion-184-durations.tsv",
-  "durations_on": "record/promotion-184-e312fc95533f",
-  "next_promotion_compares_against": "internal/reports/2026-12-11-promotion-184-reds.tsv",
-  "new_red_names": [
-    "compile.index_axis probe.t317_axis_read",
-    "modules.autodiff_library_reverse autodiff.slice_and_take_both_legs.fvm",
-    "modules.autodiff_library_reverse autodiff.slice_and_take_both_legs.nvm"
-  ],
-  "merges_in_range": [
-    "e312fc9553 One hour of the release, written down with the readings it turned on",
-    "7ff7a59c9b Give the debugger red its own card, and say how to read why a case failed",
-    "23de89ba96 the guards the batch lowered are lowered in the baseline it pushes",
-    "055530c851 generated files checked and regenerated on the merged tree",
-    "4926621e59 Merge lane/C-1210-694-rule-index-by-uri into integration",
-    "55216592f3 A staleness warning is a lead to verify, not a fact to act on",
-    "306bd8193b The tool item says what the batch landed and what seven self-checks read",
-    "5c74565a70 Merge record/promotion-183-3b39d96743bc into integration"
-  ],
-  "cards_read_at": "c1117e78b7f4a57219e3b69d129bb31ab49aa33d",
+  "red_table": "internal/reports/2026-12-11-promotion-187-reds.tsv",
+  "red_table_rows": 55,
+  "durations_file": "internal/reports/2026-12-11-promotion-187-durations.tsv",
+  "durations_on": "record/promotion-187-a13b40da618f",
+  "next_promotion_compares_against": "internal/reports/2026-12-11-promotion-187-reds.tsv",
+  "cards_read_at": "a13b40da618fcd95dfa70ecd9ec2cc03d85b4a92",
   "cards_at_publish": {
-    "read_at": "c1117e78b7f4a57219e3b69d129bb31ab49aa33d",
-    "known_by_card": [
-      {
-        "case": "compile.index_axis probe.t317_axis_read",
-        "card": "C-1210-835"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.slice_and_take_both_legs.fvm",
-        "card": "C-1210-835"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.slice_and_take_both_legs.nvm",
-        "card": "C-1210-835"
-      }
-    ],
+    "read_at": "a13b40da618fcd95dfa70ecd9ec2cc03d85b4a92",
+    "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "3b39d96743bce2a425e61a391cf49480a9b06cbf",
-  "pushed_develop_sha": "e312fc95533f8621e3d55a2916f3522836d50118",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "11de940118465a9d8a8d27a492277106345f5d86",
+  "pushed_develop_sha": "a13b40da618fcd95dfa70ecd9ec2cc03d85b4a92",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }
