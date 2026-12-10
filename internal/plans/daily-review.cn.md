@@ -15,7 +15,7 @@
 | 编号 | 状态 | 位置 | 问题 | 改法 |
 |---|---|---|---|---|
 | R1 | 已核 | `src/kernel/graph/region_kind_table.h:39`；读者 `src/kernel/graph/chain_place.h:29`、`:55` | 合成一张表时把 `GCRegionKind::Inline` 映成 `RegionKind::Root`，旧的两个适配器都映成 `Inline`。`chain_place.h` 两处按 `RegionKind::Inline` 判"内联进来的代码"，现在恒假，同步链在内联代码周围的放置变了 | 表里 `Inline` 映 `Inline`；表的每一行加编译期断言；补一条用例钉住"内联进来的代码里的同步链位置" |
-| R2 | 已核 | `src/compile/src/gir/builder_control.cpp:2545-2550`（推导式建成 `EACH`）；被删的回退在 `aee19a69e4` | 原则 5.x（`principles.cn.md:222-223`）：推导式是按下标顺序的 `LOOP`，把各轮不冲突的 `LOOP` 改写成 `EACH` 是遍里的一条优化。今天前端仍把推导式建成 `EACH`，原先"各轮有写就降回有序循环"的回退随无序标志一起删了，带写的推导式现在各轮无序 | 前端把推导式建成 `LOOP`；`LOOP` 改写成 `EACH` 只在 `std::opt` 的一个遍里做（各轮足迹不冲突时）。这样 `EACH` 只来自 `each`/`find`/`race` 与遍，与 `aee19a69e4`"EACH 只说各轮无序"一致。随之删无人调用的 `buildCollectedLoop`、`eachRoundsConflict`，改正 `graph.h` 里 `GCEachRef::reserved1`、`node_kind.h`、`eachJoinOf` 周围已不实的注释。用例：推导式体里打印，输出按下标顺序 |
+| R2 | 已核 | `src/compile/src/gir/builder_control.cpp:2545-2550`（推导式建成 `EACH`）；被删的回退在 `aee19a69e4` | 原则 5.x（`principles.cn.md:222-223`）：推导式是按下标顺序的 `LOOP`，把各轮不冲突的 `LOOP` 改写成 `EACH` 是遍里的一条优化。今天前端仍把推导式建成 `EACH`，原先"各轮有写就降回有序循环"的回退随无序标志一起删了，带写的推导式现在各轮无序 | 前端把推导式建成 `LOOP`；`LOOP` 改写成 `EACH` 只在 `std::opt` 的一个遍里做（各轮足迹不冲突时）。这样 `EACH` 只来自 `each`/`find`/`race` 与遍，与 `aee19a69e4`"EACH 只说各轮无序"一致。随之核 `buildCollectedLoop`、`eachRoundsConflict` 还有没有调用（`builder_control.cpp#buildCollectedLoop` 今天仍被 EACH 那条路调用一处，是否可达是另一张卡），改正 `graph.h` 里 `GCEachRef::reserved1`、`node_kind.h`、`eachJoinOf` 周围已不实的注释。用例：推导式体里打印，输出按下标顺序 |
 | R3 | 车道先核 | `src/kernel/runtime/graph.cpp:2093-2128`（`3449ce3549` 之后的 `carriesOrdering`） | 合进表后 `Gate` 由"有同步输入才算"变成恒真，`Each` 由"按事实层判"变成恒假；提交说是纯重构 | 列出每种节点改前改后的答案；两个读者若确实要不同答案，表里显式写两列；否则说明新答案为什么对并配用例。`Each` 的答案随 R2 一起定 |
 | R4 | 已核 | `src/kernel/core/error/runtime.cpp:252-275`，`:265` | 可隔离故障的名单里有 `MaxRecursionDepthExceeded`；原则 3.9（`principles.cn.md:281`）"资源极限不转换"。名单按诊断码逐个列，新增诊断默认不可隔离 | 去掉递归过深；"能否在 `try` 出口变成错误值"改成诊断声明上的一个性质，不在这里列名单。并入"故障是值"那条车道的设计说明（D-1207-16） |
 | R5 | 已核 | `src/stdlib/std/cml/cml.cpp:3929` | `if (false)` 包着一整段旧逻辑 | 删掉这一段 |
@@ -173,7 +173,7 @@
 
 ## C. 不改（核过，记录）
 
-- `camel_install_builtin()`、`camel_install_kernel_analysis()` 是空函数：按 D-1207-499 先建入口，内容随 S1 迁入，卡上有待办。
+- `camel_install_builtin()` 是空函数：按 D-1207-499 先建入口，内容随 S1 迁入，卡上有待办。`camel_install_kernel_analysis()` 不是空函数——它经 `detail::installKernelAnalysis()`（`src/kernel/runtime/install.cpp:45-54`）走 `registrations::kernel::installFactKinds()`，已装 6 个框架侧事实种类（`src/kernel/include/camel/registrations.kernel.generated.h:47` `factKindCount() == 6`、`:53-61`）。内核自己定义的那批种类仍在建 store 时才登记（`src/kernel/core/context/context.cpp:375`），`C-1210-794` 要把它们一并挪进安装入口。
 - `check-moved-entries` 只报告、exit 0（`4999744999`）：负责人 12-09 定的口径。
 - fvm 统计文件写不成的退出码来回两次（`006c97fbf2`→`d3c41fe55b`）：最终按 D-1207-497（观测不改变结果）定稿。
 - `time::timed` 的 C++ 翻译改由库函数体生成：随"计时是库函数"那项改的，行为正确；判据数 `rt::now()` 出现次数偏弱，不单独开卡。

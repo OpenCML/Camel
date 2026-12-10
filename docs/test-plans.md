@@ -528,8 +528,10 @@ test is marked instead of being dropped:
   test keeps N cores busy at once -- the worker threads of a parallel scheduler, the programs a
   driver starts together. The test holds N of the run's slots, never more than `--jobs`, so
   `--jobs` and the host's tokens count cores and not tests. `${cores}` in its `args` is the number
-  it holds, so a case that would otherwise take a pool of the machine's size gives its program
-  `--threads ${cores}`. The runner does not count a test's threads or children: a test that keeps
+  the entry declares, not the share it holds: a case that would otherwise take a pool of the
+  machine's size keeps giving its program `--threads ${cores}` even under a narrower `--jobs` --
+  the width decides how many tests run at once and how many slots one holds, `min(cores, --jobs)`,
+  not how many cores its program may keep busy. The runner does not count a test's threads or children: a test that keeps
   more cores busy than it declares still overloads the host. A test that runs alone
   (`parallel = false`, a benchmark) holds every slot whatever it declares.
   On a host with `taskset`, the test's process starts pinned to N cores taken from the runner's own
