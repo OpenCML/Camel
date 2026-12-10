@@ -572,3 +572,17 @@ clang++ -std=c++20 -fsyntax-only -DNDEBUG <文件>
 同一个条件式里 `nodeGraphOf(value) != graph || !nodeIsCurrent(value)`，而 `nodeGraphOf` 内部就是 `fromRef` + `GUARD` ⇒ **前一项为假时后一项必然为真**，于是 `!nodeIsCurrent(value)` 永远为假；句柄真过期时先中止的是那条 GUARD，所以**把它挪到前面也没有收益**。
 
 **口径**：① 判"死条件"时，先看**同一条件式里更前的项**是否已经蕴含了它（`fromRef` 被算过、非空已判）；② "**按构造为假**"要写出蕴含链（谁保证谁），比"没有用例走到"更硬；③ 处置是**删条件并改写注释**（注释只写现在做什么），**不是挪位置**——挪了还是死的；④ 别把"删一个死条件"当改语义：它不改变行为，但要有一趟点名读数证明"用例仍绿"。
+### 四十九、Set-Location 不改 .NET 的进程 cwd：用 `[System.IO.File]` 读写相对路径会落在主检出（12-11 我差点踩到，已止住）
+
+pwsh -Command 的**进程工作目录**是会话工作区（本会话是 `D:\Projects\Camel`，主检出、只读），而 `Set-Location` 只改 PowerShell 的当前位置。于是下面这种写法**读写的不是 docs 工作树**：
+
+```powershell
+Set-Location 'D:\Projects\Camel-wt\docs'
+[System.IO.File]::ReadAllText('internal/work/release-0-3-0/item.toml')   # 读到的是 D:\Projects\Camel 的那份
+[System.IO.File]::WriteAllText('internal/work/release-0-3-0/item.toml', ...)  # 写进主检出
+```
+
+**当晚的读数**：同一路径两处读出来的长度不同——ReadAllText('相对路径') 给 **4631** 字符且 IndexOf('lane/C-1210-850-fault-boundary') = -1，换成**绝对路径**给 **5232** 字符且找得到。差的那 600 字符就是两份文件不是同一份。**写的第一笔因为锚点找不到而抛错**，主检出 porcelain 为空 ⇒ **没有写坏任何东西**（这条靠"写前断言锚点存在"救下来）。
+
+**口径**：① **[System.IO.File] 的读写一律给绝对路径**（$f = 'D:\Projects\Camel-wt\docs\...'），Get-Content/Set-Content/git 用相对路径不受影响（它们按 PowerShell 位置解析）；② **写完立刻用 git status --porcelain <路径> 在预期的树里核一遍**，另外在**主检出**核一遍 git -C D:\Projects\Camel status --porcelain -- <路径> 应为空；③ 与铁律 37 是同一族（"写文件一律用绝对路径"），区别只在**根因不同**：那条是脚本把相对路径交给了 
+ode，这条是 **.NET API 绕过 PowerShell 的当前位置**；④ 断言"我要改的锚点/行存在"再写——**写坏之前抛错，比写完再回滚便宜**。
