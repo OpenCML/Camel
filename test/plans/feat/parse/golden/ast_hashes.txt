@@ -1774,12 +1774,8 @@ a50797464e6b9dee ok test/cases/compile/overloads/generic_same_signature.cml
 9fafd8756204ff58 ok test/cases/compile/overloads/layer_shadow_below.cml
 9bdfadb2c78d5c3d ok test/cases/compile/overloads/layer_shadow_own.cml
 391c237e9cdb867c ok test/cases/compile/overloads/no_match.cml
-77475d2b57859daa ok test/cases/compile/overloads/op_body_imported.cml
-876425be8244f30f ok test/cases/compile/overloads/op_body_imported_no_match.cml
-8d22a05ce73094fd ok test/cases/compile/overloads/op_body_lib.cml
-b92c5a90be5f19cc ok test/cases/compile/overloads/op_body_no_match.cml
+ad58b3041c3d3491 ok test/cases/compile/overloads/op_body_no_match.cml
 54e85f73639e6509 ok test/cases/compile/overloads/op_body_overload_native.cml
-8c8a5eabda0b3690 ok test/cases/compile/overloads/op_body_overloads.cml
 6beb5c596da499e2 ok test/cases/compile/overloads/overloaded_name_as_value.cml
 7188052d8fb8da77 ok test/cases/compile/overloads/overloads.cml
 ae5a9147e4810d04 ok test/cases/compile/overloads/range_filter.cml
@@ -2823,7 +2819,10 @@ fa15db22c2cd452d ok test/cases/consistency/comprehension/find_counts_the_rounds_
 10263713bdd15d44 ok test/cases/consistency/comprehension/find_early_stop_and_full_walk.cml
 44ef2991bbfabadf ok test/cases/consistency/comprehension/find_fault_propagates.cml
 c5ffa859fd038293 ok test/cases/consistency/comprehension/find_for_one_or_none.cml
+742b0a86faf67c1a ok test/cases/consistency/comprehension/find_mark_in_the_answering_round.cml
+6c931bbac4db18ac ok test/cases/consistency/comprehension/find_over_a_round_that_prints_and_marks.cml
 1dbcfc17d9d8d834 ok test/cases/consistency/comprehension/find_over_map.cml
+2fa132183af78508 ok test/cases/consistency/comprehension/find_over_nested_each.cml
 470295540defc8ef ok test/cases/consistency/comprehension/find_over_string.cml
 1d7c7d638417d0f6 ok test/cases/consistency/comprehension/find_round_runs_its_nested_each.cml
 8393c2aa3aa34fe0 ok test/cases/consistency/comprehension/find_runs_every_round.cml
@@ -2832,6 +2831,7 @@ c5ffa859fd038293 ok test/cases/consistency/comprehension/find_for_one_or_none.cm
 f6fcf21f7aecb45e ok test/cases/consistency/comprehension/graph_written_out.cml
 f92266650fd5233b ok test/cases/consistency/comprehension/interval_values.cml
 419bdc1a560e3a2e ok test/cases/consistency/comprehension/loop_round_runs_its_nested_each.cml
+dafb232f7385c472 ok test/cases/consistency/comprehension/nested_each_marks_from_every_round.cml
 af95cfedddc1f179 ok test/cases/consistency/comprehension/race_counts_the_rounds_it_starts.cml
 01ae464f679899f6 ok test/cases/consistency/comprehension/race_early_stop_and_full_walk.cml
 eca3da321cd33f8b ok test/cases/consistency/comprehension/race_error_value_is_a_value.cml
@@ -5360,7 +5360,7 @@ f1488263230b8512 ok test/cases/trans/cpp/empty_literal_takes_the_position.cml
 ca60f66f3ea34589 ok test/cases/trans/cpp/fault_narrow_text_range.cml
 4dedd81e347be6d0 ok test/cases/trans/cpp/fault_tensor_negative_shape.cml
 72af5bb1ab1dd4f3 ok test/cases/trans/cpp/fault_unread_cast.cml
-790fb41247d53213 ok test/cases/trans/cpp/field_name_missing.cml
+dda9c36eb8f37dcd ok test/cases/trans/cpp/field_name_missing.cml
 f6d04491fef475d3 ok test/cases/trans/cpp/field_store.cml
 e48aa7e0ad4be787 ok test/cases/trans/cpp/float_reduce.cml
 60445de0598525d5 ok test/cases/trans/cpp/fn_result_dropped.cml

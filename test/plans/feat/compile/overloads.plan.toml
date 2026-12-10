@@ -269,55 +269,18 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
-name = "op_body_overloads"
-desc = "A `#op` declaration and a declaration with a body of one name are one overload set: the call whose arguments take the declaration reaches the operator, and the call whose arguments take the body reaches the body. The body used to hide the operator group, and the first call found no function."
-kind = "behavior"
-case = "../../../cases/compile/overloads/op_body_overloads.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "20\nbody text\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
-
-[[tests]]
 name = "op_body_no_match"
-desc = "One overload set is not every call: a call whose arguments fit neither the `#op` declaration nor the body declaration of the name is still refused at the call, and the report lists both."
+desc = "One overload set is not every call: a call that fits neither the body-less declaration of the name nor its body declaration is still refused at the call, and the report lists both. The set is the one `test_support` declares beside the core operator it implements, which is where a declaration of a name that answers with a kernel has to be written -- a program file has no operator of its own to declare."
 kind = "negative"
 case = "../../../cases/compile/overloads/op_body_no_match.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
-expect_diagnostic_line = 15
-expect_diagnostic_column = 17
-expect_output_contains = ["SemanticDiag::NoMatchingFunction", "(float)"]
+expect_diagnostic_line = 12
+expect_diagnostic_column = 25
+expect_output_contains = ["SemanticDiag::NoMatchingFunction", "(float)", "<test_support:op/overload_set_add_l>: (a: int, b: int) => int", "test_support::overload_set: (s: string) => string"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-
-[[tests]]
-name = "op_body_imported"
-desc = "The same name imported from another module: what the module exports under it is the whole overload set, so both the `#op` rule's call and the body's call resolve in the importing module."
-kind = "behavior"
-case = "../../../cases/compile/overloads/op_body_imported.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "20\nbody text\nbody qualified\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
-
-[[tests]]
-name = "op_body_imported_no_match"
-desc = "An imported name's whole set still refuses a call that fits none of its candidates, and the report lists the set rather than one form of it."
-kind = "negative"
-case = "../../../cases/compile/overloads/op_body_imported_no_match.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
-expect_diagnostic_line = 10
-expect_diagnostic_column = 17
-expect_output_contains = ["SemanticDiag::NoMatchingFunction", "(float)", "<std:op/idx_arr>: (xs: T[], i: int) => T", "op_body_lib::pick: (s: string) => string"]
-normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
 timeout_ms = 8000
 
 # ---- The same set, written where the operator is ----
