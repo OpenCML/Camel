@@ -15,16 +15,20 @@ operator, and the commit that publishes the program refuses a body that is not w
 anything runs.
 
 The first entry carries the program to the refusal: the body writes `console` and is visible outside
-the program while `std:op/div_d` declares neither, so the load reports
+the program while `impl_body:op/impl_body_beyond_div_d` declares neither, so the load reports
 `RuntimeDiag::ImplBodyBeyondDeclaration` naming the body, the operator and both classes, and `main`
-never runs -- there is no `forward=` line and no `jvp` reading.
+never runs -- there is no `forward=` line and no `jvp` reading. The body is in `impl_body`, the module
+of the test channel that no install carries (test/passes/impl_body.cml): a body must be in the module
+that declares the operator it implements, and a released module must not hold the body that writes
+`console`.
 
 The second entry is the control, and it also records what the carry of the graphs a program holds
-made possible: the same `#impl` of the same operator, reached and expanded the same way, with a body
-that only computes. The program publishes and runs -- the forward call answers `4.0` for
-`t(2.0, 2.0)`, and the lift answers from the body (`y=4.0 dy=4.0`) rather than the kernel's rule
-for `std:op/div_d` (`dy=0.5`, which is what the same program answered before the body survived the
-commit).
+made possible: the same kernel and the same body shape, reached and expanded the same way, with a body
+that only computes. The program publishes and runs -- a direct call is one OPER of the kernel and
+answers its `1.0` for `t(2.0, 2.0)`, and the lift answers from the body (`y=4.0 dy=4.0`) rather than
+the kernel's rule for the divide (`dy=0.5`, which is what the same program answered before the body
+survived the commit). Its body is in `impl_body_ok`, a module of its own: the judgement is on every
+body of the module that loads, so the control cannot sit beside the body it is the control of.
 """
 
 [defaults]
@@ -41,13 +45,14 @@ args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::ImplBodyBeyondDeclaration"
 expect_diagnostic_code = "0x040001CC"
-expect_stderr_contains = ["'t' is the '#impl' body of 'std:op/div_d'", "access: touches resource 'console'", "external: the body is visible outside the program"]
+expect_stderr_contains = ["'impl_body::impl_body_beyond' is the '#impl' body of 'impl_body:op/impl_body_beyond_div_d'", "access: touches resource 'console'", "external: the body is visible outside the program"]
 expect_output_not_contains = ["forward="]
 
-# The control: the same body shape, touching nothing, so every declaration covers it.
+# The control: the same body shape, touching nothing, so every declaration covers it. A module of its
+# own, because the judgement is on every body of the module that loads.
 [[tests]]
 name = "impl_body_effect.body_within_declaration"
-desc = "The same #impl shape with a body that only computes: the program publishes, the forward call answers the kernel's 1.0, and the lift answers from the body (4.0 / 4.0)."
+desc = "The same #impl shape in a module of its own with a body that only computes: the program publishes, the forward call answers the kernel's 1.0, and the lift answers from the body (4.0 / 4.0)."
 case = "../../../cases/modules/autodiff/impl_body_within_declaration.cml"
 args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 0
@@ -64,3 +69,16 @@ args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::ImplBodyBeyondDeclaration"
 expect_diagnostic_code = "0x040001CC"
+
+# The channel the three entries above read the module through: it is built as a `.cmo` with its `.cml`
+# beside it, it is on no release surface, and it is found through the one module root the runner
+# injects -- taking that root out refuses the import, which is what says the entries read the test path
+# and not a copy the standard library's own roots answer with.
+[[tests]]
+name = "impl_body_effect.test_module_is_not_on_the_release_surface"
+desc = "The module the three entries read is built where a test imports it from, named by no .cmo manifest and held by no installation, and a run that is not given that module root cannot import it."
+tool = "node"
+case = "../../../cases/modules/impl_body/test_module_not_installed.mjs"
+args = ["${case}", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS the test-side modules are built as pairs", "PASS the test-side modules are on no install", "PASS the injected module root is what the program imports", "PASS through the injected root the body is judged", "PASS without the test module root the import is refused", "PASS without the test module root the import is missing before any judgement"]

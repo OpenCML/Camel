@@ -4343,6 +4343,13 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         }
         env[text.slice(0, eq)] = text.slice(eq + 1)
     }
+    // The module root of the test-side modules: a module built for the plans (a `TEST_ONLY` target,
+    // cmake/camel_module.cmake) is not installed, so its `.cmo` and the `.cml` beside it stay in the
+    // build tree, and one module root naming that directory is what a run needs to import it. After
+    // the test's own `envs`, for the reason the defaults above are written before them: a test that
+    // names `CAMEL_PACKAGES` itself still wins.
+    const testModuleRoots = path.join(REPO_ROOT, 'build', 'test-modules')
+    env.CAMEL_PACKAGES = [env.CAMEL_PACKAGES, testModuleRoots].filter(Boolean).join(path.delimiter)
     // Every test child reads the standard library and the runtime library of the install this run
     // measures: `CAMEL_HOME` is set to that install's root here, whichever way the install was
     // named. The same root is what `normalize_paths` reads below: it is the directory whose
