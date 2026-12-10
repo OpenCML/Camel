@@ -78,7 +78,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 # The conversion the entry above reads is the call form; `as` is the other writing of the same
-# operator, and the plan read only one of them -- a builder that stopped naming `:op/cast` for a
+# operator, and the plan read only one of them -- a builder that stopped naming `std:op/cast` for a
 # program's own cast left the call's line matching. The case writes the operator once and the
 # reading counts two nodes of it, so the number pinned here is the reading and not the writing: the
 # second node is not named by this reading, and the case's own graph output (`std::gir`) is what
@@ -97,7 +97,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 # The shape no entry carried: a refinement. A `T[...]` read as its element is the shape check the
-# compiler writes (`:op/refine_extent`, stated as `Refining` where the operator is registered), and
+# compiler writes (`std:op/refine_extent`, stated as `Refining` where the operator is registered), and
 # the same program writes the entering at the argument, so both rank-zero edges are read as shapes
 # and not only as operator names. One node of each, which is the count's half of the reading: a
 # program that writes the check twice, or not at all, changes `nodes=1`.
