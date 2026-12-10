@@ -479,6 +479,23 @@
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Config Debug -Plan smoke -Tier debug
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Plan feat/opt -Check plan-debt
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Clean
+#   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -NoBuild `
+#        -RunCamel 'test/cases/foo.cml std::jgir canonical=true'
+#
+# `-RunCamel '<file.cml> <pass and arguments...>'` is a read-only look at what the host's `camel`
+# prints for one invocation. It uses the same sync, the same build (or, with `-NoBuild`, the same guarded
+# install), the same checkout lock, build slot and test slot as a `-Plan` run, and then starts
+# `out/<tag>/bin/camel <file.cml> <words...>` once, from the root of the host's tree. The file is a
+# `.cml` path inside the repository (an absolute path or a `..` part is refused before anything is sent);
+# the words after it are split on white space and given to camel as its arguments, one each, with no shell
+# in between. stdout, stderr and the exit code come back and are printed, and are written to
+# `test/results/fetched/<run>/run.stdout`, `run.stderr` and `run.exit`. The invocation is bounded by
+# `-RunCamelTimeoutSeconds` (300 by default); one that is ended by it prints a line saying so, and the
+# exit file holds timeout's code (124). It takes no part in the verdict: it writes no test record, the run's
+# exit code stays the build's (2 when the reading did not arrive), and a tracked file it wrote is reported
+# by the same tree probe that watches every run. It excludes every other way to name work for the run
+# (`-Plan`, `-Changed`, `-AsMerge`, `-Check`, `-Generate`, the two recording modes, `-FetchFile`) and is
+# no part of any merge reading.
 #
 # `-Clean` is an action of its own, not a modifier that clears the tree before a run: an invocation
 # that carries it drops the host checkout, keeps the readings, and returns. Naming it together with
@@ -706,6 +723,11 @@ param(
     # two recording modes. `-NoBuild` is the expected companion: the tree it reads is one another run
     # (the merge batch's) has just built, and rebuilding would measure a different tree.
     [switch]$Generate,
+    # One read-only `camel` invocation on the host: `<file.cml, relative to the repository root> <pass
+    # and arguments...>`. See the usage notes above `[CmdletBinding]`. Empty means no such invocation.
+    [string]$RunCamel = '',
+    # The longest the `-RunCamel` invocation may run, in seconds; it is ended when it passes it.
+    [ValidateRange(1, 3600)][int]$RunCamelTimeoutSeconds = 300,
     # Which dirty tracked files a run may carry from the MAIN checkout. The patch this script sends
     # is `git diff HEAD`, i.e. the working tree, not the commit: a file somebody edited and did not
     # commit is built and measured as part of the change. In a lane's own worktree that is the point
@@ -1003,6 +1025,7 @@ if ($AllowStale) { $switchWords += 'AllowStale=' }
 if ($Kind) { $switchWords += "Kind=$Kind" }
 if (@($Entry).Count -gt 0) { $switchWords += "Entry=$(@($Entry) -join ',')" }
 if (@($Check).Count -gt 0) { $switchWords += "Check=$(@($Check) -join ',')" }
+if ($RunCamel -ne '') { $switchWords += "RunCamel=$RunCamel" }
 Write-Host ("[camel-remote] switches: {0}" -f (Get-CamelSwitchSetLine -Switches $switchWords))
 # `-AsMerge` is a run of its own kind: it excludes the other two ways to name what to read, and it
 # fetches the run's summary.json, which is where the record of the tree it read travels.
@@ -1043,6 +1066,35 @@ if ($Generate) {
                 exit 2
             }
         }
+    }
+}
+# `-RunCamel`: the request is read here, before anything is pushed, by the helper that also decides what
+# the host is given (`camel-remote-run.ps1`). It is a stage of its own and a look at the host's build, so
+# it is not combined with any other way of naming what a run reads or records.
+. (Join-Path $PSScriptRoot 'camel-remote-run.ps1')
+$runRequest = $null
+if ($PSBoundParameters.ContainsKey('RunCamelTimeoutSeconds') -and $RunCamel -eq '') {
+    Write-Host '[camel-remote] -RunCamelTimeoutSeconds bounds the -RunCamel invocation; give -RunCamel, or drop it.'
+    exit 2
+}
+if ($RunCamel -ne '') {
+    $runCamelOthers = @('Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'UpdateGolden', 'UpdateAstHashes',
+        'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'Env', 'ApprovedBy') |
+        Where-Object { $PSBoundParameters.ContainsKey($_) }
+    if (@($runCamelOthers).Count -gt 0) {
+        $runCamelNamed = (@($runCamelOthers) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
+        Write-Host "[camel-remote] -RunCamel starts one camel invocation by itself and is no part of a plan, a check or a merge reading, so it cannot be given beside $runCamelNamed."
+        exit 2
+    }
+    try {
+        $runRequest = Resolve-CamelRunRequest -Text $RunCamel
+    } catch {
+        Write-Host "[camel-remote] $($_.Exception.Message); nothing was pushed or transferred"
+        exit 2
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $Path ($runRequest.File -replace '/', '\')) -PathType Leaf)) {
+        Write-Host "[camel-remote] -RunCamel: this tree has no file '$($runRequest.File)'; nothing was pushed or transferred"
+        exit 2
     }
 }
 # The generated files a host run may produce: the entries of `scripts/generated-files.json` marked
@@ -2410,7 +2462,7 @@ if ($Clean -or $Cancel -or $CancelCheckout) {
     $cleanAlsoGiven = @(
         'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
         'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
-        'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends'
+        'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds'
     ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($cleanAlsoGiven).Count -gt 0) {
         $cleanNamed = (@($cleanAlsoGiven) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
@@ -3195,6 +3247,16 @@ $summarySentBack = $false
 $summaryTarget = $null
 # Set when the host says the run did not write the file (or the host has none): nothing is fetched.
 $fetchRefused = $false
+# What the `-RunCamel` invocation sent back, between its own markers (`camel-remote-run.ps1`): the exit
+# code, whether the clock ended it, each stream's base64 text, and what the host said when it never ran it.
+$runMarkers = Get-CamelRunMarkers
+$runExit = $null
+$runTimedOut = $false
+$runNotRun = $null
+$runCapture = $null
+$runCaptureName = ''
+$runPayload = @{ stdout = ''; stderr = '' }
+$runTruncated = @{}
 # The generated files `-Generate` sends back (`__CAMEL_REMOTE_GENERATED_FILE__`), and the ones the
 # sync found on the host before replacing it (`__CAMEL_REMOTE_KEPT_GENERATED__`): one base64 payload
 # per file between two markers. Both are written into the tree after the run; the names a failing
@@ -4206,6 +4268,11 @@ $fetchRel = ($FetchFile -replace '\\', '/')
 $fetchStamp = if ($FetchFile -ne '' -and -not $FromThisRun) { New-CamelFetchStampCommand -Rel $fetchRel } else { ':' }
 $fetchStage = if ($FetchFile -ne '' -and -not $FromThisRun) {
     New-CamelFetchStageCommand -Rel $fetchRel
+} else { ':' }
+# The `-RunCamel` invocation, placed in the run script after the plan stage and before the tree probe
+# that follows it. The script it runs travels in the scratch directory beside `plan.sh`.
+$runStage = if ($runRequest) {
+    Get-CamelRunStageBlock -Request $runRequest -VerifyTag $verifyTag -RemoteScratch $remoteScratch -TimeoutSeconds $RunCamelTimeoutSeconds
 } else { ':' }
     # Whether the after-plan tree probe is taken. Two modes write tracked files on purpose, and the
     # host script prints that it stood down instead of calling the recording a defect; every other run
@@ -6586,6 +6653,7 @@ if [ "`$head_tree" != '$expectedTree' ]; then
     exit 9
 fi
 $planRunStage
+$runStage
 echo "RUN_EXIT=`$code"
 # After the plan, because a test can write a tracked file too -- a golden re-recorded from the wrong
 # parser, a case that touches a source file. Only the two record modes write tracked files on purpose
@@ -6756,6 +6824,13 @@ exit `$code
     $planFile = Join-Path $scratch 'plan.sh'
     [System.IO.File]::WriteAllText($planFile, ($runPlan -replace "`r`n", "`n") + "`n",
         (New-Object System.Text.UTF8Encoding($false)))
+    if ($runRequest) {
+        [System.IO.File]::WriteAllText((Join-Path $scratch 'run-argv.txt'), (Get-CamelRunArgvText -Request $runRequest),
+            (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText((Join-Path $scratch 'run-camel.sh'),
+            ((Get-CamelRunHostScript -VerifyTag $verifyTag -RemoteScratch $remoteScratch -TimeoutSeconds $RunCamelTimeoutSeconds) -replace "`r`n", "`n"),
+            (New-Object System.Text.UTF8Encoding($false)))
+    }
     $scriptFile = Join-Path $scratch 'run.sh'
     [System.IO.File]::WriteAllText($scriptFile, ($remoteScript -replace "`r`n", "`n"),
         (New-Object System.Text.UTF8Encoding($false)))
@@ -6916,6 +6991,22 @@ exit `$code
                 [void]$fetchCapture.Append($cleanLine)
                 return
             }
+            # -RunCamel sends the invocation's exit code and its two streams back on this stream: a marker for
+            # each fact, and each stream as base64 between two markers. Nothing here is printed as it
+            # arrives; the reading is printed whole, once the run has ended.
+            if ($cleanLine -match $runMarkers.Exit) { $runExit = [int]$Matches[1]; return }
+            if ($cleanLine -match $runMarkers.Timeout) { $runTimedOut = $true; return }
+            if ($cleanLine -match $runMarkers.Truncated) { $runTruncated[$Matches[1]] = [int64]$Matches[2]; return }
+            if ($cleanLine -match $runMarkers.NotRun) { $runNotRun = $Matches[1]; return }
+            if ($cleanLine -match $runMarkers.StdoutBegin) { $runCapture = New-Object System.Text.StringBuilder; $runCaptureName = 'stdout'; return }
+            if ($cleanLine -match $runMarkers.StderrBegin) { $runCapture = New-Object System.Text.StringBuilder; $runCaptureName = 'stderr'; return }
+            if ($cleanLine -match $runMarkers.StdoutEnd -or $cleanLine -match $runMarkers.StderrEnd) {
+                if ($null -ne $runCapture) { $runPayload[$runCaptureName] = $runCapture.ToString() }
+                $runCapture = $null
+                $runCaptureName = ''
+                return
+            }
+            if ($null -ne $runCapture) { [void]$runCapture.Append($cleanLine); return }
             # -Generate sends each generated file back the way the AST record travels, and names the
             # files whose own check still failed; the sync guard sends back a file the host had and
             # the reset would have replaced. All of them are collected here and written after the
@@ -7774,6 +7865,46 @@ exit `$code
         }
     }
 
+    # The `-RunCamel` reading: printed whole and written under test/results/fetched/<run>/. It is not part
+    # of the verdict, so the run's code is left as it is -- except that a reading that did not arrive
+    # (the host never ran it, or the stream ended before its markers) is a transfer's failure, exit 2.
+    if ($runRequest) {
+        if ($null -eq $runExit -or $null -ne $runNotRun) {
+            $runWhy = if ($null -ne $runNotRun) { "the host did not start it (the admission ended with ${runNotRun})" } else { 'the run''s stream ended before the invocation''s markers' }
+            Write-Host "[camel-remote] -RunCamel: no reading came back -- $runWhy"
+            if ($code -eq 0) { $code = 2 }
+        } else {
+            $runBytes = @{}
+            foreach ($runName2 in @('stdout', 'stderr')) {
+                $runText = ($runPayload[$runName2] -replace '\s', '')
+                if ($runText.Length % 4 -ne 0 -or $runText -notmatch '^[A-Za-z0-9+/]*={0,2}$') {
+                    Write-Host "[camel-remote] -RunCamel: the $runName2 did not arrive intact ($($runText.Length) chars); nothing was written"
+                    $runBytes = $null
+                    if ($code -eq 0) { $code = 2 }
+                    break
+                }
+                $runBytes[$runName2] = [System.Convert]::FromBase64String($runText)
+            }
+            if ($null -ne $runBytes) {
+                $runDir = Write-CamelRunReading -Root $Path -RunName $runName -Stdout $runBytes['stdout'] -Stderr $runBytes['stderr'] -ExitCode $runExit
+                Write-Host "[camel-remote] -RunCamel: camel $($runRequest.Argv -join ' ')"
+                Write-Host "[camel-remote] --- stdout ($($runBytes['stdout'].Length) bytes) ---"
+                $runOut = [System.Text.Encoding]::UTF8.GetString($runBytes['stdout'])
+                if ($runOut -ne '') { Write-Host $runOut.TrimEnd("`r", "`n") }
+                Write-Host "[camel-remote] --- stderr ($($runBytes['stderr'].Length) bytes) ---"
+                $runErr = [System.Text.Encoding]::UTF8.GetString($runBytes['stderr'])
+                if ($runErr -ne '') { Write-Host $runErr.TrimEnd("`r", "`n") }
+                foreach ($runCut in @($runTruncated.Keys)) {
+                    Write-Host "[camel-remote] -RunCamel: the $runCut was $($runTruncated[$runCut]) bytes and only the first $($script:CamelRunStreamCap) were brought back"
+                }
+                if ($runTimedOut) {
+                    Write-Host "[camel-remote] -RunCamel: ended after $RunCamelTimeoutSeconds s (the limit); the exit code below is timeout's, not camel's"
+                }
+                Write-Host "[camel-remote] --- exit $runExit ---"
+                Write-Host "[camel-remote] -RunCamel: the reading is in $runDir (run.stdout, run.stderr, run.exit)"
+            }
+        }
+    }
     # The generated files `-Generate` produced on the host, and any the sync guard kept from a run
     # before this one: written into this tree here, for the same reason the goldens are written after
     # the run. Written only when this run's code is 0 and no file's own check failed, so a failed
