@@ -133,7 +133,7 @@ ProfilePass::ProfilePass(
       commitCheckCounts_(commitCheckCounts), liveVersionHolders_(liveVersionHolders) {
     // What a construction that does not come through the command line keeps: the flag is set here,
     // where this pass is built. The command line's own word is read earlier, before the program
-    // compiles (`camel::execute::pipelineAsksKernelTiming`, called from
+    // compiles (`pipelineAsksKernelTiming`, called from
     // src/tools/camel-cli/main.cpp): a module's kernel map is built while the program compiles, and
     // only a flag that is already set reaches it -- this constructor runs when the pipeline builds
     // the passes, which is after the map it decides has been built. It records nothing in the
