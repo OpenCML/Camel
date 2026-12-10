@@ -6508,6 +6508,8 @@ at: (a: T, b: T) => T panic
 A declaration of this module that it exports: the fixtures of the compile layer reach a
 declaration's group through it, and one of them tags it as another module's kernel.
 
+- Example: `at::<int>(1, 2)` gives `3`
+
 #### `second`
 
 ```camel
@@ -6626,6 +6628,8 @@ the C++ add, and a declaration of the same name with a Camel body on other param
 two are one overload set (design principles 6.4), so what this module exports under the name is
 the whole set: a call that takes either declaration resolves, and the two answers are told apart
 (42 from the kernel, `body text` from the body).
+
+- Example: `overload_set(19, 23)` gives `42`
 
 <a id="this"></a>
 
