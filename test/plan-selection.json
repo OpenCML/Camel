@@ -494,9 +494,9 @@
             "plans": ["feat/modules/nn.plan.toml", "feat/modules/checkpoints.plan.toml", "feat/modules/ddpm_primitives.plan.toml"]
         },
         {
-            "comment": "Automatic differentiation. Five slow cases compare gradients against PyTorch: --tier fast runs the fast autodiff cases and filters those. `feat/opt/impl_bodies_kept` runs one case of test/cases/modules/autodiff/ (impl_bodies_kept.cml) and sits under feat/opt rather than in the mirrored directory, so it is named by ownership.",
+            "comment": "Automatic differentiation. Five slow cases compare gradients against PyTorch: --tier fast runs the fast autodiff cases and filters those. `feat/compile/rules_angle_args` runs a case of test/cases/modules/autodiff/ and sits under feat/compile rather than in the mirrored directory, so it is named by ownership.",
             "paths": ["src/stdlib/autodiff/", "test/cases/modules/autodiff/"],
-            "plans": ["feat/modules/autodiff.plan.toml", "feat/modules/autodiff_inspection.plan.toml", { "plan": "feat/compile/rules_angle_args.plan.toml", "ownCases": true }, { "plan": "feat/opt/impl_bodies_kept.plan.toml", "ownCases": true }]
+            "plans": ["feat/modules/autodiff.plan.toml", "feat/modules/autodiff_inspection.plan.toml", { "plan": "feat/compile/rules_angle_args.plan.toml", "ownCases": true }]
         },
         {
             "comment": "The showcase's first-step gradient: `feat/showcase_s2.plan.toml` reads one case under test/cases/compile/transforms/, which the directory rules mirror to feat/compile/transforms.plan.toml, and it sits beside the feat/ plans rather than in that mirrored directory, so no case path selected it and `--changed` could never reach it. `ownCases` keeps the rule from riding every edit in that directory into a plan that reads one program. This and the `feat/compile/rules_angle_args.plan.toml` entry above answer a red self-test: the two names the self-test reports are a rule missing from this file, and the runner has nothing to do with it.",

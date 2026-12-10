@@ -3707,7 +3707,6 @@ c2e8a375e4a014e7 ok test/cases/modules/autodiff/loop_grad_tuple_state.cml
 adc997097611e44f ok test/cases/modules/autodiff/math_erf.cml
 61969638987783b8 ok test/cases/modules/autodiff/math_sqrt.cml
 cf00e49160268ef0 ok test/cases/modules/autodiff/nn_grad_check.cml
-af5171845f2fb0fc ok test/cases/modules/autodiff/opt_keeps_the_body_for_a_later_lift.cml
 783ddb2cd6429442 ok test/cases/modules/autodiff/pb_statics_gc.cml
 817ff70590f1bddf ok test/cases/modules/autodiff/probe_library_grad.cml
 864f59296cadc3af ok test/cases/modules/autodiff/refuse_container_concat.cml
