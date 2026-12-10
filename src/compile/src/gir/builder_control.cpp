@@ -2699,8 +2699,87 @@ Type *Builder::iterableElements(
     return tt::as_ptr<ArrayType>(type)->firstDimensionElement();
 }
 
+// The names a repetition's body declares: a `var` of its own belongs to the round that made it, and
+// a repetition written inside the body declares its state where that repetition is -- inside this
+// body. A name bound here can be written here; a name bound anywhere else cannot.
+void Builder::reportEachRoundsWritingOutside(const GCT::node_ptr_t &gct) {
+    std::unordered_set<std::string> declared;
+    // The element a round is given is the repetition's own name, not one around it.
+    for (size_t i = 0; i < gct->eachNameCount(); ++i) {
+        declared.insert(gct->eachElementName(i));
+    }
+    const std::function<void(const GCT::node_ptr_t &)> collect = [&](const GCT::node_ptr_t &node) {
+        if (node == nullptr) {
+            return;
+        }
+        if (node->type() == GCT::NodeKind::VARI || node->type() == GCT::NodeKind::NREF) {
+            declared.insert(node->name());
+            declared.insert(moduleLevelName(node->name()));
+        }
+        for (size_t i = 0; i < node->size(); ++i) {
+            collect(node->at(i));
+        }
+    };
+    if (gct->eachCondition() != nullptr) {
+        collect(gct->eachCondition());
+    }
+    collect(gct->eachBody());
+    // The write the walk reports: the target itself, or -- a path (`v[i] = e`, `v.f = e`) -- the
+    // variable the path starts at, which is the name whose value the write changes.
+    const auto writtenNameOf = [](const GCT::node_ptr_t &assign) -> GCT::node_ptr_t {
+        GCT::node_ptr_t written = assign->assignmentTarget();
+        while (written != nullptr && written->type() != GCT::NodeKind::DREF) {
+            const bool element = written->type() == GCT::NodeKind::LINK && written->size() == 3 &&
+                                 written->at(0) != nullptr &&
+                                 written->at(0)->type() == GCT::NodeKind::DREF &&
+                                 written->at(0)->name() == "__idx__";
+            if (written->type() != GCT::NodeKind::ACCS && !element) {
+                return nullptr;
+            }
+            written = element ? written->at(1) : written->at(0);
+        }
+        return written;
+    };
+    const std::function<void(const GCT::node_ptr_t &)> walk = [&](const GCT::node_ptr_t &node) {
+        if (node == nullptr) {
+            return;
+        }
+        if (node->type() == GCT::NodeKind::ASSIGN &&
+            (node->assignmentForm() == GCT::AssignmentForm::Plain ||
+             node->assignmentForm() == GCT::AssignmentForm::Compound)) {
+            const GCT::node_ptr_t written = writtenNameOf(node);
+            if (written != nullptr && !declared.contains(written->name()) &&
+                !declared.contains(moduleLevelName(written->name()))) {
+                diags_->of(SemanticDiag::EachRoundWritesOutside)
+                    .atOrigin(node->origin())
+                    .commit(
+                        std::string(camel::core::repetitionFormName(gct->eachForm())),
+                        written->name());
+                throw BuildAbortException();
+            }
+        }
+        for (size_t i = 0; i < node->size(); ++i) {
+            walk(node->at(i));
+        }
+    };
+    if (gct->eachCondition() != nullptr) {
+        walk(gct->eachCondition());
+    }
+    walk(gct->eachBody());
+}
+
 node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     ENTER("EACH");
+    // A round has nowhere to leave a value: what it hands out is the round's own value, by
+    // position, and the rounds are not ordered among themselves (design principles 3.6). A write to
+    // a name the body does not declare would be read by the statement after the repetition whatever
+    // the other rounds did -- on a parallel back end, while they are still running. The graph it
+    // made was legal node by node and crossed the repetition's region, which a back end refuses;
+    // the report belongs where the write is written
+    // (docs/design/release/repetition/values.cn.md 3.2).
+    if (gct->eachForm() != camel::core::RepetitionForm::Comprehension) {
+        reportEachRoundsWritingOutside(gct);
+    }
     const EachCombiner combiner = eachJoinOf(gct);
     // The names the rounds are given. Several of them pair several spaces: the space is the array
     // of their tuples and each name is a field of the round's tuple (the front end wrote the space

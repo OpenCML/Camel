@@ -458,7 +458,7 @@ def read_baseline(path=None):
 
 
 # What a baseline must say about the heap it measured. A file without it was recorded under the
-# two-collector heap (V1 of internal/work/release-0-3-0/value-repr-spec.cn.md replaced it), and its
+# two-collector heap (V1 of internal/work/release-0-3-0/value-repr.cn.md replaced it), and its
 # numbers are not a reading of this tree's: `judge` says so and judges nothing.
 HEAP = "non-moving mark-sweep"
 

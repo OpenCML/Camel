@@ -4988,7 +4988,7 @@ function invalidPlan(planPath, error) {
  *   timeout_scale = 20
  *
  * No plan in the tree files one today: the one that did swept with `--gc-check poison`, and that
- * mode went with the moving heap (V1 of internal/work/release-0-3-0/value-repr-spec.cn.md). The
+ * mode went with the moving heap (V1 of internal/work/release-0-3-0/value-repr.cn.md). The
  * format is still read, and it is how a property that every program must keep is checked against
  * whatever the other plans exercise
  * later: every test of the `camel` tool is copied, whatever it expects -- a program that runs to

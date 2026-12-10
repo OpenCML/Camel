@@ -512,6 +512,7 @@ enum class SemanticDiag : uint32_t {
     ValueWhereTypeRequired          = 0x000236,
     BodyGivesNoValue                = 0x000234,
     RuntimeNotInstalled             = 0x000235,
+    EachRoundWritesOutside          = 0x00023A,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.

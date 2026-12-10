@@ -6,7 +6,7 @@ desc = """
 Minute-long soak and gigabyte-scale runs of the collector; not part of the default set.
 
 The collected heap is one non-moving mark-sweep space (V1 of
-internal/work/release-0-3-0/value-repr-spec.cn.md), so there is one collector to soak: the
+internal/work/release-0-3-0/value-repr.cn.md), so there is one collector to soak: the
 numbers below are the readings these entries were recorded against. They were taken on the
 development machine (18 threads, busy with other work) before the heap stopped moving, where the
 same entries also ran the copying young generation: gc_soak with 2,000,000 steps allocates

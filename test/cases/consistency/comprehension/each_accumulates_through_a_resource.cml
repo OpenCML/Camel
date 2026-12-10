@@ -1,0 +1,20 @@
+/**
+ * The way to accumulate from rounds that have no order among them: one indivisible access on a
+ * resource (`state::fetch_add`), which keeps the repetition an EACH. The count is the same whatever
+ * order the rounds ran in, and the value the repetition hands out is the rounds' own values.
+ */
+import state
+
+func main() sync {
+    let n = state::ref(0)
+    let xs = [1, 2, 3]
+    let kept = each for x in xs do {
+        let s = loop acc = 0 for i in 0 .. 3 do {
+            state::fetch_add(n, i * x)
+            acc + i
+        }
+        s
+    }
+    println(kept)
+    println(state::get(n))
+}

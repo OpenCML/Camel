@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-358 diagnostics: 336 errors, 22 warnings. 15 carry a machine-applicable edit, 343 say why they carry none.
+359 diagnostics: 337 errors, 22 warnings. 15 carry a machine-applicable edit, 344 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -305,6 +305,7 @@ prints one entry.
 | `0x03000235` | [SemanticDiag::RuntimeNotInstalled](#runtimenotinstalled) | Error | no |
 | `0x03000236` | [SemanticDiag::ValueWhereTypeRequired](#valuewheretyperequired) | Error | no |
 | `0x03000237` | [SemanticDiag::NondeterministicImplementationNotGranted](#nondeterministicimplementationnotgranted) | Error | no |
+| `0x0300023A` | [SemanticDiag::EachRoundWritesOutside](#eachroundwritesoutside) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -9939,6 +9940,42 @@ import { nondeterministic_sub } from test_support
 func main() sync {
     let value = nondeterministic_sub(19, 23)
     'ungranted={}'->format<value>->println
+}
+```
+
+### EachRoundWritesOutside
+
+`0x0300023A` · Error · `SemanticDiag::EachRoundWritesOutside`
+
+**Fix**
+
+None: choice: the repair is a decision only the writer can make
+
+**Message**
+
+```text
+This round assigns to '{1}', which is declared outside the body of the '{0}': the repetition has no state and its rounds are not ordered among themselves, so a round cannot write a value back into the name around it.
+```
+
+**Help**
+
+```text
+An 'each', 'find' or 'race' hands out the rounds' values by position and promises nothing about the order in which its rounds run (design principles 3.6), so a value one round wrote would be read by what follows the repetition whatever the other rounds did, and by a round on another thread while this one is still running. A 'loop for ... do' carries a value from one round to the next through its state, and a resource carries one across threads ('state::fetch_add', 'state::set').
+```
+
+**Example** (`test/cases/consistency/comprehension/err_each_writes_outside.cml`, run as `camel --diag-format short test/cases/consistency/comprehension/err_each_writes_outside.cml std::fvm`)
+
+```camel
+func main() sync {
+    var total = 0
+    let xs = [1, 2, 3]
+    each for x in xs do {
+        loop acc = 0 for i in 0 .. 3 do {
+            total = total + i * x
+            acc + i
+        }
+    }
+    println(total)
 }
 ```
 

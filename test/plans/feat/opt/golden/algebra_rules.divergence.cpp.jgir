@@ -244,7 +244,7 @@
           ],
           "id": "g1n4",
           "kind": "OPER",
-          "label": ":io/println",
+          "label": "std:io/println",
           "origin": "<ORIGIN>",
           "outputType": "void",
           "roles": [
@@ -272,7 +272,7 @@
           ],
           "id": "g1n5",
           "kind": "OPER",
-          "label": ":io/println",
+          "label": "std:io/println",
           "origin": "<ORIGIN>",
           "outputType": "void",
           "roles": [
@@ -332,7 +332,7 @@
           ],
           "id": "g1n7",
           "kind": "OPER",
-          "label": ":io/println",
+          "label": "std:io/println",
           "origin": "<ORIGIN>",
           "outputType": "void",
           "roles": [
@@ -431,7 +431,7 @@
         {
           "id": "g2n2",
           "kind": "OPER",
-          "label": ":op/add_l",
+          "label": "std:op/add_l",
           "origin": "<ORIGIN>",
           "outputType": "int",
           "roles": [],
@@ -523,7 +523,7 @@
         {
           "id": "g3n2",
           "kind": "OPER",
-          "label": ":op/mul_i",
+          "label": "std:op/mul_i",
           "origin": "<ORIGIN>",
           "outputType": "i32",
           "roles": [],
@@ -714,7 +714,7 @@
         {
           "id": "g4n5",
           "kind": "OPER",
-          "label": ":op/mul_l",
+          "label": "std:op/mul_l",
           "name": "a",
           "origin": "<ORIGIN>",
           "outputType": "int",
@@ -741,7 +741,7 @@
           ],
           "id": "g4n6",
           "kind": "OPER",
-          "label": ":io/println",
+          "label": "std:io/println",
           "origin": "<ORIGIN>",
           "outputType": "void",
           "roles": [

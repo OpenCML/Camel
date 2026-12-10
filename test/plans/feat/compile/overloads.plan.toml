@@ -316,7 +316,7 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 expect_diagnostic_line = 10
 expect_diagnostic_column = 17
-expect_output_contains = ["SemanticDiag::NoMatchingFunction", "(float)", "<:op/idx_arr>: (xs: T[], i: int) => T", "op_body_lib::pick: (s: string) => string"]
+expect_output_contains = ["SemanticDiag::NoMatchingFunction", "(float)", "<std:op/idx_arr>: (xs: T[], i: int) => T", "op_body_lib::pick: (s: string) => string"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
 timeout_ms = 8000
 

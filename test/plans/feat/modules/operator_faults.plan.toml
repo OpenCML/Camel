@@ -23,11 +23,11 @@ const byUri = new Map(ops.map((o) => [o.uri, o]))
 // compares, and a float division by zero is the IEEE division, not a fault (design principles 7.1).
 const never = []
 for (const t of ['i', 'l', 'f', 'd']) {
-  never.push(`:op/add_${t}`, `:op/sub_${t}`, `:op/mul_${t}`, `:op/neg_${t}`)
-  for (const c of ['lt', 'le', 'gt', 'ge']) never.push(`:op/${c}_${t}`)
+  never.push(`std:op/add_${t}`, `std:op/sub_${t}`, `std:op/mul_${t}`, `std:op/neg_${t}`)
+  for (const c of ['lt', 'le', 'gt', 'ge']) never.push(`std:op/${c}_${t}`)
 }
-for (const t of ['c', 'z']) never.push(`:op/add_${t}`, `:op/sub_${t}`, `:op/mul_${t}`, `:op/neg_${t}`)
-for (const t of ['f', 'd', 'c', 'z']) never.push(`:op/div_${t}`)
+for (const t of ['c', 'z']) never.push(`std:op/add_${t}`, `std:op/sub_${t}`, `std:op/mul_${t}`, `std:op/neg_${t}`)
+for (const t of ['f', 'd', 'c', 'z']) never.push(`std:op/div_${t}`)
 for (const uri of never) {
   const op = byUri.get(uri)
   assert(op, `operator ${uri} is not listed`)
@@ -47,7 +47,7 @@ for (const uri of divisor) {
 // record whose `faults` member is absent, which is the third state: not checked, so read it
 // conservatively (the `declared_traits` probes ask for that reading from the other side).
 const pow = byUri.get('std:op/pow_bf')
-assert(pow, 'operator :op/pow_bf is not listed')
+assert(pow, 'operator std:op/pow_bf is not listed')
 assert(pow.semantics === undefined, 'std:op/pow_bf declares through the trait, so it should carry no record')
 assert(JSON.stringify(byUri.get('std:op/mul_i').semantics.faults) === '[]', 'std:op/mul_i should carry the empty list')
 const undeclared = byUri.get('tensor:sum')
