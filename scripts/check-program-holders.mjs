@@ -64,6 +64,7 @@ import { fileURLToPath } from 'node:url'
 import { scanDirs, PARTS } from './lib/source-roots.mjs'
 import { parseOptions } from './lib/args.mjs'
 
+const NAME = 'check-program-holders'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 /** The directories the scan covers by default. */
@@ -422,6 +423,9 @@ for (const holder of unexplained) {
 console.log(
     `holders=${holders.length} exempt=${exempt.length} unexplained=${unexplained.length}`,
 )
+// The count a caller reads, in the one shape `scripts/guards.mjs` and the gate both parse: the
+// unexplained holders are the debt, and `holders=` above is the population it is drawn from.
+console.log(`guard-count: ${NAME} ${unexplained.length}`)
 
 // The report is the default: the numbers are a work item, not a wall. The gate is the unexplained
 // count alone -- a holder that stated a reason is a decision, and a decision is not a failure.

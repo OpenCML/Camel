@@ -924,7 +924,8 @@ if (asJson) {
         console.log(`${NAME}: ${known.length} known-outside row(s), ${newOutside.length} new one(s)`)
         console.log(`${NAME}: home exceptions: ${known.length} files / ${knownArms} places`)
         // A reading of the units a change touches is a number about those units, under a name of its
-        // own: the baseline's `guard-count:` is the whole tree's.
+        // own: the baseline's `guard-count:` is the whole tree's, and a changed reading prints no
+        // `guard-count:` line at all -- a caller that read one would take it for the tree's number.
         if (touched === null) {
             console.log(`guard-count: ${NAME} ${totals.arms}`)
             console.log(`guard-count-raw: ${NAME} ${rawTotals.arms}`)

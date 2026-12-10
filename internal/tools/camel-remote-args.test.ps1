@@ -161,7 +161,14 @@ Check 'the node-kind-switch cache is not under tmp/' ($kindCommand -notmatch 'CM
 $kindSince = Get-CamelCheckerCommand -Name 'node-kind-switch' -Spec $checkers['node-kind-switch'] -VerifyTag 'latest' -Jobs 8 -ChangedBase 'abc1234'
 Check 'node-kind-switch reads the change since the run base' ($kindSince -like '*--changed-since abc1234*') $kindSince
 Check 'node-kind-switch with no base names no ref of its own' ($kindCommand -match '--changed-since( |$)' -and $kindCommand -notmatch '{base}') $kindCommand
-Check 'node-kind-switch publishes the changed-units count, not the tree count' ($checkers['node-kind-switch'].findings -like '*guard-count-changed:*') $checkers['node-kind-switch'].findings
+# The gate builds every report-only row's expression from the checker's own `guard-count:` line, so a
+# row writes none down: an expression in the table is a second copy of a sentence the checker prints,
+# and the two drift the first time the sentence moves. A row names the line only when the count does
+# not carry the script's own name (one script that prints two counts names the second one).
+$ownExpression = @($checkers.Keys | Where-Object { $checkers[$_].reportOnly -and $checkers[$_].findings })
+Check 'no report-only row writes down how to read its checker' ($ownExpression.Count -eq 0) ($ownExpression -join ', ')
+Check 'the one row whose count is not its script name says which line it is' ($checkers['effect-facts'].guard -eq 'check-effect-facts-readings') $checkers['effect-facts'].guard
+Check 'a row whose count is its script name names no line' (-not $checkers['edge-kind-layer'].ContainsKey('guard'))
 Check 'node-kind-switch stays report-only' ($checkers['node-kind-switch'].reportOnly -eq $true)
 $kindBlock = Get-CamelCheckerBlock -Name 'node-kind-switch' -Spec $checkers['node-kind-switch'] -VerifyTag 'latest' -Jobs 8 -RemoteScratch '/tmp/s'
 Check 'the env sits after timeout in the block' ($kindBlock.Contains('timeout 2400 env CML_NODE_KIND_SWITCH_CACHE=')) $kindBlock

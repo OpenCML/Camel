@@ -4613,8 +4613,22 @@ if (mode === '--write' || mode === '--verify-doc') {
     // the list cannot grow or shrink without someone writing down which place moved.
     const mismatched = exceptionProblems(found)
     for (const problem of mismatched) console.log(problem)
+    // One sentence for the whole debt, and the number it states: the differences the two sides state
+    // and the exception-table drift are both a place where the reference and the tree disagree, so a
+    // count that named only the branch that ran first would move with the order of the branches
+    // rather than with the debt -- 1 in a run that has both, 16 in the same tree once the difference
+    // is fixed, for a debt that did not move. Every refusal below prints the same pair and so does the
+    // agreement path; the lines above name what moved, this states how much is left, and the total
+    // says in its own parentheses which two populations it added.
+    const debt = problems.length + mismatched.length
+    const debtSentence = () =>
+        `stdlib-reference: ${debt} problem(s) in all (${problems.length} difference(s) between the ` +
+        'declarations and the registered operators, ' +
+        `${mismatched.length} exception problem(s) between the run and the exception table)`
+    const countOfDebt = () => `guard-count: stdlib-reference ${debt}`
     if (problems.length > 0) {
-        console.log(`${problems.length} difference(s) between the declarations and the registered operators`)
+        console.log(debtSentence())
+        console.log(countOfDebt())
         process.exit(1)
     }
     if (mismatched.length > 0) {
@@ -4626,6 +4640,8 @@ if (mode === '--write' || mode === '--verify-doc') {
             `${mismatched.length} exception problem(s) between the run and EXCEPTIONS: a member that entered, ` +
                 'one that left, or one that carries no class -- each is named above',
         )
+        console.log(debtSentence())
+        console.log(countOfDebt())
         process.exit(1)
     }
     // What the run compared its own lists with, so a reader of a green run sees the size of the table
@@ -4657,6 +4673,8 @@ if (mode === '--write' || mode === '--verify-doc') {
         list.length > 0 ? `; ${list.length} overload(s) with types this checker cannot read are listed above` : ''
     console.log(`the declared result type agrees with the operator's own for ${resultsCompared} of them${left(unchecked)}`)
     console.log(`the declared parameter types fit what the operator takes for ${paramsCompared} of them${left(paramsUnchecked)}`)
+    console.log(debtSentence())
+    console.log(countOfDebt())
 } else {
     console.log(USAGE)
     process.exit(2)
