@@ -2037,7 +2037,7 @@ backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
 expect_output_contains = ["LAW_APPLIED {\"transform\":\"jvp\",\"function\":\"row\",\"law\":\"jvp_idx_take\",\"uri\":\"std:op/idx_take\"}", "REINTERP jvp function=row graph=", "rules=jvp_idx_take", "REINTERP jvp function=rows graph=", "REINTERP jvp function=reversed graph=", "[[4.0, 5.0, 6.0]]", "[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]", "[[0.0, 0.0, 0.0], [1.0, 2.0, 3.0]]", "[3.0, 1.0]"]
-expect_output_not_contains = ["no forward rule bound at all", "skip=rule uri=:op/idx_take"]
+expect_output_not_contains = ["no forward rule bound at all", "skip=rule uri=std:op/idx_take"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -3682,7 +3682,7 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
-expect_output_contains = ["skip=parameter-shape uri=:op/idx_arr", "needs the shape of the parameter 'xs'"]
+expect_output_contains = ["skip=parameter-shape uri=std:op/idx_arr", "needs the shape of the parameter 'xs'"]
 expect_output_not_contains = ["rule-ranks", "type parameter(s)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -3696,7 +3696,7 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
-expect_output_contains = ["skip=parameter-shape uri=:op/idx_arr", "why=the-body-of-the-loop-stopped", "needs the shape of the parameter 'xs'"]
+expect_output_contains = ["skip=parameter-shape uri=std:op/idx_arr", "why=the-body-of-the-loop-stopped", "needs the shape of the parameter 'xs'"]
 expect_output_not_contains = ["skip=state", "carries its state out of itself", "rule-ranks"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

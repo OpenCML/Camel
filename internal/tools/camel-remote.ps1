@@ -7960,8 +7960,62 @@ function Write-CamelCancelled([string]$Marker) {
 # wrote and never another one that appeared in the same checkout later. Nothing is guessed when the
 # answer is missing: a run directory that is not there, and a file that is not in it, each say so and
 # name the run.
+
+# The red cases of this run, by name, and their text. The plan's `summary.json` is already here (sent
+# back right after the plan), and its rows are the list: every red case is printed as
+# `<plan> :: <test> [<status>] -- <first failure line>` whatever the count, and the same lines are
+# written to `reds.txt` beside the summary. The text of those cases (`stdout.txt`, `stderr.txt`,
+# `output.txt`, `meta.json`, with their `<status>/<plan>/<test>/` directories) is copied out of the
+# run's kept reading on the host into `failures/` beside the summary. A run with no red prints
+# `reds: 0` and writes an empty `reds.txt`; a list that cannot be read or a copy that cannot be made
+# is said in its own line and changes no exit code.
+$redListLine = ''
+if ($summarySentBack -and $null -ne $summaryTarget -and (Test-Path -LiteralPath $summaryTarget)) {
+    $redRows = Get-CamelRedRows -SummaryPath $summaryTarget
+    $redDir = Split-Path -Parent $summaryTarget
+    if ($null -eq $redRows) {
+        Write-Host ("[camel-remote] reds: the summary at {0} has no test_timings to list the red cases from" -f $summaryTarget)
+        $redListLine = 'reds: not listed (summary has no test_timings)'
+    } else {
+        $redLines = Format-CamelRedLines -Rows $redRows
+        $redFile = Join-Path $redDir 'reds.txt'
+        [System.IO.File]::WriteAllText($redFile, ((($redLines) -join "`n") + $(if ($redLines.Count -gt 0) { "`n" } else { '' })),
+            (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host ("[camel-remote] reds: {0} red case(s) in run {1} (list: {2})" -f $redLines.Count, $runName, $redFile)
+        foreach ($redLine in $redLines) { Write-Host ("[camel-remote]   {0}" -f $redLine) }
+        $redListLine = ('reds: {0} (list: {1})' -f $redLines.Count, $redFile)
+        if ($redLines.Count -gt 0) {
+            $redBodiesDir = ''
+            try {
+                $redBodiesDir = Invoke-CamelHostQuery -SshExe $sshExe -SshHost $sshHost `
+                    -Command (New-CamelRedBodiesCommand -ReadingsRootOnHost ('$HOME/{0}/.readings' -f $cfg.hostWorkRoot) -Run $runName)
+            } catch {
+                $redBodiesDir = ''
+            }
+            if ($redBodiesDir -notlike '/*') {
+                Write-Host ("[camel-remote] reds: the host has no text of the red cases under .readings/{0}/plan, so none came back" -f $runName)
+            } else {
+                $redBodiesLocal = Join-Path $redDir 'failures'
+                if (Test-Path -LiteralPath $redBodiesLocal) { Remove-Item -LiteralPath $redBodiesLocal -Recurse -Force }
+                $redWait = Start-CamelWait -What "the text of the red cases back from the host (scp)" -Where "${sshHost}:$redBodiesDir -> $redBodiesLocal"
+                try {
+                    $redScp = & $scpExe -q -r "${sshHost}:$redBodiesDir" $redDir 2>&1
+                } finally {
+                    Stop-CamelWait $redWait
+                }
+                if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $redBodiesLocal)) {
+                    Write-Host ("[camel-remote] reds: the text of the red cases is at {0} on the host and could not be copied ({1})" -f $redBodiesDir, ($redScp | Out-String).Trim())
+                } else {
+                    $redFiles = @(Get-ChildItem -LiteralPath $redBodiesLocal -Recurse -File).Count
+                    Write-Host ("[camel-remote] reds: the text of the red cases ({0} file(s): stdout.txt, stderr.txt, output.txt, meta.json under <status>/<plan>/<test>/) is in {1}" -f $redFiles, $redBodiesLocal)
+                    $redListLine += (' text: ' + $redBodiesLocal)
+                }
+            }
+        }
+    }
+}
 if ($FromThisRun -and $FetchFile -ne '') {
-    $remoteLogRoot = '$HOME/{0}/{1}/test/results/log' -f $cfg.hostWorkRoot, $name
+    $remoteLogRoot ='$HOME/{0}/{1}/test/results/log' -f $cfg.hostWorkRoot, $name
     $readingsRoot = '$HOME/{0}/.readings' -f $cfg.hostWorkRoot
     $runPath = ''
     try {
@@ -8728,6 +8782,12 @@ if ($FromThisRun -and $FetchFile -ne '') {
     # red after the summary gave the run its own code, and this only fills in the one case the checks
     # decide on their own -- a run that was green until a deciding check came back red.
     if ($code -eq 0 -and $null -ne $checkVerdict -and @($checkVerdict.Red).Count -gt 0) { $code = 11 }
+    # Everything above is printed with Write-Host, which a redirect of this script run inside a
+    # PowerShell session (`> file`, `| Out-File`) does not carry: that file stays at 0 bytes. This one
+    # line is on the output stream, so such a redirect holds the run's verdict and where its lists are;
+    # the full console is what `*> file` (or a `powershell -File ... > file` process) captures.
+    Write-Output ("[camel-remote] result: run {0} exit {1}; {2}; the console above is Write-Host text, captured by '*> file' and not by '> file' or '| Out-File'" -f
+        $runName, $code, $(if ($redListLine -ne '') { $redListLine } else { 'reds: not listed (no plan summary came back)' }))
     exit $code
 } finally {
     # The scratch ref this run staged under goes with the run. It names no branch, nothing reads it

@@ -157,6 +157,24 @@ try {
     Check 'report-only reds alone leave the run exit 0' ((Get-CamelCheckExitCode -Code 0 -Entries @($verdictEntries[0])).Code -eq 0)
     Check 'a green run with no red rows stays exit 0' `
         ((Get-CamelCheckExitCode -Code 0 -Entries @(Get-CamelCheckEntry -Name 'x' -Exit 0)).Code -eq 0)
+
+    # 7. A run that judged no cases (-UpdateGolden) has reading_record: null. The rows are still
+    # written into the checks list, a red row stays red there, and the note says the reds have no
+    # list to go into. A zero-red run is the same shape with nothing red to say.
+    foreach ($shape in @(@{ label = 'one red'; exit = 1; sev = 'red'; st = 'fail'; reds = 1 }, @{ label = 'zero reds'; exit = 0; sev = 'green'; st = 'pass'; reds = 0 })) {
+        $nullPath = Join-Path $root ("null-record-{0}.json" -f $shape.reds)
+        [System.IO.File]::WriteAllText($nullPath, '{"generated_at":"x","reading_record":null,"checks":[]}', (New-Object System.Text.UTF8Encoding($false)))
+        $nullEntries = @([pscustomobject]@{ name = 'check-doc-links'; exit = $shape.exit; status = $shape.st; severity = $shape.sev; plan = 'check'; decides = $true; excerpt = @('x'); findings = $null })
+        $nullNote = $null
+        $threw = $false
+        try { $nullNote = Add-CamelCheckEntries -SummaryPath $nullPath -Entries $nullEntries } catch { $threw = $true }
+        Check ("a null reading_record with {0} does not throw" -f $shape.label) (-not $threw)
+        $nullDoc = Get-Content -LiteralPath $nullPath -Raw | ConvertFrom-Json
+        Check ("a null reading_record with {0}: the row is written with its severity" -f $shape.label) `
+            (@($nullDoc.checks).Count -eq 1 -and $nullDoc.checks[0].severity -eq $shape.sev)
+        Check ("a null reading_record with {0}: the note reports the red count" -f $shape.label) `
+            ($nullNote -like ("wrote 1 check reading(s) ({0} red) into *" -f $shape.reds) -and $nullNote -like '*reading_record is null*' -and $nullNote -like ("*its {0} red(s)*" -f $shape.reds))
+    }
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }

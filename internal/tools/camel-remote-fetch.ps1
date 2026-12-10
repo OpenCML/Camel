@@ -409,3 +409,66 @@ function Get-CamelFetchedKeepList {
     }
     return @($keep)
 }
+
+# The red cases of a run, by name, read out of the `summary.json` that came back. `test_timings` has
+# one row per case with `red`, `status`, `red_reason` and `first_failure`; those rows are the list, so
+# a count of reds and the names behind it are one reading. A row's reason is its first failure line
+# (or its `red_reason` word when there is no line), cut to one line. Returns an empty array when the
+# summary holds no red row, and `$null` when it cannot be read at all -- the caller says which.
+function Get-CamelRedRows {
+    [CmdletBinding()]
+    param([string]$SummaryPath)
+    if ([string]::IsNullOrWhiteSpace($SummaryPath) -or -not (Test-Path -LiteralPath $SummaryPath)) { return $null }
+    try {
+        $doc = Get-Content -LiteralPath $SummaryPath -Raw | ConvertFrom-Json
+    } catch {
+        return $null
+    }
+    if ($null -eq $doc -or -not ($doc.PSObject.Properties.Name -contains 'test_timings')) { return $null }
+    $rows = @()
+    foreach ($row in @($doc.test_timings)) {
+        if ($null -eq $row -or $row.red -ne $true) { continue }
+        $why = ''
+        if ($row.PSObject.Properties.Name -contains 'first_failure' -and $null -ne $row.first_failure) { $why = [string]$row.first_failure }
+        if ([string]::IsNullOrWhiteSpace($why) -and $row.PSObject.Properties.Name -contains 'red_reason' -and $null -ne $row.red_reason) { $why = [string]$row.red_reason }
+        $why = ($why -replace '\s+', ' ').Trim()
+        if ($why.Length -gt 240) { $why = $why.Substring(0, 237) + '...' }
+        $rows += [pscustomobject]@{ plan = [string]$row.plan; test = [string]$row.test; status = [string]$row.status; reason = $why }
+    }
+    return , $rows
+}
+
+# One line per red case, every name listed whatever the count: `<plan> :: <test> [<status>] -- <reason>`.
+function Format-CamelRedLines {
+    [CmdletBinding()]
+    param([object[]]$Rows)
+    $lines = @()
+    foreach ($row in @($Rows)) {
+        $tail = if ($row.reason -ne '') { ' -- ' + $row.reason } else { '' }
+        $lines += ('{0} :: {1} [{2}]{3}' -f $row.plan, $row.test, $row.status, $tail)
+    }
+    return , $lines
+}
+
+# The host side of "the red cases' text comes back": the plan's own copy of the run
+# (`~/<workroot>/.readings/<run id>/plan/`) holds `<status>/<plan>/<test>/{stdout,stderr,output}.txt`
+# and `meta.json` for every case that is not green (and `rerun/first|second/` for the reruns). The
+# command copies exactly those files, with their directories, into `<run id>/failures/` beside it, and
+# prints that directory when it holds a file; it prints nothing otherwise.
+function New-CamelRedBodiesCommand {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$ReadingsRootOnHost,
+        [Parameter(Mandatory = $true)][string]$Run
+    )
+    if (-not (Test-CamelRunName -Name $Run)) {
+        throw "camel-remote: '$Run' is not a plain run name"
+    }
+    $root = $ReadingsRootOnHost.TrimEnd('/')
+    $notRed = '^\./(rerun/(first|second)/)?(pass|skip|xfail|capped|notcomparable)/'
+    return 'd="' + $root + '/' + $Run + '/plan"; o="' + $root + '/' + $Run + '/failures"; ' +
+        'if [ -d "$d" ]; then rm -rf "$o"; mkdir -p "$o"; ' +
+        '(cd "$d" && find . -type f \( -name stdout.txt -o -name stderr.txt -o -name output.txt -o -name meta.json -o -name "verify_*.txt" \) ' +
+        "| grep -Ev '" + $notRed + "' | xargs -r -d '\n' cp --parents -t `"`$o`"); " +
+        'if [ -n "$(find "$o" -type f 2>/dev/null | head -n 1)" ]; then echo "$o"; fi; fi'
+}
