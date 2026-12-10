@@ -3,8 +3,9 @@
 
 /*
  * The kinds of graph fact the core computes (camel/runtime/facts.h; docs/design/op-semantics,
- * sections 10 and 11.3). All are registered by the core with the owner `core`, the first time
- * coreKinds() is asked (Context::facts() asks it), and computed on demand:
+ * sections 10 and 11.3). All are registered by the core with the owner `core`, from the kernel's
+ * analysis install entry (`camel_install_kernel_analysis()`, which calls coreKinds()), and computed
+ * on demand:
  *
  *   core.effects      Graph, (ii) the effect summary of a graph, through what it calls and the
  *                                 loops it runs (effectwalk::ofGraph). Encodable.

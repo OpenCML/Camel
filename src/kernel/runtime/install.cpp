@@ -6,6 +6,7 @@
 
 #include "camel/execute/pass_kernels.kernel.generated.h"
 #include "camel/registrations.kernel.generated.h"
+#include "camel/runtime/core_facts.h"
 #include "camel/utils/log.h"
 
 #include <atomic>
@@ -50,6 +51,12 @@ void installKernelAnalysis() {
         // silently cannot name.
         const std::size_t kinds = ::camel::registrations::kernel::installFactKinds();
         CAMEL_LOG_INFO_S("install", "runtime analysis table: {} kind(s)", kinds);
+        // The kinds the older store registers (`camel/runtime/core_facts.h`: `core.effects` and its
+        // family) are this block's too, and this entry is the one place they are registered: a name
+        // is known because this entry ran, not because a store was made, so a table read before the
+        // store exists answers with the kind instead of with its absence. Making a store registers
+        // nothing; a reader that asks for a kind id asks `coreKinds()`.
+        (void)::camel::runtime::fact::coreKinds();
     });
 }
 
