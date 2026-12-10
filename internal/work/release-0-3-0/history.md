@@ -1245,3 +1245,7 @@ C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `pre
 ## 2026-12-10T14:32+08:00 lane-misc：安排
 
 branches 加上 "lane/C-1210-701-held-graphs-rewrite"：卡片 701 的方案 1（held-graphs 见证从库里读体）在退场清单里，归本事项；原先记在 core-no-publish 的那一笔已摘掉（那不是同一个目标）。
+
+## 2026-12-10T14:51+08:00 lane-misc：交接
+
+`src/stdlib/std/profile/profile.cpp:105` 注释里那个旧名字（`camel::execute::pipelineAsksKernelTiming`）已由一条独立一笔改掉，只动注释、不涉语义；这里记一笔免得有人当它是遗留。
