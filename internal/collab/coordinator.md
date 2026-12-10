@@ -269,3 +269,15 @@ switch-gaps exit 4 (checkout held by another run; … load (min 1m) 43.65)
 一条判据要的宿主形状（"只装编译器、不装 std"）今天连上下文都建不出来：`Context::create` 要求空名的内建模块工厂（`context.cpp:489-493`），而 `camel_install_builtin()` 是空函数（`install.cpp:80`），那两个工厂由 `camel_install_std()` 装（`registrations.gen.h:41/81`）⇒ 读数是 `0x000235` 退出。
 
 **处置**：① 把三处原文与那句退出码记进卡；② **不把今天的失败钉成期望**（那样日后要翻期望，等于抬数，还会误导人说这个形状被支持）；③ 给不出读数的工具模式**撤掉**，不留"没有消费者的接口"。
+
+### 派生金标：`normalize()` 要传宿主检出的根，否则 `<ROOT>` 会退化成槽路径（12-10）
+
+用宿主实跑 stdout + 校验器自己的 `normalize()` 派生金标时，**路径归一化用的是校验器自己的 `REPO_ROOT`**。在本机跑同一个 normalizer，`REPO_ROOT` 是本地工作树，而实跑输出里的路径是**宿主检出**（`/home/<host>/camel-work/.slots/build-N/out/latest/...`）⇒ 映射不到，绝对路径原样留在金标里。
+
+**症状是延迟爆炸的红**：录成 `build-1` 的槽路径，在 `build-1` 上跑恰好被映射成 `<ROOT>` 而绿，换到 `build-2` 就红。
+
+**口径**：派生时把**宿主检出的根**传给 `normalizePathText(text, hostRepoRoot)`；派生完核一遍"金标里宿主/槽路径 0 行、`<ROOT>` 行数合理"。
+
+### 判据写"只动 `expected/**`"之前，先看期望实际写在哪个文件（12-10）
+
+一条期望可能在 `exemplar.toml` 里而不在 `expected/**` 下（`onnx_ops = "…"` 就是一例）⇒ 按字面只动 `expected/**` 会让这条判据**做不到**。**判据要按"期望实际住在哪"写**（例如"只动 `test/exemplars/<名>/**`"），并在交回里点明动了哪个文件的那一行。
