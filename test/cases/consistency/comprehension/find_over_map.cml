@@ -1,0 +1,16 @@
+/**
+ * `find for` walks the space `each` and `for` walk, and a map is one of them (design principles
+ * 3.10, 11.3): its rounds are the `(key, value)` pairs in key order, so the round the join stops at
+ * is the first pair, in that order, whose condition holds. The answer is that round's element, and
+ * null when no round's condition holds.
+ *
+ * This is the third word of the family over a map; `each` and `for` over the same map are
+ * `test/cases/consistency/comprehension/each_over_map.cml` and
+ * `test/cases/consistency/comprehension/each_vs_for_over_map.cml`, and the rounds are the same.
+ */
+func main() sync {
+    let m = [('b', 2), ('a', 1), ('c', 3)] as Map<string, int>
+    println(find for p in m if p.1 > 1 do p.0)
+    println(find for p in m if p.1 > 9 do p.0)
+    println(find for p in m if p.0 == 'c' do p.1)
+}

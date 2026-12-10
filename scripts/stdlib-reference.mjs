@@ -2566,6 +2566,61 @@ function namesOfDeclaration(entry) {
     return { with: withNames, norm: normNames }
 }
 
+// Why `registeredNames` answered null, in the words a run prints: the piece of the text it could not
+// read as a name, and which class of text that piece is. The walk takes the same steps in the same
+// order, so a text that yields two lists of names here yields none there, and the two cannot
+// disagree about which texts are read.
+function namesStop(signature) {
+    const text = (signature || '').trim()
+    const arrow = resultArrow(text)
+    if (arrow < 0) {
+        return { label: 'the rule prints no signature', detail: `the registered text \`${text}\` is not a signature at all` }
+    }
+    const head = text.slice(0, arrow)
+    let at = 0
+    if (head.startsWith('<')) {
+        const close = partnerBracket(head, 0)
+        if (close < 0) {
+            return { label: 'the rule prints no signature', detail: `the const type parameters in \`${head}\` do not close` }
+        }
+        const list = head.slice(1, close)
+        if (namesInList(list) === null) {
+            return {
+                label: 'the rule names some positions and not others',
+                detail: `the rule writes a const type parameter of \`${list}\` without a name`,
+            }
+        }
+        at = close + 1
+    }
+    while (at < head.length && /\s/.test(head[at])) at++
+    if (head[at] !== '(') {
+        // `::<T>(...)`: the const type parameters the compiler writes after the name, which the
+        // other reader (`signatureParams`) strips and this one does not.
+        return {
+            label: 'the signature opens with its const type parameters',
+            detail: `the registered text opens with \`${head.slice(at).trim()}\`, and this reader does not strip those`,
+        }
+    }
+    const close = partnerBracket(head, at)
+    if (close < 0) {
+        return { label: 'the rule prints no signature', detail: `the parameter list \`${head.slice(at)}\` does not close` }
+    }
+    const list = head.slice(at + 1, close)
+    if (namesInList(list) !== null) return null
+    // Which position it is, and whether the rule names none of them or some: a rule that writes its
+    // positions as types (a C++ operator's group, `(f32, f32)`) names none, and a rule that names a
+    // position and then describes the next one in words (`(x: T, int or bool array)`) names some.
+    // The second is the one a reader of the page has to know about, so the two are told apart.
+    const parts = splitTopLevel(list, ',') || [list]
+    const named = parts.filter((one) => parameterName(one) !== '').length
+    const first = parts.findIndex((one) => parameterName(one) === '')
+    const which = first < 0 ? `\`${list}\`` : `position ${first + 1} \`${parts[first].trim()}\``
+    return {
+        label: named === 0 ? 'the rule writes no parameter names at all' : 'the rule names some positions and not others',
+        detail: `the rule writes ${which} without a name`,
+    }
+}
+
 // ---- the result type, on both sides ----------------------------------------------------------
 //
 // A declaration states the type its call has, and the operator states its own in the signature it
@@ -3719,6 +3774,10 @@ function verifyOps() {
     // as a sentence: their counts are compared, their types are not. A bounded list of its own, so
     // a case the class labels have no name for is still named instead of being counted as agreed.
     const countsOnlyParams = []
+    // The operators whose declaration names could not be compared with the rule's, by the piece of
+    // the rule's text that stopped it. A list of its own like `countsOnlyParams`: the names half
+    // has no exception class to be a member of, and a place that is not read must still be named.
+    const namesUnchecked = []
     for (const module of MODULES.filter((m) => m.kind === 'cpp' || m.native)) {
         const registeredName = module.registered || module.name
         const file = path.relative(REPO_ROOT, sourceOf(module)).replace(/\\/g, '/')
@@ -3923,7 +3982,18 @@ function verifyOps() {
             if (ruleNames !== null) {
                 for (const entry of matching) {
                     const declared = namesOfDeclaration(entry)
-                    if (declared === null) continue
+                    if (declared === null) {
+                        // A declaration of this name writes a position without a name (`with <f>`),
+                        // so nothing at that position was compared. Named here like the other half,
+                        // not passed over: a comparison that did not happen is not agreement.
+                        namesUnchecked.push({
+                            name: entry.name,
+                            uri: op.uri,
+                            label: 'the declaration writes a parameter without a name',
+                            detail: `${entry.file}:${entry.line}: '${entry.name}' writes a position without a name`,
+                        })
+                        continue
+                    }
                     for (const [side, what] of [['with', 'with'], ['norm', 'ordinary']]) {
                         const mine = declared[side]
                         const theirs = ruleNames[side]
@@ -3937,6 +4007,21 @@ function verifyOps() {
                         }
                     }
                 }
+            } else {
+                // The rule's text does not spell its positions as names, so no declaration's names
+                // were compared with it. Which piece of the text did that is read here and named by
+                // the caller: "the names were not compared" is a reading, and leaving it out made it
+                // look like there was nothing to compare.
+                const stop = namesStop(op.signature)
+                namesUnchecked.push({
+                    name: op.name,
+                    uri: op.uri,
+                    label: stop === null ? 'the rule prints no signature' : stop.label,
+                    detail:
+                        stop === null
+                            ? `the registered text \`${op.signature}\` is not a signature at all`
+                            : `${stop.detail}: \`${op.signature}\``,
+                })
             }
             // The result type, the one part of the signature nothing compared: a declaration is
             // the reference's promise of what a call gives back, and the operator's own signature
@@ -4113,6 +4198,7 @@ function verifyOps() {
         paramsCompared,
         paramsUnchecked,
         countsOnly: countsOnlyParams,
+        names: namesUnchecked,
         found: { result: tally(unchecked), parameter: tally(paramsUnchecked) },
     }
 }
@@ -4433,8 +4519,17 @@ if (mode === '--write' || mode === '--verify-doc') {
     const resolve = (one) => (path.isAbsolute(one) ? one : path.join(REPO_ROOT, one))
     verifyMatchType(resolve(flags[1]), resolve(flags[2]))
 } else if (mode === '--verify-ops') {
-    const { problems, checked, unchecked, resultsCompared, paramsCompared, paramsUnchecked, countsOnly, found } =
-        verifyOps()
+    const {
+        problems,
+        checked,
+        unchecked,
+        resultsCompared,
+        paramsCompared,
+        paramsUnchecked,
+        countsOnly,
+        names: namesUnchecked,
+        found,
+    } = verifyOps()
     for (const problem of problems) console.log(problem)
     // The overloads whose types could not be read on one side or the other: a bounded exception,
     // named, classified and never a silent skip. A name that leaves a list (its type became
@@ -4469,6 +4564,35 @@ if (mode === '--write' || mode === '--verify-doc') {
         found.parameter,
         (one) => `${one.name} (${one.uri}): ${one.detail}`,
     )
+    // The names: the operators whose declaration names could not be compared with the rule's, named
+    // one by one instead of skipped. Every name is printed -- a truncated list of what was not read
+    // is the same silence in shorter form -- with the piece of the rule's text that stopped each one,
+    // because the name of a place this checker did not read is the only thing that makes it a
+    // reading rather than a gap.
+    if (namesUnchecked.length > 0) {
+        const unique = (list) => list.map((one) => one.name).filter((name, i, all) => all.indexOf(name) === i)
+        const byLabel = new Map()
+        for (const one of namesUnchecked) {
+            if (!byLabel.has(one.label)) byLabel.set(one.label, [])
+            byLabel.get(one.label).push(one)
+        }
+        const names = unique(namesUnchecked)
+        const stops = [...byLabel.values()].reduce((count, list) => count + unique(list).length, 0)
+        console.log(
+            `the parameter names were not compared for ${names.length} operator(s) -- a position the rule writes ` +
+                `without a name, a signature it does not print, or const type parameters this reader does not strip: ` +
+                `${names.join(', ')}`,
+        )
+        // The classes below count stops, not names, and the total is printed with them so the two can
+        // be read against each other without leaving the output: one name may have several registered
+        // signatures, and two of them may stop at different pieces.
+        console.log(
+            `    the stops, by the piece that made each one: ${stops} (a name that stops at more than one piece is counted once per piece)`,
+        )
+        for (const label of [...byLabel.keys()].sort()) {
+            console.log(`    ${label}: ${unique(byLabel.get(label)).length}`)
+        }
+    }
     // The operators whose position count the machine states and whose signature spells a position as
     // a sentence: the count is the one the machine registers (the text's own commas are not
     // positions) and the types are not read. A reading of its own, not an exception class: it says

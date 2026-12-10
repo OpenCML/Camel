@@ -659,6 +659,38 @@ expect_stdout_exact = "€\nnull\n€\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
+
+# A map is a space the three words share, and `find` and `race` are the two that read one answer out
+# of it. `each` over a map is `each.over_map`, and what `for` walks is `each.and_for.over_map`: the
+# rounds of an entry here are those rounds, read by the join that stops early.
+[[tests]]
+name = "find.over_map"
+desc = "`find for p in m` walks the pairs of a map in key order and answers the element of the first round whose condition holds, null when none does: the keys are read in the map's own order, so the answer does not depend on which round the scheduler starts first. The four back ends give the same three answers."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_over_map.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "b\nnull\n3\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "race.over_map"
+desc = "`race for p in m` walks the same pairs and answers the round that hands out a non-null value: a round that hands out `null` did not answer, so a map where exactly one round answers has one answer on every back end. The value is that round's, and null when no round answers."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_over_map.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "c\nnull\n1\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
 [[tests]]
 name = "each.imported_stream_for_walks"
 desc = "`for` over a type imported from another module: the import brings the module's `operator for` into this program's overloads (design principles 10.1), the space is the stream it answers, and the rounds are 2, 3, 4 -- printed as 234 -- with a second loop starting the generator over and counting 3. The same reading the single-module case records, now across an import: what is new here is that the resolution crosses a module boundary. The EACH over the same space is not asserted yet -- it walks a stream too, and that form lands with the stream core."
