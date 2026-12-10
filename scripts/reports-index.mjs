@@ -12,7 +12,7 @@
  * is listed in the format section with the reason, and a page with an older name gets its own section,
  * so the sections together name every file in the directory exactly once.
  *
- * Its `--check` is what the merge runs when a batch brings a page into internal/reports/
+ * Its `--check` is what the merge runs when a batch brings a page into the reports directory
  * (scripts/generated-files.json), and what `-Check` runs on a lane. Two runs over the same directory
  * write the same bytes, which is how a run that changes nothing is recognised.
  *

@@ -1432,7 +1432,7 @@ $checkers = [ordered]@{
     'diagnostics-catalog' = @{ script = 'scripts/diagnostics-catalog.mjs'; args = @('--check'); compiler = $false }
     'camel-for-ai'        = @{ script = 'scripts/camel-for-ai.mjs'; args = @('--check'); compiler = $false }
     'check-doc-links'     = @{ script = 'scripts/check-doc-links.mjs'; args = @('--citations'); compiler = $false }
-    # The reports index is a generated page: a page added to internal/reports/ without it is refused by
+    # The reports index is a generated page: a page added to the reports directory without it is refused by
     # the merge (scripts/generated-files.json), so a lane reads the same check before it hands back.
     'reports-index'       = @{ script = 'scripts/reports-index.mjs'; args = @('--check'); compiler = $false }
     # The include layering: the grouped list of upward edges and its guard-count line, the same reading
