@@ -1,0 +1,11 @@
+// A subscript that writes an element names the axis it writes the same way a read does: the axis
+// is counted from the first dimension. Here the value has one dimension and the subscript writes
+// axis 1, which it does not have, so the write is refused where it is built. The refusal leaves
+// the written place without an element type, so the assignment after it has nothing to resolve
+// against and is reported too; the pin is the first report, which is the one a read of the same
+// subscript gets.
+func main() => int sync {
+    var xs = [1.0, 2.0, 3.0]
+    xs[[1], 0] = 2.0
+    return 0
+}

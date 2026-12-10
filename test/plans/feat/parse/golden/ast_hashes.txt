@@ -1256,6 +1256,7 @@ f3c66e1f7063f375 ok test/cases/compile/gir/sync_ctrl_dedup.cml
 731b83959ee0edb1 ok test/cases/compile/index_axis/axis_one_too_far.cml
 29fccc209bb0d7a9 ok test/cases/compile/index_axis/legal_reads.cml
 c80157a23e7c4146 ok test/cases/compile/index_axis/t317_axis_read.cml
+d87ec559e44fe0b5 ok test/cases/compile/index_axis/write_axis_one_too_far.cml
 8673266bc0714390 ok test/cases/compile/lambda_inference/arity.cml
 56a9cd3a0c456b01 ok test/cases/compile/lambda_inference/array_filter.cml
 53e0dcf9fd3a0f8d ok test/cases/compile/lambda_inference/array_form.cml
