@@ -46,7 +46,7 @@ desc = "A program reads the graph of its own function after `std::cxx::cse` ran 
 case = "../../../cases/modules/pass_as_value/cse_call_cli.cml"
 args = ["${case}", "std::cxx::cse", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
+expect_stdout_exact = "subject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
 
 [[tests]]
 name = "value.reads_the_pass_graph_from_the_command_line_fvm"
@@ -54,7 +54,7 @@ desc = "The command-line route on `std::fvm`: the same program, the same word, a
 case = "../../../cases/modules/pass_as_value/cse_call_cli.cml"
 args = ["${case}", "std::cxx::cse", "std::fvm"]
 expect_exit = 0
-expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
+expect_stdout_exact = "subject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
 
 [[tests]]
 name = "value.reads_the_pass_graph_from_the_command_line_jit"
@@ -71,7 +71,7 @@ desc = "The program applies the pass itself (`let f = std::cxx::cse`, `f(subject
 case = "../../../cases/modules/pass_as_value/cse_call.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
+expect_stdout_exact = "subject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
 
 [[tests]]
 name = "value.program_call_fvm"
@@ -79,7 +79,7 @@ desc = "The same program call on `std::fvm`: the back end does not change the gr
 case = "../../../cases/modules/pass_as_value/cse_call.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
-expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
+expect_stdout_exact = "subject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
 
 [[tests]]
 name = "value.program_call_jit"
@@ -96,7 +96,7 @@ desc = "The program calls `std::cxx::cse` on a function value after 10k allocati
 case = "../../../cases/modules/pass_as_value/churn.cse_after_allocations.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "10000\nsubject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
+expect_stdout_exact = "10000\nsubject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
 expect_output_not_contains = ["Invariant Violation", "internal error", "that type has no aggregate layout"]
 
 # Writing a module's pass name loads that module (docs/cli.cn.md, "写出遍的名字就会加载模块"): the
@@ -140,7 +140,7 @@ desc = "`std::opt` is taken as a value and called: the pass is applied to the fu
 case = "../../../cases/modules/pass_as_value/take_opt_two_segments.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n\n:op/mul_l\n"
+expect_stdout_exact = "subject\n\n\nstd:op/add_l\nstd:op/mul_l\n\nstd:op/mul_l\n"
 expect_output_not_contains = ["not exported", "is declared as imported", "PassInternalError"]
 
 # The same pass, the other route: an import brings the name by name and the bare name is the value
@@ -152,7 +152,7 @@ desc = "`import { opt } from std` brings the pass by name: the bare `opt` is the
 case = "../../../cases/modules/pass_as_value/take_opt_by_named_import.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n\n:op/mul_l\n"
+expect_stdout_exact = "subject\n\n\nstd:op/add_l\nstd:op/mul_l\n\nstd:op/mul_l\n"
 expect_output_not_contains = ["not exported", "is declared as imported", "PassInternalError"]
 
 [[tests]]
