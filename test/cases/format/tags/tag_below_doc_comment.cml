@@ -5,7 +5,7 @@
 /// the declaration). The formatter keeps it, and the reference reader reads the description
 /// through the tag, because the tag belongs to the declaration the comment describes.
 /// @example add(19, 23)    // 42
-#op(':op/add_l')
+#op('std:op/add_l')
 func add_kernel(a: int, b: int) => int
 
 /// The sum, documented above its tag.
@@ -16,7 +16,7 @@ export func add(a: int, b: int) => int {
 
 /// The difference, documented above its tag, with a blank line between the comment and the tag.
 
-#op(':op/sub_l')
+#op('std:op/sub_l')
 func sub_kernel(a: int, b: int) => int
 
 /// The difference, documented above its tag, with a blank line between the tag and the declaration.
