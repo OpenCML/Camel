@@ -1,0 +1,11 @@
+import { multiply, sum } from tensor
+
+// An operator group is exported under the name a program writes it with: `multiply` is the array
+// product's own name, and the sign `*` is the spelling it also answers. Importing the name makes
+// `multiply(x, w)` the call `x * w` is, so the two answers are one value.
+func main() sync {
+    let x: f32[3] = [1.0, 2.0, 3.0]
+    let w: f32[3] = [4.0, 5.0, 6.0]
+    println(sum(multiply(x, w)))
+    println(sum(x * w))
+}

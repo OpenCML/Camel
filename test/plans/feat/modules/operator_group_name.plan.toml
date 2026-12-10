@@ -1,0 +1,40 @@
+id = "modules.operator_group_name"
+order = 397
+tier = "fast"
+tags = ["feat", "modules", "tensor"]
+
+# A module exports its operator groups under the names a program writes them with. `multiply` is the
+# array product's own name; `*` is the spelling it also answers. The two entries below are the two
+# halves of one fact: the name is a call the import brings, and it is nothing without the import.
+
+[[tests]]
+name = "multiply_is_a_name"
+desc = "An operator group imported by its own name is a callable name, and a call of it answers what its spelling answers."
+kind = "behavior"
+case = "../../../cases/modules/tensor/multiply_is_a_name.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
+  assert(lines.length === 2, 'expected the two answers, one per line: ' + input.normalized.stdout)
+  assert(lines[0] === lines[1], 'the call by name and the call by sign answered differently: ' + lines.join(' | '))
+  assert(lines[0] === '32.0', 'the product summed to ' + lines[0] + ', not 32.0')
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "multiply_without_import"
+desc = "The product's name is the module's: without the import, a call by that name is an unresolved reference."
+kind = "negative"
+case = "../../../cases/modules/tensor/multiply_without_import.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UnresolvedReference"
+expect_diagnostic_line = 9
+expect_diagnostic_column = 17
+expect_stderr_contains = ["Unresolved reference: 'multiply'"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000

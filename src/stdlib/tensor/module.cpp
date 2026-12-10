@@ -172,6 +172,25 @@ TensorModule::TensorModule(context_ptr_t ctx) : BuiltinModule("tensor", ctx) {
         if (group->name().starts_with("__") || isScalarConversion(group->name())) {
             exportDefaultImportRef(group->name());
         }
+        // A group named with a sign (`__mul__`) is a name no program writes, and the operator
+        // behind it has a name of its own -- the definition's `name` (`multiply`, `add`): that is
+        // the name a program writes, so the same group is exported under it too. The group is the
+        // one object above, so its own name, its registration and the call shape the printer writes
+        // stay the sign's; what this adds is a name beside it (`import { multiply } from tensor`,
+        // `multiply(x, w)` answering as `x * w` does, a law's left side written as the call). A
+        // sign with more than one operator behind it (`__idx__`, the subscript forms) has no one
+        // name of its own, and a name the definition already exports (`matmul`) is a group already.
+        if (group->name().starts_with("__") && group->resolvers().size() == 1) {
+            const auto *definition = OpRegistry::instance().find(group->resolvers().front().first);
+            if (definition != nullptr && !definition->name.empty() &&
+                !isDeclaredOperator(definition->name) &&
+                std::find(
+                    definition->exports.begin(),
+                    definition->exports.end(),
+                    definition->name) == definition->exports.end()) {
+                exportEntity(Reference(std::string(definition->name)), group);
+            }
+        }
     }
 }
 
