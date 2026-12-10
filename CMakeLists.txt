@@ -443,6 +443,22 @@ endif()
 # pass 'test::...'` rather than with a sentence about a missing module.
 add_subdirectory(test/passes/test)
 
+# The test channel's second kind: a module a test imports that no install carries. Its declarations
+# and its C++ kernels are one module, built by the same `add_camel_module` as a library's (its
+# declaration module `test/passes/impl_body.cml` is read exactly as `src/stdlib/array.cml` is), and
+# `TEST_ONLY` is the one difference: the target stays out of the `.cmo` manifest below and out of
+# CAMEL_ALL_MODULES, and its `.cmo` and `.cml` land together in `build/test-modules`, the one
+# directory test/tools/run-tests.mjs puts on `CAMEL_PACKAGES`.
+#
+# It is here for the judgement on the body of an `#impl` function
+# (`RuntimeDiag::ImplBodyBeyondDeclaration`): the body a case reads it on writes `console`, which no
+# released module may carry, and a case program cannot declare that body itself -- a body must be in
+# the module that declares the operator it implements. The module whose body is within its declaration
+# is a second one (`test/passes/impl_body_ok`): the judgement is on every body of the module it loads,
+# so the control cannot share the module with the body it is the control of.
+add_subdirectory(test/passes/impl_body)
+add_subdirectory(test/passes/impl_body_ok)
+
 # The module a protocol-registration case imports (`test/plans/feat/modules/dup_protocol.plan.toml`):
 # it registers a protocol another module owns, which the executor manager refuses in every build.
 # It is here for the same reasons as the test channel above -- not in CAMEL_ALL_MODULES, a module
