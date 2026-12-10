@@ -17,6 +17,11 @@
  *     a field with a format specifier and one pattern mixing `{}` with `{1}` are refused, while
  *     an escaped `{{` is accepted.
  *
+ * Every row this file writes says which stage owns the rule it reports, the eighth column of the
+ * registry: `internal` for the registry's own numbering and report text, whose owner is the
+ * compiler's declaration state rather than a compile stage, and `gir` for the name that is already
+ * declared and for the plain new row, matching the rows they are modelled on.
+ *
  * Usage: node registry_proof.mjs
  */
 
@@ -28,7 +33,9 @@ import { spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const ROOT = path.resolve(HERE, '..', '..', '..')
+// This file sits four levels below the repository root (`test/cases/compile/diag_catalog`), so the
+// root -- and with it the generator the fixture runs -- is four directories up.
+const ROOT = path.resolve(HERE, '..', '..', '..', '..')
 const GENERATOR = path.join(ROOT, 'scripts', 'diagnostics-catalog.mjs')
 const SECTIONS = ['internal', 'lexical', 'syntax', 'semantic', 'runtime']
 
@@ -127,7 +134,7 @@ function expectFailure(label, mode, needle) {
 // 2. A number used twice fails, and --write does not quietly move it.
 {
     const { root } = expectFailure('duplicate-number', {
-        line: 'semantic\tDuplicateNumberProbe\t0x000001\terror\tA duplicate.\tRemove it.\tnone: choice: the writer decides',
+        line: 'semantic\tDuplicateNumberProbe\t0x000001\terror\tA duplicate.\tRemove it.\tnone: choice: the writer decides\tinternal',
         mode: '--check',
     }, 'have the same value')
     const before = fs.readFileSync(headerPath(root), 'utf8')
@@ -139,13 +146,13 @@ function expectFailure(label, mode, needle) {
 
 // 3. A number in the wrong range fails.
 expectFailure('out-of-range', {
-    line: 'semantic\tOutOfRangeProbe\t0x100001\terror\tA number from the warning band.\tRemove it.\tnone: choice: the writer decides',
+    line: 'semantic\tOutOfRangeProbe\t0x100001\terror\tA number from the warning band.\tRemove it.\tnone: choice: the writer decides\tinternal',
     mode: '--check',
 }, 'is outside the error range')
 
 // 4. A name that already exists fails.
 expectFailure('duplicate-name', {
-    line: 'semantic\tRedeclaration\t\terror\tA second declaration of one name.\tRemove it.\tnone: choice: the writer decides',
+    line: 'semantic\tRedeclaration\t\terror\tA second declaration of one name.\tRemove it.\tnone: choice: the writer decides\tgir',
     mode: '--check',
 }, 'is already declared')
 
@@ -185,25 +192,26 @@ expectFailure('duplicate-name', {
     const result = run(root, '--check')
     check('fix-column-missing: exits 1', result.status === 1, `exit ${result.status}`)
     check(
-        'fix-column-missing: names the seven fields',
-        result.stdout.includes('message, help and fix separated by tabs'),
+        'fix-column-missing: names the fields it expects, and how many it found',
+        result.stdout.includes('message, help, fix and (optional) stage separated by tabs') &&
+            result.stdout.includes('(6 field(s))'),
         result.stdout + result.stderr
     )
 }
 expectFailure('fix-column-word', {
-    line: 'semantic\tFixWordProbe\t\terror\tOne appended line.\tNothing else.\tmaybe',
+    line: 'semantic\tFixWordProbe\t\terror\tOne appended line.\tNothing else.\tmaybe\tinternal',
     mode: '--check',
 }, "write 'edit' or 'none: <cause>'")
 
 expectFailure('fix-cause-unknown', {
-    line: 'semantic\tFixCauseProbe\t\terror\tOne appended line.\tNothing else.\tnone: because',
+    line: 'semantic\tFixCauseProbe\t\terror\tOne appended line.\tNothing else.\tnone: because\tinternal',
     mode: '--check',
 }, "is not a reason for having no edit")
 
 //     An edit tells a tool the text to write, and a report that does that without telling the
 //     reader is refused: the two belong to the same declaration.
 expectFailure('fix-edit-without-help', {
-    line: 'semantic\tFixNoHelpProbe\t\terror\tOne appended line.\t\tedit',
+    line: 'semantic\tFixNoHelpProbe\t\terror\tOne appended line.\t\tedit\tinternal',
     mode: '--check',
 }, 'declares \'edit\' and has no help')
 
@@ -211,27 +219,27 @@ expectFailure('fix-edit-without-help', {
 //     report is rendered, and a pattern that breaks its rules throws there, when the position a
 //     program needed is already lost: the registry is where it is caught instead.
 expectFailure('brace-literal', {
-    line: 'semantic\tBraceLiteralProbe\t\terror\tWrite it as enum { A }.\tNothing else.\tnone: choice: the writer decides',
+    line: 'semantic\tBraceLiteralProbe\t\terror\tWrite it as enum { A }.\tNothing else.\tnone: choice: the writer decides\tinternal',
     mode: '--check',
 }, 'message has a malformed field')
 
 expectFailure('brace-unmatched', {
-    line: 'semantic\tBraceUnmatchedProbe\t\terror\tA brace at the very end {\tNothing else.\tnone: choice: the writer decides',
+    line: 'semantic\tBraceUnmatchedProbe\t\terror\tA brace at the very end {\tNothing else.\tnone: choice: the writer decides\tinternal',
     mode: '--check',
 }, "message has an unmatched '{'")
 
 expectFailure('brace-specifier', {
-    line: 'semantic\tBraceSpecifierProbe\t\terror\tA field with a specifier {0:d}.\tNothing else.\tnone: choice: the writer decides',
+    line: 'semantic\tBraceSpecifierProbe\t\terror\tA field with a specifier {0:d}.\tNothing else.\tnone: choice: the writer decides\tinternal',
     mode: '--check',
 }, 'has a format specifier')
 
 expectFailure('brace-mixed', {
-    line: 'semantic\tBraceMixedProbe\t\terror\tOne pattern mixes {} and {1}.\tNothing else.\tnone: choice: the writer decides',
+    line: 'semantic\tBraceMixedProbe\t\terror\tOne pattern mixes {} and {1}.\tNothing else.\tnone: choice: the writer decides\tinternal',
     mode: '--check',
 }, 'mixes {} and {N} fields')
 
 expectFailure('brace-help', {
-    line: 'semantic\tBraceHelpProbe\t\terror\tOne appended line.\tThe help writes { A }.\tnone: choice: the writer decides',
+    line: 'semantic\tBraceHelpProbe\t\terror\tOne appended line.\tThe help writes { A }.\tnone: choice: the writer decides\tinternal',
     mode: '--check',
 }, 'help has a malformed field')
 
@@ -241,7 +249,7 @@ expectFailure('brace-help', {
     const root = fresh('brace-escaped')
     append(
         root,
-        'semantic\tBraceEscapedProbe\t\terror\tWrite it as {{ A }} and read {0}.\tNothing else.\tnone: choice: the writer decides'
+        'semantic\tBraceEscapedProbe\t\terror\tWrite it as {{ A }} and read {0}.\tNothing else.\tnone: choice: the writer decides\tinternal'
     )
     const write = run(root, '--write')
     check('brace-escaped: the escaped brace is accepted', write.status === 0, write.stdout + write.stderr)
@@ -271,7 +279,7 @@ expectFailure('brace-help', {
     }
     for (const [k, v] of hashTree()) beforeHash.set(k, v)
     const expected = Math.max(...[...beforeCodes.values()].filter((code) => code < 0x100000)) + 1
-    append(root, 'semantic\tOneLineProbe\t\terror\tOne appended line.\tNothing else.\tnone: choice: the writer decides')
+    append(root, 'semantic\tOneLineProbe\t\terror\tOne appended line.\tNothing else.\tnone: choice: the writer decides\tgir')
     const result = run(root, '--write')
     check('one-line: write exits 0', result.status === 0, result.stdout + result.stderr)
 
