@@ -640,3 +640,8 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 ## 一条量具形状的确认（`594` 的验收）
 
 `guard-count` **不是** `-Check` 名字表里的名字；合并位改用它表里有的三条点名跑（`effect-facts`/`node-kind-switch`/`program-holders`），读到各自的自印行 `guard-count: … 0`、`…-readings 6`、`… 0`（raw 也 0）、`… 14` —— **没有一条从 0 变非 0**，且三条都标 `report only / does not decide the run`。这正是 `594` 要的形状：报告行读 checker 自己的 `guard-count:` 行，而不是转抄句子。
+## 一次自己造成的写坏（15:57，已复原）
+
+用 PowerShell 批量改 `internal/backlog.md` 的几行时写成 `$l=[IO.File]::ReadAllLines(...)` 再 `$L = New-Object ArrayList`，然后 `foreach($x in $l)` —— **PowerShell 变量名不分大小写，`$l` 与 `$L` 是同一个变量**，于是遍历的是一个刚建好的空表，脚本把整份文件写成了 3 行。发现后：`git checkout <上一个提交> -- internal/backlog.md` 复原 5546 行；随后 `git reset --mixed <上一个提交>` 把这条坏提交从本地历史里摘掉（**文档枝未推远端，可以摘；已推的一律作新提交撤**），再改名变量重做，写成 5549 行、`porcelain 0`。
+
+⇒ 记两条：① **PowerShell 变量不分大小写**，同一作用域里 `$l`/`$L`、`$args`/`$Args` 都会互相覆盖；② 批量改长文件前先打印"读了多少行、要写多少行"，对不上就停 —— 这次的教训不是"小心"，是**没有先做那个对照**。
