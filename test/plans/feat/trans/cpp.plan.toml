@@ -846,3 +846,21 @@ expect_stdout_contains = ["rt::println(", "rt::print(", "rt::debugPrint("]
 expect_output_not_contains = ["TranslationRefused"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+# The three Points a `map` over a range builds are the three the index makes. The translation of
+# this program carries a hoisted `lit::array` constant of three `{ x: 0, y: 0 }` Points that nothing
+# reads -- the array is built at run time by the map over `rt::makeRange<Range>(0, 3, 1)` -- so the
+# emitted program's output alone never proved the values; this entry reads them, on every back end,
+# and the agreement clause is what says the three agree while all four print the same three.
+[[tests]]
+name = "named_structs_map_values"
+desc = "`(0 .. 3)->map<func (i: int) => Point { x: i, y: 10 - i }>` builds three Points; the array prints `[{ x: 0, y: 10 }, { x: 1, y: 9 }, { x: 2, y: 8 }]` on every back end, which is the reading the emitted program's hoisted constant never showed."
+kind = "behavior"
+case = "../../../cases/trans/cpp/named_structs.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["{ x: 0, y: 10 }", "{ x: 1, y: 9 }", "{ x: 2, y: 8 }"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
