@@ -2294,7 +2294,16 @@ async function runWorker(flags) {
             durations_on: `record/promotion-${promotion}-${tip.slice(0, 12)}`,
             next_promotion_compares_against: `${config.reports}/${redsName}`,
             ...(newReds.length ? { new_red_names: newReds.map(display), merges_in_range: merges } : {}),
-            ...(willPublish ? { pushed_as: config.develop, develop_before: developBefore, pushed_develop_sha: tip } : {}),
+            ...(willPublish
+                ? publishRecordFields({
+                      config,
+                      tip,
+                      developBefore,
+                      cardsReadAt: tip,
+                      cardJudgement: { read_at: tip, known_by_card: knownByCard, unowned: newReds.map(display) },
+                      publishedBy: 'promote.mjs start --publish, after the measurement',
+                  })
+                : {}),
         }
         fs.writeFileSync(path.join(out, recordName), JSON.stringify(record, null, 2) + '\n')
         updateJob(dir, { files: [redsName, durationsName, recordName].map((name) => path.join(out, name)) })
@@ -2719,9 +2728,16 @@ async function publishLater(flags) {
         let cardsReadAt = null
         let publishCardJudgement = null
         let cardsError = null
-        if (measuredNew.length > 0) {
+        // Read even when the measurement found no new red: the record then still says which card table
+        // the publish stood on, with an empty judgement, rather than a null nobody can check.
+        {
             const read = cardsAtPublish(config, repo, dir)
-            if (read.error) cardsError = read.error
+            // A table that cannot be read refuses only a publish that needed it: with no new red there is
+            // nothing for a card to answer, and the record says the read failed instead.
+            if (read.error) {
+                if (measuredNew.length > 0) cardsError = read.error
+                else publishCardJudgement = { read_error: read.error }
+            }
             else {
                 cardsReadAt = read.sha
                 const caseRunner = await import('../test/tools/run-tests.mjs')
@@ -2795,10 +2811,9 @@ async function publishLater(flags) {
         } else {
             const out = path.dirname(recordPath)
             const names = job.files.map((file) => path.basename(file))
-            // What `start --publish` writes into the record at the same point.
             fs.writeFileSync(
                 recordPath,
-                JSON.stringify({ ...record, cards_read_at: cardsReadAt, cards_at_publish: publishCardJudgement, pushed_as: config.develop, develop_before: developBefore, pushed_develop_sha: tip, published_by: 'promote.mjs publish, after the measurement' }, null, 2) + '\n',
+                JSON.stringify({ ...record, ...publishRecordFields({ config, tip, developBefore, cardsReadAt, cardJudgement: publishCardJudgement, publishedBy: 'promote.mjs publish, after the measurement' }) }, null, 2) + '\n',
             )
             const children = new Children(dir)
             const values = { worktree: job.paths.tree, tip, jobs: config.jobs, repo, remote: config.remote, develop: config.develop, sha: tip }
@@ -2865,6 +2880,23 @@ function promotionCardRows(repo, tip, dir, reports) {
     for (const why of refused) appendLog(dir, `[card] ${file} refused: ${why}`)
     appendLog(dir, `[card] the card table read at ${String(tip).slice(0, 12)}: ${reports}/${file}, ${rows.length} statement(s)`)
     return rows
+}
+
+/**
+ * The fields a record gains when its tip is published, the same set from `start --publish` and from
+ * `publish`: where develop was and where it went, which card table the publish went by and what it
+ * judged from it (`cardsReadAt` and `cardJudgement` are null when no red needed a card), and which
+ * entry point published.
+ */
+function publishRecordFields({ config, tip, developBefore, cardsReadAt, cardJudgement, publishedBy }) {
+    return {
+        cards_read_at: cardsReadAt,
+        cards_at_publish: cardJudgement,
+        pushed_as: config.develop,
+        develop_before: developBefore,
+        pushed_develop_sha: tip,
+        published_by: publishedBy,
+    }
 }
 
 /**

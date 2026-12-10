@@ -142,6 +142,19 @@ check('rows are ordered by stage', all.rows.map((r) => r.stage).join() === ['讨
     check('a git that fails while reading is an error, not a missing file', await rejects(() => items.gitSource(failing, 'origin/integration').read('work', 'item.toml')))
 }
 
+{
+    // A branch listed and then deleted before it is read: the refs map still names it, the repository
+    // no longer has it.
+    const refs = new Map([['lane/vanished', 'refs/heads/lane/vanished']])
+    const targets = await items.loadTargets(git, lines)
+    const item = { id: 'vanished', title: 't', stage: '开发', owner: 'o', since: null, sinceText: null, history: '', branches: ['lane/vanished'] }
+    let row = null
+    try {
+        row = await items.evaluate(git, item, refs, targets, NOW)
+    } catch {}
+    check('a branch deleted between listing and reading is not found, not an error', row?.branches[0]?.found === false, JSON.stringify(row?.branches))
+}
+
 const orphans = await items.orphanBranches(git, all, lines)
 check('branches no item claims are the orphans', orphans.join() === 'dm/stray-two,lane/stray', orphans.join())
 
