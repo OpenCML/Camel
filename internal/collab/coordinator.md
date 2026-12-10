@@ -315,3 +315,19 @@ switch-gaps exit 4 (checkout held by another run; … load (min 1m) 43.65)
 同一份 dump 的旁证：29 个节点里 **23 带 origin**（OPER 11 / DATA 7 / FUNC 3 / BRCH 1 / PORT 1），**6 不带**（EXIT 3 / ARGS 1 / CALL 1 / GATE 1）——不带的全是上表种类，**没有一个是源码写出来的调用**。
 
 口径：**源码里写出来的节点必须带 `origin`**（诊断与"故障报在调用点"靠它），**建图自己合成的可以没有**。
+
+### 脚手架长得像功能（12-10，两次派工被自己的读数推翻）
+
+规格写“S2 删”的那几样，在树上**长得像功能**：有诊断名（`StreamConsumedTwice`、`YieldRequiresStreamHead`）、有端口组、有十几条全绿的用例。于是两次派工都把它们当成“还没接上的活”去补：
+
+1. `S0`：卡面写“删线性检查与 tee” ⇒ 第一条 `git grep` 就是 0，`0cf0730995` 早在尖上（规格 `:13` 自己写着“已合入”）。
+2. `S1`/`S2a`：卡面写“把 nvm 走法做成可挂起的对象” ⇒ 结构四条全在（`nodevm.h:38-52`、`frame.h:685/:710`、两条断言）；再往下，“缺的三件”（`#op` 声明、内建算子组、`PortGroup::Local`）**正是规格 `:87`/`:297` 要删的脚手架**——`setLocalPort` 全树 3 处无生产者、`src/compile`+`src/parse` 里 `PortGroup|localPort` = 0、`#op(` 236 条里没有 `std:op/yield`。**补它就是给即将拆掉的东西接线。**
+
+⇒ 三条：
+- **卡面的“现状”是待核断言**，不是事实；动手前先 `git grep` + `merge-base --is-ancestor` 核一遍“它是不是已经在尖上”。
+- **“缺什么”有两种：没写完**（要补）与**按设计该删**（要拆）。分辨方法是读规格那一节的**标题**（`（S2 删）` 这类字样），不是读代码的形状。
+- **“登记/接线上了”不是读数**：`yieldOperatorId()` 从空变非空、`#op` 多一条声明，都不会让任何一图走那条路 ⇒ 判据必须是“有东西真的走了那条路”，且能给出正对照。
+
+### `work.mjs` 的事项 id 只收小写字母、数字、连字符（12-10）
+
+`node scripts/work.mjs new C-1210-797 "…"` 被拒：`id 'C-1210-797' may only hold lowercase letters, digits and single hyphens`。→ **事项走文档树的 slug**（`release-0-3-0` 这种），**车道分支仍用 `C-1210-<号>` 的卡号习惯**（`lane/C-1210-797-streams-s2-delivered-round`）。这两套编号今天并存，写派工时别混。
