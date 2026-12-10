@@ -714,3 +714,15 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 **② `-Check plan-debt` 只认同一趟里选中的那个计划的 run。** 单跑 `-Check plan-debt` 会写 `0 run(s) at this revision`、`0 plan(s) selected`，拿它当读数就是假绿/假红。⇒ 判据必须写成 `-Plan <计划> -Entry <条目> -Check plan-debt` **一趟跑**。
 
 两条合起来是一件事：**读数的判据里，工具的“选择面”与“命名”都是判据的一部分**，写错了量到的是空气。
+## 我收回一条自己下的口径：生成物**不为它单独提交**
+
+下午我让车道“生成物单独一笔”，理由是“内容与生成物分开、批里被盖掉也不可惜”。今晚这条口径被证伪两次：
+
+1. `lane/each-and-find-over-string`：内容那笔 + 只重生成 `coverage-table.json` 的一笔 ⇒ 批里 `merge-tree rc=1`；
+2. 车道按尖侧重做、重新生成，再次 `rc=1` —— 因为**它重生成之后尖又变了一次表**（基 `6169ad1e8a`；尖 `924b9c90d7`；枝 `59138a8fe0`，两侧都相对基改了同一张表）。
+
+铁律 31 原文就是“**不提交只改生成物的提交**（生成物在合并时统一重生成，车道生成的那份会被丢掉）”。⇒ 正解是**别让生成物进枝**，不是让车道追着尖跑：`reset --hard` 掉那笔、把表交给批在合并树上重算；车道那次 `--check identical` 的读数仍写进交回当“本地能复现”的证据，但不进历史。
+
+## 环境告警（第一次见）
+
+合并位的 `git merge-tree` stderr 带 `warning: unable to access 'D:/Projects/Camel/.git/config': Permission denied` —— 座位是主检出的工作树，git 找共享 config 时被拒。目前只是 warning，`merge-tree` 照常给 rc 与树；**若批里出现同类 warning 且读不到配置，第一嫌疑是它，那时停批报出来，不绕**。
