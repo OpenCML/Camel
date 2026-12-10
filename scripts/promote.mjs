@@ -865,6 +865,7 @@ function doStatus(flags, positional) {
     if (job.phase === 'dead') say(`dead: ${job.endedBecause}`)
     if (job.phase === 'cancelled') say(`cancelled: ${job.endedBecause}`)
     if (job.phase === 'failed') say(`failed${job.failedPhase ? ` in ${job.failedPhase}` : ''}: ${job.error}`)
+    if (job.publishError) say(`measured and judged; publish failed at ${job.publishError.at}: ${job.publishError.message} (node scripts/promote.mjs publish --job ${job.id})`)
     if (job.verdict) {
         say(`verdict: ${job.verdict}`)
         if (job.promotion) say(`promotion ${job.promotion}, compared with ${job.comparedWith}`)
@@ -2323,19 +2324,34 @@ async function runWorker(flags) {
         for (const key of firstRead) appendLog(dir, `[first read] ${display(key)} (nothing before promotion ${previous.n} measured it by name)`)
 
         // ---- publish
+        let publishFailure = null
         if (willPublish) {
             setPhase('publish')
-            await publish({ config, repo, tip, dir, out, names: [redsName, durationsName, recordName], promotion, recordBranch: `record/promotion-${promotion}-${tip.slice(0, 12)}`, children, values, setPhase, developBefore })
+            try {
+                await publish({ config, repo, tip, dir, out, names: [redsName, durationsName, recordName], promotion, recordBranch: `record/promotion-${promotion}-${tip.slice(0, 12)}`, children, values, setPhase, developBefore })
+            } catch (error) {
+                // The measurement and the verdict are complete; only the publish did not happen. The job
+                // ends `done` and carries the publish's failure beside them, so `publish --job` can push
+                // the reading it already has.
+                publishFailure = error
+            }
         }
         clearInterval(beat)
         const final = readJob(dir)
-        if (!TERMINAL.has(final.phase)) {
+        if (publishFailure) {
+            appendLog(dir, `[publish-error] ${publishFailure.message}`)
+            if (!TERMINAL.has(final.phase)) {
+                children.killAll()
+                cleanupRemote(dir, final)
+                updateJob(dir, { phase: 'done', endedAt: new Date().toISOString(), children: [], publishError: { message: publishFailure.message, at: new Date().toISOString() } })
+            }
+        } else if (!TERMINAL.has(final.phase)) {
             updateJob(dir, { phase: 'done', endedAt: new Date().toISOString(), children: [] })
         }
         ended = true
         releaseLock(lockDir, id)
         appendLog(dir, `[done] ${verdict}`)
-        process.exit(unanswered.length ? 1 : 0)
+        process.exit(publishFailure ? 2 : unanswered.length ? 1 : 0)
     } catch (error) {
         clearInterval(beat)
         appendLog(dir, `[error] ${error.message}`)
@@ -2640,11 +2656,22 @@ function loggedLayerExit(dir) {
 }
 
 /**
+ * Whether the job's measurement and verdict are complete: `done`, or `failed` in the publish itself
+ * (a job whose worker recorded the publish failure as the job's failure) with a verdict and records.
+ */
+function measurementComplete(job) {
+    if (job.phase === 'done') return true
+    return job.phase === 'failed' && /^publish/.test(job.failedPhase || '') && Boolean(job.verdict) && (job.files || []).length > 0
+}
+
+/**
  * The publish step of a finished job that was started without --publish, on the reading it already
- * has. It publishes only what `start --publish` would have published, so it refuses what that would
+ * has, including a job whose own publish failed after the measurement (its `publishError`). It
+ * publishes only what `start --publish` would have published, so it refuses what that would
  * have refused (a reading that is not complete or not of the whole layer, another tier than the
  * previous promotion's, a new red, a develop that is not an ancestor of the measured commit) and a
- * job that already published. The promotion lock is held while it publishes.
+ * job that already published. A failed publish is written to the job as `publishError`; a published
+ * one clears it. The promotion lock is held while it publishes.
  */
 async function publishLater(flags) {
     const repoHere = path.resolve(flags.repo || SCRIPT_REPO)
@@ -2657,7 +2684,7 @@ async function publishLater(flags) {
     if (!reap(root, id)) fail(2, `no job '${id}' under ${root}`)
     // The lock is the running job's own while it runs; a job that is not finished is refused first.
     const early = readJob(dir)
-    if (early.phase !== 'done') refuse(`it is not finished (phase ${early.phase}${early.ended ? `: the worker was ended by ${early.ended.signal} in phase ${early.ended.phase}` : ''})`)
+    if (!measurementComplete(early)) refuse(`it is not finished (phase ${early.phase}${early.ended ? `: the worker was ended by ${early.ended.signal} in phase ${early.ended.phase}` : ''})`)
 
     const got = acquireLock(lockDir, { jobId: id, pid: process.pid, start: startTimeOf(process.pid) }, holderAlive(root))
     if (!got.ok) fail(3, `a promotion is running (${got.holder?.jobId ?? 'its lock is being taken'}): node scripts/promote.mjs status ${got.holder?.jobId ?? ''}`.trim())
@@ -2791,6 +2818,8 @@ async function publishLater(flags) {
                 }
                 say(`[verdict] published ${tip.slice(0, 12)} to ${config.remote}/${config.develop} (job ${id}, promotion ${record.promotion})`)
                 outcome = { published: tip, record: record.promotion }
+                const settled = readJob(dir)
+                updateJob(dir, { phase: 'done', failedPhase: undefined, error: undefined, publishError: undefined, ...(settled.endedAt ? {} : { endedAt: new Date().toISOString() }) }, { force: true })
             } catch (error) {
                 fs.writeFileSync(recordPath, recordText)
                 throw error
@@ -2798,6 +2827,7 @@ async function publishLater(flags) {
         }
     } catch (error) {
         outcome = { failed: error.message }
+        updateJob(dir, { publishError: { message: error.message, at: new Date().toISOString() } }, { force: true })
     } finally {
         releaseLock(lockDir, id)
     }

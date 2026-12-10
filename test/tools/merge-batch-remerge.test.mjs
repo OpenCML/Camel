@@ -57,7 +57,7 @@ function identity(dir) {
 const top = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-batch-remerge-'))
 const RECORD = 'internal/reports/2026-12-06-cards.tsv'
 
-function scenario(tag, arrivalFile, withHook = false, hookArrivals = 0) {
+function scenario(tag, arrivalFile, withHook = false, hookArrivals = 0, noFetchHead = false) {
     const root = path.join(top, tag)
     const remote = path.join(root, 'remote.git')
     const maker = path.join(root, 'maker')
@@ -117,6 +117,11 @@ function scenario(tag, arrivalFile, withHook = false, hookArrivals = 0) {
     execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', remote, seat])
     identity(seat)
     git(seat, ['fetch', '--quiet', 'origin', 'lane/x:lane/x'])
+    // A fetch in this tree cannot write FETCH_HEAD (a directory stands in its place): the tip it fetched is read from the ref it was fetched into.
+    if (noFetchHead) {
+        fs.rmSync(path.join(seat, '.git', 'FETCH_HEAD'), { force: true })
+        fs.mkdirSync(path.join(seat, '.git', 'FETCH_HEAD'))
+    }
     if (withHook) {
         // The pre-push hook's message half: the same checker, asked about what the push would add.
         const hook = path.join(seat, '.git', 'hooks', 'pre-push')
@@ -147,7 +152,7 @@ exit 0
         fs.mkdirSync(path.dirname(hook), { recursive: true })
         fs.writeFileSync(hook, `#!/bin/sh\nnode "${mover.replace(/\\\\/g, '/')}"\nexit 0\n`, { mode: 0o755 })
     }
-    const result = spawnSync(process.execPath, [tool, '--seat', seat, '--lane', 'lane/x', '--push', '--build', `node "${buildStub}"`], { encoding: 'utf8' })
+    const result = spawnSync(process.execPath, [tool, '--seat', seat, '--lane', 'lane/x', '--push', ...(noFetchHead ? ['--no-fetch'] : []), '--build', `node "${buildStub}"`], { encoding: 'utf8' })
     const out = `${result.stdout ?? ''}${result.stderr ?? ''}`
     const arrived = git(maker, ['rev-parse', 'HEAD'])
     return { status: result.status ?? -1, out, seat, remote, arrived }
@@ -163,6 +168,13 @@ check('the regeneration commit message names no file and no date', regen.length 
 check('the file list is in the output instead', clean.out.includes(`generated ${RECORD}`), clean.out)
 const range = spawnSync(process.execPath, [checkerFile, '--root', clean.seat, '--range', `${clean.arrived}..${git(clean.remote, ['rev-parse', 'integration'])}`], { encoding: 'utf8' })
 check('the process-trace checker finds no trace in those messages', !/process traces in commit messages/.test(range.stdout), range.stdout)
+
+const bare = scenario('no-fetch-head', 'docs/arrival.md', false, 0, true)
+check(
+    'a tree where FETCH_HEAD cannot be written: the push refused as a moved tip is healed and lands',
+    bare.status === 0 && isAncestor(bare.remote, bare.arrived, 'integration') && git(bare.remote, ['rev-parse', 'integration']) !== bare.arrived,
+    bare.out,
+)
 
 const red = scenario('red', 'docs/arrival-bad.md')
 check('a red arrival: nothing is pushed', red.status !== 0 && git(red.remote, ['rev-parse', 'integration']) === red.arrived, red.out)
