@@ -14,7 +14,7 @@
 # re-reads those programs and counts the type their first refusal names, which is the operand the
 # rule turned down.
 #
-#   CAMEL_HOME=out/latest bash test/tools/cppexec/census.sh ':op/slice_sub|:op/idx_arr'
+#   CAMEL_HOME=out/latest bash test/tools/cppexec/census.sh 'std:op/slice_sub|std:op/idx_arr'
 #
 # `CAMEL` overrides the binary (default: $CAMEL_HOME/bin/camel), `JOBS` the width (default 8).
 #
