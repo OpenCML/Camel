@@ -326,7 +326,7 @@ class EncodeSession {
         program_.abandonConstruction(raw);
         for (auto &prepared : prepared_) {
             if (prepared.memory != nullptr && !prepared.constructed) {
-                camel::core::mm::graphSpace().free(prepared.memory);
+                camel::core::mm::graphSpace().free(prepared.memory, prepared.bytes);
                 prepared.memory  = nullptr;
                 prepared.runtime = nullptr;
             }

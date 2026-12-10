@@ -91,6 +91,12 @@ class Block final {
     size_t bytes() const noexcept { return bytes_; }
     /// Allocated room in bytes (equal to bytes() for an adopted block).
     size_t capacity() const noexcept { return capacity_; }
+    /// What this block's own storage was allocated with: the room plus the over-allocation that
+    /// lets the data be aligned, and at least one byte so data() stays a valid pointer. The
+    /// release states this as the block space's payload size.
+    size_t blockBytes() const noexcept {
+        return (capacity_ == 0 ? 1 : capacity_) + kBlockAlignment;
+    }
     bool unique() const noexcept { return refCount_.load(std::memory_order_acquire) == 1; }
     bool camelOwned() const noexcept { return owner_ == BlockOwner::Camel; }
     size_t refCount() const noexcept { return refCount_.load(std::memory_order_acquire); }

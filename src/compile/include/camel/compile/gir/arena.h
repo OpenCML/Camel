@@ -101,7 +101,7 @@ class GraphArena {
         void *alloc(size_t size, size_t align = alignof(slot_t)) override {
             return arena_->allocInRegion(region_, size, align);
         }
-        void free(void * /*ptr*/) override {}
+        void free(void * /*payload*/, size_t /*payloadSize*/) override {}
         void reset() override {
             if (region_ == Region::Draft) {
                 arena_->releaseDraftRegion();
@@ -304,7 +304,7 @@ class GraphArena {
                 }
             });
             for (const auto &blk : blocks) {
-                meta.free(blk.basePayload);
+                meta.free(blk.basePayload, blk.rawCapacity);
             }
             EXEC_WHEN_DEBUG(
                 ASSERT(meta.validate(), "metaSpace is corrupted after GraphArena recycle."));

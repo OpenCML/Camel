@@ -26,6 +26,14 @@ constexpr size_t KB = 1024;
 constexpr size_t MB = 1024 * KB;
 constexpr size_t GB = 1024 * MB;
 
+/// One value handed back: its payload pointer, and the payload size the code releasing it states.
+/// The block size is `totalFor(payloadSize)`; the size travels with the pointer so that no release
+/// path has to read it out of the object it is releasing.
+struct FreeRequest {
+    void *payload      = nullptr;
+    size_t payloadSize = 0;
+};
+
 class IAllocator {
   public:
     virtual ~IAllocator() = default;
@@ -33,8 +41,9 @@ class IAllocator {
     // Allocate memory with optional alignment.
     virtual void *alloc(size_t size, size_t align = alignof(slot_t)) = 0;
 
-    // Free a single object (may be a no-op in a GC nursery).
-    virtual void free(void *ptr) = 0;
+    // Free a single object (may be a no-op in a GC nursery). The releasing code states the size of
+    // the payload it is handing back; the allocator does not read it out of the object.
+    virtual void free(void *payload, size_t payloadSize) = 0;
 
     // Bulk clear (suitable for semispaces / bump-pointer allocators).
     virtual void reset() { throw std::runtime_error("reset() not implemented for this allocator"); };
@@ -71,10 +80,12 @@ class IAllocator {
         (void)block;
     }
 
-    // Bulk-free the given list of object headers.
-    virtual void freeBulk(const std::vector<ObjectHeader *> &objects) {
-        for (auto *obj : objects) {
-            free(reinterpret_cast<void *>(reinterpret_cast<uint8_t *>(obj) + sizeof(ObjectHeader)));
+    // Bulk-free the given objects. Each carries the payload size its releasing code states, so a
+    // collector that reclaims a whole generation in one pass states the same fact a single release
+    // does, rather than leaving one path that reads the size out of the object.
+    virtual void freeBulk(const std::vector<FreeRequest> &requests) {
+        for (const FreeRequest &request : requests) {
+            free(request.payload, request.payloadSize);
         }
     };
 };
@@ -91,7 +102,27 @@ inline T *constructAt(IAllocator &allocator, Args &&...args) {
     return new (ptr) T(std::forward<Args>(args)...);
 }
 
-inline size_t alignUp(size_t n, size_t align) { return (n + align - 1) & ~(align - 1); }
+inline constexpr size_t alignUp(size_t n, size_t align) { return (n + align - 1) & ~(align - 1); }
+
+/// The one formula for a block's total size: the value's header plus its payload, rounded up to the
+/// slot alignment the allocators hand out at. The allocation paths (the bump pointer, the free
+/// list, the large-object space, the growing spaces) call this, and a second copy of the arithmetic
+/// is the defect this function exists to prevent: two copies of a rounding rule drift silently, and
+/// every caller that reads a size back has to agree with the one that wrote it.
+inline constexpr size_t totalFor(size_t payloadSize) {
+    return alignUp(sizeof(ObjectHeader) + payloadSize, alignof(slot_t));
+}
+
+// Self-proof, so a copy of the arithmetic elsewhere fails to build rather than drifting:
+//   - a zero payload costs exactly one header, which is what makes an empty value's block no larger
+//     than its header;
+//   - one byte more costs one whole extra slot, so the rounding goes up and never truncates;
+//   - a header already fills whole slots (the header is 8 bytes, or 16 with the Debug sentinel), so
+//     the first two hold in both configurations and no payload size can land inside a header.
+static_assert(totalFor(0) == sizeof(ObjectHeader), "a zero payload is exactly one header");
+static_assert(
+    totalFor(1) == sizeof(ObjectHeader) + alignof(slot_t), "one byte more pays one whole slot");
+static_assert(sizeof(ObjectHeader) % alignof(slot_t) == 0, "a header already fills whole slots");
 
 template <typename T> inline std::string formatAddress(T *ptr, bool half = false) {
     std::uintptr_t addr = reinterpret_cast<std::uintptr_t>(ptr);

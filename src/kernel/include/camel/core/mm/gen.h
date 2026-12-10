@@ -165,7 +165,7 @@ class GenerationalAllocatorWithGC : public IAllocator {
     /// the array layer calls this before taking them.
     void checkBlockBytes(size_t bytes);
 
-    void free(void *ptr) override;
+    void free(void *payload, size_t payloadSize) override;
 
     /// An array took `block` over after allocation (a growing array, a view of an
     /// inline array, an in-place operation; see mm/alloc/allocator.h). The block's bytes pace a

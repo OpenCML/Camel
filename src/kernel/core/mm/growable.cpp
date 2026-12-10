@@ -26,10 +26,6 @@ std::string megabytes(size_t bytes) {
     return std::format("{:.1f} MB", static_cast<double>(bytes) / static_cast<double>(MB));
 }
 
-size_t blockBytesFor(size_t payloadBytes) {
-    return alignUp(sizeof(ObjectHeader) + payloadBytes, alignof(slot_t));
-}
-
 } // namespace
 
 MemoryExhausted::MemoryExhausted(
@@ -206,7 +202,7 @@ void *GrowableFreeListAllocator::allocSlow(size_t size, size_t align, size_t see
         }
     }
 
-    const size_t blockBytes    = blockBytesFor(size);
+    const size_t blockBytes    = totalFor(size);
     const size_t segmentBytes  = nextSegmentBytes(blockBytes, count);
     FreeListAllocator *segment = nullptr;
     try {
@@ -236,38 +232,38 @@ FreeListAllocator *GrowableFreeListAllocator::segmentOf(void *ptr) const {
     return nullptr;
 }
 
-void GrowableFreeListAllocator::free(void *ptr) {
-    if (UNLIKELY(!ptr)) {
+void GrowableFreeListAllocator::free(void *payload, size_t payloadSize) {
+    if (UNLIKELY(!payload)) {
         return;
     }
-    FreeListAllocator *segment = segmentOf(ptr);
+    FreeListAllocator *segment = segmentOf(payload);
     ASSERT(segment != nullptr, "Free pointer was not allocated by this space.");
     if (UNLIKELY(!segment)) {
         return;
     }
-    const size_t blockBytes = headerOf(ptr)->size();
-    segment->free(ptr);
+    const size_t blockBytes = totalFor(payloadSize);
+    segment->free(payload, payloadSize);
     noteFreed(blockBytes);
 }
 
-void GrowableFreeListAllocator::freeBulk(const std::vector<ObjectHeader *> &objects) {
+void GrowableFreeListAllocator::freeBulk(const std::vector<FreeRequest> &requests) {
     const size_t count = segmentCount_.load(std::memory_order_acquire);
     if (count == 1) {
         size_t bytes = 0;
-        for (ObjectHeader *header : objects) {
-            bytes += header->size();
+        for (const FreeRequest &request : requests) {
+            bytes += totalFor(request.payloadSize);
         }
-        segments_[0].load(std::memory_order_acquire)->freeBulk(objects);
+        segments_[0].load(std::memory_order_acquire)->freeBulk(requests);
         noteFreed(bytes);
         return;
     }
-    std::vector<std::vector<ObjectHeader *>> perSegment(count);
+    std::vector<std::vector<FreeRequest>> perSegment(count);
     size_t bytes = 0;
-    for (ObjectHeader *header : objects) {
+    for (const FreeRequest &request : requests) {
         for (size_t i = count; i-- > 0;) {
-            if (segments_[i].load(std::memory_order_acquire)->contains(header)) {
-                perSegment[i].push_back(header);
-                bytes += header->size();
+            if (segments_[i].load(std::memory_order_acquire)->contains(request.payload)) {
+                perSegment[i].push_back(request);
+                bytes += totalFor(request.payloadSize);
                 break;
             }
         }
@@ -346,7 +342,7 @@ void *GrowableBumpAllocator::allocSlow(size_t size, size_t align, size_t seenSeg
         }
     }
 
-    const size_t blockBytes       = blockBytesFor(size);
+    const size_t blockBytes       = totalFor(size);
     const size_t segmentBytes     = nextSegmentBytes(blockBytes, count);
     BumpPointerAllocator *segment = nullptr;
     try {
@@ -363,7 +359,7 @@ void *GrowableBumpAllocator::allocSlow(size_t size, size_t align, size_t seenSeg
     return ptr;
 }
 
-void GrowableBumpAllocator::free(void * /*ptr*/) {
+void GrowableBumpAllocator::free(void * /*payload*/, size_t /*payloadSize*/) {
     ASSERT(false, "A growable bump space does not release single objects.");
 }
 
