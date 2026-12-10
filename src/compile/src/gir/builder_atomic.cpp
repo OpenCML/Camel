@@ -195,7 +195,12 @@ void Builder::settleAtomicBlock(AtomicBlock &block) {
                 locks.push_back(lockOfAmbient(written.resource));
             } else {
                 const node_handle_t value = block.values[i];
-                if (value == nullptr || nodeGraphOf(value) != graph ||
+                // The handle is the list's, kept from where the block was written, and a draft a
+                // pass has measured lets nodes go: it is asked whether it still names one before
+                // its type is read, so a list entry that is a literal -- the reading below refuses
+                // it for what it is -- reaches the diagnostic instead of ending on `nodeTypeOf`'s
+                // guard.
+                if (value == nullptr || nodeGraphOf(value) != graph || !nodeIsCurrent(value) ||
                     !sem::isHandleType(nodeTypeOf(value))) {
                     diags_->of(SemanticDiag::AtomicEntryNotAResource)
                         .atOrigin(written.origin)

@@ -17,6 +17,7 @@ std::size_t installAll() {
     camelRegisterPass_addParamKernel();
     camelRegisterPass_armLoopRegionsKernel();
     camelRegisterPass_atomicKernel();
+    camelRegisterPass_atomicRefusalKernel();
     camelRegisterPass_blockBodyKernel();
     camelRegisterPass_boundsFlipKernel();
     camelRegisterPass_breakExitKernel();
@@ -48,6 +49,7 @@ std::size_t installAll() {
     camelRegisterPass_controlKernel();
     camelRegisterPass_danglePortKernel();
     camelRegisterPass_deadWriteKernel();
+    camelRegisterPass_declaredEffectKernel();
     camelRegisterPass_definitionsKernel();
     camelRegisterPass_derivativesKernel();
     camelRegisterPass_draftEraseUnreadKernel();

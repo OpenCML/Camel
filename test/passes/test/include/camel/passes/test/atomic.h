@@ -49,3 +49,28 @@ class AtomicTestPass : public RuntimeGraphRewritePass {
     const camel::runtime::Program *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
+
+/// The pass whose only work is a commit the checks refuse: it drafts the round the reading would lock
+/// outside `atomic` and lets the refusal leave `apply` as the exception it is, so the runner records
+/// the diagnostic a refused commit is -- a pass that catches it would read the refusal as a value and
+/// nothing would be recorded.
+inline constexpr const char *kAtomicRefusalPass = "test:atomic_refusal";
+
+class AtomicRefusalPass : public RuntimeGraphRewritePass {
+  public:
+    using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
+    const camel::runtime::Program *
+    apply(const camel::runtime::Program *program, std::ostream &os) override;
+};
+
+/// The pass that asks a commit the declaration's question: it publishes the body the program already
+/// has under a concrete type that names nothing, so the body reaches past the declaration and the
+/// refusal is the `DeclaredEffectExceeded` reading rather than a value the program could handle.
+inline constexpr const char *kDeclaredEffectPass = "test:declared_effect";
+
+class DeclaredEffectPass : public RuntimeGraphRewritePass {
+  public:
+    using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
+    const camel::runtime::Program *
+    apply(const camel::runtime::Program *program, std::ostream &os) override;
+};

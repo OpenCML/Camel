@@ -52,7 +52,7 @@ struct Refusal {
 /// resource `session`, inside an Atomic region of the body or directly in it, and commits it.
 Refusal commitRound(
     const std::shared_ptr<camel::core::context::Context> &context,
-    const camel::runtime::Program *program, bool inAtomic) {
+    const camel::runtime::Program *program, bool inAtomic, bool letTheRefusalEscape = false) {
     auto *const elementType = camel::core::type::Type::Int32();
     auto *const indexType   = camel::core::type::Type::Int64();
     auto *const arrayType   = camel::core::type::ArrayType::create(elementType);
@@ -104,6 +104,14 @@ Refusal commitRound(
         draft.appendOrderDependency(exit, shown);
     }
     Refusal result;
+    if (letTheRefusalEscape) {
+        // The refusal leaves this pass as the exception the commit raises (`GraphCommitRefused`)
+        // instead of being answered here: the pass runner records the diagnostic a refused commit
+        // is, at the node and the edit the commit named (src/kernel/execute/pass.cpp). Nothing is
+        // printed first -- the reading is the diagnostic.
+        (void)session.commitChecked();
+        return result;
+    }
     try {
         (void)session.commitChecked();
         // The graph the commit produced is the one every later pass and back end sees, so the place
@@ -123,9 +131,11 @@ Refusal commitRound(
     return result;
 }
 
-void exclusiveRule(
-    const std::shared_ptr<camel::core::context::Context> &context,
-    const camel::runtime::Program *program, std::ostream &os) {
+/// What the operator the drafted round reads costs: an `exclusive` ambient read, which is what the
+/// place rule is about. The declaration is the one the registry would make, and a pass that drafts the
+/// round has to state it the same way -- a draft whose operator declares nothing has no effect for a
+/// check to refuse.
+void declareExclusiveRead() {
     auto &table = camel::core::OperatorTable::instance();
     table.set(kExclusiveRead, {.stateOnly = true});
     table.declareResources(
@@ -133,6 +143,12 @@ void exclusiveRule(
         sem::ResourceSpec{
             .accesses = {sem::ambientAccess(
                 "session", sem::AccessMode::Read, sem::ResourceModifiers{.exclusive = true})}});
+}
+
+void exclusiveRule(
+    const std::shared_ptr<camel::core::context::Context> &context,
+    const camel::runtime::Program *program, std::ostream &os) {
+    declareExclusiveRead();
     const Refusal outside = commitRound(context, program, false);
     os << "ATOMIC_RULE outside refused=" << (outside.refused ? "yes" : "no")
        << " code=" << outside.code << " text=" << outside.text << "\n";
@@ -304,6 +320,42 @@ void lockManager(std::ostream &os) {
 } // namespace
 
 const camel::runtime::Program *
+AtomicRefusalPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    if (program == nullptr || program->root() == nullptr) {
+        os << "ATOMIC_REFUSAL skip=no-program\n";
+        return program;
+    }
+    // The operator the round reads is declared where the reading is written, and the refusal is the
+    // pass's end: it is not answered here, so the diagnostic a refused commit is gets recorded by
+    // the pass runner and rendered with the position the commit named. A pass that caught it would
+    // read the refusal as a value and nothing would be recorded.
+    declareExclusiveRead();
+    (void)commitRound(context_, program, /*inAtomic=*/false, /*letTheRefusalEscape=*/true);
+    return program;
+}
+
+const camel::runtime::Program *
+DeclaredEffectPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    if (program == nullptr || program->root() == nullptr) {
+        os << "DECLARED_EFFECT skip=no-program\n";
+        return program;
+    }
+    // The commit is asked the declaration's question: the body the program already has is published
+    // under a concrete type that names nothing, so what the body reaches is beyond it. The
+    // declaration adds its own question on top of the edit's (resources.cpp, `asksDeclaration`), so a
+    // commit that edited nothing still answers it -- and it is not answered here: it leaves the pass
+    // as the exception the commit raises, which is what the runner records.
+    RuntimeGraphDraftSession session(context_, program);
+    (void)session.edit(program->root());
+    camel::core::sem::ResourceSignature declared;
+    declared.mode = camel::core::sem::ResourceSignature::Mode::Concrete;
+    const camel::core::type::FunctionType *declaration =
+        program->root()->funcType()->withResources(declared);
+    (void)session.commit(/*detached=*/true, declaration, /*declarationStated=*/true);
+    return program;
+}
+
+const camel::runtime::Program *
 AtomicTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program == nullptr || program->root() == nullptr) {
         os << "ATOMIC skip=no-program\n";
@@ -326,3 +378,7 @@ using camel::execute::PassKernel;
 
 // The kernels this file implements, registered by the table the module's load entry walks.
 CAMEL_PASS_KERNEL(atomicKernel, kAtomicTestPass, camel::execute::makePass<AtomicTestPass>());
+CAMEL_PASS_KERNEL(
+    atomicRefusalKernel, kAtomicRefusalPass, camel::execute::makePass<AtomicRefusalPass>());
+CAMEL_PASS_KERNEL(
+    declaredEffectKernel, kDeclaredEffectPass, camel::execute::makePass<DeclaredEffectPass>());

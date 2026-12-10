@@ -1,0 +1,13 @@
+/**
+ * The list after `atomic` names what the block locks, and only a value with an identity another
+ * round could hold has one: an `int` is a value, not a handle, so naming it is refused. Nothing
+ * runs -- the refusal is the diagnostic, and the round never starts.
+ */
+
+func main() {
+    let n = 42
+    let rounds = each for round in [1, 2] do atomic (n) {
+        round
+    }
+    println(rounds)
+}

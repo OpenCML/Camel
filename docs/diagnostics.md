@@ -9637,7 +9637,17 @@ None: choice: which resource was meant is the writer's decision
 The list after `atomic` names the resources the block locks: a resource declared with `resource`, or a value that is a handle (a `Ref`, a connection). Any other value has no identity another round could hold. Write a handle or the name of a declared resource.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/effects/atomic_entry_not_resource.cml`, run as `camel test/cases/effects/atomic_entry_not_resource.cml`)
+
+```camel
+func main() {
+    let n = 42
+    let rounds = each for round in [1, 2] do atomic (n) {
+        round
+    }
+    println(rounds)
+}
+```
 
 ### TopLevelValueHasEffect
 
@@ -12209,7 +12219,13 @@ None: choice: which accesses belong together in one atomic block is the writer's
 The rounds of an `each`, `find` or `race` body are not ordered among themselves, and an `exclusive` resource does not allow its accesses to interleave between rounds. The access has to be inside an `atomic` block, which takes the resource for the whole block (design concurrency, the declaration of what a resource allows).
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/effects/atomic_blocks_empty.cml`, run as `camel test/cases/effects/atomic_blocks_empty.cml test::atomic_refusal`)
+
+```camel
+func main() {
+    println(1)
+}
+```
 
 ### PassNameNeedsItsModule
 
@@ -12333,7 +12349,13 @@ None: choice: name the resource in the block's declaration, or keep the edits fr
 A block's declaration is the whole of what its value may do: a resource it does not name is one the value would use without saying so, and a caller of the declared type does not expect it. The message names the resource the declaration leaves out, one message per resource, so that the repair names what to write.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/effects/atomic_blocks_empty.cml`, run as `camel test/cases/effects/atomic_blocks_empty.cml test::declared_effect`)
+
+```camel
+func main() {
+    println(1)
+}
+```
 
 ### ImplBodyBeyondDeclaration
 
@@ -12453,7 +12475,22 @@ None: runtime: the build has no code generator for an operator, and no program e
 The run asked a `#jit` function to run as machine code and this machine or this build cannot do it. Build with a JIT that emits code for the operator, or run the program on a back end that executes it without `jit::compile`. A `#jit` function is never replayed on the interpreter, so this is a refusal of the promise and not a fallback: the value the call would have produced is not produced.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/opt/jit_compile/scalar_jit.cml`, run as `camel test/cases/opt/jit_compile/scalar_jit.cml jit::compile std::nvm`)
+
+```camel
+// `#jit` marks a function whose calls the `jit::compile` pass replaces with `jit:exec` nodes that
+// run the function's machine code. A pipeline that does not name that pass must say so -- the label
+// has no reader -- rather than run as if the code had been compiled, so this program is the reading
+// of the tag alone: it runs, prints the value, and carries the warning that names the pass.
+#jit
+func square(x: int) => int {
+    x * x
+}
+
+func main() sync {
+    println(square(7))
+}
+```
 
 ### PassAtomicOutsideEachBody
 
