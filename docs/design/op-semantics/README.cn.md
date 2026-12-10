@@ -167,7 +167,7 @@ Tiles（不在核心）
 namespace camel::core::sem {
 
 /// The identity of an operator's semantics outside the process: "tensor:matmul@1.0".
-/// protocol and name are the two halves of today's URI (":op/add_d" has an empty protocol).
+/// protocol and name are the two halves of today's URI ("std:op/add_d" has the core's protocol).
 struct OperatorKey {
     SymId protocol;
     SymId name;
