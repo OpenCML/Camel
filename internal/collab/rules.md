@@ -398,3 +398,17 @@ debugger.dap_session 在 648 之后从 106/106 变成 4 of 106 checks failed，�
 **口径**：改一个用例的判据时，把该条目的**期望层四处**逐条看过：`expect_stdout_contains`、`field(...)`/`expect_field`、`regex`/`expect_stdout_regex`、`expected/` golden。**先问"这一层钉的是不是同一个旧数"**，否则会出现"断言改对了、用例仍红、而红因看起来像产品"。
 
 **一条并行的经验**：这类"旧旋钮"往往**不止一处**（本次 3 条钉同一字符串 + 1 条取不存在字段）——按**同一个旧数** `git grep` 一遍整个计划，比逐条试快。
+
+### 二十、每份读数回执的 `provenance` 都要核一句：有没有 `restored … discarding N change(s)`（12-11，共享槽位会静默丢掉上一个使用者的未提交改动）
+
+`camel-remote` 在槽位里构建，起跑前把槽位**恢复到本次 tip**。若槽位里还留着**上一个使用者的未提交改动**，这一步会打印并**丢弃**它们：
+
+```
+[provenance] … | tree /home/zjwei/camel-work/.slots/build-2 | restored restoring …/build-2
+             to 6366604f2cca…: discarding 3 change(s): src/compile/src/gir/program.cpp,
+             src/kernel/core/operator_table.cpp, src/kernel/include/camel/core/operator_table.h
+```
+
+**那两个 `operator_table` 文件与 `gir/program.cpp`，正是同一夜另一条车道在改的三个文件。** 后果有两个方向：① 那个使用者的**未提交改动从没进过任何构建**（他可能正拿"改了不生效"当结论往错误方向查）；② 这趟读数量的是**没改过的树**，读数本身有效但与那件事无关。
+
+**口径**：① **每份 `-Build` 回执先看 `provenance` 那行的 `tree …` 与 `restored`**；出现 `discarding N change(s)` ⇒ ① 记下丢了哪几个文件、② 问"是不是我的"，是 ⇒ **那趟读数作废**并重新取；③ 不是我的 ⇒ **报协调者点名那条车道**（"你的未提交改动没进构建"）；② **未提交的改动不要跨趟依赖**——要么提交在车道枝上，要么在同一趟里改完就跑；③ 这条与"车道树没有可读安装、每个探针自带一次构建"同族：**共享资源的每一次进场都要核一遍它的状态**，不能假设"我刚才是干净的，现在也干净"。
