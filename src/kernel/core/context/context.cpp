@@ -31,7 +31,6 @@
 #include "camel/execute/executor.h"
 #include "camel/facts/facts.h"
 #include "camel/ops/operator_record.h"
-#include "camel/runtime/core_facts.h"
 #include "camel/runtime/definitions.h"
 #include "camel/runtime/facts.h"
 #include "camel/runtime/graph.h"
@@ -368,11 +367,12 @@ camel::runtime::BlockPrograms &Context::blockPrograms() {
 }
 
 camel::runtime::fact::FactStore &Context::facts() {
-    // Created once, on the thread that first asks: back ends may ask from worker threads.
+    // Created once, on the thread that first asks: back ends may ask from worker threads. The kinds
+    // this store holds are registered by the kernel's install entry, one place and one place only,
+    // so making a store adds nothing to the table a kind is looked up in.
     static std::mutex creation;
     std::lock_guard lock(creation);
     if (!facts_) {
-        (void)camel::runtime::fact::coreKinds(); // the core's kinds exist before any fact
         facts_ = std::make_unique<camel::runtime::fact::FactStore>();
     }
     return *facts_;

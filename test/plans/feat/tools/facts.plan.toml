@@ -299,3 +299,21 @@ assert(num('stale') === num('graphs'), `editing a draft did not drop the fact st
 }
 """
 timeout_ms = 20000
+
+# A kind can be named before a store exists. The kinds the kernel itself defines are installed by the
+# kernel's analysis entry, and `inspect --fact` looks a name up before it makes a store: what a name
+# answers is therefore the registry's, and "no such fact kind" says a kind is not registered rather
+# than that the store has no value for it. The entry below reads the answer a name gets, not a fact:
+# `core.effects` is asked by name and the answer is the kind's own lines.
+
+[[tests]]
+name = "facts.a_kind_can_be_named_before_a_store_exists"
+desc = "`camel inspect --fact core.effects <program>` names the kind the kernel defines. The name is answered (its `FACT` lines), not refused as `no such fact kind`: the kinds are registered by the kernel's analysis entry, so a lookup made before any store exists finds them."
+kind = "behavior"
+case = "../../../cases/tools/facts/two_functions.cml"
+args = ["inspect", "--fact", "core.effects", "${case}"]
+expect_exit = 0
+expect_stdout_contains = ["FACT "]
+expect_output_not_contains = ["FACT-KIND-ABSENT", "no such fact kind"]
+normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
+timeout_ms = 20000
