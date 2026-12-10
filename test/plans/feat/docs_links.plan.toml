@@ -339,6 +339,25 @@ expect_stdout_contains = ["an ambiguous name", "more than one module exports to_
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
 
+# The library itself, and not a fixture. `docs.snippets_compile` above runs the source half too
+# (`--default-roots` leaves no page argument, so the checker compiles `src/stdlib`'s examples as
+# well), but it says so only when it refuses: on a green run nothing there speaks for the sources,
+# which is how six examples stayed uncompiled until this entry read them. This is the zero reading
+# of that half, on its own: what it prints is the count, so a run that found nothing to compile and
+# a run that compiled everything cannot look alike.
+[[tests]]
+name = "docs.snippets_the_standard_library_examples_compile"
+tier = "slow"
+desc = "Every `@example` line of the standard library compiles as code in its own module, and the run says how many it compiled -- the zero reading of the half `docs.snippets_compile` runs silently, and the entry that found six examples no gate had ever compiled."
+kind = "behavior"
+tool = "node"
+case = "../../../scripts/check-doc-snippets.mjs"
+args = ["${case}", "--source-examples", "--stdlib", "src/stdlib", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["source examples: 0 of "]
+normalizers = ["normalize_newlines"]
+timeout_ms = 900000
+
 [[tests]]
 name = "docs.diagnostics_catalog"
 tier = "slow"
