@@ -1,0 +1,67 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include <cstddef>
+
+#include "camel/core/rtdata/stream.h"
+
+namespace camel::core::exec {
+
+/// One consumption of a stream, and the state it keeps while it runs. A value is a recipe and
+/// nothing else: consuming it twice runs it twice, and a copy of the value starts nothing (design
+/// principles 5.4). The state of a consumption therefore lives here, in the activity, and it
+/// belongs to whoever opened it -- for a loop, that is the frame running the loop, and the plan
+/// holds the activity's index in the frame's table of open iterations, never a pointer
+/// (camel/runtime/exec_plan.h, `ExecLoop::cursorSlot`).
+///
+/// The activity owns no machine that has not started: opening it allocates nothing beyond its own
+/// object, and letting it go is what releases whatever the run opened after it. Whatever the run
+/// holds becomes free at the end, whether the run reached its end or was abandoned.
+class StreamActivity {
+  public:
+    virtual ~StreamActivity();
+
+    /// Goes on from where the run stopped, as far as it goes before it stops again.
+    virtual void resume() = 0;
+    /// Whether the run has reached the end of what it produces.
+    virtual bool done() const = 0;
+};
+
+/// One consumption of a `Sequence` recipe: the recipe, and where *this* consumption has read up
+/// to. The elements are already there, so a pull is one index and the move past it: nothing is
+/// executed and nothing is allocated. Reading the element at the index is the consumer's work (the
+/// array or a range hands one out from the recipe's sequence at that position).
+class SequenceActivity final : public StreamActivity {
+  public:
+    explicit SequenceActivity(Stream *recipe) : recipe_(recipe) {}
+
+    /// The index this pull is for, and the move past it. False when this consumption has read
+    /// everything: a pull after the end answers nothing more.
+    bool nextIndex(std::size_t &index) {
+        if (index_ >= recipe_->count()) {
+            return false;
+        }
+        index = index_;
+        ++index_;
+        return true;
+    }
+    /// The common protocol's "go on": for a sequence that is one position.
+    void resume() override {
+        if (index_ < recipe_->count()) {
+            ++index_;
+        }
+    }
+    bool done() const override { return index_ >= recipe_->count(); }
+    /// Where this consumption has read up to. Two activities over one recipe each answer their
+    /// own, from 0.
+    std::size_t index() const { return index_; }
+    Stream *recipe() const { return recipe_; }
+
+  private:
+    Stream *recipe_;
+    std::size_t index_ = 0;
+};
+
+} // namespace camel::core::exec
