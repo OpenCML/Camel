@@ -89,3 +89,7 @@ EACH 的并行执行（`taskflow.cpp`/`taskflow.h`，+460/+16）合入：枝面 
   - 补：上面第 3 条**可指到的用例痕迹是"三处"、不是四处**（车主按整批 `test/cases` 新增行扫过核对，材料比原话少一条，不凑数）：
     `test/cases/para/core/unordered_foreach_smoke.cml:7-9`、`test/cases/para/core/unordered_foreach_timing.cml:13`、`test/cases/consistency/attempt/lowest_index.cml:12`——三处头注都写着"设计让 `void` 体的值是 `void`、前端还不接受这种写法，所以这里建好的数组被丢掉"。
     另两笔改写（`test/cases/para/core/map_chunks.cml:55`、`test/cases/para/core/unordered_reduce_sum.cml`）**不需要这条注**：前者每轮给 `x`、后者改的是 `reduce`（体给 `acc + item`），都不涉及 `each` 的 `void` 体。
+
+## 2026-12-10T14:10+08:00 lane-misc：交接
+
+`branches` 里 `lane/prl-each-single-overhead` 改指 `archive/prl-each-single-overhead-68fb0772`：这条枝**曾被推到远端**（全队只此一条 `refs/heads/lane/*`，违反「车道分支不推远端」），今天按铁律 12 收掉；本地留这一份存档枝，账跟着改。
