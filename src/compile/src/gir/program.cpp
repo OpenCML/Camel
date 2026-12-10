@@ -33,6 +33,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/operator_names.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/rule_index.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/graph/draft_view.h"
@@ -1484,22 +1485,38 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
                     continue;
                 }
                 const oper_group_ptr_t group = groupNamed(groupName);
-                if (group == nullptr) {
+                if (group != nullptr) {
+                    rule.lhsOperatorGroup = group->name();
+                    for (const auto &entry : group->resolvers()) {
+                        if (entry.second == nullptr) {
+                            continue;
+                        }
+                        rule.lhsOperatorUris.push_back(entry.first);
+                    }
+                    if (!token) {
+                        // The left side is written as a call, and the name it wrote is the word a
+                        // node answers by when the operator's URI ends in it (`tensor:add` is
+                        // `add`; `forward.cpp#ruleKeyOf`). A token names no such word.
+                        rule.lhsOperatorUris.push_back(rule.head);
+                    }
                     continue;
                 }
-                rule.lhsOperatorGroup = group->name();
-                for (const auto &entry : group->resolvers()) {
-                    if (entry.second == nullptr) {
-                        continue;
-                    }
-                    rule.lhsOperatorUris.push_back(entry.first);
+                // The name resolved to no group, but a declaration of the name may say which
+                // operator it belongs to: `#op('std:op/idx_arr')` on `index_into_axis` makes that
+                // function the operator whose own spelling is a bracket form a rule's left side
+                // cannot be written with, so a call named `index_into_axis` at three operands is
+                // that operator. The name, its operand count and the operator are the declaration's
+                // own statement, kept where declarations are kept; this is the one place that
+                // reading is used, and the count is the law's own -- not the operator's fewest.
+                if (const auto named =
+                        camel::core::OperatorTable::instance().uriOfCallForm(rule.head, rule.arity);
+                    named.has_value()) {
+                    rule.lhsOperatorUris.push_back(*named);
                 }
-                if (!token) {
-                    // The left side is written as a call, and the name it wrote is the word a
-                    // node answers by when the operator's URI ends in it (`tensor:add` is `add`;
-                    // `forward.cpp#ruleKeyOf`). A token names no such word.
-                    rule.lhsOperatorUris.push_back(rule.head);
-                }
+                // A head the tables place nothing for is filed under the name it was written with:
+                // that is the key the operators whose law states them as a function are answered by
+                // (`forward.cpp`'s rows), and a law no operator is about keeps its written name.
+                rule.lhsOperatorUris.push_back(rule.head);
             }
             // The key is the operator and how many operands it was given, not the token alone:
             // `-x` and `x - w` are two primitives (`__neg__` and `__sub__`) that write the same
