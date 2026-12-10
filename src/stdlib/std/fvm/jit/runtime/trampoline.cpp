@@ -655,10 +655,12 @@ template <typename Body> inline slot_t runJitHelper(void *ctx, Body &&body) noex
     }
 }
 
-inline void syncHelperOrigin(FastVMSchedPass *vm, size_t pc) {
+inline void syncHelperOrigin(FastVMSchedPass *vm, const Frame *frame, size_t pc) {
     if (InternalGlobalConfig::IsInspectionMode()) [[unlikely]] {
-        if (auto sourceContext = vm->context().sourceContext()) {
-            sourceContext->setCurrentRuntimeOrigin(sourceContext->debugMap().pcOrigin(pc));
+        if (auto sourceContext = vm->context().sourceContext();
+            sourceContext != nullptr && frame != nullptr && frame->runtimeGraph() != nullptr) {
+            sourceContext->setCurrentRuntimeOrigin(
+                sourceContext->debugMap().pcOrigin(frame->runtimeGraph()->id(), pc));
         }
     }
 }
@@ -672,10 +674,12 @@ slot_t jitHelperOper(slot_t *slots, void *ctx, size_t pc) {
         auto *vm     = jc->vm;
         Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
         Frame *frame = reinterpret_cast<Frame *>(slots[0]);
-        syncHelperOrigin(vm, pc);
+        syncHelperOrigin(vm, frame, pc);
         if (camel::core::effect_trace::enabled()) [[unlikely]] {
-            if (auto sourceContext = vm->context().sourceContext()) {
-                camel::core::effect_trace::setSite(sourceContext->debugMap().pcOrigin(pc));
+            if (auto sourceContext = vm->context().sourceContext();
+                sourceContext != nullptr && frame->runtimeGraph() != nullptr) {
+                camel::core::effect_trace::setSite(
+                    sourceContext->debugMap().pcOrigin(frame->runtimeGraph()->id(), pc));
             }
         }
         slot_t result;
@@ -692,8 +696,10 @@ slot_t jitHelperOper(slot_t *slots, void *ctx, size_t pc) {
             // place the program asked for the memory.
             throw e.during(
                 std::string(),
-                vm->context().sourceContext()
-                    ? vm->context().sourceContext()->debugMap().pcOrigin(pc)
+                vm->context().sourceContext() && frame->runtimeGraph() != nullptr
+                    ? vm->context().sourceContext()->debugMap().pcOrigin(
+                          frame->runtimeGraph()->id(),
+                          pc)
                     : camel::source::kInvalidOriginId);
         }
         frame->set(bc.result, result);
@@ -776,7 +782,7 @@ slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc) {
         auto *vm     = jc->vm;
         Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
         Frame *frame = reinterpret_cast<Frame *>(slots[0]);
-        syncHelperOrigin(vm, pc);
+        syncHelperOrigin(vm, frame, pc);
         slot_t result = NullSlot;
         try {
             switch (bc.opcode) {

@@ -681,7 +681,9 @@ slot_t FastVMSchedPass::callElement(const HigherOrderCallSite &site, Frame *fram
 void FastVMSchedPass::inspectInstruction(size_t pc, Frame *frame) {
     camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
     if (auto sourceContext = context_->sourceContext()) {
-        origin = sourceContext->debugMap().pcOrigin(pc);
+        if (frame != nullptr && frame->runtimeGraph() != nullptr) {
+            origin = sourceContext->debugMap().pcOrigin(frame->runtimeGraph()->id(), pc);
+        }
         sourceContext->setCurrentRuntimeOrigin(origin);
     }
     auto *observer = camel::execute::executionObserver();

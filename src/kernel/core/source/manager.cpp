@@ -268,9 +268,16 @@ void DebugMap::registerNodeOrigin(const std::string &nodeId, origin_id_t origin)
     }
 }
 
-void DebugMap::registerPcOrigin(size_t pc, origin_id_t origin) {
-    if (origin != kInvalidOriginId) {
-        pcOrigins_[pc] = origin;
+void DebugMap::setPcOrigins(
+    camel::runtime::GraphId graph, std::unordered_map<size_t, origin_id_t> origins) {
+    if (!camel::runtime::isValid(graph)) {
+        return;
+    }
+    std::erase_if(origins, [](const auto &row) { return row.second == kInvalidOriginId; });
+    if (origins.empty()) {
+        pcOrigins_.erase(graph);
+    } else {
+        pcOrigins_[graph] = std::move(origins);
     }
 }
 
@@ -296,9 +303,13 @@ origin_id_t DebugMap::nodeOrigin(const std::string &nodeId) const {
     return it == nodeOrigins_.end() ? kInvalidOriginId : it->second;
 }
 
-origin_id_t DebugMap::pcOrigin(size_t pc) const {
-    auto it = pcOrigins_.find(pc);
-    return it == pcOrigins_.end() ? kInvalidOriginId : it->second;
+origin_id_t DebugMap::pcOrigin(camel::runtime::GraphId graph, size_t pc) const {
+    auto rows = pcOrigins_.find(graph);
+    if (rows == pcOrigins_.end()) {
+        return kInvalidOriginId;
+    }
+    auto it = rows->second.find(pc);
+    return it == rows->second.end() ? kInvalidOriginId : it->second;
 }
 
 void OriginSemanticMap::registerBundle(origin_id_t origin, SemanticBundle bundle) {

@@ -200,7 +200,12 @@ class DebugMap {
     /// question "where is main" outlives that.
     void registerEntryOrigin(origin_id_t origin);
     void registerNodeOrigin(const std::string &nodeId, origin_id_t origin);
-    void registerPcOrigin(size_t pc, origin_id_t origin);
+    /// The origin of every instruction of `graph`'s bytecode that has one, replacing the rows the
+    /// graph had: a compile produces a graph's table whole, and a version compiled again publishes
+    /// a new table instead of adding rows to the old one, so an instruction the image no longer
+    /// holds cannot be answered.
+    void
+    setPcOrigins(camel::runtime::GraphId graph, std::unordered_map<size_t, origin_id_t> origins);
     origin_id_t graphOrigin(camel::runtime::GraphId graph) const;
     /// The same question asked of a compile: a unit numbers its own graphs (handoff section 6, step
     /// 2), so before a program gives a graph an id, the graph is named by the unit's index and its
@@ -212,14 +217,23 @@ class DebugMap {
     origin_id_t unitGraphOrigin(std::uint32_t unitIndex, std::uint32_t local) const;
     origin_id_t entryOrigin() const { return entryOrigin_; }
     origin_id_t nodeOrigin(const std::string &nodeId) const;
-    origin_id_t pcOrigin(size_t pc) const;
+    /// The origin of instruction `pc` in `graph`'s bytecode, or invalid when the graph has no row
+    /// for it. The graph is part of the question: one process compiles more than one program, and
+    /// each numbers instructions from the start of its own image, so a pc alone names an
+    /// instruction of some graph and not the instruction of a particular one -- asking with the
+    /// graph that is running is what makes a pc of another graph answer "not mine".
+    origin_id_t pcOrigin(camel::runtime::GraphId graph, size_t pc) const;
 
   private:
     std::unordered_map<camel::runtime::GraphId, origin_id_t> graphOrigins_; // GraphId -> origin
     std::unordered_map<std::uint64_t, origin_id_t> unitGraphOrigins_; // (unit index, local id)
     origin_id_t entryOrigin_ = kInvalidOriginId;
     std::unordered_map<std::string, origin_id_t> nodeOrigins_;       // node entity id -> origin
-    std::unordered_map<size_t, origin_id_t> pcOrigins_;              // bytecode pc -> origin
+    // One table per graph, keyed by the graph the pcs belong to. A table is the whole of its
+    // graph's pc numbering: the compile that made the bytecode filled it, and nothing else writes
+    // a row into another graph's table.
+    std::unordered_map<camel::runtime::GraphId, std::unordered_map<size_t, origin_id_t>>
+        pcOrigins_; // (graph, bytecode pc) -> origin
 };
 
 /// Semantic side table keyed by OriginId, mainly for tree-like stages such as AST/GCT.
