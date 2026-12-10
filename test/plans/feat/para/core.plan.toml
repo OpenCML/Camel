@@ -639,12 +639,13 @@ timeout_ms = 30000
 # a light map got helpers depend on time and are not asserted; what is asserted is the result, the
 # order of the ordered steps, and the two lines the run reports about granularity. The ordered
 # operator is not a special case: the plan puts the join of a step after that step, so the step is
-# not work the caller can run beside anything -- no task graph is built (`task_graphs=0`) and no
-# scope that reaches the question is taken (`taken=0`), a reading that does not depend on how busy
-# the machine is.
+# not work the caller can run beside anything. The counters are a reading beside that order, not the
+# order itself: `taken` also counts the scopes of the `fold` and of the `foreach` themselves, which
+# do reach the question, so what the counters have to show is that they add up (`taken + in_place +
+# forced == asked`, with `forced = 0`), not that `taken` is zero.
 [[tests]]
 name = "ordered_operators_inline.prl"
-desc = "reduce over 2000 elements and foreach over 5 are ordered: step i waits for step i - 1, so the steps do not overlap. This entry reads that off the steps themselves -- each step prints `ORDER begin i` before its work and `ORDER end i` after it, and the marks must alternate `begin 0 end 0 begin 1 end 1 ...`; a `begin` that arrives before the previous step's `end` is an overlap and fails the entry by name. Beside it the run says it handed no scope to a worker (`taken=0`, `in_place=asked`, `forced=0`); `task_graphs` is printed for the reader and is not asserted."
+desc = "reduce over 2000 elements and foreach over 5 are ordered: step i waits for step i - 1, so the steps do not overlap. This entry pins that off the steps themselves -- each step prints `ORDER begin i` before its work and `ORDER end i` after it, and the marks must alternate `begin 0 end 0 begin 1 end 1 ...`; a `begin` that arrives before the previous step's `end` is an overlap and fails the entry by name. The counters are a reading beside that order and are printed as the run gave them, not asserted as zero: `taken` also counts the scopes of the `fold` and of the `foreach` themselves, so a taken scope is not the same thing as an ordered step handed out. What the counters must show is that they add up (`taken + in_place + forced == asked`) with `forced = 0`; `task_graphs` is printed for the reader for the same reason."
 kind = "behavior"
 case = "../../../cases/para/core/ordered_operators_inline.cml"
 args = ["-t", "4", "${case}", "std::prl", "gc_stats=1", "stats=true"]
@@ -670,12 +671,10 @@ for (let k = 0; k < marks.length; k++) {
   const mark = marks[k]
   if (mark.what === 'begin') {
     assert(open < 0, `step ${open} was still open when step ${mark.step} began: the steps overlapped`)
-    if (open >= 0) return
     assert(mark.step === lastEnd + 1, `step ${lastEnd + 1} had not begun before step ${mark.step} did (marks: ${lines.join(' | ')})`)
     open = mark.step
   } else {
     assert(mark.step === open, `step ${mark.step} ended while step ${open} was open: the steps overlapped`)
-    if (mark.step !== open) return
     open = -1
     lastEnd = mark.step
   }
@@ -689,15 +688,21 @@ const refused = stderr.includes('not recorded: ') && stderr.includes('kept only 
 const counted = /\[taskflow\] grain: asked=/.test(stderr)
 assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${stderr}`)
 if (!counted) return
-// The other half of the reading: no scope reached a worker.
+// The counters beside the order: printed as the run gave them, so the next reader has them, and
+// asserted only where they are a promise. `taken` is not one of those: it also counts the scopes of
+// the `fold` and of the `foreach` themselves, which do reach the question, so a taken scope is not
+// the same thing as an ordered step handed out -- the order is pinned by the marks above. What the
+// counters must at least show is that the run reached the question at all: a zero `asked` would let
+// the whole conservation below hold while no scope was ever decided.
 const run = /\[taskflow\] run: task_graphs=(\d+) workers=(\d+)/.exec(stderr)
 assert(run !== null, `no statistics line of the scheduler in stderr: ${stderr}`)
 assert(Number(run[2]) === 4, `four workers were given, the run says ${run[2]}`)
 const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+)/.exec(stderr)
 assert(m !== null, `no grain line: ${stderr}`)
 const asked = Number(m[1]), taken = Number(m[2]), inPlace = Number(m[3]), forced = Number(m[4])
-assert(taken === 0, `${taken} scope(s) were taken: the ordered steps are not independent work`)
-assert(inPlace === asked, `in_place=${inPlace} but asked=${asked}: every scope that asked must have run in place`)
+console.log(`grain asked=${asked} taken=${taken} in_place=${inPlace} forced=${forced} workers=${m[5]} task_graphs=${run[1]} workers_of_run=${run[2]}`)
+assert(asked > 0, `asked=0: no scope reached the granularity question, so the counters were not read at all`)
+assert(taken + inPlace + forced === asked, `taken=${taken} + in_place=${inPlace} + forced=${forced} do not add up to asked=${asked}: one scope gave two answers or none`)
 assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
 assert(Number(m[5]) === 4, `four workers were given, the grain line says ${m[5]}`)
 }
