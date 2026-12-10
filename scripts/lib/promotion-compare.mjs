@@ -87,4 +87,25 @@ export function judgeReading(rows, { known, added, tierOfCase }) {
     return { red, newReds, firstRead }
 }
 
-
+/**
+ * The reds of the earlier promotion, split by what this reading did with their copy.
+ *
+ * A red of the earlier table is `vanished` when this reading read the same copy (the same plan and
+ * the same case name, which carries its back end) and it is not red. A copy this reading did not read
+ * -- another back end than the one it was asked for, a case it skipped, a case it does not hold -- says
+ * nothing about the red, so it is `unread`: named, counted, and kept out of `vanished`.
+ *
+ * `rows` are the reading's rows and `red` the set of keys it judged red.
+ */
+export function splitBaselineReds(baseline, red, rows) {
+    const read = new Set()
+    for (const row of rows) if (row.status !== 'skip') read.add(`${String(row.plan)}	${String(row.test)}`)
+    const vanished = []
+    const unread = []
+    for (const key of [...baseline].sort()) {
+        if (red.has(key)) continue
+        if (read.has(key)) vanished.push(key)
+        else unread.push(key)
+    }
+    return { vanished, unread }
+}
