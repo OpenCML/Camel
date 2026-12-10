@@ -209,6 +209,28 @@ bool isNamespaceName(std::string_view text) {
 /// (its instance's types are what it prints).
 bool isInstanceName(std::string_view text) { return text.find('<') != std::string_view::npos; }
 
+/// The generic function a call of an instance is written as, split out of the display name: the
+/// part before the argument list is `module::name` (`prelude::map<int, int, ...>` gives `prelude` /
+/// `map`). The call is then printed in the generic function's own form -- `map<closure>(xs)` --
+/// which is the shape the source wrote and the one the module or prelude that declares `map` reads
+/// back. Declaring the instance as a function of its concrete types instead was measured and does
+/// not work: what would have to be printed is the body of a function the printed file does not
+/// have (`map`'s own body is the prelude's, and the EACH node in it is outside the printable
+/// subset -- the refusal moved from "no source name" to "the graph named prelude::map<...>"). The
+/// type argument list is not written either: the printed call's arguments carry the types, so the
+/// front end infers the same instance, which is the round trip `map_with_closure.cml` measures.
+bool instanceFunctionName(std::string_view display, std::string &module, std::string &local) {
+    const size_t at = display.find('<');
+    if (at == std::string_view::npos) {
+        return false;
+    }
+    const std::string_view head = display.substr(0, at);
+    const size_t split          = head.rfind("::");
+    module = split == std::string_view::npos ? std::string{} : std::string(head.substr(0, split));
+    local  = std::string(split == std::string_view::npos ? head : head.substr(split + 2));
+    return isIdentifier(local);
+}
+
 /// True when the text is valid UTF-8, so it can be written raw in a UTF-8 source file.
 bool isUtf8(std::string_view text) {
     size_t i = 0;
@@ -390,7 +412,6 @@ class CmlPrinter {
         assignFunctionNames();
         collectTopLevelNames(root);
         findEntry(root);
-        collectOperatorModules();
         collectConstructionTemplates();
         collectImports();
         // The named struct types have to be known before a signature is validated: a signature
@@ -475,8 +496,8 @@ class CmlPrinter {
     // was given; the driver owns it for the translation.
     const Program &program_;
     /// The context the program was compiled on, for the one fact the printer cannot read off a
-    /// graph: which module a name belongs to (see `collectOperatorModules`). Null when a caller
-    /// builds a printer without one, and then a URI's own prefix is all there is.
+    /// graph: which module a name belongs to (see `moduleNameOf`). Null when a caller
+    /// builds a printer without one, and then no name is qualified and none is imported.
     const camel::core::context::Context *context_ = nullptr;
     std::ostream &out_;
     size_t maxLiteralBytes_;
@@ -549,10 +570,9 @@ class CmlPrinter {
     /// imported whole brings the declaration in.
     std::set<std::string> moduleImports_;
     /// The module each operator the text names belongs to, by the URI it was declared under (see
-    /// `collectOperatorModules`), and the module a URI's prefix answers on. Both hold the name a
-    /// program *imports*, which is not always the spelling the operator's URI uses.
+    /// `moduleNameOf`): the name a program *imports*, which is not always the spelling the
+    /// operator's URI uses.
     std::unordered_map<std::string, std::string> operatorModule_;
-    std::unordered_map<std::string, std::string> protocolModule_;
     /// The template constants of constructions whose every slot is written by the construction
     /// (see `collectConstructionTemplates`): shapes, not values the program writes. The graph is
     /// part of the key: a node reference is only an index inside one graph, and a reference held
@@ -921,8 +941,8 @@ class CmlPrinter {
     ///
     /// Two things follow, and both are about what the printed file needs. The name is in scope in
     /// every program without an import (the prelude's names are, which is why
-    /// `collectOperatorModules` skips it), so a printed file may name `Range` where a type has to
-    /// be written; and no `type` statement is written for it, because the declaration is the
+    /// `moduleNameOf` answers nothing for one), so a printed file may name `Range` where a type has
+    /// to be written; and no `type` statement is written for it, because the declaration is the
     /// prelude's and not this program's, which declares only the types it declares itself -- a
     /// `type Range = { ... }` in the printed file would be a second declaration of a type that
     /// already exists, and the fields it states are the prelude's to state.
@@ -2091,38 +2111,21 @@ class CmlPrinter {
     // asked which of them exports the operator. The prelude and the entry module are not
     // candidates: their names are in scope without an import, so qualifying a call with one would
     // write a name the printed file does not have.
-    void collectOperatorModules() {
-        if (context_ == nullptr) {
-            return;
-        }
-        const auto entry   = context_->mainModule();
-        const auto prelude = context_->preludeModule();
-        for (const auto &module : context_->allUserModules()) {
-            if (module == nullptr || module == entry || module == prelude ||
-                module->name().empty()) {
-                continue;
-            }
-            for (const std::string &protocol : module->operatorProtocols()) {
-                if (!protocol.empty()) {
-                    protocolModule_.try_emplace(protocol, module->name());
-                }
-            }
-        }
-    }
+    //
+    // The asking is the *only* answer, for a prefixed URI as much as for one of the core's own
+    // (`std:io/println`): a prefix names the protocol an operator is executed under, not the module
+    // that declares the name a program writes. The two agreed until the core's operators were
+    // renamed onto the `std:` protocol, and then `std` -- a module of the core's *passes*, which
+    // exports none of these names -- took every one of them: the printed file carried `import std`
+    // and `std::println`, and the program it printed could not be read back
+    // (`SemanticDiag::ImportNameNotExported`). A module's `operatorProtocols()` is therefore not
+    // read here at all.
 
     /// The module a printed call of `uri` is qualified with and imported from, or empty when the
-    /// name is in scope by itself (`println`, `+`, `map`) and no import is needed. A prefix no
-    /// module claims is the answer, which keeps the reading a URI's own spelling gives wherever
-    /// the two agree.
+    /// name is in scope by itself (`println`, `+`, `map`) and no import is needed.
     std::string moduleNameOf(std::string_view uri) {
-        const size_t colon = uri.find(':');
-        if (colon == std::string_view::npos) {
+        if (uri.find(':') == std::string_view::npos) {
             return {};
-        }
-        if (colon != 0) {
-            const std::string prefix(uri.substr(0, colon));
-            const auto known = protocolModule_.find(prefix);
-            return known != protocolModule_.end() ? known->second : prefix;
         }
         const std::string key(uri);
         const auto cached = operatorModule_.find(key);
@@ -5104,13 +5107,38 @@ class CmlPrinter {
         // A direct call of a function that reads module values passes those values as `with`
         // inputs. The source omits them: the callee names the top-level values itself. The
         // function's own `with` parameters come first, and a call spells them inside `<...>`.
-        const std::string name = callNameOf(callee);
-        if (name.empty()) {
-            fail(ref, "a call of a function whose graph has no source name (a lambda)");
-        }
         const FunctionType *type  = callee->funcType();
         const size_t explicitWith = type != nullptr ? type->withTypesCount() : 0;
-        const auto with           = graph_->withInputsOf(ref);
+        std::string name          = callNameOf(callee);
+        if (name.empty()) {
+            // A generic instance's graph carries a display name (`prelude::map<int, int, ...>`) and
+            // no source name, so the call is written in the generic function's own form. The module
+            // that declares it is where the body comes from, and the module that is already in
+            // scope by itself writes the name bare: the prelude's `map` is `map<f>(xs)`.
+            std::string module;
+            std::string local;
+            if (!isInstanceName(callee->name()) ||
+                !instanceFunctionName(callee->name(), module, local)) {
+                fail(ref, "a call of a function whose graph has no source name (a lambda)");
+            }
+            const bool inScopeByName =
+                module.empty() || (context_ != nullptr && context_->preludeModule() != nullptr &&
+                                   module == context_->preludeModule()->name());
+            // The program's own generic function is the one declaration the generic form does not
+            // get for free: the printed file declares the functions the program declares, and a
+            // generic declaration is written with type variables the graph of an instance no longer
+            // has. So a call of that instance keeps the refusal rather than printing a name the
+            // printed file does not declare.
+            if (!inScopeByName && context_ != nullptr && context_->mainModule() != nullptr &&
+                module == context_->mainModule()->name()) {
+                fail(ref, "a call of the program's own generic function (no declaration to write)");
+            }
+            name = inScopeByName ? local : module + "::" + local;
+            if (!inScopeByName) {
+                moduleImports_.insert(module);
+            }
+        }
+        const auto with = graph_->withInputsOf(ref);
         if (with.size() < explicitWith) {
             fail(ref, "a call of a configured function without its configuration");
         }
