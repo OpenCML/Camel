@@ -5,10 +5,11 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：4 页（`<日期>-<主题>.cn.md`）
+## 索引：5 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-12-11 | [`2026-12-11-morning-coordinator.cn`](2026-12-11-morning-coordinator.cn.md) — release-0-3-0 协调者报点（10:00） |
 | 2026-12-11 | [`2026-12-11-night-coordinator.cn`](2026-12-11-night-coordinator.cn.md) — 12-11 凌晨报点（05:45 北京时间） |
 | 2026-12-10 | [`2026-12-10-nocostmodel-extract-runs-the-graph.cn`](2026-12-10-nocostmodel-extract-runs-the-graph.cn.md) — `NoCostModel` 是个错标签：真因是抽取时 run 了正在被抽取的图 |
 | 2026-12-08 | [`2026-12-08-array-reduction-counts-replacement.cn`](2026-12-08-array-reduction-counts-replacement.cn.md) — `array_reduction_kernels` 的 50 / 1：测的是什么，删 `:mark/*_arr` 之后从哪读 |
