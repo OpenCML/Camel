@@ -2041,18 +2041,14 @@ class CamelCostModel final : public camel::runtime::CostModel {
 slot_t extractKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const TupleType *resultType = TupleType::fallible(norm.type(0));
     const auto *base            = subjectOf(norm)->program();
-    try {
-        CamelCostModel model(ctx, with.get<::Function *>(0), with.type(0));
-        const camel::runtime::Program *extracted = camel::runtime::extractWritings(
-            ctx.shared_from_this(),
-            base,
-            model,
-            /*detached=*/true,
-            subjectOf(norm)->graph());
-        return makeOk(toSlot(functionOver(norm, 0, extracted)), resultType);
-    } catch (const std::logic_error &e) {
-        return makeError("NoCostModel", e.what(), "<rewrite::extract>");
-    }
+    CamelCostModel model(ctx, with.get<::Function *>(0), with.type(0));
+    const camel::runtime::Program *extracted = camel::runtime::extractWritings(
+        ctx.shared_from_this(),
+        base,
+        model,
+        /*detached=*/true,
+        subjectOf(norm)->graph());
+    return makeOk(toSlot(functionOver(norm, 0, extracted)), resultType);
 }
 
 /// `rewrite::extract cost=<module>::<function>`: the same choice as a **pass** of the pipeline, the

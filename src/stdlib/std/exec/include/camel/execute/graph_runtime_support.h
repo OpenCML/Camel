@@ -60,6 +60,12 @@ class RunPrograms {
     /// function value brings in (note), until end(); the context does not collect the graphs
     /// itself meanwhile (the collector of run-time values does, through the heap).
     void begin(camel::core::context::Context &context, const camel::runtime::Program *main);
+    /// The same run, started at `entry` instead of the program's `root()`: a call of a function
+    /// *value* starts at that function's graph (`NodeVMSchedPass::callFunction`), and what the run
+    /// executes is that graph and the graphs it calls -- not every graph of the program.
+    void beginAt(
+        camel::core::context::Context &context, const camel::runtime::Program *main,
+        const camel::runtime::GCGraph *entry);
     void end();
     const camel::runtime::Program *main() const { return main_; }
 
@@ -142,6 +148,14 @@ class RunScope {
         const camel::runtime::Program *main)
         : programs_(programs) {
         programs_.begin(context, main);
+    }
+    /// A run that starts at `entry` rather than at the program's root: the caller states what this
+    /// run executes, and only what it reaches along its call edges is checked.
+    RunScope(
+        RunPrograms &programs, camel::core::context::Context &context,
+        const camel::runtime::Program *main, const camel::runtime::GCGraph *entry)
+        : programs_(programs) {
+        programs_.beginAt(context, main, entry);
     }
     ~RunScope() { programs_.end(); }
     RunScope(const RunScope &)            = delete;
