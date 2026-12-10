@@ -1185,7 +1185,7 @@ if ($AsMerge) {
     if ($asMergeTree) {
         # The reading is taken on a merge made for it, and the working-tree patch a run carries is a diff
         # against HEAD: on a dirty tree that patch would land on the merged tree in an order nobody chose.
-        $dirty = @(git -C $Path status --porcelain -u normal 2>$null | Where-Object { "$_".Trim() -ne '' })
+        $dirty = @(git -C $Path status --porcelain -unormal 2>$null | Where-Object { "$_".Trim() -ne '' })
         if ($dirty.Count -gt 0) {
             Write-Host "[camel-remote] ERROR -AsMerge reads a merge of the branch onto the tip, and this checkout has $($dirty.Count) uncommitted path(s). Commit them, or read the branch as it stands."
             exit 2
@@ -5517,18 +5517,22 @@ cd "`$R" || exit 2
 # (the mode is attached to the flag; ``-u normal`` would take "normal" for a path and list nothing)
 # before anything is removed, so the sentence names what is about to go; for a tree that already is
 # the commit the list is empty and nothing is printed.
-restore_checkout_tree() {
-    restore_sha=`$1
-    restore_pending=`$(git status --porcelain -unormal 2>/dev/null | grep -vE '^.. "?(build|out)/?"?`$' || true)
+note_tree_leftovers() {
+    note_dir=`$1
+    note_sha=`$2
+    note_pending=`$(git -C "`$note_dir" status --porcelain -unormal 2>/dev/null | grep -vE '^.. "?(build|out)/?"?`$' || true)
     restored_note=''
-    if [ -n "`$restore_pending" ]; then
-        restore_count=`$(printf '%s\n' "`$restore_pending" | wc -l | tr -d ' ')
-        restore_shown=`$(printf '%s\n' "`$restore_pending" | awk 'NR<=10 { printf "%s%s", (NR>1 ? ", " : ""), substr(`$0, 4) }')
-        [ "`$restore_count" -gt 10 ] && restore_shown="`$restore_shown, +`$((restore_count - 10)) more"
-        restored_note="restoring `$R to `$restore_sha: discarding `$restore_count change(s): `$restore_shown"
+    if [ -n "`$note_pending" ]; then
+        note_count=`$(printf '%s\n' "`$note_pending" | wc -l | tr -d ' ')
+        note_shown=`$(printf '%s\n' "`$note_pending" | awk 'NR<=10 { printf "%s%s", (NR>1 ? ", " : ""), substr(`$0, 4) }')
+        [ "`$note_count" -gt 10 ] && note_shown="`$note_shown, +`$((note_count - 10)) more"
+        restored_note="restoring `$note_dir to `$note_sha: discarding `$note_count change(s): `$note_shown"
         echo "[camel-remote] `$restored_note"
     fi
-    git reset -q --hard "`$restore_sha" || return 1
+}
+restore_checkout_tree() {
+    note_tree_leftovers "`$R" "`$1"
+    git reset -q --hard "`$1" || return 1
     git clean -qfd -e build -e out || return 1
 }
 cur=`$(git rev-parse HEAD 2>/dev/null || true)
@@ -6167,16 +6171,19 @@ if [ '$NoBuild' != 'True' ]; then
     fi
     echo "[camel-remote] build tree: `$slot_tree"
     mkdir -p "`$slot_tree" || exit 2
-    # Everything in the slot tree that is not the slot's own build or install goes: the previous
-    # lane's sources, its test results (saved to the readings beside the checkouts when that run
-    # ended), and whatever a killed run left. build/ and out/ stay -- they are what the slot is.
-    for slot_entry in "`$slot_tree"/*; do
-        [ -e "`$slot_entry" ] || continue
-        case "`$slot_entry" in
-            "`$slot_tree/build"|"`$slot_tree/out") ;;
-            *) rm -rf "`$slot_entry" ;;
-        esac
-    done
+    # Everything in the slot tree that is not the slot's own build or install goes, dotfiles and the
+    # copied repository under .git included: the slot tree ends up as the lane checkout at its commit
+    # and nothing else. A leftover in it (a modified tracked file, an untracked file, a probe's output)
+    # is named first with the sentence the checkout restore uses, and joins the provenance line's field.
+    # build/ and out/ stay -- they are what the slot is.
+    slot_note=''
+    if [ -d "`$slot_tree/.git" ]; then
+        note_tree_leftovers "`$slot_tree" '$headSha'
+        slot_note="`$restored_note"
+    fi
+    if [ -n "`$slot_note" ]; then export CAMEL_TREE_RESTORED="`${CAMEL_TREE_RESTORED:+`$CAMEL_TREE_RESTORED; }`$slot_note"; fi
+    find "`$slot_tree" -mindepth 1 -maxdepth 1 ! -name build ! -name out -exec rm -rf {} + ||
+        { echo "[camel-remote] the slot tree `$slot_tree could not be emptied; nothing was built or planned" >&2; exit 2; }
     # Which tar it is, and whether it takes --exclude, is said here rather than discovered halfway
     # through a slot tree on a host that has another one.
     echo "[camel-remote] copying the checkout into the slot tree with: `$(tar --version 2>/dev/null | head -n 1)"

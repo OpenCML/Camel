@@ -31,20 +31,21 @@ function Check([string]$name, [bool]$holds, [string]$detail = '') {
 $src = [System.IO.File]::ReadAllText($tool)
 
 # --- 1. the generated script ------------------------------------------------------------------
-$fnStart = $src.IndexOf('restore_checkout_tree() {')
-Check 'the tool defines restore_checkout_tree' ($fnStart -ge 0)
+$fnStart = $src.IndexOf('note_tree_leftovers() {')
+$restoreAt = $src.IndexOf('restore_checkout_tree() {')
+Check 'the tool defines note_tree_leftovers and restore_checkout_tree' (($fnStart -ge 0) -and ($restoreAt -gt $fnStart))
 $fragment = ''
 if ($fnStart -ge 0) {
-    $fnEnd = $src.IndexOf("`n}", $fnStart)
+    $fnEnd = $src.IndexOf("`n}", $restoreAt)
     if ($fnEnd -gt $fnStart) { $fragment = $src.Substring($fnStart, $fnEnd - $fnStart + 2) }
 }
 Check 'the function resets hard to the target and cleans with the checkout path''s excludes' `
-    ($fragment.Contains('git reset -q --hard "`$restore_sha"') -and $fragment.Contains('git clean -qfd -e build -e out')) $fragment
+    ($fragment.Contains('git reset -q --hard "`$1"') -and $fragment.Contains('git clean -qfd -e build -e out')) $fragment
 Check 'the function reads the list with status --porcelain -unormal before removing anything' `
-    (($fragment.IndexOf('git status --porcelain -unormal') -ge 0) -and
-     ($fragment.IndexOf('git status --porcelain -unormal') -lt $fragment.IndexOf('git reset'))) $fragment
+    (($fragment.IndexOf('status --porcelain -unormal') -ge 0) -and
+     ($fragment.IndexOf('status --porcelain -unormal') -lt $fragment.IndexOf('git reset'))) $fragment
 Check 'the sentence says restoring <tree> to <sha>: discarding N change(s)' `
-    ($fragment -match 'restoring `\$R to `\$restore_sha: discarding `\$restore_count change\(s\): ') $fragment
+    ($fragment -match 'restoring `\$note_dir to `\$note_sha: discarding `\$note_count change\(s\): ') $fragment
 $fast = [regex]::Match($src, '(?s)phase_mark fastpath\r?\nif \[ "`\$cur" = ''\$headSha'' \].*?\r?\nelse')
 Check 'the fast path restores instead of skipping the restore' `
     ($fast.Success -and $fast.Value.Contains("restore_checkout_tree '`$headSha'") -and
@@ -128,6 +129,32 @@ if ($bash -and $fragment -ne '') {
              (@([regex]::Matches(($third.Out -split "`n" | Where-Object { $_ -match 'discarding' } | Select-Object -First 1), 'junk\d+\.txt')).Count -eq 10)) $third.Out
         Check 'those files are gone too' `
             (@(Get-ChildItem -LiteralPath $repo -Filter 'junk*.txt').Count -eq 0) $third.Out
+
+        # --- the slot tree: a copy of the checkout, repository included ---------------------------
+        $sm = [regex]::Match($src, "(?s)(    slot_note=''.*?-exec rm -rf \{\} \+) \|\|")
+        Check 'the slot tree prune is one find over every entry but build and out, dotfiles and .git included' `
+            ($sm.Success -and $sm.Groups[1].Value.Contains('! -name build ! -name out') -and
+             -not $src.Contains('for slot_entry in')) 'no find prune in the slot tree step'
+        if ($sm.Success) {
+            $slotTree = Join-Path $work 'slot'
+            Copy-Item -LiteralPath $repo -Destination $slotTree -Recurse
+            $bashSlot = $slotTree -replace '\\', '/'
+            # what a probe leaves in a slot tree: a modified tracked file, a dotfile, a directory, and the slot's own build/out
+            [System.IO.File]::WriteAllText((Join-Path $slotTree 'src/rules.cml'), "probe edit`n")
+            [System.IO.File]::WriteAllText((Join-Path $slotTree '.lane-probe-out.txt'), "probe`n")
+            New-Item -ItemType Directory -Path (Join-Path $slotTree 'test/plans/meanprobe') -Force | Out-Null
+            [System.IO.File]::WriteAllText((Join-Path $slotTree 'test/plans/meanprobe/b.txt'), "x`n")
+            $prune = $sm.Groups[1].Value.Replace('`$', '$').Replace('$headSha', $sha)
+            $script = Join-Path $work 'slot.sh'
+            $text = "set -u`nslot_tree='$bashSlot'`n" + $shell + "`n" + $prune + "`necho `"ENTRIES=`$(ls -A '$bashSlot' | sort | paste -sd' ' -)`"`necho `"EXPORT=`${CAMEL_TREE_RESTORED:-}`"`n"
+            [System.IO.File]::WriteAllText($script, $text, (New-Object System.Text.UTF8Encoding($false)))
+            $slotOut = (& $bash ($script -replace '\\', '/') 2>&1) -join "`n"
+            Check 'the slot tree keeps only build and out' ($slotOut -match '(?m)^ENTRIES=build out$') $slotOut
+            Check 'the slot tree leftovers are named with the restoring sentence' `
+                (($slotOut -match 'restoring .*/slot to [0-9a-f]{40}: discarding 3 change\(s\): ') -and
+                 $slotOut.Contains('src/rules.cml') -and $slotOut.Contains('.lane-probe-out.txt')) $slotOut
+            Check 'the sentence is exported for the provenance line' ($slotOut -match '(?m)^EXPORT=restoring ') $slotOut
+        }
     } finally {
         Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
     }
@@ -151,6 +178,33 @@ if ($node) {
 $rt = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'test/tools/run-tests.mjs'))
 Check 'run-tests prints the restored field on the [provenance] line' `
     ($rt -match '\[provenance\]\$\{COLORS\.reset\} \$\{readProvenance\(options\)\}\$\{treeRestoredMark\(\)\}') 'run-tests.mjs does not append treeRestoredMark()'
+
+# --- 4. the -AsMerge check for uncommitted paths ----------------------------------------------
+$am = [regex]::Match($src, '\$dirty = @\((git -C \$Path status --porcelain [^\r\n]*?) \| Where-Object')
+Check 'the -AsMerge check reads status with the mode attached (-unormal)' `
+    ($am.Success -and $am.Groups[1].Value.Contains('-unormal') -and -not $am.Groups[1].Value.Contains('-u normal')) 'the -AsMerge dirty check is not written with -unormal'
+if ($am.Success) {
+    $asWork = Join-Path ([System.IO.Path]::GetTempPath()) ("asmerge-test-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $asWork | Out-Null
+    try {
+        $Path = Join-Path $asWork 'seat'
+        New-Item -ItemType Directory -Path $Path | Out-Null
+        function Seat([string[]]$a) { $ErrorActionPreference = 'Continue'; & git -C $Path -c core.autocrlf=false @a 2>&1 | Out-Null }
+        Seat @('init', '--quiet'); Seat @('config', 'user.email', 'a@example.invalid'); Seat @('config', 'user.name', 'a')
+        [System.IO.File]::WriteAllText((Join-Path $Path 'a.txt'), "a`n")
+        Seat @('add', '-A'); Seat @('commit', '--quiet', '-m', 'base')
+        $expr = '@(' + $am.Groups[1].Value + ' | Where-Object { "$_".Trim() -ne [string]::Empty })'
+        $clean = @(Invoke-Expression $expr)
+        Check 'the -AsMerge check accepts a clean seat' ($clean.Count -eq 0) ($clean -join "`n")
+        [System.IO.File]::WriteAllText((Join-Path $Path 'a.txt'), "changed`n")
+        $dirtyList = @(Invoke-Expression $expr)
+        Check 'the -AsMerge check refuses a seat with an uncommitted tracked change' ($dirtyList.Count -eq 1) ($dirtyList -join "`n")
+        $old = @(& git -C $Path status --porcelain -u normal 2>$null | Where-Object { "$_".Trim() -ne '' })
+        Check 'the old spelling (-u normal) listed nothing for the same seat' ($old.Count -eq 0) ($old -join "`n")
+    } finally {
+        Remove-Item -LiteralPath $asWork -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
 
 # --- report -----------------------------------------------------------------------------------
 $failed = 0
