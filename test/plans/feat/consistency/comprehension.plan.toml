@@ -1162,7 +1162,7 @@ timeout_ms = 120000
 [[tests]]
 cores = 8
 name = "each.find_around_a_round_that_prints_and_marks"
-desc = "The same two layers with a stopping `find` around the repeating round, and the inner round printing each element before it counts it: the print says the rounds ran (`1 2 3`), the answer is the round's value (`3`), and the resource reads `6` -- what `1+2+3` of the answering round's repetition comes to. The back end names the same serial path here as in the entry above. What this entry pins, the mark included, is the shape in which the count does come back; the entry that keeps the same program without the print is the one that records the wall, and it is marked `known_fail`."
+desc = "The same two layers with a stopping `find` around the repeating round, and the inner round printing each element before it counts it: the print says the rounds ran (`1 2 3`), the answer is the round's value (`3`), and the resource reads `6` -- what `1+2+3` of the answering round's repetition comes to. The back end names the same serial path here as in the entry above. What this entry pins, is the shape in which the count does come back; the entry that keeps the same program without the print reads the same path and the same count."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_over_a_round_that_prints_and_marks.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
@@ -1182,31 +1182,19 @@ expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
-# The same program as the entry above without the inner round's print. The mark the answering round's
-# repetition leaves does not come back today, so the entry asserts what the program says it does and
-# is marked as a known failure: the assertion is the one that must hold once the wall is gone, and the
-# mark is what says it does not hold yet. Marked rather than left red so that the day it passes the
-# runner says `marked known_fail ... but passes` and the mark is deleted, instead of the count reading
-# `0` becoming an expectation somebody would have to remember was wrong.
 [[tests]]
 cores = 8
 name = "each.find_around_a_round_that_repeats"
-desc = "A stopping `find` whose answering round runs a repetition that counts itself into a resource: the answer is the round's value (`3`) and the last line says whether that repetition left a mark at all -- `counted` if it did, which is where the wall is, readings and counts in `known_fail_note`. The program is the minimal example of the defect; it is not a case whose assertion is wrong."
+desc = "A stopping `find` whose answering round runs a repetition that counts itself into a resource: the answer is the round's value (`3`) and the last line says whether that repetition left a mark at all -- `counted` when it did, which is what the boundary has to hand back."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_over_nested_each.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
 backends = ["prl"]
-known_fail = ["prl"]
-known_fail_owner = "lane-prl-each"
-known_fail_reason = "src/compile/src/gir/builder_control.cpp#buildCollectedLoop"
-known_fail_ends_when = { prints = "counted" }
-known_fail_note = "Card C-1210-779. What the program must say: the answering round's repetition leaves a mark (`counted`). What it says today is `nothing`, and the wall is in the build stage, not in the scheduler: the graph built for this program does not hold the nested repetition or its `state:fetch_add` at all, on every back end (`nvm`, `fvm`, `jit`, `prl` all print the same last line) -- `buildCollectedLoop` rebuilds the enclosing round's value chain and does not take the nested `EACH` as an effect. Readings of mine on this program, `prl` only: the outer `find` is cut into blocks (three runs, `7 of 8 started, 7 block(s), first`, `3 of 8 ...`, `5 of 8 ...`) and the last line is `nothing` every time; at one thread (`each 'main' runs the linear way: only 1 free worker(s) of 1`) it is still `nothing`, which is the reading that rules the scheduler out as the cause and leaves the build stage; the same program with the inner round printing first runs on the serial path and prints `counted` (the resource reads `6`), and the two-layer shape with no early stop reads `48` on three runs -- both pinned green by the entries beside this one. A different fault with the same wording -- a `Ref` written in a round of a `find` and read after it aborting -- is the already-recorded release-point question and does not appear in these runs: no `!handle->disposed()` and no SIGABRT."
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
 assert(out[0] === "3", `the stopping find answered ${out[0]}, expected the answering round's value 3`)
-const mark = Number(out[1])
 assert(out[1] === "counted", `the answering round's repetition left nothing behind: the last line is ${out[1]}`)
 }
 """
