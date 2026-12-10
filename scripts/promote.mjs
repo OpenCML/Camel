@@ -2728,9 +2728,16 @@ async function publishLater(flags) {
         let cardsReadAt = null
         let publishCardJudgement = null
         let cardsError = null
-        if (measuredNew.length > 0) {
+        // Read even when the measurement found no new red: the record then still says which card table
+        // the publish stood on, with an empty judgement, rather than a null nobody can check.
+        {
             const read = cardsAtPublish(config, repo, dir)
-            if (read.error) cardsError = read.error
+            // A table that cannot be read refuses only a publish that needed it: with no new red there is
+            // nothing for a card to answer, and the record says the read failed instead.
+            if (read.error) {
+                if (measuredNew.length > 0) cardsError = read.error
+                else publishCardJudgement = { read_error: read.error }
+            }
             else {
                 cardsReadAt = read.sha
                 const caseRunner = await import('../test/tools/run-tests.mjs')
