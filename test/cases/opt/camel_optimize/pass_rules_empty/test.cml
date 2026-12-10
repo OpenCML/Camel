@@ -7,9 +7,11 @@
  * read -- which is what the cases beside this one check.
  *
  * `Rule` is the rewrite module's type: the module has to compile, so the type must resolve here as
- * it does in a program that writes `Rule[]`.
+ * it does in a program that writes `Rule[]`. The `when` predicate is a name of `types` and is
+ * imported where the condition is written, as the rule for `when` asks.
  */
 import { Rule } from rewrite
+import { is_function } from types
 
 with <rules: Rule[] = []>
 export func quiet::<F>(f: F) => F! when is_function::<F>() {

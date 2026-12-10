@@ -209,6 +209,12 @@ add('math:sqrt_d', 'correctly_rounded', 'f64', APPROX)
 for (const name of ['abs', 'min', 'max', 'sign', 'bit_and', 'bit_or', 'bit_xor']) {
   for (const suffix of ['_i', '_l']) add(`math:${name}${suffix}`, 'exact', undefined, NONE)
 }
+// The floor pair: the quotient rounded towards negative infinity and the remainder that goes with
+// it, so `q * b + r == a` with `r` of `b`'s sign (design principles 5.1). Both are exact integer
+// arithmetic -- no rounding, and a zero divisor is a fault rather than a rounding question.
+for (const name of ['floor_div', 'floor_mod']) {
+  for (const suffix of ['_i', '_l']) add(`math:${name}${suffix}`, 'exact', undefined, NONE)
+}
 // min and max over the other ordered types: comparing a string's bytes or two bools is exact too.
 for (const name of ['min', 'max']) {
   for (const suffix of ['_s', '_b']) add(`math:${name}${suffix}`, 'exact', undefined, NONE)
