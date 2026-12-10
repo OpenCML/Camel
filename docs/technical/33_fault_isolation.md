@@ -1,144 +1,178 @@
-# Fault Isolation (`attempt`) and Clean-up Before Termination
+# Fault Isolation (`try` blocks) and Clean-up Before Termination
 
-This note describes the fault-isolation operator and what happens to the state of a run when a
+This note describes the fault-isolation boundary and what happens to the state of a run when a
 fault ends the program or is isolated. The normative text is `docs/design-principles.cn.md`
 section 3.9, "空值、错误与故障": a fault ends the program with a located diagnostic, *but can
 be isolated at the boundary of a subgraph*, where it becomes an error value; before a program
 is ended, its output is flushed and its external resources are released.
 
+A program writes the boundary as a `try` block. The block becomes its own subgraph, and what that
+subgraph's exit does with a fault that reaches it is a property of the graph
+(`GraphExitBehavior::FaultsBecomeErrors`) rather than of the call the program wrote: the design is
+`docs/design/release/internals/faults.cn.md` section 5, and this note is its implementation. The
+consequence a reader should keep is in section 7: every back end decides "is this call a boundary"
+by reading the callee graph, never by the name of the call.
+
 Choices the design principles do not make are collected in section 9 as questions for the
 language author. Each is implemented the way section 9 recommends and marked in the code and
 in the tests with `DESIGN-QUESTION(<label>)`, so that a rule can be applied in one place.
 
-The name `attempt` is settled (design principles 3.9). In the C++ sources it is written in exactly one place,
-`camel::execute::kFaultIsolationName` (`lib/std/exec/include/camel/execute/fault_isolation.h`); everything
-else refers to the operator by its URI `:mark/isolate`, which does not contain the name.
-Outside C++ the name is in the signature entry (`lib/std/prelude.cml`), the
-generated `docs/stdlib-reference.md`, this note, and the test programs.
+The call a boundary is entered by reaches the operator registered as `std:mark/isolate`
+(`camel::execute::kFaultIsolationUri`, `src/kernel/include/camel/execute/fault_isolation.h`),
+whose internal name is `__isolate__`. No program writes that operator and no pass builds a node of
+it: schedulers recognise a boundary by the callee graph's exit behaviour, and the shape the
+operator declares is one no graph holds (`ElementShape::Isolate`; `std::prl` refuses a node of it
+outright, `src/stdlib/std/prl/taskflow.cpp`). The name `attempt` is the label of the questions in
+section 9 and the name of the plan and the case directory that pin this behaviour
+(`test/plans/feat/consistency/attempt.plan.toml`, `test/cases/consistency/attempt/`); this note
+describes the mechanism as what a program writes, the boundary of a `try` block.
 
 ## 1. Surface form and graph mapping
 
 ### 1.1 Form
 
-`attempt` is a built-in **function transform**. Applied to a function value it gives a function
-whose parameters are that function's and whose result is that function's result plus `!`:
+A `try` block is an expression whose value is the block's value, with `!` appended: a fault that
+arises inside the block and reaches its exit becomes an error value, and the reader of the
+expression reads it the way it reads any `T!`.
 
 ```camel
-let b = attempt(risky)(0) !! -1                 // a named function and its argument
-let ys = attempt(func () { xs->map<risky> })() !! [-1] // a closure: any expression can be isolated
-let g = attempt(risky)                          // (d: int) => int!: a value like any other
+func half(x: int) => int {
+    return 100 / x
+}
+
+func main() sync {
+    println((try { half(4) }) !! -1)                     // 25: the block's value
+    println((try { half(0) }) !! -1)                     // -1: the fault became an error value
+    println(describe(try { half(4)->plus_one }))         // the value carried on with `->`
+    println(describe(try { half(0) }))                   // matched: `case error e => e.kind`
+}
 ```
 
-The value is a function value like any other: it can be stored, passed on, and written in angle
-brackets (`rows->map<attempt(parse_row)>`). The old spelling `attempt(f, a)` is **deleted**:
-written with two arguments it is a plain argument count mismatch (`SemanticDiag::NoMatchingFunction`
-at the call), with no diagnostic of its own.
+The three ways to read the result are the three every `T!` has: `!!` with a fallback, `->` with the
+result carried on, and `match ... case error e` against the error. The value can be stored, passed
+and printed like any other `T!`. The whole of it, with `describe`, is
+`test/cases/consistency/attempt/forms.cml`, and the output of a run is at the end of 1.3.
 
-It is an ordinary global name resolved like `map` or `println`; the grammar is unchanged.
-The function value may be a named function, a lambda, or any expression of a function type
-(a closure returned by another function, a parameter).
+A block is a block: the names it uses from outside are captured, as in any lambda (principle 3.5),
+so a value a `try` block needs is written outside it and the block says nothing about it. There is
+no argument list on a `try` block, and so no argument-count or argument-type rule of its own; a
+name the block captures is evaluated where it stands, outside the boundary (1.4).
 
 (The sketch in the design principles writes `!! []`. An empty array literal takes its element
 type from an annotation only (`let none: int[] = []`); written in place it is a `void[]`, which
 `!!` refuses, and `[] as int[]` is refused too. The fallback is a named empty array or a
-non-empty literal; that is a limit of array literals, not of this operator.)
+non-empty literal; that is a limit of array literals, not of this boundary.)
 
 ### 1.2 Type
 
-| `f` | `attempt(f)` | call `attempt(f)(a...)` |
+| the block's value | the `try` block's type | `(try { … }) !! d` |
 |---|---|---|
-| `(A...) => T` | `(A...) => T!` | `T!` |
-| `(A...) => U?` | `(A...) => U?!` | `U?!` (allowed by `29`, 4.3: "may fail, and the result may be absent") |
-| `(A...) => U!` | `(A...) => U!` | `U!` — **not** `U!!` (`DESIGN-QUESTION(attempt-fallible-target)`) |
+| `T` | `T!` | `T` |
+| `U?` | `U?!` | `U?` (`29`, 4.3: "may fail, and the result may be absent") |
+| `U!` | `U!` — **not** `U!!` | `U` |
 
-Calling the value is typed like the call of any function value: the arguments must have exactly
-the parameter types of `f` (no conversion, as for every call), a wrong one is
-`SemanticDiag::ArgumentsMismatch` at that call.
+When the block's value already is `U!`, the boundary's type is `U!`: an error value the block
+produced is handed on unchanged, and a fault inside the block becomes an error value of the same
+type. `T!!` is rejected by the type system (`TaggedTypeNesting`) because the second mark adds
+nothing a program could use; the same reasoning applies here, as the consumer handles "it did not
+produce a value" once, with one `!!`. The kind name tells the two apart when needed:
+`DESIGN-QUESTION(attempt-fallible-target)`.
 
-Not accepted, each a compile-time error at the `attempt` call (`NoMatchingFunction`):
-
-- a function with `with` parameters (the marked call passes no `with` argument);
-- a function with a `var` parameter (the marked call is given values), and a function with a
-  rest parameter: an existing rule of the front end refuses to hand such a function to any
-  operator ("an operator calls a function argument with values"). The closure form captures the
-  variable instead, by reference (3.5).
-
-Differing from `f`, the value publishes **no resource signature**: it is built at the call site
-out of a callee the type does not name, and a call through it is read as reaching what the
-callee of that call reaches (design effects plan 2.2). The graph it holds has an open signature,
-so the resource pass settles it like any other closure's.
-
-When `f` itself returns `U!`, the result is `U!`: an error value `f` returned is handed on
-unchanged, and a fault inside `f` becomes an error value of the same type. `T!!` is rejected
-by the type system (`TaggedTypeNesting`) because the second mark adds nothing a program could
-use; the same reasoning applies here, as the consumer handles "it did not produce a value"
-once, with one `!!`. The kind name tells the two apart when needed.
+The block's body graph has an open signature (it has no parameters and captures what it uses), so
+the resource pass settles it like any other closure's: what a call of it reaches is what the
+callee's own graph reaches (design effects plan 2.2).
 
 ### 1.3 On the graph
 
-`attempt(f)` gives the function value of **one small graph of its own** (built once per
-evaluation of the call site). That graph's body is one `OPER` node whose URI is `:mark/isolate`;
-its first input is the captured `f` (a closure port) and its other inputs are the graph's
-parameters — the inputs of a `CALL` node, on a node of another kind. The graph's result is that
-node's result. The value is the `FUNC` node of that graph together with a `FILL` node (a
-closure) whose `WITH` input is the callee it captured.
+A `try` block becomes a subgraph of its own when the program is built, the way a lambda does
+(principle 2.1): the block's own computation is inside, and the values it captured are inputs. The
+graph carries the exit behaviour that makes it a boundary, and the graph's declared type is the
+boxed form of what its exit hands out — `int` at the exit, `int!` as the graph's type.
 
-From `camel x.cml std::rgir std::nop` for `let b = attempt(risky)(0) !! -1` (attributes shortened; the
-synthesized graph has no name of its own):
+From `camel test/cases/consistency/attempt/forms.cml std::rgir std::fvm` for
+`(try { half(4) }) !! -1` (attributes shortened; the block's subgraph has no name of its own):
 
 ```
-subgraph main {
-    subgraph risky { PORT d; DATA 100; OPER :op/div_l; EXIT }
-    subgraph __g_4__ {                            // (d: int) => int!
-        PORT d;
-        CLOSURE_PORT $tagged0;                    // (d: int) => int
-        OPER :mark/isolate;                       // : int!
-        $tagged0 -> :mark/isolate [0|0];
-        d -> :mark/isolate [0|1];
-        :mark/isolate -> EXIT;
+subgraph cluster_F01 {
+    label="main";
+    subgraph cluster_F02 {
+        label="__g_67__";
+        tooltip="() => int! pure";               // the block's graph: declared int!
+        N03 [label="4", type="DATA", value_type="int", span="40:24-40:25"];
+        N04 [label="half", type="FUNC", value_type="int", span="40:19-40:26"];
+        N03 -> N04 [label="0|0", type="NORM"];
+        N04 -> O02 [label="0", type="EXIT"];     // the exit hands the value out, unboxed
     }
-    DATA "Function(graph=risky, tupleSlots=0)";   // the callee
-    DATA "Function(graph=__g_4__, tupleSlots=1)"; // the value's own graph
-    FILL (d: int) => int!;                        // the closure: the graph with the callee
-    DATA 0;
-    CALL : int!;                                  // calls the closure, which calls the marked node
-    ...                                           // BRCH of `!! -1` (29, section 3.1)
+    N42 [label="Functio\nn(gr...", type="DATA", value_type="() => int! pure", span="40:13-40:28"];
+    N43 [label="CALL", type="CALL", value_type="int!", span="40:13-40:28"];
+    N42 -> N43 [label="0|0", type="WITH", style=dashed];   // the call of a function value
+    ...
 }
 ```
 
-For comparison, the call `f(0)` through a function value is `CALL` with the function on a
-`WITH` edge and the argument on a `NORM` edge.
+Three things in that picture are the whole mechanism:
 
-"A marked call of a subgraph" (design principles, table 2.1) is this: the node
-calls the graph of the function value, exactly as `CALL` does, and the mark says that the
-call is a fault boundary. The structure does not depend on what the callee contains, which is
-the criterion of section 1. `:mark/...` is the existing family of operators that the
-schedulers run themselves because they call back into graphs (`:mark/isolate`); a new
-node kind was not added (it would have to be taught to every pass, back end and exporter for
-no gain: no pass has to look inside). The transform itself is not a node: the builder reads the
-`attempt(f)` call and builds the value (`Builder::attemptFunctionValue`), so no scheduler ever
-sees the transform's URI (`:mark/attempt`).
+- **Where the boundary is.** It is the block's subgraph, and the flag that says what it does is the
+  graph's own `GraphExitBehavior`: `FaultsBecomeErrors` turns a fault that reached the exit into
+  the error of the value the exit hands on, `PassOn` (every other graph) hands the fault to the
+  caller, `Terminate` ends the run there. The flag is written by the graph builder when the body
+  graph belongs to a `try` block (`src/compile/src/gir/builder.cpp`), and it is encoded, decoded
+  and compared with the graph, so a reader of a graph sees a boundary without seeing the text.
+- **How the call looks.** Like every call through a function value: the closure is a `DATA` node
+  on the `WITH` edge of a `CALL`, and the callee is the block's graph. Nothing at the call site
+  says "boundary".
+- **Who reads the flag.** The readers are the ones that must not cross it: the inliner, which
+  refuses to weld a graph whose exit is `FaultsBecomeErrors` into its caller (moving a computation
+  that may fault outside the block would produce a fault where an error value is owed); the type
+  check of a call (`src/kernel/runtime/graph_edges.cpp`), which lets the declared `T!` of the call
+  node be the failed form of what the exit hands out; the execution plan, which keeps such a graph
+  in an activation of its own (5); and each back end, which opens the boundary where it calls such
+  a graph (3).
+
+The exit's two outcomes are decided in one place for every back end
+(`src/kernel/include/camel/execute/fault_isolation.h`): `exitValueType` reads the static type of
+the node the exit hands on (the graph is asked, not the signature), `wrapExitResult` boxes the
+value on the normal path — the value itself when it already is `U!`, otherwise `U!` — and
+`faultToExitError` builds the error value for a fault that reached the boundary.
+
+That invocation of `forms.cml` exits **0** and prints the block's value, the error value, the
+carried value and the matched error, then the rest of the program:
+
+```
+25
+-1
+value 26
+error DivisionByZero
+error DivisionByZero
+error DivisionByZero: Attempted division by zero.
+...
+end
+```
+
+No node kind was added for the boundary, and no node carries it: a fault boundary is a graph whose
+exit says so. That is also why a reader that sees an operator of the isolate shape in a graph knows
+the graph was built by no pass.
 
 ### 1.4 The boundary
 
-**The boundary is the activation of the callee graph started by that one node**, together
-with everything it calls, directly or indirectly, on whatever thread.
+**The boundary is the activation of the block's graph**, together with everything it calls,
+directly or indirectly, on whatever thread.
 
 - A fault inside the boundary ends the evaluation of everything inside it and nothing else.
-  The node produces the failed form of its `T!`; the nodes of the enclosing graph run as if
-  the callee had returned.
-- A fault raised by evaluating the *arguments* of the marked call, or the function value, is
-  outside (those are nodes of the enclosing graph). So is the recursion-limit check made *for*
-  the call: it is the caller that has no room. The enclosing `attempt`, if there is one,
+  The exit produces the failed form of the block's `T!`; the nodes of the enclosing graph run as
+  if the block had returned.
+- A fault raised while evaluating a **captured** value is outside: a capture is evaluated where the
+  block stands, and that place is in the enclosing graph. So is the recursion-limit check made
+  *for* the call: it is the caller that has no room. An enclosing `try` block, if there is one,
   isolates those.
 - **Effects that happened inside the boundary before the fault stay.** Lines already printed
   are printed, files written are written, and a `var` written inside the boundary keeps the
-  value written, and nothing is rolled back.
-  `attempt` is not a transaction.
+  value written, and nothing is rolled back. A `try` block is not a transaction.
 - Values under construction inside the boundary are dropped. Nothing of them is visible
-  outside, because the only way out of the boundary is the result of the node.
-- By 3.1 an `attempt` whose result is not used outside a `sync` block is not evaluated, like
-  any call; by 3.2 whether the callee's effects happen is decided by the callee's own graph.
+  outside, because the only way out of the boundary is the value the exit hands on.
+- A call whose value nothing uses is not evaluated, like any other call: the block's `T!` counts
+  as used where `!!`, `->` or `match` reads it, and by 3.2 whether the block's effects happen is
+  decided by the block's own graph.
 
 ## 2. Which faults can be isolated
 
@@ -165,7 +199,7 @@ cost of a missing entry is a located termination, the behaviour every program ha
 `DESIGN-QUESTION(attempt-fault-set)`.
 
 Nothing here turns a fault into an error value by itself, and what counts as a fault is
-unchanged. A fault outside every `attempt` ends the program as before.
+unchanged. A fault outside every `try` block ends the program as before.
 
 ## 3. How each back end returns to the boundary
 
@@ -187,11 +221,12 @@ needs its message and position. So:
   (`RuntimeErrorReporter::describe`), does **not** add it to the sink, and returns it.
   `Diagnostic::persisted` is false for it.
 - Every scheduler already throws what `reportRuntimeFault` returns and already has unwinding
-  paths for a `Diagnostic` in flight (they release frames and restore counters). The
-  `attempt` node catches `Diagnostic`, asks `isIsolatedFault` (not recorded, on the
-  allow-list), and builds the error value with `camel::execute::isolatedFaultToError`.
+  paths for a `Diagnostic` in flight (they release frames and restore counters). The activation
+  that called a boundary graph catches `Diagnostic`, asks `isIsolatedFault` (not recorded, on the
+  allow-list), and builds the error value with `camel::execute::faultToExitError`; on the normal
+  path it boxes the value with `wrapExitResult`.
 
-A program that does not use `attempt` never opens a scope: the only added work is one
+A program that writes no `try` block never opens a scope: the only added work is one
 thread-local read on the path of a fault that is already ending the program.
 
 Everything not on the allow-list is recorded as before and passes the boundary as the
@@ -205,40 +240,59 @@ frame pool's top is back where the caller left it), decrements `currRecursionDep
 rethrows.
 
 ```
-call(main) -> evalMarkedOperator_isolate -> [scope] call(f) -> call(g) -> ... fault
-                    ^ catch (Diagnostic)        each activation releases its frames
+call(main) -> call(block) -> call(g) -> ... fault
+                  ^ the activation of the call into the boundary graph opens the scope,
+                    catches (Diagnostic), and writes the error value
 ```
 
-The node handler acquires the callee frame, opens the scope, calls, and on `Diagnostic`
-writes the error value into the node's slot. Nothing else needs restoring: the handler
-asserts in debug builds that the recursion depth is what it was before the call.
+The boundary is opened **at the call site**, not inside the callee: the type the failed form is
+boxed at is the call site's declared result type, and the callee graph does not carry it. So the
+site that calls a graph whose exit is `FaultsBecomeErrors` takes the frame pool's floor before the
+callee's frame is acquired, opens the scope, calls, and on `Diagnostic` writes the error value into
+the call node's slot; on the normal path it boxes the value with `wrapExitResult`. Nothing else
+needs restoring: the activation asserts in debug builds that the recursion depth is what it was
+before the call.
+
+The floor is the part that keeps the caller running: without it the fault path's
+`giveBackOpenLoopsOfEveryFrame` gives back the loops of the caller's frames too, and a loop this
+call is in would stop after the round that faulted (`camel/core/context/frame.h`,
+`FramePool::IsolationFloor`). A frame acquired before the floor is taken would sit below it and
+never be given back.
 
 ### 3.3 `std::fvm`
 
 A direct call does not nest on the native stack: it pushes pc and frame on `pcStack_` /
-`frameStack_`. A call through a function value and every `:mark/...` element call run in a
-nested activation of `call` (`callElement`). `attempt` is a `:mark` operator (bytecode `SCHD`,
-`MarkOpCode::Isolate`), so the boundary always coincides with one nested activation:
+`frameStack_`. The execution plan keeps a call into a boundary graph out of tail position (5), so
+such a call lands in an activation of its own, and that activation is where the boundary is
+answered:
 
 ```
-call#0 [pcStack: main ...] --SCHD isolate--> callElement --> call#1 [pcStack: f, g, h ...] fault
+call#0 [pcStack: main ...] --CALL into a boundary graph--> call#1 [pcStack: block, g, h ...] fault
 ```
 
-`call#1`'s existing handler releases every frame it pushed (`stackDepth_` back to its base),
-its root frame, and restores `nestedCalls_` to its base, then rethrows. The `attempt` handler
-additionally restores `nestedCalls_` (incremented by `callElement`, which does not use RAII).
+One function, `runFaultBoundaryNested`, owns the floor, the scope, the nested activation and the
+exit (`src/stdlib/std/fvm/fastvm.cpp`), so a direct call and a call through a function value state
+the exit once. The room for the call is the caller's: a recursion limit reached at the call is a
+fault of the enclosing graph, outside the boundary. `call#1`'s existing handler releases every
+frame it pushed (`stackDepth_` back to its base), its root frame, and the boundary's handler
+restores `nestedCalls_` to its base as well (that count is not RAII), then builds the error value
+with `faultToExitError`; on the normal path it boxes with `wrapExitResult`.
+
+The two answers are the ones a `try` block states: the callee graph's exit behaviour decides, not
+the presence of a `try` anywhere in the program text, and `gotovm` at its three call sites reads
+the same flag for the same reason.
 
 ### 3.4 `std::jit`
 
-Compiled code calls no C++ and only itself (`07`, section 16). A graph that contains an
-`OPER` is not compiled, so **the graph that contains the `attempt` node always runs in the
-interpreter** (verified: the log says "contains OPER" for those graphs). The callee and what
-it calls may be compiled. The possible stacks:
+Compiled code calls no C++ and only itself (`07`, section 16). A fault raised in it must reach
+the activation that answers at the exit (3.1) without a C++ exception crossing a native frame;
+that is what the fault stub is for. The possible stacks, `f` and `g` being whatever runs compiled
+inside the boundary:
 
 ```
-(a) interp(main) -> isolate -> callElement -> invokeOwnedJitFrame -> [wrapper | f f f ...]   native self-recursion
-(b) interp(main) -> isolate -> callElement -> interp(f) -FUNC-> invokeOwnedJitFrame -> [wrapper | g g ...]
-(c) interp(main) -> isolate -> callElement -> interp(f) -> SCHD map -> callElement -> invokeOwnedJitFrame -> [...]
+(a) call(main) -> call(block) -> invokeOwnedJitFrame -> [wrapper | f f f ...]   native self-recursion
+(b) call(main) -> call(block) -> interp(f) -FUNC-> invokeOwnedJitFrame -> [wrapper | g g ...]
+(c) call(main) -> call(block) -> interp(f) -> SCHD map -> callElement -> invokeOwnedJitFrame -> [...]
 ```
 
 In every shape the native frames between a wrapper and the faulting instruction belong to
@@ -249,7 +303,7 @@ there on it is the `std::fvm` case. `raiseJitFault` clears `faultKind`/`faultPc`
 throws, so the `JitContext` is clean at the boundary; `depthBudget` is recomputed on every
 entry into compiled code.
 
-Verified with a callee that is compiled (`compiled.cml`): shape (a) with a division by zero
+Verified with a compiled callee (`compiled.cml`): shape (a) with a division by zero
 in straight-line code under `std::jit`, and with a native self-recursion that exceeds the
 limit under `std::cxx::inline std::jit`; the compiled code runs again afterwards.
 
@@ -265,7 +319,8 @@ Windows). Only Linux x86-64 was run. No JIT code was changed.
 
 | State | How |
 |---|---|
-| Frame pool (`FramePool`, `TaskflowFramePool`) | every activation releases its own frames while the exception passes; the handler releases the callee frame if the callee did not |
+| Frame pool (`FramePool`, `TaskflowFramePool`) | every activation releases its own frames while the exception passes; the boundary's handler releases the callee frame if the callee did not |
+| The floor of the frame pool (`FramePool::IsolationFloor`) | the call site takes it before the callee's frame is acquired and drops it when the boundary is left, so `giveBackOpenLoopsOfEveryFrame` gives back the loops of the frames inside the boundary only: a loop the block stands in goes on with its next round |
 | Call depth (`currRecursionDepth_`; `stackDepth_`/`nestedCalls_`; `ThreadState::callDepth`) | decremented by the same handlers / RAII (`OpenCall`, `InheritedDepth`) |
 | Native stack | unwound by the exception |
 | Collector roots | frames are roots only while active in a pool; `RootHandle`s and `TaskflowGcRegion`s are RAII. Temporaries of the boundary are unreachable once it is left. No new root interface was added |
@@ -281,22 +336,24 @@ Tasks may run on other worker threads. One fact of the existing scheduler makes 
 possible without new machinery: **every task flow is joined by the thread that started it**
 (`runOnExecutor`: `corun` on a worker, `run(...).get()` otherwise; `Subflow::join`). An
 exception thrown in a task is kept and rethrown in the starting thread after the flow has
-finished. So when the exception arrives at the `attempt` node, on the thread that runs the
-node, no task started inside the boundary is still running.
+finished. So when the exception arrives at the activation that called the boundary graph, on the
+thread that runs it, no task started inside the boundary is still running.
 
-What was global and had to become scoped is "which fault is *the* fault". The run had one
-`firstFault_`; it is now per **fault domain** (`TaskflowFaultDomain`): the run has a root
-domain, each `attempt` node opens one for its callee, and the domain a thread works in is
-part of its `ThreadState`, inherited by every task exactly where the call depth already is
-(`InheritedDepth`), together with the thread-local count of open boundaries of 3.1.
+What has to be scoped is "which fault is *the* fault". The run has a root **fault domain**
+(`TaskflowFaultDomain`) and every activation whose callee graph is a boundary opens one for it
+(`opensFaultBoundary`); the domain a thread works in is part of its `ThreadState`, inherited by
+every task exactly where the call depth already is (`InheritedDepth`), together with the
+thread-local count of open boundaries of 3.1. A boundary graph is never handed to an interpreter,
+whatever the plan says: the exit's two outcomes belong to this activation, and an interpreter has
+no domain to give them.
 
 - `raiseFault` describes a fault and throws the diagnostic; it records nothing. Concurrent
   element functions can fault together, and which of their faults is the fault is decided
   where their operator has waited for them (below). The fault that arrives at the entry of
   the run is recorded in the sink there (`apply`); one that is not on the allow-list passes
-  through every `attempt` node on its way.
-- The `attempt` node (`executeIsolateNode`) runs the callee on its own thread, catches the
-  `Diagnostic` after the flows inside were joined, and writes the error value.
+  through every boundary on its way.
+- The boundary's activation catches the `Diagnostic` after the flows inside were joined, and
+  writes the error value.
 
 Sibling work outside the boundary is in another domain and is not affected (`concurrent.cml`).
 
@@ -311,12 +368,10 @@ fault and for one that ends the run alike:
 - whoever started the flow waits for all that started, so nothing of a boundary runs after
   the boundary is left.
 
-Before this work the run had one abort flag (`aborting_`) that every item of every graph
-polled once a task had failed. It cut started elements short at their next node, which left
-values missing in frames still in use; that was harmless for a run about to end, and is not
-acceptable for a program that goes on. It is removed; no running code polls anything.
+A task that has started is never cut short at its next node, and no item of any graph polls a
+flag: the only state a failure leaves behind is "do not start what has not started".
 
-For `attempt(() => xs->map<f>)` where one element faults: on the linear back ends no element
+For `try { xs->map<bad> }` where one element faults: on the linear back ends no element
 after the faulting one runs; on `std::prl` some do, a different number from run to run, each
 of them completely. *Which* effects of the other elements happen thus differs between a
 linear and a parallel run, as 3.6 already says for effects in a parallel `map`.
@@ -351,15 +406,14 @@ fault, `exit(n)` and a normal return all leave through the return of the command
 output is flushed. An isolated fault flushes nothing: what was printed stays buffered, in
 order.
 
-### 4.2 External resources: a gap that was found and closed
+### 4.2 External resources at the end of a run
 
 An external resource is a `ForeignResourceObject` (`23`): a collected wrapper whose finalizer
 releases the resource when the collector finds the wrapper dead. **Wrappers still alive when
-the run ended were never finalized, however the run ended** — also on a normal return: a
-Python object held by `main` was never released (its `__del__` never ran, a file it held was
-not flushed; `06` 4.4.4 recorded this as a known limit).
+the run ends are finalized however the run ends** — also on a normal return: a Python object
+held by `main` is released and its `__del__` runs, so a file it held is flushed.
 
-Now `camel::core::rtdata::disposeAllForeignResources()` releases every resource still held,
+`camel::core::rtdata::disposeAllForeignResources()` releases every resource still held,
 newest first, and the command line calls it when it leaves `main`, on every path, before the
 context and the modules go away. It uses the existing `dispose()` of the control block
 (idempotent; a later finalizer only drops the reference), through a registry of live control
@@ -377,57 +431,62 @@ fault, would make an isolated fault cost a full collection).
 
 ## 5. Passes and other libraries
 
-- **Inlining.** The callee of `attempt` is an operand (a function value), not a `FUNC` or
-  `CALL` node; the inliner replaces call nodes only, so the callee's body is never copied
-  into the enclosing graph and the boundary stays a graph boundary. Inlining *inside* the
-  callee is unaffected (the boundary is the callee's graph, whatever was inlined into it).
-  The cost: a function called only through `attempt` keeps its call. **No pass was changed.**
-  A pass that later specialises higher-order operators on a constant function value must not
-  rewrite `:mark/isolate` into a call; `camel::execute::isFaultIsolationUri` is the test.
-- **fold / cse / dce.** `:mark/isolate` is declared effectful in the operator-traits
-  registry, as `map` is: what it does is what the function does, and its result depends on
-  whether the call faults. It is never folded (3.9 on `1 / 0`: a pass must not decide a fault
-  at compile time), never merged, and removed only where an effectful unused call already is.
-  `std::opt` specialises a callee on a constant argument and then warns
-  (`ConstantExpressionFaults`) that the division in the specialised copy always faults; it
-  does not fold it, and the behaviour is unchanged.
-- **`std::macro`.** A macro call with constant arguments whose body calls the value `attempt(f)`
-  fails to evaluate — the evaluator cannot call a non-macro function at compile time — which is
-  a compile-time error (8), reported at the call. Without `std::macro` the function is an
-  ordinary one. Where the callee *is* a macro function the evaluation succeeds instead: the
-  closure is a value, and calling it reaches the marked node through a graph value rather than
-  meeting it in the macro's own body. That last case is not covered by that ruling and
-  is reported to the author as a question; the case as the plan writes it (a lambda callee) is
-  the compile-time error above.
+- **Inlining.** A `try` block's body is a graph whose exit is a fault boundary, and the inliner
+  refuses to weld such a graph into its caller: a computation that may fault, moved outside the
+  block, would produce a fault where an error value is owed. Inlining *inside* the block is
+  unaffected (the boundary is the block's graph, whatever was inlined into it). The cost: a
+  function called only from a `try` block keeps its call. **No pass was changed.** A pass that
+  later specialises higher-order operators on a constant function value must not weld a graph whose
+  exit is `FaultsBecomeErrors` into its caller either; `GraphExitBehavior::FaultsBecomeErrors` is
+  the test.
+- **The execution plan.** A graph that keeps its own boundary makes no tail call from its own body
+  (handing that frame to a call would erase the boundary it answers at), and a call *into* such a
+  graph is not a tail call either, so the callee always has an activation to answer at
+  (`directCallTailEligible`, `src/stdlib/std/exec/exec_plan.cpp`). The plan states which calls
+  cross a boundary; each back end reads the same two facts, the plan's bit and the callee graph's
+  exit behaviour.
+- **fold / cse / dce.** A call is not folded: what it does is what the callee does, and its result
+  depends on whether the call faults. `std::opt` specialises a callee on a constant argument and
+  then warns (`ConstantExpressionFaults`) that the division in the specialised copy always faults;
+  it does not fold it, and the behaviour is unchanged.
+- **`std::macro`.** A macro function's body is a body: a `try` block in it is a graph of its own,
+  and the evaluator calls it like any other step, so a call with constant arguments is evaluated
+  ahead of time and the block's exit produces the error value the caller reads
+  (`in_macro.cml`, entry `attempt.macro.marked_call`: no "Macro cannot call non-macro function",
+  and the two answers are the ones the program prints when it runs). Without `std::macro` the
+  function is an ordinary one (`attempt.macro.ordinary`).
 - **Autodiff and ONNX export.** Each refuses with a located diagnostic, with no change to them:
-  `grad` at the `grad` call ("no derivative rule for operator ':mark/isolate'");
-  `onnx::export_model` at the `attempt` ("impure operator ':mark/isolate' cannot be exported",
-  reported at the name the program wrote).
-- **`std::cpp`.** It translates the value as it translates any closure: the closure becomes an
-  `rt::Fn` whose lambda calls the generated function of the synthesized graph, and that
-  function's body is the one marked call, `rt::attempt<T>(depth, site, captured, args...)` (a
-  C++ try around the call, `lib/std/cpp/include/camel/standalone/hof.h`). That the translated program
-  prints what `std::fvm` prints is checked by `trans.cpp.agree_with_fvm`.
-- **Safepoint.** The node is one: both entering the callee and leaving it (normally or
-  through a fault) are graph boundaries, where every live value is in a frame.
+  `grad` at the place the value crosses the boundary, naming the operator it has no rule for
+  (`no derivative rule for operator 'std:op/tag_error_value'`, the operator that reads the ok
+  payload of the boxed value); `onnx::export_model` at the call whose callee's exit is a boundary
+  (`refuseFaultBoundary`, a `TranslationRefused`), and it names the place the value crosses rather
+  than an operator, because a boundary is no operator
+  (`DESIGN-QUESTION(onnx-block-refusal)`). Both report the construct the program wrote.
+- **`std::cpp`.** It translates the block's graph as it translates any closure: the closure becomes
+  an `rt::Fn` whose lambda calls the generated function of the block's graph, and that function's
+  body is the block's body with a C++ try around the call to it
+  (`lib/std/cpp/include/camel/standalone/hof.h`). That the translated program prints what
+  `std::fvm` prints is checked by `trans.cpp.agree_with_fvm`.
+- **Safepoint.** Entering the block's graph and leaving it (normally or through a fault) are graph
+  boundaries, where every live value is in a frame.
 
-## 6. Cost for programs that do not use it
+## 6. Cost for programs that write no `try` block
 
-No node kind, no frame field, no check on a call path was added. The changed shared code is
-`reportRuntimeFault` (one thread-local read, on the fault path), in `std::prl` two more words
-copied when a task inherits its context and three polls of a flag *removed* from the item
-loops, and the registry insert/erase of 4.2 per foreign resource. Measurements are in
-section 8.
+No node kind and no frame field was added; the boundary is one field on a graph, encoded once per
+graph, and a fault path that already ends the program reads one thread-local word. The changed
+shared code is `reportRuntimeFault` (one thread-local read, on the fault path) and the registry
+insert/erase of 4.2 per foreign resource; in `std::prl` two more words are copied when a task
+inherits its context. Measurements are in section 8.
 
 ## 7. Tests
 
 `test/plans/feat/consistency/attempt.plan.toml` (cases under
-`test/cases/consistency/attempt/`): every isolatable kind of fault; every place (direct, three
-calls deep, branch arm, closure, element function of `map`/`filter`/`reduce`/`foreach`, round
-501 of a tail-recursive loop); nesting; the forms of the result; effects; recursion depth;
+`test/cases/consistency/attempt/`): every isolatable kind of fault; every place (straight-line
+code, three calls deep, branch arm, closure, element function of `map`/`filter`/`reduce`/`foreach`,
+round 501 of a tail-recursive loop); nesting; the forms of the result; effects; recursion depth;
 boundaries side by side; compiled callees; 200000 rounds of fault-and-isolate; collector
 stress with heap verification; parallel siblings; what is not isolated (`exit`, a fault
-outside, a fault in an argument); the type rule; eight optimisation pipelines; library
+outside, a fault in a captured value); the type rule; eight optimisation pipelines; library
 functions written in Camel (`array`); refusals by `std::cpp`, `onnx::export_model`, `grad`; macro
 functions; release of external resources for the four ways a run ends.
 
@@ -459,39 +518,39 @@ the machine; times are minima of several runs and still noisy).
   `--gc-stress safepoint=1`, modes `major` and `both`, on the four back ends, and with
   `--gc kind=generational` on `std::nvm`, `std::fvm`, `std::prl`: correct output, no
   verification issue.
-- **An `attempt` that does not fault.** Two million calls of a one-line function in a
-  tail-recursive loop, directly / through a function value / through `attempt ... !! 0`:
+- **A `try` block that does not fault.** Two million calls of a one-line function in a
+  tail-recursive loop, directly / through a function value / through `try { … } !! 0`:
   `std::nvm` 813 / 922 / 2385 ms, `std::fvm` 223 / 265 / 868 ms, `std::jit` 272 / 400 /
   1159 ms, `std::prl` 2718 / 3042 / 4377 ms. That is 0.3 µs (`std::fvm`) to 0.8 µs per
-  `attempt` over a direct call: a nested activation, the allocation of the `T!` box, and the
-  branch of `!!`.
-- **Programs that do not use it.** `test/plans/perf/fib.plan.toml`, mean of 10 passes, the
-  minimum of five runs of the plan before (trunk) and after (this work), in ms: `nvm` 748 /
-  624, `inline_nvm` 761 / 612, `fvm` 136 / 137, `inline_fvm` 138 / 103, `jit` 187 / 164,
-  `inline_jit` 6.6 / 5.8. `fib_recursive.cml` on `std::prl`, whole process, minimum of 7:
-  2160 before, 1848 and 2431 in two series after. The machine's load average was about 20
-  throughout, and the two builds could not be run side by side: the differences, in both
-  directions, are noise of the machine. The budgets of the plan are for another machine and
-  are exceeded by both builds.
+  boundary call over a direct call: an activation of its own, the allocation of the `T!` box, and
+  the branch of `!!`.
+- **Programs that write no `try` block.** `test/plans/perf/fib.plan.toml`, mean of 10 passes,
+  minimum of five runs, in ms: `nvm` 624, `inline_nvm` 612, `fvm` 137, `inline_fvm` 103, `jit`
+  164, `inline_jit` 5.8. `fib_recursive.cml` on `std::prl`, whole process, minimum of 7: 1848
+  and 2431 in two series. The machine's load average was about 20
+  throughout: the differences between series are noise of the machine. The budgets of the plan
+  are for another machine and are exceeded by this one.
 
 ## 9. Questions for the language author
 
 Each is implemented as recommended.
 
-- **`attempt-name`.** Ruled on (design principles 3.9): the name is `attempt`.
-- **`attempt-fallible-target`.** `attempt(f)` with `f: () => U!`.
+- **`attempt-name`.** Ruled on (design principles 3.9): the operator behind the boundary is the one
+  named `attempt`, and a program writes the boundary as a `try` block. The name appears in the
+  operator table and in the labels below, not in a program.
+- **`attempt-fallible-target`.** A block whose value is `U!`.
   ```camel
-func checked(x: int) => int! { ... return error('Negative', ...) ... return 100 / x }
-  attempt(checked)(0)      // int!: error DivisionByZero;  attempt(checked)(-4): error Negative
+  func checked(x: int) => int! { ... return error('Negative', ...) ... return 100 / x }
+  (try { checked(0) })      // int!: error DivisionByZero
+  (try { checked(-4) })     // int!: error Negative
   ```
-  Implemented: the type is `U!`; errors of `f` pass unchanged. Alternatives: reject such an
-  `f` (the program writes `attempt(() => checked(x) !! d)`); a nested `U!!` (the type system
-  rejects it elsewhere).
+  Implemented: the type is `U!`; errors the block produced pass unchanged. Alternatives: make the
+  type `U!!` (the type system rejects nested marks elsewhere, `TaggedTypeNesting`).
 - **`attempt-fault-set`.** Which faults are isolated (section 2). Implemented: an allow-list
   of the faults of the program's computation, recursion depth included; compiler defects,
   memory exhaustion and `exit` are not. Alternatives: a deny-list (new faults isolated by
   default); excluding recursion depth; excluding the generic `RuntimeError` of modules.
-- **`attempt-memory-exhausted`.** `attempt(() => build_huge())() !! [-1]` when the heap is full.
+- **`attempt-memory-exhausted`.** `try { build_huge() } !! [-1]` when the heap is full.
   Implemented: not isolated, the program ends with the `MemoryExhausted` diagnostic.
   Alternative: isolate it after a collection at the boundary, when that frees enough.
 - *Ruled (design principles 3.9; were `attempt-parallel-siblings` and
@@ -507,13 +566,11 @@ func checked(x: int) => int! { ... return error('Negative', ...) ... return 100 
 - **`attempt-finalizers`.** A resource acquired inside a boundary that faults.
   ```camel
   func hold(d: int) => int sync { let r = open_resource('b'); return 100 / d }
-  attempt(hold)(0) !! -1       // when is 'b' released?
+  (try { hold(0) }) !! -1       // when is 'b' released?
   ```
   Implemented: by the next collection that finds it, at the latest when the run ends.
   Alternative: a collection at the boundary whenever a fault is isolated.
-- **Arguments and the call itself** (not marked in code; it follows from "the boundary is
-  the subgraph"). `attempt(f)(10 / z)` with `z == 0`, and an `attempt` made when the
-  recursion limit is already reached, fault outside the boundary. Alternative: treat the
-  whole call expression as the boundary.
-- **A function with a `var` parameter** cannot be given to `attempt` (existing rule for all
-  operators); the closure form is used. Should `attempt(f)(v)` hand a variable on?
+- **What is outside the block** (not marked in code; it follows from "the boundary is the block's
+  graph"). A captured value is evaluated where the block stands, so `let d = 10 / z` before the
+  block, and a `try` block written when the recursion limit is already reached, fault outside the
+  boundary. Alternative: treat the whole enclosing expression as the boundary.
