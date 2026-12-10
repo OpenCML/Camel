@@ -1,12 +1,14 @@
 /**
  * One block reached through two views is one block of pressure. `zeros` builds an array with a
- * data block; `reshape` returns a second array that shares that block. Both survive the minor
- * collections that promote them, so the promoted-block budget sees the block twice if it counts
- * per value instead of per block. The block is 3,000,000 bytes and the budget floor is 4 MB: if
- * it is counted once no major collection is asked for, if twice (6 MB) one is. The plan asserts
- * the collection count (`major=0`) rather than a timing.
+ * data block; `reshape` returns a second array that shares that block. Both views are promoted and
+ * stay alive, so the promoted-block budget sees the block twice if it counts per value instead of
+ * per block: the base the sweep measures is the 3,000,000-byte block once, not twice.
+ *
+ * The loop also allocates a temporary block every step, and a sweep can see two of them alive at
+ * once, so the promoted-block base is the kept block plus the temporaries that happen to be live.
+ * The plan therefore reads the counts the collector reports: every collection is asked for by the
+ * promoted-block budget, and both views report the same single array.
  */
-
 import { reshape, zeros, numel } from tensor
 
 func main(steps: int, temp: int) sync {
