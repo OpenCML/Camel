@@ -2,7 +2,7 @@
 
 12-07 写，决策者先审，审定后交协调者的车道施工。仓库 `Camel-fsh-dev`；代码行号取自 `gh/integration` 的 `8cf843eae0`（`src/` 与 `43d461529b` 相同），行数是 `wc -l` 的原始行数。
 
-**依据（冲突时以它们为准）**：`docs/design/release/repetition/scheduling.cn.md`（下称 SCH）第 2–7 节；`docs/design/release/backends/backends.cn.md`（下称 BE）第 75、91、97 行；`docs/design/release/principles.cn.md`（下称原则）3.4（第 181 行，可自由安排）、3.6（第 226、234、235、236 行）、3.9（第 264 行）、5.4（第 443–447 行）、9.5（第 704 行，规范顺序）、9.10（第 751 行）；`internal/work/release-0-3-0/streams-core-spec.cn.md`（下称流规格）2.1–2.6、2.10、S2、S8；`internal/work/release-0-3-0/value-repr-spec.cn.md`（下称值规格）1.7、2.2、2.3、4.1、V5、V7；`internal/plans/2026-12-07-release-0-3-0.cn.md`（下称排期）第 39、46、64、67 行；今晚的读数 `internal/work/release-0-3-0/week1.cn.md`（下称 W1）第 116–132 行。
+**依据（冲突时以它们为准）**：`docs/design/release/repetition/scheduling.cn.md`（下称 SCH）第 2–7 节；`docs/design/release/backends/backends.cn.md`（下称 BE）第 75、91、97 行；`docs/design/release/principles.cn.md`（下称原则）3.4（第 181 行，可自由安排）、3.6（第 226、234、235、236 行）、3.9（第 264 行）、5.4（第 443–447 行）、9.5（第 704 行，规范顺序）、9.10（第 751 行）；`internal/work/release-0-3-0/streams-core-spec.cn.md`（下称流规格）2.1–2.6、2.10、S2、S8；`internal/work/release-0-3-0/value-repr.cn.md`（下称值规格，并入旧页 `value-repr-spec.cn.md`）1.7、2.2、2.3、4.1、V5、V7；`internal/plans/2026-12-07-release-0-3-0.cn.md`（下称排期）第 39、46、64、67 行；今晚的读数 `internal/work/release-0-3-0/week1.cn.md`（下称 W1）第 116–132 行。
 
 **用词**：
 
