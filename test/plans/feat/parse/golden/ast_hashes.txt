@@ -3998,9 +3998,9 @@ a63feef1e44fe910 ok test/cases/modules/nn/softmax_grad_sanity.cml
 e24e3a7b13e9c812 ok test/cases/modules/nn/tiny_cnn.cml
 cec1701c8db91506 ok test/cases/modules/nn/tiny_rnn.cml
 6be91f21d258728e ok test/cases/modules/nn/with_context_step_demo.cml
-fd95cb42b4172023 no test/cases/modules/nn/pooling/probe_avg_reverse.cml
+ebb204fb57520ada ok test/cases/modules/nn/pooling/probe_avg_reverse.cml
 21c9e291c46ddb70 ok test/cases/modules/nn/pooling/probe_max_forward.cml
-3aad8fb585de731f no test/cases/modules/nn/pooling/probe_max_reverse.cml
+c4219d9ebf104c3a ok test/cases/modules/nn/pooling/probe_max_reverse.cml
 5b60a2e28c8b40db ok test/cases/modules/onnx/dynamic_axes.cml
 6cbef22e105e9a28 ok test/cases/modules/onnx/dynamic_axes_absent.cml
 b9111e4c602a889c ok test/cases/modules/onnx/export_array_fold.cml
