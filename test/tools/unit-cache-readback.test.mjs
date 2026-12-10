@@ -5,10 +5,13 @@
  * The module cache's read side, as a run shows it: the container beside a unit's source is read,
  * and the `--time-phases` report says what it answered.
  *
- * There is no writer yet, so every answer is a miss: the checks below are the ones a reader can be
- * held to with no writer -- that a missing file is a miss, that a file which is not a container, is
- * of another version, or describes another source is a miss too and never an error, and that a run
- * prints what it printed before. The container is written by hand here, so the four keys are
+ * The writer exists and is wired to the step that builds a unit, and it writes nothing: a container
+ * is written only when a read of the same build would take it, and this build computes the
+ * compiler's fingerprint and the front-end options and neither the imports' fingerprints nor the
+ * graph format's version. So every answer below is a miss, and the checks are the ones a reader can
+ * be held to with no writer -- that a missing file is a miss, that a file which is not a container,
+ * is of another version, or describes another source is a miss too and never an error, and that a
+ * run prints what it printed before. The container is written by hand here, so the keys are
  * exercised in the order the reader compares them (`camel/compile/cache/unit_cache.h`), and the
  * source key in both of its stages: the size and the time first, the content only once one of them
  * moved.
@@ -153,6 +156,20 @@ check(
     'every row names the unit it is about',
     plainRows.length > 0 && plainRows.every((row) => row.detail.length > 0),
     describe(plainRows)
+)
+
+// --- the write side: wired, and refused while a key this build cannot compute ----------------------
+
+// A compile asks the cache, misses, builds the unit, and then asks the writer whether a container it
+// could write would ever be read back. This build computes the compiler's fingerprint and the
+// front-end options and neither the imports' fingerprints nor the graph format's version, so the
+// answer is no and nothing is left beside the unit: a container that can never be taken is a file
+// that looks like a cache and is not one, and a read of it would spend a read to learn that.
+const cacheDir = path.join(work, '__cmc__')
+check(
+    'a compile leaves no container beside a unit while a key it cannot compute is missing',
+    !fs.existsSync(cacheDir),
+    `${cacheDir} ${fs.existsSync(cacheDir) ? 'exists' : 'was not created'}`
 )
 
 // --- the switch -----------------------------------------------------------------------------------

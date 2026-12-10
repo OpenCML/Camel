@@ -37,6 +37,7 @@
 
 #include "camel/compile/cache/unit_cache.h"
 
+#include "camel/utils/install_layout.h"
 #include "camel/utils/path.h"
 #include "camel/utils/phase_timer.h"
 #include "camel/utils/sha256.h"
@@ -45,14 +46,18 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 namespace camel::compile::cache {
 namespace {
@@ -165,6 +170,87 @@ UnitCacheReading miss(UnitCacheOutcome outcome, std::string detail) {
     reading.outcome = outcome;
     reading.detail  = std::move(detail);
     return reading;
+}
+
+/// FNV-1a, 32 bits. The options key is a hash and not a digest: it has to change when the set it
+/// is computed over changes, and nothing else about it is a promise.
+std::uint32_t hashOfText(std::string_view text) {
+    std::uint32_t hash = 2166136261u;
+    for (const char character : text) {
+        hash ^= static_cast<unsigned char>(character);
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+/// The options that decide what the front end builds, in one canonical spelling: one `name=value`
+/// per option, `;` between them, in a fixed order.
+///
+/// The set is empty today -- no command-line option reaches the building of a graph -- so the key
+/// is the hash of nothing, and it is stated rather than left at 0 because a reader has to be able
+/// to compare a container against it. The day an option does reach the front end, it is added
+/// here, and every container written before that stops being read back, which is what the key is
+/// for.
+std::string frontEndOptionsText() { return std::string(); }
+
+/// The compiler's own build fingerprint: what the install this binary belongs to stamped into its
+/// `build-info.json` -- the revision and whether the tree was dirty, the fingerprint of the sources
+/// it was built from, and the hash of the build options. Empty when the install does not say which
+/// sources it was built from, and a reader that finds it empty answers `KeyUnavailable` instead of
+/// pretending the build is one it knows.
+///
+/// Nothing here may fail a run: an install whose root cannot be found throws when it is asked for,
+/// and a cache is an optimization's bookkeeping -- a run that cannot say what it was built from
+/// answers `KeyUnavailable` and compiles, exactly as a run with no cache file does.
+std::string compilerFingerprintOfTheInstall() {
+    static const std::string fingerprint = []() -> std::string {
+        try {
+            std::error_code error;
+            const std::filesystem::path file =
+                camel::utils::resolveInstallRoot() / "build-info.json";
+            if (!std::filesystem::is_regular_file(file, error)) {
+                return std::string();
+            }
+            std::ifstream input(file, std::ios::binary);
+            if (!input.good()) {
+                return std::string();
+            }
+            std::string text;
+            const auto add = [&text](std::string_view name, const std::string &value) {
+                if (value.empty()) {
+                    return;
+                }
+                if (!text.empty()) {
+                    text += ';';
+                }
+                text += name;
+                text += '=';
+                text += value;
+            };
+            const nlohmann::json info = nlohmann::json::parse(input);
+            const auto textOf         = [&info](const char *name) -> std::string {
+                const auto found = info.find(name);
+                if (found == info.end() || !found->is_string()) {
+                    return std::string();
+                }
+                return found->get<std::string>();
+            };
+            add("revision", textOf("revision"));
+            const auto sources = info.find("fingerprint");
+            if (sources != info.end() && sources->is_object()) {
+                const auto hash = sources->find("hash");
+                if (hash != sources->end() && hash->is_string()) {
+                    add("sources", hash->get<std::string>());
+                }
+            }
+            add("options", textOf("options"));
+            add("config", textOf("config"));
+            return text;
+        } catch (const std::exception &) {
+            return std::string();
+        }
+    }();
+    return fingerprint;
 }
 
 /// One field of the record, with the three characters that would end or split a line written as
@@ -687,6 +773,37 @@ writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::s
 
 bool unitIsCacheable(bool isEntry) { return !isEntry; }
 
+bool containerWouldBeReadBack(const UnitCacheKeys &keys, std::string &why) {
+    // The reader compares every key below against the file. A build that cannot compute one of them
+    // cannot write a container that a read of the same build will take, so the write is refused and
+    // the sentence says which key it was -- not because a switch is off, but because the file would
+    // be one nobody could accept.
+    if (keys.source.empty()) {
+        why = "the unit has no source path, so there is nowhere to put the container";
+        return false;
+    }
+    if (isUnset(keys.compilerFingerprint)) {
+        why = "the compiler's build fingerprint is not known: the install has no build-info.json "
+              "saying which sources it was built from";
+        return false;
+    }
+    if (isUnset(keys.importsFingerprint)) {
+        why =
+            "the imports' interface fingerprints are not computed: they are what parsing the unit "
+            "says, and this build does not write a container it cannot read back";
+        return false;
+    }
+    if (keys.graphFormatVersion == 0) {
+        why = "the graph format's version is not stated: this tree has no frozen graph format yet";
+        return false;
+    }
+    if (keys.optionsHash == 0) {
+        why = "the front-end options are not hashed";
+        return false;
+    }
+    return true;
+}
+
 std::vector<std::string> warningsToReplay(const UnitCacheReading &reading) {
     if (!reading.recordPresent) {
         return {};
@@ -707,17 +824,26 @@ UnitCacheKeys keysForUnit(const std::string &source) {
         keys.sourceSize          = size;
         keys.sourceModifiedTicks = modifiedTicks;
     }
+    // What this build can say about itself without reading the unit: the install's own fingerprint
+    // and the set of options that decide what the front end builds. The imports' fingerprints and
+    // the graph format's version are not computed here -- see the note on the declaration.
+    keys.compilerFingerprint = compilerFingerprintOfTheInstall();
+    keys.optionsHash         = hashOfText(frontEndOptionsText());
     return keys;
 }
 
-UnitCacheOutcome recordReadBack(std::string_view moduleName, const std::string &modulePath) {
-    const UnitCacheReading reading = readUnitCache(keysForUnit(modulePath));
+UnitCacheReading readBackUnit(std::string_view moduleName, const std::string &modulePath) {
+    UnitCacheReading reading = readUnitCache(keysForUnit(modulePath));
     // The row says what the answer was, not how long deciding it took: `--time-phases` reads the
     // name of a `cache.*` row as the unit's fate. The compile that follows is the `parse` and `gct`
     // rows the loader already opens.
     const std::string row = std::string("cache.") + std::string(outcomeName(reading.outcome));
     const camel::utils::phase::Scope scope(row, moduleName);
-    return reading.outcome;
+    return reading;
+}
+
+UnitCacheOutcome recordReadBack(std::string_view moduleName, const std::string &modulePath) {
+    return readBackUnit(moduleName, modulePath).outcome;
 }
 
 } // namespace camel::compile::cache
