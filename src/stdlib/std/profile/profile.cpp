@@ -13,6 +13,9 @@
 #include "camel/core/source/manager.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/storage.h"
+#include "camel/execute/pass/detail/pass_declarations.h"
+#include "camel/execute/pass/detail/pass_spec.h"
+#include "camel/execute/pass/params.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/reachable.h"
@@ -91,6 +94,34 @@ std::string joined(const std::vector<std::string> &texts, size_t limit = 6) {
 }
 
 } // namespace
+
+bool profileAsksKernelTiming(
+    const std::vector<std::string> &passes, const camel::core::context::context_ptr_t &ctx) {
+    for (const auto &spec : passes) {
+        camel::execute::detail::ParsedSpec parsed;
+        if (camel::execute::detail::parsePassSpec(spec, parsed)) {
+            continue; // the dispatch reports a specification that does not parse
+        }
+        if (parsed.name != "std::profile") {
+            continue;
+        }
+        // The declaration is what says which parameters this pass has: the pass is declared in the
+        // standard library's declaration file, so the reader of its parameters belongs with it.
+        const auto *declaration =
+            camel::execute::detail::findPassDeclaration("std", "profile", ctx);
+        if (declaration == nullptr) {
+            continue;
+        }
+        PassArgs args;
+        if (camel::execute::detail::bindArgs(parsed.name, declaration->params, parsed, args)) {
+            continue; // the dispatch reports the parameter that does not bind
+        }
+        if (args.getBool("opstats")) {
+            return true;
+        }
+    }
+    return false;
+}
 
 ProfilePass::ProfilePass(
     const camel::core::context::context_ptr_t &ctx, camel::profile::ReportOptions options,

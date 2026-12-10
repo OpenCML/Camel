@@ -255,7 +255,7 @@ slot_t invoke(size_t index, ArgsView &with, ArgsView &norm, context::Context &ct
             if (s.failed) {
                 std::fprintf(
                     stderr,
-                    "[camel] std::profile effect_trace: cannot open '%s' for writing\n",
+                    "[camel] effect_trace: cannot open '%s' for writing\n",
                     path != nullptr ? path->c_str() : "(no file)");
             }
         }
@@ -322,7 +322,7 @@ operator_t wrap(std::string_view uri, operator_t op) {
             warned = true;
             std::fprintf(
                 stderr,
-                "[camel] std::profile effect_trace: more than %zu effectful operators; '%s' and "
+                "[camel] effect_trace: more than %zu effectful operators; '%s' and "
                 "later "
                 "ones are not traced\n",
                 kMaxWrapped,

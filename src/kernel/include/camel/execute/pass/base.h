@@ -190,15 +190,31 @@ bool passListEndsWithoutExecuting(
     const std::vector<std::string> &passes, const camel::core::context::context_ptr_t &ctx);
 
 /**
- * True when the pipeline asks for the kernel-timing table (`std::profile opstats=true`).
+ * True when the pipeline asks for the kernel-timing table.
  *
  * A module's kernel map is built while the program compiles, so the module can install its timing
  * trampolines only if the flag is set before the first module is parsed -- which is why this asks
- * before the pass is built (`camel::profile::setKernelTiming`). The value is read the way the
- * dispatch reads it: through the pass's declaration (design principles 9.3), not as text.
+ * before the pass is built (`camel::profile::setKernelTiming`). Which pass asks, and through which
+ * of its parameters, is that pass's own statement: a reader answers it (`KernelTimingProbe`), and
+ * the install entry of the block that declares the pass hands the reader over
+ * (`registerKernelTimingProbe`), so no pass and no parameter is named here.
  */
 bool pipelineAsksKernelTiming(
     const std::vector<std::string> &passes, const camel::core::context::context_ptr_t &ctx);
+
+/// Answers, for one pipeline, whether the kernel-timing table is asked for. `passes` is the
+/// pipeline as written (each word a specification); `ctx` is the context the run compiles in. A
+/// reader reads its pass's parameters through the declaration, the way the dispatch reads them
+/// (design principles 9.3), so the answer is not a reading of the text.
+using KernelTimingProbe = bool (*)(
+    const std::vector<std::string> &passes, const camel::core::context::context_ptr_t &ctx);
+
+/// Hands the reader that answers `pipelineAsksKernelTiming` to the kernel.
+///
+/// The install entry of the block that declares the asking pass makes this call, before any
+/// program compiles; a process that registers no reader answers false, and every reader is asked
+/// in the order it was registered.
+void registerKernelTimingProbe(KernelTimingProbe probe);
 
 /**
  * The warning RuntimeDiag::PassesNeverRun for the passes written after the first consuming pass
