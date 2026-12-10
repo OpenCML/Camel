@@ -22,7 +22,7 @@
 
 ## 2. URI 与执行器
 
-算子 URI 是 `协议:后缀`。空协议是内建算子；其余协议就是提供实现的模块名（`array`、`tensor`、`python`……）。
+算子 URI 是 `协议:后缀`。核心内建算子的协议是 `std`（`std:op/add_i`、`std:enum/make`，`kCoreOperatorProtocol`）；其余协议就是提供实现的模块名（`array`、`tensor`、`python`……）。
 
 执行函数的签名是：
 
