@@ -393,7 +393,7 @@ export let fusion_laws: Rule[] = [array_sigmoid_chain]
 /// `algebra` and the accuracy laws, one way -- the set `simplify` applies. A pass parameter of this
 /// module's `Rule[]` is a constant, so a `with` parameter's default is the list of rules it writes
 /// (`stdlib/opt.cml`): nothing is called while the pipeline is read.
-/// @example rules::optimizer_rules()
+/// @example optimizer_rules()
 export func optimizer_rules() => Rule[] {
     return concat(algebra, accuracy_laws)
 }

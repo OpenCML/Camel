@@ -715,7 +715,7 @@ a54bc00d62724d8e ok src/stdlib/analysis.cml
 c19567558a98bee2 ok src/stdlib/autodiff.cml
 ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 b8cf2b7865b234b5 ok src/stdlib/ckpt.cml
-44b3710030a5c190 ok src/stdlib/debug.cml
+da03888ed20feaea ok src/stdlib/debug.cml
 091e49283aec1438 ok src/stdlib/env.cml
 14ec9198ca11688c ok src/stdlib/fs.cml
 8b6c08be92b1cbad ok src/stdlib/graph.cml
@@ -732,14 +732,14 @@ e5ac0f8ac779eb20 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 3c13f3c3b645b4ec ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-855d880ff763c753 ok src/stdlib/prelude.cml
+cbde0af7d8a7d866 ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 8f9a9b5b4701c251 ok src/stdlib/pyplot.cml
 541e8000d41e5e1a ok src/stdlib/python.cml
 b22cff35741c8346 ok src/stdlib/random.cml
 4cbcac78fe2296ba ok src/stdlib/re.cml
 f3490561b9f52da8 ok src/stdlib/rewrite.cml
-54bd832d15a7a5a0 ok src/stdlib/rules.cml
+e76672982324ed24 ok src/stdlib/rules.cml
 27fc4f4fd00b5fb6 ok src/stdlib/sim.cml
 fbee9706a35c06e9 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
@@ -760,7 +760,7 @@ c40e10cb33d0378a ok src/stdlib/types.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 cf0a8be6c6447d08 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-4d945e735ec2d315 ok src/stdlib/rulesets/jvp.cml
+9a753fe0b1292f47 ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
 49409125540ca52e ok src/stdlib/rulesets/transpose.cml
