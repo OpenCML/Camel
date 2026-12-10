@@ -537,3 +537,17 @@ develop 2f8a355ea6 → b047645a4ca2（104 笔）；新红 0、消失 11 条
 **最纯的一格样本**（`701` 方案 2 那批）：`builds 0（0.0 s）` —— 批里的文件一个都不进构建 —— 但生成物重算 `191.1 s`，因为 `ast_hashes.txt` 要用**按合并树建出来的 install** 才能算，于是它先建了一次。345.3 s 里有 191.1 s 在这条路上。`ast_hashes.txt` 是合批时**重算并格式化**的（“carries every generated file current”），枝上那份没有沿用、也没有手抄。
 
 所以交回固定两行：`generated-file step: skipped|ran` 与 `host regenerate: <耗时>|none`。只写“跳过了 148 条检查”会漏掉这 191 s。
+## 合并成本：`regenerate` 不是一个数，是两种
+
+同一批（`6917757357 → 07c9e68f35`，三条：值表示的块大小公式、`--alloc` 的正式实现、一行注释）：`builds 1 / 199.4 s`（碰了 `src/kernel/core/mm/**`、`runtime/**`、`std/macro/eval.cpp`、`profile.cpp`），`host regenerate` **71.3 s，不带 "after one build"** —— 这次构建产物直接可用。
+
+对照 `701` 方案 2 那批：`builds 0`，但 `host regenerate` **191.1 s，带 "after one build"**。差别不是批的大小，是**重算时手上有没有一棵按合并树建好的 install**：
+
+| 形态 | 读数 | 例子 |
+|---|---|---|
+| 复用本次构建 | ≈71 s | 三条一批（`builds 1 / 199.4 s`） |
+| 再建一次再算 | ≈103–192 s | `701` 方案 2（`builds 0`）、退场 4 条（103.0 s） |
+
+所以成本表要记两行：`builds`（0 或 N）+ `host regenerate`（耗时，以及带不带 `after one build`）。只写“总时长”会把这两笔混在一起。
+
+今天落尖序列：`9d72ccccb3`（703）→ `4e29ebf1c5`（176 记录）→ `e852063261`（S1 批，自愈）→ `b437ce16d3`（已知六处之外）→ `b926ee596e`（687 键墙 + 708 闸门）→ `1bc64bd075`（`701` 方案 2）→ `6917757357`（退场 4 条，`removed 4`）→ `07c9e68f35`（值表示块大小 + `--alloc` + 一行注释）。
