@@ -143,8 +143,8 @@ calls a user function. A `<=>` rule gives two `Rule`s.
 | `r->why_not<rule, v>` | why `rule` did not fire at the value `v` |
 
 `rewrite` and `saturate` leave the functions that are the sides of rules (`__lhs`, `__rhs`, and
-`__when`) alone. The result is the function it was given, `F!`; the errors are `RuleInvalid`, `RuleTwoWay` and
-`NoCostModel`. A rule's condition may not have an effect: a condition is evaluated while the engine
+`__when`) alone. The result is the function it was given, `F!`; the errors are `RuleInvalid` and
+`RuleTwoWay`. A rule's condition may not have an effect: a condition is evaluated while the engine
 holds a session on the program it is rewriting, so a rewrite or a commit there replaces the program
 the rewrite started from while it runs, and the rule is refused where it is written. A pass is
 a function `(f: F) => F!` (`camel prog.cml mod::pass std::nvm`):

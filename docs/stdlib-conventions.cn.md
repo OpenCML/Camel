@@ -123,7 +123,7 @@ C++ 模块不再重复写签名与纯度、资源：没有函数体的声明就�
 | `IndexError` | 索引越界而调用声明为可失败 | `rewrite`、`graph` |
 | `RuleInvalid`、`RuleTwoWay` | 规则不能编译；规则被按它不允许的方向使用 | `rewrite`（`seq`、`first`、`repeat`、`until`、`alternate` 等） |
 | `GraphInvalid`、`GraphConflict`、`TxnUsed`、`NoChain`、`SignatureMismatch`、`ClosureNotEmpty` | 图事务与图改写的各类失败 | `graph`、`rewrite` |
-| `NoAttribution`、`NoCostModel` | 自动微分的归因/代价模型缺失 | `autodiff` |
+| `NoAttribution` | 自动微分的归因缺失 | `autodiff` |
 
 - `IOError` 是兜底；能归入 `NotFound`、`PermissionDenied`、`AlreadyExists` 的不要用 `IOError`。
 - `JsonParseError` 与 `ParseError`：前者是 JSON 文本，后者是其他按固定格式读的文本。
