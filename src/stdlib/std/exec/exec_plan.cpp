@@ -17,6 +17,7 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/ref.h"
 #include "camel/execute/fault_inputs.h"
+#include "camel/execute/fault_isolation.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/facts/control_regions.h"
@@ -2206,6 +2207,34 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphO
             }
         }
         std::ranges::sort(plan->tailCalls);
+    }
+    // A call whose callee's exit turns faults into errors crosses a fault boundary: what it answers
+    // is that exit's value, and the type to box it at is the callee's. Both are read here, once,
+    // instead of by every back end at every call. Whether the call's value has somewhere to go is
+    // the third fact and it is the graph's -- a reader on a port edge, or the graph's result --
+    // because a back end's "no destination" spelling is its own (some have a real slot zero).
+    //
+    // "Somewhere to go" is what a back end with no destination slot states as slot zero: a value a
+    // node reads, or the graph's result, is one that has to exist after the call; a call whose
+    // value nothing reads is the one a back end with a destination slot still has a slot for, and
+    // with none writes nowhere. The two agree on every call whose value is dropped -- which is the
+    // only case this fact decides.
+    plan->directCallCrossesFaultBoundary.resize(count, 0);
+    plan->directCallResultIsStored.resize(count, 0);
+    plan->directCallExitTypes.assign(count, nullptr);
+    for (size_t idx = 0; idx < count; ++idx) {
+        const gc_node_ref_t ref = plan->topo[idx];
+        const GCGraph *callee   = calleeOf ? calleeOf(graph, ref) : nullptr;
+        if (callee != nullptr &&
+            callee->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
+            plan->directCallCrossesFaultBoundary[idx] = 1;
+            plan->directCallExitTypes[idx]            = camel::execute::exitValueType(*callee);
+        }
+        plan->directCallResultIsStored[idx] =
+            (!graph.normUsersOf(ref).empty() || !graph.withUsersOf(ref).empty() ||
+             ref == plan->tailValueRef)
+                ? 1
+                : 0;
     }
     plan->directCallArgOffsets[count]  = static_cast<uint32_t>(plan->directCallArgSlots.size());
     buildLoopTables(graph, *plan);

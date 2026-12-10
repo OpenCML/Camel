@@ -281,6 +281,25 @@ class ExecPlan {
     /// follows it (a tail call), or it feeds a tail merge through forwarding.
     std::vector<uint8_t> directCallTailEligible;
     std::vector<uint8_t> directCallFeedsTailBranch;
+    /// Per topo index: the call at that position crosses a fault boundary -- its callee's exit
+    /// turns faults into errors (camel/execute/fault_isolation.h, `callAcrossFaultBoundary`) --
+    /// and the type the exit's value is boxed at, read off the callee once, when the plan is
+    /// built, rather than per call by each back end. `directCallResultIsStored` says the call's
+    /// value has somewhere to go, a reader or the graph's result: a back end whose "no
+    /// destination" is spelled differently from another's cannot answer that from its own slots,
+    /// so the plan states it once.
+    std::vector<uint8_t> directCallCrossesFaultBoundary;
+    std::vector<uint8_t> directCallResultIsStored;
+    std::vector<const camel::core::type::Type *> directCallExitTypes;
+    bool crossesFaultBoundaryAt(size_t topoIndex) const {
+        return directCallCrossesFaultBoundary[topoIndex] != 0;
+    }
+    bool resultIsStoredAt(size_t topoIndex) const {
+        return directCallResultIsStored[topoIndex] != 0;
+    }
+    const camel::core::type::Type *exitTypeAt(size_t topoIndex) const {
+        return directCallExitTypes[topoIndex];
+    }
     /// The data slots of the arguments of the FUNC node at topo index i (norm, then with):
     /// directCallArgSlots[directCallArgOffsets[i] ..< directCallArgOffsets[i + 1]].
     std::vector<uint32_t> directCallArgOffsets;

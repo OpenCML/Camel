@@ -1058,50 +1058,49 @@ void FastVMSchedPass::runFaultBoundaryNested(
     const std::function<void(Frame *)> &fillFrame) {
     GUARD(calleeGraph != nullptr, "Fault-boundary callee graph is null.");
     // The room for the call is the caller's: a recursion limit reached here is a fault of the
-    // enclosing graph, outside the boundary.
+    // enclosing graph, outside the boundary (design principles 3.9, resources exhausted, are not
+    // faults a boundary turns).
     requireNestedCallRoom(&callerFrame);
     const size_t stackDepthBefore  = stackDepth_;
     const size_t nestedCallsBefore = nestedCalls_;
-    // The frames of the call are the ones a fault inside it unwinds; the caller's are not. The
-    // floor is taken before the frame is acquired: a frame acquired first would sit below the
-    // floor, and unwinding would never give it back.
-    const camel::core::context::FramePool::IsolationFloor floor(framePool_);
-    Frame *calleeFrame = framePool_.acquire(calleeGraph->frameLayout());
-    fillFrame(calleeFrame);
-
-    slot_t value = NullSlot;
-    try {
-        camel::core::error::FaultIsolationScope boundary;
-        value = callElement(
-            HigherOrderCallSite{.runtimeGraph = calleeGraph, .entryPc = graphEntryPc(calleeGraph)},
-            calleeFrame);
-    } catch (const Diagnostic &fault) {
-        if (!camel::core::error::isIsolatedFault(fault)) {
-            throw;
-        }
+    bool faulted                   = false;
+    // The frame is acquired inside the boundary (camel/execute/fault_isolation.h,
+    // `callAcrossFaultBoundary`): one acquired outside it would sit below the floor, and
+    // unwinding would never give it back.
+    const slot_t value = camel::execute::callAcrossFaultBoundary(
+        framePool_,
+        camel::execute::exitValueType(*calleeGraph),
+        true,
+        [&] { return framePool_.acquire(calleeGraph->frameLayout()); },
+        [&](Frame *calleeFrame) {
+            fillFrame(calleeFrame);
+            try {
+                return callElement(
+                    HigherOrderCallSite{
+                        .runtimeGraph = calleeGraph,
+                        .entryPc      = graphEntryPc(calleeGraph)},
+                    calleeFrame);
+            } catch (...) {
+                faulted = true;
+                throw;
+            }
+        });
+    if (faulted) {
         GUARD(
             stackDepth_ == stackDepthBefore,
             "A fault left the call stack changed at its isolation boundary.");
         (void)stackDepthBefore;
         // callElement counts its nested activation without a guard.
         nestedCalls_ = nestedCallsBefore;
-        const slot_t failed = camel::execute::faultToExitError(fault);
-        callerFrame.set(self, failed);
-        // The rows the plan has at this call's position (camel/execute/operator_call.h,
-        // `runNode`): the call neither jumped into the callee nor returned through `label_RETN`,
-        // so this is the place the node ran and the rows run here -- for the value that was born
-        // and for the uses the call made of what it was given.
-        (void)camel::execute::runNode(
-            camel::execute::siteOfSlot(callerFrame, self, camel::execute::planOf(callerFrame)),
-            [&] { return failed; });
-        return;
     }
-    const Type *calleeResult = camel::execute::exitValueType(*calleeGraph);
-    const slot_t boxed       = camel::execute::wrapExitResult(value, calleeResult);
-    callerFrame.set(self, boxed);
+    callerFrame.set(self, value);
+    // The rows the plan has at this call's position (camel/execute/operator_call.h, `runNode`):
+    // the call neither jumped into the callee nor returned through `label_RETN`, so this is the
+    // place the node ran and the rows run here -- for the value that was born and for the uses
+    // the call made of what it was given.
     (void)camel::execute::runNode(
         camel::execute::siteOfSlot(callerFrame, self, camel::execute::planOf(callerFrame)),
-        [&] { return boxed; });
+        [&] { return value; });
 }
 
 /// The call of a function value whose callee graph's exit turns faults into errors: the frame is
