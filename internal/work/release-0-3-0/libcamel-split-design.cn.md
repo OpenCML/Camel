@@ -379,7 +379,7 @@ Camel 主打静态类型，类型主要参与编译期构图，运行时不靠�
 - **内容**：
   1. `scripts/load-readings.mjs`：按第 6.2 节量第 1–4 项与增量构建，参数是一份安装（`--camel <install>/bin/camel`）与形态名；形态 (a) 的程序由它调 `std::cpp` 与 `camel-cpp` 编出。输出 JSON 与一张表，头上写 `hostname`、CPU 型号与核数、操作系统、提交、构建配置、形态。
   2. 测试程序放 `test/cases/perf/load/`：空程序、导入 `math` 并调一个算子、导入 `nn` 并调一个算子、`fib`。
-  3. `internal/tools/camel-remote.ps1` 的检查表加一项 `load-readings`，在构建机上用 `-Check load-readings -WholeWidth` 跑。
+  3. 在专门量读数的机器上直接跑这个脚本；构建机不量性能读数（那里同时跑着构建与测试，计时没有意义）。
   4. 在 S2 合并之前的树上量出基线，记进 `test/selection/load-baseline.json`（与 `perf-ratios.json` 同一种写法：计时记比值，内存记字节）。形态 (a) 的基线是今天 `standalone` 编出的程序。
 - **判据与读数**：基线连量两轮，每项两轮的中位数之差在第 6.2 节的噪声之内；基线文件写明机器与提交。
 - **依赖**：无。
@@ -542,7 +542,7 @@ Camel 主打静态类型，类型主要参与编译期构图，运行时不靠�
 
 - 每个读数先跑 3 次热身，再跑 21 次，报中位数与四分位距；各形态轮流排（基线、a、b、c、基线……），负载的漂移平摊到每一栏。增量构建每处改动量 5 次。
 - 计时用比值：除以同一窗口里固定原生程序（`test/tools/perf-ratio/anchor.c`）的时间；锚在一轮前后各量一次，两次之差超过 `test/selection/perf-ratios.json` 的 `anchorDrift` 时这一轮不可比、重跑——与 `scripts/perf-run.mjs` 同一套算术（`scripts/lib/perf-ratio.mjs`）。基线记的也是比值，所以跨窗口可比。
-- 在构建机上经 `internal/tools/camel-remote.ps1 -Path <工作树> -Build release -Check load-readings -WholeWidth` 量；计时读数用整宽票，这段时间机器上没有别的活。(c) 是同一棵树打开 `CAMEL_COMPONENT_SHARED` 的另一份构建，脚本两份一起量。
+- 在专门量读数的机器上量：拿一份 release 安装，`node scripts/load-readings.mjs --camel <install>/bin/camel` 逐形态跑，这段时间机器上没有别的活；构建机不量。(c) 是同一棵树打开 `CAMEL_COMPONENT_SHARED` 的另一份构建，脚本两份一起量。
 - 报告头写 `hostname`、CPU 型号与核数、操作系统、提交、构建配置、形态；基线与读数的 `hostname` 不同就不比。
 - Windows 另量一份：DLL 的装载成本 Windows 与 Linux 差得最多，(c) 当不当默认要看两边。量不到时那一栏写"缺"，不从 Linux 的数推。
 
