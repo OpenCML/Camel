@@ -239,9 +239,9 @@ std::span<const NodeRef> FrozenGraphAdapter::users(NodeRef ref, PortGroup group)
     }
     switch (group) {
     case PortGroup::Normal:
-        return graph_.normUsersOf(node);
+        return graph_.uses().norm(node);
     case PortGroup::Context:
-        return graph_.withUsersOf(node);
+        return graph_.uses().with(node);
     default:
         return {};
     }
@@ -292,10 +292,10 @@ std::vector<NodeRef> FrozenGraphAdapter::successors(NodeRef ref, EdgeKind kind) 
     }
     switch (kind) {
     case EdgeKind::Data:
-        for (const camel::runtime::gc_node_ref_t user : graph_.normUsersOf(node)) {
+        for (const camel::runtime::gc_node_ref_t user : graph_.uses().norm(node)) {
             users.push_back(user);
         }
-        for (const camel::runtime::gc_node_ref_t user : graph_.withUsersOf(node)) {
+        for (const camel::runtime::gc_node_ref_t user : graph_.uses().with(node)) {
             users.push_back(user);
         }
         break;

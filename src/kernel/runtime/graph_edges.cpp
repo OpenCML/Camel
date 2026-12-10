@@ -445,7 +445,7 @@ class EdgeChecker {
         }
         const GCNode *node = graph.node(ref);
         if (node != nullptr && node->kind == GCNodeKind::Func) {
-            return !graph.syncUsersOf(ref).empty() ||
+            return !graph.view().successors(ref, camel::graph::EdgeKind::Sync).empty() ||
                    graph.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty();
         }
         return node != nullptr &&
@@ -494,7 +494,9 @@ class EdgeChecker {
             if (ownBlockValueRegion(current).has_value()) {
                 return true;
             }
-            for (auto users : {graph_.normUsersOf(current), graph_.withUsersOf(current)}) {
+            for (auto users :
+                 {graph_.view().users(current, camel::graph::PortGroup::Normal),
+                  graph_.view().users(current, camel::graph::PortGroup::Context)}) {
                 for (gc_node_ref_t user : users) {
                     if (graph_.containsNodeRef(user) && !seen[user]) {
                         work.push_back(user);
@@ -511,7 +513,8 @@ class EdgeChecker {
             return false;
         }
         if (node->kind == GCNodeKind::Gate) {
-            return !graph.syncUsersOf(ref).empty() || reachesOwnBlockValue(ref);
+            return !graph.view().successors(ref, camel::graph::EdgeKind::Sync).empty() ||
+                   reachesOwnBlockValue(ref);
         }
         if (node->kind == GCNodeKind::Func) {
             return true;
@@ -519,13 +522,14 @@ class EdgeChecker {
         if (graph::is_chain_statement(graph, ref)) {
             return true;
         }
-        return graph.syncUsersOf(ref).empty() && ownBlockValueRegion(ref).has_value();
+        return graph.view().successors(ref, camel::graph::EdgeKind::Sync).empty() &&
+               ownBlockValueRegion(ref).has_value();
     }
 
     static bool continuesSyncChain(const GCGraph &graph, gc_node_ref_t ref) {
         const GCNode *node = graph.node(ref);
         return node != nullptr &&
-               (!graph.syncUsersOf(ref).empty() ||
+               (!graph.view().successors(ref, camel::graph::EdgeKind::Sync).empty() ||
                 (node->kind != GCNodeKind::Gate && graph::is_chain_statement(graph, ref)));
     }
 
@@ -580,9 +584,10 @@ class EdgeChecker {
                         pred->dataType() != nullptr ? pred->dataType()->toString() : "-"));
                     continue;
                 }
-                const bool terminalValueGate = user->kind == GCNodeKind::Gate &&
-                                               graph_.syncUsersOf(edgeUser).empty() &&
-                                               ownBlockValueRegion(edgeUser).has_value();
+                const bool terminalValueGate =
+                    user->kind == GCNodeKind::Gate &&
+                    graph_.view().successors(edgeUser, camel::graph::EdgeKind::Sync).empty() &&
+                    ownBlockValueRegion(edgeUser).has_value();
                 if (!toGate && controlBlockOf(edgeUser) != controlBlockOf(edgePred) &&
                     !terminalValueGate) {
                     bad(std::format(
