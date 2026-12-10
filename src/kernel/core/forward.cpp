@@ -36,6 +36,9 @@ const std::array<RuleKeyException, 2> kRuleKeyExceptions{{
      "`xs[i]` is a bracket form, which is none of `a <op> b`, `<op> a` or `f(a, b)`, so the "
      "operator has no token a rule's left side could be written with; its rule is filed under the "
      "call `index_into(x, i)`, whose body the operator is"},
+    // The array product has no name a law can call: `tensor:multiply` is a group of operators a
+    // module exports, with no function declaration beside it, so a law's left side cannot be
+    // written `multiply(x, w)` and is written with the call the rulesets declare instead.
     {"tensor:multiply",
      "mul_tensor",
      2,
