@@ -515,3 +515,20 @@ internal/tools/camel-remote.ps1 -Cancel -Path <树> -CancelCheckout '<worktree �
 **二、`cursorSlot` 今天从 `.cml` 不可达。** `src/compile/src/gir/builder_control.cpp:3471-3476`：`for x in s` 且 `s` 是流时一律走 `buildStreamLoop`，生成 `while` + 步进函数条件 + 无 iterable ⇒ **不产生 LOOP + 流空间**。⇒ **注入打不红不是"结构托着"，是入口不存在**；三条读数（三后端全元素、两并行帧互不串位、注入）的缺因是**今天没有生产者**，判据留给生产者落地那天，卡不结案。
 
 **口径**：① "不生效但不报错"先问"这条声明的解析走哪条路"（谁登记、谁生成、谁反查）；② 判"注入打不红"要先分清**结构托着**还是**入口不存在**——两种结论的处置相反；③ 一条路走不到时，正事是**把"走不到"写成读数**（谁把入口改掉了、`文件:行`），不是硬造一个能打红的注入。
+### 四十三、车道树里先用 `clang++ -fsyntax-only` 省第一次构建——但它不是通则（12-11，两条车道各证一半）
+
+**能过的那一半**（`C-1210-851`，4 个 TU 零构建）：
+
+```powershell
+clang++ -std=c++20 -fsyntax-only -DNDEBUG <文件>
+# -I 铺法：src/**/camel 的每个父目录都作为 -I（19 个根，src/kernel/include 在其中）
+#         + src/stdlib/graph + src/kernel/runtime + src/stdlib/std + 仓库根
+```
+
+`globals.cpp` 少了 `-Isrc/stdlib/std` 会在**第一个 include** 就 `file not found`（它的 `builtin/...` 从 std 模块目录起算）；它还要 `-I<树根>`（include 了 `src/stdlib/std/registrations.gen.h`）。
+
+**不能过的那一半**（`C-1210-850`）：同一台机器上 `clang++` 读不了这套 MSVC 的 STL 头（`xcharconv.h:34`、`utility:111`），加 `-fms-compatibility -fms-extensions -fdelayed-template-parsing -D_MSC_VER=1944` 仍炸。
+
+**口径**：① **先试一遍 clang**——过了就白赚一次构建，没过**不要继续折腾编译器开关**；② 没过时**把第一趟构建当语法检查**（`-Build release -Tier fast`，只编不跑也可以），别把"语法检查"和"第一次编译"分成两趟；③ 报读数时写清**是哪种**（"本地 clang 过、0 构建" vs "第一趟构建当语法检查"），因为两者对预算的意义不同；④ 判据里那句"本机 `clang++` 过"**要带 `-I` 铺法与 `-D`**，否则别人复现不了。
+
+同族的另一条（`C-1210-851` 的 ④）：**报"0 命中"必须说清量的是哪个字符串**。同一份交回里，按旧判定的组合字面量（`maybeNull`、读者里的 `isNullValue(`）是 0 命中，而按 `TypeCode::Void` 这个词仍有 9 行（其中 1 行属另一张卡）。**"这类名字还在、但不是这条判定"要说出来**，否则下一个人会以为它被删干净了。
