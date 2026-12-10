@@ -50,14 +50,15 @@ timeout_ms = 60000
 # other hash printed beside it is the cache key, which has to tell two candidates apart, so it may
 # differ and does. The case then writes two bodies that differ only in the constant one arm of the
 # same branch prints, and those must answer two names. Both readings are pinned here, so a name that
-# drifted apart (or together) cannot pass: the two lines that must agree carry the same `block:` name
-# and two different `portable` ones, and the two that must differ carry different names.
+# drifted apart (or together) cannot pass: the two lines that must agree carry the same `block:` name,
+# and the two that must differ carry different names. The cache key is printed, not pinned; the
+# case of the entry above asserts that one body's two spellings answer different keys.
 [[tests]]
 name = "runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form"
-desc = "A body whose text is the entry program's own file compiles into a program of its own and is named by its canonical form: two spellings of one body answer one block: name (the cache key differs), and two bodies that differ only in one branch arm's constant answer two."
+desc = "A body whose text is the entry program's own file compiles into a program of its own and is named by its canonical form: two spellings of one body answer one block: name, and two bodies that differ only in one branch arm's constant answer two."
 kind = "behavior"
 case = "../../../cases/compile/block_identity/from_source.cml"
 args = ["${case}", "test::block_body", "std::stats", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["BLOCK_BODY built from_source.block_as_written graphs=2 nodes=9", "BLOCK_BODY graph from_source.block_as_written block::block_as_written nodes=6", "BLOCK_BODY built from_source.block_renamed graphs=2 nodes=9", "BLOCK_BODY built from_source.block_differ_hot graphs=2 nodes=17", "BLOCK_BODY built from_source.block_differ_warm graphs=2 nodes=17", "BLOCK_TRAITS from_source.block_as_written uri=block:b526ec87baf1d6b6 pure=true mayFault=false mayNotTerminate=false foldable=true portable=ac5672bf8bd80796", "BLOCK_TRAITS from_source.block_renamed uri=block:b526ec87baf1d6b6 pure=true mayFault=false mayNotTerminate=false foldable=true portable=aa4ed0b23798321e", "BLOCK_TRAITS from_source.block_differ_hot uri=block:e1240fc320140993", "BLOCK_TRAITS from_source.block_differ_warm uri=block:f795557a7918767f", "BLOCK_BODY inserted block:ae093b068e3aa2e6 into the exit of <main>", "BLOCK_BODY entry graphs 6 -> 6 nodes 45 -> 46"]
+expect_stdout_contains = ["BLOCK_BODY built from_source.block_as_written graphs=2 nodes=9", "BLOCK_BODY graph from_source.block_as_written block::block_as_written nodes=6", "BLOCK_BODY built from_source.block_renamed graphs=2 nodes=9", "BLOCK_BODY built from_source.block_differ_hot graphs=2 nodes=17", "BLOCK_BODY built from_source.block_differ_warm graphs=2 nodes=17", "BLOCK_TRAITS from_source.block_as_written uri=block:b526ec87baf1d6b6 pure=true mayFault=false mayNotTerminate=false foldable=true", "BLOCK_TRAITS from_source.block_renamed uri=block:b526ec87baf1d6b6 pure=true mayFault=false mayNotTerminate=false foldable=true", "BLOCK_TRAITS from_source.block_differ_hot uri=block:e1240fc320140993", "BLOCK_TRAITS from_source.block_differ_warm uri=block:f795557a7918767f", "BLOCK_BODY inserted block:ae093b068e3aa2e6 into the exit of <main>", "BLOCK_BODY entry graphs 6 -> 6 nodes 45 -> 46"]
 timeout_ms = 60000
