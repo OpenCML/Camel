@@ -30,11 +30,20 @@
  *        [--programs fib_recursive,queens] [--backends fvm] [--twice] [--json readings.json]
  *   --twice reads the whole set twice and reports the per-program difference between the two
  *   medians, which is the instrument's stability reading.
+ *   --alloc reads the allocation counts instead of the wall clock: one run per program with
+ *   `std::profile` in the pipeline, whose report at exit carries the allocation totals the run-time
+ *   kept -- allocation calls, how many of them were data blocks, and the payload bytes those blocks
+ *   asked for. Those counts are the same on any machine for the same build and the same program, so
+ *   `--twice` here *asserts* the two readings are identical rather than reporting a difference: a
+ *   count that moves between two runs of one build is a count that was not read.
+ *   `--gc` reaches `--alloc` too, written before the program: the sizing switches are part of what a
+ *   baseline is a baseline of.
+ *   A binary no `--bin` names is `CAMEL_HOME/bin/camel` when that variable is set.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 
 const args = process.argv.slice(2);
 const valueOf = (name, fallback) => {
@@ -42,10 +51,17 @@ const valueOf = (name, fallback) => {
     if (at < 0) return fallback;
     return args[at + 1] ?? fallback;
 };
-const bin = path.resolve(valueOf('--bin', path.join('out', 'latest', 'bin', 'camel')));
+// The install a run reads: `--bin` names a binary, and a run that names none reads the install
+// `CAMEL_HOME` points at -- how a plan-run case reaches the build it is measured against without
+// the caller spelling a path that belongs to one machine.
+const defaultBin = process.env.CAMEL_HOME
+    ? path.join(process.env.CAMEL_HOME, 'bin', 'camel')
+    : path.join('out', 'latest', 'bin', 'camel');
+const bin = path.resolve(valueOf('--bin', defaultBin));
 const repeat = Number(valueOf('--repeat', '9'));
 const gc = valueOf('--gc', '');
 const twice = args.includes('--twice');
+const allocMode = args.includes('--alloc');
 const jsonOut = valueOf('--json', '');
 const only = valueOf('--programs', '')
     .split(',')
@@ -59,22 +75,28 @@ const backends = valueOf('--backends', 'fvm')
 // The program set, as the plan names it: the category is the reason the program is here, and the path
 // is the one the readings section of the specification points at. A program that is missing from the
 // tree is reported as missing rather than skipped silently -- a set that quietly shrank would read
-// like a set that passed.
+// like a set that passed. The arguments are the sizes the tree already measures these programs at:
+// `test/tools/gcbench/gcbench.py` for the small-object set and `test/plans/perf/` for the array and
+// parallel ones, so a reading here is a reading of the same run as everywhere else. The exception is
+// `merge_sort_pure`, which the perf plan runs at 8,000,000 values: on a build that still has the
+// moving heap one pass of that size, and of a tenth of it, outlives the per-run cap (measured: both
+// were killed at thirty minutes), and a baseline table whose one row could not be read is not a
+// table to compare against -- so it is read at 50,000, and the row says so.
 const PROGRAMS = [
     { name: 'fib_recursive', category: 'logic', file: 'test/cases/perf/fib_recursive.cml' },
     { name: 'queens', category: 'logic', file: 'benchmarks/cc/hot/a3_queens_timed.cml', args: ['--arg', 'n=8'] },
     { name: 'permute', category: 'logic', file: 'benchmarks/cc/hot/a4_permute_timed.cml', args: ['--arg', 'n=8'] },
-    { name: 'collatz', category: 'logic', file: 'benchmarks/cc/hot/a5_collatz_timed.cml', args: ['--arg', 'n=1000000'] },
-    { name: 'alloc_small', category: 'small-objects', file: 'test/cases/perf/gc/alloc_small.cml' },
-    { name: 'build_tree', category: 'small-objects', file: 'test/cases/perf/gc/build_tree.cml' },
-    { name: 'map_chain', category: 'small-objects', file: 'test/cases/perf/gc/map_chain.cml' },
-    { name: 'jit_const', category: 'jit-const', file: 'test/cases/perf/gc/jit_const.cml' },
+    { name: 'collatz', category: 'logic', file: 'benchmarks/cc/hot/a5_collatz_timed.cml', args: ['--arg', 'lim=1000000'] },
+    { name: 'alloc_small', category: 'small-objects', file: 'test/cases/perf/gc/alloc_small.cml', args: ['--arg', 'reps=1000000'] },
+    { name: 'build_tree', category: 'small-objects', file: 'test/cases/perf/gc/build_tree.cml', args: ['--arg', 'depth=13', '--arg', 'reps=40'] },
+    { name: 'map_chain', category: 'small-objects', file: 'test/cases/perf/gc/map_chain.cml', args: ['--arg', 'n=2000', '--arg', 'reps=300'] },
+    { name: 'jit_const', category: 'jit-const', file: 'test/cases/perf/gc/jit_const.cml', args: ['--arg', 'n=36'] },
     { name: 'binary_trees', category: 'small-objects', file: 'benchmarks/classic/binary_trees/main.cml' },
-    { name: 'dependency_chain', category: 'arrays', file: 'test/cases/perf/dependency_chain.cml' },
-    { name: 'mlp_step', category: 'arrays', file: 'test/cases/perf/mlp_step.cml' },
-    { name: 'transformer_step', category: 'arrays', file: 'test/cases/perf/transformer_step.cml' },
+    { name: 'dependency_chain', category: 'arrays', file: 'test/cases/perf/dependency_chain.cml', args: ['--arg', 'rounds=500'] },
+    { name: 'mlp_step', category: 'arrays', file: 'test/cases/perf/mlp_step.cml', args: ['--arg', 'steps=50', '--arg', 'batch=32', '--arg', 'lr=0.001'] },
+    { name: 'transformer_step', category: 'arrays', file: 'test/cases/perf/transformer_step.cml', args: ['--arg', 'steps=50', '--arg', 'lr=0.01'] },
     { name: 'nbody', category: 'arrays', file: 'benchmarks/classic/nbody/main.cml' },
-    { name: 'merge_sort_pure', category: 'arrays', file: 'benchmarks/parallel/cases/merge_sort_pure.cml' },
+    { name: 'merge_sort_pure', category: 'arrays', file: 'benchmarks/parallel/cases/merge_sort_pure.cml', args: ['--arg', 'n=50000', '--arg', 'block=16'] },
     { name: 'monte_carlo_pi', category: 'parallel', file: 'test/cases/para/core/monte_carlo_pi.cml' },
     { name: 'map_heavy', category: 'parallel', file: 'benchmarks/parallel/cases/map_heavy.cml' },
 ];
@@ -87,6 +109,115 @@ if (!selected.length) {
 if (!fs.existsSync(bin)) {
     console.log(`value-repr readings: no binary at ${bin}. Build one first; the readings are a property of a build.`);
     process.exit(2);
+}
+
+// The allocation reading: the counters the run-time keeps, read from the report `std::profile` writes
+// when the run ends. The report's `allocations` object counts what the Camel allocators served -- an
+// object from the collected heap, an object from the permanent space, and the payload of a data block
+// (`src/kernel/include/camel/profile/allocation.h`) -- and those counts are properties of the program
+// and the build, not of the machine, which is why they are the criterion a value-representation change
+// is judged by. `json=` puts the report in a file, which is the form read here: the text report prints
+// per-operator rows, and a total summed from rows would be a second reading of the same thing.
+function allocationRun(program, backend) {
+    const report = path.join(os.tmpdir(), `value-repr-${process.pid}-${program.name}-${backend}.json`);
+    fs.rmSync(report, { force: true });
+    // `std::profile` is a pass written before the scheduler, like `std::stats`: after a scheduling
+    // pass it never runs and the run leaves no report at all, which is a reading of the pipeline and
+    // not of the program.
+    const words = [
+        ...(gc ? ['--gc', gc] : []),
+        program.file,
+        ...(program.args ?? []),
+        `std::profile json="${report}"`,
+        `std::${backend}`,
+    ];
+    const done = spawnSync(bin, words, { encoding: 'utf8', timeout: 30 * 60 * 1000 });
+    const tail = (done.stderr ?? '').trim().split('\n').slice(-1)[0] ?? '';
+    if (done.status !== 0 || !fs.existsSync(report)) {
+        return { failed: `no report (exit ${done.status})${tail ? `; ${tail}` : ''}` };
+    }
+    let allocations;
+    try {
+        allocations = JSON.parse(fs.readFileSync(report, 'utf8')).allocations;
+    } catch (error) {
+        fs.rmSync(report, { force: true });
+        return { failed: `the report is not JSON: ${error.message}` };
+    }
+    fs.rmSync(report, { force: true });
+    if (!allocations) return { failed: 'the report carries no allocations section' };
+    const { calls, blocks, bytes } = allocations;
+    return { calls, blocks, bytes };
+}
+
+function readAllocations() {
+    const rows = [];
+    for (const program of selected) {
+        const missing = !fs.existsSync(program.file);
+        for (const backend of backends) {
+            if (missing) {
+                rows.push({ name: program.name, category: program.category, backend, missing: true });
+                continue;
+            }
+            rows.push({ name: program.name, category: program.category, backend, entry: allocationRun(program, backend) });
+        }
+    }
+    return rows;
+}
+
+if (allocMode) {
+    const firstAlloc = readAllocations();
+    const secondAlloc = twice ? readAllocations() : null;
+    const describe = (row) =>
+        row.missing
+            ? 'missing'
+            : row.entry.failed
+              ? `failed: ${row.entry.failed}`
+              : `${row.entry.calls}/${row.entry.blocks}/${row.entry.bytes}`;
+    console.log(
+        `value-repr allocation readings: ${selected.length} program(s) x ${backends.length} backend(s), ` +
+            `binary ${path.relative(process.cwd(), bin) || bin}${gc ? `, --gc ${gc}` : ''}${twice ? ', read twice' : ''}`,
+    );
+    console.log(
+        'value-repr readings: the counts are the run-time\'s own -- same build and same program give the same numbers on any machine.',
+    );
+    console.log('');
+    console.log('| program | category | backend | allocation calls | data blocks | block bytes |');
+    console.log('|---|---|---|---|---|---|');
+    for (const row of firstAlloc) {
+        if (row.missing) {
+            console.log(`| ${row.name} | ${row.category} | ${row.backend} | missing | -- | -- |`);
+            continue;
+        }
+        if (row.entry.failed) {
+            console.log(`| ${row.name} | ${row.category} | ${row.backend} | failed: ${row.entry.failed} | -- | -- |`);
+            continue;
+        }
+        console.log(
+            `| ${row.name} | ${row.category} | ${row.backend} | ${row.entry.calls} | ${row.entry.blocks} | ${row.entry.bytes} |`,
+        );
+    }
+    if (secondAlloc) {
+        // A count that differs between two runs of one build is not a reading of the program; it is a
+        // reading of something else (a table that was not reset, a counter written from two threads).
+        const drifting = [];
+        for (const row of firstAlloc) {
+            const twin = secondAlloc.find((one) => one.name === row.name && one.backend === row.backend);
+            if (!twin || row.missing || row.entry.failed || twin.missing || twin.entry.failed) continue;
+            if (describe(row) !== describe(twin)) drifting.push(row);
+        }
+        console.log('');
+        console.log(
+            drifting.length === 0
+                ? 'value-repr readings: the two passes agree, allocation count for allocation count (every program, every backend).'
+                : `value-repr readings: ${drifting.length} program(s) changed their allocation count between two passes of one build -- ` +
+                  drifting.map((row) => `${row.name}/${row.backend}`).join(', '),
+        );
+    }
+    if (jsonOut) {
+        fs.writeFileSync(jsonOut, `${JSON.stringify({ mode: 'alloc', bin, twice, rows: firstAlloc, second: secondAlloc }, null, 2)}\n`);
+        console.log(`value-repr readings: wrote ${jsonOut}`);
+    }
+    process.exit(secondAlloc && secondAlloc.some((row, index) => describe(row) !== describe(firstAlloc[index])) ? 1 : 0);
 }
 
 // `perf stat` is the honest way to read instructions, and a machine that refuses it must not be read
