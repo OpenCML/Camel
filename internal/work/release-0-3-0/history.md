@@ -1256,3 +1256,31 @@ branches 加上 "lane/C-1210-701-held-graphs-rewrite"：卡片 701 的方案 1�
 - `archive/` 打头的 11 条（`fixed-array-append-shape-dbc89b3c57`、`release-0-3-0-ruleset-pass-param-7bead45200`、`release-0-3-0-control-region-one-reading-681def37dc`、`release-0-3-0-inline-cycle-reading-9036618a1d`、`154-each-block-carried-slots-50f2c6d05e`、`451-default-value-sees-the-module-0f08feb8e6`、`498-tiles-residency-closure-9f78625fc5`、`499-json-print-depth-e317cc4c1d`、`500-capture-count-on-tip-19c7663ce9`、`498-case-shape-74366b5bab`、`negative-axis-refused-e4856923a9`）在本地是 **tag**；`work.mjs` 只解 `refs/heads`，所以永远显示不见 —— 这是元层的事（该工具要不要认 tag），账上保留名字不动。
 - 其余 18 条里 16 条是本仓已不存在的枝（既无同名 branch、也无含该名字的 tag，远端 `refs/heads/lane/*` 也已空）：账上保留名字作为唯一记录，不改成猜出来的相似名。
 - 两条像被改名（`C-1210-565-block-parallel-shape` ↔ 现存 `lane/C-1210-565-block-grain-shape`、`C-1210-569-heavy-scope-dispatch` ↔ 现存 `lane/C-1210-566-570-dispatch`），**但 tip sha 对不上、提不出改名证据**，所以照“不编”的口径没动，报给协调者判。
+
+## 2026-12-10T15:40+08:00 lead：下午的车道交回与落地（摘要）
+
+**落尖的批（integration 从 `9d72ccccb3` 一路到 `d6bc57db15`）**
+
+| 批 | 落点 | 读数要点 |
+|---|---|---|
+| `609` mask-in-grain + `fsh-dev` | `ed8fec02b9` | `merged 2`、`builds 1 / 71.9 s`、`moved-entries 8095 → 8096` |
+| `520 + 519` | `124cde54d0` | `builds 0`、`moved-entries 8096 → 8097`（`para.core/each_block_frame_carries_reads.one_thread`） |
+| `521` | `29a1835a8d`（自愈：177 的记录笔插进窗口） | `builds 0`、`moved-entries` 不动 |
+| `518` | `e854986609` | `builds 1 / 82.4 s`，`reach the build` 点名 `taskflow.cpp (build-input)` |
+| `524 + 523` | `d6bc57db15` | `builds 1 / 89.0 s`、`moved-entries 8097 → 8098`（`tools.unitcache/body_bytes_survive_a_write_and_a_read`） |
+| `522` libcamel-s2 | 重起中 | 首次被非快进推拒：窗口里 16 笔碰构建输入 ⇒ 工具不自愈、原子复位（正确行为） |
+
+**晋级**：177 完成并发布，`develop b047645a4c → ed8fec02b9`（48 笔）；`pass 8033 / fail 114 / crashed 0`，新红 0，消失 18 = **真修好 10（`5a6e60a8c8`）+ 用例退役 4（`f52015a49f`）+ 证言修正 4（`e33fac13dc`）**。三档必须分行写，合成“修好 18 条”就是读数滑坡。
+
+**车道交回**
+
+- `cmc-readback` S1：单位体字节格式（6 文件 `+743/−33`），写→读→再写逐字节相同（`b63e8788…b43e`），两套导入顺序下每个 callee 的（模块键, localId）恒等而程序号不同；`Hit` 仍不可达，`cache.hit` 断言未动。换底到当尖后同一轮重跑 `pass 6 / fail 0`。
+- `libcamel-s2` §1+§4：`.cmo` 平名回退（`dynamic.cpp:446-467`），`camel-pr` 接上 `phase_timer.h:65` 已声明的相位入口（此前根本没有 `--time-phases`，是接入不是新增开关）；10 个装载计划同名逐条零变化、两条新条目 PASS。
+- `witness` 探针：目标不变式（`contiguous`）零出现；挖到一条更硬的 —— **8 行程序、四后端、不跑优化遍**就 100% 复现 branch-arm 内部错误。决策者定为**前端该报编译错误**（`values.cn.md:32`，原则 3.6），检查器不动。
+- `enter-shape` `C-1210-715`：卡片两条前提都被推翻 —— `registry` 计划在尖上是 **7 红 / 15**（不是 1 条）；`verify_ops` 的 exit 1 来自三条 problem（`test_support.cml` 两处缺 `@example` + 异常表一条过期项），**不是** `split_transpose` 的函数类型（那落在“未比较”的统计里、只报告）。修三处后 `8 pass / 7 fail → 11 pass / 4 fail`，多条同因转绿。
+- `misc`：`C-1210-706` 其实早已落尖（四个钉子都是 `std:op/…`）；`check-std-includes` 那两处是**量具假报**（`std::remove` 一个名字跨三个头，按名字判不了）。
+- `slimming`：老枝清点（同一 pin 上分区），删 11 条已全在尖上的枝并全部先打 `archive/<枝名>-<sha8>`；`try-exit-batch` 换底成功（另起 `-rebased` 枝，4 笔全重放，唯一冲突按两侧并集解）。
+- `editview`：8 条无主老枝判词表（全部未被尖包含；1/4/7 直接进队列、3/6 换底去重、2 先核重叠、5 最大一档、8 需工具授权）。
+- `oper-shape-guard`：`C-1210-711` 已落地（`cd157c48ab` + `5c63519bc5`，经 `5d0fa22628` 合入）；上一轮判成“没落地”是因为卡片引的 `file:line` 取自**落后 111 笔**的树 —— **卡片自己引的行号也会过期**。
+
+**新增卡**：`C-1210-713`（嵌套重复与执行顺序）、`714`（each 体里给外面 var 赋值前端不报）、`715`（registry 三条 problem）、`716`（`check-operator-panic` 量具追不动）、`717`（`std::remove` 假报）、`718`（函数类型作为参数不可读，11 处，只报告）、`719`（`plan-selection` 缺规则：`unitcache.plan.toml` 无 case 路径选中）。**可关闭**：`703`、`705`、`706`、`708`。
