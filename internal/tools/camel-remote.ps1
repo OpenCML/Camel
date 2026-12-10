@@ -7754,6 +7754,10 @@ exit `$code
             $generatedTreeVerdict = Get-CamelGeneratedTreeVerdict `
                 -HostSha ([string]$generatedTrees[$generatedTreeKind]) -StagedSha $commit `
                 -LocalSha ("$(git -C $Path rev-parse HEAD 2>$null)".Trim())
+            if (-not $generatedTreeVerdict.Write -and $generatedOne.kept) {
+                Write-Host ("[camel-remote] generated: '{0}': kept from host tree {1}, not the local tree {2}; discarded, not written back" -f $generatedRel, $generatedTreeVerdict.HostSha, $generatedTreeVerdict.Against)
+                continue
+            }
             if (-not $generatedTreeVerdict.Write) {
                 $generatedProblems += ("'{0}': {1}" -f $generatedRel, $generatedTreeVerdict.Message)
                 continue

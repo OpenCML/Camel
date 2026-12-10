@@ -69,6 +69,15 @@ $writeAt = $tool.IndexOf('[System.IO.File]::WriteAllBytes($generatedTarget, $gen
 Check 'the verdict is asked before a generated file is written' `
     (($verdictAt -gt 0) -and ($writeAt -gt $verdictAt)) "verdict=$verdictAt write=$writeAt"
 
+Check 'a kept file of another commit is discarded with a line and adds no problem' `
+    ($tool.Contains('-not $generatedTreeVerdict.Write -and $generatedOne.kept') -and $tool.Contains('kept from host tree {1}, not the local tree {2}; discarded, not written back')) `
+    'the kept case still fails the run'
+
+$keptStale = Get-CamelGeneratedTreeVerdict -HostSha 'aaaa' -StagedSha 'bbbb' -LocalSha 'bbbb'
+Check 'the verdict hands the caller both commits for the kept line' (($keptStale.HostSha -eq 'aaaa') -and ($keptStale.Against -eq 'bbbb')) $keptStale.Message
+$keptFresh = Get-CamelGeneratedTreeVerdict -HostSha 'bbbb' -StagedSha 'bbbb' -LocalSha 'bbbb'
+Check 'a kept file of the staged commit is written' $keptFresh.Write ''
+
 Check 'the verdict compares with the commit this run staged' `
     ($tool -match '-StagedSha \$commit ') 'the staged commit is not the comparison'
 

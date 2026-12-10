@@ -8,7 +8,8 @@
 # commit is the one this run staged and the tree here is still on it. A file made on another commit
 # (a leftover of an earlier run, or a tree this one has since been rebased away from) carries rows
 # that were true for that commit, and writing it would overwrite the rows this tree has. The refusal
-# is the one line the caller prints, and the run's exit code is non-zero.
+# is the one line the caller prints. For a file this run made the exit code is non-zero; a kept file is
+# an earlier run's leftover, so it is discarded with a line and the run's exit code is not touched.
 #
 # Its own file so `camel-remote-generated-tree.test.ps1` can call it with no host and no build.
 
@@ -25,12 +26,16 @@ function Get-CamelGeneratedTreeVerdict {
     if ($HostSha -ne $StagedSha) {
         return [pscustomobject]@{
             Write   = $false
+            HostSha = $hostName
+            Against = $StagedSha
             Message = "host tree $hostName is not the local tree $StagedSha; generated files not written back"
         }
     }
     if ($LocalSha -ne $StagedSha) {
         return [pscustomobject]@{
             Write   = $false
+            HostSha = $hostName
+            Against = $LocalSha
             Message = "host tree $hostName is not the local tree $LocalSha (it moved during the run); generated files not written back"
         }
     }
