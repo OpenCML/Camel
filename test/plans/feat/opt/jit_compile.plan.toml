@@ -43,14 +43,15 @@ expect_stdout_contains = ["49"]
 
 [[tests]]
 name = "run.exec.no_kernel"
-desc = "`jit:exec` runs where the program runs, so the pass that runs the program is the back end that has to have the machine code: the same program with `jit::compile` in the pipeline, run by the node VM, ends with `JitExecHasNoKernel` -- naming the function, and since the back end named no operator, saying so instead of guessing one -- and never replays the call on the interpreter: the refusal is learned after a compile attempt and before any execution (`src/stdlib/jit/src/module.cpp`)."
+desc = "`jit:exec` runs where the program runs, so the pass that runs the program is the back end that has to have the machine code: the same program with `jit::compile` in the pipeline, run by the node VM, ends with `JitExecHasNoKernel` -- naming the function, and since the back end named no operator, saying so instead of guessing one -- and never replays the call on the interpreter: the refusal is learned after a compile attempt and before any execution (`src/stdlib/jit/src/module.cpp`). The fault stands at the call the pass rewrote (`println(square(7))`, `11:13`), not at the `func` line of the function that holds it: the node a rewrite writes carries the position of the node it replaced."
 kind = "negative"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["${case}", "jit::compile", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::JitExecHasNoKernel"
 expect_diagnostic_code = "0x04000228"
-expect_diagnostic_line = 10
+expect_diagnostic_line = 11
+expect_diagnostic_column = 13
 expect_output_contains = ["has no machine code for the function 'square'", "'(the back end named no operator)'"]
 
 [[tests]]
