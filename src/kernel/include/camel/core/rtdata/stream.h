@@ -137,7 +137,7 @@ class Stream : public rtdata::Object {
     // `Region`: the recipe. The program outlives the stream (the stream is a value of a running
     // program), the captures are traced.
     const camel::runtime::Program *program_ = nullptr;
-    camel::runtime::GraphId graphId_;
+    camel::runtime::GraphId graphId_        = {};
     uint32_t construct_                 = 0;
     Tuple *captures_                    = nullptr;
     const type::TupleType *captureType_ = nullptr;
