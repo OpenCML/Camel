@@ -48,11 +48,17 @@ import { parseOptions } from './lib/args.mjs'
 
 parseOptions(process.argv.slice(2), {
     label: 'check-doc-links',
-    usage: 'node scripts/check-doc-links.mjs [--root <dir>] [--citations] [--self-test]',
+    usage:
+        'node scripts/check-doc-links.mjs [--root <dir>] [--all | --default-roots | <path>...] ' +
+        '[--citations] [--self-test] [--technical-index] [--source-line-citations]',
     options: [
         { name: '--root', value: true },
+        { name: '--all' },
+        { name: '--default-roots' },
         { name: '--citations' },
         { name: '--self-test' },
+        { name: '--technical-index' },
+        { name: '--source-line-citations' },
         // Declared so the walk below can answer them in its own words; both end the run with exit 2.
         { name: '--questions-index' },
         { name: '--questions-defaults' },
