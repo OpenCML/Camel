@@ -31,7 +31,7 @@ function stripComment(line) {
     return line
 }
 
-function splitTopLevel(value, delimiter = ',') {
+function splitTopLevel(value, delimiter = ',', where = '') {
     const parts = []
     let current = ''
     let depth = 0
@@ -61,7 +61,14 @@ function splitTopLevel(value, delimiter = ',') {
         if (ch === '[') depth++
         if (ch === ']') depth--
         if (ch === delimiter && depth === 0) {
-            if (current.trim().length > 0) parts.push(current.trim())
+            // An empty slot between separators is not a value the plan wrote: it is a place the
+            // text leaves blank, and dropping it changed the command line the entry ran while the
+            // text still showed the separator -- the entry ran, and nothing said the two differed.
+            // Name where it is instead of guessing what was meant.
+            if (current.trim().length === 0) {
+                throw new Error(`empty array element${where ? ` at ${where}` : ''}`)
+            }
+            parts.push(current.trim())
             current = ''
             continue
         }
@@ -90,7 +97,7 @@ function parseString(raw) {
     return body.replace(/\\(.)/g, (whole, ch) => BASIC_STRING_ESCAPES[ch] ?? whole)
 }
 
-function parseValue(raw) {
+function parseValue(raw, where = '') {
     const value = raw.trim()
     if (value.startsWith('"') || value.startsWith("'")) {
         return parseString(value)
@@ -98,7 +105,7 @@ function parseValue(raw) {
     if (value.startsWith('[') && value.endsWith(']')) {
         const inner = value.slice(1, -1).trim()
         if (!inner) return []
-        return splitTopLevel(inner).map(parseValue)
+        return splitTopLevel(inner, ',', where).map((part) => parseValue(part, where))
     }
     if (value.startsWith('{') && value.endsWith('}')) {
         // An inline table. It exists here for one field: a `known_fail_ends_when` that says what
@@ -108,7 +115,7 @@ function parseValue(raw) {
         const inner = value.slice(1, -1).trim()
         const table = {}
         if (!inner) return table
-        for (const part of splitTopLevel(inner)) {
+        for (const part of splitTopLevel(inner, ',', where)) {
             const separator = part.indexOf('=')
             if (separator < 0) throw new Error(`unsupported TOML inline table entry: ${part.trim()}`)
             const key = part.slice(0, separator).trim().replace(/^["']|["']$/g, '')
@@ -148,7 +155,7 @@ function parseMultilineString(lines, startIndex, firstValue) {
     }
 }
 
-export function parseTomlString(content) {
+export function parseTomlString(content, file = '') {
     const doc = {}
     let current = doc
     const lines = content.split(/\r?\n/)
@@ -189,12 +196,12 @@ export function parseTomlString(content) {
             current[key] = parsed.value
             i = parsed.nextIndex
         } else {
-            current[key] = parseValue(value)
+            current[key] = parseValue(value, file ? `${file}:${i + 1}` : `line ${i + 1}`)
         }
     }
     return doc
 }
 
 export function parseTomlFile(filePath) {
-    return parseTomlString(fs.readFileSync(filePath, 'utf8'))
+    return parseTomlString(fs.readFileSync(filePath, 'utf8'), filePath)
 }
