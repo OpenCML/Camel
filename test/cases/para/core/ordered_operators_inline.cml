@@ -1,7 +1,9 @@
 /**
- * A deliberate overlap, to prove the entry names the two steps: each step prints its own begin and
- * the begin of the next step before either ends, so the marks read `begin 0 begin 1 ...`. The entry
- * must fail. This branch is a probe and is not kept.
+ * `reduce` and `foreach` are ordered: step i runs after step i - 1. Each step of the `foreach`
+ * prints `ORDER begin i` before its work and `ORDER end i` after it, so the record of the order is
+ * the order the marks were printed in: the marks must alternate `begin 0 end 0 begin 1 end 1 ...`,
+ * and a `begin` that arrives before the end of the step before it is an overlap. The `reduce`
+ * prints the value it folds to, and each step prints `step i` between its two marks.
  */
 
 func main() sync {
@@ -11,9 +13,7 @@ func main() sync {
     println(total)
     (0 .. 5)->foreach<func (i: int) sync {
         println('ORDER begin', i)
-        println('ORDER begin', i + 1)
-        println('ORDER end', i + 1)
-        println('ORDER end', i)
         println('step', i)
+        println('ORDER end', i)
     }>
 }
