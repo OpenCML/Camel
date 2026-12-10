@@ -645,3 +645,10 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 用 PowerShell 批量改 `internal/backlog.md` 的几行时写成 `$l=[IO.File]::ReadAllLines(...)` 再 `$L = New-Object ArrayList`，然后 `foreach($x in $l)` —— **PowerShell 变量名不分大小写，`$l` 与 `$L` 是同一个变量**，于是遍历的是一个刚建好的空表，脚本把整份文件写成了 3 行。发现后：`git checkout <上一个提交> -- internal/backlog.md` 复原 5546 行；随后 `git reset --mixed <上一个提交>` 把这条坏提交从本地历史里摘掉（**文档枝未推远端，可以摘；已推的一律作新提交撤**），再改名变量重做，写成 5549 行、`porcelain 0`。
 
 ⇒ 记两条：① **PowerShell 变量不分大小写**，同一作用域里 `$l`/`$L`、`$args`/`$Args` 都会互相覆盖；② 批量改长文件前先打印"读了多少行、要写多少行"，对不上就停 —— 这次的教训不是"小心"，是**没有先做那个对照**。
+## 待派队列（分支闸关着时的排队顺序）
+
+`lane/` 未合 43 条 > 20 ⇒ 不开新车道；下列活**有卡、有枝、没有车道**，闸一开或某条车道空出来就按此序派：
+
+1. `C-1210-554` 负轴统一（→ 2 依赖它） 2. `C-1210-555` softmax 轴 3. `C-1210-557` 注释里 308 处空协议写法 4. `C-1210-558` 诊断正文里的派工编号 5. `C-1210-562-stale-half-width-uris` 期望过期 6. `C-1210-596` `guard-count` 统一打印 7. `C-1210-566-dispatch-value` 分派值不值（`taskflow.cpp:1971-2008`） 8. `C-1210-720`–`727` 八条旧枝对应的卡（`bind-call-param` / `builtin-uri-protocol` / `clock-stream` / `cml-kind-sentinel` / `gate-doc-pass-forms` / `vjp-parity` / `counter-assertions` / 拼写对齐）
+
+**判**：前七条是“有主、有枝、落后 >100 笔”的，换底成本与收益要一起看 —— 换底后一次只接一件事，别把八条塞给一条车道。八条旧枝对应的卡**先不换底**：它们的枝都在 `lane/` 下、落后 100–350 笔，闸开时再按“最近一笔最值”排序。
