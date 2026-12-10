@@ -5075,6 +5075,7 @@ f59f79bfee45de08 ok test/cases/opt/inline/value_ctrl_gate_anchor.cml
 17c672a594e7024e ok test/cases/opt/inline_cycle/seed23_fold_inline_within_call.cml
 887803bdf3910802 ok test/cases/opt/jit_compile/eager_before_main.cml
 11d943cbbda837eb ok test/cases/opt/jit_compile/hot_call.cml
+573f618a5eba6246 ok test/cases/opt/jit_compile/hot_sync_call.cml
 c5f5c53a64ca6bc7 ok test/cases/opt/jit_compile/scalar_jit.cml
 c5f18e5f29d31fd7 ok test/cases/opt/jit_compile/scale_with.cml
 a6baec075cc63895 ok test/cases/opt/jit_compile/twice_jit.cml

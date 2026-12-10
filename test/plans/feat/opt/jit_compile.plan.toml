@@ -179,12 +179,22 @@ timeout_ms = 60000
 
 [[tests]]
 name = "run.exec.under.node.vm.refuses"
-desc = "The operator is the function's machine code and nothing else: `std::nvm` is not the fast VM, so there is none to run, and the call is refused -- the diagnostic names the function and says the value the call would have produced is not produced (`src/stdlib/jit.cml`: a `#jit` function is never replayed on the interpreter). The same diagnostic covers a build with no code generator."
+desc = "The operator is the function's machine code and nothing else: `std::nvm` is not the fast VM, so there is none to run, and the call is refused -- the diagnostic names the function and says the value the call would have produced is not produced (`src/stdlib/jit.cml`: a `#jit` function is never replayed on the interpreter). Which function it names is the one whose call reached it first: this program calls `hot` before `hot_sync`, and the refusal of the first call ends the run, so the diagnostic points at `hot` and `hot_sync` is never reached -- the `sync` declaration has a program of its own here, and `run.exec.under.node.vm.refuses.sync` reads that one. The position is the call's (`22:13`), not the `func` line of the function that holds it: the node a rewrite writes stands where the node it replaced stood, so it reports from the source position of that node. The same diagnostic covers a build with no code generator."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/hot_call.cml"
 args = ["${case}", "jit::compile", "std::nvm"]
 expect_exit = 1
-expect_output_contains = ["has no machine code for the function", "'hot_sync'"]
+expect_output_contains = ["has no machine code for the function", "'hot'", "hot_call.cml:22:13"]
+timeout_ms = 60000
+
+[[tests]]
+name = "run.exec.under.node.vm.refuses.sync"
+desc = "The `sync` declaration is not what the tag asks about: `hot_sync` is tagged `#jit` and declared `sync`, the call of it is replaced by `jit:exec` like any other, and `std::nvm` has no machine code to run -- so the refusal names `hot_sync`. The program calls nothing else, which is what makes the name in the diagnostic the answer rather than the first of two, and the position is that call's (`13:13`) for the same reason the other entry's is."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/hot_sync_call.cml"
+args = ["${case}", "jit::compile", "std::nvm"]
+expect_exit = 1
+expect_output_contains = ["has no machine code for the function", "'hot_sync'", "hot_sync_call.cml:13:13"]
 timeout_ms = 60000
 
 [[tests]]
