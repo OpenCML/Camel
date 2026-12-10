@@ -420,7 +420,7 @@ for (const rel of changed === null ? [...listed].sort() : changed) {
     if (fs.existsSync(path.join(ROOT, rel))) scope.push(rel)
     else absent.push(rel)
 }
-if (scope.length === 0 && changed !== null) {
+if (scope.length === 0 && changed !== null && absent.length === 0) {
     // The narrow run's own pass, in its own words: "no changed .cml" is the criterion's answer and
     // not a reading of the record, and the sentence says which of the two this is -- a `0 stale`
     // printed here would be a claim about 4,483 lines that this run never opened.
@@ -433,6 +433,56 @@ if (scope.length === 0 && changed !== null) {
             'leave the record stale, and no line of it was compared'
     )
     finish('ok', 0, { checked: 0, stale: 0, unread: 0 })
+}
+if (scope.length === 0 && changed !== null) {
+    // Every corpus `.cml` this diff names is one the tree no longer has: there is nothing to hash, and
+    // the whole question is the record's side of it -- does `ast_hashes.txt` still carry a line for a
+    // file the diff deletes? Answered here, before the install's `camel-parsecheck` is asked for: a
+    // run that hashes no file cannot need the hasher. Named per file, so a reader sees which paths
+    // the deletion takes and not only a count: "gone" means the file is gone *and* its line is gone.
+    const record = readRecord()
+    const lost = absent.filter((rel) => record.has(rel))
+    console.log(
+        `[${NAME}] ${changed.length} .cml file(s) changed against ${base}, ` +
+            `${skipped.length} out of the snapshot's corpus (e.g. the drafts) and ` +
+            `${absent.length} gone from the tree`
+    )
+    for (const rel of absent) console.log(`[${NAME}] gone ${rel}`)
+    if (lost.length > 0) {
+        const width = Math.min(Math.max(...lost.map((rel) => rel.length)), 72)
+        for (const rel of lost) {
+            const was = record.get(rel)
+            console.log(
+                `gone     ${rel.padEnd(width)}  recorded ${`${was.hash} ${was.verdict}`.padEnd(19)}  ` +
+                    'now - (this diff deletes it)'
+            )
+        }
+        console.log(
+            `ast hashes: 0 file(s) read, ${lost.length} stale (${lost.length} gone); ` +
+                `${record.size - lost.length} recorded line(s) left unread (a diff run against ${base})`
+        )
+        console.log(
+            `${NAME}: ${lost.length} line(s) of ${GOLDEN} still record a file this diff deletes. ` +
+                'The deletion is the change, so re-record it as one: `node scripts/check-ast-hashes.mjs ' +
+                '--base ' + base + ' --update` drops those rows (it names each with `--drop`), or ' +
+                're-record the whole record with `camel-remote.ps1 -Plan test/plans/feat/parse ' +
+                '-UpdateAstHashes` on the host. A row left behind by a deletion is not a reading of ' +
+                'anything.'
+        )
+        finish('stale', 1, {
+            checked: 0,
+            stale: lost.length,
+            unread: record.size - lost.length,
+            mismatch: 0,
+            missing: 0,
+            gone: lost.length
+        })
+    }
+    console.log(
+        `ast hashes: 0 file(s) read, 0 stale; ${absent.length} corpus .cml file(s) this diff deletes ` +
+            `are not named by ${GOLDEN} either (a diff run against ${base}, nothing to hash)`
+    )
+    finish('ok', 0, { checked: 0, stale: 0, unread: record.size })
 }
 if (scope.length === 0) {
     refuse(
@@ -781,6 +831,10 @@ if (absent.length > 0) {
     for (const file of absent.slice(0, 5)) console.log(`[${NAME}]   ${file}`)
     if (absent.length > 5) console.log(`[${NAME}]   ... and ${absent.length - 5} more`)
 }
+// A deleted corpus `.cml` is named on its own line, whether or not the record still holds a row for
+// it: the answer a reader wants from a diff that deletes files is which files, printed one per line,
+// and the record's side of it is the `gone` row below (a row the record keeps is stale).
+if (changed !== null) for (const file of absent) console.log(`[${NAME}] gone ${file}`)
 
 if (stale > 0) {
     // Three columns, class first: a reader pasting one of these lines into a report says both what
