@@ -19,7 +19,7 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 86 name(s)
+**`Built-in functions`** — no import — 85 name(s)
 
 ```text
 std::mem::blocks: () => { allocs: int, frees: int, live: int, bytes: int }
@@ -152,7 +152,6 @@ fold: <f: (acc: U, item: T) => U, initial: U> (xs: T[]) => U when is_array::<T[]
 reduce: (xs: T[], op: (a: T, b: T) => T, unit: T) => T when is_array::<T[]>()
 foreach: <f: (item: T) => void> (xs: T[]) => void when is_array::<T[]>()
 fail: (kind: string, message: string = '') => never panic
-attempt: (f: F) => F!
 len: (x: C) => int when is_map::<C>() || is_set::<C>()
 get: <key: K> (m: Map<K, V>) => V?
 get_or: <key: K, fallback: V> (m: Map<K, V>) => V
