@@ -34,3 +34,41 @@ args = ["${case}", "std::fvm"]
 expect_exit = 1
 expect_stderr_contains = ["the axis -1 is negative: an axis is a position counted from 0"]
 timeout_ms = 20000
+
+# `array`'s `dim` and `tensor`'s are one operator, and these are the readings that say so: the same
+# rank-two value is asked for both extents through both names, so the two printed lines have to be
+# the same two numbers; and a refused axis is the same sentence whichever name was written. The
+# equality is read from the two lines rather than from a third printed verdict.
+[[tests]]
+name = "two_names_read_the_same_extents"
+desc = "`array`'s `dim` and `tensor`'s `dim` are one operator: on the same rank-two value, axis 0 and axis 1 read through both names print the same two numbers."
+kind = "behavior"
+case = "../../../../cases/modules/tensor/axis_negative/dim_positions.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "2 3\n2 3\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+# The refusal through `array`'s name: the sentence is the kernel's own, because that name calls it.
+[[tests]]
+name = "negative_axis_through_array_is_refused"
+desc = "`dim<-1>` through `array`'s `dim` is refused as a negative axis: an axis is a position counted from 0, and the sentence names the operator and the axis."
+kind = "negative"
+case = "../../../../cases/modules/tensor/axis_negative/negative_dim.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 1
+expect_stderr_contains = ["Invalid argument of 'tensor:dim': the axis -1 is negative: an axis is a position counted from 0."]
+timeout_ms = 20000
+
+# The same question through `tensor`'s name: if the two names are one operator this is the same
+# sentence, and the expectation above and this one are together what makes "the same" a reading.
+[[tests]]
+name = "negative_axis_through_tensor_is_refused"
+desc = "`dim<-1>` through `tensor`'s `dim` is refused with the same sentence as `array`'s name: the two are one operator, so the axis and the operator are named the same way."
+kind = "negative"
+case = "../../../../cases/modules/tensor/axis_negative/tensor_dim_negative.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 1
+expect_stderr_contains = ["Invalid argument of 'tensor:dim': the axis -1 is negative: an axis is a position counted from 0."]
+timeout_ms = 20000
