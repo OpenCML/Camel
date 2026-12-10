@@ -258,8 +258,31 @@ check(
 );
 check(
     'a pin that is not on its branch is skipped and says so',
-    pinnedResult !== null && pinnedResult.skipped.some((one) => one.branch === 'lane/ff' && one.reason.includes('is not on the branch')),
+    pinnedResult !== null && pinnedResult.skipped.some((one) => one.branch === 'lane/ff' && /is not on \S*lane\/ff/.test(one.reason)),
     JSON.stringify(pinnedResult && pinnedResult.skipped),
+);
+
+// A lane named by its bare branch name is the branch as the remote has it. The seat's local branch of
+// that name is stale (it stops before the pinned commit); the remote's has the commit, so the pin is
+// on the branch and the lane merges.
+git(seat, ['checkout', '--quiet', '-B', 'lane/stale', 'origin/integration']);
+write(seat, 's1.txt', 'pushed from elsewhere\n');
+const stalePin = commit(seat, 'a commit the remote branch has');
+git(seat, ['push', '--quiet', 'origin', 'lane/stale:refs/heads/lane/stale']);
+git(seat, ['checkout', '--quiet', '--detach', 'origin/integration']);
+git(seat, ['branch', '--quiet', '-f', 'lane/stale', 'origin/integration']);
+git(seat, ['fetch', '--quiet', 'origin']);
+const staleFile = path.join(root, 'stale.lanes.json');
+fs.writeFileSync(staleFile, JSON.stringify([{ branch: 'lane/stale', commit: stalePin }]));
+const stale = spawnSync(process.execPath, [tool, '--seat', seat, '--lanes', staleFile, '--build', `node "${buildStub}"`, '--no-fetch'], { encoding: 'utf8' });
+const staleOut = `${stale.stdout ?? ''}${stale.stderr ?? ''}`;
+const staleLine = staleOut.split('\n').find((one) => one.startsWith('MERGE_BATCH_RESULT '));
+const staleResult = staleLine ? JSON.parse(staleLine.slice('MERGE_BATCH_RESULT '.length)) : null;
+check(
+    'a lane named by its branch is read from the remote-tracking branch, not a stale local branch of that name',
+    staleResult !== null && staleResult.merged.length === 1 && staleResult.merged[0].branch === 'lane/stale' &&
+        git(seat, ['rev-parse', `${staleResult.merged[0].sha}^2`]) === stalePin,
+    staleOut,
 );
 
 // --- with --push: the remote moves to the tool's tip ---------------------------
