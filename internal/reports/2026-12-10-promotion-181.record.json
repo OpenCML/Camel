@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 178,
-  "tip": "8f300c11984d191b4db5eac9b45d4684d0005100",
+  "promotion": 181,
+  "tip": "ef92ba1adfbdafd27e848a69d1aebdcdabb3a9c9",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/prl/taskflow.h (prl), src/compile/include/camel/compile/cache/unit_body.h (shared), src/compile/include/camel/compile/cache/unit_cache.h (shared), src/compile/src/cache/unit_body.cpp (shared), src/compile/src/cache/unit_cache.cpp (shared) and 5 more changed)",
-    "note": "1129 entries of the fast layer declare more than one back end (3825 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1129,
-    "copies": 3825,
+    "why": "all (because src/stdlib/std/gir/gir_metadata.cpp (gir), src/kernel/core/forward.cpp (shared), src/kernel/graph/draft_view.cpp (shared), src/kernel/graph/gc_graph_view.cpp (shared), src/kernel/graph/include/camel/graph/draft_view.h (shared), src/kernel/graph/include/camel/graph/gc_graph_view.h (shared) and 9 more changed)",
+    "note": "1133 entries of the fast layer declare more than one back end (3839 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1133,
+    "copies": 3839,
     "names": [
       "fvm",
       "inline_fvm",
@@ -478,35 +478,47 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 449,
-    "hash": "b73cca6c862ab9a3f4fa1236d35ac9bd0c55247e2b824c6d1a15ddc305eafc5f"
+    "hash": "be49b58f98ef3eb2c27b32bb2f8a806d5b93542baa74f0d5a0174f979e02dd21"
   },
   "jobs": 8,
-  "measured_at": "2026-12-10T10:17:17.792Z",
+  "measured_at": "2026-12-10T15:33:36.052Z",
   "readings": {
-    "total": 8249,
-    "pass": 8082,
-    "fail": 85,
+    "total": 8274,
+    "pass": 8129,
+    "fail": 63,
     "skip": 77,
     "known": 5
   },
   "comparison": {
-    "against": "2026-12-10-promotion-177-reds.tsv",
+    "against": "2026-12-10-promotion-180-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 30,
-    "unread_reds": 0,
-    "unread_red_names": [],
-    "unread_note": null,
+    "vanished_reds": 5,
+    "unread_reds": 3,
+    "unread_red_names": [
+      "compile.overloads op_body_imported",
+      "compile.overloads op_body_imported_no_match",
+      "compile.overloads op_body_overloads"
+    ],
+    "unread_note": "baseline read all, this reading read all; 3 red copies of the baseline were not read here and are not in the comparison",
     "known_by_card": [
       {
-        "case": "para.core concurrent_alloc.prl_rounds",
-        "card": "C-1210-759"
+        "case": "mm.writings rules.from_functions",
+        "card": "C-1207-527"
+      },
+      {
+        "case": "runtime.block_body runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form",
+        "card": "C-1210-674"
+      },
+      {
+        "case": "runtime.range_function_value range_function_value.element",
+        "card": "C-1207-525"
       }
     ],
-    "red_names_file": "internal/reports/2026-12-10-promotion-178-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-10-promotion-181-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -518,17 +530,48 @@
     "still_red_not_timeout": []
   },
   "missing_cases": [
-    "para.core/concurrent_alloc.prl_fans_out"
+    "opt.commit_refusal/commit_refusal.local_port"
   ],
-  "red_table": "internal/reports/2026-12-10-promotion-178-reds.tsv",
-  "red_table_rows": 85,
-  "durations_file": "internal/reports/2026-12-10-promotion-178-durations.tsv",
-  "durations_on": "record/promotion-178-8f300c11984d",
-  "next_promotion_compares_against": "internal/reports/2026-12-10-promotion-178-reds.tsv",
+  "declared_removed_cases": [
+    {
+      "case": "compile.overloads/op_body_imported",
+      "why": "An importing module receives the whole set of a name, which is exactly what `op_body_overload_native` reads: it imports `overload_set` from `test_support` and calls both halves of the set. No behavior was left for this entry to add, and its helper module `op_body_lib` had no other reader."
+    },
+    {
+      "case": "compile.overloads/op_body_imported_no_match",
+      "why": "The negative half of the same set is read by `op_body_no_match`, which now names the set `test_support` declares beside the operator it implements: two entries over one reading would have been one claim counted twice, and this one's case file is gone with it."
+    },
+    {
+      "case": "compile.overloads/op_body_overloads",
+      "why": "The judgment it pinned -- a body-less declaration and a body of one name are one overload set -- is read by `op_body_overload_native`, which writes the set where the operator is registered (`test_support:op/overload_set_add_l`). What this entry needed, a program file declaring the core's own operator, is refused since the core took its protocol (`std_operator_declared_elsewhere`), so its case file is gone with it."
+    }
+  ],
+  "red_table": "internal/reports/2026-12-10-promotion-181-reds.tsv",
+  "red_table_rows": 63,
+  "durations_file": "internal/reports/2026-12-10-promotion-181-durations.tsv",
+  "durations_on": "record/promotion-181-ef92ba1adfbd",
+  "next_promotion_compares_against": "internal/reports/2026-12-10-promotion-181-reds.tsv",
+  "cards_read_at": "ef92ba1adfbdafd27e848a69d1aebdcdabb3a9c9",
+  "cards_at_publish": {
+    "read_at": "ef92ba1adfbdafd27e848a69d1aebdcdabb3a9c9",
+    "known_by_card": [
+      {
+        "case": "mm.writings rules.from_functions",
+        "card": "C-1207-527"
+      },
+      {
+        "case": "runtime.block_body runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form",
+        "card": "C-1210-674"
+      },
+      {
+        "case": "runtime.range_function_value range_function_value.element",
+        "card": "C-1207-525"
+      }
+    ],
+    "unowned": []
+  },
   "pushed_as": "develop",
-  "develop_before": "ed8fec02b9c3474acf8678307f4693490cb60e55",
-  "pushed_develop_sha": "8f300c11984d191b4db5eac9b45d4684d0005100",
-  "cards_read_at": null,
-  "cards_at_publish": null,
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "5f6d8ff58abc85f97c17c203f4c4674dd50a36a0",
+  "pushed_develop_sha": "ef92ba1adfbdafd27e848a69d1aebdcdabb3a9c9",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }
