@@ -3210,8 +3210,6 @@ const EXCEPTIONS = {
                 'the rule registers no result text at all (`tree_leaves (type-directed)`); the declaration writes `L`',
         },
         'rule states a function type': {
-            'attempt (std:mark/attempt)#result':
-                'the rule answers the function it was given, `((...args: A) => T!)`; the declaration states only the error `F!`',
             'first_with_as_param (transforms:first_with_as_param)#result':
                 'the rule answers a function type -- the reinterpreted function, `((the first `with` parameter, then the parameters) => any)` -- and the declaration writes it `FirstWithAsParam<F>`, a type function this checker does not expand',
             'split (transforms:split)#result':
@@ -3345,8 +3343,6 @@ const EXCEPTIONS = {
                 'the rule writes `(at: Node, fn: G, ...args) => Node uses var at`, a pack with no type, so no position maps to the declaration',
         },
         'function-typed parameter': {
-            'attempt (std:mark/attempt)#parameter':
-                'parameter 1 is `(...args: A) => T`, a function type whose arguments are a pack',
             'grad (autodiff:grad)#parameter':
                 'parameter 1 is `<W...>(N...) => float`, a function type with a `with` pack',
             'grad (autodiff:grad_aux)#parameter':

@@ -51,37 +51,6 @@ std::optional<Type *> resolveFaultIsolationType(const type_vec_t &with, const ty
     return isolatedResultType(funcType->exitType());
 }
 
-FunctionType *attemptFunctionType(FunctionType *f) {
-    if (f == nullptr || f->withTypesCount() != 0 || !f->hasExitType() || f->hasRest()) {
-        return nullptr;
-    }
-    // The marked call is given values: a parameter the callee writes in place (`var`) cannot be
-    // one, exactly as it cannot be an argument of any other operator.
-    for (size_t i = 0; i < f->normTypesCount(); ++i) {
-        if (f->normIsVarAt(i)) {
-            return nullptr;
-        }
-    }
-    // The value is built at the call site out of a callee the type does not name, and a call
-    // through it is read as reaching what the callee reaches: the signature publishes no
-    // resources rather than the callee's, which the compiler cannot check against the closure it
-    // builds (design effects plan 2.2).
-    return f->withExitType(isolatedResultType(f->exitType()))
-        ->withResources(core::sem::ResourceSignature{});
-}
-
-std::optional<Type *> resolveAttemptTransformType(const type_vec_t &with, const type_vec_t &norm) {
-    if (!with.empty() || norm.size() != 1 || norm[0] == nullptr ||
-        norm[0]->code() != TypeCode::Function) {
-        return std::nullopt;
-    }
-    if (FunctionType *transformed = attemptFunctionType(tt::as_ptr<FunctionType>(norm[0]));
-        transformed != nullptr) {
-        return transformed;
-    }
-    return std::nullopt;
-}
-
 const Type *exitValueType(const camel::runtime::GCGraph &graph) {
     // The value a graph hands on is the value its exit node makes: the node, not the signature. The
     // signature states the boundary's type -- a `try` block's graph declares the value with `!` --

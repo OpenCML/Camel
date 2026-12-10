@@ -278,21 +278,7 @@ std::vector<oper_group_ptr_t> getTaggedOperatorGroups() {
                       }
                       return Type::Never();
                   })}}),
-        // Fault isolation (design principles 3.9): a `try` block's body graph is the boundary, and
-        // its
-        // exit is what turns a fault into an error value, so no transform is built any more. This
-        // group and the type rule under it stay registered only until the change that removes
-        // them: no declaration names `attempt`, so no program can write it.
-        OperatorGroup::create(
-            camel::execute::kFaultIsolationName,
-            {{std::string(camel::execute::kAttemptTransformUri),
-              DynamicFuncTypeResolver::create(
-                  {{0, {}}, {1, {false}}},
-                  "(f: (...args: A) => T) => ((...args: A) => T!)",
-                  [](const type_vec_t &with, const type_vec_t &norm) -> optional<Type *> {
-                      return camel::execute::resolveAttemptTransformType(with, norm);
-                  })}}),
-        // The marked call itself, the body of the value `attempt(f)` gives. No program writes
+        // The marked call itself, the node a fault boundary's call crosses. No program writes
         // this name: the schedulers run the node it resolves to themselves ("std:mark/...").
         OperatorGroup::create(
             camel::execute::kFaultIsolationOperatorName,

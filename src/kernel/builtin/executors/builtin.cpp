@@ -856,11 +856,6 @@ void registerBuiltinOperatorTraits() {
     registry.set(
         std::string(camel::execute::kFaultIsolationUri),
         {.pure = false, .callsGraphs = true});
-    // The transform that gives the function of that node (:mark/attempt) is no longer made by
-    // anyone: no declaration names it, so no program can write it, and what a `try` block's
-    // boundary is, is the block's own body graph. It stays registered, and pure, until the change
-    // that removes it with the type rules that answer for it.
-    registry.set(std::string(camel::execute::kAttemptTransformUri), {.pure = true});
     // The block counters are ambient state: two calls with the same arguments can return
     // different structs, so the call must not be folded, merged or dropped as a pure one.
     registry.set("std:op/mem_blocks", {.pure = false});
