@@ -1,0 +1,19 @@
+/**
+ * A block inside the body declares a `total` of its own, and the statement beside that block writes
+ * the `total` declared outside the repetition: the declaration a write means is the innermost one
+ * whose block encloses the write, so this write is the outer one, and a round cannot write it. The
+ * declaration in the nested block is what made this shape look legal -- the body does bind the name.
+ */
+func main() sync {
+    var total = 0
+    let xs = [1, 2, 3]
+    each for x in xs do {
+        if x > 100 then {
+            var total = 5
+            total = total + 1
+        }
+        total = total + x
+        total
+    }
+    println(total)
+}
