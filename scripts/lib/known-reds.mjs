@@ -110,6 +110,15 @@ export function verdictOf(row, { known, environment = null }) {
     return { state: 'known', key, item }
 }
 
+/** The name of an all-layer daily red table: `<date>-daily-all-<sha>-reds.tsv`. */
+export const DAILY_REDS_TABLE = /^(\d{4}-\d{2}-\d{2})-daily-all-([0-9a-f]+)-reds\.tsv$/
+
+/** The name of the record that sits beside the table `tableName`, or null when that is not a table's name. */
+export function recordNameOf(tableName) {
+    const table = DAILY_REDS_TABLE.exec(tableName)
+    return table ? `${table[1]}-daily-all-${table[2]}.record.json` : null
+}
+
 /**
  * The newest all-layer daily table that can be compared with: its name, its text and its keys,
  * filtered to `planIds` when given. `{ missing }` says why there is none, in words the refusal uses.
@@ -124,9 +133,9 @@ export function slowRedTable(tree, { planIds = null } = {}) {
     }
     const found = []
     for (const name of names) {
-        const table = /^(\d{4}-\d{2}-\d{2})-daily-all-([0-9a-f]+)-reds\.tsv$/.exec(name)
+        const table = DAILY_REDS_TABLE.exec(name)
         if (!table) continue
-        const record = `${table[1]}-daily-all-${table[2]}.record.json`
+        const record = recordNameOf(name)
         if (!names.includes(record)) continue
         let text
         let doc

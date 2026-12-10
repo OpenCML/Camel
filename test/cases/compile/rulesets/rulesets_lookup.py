@@ -205,8 +205,6 @@ check(
     keys
     == [
         ("std:op/idx_arr", "index_into/2"),
-        ("std:op/idx_take", "index_take/2"),
-        ("std:struct/concat_arr", "concat_arr/2"),
         ("tensor:multiply", "mul_tensor/2"),
     ],
     f"the spellings with no token of their own, at the keys their rules are filed under: {keys}",

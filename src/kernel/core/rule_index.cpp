@@ -104,11 +104,23 @@ std::string indexRule(const std::string &family, const RuleObject &rule) {
     // group's URIs, because the transform asks by the URI of the node it stands on and knows no
     // group. A head that resolved to nothing is filed under the head as written: the rule states
     // its left side with a function of the ruleset, and no URI lookup asks for it.
-    const std::vector<std::string> keys =
-        rule.lhsOperatorUris.empty() ? std::vector<std::string>{rule.head} : rule.lhsOperatorUris;
+    // A key a declaration resolved is the whole answer for that rule: `keyHead`/`keyArity` were
+    // decided once, where the declaration's compiled graph was in hand (`gir/program.cpp`), so this
+    // is a reader of that answer and not a second place to decide one. A rule with no resolution is
+    // filed the older way: under each operator its head named, else under the head as written.
+    std::vector<std::string> keys;
+    uint32_t keyArity = rule.arity;
+    if (!rule.keyHead.empty()) {
+        keys.push_back(rule.keyHead);
+        keyArity = rule.keyArity;
+    } else if (rule.lhsOperatorUris.empty()) {
+        keys.push_back(rule.head);
+    } else {
+        keys = rule.lhsOperatorUris;
+    }
     std::string duplicate;
     for (const std::string &key : keys) {
-        std::vector<RuleObject> &slot = rules[keyOf(key, rule.arity)];
+        std::vector<RuleObject> &slot = rules[keyOf(key, keyArity)];
         bool filed                    = false;
         for (const RuleObject &there : slot) {
             if (there.name == rule.name) {

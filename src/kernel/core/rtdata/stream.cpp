@@ -41,16 +41,6 @@ Stream *Stream::createRegion(
     return stream;
 }
 
-bool Stream::nextPosition(size_t &index) {
-    // One pull of a sequence recipe is one position and one move past it (note 2.2); the elements
-    // are already there, so nothing is executed and nothing is allocated.
-    if (form_ != Form::Sequence || position_ >= count_) {
-        return false;
-    }
-    index = position_;
-    ++position_;
-    return true;
-}
 
 bool Stream::equals(const rtdata::Object *other, const type::Type *type, bool deep) const {
     if (this == other) {
@@ -64,12 +54,12 @@ bool Stream::equals(const rtdata::Object *other, const type::Type *type, bool de
         return false;
     }
     if (form_ == Form::Sequence) {
-        // A stream over a sequence is where it is: two of them are the same value when they read
-        // the same sequence at the same position. The sequence itself is compared by identity -- an
-        // array or a range is one object, and copying one would mean copying every element into a
-        // second recipe, which is exactly what this form exists to avoid.
-        return sequence_ == streamOther->sequence_ && count_ == streamOther->count_ &&
-               position_ == streamOther->position_;
+        // A stream over a sequence is the recipe: two of them are the same value when they read
+        // the same sequence. Where a consumption has got to is not a fact of the value, so it is
+        // not compared. The sequence itself is compared by identity -- an array or a range is one
+        // object, and copying one would mean copying every element into a second recipe, which is
+        // exactly what this form exists to avoid.
+        return sequence_ == streamOther->sequence_ && count_ == streamOther->count_;
     }
     if (program_ != streamOther->program_ || !(graphId_ == streamOther->graphId_) ||
         construct_ != streamOther->construct_) {
@@ -95,7 +85,6 @@ Stream::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bo
     copy->sequenceType_ = sequenceType_;
     copy->elemType_     = elemType_;
     copy->count_        = count_;
-    copy->position_     = position_;
     copy->program_      = program_;
     copy->graphId_      = graphId_;
     copy->construct_    = construct_;
@@ -109,7 +98,7 @@ Stream::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bo
 void Stream::print(std::ostream &os, const type::Type *type) const {
     (void)type;
     if (form_ == Form::Sequence) {
-        os << "stream over a sequence of " << count_ << " element(s), at " << position_;
+        os << "stream over a sequence of " << count_ << " element(s)";
         return;
     }
     os << "stream recipe of graph " << static_cast<uint32_t>(graphId_) << ", construct "

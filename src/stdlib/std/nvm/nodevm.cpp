@@ -405,7 +405,7 @@ slot_t NodeVMSchedPass::call(
         // computed before it stopped go with it. Letting the activity go is what frees them: one
         // destructor, one exit, whether the run ended or the activity was abandoned.
         if (outcome.answer != WalkAnswer::Done) {
-            class WalkActivity final : public camel::execute::StreamActivity {
+            class WalkActivity final : public camel::core::exec::StreamActivity {
               public:
                 WalkActivity(
                     NodeVMSchedPass *pass, const NodeWalk &walk,

@@ -22,34 +22,20 @@ constexpr const char *kForwardFamily   = "rulesets.jvp";
 constexpr const char *kTransposeFamily = "rulesets.transpose";
 constexpr const char *kVmapFamily      = "rulesets.vmap";
 
-/// The operators whose key cannot be derived, and why. This is the code a reader of the key finds first.
+/// The operators whose key a ruleset writes down with a function instead of the operator's own
+/// name.
 ///
-/// The six axis reductions are the same question in one shape: their URI keeps an identity of the
-/// implementation (`tensor:mean_axis`), while the one spelling a program writes is the whole
-/// reduction's name with the axis and the flag in angle brackets -- `mean<axis, keepdims>(xs)` --
-/// so their laws are filed under `mean` at one operand, and the name inside the URI says neither
-/// ( a reduction over an axis has one name).
-const std::array<RuleKeyException, 4> kRuleKeyExceptions{{
+/// A declaration of an operator names it (`#op('std:op/idx_arr')`), and a law's head that reads as
+/// a call of that declaration is filed under the operator itself. Two operators have no such call a
+/// law's left side could be written with, so their law is written with a function of the ruleset
+/// instead, and this table is where a reader of the key finds which function.
+const std::array<RuleKeyException, 2> kRuleKeyExceptions{{
     {"std:op/idx_arr",
      "index_into",
      2,
      "`xs[i]` is a bracket form, which is none of `a <op> b`, `<op> a` or `f(a, b)`, so the "
      "operator has no token a rule's left side could be written with; its rule is filed under the "
      "call `index_into(x, i)`, whose body the operator is"},
-    {"std:op/idx_take",
-     "index_take",
-     2,
-     "`xs[positions]` is the same bracket form with an array of positions in its first word: it "
-     "answers a copy of the value with the first dimension read at those positions, and it has no "
-     "token either, so its rule is filed under the call `index_take(x, positions)`"},
-    {"std:struct/concat_arr",
-     "concat_arr",
-     2,
-     "the join of two arrays is written `concat(a, b)`, the same spelling as the tensor join "
-     "`concat<axis>(a, "
-     "b)` at the same two operands the parentheses carry, so the `concat` a ruleset module imports "
-     "is the "
-     "tensor one and its rule is filed under the operator's own name, `concat_arr(a, b)`"},
     {"tensor:multiply",
      "mul_tensor",
      2,

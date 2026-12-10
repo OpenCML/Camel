@@ -187,3 +187,48 @@
 - 节点种类 switch 的棘轮：检查已改为只读每批改动波及的单元（`--changed-since`），基线文件里没有全树数；合并位把今天每批的 `guard-count-changed` 原文报来，有涨的当轮派。
 - 认领红合成一处：成立。`promote.mjs` 的 `--reds` 已删（测试断言它被拒），认领只记在卡表。
 
+
+## 每日代码审查（integration 尖 `291dbaf77e`，过去 24 小时非合并提交：`src/kernel`、`src/compile` 33 笔，`src/stdlib/std` 36 笔，其余库与工具 113 笔）
+
+三个只读子代理分审，下面每条都读到了尖上的行。"已核"是我读到行确认的，"车道先核"是要车道读一遍再动手的。
+
+### A. 要修的（已核）
+
+1. **故障边界在每个执行器里各写一遍。** `exitBehavior() == FaultsBecomeErrors` 在 `src/` 下约二十处：`src/stdlib/std/nvm/nodevm.cpp:853`、`:967`，`src/stdlib/std/fvm/fastvm.cpp:1326`、`:1428`、`:1737`、`:1747`、`:1795`，`src/stdlib/std/fvm/gotovm.cpp:632`、`:718`、`:770`，`src/stdlib/std/prl/taskflow.cpp:3618`，`src/stdlib/std/macro/eval.cpp:1142`，`src/stdlib/std/exec/exec_plan.cpp:2185`、`:2194`，`src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp:1486`，`src/stdlib/onnx/exporter.cpp:787`，`src/stdlib/std/cxx/opt/inline/engine.cpp:1198`，`src/kernel/runtime/draft_inline.cpp:2362`，`src/kernel/runtime/graph_edges.cpp:415`、`:1161`。nvm 的 CALL 与 FUNC 两臂（`nodevm.cpp:851-880`、`:964-990`）各自写"立隔离底、开作用域、调用、装箱或把故障变错误值"，其余执行器又各写一遍，细节已经不一致（nvm 只在 `dataIndex != 0` 时装箱）。改法：内核 `src/kernel/execute/fault_isolation.cpp` 已有 `exitValueType`、`wrapExitResult`、`faultToExitError` 三块，再加一个"跨边界调用"的函数，把立底、作用域、调用、装箱这一整段收进去，每个执行器的调用臂只调它；"这次调用是否跨边界"由执行计划算一次记在调用项上，执行器读那一位，不再各自问 `exitBehavior()`。`graph_edges.cpp` 两处类型豁免改问同一个"出口交出的类型"。
+2. **切片"界限为空"在四五处各判一遍。** `src/stdlib/std/builtin/operators/struct.cpp:393`（运行时）、`src/stdlib/std/builtin/modules/globals.cpp:379`（类型规则）与 `:600`、`src/stdlib/std/cpp/operator_rules.cpp`（`slice_sub` 的 `bound`）、`src/stdlib/onnx/lowering.cpp:454`（`boundLeftOut`）。改法：一个由类型回答"这个界限是不是空"的函数（静态与运行时同一条），读者都调它。
+3. **`__idx__` 按内部名字判，散在编译器六处。** `src/compile/src/gir/builder_call.cpp:1459`，`src/compile/src/gir/builder_control.cpp:2735`、`:3269`、`:3320`，`src/compile/src/gir/builder_operator_writes.cpp:224`，`src/compile/src/gir/builder_helpers.h:137`。改法：一个"这是不是取下标"的判定，按算子组的身份问（`src/kernel/core/operator_names.cpp:39` 那张表是名字的唯一来源），其余五处调它。
+4. **帧字节数的式子有第三份。** `src/kernel/include/camel/core/context/frame.h:752` 的 `frameBytesOf` 与 `src/kernel/runtime/graph.cpp:3042` 的 `GCGraph::frameSize()`、`src/kernel/include/camel/runtime/draft.h:547` 的 `GraphDraft::frameSize()` 是同一个式子，注释自己说"answer this same expression"。改法：留一处，另两处调它。
+5. **一个没人能写的变换还占着注册，注释说"等以后删"。** `src/stdlib/std/builtin/executors/builtin.cpp:858-863` 与 `src/stdlib/std/builtin/operators/tagged.cpp:287-296`（`kAttemptTransformUri`、`resolveAttemptTransformType`、`attemptFunctionType`）。改法：现在连同类型规则一起删。
+6. **`wrapExitResult` 对"不会发生"的情形静默放行。** `src/kernel/execute/fault_isolation.cpp:98-103`：`valueType == nullptr` 时原样返回，注释说这种情形不会出现。改法：写成 `GUARD`，不变量破了就停。
+7. **合并工具按原因字符串过滤。** `scripts/merge-batch.mjs:1883` 写入 `'already in the tip'`，`:1960` 按这句话过滤。改法：跳过项带一个种类字段，按种类过滤。工具归决策者，我来改。
+8. **慢层红表工具又写了第二份。** `scripts/slow-reds.mjs:291` 仍自己推 class（`redClass` 成了死导入），`:112` 的文件名正则与 `scripts/lib/known-reds.mjs:127-129` 各一份，`:88` 起按计划名写死族清单，另写死机器路径。工具归决策者，已在改。
+
+### B. 要修的（车道先核）
+
+1. `src/kernel/runtime/resources.cpp:3312` 返回 `PassExclusiveOutsideAtomic`，而为它加的断言和例子被撤回、理由是"这条路径不记录诊断"：核清它到底记不记；不记就让它记，或连诊断一起删，不留一条摸不到的诊断。
+2. `src/compile/src/gir/builder_atomic.cpp:203` 新加 `!nodeIsCurrent(value)`：块的值表里留着遍已放掉的节点句柄。核清句柄为什么会过期，修在表的维护处，而不是读处跳过。
+3. `src/kernel/include/camel/runtime/graph_id.h:44` 的 `isGeneratedGraphName` 按名字里的 `__g_<数字>__` 判图是不是编译器起的名：这应是图的一个性质，不是名字的形状。
+4. `src/stdlib/std/profile/profile.cpp:105`、`:111`、`:119` 与 `:329`：遍名 `"std::profile"` 与参数名 `"opstats"` 写成字面量，三处各写一遍。
+5. 两条 prl 用例的期望放宽为"块路径或线性路径二选一"（`c6768b39ec`）：核清哪一条路是该走的，期望只认那一条。
+6. 执行计划的 `valueReadAt` 以 0 为哨兵、旧式子作回退并存（`c10273195c`）：核清回退还走不走得到，走不到就删。
+7. `entryResultType` 把"图丢了类型"答成"无输出"（`9c55f790b7`）：核清成因。
+8. `scripts/diagnostics-catalog.mjs:1767` 的 `PINNED_COVERAGE_RECORDED` 手写钉死、一天里在 10 与 11 之间改过几次：改成脚本算出来。
+9. `guard-count:` 那一行在十余个脚本里各自拼、读方另有解析正则：收成一个打印函数一个读函数。
+
+### C. 看过，不改或已在办
+
+- 规则键的例外表与拼写兜底（`src/kernel/core/forward.cpp:32-60`、`:129`）：833 第二笔在做。
+- `camel_install_builtin()` 是空的（`src/kernel/runtime/install.cpp:87`）：844 正在把内建搬进去。
+- `src/compile/src/cache/unit_body.cpp:283` 的 `unitBodyLoadable()` 恒为假：模块缓存读函数体那一支还没接上，按 737 那张卡接，不另立。
+- `fault_isolation` 那几个函数"没有调用方"：不成立，`src/stdlib/std/builtin/operators/tagged.cpp:291-296` 在用（随 A5 一起删）。
+- 一批守卫登记为只报告：与"现阶段不到处加关卡"一致，不改；只是理由那句写成了过程话，随手改成现在的规则。
+- 超时余量"只记录不判"：与"构建机上不取计时读数、不按负载判"一致，不改。
+
+### D. 过程痕迹（同一笔清掉）
+
+`src/kernel/include/camel/core/operator_names.h:64`（"during the move / retired with the move"），`src/compile/include/camel/compile/cache/unit_cache.h:195`、`:232`，`src/kernel/runtime/graph.cpp:676`、`:2381`，`src/stdlib/std/builtin/executors/builtin.cpp:858-861`，`src/stdlib/std/builtin/operators/tagged.cpp:287`，以及注释里的一次性测量数据与"铁律"编号。
+
+### 每日读数
+
+- 节点种类 switch 的棘轮：仍是每批只读改动波及的单元；请协调者贴出今天各批 `guard-count-changed` 的原文，有涨的当轮派。
+- 认领红合成一处：成立，`promote.mjs` 不收 `--reds`，认领只在卡表。

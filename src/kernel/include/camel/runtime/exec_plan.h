@@ -129,8 +129,9 @@ struct ExecLoop {
     /// space needs no slot and this is UINT32_MAX. A stream is *pulled* -- its elements do not
     /// exist until they are asked for -- so a consumption keeps what it has read so far in one
     /// activation, which `loopBegin` opens where the loop starts and closes where it ends (a loop
-    /// abandoned on the way out closes it too). The plan holds the index of that activation in the
-    /// frame's table of open iterations, never a pointer: the collector follows the frame, and the
+    /// abandoned on the way out closes it too). The value is the subscript into that frame's dense
+    /// table of activities -- each stream-space loop of the plan has one, in the order they appear
+    /// -- never a frame slot and never a pointer: the collector follows the frame, and the
     /// activation is the frame's, not the value's (a `Stream` is an unexecuted computation and
     /// holds no state of a consumption, camel/core/rtdata/stream.h). Two kinds of space, one slot:
     /// the kind is read from the node's input type, so the slot does not say it.

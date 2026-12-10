@@ -1880,7 +1880,7 @@ function main() {
                 continue
             }
             if (git(['merge-base', '--is-ancestor', sha, 'HEAD'], { allowFailure: true }).code === 0) {
-                skipped.push({ branch: lane.branch, reason: 'already in the tip' })
+                skipped.push({ branch: lane.branch, reason: 'already in the tip', inTip: true })
                 continue
             }
             const traces = processTraces(lane, sha)
@@ -1957,7 +1957,7 @@ function main() {
     // An atomic batch lands with every lane or not at all: a lane that was not merged is a batch that
     // is not the one that was asked for.
     if (args.atomic) {
-        const left = skipped.filter((one) => one.reason !== 'already in the tip')
+        const left = skipped.filter((one) => !one.inTip)
         if (left.length > 0) {
             fail(2, `${left.length} lane(s) of the atomic batch were not merged, so nothing was pushed:\n  ${left.map((one) => `${one.branch}: ${one.reason}`).join('\n  ')}`)
         }

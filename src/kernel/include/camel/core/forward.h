@@ -11,13 +11,15 @@
  * **Nothing is registered per operator.** The key a rule is filed under is a fact about the
  * operator, so it is read off the operator: `:op/add_d` is written `+` with two operands because
  * that is what `add` means, and `tensor:matmul` is written `matmul(...)` because that is the
- * operator's own name. Three operators cannot be written that way -- `xs[i]` is a bracket form with
- * no token, the array product's `*` key at two operands is already `:op/mul_d`'s, and `ltod`'s
- * spelling `float(x)` at one operand is a key every conversion to a double shares -- and those
- * three are the whole of `ruleKeyExceptions()`, which says so in words and is printed by the
- * `std::rulesets` pass so that an exception is never silent. The bracket form is the one operator
- * with two keys, one per operand count (`xs[i]` and the axis-carrying `xs[.., 0]`), so it holds an
- * entry per count and the question carries the count (`operandCount`).
+ * operator's own name. A declaration names the operator it declares (`#op('std:op/idx_arr')`), and
+ * a law's head that reads as a call of that declaration is filed under the operator itself at the
+ * count the law is written with, so an operator the language gave no token to needs no list here as
+ * long as some ruleset writes its law as that call. Two operators have no such call -- `xs[i]` is a
+ * bracket form with no token, and the array product's `*` key at two operands is already
+ * `:op/mul_d`'s -- and those two are the whole of `ruleKeyExceptions()`, which says so in words and
+ * is printed by the `std::rulesets` pass so that an exception is never silent. The bracket form is
+ * the one operator with two keys, one per operand count (`xs[i]` and the axis-carrying `xs[..,
+ * 0]`), so it holds an entry per count and the question carries the count (`operandCount`).
  *
  * The name is read from the family's index every time it is asked for, never remembered from
  * registration time. That is what makes this an index consumer rather than a second copy of the
