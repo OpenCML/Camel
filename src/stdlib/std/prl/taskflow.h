@@ -787,9 +787,10 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // The three below take the calling thread's region in whatever state it is and leave it in
     // whatever state their last step needed. `tailNode` receives the FUNC node of a tail call.
     // `callerWaitsOnThisItem`: for a graph's entry scope, whether the step the calling thread runs
-    // after the call that entered it waits for this scope. For any other scope the walk that
-    // reaches it states it too: the caller of a branch's arm has the join of the branch to run,
-    // and a scope at the end of a list inherits the answer of the list it ends (`runItems`).
+    // after the call that entered it waits for this scope. It is the entry scope's own answer and
+    // is not handed on to the scopes inside the activation: the caller of a branch's arm has the
+    // join of the branch to run, which is what the arm is told, and the chains of an arm are that
+    // thread's own work whatever it has after the arm.
     void runScope(
         GraphPlan &plan, PlanScope &scope, ctx::Frame *frame, std::atomic<uint32_t> &tailNode,
         TaskflowGcRegion &region, bool callerWaitsOnThisItem = false);
@@ -797,13 +798,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // an item's `nextWaits` is about the item the walk reaches next. A chain's list is a
     // subsequence of it and the answer would be about another item, so a chain walk hands nothing
     // out.
-    // `listCallerWaits`: whether the thread that runs this list has a step of its own after it. It
-    // is what the last item of the list -- and a branch item, whose join is a node of the item --
-    // hands to the scope it reaches, since no item follows them to state the answer.
     void runItems(
         GraphPlan &plan, std::span<const PlanItem> items, ctx::Frame *frame,
-        std::atomic<uint32_t> &tailNode, TaskflowGcRegion &region, bool walkIsScopeItems = false,
-        bool listCallerWaits = false);
+        std::atomic<uint32_t> &tailNode, TaskflowGcRegion &region, bool walkIsScopeItems = false);
     // A call the walk handed to a worker while the caller runs the item after it (design principles
     // 3.6). The walk holds two of them, because the two child calls of a node are independent
     // pieces of the same rule: handing out the first and running the second in place makes a thread
