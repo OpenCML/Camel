@@ -324,3 +324,52 @@ run.json    revision 9600550550
 ### 第四次“两条发散的线做差”
 
 try 批的枝 `8dbec67e98` 与对照侧 `2f8a355ea6` **不是祖先关系**（merge-base `fc7a945060`），于是 `diff` 混了两个方向：`atomic` 的 `total 42 → 38` 看着像“这批删了 4 条”，实际是基线一侧新增。判法：改动面只认 `merge-base` 那一组数；回归只认“合并树 vs 同一尖”。
+## 十、13:00–14:00
+
+### 落尖：`645` + `679③`（尖 `f6f0cfa2fb` → `22b443a58f`）
+
+`merged 2`（`645-cores-mask-pins 8c205a7092`、`679-jit-exec-name 12e114de37`）、`skipped 0`、`builds 1, 72.8 s`、`total 870.2 s`、`pushed yes`。`ast-hashes` 走“按合并树重算”的正路（日志三行，无手抄、无不一致）。guards 全在基线：`check-layer-includes 50/50`、`check-operator-uri-literals 379/379`、`check-edge-kind-layer 49/49`、`check-internal-files 300/300`、`check-internal-lines 80689/85000`。
+
+### `internal/` 名额：300 → 287（退役 13 个）+ 留存第六条
+
+守则量的是 `git ls-files -- internal`（每个被跟踪文件算一个）。A 级 13 个（两个超额晋级记录、`ssa` 两个 patch、`tools` 两份工作清单、7 个一次性脚本、旧配置模板）已退，引用改指提交（`reports/README.md` 由生成器重生成；`backlog.md` 3 行、`work/ssa/history.md` 2 行、两份 `benchmarks/cc/paper-data` provenance 各 1 行）。读数 `internal: 300 file(s), 80689 line(s)` → `287 file(s)`。**留存第六条**：已完成或作废的事项满 14 天整目录退役，退役前把 `history.md` 里仍被引用的读数改指提交；“满 14 天”按**时刻**算。B 级 12 个事项今天一个都不满（最早 `commit-check`/`var-paths` 到 12-14 19:55）。
+
+一个留下的：`internal/work/tools/cpu-budget-retirement.md` 是在办卡 `C-1204-225` ① 的规约，不删。
+
+### try 两条老枝：25 删 / 1 丢 / 0 并入
+
+方法（决策者点名）：每笔 `git show --unified=0` 取 `+` 行，在批次树 `8dbec67e98` 的**同一路径文件**逐字查；604 条增行 / 79 个文件（批次树里 77 个仍在），26 行 = `1b-nvm` 12 + `1f` 14（8 笔共用）。阈值 ≥75% 判删、<75% 对设计稿。校准笔 `413aa73e71`（“克隆图自己声明出口、不继承”）同文件 **0/5 = 0%** ⇒ 对稿第 31 行“复制出来的仍是同一个函数、出口行为照搬” ⇒ **丢**，与决策者判词一致，阈值不用调。批次树里正好是它的相反句（`draft_clone.cpp`）。处置：`archive/try-exit-1b-nvm-settled @ ee3e3ba07a` 保留、`1f` 用既有 `archive/escape-shape-1f-negative-pins @ 7f037fa00e`，两条原枝删；远端 `archive/*` 仍 0。
+
+方法上两个盲区：**纯删笔**（`8d597e5efc` 0 增 4 删）命中率法失效，改按“批次树状态核对”；**通用行**（`kind = "negative"`、`}`、`#include`）天然满命中，凡满分笔都要另做内容核对。
+
+### `693` 更正：那条顺序边不存在，`8 of 8` 曾被当成读数
+
+加兄弟 `next` 边的唯一处是 `builder_resources.cpp:1544 orderEffectsOnOneResourceIn`（判定 `:1668`、`addBefore :1676`、`linkNodes :1731`），在两支里**都不开火**：自递归调用读到定点底（`builder.cpp:1960-1964`、`builder_resources.cpp:1100-1132`），两支唯一共享的 `rendezvous_point` 是 `unordered`（`resource_semantics.h:240-243`）⇒ 不加边。**单一差异是返回值是元组**。旧读数 `8 of 8` 是条目与注释里的**期望文本**（174 红表第 108 行原文即 `0 of 8`）。
+
+在当尖 `22b443a58f` 上复跑（构建机 `zjwei`，Release）：`[PASS] concurrent_recursion.prl 34.97 ms`、`[SUMMARY] total 1 / pass 1 / fail 0`、`[provenance] tip 22b443a58f… sha256 5eaa22f3575b` ⇒ **`8 of 8`，678 在尖上生效**；先前 `0 of 8` 是 `365380ef10`（进尖前）读数。绿用例不留 stdout，判据是严格相等 ⇒ `[PASS]` 只可能由该行逐字成立而产生。
+
+### `para` 面“几个几个”的判据：5 处，2 处今天达不到
+
+全在 `test/plans/feat/para/core.plan.toml`：`:257`（达到）、`:273`（达到，两个非递归不同函数真并发）、`:290`（达到）、`:306`（`8 of 8`，旧尖 `0 of 8`，新尖已绿）、`:326`（`merge_sort_small.prl` 期望 `8 of 8`，Release 实读 `0 of 8`，且 `build = ["release"]` ⇒ profile 层静默跳过）。`:281`、`:314` 的数字只在 `desc` 里，但 `:314` 的前提与 `:326` 一起错；三份用例头注释与它们互为引用。
+
+### `#op` 迁移后的三族事实：能力消失（死在实现关）
+
+`#impl` 的 body 今天**只能挂本模块的算子**。四条探针（跑完即删）：`std:op/…` ⇒ 声明处 `NativeDeclarationForeignOperator`（0x03000181）；`<本模块名>:op/…` ⇒ 名字关过了（`module.h:285` 默认 `operatorProtocols()={name_}`），但 `builder_modules.cpp:610-615` 的 `findWithoutImport(uri)` 没有 executor ⇒ `NativeDeclarationNotLoaded`（0x0300017C，`registry.tsv:346`），并连带 `The '#impl' tag … is no body-less declaration`。`.cml` 拥有算子的唯一机制是“声明模块”（同名 `.cmo`，`analyze.cpp:542-552`，`test_support` 即此形态）⇒ 三族原观测整体失去活覆盖，记 `C-1210-701`（语言面，待负责人过目，不修）。唯一还能测的一半是 `C-1210-703`：用 `test_support.impl_disagreement` 夹具断言 `std::opt` 后 `IMPL graph … body=yes` 仍在。
+
+### 推流摸底（只读）：三块都在、都在跑，但都是空转的架子
+
+`yield` 前端今天建成步进闭包 `__gen_step__`（`gct/builder_func.cpp:324`/`:501`/`:509`/`:582`），`git grep kYieldOperatorUri -- src/compile` 0 命中；`std:op/yield` 只有名字（`graph.h:301`）与两条 seal 检查加 nvm 查表，算子表 16 条里没有槽；消费侧唯一 `open()` 在 `nodevm.cpp:441` 且返回值被丢弃，`resume()`/`done()` 没有调用点，头文件自陈“No front end builds a producer”。**`forward.cpp:241-262` 并不拒 `std:op/yield`**（返回 `nullopt`，“No key, no guess”）⇒ 旧卡“forward.cpp 不接受”的前提失效。
+
+### S1/S2/S3
+
+- **S3 的判据今天已是 0**：`camel-remote -Check layer-symbols -Build release` ⇒ `read 863 object(s) under build, 14156 camel:: use(s), 0 finding(s)`；源级同向（`src/kernel` 含 `camel/passes|compile|service|standalone` 头 0、各命名空间 0 处）⇒ S3 不用等 S1。
+- **S1 第一刀**：`CMakeLists.txt:125` 才是 `add_library(libcamel SHARED …)`（`:109` 是注释），块早已是独立 OBJECT 库（`layout-blocks.cmake:471`）。真正要清的只有 2 条出块引用：`declareStdPassCallTraits()` 走“搬调用点”（删 `globals.cpp:28`/`:2274`，在 `install.cpp:51 installAll()` 后加一行，**2 行**）；`registrations::std::installExecutorFactories` 随 `builtin/` 搬家自愈（那条宏就在同文件 `:2297`）。`CAMEL_DLL_EXPORTS` 按 DLL 化与 `cmake/components.cmake` 都是 S3。
+- **S2 不开**：`yield` 已退役，不建 yield 前端、不实现 `std:op/yield`，`C-1204-283` 按被取代关卡；规格按新的重复语义改写后再排序。
+
+### 推送闸的遗弃互斥量：一天三次，修在 `fsh-dev`
+
+2 号位两次（`-Generate` 撞 `all 3 busy` 后 `WaitAny` 拿到 `abandoned mutex`，整批 `pushed false`，座位复位）、`libcamel-s2` 的只读 `-Check` 一次（白等 360 s）。载荷本身干净（`merge-tree` rc=0、构建 451.6 s 成功）。修在 `fsh-dev 9d245ccc1f`（撞到死持有者的许可时接住异常、把许可交给等待方，等待返回的许可直接用），随下一批合入；合入前再撞就重起一次。`-Generate` 走闸是对的，不改。
+
+### 第四条“读数被人踩掉”
+
+`witness` 那趟 `[provenance]` 里有 `restored … discarding 3 change(s): test/cases/compile/rulesets/c687_keys.{cml,py}、test/plans/feat/compile/c687_keys.plan.toml` —— 构建槽换底时**丢弃了别人未提交的探针**。判法：探针先 `git add` 再跑；见到 `discarding N change(s)` 照实贴进交回，由原主重建。
