@@ -12,9 +12,10 @@
  * says which store answers the kind, and a value is the fact itself -- none of them belongs in a
  * golden of the table. The golden holds one kind name per line, in that order.
  *
- * The kinds the older store answers print here and are not askable by `--fact`: `--fact` answers the
- * fact framework's registry, and it reports `core.effects` as "no such fact kind" although `--facts`
- * prints its facts. So this case reads the printed lines; no command lists the whole table.
+ * Both commands name the same table. `--facts` prints one line per fact of every kind that has one,
+ * and `--fact <kind>` prints the lines of the single kind it is asked for: a kind the older store
+ * answers is asked for by name like any other, so `core.effects` answers both ways. So this case
+ * reads the printed lines; no command lists the whole table.
  *
  * Usage: node fact_kind_names.mjs <camel> [--write]
  *
