@@ -5251,6 +5251,7 @@ e91e6a1ee54021c8 ok test/cases/runtime/pass_call/nvm_in_program.cml
 a462663a59f0aef4 ok test/cases/runtime/pass_call/run_in_program.cml
 f87e6a03a8933a4d ok test/cases/runtime/timed/measured_call.cml
 59b7eb78dac6f0af ok test/cases/showcase_s2/train_curve.cml
+7adee91fe5732141 ok test/cases/smoke/core/empty_program.cml
 c865e16892f38510 ok test/cases/smoke/core/fib10_pipeline.cml
 9b035fabea72a252 ok test/cases/smoke/core/prl_scheduler.cml
 e2cbb9a190f7b828 ok test/cases/stress/handoff_prl_poison.cml
