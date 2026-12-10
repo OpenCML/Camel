@@ -251,7 +251,7 @@ case = "../../../cases/mm/writings/rules_int.cml"
 args = ["${case}", "test::rules", "std::nvm"]
 
 expect_exit = 0
-expect_stdout_contains = ["RULES compiled=10", "RULES integer_coefficients add=0 mul=1 div=0", "RULES integer_chain add=0 mul=1 div=0", "RULES doubled add=0 mul=1 div=0", "RULES fault_case add=0 mul=0 div=1", "56 42 42", "RULES again fault_case present=1", "RULES filter fault_case rewrite=0 root=1", "RULES budget publishes=528 declares=672", "RULES error bad_unbound: Rule 'bad_unbound': the right side uses the parameter 1, which the left side does not.", "RULES error bad_everything: Rule 'bad_everything': the left side is not an operator applied to something, so it would match every value.", "RULES error bad_call: Rule 'bad_call': the left side has a term that is not an operator, a constant or a parameter."]
+expect_stdout_contains = ["RULES compiled=10", "RULES integer_coefficients add=0 mul=1 div=0", "RULES integer_chain add=0 mul=1 div=0", "RULES doubled add=0 mul=1 div=0", "RULES fault_case add=0 mul=0 div=1", "56 42 42", "RULES again fault_case present=1", "RULES filter fault_case rewrite=0 root=1", "RULES budget publishes=520 declares=664", "RULES error bad_unbound: Rule 'bad_unbound': the right side uses the parameter 1, which the left side does not.", "RULES error bad_everything: Rule 'bad_everything': the left side is not an operator applied to something, so it would match every value.", "RULES error bad_call: Rule 'bad_call': the left side has a term that is not an operator, a constant or a parameter."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
