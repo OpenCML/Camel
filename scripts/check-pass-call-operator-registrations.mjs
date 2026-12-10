@@ -30,6 +30,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { printGuardCount } from './lib/guard-count.mjs'
 
 const NAME = 'check-pass-call-operator-registrations'
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -169,7 +170,7 @@ try {
     // A missing or unreadable baseline is not a reading: the count above still is.
 }
 console.log(`[${NAME}] ceiling in the baseline: ${ceiling === null ? 'none recorded' : ceiling}`)
-console.log(`guard-count: ${NAME} ${hits.length}`)
+printGuardCount(NAME, hits.length)
 
 if (ceiling !== null && hits.length > ceiling) {
     console.log(`[${NAME}] ${hits.length} > ${ceiling}: a pass call operator is handed over at its write`)

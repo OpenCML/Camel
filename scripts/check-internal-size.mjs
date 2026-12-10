@@ -40,6 +40,7 @@ import path from 'node:path'
 import { spawnSync } from './lib/child-process.mjs'
 import { parseOptions } from './lib/args.mjs'
 import { fileURLToPath } from 'node:url'
+import { printGuardCount } from './lib/guard-count.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const cli = parseOptions(process.argv.slice(2), {
@@ -112,8 +113,8 @@ export function measure(root) {
 function main() {
     const { files, lines, binary } = measure(root)
     console.log(`internal: ${files} file(s), ${lines} line(s) of text, ${binary} binary file(s)`)
-    console.log(`guard-count: check-internal-files ${files}`)
-    console.log(`guard-count: check-internal-lines ${lines}`)
+    printGuardCount('check-internal-files', files)
+    printGuardCount('check-internal-lines', lines)
     return 0
 }
 

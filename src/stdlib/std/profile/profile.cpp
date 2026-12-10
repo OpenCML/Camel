@@ -32,6 +32,18 @@ using camel::runtime::Program;
 
 namespace {
 
+/// The pass the declaration file writes as one name and a dispatch spec carries as one word, and
+/// the two halves the declaration reader takes: `findPassDeclaration` names a pass by its module
+/// and its name, so the one spelling lives here and is split, not written twice.
+constexpr const char *kPassModule = "std";
+constexpr const char *kPassName   = "profile";
+
+/// The parameter that asks for the operator statistics: read where the pass decides whether to
+/// profile at all, and again where it hands the flags to the loop.
+constexpr const char *kOpStatsParam = "opstats";
+
+std::string profilePassName() { return std::string(kPassModule) + "::" + kPassName; }
+
 /// The nodes of one region of `graph`, the regions nested in it included. Mirrors
 /// LoopView::regionNodes for a single region.
 std::vector<camel::runtime::gc_node_ref_t>
@@ -102,13 +114,13 @@ bool profileAsksKernelTiming(
         if (camel::execute::detail::parsePassSpec(spec, parsed)) {
             continue; // the dispatch reports a specification that does not parse
         }
-        if (parsed.name != "std::profile") {
+        if (parsed.name != profilePassName()) {
             continue;
         }
         // The declaration is what says which parameters this pass has: the pass is declared in the
         // standard library's declaration file, so the reader of its parameters belongs with it.
         const auto *declaration =
-            camel::execute::detail::findPassDeclaration("std", "profile", ctx);
+            camel::execute::detail::findPassDeclaration(kPassModule, kPassName, ctx);
         if (declaration == nullptr) {
             continue;
         }
@@ -116,7 +128,7 @@ bool profileAsksKernelTiming(
         if (camel::execute::detail::bindArgs(parsed.name, declaration->params, parsed, args)) {
             continue; // the dispatch reports the parameter that does not bind
         }
-        if (args.getBool("opstats")) {
+        if (args.getBool(kOpStatsParam)) {
             return true;
         }
     }
@@ -326,7 +338,7 @@ CAMEL_PASS_KERNEL(
             gcStats < 0 ? 0 : static_cast<int>(gcStats),
             args.getBool("type_stats"),
             pathArgument(args, "effect_trace"),
-            args.getBool("opstats"),
+            args.getBool(kOpStatsParam),
             args.getBool("variant_trace"),
             args.getBool("block_trace"),
             args.getBool("commit_check_counts"),

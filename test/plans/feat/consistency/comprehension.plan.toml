@@ -990,36 +990,31 @@ backends = ["prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-// The repetition ran one of two ways and the scheduler names which, in the run's stderr: the rounds
-// in blocks on the pool ("N of M round(s) started") or in the linear walk ("runs the linear way:
-// only N free worker(s) of M"). Both are read, and each has teeth of its own -- the block line is the
-// count of the stop, the linear line is the pool reading that took the blocks away.
+// The count of the stop is on the rounds-in-blocks line and nowhere else. The linear-way line names
+// the pool reading that took the blocks away, which is the subject of `each.linear_way_on_one_worker`
+// and not of this entry: a run that took the linear way does not read the stop at all, and it says so
+// instead of passing on a reading it never took.
 const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
 const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
 const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
 const ranInBlocks = lines.filter((one) => blocks.test(one))
 const ranLinear = lines.filter((one) => linear.test(one))
 assert(ranInBlocks.length + ranLinear.length === 1, `the repetition's path is named ${ranInBlocks.length + ranLinear.length} time(s), expected once -- one of the rounds-in-blocks line and the linear-way line: ${input.normalized.stderr}`)
+if (ranLinear.length === 1) {
+  const parts = linear.exec(ranLinear[0])
+  assert(Number(parts[1]) === 1, `the line says ${parts[1]} free worker(s): the linear way is taken only when the pool has one`)
+  assert(false, `the repetition ran the linear way: no block line names the rounds started, so this run does not read the count -- run it on a pool of more than one worker: ${input.normalized.stderr}`)
+}
 const answer = input.normalized.stdout.trim()
 assert(answer === '3', `the answer is '${answer}', expected the value of round 3`)
-if (ranInBlocks.length === 0) {
-  // The pool had one worker, so the rounds ran in the walk. The line that says so is read, with its
-  // numbers: a repetition is walked only when there was nothing to split into.
-  const parts = linear.exec(ranLinear[0])
-  const free = Number(parts[1])
-  const workers = Number(parts[2])
-  assert(free === 1, `the line says ${free} free worker(s): the linear way is taken only when the pool has one`)
-  assert(workers >= 1 && free <= workers, `the line says ${free} free worker(s) of ${workers}`)
-} else {
-  const parts = blocks.exec(ranInBlocks[0])
-  const started = Number(parts[1])
-  const rounds = Number(parts[2])
-  const join = parts[3]
-  assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
-  assert(join === 'first', `the line names the join '${join}', expected 'first'`)
-  assert(started > 0, 'the line says no round started')
-  assert(started < rounds, `${started} round(s) started, which is not fewer than the ${rounds} the space names: the stop did not happen`)
-}
+const parts = blocks.exec(ranInBlocks[0])
+const started = Number(parts[1])
+const rounds = Number(parts[2])
+const join = parts[3]
+assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
+assert(join === 'first', `the line names the join '${join}', expected 'first'`)
+assert(started > 0, 'the line says no round started')
+assert(started < rounds, `${started} round(s) started, which is not fewer than the ${rounds} the space names: the stop did not happen`)
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
@@ -1052,35 +1047,33 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // Which way the repetition ran is the scheduler's answer and it names it: the rounds in blocks ("N of
-// M round(s) started") or in the linear walk ("runs the linear way: only N free worker(s) of M").
+// M round(s) started") or in the linear walk ("runs the linear way: only N free worker(s) of M"). The
+// count of the stop is on the block line only; the linear-way line is the pool reading that took the
+// blocks away, which `each.linear_way_on_one_worker` reads. A run that took the linear way does not
+// read the stop, and it says so instead of passing on a reading it never took.
 const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
 const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
 const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
 const ranInBlocks = lines.filter((one) => blocks.test(one))
 const ranLinear = lines.filter((one) => linear.test(one))
 assert(ranInBlocks.length + ranLinear.length === 1, `the repetition's path is named ${ranInBlocks.length + ranLinear.length} time(s), expected once -- one of the rounds-in-blocks line and the linear-way line: ${input.normalized.stderr}`)
+if (ranLinear.length === 1) {
+  const parts = linear.exec(ranLinear[0])
+  assert(Number(parts[1]) === 1, `the line says ${parts[1]} free worker(s): the linear way is taken only when the pool has one`)
+  assert(false, `the repetition ran the linear way: no block line names the rounds started, so this run does not read the count -- run it on a pool of more than one worker: ${input.normalized.stderr}`)
+}
 // The answer is the value of a round the space has: which round that is is the scheduler's.
 const answer = Number(input.normalized.stdout.trim())
 assert(Number.isInteger(answer), `the answer is not a number: ${input.normalized.stdout}`)
 assert(answer >= 100 && answer < 100 + 32, `the answer is ${answer}, not the value of a round of the space`)
-if (ranInBlocks.length === 0) {
-  // The pool had one worker, so the rounds ran in the walk. The line that says so is read, with its
-  // numbers: a repetition is walked only when there was nothing to split into.
-  const parts = linear.exec(ranLinear[0])
-  const free = Number(parts[1])
-  const workers = Number(parts[2])
-  assert(free === 1, `the line says ${free} free worker(s): the linear way is taken only when the pool has one`)
-  assert(workers >= 1 && free <= workers, `the line says ${free} free worker(s) of ${workers}`)
-} else {
-  const parts = blocks.exec(ranInBlocks[0])
-  const started = Number(parts[1])
-  const rounds = Number(parts[2])
-  const join = parts[3]
-  assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
-  assert(join === 'fastest', `the line names the join '${join}', expected 'fastest'`)
-  assert(started > 0, 'the line says no round started')
-  assert(started < rounds, `${started} round(s) started, which is not fewer than the ${rounds} the space names: the stop did not happen`)
-}
+const parts = blocks.exec(ranInBlocks[0])
+const started = Number(parts[1])
+const rounds = Number(parts[2])
+const join = parts[3]
+assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
+assert(join === 'fastest', `the line names the join '${join}', expected 'fastest'`)
+assert(started > 0, 'the line says no round started')
+assert(started < rounds, `${started} round(s) started, which is not fewer than the ${rounds} the space names: the stop did not happen`)
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
@@ -1098,33 +1091,61 @@ backends = ["prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-// The same two lines the early-stopping entries read, on a space that is walked whole: the rounds in
-// blocks name the space and the join, and the linear way names the pool reading that took the blocks.
+// The same block line the early-stopping entries read, on a space that is walked whole: it names the
+// space and the join and how many rounds started, and `N of N` is the whole space walked. The
+// linear-way line names the pool reading that took the blocks away -- `each.linear_way_on_one_worker`
+// reads it -- so a run that took the linear way reads nothing about the count and says so.
 const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
 const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
 const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
 const ranInBlocks = lines.filter((one) => blocks.test(one))
 const ranLinear = lines.filter((one) => linear.test(one))
 assert(ranInBlocks.length + ranLinear.length === 1, `the repetition's path is named ${ranInBlocks.length + ranLinear.length} time(s), expected once -- one of the rounds-in-blocks line and the linear-way line: ${input.normalized.stderr}`)
+if (ranLinear.length === 1) {
+  const parts = linear.exec(ranLinear[0])
+  assert(Number(parts[1]) === 1, `the line says ${parts[1]} free worker(s): the linear way is taken only when the pool has one`)
+  assert(false, `the repetition ran the linear way: no block line names the rounds started, so this run does not read the count -- run it on a pool of more than one worker: ${input.normalized.stderr}`)
+}
 const answer = input.normalized.stdout.trim()
 assert(answer === '31', `the answer is '${answer}', expected the last round's value`)
-if (ranInBlocks.length === 0) {
-  // The pool had one worker, so the rounds ran in the walk. The line that says so is read, with its
-  // numbers: a repetition is walked only when there was nothing to split into.
-  const parts = linear.exec(ranLinear[0])
-  const free = Number(parts[1])
-  const workers = Number(parts[2])
-  assert(free === 1, `the line says ${free} free worker(s): the linear way is taken only when the pool has one`)
-  assert(workers >= 1 && free <= workers, `the line says ${free} free worker(s) of ${workers}`)
-} else {
-  const parts = blocks.exec(ranInBlocks[0])
-  const started = Number(parts[1])
-  const rounds = Number(parts[2])
-  const join = parts[3]
-  assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
-  assert(join === 'first', `the line names the join '${join}', expected 'first'`)
-  assert(started === rounds, `${started} round(s) started of ${rounds}: the last round answers, so no round is left to skip`)
+const parts = blocks.exec(ranInBlocks[0])
+const started = Number(parts[1])
+const rounds = Number(parts[2])
+const join = parts[3]
+assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
+assert(join === 'first', `the line names the join '${join}', expected 'first'`)
+assert(started === rounds, `${started} round(s) started of ${rounds}: the last round answers, so no round is left to skip`)
 }
+"""
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+cores = 1
+name = "each.linear_way_on_one_worker"
+desc = "The other sentence the scheduler writes for a repetition: it could not be cut into blocks, and the line names the pool reading that took them away -- `[taskflow] each '<graph>' runs the linear way: only 1 free worker(s) of 1`. `--threads 1` is what makes that the only way this repetition can run, so the entry reads the same line on a build host of one core and on one of sixteen, and a run that goes into blocks instead is red rather than quietly read as a pass. What it pins is that retreat and the numbers the decision read: one free worker of a pool of one. The answer is `3`, as in `each.find_counts_the_rounds_it_starts.parallel`: the walk still stops at the round that answers, the count of started rounds simply is not what a linear run names -- that entry and `each.find_runs_every_round` read the count on the block line."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_counts_the_rounds_it_starts.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+backends = ["prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+// The side of the decision the counted entries refuse: the repetition could not be cut, and the line
+// says the pool is what took the blocks away. `--threads 1` makes it certain on every machine.
+const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
+const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
+const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
+const ranInBlocks = lines.filter((one) => blocks.test(one))
+const ranLinear = lines.filter((one) => linear.test(one))
+assert(ranInBlocks.length + ranLinear.length === 1, `the repetition's path is named ${ranInBlocks.length + ranLinear.length} time(s), expected once -- this entry reads the linear-way line: ${input.normalized.stderr}`)
+assert(ranLinear.length === 1, `the repetition ran in blocks, so the pool it ran on had more than one free worker: this entry reads the linear-way line, and a pool of one worker is what makes it appear -- run it with --threads 1: ${input.normalized.stderr}`)
+const parts = linear.exec(ranLinear[0])
+assert(Number(parts[1]) === 1, `the line says ${parts[1]} free worker(s): a pool of one worker has one, and the linear way is taken when it is the only one`)
+assert(Number(parts[2]) === 1, `the line says ${parts[2]} worker(s) of the pool: --threads 1 asks for one, and the pool is never wider than the machine`)
+const answer = input.normalized.stdout.trim()
+assert(answer === '3', `the answer is '${answer}', expected the value of round 3`)
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]

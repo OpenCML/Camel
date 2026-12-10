@@ -176,6 +176,7 @@ import { fileURLToPath } from 'node:url'
 import { isRunnerOutput } from './runner-output.mjs'
 import { takeCamel } from './camel-arg.mjs'
 import { declarationFile } from '../../scripts/stdlib-declarations.mjs'
+import { printGuardCount } from '../../scripts/lib/guard-count.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')
@@ -1207,7 +1208,7 @@ if (problems.length > 0) {
         `FAIL the pages teach a pass spelling the command line refuses: ${problems.length} ` +
             `problem(s) in ${files.length} page(s); the first is the line above`
     )
-    console.log(`guard-count: check-doc-pass-forms ${problems.length}`)
+    printGuardCount('check-doc-pass-forms', problems.length)
     process.exit(1)
 }
 // The property, not the count: a green run has read every distinct specification through the real
@@ -1233,4 +1234,4 @@ console.log(
         `${invocationsRun} parser invocation(s) for ${distinct.length} specification(s), ` +
         `${((Date.now() - STARTED_AT) / 1000).toFixed(1)} s`
 )
-console.log(`guard-count: check-doc-pass-forms 0`)
+printGuardCount('check-doc-pass-forms', 0)
