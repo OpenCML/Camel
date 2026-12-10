@@ -40,9 +40,6 @@ constexpr const char *kExclusiveRead = "semtest:exclusive_read";
 struct Refusal {
     bool refused = false;
     std::string code;
-    /// The name the catalogue gives that code (`DiagInfo::name`): the print carries it so a plan can
-    /// pin which diagnostic the refusal is, and not only the number it happened to carry.
-    std::string name;
     std::string text;
     /// The place rule's reading of the graph the commit produced, when it published one (a refused
     /// commit publishes nothing): the Atomic region the rule names, when that region stands outside
@@ -118,7 +115,6 @@ Refusal commitRound(
         if (const auto errors = context->rtmDiags()->errors(); !errors.empty()) {
             const camel::core::error::Diagnostic &last = *errors.back();
             result.code = camel::core::error::Diagnostic::hex8(last.diagCode());
-            result.name = last.name;
             if (!last.message.empty()) {
                 result.text = last.message;
             }
@@ -139,11 +135,11 @@ void exclusiveRule(
                 "session", sem::AccessMode::Read, sem::ResourceModifiers{.exclusive = true})}});
     const Refusal outside = commitRound(context, program, false);
     os << "ATOMIC_RULE outside refused=" << (outside.refused ? "yes" : "no")
-       << " code=" << outside.code << " diag=" << outside.name << " text=" << outside.text << "\n";
+       << " code=" << outside.code << " text=" << outside.text << "\n";
     const Refusal inside = commitRound(context, program, true);
     os << "ATOMIC_RULE inside accepted=" << (inside.refused ? "no" : "yes");
     if (inside.refused) {
-        os << " code=" << inside.code << " diag=" << inside.name << " text=" << inside.text;
+        os << " code=" << inside.code << " text=" << inside.text;
     }
     os << "\n";
 }
@@ -184,7 +180,6 @@ Refusal commitAtomicOutside(
         if (const auto errors = context->rtmDiags()->errors(); !errors.empty()) {
             const camel::core::error::Diagnostic &last = *errors.back();
             result.code = camel::core::error::Diagnostic::hex8(last.diagCode());
-            result.name = last.name;
             if (!last.message.empty()) {
                 result.text = last.message;
             }

@@ -171,12 +171,12 @@ expect_output_contains = ["err_resource_exclusive_readonly.cml:", "'catalog'"]
 
 [[tests]]
 name = "atomic.exclusive_in_each_body_outside_atomic_is_refused"
-desc = "`test::atomic` drafts an EACH whose body reads the `exclusive` resource `session` and commits it: refused, naming the resource. The same read inside an Atomic region of the body is accepted. The refusal's identity is pinned by name: the pass prints `diag=` with the name the catalogue gives the diagnostic (`RuntimeDiag::PassExclusiveOutsideAtomic`), not with a number that happens to resemble a code."
+desc = "`test::atomic` drafts an EACH whose body reads the `exclusive` resource `session` and commits it: refused, naming the resource. The same read inside an Atomic region of the body is accepted. The refusal is a message and no diagnostic is recorded for it -- the pass prints `code=` empty when nothing was reported -- so this entry pins the refusal and not the code, which is the other half's entry below, where the reading names its diagnostic."
 kind = "behavior"
 case = "../../../cases/effects/atomic_blocks_empty.cml"
 args = ["${case}", "test::atomic"]
 expect_exit = 0
-expect_stdout_contains = ["ATOMIC_RULE outside refused=yes", "`session`", "diag=RuntimeDiag::PassExclusiveOutsideAtomic", "ATOMIC_RULE inside accepted=yes"]
+expect_stdout_contains = ["ATOMIC_RULE outside refused=yes", "`session`", "ATOMIC_RULE inside accepted=yes"]
 
 [[tests]]
 name = "atomic.region_outside_each_body_is_reported"

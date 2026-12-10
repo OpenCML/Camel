@@ -9,7 +9,7 @@
  * Outside an `atomic` block the commit is refused (`RuntimeDiag::PassExclusiveOutsideAtomic`); the
  * same access inside an Atomic region of the body is accepted.
  *
- *   ATOMIC_RULE outside refused=<yes|no> code=<the code, eight hex digits> diag=<the diagnostic's name> text=<the refusal>
+ *   ATOMIC_RULE outside refused=<yes|no> code=<the code, eight hex digits> text=<the refusal>
  *   ATOMIC_RULE inside accepted=<yes|no>
  *
  * The place of an Atomic region (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里):

@@ -757,12 +757,6 @@ function mentionsIn(text, out) {
         // Lower case, the spelling `asserted` has always held numbers in.
         if (Number.isFinite(value)) out.add(hex8(value).toLowerCase())
     }
-    // The spelling a rendered report and the test passes print: `Diagnostic::hex8` writes the code
-    // as eight hex digits with no `0x`, so `code=040001B3` is the code the way `code=0x040001B3` is.
-    // A section-relative number has no type nibble and matches no registry entry, so it adds nothing.
-    for (const match of text.matchAll(/\bcode\s*=\s*["']?([0-9A-Fa-f]{8})\b/g)) {
-        out.add(match[1].toLowerCase())
-    }
     return out
 }
 

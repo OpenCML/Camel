@@ -12209,13 +12209,7 @@ None: choice: which accesses belong together in one atomic block is the writer's
 The rounds of an `each`, `find` or `race` body are not ordered among themselves, and an `exclusive` resource does not allow its accesses to interleave between rounds. The access has to be inside an `atomic` block, which takes the resource for the whole block (design concurrency, the declaration of what a resource allows).
 ```
 
-**Example** (`test/cases/effects/atomic_blocks_empty.cml`, run as `camel test/cases/effects/atomic_blocks_empty.cml test::atomic`)
-
-```camel
-func main() {
-    println(1)
-}
-```
+*No example: no test small enough to show raises it.*
 
 ### PassNameNeedsItsModule
 

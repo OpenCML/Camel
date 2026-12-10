@@ -43,7 +43,6 @@ RuntimeDiag::PassCalledFromInsideItsOwnRun	test/cases/runtime/pass_call/fvm_in_p
 RuntimeDiag::PassEffectBeyondType	test/cases/opt/commit_checks/fold_function_type.cml
 RuntimeDiag::PassEffectContainment	test/cases/opt/commit_checks/fold_function_type.cml
 RuntimeDiag::PassEffectOrder	test/cases/opt/commit_checks/fold_function_type.cml
-RuntimeDiag::PassExclusiveOutsideAtomic	test/cases/effects/atomic_blocks_empty.cml
 RuntimeDiag::PassInternalError	test/cases/opt/generic/broken_graph.cml
 RuntimeDiag::PassNameNeedsItsModule	test/cases/modules/pass_params_defaults/entry_pass.cml
 RuntimeDiag::PassNeedsExtraction	test/cases/mm/writings/congruence.cml
