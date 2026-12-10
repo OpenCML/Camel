@@ -209,6 +209,28 @@ bool isNamespaceName(std::string_view text) {
 /// (its instance's types are what it prints).
 bool isInstanceName(std::string_view text) { return text.find('<') != std::string_view::npos; }
 
+/// The generic function a call of an instance is written as, split out of the display name: the
+/// part before the argument list is `module::name` (`prelude::map<int, int, ...>` gives `prelude` /
+/// `map`). The call is then printed in the generic function's own form -- `map<closure>(xs)` --
+/// which is the shape the source wrote and the one the module or prelude that declares `map` reads
+/// back. Declaring the instance as a function of its concrete types instead was measured and does
+/// not work: what would have to be printed is the body of a function the printed file does not
+/// have (`map`'s own body is the prelude's, and the EACH node in it is outside the printable
+/// subset -- the refusal moved from "no source name" to "the graph named prelude::map<...>"). The
+/// type argument list is not written either: the printed call's arguments carry the types, so the
+/// front end infers the same instance, which is the round trip `map_with_closure.cml` measures.
+bool instanceFunctionName(std::string_view display, std::string &module, std::string &local) {
+    const size_t at = display.find('<');
+    if (at == std::string_view::npos) {
+        return false;
+    }
+    const std::string_view head = display.substr(0, at);
+    const size_t split          = head.rfind("::");
+    module = split == std::string_view::npos ? std::string{} : std::string(head.substr(0, split));
+    local  = std::string(split == std::string_view::npos ? head : head.substr(split + 2));
+    return isIdentifier(local);
+}
+
 /// True when the text is valid UTF-8, so it can be written raw in a UTF-8 source file.
 bool isUtf8(std::string_view text) {
     size_t i = 0;
@@ -5085,13 +5107,38 @@ class CmlPrinter {
         // A direct call of a function that reads module values passes those values as `with`
         // inputs. The source omits them: the callee names the top-level values itself. The
         // function's own `with` parameters come first, and a call spells them inside `<...>`.
-        const std::string name = callNameOf(callee);
-        if (name.empty()) {
-            fail(ref, "a call of a function whose graph has no source name (a lambda)");
-        }
         const FunctionType *type  = callee->funcType();
         const size_t explicitWith = type != nullptr ? type->withTypesCount() : 0;
-        const auto with           = graph_->withInputsOf(ref);
+        std::string name          = callNameOf(callee);
+        if (name.empty()) {
+            // A generic instance's graph carries a display name (`prelude::map<int, int, ...>`) and
+            // no source name, so the call is written in the generic function's own form. The module
+            // that declares it is where the body comes from, and the module that is already in
+            // scope by itself writes the name bare: the prelude's `map` is `map<f>(xs)`.
+            std::string module;
+            std::string local;
+            if (!isInstanceName(callee->name()) ||
+                !instanceFunctionName(callee->name(), module, local)) {
+                fail(ref, "a call of a function whose graph has no source name (a lambda)");
+            }
+            const bool inScopeByName =
+                module.empty() || (context_ != nullptr && context_->preludeModule() != nullptr &&
+                                   module == context_->preludeModule()->name());
+            // The program's own generic function is the one declaration the generic form does not
+            // get for free: the printed file declares the functions the program declares, and a
+            // generic declaration is written with type variables the graph of an instance no longer
+            // has. So a call of that instance keeps the refusal rather than printing a name the
+            // printed file does not declare.
+            if (!inScopeByName && context_ != nullptr && context_->mainModule() != nullptr &&
+                module == context_->mainModule()->name()) {
+                fail(ref, "a call of the program's own generic function (no declaration to write)");
+            }
+            name = inScopeByName ? local : module + "::" + local;
+            if (!inScopeByName) {
+                moduleImports_.insert(module);
+            }
+        }
+        const auto with = graph_->withInputsOf(ref);
         if (with.size() < explicitWith) {
             fail(ref, "a call of a configured function without its configuration");
         }
