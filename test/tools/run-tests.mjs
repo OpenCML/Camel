@@ -1250,20 +1250,23 @@ let marginSkippedTests = 0
  * the host's figures at the moment the reading is judged (`readLoadInputs`), or null where the
  * caller has none.
  *
- *   * a figure to read: the test fails when its own CPU time used more than a quarter of its
- *     timeout, and passes otherwise;
- *   * the same figure taken while the host was carrying more work than it has cores: **not
- *     comparable** -- `loadClassOf` says the figure states the scheduling the case
- *     got, so it is neither a red nor a pass (`notcomparable`), and the sentence carries the two
- *     figures. The verdict is judged by one function shared with the gate and the perf line;
- *     this rule only says when to ask it, never what "busy" means;
+ *   * a figure to read: **recorded, not judged**. The figure, the line it is read against
+ *     (`timeout_ms / TIMEOUT_MARGIN`) and the room left under it are written into the case's
+ *     record (`cpu_ms`, `cpu_limit_ms`, `cpu_margin_x`); a figure over the line is reported as the
+ *     reading it is (`overLine`) and the case stays green. This layer says whether a program
+ *     answered right, not how long it took: the build host carries other lanes' work, and a bound
+ *     a parallel case is charged for its threads' time can be crossed by a scheduler that hands the
+ *     work out differently without the program changing what it says (铁律 22 -- the build host
+ *     judges right or wrong, not time). A case that needs a time bound is a performance reading and
+ *     is measured on the performance line (`scripts/perf-run.mjs`);
  *   * no figure although the host can report one (the wrapper said nothing): the test fails --
- *     a margin that cannot be read is not a margin, and it is not a pass either;
+ *     a reading nobody can take is not a reading, and it is not a pass either;
  *   * a host that can report no figure: the margin is skipped, with NO_CPU_TIME_SKIP as its
  *     reason, and this rule decides nothing.
  *
  * It never decides whether a test ran too long; that is the runner's own kill at `timeout_ms`,
- * whose verdict is a timeout on any platform.
+ * whose verdict is a timeout on any platform, and `timeoutKillVerdict` beside this one, which reads
+ * a kill against the host it was taken on.
  */
 export function timeoutMarginVerdict({
     cpuMs,
@@ -1278,18 +1281,16 @@ export function timeoutMarginVerdict({
     const recorded = { notComparable: null, load: loadClass }
     if (cpuMs !== null) {
         if (cpuMs * TIMEOUT_MARGIN > timeoutMs) {
-            // The room under the bound is short. Whether the shortfall is the case's work or the
-            // host's scheduling is the one question `loadClassOf` answers: past the line the reading
-            // says how the case was scheduled, so it is kept, stated and counted apart.
-            if (!loadClass.comparable) return { failure: null, skipped: null, ...recorded, notComparable: loadClass.sentence }
+            // Over the line: the reading is kept and said, and the row stays green.
             return {
-                failure:
-                    `used ${cpuMs.toFixed(0)} ms of CPU against a ${timeoutMs.toFixed(0)} ms timeout, ` +
-                    `below the ${TIMEOUT_MARGIN}x margin: the bound is the work's own time, not a bound ` +
-                    `(raise it with a stated reason, or make the test do less). The wall clock read ` +
-                    `${wallMs.toFixed(0)} ms, which on a shared host is the neighbours'`,
+                failure: null,
                 skipped: null,
                 ...recorded,
+                overLine:
+                    `used ${cpuMs.toFixed(0)} ms of CPU against a ${timeoutMs.toFixed(0)} ms timeout, ` +
+                    `below the ${TIMEOUT_MARGIN}x line: recorded, not judged -- this layer decides ` +
+                    `whether the program answered right, and a time bound is a performance reading. ` +
+                    `The wall clock read ${wallMs.toFixed(0)} ms, which on a shared host is the neighbours'`,
             }
         }
         return { failure: null, skipped: null, ...recorded }
@@ -3019,6 +3020,19 @@ function printNotComparableRoster(summary) {
 }
 
 /**
+ * The cases whose own CPU time crossed the margin line, one line each, with the figure and the line
+ * it was read against. They are passes: this layer decides whether a program answered right, and the
+ * reading is recorded so a run still says how far from the line each case was (`cpu_ms`,
+ * `cpu_limit_ms`, `cpu_margin_x` in `summary.json`, `timeoutMarginVerdict`). `[INFO]` for the reason
+ * the roster above uses it -- a second line with a status tag would be a second verdict for one case.
+ */
+function printMarginOverLineRoster(summary) {
+    for (const row of summary.marginOverLineRows || []) {
+        console.log(`${COLORS.cyan}[INFO]${COLORS.reset} over the margin line: ${row.name} -- ${row.sentence}`)
+    }
+}
+
+/**
  * The gate's three numbers, one line. A run that names the build it just paid for (the remote
  * helper exports CAMEL_GATE_BUILD_SECONDS) prints build + test = total; a run that built nothing
  * (a local plan run, or the -NoBuild path, which exports 0) prints build 0.0 s. The format is
@@ -4496,9 +4510,6 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // in the layer had at least four times its own CPU time of room under its timeout, so no bound
     // in the layer is read differently in a green run than it was before this rule.
     let notComparable = null
-    // Set where the margin rule's sentence becomes the failure, so the reason below is read from the
-    // rule that made it rather than inferred from the row's own numbers.
-    let marginFailed = false
     // The host figures are read where the reading is judged, and recorded with it: a verdict
     // quoted months later without the load it was taken under is a number without its window
     // (`loadClassOf`, `readLoadInputs`).
@@ -4514,9 +4525,17 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
             endedUnreported: reportsItself && (raw.signal !== null || raw.timedOut || raw.exitCode !== 0),
             load,
         })
+        // ailure is the absent-reading shape only: a reading over the line is a reading
+        // (	imeoutMarginVerdict), so nothing here turns it into a red.
         if (margin.failure) {
             failures.push(margin.failure)
-            marginFailed = true
+        }
+        if (margin.overLine) {
+            // A reading over the line, kept and said, and not a verdict: the row stays green
+            // (`timeoutMarginVerdict`). Recorded so the run's own output names which cases crossed
+            // it and by how much, and so a later reader of `summary.json` is not left to guess
+            // whether the figure was read at all.
+            result.marginOverLine = margin.overLine
         }
         if (margin.notComparable) notComparable = margin.notComparable
         if (margin.skipped) {
@@ -4561,16 +4580,16 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     const status = failures.length === 0 ? (notComparable ? 'notcomparable' : 'pass') : 'fail'
     // Why this case is red, in one word, decided here and nowhere else, because this is where each
     // fact is still a fact: the bound's (`timedOut` -- the runner ended the child, whatever the
-    // platform reports for that kill), the signal's (the child died of one), the margin rule's (its
-    // sentence is the failure), and otherwise the kind of check that said no, which `validateTest`
-    // puts on the failures (`exit` for how the process ended, `assertion` for what it said). A
-    // timed-out child is often reported as signalled too, so the bound is read first: saying
-    // "signal" there would name the kill the runner itself sent.
+    // platform reports for that kill), the signal's (the child died of one), and otherwise the kind
+    // of check that said no, which `validateTest` puts on the failures (`exit` for how the process
+    // ended, `assertion` for what it said). A timed-out child is often reported as signalled too, so
+    // the bound is read first: saying "signal" there would name the kill the runner itself sent.
+    // `cpu-margin` is a reason only a record written before the margin became a reading carries;
+    // this runner writes no such row.
     let redReason = null
     if (failures.length > 0) {
         if (result.timedOut === true) redReason = 'timeout'
         else if (result.signal !== null && result.signal !== undefined) redReason = 'signal'
-        else if (marginFailed) redReason = 'cpu-margin'
         else if (logContext.options.compileOnly) redReason = 'exit'
         else redReason = failures.kind === 'exit' ? 'exit' : 'assertion'
     }
@@ -6189,9 +6208,9 @@ function slotTiming(entry, clock, marks, windows) {
         // Why the case is red, in one word, and the first line its failure carried, verbatim: the
         // run's own account of the verdict, written where the verdict was made. The enum is the whole
         // set of ways this runner says no -- `assertion` (a check about what the case said: a golden,
-        // a substring, a diagnostic, a verify script), `cpu-margin` (the margin rule's own sentence),
-        // `timeout` (the bound ended it), `signal` (a signal ended it: the summary's "killed by a
-        // signal"), `exit` (a check about how the process ended: its code or the signal the entry
+        // a substring, a diagnostic, a verify script), `timeout` (the bound ended it), `signal` (a signal
+        // ended it: the summary's "killed by a signal"), `exit` (a check about how the process ended:
+        // its code or the signal the entry
         // expected, and a compile-only sweep's compiler among them) and `runner` (the case never
         // started: a precondition, a missing product, a plan that would not parse). Null on a case
         // that is not red, because a green one has no reason to give. A reader of a red table takes
@@ -6685,6 +6704,9 @@ async function executePlans(plans, options, sharedVars, logDir) {
         // (`printNotComparableRoster`), and the next quiet reading judges the case. The figures travel
         // with the name so the roster can state the window a reader would otherwise have to ask for.
         notcomparable: 0, notComparableRows: [],
+        // The cases whose own CPU time crossed the quarter-of-timeout line: recorded, not judged, so
+        // they are passes with a figure to read, and the roster names them and quotes the sentence.
+        marginOverLineRows: [],
     }
     // Results by test name, as a serial run had them: a differential test and a back end after
     // the first read the result of the test they compare against.
@@ -6817,6 +6839,11 @@ async function executePlans(plans, options, sharedVars, logDir) {
                 nproc: outcome.load ? outcome.load.nproc : null,
                 availableCores: outcome.load ? outcome.load.availableCores : null,
             })
+        }
+        // A green row whose reading crossed the margin line: a pass with a figure, rostered so the
+        // figure is in the run's output and not only in `summary.json` (`printMarginOverLineRoster`).
+        if (outcome.marginOverLine) {
+            summary.marginOverLineRows.push({ name: listedName(plan, test), sentence: outcome.marginOverLine })
         }
         // The known failure's own row for the closing roster: the name the red printed, and the
         // sentence the plan says would end it. Pushed here rather than derived from the plan tree
@@ -7138,6 +7165,10 @@ async function executePlans(plans, options, sharedVars, logDir) {
                     // not see (the run may be hours long, and the case's window is its own).
                     notComparable: result.notComparable || null,
                     load: result.load || null,
+                    // The margin reading a green row carries when it crossed the line: printed in the
+                    // roster under the summary, so the figure is in the run's output and not only in
+                    // summary.json.
+                    marginOverLine: result.marginOverLine || null,
                 }
             } finally {
                 active.delete(entry)
@@ -7951,6 +7982,7 @@ async function main() {
     printTreeVerdict(treeVerdict)
     printKnownRoster(outcome.summary)
     printNotComparableRoster(outcome.summary)
+    printMarginOverLineRoster(outcome.summary)
     printCapRoster(outcome.summary)
     if (marginSkippedTests > 0) {
         // The rule's own reading, so a run on a host without a CPU figure says what it did not judge
