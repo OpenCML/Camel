@@ -1,0 +1,189 @@
+> 本页并入旧页 `2026-12-07-daily-review.cn.md`、`2026-12-08-daily-review.cn.md`、`2026-12-09-daily-review.cn.md`、`2026-12-10-daily-review.cn.md`（旧名保留，供检索）。
+
+**原文页与行数**：`plans/2026-12-07-daily-review.cn.md`（31 行，其中正文 30 行） + `plans/2026-12-08-daily-review.cn.md`（56 行，其中正文 55 行） + `plans/2026-12-09-daily-review.cn.md`（47 行，其中正文 46 行） + `plans/2026-12-10-daily-review.cn.md`（37 行，其中正文 36 行） = 171 行；本页 189 行 = 各旧页正文照搬 167 行 + 结构 22 行（页头、标题、行数对照、每节的节标题与导语、空行）。
+
+# 每日代码审查
+
+## 12-07 每日代码审查 —— 旧页 `plans/2026-12-07-daily-review.cn.md`（31 行，下文原文照搬）
+12-07 的一轮：尖与过去 24 小时的范围写在这一节里。
+
+
+范围：integration 过去 24 小时的非合并提交（`src/` 下 67 笔，另含 `scripts/`、`internal/tools/` 的工具改动），行号在 integration `22c43cce0e` 上。三个只读子代理分审内核与编译器、`std` 执行器、各库与工具，只给标准不给结论；下面每条标明"已核"（决策者读到代码行确认）或"车道先核"（审查报告可信，但要施工车道先复现或比对再改）。底稿在审查子代理的报告里，不进仓库。
+
+## 交协调者：代码
+
+| 编号 | 状态 | 位置 | 问题 | 改法 |
+|---|---|---|---|---|
+| R1 | 已核 | `src/kernel/graph/region_kind_table.h:39`；读者 `src/kernel/graph/chain_place.h:29`、`:55` | 合成一张表时把 `GCRegionKind::Inline` 映成 `RegionKind::Root`，旧的两个适配器都映成 `Inline`。`chain_place.h` 两处按 `RegionKind::Inline` 判"内联进来的代码"，现在恒假，同步链在内联代码周围的放置变了 | 表里 `Inline` 映 `Inline`；表的每一行加编译期断言；补一条用例钉住"内联进来的代码里的同步链位置" |
+| R2 | 已核 | `src/compile/src/gir/builder_control.cpp:2545-2550`（推导式建成 `EACH`）；被删的回退在 `aee19a69e4` | 原则 5.x（`principles.cn.md:222-223`）：推导式是按下标顺序的 `LOOP`，把各轮不冲突的 `LOOP` 改写成 `EACH` 是遍里的一条优化。今天前端仍把推导式建成 `EACH`，原先"各轮有写就降回有序循环"的回退随无序标志一起删了，带写的推导式现在各轮无序 | 前端把推导式建成 `LOOP`；`LOOP` 改写成 `EACH` 只在 `std::opt` 的一个遍里做（各轮足迹不冲突时）。这样 `EACH` 只来自 `each`/`find`/`race` 与遍，与 `aee19a69e4`"EACH 只说各轮无序"一致。随之删无人调用的 `buildCollectedLoop`、`eachRoundsConflict`，改正 `graph.h` 里 `GCEachRef::reserved1`、`node_kind.h`、`eachJoinOf` 周围已不实的注释。用例：推导式体里打印，输出按下标顺序 |
+| R3 | 车道先核 | `src/kernel/runtime/graph.cpp:2093-2128`（`3449ce3549` 之后的 `carriesOrdering`） | 合进表后 `Gate` 由"有同步输入才算"变成恒真，`Each` 由"按事实层判"变成恒假；提交说是纯重构 | 列出每种节点改前改后的答案；两个读者若确实要不同答案，表里显式写两列；否则说明新答案为什么对并配用例。`Each` 的答案随 R2 一起定 |
+| R4 | 已核 | `src/kernel/core/error/runtime.cpp:252-275`，`:265` | 可隔离故障的名单里有 `MaxRecursionDepthExceeded`；原则 3.9（`principles.cn.md:281`）"资源极限不转换"。名单按诊断码逐个列，新增诊断默认不可隔离 | 去掉递归过深；"能否在 `try` 出口变成错误值"改成诊断声明上的一个性质，不在这里列名单。并入"故障是值"那条车道的设计说明（D-1207-16） |
+| R5 | 已核 | `src/stdlib/std/cml/cml.cpp:3929` | `if (false)` 包着一整段旧逻辑 | 删掉这一段 |
+| R6 | 已核 | `src/stdlib/std/cpp/include/camel/standalone/format.h:239`、`:246`、`:766` | 解释器的 `print`/`println` 已是 `=> void`（`prelude.cml:845`），转译出的程序仍 `return first`；`debug::print`（`debug.cml:32`，`=> T`）在 `std::cpp` 里没有对应规则 | 转译一侧与 `prelude` 同一签名；补 `debug::print` 的转译规则；cppexec 加一条 |
+| R7 | 车道先核 | `std/prl` 的 `eachIteratedArray` 类型检查；`loop_frame.h`、`loop_driver.h` | 同一项检查只有 `prl` 有 | 挪到执行计划或共用的循环驱动里，四个执行器同一处 |
+| R8 | 车道先核 | 步长为 0 的判定与消息（审查报告列了四处），故障名误写成 `to_array` | 第二份真相 | 收成一个判定与一条消息，故障名改对 |
+| R9 | 车道先核 | 资源签名参数的排序比较器（七份）；`runtime/node_kind.h` 与 `graph/node_kind_table.h` 两张种类表各写一遍"拥有哪些区域" | 第二份真相 | 比较器收成一个；两张种类表随图视图迁移合成一张 |
+
+`faultAmongInputs` 把错误值当故障、`try` 出口标志无人读取，已在 D-1207-16 处理；秩零修复只认 `f32`/`f64`，已在 D-1207-27 处理。
+
+## 交协调者：工具
+
+| 编号 | 状态 | 位置 | 问题 | 改法 |
+|---|---|---|---|---|
+| T1 | 已核 | `internal/tools/token-pool/pool.mjs:57`、`internal/tools/camel-remote.ps1:5062`、`:5354`，以及 `camel-run.sh` 一处 | 票池大小"核数减 2"四份实现，下限与回退不同 | 只在 `pool.mjs` 算一次，其余处读它的结果 |
+| T2 | 车道先核 | `internal/tools/camel-remote.ps1:4013`、`:4036` | GPU 观察段在运行器之外用 `awk` 按缩进读 `meta.json`，并按几句英文和子串名单判时序失败与拒绝，等于第二次解析运行器输出 | 改读运行器的结构化判决 |
+| T3 | 车道先核 | `known-reds.mjs` | 读不到计划文件时返回 `null`，整张红表都可豁免；另有死分支，发现逻辑与 `merge-batch` 重复 | 读不到就报错退非零；发现逻辑共用一份 |
+| T4 | 车道先核 | `check-node-kinds`、`check-diagnostic-ownership` | 两个新检查没接进任何门禁 | 接进快层门禁，或删掉 |
+| T5 | 车道先核 | `merge-batch.mjs` 的 `stagingRemote` | 配置 JSON 写坏时被吞掉，推送照发而镜像不动 | 读坏就失败 |
+| T6 | 车道先核 | `camel-remote.ps1:6857`、`camel-run.sh:132`、`:313`、`perf-gate.mjs:92` | 注释里有日期与派工号 | 只写做什么、为什么 |
+| T7 | 车道先核 | `scripts/check-doc-snippets.mjs` 的 PENDING | `try` 示例仍标"尚未解析"，`try` 已落地 | 去掉这条豁免，示例照常检查 |
+
+## 每日代码审查（12-08） —— 旧页 `plans/2026-12-08-daily-review.cn.md`（56 行，下文原文照搬）
+12-08 的一轮，同日同口径。
+
+
+范围：`integration` 尖 `4840606351` 之前 24 小时的非合并提交，共 136 笔，按三个领域分审：内核与编译器（46 笔）、`std` 执行器（25 笔）、各库与工具（65 笔）。三个只读子代理只拿到审查标准，没有拿到结论。下面每一条都读到了尖上的代码行。"已核"是决策者读码确认的；"车道先核"是读码看到了形状，但改不改、怎么改要车道先量一次。
+
+## 一、要改的（已核）
+
+1. **"哪些节点拥有控制区"有七份抄本。** 内核的结点种类表已有这个事实（`src/kernel/graph/node_kind_table.h:127` 的 `ownsRegions`），另外还手列了六处：`src/kernel/include/camel/runtime/graph.h:557` 的 `ownsControlRegions`、`src/kernel/runtime/draft_inline.cpp:1934` 的 `nodeOwnsRegions`、`src/compile/src/gir/builder_helpers.h:739` 与 `src/kernel/runtime/graph_edges.cpp:1229` 两份 `nodeStandsForItsRegion`、`src/stdlib/std/cxx/opt/generic/generic.cpp:1515`（另加 `Gate`）、`src/stdlib/tiles/src/recursive_residency.cpp:43` 与 `resident_capture.cpp:63`。`EACH` 进来时每一处都要补一次，`530ab2e3e5` 与 `e0fb92d729` 就是这样逐处补的。改法：`ownsControlRegions` 从种类表读 `ownsRegions`，其余各处调它；`nodeStandsForItsRegion` 只留内核一份，编译器调内核的。
+2. **原子区的放置规则写了但不问，而且有两种"在 each 体内"的走法。** `src/kernel/include/camel/runtime/resources.h:700-714` 自己写明：内联遍复制一个轮体时把区树压平了，`Atomic` 区落到 each 体外，所以提交不问 `atomicPlacementViolation`，"内联遍的缺陷，在这里点名"。另有 `src/kernel/runtime/atomic_region.cpp:98` 与 `resources.cpp` 的 `nodeInEachFamilyBody` 两种走法，对条件区的回答不同。改法：内联遍复制时保住区树（`Atomic` 区仍是复制出来的 each 体的子区），然后提交问这条规则；两种走法并成一种。**车道先核**：`std::prl` 上 `atomic.block_runs_the_same` 的崩溃（已由 `7b99b8d7f1` 收口，崩溃的差别"只剩原子区这一个变量"），先查它与这处压平有没有关系。
+3. **读不到当成通过。** `test/tools/unit-cache-readback.test.mjs:33-35` 找不到二进制就打印"nothing measured"并以 0 退出；`test/tools/e9diff/e9diff.py:657-664` 没有基线可比时同样返回 0，只在一个字段里说"not read"。改法：读不到就非零退出，或者报明确的"未读"状态，调用方不靠读字段才知道没判。
+4. **一条永远不会失败的自检。** `internal/tools/clean-readings.mjs:324` 的断言是 `plan.keep ? … : true`，而计划对象里没有 `keep`，这一条恒为真。改成读 `plan.kept`。同一工具判"正在写"只看目录自身的修改时间，嵌在 `late/`、`plan/` 里的写入不会动它；按"先判活再删"的规矩补上。
+5. **层的次序两份。** `scripts/check-layer-symbols.mjs:30` 自己写了一份 `LAYERS`，`scripts/check-layer-includes.mjs:65` 已经导出了同一份。改成导入。
+6. **存储种类的名字表还在 `std` 一侧。** `scripts/home-ownership.json` 把 `src/stdlib/graph/nodekind.cpp` 列为"已知在外、迁移待定"，理由写的就是"名字表是枚举旁边的第二份真相"。内核的种类表已经有名字，删掉 `std` 这份、改读内核的。另：守卫在构建机上取到真数、按新量法重取基线以后，`check-node-kind-switch.mjs:323` 那个只为对上旧基线而留的"可比组"去掉，只报全体。
+7. **"重复的区"手列四种。** `src/stdlib/std/exec/graph_runtime_support.cpp:394` 手列 `LoopBody/LoopCond/EachBody/EachCond`。在 `graph.h` 的 `isControlRegionKind` 旁边加一个 `isRepetitionRegionKind`，这里调它。
+8. **过程痕迹。**
+   - `src/compile/src/gir/builder_control.cpp:2755-2760` 写着"负责人的裁定……未定清单第 27 条"和"今天""到那时"；
+   - `src/stdlib/std/exec/include/camel/execute/stream_runtime.h:20-23` 与 `src/stdlib/std/nvm/nodevm.cpp:344-350`、`:879` 写"today""yet"、引用 `streams-core-spec 180` 与 `D6`；
+   - `internal/tools/camel-oversight/rules.js:710` 的提醒正文带派工号；
+   - `src/stdlib/rewrite/fact.h:42` 写"outside this change's pen"；
+   - `src/stdlib/autodiff/pullback.cpp:279`、`:4251` 写"used to be"；
+   - `test/tools/e9diff/e9diff.py` 带日期；
+   - `scripts/lib/child-process.mjs:5` 带角色词，是决策者自己写的，这一笔已改。
+
+   改法：注释只写代码是什么，删去裁定出处、计划与历史。**车道先核**：这些行为什么没有被过程痕迹检查拦下（`owners'`、单独的 `D6`、"today"），补进检查的词表。
+9. **开发槽数写了两份，页面还是旧数。** `internal/tools/camel-oversight/client.js:180` 是 `lanes.devSlots || 15`，规则里的上限是另一份，`README.md:25` 还写着 8。改成只读上限那一份，页面一并改。归决策者（插件）。
+10. **令牌池删了，字段还在。** `scripts/lib/run-limited.mjs:82-85` 把 `tokenWaitSeconds` 等留成常量"给还在读的调用方"。字段与读它的地方一起删。
+
+## 二、车道先核
+
+- `src/kernel/runtime/draft_inline.cpp:1415`：区表走了 64 步或找不到主人，都答"无出口"，内联于是静默放弃。区表坏了是不变量被破坏，先查它该不该是故障而不是"不能内联"。
+- `src/stdlib/std/builtin/operators/struct.cpp:289` 与 `src/stdlib/std/cpp/include/camel/standalone/record.h:33` 各有一份 `requireMovingStep`；`std::cpp` 的 `operator_rules.cpp:329` 与 `standalone/format.h` 另写了一份 `debug::print` 的格式。拆库设计里生成的程序用内核的值；先查独立运行时能不能直接调那一份实现，能就删抄本。
+- `src/stdlib/tiles/src/placement.cpp:72` 按事实的写法与字符串 `"gpu"` 比来判"在不在设备上"。先查别的设备词是否会落到主机一侧。
+- `7f2a4a0fe8` 撤回了派生形式的 `each` 下降，原因（草稿让循环的结点不连续）没修。先查有没有卡在跟，没有就开。
+- `yield` 目前只有 `std::nvm` 认。前端开始建生产者时，其余执行器要明确拒绝，不能各按各的跑（流的 S2）。
+
+## 三、决策者自己的（插件与钩子）
+
+- `internal/tools/camel-oversight/measure.js:114`、`:137`：读卡表时手列了要复制的两个模块，"哪些是后端"又用正则重读了一遍 `test/vars.toml`，与 `run-tests.mjs` 的 `isBackEndName` 是两份。改成共用一个函数。
+- "规矩测试只改导入不算改规矩"在推送钩子（shell）与插件（JS）里各判一次。改成一个脚本判，两边都调它。
+
+## 四、看过、不算缺陷
+
+- `33bc5fdc5a` 删掉了"each 体里写共享资源就拒"：原则 3.3"竞争只出现在程序声明的地方……只有 `each`、`find`、`race` 放弃了不同轮之间的先后"，这是照原则办。
+- GPU 观测行用例外表管、晋级比较跳过 `gpu` 类（`a7dab6f905`、`cc3a8695e6`）：照 `standing-rulings.cn.md` 第 24 条。
+- 批带来的新守卫按它自带的基线行量（`1ff9a67291`）：同一次推送就把基线降到读数，不留余量。
+- 合并工具的 `--records-branch` 与按到达类别重合（`aeb3eec173`、`ef86aab301`）：按设计。
+- `std::prl` 遇到原子区不走块并行（`7b99b8d7f1`）：已知的过渡收口，正式修法是单一路径那张卡。
+- `camel_pass_applier.cpp:156` 的断言：守的是不变量，不是用户能触发的错误。
+
+## 五、两样每日读数
+
+- **存储种类 switch 的棘轮：今天读不出。** 工作站缺第三方头文件，读不全；构建机上改用编译器自己的语法树导出，还在做；"读不全就报读不到"和"进守卫名单"两笔也还没进尖。基线表里旧量法留下的那一行（333）没有守卫在读，已由换底的一条车道删掉；新读法落地后，守卫进名单的同一笔带上构建机上取的第一份真数作基线行，此后才有逐日可比。
+- **认领红是否合成一处：已合成一处。** 晋级工具里已没有 `--reds` 登记通道（`--accept-missing` 是"有意删掉的用例"，是另一件事）；记录里旧的"接受红"字段已无代码写入；晋级与插件都只读卡表。
+
+## 六、交负责人的
+
+无。这一轮没有语义、阶段、语言限制或原则上的改动需要负责人定。
+
+## 每日代码审查（integration 过去 24 小时，尖 `da7742ef95`） —— 旧页 `plans/2026-12-09-daily-review.cn.md`（47 行，下文原文照搬）
+12-09 的一轮，尖换成当天那一笔。
+
+
+范围：340 个非合并提交，按领域三路只读审查（内核与编译器 37、`std` 执行器 22、各库与工具约 100）。标准：第二份真相、按名字的特例、后端各自推导语义、内核加字段、为让检查变绿改语义、短视与绕过、错误值与故障混淆、过程痕迹。
+
+每条标"已核"（读到了所列代码行）或"车道先核"（审查给的是线索，车道修之前先确认）。资源效应系统三处文件在重建期间单写者，凡落在那里的，并进重建对应的步骤，不单独修。
+
+## 一、行为与结构
+
+1. **已核：用户可见的诊断仍叫用户调用已拆掉的入口。** `semantic.cpp:2060` 与 `registry.tsv:725` 的 `RuntimeNotInstalled` 写着 `camel::runtime::install()`；该入口已拆成 `camel::boot()`、`camel_install_kernel()`、`camel_install_std()`。`executor.h:83` 的注释同样。文案改成现在的入口；这条文案在 `registry.tsv` 与 `semantic.cpp` 各存一份，确认后者是由前者生成的，不是手抄。
+2. **已核：内核头文件声明了 `std` 的入口。** `src/kernel/include/camel/runtime/install.h:39` 声明 `camel_install_std()`、`:57` 声明 `installStdModuleFactories()`，同一头的注释却说内核不点名 `std`。按拆库设计，这两个声明进 `std` 的公开头，内核的头只留内核自己的入口。
+3. **已核：节点种类的名字表仍不止一张。** `src/kernel/graph/include/camel/graph/nodekind.cpp:17` 的 `kNodeKinds` 与 `src/kernel/graph/node_kind_table.h:244` 的 `kStoredKinds` 是两张表；审查还指出 `stored_kind_name.h:34` 有第三张，车道核。另外两张由 `kStoredKinds` 派生，新增种类只改一处。另外，一个 `.cpp` 放在 `include/` 目录下，顺手挪到源文件目录。
+4. **已核：构建范围判定在读不到时偏向"不用构建"。** `scripts/lib/build-scope.mjs:83` 读文件失败 `catch { continue }`，`:136` 解析生成物清单失败时 `list = []`。读不到就当没有依赖，会把本该构建的批判成不构建，这是危险的方向。读不到要明说并按"需要构建"处理。
+5. **已核：并行调度器仍直接读存储的节点种类。** `src/stdlib/std/prl/taskflow.cpp` 第 974、1152、2671、3131、3143、3209、3227、3484、3591 行读 `->kind ==`，没有改问图视图；其中 2671 行是这一天新写的。对照节点种类 switch 的普查，把这些归到视图读者迁移里。
+6. **已核：`exclusive` 的判定范围在一处被收窄。** `src/kernel/runtime/resources.cpp:2940-2969` 的 `eachFamilyPlacement` 遇到臂或循环体就停（`break`），`nodeInEachFamilyBody` 共用它，`:3280` 的 `exclusiveUse` 拿它当判据，于是 `each` 体里 `if` 臂或嵌套循环中对 `exclusive` 资源的访问不再被查。`exclusive` 随资源重建 R3 整体删除，这里不单独修，在 R3 的删除清单里点名。
+7. **已核：核心的属性表点名了一个库的专有键。** `src/kernel/core/node_attrs.cpp:540-556` 为 `tangent.pairs`（`transforms` 的键）写了一行，四列都填 `carried`，注释自承"这两条守卫今天都走不到"。属性的去留按"拥有它的模块登记自己那一行"做成一个机制，内核表不点名库的键；注释里的"today"去掉。
+8. **车道先核：一条保留规则落在两处。** `98248c09c3`：`program.h` 的 `holders()` 与 `draft_session.cpp:512` 的 `collectDraftSubGraphs(keepDeclarations)` 各自表达"声明是模块根的保留根"，`draftGraphBytes` 的 `keepDeclarations` 默认 `false`，而头文件说预算与发布列表必须同一个值。去掉默认值，由草稿自己回答"我是模块根"。这一笔的标题讲的是 `para` 的两种拼法，混入了无关改动。
+9. **车道先核：重写的两个驱动各维护一份候选表。** `writings_driver.cpp` 里贪心驱动的 `candidates` 与饱和驱动的 `byOper` 各自维护跨轮候选，正确性只靠注释里的不变量。由草稿维护一份，两个驱动共用。
+10. **车道先核：`nondeterministic` 被拷进两个内核字段。** 已经由模块的 `declarationPermissions` 回答，又拷进 `ImplKernel`、`ImplTemplateKernel` 两个字段并在三处各自计算。不存字段，直接问模块。
+11. **车道先核：`#leaf` 改成标签后，泛型绑定被忽略。** `builder_tags.cpp:338` 的 `caseTagAnswer` 里 `(void)bindings;`；静态求值用进程级全局 `typeCaseTagEvaluator()` 加作用域对象。标签模式是负责人定的语义，不动；求值器改成显式传参，绑定要用上。
+12. **车道先核：晋级记录的注释前后矛盾。** `c5eb3e77df` 的 `scripts/promote.mjs` 文件头一处说"被信号结束的用例是红、挡发布"，另一处讲超时重跑免责；发布闸是"新增崩溃为 0、新红都有卡"，已有卡的旧崩溃随卡带着发。注释照这一句改，免得读的人以为任何崩溃都挡发布。
+13. **车道先核：一个守卫按正则判断 `case` 体里"出现过"某几个调用。** `scripts/check-prl-item-disposition.mjs`：注释里的同样字样或走不到的分支都算"已回答"。改成读结构，或至少剥掉注释再判。
+14. **车道先核：自动求导两个变体的名字在同一文件里手写五遍。** `src/stdlib/autodiff/operators.cpp:45、258-335`：`grad_noaux`、`with_grad_noaux` 在算子组、内核表、`declare`、特性循环、资源声明里各写一遍。这一处随 `has_aux` 第三块（一条声明、由编译期值选执行器）一起收掉，`stdlib-reference.mjs` 里为它加的四条免责同时删除。
+15. **车道先核：导出器先读存储列再问视图。** `src/stdlib/onnx/exporter.cpp:890-896` 用存储列判"十种存活种类"，再用视图分派，注释还硬写了不存活的编号。改成只问视图。
+
+## 二、过程痕迹（都已核到行，同一笔清掉）
+
+- `src/stdlib/std/prl/taskflow.cpp:2105`："`Call` was the one kind that neither left nor polled"。
+- `src/stdlib/std/install.cpp:7`、`src/kernel/include/camel/runtime/install.h:6-7`："S2 of the split design"：施工步骤编号。注释写这个入口装什么、按什么顺序，不写它属于哪一步。
+- `scripts/merge-batch.mjs:680、1349、1701`、`test/tools/run-tests.mjs:92、108` 等处的 "used to"；工具审查还列了 `internal/tools/camel-remote.ps1:3644、4792、5192`、`src/stdlib/para.cml:5、14、17`、`src/stdlib/para/module.cpp:5、9、11`、`src/stdlib/onnx/exporter.cpp:2095`、`test/tools/e9diff/e9diff.py`、`scripts/check-e9-full.mjs:22`、`test/tools/selftest/selection-cases.mjs:578`，以及 "iron rule 17" 出现在 `camel-remote.ps1` 与 `check-source-artifacts.mjs` 的注释里。
+- 内核侧：`stored_kind_name.h` 与 `oper_shape.h` 的历史叙述、`draft_inline.cpp:2058` 的 "(EACH did)" 与 `:1962` 悬空的注释、`core_facts.cpp:322`、`builder_call.cpp:1604`、`draft_session.cpp:478` 与 `program.h:256` 写入用例名并叙述缺陷经过、`init.h` 约 74 行的测量叙述。
+- 注释残骸：`builder_tags.cpp:867`、`tags.h:108/167/211`（`read_by` 已删，说明还在），`context.h:443` 的空分节标题。
+- `test/plan-selection.json` 第 2 行的日期与 "It used to widen"。
+
+这么多 "used to" 进了树而过程痕迹检查没拦，说明检查的词表或扫描范围有缺口：查清是哪一条让它们通过，补上，配一例。
+
+## 三、不算缺陷
+
+- `fastvm_stats.cpp:231` 写统计文件失败只在 stderr 打一行、程序退出码不变：这是定好的做法，统计文件不是程序的结果。
+- `ExecLoop::bodyPortsOffset` 在执行计划里算一次并存成具名字段：这是四种布局之一，不是第二份真相。
+- `declareStdPassCallTraits()` 留在 `globals.cpp`：设计页 S1-7 已写明原因。
+- 删掉"没有遍读的标签给警告"：与"不设 `#reads`、遍不声明自己读的标签"的裁定一致。
+- `#leaf` 从形状词变成标签：负责人定的语义。
+
+## 四、两样每日读数
+
+- **认领红合成一处：** 成立。卡表 `internal/reports/2026-12-06-promotion-reds-cards.tsv` 是唯一登记处，由 `scripts/lib/known-reds.mjs` 读；晋级命令的 `--reds` 参数已取消，`test/tools/promote.test.mjs:569-572` 断言它被拒。
+- **节点种类 switch 的棘轮：** 守卫基线里那一行已删，普查只在构建机上跑。请协调者在当前尖上跑一次，和前一次读数比；涨了按涨的那几处派。第一节第 5 条的 `taskflow.cpp` 读法就在这个普查的范围里。
+
+## 每日代码审查（integration 尖 `76c4d230a1`，过去 24 小时非合并提交中触及 src/scripts/工具的约 185 笔） —— 旧页 `plans/2026-12-10-daily-review.cn.md`（37 行，下文原文照搬）
+12-10 的一轮，范围是过去 24 小时的非合并提交。
+
+
+三路只读审查（内核与编译器 49 笔、`std` 执行器 26 笔、各库与工具约 110 笔），标准同前。"已核"＝读到了尖上所列代码行；"车道先核"＝审查给的是线索，车道修之前先确认。按"在产出处修"处理，每条一张卡，可并入在飞车道。
+
+## A. 要修的（已核）
+
+1. **一次改名提交把检查的加固整块退回**（为让检查变绿改语义）：`15fa0660c5`（核心算子协议改名）对 `scripts/check-prl-item-disposition.mjs` +31/−202，退回了 `07c5eac6d0`"只在代码里认答案、不数注释"的加固并删了它的测试；尖上已无 `codeOnly`。修：恢复 `07c5eac6d0` 的加固与测试（与改名正交），改名需要的那几处在恢复后的版本上重做。
+2. **负轴统一没有统一完**（第二份真相）：所有轴参数应过同一个检查函数，尖上仍有各自按"从末尾数"换算的地方：`onnx/lowering.cpp:399、490、647、923`、`onnx/exporter.cpp:5586`，审查另列 `onnx/lowering_grad.cpp:260`、`tiles/compiler.cpp:2427`、`rewrite/module.cpp:2716`；C++ 独立运行时 `standalone/array.h` 有四份 `axisArg < 0` 检查；`cpp/operator_rules.cpp:1295、1372、1485` 按轴的文字 `"0"`/`"-1"` 决定能否翻译。修：库与导出器读轴走内核 `rtdata/axis.h` 的那一个函数；独立运行时（不能链接内核）在 `array.h` 内收成一个函数；规则表不按轴的文字特判，`-1` 那条分支随负轴被拒而删。判据：`git grep -nE "< *0 *\? *[a-zA-Z]+ *\+ *rank" -- src` 只剩那一个函数。
+3. **`softmax`/`log_softmax` 用 `axis == -1` 表示"没写轴"**（`tensor_definitions.cml:32、45`）：写出的 `-1` 与省略分不开，而负轴已一律拒绝。修：省略用语言里表达"没有"的方式（`axis: int?` 默认 `null`，或分成两个重载），显式写 `-1` 照全局规则被拒。
+4. **核心算子协议判断仍认空协议**（短视与绕过）：`operator_names.h:61-77` 的 `isCoreOperatorUri` 同时接受 `std:` 与 `:`，注释说转换族还写空协议；审查称 `src` 下已无 `":op/` 字面量。车道先 grep 全部空协议写法（含 `":enum/` 与转换族的登记键），改完后删掉 `:` 那一支与"迁移到一半"的注释。
+5. **过程痕迹**：`scripts/v1-assert-table.mjs:186、254、265` 含角色词与派工号（它是生成 V1 改写清单的一次性工具：已用完就整个删掉，仍要用就去掉这些字样）；`gen.h:291`、`gen.cpp:519` 的"C24, MG/R8"编号；`program.cpp:1132` 注释里的测量值"measured: 61 of 61"；std 下十几处注释仍写旧拼写 `:op/...`（`standalone/array.h:247、433、628`、`complex.h:46`、`format.h`）。审查报告里其余"原来…/不再…"式措辞（`check-doc-links.mjs`、`pre-push`、`check-operator-uri-literals.mjs`、`generated-files.json`、`x64_backend.cpp:476`、`prl/taskflow.cpp:2905`、`taskflow_frame_pool.cpp:239`）车道逐处判，叙述过程的改成陈述现状。
+
+## B. 要修的（车道先核）
+
+6. **核心协议名字面量约 480 处**（第二份真相）：std 下直接写 `"std:op/..."`，内核已有 `kCoreOperatorProtocol`。先核这些是登记键还是拼接逻辑：登记键就是完整 URI，保持字面量（能被 grep 到）；只有拼接处改用常量。不要为凑一致把键改成运行时拼接。
+7. **prl 的 each 分块自己重推"一轮绑定哪些槽"**（`prl/taskflow.cpp` `runEachInBlocks` 的 `boundByRound`，约 2685–2720）：应读 `ExecLoop`/`bindEachRound` 给出的事实，不按槽表布局再推一遍。
+8. **`scripts/vjp-parity.mjs` 抄了编译器的规则键表**（6 行对 `forward.cpp` 的 10 行）并写死 `'std:op/'`：改为向编译器要（与参考手册读标签表同一做法），或删掉这个脚本。
+9. **`cml.cpp:88` 自造节点种类哨兵 `0xff`**：直接按 `kindOfNode` 的 `optional` 分支，不造哨兵。
+10. **`run-tests.mjs` 按输出句子与 `stdlib/<X>.cml` 路径把红记成 `notrun`、`known-reds.mjs` 按 `env-` 前缀认环境条目**（按名字的特例）：先核两处判据各读什么；"库编不过"应由运行器的结构化结果给出，不从输出文本里认。
+11. **内核 `bindFunctionCall` 新增只有 onnx 用的 `closureAlreadyBound` 参数**（`67e8cc9420`）：先核是否别的调用者也需要；只有一处用就在 onnx 一侧表达，不给内核接口加单用户的开关。
+12. **`GraphDraft` 新增 `moduleRoot_` 标志**（`draft.h:456、1583`，`ebf69f6b1c`，内核加字段）与 **`unit_cache.h:148` 的 `RecordOnly` 恒走路径**（`0fba17cedb`）：先核标志是否可由已有事实推出、`RecordOnly` 是否是留给后续阶段的桥；是桥就在卡上写清何时拆。
+
+## C. 不改（核过，记录）
+
+- `camel_install_builtin()`、`camel_install_kernel_analysis()` 是空函数：按 D-1207-499 先建入口，内容随 S1 迁入，卡上有待办。
+- `check-moved-entries` 只报告、exit 0（`4999744999`）：负责人 12-09 定的口径。
+- fvm 统计文件写不成的退出码来回两次（`006c97fbf2`→`d3c41fe55b`）：最终按 D-1207-497（观测不改变结果）定稿。
+- `time::timed` 的 C++ 翻译改由库函数体生成：随"计时是库函数"那项改的，行为正确；判据数 `rt::now()` 出现次数偏弱，不单独开卡。
+
+## D. 给负责人（不自定）
+
+- **函数类型位置上的 `uses S` 读作"至少 S"**（`func.cpp:588-612`）：一个写 `fs` 的函数值可以传给类型为 `uses var clock` 的形参，经这个形参的调用在类型上只记 `clock`。实现与原则 3.3 的字面一致；经形参的调用是否因此少记资源、排序是否还完整，归资源效应系统整理时一起谈（`internal/work/release-0-3-0/resources-reorg.cn.md`）。
+
+## 每日读数
+
+- 节点种类 switch 的棘轮：检查已改为只读每批改动波及的单元（`--changed-since`），基线文件里没有全树数；合并位把今天每批的 `guard-count-changed` 原文报来，有涨的当轮派。
+- 认领红合成一处：成立。`promote.mjs` 的 `--reds` 已删（测试断言它被拒），认领只记在卡表。
+

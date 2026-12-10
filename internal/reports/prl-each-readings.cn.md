@@ -1,4 +1,57 @@
-# two-spellings（B7 ④）依赖清单：`unordered_foreach`、`unordered_reduce`、`:mark/*_arr`
+> 本页并入旧页 `2026-12-07-prl-each-carry-order.cn.md`、`2026-12-08-prl-each-two-spellings-inventory.cn.md`（旧名保留，供检索）。
+
+**原文页与行数**：`reports/2026-12-07-prl-each-carry-order.cn.md`（42 行，其中正文 41 行） + `reports/2026-12-08-prl-each-two-spellings-inventory.cn.md`（68 行，其中正文 67 行） = 110 行；本页 122 行 = 各旧页正文照搬 108 行 + 结构 14 行（页头、标题、行数对照、每节的节标题与导语、空行）。
+
+# prl-each 的读数
+
+## prl-each：EACH 携带顺序，写下的词不再回退（交回） —— 旧页 `reports/2026-12-07-prl-each-carry-order.cn.md`（42 行，下文原文照搬）
+携带顺序那一笔改完后的交回读数：写下的词不再回退。
+
+
+枝 `lane/prl-each-no-fallback`，基点 `4eeced5db0`（= `origin/integration` 尖）。**整枝合，不许只合前一笔**：
+
+| 提交 | 内容 | 读数 |
+|---|---|---|
+| `c26715fd15` | 写下的 `each`/`find`/`race` 不再回退成有序 LOOP；删 `EachFallbackToOrderedLoop`、`eachBodyWrite`、`EachRef/EachBody::unordered` 及其全部读者；`std::cml` 一律印词形 | 25 文件 `+130 −349` |
+| `bb93caef54` | EACH 改判"替它的区域站着"（`CarriesOrder::WithRegion`）：`is_chain_statement`、`nodeStandsForItsRegion` 两处、`takesNoOrder`、`writings_deletion` 同一答案；新增"写不被 DCE 拿走"的用例 | 8 文件 `+94 −51` |
+
+**为什么不能拆**：第一笔撤掉了 commit 对 EACH body 里写的拒绝，第二笔才有意义——中间态里 pass 能看到"带身体写的 EACH"，而图模型仍把它当值（DCE/重排可能丢写），那是个真窗口。第二笔的提交消息里逐条写了"为什么这样就丢不了写"。
+
+本车道**未构建、未起 `camel-remote`、未推**；全部结论来自静态检查（grep 每个读者、`diagnostics-catalog --check/--verify-doc`、`scripts/format.js` 只格式化改动行、`toml-lite` 解析）。
+
+## 下一批要跑的
+
+- 新用例三条（`test/cases/opt/effects/each_round_effect_kept.cml`）：`opt.effects_kept` 的 `each_round_effect_kept.reference` / `.opt` / `.shape`
+- `opt/each_node`、`opt/each_find_value_slot`
+- `feat/linear` 的 `order_edges`、`order_edges_regions`、`sync_order`、`effects_model_edges`
+- `opt/edges`、`opt/sync_chain`
+
+## 同问题未动
+
+两处问的是同一个问题（"这个节点在顺序里有没有位置"），都只认 BRCH/LOOP，本笔没改，**因为答错的后果是"拒一条合法边"，不是丢写**：
+
+- `src/stdlib/std/cxx/opt/generic/generic.cpp` `:1567`（跳过 LOOP 作为不能接 wait 的端）与 `:1580`（不该等的一端列了 Brch/Loop/Gate）
+- `src/stdlib/tiles/src/region_outline.cpp` `:183`（outline 编码器保区域所有者的 order）
+
+**不在前端直出的图里跑**：两处都只在某个 pass 自己改写过的草稿上被问到，前端直接产出的图不经过；要动它们应跟对应 pass 的用例一起改。
+
+## 已转给别的车道
+
+`test/plans/feat/consistency/comprehension.plan.toml` 的 `:306-316 each.effect_joins_follow_the_word`、`:322-332 each.range_rounds_are_walked`，以及用例 `each_effect_joins.cml`、`range_rounds.cml` 的 doc 注释，钉的是"写下的词回退成 LOOP、按轮序打印"这条已废行为；文件属 `task-20` 车道，已由负责人转给它按"期望过期"处理。
+
+## 合并位注意
+
+- `test/selection/coverage-table.json`：它的 `plans` 摘要覆盖本笔改过的 plan，须在**合并后的树**上重生成；本车道没烘（本树重生成会连带丢掉只存在于主树的 `internal/tools/token-pool/SPEC.cn.md`，files 9430→9429，属无关漂移）。
+- `docs/reference/camel-for-ai-diagnostics.md`：由 `scripts/camel-for-ai.mjs` 在宿主连构建重生成，仍列着已删的 `EachFallbackToOrderedLoop`。
+
+## 其他
+
+- `benchmarks/parallel/cases/each_vs_map_timed.cml:8-11` 的 `call` 形读数失效（写下的 `each` 不再回退成有序循环），要整宽票重测；本车道按令未改 benchmark。
+- `scripts/diagnostics-catalog.mjs:1576-1578` 是历史叙述（那晚 19 码），按令保留。
+
+## two-spellings（B7 ④）依赖清单：`unordered_foreach`、`unordered_reduce`、`:mark/*_arr` —— 旧页 `reports/2026-12-08-prl-each-two-spellings-inventory.cn.md`（68 行，下文原文照搬）
+同一主题的第二份：两种拼写各自的依赖清单，只做清单、不删任何东西。
+
 
 本文只做清单，不删任何东西。删除须有 `D-1201-087` 的授权；本页按判据④要求列出"谁依赖、改写成什么"，以及每步该跑哪些 plan 拿"改写前后读数"。
 
@@ -66,3 +119,4 @@
 ## 前提
 
 判据④原文还挂着"待 ①-③ 落地且 `each` 覆盖其用法之后"。当前 `each` 已覆盖：数组、`Range`、字符串、map（`each.over_string`/`each.over_map`/`each.range_rounds_are_walked` 均绿），因此"覆盖其用法"这一条已满足；①-③ 的冻结状态由决策者裁定，删除仍须 `D-1201-087` 授权。
+

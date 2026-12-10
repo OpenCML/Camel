@@ -1,4 +1,9 @@
+> 本页并入旧页 `reading-discipline-ten.cn.md`、`six-rules-from-a-night-of-readings.md`、`number-scope.md`（旧名保留，供检索）。
+
+**原文页与行数**：`collab/reading-discipline.md`（236 行，其中正文 235 行） + `collab/reading-discipline-ten.cn.md`（130 行，其中正文 129 行） + `collab/six-rules-from-a-night-of-readings.md`（58 行，其中正文 57 行） + `collab/number-scope.md`（55 行，其中正文 54 行） = 479 行；本页 493 行 = 各旧页正文照搬 475 行 + 结构 18 行（页头、标题、行数对照、每节的节标题与导语、空行）。
+
 # 读数纪律：七次“读数出错”的原文与判据
+
 
 > **读数必须带 base、时点与命令原文；做不到就写“没读”，不要写“看起来”。**
 
@@ -234,3 +239,255 @@ git -C D:\Projects\Camel rev-list --count <我的基准>..<新尖>   # 差几笔
 
 **引用方式**：派活/回执里写「按 `internal/collab/reading-discipline.md` ① / ④ 核一遍」即可，
 不必重述规矩；发现第八次，直接在本页加一节（四样齐全：现象 / 规矩 / 命令 / 出处）。
+
+## 读数纪律：十条 —— 旧页 `collab/reading-discipline-ten.cn.md`（130 行，下文原文照搬）
+十条纪律：一条一句，条目化，供派活与回执直接引用。
+
+
+测试、构建、度量的每一次误读都长一个样：数是真的，结论是假的。这一页把 2026-11-28/29 这一夜真正踩过的十次收成十条，供下一轮直接照做，也被论文引用。
+
+每条的实例都写到能复核的最小锚点：代码引用写 `path#symbol`，页面引用写小节名，工具原文与读数原样放进代码块，跨树的事实给 sha；落在**未合枝**上的读数写"枝名 + sha（未合，故本树没有这个路径）"——在未合枝上是可核的位置，不是没有锚。这个写法本身就是第 4 条的要求（也是 `agents/commit.md` 的老规矩：指向代码要引符号，不引行号）。
+
+未合枝上的位置按「枝 + sha + 路径」给，并整段放进代码块——检查器把 fenced 块当引文/示例，`no such file` 因此不会误报；这条规矩本身也属于第 2 条（读数要能被别人复核）。
+
+`agents/test.md` 已有的条目以那一页为准；这里只补实例，以及它没写的几条（祖先、位置、数量、探针）。
+
+## 1. 空不等于绿，截断不等于没有内容
+
+"没有输出"只能读成"没读到"。运行器只印十二行失败输出；`test/tools/run-tests.mjs#fullOutputLine` 的注释记着 2026-11-02 两次结论就是从被截断的尾巴上得出的——那句"发生了什么"在第一行，已在切口之上，而完整输出一直写在跑目录里，`fullOutputLine` 就是指向它的那一行。
+
+同形的第二种：一次没能量成的跑只能记"未查"，不能记"空集"；没选中任何用例也不是绿。两条都写在 `agents/test.md` 的「Evidence and provenance」一节里。当夜的实例是 `trans.effect_trace` 那一组：输出被截断时唯一正确的判类是**拒绝判类**，先去读 `full output:` 指的那份，再从完整输出里说结论。
+
+## 2. 一个读数要带三件：尖端 sha、tier、命令
+
+`test/tools/run-tests.mjs#readProvenance` 把主人印在同一行：
+
+```
+[provenance] tip <sha> | binary built <ISO> | tree <abs> | tier fast | jobs 8
+```
+
+它的注释记着一晚四次改写全部来自"数是对的、主人不对"：陈旧的 `refs/remotes`、`build.ninja` 被读成 `build-Release.ninja`、车道的读数记成 `develop` 的、`-NoBuild` 的空壳退出码被读成失败。dirty 树干脆不印 sha，因为跑的是"那笔提交加上没人记录的改动"。
+
+当夜那条 `2763/2747/10` 作废就是这个形状：缺 tier 与命令，三个数说不清是谁的。同一层的另一个口径是 `2763/2744/13`（`internal/collab/feat-opt-four-reds-delivered.md`），两个总数一样，名却不同。
+
+## 3. "已修"先跑 `git merge-base --is-ancestor`
+
+`agents/branching.md` 的「Merge and verification」一节已经写死这条。当夜的实例：`oper-shape-guard` 的修复 `d83584ed8c` 从读数上看已经修好，可
+
+```
+git merge-base --is-ancestor d83584ed8c origin/integration   # exit 1
+git branch -a --contains d83584ed8c                            # 只有 lane/each-region-live
+```
+
+读数是真的，它在一支没合进来的树上。反过来也有一半：补丁被换过 sha（cherry-pick、rebase）时这条会答"没有"，那时等价性用 `git cherry` 的 `-` 判（`agents/dispatch.md` 的「合并时额外要核的」一节）。
+
+## 4. 编号不是内容
+
+位置号会过期，而且过期时不报错，只把用例染红。当夜的形状是这几行（前两行当时把行号接在文件名后面，今天要写成 `file#符号`）：
+
+```
+test/plans/feat/linear/loops.plan.toml#loops.native_callback.fault
+test/plans/feat/linear/loops.plan.toml#loops.native_callback.fault.scheduler
+  expect_output_contains = [..., "native_callback_fault.cml:3:61"]
+builder_literal.cpp:807 后面那个 :823
+```
+
+第一条里，案子 `test/cases/linear/loops/native_callback_fault.cml` 的那次除零在**第 6 行第 41 列**（数到 `/` 是第 41 字；第 3 行只有一个 `}`），于是两条用例报 `output does not contain 'native_callback_fault.cml:3:61'`，形状与真缺陷一样，红行原文在读数记录里。第二条更糟：裸简写连"指向哪个符号"都没说，`scripts/check-doc-links.mjs` 直接判 `is a line shorthand; cite a symbol instead`。
+
+反方向同样成立，而且更危险：把一个事实压成编号会造假绿。`test/tools/writing-freedom.mjs#nodeContentKey` 的注释说 `id` 是位置、`type` 是类型表的下标，两者都跟着写入顺序走，所以读数里必须去掉它们；去掉之后，**两处类型不同、编号恰好相同的图会读成同一张图**。
+
+## 5. 量具自己会造假绿，也会造假红
+
+假绿：`test/tools/writing-freedom.mjs#sameGraphReading` 拿 `#renumberedShape` 比两张图，而 `#nodeContentKey` 丢掉 `type`（上一条），于是一次类型上的真差异在这一关是隐身的。这一关绿不等于图相同；它说的是"去掉编号和类型之后，两张图的形状一样"。
+
+假红：`test/tools/run-tests.mjs#timeoutMarginVerdict` 的裁决会进 `failures`，所以一个行为完全正确的用例，只要读数没有超时上限四倍的余量，就记成 fail：
+
+```
+[INFO] used 5800 ms of CPU against a 16000 ms timeout, below the 4x margin
+```
+
+同一跑里 `start==value` 是对的。余量判据自己的自检也承认这个形状：`test/tools/selftest/margin/tight.plan.toml` 里那条 desc 就写着 "less than the 4x margin"，红的正是余量本身。
+
+## 6. 判据本身也可能是最像的那个解释
+
+一个 FAIL 有两个都自洽的解释："行为坏了"和"判据坏了"。当夜我先给了前者，被运行器自己那句 `[INFO] … below the 4x margin` 否掉：`[INFO]` 是判据在报自己，不是被测对象在报错。分不清时先读**产生 FAIL 的那条判据**，再读被测对象。
+
+`agents/test.md` 的「Evidence and provenance」一节记的是同一个陷阱：从不触发的条件，与触发了却没有效果的条件，从外面看一模一样。
+
+## 7. 逐名比，不许只比总数
+
+总数相等不说明红的是同一批：`feat/compile` 的 `2763/2744/13` 与 `2763/2747/10` 是同一层的两次读数，总数一样、名不一样。所以判据要写成"逐名相同"，`internal/collab/feat-opt-four-reds-delivered.md` 就是这么写的（13 条逐名相同）。
+
+两种口径也不能相加：`skip` 与 pass 在总数里同形，`total` 不是覆盖；并排的两个数必须带单位，否则会被相加——一次 `checked 19, declined 3` 被读成 22 个站点，而它们数的是站点与读数两回事。两条都在 `agents/test.md` 的「Evidence and provenance」一节里，那里还留着 185 条红用例与 3 条被拒读数被塞进同一个数里的旧账。
+
+同一夜还有一种更细的口径差，落盘在一条未合枝上（本树没有这个路径，所以位置按"枝 + sha"给）：
+
+```
+doc/red-triage-26959749 @ fe9e3fc547（未合）
+ （一份读数记录）
+  § 与 Lead 真缺陷账的差（口径不同，别拿两个数对不上）
+```
+
+本表的"真缺陷 4"是"55 条红里判为真缺陷的份额"（#2、#11、#41、#49），而"8"是"今晚已知真缺陷的总数"（覆盖更宽，含已修未合与不在本轮红表里的条目）——两个数不矛盾，对不上的是口径。对不上时先说清问的是哪一个。
+
+## 8. 摆动不是单调
+
+一条判据在时间上会摆回来，所以"上一次是绿的"不是条件。当夜最清楚的一例是 `main` 的出口锚点：`docs/design-principles.cn.md` 裁 `main` 是普通函数、程序只产出效应，于是"`main` 最后一个 `println` 的值就是出口"这条期望成了降级缺陷（`D-1128-141`），同一条期望在一夜之间从"绿着的位置"移到"该撤的位置"。
+
+更早一晚的另一形状也落盘在未合枝上（同样按"枝 + sha"给位置）：
+
+```
+lane/editview-block @ 24db819fe3（未合）
+ （一份读数记录）
+  § ⑤ 这不是哪一笔引入的
+```
+
+那节记着同一份 `linear.cml` 的 `main` 返回类型在四个尖端上读成 `int/string/int/string`：
+
+```
+35c811ebe1   func main() => int sync {      return println = False
+6961888903   func main() => string sync {   return println = True
+5a2aebd574   func main() => int sync {      return println = False
+e4a6eeec9f   func main() => string sync {   return println = True
+```
+
+⇒ 摆动的不是打印器，也不是某一笔 gir 改动，而是"入口保不保留末句的值"。谁把第一个尖端记成"这台的恒定答案"，后三个就会各红一次。判据要写成一次不依赖顺序的读数，而不是"与上一次相同"。
+
+## 9. 前提先核
+
+一条命令编译不过，先问"我要改的那件事真的存在吗"。当夜我批了"把 `graphs(d)` 改成 `graphs_of(d)`"，编译不过；被改坏的其实是一行 import，`graphs` 根本没有改名。更糟的是前提本身反了：`docs/design/graph-editing/README.cn.md` 第 10 节把 `graphs(d)` 写成草稿上的根查询，第 11 节的迁移清单里 `graphs_of` 属于**要删**的那一侧。
+
+核对前提是一次读文件（读那一节的原文、读那一行的调用者），不是一次推断。
+
+## 10. 探针不进树，跑完删净，读数带 `[TREE]` 与 `builtAt`
+
+探针计划是量具，不是覆盖。`agents/test.md` 的「The standing gate is a named set」一节记着 `test/plans/feat/compile/_s16_probe.plan.toml` 249 行、80 条目，量的缺陷早已关闭，文件第四行自己写着"合并前删掉我"。于是规矩有两条：删的条件写进文件本身，交付以文件消失为准；探针的绿从不单独构成判据，要说它量之前是多少、现在是多少、这两个数为什么不是"用例通过"。
+
+跑完的树状态也要带在读数里：`[TREE]` 行由 `git status --porcelain` 在首尾各读一次（`agents/test.md` 的「Evidence and provenance」一节，样板见 `docs/test-plans.md`），探针与日志放树外（同一节）。`builtAt` 读的是**可执行文件的 mtime**，不是构建日志的时间；`test/tools/run-tests.mjs#readProvenance` 的注释说得直白："the build ran" 不等于 "the binary is new"——失败的链接、陈旧的 `out/latest`、别的树的产物，都让日志看着正确。
+
+## 怎么用
+
+- 交读数：按第 2 条写全三件；贴的是命令与它的退出码，不是一句结论。
+- 判"已修"：按第 3 条先问祖先；补丁换过 sha 就用 `git cherry` 判等价。
+- 拿到红：按第 6 条先分清是行为红还是判据红，再按第 7 条逐名比，最后才谈修哪一边。
+
+这一页与 `internal/collab/six-rules-from-a-night-of-readings.md` 是同一夜的两份收束：那页收的是**读文档与读结论**的规矩，这页收的是**读运行输出**的规矩。
+
+## 今晚立下的读数规矩（2026-11-27/28/29） —— 旧页 `collab/six-rules-from-a-night-of-readings.md`（58 行，下文原文照搬）
+更早那一晚立下的六条，与七条、十条同族，措辞保持当时的样子。
+
+
+每条都来自一次真实的错判或一次真实的省时；写成"判据 + 反面例子"，供车道直接引用。
+
+## 1. 分诊按文件头注释与实际期望，不按名字
+
+**判据**：一条用例的名字可能不指向文件，一个文件可能测的是"被拒"。分类前读头注释与 `expect_*`。
+
+**反面例子**：把 `export_loop_for` 当成"计划里写了个不存在的 `.cml`"——它其实是 python 驱动条目（`tool = "python"`，case `ort_loop_node.py`），永远没有 `.cml`；把 `export_loop_carried_array_field.cml` 当成独立导出用例，它的头注释自陈"Refused: … no model file is written"。
+
+**代价**：按名字分类会让整个子批次（G1a）变成空集，白排一轮。
+
+## 2. 甲名单只认读数，不认记忆
+
+**判据**：说"这条已绿/这条在甲里"之前，先贴最近一次全量跑里它的 `[PASS]`/`[FAIL]` 行。
+
+**反面例子**：某轮报告"`pass_export_ctrl_effect_in_callee_json` 不在甲名单（已绿）"，对账后它是 `FAIL`，且**根因与相邻那条不同**（它在程序里还留着 `export_model` 调用，改 range 无用）。
+
+## 3. re-record 的唯一依据是同一跑的 verification 原文
+
+**判据**：位置/文本的期望只能从这次运行的输出里抄，不能按"它应该在几行"推算。
+
+**操作**：贴 `unexpected range {"start":{"line":N,"character":C},…}` 与 `unexpected message: …` 原文，再改那一侧；改完若仍不符，说明拒绝位置真的变了，不是记录问题。
+
+## 4. 测试与二进制必须同树
+
+**判据**：跑计划前先确认"这棵树的尖端就是你要测的尖端"。
+
+**反面例子**："给你一个二进制路径就能跑"——不行：`-NoBuild` 的指纹跟着树的提交走，而且**计划与被测用例都来自树**，在 `bb26b78dda` 的树上跑 onnx 计划，测的不是 `ba5a45e9bf`。
+
+## 5. "待 re-record"与"待修"要分开记账
+
+**判据**：一条红从"旧形态红"变成"新形态但记录没跟上"，按**待 re-record** 记，不按"红"记；提交说明必须写清"case 已经是新语义、只有记录落后一行"，并解释临时出现的计数变化（例如 `pass 115 → 114`）。
+
+**理由**：按红记账会把"已经是新语义"这件事埋掉，下一个人会重查一遍。
+
+## 6. 顺序不是条件
+
+**判据**：需要"B 在 A 之后"时，先问"是先后，还是只在 A 成功时才做 B"。
+
+**实例**：`edit` 块的降级里，`commit` 若排在 `attempt(closure)(draft)` 之后，**故障的体也会提交**；把它放进闭包体末尾，则"先后"与"只在正常路径才提交"变成同一句话（`attempt` 的边界在闭包外，故障 ⇒ 闭包中断、不提交）。
+
+## 7. 外推不是读数
+
+**判据**：凡结论里出现"所以会……/将来会……/这会让它……"，先查那条路径本身——读它、读它的调用者、读它答不上来的地方。
+**外推是推理，不是读数；推理可以写进"我推测"，不能写进"实测"。**
+
+**反面例子**：B2 报告里写"库侧 `dead_value` 不查 sync 用户 ⇒ 将来那次事故的形态是库侧丢顺序"。**没查的是核的擦除路径**：
+`src/kernel/runtime/draft.cpp:2023` 的 `closeChainOver` 与 `:2026` 的 `spliceOrderEdgesOver` 在 `GraphDraft::eraseNode` 里就把链与顺序边交接掉了
+⇒ 顺序从来不会因为擦掉一个语句而丢，真正的差只是"那条语句的运行被删掉 vs 被保住"。
+**代价**：一句错的外推被当作结论转给了决策者，下一轮要花一整轮去撤。
+
+## 附：三条换手纪律
+
+- **早说 > 硬撑**：今天三条车道主动交回"接不上"，换来的是"可接续的树 + 核过的现场"，而不是半成品。
+- **交接要贴现场原文**：`git worktree list`、`status --porcelain`、`log -1`、`diffstat`；接手人省一轮。
+- **不空占格**：接不了就明说，格位释放给别人。
+
+## Number scope: every number in a criterion carries a predicate —— 旧页 `collab/number-scope.md`（55 行，下文原文照搬）
+一条判据单列：每个数字带谓词——它数了什么、谁的规则、哪棵树。
+
+
+A number is a reading only once you can say **what it counted, by whose rule, and
+on which tree**. Ask those three before you ask whether the number is small enough.
+
+## 1. The predicate comes before the count
+
+"Hit count is zero" is a count over a predicate. Measure the predicate first: if it
+names the wrong thing, the count can be exact and the criterion still wrong.
+Tonight "13 files, 102 size calls" was **12 files**; 102 was the occurrences of the
+word `ObjectHeader`, and the points that consume a size were **28 plus 1
+definition** -- of the 102, **21** were `sizeof(ObjectHeader)`, which say how big
+the header is and are not the thing to change.
+
+## 2. The same name is not the same thing
+
+`size()` is a header's size or a container's size. Decide by the **receiver's
+type**, not by the function's name. Tonight `git grep 'size()'` returned **1989**
+hits -- every container call in the tree; the set that matters is "the receiver is
+an `ObjectHeader*`", so "hits to zero" can never be met: the 79 calls in
+`src/kernel/runtime/draft.cpp` are not in it.
+
+## 3. Keep the instrument and its scope apart
+
+A plugin's reading, a `git` reading and a compiler reading are three scopes. When
+they disagree, suspect the scope before you suspect the other party. Tonight "33
+merged branches never deleted" against `git branch --merged origin/develop` =
+**44**: the plugin counts only `lane/` and `b/` and drops a protected list, while
+`git` also lists `docs*` and branches a worktree holds -- and git refuses to delete
+those. Both exact, of different sets.
+
+## 4. Two readings are one reading
+
+What you observed and what the criterion says will turn red are two readings;
+without both, nothing has been checked. Tonight a deleted plan was still named in
+`docs/test-plans.md`, so the string was there -- and `check-doc-links` exited 0,
+because that line is inside a fence and the checker blanks fences before it looks
+at links.
+
+## 5. A zero needs its reverse term
+
+Write "X changed" together with "Y must still be there"; a criterion that only
+counts down can be satisfied by deleting the thing it measures. Tonight **28**
+sites move to `payloadSize`, **30** container calls stay, and **21**
+`sizeof(ObjectHeader)` stay one for one -- without the last two the change cannot
+be told from a sweep that removed the question.
+
+## 6. A negative result is worth writing down
+
+A static screen produced **41** candidates, all false positives: `map`, `e` and
+`rewrite` are both exported and shadowed, so the screen cannot tell an export from
+a use. A clue is not a verdict; "I screened, they were false positives, because
+..." saves the next reader the same screen.
+
+**Before quoting a number: what did it count, by whose rule, on which tree?**
+
