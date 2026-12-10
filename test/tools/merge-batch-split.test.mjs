@@ -14,7 +14,7 @@
  * one bad one landed nothing at all -- the good lanes went back to their owners with the bad one.
  *
  * The fixture is the repository the tool pushes to, three lanes on one tip, and a stub host command
- * (`pwsh -File internal/tools/camel-remote.ps1 -Generate`, which is what the tool runs) that fails on
+ * (`pwsh -File internal/tools/camel-remote.ps1 -Generate`, which is what the tool runs, answered by a stub `pwsh`) that fails on
  * exactly the trees this file wants it to fail on:
  *
  *   the two-lane batch   `topic/good` + `topic/bad` -> the merged tree makes the host step fail, no lane
@@ -95,20 +95,32 @@ identity(maker)
 git(maker, ['remote', 'add', 'origin', remote])
 
 // The fixture's own host command: the tool runs `pwsh -File <seat>/internal/tools/camel-remote.ps1`
-// and reads only the exit code, so the file is a stub that judges the tree it is run in.
-write(
-    maker,
-    'internal/tools/camel-remote.ps1',
+// and reads only the exit code. A host may have no `pwsh`, so the `pwsh` this run puts first on the
+// tool's PATH is a stub that runs `host-command.mjs` in the directory it was started in (the seat),
+// and that script judges the tree it finds there. A failed regeneration leaves what it wrote behind:
+// an edited tracked file and an untracked one.
+const hostCommand = path.join(root, 'host-command.mjs')
+fs.writeFileSync(
+    hostCommand,
     [
-        '# The fixture\'s host half of the generated-file step: it fails on the trees this test wants.',
-        '# A failed regeneration leaves what it wrote behind: an edited tracked file and an untracked one.',
-        "function Fail-Leaving { Add-Content 'gen/host.txt' 'half regenerated'; Set-Content 'gen/leftover.txt' 'left behind'; Write-Error 'the generated file is stale on this tree'; exit 1 }",
-        "if (Test-Path 'src/solo.txt') { Fail-Leaving }",
-        "if ((Test-Path 'src/good.txt') -and (Test-Path 'src/bad.txt')) { Fail-Leaving }",
-        'exit 0',
+        "import fs from 'node:fs'",
+        'const fail = () => {',
+        "    fs.mkdirSync('gen', { recursive: true })",
+        "    fs.appendFileSync('gen/host.txt', 'half regenerated\\n')",
+        "    fs.writeFileSync('gen/leftover.txt', 'left behind\\n')",
+        "    console.error('the generated file is stale on this tree')",
+        '    process.exit(1)',
+        '}',
+        "if (fs.existsSync('src/solo.txt')) fail()",
+        "if (fs.existsSync('src/good.txt') && fs.existsSync('src/bad.txt')) fail()",
         '',
     ].join('\n'),
 )
+const stubDir = path.join(root, 'stub-bin')
+fs.mkdirSync(stubDir, { recursive: true })
+const runHostCommand = `node "${hostCommand}"`
+fs.writeFileSync(path.join(stubDir, 'pwsh.cmd'), `@echo off\r\n${runHostCommand}\r\n`)
+fs.writeFileSync(path.join(stubDir, 'pwsh'), `#!/bin/sh\nexec ${runHostCommand}\n`, { mode: 0o755 })
 // The push hook the repository enforces for real: the seat carries it, so the split's children push
 // through the same shape rules a batch does. Its work-panel check runs this seat's own reader.
 write(maker, 'scripts/work.mjs', 'process.exit(0);\n')
@@ -168,7 +180,7 @@ function run(lanes, extra = []) {
     const result = spawnSync(
         process.execPath,
         [tool, '--seat', seat, '--lanes', lanesFile, '--build', `node "${buildStub}"`, ...extra],
-        { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 },
+        { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, PATH: `${stubDir}${path.delimiter}${process.env.PATH}` } },
     )
     const out = `${result.stdout ?? ''}${result.stderr ?? ''}`
     const resultText = out.split('\n').find((one) => one.startsWith('MERGE_BATCH_RESULT '))

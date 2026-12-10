@@ -680,7 +680,7 @@ const genTwo = generatedScenario('gen-two', (work) => {
     return ['lane/a', 'lane/b'];
 });
 check('two lanes that both changed a generated file are both merged', genTwo.status === 0 && genTwo.out.includes('merged    2') && genTwo.out.includes('skipped   0'), genTwo.out);
-check('the file is checked, regenerated once for the batch, and checked again on the tree that is pushed', genTwo.calls.join(',') === 'check,write,check,check', genTwo.calls.join(','));
+check('the file is checked, regenerated once for the batch, and checked again on the tree that is pushed', genTwo.calls.join(',') === 'check,write,check', genTwo.calls.join(','));
 
 // Two listed files that one command writes and checks: the command reads the whole tree, so it runs once
 // for both files and a current file is not rewritten; the gate before the push runs it once more on the

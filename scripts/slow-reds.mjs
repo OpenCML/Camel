@@ -27,9 +27,9 @@
 // The table does not travel with the change that produced it: `--out` decides where it goes, and
 // the daily recipe writes it where that points.
 //
-// A row is a case that failed in the slow layer. `class` is the runner's own `red_reason`
-// (`assertion`, `exit`, `signal`, `timeout`), and `evidence` is its `first_failure` as written --
-// truncated only past 200 characters, because a truncated evidence line reads as a different defect.
+// A row is a case that failed in the slow layer. `class` is the runner's own `red_reason`, and
+// `evidence` is its `first_failure` as written -- truncated only past 200 characters, because a
+// truncated evidence line reads as a different defect.
 //
 // `family` groups the rows a single defect can explain:
 //
@@ -41,10 +41,12 @@
 //   * everything else is `isolated`: a plan with one failing case says nothing about a family until a
 //     second reading shows it again.
 //
-// The header is three lines and a column line, so the file can be read without this script:
+// The header is four lines and a column line, so the file can be read without this script:
 //
-//   # tree: merge of <branch sha> onto <integration sha> | <date> | host <hostname> | -Jobs 8 |
+//   # tree: merge of <branch sha> onto <integration sha> (or `tree <sha>, <mode>` when the reading
+//     has no base) | <date> | host <hostname> | -Jobs 8 |
 //     tier fast,slow | wall_ms <n> | run <run id> | build <release|debug|profile>
+//   # approved by: <dispatch id> (or `(not recorded)`)
 //   # <n> failed in this layer; class: assertion <n>, exit <n>, signal <n>, timeout <n>
 //   # family: <family> <n>, ...
 //   # plan	test	class	evidence	family	tier
@@ -53,13 +55,20 @@
 // new in this reading and not in the previous one: the entries the previous file did not name. The
 // first table has nothing to compare against and says so instead.
 //
-//   node scripts/slow-reds.mjs --from <summary.json> --previous <older table> --cards <card table>
+//   node scripts/slow-reds.mjs --from <summary.json> --previous <older table>
+//
+// A row's `class` and `evidence` are what `redClass` in `scripts/lib/promotion-cards.mjs` makes of the
+// run's row, the one function a promotion's red table is written with. The card that owns a case is
+// read the way a promotion reads it: the card table the reports directory holds at the tip the reading
+// measured (`HEAD` when that tip is not in this repository), judged by `cardsByCase` and
+// `knownByCardOf`, so a back end's copy of a case is answered by the card of its case.
 
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { cardsByCase, cardTableOn, knownByCardOf, redClass } from './lib/promotion-cards.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
@@ -109,7 +118,6 @@ function usage() {
         '  --worktree <dir> the tree the gate copies to the host (default: this repository)',
         '  --out <file>     the table; default internal/reports/<date>-slow-reds-<sha10>.tsv',
         '  --previous <file> the table to compare against; default the newest other slow-reds table',
-        '  --cards <file>   a plan\\ttest\\tcard table; rows whose case has a card name it',
         '  --host <name>    the build host\'s name, when it cannot be asked',
         '  --print          print the table instead of writing it',
         '',
@@ -134,7 +142,6 @@ function parseArgs(argv) {
             case '--worktree': args.worktree = next(); break
             case '--out': args.out = next(); break
             case '--previous': args.previous = next(); break
-            case '--cards': args.cards = next(); break
             case '--host': args.host = next(); break
             case '--print': args.print = true; break
             case '--help': case '-h': args.help = true; break
@@ -228,31 +235,36 @@ function gateConfig(worktree) {
     }
 }
 
-function cardsOf(file) {
-    const cards = new Map()
-    if (!file || !fs.existsSync(file)) return cards
-    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-        if (!line || line.startsWith('#')) continue
-        const [plan, test, card] = line.split('\t')
-        if (plan && test && card) cards.set(`${plan}\t${test}`, card)
+// The card table a promotion reads, at the tip this reading measured, judged the way a promotion
+// judges it.
+async function cardsOf(summary, worktree) {
+    const git = (args) => {
+        const r = spawnSync('git', ['-C', worktree, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+        return r.status === 0 ? r.stdout.replace(/\n+$/, '') : null
     }
-    return cards
+    const commit = (summary.reading_record || {}).commit
+    const rev = commit && git(['rev-parse', '--verify', '--quiet', `${commit}^{commit}`]) ? commit : 'HEAD'
+    const read = cardTableOn(git, rev, 'internal/reports')
+    const { isBackEndName } = await import('../test/tools/run-tests.mjs')
+    return { cardOfCase: cardsByCase(read.status === 'ok' ? read.rows : [], isBackEndName), isBackEndName }
 }
 
 function header(summary, rows, runFile, args, host, cards) {
     const record = summary.reading_record || {}
-    const tree = record.commit
-        ? `${record.mode || 'reading'} of ${shortSha(record.commit)} onto ${shortSha(record.base)}`
-        : `tree ${shortSha(record.tree)}`
+    const treeSha = record.commit || record.tree
+    const tree = record.base && record.mode === 'merge'
+        ? `merge of ${shortSha(record.commit)} onto ${shortSha(record.base)}`
+        : `tree ${shortSha(treeSha)}, ${record.mode || 'unknown mode'}`
     const lines = []
     lines.push(
         `# tree: ${tree} | ${dateOf(summary)} | host ${host} | -Jobs ${summary.jobs} | ` +
         `tier ${summary.tier} | wall_ms ${Math.round(summary.wall_ms)} | ` +
         `run ${runIdOf(runFile) || '(unnamed)'} | build ${summary.build}`)
+    lines.push(`# approved by: ${summary.approved_by || '(not recorded)'}`)
     lines.push(`# ${rows.length} failed in this layer; class: ` +
         countBy(rows, 'class').map(([k, n]) => `${k} ${n}`).join(', '))
     lines.push('# family: ' + countBy(rows, 'family').map(([k, n]) => `${k} ${n}`).join(', '))
-    if (cards.size === 0) lines.push('# (no card table: rows are unowned until a card is opened per family)')
+    if (cards.cardOfCase.size === 0) lines.push('# (no card table: rows are unowned until a card is opened per family)')
     lines.push('# plan\ttest\tclass\tevidence\tfamily\ttier')
     return lines
 }
@@ -292,9 +304,11 @@ function render(summary, rows, runFile, args, host, cards, previousFile) {
     }
     const known = new Set(prev.map((p) => `${p.plan}\t${p.test}`))
     const fresh = rows.filter((r) => !known.has(`${r.plan}\t${r.test}`))
+    const owned = new Map(knownByCardOf(fresh.map((r) => `${r.plan}\t${r.test}`), cards.cardOfCase, cards.isBackEndName)
+        .knownByCard.map((k) => [k.case, k.card]))
     out.push(`# new since ${path.basename(previousFile)}: ${fresh.length} of ${rows.length}`)
     for (const r of fresh) {
-        out.push(['# new', r.plan, r.test, r.class, r.evidence, r.family, cards.get(`${r.plan}\t${r.test}`) || '-'].join('\t'))
+        out.push(['# new', r.plan, r.test, r.class, r.evidence, r.family, owned.get(`${r.plan} ${r.test}`) || '-'].join('\t'))
     }
     return out.join('\n') + '\n'
 }
@@ -332,7 +346,7 @@ function runGate(args) {
     return file
 }
 
-function main() {
+async function main() {
     const args = parseArgs(process.argv.slice(2))
     if (args.help) {
         console.log(usage())
@@ -346,7 +360,7 @@ function main() {
     if (rows.length === 0 && summary.tier !== 'fast,slow') {
         console.error(`[slow-reds] warning: tier is "${summary.tier}", so this reading did not select the slow layer`)
     }
-    const cards = cardsOf(args.cards)
+    const cards = await cardsOf(summary, worktree)
     const host = hostName(args, gateConfig(worktree).sshHost)
     const record = summary.reading_record || {}
     const sha = shortSha(record.base || record.tree || record.commit)
@@ -381,7 +395,7 @@ function main() {
 }
 
 try {
-    process.exitCode = main()
+    process.exitCode = await main()
 } catch (error) {
     console.error(`[slow-reds] ${error.message}`)
     process.exitCode = 2

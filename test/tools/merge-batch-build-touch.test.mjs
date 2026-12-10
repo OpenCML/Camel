@@ -93,6 +93,8 @@ write(
 )
 write(maker, 'scripts/build.js', "import { stamp } from './common.js'\nprocess.stdout.write(`${stamp}\\n`)\n")
 write(maker, 'scripts/common.js', "export const stamp = 'a build'\n")
+write(maker, 'scripts/collect-out.js', 'export const collected = 1\n')
+write(maker, 'scripts/diagnostics-catalog.mjs', 'export const catalog = 1\n')
 write(maker, 'scripts/generated-files.json', JSON.stringify({ generated: [] }, null, 4) + '\n')
 write(maker, '.gitignore', 'test/results/\n')
 write(maker, 'internal/reports/2026-12-01-promotion-1.record.json', JSON.stringify({ pushed_develop_sha: '0000000000000000000000000000000000000001' }) + '\n')
