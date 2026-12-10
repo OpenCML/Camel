@@ -3234,8 +3234,8 @@ d6d6c4db8a89e165 ok test/cases/format/type_params.cml
 405fb95f0be554a9 ok test/cases/format/when_clause.cml
 ac1d78723320e567 ok test/cases/format/wrap_wide_func.cml
 e0b83ebff964287c ok test/cases/format/wrap_wide_rule.cml
-b1805e09c46577fa ok test/cases/format/tags/tag_above_doc_comment.cml
-616b8a393a8e16da ok test/cases/format/tags/tag_below_doc_comment.cml
+df70bcd35167a66a ok test/cases/format/tags/tag_above_doc_comment.cml
+8b567c499f9913e5 ok test/cases/format/tags/tag_below_doc_comment.cml
 95e5b89b65d1a0f4 ok test/cases/gpu/nofallback/branch.cml
 270daf21f90ea329 ok test/cases/gpu/nofallback/cpu_escape.cml
 224bc34105b9a142 ok test/cases/gpu/nofallback/grad_dynamic.cml

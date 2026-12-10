@@ -1,4 +1,4 @@
-#op(':op/add_l')
+#op('std:op/add_l')
 func add_kernel(a: int, b: int) => int
 
 #impl(add_kernel)
@@ -13,7 +13,7 @@ export func add(a: int, b: int) => int {
     return a - (0 - b)
 }
 
-#op(':op/sub_l')
+#op('std:op/sub_l')
 func sub_kernel(a: int, b: int) => int
 
 #impl(sub_kernel)
