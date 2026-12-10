@@ -481,14 +481,16 @@
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Clean
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -NoBuild `
 #        -RunCamel 'test/cases/foo.cml std::jgir canonical=true'
+#   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -NoBuild -RunCamel 'inspect --facts'
 #
-# `-RunCamel '<file.cml> <pass and arguments...>'` is a read-only look at what the host's `camel`
-# prints for one invocation. It uses the same sync, the same build (or, with `-NoBuild`, the same guarded
-# install), the same checkout lock, build slot and test slot as a `-Plan` run, and then starts
-# `out/<tag>/bin/camel <file.cml> <words...>` once, from the root of the host's tree. The file is a
-# `.cml` path inside the repository (an absolute path or a `..` part is refused before anything is sent);
-# the words after it are split on white space and given to camel as its arguments, one each, with no shell
-# in between. stdout, stderr and the exit code come back and are printed, and are written to
+# `-RunCamel '<words...>'` is a read-only look at what the host's `camel` prints for one invocation. It
+# uses the same sync, the same build (or, with `-NoBuild`, the same guarded install), the same checkout
+# lock, build slot and test slot as a `-Plan` run, and then starts `out/<tag>/bin/camel <words...>` once,
+# from the root of the host's tree. The words are split on white space and given to camel as its
+# arguments, one each, with no shell in between. A word that looks like a path (it has a `/` or `\`, or
+# ends in `.cml`) must be a relative path to something in the tree (an absolute path, `~` or a `..` part
+# is refused before anything is sent); any other word (a subcommand, `key=value`, `--flag`, a pass name)
+# goes through as written. stdout, stderr and the exit code come back and are printed, and are written to
 # `test/results/fetched/<run>/run.stdout`, `run.stderr` and `run.exit`. The invocation is bounded by
 # `-RunCamelTimeoutSeconds` (300 by default); one that is ended by it prints a line saying so, and the
 # exit file holds timeout's code (124). It takes no part in the verdict: it writes no test record, the run's
@@ -1092,9 +1094,11 @@ if ($RunCamel -ne '') {
         Write-Host "[camel-remote] $($_.Exception.Message); nothing was pushed or transferred"
         exit 2
     }
-    if (-not (Test-Path -LiteralPath (Join-Path $Path ($runRequest.File -replace '/', '\')) -PathType Leaf)) {
-        Write-Host "[camel-remote] -RunCamel: this tree has no file '$($runRequest.File)'; nothing was pushed or transferred"
-        exit 2
+    foreach ($runPath in @($runRequest.Paths)) {
+        if (-not (Test-Path -LiteralPath (Join-Path $Path ($runPath -replace '/', '\')))) {
+            Write-Host "[camel-remote] -RunCamel: this tree has no file '$runPath'; nothing was pushed or transferred"
+            exit 2
+        }
     }
 }
 # The generated files a host run may produce: the entries of `scripts/generated-files.json` marked

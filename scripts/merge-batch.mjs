@@ -1760,17 +1760,27 @@ function main() {
     // A lane given as <branch>@<commit> is merged at that commit: the reading was taken there, and a
     // lane that went on committing after it was queued would otherwise bring commits nobody read.
     // The commit must still be on the branch, so a pin cannot name work the lane has dropped.
+    // A lane named by its bare branch name is that branch as the remote has it: the seat fetched the
+    // remote just above, and a local branch of the same name is whatever the seat last checked out,
+    // which can be days behind. A name that is already a full ref or a remote-tracking ref is taken
+    // as given; a name the remote does not have falls back to the local branch.
+    const branchRef = (branch) => {
+        const remoteRef = `refs/remotes/${args.remote}/${branch}`
+        return git(['rev-parse', '--verify', '--quiet', `${remoteRef}^{commit}`], { allowFailure: true }).code === 0 ? remoteRef : branch
+    }
     const resolved = args.lanes.map((lane) => {
-        const target = lane.pin ?? lane.branch
+        const ref = branchRef(lane.branch)
+        const target = lane.pin ?? ref
         const found = git(['rev-parse', '--verify', '--quiet', `${target}^{commit}`], { allowFailure: true })
         if (found.code !== 0) return { lane, sha: null }
         if (lane.pin) {
-            const onBranch = git(['merge-base', '--is-ancestor', found.out, `${lane.branch}^{commit}`], { allowFailure: true })
+            const onBranch = git(['merge-base', '--is-ancestor', found.out, `${ref}^{commit}`], { allowFailure: true })
             if (onBranch.code !== 0) {
-                skipped.push({ branch: lane.branch, reason: `${lane.pin} is not on the branch` })
+                const refTip = git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { allowFailure: true })
+                skipped.push({ branch: lane.branch, reason: `${lane.pin} is not on ${ref}${refTip.code === 0 ? ` (at ${refTip.out.slice(0, 12)})` : ''}` })
                 return { lane, sha: undefined }
             }
-            const tip = git(['rev-parse', `${lane.branch}^{commit}`]).out
+            const tip = git(['rev-parse', `${ref}^{commit}`]).out
             if (tip !== found.out) {
                 const ahead = git(['rev-list', '--count', `${found.out}..${tip}`]).out
                 process.stdout.write(`merge-batch: ${lane.branch} is merged at ${found.out.slice(0, 12)}, ${ahead} commit(s) before its tip\n`)
