@@ -39,6 +39,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scanDirs, PARTS } from './lib/source-roots.mjs'
+import { printGuardCount } from './lib/guard-count.mjs'
 
 const NAME = 'check-layer-includes'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -203,7 +204,7 @@ function main(argv) {
             `${total} project include(s) read, ${unresolved} resolved to no project file, ` +
             `${files} source file(s) scanned`,
     )
-    console.log(`guard-count: ${NAME} ${edges.length}`)
+    printGuardCount(NAME, edges.length)
     if (enforce && edges.length > 0) {
         console.error(`${NAME}: a file includes a layer above its own (architecture, sections 3 and 7)`)
         return 1

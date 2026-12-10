@@ -38,6 +38,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseOptions } from './lib/args.mjs'
 import { fileURLToPath } from 'node:url'
+import { printGuardCount } from './lib/guard-count.mjs'
 
 const NAME = 'check-child-process-imports'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -174,7 +175,7 @@ function main(argv) {
             'scripts/lib/child-process.mjs, in ' +
             `${new Set(findings.map((found) => shown(found.file))).size} file(s) of ${scanned.length} file(s) scanned`,
     )
-    console.log(`guard-count: ${NAME} ${count}`)
+    printGuardCount(NAME, count)
     if (enforce && count > 0) {
         console.error(
             `${NAME}: a script starts its children through ${MODULE} itself, so the hidden window ` +

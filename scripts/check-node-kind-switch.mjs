@@ -89,6 +89,7 @@ import { fileURLToPath } from 'node:url'
 import { loadOwnership, TABLE_PATH } from './lib/home-ownership.mjs'
 import { includeDirsOf, mayHoldSwitch, repoIncludes, unitTouchedBy } from './lib/kind-prefilter.mjs'
 import { resolveChangedBase } from './lib/changed-base.mjs'
+import { printGuardCount } from './lib/guard-count.mjs'
 
 const NAME = 'check-node-kind-switch'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -927,11 +928,11 @@ if (asJson) {
         // own: the baseline's `guard-count:` is the whole tree's, and a changed reading prints no
         // `guard-count:` line at all -- a caller that read one would take it for the tree's number.
         if (touched === null) {
-            console.log(`guard-count: ${NAME} ${totals.arms}`)
-            console.log(`guard-count-raw: ${NAME} ${rawTotals.arms}`)
+            printGuardCount(NAME, totals.arms)
+            printGuardCount(NAME, rawTotals.arms, 'guard-count-raw')
         } else {
-            console.log(`guard-count-changed: ${NAME} ${totals.arms}`)
-            console.log(`guard-count-changed-raw: ${NAME} ${rawTotals.arms}`)
+            printGuardCount(NAME, totals.arms, 'guard-count-changed')
+            printGuardCount(NAME, rawTotals.arms, 'guard-count-changed-raw')
         }
     }
 }

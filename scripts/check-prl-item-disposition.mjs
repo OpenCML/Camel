@@ -39,6 +39,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseOptions } from './lib/args.mjs'
 import { fileURLToPath } from 'node:url'
+import { printGuardCount } from './lib/guard-count.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..')
@@ -303,7 +304,7 @@ function main() {
             `  ${kind}: no answer -- its case body names none of \`region.leave()\`, \`region.safepoint(\`, \`item.leaveAfter\``,
         )
     }
-    console.log(`guard-count: ${NAME} ${missing.length}`)
+    printGuardCount(NAME, missing.length)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()

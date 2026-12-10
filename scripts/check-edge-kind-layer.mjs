@@ -82,6 +82,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scanDirs, PARTS } from './lib/source-roots.mjs'
 import { parseOptions } from './lib/args.mjs'
+import { printGuardCount } from './lib/guard-count.mjs'
 
 const NAME = 'check-edge-kind-layer'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -308,7 +309,7 @@ console.log(
     `${NAME}: home is ${homeTrees.concat(home, impls).join(', ')} ` +
         '(derived from the declaration; see the file comment)',
 )
-console.log(`guard-count: ${NAME} ${findings.length}`)
+printGuardCount(NAME, findings.length)
 if (findings.length === 0) {
     console.log(`${NAME}: every edge kind is enumerated inside the semantic layer`)
 }

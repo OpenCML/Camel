@@ -45,6 +45,7 @@ import path from 'node:path'
 import { execFileSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { isRunnerOutput } from '../test/tools/runner-output.mjs'
+import { printGuardCount } from './lib/guard-count.mjs'
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..')
@@ -964,7 +965,7 @@ function main(argv) {
         console.log(
             `headers: every one of ${members.length} member files carries the two-line header (${summary(byKind)})`
         )
-        console.log(`guard-count: headers 0`)
+        printGuardCount('headers', 0)
         return
     }
     if (wrong.length) {
@@ -980,7 +981,7 @@ function main(argv) {
     // carries it in the shape the gate and `scripts/guards.mjs` parse.
     const debt = wrong.length + undecided.length
     console.log(`headers: ${debt} file(s) the rule cannot pass (${wrong.length} not canonical, ${undecided.length} undecided)`)
-    console.log(`guard-count: headers ${debt}`)
+    printGuardCount('headers', debt)
     process.exit(1)
 }
 
