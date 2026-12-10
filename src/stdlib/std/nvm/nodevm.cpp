@@ -605,8 +605,21 @@ loop_start: {
     resumedLoop            = camel::execute::kNoLoop;
 
     // The position is the walk's, not this round's: a walk that stops after a node leaves it where
-    // it stopped, and the round it runs next starts there.
-    for (walk.position = 0; walk.position < nodesSize; ++walk.position) {
+    // it stopped, and the round it runs next starts there. A walk no round has started begins at
+    // its first node -- `call` fills one, and the tail call below points this one at another graph,
+    // which it enters the same way.
+    if (!walk.started) {
+        walk.started = true;
+        walk.position = 0;
+    }
+    GUARD(
+        walk.position <= nodesSize,
+        std::format(
+            "A walk of graph '{}' goes on at node {} of {}, which the graph does not have.",
+            currRuntimeGraph->name(),
+            walk.position,
+            nodesSize));
+    for (; walk.position < nodesSize; ++walk.position) {
         const size_t i                     = walk.position;
         const camel::runtime::ExecNode &en = currRecords[i];
         const gc_node_ref_t nodeRef        = en.ref;
@@ -900,6 +913,9 @@ loop_start: {
                         tailHigh,
                         layout,
                         argSlots);
+                    // The callee's graph is entered at its own first node: the position is the
+                    // walk's, and this walk is leaving the graph it had reached in the middle of.
+                    walk.position = 0;
                     goto loop_start;
                 }
 

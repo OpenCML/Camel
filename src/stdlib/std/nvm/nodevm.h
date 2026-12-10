@@ -63,6 +63,10 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
 
         /// The position in `nodes` the walk runs next: where a suspended walk goes on.
         size_t position = 0;
+        /// Whether a round of `run` has started this walk. A walk `call` fills has not, and its
+        /// position is its first node; a walk a round stopped in the middle of has, and the round
+        /// after it goes on from `position` instead of running the graph again from its start.
+        bool started = false;
         /// The innermost branch the walk is inside: where its arms start and end, and where a taken
         /// arm's end skips to. `kNoPosition` when the walk is in none.
         size_t tillPos = kNoPosition, skipPos = kNoPosition, mergePos = kNoPosition;
