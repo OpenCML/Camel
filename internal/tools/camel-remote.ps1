@@ -883,6 +883,54 @@ slot_say_priority() {   # the one line a waiting run prints about it
 }
 '@
 
+# --- what the host side says while it waits ---------------------------------------
+# Every wait in the generated script (the checkout's lock, a build or a test slot, the host's git fetch
+# and checkout, the search for an install) says what it waits for and where, once a minute that it
+# still waits and for how long, and how long the wait took when it ended. The minute line is a
+# background subshell that closes the lock descriptors (6 to 9: a child that held one would keep the
+# lock after its holder was gone), counts in one-second steps so it is gone within a second of its
+# parent, and is ended by `wait_notice_end` / `wait_notice_stop`. It changes no wait and adds no
+# timeout. `CAMEL_WAIT_NOTICE_SECONDS` is the period (60) and exists so a test need not wait a minute.
+# One single-quoted here-string, like the fragment above: the shell that runs is this text.
+$waitNoticeSh = @'
+wait_notice_stop() {   # end the minute line of the wait in progress, if any
+    if [ -n "${wait_notice_pid:-}" ]; then
+        kill "$wait_notice_pid" 2>/dev/null
+        wait "$wait_notice_pid" 2>/dev/null
+        wait_notice_pid=
+    fi
+}
+wait_notice_seconds() {   # whole seconds since the wait in progress began
+    echo $(( $(date +%s) - ${wait_notice_started:-$(date +%s)} ))
+}
+wait_notice_begin() {   # wait_notice_begin <what> <where>: say what is waited for, then once a minute
+    wait_notice_stop
+    wait_notice_what=$1
+    wait_notice_started=$(date +%s)
+    echo "[camel-remote] waiting for $1 ($2)"
+    (
+        beat_parent=$$
+        beat_what=$1
+        beat_started=$wait_notice_started
+        beat_last=$beat_started
+        while :; do
+            sleep 1
+            kill -0 "$beat_parent" 2>/dev/null || exit 0
+            beat_now=$(date +%s)
+            if [ $(( beat_now - beat_last )) -ge "${CAMEL_WAIT_NOTICE_SECONDS:-60}" ]; then
+                echo "[camel-remote] still waiting for $beat_what: $(( beat_now - beat_started )) s"
+                beat_last=$beat_now
+            fi
+        done
+    ) 6>&- 7>&- 8>&- 9>&- &
+    wait_notice_pid=$!
+}
+wait_notice_end() {   # the wait is over: end the minute line and say how long it took
+    wait_notice_stop
+    echo "[camel-remote] waited $(wait_notice_seconds) s for $wait_notice_what"
+}
+'@
+
 # --- the build configuration ---------------------------------------------------
 # `-Build` names the configuration by the name the build commands use (release | debug | profile)
 # and `-Config` by the CMake name (Release | Debug | RelWithDebInfo). One is derived from the other:
@@ -926,6 +974,9 @@ Write-Host ("[camel-remote] build configuration: {0} (-Build {1})" -f $Config, $
 # The moments of the staging push, recorded while the push runs. Its own file for the same reason, and
 # the same self-check rule: `camel-staging-push-phases.test.ps1` reads it with no host and no build.
 . (Join-Path $PSScriptRoot 'camel-staging-push-phases.ps1')
+# What a run says while a step blocks: what it waits for, where, once a minute, and how long it took.
+# Its own file for the same reason: `camel-wait-notice.test.ps1` drives it with no host and no build.
+. (Join-Path $PSScriptRoot 'camel-wait-notice.ps1')
 # The switches this reading stands on, printed beside the configuration for the same reason: a reading
 # is compared with another reading of the same command line, and a header that names only the build
 # leaves the tier, the back ends and the target to be remembered. A switch the caller did not name
@@ -3439,7 +3490,12 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
     $pushGate = Enter-CamelPushGate
     Add-StagingPushPhase -Record $pushPhases -Phase 'gate'
     try {
-        Sync-StagingIntegration -Path $Path -SshHost $sshHost -Bare $bare -Name $name
+        $syncWait = Start-CamelWait -What "the staging sync (git ls-remote, fetch and push to $sshHost`:$bare)" -Where "ref refs/heads/integration on $sshHost`:$bare"
+        try {
+            Sync-StagingIntegration -Path $Path -SshHost $sshHost -Bare $bare -Name $name
+        } finally {
+            Stop-CamelWait $syncWait
+        }
         Add-PhaseMark 'push'
         # The push is the one step that fails transiently on a busy bench: the staging repository's own
         # housekeeping takes the lock a receive-pack needs, and a push that arrives inside that window dies
@@ -3448,6 +3504,7 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
         # passed on a second try is a red turned green, which no runner may do behind the reader's back.
         $pushAttempts = @()
         $pushExit = 0
+        $pushWait = Start-CamelWait -What "the staging push (git push to $sshHost`:$bare)" -Where "ref $scratchRef on $sshHost`:$bare, phases in $($pushPhases.Path)"
         for ($pushTry = 1; $pushTry -le 2; $pushTry++) {
             $pushArguments = @('push', '--quiet', '--force')
             if ($TracePhases) { $pushArguments += '--progress' }
@@ -3480,6 +3537,7 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
                 Start-Sleep -Seconds 5
             }
         }
+        Stop-CamelWait $pushWait
         $pushProgress = ''
         if ($TracePhases -and $pushExit -eq 0) {
             $pushProgressLine = @($pushAttempts[-1].Output | Where-Object { "$_" -match 'Writing objects' } | Select-Object -Last 1)
@@ -3885,6 +3943,7 @@ slot_dir="`${CAMEL_SLOT_DIR:-`$HOME/camel-slots}"
 reserved_slot='$reservedFlag'
 mkdir -p "`$slot_dir" 2>/dev/null || true
 $slotPrioritySh
+$waitNoticeSh
 slot_first=1
 [ "`$reserved_slot" = 1 ] && slot_first=0
 # The mark is placed before the first poll (see `slot_priority_mark`): the plan child is its own
@@ -3898,6 +3957,7 @@ while :; do
         while [ "`$slot_try" -le 2 ]; do
             exec 9>"`$slot_dir/test-`$slot_try.lock"
             if flock -n 9; then
+                [ -n "`${wait_notice_pid:-}" ] && wait_notice_end
                 CAMEL_SLOT_INDEX=`$slot_try
                 export CAMEL_SLOT_KIND=test CAMEL_SLOT_INDEX CAMEL_SLOT_HELD=1
                 # The scratch follows the test slot, not the lane: the runner's own directories are
@@ -3926,7 +3986,8 @@ while :; do
         slot_say_priority
     fi
     [ "`$slot_taken" = 1 ] && break
-    echo "[camel-remote] waiting for a free test slot: every slot this run may take is held"
+    # Said when the wait begins and once a minute after: every slot this run may take is held.
+    [ -n "`${wait_notice_pid:-}" ] || wait_notice_begin 'a free test slot' "`$slot_dir/test-<n>.lock, every slot this run may take is held"
     sleep 5
 done
 trap 'slot_priority_clear; echo "[camel-remote] test slot returned"; exec 9>&-' EXIT
@@ -5210,6 +5271,7 @@ backfill_records() {
     $remoteScript = @"
 set -u
 $slotPrioritySh
+$waitNoticeSh
 orphan_dir="`$HOME/$($cfg.hostWorkRoot)/.remote-runs"
 $orphanGuard
 # Where this run's output lives on this host, said before anything else runs. If the workstation side
@@ -5344,10 +5406,12 @@ if ! flock -n 6; then
         exit 4
     fi
     echo "[camel-remote] this checkout is held; waiting for it (-QueueOnTreeLock, at most $SlotWaitSeconds s): `$(tree_busy_note)"
+    wait_notice_begin "the checkout lock of $name" "`$tree_lock, at most $SlotWaitSeconds s"
     tree_waited=0
     while ! flock -n 6; do
         if [ "`$tree_waited" -ge '$SlotWaitSeconds' ]; then
-            echo "[camel-remote] no slot on this checkout within $SlotWaitSeconds s (-SlotWaitSeconds): the lock `$tree_lock is held by: `$(tree_busy_note)"
+            wait_notice_stop
+            echo "[camel-remote] no slot on this checkout within $SlotWaitSeconds s (-SlotWaitSeconds): stopped at the checkout lock, waiting for the lock file `$tree_lock for `$(wait_notice_seconds) s; it is held by: `$(tree_busy_note)"
             echo "HOST_LOCK_HOLDER=`$(tree_holder)"
         echo "HOST_LOCK_HOLDERS=`$(tree_lock_holders)"
             echo "HOST_CHECKOUT_WAIT_MS=`$(( (`$(date +%s%N) - tree_wait_started_ns) / 1000000 ))"
@@ -5357,19 +5421,14 @@ if ! flock -n 6; then
         fi
         sleep 5
         tree_waited=`$((tree_waited + 5))
-        if [ `$((tree_waited % 60)) -eq 0 ]; then
-            echo "[camel-remote] still waiting for this checkout (`$tree_waited s of at most $SlotWaitSeconds): `$(tree_busy_note)"
-        fi
     done
+    wait_notice_end
 fi
 printf 'host=%s pid=%s since=%s run=%s cmd=%s\n' "`$(uname -n)" "`$`$" "`$(date -u +%Y-%m-%dT%H:%M:%SZ)" '$($run.runId)' "`$(tr '\0' ' ' < "/proc/`$`$/cmdline" | cut -c1-240)" > "`$tree_lock"
 tree_wait_ms=`$(( (`$(date +%s%N) - tree_wait_started_ns) / 1000000 ))
 # The local side takes this wait out of the transfer it reports: the clock it reads transfer by runs
 # from the start to the sync marker, and this wait sits inside that span.
 echo "HOST_CHECKOUT_WAIT_MS=`$tree_wait_ms"
-if [ `$tree_wait_ms -gt 5000 ]; then
-    echo "[camel-remote] waited `$(awk "BEGIN{printf \"%.1f\", `$tree_wait_ms/1000}") s for this checkout"
-fi
 phase_mark lock
 C=`$HOME/$($cfg.hostClangEnv)
 V=`$HOME/$($cfg.hostBuildEnv)
@@ -5475,14 +5534,22 @@ else
     # It is neither: nothing was built and nothing was planned. Git's own first line goes out first,
     # then one line saying what failed and that it is the checkout update, then git's rest verbatim;
     # the exit is 8, its own class (2 stays "the worktree, the push or the transfer failed").
-    if ! fetch_out=`$(git fetch -q origin 2>&1 && git fetch -q origin "+${scratchRef}:${scratchRef}" 2>&1); then
+    wait_notice_begin "the host checkout's git fetch" "`$R, remote origin = the staging repository, ref ${scratchRef}"
+    fetch_failed=''
+    fetch_out=`$(git fetch -q origin 2>&1 && git fetch -q origin "+${scratchRef}:${scratchRef}" 2>&1) || fetch_failed=1
+    wait_notice_end
+    if [ -n "`$fetch_failed" ]; then
         echo "[camel-remote] `$(printf '%s\n' "`$fetch_out" | head -n 1)"
         echo "[camel-remote] the host checkout could not be updated: git fetch failed in `$R -- this is the checkout update, not the build and not the lane's change; nothing was built or planned. A stale refs/remotes/origin entry (a branch renamed from tmp/<leaf> to tmp-<leaf>) is the usual cause: run -Clean and re-run"
         printf '%s\n' "`$fetch_out" | sed 's/^/[camel-remote]   /'
         exit 8
     fi
     phase_mark fetch
-    if ! checkout_out=`$(git checkout -q -f -B '$branch' '$scratchRef' 2>&1); then
+    wait_notice_begin "the host checkout's git checkout" "`$R, branch '$branch' at ${scratchRef}, index lock `$R/.git/index.lock"
+    checkout_failed=''
+    checkout_out=`$(git checkout -q -f -B '$branch' '$scratchRef' 2>&1) || checkout_failed=1
+    wait_notice_end
+    if [ -n "`$checkout_failed" ]; then
         echo "[camel-remote] `$(printf '%s\n' "`$checkout_out" | head -n 1)"
         echo "[camel-remote] the host checkout could not be updated: the forced checkout of '$branch' failed in `$R -- this is the checkout update, not the build and not the lane's change; nothing was built or planned. Run -Clean and re-run"
         printf '%s\n' "`$checkout_out" | sed 's/^/[camel-remote]   /'
@@ -5703,8 +5770,9 @@ take_slot() {   # take_slot <kind> <fd>: hold one slot of that kind, waiting for
         if slot_may_take; then
             i=`$first
             while [ "`$i" -le 2 ]; do
-                open_slot_fd "`$slot_fd" "`$slot_dir/`$slot_kind-`$i.lock" || return 1
+                open_slot_fd "`$slot_fd" "`$slot_dir/`$slot_kind-`$i.lock" || { wait_notice_stop; return 1; }
                 if flock -n "`$slot_fd"; then
+                    [ -n "`${wait_notice_pid:-}" ] && wait_notice_end
                     echo "[camel-remote] `$slot_kind slot `$i"
                     slot_priority_clear
                     if [ "`$slot_kind" = build ]; then
@@ -5720,7 +5788,8 @@ take_slot() {   # take_slot <kind> <fd>: hold one slot of that kind, waiting for
         else
             slot_say_priority
         fi
-        echo "[camel-remote] waiting for a free `$slot_kind slot: every slot this run may take is held"
+        # Said when the wait begins and once a minute after (`wait_notice_begin`).
+        [ -n "`${wait_notice_pid:-}" ] || wait_notice_begin "a free `$slot_kind slot" "`$slot_dir/`$slot_kind-<n>.lock, every slot this run may take is held"
         sleep 5
     done
 }
@@ -5795,6 +5864,7 @@ if [ '$NoBuild' = 'True' ]; then
     # (`~/<workroot>/.slots/build-<slot>/out/<tag>`), so that is a third place to look beside this
     # tree's own `out/<tag>` and the checkouts' -- and the search has to cover it, or a lane asking
     # for the install the last build in its slot wrote would be told there is none.
+    wait_notice_begin "the install search for out/$verifyTag" "this tree's out/$verifyTag, the other checkouts' under `$HOME/camel-work, the slot trees' under `$HOME/camel-work/.slots; each candidate is checked with build-info.js"
     for cand in "out/$verifyTag" "`$HOME/camel-work"/*/out/"$verifyTag" "`$HOME/camel-work/.slots"/build-*/out/"$verifyTag"; do
         cand_real=`$(cd "`$cand" 2>/dev/null && pwd -P)
         # This tree's own out/<tag> under its absolute name is the same candidate, not a second one.
@@ -5833,6 +5903,7 @@ if [ '$NoBuild' = 'True' ]; then
         install_searched="`$install_searched`$cand: built from other sources -- `$cand_reason
 "
     done
+    wait_notice_end
     if [ -z "`$install_found" ]; then
         echo "[camel-remote] -NoBuild refused: no install of these sources was found, so this run has nothing to read. The paths searched, in this order:"
         printf '%s' "`$install_searched" | sed 's/^/[camel-remote]   /'
@@ -6552,7 +6623,9 @@ exit `$code
     # directory is created by scp and no separate mkdir round trip is needed. (Piping a tar through
     # the PowerShell pipeline would risk re-encoding it; scp keeps the bytes.)
     Add-PhaseMark 'prep'
+    $scpWait = Start-CamelWait -What "the copy of the run's scratch directory to the host (scp)" -Where "$scratch -> ${sshHost}:$remoteScratch"
     $scpOutput = & $scpExe -q -r $scratch "${sshHost}:$remoteScratch" 2>&1
+    Stop-CamelWait $scpWait
     if ($LASTEXITCODE -ne 0) {
         Write-Host "[camel-remote] scp failed: $scpOutput"
         exit 2
@@ -7329,6 +7402,13 @@ exit `$code
     # tell them apart on its own.
     $silentStage = 'the plan'
     $draining = $false
+    # The host's output is what this loop waits for, and a run that is queued on the host, building or
+    # inside one case prints nothing for minutes. It says what it waits for, then once a minute how long
+    # the host has been silent and which stage spoke last, and how long the whole stream took.
+    $streamWhat = "the host run's output (ssh $sshHost, bash $remoteScratch/run.sh)"
+    Write-Host "[camel-remote] waiting for $streamWhat (run $($run.runId); the host's own waits are named by the host)"
+    $streamClock = [Diagnostics.Stopwatch]::StartNew()
+    $streamNextBeat = 60
     # A `-Cancel` elsewhere asks this run to stop by leaving a file named for this run's id under
     # `cancel-requests/` in stateDir. The request is read here, in the loop that already waits on the
     # stream: the run then ends this side itself, says `state=cancelled` and exits 10, so the caller
@@ -7368,7 +7448,12 @@ exit `$code
             $arrived = $true
             Write-Host $line
         }
-        if ($arrived) { $lastStreamData = Get-Date }
+        if ($arrived) { $lastStreamData = Get-Date; $streamNextBeat = 60 }
+        $streamSilent = ((Get-Date) - $lastStreamData).TotalSeconds
+        if ($streamSilent -ge $streamNextBeat) {
+            Write-Host ("[camel-remote] still waiting for {0}: {1} s since its last line, last stage seen: {2}" -f $streamWhat, [int]$streamSilent, $silentStage)
+            $streamNextBeat += 60
+        }
         if ($null -ne $streamExit) { break }
         if ($streamProc.HasExited) {
             # One more pass takes whatever it wrote on its way out; the pass after that finds
@@ -7396,6 +7481,7 @@ exit `$code
         Start-Sleep -Milliseconds 150
     }
 
+    Write-Host ("[camel-remote] waited {0} s for {1}" -f [int]$streamClock.Elapsed.TotalSeconds, $streamWhat)
     if ($cancelRequested) {
         # The request was read and this side of the stream is already ended. The code is the cancel's
         # own: not the cut session's, and not a red build's -- a cancelled run is not a failed run.

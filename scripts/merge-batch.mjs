@@ -60,15 +60,20 @@
  *      written down: a merge is a tree that builds and a batch that lands whole, and what the pre-push
  *      hook asks it for is a build record (`camel-built/<sha>`), not a `Lane-Reading` line.
  *      When the push is refused because integration moved during the build, the tool fetches it and
- *      sorts what arrived with `arrivalClass` (`scripts/lib/reading-scope.mjs`). An arrival that
- *      reaches the build stands as before: the push is refused (exit 3), nothing is pushed, run the
- *      batch again from the new tip. Any other arrival -- pages, internal records, generated files,
- *      cases, tools -- is merged into the batch result, since a merge reads no plan and what the
- *      batch checked is its build, which such an arrival leaves standing; a generated file it changed is
- *      regenerated once on the merged tree, in the landing merge, and then every generated file's
- *      check, the link check and the reports index check run; if they pass the result is pushed, with
- *      a line saying how many commits it re-merged over. A failing check or a merge that conflicts
- *      refuses the push the same way. At most two re-merges per run.
+ *      sorts what arrived since the tip it last stood on with `arrivalClass` (`scripts/lib/reading-scope.mjs`).
+ *      An arrival that reaches the build stops the run at once (exit 3): nothing is pushed, the seat is
+ *      put back (an atomic batch resets it), and the message names the tip it moved from and to and
+ *      the files. Any other arrival -- pages, internal records, generated files, cases, tools -- is
+ *      merged into the batch result, since a merge reads no plan and what the batch checked is its
+ *      build, which such an arrival leaves standing. After that merge only what reads the arrived
+ *      files runs again: the generated-file step (with every entry's check) when an arrival is a
+ *      generator, something a generator loads or a declared input of an entry; the link check when
+ *      a page arrived; the reports index check when a report did; the plan-field check when a plan did.
+ *      A line says where the tip moved from and to, how many commits arrived, and what ran and what
+ *      was skipped. A failing check or a merge that conflicts refuses the push the same way. At most
+ *      two re-merges per run: when the tip is still moving after that, the run stops and says how many
+ *      times it moved. A push that is refused with no move says so; any refusal names the remote tip
+ *      and the batch's base.
  *
  * A red the merge would have found is found by the promotion's own whole-tree reading, and
  * `scripts/bisect-merge.mjs` names the commit that brought it. That is the owner's trade: the seat
@@ -2063,6 +2068,8 @@ function main() {
     stopIfAsked('the push')
     let pushed = false
     let pushCode = 0
+    // The integration tip the last refused push was seen against ('' when it could not be read).
+    let refusedAt = ''
     // What the staging could not be brought to, if anything: the push itself succeeded, so this is
     // reported after the summary (exit 8) and not as a refused push.
     let mirrorProblem = ''
@@ -2126,23 +2133,35 @@ function main() {
                     }
                 }
             }
-            if (pushed || remerges >= MAX_REMERGES) break
+            if (pushed) break
             if (git(['fetch', '--quiet', args.remote, args.integration], { allowFailure: true }).code !== 0) break
             const arrived = git(['rev-parse', 'FETCH_HEAD']).out
+            refusedAt = arrived
             // A refusal by the hook leaves integration where it was; merging again would change nothing.
             if (arrived === pushedOnto) break
-            const since = git(['merge-base', tip, arrived], { allowFailure: true }).out
+            // The tip the push was refused against is already in the batch: nothing moved, so the
+            // refusal is not a moved tip (a hook said no).
+            if (git(['merge-base', '--is-ancestor', arrived, 'HEAD'], { allowFailure: true }).code === 0) break
+            const since = pushedOnto || git(['merge-base', tip, arrived], { allowFailure: true }).out
             if (!since) break
+            // What is judged is what arrived since the tip this run last stood on: the first time the
+            // tip it merged onto, afterwards the tip the previous re-merge was made over.
             const files = git(['diff', '--name-only', since, arrived]).out.split('\n').filter(Boolean)
             const generatedFiles = generated.map((one) => one.file)
-            // A merge reads no plan (the promotion reads the tip), so the only arrival that undoes what
-            // the batch checked is one its build reads.
-            if (arrivalClass(files, generatedFiles) === 'build') {
-                process.stdout.write(`merge-batch: integration moved to ${arrived.slice(0, 12)} with a change the build reads; run the batch again from the new tip\n`)
-                break
-            }
             const count = git(['rev-list', '--count', `${since}..${arrived}`]).out
-            process.stdout.write(`merge-batch: integration moved to ${arrived.slice(0, 12)}; re-merging over ${count} commit(s) that touch no build input (${files.length} file(s)), and pushing without reading again\n`)
+            const settleOn = () => git(['checkout', '--quiet', '--force', '--detach', arrived])
+            // A merge reads no plan (the promotion reads the tip), so the only arrival that undoes what
+            // the batch checked is one its build reads: the run stops, it does not run its steps again.
+            if (arrivalClass(files, generatedFiles) === 'build') {
+                const hit = files.filter((file) => arrivalClass([file], generatedFiles) === 'build')
+                const shown = hit.slice(0, 5).join(', ') + (hit.length > 5 ? `, and ${hit.length - 5} more` : '')
+                settleOn()
+                fail(3, `the tip moved from ${since.slice(0, 12)} to ${arrived.slice(0, 12)} and the new commits touch build inputs (${shown}); stopped before pushing, rebase the batch on the new tip`)
+            }
+            if (remerges >= MAX_REMERGES) {
+                settleOn()
+                fail(3, `the tip moved ${remerges + 1} times while the batch ran (the batch was based on ${baseSha.slice(0, 12)}, the tip is now ${arrived.slice(0, 12)}); stopped before pushing after ${remerges} re-merges, rebase the batch on the new tip`)
+            }
             remerges++
             pushedOnto = arrived
             git(['checkout', '--quiet', '--detach', arrived])
@@ -2167,31 +2186,48 @@ function main() {
                 process.stdout.write(`merge-batch: the merge onto ${arrived.slice(0, 12)} differs from the batch in a file the build reads; run the batch again from the new tip\n`)
                 break
             }
-            // The arrivals touched no plan, so the reading stands; what reads them are the cheap checks.
-            // The generated-file step runs on the landing tree exactly as at the end of a batch -- every
-            // entry checked, a stale one regenerated, the host ones through the host run -- and then the
-            // seat's own checks, the links and the reports index run on the result. The host half is
-            // given the landing tree as both ends of its diff, so it stays on `-NoBuild`: an arrival
-            // changes no path the build reads, and the install under the seat is this commit's. The
-            // local checks are the ones the cheap checks re-run below, on the committed tree.
-                    const arrivalGenerated = files.filter((file) => generatedFiles.includes(file))
-                    landed = regenerateGenerated(
-                        landed,
-                        landed,
-                        arrivalGenerated,
-                        pagesOnly ? PAGES_ONLY_HOST_SKIP : buildSkipped && !hostInputHit ? UNBUILT_HOST_SKIP : '',
-                        [],
-                        buildSkipped && !generatorsTouched && arrivalGenerated.length === 0 ? NO_GENERATOR_SKIP : '',
-                    )
-            const planAdded = planFieldsAdded(baseSha, git(['diff', '--name-only', baseSha, landed]).out.split('\n').filter(Boolean))
-            const gates = [
-                ...readGeneratedList(landed)
-                    .filter((one) => !one.host)
-                    .map((one) => ({ command: one.check, entry: one })),
-                ...['check-doc-links.mjs', 'reports-index.mjs --check']
-                    .filter((script) => fs.existsSync(path.join(seat, 'scripts', script.split(' ')[0])))
-                    .map((script) => ({ command: `"${process.execPath}" scripts/${script}` })),
-            ]
+            // The arrivals touched no plan and no build input, so the reading stands. What is run again
+            // is what reads the files that arrived: the generated-file step when one of them is a
+            // generator, something a generator loads or a declared input of an entry (then every
+            // entry's check follows it), the link check when a page arrived, the reports index check
+            // when a report did, the plan-field check when a plan did. The rest is not run, and the
+            // line below says which.
+            const reading = generatorTouch(files, seat)
+            const stepRuns = reading.files.length > 0
+            const ran = []
+            const skippedSteps = []
+            const account = (name, runs) => (runs ? ran : skippedSteps).push(name)
+            if (stepRuns) {
+                landed = regenerateGenerated(
+                    landed,
+                    landed,
+                    [],
+                    pagesOnly ? PAGES_ONLY_HOST_SKIP : buildSkipped && !hostInputHit ? UNBUILT_HOST_SKIP : '',
+                    [],
+                    '',
+                )
+            }
+            account('the generated-file step', stepRuns)
+            const landedFilesNow = git(['diff', '--name-only', baseSha, landed]).out.split('\n').filter(Boolean)
+            const planRuns = files.some((file) => file.startsWith('test/plans/'))
+            const planAdded = planRuns ? planFieldsAdded(baseSha, landedFilesNow) : null
+            account(PLAN_FIELDS_CHECK, planRuns)
+            const pagesArrived = files.some((file) => file.endsWith('.md') || file.startsWith('docs/'))
+            const reportsArrived = files.some((file) => file.startsWith('internal/reports/'))
+            const gates = []
+            for (const one of readGeneratedList(landed).filter((entry) => !entry.host)) {
+                account(`check of ${one.file}`, stepRuns)
+                if (stepRuns) gates.push({ command: one.check, entry: one })
+            }
+            for (const script of ['check-doc-links.mjs', 'reports-index.mjs --check']) {
+                if (!fs.existsSync(path.join(seat, 'scripts', script.split(' ')[0]))) continue
+                const runs = script.startsWith('check-doc-links') ? pagesArrived : reportsArrived
+                account(script, runs)
+                if (runs) gates.push({ command: `"${process.execPath}" scripts/${script}` })
+            }
+            process.stdout.write(
+                `merge-batch: the tip moved from ${since.slice(0, 12)} to ${arrived.slice(0, 12)}, the ${count} new commit(s) touch no build input; after the re-merge it ran: ${ran.join(', ') || 'nothing'}; skipped: ${skippedSteps.join(', ') || 'nothing'}\n`,
+            )
             const redGate = gates.find((gate) => !quietPass(gate.command))
             const red = redGate?.command ?? (planAdded && planAdded.length > 0 ? `${PLAN_FIELDS_CHECK}: ${planAdded.length} finding(s) the batch adds` : undefined)
             if (redGate) {
@@ -2250,14 +2286,14 @@ function main() {
     process.stdout.write(`  builds    ${builds}, ${buildSeconds.toFixed(1)} s\n`)
     process.stdout.write(`  total     ${total.toFixed(1)} s\n`)
     process.stdout.write('  reading   none (a merge is not read here, and no reading line is written on it)\n')
-    process.stdout.write(`  pushed    ${stackLost ? 'no (the batch it stacks on did not land)' : args.push ? (merged.length === 0 ? 'nothing to push' : pushed ? 'yes' : `REFUSED (exit ${pushCode})`) : 'no (--push not given)'}\n`)
+    process.stdout.write(`  pushed    ${stackLost ? 'no (the batch it stacks on did not land)' : args.push ? (merged.length === 0 ? 'nothing to push' : pushed ? 'yes' : `REFUSED (exit ${pushCode}; ${args.integration} was at ${refusedAt ? refusedAt : 'not readable'}, the batch's base is ${baseSha})`) : 'no (--push not given)'}\n`)
     if (attribution) process.stdout.write(`  attribution ${attribution.check}: ${describeAttribution(attribution)}\n`)
     process.stdout.write(resultLine({ tip, pushed, attribution }))
     if (stackLost) {
         fail(6, `the batch this one stacks on (${baseSha.slice(0, 12)}) did not land; nothing was pushed -- run the batch again from integration's tip`)
     }
     if (args.push && merged.length > 0 && !pushed) {
-        fail(3, 'the push was refused (the integration tip may have moved, or a hook refused it); run the batch again from the new tip')
+        fail(3, `the push was refused: ${args.integration} is at ${refusedAt || '(not readable)'} and the batch's base is ${baseSha} (${refusedAt && refusedAt !== baseSha ? 'the tip moved' : 'the tip did not move, so a hook refused it'}); run the batch again from the new tip`)
     }
     if (args.push && merged.length > 0 && pushed && mirrorProblem) {
         fail(8, `${mirrorProblem}; the batch is on integration, but every reading through that mirror will refuse until it is brought forward (camel-remote does that before a run)`)

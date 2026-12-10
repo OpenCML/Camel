@@ -119,7 +119,7 @@ import { fetchedSince, runNameOfLog, summaryOfRun } from './lib/fetched.mjs'
 import { movedTarget } from './lib/case-name-parts.mjs'
 import { CARD_TABLE_NAME, cardsByCase, knownByCardOf, parseCardTable } from './lib/promotion-cards.mjs'
 import { listBackends } from './lib/list-backends.mjs'
-import { judgeReading, layerChange } from './lib/promotion-compare.mjs'
+import { judgeReading, layerChange, splitBaselineReds } from './lib/promotion-compare.mjs'
 import { releaseRefusal } from './lib/promotion-build.mjs'
 import { readingProblems } from './lib/promotion-reading.mjs'
 import { nextPromotionNumber } from './lib/promotion-number.mjs'
@@ -1999,7 +1999,18 @@ async function runWorker(flags) {
         // A red of the previous table this reading did not find gone: measured against every red it
         // did. The gpu observation's rows are not in that table any more (they are its own gate's), and
         // a table written before this rule held them without `parseRedTable` reading them as reds.
-        const vanished = [...previous.names].filter((key) => !judged.red.has(key)).sort()
+        // Only a copy this reading read again and found green is vanished; a copy it did not read (a back
+        // end it was not asked for) is unread, listed by name and left out of the comparison.
+        const { vanished, unread: unreadReds } = splitBaselineReds(previous.names, judged.red, rows)
+        const unreadSentence =
+            unreadReds.length === 0
+                ? null
+                : `baseline read ${previous.record?.backends?.read ?? 'unknown'}, this reading read ${reading.text}; ` +
+                  `${unreadReds.length} red copies of the baseline were not read here and are not in the comparison`
+        if (unreadSentence) {
+            appendLog(dir, `[unread] ${unreadSentence}`)
+            for (const key of unreadReds) appendLog(dir, `[unread] ${key.split('\t').join('/')}`)
+        }
         const count = (status) => rows.filter((row) => row.status === status).length
         // A case excused as "not comparable" by this promotion and by the one before it is a red
         // nobody judged, twice. It is re-read here by name, and when no comparable window can be
@@ -2210,6 +2221,10 @@ async function runWorker(flags) {
                 attributed_reds: newReds.length - unanswered.length,
                 unattributed_reds: unanswered.map(display),
                 vanished_reds: vanished.length,
+                // The baseline's reds whose copy this reading did not read: counted and named here, and in
+                // neither `vanished_reds` nor `new_reds`.
+                unread_reds: unreadReds.length,
+                ...(unreadSentence ? { unread_red_names: unreadReds.map(display), unread_note: unreadSentence } : {}),
                 // The reds this reading found whose case a card already owns, with that card: neither
                 // known by this table (it did not hold that exact name) nor new (the defect is
                 // answered for).

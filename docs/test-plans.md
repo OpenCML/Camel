@@ -532,6 +532,10 @@ test is marked instead of being dropped:
   `--threads ${cores}`. The runner does not count a test's threads or children: a test that keeps
   more cores busy than it declares still overloads the host. A test that runs alone
   (`parallel = false`, a benchmark) holds every slot whatever it declares.
+  On a host with `taskset`, the test's process starts pinned to N cores taken from the runner's own
+  cores (held until it ends, so `hardwareThreadCount()` answers N); its `[INFO]` line and
+  `meta.json` carry `cores=<declared> mask=<cores in the mask>`, and a mask below the declaration
+  prints a `[WARN]` line. A test that declares nothing keeps the runner's mask.
 - **The runner gives every child the threads it holds.** It writes `-t N` for the share the entry
   was given: `cores` when it declares one, otherwise the machine's processor count divided by
   `--jobs`, rounded down and at least 1 (`--jobs 1` therefore hands a case the whole machine). The

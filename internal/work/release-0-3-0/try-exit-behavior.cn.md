@@ -28,7 +28,7 @@
 5. **不许把边界弄丢**：
    - 尾调用：对 `FaultsBecomeErrors` 图的调用不是尾调用；`FaultsBecomeErrors` 图体内的调用也不得替换这张图的帧（`exec_plan.cpp` 的尾调用判定与四个后端的尾调用路径都改）。
    - 内联、去虚、特化、defun：不把 `FaultsBecomeErrors` 的被调者溶进出口行为不同的调用者（`draft_inline.cpp` 的 `inlineCallableInDraft` 读标志拒绝；`cxx/opt/inline` 等经它）。
-   - 派生图（`split.cpp`、`first_with_as_param_operator.cpp` 等照搬 flags 的地方）：新造的函数显式设出口行为，不继承原图的 `FaultsBecomeErrors`。
+   - 复制与派生分开：复制出来的图仍是同一个函数（编辑草稿的写时复制、按类型实参的特化、opt 的折叠与复制、`draft_clone`），它的体就是原函数的体，出口行为照搬原图；变换造出的**不同的函数**（`split.cpp` 的前向与反向、`first_with_as_param_operator.cpp`、求导）由造它的那一处显式设出口行为，不继承原图的 `FaultsBecomeErrors`。
 6. **资源极限不转换**（第 1 节）随本笔改，用例期望同笔改。
 7. **转换器明确拒绝**：求导、vmap、onnx 遇到对 `FaultsBecomeErrors` 图的调用，按出口行为给出带位置的拒绝诊断（不再借"未知算子 `std:mark/isolate`"）；cpp 后端在调用这类图处生成 try/catch，`U!` 不再套一层的规则在生成器里按被调图类型给出。
 

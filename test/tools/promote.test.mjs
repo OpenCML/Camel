@@ -474,7 +474,7 @@ if (want('worker')) {
     const files = reportsOf(job)
     check('the three records are written under promotion 5', ['promotion-5-reds.tsv', 'promotion-5-durations.tsv', 'promotion-5.record.json'].every((n) => files[n] && fs.existsSync(files[n])), Object.keys(files).join(', '))
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
-    check('the record names promotion 4\'s table, the measured tip and the vanished red', record.comparison?.against === '2026-11-24-promotion-4-reds.tsv' && record.tip === tip && record.comparison.new_reds === 0 && record.comparison.vanished_reds === 1, JSON.stringify(record.comparison))
+    check('the record names promotion 4\'s table, the measured tip, and a baseline red this reading holds no row for is unread, not vanished', record.comparison?.against === '2026-11-24-promotion-4-reds.tsv' && record.tip === tip && record.comparison.new_reds === 0 && record.comparison.vanished_reds === 0 && record.comparison.unread_reds === 1 && record.comparison.unread_red_names.join() === 'q other_old_red' && /1 red copies of the baseline were not read here/.test(record.comparison.unread_note || ''), JSON.stringify(record.comparison))
     check('the record accounts for the timeout: one green, none still red, counts add up', record.timeouts_rerun?.count === 1 && record.timeouts_rerun.green.join() === 'q/slow' && record.timeouts_rerun.still_red_not_timeout.length === 0 && record.timeouts_rerun.run_alone === true && record.timeouts_rerun.promotion_reran_plans === false && /plan runner/.test(record.timeouts_rerun.rerun_by), JSON.stringify(record.timeouts_rerun))
     check('the readings count the final verdicts of the layer', record.readings?.total === 5 && record.readings.pass === 2 && record.readings.fail === 1 && record.readings.skip === 1 && record.readings.known === 1, JSON.stringify(record.readings))
     const reds = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8') : ''
@@ -1981,6 +1981,27 @@ if (want('progress')) {
     const reaped = status(s)
     check('status reports the killed worker and frees the lock', reaped.phase === 'dead' && !fs.existsSync(path.join(s.state, 'promotion', 'lock')), `${reaped.phase}`)
     promote('cancel', ['--repo', repo, '--state-dir', s.state])
+}
+}
+
+// ---- the baseline's reds, split by whether this reading read the same copy
+if (want('compare')) {
+{
+    const { splitBaselineReds } = await import('../../scripts/lib/promotion-compare.mjs')
+    const k = (plan, test) => `${plan}	${test}`
+    // The baseline read every back end; this reading read fvm alone and found one fvm red fixed.
+    const baseline = new Set([k('p', 'a.fvm'), k('p', 'a.nvm'), k('p', 'a.jit'), k('p', 'b.fvm'), k('p', 'still.fvm')])
+    const rows = [row('p', 'a.fvm', 'pass'), row('p', 'b.fvm', 'pass'), row('p', 'still.fvm', 'fail'), row('p', 'a.nvm', 'skip')]
+    const red = new Set([k('p', 'still.fvm')])
+    const narrow = splitBaselineReds(baseline, red, rows)
+    check(
+        'a baseline red of a back end this reading did not read is unread, not vanished',
+        narrow.unread.join(',') === [k('p', 'a.jit'), k('p', 'a.nvm')].join(',') && narrow.vanished.join(',') === [k('p', 'a.fvm'), k('p', 'b.fvm')].join(','),
+        JSON.stringify(narrow),
+    )
+    // The same back end face on both sides: a green copy is vanished, as before, and nothing is unread.
+    const same = splitBaselineReds(new Set([k('p', 'a.fvm'), k('p', 'still.fvm')]), red, rows)
+    check('with the same back ends on both sides a red that is green now is vanished and nothing is unread', same.vanished.join(',') === k('p', 'a.fvm') && same.unread.length === 0, JSON.stringify(same))
 }
 }
 
