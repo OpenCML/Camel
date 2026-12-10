@@ -2224,7 +2224,10 @@ async function runWorker(flags) {
                 // The baseline's reds whose copy this reading did not read: counted and named here, and in
                 // neither `vanished_reds` nor `new_reds`.
                 unread_reds: unreadReds.length,
-                ...(unreadSentence ? { unread_red_names: unreadReds.map(display), unread_note: unreadSentence } : {}),
+                // Always present, so a reader that asks for the key finds an empty list and no note, not a
+                // missing field.
+                unread_red_names: unreadReds.map(display),
+                unread_note: unreadSentence || null,
                 // The reds this reading found whose case a card already owns, with that card: neither
                 // known by this table (it did not hold that exact name) nor new (the defect is
                 // answered for).
