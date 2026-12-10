@@ -759,6 +759,145 @@ expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
+# The settlement of a join that answers with one round, and the stop it makes: what a round hands out
+# decides whether it answered (`null` does not, an error value does), and how far the walk went is the
+# scheduler's own count, read as a number of rounds rather than as a time.
+[[tests]]
+name = "race.settlement"
+desc = "Three `race`s over the same three rounds, and what each round hands out: a round that hands out `null` did not answer, an error value is an ordinary value and answers, and a space where no round answers has none. Each row has exactly one answering round, so the answer does not depend on which round finishes first. The four back ends give one output, and it is read back as what the round handed out -- the error's kind, the plain value, and `none`."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_settlement.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "error Bad\nvalue the one answer\nnone\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "find.fault_propagates"
+desc = "A round that faults ends the `find`: the fault is not a `null` answer, it is reported. Round 3 is the round whose condition holds and its body fails, so the program exits with that fault; the rounds above it never run, and a condition that never holds keeps the fault away. The four back ends report the same fault."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/find_fault_propagates.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 1
+expect_output_contains = ["the round whose condition holds faults"]
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+cores = 8
+name = "find.early_stop_is_counted"
+desc = "Two `find`s over the same thirty-two rounds, and the two stops they make: the first holds at round 3, so the rounds above it never start, and the second holds only at round 31, so the whole space is walked. Both print the same two lines, so the printed text cannot tell the two apart -- the count can: the scheduler's own line reports one stop as fewer rounds started than the space names and the other as the space's own size. The entry reads both counts and requires them to differ, which is what the printed text alone cannot do."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_early_stop_and_full_walk.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+backends = ["prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+// The repetition ran one of two ways and the scheduler names which, in the run's stderr: the rounds
+// in blocks on the pool ("N of M round(s) started") or in the linear walk ("runs the linear way:
+// only N free worker(s) of M"). The stop is the block line's count, so it is read there.
+const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
+const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
+const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
+const ranInBlocks = lines.filter((one) => blocks.test(one))
+const ranLinear = lines.filter((one) => linear.test(one))
+const printed = input.normalized.stdout.split(String.fromCharCode(10)).map((one) => one.trim()).filter((one) => one.length > 0)
+assert(printed.length === 2 && printed[0] === 'found' && printed[1] === 'found', `the two lines are ${JSON.stringify(printed)}, expected 'found' twice: the printed text names that a round held, not which one`)
+assert(ranInBlocks.length + ranLinear.length === 2, `the repetitions' paths are named ${ranInBlocks.length + ranLinear.length} time(s), expected twice -- one line per find: ${input.normalized.stderr}`)
+if (ranLinear.length === 2) {
+  // Both walked: the pool had one worker, so the count of rounds is not on the line and this run is
+  // not a reading of the stop. The path is still asserted, with its numbers.
+  for (const one of ranLinear) {
+    const parts = linear.exec(one)
+    assert(Number(parts[1]) === 1, `the line says ${parts[1]} free worker(s): the linear way is taken only when the pool has one`)
+  }
+  assert(false, 'both repetitions ran the linear way: no block line names the rounds started, so this run does not read the stop -- run it on a pool of more than one worker')
+}
+const starts = []
+for (const one of ranInBlocks) {
+  const parts = blocks.exec(one)
+  const started = Number(parts[1])
+  const rounds = Number(parts[2])
+  const join = parts[3]
+  assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
+  assert(join === 'first', `the line names the join '${join}', expected 'first'`)
+  assert(started > 0, 'the line says no round started')
+  starts.push(started)
+}
+assert(starts.length === 2, `${starts.length} block line(s) name the rounds started, expected one per find`)
+// The reading: one stop skipped the rounds above it, the other walked the space.
+const stopped = starts.filter((n) => n < 32)
+const walked = starts.filter((n) => n === 32)
+assert(stopped.length === 1 && walked.length === 1, `the two stops read ${JSON.stringify(starts)} round(s) started: expected one fewer than the 32 the space names (the early stop) and one of all 32 (the walk), so a reading of the round count is what tells them apart`)
+}
+"""
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+cores = 8
+name = "race.early_stop_is_counted"
+desc = "Two `race`s over the same thirty-two rounds, and the two stops they make: the first has one answering round at round 0 and every round above it hands out `null`, so the walk stops there; the second has no answer until round 31, so the whole space is walked. Both print the same two lines, so the printed text cannot tell the two apart -- the count can: the scheduler's own line reports one stop as fewer rounds started than the space names and the other as the space's own size. The entry reads both counts and requires them to differ."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_early_stop_and_full_walk.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+backends = ["prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+// The repetition ran one of two ways and the scheduler names which, in the run's stderr: the rounds
+// in blocks on the pool ("N of M round(s) started") or in the linear walk ("runs the linear way:
+// only N free worker(s) of M"). The stop is the block line's count, so it is read there.
+const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
+const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
+const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
+const ranInBlocks = lines.filter((one) => blocks.test(one))
+const ranLinear = lines.filter((one) => linear.test(one))
+const printed = input.normalized.stdout.split(String.fromCharCode(10)).map((one) => one.trim()).filter((one) => one.length > 0)
+assert(printed.length === 2 && printed[0] === 'answered' && printed[1] === 'answered', `the two lines are ${JSON.stringify(printed)}, expected 'answered' twice: the printed text names that a round answered, not which one`)
+assert(ranInBlocks.length + ranLinear.length === 2, `the repetitions' paths are named ${ranInBlocks.length + ranLinear.length} time(s), expected twice -- one line per race: ${input.normalized.stderr}`)
+if (ranLinear.length === 2) {
+  for (const one of ranLinear) {
+    const parts = linear.exec(one)
+    assert(Number(parts[1]) === 1, `the line says ${parts[1]} free worker(s): the linear way is taken only when the pool has one`)
+  }
+  assert(false, 'both repetitions ran the linear way: no block line names the rounds started, so this run does not read the stop -- run it on a pool of more than one worker')
+}
+const starts = []
+for (const one of ranInBlocks) {
+  const parts = blocks.exec(one)
+  const started = Number(parts[1])
+  const rounds = Number(parts[2])
+  const join = parts[3]
+  assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
+  assert(join === 'fastest', `the line names the join '${join}', expected 'fastest'`)
+  assert(started > 0, 'the line says no round started')
+  starts.push(started)
+}
+assert(starts.length === 2, `${starts.length} block line(s) name the rounds started, expected one per race`)
+// A race stops wherever a round answers, so what the count names is which rounds were already
+// started when the answer was published; a race that answered did stop the walk, so the line that
+// answers at round 0 reports fewer rounds than the space, and no line reports more than the space.
+assert(starts[0] < 32, `the first stop reads ${starts[0]} round(s) started of the 32 the space names: the answer at round 0 did not stop the walk`)
+for (const n of starts) {
+  assert(n <= 32, `a stop reads ${n} round(s) started of a space of 32`)
+}
+}
+"""
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
 [[tests]]
 name = "each.imported_stream_for_walks"
 desc = "`for` over a type imported from another module: the import brings the module's `operator for` into this program's overloads (design principles 10.1), the space is the stream it answers, and the rounds are 2, 3, 4 -- printed as 234 -- with a second loop starting the generator over and counting 3. The same reading the single-module case records, now across an import: what is new here is that the resolution crosses a module boundary. The EACH over the same space is not asserted yet -- it walks a stream too, and that form lands with the stream core."
