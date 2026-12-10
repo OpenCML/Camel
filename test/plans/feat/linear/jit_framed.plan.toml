@@ -246,7 +246,7 @@ case = "../../../cases/linear/loops/compiled.cml"
 backends = false
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 sweep = false
-args = ["-vv", "${case}", "std::cxx::inline", "std::jit hot_threshold=0"]
+args = ["-vv", "${case}", "${run_inline_jit_hot_threshold0}"]
 expect_exit = 0
 expect_output_contains = ["compiled & cached graph 'main' as framed code", "OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (8 loops), native rounds (2 loops), helper: the round collects the values it produces, helper: the round makes the state tuple anew every round\n", "30", "21", "29"]
 expect_output_not_contains = ["OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (8 loops), native rounds (2 loops), helper: the round collects the values it produces, helper: the round makes the state tuple anew every round,", "compile skipped", "Segmentation fault", "dumped core", "GC invariant violated"]

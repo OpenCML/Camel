@@ -216,7 +216,7 @@ name = "atomic.inline_keeps_the_lock"
 desc = "`withdraw` is inlined into `main`: the lock set named the parameter `account`, so it names the argument now, and `std::gir` still shows the three regions locking `state::Ref` (a lock lost here would show `[]`). The inlined program prints the same on every back end that runs it."
 kind = "behavior"
 case = "../../../cases/effects/atomic_block.cml"
-args = ["${case}", "std::cxx::inline", "std::gir", "std::nop"]
+args = ["${case}", "${run_inline_gir}"]
 expect_exit = 0
 expect_stdout_contains = ["atomic parent=", "locks=\"[state::Ref]\""]
 expect_output_not_contains = ["locks=\"[]\""]
