@@ -8,6 +8,7 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/text.h"
 #include "camel/runtime/graph.h"
+#include "camel/utils/assert.h"
 #include "camel/utils/type.h"
 
 #include <format>
@@ -98,12 +99,17 @@ const Type *exitValueType(const camel::runtime::GCGraph &graph) {
 slot_t wrapExitResult(slot_t value, const Type *valueType) {
     // A value that already is the error value stays as it is: the box is what makes a plain value
     // an error value, and there is no `U!!` for it to be the success of.
-    if (valueType == nullptr) {
-        // Nothing says what the value is, so nothing says what to box it into: a value a boundary
-        // hands on always has a type (validateRuntimeGraph), so this is the total reading of a case
-        // that cannot arise rather than a promise it does not.
-        return value;
-    }
+    //
+    // The type is the exit node's, read off the graph the call ran (`exitValueType`): a boundary
+    // is a graph the compiler builds to hand a value on, its exit is where a fault that reached it
+    // becomes that value's error, and a call of it is a `T!` where the graph's signature names the
+    // `T` (`runtime/graph_edges.cpp#EdgeChecker`, the call rule for `FaultsBecomeErrors`). A
+    // boundary with no such type would hand its caller a plain value where the caller reads a box
+    // -- the value read as the error form that error handling then unwraps -- so this stops rather
+    // than passes one on.
+    GUARD(
+        valueType != nullptr,
+        "A fault-isolation boundary handed on a value whose exit node names no type.");
     if (valueType->code() == TypeCode::Tuple &&
         tt::as_ptr<TupleType>(const_cast<Type *>(valueType))->isFallible()) {
         return value;
