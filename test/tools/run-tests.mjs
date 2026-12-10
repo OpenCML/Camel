@@ -4108,7 +4108,7 @@ function runnerCorePool() {
         // the mask a probe process really gets is the answer, not the list asked for.
         const effectiveMaskOf = (cores) => {
             const probe = spawnSync('taskset', ['-c', cores.join(','), 'grep', 'Cpus_allowed_list', '/proc/self/status'], { encoding: 'utf8' })
-            const line = probe.status === 0 ? String(probe.stdout).match(/Cpus_allowed_list:s*(S+)/) : null
+            const line = probe.status === 0 ? String(probe.stdout).match(/Cpus_allowed_list:\s*(\S+)/) : null
             return line ? parseCpuList(line[1]) : null
         }
         RUNNER_CORE_POOL = hasTaskset ? new CorePool(pinnableCores(allowed, readOnlineCores(), effectiveMaskOf)) : null
@@ -4133,13 +4133,14 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // The scratch directory is created (and removed) by executePlans, before the precondition
     // runs: the precondition writes into it too. `${test_tmp}` in args, env values and
     // expectations is its repository-relative path; CAMEL_TEST_TMPDIR is the absolute one.
-    // The threads this case may use: the tokens it holds. A case that wrote `cores` holds that many
-    // slots and no more than the run has; one that wrote nothing holds one, and one core is then the
-    // whole of what it may keep busy. Everything that sizes a pool to the machine reads this below:
-    // the case's environment (`OMP_NUM_THREADS`, `MKL_NUM_THREADS`, `OPENBLAS_NUM_THREADS`) and the
-    // compiler's own `-t` argument. A pool sized to the machine instead is a case holding one token
-    // and working five cores.
-    const caseThreads = String(logContext.clock?.tokens ?? Math.min(logContext.options.jobs, test.cores ?? 1))
+    // The threads this case may use: the number it declared. The run's width decides how many cases
+    // run at once, not how many cores each of them may keep busy -- a case whose process is pinned to
+    // eight cores and told `--threads 1` runs at the runner's width and not at its own, which is the
+    // reading it asked for. A case that declared nothing keeps the tokens it holds: one, or every
+    // slot where it runs alone. Everything that sizes a pool to the machine reads this below: the
+    // case's environment (`OMP_NUM_THREADS`, `MKL_NUM_THREADS`, `OPENBLAS_NUM_THREADS`) and the
+    // compiler's own `-t` argument, so the pool and the mask say the same number.
+    const caseThreads = String(test.cores ?? logContext.clock?.tokens ?? Math.min(logContext.options.jobs, test.cores ?? 1))
     const scope = {
         ...sharedVars,
         case: casePath,
