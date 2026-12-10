@@ -165,10 +165,11 @@ check(code == 0, f"the program exits 0 asking for the keys (got {code}):\n{bound
 # The bracket form is the one URI with three entries: `xs[i]` reads an element, `xs[.., 0]` reads
 # along the dimension its third word names, and `xs[positions]` reads many positions at once, so the
 # operator's *count* is what tells its keys apart, and every entry is listed here, one per count.
-# The slice is the second such URI and it has two: `t[range(a, b, s)]` and the function form build one node
-# of five positional words (the value, the axis, the two bounds and the step, a bound the source
-# left out being null), and the four-word shape a graph can hand a transform -- the same node with
-# the step left out -- is listed beside it (nine URIs, ten lines).
+# The slice is the second such URI and it has three: `t[range(a, b, s)]` and the function form
+# build one node of five positional words (the value, the axis, the two bounds and the step, a
+# bound the source left out being null) and it is the key `slice/5`; the four-word shape a graph
+# can hand a transform -- the same node with the step left out -- is listed beside it, and so is
+# the forward half's `slice_stated` (nine URIs, eleven lines).
 exceptions = [line for line in bound.splitlines() if line.startswith("RULEKEY-EXCEPTION ")]
 # No count here: this file's own rule is that nothing in it counts rules (`Nothing in this file counts
 # rules`, above). What the two halves let a run judge, line by line, is that every entry says which
@@ -195,6 +196,7 @@ check(
         ("std:op/idx_arr", "index_into/2"),
         ("std:op/idx_arr", "index_into_axis/3"),
         ("std:op/idx_take", "index_take/2"),
+        ("std:op/slice_sub", "slice/5"),
         ("std:op/slice_sub", "slice/4"),
         ("std:op/slice_sub", "slice_stated/6"),
         ("std:struct/concat_arr", "concat_arr/2"),
