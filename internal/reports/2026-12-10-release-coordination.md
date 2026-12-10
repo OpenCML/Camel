@@ -707,3 +707,10 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 ```
 
 那三个文件正是`misc` 当时在重录的 golden。⇒ **口径**：凡要在宿主槽位上改文件（`-UpdateGolden`、`-Generate`、重录类活），**先在枝上提交成关键改动、再去取读数**；只留在槽位树里的改动随时会被别人的 `restore` 清掉，而且清掉时没有任何提示。
+## 两条读数的口径（省摸索，`editview` 与 `each-strings` 各给一条）
+
+**① `-Entry` 的 id 不一定带后端后缀。** `opt.generic/fold_cast.failing_fails_at_run_time` 用 `${run_nvm}` 参数跑后端，id **没有** `.nvm`；`transforms` 那批条目自带 `backends = ["nvm"]`，id 才带 `.nvm`。判法是**看计划条目怎么声明后端**，不是一律加后缀。写错时工具会给 `closest: '<去掉后缀的名字>'`——那句 `closest` 就是答案。
+
+**② `-Check plan-debt` 只认同一趟里选中的那个计划的 run。** 单跑 `-Check plan-debt` 会写 `0 run(s) at this revision`、`0 plan(s) selected`，拿它当读数就是假绿/假红。⇒ 判据必须写成 `-Plan <计划> -Entry <条目> -Check plan-debt` **一趟跑**。
+
+两条合起来是一件事：**读数的判据里，工具的“选择面”与“命名”都是判据的一部分**，写错了量到的是空气。
