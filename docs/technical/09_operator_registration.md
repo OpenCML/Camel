@@ -126,9 +126,9 @@ using operator_t = slot_t (*)(ArgsView &with, ArgsView &norm, context::Context &
 
 ### 3.3 全局内置算子
 
-- protocol 为空，由 `BasicBuiltinExecutor` 处理；`GlobalsBuiltinModule::load()` 以空协议名注册其工厂。
+- protocol 是 `std`（`kCoreOperatorProtocol`），其执行器由 `camel::runtime::detail::installPassCallOperator()`（`lib/std/exec/pass_call_operator.cpp`）登记：核心算子与 pass 调用同一张表，一个执行器。`GlobalsBuiltinModule::load()` 不再登记空协议名的工厂。
 - 实现表是 `lib/std/builtin/executors/builtin.cpp` 中的 `getOpsImplMap()`，key 形如 `op/itoi`、`op/add_i`、`str/format`、`struct/len_arr`、`coll/len`。
-- 算子组在 `lib/std/builtin/modules/globals.cpp` 中声明，URI 形如 `:op/add_i`、`:str/format`，suffix 与实现表的 key 一致。
+- 算子组在 `lib/std/builtin/modules/globals.cpp` 中声明，URI 形如 `std:op/add_i`、`std:str/format`，suffix 与实现表的 key 一致。
 - 各算子的实现按主题分布在 `lib/std/builtin/operators/` 下（`ops`、`cast`、`str`、`struct`、`collection`、`array`、`tagged`、`io`、`macro` 等）。
 
 ### 3.4 `.cmo` 模块算子

@@ -562,7 +562,7 @@ function scanText(key, rel, text, only) {
     if (!prose.trim()) return;
     if (only && !only.has(k + 1)) return;
     commentLines += 1;
-    const entry = { file: key, n: k + 1, text: `${rel}:${k + 1}: ${line.trim().slice(0, 160)}` };
+    const entry = { file: key, n: k + 1, text: `${key}:${k + 1}: ${line.trim().slice(0, 160)}` };
     // Which domain a plan's field value is read in: `known_fail_owner` names a lane, the other prose
     // fields of a case number the stage of what the case measures, and a comment is read whole.
     const asked = keyed === 'known_fail_owner' ? ownerPattern : keyed ? fieldPattern : (isRoleExempt(key) ? noRolePattern : pattern);

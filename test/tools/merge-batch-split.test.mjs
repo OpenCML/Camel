@@ -31,6 +31,10 @@
  * there (the merged tree and, after `topic/good` landed, the tree `topic/bad` is retried on), and when
  * `src/solo.txt` is there.
  *
+ * With `--atomic` the same failing batch is not taken apart: it stops with the reason and the line that
+ * says the batch is atomic, nothing is pushed, the seat is put back on the commit the run started on, and no lane is retried on its own. Without it, the run
+ * says which branches it is about to merge and push one by one before the first retry.
+ *
  * Exit: 0 when every check holds, 1 when one does not.
  */
 import './git-env.mjs'
@@ -182,6 +186,17 @@ function run(lanes, extra = []) {
 const remoteTip = () => git(remote, ['rev-parse', 'integration'])
 const filesOf = (rev) => git(remote, ['ls-tree', '-r', '--name-only', rev]).split('\n').filter(Boolean)
 
+// --- the same batch with --atomic: not taken apart, nothing pushed ----------------------------------
+const atomicBefore = remoteTip()
+const atomicStart = git(seat, ['rev-parse', 'HEAD'])
+const atomic = run(['topic/good', 'topic/bad'], ['--push', '--atomic'])
+check('an atomic batch whose step fails exits non-zero', atomic.status !== 0, atomic.out)
+check('it prints the reason and says the batch is atomic and was not pushed lane by lane', /the generated-file step on the host failed/.test(atomic.out) && /this batch is atomic: it was not taken apart and no lane was pushed on its own/.test(atomic.out), atomic.out)
+check('it does not enter the split: no split line, no retry, no per-lane result', !/merge-batch: split:/.test(atomic.out) && !atomic.out.includes('will merge ') && atomic.split === null, atomic.out)
+check('nothing was pushed', remoteTip() === atomicBefore && (atomic.result === null || atomic.result.pushed === false), `${atomicBefore} -> ${remoteTip()}`)
+check('the seat is reset to the commit the run started on, with the line saying so', atomic.out.includes(`merge-batch: atomic: the seat: the seat is reset to ${atomicStart.slice(0, 12)}`), atomic.out)
+check('the seat is clean afterwards, so the next run is not refused for a dirty tree', git(seat, ['rev-parse', 'HEAD']) === atomicStart && git(seat, ['status', '--porcelain', '--untracked-files=all']) === '', git(seat, ['status', '--porcelain', '--untracked-files=all']))
+
 // --- two lanes, the generated-file step failing with no lane to name ------------------------------
 // The merged tree makes the host step fail, and no prefix of the chain does: the search has no lane to
 // name, so the batch is taken apart. `topic/good` lands; `topic/bad` is retried on top of what landed
@@ -193,6 +208,11 @@ check('the run finishes with exit 0: the lane that held landed', split.status ==
 check(
     'the failure names no lane and the batch is taken apart',
     /merge-batch: split: no lane can be named for it, so the batch is retried one lane at a time: topic\/good, topic\/bad/.test(split.out),
+    split.out,
+)
+check(
+    'before the first retry it says which branches it will merge and push one by one',
+    split.out.includes('merge-batch: will merge 2 branch(es) one by one and push each on its own: topic/good, topic/bad') && split.out.indexOf('will merge 2 branch') < split.out.indexOf('retrying it as a batch of its own'),
     split.out,
 )
 check(
