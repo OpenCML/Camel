@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 182,
-  "tip": "0a9dd1143cde771caf516c1d072a69c57e1ce1c9",
+  "promotion": 185,
+  "tip": "03149d030e3f9ac9474bc499df2918726bdb8f08",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/nvm/nodevm.h (nvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm) and 21 more changed)",
+    "why": "all (because src/stdlib/std/fvm/include/camel/fvm/schedule.h (fvm) changed)",
     "note": "1133 entries of the fast layer declare more than one back end (3839 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1133,
     "copies": 3839,
@@ -478,54 +478,31 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 449,
-    "hash": "5e53e3819e20b75dd733df54521c66a1b07efa7bce47ab217b4875a6ad185ceb"
+    "hash": "f4c8833f1cf779ad288034bc9d2749142250c60567370fa047d8d0044bb8ac7e"
   },
   "jobs": 8,
-  "measured_at": "2026-12-10T16:23:14.205Z",
+  "measured_at": "2026-12-10T20:51:27.801Z",
   "readings": {
-    "total": 8277,
-    "pass": 8127,
-    "fail": 68,
-    "skip": 77,
-    "known": 5,
-    "crashed": 1,
-    "hung": 0,
-    "load_induced": 0,
-    "unmeasured": 0
+    "total": 8279,
+    "pass": 8139,
+    "fail": 60,
+    "skip": 75,
+    "known": 5
   },
   "comparison": {
-    "against": "2026-12-10-promotion-181-reds.tsv",
+    "against": "2026-12-11-promotion-184-reds.tsv",
     "baseline_note": null,
-    "new_reds": 2,
+    "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "modules.autodiff_library_reverse probe.avg_reverse.nvm",
-      "modules.autodiff_library_reverse probe.max_reverse.nvm"
-    ],
-    "vanished_reds": 1,
+    "unattributed_reds": [],
+    "vanished_reds": 4,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
-    "known_by_card": [
-      {
-        "case": "modules.graph_outline outline_delivers_a_graph_the_bytecode_vm_can_compile",
-        "card": "task-506"
-      },
-      {
-        "case": "modules.graph_outline outline_delivers_the_graph_it_makes",
-        "card": "task-506"
-      },
-      {
-        "case": "modules.stdlib_registry registry.verify_ops",
-        "card": "C-1204-263"
-      },
-      {
-        "case": "para.core concurrent_alloc.prl_rounds",
-        "card": "C-1210-759"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-11-promotion-182-reds.tsv"
+    "known_by_card": [],
+    "turned_red_with_card": [],
+    "red_names_file": "internal/reports/2026-12-11-promotion-185-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -536,57 +513,19 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "host_fate": {
-    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
-    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
-    "hung_cpu_share": 0.25,
-    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
-    "crashed": [
-      {
-        "case": "para.core/concurrent_alloc.prl_rounds",
-        "signal": "SIGABRT"
-      }
-    ],
-    "hung": [],
-    "load_induced": [],
-    "unmeasured": []
-  },
-  "red_table": "internal/reports/2026-12-11-promotion-182-reds.tsv",
-  "red_table_rows": 68,
-  "durations_file": "internal/reports/2026-12-11-promotion-182-durations.tsv",
-  "durations_on": "record/promotion-182-0a9dd1143cde",
-  "next_promotion_compares_against": "internal/reports/2026-12-11-promotion-182-reds.tsv",
-  "new_red_names": [
-    "modules.autodiff_library_reverse probe.avg_reverse.nvm",
-    "modules.autodiff_library_reverse probe.max_reverse.nvm"
-  ],
-  "merges_in_range": [
-    "0a9dd1143c Bring tonight's records onto integration",
-    "7d1d29e76f generated files checked and regenerated on the merged tree",
-    "8f37975eb3 Merge lane/C-1210-648-try-exit-batch into integration",
-    "b075825e23 Record the case the branch removed and the reading that covers its back end",
-    "f28037fa6a Merge the batch built at 53c2b3fcd12a: lane/C-1210-790-extract-static-cost",
-    "6b86f81f65 Record what tonight's queue settled and what it left open",
-    "5b8313fa80 Merge record/promotion-181-ef92ba1adfbd into integration",
-    "b6cd563cf0 Bring the release record and the retired error name onto integration"
-  ],
-  "cards_read_at": "13edcd65100f9352f5f5328762a5d9d85ccf7003",
+  "red_table": "internal/reports/2026-12-11-promotion-185-reds.tsv",
+  "red_table_rows": 60,
+  "durations_file": "internal/reports/2026-12-11-promotion-185-durations.tsv",
+  "durations_on": "record/promotion-185-03149d030e3f",
+  "next_promotion_compares_against": "internal/reports/2026-12-11-promotion-185-reds.tsv",
+  "cards_read_at": "03149d030e3f9ac9474bc499df2918726bdb8f08",
   "cards_at_publish": {
-    "read_at": "13edcd65100f9352f5f5328762a5d9d85ccf7003",
-    "known_by_card": [
-      {
-        "case": "modules.autodiff_library_reverse probe.avg_reverse.nvm",
-        "card": "C-1210-810"
-      },
-      {
-        "case": "modules.autodiff_library_reverse probe.max_reverse.nvm",
-        "card": "C-1210-810"
-      }
-    ],
+    "read_at": "03149d030e3f9ac9474bc499df2918726bdb8f08",
+    "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "ef92ba1adfbdafd27e848a69d1aebdcdabb3a9c9",
-  "pushed_develop_sha": "0a9dd1143cde771caf516c1d072a69c57e1ce1c9",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "e312fc95533f8621e3d55a2916f3522836d50118",
+  "pushed_develop_sha": "03149d030e3f9ac9474bc499df2918726bdb8f08",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }
