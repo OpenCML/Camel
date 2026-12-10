@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 173,
-  "tip": "193618c7fc5ffa7da04c3c91d6178d6796a0b39a",
+  "promotion": 176,
+  "tip": "b047645a4ca217ecaf8fd3914c494fd61f9294b9",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
-    "read": "fvm",
-    "why": "default (fvm)",
-    "note": "1123 entries of the fast layer declare more than one back end (3801 copies); the reading names fvm, so the other copies are not read",
-    "entries_declaring_more_than_one": 1123,
-    "copies": 3801,
+    "read": "all",
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/nvm/nodevm.h (nvm), src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/prl/taskflow.h (prl), src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/cpp/program_emitter.cpp (cpp) and 4 more changed)",
+    "note": "1125 entries of the fast layer declare more than one back end (3809 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1125,
+    "copies": 3809,
     "names": [
       "fvm",
       "inline_fvm",
@@ -479,27 +479,30 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 450,
-    "hash": "7f95b6ff2ec8f62bfbd7104b5e72ba16284a7fb42fe3d3dd085d18884af577c2"
+    "hash": "a1ab696bedc5f652e9b4951c19a3a80042dc54f4e648f20be4a4ca6a565b3405"
   },
   "jobs": 8,
-  "measured_at": "2026-12-09T23:45:31.677Z",
+  "measured_at": "2026-12-10T06:03:10.747Z",
   "readings": {
-    "total": 5540,
-    "pass": 5361,
-    "fail": 124,
-    "skip": 52,
-    "known": 3
+    "total": 8228,
+    "pass": 8015,
+    "fail": 132,
+    "skip": 76,
+    "known": 5
   },
   "comparison": {
-    "against": "2026-12-10-promotion-172-reds.tsv",
+    "against": "2026-12-10-promotion-175-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 18,
+    "vanished_reds": 11,
+    "unread_reds": 0,
+    "unread_red_names": [],
+    "unread_note": null,
     "known_by_card": [],
-    "red_names_file": "internal/reports/2026-12-10-promotion-173-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-10-promotion-176-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -510,12 +513,12 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-10-promotion-173-reds.tsv",
-  "red_table_rows": 124,
-  "durations_file": "internal/reports/2026-12-10-promotion-173-durations.tsv",
-  "durations_on": "record/promotion-173-193618c7fc5f",
-  "next_promotion_compares_against": "internal/reports/2026-12-10-promotion-173-reds.tsv",
+  "red_table": "internal/reports/2026-12-10-promotion-176-reds.tsv",
+  "red_table_rows": 132,
+  "durations_file": "internal/reports/2026-12-10-promotion-176-durations.tsv",
+  "durations_on": "record/promotion-176-b047645a4ca2",
+  "next_promotion_compares_against": "internal/reports/2026-12-10-promotion-176-reds.tsv",
   "pushed_as": "develop",
-  "develop_before": "abc66f01899b94c0686b7808f8a93839245f88aa",
-  "pushed_develop_sha": "193618c7fc5ffa7da04c3c91d6178d6796a0b39a"
+  "develop_before": "2f8a355ea66e0fd5a95f7e7ccf366b576a5f0fa1",
+  "pushed_develop_sha": "b047645a4ca217ecaf8fd3914c494fd61f9294b9"
 }
