@@ -1858,8 +1858,8 @@ expect_diagnostic_name = "RuntimeDiag::RuntimeError"
 # Line 15, not 13: the pin was set when the conversion sat on line 13, and splitting `weights()` from
 # one line into three moved it down two. The reading is the diagnostic's
 # own line -- `fold_cast_fails.cml:15:13: [Error]: ... conversion to 'f32[3, 2]' failed: the array has
-# shape [2, 3]` -- and this corrects an expired pin; it does not loosen the test: an error reported on
-# any other line is still red.
+# shape [2, 3]` -- and this corrects an expired pin; it does not loosen the test: this entry fails at
+# run time, and an error reported on any other line fails it too.
 expect_diagnostic_line = 15
 expect_diagnostic_column = 13
 expect_output_contains = ["before", "conversion to 'f32[3, 2]' failed: the array has shape [2, 3]"]
