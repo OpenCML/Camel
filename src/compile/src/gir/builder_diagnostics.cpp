@@ -617,6 +617,13 @@ void Builder::layRegionWriteEdges() {
             // before the GATE exists, and then a body whose writes are not (yet) live would collect
             // none of them and no GATE would ever be built.
             std::unordered_map<uint32_t, std::vector<runtime::gc_node_ref_t>> chains;
+            // The regions whose own exit is one of their writes: the region hands the write out, so
+            // the write runs whenever the region does, and the region runs when its owner does.
+            // Whether the owner runs is the fixpoint below's question and not this walk's, so such
+            // a region is recorded for that fixpoint and the write is not hung on the region's own
+            // gate (a gate reading the value it hands out says nothing about whether that value
+            // runs).
+            std::unordered_set<uint32_t> carriedByOwner;
             for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
                 if (!draft.alive(id)) {
                     continue;
@@ -651,8 +658,21 @@ void Builder::layRegionWriteEdges() {
                 // here like any other.
                 const bool exitIsRead =
                     exit != runtime::kInvalidNodeRef && readerTakesExit(region, exit);
-                if (exit == runtime::kInvalidNodeRef || (exit == statement && exitIsRead)) {
-                    continue; // a write that is what the region hands out already runs with it
+                if (exit == runtime::kInvalidNodeRef) {
+                    continue;
+                }
+                if (exit == statement && exitIsRead) {
+                    // A write that is what the region hands out runs with the region, and the
+                    // region runs with its owner. Where the owner is a statement whose value
+                    // nothing takes, that is the owner's own question -- "is it a write of the
+                    // region it is written in?" -- and the fixpoint below answers it (design
+                    // principles 3.1: a region's writes are its roots, and a repetition written as
+                    // a statement is one of the writes of the region it stands in when the region
+                    // it owns writes). Recording the region here is what lets the owner be named by
+                    // the enclosing region's gate; the write itself needs nothing more, since the
+                    // region already hands it out.
+                    carriedByOwner.insert(region);
+                    continue;
                 }
                 if (!exitInRegion(region, exit)) {
                     continue; // the exit is not a node of this region: the seed answers this write
@@ -749,6 +769,13 @@ void Builder::layRegionWriteEdges() {
                     }
                 }
                 for (uint32_t region : owing) {
+                    grew = markOwnerOf(region) || grew;
+                }
+                // A region that hands its own write out owes the same question as one that does
+                // not: its owner runs only if the owner is a write of the region it stands in. The
+                // owner is named by that region's gate when it has to be, and a region whose owner
+                // already runs adds nothing -- `markOwnerOf` says whether it put anything new in.
+                for (uint32_t region : carriedByOwner) {
                     grew = markOwnerOf(region) || grew;
                 }
             }
