@@ -16,6 +16,7 @@
 #include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/loop_kind.h"
 #include "camel/core/module/module.h"
+#include "camel/core/module/userdef.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
@@ -71,6 +72,8 @@ namespace {
 using namespace camel::core::rtdata;
 using camel::core::OperId;
 using camel::core::SymId;
+using camel::core::module::Module;
+using camel::core::module::UserDefinedModule;
 using camel::core::type::ArrayType;
 using camel::core::type::FunctionType;
 using camel::core::type::StructDecl;
@@ -208,6 +211,28 @@ bool isNamespaceName(std::string_view text) {
 /// itself, and a program's own generic function is outside the printable subset for other reasons
 /// (its instance's types are what it prints).
 bool isInstanceName(std::string_view text) { return text.find('<') != std::string_view::npos; }
+
+/// The generic function a call of an instance is written as, split out of the display name: the
+/// part before the argument list is `module::name` (`prelude::map<int, int, ...>` gives `prelude` /
+/// `map`). The call is then printed in the generic function's own form -- `map<closure>(xs)` --
+/// which is the shape the source wrote and the one the module or prelude that declares `map` reads
+/// back. Declaring the instance as a function of its concrete types instead was measured and does
+/// not work: what would have to be printed is the body of a function the printed file does not
+/// have (`map`'s own body is the prelude's, and the EACH node in it is outside the printable
+/// subset -- the refusal moved from "no source name" to "the graph named prelude::map<...>"). The
+/// type argument list is not written either: the printed call's arguments carry the types, so the
+/// front end infers the same instance, which is the round trip `map_with_closure.cml` measures.
+bool instanceFunctionName(std::string_view display, std::string &module, std::string &local) {
+    const size_t at = display.find('<');
+    if (at == std::string_view::npos) {
+        return false;
+    }
+    const std::string_view head = display.substr(0, at);
+    const size_t split          = head.rfind("::");
+    module = split == std::string_view::npos ? std::string{} : std::string(head.substr(0, split));
+    local  = std::string(split == std::string_view::npos ? head : head.substr(split + 2));
+    return isIdentifier(local);
+}
 
 /// True when the text is valid UTF-8, so it can be written raw in a UTF-8 source file.
 bool isUtf8(std::string_view text) {
@@ -390,7 +415,6 @@ class CmlPrinter {
         assignFunctionNames();
         collectTopLevelNames(root);
         findEntry(root);
-        collectOperatorModules();
         collectConstructionTemplates();
         collectImports();
         // The named struct types have to be known before a signature is validated: a signature
@@ -475,8 +499,8 @@ class CmlPrinter {
     // was given; the driver owns it for the translation.
     const Program &program_;
     /// The context the program was compiled on, for the one fact the printer cannot read off a
-    /// graph: which module a name belongs to (see `collectOperatorModules`). Null when a caller
-    /// builds a printer without one, and then a URI's own prefix is all there is.
+    /// graph: which module a name belongs to (see `moduleNameOf`). Null when a caller
+    /// builds a printer without one, and then no name is qualified and none is imported.
     const camel::core::context::Context *context_ = nullptr;
     std::ostream &out_;
     size_t maxLiteralBytes_;
@@ -549,10 +573,9 @@ class CmlPrinter {
     /// imported whole brings the declaration in.
     std::set<std::string> moduleImports_;
     /// The module each operator the text names belongs to, by the URI it was declared under (see
-    /// `collectOperatorModules`), and the module a URI's prefix answers on. Both hold the name a
-    /// program *imports*, which is not always the spelling the operator's URI uses.
+    /// `moduleNameOf`): the name a program *imports*, which is not always the spelling the
+    /// operator's URI uses.
     std::unordered_map<std::string, std::string> operatorModule_;
-    std::unordered_map<std::string, std::string> protocolModule_;
     /// The template constants of constructions whose every slot is written by the construction
     /// (see `collectConstructionTemplates`): shapes, not values the program writes. The graph is
     /// part of the key: a node reference is only an index inside one graph, and a reference held
@@ -921,8 +944,8 @@ class CmlPrinter {
     ///
     /// Two things follow, and both are about what the printed file needs. The name is in scope in
     /// every program without an import (the prelude's names are, which is why
-    /// `collectOperatorModules` skips it), so a printed file may name `Range` where a type has to
-    /// be written; and no `type` statement is written for it, because the declaration is the
+    /// `moduleNameOf` answers nothing for one), so a printed file may name `Range` where a type has
+    /// to be written; and no `type` statement is written for it, because the declaration is the
     /// prelude's and not this program's, which declares only the types it declares itself -- a
     /// `type Range = { ... }` in the printed file would be a second declaration of a type that
     /// already exists, and the fields it states are the prelude's to state.
@@ -2091,38 +2114,21 @@ class CmlPrinter {
     // asked which of them exports the operator. The prelude and the entry module are not
     // candidates: their names are in scope without an import, so qualifying a call with one would
     // write a name the printed file does not have.
-    void collectOperatorModules() {
-        if (context_ == nullptr) {
-            return;
-        }
-        const auto entry   = context_->mainModule();
-        const auto prelude = context_->preludeModule();
-        for (const auto &module : context_->allUserModules()) {
-            if (module == nullptr || module == entry || module == prelude ||
-                module->name().empty()) {
-                continue;
-            }
-            for (const std::string &protocol : module->operatorProtocols()) {
-                if (!protocol.empty()) {
-                    protocolModule_.try_emplace(protocol, module->name());
-                }
-            }
-        }
-    }
+    //
+    // The asking is the *only* answer, for a prefixed URI as much as for one of the core's own
+    // (`std:io/println`): a prefix names the protocol an operator is executed under, not the module
+    // that declares the name a program writes. The two agreed until the core's operators were
+    // renamed onto the `std:` protocol, and then `std` -- a module of the core's *passes*, which
+    // exports none of these names -- took every one of them: the printed file carried `import std`
+    // and `std::println`, and the program it printed could not be read back
+    // (`SemanticDiag::ImportNameNotExported`). A module's `operatorProtocols()` is therefore not
+    // read here at all.
 
     /// The module a printed call of `uri` is qualified with and imported from, or empty when the
-    /// name is in scope by itself (`println`, `+`, `map`) and no import is needed. A prefix no
-    /// module claims is the answer, which keeps the reading a URI's own spelling gives wherever
-    /// the two agree.
+    /// name is in scope by itself (`println`, `+`, `map`) and no import is needed.
     std::string moduleNameOf(std::string_view uri) {
-        const size_t colon = uri.find(':');
-        if (colon == std::string_view::npos) {
+        if (uri.find(':') == std::string_view::npos) {
             return {};
-        }
-        if (colon != 0) {
-            const std::string prefix(uri.substr(0, colon));
-            const auto known = protocolModule_.find(prefix);
-            return known != protocolModule_.end() ? known->second : prefix;
         }
         const std::string key(uri);
         const auto cached = operatorModule_.find(key);
@@ -5087,6 +5093,203 @@ class CmlPrinter {
         return {std::format("{}{}", op, text), kPrefixPrecedence};
     }
 
+    // ---- a generic instance written as a reference -----------------------------------------
+    //
+    // A printed call of a generic function is written the way a reader writes it: `map<f>(xs)`,
+    // the type arguments left to inference. They are written (`map::<int, int><f>(xs)`) only where
+    // inference cannot reach the same instance -- and they are read out of the two *types*, the
+    // instance graph's own function type and the declaration's, never out of the display name.
+    // The display name is a name for a reader (`internals/generics.cn.md`); its argument list is
+    // the compiler's text and keeps a template's own `T` in it even where the instance holds
+    // `int` (`prelude::map<int, int, (item: T) => U pure>`), so reading types out of it would be
+    // a second truth. What the graph does carry is the instance's substituted function type, and
+    // what the module carries is the declaration it was substituted from; tying the two position
+    // by position gives the types themselves.
+
+    /// One type variable of the declaration, with the concrete type the instance holds where the
+    /// declaration has it.
+    struct InstanceBinding {
+        Type *concrete = nullptr;
+        /// True when the variable occurs in one of the declaration's *norm* parameter types: the
+        /// call's own arguments then determine it, and the printed call need not write it.
+        bool fromArgument = false;
+    };
+
+    /// The bindings of the instance the call being printed refers to, filled by `declarationOf`.
+    /// The printer prints one call at a time, so the scratch lives beside the tables it belongs to
+    /// rather than being passed through the expression printer.
+    std::vector<std::pair<Type *, InstanceBinding>> typeArgumentsOf_;
+
+    /// Ties `declared` to `concrete`, collecting the type variables. False when the two are not
+    /// the same shape, or when one variable would be tied to two different types: a shape the
+    /// printer cannot tie is a shape it must not claim to know.
+    bool tieTypeVariables(
+        Type *declared, Type *concrete, bool fromArgument,
+        std::vector<std::pair<Type *, InstanceBinding>> &bindings) {
+        if (declared == nullptr || concrete == nullptr) {
+            return false;
+        }
+        if (declared->code() == TypeCode::TypeVar) {
+            for (auto &entry : bindings) {
+                if (entry.first != declared) {
+                    continue;
+                }
+                if (!entry.second.concrete->equals(concrete)) {
+                    return false;
+                }
+                entry.second.fromArgument = entry.second.fromArgument || fromArgument;
+                return true;
+            }
+            bindings.push_back({declared, InstanceBinding{concrete, fromArgument}});
+            return true;
+        }
+        if (declared->code() != concrete->code()) {
+            return false;
+        }
+        switch (declared->code()) {
+        case TypeCode::Array:
+            return tieTypeVariables(
+                static_cast<ArrayType *>(declared)->elemType(),
+                static_cast<ArrayType *>(concrete)->elemType(),
+                fromArgument,
+                bindings);
+        case TypeCode::Tuple: {
+            auto *from = static_cast<TupleType *>(declared);
+            auto *to   = static_cast<TupleType *>(concrete);
+            if (from->size() != to->size()) {
+                return false;
+            }
+            for (size_t i = 0; i < from->size(); ++i) {
+                if (!tieTypeVariables(from->typeAt(i), to->typeAt(i), fromArgument, bindings)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        case TypeCode::Function: {
+            const auto *from = static_cast<FunctionType *>(declared);
+            const auto *to   = static_cast<FunctionType *>(concrete);
+            if (from->withTypesCount() != to->withTypesCount() ||
+                from->normTypesCount() != to->normTypesCount()) {
+                return false;
+            }
+            for (size_t i = 0; i < from->withTypesCount(); ++i) {
+                if (!tieTypeVariables(from->withTypeAt(i), to->withTypeAt(i), false, bindings)) {
+                    return false;
+                }
+            }
+            for (size_t i = 0; i < from->normTypesCount(); ++i) {
+                if (!tieTypeVariables(from->normTypeAt(i), to->normTypeAt(i), true, bindings)) {
+                    return false;
+                }
+            }
+            return tieTypeVariables(from->exitType(), to->exitType(), false, bindings);
+        }
+        case TypeCode::Struct:
+            // A parameterised declaration's instance is another record, so the two records being
+            // the same is what says the variable is not inside this position.
+            return static_cast<StructType *>(declared) == static_cast<StructType *>(concrete);
+        default:
+            return declared->equals(concrete);
+        }
+    }
+
+    /// The declaration a printed call of the instance `callee` refers to, or nullptr when the
+    /// printed file would have nothing to refer to: the prelude and the modules the program imports
+    /// are where a name is in scope, and the program's own generic function is refused before this
+    /// is asked (its declaration is a generic one the printer does not write).
+    const FunctionType *
+    declarationOf(GCGraph *callee, const std::string &module, const std::string &local) {
+        if (context_ == nullptr) {
+            return nullptr;
+        }
+        const Module *owner = nullptr;
+        if (context_->preludeModule() != nullptr && module == context_->preludeModule()->name()) {
+            owner = context_->preludeModule().get();
+        } else {
+            for (const auto &one : context_->allUserModules()) {
+                if (one != nullptr && !one->name().empty() && one->name() == module) {
+                    owner = one.get();
+                    break;
+                }
+            }
+        }
+        const auto *userModule =
+            owner == nullptr ? nullptr : dynamic_cast<const UserDefinedModule *>(owner);
+        if (userModule == nullptr) {
+            return nullptr;
+        }
+        const FunctionType *instance = callee->funcType();
+        if (instance == nullptr) {
+            return nullptr;
+        }
+        const FunctionType *tied = nullptr;
+        for (const auto &exported : userModule->exportedFunctions()) {
+            if (exported.name != local || exported.type == nullptr) {
+                continue;
+            }
+            std::vector<std::pair<Type *, InstanceBinding>> bindings;
+            if (!tieTypeVariables(
+                    const_cast<FunctionType *>(exported.type),
+                    const_cast<FunctionType *>(instance),
+                    false,
+                    bindings)) {
+                continue;
+            }
+            if (bindings.empty()) {
+                // The declaration states no type variable: this is not an instance of a generic.
+                continue;
+            }
+            if (tied != nullptr) {
+                // Two declarations tie: the display name alone does not say which one the instance
+                // came from, and writing arguments from a guess would be a claim the printer
+                // cannot make. The call is then written without arguments, as it is today.
+                return nullptr;
+            }
+            tied             = exported.type;
+            typeArgumentsOf_ = std::move(bindings);
+        }
+        return tied;
+    }
+
+    /// The `::<...>` a printed call of the instance writes, empty when the call's own arguments
+    /// determine every type argument. `aligned` is false when the instance could not be tied to
+    /// its declaration at all -- the answer this reports rather than works around.
+    std::string instanceTypeArgumentsOf(GCGraph *callee, bool &aligned) {
+        aligned = false;
+        std::string module;
+        std::string local;
+        if (!instanceFunctionName(callee->name(), module, local)) {
+            return {};
+        }
+        if (declarationOf(callee, module, local) == nullptr) {
+            return {};
+        }
+        aligned = true;
+        // The arguments are written only where they carry *none* of the type arguments. A type
+        // argument the call's own argument types mention is one inference has something to work
+        // from -- and inference reads the expected type of the place the call sits in as well, so
+        // an argument that appears in the result only is still reached (`map::<T, U>(xs: T[]) =>
+        // U[]` called as `let ys: int[] = map<f>(xs)` reaches `map<int, int>`, measured: writing
+        // `::<int, int>` there printed a call that read back to a different graph). Writing nothing
+        // when in doubt keeps the printer on the form the source wrote; writing them is for the
+        // instance no argument mentions at all (`zeros::<T>()`), where the call carries no type to
+        // infer from.
+        bool anyFromArgument = false;
+        for (const auto &entry : typeArgumentsOf_) {
+            anyFromArgument = anyFromArgument || entry.second.fromArgument;
+        }
+        if (anyFromArgument) {
+            return {};
+        }
+        std::string text = "::<";
+        for (size_t i = 0; i < typeArgumentsOf_.size(); ++i) {
+            text += (i ? ", " : "") + writtenTypeText(typeArgumentsOf_[i].second.concrete);
+        }
+        text += ">";
+        return text;
+    }
+
     Expr callExpression(gc_node_ref_t ref) {
         GCGraph *callee                    = program_.calleeOf(*graph_, ref);
         const camel::runtime::GCNode *node = graph_->node(ref);
@@ -5104,13 +5307,43 @@ class CmlPrinter {
         // A direct call of a function that reads module values passes those values as `with`
         // inputs. The source omits them: the callee names the top-level values itself. The
         // function's own `with` parameters come first, and a call spells them inside `<...>`.
-        const std::string name = callNameOf(callee);
-        if (name.empty()) {
-            fail(ref, "a call of a function whose graph has no source name (a lambda)");
-        }
         const FunctionType *type  = callee->funcType();
         const size_t explicitWith = type != nullptr ? type->withTypesCount() : 0;
-        const auto with           = graph_->withInputsOf(ref);
+        std::string name          = callNameOf(callee);
+        if (name.empty()) {
+            // A generic instance's graph carries a display name (`prelude::map<int, int, ...>`) and
+            // no source name, so the call is written in the generic function's own form. The module
+            // that declares it is where the body comes from, and the module that is already in
+            // scope by itself writes the name bare: the prelude's `map` is `map<f>(xs)`.
+            std::string module;
+            std::string local;
+            if (!isInstanceName(callee->name()) ||
+                !instanceFunctionName(callee->name(), module, local)) {
+                fail(ref, "a call of a function whose graph has no source name (a lambda)");
+            }
+            const bool inScopeByName =
+                module.empty() || (context_ != nullptr && context_->preludeModule() != nullptr &&
+                                   module == context_->preludeModule()->name());
+            // The program's own generic function is the one declaration the generic form does not
+            // get for free: the printed file declares the functions the program declares, and a
+            // generic declaration is written with type variables the graph of an instance no longer
+            // has. So a call of that instance keeps the refusal rather than printing a name the
+            // printed file does not declare.
+            if (!inScopeByName && context_ != nullptr && context_->mainModule() != nullptr &&
+                module == context_->mainModule()->name()) {
+                fail(ref, "a call of the program's own generic function (no declaration to write)");
+            }
+            name = inScopeByName ? local : module + "::" + local;
+            if (!inScopeByName) {
+                moduleImports_.insert(module);
+            }
+            // The reference is tried first: the call's own arguments are what a reader writes, and
+            // the type arguments are added only where they do not determine the instance.
+            bool aligned = false;
+            name += instanceTypeArgumentsOf(callee, aligned);
+            (void)aligned;
+        }
+        const auto with = graph_->withInputsOf(ref);
         if (with.size() < explicitWith) {
             fail(ref, "a call of a configured function without its configuration");
         }
