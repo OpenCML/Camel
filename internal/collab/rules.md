@@ -338,4 +338,17 @@ debugger.dap_session 在 648 之后从 106/106 变成 4 of 106 checks failed，�
 
 同一件事的第二问：能不能靠"**建图/常量求值期把纯调用 + 常量实参折成常量**"让那条用例重新读得到？**不可以。**
 
-**口径**：① **建图只把源码变成图**，不做常量折叠；② **折叠是显式写的普通遍**（std::opt 那些以 Camel 写的遍）的事——**不在建图期加折叠面**；③ 推论：调试器的读回**本来就该经得起任何遍改写图**（按改写记录找到现在承载这个值的节点再读），若某个值只在"建图期折了"之后才读得到，**那是让工具去依赖一个不该存在的阶段**；④ 这条与"std::opt 的规则默认值是 []"同一族：**遍的清单是显式的，阶段不替人做优化**。
+**口径**：① **建图只把源码变成图**，不做常量折叠；② **折叠是显式写的普通遍**（std::opt 那些以 Camel 写的遍）的事——**不在建图期加折叠面**；③ 推论：调试器的读回**本来就该经得起任何遍改写图**（按改写记录找到现在承载这个值的节点再读），若某个值只在"建图期折了"之后才读得到，**那是让工具去依赖一个不该存在的阶段**；④ 这条与"std::opt 的规则默认值是 []"同一族：**遍的清单是显式的**，阶段不替人做优化。
+
+### 十三、快层读数必须写 `-Build release`；工具的拒绝原话里有它的口径（12-11，`D-1207-786` 前后）
+
+`camel-remote` 的 `-Build` **默认是 `profile`**（`RelWithDebInfo`）。快层读数是拿"案子期望的构型"比对的，于是同一个尖在 `profile` 下多出 **52 条假红**：`tools.cli :: cli.version_stamp` 打出 `Camel v0.2.52 (Profile 475ac9e0cab4…)` 而案子要 `<Build|Debug>`；`trans.cpp` 的 cpp golden 同类。**⇒ 快层读数一律写 `-Build release`；没写就重跑，那 52 条不是谁的回归。**
+
+**同族的一批（都是"工具早就说了，人没读它的话"）**：
+- `-Tier` **必须配 `-Plan`**：只给 `-Tier` 时它只印构建、不印 `[SUMMARY]`，读起来像绿；
+- `-Entry` 对**多后端条目必须带后端后缀**：`--entry matched no entry: 'compile.stream/stream.last_of_a_stream' (closest: '…fvm', '…jit', …)`；
+- `-Check` 的名字是 **`ast-hashes`**（不是 `check-ast-hashes`）；拿不准就看 `unknown -Check name` 那句报错里列出的已知名单；
+- `-RunCamel` 与 `-Plan` **互斥**，且 `-RunCamel` 的 **`rc` 是工具自己的编码**——用例 `exit 1` 时它仍 `rc=0`，**真退出码在取回目录的 `run.exit`**；
+- `-Check nojit-compile` **不能配 `-NoBuild`**（它要用构建阶段 `conan install` 出的 `build/conan_toolchain.cmake`，否则 configure 死在 `find_package(fmt)`）。
+**一条总口径**：**工具的报错原话就是它的口径清单**——`unknown -Check name`、`--entry matched no entry`、`cannot be given beside -Plan` 这几句都把"正确写法"印在拒绝里；先读那句，比翻文档快。
+**另一条**：`guards.mjs` **只报"几条、超出多少"，不报位置**；要 `文件:行` 就单独跑那条守卫脚本本身（如 `node scripts/check-child-process-imports.mjs`）。
