@@ -43,7 +43,7 @@ inline void appendText(std::string &out, const std::complex<double> &value) {
     out += camel::utils::complexText<double>(value.real(), value.imag());
 }
 
-/// `a / b` (:op/div_c, :op/div_z): the IEEE division of each part, so a zero divisor is an
+/// `a / b` (std:op/div_c, std:op/div_z): the IEEE division of each part, so a zero divisor is an
 /// infinity or a NaN and cannot fault; there is no site to report.
 template <typename T> std::complex<T> complexDiv(std::complex<T> a, std::complex<T> b) {
     return a / b;
@@ -75,7 +75,7 @@ template <typename T> std::complex<T> integerPower(const std::complex<T> &base, 
 
 } // namespace detail
 
-/// `z ^ w` (:op/pow_c, :op/pow_z): an integer exponent is repeated squaring, every other
+/// `z ^ w` (std:op/pow_c, std:op/pow_z): an integer exponent is repeated squaring, every other
 /// exponent is std::pow of the two parts (the runtime's complexPower).
 inline std::complex<float> pow(std::complex<float> base, std::complex<float> exponent) {
     const float real = exponent.imag() == 0.0f ? exponent.real()
@@ -96,7 +96,7 @@ inline std::complex<double> pow(std::complex<double> base, std::complex<double> 
     return std::pow(base, exponent);
 }
 
-/// `z ^ n` with an integer n (:op/pow_c_i, :op/pow_c_l, ...): the repeated squaring above.
+/// `z ^ n` with an integer n (std:op/pow_c_i, std:op/pow_c_l, ...): the repeated squaring above.
 inline std::complex<float> pow(std::complex<float> base, int64_t exponent) {
     return detail::integerPower(base, static_cast<long long>(exponent));
 }

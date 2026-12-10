@@ -516,7 +516,7 @@ void GenerationalAllocatorWithGC::collectAtSafepointUnlocked(
         // A collection that throws stops half way: the haven has been swapped, some objects carry
         // forwarding pointers and the remembered set has been rewritten. The heap is not a heap
         // any more, and the exception travels into ordinary fault handling (`attempt`, a macro
-        // evaluation, a per-element fault boundary) as if the program could go on (C24, MG/R8).
+        // evaluation, a per-element fault boundary) as if the program could go on.
         // The one thing a half-relocated heap can say is that it stopped, so it is fatal here, and
         // the diagnostics of the process can name what was being collected.
         reportFatalCollectionFailure(kind, reason);

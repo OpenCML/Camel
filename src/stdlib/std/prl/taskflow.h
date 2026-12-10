@@ -232,7 +232,7 @@ class TaskflowGcGate {
     // that cost).
     std::atomic<bool> collectionsPaced_{true};
     // Give-ups in a row: reset by a collection, raised by every refusal. The escalation
-    // diagnostic reads it (C24, MG/R5/BE/6).
+    // diagnostic reads it.
     std::atomic<uint64_t> consecutiveGiveUps_{0};
     std::atomic<int64_t> flowsRunning_{0};
     Stats stats_;
@@ -323,7 +323,7 @@ struct TaskflowOptions {
     /// A blocking operator leaves its GC region for the wait (`blocking_leaves=true`, the
     /// default), so that a worker inside a sleep or a device synchronise does not stop the
     /// world; off: the wait holds the region, the collector gives up waiting for it, and the
-    /// escalation diagnostic reports the refusals (C24, MG/R5/BE/6).
+    /// escalation diagnostic reports the refusals.
     bool blockingLeaves = true;
 };
 

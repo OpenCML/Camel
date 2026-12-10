@@ -55,7 +55,7 @@ std::vector<std::string> DerivativeRegistry::tangentSpaceDescriptions() const {
                 space.addUri));
         }
     }
-    // One order, whatever the map did: the readers are diagnostics and tests (C24, AD/H1).
+    // One order, whatever the map did: the readers are diagnostics and tests.
     std::sort(lines.begin(), lines.end());
     return lines;
 }

@@ -50,7 +50,7 @@ slot_t __time_now__(ArgsView &with, ArgsView &norm, Context &ctx) {
 
 // The wait belongs to the runtime: the moment is an entry of the arrival table and this thread
 // sleeps on that entry until the table's driver takes it. The wait is announced to the collector
-// for the reason any wait announces one (C24, MG/R5/BE/6): nothing may be collected behind a
+// for the reason any wait announces one: nothing may be collected behind a
 // waiting thread.
 slot_t __time_until__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const double deadline = norm.get<Float64>(0);
