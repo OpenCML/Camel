@@ -29,7 +29,6 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/log.h"
 
-#include "src/stdlib/std/builtin/modules/pass_kernels.std_module.generated.h"
 #include "src/stdlib/std/registrations.gen.h"
 
 #include <algorithm>
