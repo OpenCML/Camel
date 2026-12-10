@@ -534,8 +534,14 @@ test is marked instead of being dropped:
   (`parallel = false`, a benchmark) holds every slot whatever it declares.
   On a host with `taskset`, the test's process starts pinned to N cores taken from the runner's own
   cores (held until it ends, so `hardwareThreadCount()` answers N); its `[INFO]` line and
-  `meta.json` carry `cores=<declared> mask=<cores in the mask>`, and a mask below the declaration
-  prints a `[WARN]` line. A test that declares nothing keeps the runner's mask.
+  `meta.json` carry `cores=<declared> mask=<cores the case reported>`, and a mask below the
+  declaration prints a `[WARN]` line. A test that declares nothing keeps the runner's mask. The
+  mask is the case's own reading -- the parallel scheduler prints it, from the affinity the process
+  itself was given -- and not the cores the runner pinned it to: those are the request, and the two
+  are different numbers wherever the host had fewer cores to give. Where a case reports none (a tool
+  that is not the scheduler, a build that keeps no counts) the record says `mask=unknown` rather
+  than borrowing the request; a case that declares more cores than it can be given is withheld as
+  not comparable.
 - **The runner gives every child the threads it holds.** It writes `-t N` for the share the entry
   was given: `cores` when it declares one, otherwise the machine's processor count divided by
   `--jobs`, rounded down and at least 1 (`--jobs 1` therefore hands a case the whole machine). The
