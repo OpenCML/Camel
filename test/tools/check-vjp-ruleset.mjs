@@ -2,20 +2,24 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// One ruleset import of `stdlib/vjp.cml`, dropped and put back.
+// The ruleset import of `stdlib/vjp.cml` that the backward walk needs, dropped and put back.
 //
 // The library is `transpose(split(reinterp<jvp>(f)))`, so it imports two rulesets: `rulesets.jvp`
 // for the forward walk and `rulesets.transpose` for the backward one. A program that calls `vjp`
 // imports neither of them -- that is the point of the library carrying its own -- so no program's
 // source can tell the two lines apart. This tool tells them apart the way a reader would: it makes
-// a copy of the installed library with **one** of the two lines commented out, points `CAMEL_STD_LIB`
-// at the copy, and runs the same program twice.
+// a copy of the installed library with the line commented out, points `CAMEL_STD_LIB` at the copy,
+// and runs the same program twice.
+//
+// Only `rulesets.transpose` is read here. The forward line is not a guard: dropping it leaves the
+// program running, exiting 0 and printing all four of its readings, so nothing about the run says
+// the line is what the forward walk needs -- a case that claimed it did would be reading a
+// difference the run does not have. What is left is the line whose absence the run shows.
 //
 // Each half is a claim and each claim is read off a run:
 //   dropped  -- the program exits 1 and the diagnostic stands on the library's own line
-//               (`stdlib/vjp.cml:<line>:`), naming what is missing. The expected words differ per
-//               line: without `rulesets.jvp` the forward walk has no rule for `:op/mul_d`, without
-//               `rulesets.transpose` the backward walk has no family for `:op/add_d`.
+//               (`stdlib/vjp.cml:<line>:`), naming what is missing: without `rulesets.transpose`
+//               the backward walk has no family for `:op/add_d`.
 //   restored -- the same program exits 0 and prints the four readings of
 //               `test/cases/compile/transforms/vjp_carries_its_ruleset.cml` whole: the value, the
 //               cotangent tuple the pullback answers (one member per parameter), the cotangent
@@ -25,12 +29,11 @@
 //               review -- the old point was `x = 3`, where all three numbers were 27.0
 //               and a single `27.0` reading could not tell them apart).
 //
-// So this is a case per import line, and it goes red when the line it guards is gone from the
-// library (nothing to drop, and the half that matters is the restored one), when the run stops
-// somewhere else, or when a diagnostic no longer points into the library.
+// So this goes red when the line it guards is gone from the library (nothing to drop, and the half
+// that matters is the restored one), when the run stops somewhere else, or when a diagnostic no
+// longer points into the library.
 //
-// Usage: node test/tools/check-vjp-ruleset.mjs --drop rulesets.jvp
-//        node test/tools/check-vjp-ruleset.mjs --drop rulesets.transpose
+// Usage: node test/tools/check-vjp-ruleset.mjs --drop rulesets.transpose
 
 import fs from 'node:fs'
 import os from 'node:os'
@@ -44,18 +47,11 @@ const camel = path.join(home, 'bin', process.platform === 'win32' ? 'camel.exe' 
 const library = path.join(home, 'stdlib', 'vjp.cml')
 const program = path.join(ROOT, 'test', 'cases', 'compile', 'transforms', 'vjp_carries_its_ruleset.cml')
 
-// What the walk says when the ruleset is not loaded. The first line is the diagnostic that names
-// the missing rule; the second is the walk's own reading, which says which family was not found.
+// What the walk says when the ruleset is not loaded: the refusal as a record, not as a sentence.
 const EXPECTED = {
-    'rulesets.jvp': {
-        words: 'jvp has no forward rule for `:op/mul_d`',
-        raised: 'note: raised here',
-        reading: null,
-        what: 'the forward walk asks for a rule it cannot find',
-    },
     'rulesets.transpose': {
-        // The refusal as a record, not as a sentence: `READING_REFUSAL {json}` on stderr, the shape
-        // `expect_refusal` reads in the plans. What the transform says in words is its own business
+        // The refusal as a record: `READING_REFUSAL {json}` on stderr, the shape `expect_refusal`
+        // reads in the plans. What the transform says in words is its own business
         // (`refusal_text.cpp`), and pinning those words is how this case went red when they changed.
         // The fields the record states, not the place: the call this walk stopped at names a graph,
         // and the record carries the cause it refused for, which is what a plan can pin.
@@ -73,7 +69,7 @@ const dropAt = process.argv.indexOf('--drop')
 const drop = dropAt === -1 ? null : process.argv[dropAt + 1]
 if (drop === null || !(drop in EXPECTED)) {
     say([
-        'usage: node test/tools/check-vjp-ruleset.mjs --drop rulesets.jvp|rulesets.transpose',
+        'usage: node test/tools/check-vjp-ruleset.mjs --drop rulesets.transpose',
         `  (got ${drop === null ? 'no --drop' : `--drop ${drop}`})`,
     ])
     process.exit(2)
