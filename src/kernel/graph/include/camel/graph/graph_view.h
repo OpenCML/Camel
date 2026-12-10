@@ -416,8 +416,8 @@ class GraphView {
     /// node, not a DATA node, or a DATA node on a runtime slot (a non-negative `dataIndex`, which
     /// belongs to the execution plan, section 13). The index is the graph's own content -- the
     /// negative half of the one field -- and the value at it is what `constantOf` answers.
-    /// Replaces the three-step read every caller writes out by hand today (`dataIndex >= 0`,
-    /// `-dataIndex`, `staticSlots()`), five implementations of which exist in the tree.
+    /// Replaces the three-step read every caller writes out by hand (`dataIndex >= 0`,
+    /// `-dataIndex`, `staticSlots()`): today it is written twice, once in each of the two adapters.
     virtual std::optional<std::uint32_t> staticIndexOf(NodeRef ref) const = 0;
     /// How many slots the graph's static area has, so that an index `staticIndexOf` answers can be
     /// told from one the graph does not have: the encoder refuses such an index on a frozen graph

@@ -480,6 +480,25 @@ slot_t isConstantKernel(ArgsView &, ArgsView &norm, Context &) {
     return toSlot<Bool>(node.kind() == GCNodeKind::Data && node.dataIndex() < 0);
 }
 
+/// The value a constant keeps in the graph's static area: a DATA node whose `dataIndex` is the
+/// negative half of the one field, read from the area its own representation keeps (`isDraft()`),
+/// with that area's bound checked. `std::nullopt` for a node that is no constant and for an index
+/// its area does not have; what a missing value means is the caller's -- `graph.constant_bytes`
+/// answers 0 there and `graph.bit_pattern` null -- so this answers no value, not a fallback one.
+std::optional<slot_t> staticSlotOf(const Handle *handle, const NodeView &node, const char *op) {
+    if (node.kind() != GCNodeKind::Data || node.dataIndex() >= 0) {
+        return std::nullopt;
+    }
+    const auto index = static_cast<size_t>(-static_cast<int64_t>(node.dataIndex()));
+    if (node.isDraft()) {
+        const auto slots = node.draft().staticSlots();
+        return index < slots.size() ? std::optional<slot_t>(slots[index]) : std::nullopt;
+    }
+    const GCGraph &graph = graphOf(handle, op);
+    return index < graph.staticSlots().size() ? std::optional<slot_t>(graph.staticSlots()[index])
+                                              : std::nullopt;
+}
+
 /// The bytes a constant node's value occupies: the same measure `std::opt` and `std::cxx::fold`
 /// clamp with `constant_budget`, answered here so a Camel pass can ask the same question. A node
 /// that is no constant -- or whose value is not in the graph's static values -- occupies nothing:
@@ -488,26 +507,12 @@ slot_t constantBytesKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle                  = norm.get<Handle *>(0);
     const NodeView node                 = viewOf(handle, "graph.constant_bytes");
     const camel::core::type::Type *type = node.dataType();
-    if (node.kind() != GCNodeKind::Data || type == nullptr || node.dataIndex() >= 0) {
+    const std::optional<slot_t> value   = staticSlotOf(handle, node, "graph.constant_bytes");
+    if (type == nullptr || !value) {
         return toSlot<Int64>(static_cast<Int64>(0));
     }
-    const auto index = static_cast<size_t>(-static_cast<int64_t>(node.dataIndex()));
-    slot_t value     = NullSlot;
-    if (node.isDraft()) {
-        const auto slots = node.draft().staticSlots();
-        if (index >= slots.size()) {
-            return toSlot<Int64>(static_cast<Int64>(0));
-        }
-        value = slots[index];
-    } else {
-        const GCGraph &graph = graphOf(handle, "graph.constant_bytes");
-        if (index >= graph.staticSlots().size()) {
-            return toSlot<Int64>(static_cast<Int64>(0));
-        }
-        value = graph.staticSlots()[index];
-    }
     const size_t bytes =
-        camel::passes::opt::constantBytesOf(value, type, std::numeric_limits<size_t>::max());
+        camel::passes::opt::constantBytesOf(*value, type, std::numeric_limits<size_t>::max());
     return toSlot<Int64>(static_cast<Int64>(bytes));
 }
 /// The bit pattern of a scalar float constant, as an integer: `f64` read as its 64 bits, `f32` as
@@ -523,7 +528,8 @@ slot_t bitPatternKernel(ArgsView &, ArgsView &norm, Context &) {
     const TupleType *answer = asNullable(norm.resultType());
     ASSERT(answer != nullptr, "bit_pattern answers an int?");
     const camel::core::type::Type *type = node.dataType();
-    if (node.kind() != GCNodeKind::Data || type == nullptr || node.dataIndex() >= 0) {
+    const std::optional<slot_t> slot    = staticSlotOf(handle, node, "graph.bit_pattern");
+    if (type == nullptr || !slot) {
         return NullSlot;
     }
     const camel::core::type::TypeCode code = type->code();
@@ -533,24 +539,9 @@ slot_t bitPatternKernel(ArgsView &, ArgsView &norm, Context &) {
         code != camel::core::type::TypeCode::BFloat16) {
         return NullSlot;
     }
-    const auto index = static_cast<size_t>(-static_cast<int64_t>(node.dataIndex()));
-    slot_t slot      = NullSlot;
-    if (node.isDraft()) {
-        const auto slots = node.draft().staticSlots();
-        if (index >= slots.size()) {
-            return NullSlot;
-        }
-        slot = slots[index];
-    } else {
-        const GCGraph &graph = graphOf(handle, "graph.bit_pattern");
-        if (index >= graph.staticSlots().size()) {
-            return NullSlot;
-        }
-        slot = graph.staticSlots()[index];
-    }
     // A slot holds the value itself: `f64` takes the whole word, `f32` its low four bytes and
     // `f16`/`bf16` its low two (camel/core/rtdata/base.h, toSlot).
-    slot_t bits = slot;
+    slot_t bits = *slot;
     if (code == camel::core::type::TypeCode::Float32) {
         bits &= 0xFFFFFFFFULL;
     } else if (
