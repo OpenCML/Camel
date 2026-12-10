@@ -737,3 +737,26 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 ## 一个命名缺陷（我自己的）
 
 `lane/each-and-find-over-string`、`lane/each-and-race-over-map`、`lane/find-and-race-over-string` 三支**没有以事项编号开头**（铁律 30）。枝已排进合并队列，改名会动 pin 与合并位的记录，所以**这一轮不改名**，只把它们登记进事项的 `branches`；下一次这类活一律写 `lane/C-1210-<编号>-…`。
+## 合页第一轮落地：22 页并成 11 页，`internal` 从 297 到 282
+
+决策者 `D-1207-690` 要“不删内容，只合页”，`D-1207-694` 又点了 11 组中风险的；这一轮先落**低风险那 15 个**（`witness` 更正了我上一张表的 16 → **15**，A 组我多算了一条）：
+
+| 目标页 | 旧页 | 行数 |
+|---|---|---|
+| `work/release-0-3-0/audit.cn.md` | `audit-structure` + `audit-principles` | 279 → 291 |
+| `work/release-0-3-0/weeks.cn.md` | `week1` + `week2` | 232 → 244 |
+| `plans/daily-review.cn.md` | 12-07/08/09/10 四张 | 171 → 189 |
+| `plans/2026-12-04.cn.md` | `by-ten` + `freeze-acceptance` | 385 → 397 |
+| `collab/reading-discipline.md` | 本体 + `-ten` + `six-rules` + `number-scope` | 479 → 493 |
+| `collab/references/baseline-reds.md` | 本体 + `baseline-74` | 243 → 252 |
+| `collab/references/dead-and-live-trees.md` | `dead-tree-criteria` + `audit-by-content` | 156 → 168 |
+| `reports/prl-each-readings.cn.md` | 两张 prl-each | 110 → 122 |
+| `work/release-0-3-0/value-repr-readings.cn.md` | 本体 + `value-repr-allocation` | 131 → 140 |
+| `README.md` | 本体 + `retention-cleanup` | 102 → 111 |
+| `handoff/tasks.md` | `task-295` + `task-300` | 165 → 177 |
+
+**做法**：合并稿由 `witness` 出（脚本拼接 + 每页 `merged.includes(旧页正文)` 断言，22 个旧页全 `ok`），我落盘并 `git rm` 旧页。每页顶上第一行是 `> 本页并入旧页 X、Y（旧名保留，供检索）。` —— `internal` 不被 `check-doc-links` 扫（`RECORD_DIRS` 只含 `internal`/`docs/reviews` 的判定是“记录不扫”），真正的风险是 `backlog.md`/`work/*/history.md`/`item.toml` 里 19 处冻结引用，靠顶上那行兜住。
+
+**两处过期的 `README.md` 行一并改了**（不并页也早该改）：`questions/README.md` 已不在树上（目录里只剩 `collection-slot-presence.md`）；`reviews/` 这层已经不在树上，旧长页并进 `archive/`。
+
+**计数口径又一次咬人**：`witness` 上一张表的行数是 `Measure-Object -Line`（**不计空行**），合并稿里是总行数（含空行）—— 同一页 `reading-discipline.md` 会读到 236 与 166 两个数。合页的对照表必须写明“总行数还是非空行数”。
