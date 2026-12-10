@@ -552,6 +552,19 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
              .minArgs           = funcType->normTypesCount(),
              .withCount         = funcType->withTypesCount(),
              .kernelDeclaration = gct->nativeDeclaration()});
+        // The operator's name, as the declaration writes it and as a call of it is written: a
+        // declaration inside a block carries the block in its name (`kernels::index_into_axis` is
+        // `index_into_axis` in the module that declares it and in a module that imports it by
+        // name). Both spellings name this one operator, so both are recorded, each with the count
+        // of the declaration's ordinary parameters: a reader holding a law's head asks
+        // `uriOfCallForm`, and an operator declared at one URI under two names (`std:op/idx_arr` is
+        // `operator []` at two operands and `index_into_axis` at three) answers by the count as
+        // well as the name.
+        auto &table = camel::core::OperatorTable::instance();
+        table.declareNameForm(uri, name, funcType->normTypesCount());
+        if (const size_t block = name.rfind("::"); block != std::string::npos) {
+            table.declareNameForm(uri, name.substr(block + 2), funcType->normTypesCount());
+        }
     }
     // The signature the declaration is written with, recorded before the declaration is judged:
     // a `#impl` tag compares the kernel's written signature with the tagged function's, and that
