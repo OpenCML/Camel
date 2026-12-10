@@ -17,9 +17,10 @@ class FunctionType;
  * are a prefix, and all its elements exist at once; `T..` is a stream. The suffix is read left to
  * right, without a case for each combination: `T?..` is `(T?)..`, `T!..` is `(T!)..`, `T[3]..` is
  * the stream of `T[3]`, `T[..]..` is the stream of the open-rank array, and `T..?` is the possibly
- * absent stream. The one restriction comes from linearity: a stream is consumed once, so it cannot
- * be the element of an array, a map or a set (a container's elements can be read many times), and
- * the builder that builds the container says so (SemanticDiag::StreamInContainer).
+ * absent stream. The one restriction comes from what a container holds: its element count is
+ * fixed when it is built, while a stream's elements arrive as the place that consumes it reads
+ * them, so a stream cannot be the element of an array, a map or a set, and the builder that builds
+ * the container says so (SemanticDiag::StreamInContainer).
  *
  * Interned: one element type gives one object, so `T..` is one type however it is reached —
  * written as a suffix, named by a `type` alias, instantiated from a generic signature, or read
