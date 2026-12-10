@@ -2699,54 +2699,90 @@ Type *Builder::iterableElements(
     return tt::as_ptr<ArrayType>(type)->firstDimensionElement();
 }
 
-// The names a repetition's body declares: a `var` of its own belongs to the round that made it, and
-// a repetition written inside the body declares its state where that repetition is -- inside this
-// body. A name bound here can be written here; a name bound anywhere else cannot.
+// The name an assignment writes: the variable its target's path starts at (`placeRootOf`), which is
+// the name whose value the write changes -- the path is rebuilt into a new value of that variable.
+// A form that writes no name of the program's (the builder's own rebuild of a path, the forms that
+// reach a call) answers the place's root all the same, and the reader that cares about the form
+// asks it.
+const GCT::Node *Builder::writtenNameOf(const GCT::node_ptr_t &assign) const {
+    if (assign == nullptr || assign->type() != GCT::NodeKind::ASSIGN) {
+        return nullptr;
+    }
+    return placeRootOf(assign->assignmentTarget());
+}
+
+// The names a round may write are the ones declared in the body it is given: its own `var`s, the
+// head of a repetition written inside it (that repetition's state and element are declared where it
+// stands, which is in this body), and the elements this repetition hands the round. A name declared
+// anywhere else cannot be written by a round: the repetition has no state and its rounds are not
+// ordered among themselves (design principles 3.6), so the value the statement after it reads would
+// be the one the round that last ran wrote.
+//
+// Which declaration a write means is the innermost one whose block encloses the write, not whether
+// the name is declared somewhere in the body: a body that declares `x` of its own writes that `x`,
+// and a write in a block that declares no `x` writes the `x` around it -- the name outside this
+// body, which this reports. The blocks are the tree's own (`EXEC`), and a repetition's head
+// declares its names in the block its body is; a loop's initial values are evaluated where the loop
+// stands, so they are walked before the head's names are in scope.
 void Builder::reportEachRoundsWritingOutside(const GCT::node_ptr_t &gct) {
-    std::unordered_set<std::string> declared;
+    std::vector<std::unordered_set<std::string>> blocks(1);
     // The element a round is given is the repetition's own name, not one around it.
     for (size_t i = 0; i < gct->eachNameCount(); ++i) {
-        declared.insert(gct->eachElementName(i));
+        blocks.back().insert(gct->eachElementName(i));
     }
-    const std::function<void(const GCT::node_ptr_t &)> collect = [&](const GCT::node_ptr_t &node) {
-        if (node == nullptr) {
-            return;
-        }
-        if (node->type() == GCT::NodeKind::VARI || node->type() == GCT::NodeKind::NREF) {
-            declared.insert(node->name());
-            declared.insert(moduleLevelName(node->name()));
-        }
-        for (size_t i = 0; i < node->size(); ++i) {
-            collect(node->at(i));
+    const auto declareHere = [&](const std::string &name) {
+        if (!name.empty()) {
+            blocks.back().insert(name);
         }
     };
-    if (gct->eachCondition() != nullptr) {
-        collect(gct->eachCondition());
-    }
-    collect(gct->eachBody());
-    // The write the walk reports: the target itself, or -- a path (`v[i] = e`, `v.f = e`) -- the
-    // variable the path starts at, which is the name whose value the write changes.
-    const auto writtenNameOf = [](const GCT::node_ptr_t &assign) -> GCT::node_ptr_t {
-        GCT::node_ptr_t written = assign->assignmentTarget();
-        while (written != nullptr && written->type() != GCT::NodeKind::DREF) {
-            const bool element = isElementPlace(written);
-            if (written->type() != GCT::NodeKind::ACCS && !element) {
-                return nullptr;
+    // The names a declaration binds: `var x = e` is a `VARI` whose first child is the name, and a
+    // declaration of several names (`var (p, q) = f()`) wraps them in a block of its own.
+    const std::function<void(const GCT::node_ptr_t &)> declareAll =
+        [&](const GCT::node_ptr_t &node) {
+            const GCT::node_ptr_t first = node->size() == 0 ? nullptr : node->at(0);
+            if (first == nullptr) {
+                return;
             }
-            written = element ? written->at(1) : written->at(0);
+            if (first->type() == GCT::NodeKind::NREF) {
+                declareHere(first->name());
+                return;
+            }
+            if (first->type() != GCT::NodeKind::EXEC) {
+                return;
+            }
+            for (size_t i = 0; i < first->size(); ++i) {
+                const GCT::node_ptr_t &binding = first->at(i);
+                if (binding == nullptr) {
+                    continue;
+                }
+                if (binding->type() == GCT::NodeKind::NREF) {
+                    declareHere(binding->name());
+                } else if (binding->type() == GCT::NodeKind::VARI) {
+                    declareAll(binding);
+                }
+            }
+        };
+    const auto declaresName = [&](const std::string &name) {
+        for (auto frame = blocks.rbegin(); frame != blocks.rend(); ++frame) {
+            if (frame->contains(name) || frame->contains(moduleLevelName(name))) {
+                return true;
+            }
         }
-        return written;
+        return false;
     };
     const std::function<void(const GCT::node_ptr_t &)> walk = [&](const GCT::node_ptr_t &node) {
         if (node == nullptr) {
             return;
         }
-        if (node->type() == GCT::NodeKind::ASSIGN &&
+        const GCT::NodeKind kind = node->type();
+        if (kind == GCT::NodeKind::VARI) {
+            declareAll(node);
+        }
+        if (kind == GCT::NodeKind::ASSIGN &&
             (node->assignmentForm() == GCT::AssignmentForm::Plain ||
              node->assignmentForm() == GCT::AssignmentForm::Compound)) {
-            const GCT::node_ptr_t written = writtenNameOf(node);
-            if (written != nullptr && !declared.contains(written->name()) &&
-                !declared.contains(moduleLevelName(written->name()))) {
+            const GCT::Node *written = writtenNameOf(node);
+            if (written != nullptr && !declaresName(written->name())) {
                 diags_->of(SemanticDiag::EachRoundWritesOutside)
                     .atOrigin(node->origin())
                     .commit(
@@ -2755,9 +2791,54 @@ void Builder::reportEachRoundsWritingOutside(const GCT::node_ptr_t &gct) {
                 throw BuildAbortException();
             }
         }
+        const bool block      = kind == GCT::NodeKind::EXEC;
+        const bool repetition = kind == GCT::NodeKind::LOOP || kind == GCT::NodeKind::EACH ||
+                                kind == GCT::NodeKind::SLOOP || kind == GCT::NodeKind::SFOR;
+        if (!block && !repetition) {
+            for (size_t i = 0; i < node->size(); ++i) {
+                walk(node->at(i));
+            }
+            return;
+        }
+        // A loop's initial values are evaluated where the loop stands: they see the names around
+        // the loop, not the ones its head declares.
+        std::unordered_set<const GCT::Node *> beforeTheHead;
+        if (kind == GCT::NodeKind::LOOP) {
+            for (size_t j = 0; j < node->loopStateCount(); ++j) {
+                const GCT::node_ptr_t initial = node->loopInitial(j);
+                beforeTheHead.insert(initial);
+                walk(initial);
+            }
+        }
+        blocks.emplace_back();
+        if (kind == GCT::NodeKind::LOOP) {
+            for (size_t j = 0; j < node->loopStateCount(); ++j) {
+                declareHere(node->loopStateName(j));
+            }
+            if (camel::core::loopHasIterable(node->loopKind())) {
+                declareHere(node->loopElementName());
+            }
+        } else if (kind == GCT::NodeKind::EACH) {
+            for (size_t i = 0; i < node->eachNameCount(); ++i) {
+                declareHere(node->eachElementName(i));
+            }
+        } else if (kind == GCT::NodeKind::SLOOP) {
+            for (size_t j = 0; j < node->staticLoopStateCount(); ++j) {
+                declareHere(node->staticLoopStateName(j));
+            }
+            declareHere(node->staticLoopValueName());
+        } else if (kind == GCT::NodeKind::SFOR) {
+            declareHere(node->staticForValueName());
+            declareHere(node->staticForTypeName());
+            declareHere(node->staticForTagsName());
+        }
         for (size_t i = 0; i < node->size(); ++i) {
+            if (beforeTheHead.contains(node->at(i))) {
+                continue;
+            }
             walk(node->at(i));
         }
+        blocks.pop_back();
     };
     if (gct->eachCondition() != nullptr) {
         walk(gct->eachCondition());
@@ -3254,21 +3335,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 // into the set `x = e` goes into. A cell path (the other lowering) is a store into
                 // the cell and stays out of this set, which is why the walk only runs on the SSA
                 // path.
-                GCT::node_ptr_t writtenName = node->type() == GCT::NodeKind::ASSIGN
-                                                  ? node->assignmentTarget()
-                                                  : GCT::node_ptr_t{};
-                if (writtenName != nullptr && writtenName->type() != GCT::NodeKind::DREF) {
-                    GCT::node_ptr_t root = writtenName;
-                    while (root != nullptr && root->type() != GCT::NodeKind::DREF) {
-                        const bool element = isElementPlace(root);
-                        if ((root->type() != GCT::NodeKind::ACCS && !element)) {
-                            root = nullptr;
-                            break;
-                        }
-                        root = element ? root->at(1) : root->at(0);
-                    }
-                    writtenName = root;
-                }
+                // The name a statement of the body writes: `writtenNameOf`, which is the root of a
+                // path (`v`, `v.f`, `v[i]`) -- the same answer the repetition's write report asks
+                // for, so the two cannot disagree about which name a statement writes.
+                const GCT::Node *writtenName = writtenNameOf(node);
                 const bool plainAssign =
                     (node->type() == GCT::NodeKind::ASSIGN &&
                      node->assignmentForm() == GCT::AssignmentForm::Plain &&
@@ -3306,15 +3376,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 // the name it is called by, as the scan of a declaration knows it.
                 if ((node->type() == GCT::NodeKind::LINK || node->type() == GCT::NodeKind::WITH)) {
                     for (size_t argument = 1; argument < node->size(); ++argument) {
-                        GCT::node_ptr_t place = node->at(argument);
-                        while (place != nullptr && place->type() != GCT::NodeKind::DREF) {
-                            const bool element = isElementPlace(place);
-                            if (place->type() != GCT::NodeKind::ACCS && !element) {
-                                place = nullptr;
-                                break;
-                            }
-                            place = element ? place->at(1) : place->at(0);
-                        }
+                        const GCT::Node *place = placeRootOf(node->at(argument));
                         if (place == nullptr || !argumentMayWriteBack(node, argument, {})) {
                             continue;
                         }
