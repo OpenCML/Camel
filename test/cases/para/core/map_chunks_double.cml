@@ -1,0 +1,63 @@
+/**
+ * The same work as `map_chunks.cml` with twice the elements in every array and twice the rounds of
+ * the trailing `each`. It is the second half of a pair and the pair is the assertion: the scopes of
+ * this program that reach the granularity rule are the ones `main` holds a call in -- the four
+ * `checksum` calls, whose cost is the callee's and not the item count -- while an element body is
+ * work of a repetition's round, and a round's scopes are measured as the round's own work. Twice as
+ * many elements must therefore ask the rule about twice as often and be handed out the same number
+ * of times; the two readings are compared in `test/plans/feat/para/verify/grain_scale.mjs`
+ * (`handoff.plan.toml`, `grain.four_threads` and `grain.eight_threads`): equal `taken`, and `asked`
+ * twice the size of the other half's.
+ *
+ * Whatever the chunks were and whoever ran them, element i of a result comes from element i of the
+ * input, every element runs exactly once, and an empty and a one-element array work.
+ */
+
+import { sqrt } from math
+
+func collatz_steps(n: int, steps: int) => int {
+    return if n == 1 then steps
+    else if n % 2 == 0 then collatz_steps(n / 2, steps + 1) else collatz_steps(3 * n + 1, steps + 1)
+}
+
+func checksum(xs: int[]) => int {
+    return (0 .. len(xs))->fold<func (acc: int, i: int) => int {
+        (acc * 31 + xs[i] * (i % 7 + 1)) % 1000000007
+    }, 0>
+}
+
+func main() sync {
+    let n = 120000
+    let light = (0 .. n)->map<func (x: int) => int {
+        x * 3 % 1009 + x % 5
+    }>
+    println('light', len(light), light[0], light[1], light[n / 2], light[n - 1], checksum(light))
+    
+    let kept = (0 .. n)->filter<func (x: int) => bool {
+        x * x % 7 == 2
+    }>
+    println('kept', len(kept), kept[0], kept[len(kept) - 1], checksum(kept))
+    
+    let steps = (1 .. 8001)->map<func (x: int) => int {
+        collatz_steps(x, 0)
+    }>
+    println('steps', len(steps), steps[0], steps[26], steps[3999], checksum(steps))
+    
+    let roots = (0 .. 6000)->map<func (x: int) => int {
+        int(sqrt(float(x * x)) + 0.5)
+    }>
+    println('roots', len(roots), roots[0], roots[2999], checksum(roots))
+    
+    let none = (0 .. 0)->map<func (x: int) => int {
+        x + 1
+    }>
+    let one = (5 .. 6)->map<func (x: int) => int {
+        x + 1
+    }>
+    println('edge', len(none), one)
+    
+    // An `each` over a range this long is handed out in chunks too; the value it builds is thrown
+    // away and nothing here is printed.
+    each for x in 0 .. 10000 do x
+    println('done')
+}

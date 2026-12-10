@@ -2038,55 +2038,75 @@ if (!tallyRunName) {
 // file's own runs are judged by. A measurement that moves the thing it measures is worse than the
 // number it replaces, so the reading stays where the runner makes it.
 const spentWall = Number(process.hrtime.bigint() - cost.wallStart) / 1e9
-// --- the third state: a reading the host's scheduling made unreadable ---------------------------
-// `notcomparable` is neither a pass nor a red: the case went neither wrong nor right,
-// and the run says so with the two figures that decided it (`loadClassOf`: `load1 < nproc`). Both
-// runs pin the host figures, because the claim is the runner's and not the host's -- the same
-// fixture that is a red under a quiet host is the third state under one carrying more work than it
-// has cores, and the build host's own load (22-31) would otherwise decide which of the two this
-// check asserts on the day it runs.
+// --- the margin: a reading, never a verdict ------------------------------------------------------
+// A case's own CPU time against its `timeout_ms` is recorded and not judged (`timeoutMarginVerdict`
+// in run-tests.mjs): this layer decides whether a program answered right, and a time bound is a
+// performance reading, measured on the performance line. The fixture is a bound with no room -- eight
+// workers of CPU work against a 1600 ms timeout -- so its own CPU time crosses the quarter-of-timeout
+// line on any host that can read the figure. What is pinned here is what happens to a case that
+// crosses it: it is green, its record still carries the reading, and the run's own output names it in
+// the roster. The host figures are pinned for the reason the kill rule's are: the build host's own
+// load (22-31) would otherwise decide what this check asserts on the day it runs.
 const tightBound = runRunner([path.join(here, 'margin', 'tight.plan.toml'), '--jobs', '1'], {
     CAMEL_RUNNER_LOAD_FOR_SELFTEST: '3',
     CAMEL_RUNNER_NPROC_FOR_SELFTEST: '8',
 })
-// The four claims below all rest on one premise: this host can read a process tree's CPU time.
-// `timeoutMarginVerdict` (run-tests.mjs) skips a bound whose work it cannot read, with
-// NO_CPU_TIME_SKIP, and `notcomparable` is returned only from the branch that has a figure -- so on
-// a host with no `/proc/self/stat` no bound here is a red by construction and the third state is not
-// reachable either. That is a host state, not a verdict: said once, by name, and the run stays
-// green. The two strings are the runner's own (NO_CPU_TIME_SKIP and the `[CPU]` reading's absent
-// sentence), not a loose match on "CPU": a wider pattern would silence these checks on some later
-// day when the runner printed something else with that word in it.
+// The claims below all rest on one premise: this host can read a process tree's CPU time. On a host
+// with no `/proc/self/stat` the rule skips the reading by name (NO_CPU_TIME_SKIP) and there is
+// nothing to record, so the claims are not judged rather than passed -- a host state said once, by
+// name, and the run stays green. The two strings are the runner's own (NO_CPU_TIME_SKIP and the
+// `[CPU]` reading's absent sentence), not a loose match on "CPU": a wider pattern would silence
+// these checks on some later day when the runner printed something else with that word in it.
 let unreadable = null
 const noCpuReading = /this host reports no CPU time|this platform reports no per-process CPU time/.test(
     tightBound.output
 )
 if (noCpuReading) {
     console.log(
-        '[SKIP] self-test: four claims about the timeout-margin rule are not judged on this host -- ' +
-            'that a tight bound under a quiet host (load 3 of 8) is a red; that the same bound under ' +
-            'load 40 of 8 cores is reported [NOTCOMPARABLE] and not red; that the summary counts it ' +
-            '(", not comparable: 1"); and that the roster names the case and the window it was ' +
-            'withheld for. This platform reports no per-process CPU time (there is no ' +
-            '/proc/self/stat), so the margin rule skips every bound here by name and the third ' +
-            'state is not reachable: nothing about these four claims was verified by this run.'
+        '[SKIP] self-test: three claims about the timeout-margin reading are not judged on this host -- ' +
+            'that a bound with no room (eight workers of CPU work against 1600 ms) is green and not red; ' +
+            'that its record still carries cpu_ms, cpu_limit_ms and cpu_margin_x; and that the run ' +
+            'names it in the over-the-line roster with the two figures. This platform reports no ' +
+            'per-process CPU time (there is no /proc/self/stat), so the rule skips every reading here ' +
+            'by name: nothing about these three claims was verified by this run.'
     )
 } else {
-    if (tightBound.status !== 1 || !/\[FAIL\] tight_bound/m.test(tightBound.output)) {
-        problems.push(`a tight bound under a quiet host (load 3 of 8) is a red, not exit ${tightBound.status}: ${tightBound.output}`)
+    if (tightBound.status !== 0 || !/\[PASS\] tight_bound/m.test(tightBound.output)) {
+        problems.push(`a bound with no room is a reading and not a red, not exit ${tightBound.status}: ${tightBound.output}`)
     }
+    const marginRow = rowOfRun(tightBound, 'selftest.load_class.tight', 'tight_bound')
+    if (marginRow.problem) {
+        problems.push(`the margin reading's row: ${marginRow.problem}`)
+    } else {
+        const row = marginRow.row
+        if (!(row.cpu_ms > 0) || !(row.cpu_limit_ms > 0) || typeof row.cpu_margin_x !== 'number') {
+            problems.push(
+                `the reading is not in the row any more: cpu_ms=${row.cpu_ms} cpu_limit_ms=${row.cpu_limit_ms} ` +
+                    `cpu_margin_x=${row.cpu_margin_x}`
+            )
+        }
+        if (row.status !== 'pass' || row.red !== false || row.red_reason !== null) {
+            problems.push(`a case over the line is not a green row: ${JSON.stringify([row.status, row.red, row.red_reason])}`)
+        }
+    }
+    if (
+        !/over the margin line: selftest\.load_class\.tight\/tight_bound -- used \d+ ms of CPU against a 1600 ms timeout/.test(
+            tightBound.output
+        )
+    ) {
+        problems.push(`the roster does not name the case and its two figures: ${tightBound.output}`)
+    }
+    // The host's load is not what decides this any more: the same fixture under a load past the core
+    // count is green for the same reason, and is not the third state.
     unreadable = runRunner([path.join(here, 'margin', 'tight.plan.toml'), '--jobs', '1'], {
         CAMEL_RUNNER_LOAD_FOR_SELFTEST: '40',
         CAMEL_RUNNER_NPROC_FOR_SELFTEST: '8',
     })
-    if (unreadable.status !== 0 || !/\[NOTCOMPARABLE\] tight_bound/m.test(unreadable.output)) {
-        problems.push(`the same bound under load 40 of 8 cores is not comparable and not red, not exit ${unreadable.status}: ${unreadable.output}`)
+    if (unreadable.status !== 0 || !/\[PASS\] tight_bound/m.test(unreadable.output)) {
+        problems.push(`the same case under load 40 of 8 cores is not green, not exit ${unreadable.status}: ${unreadable.output}`)
     }
-    if (!/, not comparable: 1/.test(summaryLine(unreadable.output) || '')) {
-        problems.push(`the summary does not count the unread case: ${summaryLine(unreadable.output)}`)
-    }
-    if (!/not comparable: selftest\.load_class\.tight\/tight_bound \(load 40\.00 of 8 cores/.test(unreadable.output)) {
-        problems.push(`the roster does not name the case and the window it was withheld for: ${unreadable.output}`)
+    if (/\[(NOTCOMPARABLE|FAIL)\]/.test(unreadable.output)) {
+        problems.push(`the same case under load 40 of 8 cores carries a verdict: ${unreadable.output}`)
     }
 }
 // --- the bound's kill: the shape the third state answers for too --------------------------------
@@ -2137,7 +2157,9 @@ if (!/300 ms of CPU against a 2000 ms wall clock/.test(killSentence) || !/load 4
 // from durations and counts. Each class below is read off the run that makes a case red that way;
 // where this host cannot make one (no CPU reading for the margin, no signals to report) the class is
 // not judged here, for the reason the `[SKIP]` above gives, and the line below says how many were.
-const rowOfRun = (run, plan, test) => {
+// A function declaration rather than a `const` arrow: the margin block above reads the row of the
+// fixture it has just run, and it stands before the rows of every other class are read below.
+function rowOfRun(run, plan, test) {
     const name = runDirOf(run.pid)
     if (!name) return { problem: `no log directory for ${test} (${logRoot})` }
     try {
@@ -2162,9 +2184,9 @@ const rowOfRun = (run, plan, test) => {
         judged.push(cls)
     }
     wantReason('reason of a timeout', twiceRun, 'selftest.timeout_twice', 'timeout.twice', 'timeout', /timeout after \d+ ms/)
-    if (!noCpuReading) {
-        wantReason('reason of a margin red', tightBound, 'selftest.load_class.tight', 'tight_bound', 'cpu-margin', /below the 4x margin/)
-    }
+    // The margin rule writes no red any more (	imeoutMarginVerdict), so the class it used to
+    // write has no row here to judge: cpu-margin survives only in records written before it
+    // became a reading, which 	est/tools/promote.test.mjs pins from a synthetic row.
     if (!IS_WINDOWS) {
         wantReason('reason of a signal', signal, 'selftest.signal', 'wrong_signal', 'signal', /signal SIGABRT/)
         // An entry that expected a death and got an exit: the check that said no is about how the

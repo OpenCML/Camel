@@ -573,8 +573,10 @@ against their own `${test_tmp}`, and the marks are gone.
 Two declarations are checked before the run rather than left to the scheduler:
 `node test/tools/check-load-class.mjs` reports a path in `args` or `envs` that the plan does not
 already hold as a file and that a second test also names, a literal port (`--port 8765`,
-`port=8765`), and a fixed OS temporary path in a case. The runner's margin rule (above) covers
-the wall-clock half of the same class. The guard says in its header what it cannot see: a path
+`port=8765`), and a fixed OS temporary path in a case. The runner's per-test CPU and wall-clock
+reading (above) covers the wall-clock half of the same class: a case whose wall clock moved while
+its own CPU did not was sharing the host with something. The guard says in its header what it cannot
+see: a path
 computed from a variable, a port a test's own client picks at run time.
 
 The output is the serial run's output: results are printed in plan and test order, whichever
@@ -620,12 +622,14 @@ with all of those intervals and its `at` marks relative to the start of the run,
 it (`plan`, the name every record uses, and `plan_path`), and its own CPU figure -- `cpu_ms`, with
 `cpu_reason` where the host read none, so the per-test cost is in the record the timing questions
 are already asked of. A red row also says why it is red: `red_reason`, one of `assertion` (a check about
-what the case said: a golden, a substring, a diagnostic, a verify script), `cpu-margin` (the margin
-rule's own sentence), `timeout` (the bound ended it), `signal` (a signal ended it), `exit` (a check
+what the case said: a golden, a substring, a diagnostic, a verify script), `timeout` (the bound ended
+it), `signal` (a signal ended it), `exit` (a check
 about how the process ended: its code, or the signal the entry expected) and `runner` (the case never
-started), decided where the verdict was made -- the margin rule knows when its own sentence
-is the failure, and the runner knows when it ended the child itself, which a platform also reports
-as a signal -- together with `first_failure`, the first line the failure carried, verbatim. A reader
+started), decided where the verdict was made -- the runner knows when it ended the child itself,
+which a platform also reports
+as a signal -- together with `first_failure`, the first line the failure carried, verbatim. A record
+written before the margin became a reading can also carry `cpu-margin` (the margin rule's own
+sentence), a class this runner no longer produces. A reader
 of a red table takes both from here rather than dividing a CPU figure by a timeout and calling the
 quotient a diagnosis; both are null on a case that is not red, and a record written before them has
 neither field. The run prints one `[SLOT]` line with the ratio and the totals. A `[PHASES]` line follows it with the slot time of the phases before and after a child and the cases each counts: pre-spawn (scratch, prep, spawn), validation, probes, and the serial cases with the time they locked the others out. A case takes no token of its own (see "The host's tokens" below), so `token take 0 per case` stands where the take once was, and the cost of the lease -- the wait for the first token, and the time and number of the helper calls -- is beside it. With a pool, the `[TOKEN]` line says what the lease held: its average and largest holding against `--jobs`, how often it grew, shrank for the share and gave back at the tail.
@@ -1254,31 +1258,34 @@ Every `[[tests]]` entry may use these common fields:
   again the day the process stops dying -- the opposite of what the entry is for. See
   `test/tools/selftest/signal/` for the fixture that pins both directions.
 - `timeout_ms`
-  Optional process timeout in milliseconds. Default is `10000`. A timeout is a pass condition, so it
-  is a bound only with room under it: the runner fails a test that used more than a quarter of its
-  timeout **of its own CPU time** (`TIMEOUT_MARGIN` in `test/tools/run-tests.mjs`), and prints the
-  measured number and the wall clock beside it. The quantity is the work's, not the host's: on a
+  Optional process timeout in milliseconds. Default is `10000`. A timeout is a pass condition: the
+  runner kills a child at its `timeout_ms` on every platform, so a test that really runs too long
+  still fails. The bound itself is **not judged**: a test's own CPU time is read against a quarter of
+  it (`TIMEOUT_MARGIN` in `test/tools/run-tests.mjs`), and the figure, that line and the room left
+  under it are **recorded** — a case over the line stays green and is named in the run's
+  `over the margin line` roster. This layer says whether a program answered right, not how long it
+  took: the build host carries other lanes' work, and a parallel case is charged its threads' time,
+  so a bound crossed by scheduling would turn this layer into a speed assertion on a machine it does
+  not own. A reading that must not grow is a performance case (`scripts/perf-run.mjs`, `npm run
+  perf`), which is where a time bound is a verdict. The quantity is the work's, not the host's: on a
   shared host a passing test's wall clock is who else is running, and a rule that read it failed the
   plan runner's own self-test at random. A host whose kernel reports no CPU time (no
-  `/proc/self/stat`) has no such reading, so there the rule is **skipped** with that reason
+  `/proc/self/stat`) has no such reading, so there the reading is **skipped** with that reason
   (`skipped: this host reports no CPU time`, said once at the start of the run and counted at the
   end), never read off the wall clock, which on such a host measures the load as much as the test;
   a host that has the reading and does not get one for a test fails that test, because
-  a margin nobody can read is not a margin. The timeout itself is unaffected either way: the runner
-  kills a child at its `timeout_ms` on every platform, so a test that really runs too long still
-  fails. A test that legitimately needs a large bound states the
+  a reading nobody can take is not a reading. A test that legitimately needs a large bound states the
   measurement in a comment next to the value ("20 s: 2.1 s alone, 4.2 s at `-Jobs 8`"); a test that
   sits at its bound on a quiet machine has no margin for a busy one and is fixed, not raised. A fast
-  case with no reason for a special bound uses the runner default (`10000`): a 4 s bound is a speed
-  assertion, and it is rejected as soon as the case takes a quarter of it in its own CPU time. A
+  case with no reason for a special bound uses the runner default (`10000`). A
   test whose own CPU time exceeds its wall clock is multi-threaded work: the reading sums its
-  threads, so the margin reads the work and not the schedule (measured over the whole fast layer on
+  threads, so the figure reads the work and not the schedule (measured over the whole fast layer on
   2026-10-24: 21 tests, all ONNX-runtime, dlpack and fuzz cases).
-  Every test's `meta.json` records the reading, the line it was judged against and the room left
+  Every test's `meta.json` records the reading, the line it is read against and the room left
   under it — `cpu_ms`, `cpu_limit_ms` and `cpu_margin_x` (`cpu_limit_ms / cpu_ms`, 1.0 at the line),
-  with `cpu_margin_basis` naming the rule the line belongs to — so a green run says how far from red
-  each test is, not only that none reached it. A green whose room nobody can read is a green nobody
-  looked at, and on 2026-11-16 two cases were read as unstable for three rounds because the record
+  with `cpu_margin_basis` naming the rule the line belongs to — so a green run says how far from the
+  line each test is, not only that none reached it. A green whose room nobody can read is a green
+  nobody looked at, and on 2026-11-16 two cases were read as unstable for three rounds because the record
   held `cpu_ms: null` for them and nothing could show they were 0.1–4.2% past the line.
   Where the host reports no CPU time at all, the null is not left to be read as a zero: each
   `meta.json` and each `test_timings[]` row carries `cpu_reason` (why no figure was read), and
@@ -1289,9 +1296,12 @@ Every `[[tests]]` entry may use these common fields:
   **Whether the reading was taken on a comparable host is a third answer, not a red**: the rule
   compares the 1-minute load average with the host's core count through one function
   (`test/tools/load-comparable.mjs#loadClassOf`, used by the runner, `scripts/release-gate.mjs` and
-  `scripts/perf-run.mjs`), and a margin below four times the work taken while `load1 >= nproc` is
-  `[NOTCOMPARABLE]` -- counted on the summary line as `, not comparable: N`, named with its window
-  on the `[INFO]` roster, and neither in `pass` nor in `fail`. The figures (load, core count, and
+  `scripts/perf-run.mjs`), and a case the runner's bound **ended** while `load1 >= nproc` and the
+  case's own CPU time was under the bound is `[NOTCOMPARABLE]` -- counted on the summary line as
+  `, not comparable: N`, named with its window
+  on the `[INFO]` roster, and neither in `pass` nor in `fail`. (The margin reading is not judged, so
+  it never takes a case into this state: only a kill does, where the wall clock the bound measured
+  held somebody else's work.) The figures (load, core count, and
   `CAMEL_AVAILABLE_CORES` where the invoice step exported it) are recorded in the `load` block of `summary.json`
   and in the roster rows, so the verdict can be re-read against the window it was taken in. The
   old form of this rule was an absolute load figure, which on a 32-core host calls an idle machine
@@ -1314,7 +1324,8 @@ Every `[[tests]]` entry may use these common fields:
   as a new red), a case the machine **refused** (CUDA out of memory, the device not there, the driver
   saying the resource is busy, a `#gpu` scope this machine cannot run -- the case never ran), or a
   case whose red was its **own timing margin** in a window the comparability line calls not
-  comparable (the runner's `below the 4x margin` sentence in the case's own `meta.json`, and its only
+  comparable (a record written before the margin became a reading: the runner's `below the 4x margin`
+  sentence in the case's own `meta.json`, and its only
   failure -- the figure states how the case was scheduled, so it did not measure; a case that also
   failed an assertion stays red). The last
   two are taken out of the red set, named on their own lines, and are neither red nor green. The
@@ -2505,11 +2516,12 @@ retired with the field, and the 30% compile-work share with the rule), `perf.gc`
 asserts what must not grow with the length of the run, and the showcases compare against PyTorch.
 
 A plan in any layer may carry the same unit on one test: the runner reads the test's own CPU time
-through `test/tools/child-cpu.mjs` and fails the test when that figure used more than a quarter of
-its `timeout_ms` (`TIMEOUT_MARGIN` above), with `timeout_ms` left as the liveness bound. That is the
-form for a test whose wall clock is the host's, not the test's: `modules.autodiff/benchmark_gradients_vs_torch`
+through `test/tools/child-cpu.mjs`, records it against a quarter of its `timeout_ms`
+(`TIMEOUT_MARGIN` above) and does not judge it, with `timeout_ms` left as the liveness bound. That is
+the form for a test whose wall clock is the host's, not the test's: `modules.autodiff/benchmark_gradients_vs_torch`
 reads 943-979 s of its own CPU against 127-211 s of wall clock, and it used to be red on the
-runner's `TIMEOUT_MARGIN` for that reason alone.
+runner's `TIMEOUT_MARGIN` for that reason alone — the class of red a timing bound on this layer
+no longer produces.
 
 ### A Quiet Window For A Startup Comparison
 

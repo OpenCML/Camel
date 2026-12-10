@@ -3,8 +3,13 @@
  * every few allocations (see the test plan): a value a worker has just produced (the result of
  * a call on its way into the caller's frame, the array an `each` is filling) must survive a
  * collection started by another worker, and must be found again after the collector moved it.
- * The program sorts by a recursive merge sort whose two halves run concurrently, inside the
- * rounds of an `each`, and keeps the rounds whose sum is large enough with another `each`.
+ *
+ * The allocation happens inside the rounds of an `each`: a round sorts the eighth-offset suffix of
+ * `data` with a recursive merge sort and folds it, and the rounds are handed to the pool in blocks,
+ * so several workers allocate at once. The two halves of a merge sort inside a round are not
+ * handed out: a repetition's rounds are that repetition's own work, so the granularity rule runs a
+ * round's scope in place (`concurrent_alloc_fanout.cml` is the same work with the twelve calls at
+ * the top level, where they are handed out).
  */
 
 import { sort, merge_sorted } from array

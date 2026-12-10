@@ -210,6 +210,22 @@ struct InheritedDepth {
     camel::core::error::InheritedFaultIsolation isolation_;
 };
 
+// Whether the thread is running a repetition's round, carried the way the depth above is: the block
+// a round runs in says yes (`runEachInBlocks`), a task started from inside that round inherits the
+// answer, and afterwards the thread has what it had. It is on the thread and not on the scope
+// because it is not a property of the scope: one graph's plan is one plan (`plans_`, keyed by the
+// graph) and the same function is called both from inside a round and from a plain scope, so the
+// answer belongs to the activation.
+struct InheritedRound {
+    InheritedRound(TaskflowGcGate::ThreadState &thread, bool inRound)
+        : thread_(thread), saved_(thread.inRound) {
+        thread.inRound = inRound;
+    }
+    ~InheritedRound() { thread_.inRound = saved_; }
+    TaskflowGcGate::ThreadState &thread_;
+    bool saved_;
+};
+
 // Gives a worker reservation back on every way out of the scope that took it: the flow finishing,
 // a failure kept for the waiting thread, or an exception on the way. The count is the granularity
 // rule's state (reserveFreeWorker), so a leaked reservation would quietly shrink the pool.
@@ -2007,6 +2023,52 @@ void TaskflowExecSchedPass::runScope(
         return;
     }
     const bool forced = fanOutAll_;
+    // What a dispatch costs, and what a scope has to carry to repay it, read in the one unit this
+    // pass can count: plan items. The dispatch -- the reservation, the flow's submit, the wake and
+    // the join -- is measured at about 33 us of CPU (`map_chunks` at eight threads: 7.7 s of CPU
+    // over 229 966 dispatches, against 687 ms of CPU for the same program on one thread). A cheap
+    // item -- a leaf, an operator this back end runs in place -- is measured at about 0.2 us of CPU
+    // in that program (687 ms over 1.69 million items), so a scope repays a dispatch at about 165
+    // of them, and the floor sits well below that, at 32.
+    //
+    // The count is a cost estimate, and one kind of item is not one cheap thing: a call to a graph
+    // (`ItemKind::Call`) costs what the callee costs, which this estimate cannot see, so a scope of
+    // the caller's own walk that holds one is eligible whatever its size. That is the answer for a
+    // scope the walk reached on its own; a scope reached from inside a repetition's round is not
+    // asked that question, because a round is already the answer a repetition got from the pool.
+    // The rounds of an EACH were split across the free workers (`runEachInBlocks`,
+    // `freeWorkerSlots`
+    // -- that is the one place a round runs), so the scopes inside a round are that round's work:
+    // handing them out asks the pool the same question a second time, for a piece of work that is
+    // parallel already. They are measured by their own count, calls included as one item, and stay
+    // in place below 32. The fact is on the thread (`ThreadState::inRound`) rather than on the
+    // scope: a graph has one plan for every call site its callers make (`planFor`), so the same
+    // function is the work of a round at one call and the walk's own work at another.
+    //
+    // Placed before the reservation, like the one-chain answer: a piece that is not handed out must
+    // not spend a worker's slot. `fanout_all` skips it, being the reading taken without the rule.
+    constexpr size_t kMinItemsWorthADispatch = 32;
+    // A call to a graph is read as what the plan says the item is, not from any name: the item kind
+    // is the one `startPendingCall` hands out, and a call in tail position is a call to a graph all
+    // the same, since the graph it enters is what the thread then runs.
+    bool holdsAGraphCall = false;
+    if (!region.thread().inRound) {
+        for (const PlanItem &item : scope.items) {
+            if (item.kind == ItemKind::Call) {
+                holdsAGraphCall = true;
+                break;
+            }
+        }
+    }
+    if (!forced && !holdsAGraphCall && scope.items.size() < kMinItemsWorthADispatch) {
+        if constexpr (camel::profile::kProfile) {
+            camel::profile::counters::ThreadCounts &counts = camel::profile::counters::thread();
+            ++counts.grainAsked;
+            ++counts.grainInPlace;
+        }
+        runItems(plan, scope.items, frame, tailNode, region, true);
+        return;
+    }
     if (callerWaits && !forced) {
         // Reached the question with something to split, and the plan's answer is that the calling
         // thread has nowhere else to put itself: `asked`, answered `in_place`.
@@ -2071,6 +2133,9 @@ void TaskflowExecSchedPass::runScope(
                                             taskRegion.thread(),
                                             self->parentDepth,
                                             self->parentDomain);
+                                        const InheritedRound inRound(
+                                            taskRegion.thread(),
+                                            self->parentInRound);
                                         runItems(
                                             *planPtr,
                                             scopePtr->chains[chain],
@@ -2099,6 +2164,7 @@ void TaskflowExecSchedPass::runScope(
     instance->tailNode        = &tailNode;
     instance->parentDepth     = region.thread().callDepth;
     instance->parentDomain    = region.thread().faultDomain;
+    instance->parentInRound   = region.thread().inRound;
     region.leave(); // the calling thread waits for (and helps with) the tasks from here on
     runOnExecutor(instance->flow);
     std::exception_ptr error = std::exchange(instance->error, nullptr);
@@ -2846,6 +2912,10 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             // at the fan-out, it fails later in the rounds, on the value this slot should hold.
             TaskflowGcRegion taskRegion;
             InheritedDepth inherited(taskRegion.thread(), parentDepth, parentDomain);
+            // This is the one place a repetition's round runs, so this is the one place the answer
+            // is set: the block, and every call the round makes from here on, is the round's work
+            // (`ThreadState::inRound`, read by the run's scope question).
+            const InheritedRound inRound(taskRegion.thread(), true);
             // The block's own value is made and stored with the region held: the stop-the-world
             // handshake may run between the array being made and its slot being set, and the array
             // is young, so a collection in that window reaches it through no root and leaves a
@@ -3386,12 +3456,17 @@ bool TaskflowExecSchedPass::startPendingCall(
     // deeper than it would be without the wait.
     const uint32_t depth        = region.thread().callDepth + 1;
     TaskflowFaultDomain *domain = region.thread().faultDomain;
+    const bool inRound          = region.thread().inRound;
     try {
-        pending.value =
-            executor_.async([this, targetGraph, calleePlan, callee, depth, domain]() -> slot_t {
+        pending.value = executor_.async(
+            [this, targetGraph, calleePlan, callee, depth, domain, inRound]() -> slot_t {
                 const PendingCallFlow flow;
                 TaskflowGcRegion taskRegion;
                 const InheritedDepth inherited(taskRegion.thread(), depth, domain);
+                // The activation continues what the caller was running: a call the caller makes
+                // inside a repetition's round is that round's work on the worker too, and the
+                // scopes inside it are measured as such (`InheritedRound`, `runScope`).
+                const InheritedRound round(taskRegion.thread(), inRound);
                 // The worker that took the call has nothing else to run, so the activation's own
                 // entry scope is not independent work of the thread that runs it. That is what the
                 // answer is about and all it is about: the scopes inside the activation are work
