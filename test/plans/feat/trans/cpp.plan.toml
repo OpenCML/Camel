@@ -93,7 +93,7 @@ kind = "behavior"
 case = "../../../cases/trans/cpp/named_structs.cml"
 args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["struct Point {", "struct Swapped {", "using Spot = Point;", "Point{lit::record_3.x, lit::record_3.y}"]
+expect_stdout_contains = ["struct Point {", "struct Swapped {", "using Spot = Point;", "Point{lit::record_4.x, lit::record_4.y}"]
 expect_output_not_contains = ["TranslationRefused", "camel/core/", "libcamel"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -633,7 +633,7 @@ kind = "behavior"
 case = "../../../cases/trans/cpp/tensor_ones_half.cml"
 args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["rt::filledArray<rt::BF16>(lit::array_2, rt::BF16(1.0f), \"ones\", at_", "rt::filledArray<rt::F16>(lit::array, rt::F16(0.0f), \"zeros\", at_"]
+expect_stdout_contains = ["rt::filledArray<rt::BF16>(lit::array, rt::BF16(1.0f), \"ones\", at_", "rt::filledArray<rt::F16>(lit::array_2, rt::F16(0.0f), \"zeros\", at_"]
 expect_output_not_contains = ["TranslationRefused", "internal error", "rt::Foreign", "bridge::", "libcamel"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
