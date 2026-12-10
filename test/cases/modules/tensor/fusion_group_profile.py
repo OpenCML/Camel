@@ -160,6 +160,15 @@ GOLDEN_JSON = HERE / "fusion_group_none.profile.golden.json"
 
 # The measured numbers a report prints: durations, shares and byte counts. Everything else in the
 # report is a count or a name, and must not change.
+#
+# What the two goldens hold is the report this tree prints, name for name: every operator row and
+# the loop hint's operator list spell the core's operators on `std` (`std:io/println`,
+# `std:op/add_l`, `std:op/lt_l`, `std:str/format`, and `std:op/access`, `std:op/access_key`,
+# `std:op/fill` in the hint, whose JSON `hints[0].operators` string is the same list), which is the
+# protocol `kCoreOperatorProtocol` names; and the compilation table holds the rows the module cache
+# writes -- `cache.miss <module>` for each module a run compiles (prelude, types, autodiff, tensor)
+# and `commit`. The operator calls, the rows' counts, operators per step (20), allocations per
+# step (12.0) and both printed values are the program's own; the row order is this file's sort by name.
 TIME = re.compile(r"\b\d+(?:\.\d+)?\s?(?:ns|µs|ms|s)\b")
 PERCENT = re.compile(r"\b\d+(?:\.\d+)?%")
 BYTES = re.compile(r"\b\d+(?:\.\d+)?\s?(?:KiB|MiB|GiB|B)\b")
