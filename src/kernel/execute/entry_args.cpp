@@ -608,10 +608,7 @@ void writeEntryResultTo(
                 // reported at run time either: nothing takes it, which the compiler warns about
                 // (UnusedFallibleValue, design principles 3.9).
                 const bool declared = ctx->entryResultDeclared();
-                Type *resultType =
-                    declared && graph && graph->funcType() && graph->funcType()->hasExitType()
-                        ? graph->funcType()->exitType()
-                        : nullptr;
+                Type *resultType    = const_cast<Type *>(entryResultType(*ctx, graph));
                 if (type::TupleType *fallible = type::asFallible(resultType)) {
                     if (rtdata::isErrorValue(value)) {
                         // The exit code is non-zero (Context::captureProcessExitCode).
