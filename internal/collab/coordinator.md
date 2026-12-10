@@ -415,3 +415,72 @@ git merge-tree --write-tree <integration> <fsh-dev> 的树 == integration^{tree}
 **唯一稳的形状**：把临时改动**做成一笔提交**，记下改动前的 sha → 跑 → `git reset --hard <那个 sha>` → 核 `porcelain 0` 与 tip 回到原处。**不新开枝、不碰别人的树**，这一笔不进批、不推。
 
 **同族**：`-Entry` 在不同树龄的工具上会被拒（"a checking run selects by `-Plan`"）、`-RunCamel` 不送未跟踪文件。**这三条都是同一件事：构建槽只认"提交里的树"，工作区的临时东西不是它读的对象。**
+
+### 提交说明里不能出现"the ruling"（12-10，文档批被钩子拒一次）
+
+今晚把 15 笔文档提交推上去，`pre-push` 拒了，理由是 `check-process-traces` 判痕迹：
+
+```
+process traces in commit messages: 1 in the commits of …
+  commit 18bb01b5e1: Record the ruling on slow-layer reds and the cut that removes the scaffolding
+```
+
+词表里 `\bthe ruling\b` 就是痕迹（`scripts/check-process-traces.mjs`），和 `decision-maker`、`负责人`、日期、事项编号同级。**改成"Record what the two promotions settled about the slow layer…"后通过。**
+
+**要点**：痕迹判据不只扫注释，**也扫提交说明里新增的行**；说明里写"这一条是某次裁定"会被判，写"这两次晋级settle了什么"不会。改法是**改写说明**（未推的提交），不是豁免。
+
+**顺带一条**：钩子拒的时候要把**全文**留下再筛——我先前只 `Select-String` 了几个关键词，看到的只有 `husky - pre-push script failed`，真正的原因在它上面十几行。
+
+### 主检出不是尖：取守卫读数只看 `worktree --detach <sha>`
+
+12-10 晚我为一条"棘轮上升"的警报量了三棵树，第一读错了树：
+
+```
+主检出 D:\Projects\Camel 停在 HEAD 07b965b7e1（本地 develop），
+而 origin/develop = 5f6d8ff58a、origin/integration = 1bb4ffde6c
+⇒ 在那个树上 node scripts/check-layer-includes.mjs 读到 50 upward includes，基线 49，
+   于是我判"批把棘轮抬了一"，并让合并位去查它的来源提交。
+真尖上重取：1bb4ffde6c 与 a5c2ab019a 都是 49（差别只有 S2a 删掉的一个文件：7366→7365、1568→1567）
+⇒ 49 → 49，没有上升。
+```
+
+**两条**：
+1. **主检出归负责人、停在 `develop`，它不是任何一个可推的尖**。自己取守卫/统计读数时，只用 `git worktree add --detach <sha>` 出来的树，并在读数头写明 sha——`--root` 那棵树是读数的一部分。
+2. `check-layer-includes --enforce` 的 `exit 1` 意思是"**存在**向上边"，不是"比基线多"；门禁比的是 `guard-count` 与 `scripts/guards-baseline.json`。**把退出码当成"上升了"来读，会产出一条不存在的警报**——与"`exit 1` 只说进程非零退出，不说谁拒的"是同一条。
+## 一夜里四种"看起来是读数、其实不是读数"的东西（12-10 夜）
+
+四条都是同一族的：**读数本身没有错，但它的形状能给出一个合理却相反的结论**。记法都是"先问它在相反情形下会输出什么"。
+
+### 一、"0 行"要先问：这条命令在不干净/形状错时会不会也输出 0
+
+同一夜两次踩到，一次是我、一次是车道：
+
+```
+git status --porcelain -u normal     # -u 的可选值必须连着写；写成 "-u normal" 时 normal 被当成 pathspec
+                                     # ⇒ 只报名为 normal 的路径 ⇒ 永远空 ⇒ 不是"干净"，是命令错了
+git grep -nE -- $pat $paths          # $paths 拼成单串 ⇒ git 当成一个 pathspec ⇒ 永远 0 命中
+git grep -nE -e $pat -- src cmake    # 改对形状后才有数（那次从"全 0"变成 454 处 / 219 文件）
+```
+
+**判法**：拿到一个 0，先构造一个"它本该非 0"的输入跑一次（或读一条同形状、已知非 0 的读数）。**过不了这一步的 0 不是读数。**
+
+### 二、"0 stale"不等于"记录完整"
+
+`ast_hashes` 检查报 `5576 file(s) checked, 0 stale` 时，记录仍可能**整块少行**（那一夜少 9 行：4 行是有意删掉的用例、5 行被换底时的三方合并吃掉），而它不报。发现方式不是检查，是**"尖的记录行集 − 我这版的行集"**。
+
+**两条读法一起用**：`checked N / 0 stale` 证明**不错**，**记录行数 vs 尖行数之差**证明**完整**。二者不能互相代替——与"`[SUMMARY] total N fail 0` 不能证明 pass 非零"同族。决策者后来把"记录文件在 diff 里被改时比 merge-base 与本版的行集、丢掉的行若 `.cml` 仍在就报 missing"修进了检查；**修好之后两个数仍要一起报**，因为 `0 stale` 永远只说"不错"。
+
+### 三、"删一个、建一个"必须先把新的建成
+
+我在一条被取代的枝上做过一次成对操作：**先删枝、后建存档标签**，而标签那一步的参数展开成了空名（`git rev-parse: Needed a single revision`）⇒ 有一小段时间**枝已删、标签没建**，最后靠会话里记下的 sha 重建。
+
+**改法（固定顺序）**：① 建新引用（标签/枝）；② `git rev-parse` 核它读得回来；③ 才删旧引用。**"sha 还在会话里"是运气，不是机制。**
+
+### 四、"pin"只认车道自己报的枝尖，不认协调者给过的 sha
+
+同一夜一条枝的尖变了三次，而三次之间夹着一条裁决的语义差（用例删不删）。若按我给过的旧 pin 起批，**等于把裁决反着做进尖上**；成批工具拒掉它的原文是 `<sha> is not on <branch> (at <other sha>)`，整批不落。
+
+**判法**：起批前 `git ls-remote` 现取；**交回值以车道自己报的那一个 sha 为准**，协调者给的 sha 只是当时的读数。另配一条不变量检查（如"这两条用例不在 diff 里"）——**pin 会变，不变量不变**。
+
+## 出账：guards 整行照抄，不摘抄
+一条转写把 `check-layer-includes 49/49` 写成了 `50/50`，于是"没有棘轮"变成"棘轮被抬一"，两边各花了一轮去核对。**规矩**：合并位的出账里 `guards` 一律**整行原文照抄**，不改写数字、不挑着抄；读数 = **原文 + 树 sha + 工具版本**，缺一件不算读数。
