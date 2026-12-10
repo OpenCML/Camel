@@ -3,8 +3,12 @@ order = 350
 tier = "fast"
 tags = ["feat", "para"]
 
-# The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
-# pointer is held across a safepoint while the collector moves objects.
+# The entries that run under `--gc-stress` or `--gc-check` to make a heap claim are in the slow
+# layer: they guard that no raw pointer is held across a safepoint while the collector moves objects.
+# One entry in the fast layer starts the collector (`--gc-stress alloc=5,safepoint=1`) to read its
+# counts and makes no heap claim: `concurrent_alloc.prl_rounds`, which asserts that the collections
+# ran and ran inside the flows, not that a value survived them (`concurrent_alloc.prl_gc_stress`
+# below is the guarded form and keeps `verify=both`).
 
 [[tests]]
 name = "bootstrap_medians"
@@ -191,6 +195,9 @@ const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join('
 assert(out === '[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024, 1089, 1156, 1225, 1296, 1369, 1444, 1521] | [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]', `unexpected output: ${out}`)
 }
 """
+# The bound is the hang guard, not a speed assertion: measured on a 32-core build host at -t 4, this
+# case's own CPU time is 1.1 s against a wall clock of 828 ms -- the work is parallel, so the CPU
+# figure sums its threads and the wall clock is the shorter side by itself. 20 s is the bound.
 timeout_ms = 20000
 
 [[tests]]
@@ -346,7 +353,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "concurrent_alloc"
-desc = "Concurrent calls that allocate (a merge sort whose halves run concurrently, inside the rounds of an `each`, with another `each` keeping the large sums) give the sequential result on nvm, fvm and prl: the twelve sums, the five kept ones, and the sorted array."
+desc = "Concurrent calls that allocate (the rounds of an `each`, each sorting and folding a slice of the array, with another `each` keeping the large sums) give the sequential result on nvm, fvm and prl: the twelve sums, the five kept ones, and the sorted array. The rounds run on several blocks and the merge sort inside a round runs in place (the granularity rule: a repetition's rounds are its own work); `concurrent_alloc.prl_rounds` reads that shape and `concurrent_alloc_fanout.prl` the same work with the calls at the top level."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_alloc.cml"
 args = ["-t", "4", "${case}", "${backend}"]
@@ -601,30 +608,78 @@ assert(m !== null && Number(m[1]) > 1000, `expected many task graphs under the c
 timeout_ms = 30000
 
 [[tests]]
-name = "concurrent_alloc.prl_fans_out"
-desc = "A scope with work beside it: the two halves of the merge sort are unordered, each receives a piece of the value and neither is the join of the other, so a half is handed to the pool when a worker is free and the program runs task graphs instead of the linear order (at least 12; the count is not capped by a budget any more, it is how often a free worker was there)."
+name = "concurrent_alloc.prl_rounds"
+desc = "A repetition's rounds are its own work: the twelve rounds of the `each` are handed to the pool in more than one block, so the work -- and the allocation inside it -- is on several workers at once, and with the collector forced at every safepoint (alloc=5,safepoint=1) a collection runs while the flows run (48 collections, 47 of them started inside a flow, over 5 busy threads, measured at -t 4). The merge sort inside a round runs in place: since the granularity rule landed a round's scope is not handed out, and the old assertion here (`task_graphs >= 12` for the two halves of the split) counted exactly that hand-out, so it is gone rather than weakened. the granularity ruling is why; `concurrent_alloc_fanout.prl` is the same twelve calls at the top level, where they are still handed out."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_alloc.cml"
-args = ["-t", "4", "${case}", "${run_prl_gc_stats1}"]
+args = ["--gc-stress", "alloc=5,safepoint=1", "-t", "4", "${case}", "std::prl gc_stats=1 diag=true"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
-// Release and the profile build each give this entry one reading, and exactly one: the
-// counts asserted below, or the line that names what a non-profile build does not keep.
-// Both are the run's own output; the two fragments are quoted from the prints that write it.
+// Release and the profile build each give this entry one reading, and exactly one: the counts
+// asserted below, or the line that names what a non-profile build does not keep. Both are the
+// run's own output; the fragments are quoted from the prints that write them.
+const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
+const counted = /\[taskflow\] gc: pending_polls=/.test(input.normalized.stderr)
+assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
+if (!counted) return
+// The rounds' parallelism: the `each` in `main` prints how many rounds it started and how many
+// blocks it cut them into (`diag=true`). One block would be the single worker the rule keeps the
+// work on; the allocation is concurrent only if more than one worker got rounds.
+const rounds = [...input.normalized.stderr.matchAll(/each 'main' at origin [0-9]+: 12 of 12 round\(s\) started, ([0-9]+) block\(s\)/g)]
+assert(rounds.length >= 1, `no line says what the \`each\` in main was given: ${input.normalized.stderr}`)
+for (const r of rounds) {
+    assert(Number(r[1]) > 1, `the rounds ran in ${r[1]} block(s): one block is one worker, so nothing was concurrent`)
+}
+// The allocation and the collection: the gate's own counts say a collection ran, and that it was
+// started while a flow was running -- the shape this case exists for (a value a worker produced
+// must survive a collection another worker started). No figure is per worker: the gate counts
+// collections, not allocators, and the spread over workers is the block count above plus the
+// busy time below.
+const gc = /\[taskflow\] gc: pending_polls=[0-9]+ collections=([0-9]+) in_flow=([0-9]+)/.exec(input.normalized.stderr)
+assert(gc !== null, `no gc line in stderr: ${input.normalized.stderr}`)
+assert(Number(gc[1]) > 0, `no collection ran (collections=${gc[1]}): the forced collector did not start`)
+assert(Number(gc[2]) > 0, `no collection started inside a flow (in_flow=${gc[2]}): the collections were not concurrent with the flows`)
+// Two workers or more did the work: the per-thread busy time is the pool's own reading, and a
+// round in place still leaves its trace there when several blocks ran.
+const threads = /\[taskflow\] threads: count=([0-9]+) wall_ms=[0-9.]+ busy_ms=\[([^\]]*)\]/.exec(input.normalized.stderr)
+assert(threads !== null, `no thread line in stderr: ${input.normalized.stderr}`)
+assert(Number(threads[1]) >= 2, `the pool had ${threads[1]} thread(s)`)
+const busy = threads[2].split(',').map(Number).filter((v) => v > 0)
+assert(busy.length >= 2, `work was recorded on ${busy.length} thread(s): ${threads[2]}`)
+// The scheduler's own reading, unchanged in meaning: what the pool was given.
+const run = /\[taskflow\] run: task_graphs=[0-9]+ workers=([0-9]+)/.exec(input.normalized.stderr)
+assert(run !== null, `the statistics line does not say what the pool was: ${input.normalized.stderr}`)
+assert(Number(run[1]) === 4, `four workers were given, the run says ${run[1]}`)
+}
+"""
+timeout_ms = 30000
+
+[[tests]]
+name = "concurrent_alloc_fanout.prl"
+desc = "The same twelve calls without the `each`: twelve `part_sum` calls at the top level with no path between them. A scheduler told to fan out (`fanout_all=true`) hands them to the pool -- 322 task graphs at -t 4, all four workers -- where the automatic rule runs the same program in one graph (task_graphs=1, measured): the top level still fans out when it is asked to, and the twelve sums, the five kept ones and the sorted array are the `each` form's three lines."
+kind = "behavior"
+case = "../../../cases/para/core/concurrent_alloc_fanout.cml"
+args = ["-t", "4", "${case}", "std::prl fanout_all=true gc_stats=1"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+// The three lines are the `each` form's own output, from the same seed and the same calls.
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
+assert(lines.length === 3, `unexpected output: ${lines.join(' | ')}`)
+assert(lines[0] === '[294880, 249840, 201416, 162396, 127812, 97923, 70556, 50397, 32017, 18355, 8342, 2073]', `unexpected sums: ${lines[0]}`)
+assert(lines[1] === '[294880, 249840, 201416, 162396, 127812]', `unexpected kept sums: ${lines[1]}`)
+const sorted = '[' + Array.from({ length: 96 }, (_, i) => i).join(', ') + ']'
+assert(lines[2] === sorted, `not sorted: ${lines[2]}`)
+// Release and the profile build each give this entry one reading, and exactly one.
 const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
 const counted = /task_graphs=([0-9]+)/.test(input.normalized.stderr)
 assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
 if (!counted) return
 const m = /task_graphs=([0-9]+)/.exec(input.normalized.stderr)
-assert(m !== null, `no statistics line of the scheduler in stderr: ${input.normalized.stderr}`)
-assert(Number(m[1]) >= 12, `only ${m[1]} task graph(s) ran for the merge sort, expected at least 12`)
-// The count is not held to a limit the program cannot see: the run says what the pool was, and the
-// granularity rule asks -- is this step work the caller can run beside, and is a worker free right
-// now -- whose answer moves, so no ceiling and no remaining budget are printed any more (the old
-// line named a depth and a count that the change deleted; the count here is how often the
-// reservation was taken).
+assert(Number(m[1]) >= 12, `only ${m[1]} task graph(s) ran for the twelve top-level calls, expected at least 12`)
 const r = /\[taskflow\] run: task_graphs=[0-9]+ workers=([0-9]+)/.exec(input.normalized.stderr)
 assert(r !== null, `the statistics line does not say what the pool was: ${input.normalized.stderr}`)
 assert(Number(r[1]) === 4, `four workers were given, the run says ${r[1]}`)

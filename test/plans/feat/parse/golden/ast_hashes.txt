@@ -5156,7 +5156,8 @@ c93b7abca81a2187 ok test/cases/opt/special_values/control.cml
 5970ef3e336659f6 ok test/cases/para/core/block_sort_merge.cml
 646b0c9d220e9f9f ok test/cases/para/core/bootstrap_medians.cml
 4e204edfcca1535f ok test/cases/para/core/closure_capture_gives_its_box_back.cml
-331ea7644107f698 ok test/cases/para/core/concurrent_alloc.cml
+de76b4c84aef5029 ok test/cases/para/core/concurrent_alloc.cml
+98b043be8e1ae4cf ok test/cases/para/core/concurrent_alloc_fanout.cml
 6c419a396e771236 ok test/cases/para/core/concurrent_calls.cml
 182d95029bc68501 ok test/cases/para/core/concurrent_readers_of_a_call_box.cml
 d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
@@ -5166,6 +5167,7 @@ d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
 c481ba6ed942d399 ok test/cases/para/core/independent_pair_fork.cml
 bfa9997ea08e6452 ok test/cases/para/core/keep_keeps_every_round.cml
 5467783045874fb2 ok test/cases/para/core/map_chunks.cml
+c5819392a7740c8a ok test/cases/para/core/map_chunks_double.cml
 9f0fcd5d99aa3f02 ok test/cases/para/core/map_effects_reach_every_round.cml
 da969897f7686242 ok test/cases/para/core/map_ordered_effects.cml
 5f0c69b5dbc4fc05 ok test/cases/para/core/map_result_order.cml
