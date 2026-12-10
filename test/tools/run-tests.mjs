@@ -4108,7 +4108,7 @@ function runnerCorePool() {
         // the mask a probe process really gets is the answer, not the list asked for.
         const effectiveMaskOf = (cores) => {
             const probe = spawnSync('taskset', ['-c', cores.join(','), 'grep', 'Cpus_allowed_list', '/proc/self/status'], { encoding: 'utf8' })
-            const line = probe.status === 0 ? String(probe.stdout).match(/Cpus_allowed_list:s*(S+)/) : null
+            const line = probe.status === 0 ? String(probe.stdout).match(/Cpus_allowed_list:\s*(\S+)/) : null
             return line ? parseCpuList(line[1]) : null
         }
         RUNNER_CORE_POOL = hasTaskset ? new CorePool(pinnableCores(allowed, readOnlineCores(), effectiveMaskOf)) : null
