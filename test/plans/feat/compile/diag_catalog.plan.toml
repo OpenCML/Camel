@@ -70,7 +70,7 @@ tier = "slow"
 [[tests]]
 name = "catalog.coverage_zero"
 tier = "slow"
-desc = "Every diagnostic code the registry declares is mentioned by a test, and every code a test cites is one the registry declares: a bijection, asserted in both directions."
+desc = "Every diagnostic code the registry declares is mentioned by a test, and every code a test cites is one the registry declares: a bijection, asserted in both directions. The corpus on both sides is the whole test tree `test/tools/corpora.txt` names, plus every file under `test/plans` -- so a snapshot's golden and the cpp harness's `expect.txt` are read -- and the citations are the assertion surface, not the prose: a `desc`, a comment and an `expect_..._not_contains` list (whose name must be absent) are left out. An error value's kind, which the bridge renders as `RuntimeDiag::<kind>`, is not a code the registry declares and is counted on its own line instead of being demanded of the registry."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/diagnostics-catalog.mjs"
@@ -83,7 +83,7 @@ timeout_ms = 20000
 [[tests]]
 name = "catalog.pinned_coverage"
 tier = "slow"
-desc = "The gate that replaced the name counter (P2-19): the set is every entry in `diagnostics/registry.tsv`, enumerated the way `--check` and the generated document enumerate it, and a code counts only when a case asserts *it* -- `expect_diagnostic_name`, `expect_diagnostic_code`, or the same two read out of a `verify_script`. Free text is not read, because free text was what could be pressed: a needle containing a name does not require the run to produce it. A code no program can provoke is a named exception in the script, printed with its reason; the recorded floor is the count this tree stands at, and it may be lowered in the commit that adds a case, never raised."
+desc = "The gate that replaced the name counter (P2-19): the set is every entry in `diagnostics/registry.tsv`, enumerated the way `--check` and the generated document enumerate it, and a code counts when a case asserts *it*. What is read is the assertion surface: a plan entry's `expect_diagnostic_name` and `expect_diagnostic_code`, a string a `verify_script` reads, the `expect_output_contains` / `expect_stderr_contains` / `expect_stdout_contains` needles, the golden a snapshot entry names (and only a named one), the cpp harness's `test/tools/cppexec/expect.txt`, and the case scripts under `test/cases`, where a registry name written bare still asserts the report's name. What is not read is prose: a `desc`, a comment, and an `expect_..._not_contains` list, whose name must be absent. A code no program can provoke is a named exception in the script, printed with its reason; the recorded floor is the count this tree stands at, and it may be lowered in the commit that adds a case or teaches this counter a form, never raised."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/diagnostics-catalog.mjs"

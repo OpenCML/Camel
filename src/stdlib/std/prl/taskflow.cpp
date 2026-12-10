@@ -307,7 +307,7 @@ void TaskflowGcGate::reportStats(std::ostream &os) const {
 
 namespace {
 
-// Something that is not region work runs outside every GC region (C24, MG/R5/BE/6): a wait
+// Something that is not region work runs outside every GC region: a wait
 // (mm/blocking.h) or a long native kernel that computes (mm/native_kernel.h). A worker that holds
 // a region while it does either one is what makes a cooperative stop-the-world collection give up;
 // leaving the region for it and re-entering it after lets the collector in, so such a worker stops
@@ -381,7 +381,7 @@ void TaskflowGcGate::collect(ThreadState &ts, std::string_view reason) {
     constexpr int64_t kFirstBackoffNs = 10'000'000;
     constexpr int64_t kMaxBackoffNs   = 1'000'000'000;
     // Give-ups in a row after which a refusal stops reading as a transient and is reported as
-    // what it is: the heap is not being collected while it lasts (C24, MG/R5/BE/6).
+    // what it is: the heap is not being collected while it lasts.
     constexpr uint64_t kEscalateAfterGiveUps = 3;
     static std::atomic<int64_t> backoffNs{kFirstBackoffNs};
 
@@ -1625,7 +1625,7 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
     const bool gcStats = options_.gcStats > 0;
     TaskflowGcGate::instance().resetStats();
     // The one scheduler of the process says how a wait announces itself, so that a blocking
-    // operator can take its thread out of its region for the wait (C24, MG/R5/BE/6). A run that
+    // operator can take its thread out of its region for the wait. A run that
     // asks for the old behaviour (`blocking_leaves=false`) clears the pair instead: the wait then
     // holds the region and a collector that finds it gives up, which is the path the escalation
     // diagnostic reports on.

@@ -3,7 +3,7 @@
 
 #pragma once
 
-/// A blocking wait, announced to the runtime (C24, MG/R5/BE/6).
+/// A blocking wait, announced to the runtime.
 ///
 /// A cooperative stop-the-world collection runs only while no other thread is inside a GC region.
 /// Regions are leaf work, so a thread normally never waits while it holds one -- but an operator

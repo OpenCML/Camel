@@ -116,6 +116,19 @@ expect_diagnostic_name = "SemanticDiag::AtomicUnlistedExclusive"
 expect_output_contains = ["atomic_exclusive_unlisted.cml:", "'session'"]
 
 [[tests]]
+name = "atomic.entry_not_a_resource_is_refused"
+desc = "The list after `atomic` names what the block locks: a resource declared with `resource`, or a value that is a handle. `n` is an `int`, so it has no identity another round could hold: the block is refused at the entry, naming the value, and the round never starts."
+kind = "negative"
+case = "../../../cases/effects/atomic_entry_not_resource.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::AtomicEntryNotAResource"
+expect_diagnostic_code = "0x0300022D"
+expect_diagnostic_line = 9
+expect_diagnostic_column = 54
+expect_output_contains = ["atomic_entry_not_resource.cml:", "is not a resource"]
+
+[[tests]]
 name = "atomic.exclusive_listed_or_unlisted_runs"
 desc = "The controls of the refusal above: the same round with `session` in its list, and a round with no list at all, lock the exclusive resource and run. The two rounds stand in two graphs (each is its graph's only loop), and the calls leave `a` at 3."
 kind = "behavior"
@@ -171,7 +184,7 @@ expect_output_contains = ["err_resource_exclusive_readonly.cml:", "'catalog'"]
 
 [[tests]]
 name = "atomic.exclusive_in_each_body_outside_atomic_is_refused"
-desc = "`test::atomic` drafts an EACH whose body reads the `exclusive` resource `session` and commits it: refused, naming the resource. The same read inside an Atomic region of the body is accepted."
+desc = "`test::atomic` drafts an EACH whose body reads the `exclusive` resource `session` and commits it: refused, naming the resource. The same read inside an Atomic region of the body is accepted. The refusal is a message and no diagnostic is recorded for it -- the pass prints `code=` empty when nothing was reported -- so this entry pins the refusal and not the code, which is the other half's entry below, where the reading names its diagnostic."
 kind = "behavior"
 case = "../../../cases/effects/atomic_blocks_empty.cml"
 args = ["${case}", "test::atomic"]
@@ -180,12 +193,12 @@ expect_stdout_contains = ["ATOMIC_RULE outside refused=yes", "`session`", "ATOMI
 
 [[tests]]
 name = "atomic.region_outside_each_body_is_reported"
-desc = "The place of the region is the other half of the rule (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里): the reading first, on the graph the program already is -- the front end builds an Atomic region only from `each ... do atomic`, so it reports nothing -- and then on the graph a commit produces from a draft that puts the same region, with the same lock and the same access, in the graph's own body: the rule names the region, and the diagnostic the reading is reported as. The same region in the EACH body is read clean."
+desc = "The place of the region is the other half of the rule (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里): the reading first, on the graph the program already is -- the front end builds an Atomic region only from `each ... do atomic`, so it reports nothing -- and then on the graph a commit produces from a draft that puts the same region, with the same lock and the same access, in the graph's own body: the rule names the region, and the diagnostic the reading is reported as. The same region in the EACH body is read clean. The diagnostic is pinned by name -- the pass prints `diag=` with the catalogue's name for it (`RuntimeDiag::PassAtomicOutsideEachBody`) -- where it once printed the enum's section-relative value, which is not the code a report carries."
 kind = "behavior"
 case = "../../../cases/effects/atomic_blocks_empty.cml"
 args = ["${case}", "test::atomic"]
 expect_exit = 0
-expect_stdout_contains = ["ATOMIC_PLACEMENT program reports=0", "ATOMIC_PLACEMENT outside reports=1 check=atomic placement diag=00000229", "not in the body of an each-family node", "ATOMIC_PLACEMENT inside reports=0"]
+expect_stdout_contains = ["ATOMIC_PLACEMENT program reports=0", "ATOMIC_PLACEMENT outside reports=1 check=atomic placement diag=RuntimeDiag::PassAtomicOutsideEachBody", "not in the body of an each-family node", "ATOMIC_PLACEMENT inside reports=0"]
 
 [[tests]]
 name = "atomic.lock_manager"
@@ -263,3 +276,34 @@ case = "../../../tools/atomic-cml-roundtrip.mjs"
 args = ["${case}", "${camel}", "test/cases/effects/atomic_console.cml"]
 expect_exit = 0
 expect_stdout_contains = ["atomic block printed: yes"]
+
+[[tests]]
+name = "atomic.literal_entry_is_refused_where_it_stands"
+desc = "A literal in the list is not a resource either, and the reading is of the entry, not of a node the list may no longer name: the round is refused at the literal, naming `42`, and the run ends on the diagnostic. The body gives its round's value -- the shape where a round that gives nothing lets the draft of its body go is one the front end refuses before the list is settled (`each` gives no value), so this is the entry point a literal in the list has."
+kind = "negative"
+case = "../../../cases/effects/atomic_literal_entry.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::AtomicEntryNotAResource"
+expect_diagnostic_code = "0x0300022D"
+expect_output_contains = ["atomic_literal_entry.cml:", "'42'"]
+expect_output_not_contains = ["Invariant Violation", "nodeTypeOf"]
+
+[[tests]]
+name = "atomic.refused_commit_is_a_diagnostic"
+desc = "A commit the checks refuse is a diagnostic where a pass commits: `test::atomic_refusal` drafts the round the reading locks outside `atomic` and lets the refusal leave the pass instead of answering it with a value, so the runner records `PassExclusiveOutsideAtomic` and the run ends on it -- the same refusal a block's `graph::commit` hands back as the value `GraphInvalid` (design `graph-editing` 6.4) is reported where a pass commits, not silently kept."
+kind = "negative"
+case = "../../../cases/effects/atomic_blocks_empty.cml"
+args = ["${case}", "test::atomic_refusal"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::PassExclusiveOutsideAtomic"
+expect_diagnostic_code = "0x040001B3"
+[[tests]]
+name = "atomic.declared_effect_exceeded_is_a_diagnostic"
+desc = "A block's declaration is the whole of what its value may do, and a pass that publishes a body under a declaration it reaches past is refused where a pass commits: `test::declared_effect` commits the program's own body under a concrete type that names nothing, and the runner records `DeclaredEffectExceeded` -- the same refusal a block's `graph::commit` hands back as the value `GraphInvalid` is reported here, naming the resource the declaration leaves out."
+kind = "negative"
+case = "../../../cases/effects/atomic_blocks_empty.cml"
+args = ["${case}", "test::declared_effect"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DeclaredEffectExceeded"
+expect_diagnostic_code = "0x040001CB"

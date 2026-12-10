@@ -288,7 +288,7 @@ class GenerationalAllocatorWithGC : public IAllocator {
     /// A collection that threw. There is no state to go on from: this names what was being
     /// collected and why it failed, and ends the process. Called from the one place a
     /// collection is started (collectAtSafepointUnlocked), so an exception from a collection
-    /// never reaches ordinary fault handling as if the heap were still usable (C24, MG/R8).
+    /// never reaches ordinary fault handling as if the heap were still usable.
     [[noreturn]] static void
     reportFatalCollectionFailure(CollectionKind kind, std::string_view reason);
 

@@ -3118,9 +3118,11 @@ a21bcae0fbe4614b ok test/cases/consistency/values/tagged_values.cml
 52f080a936fdcce6 ok test/cases/effects/atomic_called_by_each_round.cml
 55017e5212e63764 ok test/cases/effects/atomic_console.cml
 3348a1178edfc458 ok test/cases/effects/atomic_each_rounds_counted.cml
+3bc1932ff91c595f ok test/cases/effects/atomic_entry_not_resource.cml
 9479ed0d02ac61ac ok test/cases/effects/atomic_exclusive_listed.cml
 3feca73979bcf0f3 ok test/cases/effects/atomic_exclusive_unlisted.cml
 316f024f0299e928 ok test/cases/effects/atomic_list_untouched.cml
+afd673f675b1aa3f ok test/cases/effects/atomic_literal_entry.cml
 ec394b9e6a75f5ee ok test/cases/effects/callback_captured_handle_opt.cml
 632203cbe7bdfb9b ok test/cases/effects/callback_write_through_parameter.cml
 76384a0d6c192567 ok test/cases/effects/clock_clause_is_a_write.cml

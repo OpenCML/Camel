@@ -8,6 +8,7 @@ LexicalDiag::UnclosedStringLiteral	test/cases/compile/precedence/unterminated_st
 LexicalDiag::UnterminatedComment	test/cases/parse/syntax/unterminated_comment.cml
 RuntimeDiag::ConstantExpressionFaults	test/cases/opt/generic/fold_constant_fault.cml
 RuntimeDiag::ConversionOutOfRange	test/cases/consistency/faults/float_to_int_range.cml
+RuntimeDiag::DeclaredEffectExceeded	test/cases/effects/atomic_blocks_empty.cml
 RuntimeDiag::DeclaredSignatureMismatch	test/cases/compile/edit_view/declared_signature_mismatch.cml
 RuntimeDiag::DefunctionalizationIncomplete	test/cases/opt/defun/native_map.cml
 RuntimeDiag::DeviceNotSelected	test/cases/modules/tiles/gpu_scope_benchmark.cml
@@ -28,6 +29,7 @@ RuntimeDiag::IndexOutOfRange	test/cases/compile/match_guard/faulting_guard.cml
 RuntimeDiag::InvalidArgument	test/cases/compile/stream/range_step_runtime.cml
 RuntimeDiag::InvalidNumberText	test/cases/consistency/faults/int_text_trailing.cml
 RuntimeDiag::InvalidPassParameter	test/cases/opt/pass_params/plain.cml
+RuntimeDiag::JitExecHasNoKernel	test/cases/opt/jit_compile/scalar_jit.cml
 RuntimeDiag::JitWithoutCodeGenerator	test/cases/linear/jit/native_registers.cml
 RuntimeDiag::MacroEvaluationFailed	test/cases/compile/collections/refuse_grad.cml
 RuntimeDiag::MaxRecursionDepthExceeded	test/cases/consistency/limits/depth_direct.cml
@@ -35,6 +37,7 @@ RuntimeDiag::MemoryExhausted	test/cases/compile/stream/interval_loop_not_materia
 RuntimeDiag::NullSlotUnwrapped	test/cases/compile/tagged/unwrap_null.cml
 RuntimeDiag::OperandTypeUnsupported	test/cases/modules/tensor/dtype/f32_only.cml
 RuntimeDiag::OptimizationStoppedShort	test/cases/opt/generic/rounds_exhausted.cml
+RuntimeDiag::PassAtomicOutsideEachBody	test/cases/effects/atomic_blocks_empty.cml
 RuntimeDiag::PassBoundaryNodes	test/cases/effects/declared.cml
 RuntimeDiag::PassBoundaryPorts	test/cases/effects/declared.cml
 RuntimeDiag::PassBoundaryResources	test/cases/opt/camel_inline/ordered_call_sites.cml
@@ -42,6 +45,7 @@ RuntimeDiag::PassCalledFromInsideItsOwnRun	test/cases/runtime/pass_call/fvm_in_p
 RuntimeDiag::PassEffectBeyondType	test/cases/opt/commit_checks/fold_function_type.cml
 RuntimeDiag::PassEffectContainment	test/cases/opt/commit_checks/fold_function_type.cml
 RuntimeDiag::PassEffectOrder	test/cases/opt/commit_checks/fold_function_type.cml
+RuntimeDiag::PassExclusiveOutsideAtomic	test/cases/effects/atomic_blocks_empty.cml
 RuntimeDiag::PassInternalError	test/cases/opt/generic/broken_graph.cml
 RuntimeDiag::PassNameNeedsItsModule	test/cases/modules/pass_params_defaults/entry_pass.cml
 RuntimeDiag::PassNeedsExtraction	test/cases/mm/writings/congruence.cml
@@ -63,6 +67,7 @@ SemanticDiag::ArgumentNeedsConversion	test/cases/modules/tensor/shape_inference/
 SemanticDiag::ArgumentsMismatch	test/cases/consistency/attempt/bad_call_argument.cml
 SemanticDiag::ArgumentsRejected	test/cases/compile/fstring/bad_spec.cml
 SemanticDiag::AssignmentTargetNotVariable	test/cases/compile/semantic/assign_to_temporary.cml
+SemanticDiag::AtomicEntryNotAResource	test/cases/effects/atomic_entry_not_resource.cml
 SemanticDiag::AtomicListedUntouched	test/cases/effects/atomic_list_untouched.cml
 SemanticDiag::AtomicNested	test/cases/effects/err_atomic_nested.cml
 SemanticDiag::AtomicUnknownFootprint	test/cases/effects/err_atomic_unknown_footprint.cml
