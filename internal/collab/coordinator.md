@@ -281,3 +281,11 @@ switch-gaps exit 4 (checkout held by another run; … load (min 1m) 43.65)
 ### 判据写"只动 `expected/**`"之前，先看期望实际写在哪个文件（12-10）
 
 一条期望可能在 `exemplar.toml` 里而不在 `expected/**` 下（`onnx_ops = "…"` 就是一例）⇒ 按字面只动 `expected/**` 会让这条判据**做不到**。**判据要按"期望实际住在哪"写**（例如"只动 `test/exemplars/<名>/**`"），并在交回里点明动了哪个文件的那一行。
+
+### 绿也可能是"没走到比较"（12-10，`D-1207-730`）
+
+一条用例长期是绿的，先问它**有没有走到比较那一步**，就像看到"0 行输出"先问那条命令在不干净时会不会也输出 0 行。
+
+实例：`fusion_group.profile.none` 在 **Release** 上一直 `[PASS]`，因为 `fusion_group_profile.py:455-464` 在 Release 上走 "this build keeps no counts" 的**早退分支、从不比金标**；到 **profile** 树上同一条立刻红，而且两份金标互相矛盾——那矛盾被早退藏了很久。
+
+⇒ 三条：① 一条断言要能回答"**它在什么条件下会红**"（答不出来的不是钉子，是占位）；② **跨构建形态的用例**（`build = [...]`、按 mode 分叉的 case）要分别读，Release 的绿不能替 profile 说话；③ 早退分支上若还有断言，**它就是一条永远绿的死断言**。
