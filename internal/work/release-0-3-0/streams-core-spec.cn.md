@@ -343,17 +343,17 @@ nvm 是参考实现，先做；其余后端见 2.10。
 - **今天用例的处理原则**：`generators_*`、`yield_*` 以及别处用 `yield` 写的用例，验行为的照新写法改成以流交付的 `loop`（输出不变，用例名可留），验 `yield` 编码或 `yield` 专有规则（头部、语句位置、交给哪个构造、`yield` 之后的语句）的删；钉步进函数编码的按第 5 节。不在本页逐个列，交回说明里逐个写去向。
 - 验收用例（`test/cases/compile/stream/`，后端 nvm、fvm、prl、jit 各跑一遍）：
   - 原样通过：`interval*`、`range_*`、`operator_for_user_type`、`comp_*`、`type_alias*` 里不用 `yield` 的；按上一条改写过的 `generators_*`、`yield_*` 输出与改写前相同。
-  - 新增：`delivery_by_space`（同一个体，迭代空间是数组得数组、`xs->stream` 得流、`while` 形式得流、没有终点的范围得流；体的值是 `void` 时值都是 `void`）、`loop_scan_values`（`loop acc = 0 for x in [1, 2, 3]->stream do acc + x` 收集后是 `[1, 3, 6]`，不含初始状态）、`definition_no_effect`（定义一个体里带 `println` 的以流交付的 `loop` 但不消费，什么也不打印；待定 Q2）、`fanout_effects`（S0 已有，改用新写法）、`array_enters_stream`（`func total(s: int..) => int` 收 `[1, 2, 3]` 与 `0 .. 4`）、`stream_in_value_position`（`println(s)`、`id(s)`、`s == s` 三处报 `StreamInValuePosition`）、`stream_capture`（lambda 捕获与 `f<s>`）、`stream_in_tuple_and_state`（流放元组、作循环状态）、`nested_consumption`（生产者的一轮里消费另一条流：活动套活动）、`round_effects_boundary`（`let s = loop i = 0 while i < 3 do { println("round", i); i + 1 }` 被 `loop for x in s do println("got", x)` 消费：`round`、`got` 交替打印；被 `take<1>` 消费：只打印一次 `round`；体写成 `sync` 块结果相同——D2）、`function_returns_stream`（`func nat() => int.. { loop i = 0 while true do i + 1 }` 取前 5 个；待定 Q3）、`stream_fault_position`（生产者第 3 轮除零：前两个位置被消费、故障报在第 3 个位置）。
+  - 新增：`delivery_by_space`（同一个体，迭代空间是数组得数组、`xs->stream` 得流、`while` 形式得流、没有终点的范围得流；体的值是 `void` 时值都是 `void`）、`loop_scan_values`（`loop acc = 0 for x in [1, 2, 3]->stream do acc + x` 收集后是 `[1, 3, 6]`，不含初始状态）、`definition_no_effect`（定义一个体里带 `println` 的以流交付的 `loop` 但不消费，什么也不打印；第 8 节 Q2）、`fanout_effects`（S0 已有，改用新写法）、`array_enters_stream`（`func total(s: int..) => int` 收 `[1, 2, 3]` 与 `0 .. 4`）、`stream_in_value_position`（`println(s)`、`id(s)`、`s == s` 三处报 `StreamInValuePosition`）、`stream_capture`（lambda 捕获与 `f<s>`）、`stream_in_tuple_and_state`（流放元组、作循环状态）、`nested_consumption`（生产者的一轮里消费另一条流：活动套活动）、`round_effects_boundary`（`let s = loop i = 0 while i < 3 do { println("round", i); i + 1 }` 被 `loop for x in s do println("got", x)` 消费：`round`、`got` 交替打印；被 `take<1>` 消费：只打印一次 `round`；体写成 `sync` 块结果相同——D2）、`function_returns_stream`（`func nat() => int.. { loop i = 0 while true do i + 1 }` 取前 5 个；第 8 节 Q3）、`stream_fault_position`（生产者第 3 轮除零：前两个位置被消费、故障报在第 3 个位置）。
   - 删改：第 5 节列的。
 - 读数：
   - 每元素拉取的代价：`func nat() => int.. { loop i = 0 while true do i + 1 }` 取 10⁶ 个求和，nvm 与 fvm 上各 10 次中位数，与 S2 之前（步进闭包）比；预期不差于之前，差了要说明原因。
   - `perf` 计划全量 nvm、fvm 计时与基线比，非流程序不慢于 2%。
   - 代码量增减。
-- 依赖：S0、S1；"重复的值"一卡（待定 Q1）先合或同枝；图视图读者迁移前半（排期写明先于流的核心）。最好在故障是值全后端合并之后开，那样 2.8 直接按故障值写、S6 并入；否则先按异常写、S6 再改。与 `core-edges`、`core-node-kinds`（区①）的先后按第 8 节 D11。
+- 依赖：S0、S1；"重复的值"一卡（第 8 节 Q1）先合或同枝；图视图读者迁移前半（排期写明先于流的核心）。最好在故障是值全后端合并之后开，那样 2.8 直接按故障值写、S6 并入；否则先按异常写、S6 再改。与 `core-edges`、`core-node-kinds`（区①）的先后按第 8 节 D11。
 
 ### S3　元组迭代空间、`each` 遍历流、`EACH` 以流交付、`each arrived` 与 `->first`（第 2 周，区③②④）
 
-- 内容：1.4；`each` 的迭代空间收流；以流交付的 `EACH`（2.9 第一、二条）；`each arrived for …` 的解析与 `EachJoin::Arrived`（按完成收集）；`find`、`race` 删去，挑一轮写成对序列取 `->first`（2.9 第三条），库里 `find` 是 `(each for x in xs->stream if p(x) do x)->first`，`any`、`all`、`first_of` 同理（`docs/design/release/repetition/values.cn.md` 第 5 节）；库 `first`、`zip`（`loop for (x, y) in (a, b) do (x, y)`）、`merge`（待定 Q7）；删第 5 节"S3 删的"。
+- 内容：1.4；`each` 的迭代空间收流；以流交付的 `EACH`（2.9 第一、二条）；`each arrived for …` 的解析与 `EachJoin::Arrived`（按完成收集）；`find`、`race` 删去，挑一轮写成对序列取 `->first`（2.9 第三条），库里 `find` 是 `(each for x in xs->stream if p(x) do x)->first`，`any`、`all`、`first_of` 同理（`docs/design/release/repetition/values.cn.md` 第 5 节）；库 `first`、`zip`（`loop for (x, y) in (a, b) do (x, y)`）、`merge`（第 8 节 Q7）；删第 5 节"S3 删的"。
 - 验收：`zip_streams_unqualified`、`zip_arrays_prelude` 通过；今天用 `find`/`race` 写的用例改写成 `->first` 后输出不变；新增 `tuple_space_min_length`（数组与无限流 zip，按短的结束）、`each_over_stream`（`each for x in nat()->take<5> do x * 2` 交出流，`collect` 后比较）、`first_over_stream`（无限流上 `(each for x in nat() if p(x) do x)->first` 命中即停；值逐后端相同，体里的 `println` 次数只在 nvm 上断言）、`first_over_array`（对数组取 `->first`，体里的 `println` 打印全部 n 次）、`each_arrived`（结果排序后等于按位置的结果；nvm 上是下标顺序）、`merge_*`（按 Q7 的结论写）。
 - 读数：`each` 遍历 10⁶ 元素数组的计时与 S3 之前比（逗号写法物化 `zip` 改成多端口，预期变快）。
 - 依赖：S2。
@@ -384,7 +384,7 @@ nvm 是参考实现，先做；其余后端见 2.10。
 
 - 内容：1.5、2.9 第四、五条；解析器（`by name`、`by name = expr`、元组加 `by`）、`EachKey` 区域、路由执行、各组的值按 Q6 的结论汇合；库 `segments`（带状态的 `loop`：相邻且键相同的收成一段，交出 `(键, 数组)`）。
 - 验收：`by_running_total`（有限输入，每组的体在金额子流上做 `loop` 累计）、`by_values`（体的值不是流时各组的值，按 Q6 的结论断言）、`by_infinite`（无限流上按键累计取前 10 个结果）、`cogroup`（订单与付款按键关联，一边缺键时子流为空）、`by_errors`（`ByOnlyWithEach`、`ByKeyNotInPattern`、`ByKeyReadsOutsidePattern`、`CoGroupKeyNotShared`）、`segments_window`。
-- 依赖：S3（元组空间）；待定 Q6 定下之后开工。
+- 依赖：S3（元组空间）；第 8 节 Q6 定下之后开工。
 
 ### S8　fvm 自己的暂停、jit 收口（第 2–3 周，区②）
 
@@ -397,7 +397,7 @@ nvm 是参考实现，先做；其余后端见 2.10。
 
 - **故障是值**（在做，区②）：先于 S1（同改 `call()` 的故障路径）；提供"激活的父子关系"，S6 用它把流的活动挂在拉取它的激活下面。
 - **资源纳入类型**（第 1 周开工，区③）：先于 S5；它给 `FunctionType` 定的同一性、资源变量、子类型规则，S5 原样用于 `StreamType`。
-- **重复的值**（待定 Q1）：`loop` 的值改成各轮之后状态的序列、序列输出端口、`fold`/`->last` 与全部用例的迁移；S2 的流交付建在它给出的序列输出上。
+- **重复的值**（第 8 节 Q1）：`loop` 的值改成各轮之后状态的序列、序列输出端口、`fold`/`->last` 与全部用例的迁移；S2 的流交付建在它给出的序列输出上。
 - **序列函数库**（区④③）：在 S2、S3、S4 之后。它负责：prelude 里 `map`/`filter`/`scan`/`fold`/`find`/`any`/`all`/`first_of` 等各一份定义（`docs/design/release/repetition/values.cn.md` 第 5 节，数组进数组出、流进流出由交付规则给出）、`->stream`/`->collect` 进 prelude、`stream.cml` 并入 prelude、`debug::print` 的流版本、诊断提示措辞。`fold`、`find` 等把输入当流遍历，未融合时每元素一次拉取，所以必须等 S4。本规格的 S2 只提供重载排序（数组实参优先选数组形参）与装入节点 `stream`。
 - **图视图读者迁移**（区①）：前半先于 S2（排期已写）；S7 加的 `EachKey` 直接加在视图上，S2 删的 `PortGroup::Local` 同时从视图删。
 - **`core-edges`、`core-node-kinds`、五套校验合成一个入口**（第 2 周，区①）：与 S2 抢 `graph.h`、`graph.cpp`、`node_kind_table.h`；见 D11。
