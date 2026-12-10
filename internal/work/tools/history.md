@@ -916,3 +916,7 @@ Two runs, verbatim, the same: \	otal: 69, pass: 50, fail: 3, skip: 16\; the thre
 ## 2026-12-10T14:10+08:00 lane-misc：阶段
 
 重开：完成 → 开发。为装 `lane/gate-doc-pass-forms`（`cmc-readback` 判它归本事项）—— 给每条门禁加一条 pass-form 读数。**枝名按现名登记**：现尖上只有 `lane/gate-doc-pass-forms`；README 的 `lane/<编号>-<描述>` 形应是 `lane/tools-gate-doc-pass-forms`，等它改名这一行再换。
+
+## 2026-12-10T14:18+08:00 lane-misc：安排
+
+无归属枝登记：branches 加上今天无归属清单里归本事项的 6 条 —— "lane/C-1210-589-std-includes"、"lane/C-1210-594-guard-count"、"lane/C-1210-608-stale-golden-lines"、"lane/D-1207-561-counter-assertions"、"lane/D-1207-609-mask-in-grain"、"lane/D-1207-628-spelling-after-protocol-prefix"。

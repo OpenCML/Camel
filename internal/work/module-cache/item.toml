@@ -2,7 +2,7 @@ title = "按模块编译与模块缓存：单位解析与分析的代价，按�
 owner = "lane-enter-shape"
 stage = "等第三阶段"
 since = "2026-12-03T03:40+08:00"
-branches = []
+branches = ["lane/C-1210-682-cmc-readback-slots"]
 criteria = [ "段枚举：每个编译单位的段、段内图数、跨段与未归属的图（F1 unowned=0、F5 segmentGraphs==graphs）", "引用：跨段图 id 引用在可观察的每一层都数过（draft 层与 freeze 之后），两类分开；空读数必须让断言红", "缓存判据：段边界不带图 id 引用表、带函数值/环境绑定；第 4 步副本需要两家副本内容相同、装载后图数=键数、jgir canonical=true 逐字节相同", "读数的位置：全程序的段与引用只在冻结前那一层可观察；冻结之后程序只剩入口单位一张图", ]
 links = ["历史：internal/work/module-cache/history.md"]
 notes = "gir 侧收口；下一个可观察点（loader 建函数值）冻结后另议；swap 换号重构与第 4 步副本押后。"
