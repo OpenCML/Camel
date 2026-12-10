@@ -4,14 +4,17 @@
 /**
  * `scripts/slow-reds.mjs` takes its judgement from the promotion's own code.
  *
- * Three things are measured on a throwaway repository, a summary and a previous table, with no build
+ * Four things are measured on a throwaway repository, a summary and a previous table, with no build
  * host:
  *
  *   1. a slow fail row gets the class and the evidence `redClass` (`scripts/lib/promotion-cards.mjs`,
  *      the function a promotion's red table is written with) gives the same row;
  *   2. a case measured over back ends is owned by the card of its case, read from the card table the
  *      reports directory holds, and a case with no card stays `-`;
- *   3. a row the previous table did not have is listed as new.
+ *   3. a row the previous table did not have is listed as new;
+ *   4. the table is written as `<date>-daily-all-<sha10>-reds.tsv` beside a `.record.json` whose
+ *      `comparison.comparable` follows the selection, and `scripts/lib/known-reds.mjs` finds that
+ *      table as the slow layer's baseline and knows its cases.
  *
  * Exit: 0 when every check holds, 1 when one does not.
  */
@@ -21,6 +24,7 @@ import path from 'node:path'
 import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { redClass } from '../../scripts/lib/promotion-cards.mjs'
+import { redRowKeys, slowRedTable, verdictOf } from '../../scripts/lib/known-reds.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')
@@ -108,6 +112,49 @@ const approved = headOf({ approved_by: 'D-1202-340' })
 check('the header names the dispatch that approved the run', approved.includes('# approved by: D-1202-340'), approved.join('\n'))
 const unapproved = headOf({ approved_by: null })
 check('a run with no approval id says it was not recorded', unapproved.includes('# approved by: (not recorded)'), unapproved.join('\n'))
+
+// The files known-reds reads: a table and a record under one stem.
+const written = (extra, previousTable) => {
+    const dir = path.join(scratch, 'out')
+    fs.mkdirSync(dir, { recursive: true })
+    const file = path.join(scratch, 'w.json')
+    fs.writeFileSync(file, JSON.stringify({ ...summary, ...extra }))
+    const stem = '2026-12-11-daily-all-cc063fc8f8'
+    const args = [TOOL, '--from', file, '--worktree', repo, '--host', 'testhost', '--no-copy', '--out', path.join(dir, stem + '-reds.tsv')]
+    if (previousTable) args.push('--previous', previousTable)
+    const r = spawnSync(process.execPath, args, { encoding: 'utf8' })
+    return { r, dir, table: path.join(dir, stem + '-reds.tsv'), record: path.join(dir, stem + '.record.json') }
+}
+const reading = { commit: sha, mode: 'named', base: '', cases: 'whole', backends: null }
+const firstOut = written({ reading_record: reading, approved_by: 'D-1' })
+check('the table and its record are written under the daily-all names', firstOut.r.status === 0 && fs.existsSync(firstOut.table) && fs.existsSync(firstOut.record), firstOut.r.stderr)
+const firstRecord = JSON.parse(fs.readFileSync(firstOut.record, 'utf8'))
+check('the first record is comparable and names the tree, tier, approval and summary',
+    firstRecord.comparison.comparable === true && firstRecord.tip === sha && firstRecord.tier === 'fast,slow'
+        && firstRecord.approved_by === 'D-1' && firstRecord.summary.endsWith('w.json'), JSON.stringify(firstRecord))
+
+// A tree holding the pair, as known-reds looks for it.
+const tree = path.join(scratch, 'tree')
+fs.mkdirSync(path.join(tree, 'internal', 'reports'), { recursive: true })
+for (const f of [firstOut.table, firstOut.record]) fs.copyFileSync(f, path.join(tree, 'internal', 'reports', path.basename(f)))
+const baseline = slowRedTable(tree)
+check('known-reds finds the table as the slow baseline', baseline.name === path.basename(firstOut.table), JSON.stringify(baseline.missing ?? baseline.name))
+const known = baseline.keys ? verdictOf({ plan: 'mm.gc_pacing', test: 'pace' }, { known: baseline.keys }) : {}
+check('a case in the table is known to known-reds, one not in it is not',
+    known.state === 'known' && verdictOf({ plan: 'mm.gc_pacing', test: 'other' }, { known: baseline.keys }).state === 'unknown'
+        && redRowKeys({ plan: 'a', test: 'b' }).length > 0, JSON.stringify(known))
+
+const same = written({ reading_record: reading }, firstOut.table)
+check('a reading of the same selection is comparable with the previous table',
+    JSON.parse(fs.readFileSync(same.record, 'utf8')).comparison.comparable === true)
+const perf = written({ reading_record: reading, test_timings: [...rows, { plan: 'perf.x', test: 't', tier: 'slow', status: 'pass', plan_path: 'test/plans/perf/x.plan.toml' }] }, firstOut.table)
+const perfComparison = JSON.parse(fs.readFileSync(perf.record, 'utf8')).comparison
+check('a reading that includes perf is not comparable and says why', perfComparison.comparable === false && perfComparison.why.includes('perf'), JSON.stringify(perfComparison))
+const narrowed = written({ reading_record: { ...reading, cases: 'narrowed' } }, firstOut.table)
+fs.copyFileSync(narrowed.record, path.join(tree, 'internal', 'reports', '2026-12-12-daily-all-cc063fc8f8.record.json'))
+fs.copyFileSync(narrowed.table, path.join(tree, 'internal', 'reports', '2026-12-12-daily-all-cc063fc8f8-reds.tsv'))
+check('a record that is not comparable is not taken as the baseline by known-reds',
+    slowRedTable(tree).name === path.basename(firstOut.table), slowRedTable(tree).name)
 
 fs.rmSync(scratch, { recursive: true, force: true })
 finish()

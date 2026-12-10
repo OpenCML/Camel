@@ -24,8 +24,18 @@
 // because a full two-layer pass costs half an hour of the build host that those flows are also
 // waiting for.
 //
-// The table does not travel with the change that produced it: `--out` decides where it goes, and
-// the daily recipe writes it where that points.
+// The table is the slow layer's baseline in the sense `scripts/lib/known-reds.mjs` reads: it is named
+// `<date>-daily-all-<sha10>-reds.tsv` and sits beside `<date>-daily-all-<sha10>.record.json`, whose
+// `comparison.comparable` says whether the selection is the one the previous daily-all reading had.
+// A reading with the same `tier`, back ends, case scope and perf choice as the previous table's record
+// is comparable; one that differs (a narrowed merge reading, a run that includes `perf/**`, another
+// tier or back end set) is written with `comparable: false` and the difference as `why`, and known-reds
+// then does not take it as a baseline. The record also names the tree, the tier, the back ends, who
+// approved the run and the summary it was read from. `--out` decides where the table goes; the record
+// is written beside it under the same stem.
+//
+// known-reds takes the first two cells of a row (`plan`, `test`) and skips lines that start with `#`,
+// so the columns after them and the commented sections are free for what a reader wants.
 //
 // A row is a case that failed in the slow layer. `class` is the runner's own `red_reason`, and
 // `evidence` is its `first_failure` as written -- truncated only past 200 characters, because a
@@ -98,6 +108,10 @@ const OPT_PASSES = 'opt_passes'
 const OPT_ISOLATED = 'opt.progen'
 const ISOLATED = 'isolated'
 
+// The names known-reds reads: the table, and the record that sits beside it under the same stem.
+const DAILY_TABLE = /^(\d{4}-\d{2}-\d{2})-daily-all-([0-9a-f]+)-reds\.tsv$/
+const recordPathOf = (table) => table.replace(/-reds\.tsv$/, '.record.json')
+
 const TMP_DIR = fs.existsSync('D:\\Temp') ? 'D:\\Temp' : os.tmpdir()
 
 function familyOf(plan) {
@@ -116,13 +130,14 @@ function usage() {
         '  --run            run the whole tree at --tier fast,slow through the gate, then read it',
         '  --jobs <n>       the width the plan runs at (default 8, and what the readings are quoted at)',
         '  --worktree <dir> the tree the gate copies to the host (default: this repository)',
-        '  --out <file>     the table; default internal/reports/<date>-slow-reds-<sha10>.tsv',
-        '  --previous <file> the table to compare against; default the newest other slow-reds table',
+        '  --out <file>     the table; default internal/reports/<date>-daily-all-<sha10>-reds.tsv',
+        '  --previous <file> the table to compare against; default the newest other daily-all table',
         '  --host <name>    the build host\'s name, when it cannot be asked',
-        '  --print          print the table instead of writing it',
+        '  --no-copy        do not write the copy to ' + TMP_DIR,
+        '  --print          print the table instead of writing it (no record is written)',
         '',
-        'A copy of every table is also written to ' + TMP_DIR + ' so a reading survives the branch it',
-        'was made on.',
+        'A copy of every table and record is also written to ' + TMP_DIR + ' so a reading survives the',
+        'branch it was made on.',
     ].join('\n')
 }
 
@@ -144,6 +159,7 @@ function parseArgs(argv) {
             case '--previous': args.previous = next(); break
             case '--host': args.host = next(); break
             case '--print': args.print = true; break
+            case '--no-copy': args.noCopy = true; break
             case '--help': case '-h': args.help = true; break
             default: throw new Error(`unknown argument: ${a}`)
         }
@@ -165,6 +181,80 @@ function runIdOf(file) {
 
 function shortSha(sha) {
     return typeof sha === 'string' && sha.length >= 10 ? sha.slice(0, 10) : '(none)'
+}
+
+const PERF_PLAN = /(^|[\\/])perf[\\/]/
+
+// What the reading selected, in the terms two readings are compared by.
+function selectionOf(summary) {
+    const record = summary.reading_record || {}
+    const timings = Array.isArray(summary.test_timings) ? summary.test_timings : []
+    const planPaths = [...(Array.isArray(record.plans) ? record.plans : []), ...timings.map((t) => t.plan_path || '')]
+    const backends = record.backends === null || record.backends === undefined
+        ? 'all'
+        : Array.isArray(record.backends) ? [...record.backends].sort().join(',') : String(record.backends)
+    return {
+        tier: String(summary.tier ?? ''),
+        backends,
+        cases: record.cases || 'unknown',
+        perf: planPaths.some((p) => PERF_PLAN.test(String(p))),
+    }
+}
+
+function differences(now, before) {
+    return Object.keys(now).filter((k) => now[k] !== before[k]).map((k) => `${k} ${JSON.stringify(before[k])} -> ${JSON.stringify(now[k])}`)
+}
+
+// The `comparison` of the record: comparable only against a previous daily-all table whose record
+// names the same selection (or against none, when there is no previous table to differ from).
+function comparisonOf(selection, previousFile) {
+    if (!previousFile) {
+        return { with: null, comparable: true, why: 'no earlier daily-all table: this is the first reading of its selection' }
+    }
+    const name = path.basename(previousFile)
+    let before = null
+    try {
+        before = readJson(recordPathOf(previousFile)).selection || null
+    } catch {
+        before = null
+    }
+    if (!before) {
+        return { with: name, comparable: false, why: `the previous table has no record naming its selection, so the two cannot be said to be the same selection` }
+    }
+    const diff = differences(selection, before)
+    return diff.length === 0
+        ? { with: name, comparable: true, why: `same selection as ${name}: ${Object.entries(selection).map(([k, v]) => `${k} ${v}`).join(', ')}` }
+        : { with: name, comparable: false, why: `not the same selection as ${name}: ${diff.join('; ')}` }
+}
+
+function recordOf(summary, rows, runFile, args, host, selection, comparison, tableName, date) {
+    const reading = summary.reading_record || {}
+    const tree = reading.commit || reading.tree || null
+    return {
+        kind: 'daily-all',
+        date,
+        tip: tree,
+        measured_tip: tree,
+        base: reading.base || null,
+        mode: reading.mode || null,
+        tier: summary.tier,
+        layer_rows: 'slow',
+        backends: reading.backendsWhy || selection.backends,
+        selection,
+        scope: reading.cases === 'whole' ? 'test/plans (the whole plan tree)' : `narrowed to ${(reading.plans || []).length} plan(s)`,
+        jobs: summary.jobs,
+        build: summary.build,
+        approved_by: summary.approved_by || null,
+        host,
+        measured_at: summary.generated_at || null,
+        run: runIdOf(runFile) || null,
+        summary: path.resolve(runFile),
+        red_table: tableName,
+        red_table_format: 'plan\ttest\tclass\tevidence\tfamily\ttier',
+        red_table_rows: rows.length,
+        families: Object.fromEntries(countBy(rows, 'family')),
+        comparison,
+    }
 }
 
 function dateOf(summary) {
@@ -283,7 +373,7 @@ function previousRows(file) {
 function newestTable(dir, notThis) {
     if (!fs.existsSync(dir)) return ''
     const tables = fs.readdirSync(dir)
-        .filter((n) => /^slow-reds.*\.tsv$/.test(n) || /-slow-reds-[0-9a-f]{10}\.tsv$/.test(n))
+        .filter((n) => DAILY_TABLE.test(n))
         .map((n) => path.join(dir, n))
         .filter((f) => path.resolve(f) !== path.resolve(notThis))
         .map((f) => ({ f, t: fs.statSync(f).mtimeMs }))
@@ -372,10 +462,18 @@ async function main() {
         ? 'unknown-date'
         : `${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(stamp.getDate())}`
     const outFile = path.resolve(args.out ||
-        path.join(worktree, 'internal', 'reports', `${date}-slow-reds-${sha}.tsv`))
+        path.join(worktree, 'internal', 'reports', `${date}-daily-all-${sha}-reds.tsv`))
+    const tableMatch = DAILY_TABLE.exec(path.basename(outFile))
+    if (!args.print && !tableMatch) {
+        throw new Error(`the table is named ${path.basename(outFile)}; known-reds reads <date>-daily-all-<sha>-reds.tsv, and the sha of this reading is ${sha}`)
+    }
     const previous = args.previous
         ? path.resolve(args.previous)
         : newestTable(path.dirname(outFile), outFile)
+    const selection = selectionOf(summary)
+    const comparison = comparisonOf(selection, previous)
+    const recordText = JSON.stringify(
+        recordOf(summary, rows, runFile, args, host, selection, comparison, path.basename(outFile), date), null, 2) + '\n'
     const text = render(summary, rows, runFile, args, host, cards, previous)
     if (args.print) {
         process.stdout.write(text)
@@ -383,13 +481,18 @@ async function main() {
     }
     fs.mkdirSync(path.dirname(outFile), { recursive: true })
     fs.writeFileSync(outFile, text)
+    fs.writeFileSync(recordPathOf(outFile), recordText)
     // A copy outside the tree, so the table outlives the branch it was written on.
     const tmpCopy = path.join(TMP_DIR, path.basename(outFile))
-    fs.writeFileSync(tmpCopy, text)
+    if (!args.noCopy) {
+        fs.writeFileSync(tmpCopy, text)
+        fs.writeFileSync(path.join(TMP_DIR, path.basename(recordPathOf(outFile))), recordText)
+    }
     console.log(`[slow-reds] host ${host}; ${rows.length} slow red(s); families ` +
         countBy(rows, 'family').length)
     console.log(`[slow-reds] table: ${outFile}`)
-    console.log(`[slow-reds] copy:  ${tmpCopy}`)
+    console.log(`[slow-reds] record: ${recordPathOf(outFile)} (comparable: ${comparison.comparable})`)
+    if (!args.noCopy) console.log(`[slow-reds] copy:  ${tmpCopy}`)
     if (previous) console.log(`[slow-reds] compared against ${previous}`)
     return 0
 }
