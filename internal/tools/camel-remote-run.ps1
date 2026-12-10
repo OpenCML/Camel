@@ -28,11 +28,29 @@ $script:CamelRunUsage =
 # The most a stream is brought back, in bytes. A longer one is cut at this length and says so.
 $script:CamelRunStreamCap = 8388608
 
+# A path-shaped word as the repository writes it (forward slashes, no leading ./). Throws the refusal for
+# an absolute path, `~`, a drive, or an empty, `.` or `..` part.
+function Get-CamelRunCheckedPath {
+    param([string]$Word, [string]$Whole)
+    $path = $Word -replace '\\', '/'
+    while ($path.StartsWith('./')) { $path = $path.Substring(2) }
+    if ($path.StartsWith('/') -or $path.StartsWith('~') -or $path -match '^[A-Za-z]:') {
+        throw "camel-remote: -RunCamel names a file inside the repository, relative to its root, not an absolute path (got '$Whole')"
+    }
+    foreach ($part in $path.Split('/')) {
+        if ($part -eq '' -or $part -eq '.' -or $part -eq '..') {
+            throw "camel-remote: -RunCamel refuses a path that is empty, names this directory or climbs out of the repository (got '$Whole')"
+        }
+    }
+    return $path
+}
+
 # A request as `camel` receives it: the words, in order, split on white space. The check is by the
 # shape of a word, not its place: a word with a `/` or `\` in it, or ending in `.cml`, is a path and must
-# be a relative one inside the repository; it is written with forward slashes and listed in `Paths`.
-# Any other word (a subcommand, `key=value`, `--flag`, a pass name) goes through as written. Throws the
-# refusal's sentence for a request with no word, or a path that leaves the repository (absolute, `~`, a
+# be a relative one inside the repository; it is written with forward slashes and listed in `Paths`, the ones that
+# must exist. A `key=value` word keeps its text as written; a path-shaped value is checked for where it points
+# but need not exist (it may name an output). Any other word (a subcommand, `--flag`, a pass name) goes
+# through as written. Throws the refusal's sentence for a request with no word, or a path that leaves the repository (absolute, `~`, a
 # drive, an empty, `.` or `..` part).
 function Resolve-CamelRunRequest {
     [CmdletBinding()]
@@ -46,20 +64,22 @@ function Resolve-CamelRunRequest {
     $argv = @()
     $paths = @()
     foreach ($word in $words) {
+        $eq = $word.IndexOf('=')
+        if ($eq -ge 0) {
+            # key=value: a path-shaped value is checked for where it points, not for existing (it may be
+            # an output), and is passed as written.
+            $value = $word.Substring($eq + 1)
+            if ($value -match '[/\\]' -or $value -match '\.cml$') {
+                [void](Get-CamelRunCheckedPath -Word $value -Whole $word)
+            }
+            $argv += $word
+            continue
+        }
         if ($word -notmatch '[/\\]' -and $word -notmatch '\.cml$') {
             $argv += $word
             continue
         }
-        $path = $word -replace '\\', '/'
-        while ($path.StartsWith('./')) { $path = $path.Substring(2) }
-        if ($path.StartsWith('/') -or $path.StartsWith('~') -or $path -match '^[A-Za-z]:') {
-            throw "camel-remote: -RunCamel names a file inside the repository, relative to its root, not an absolute path (got '$word')"
-        }
-        foreach ($part in $path.Split('/')) {
-            if ($part -eq '' -or $part -eq '.' -or $part -eq '..') {
-                throw "camel-remote: -RunCamel refuses a path that is empty, names this directory or climbs out of the repository (got '$word')"
-            }
-        }
+        $path = Get-CamelRunCheckedPath -Word $word -Whole $word
         $argv += $path
         $paths += $path
     }

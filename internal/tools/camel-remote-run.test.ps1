@@ -65,7 +65,8 @@ Check 'words are split on any white space, runs of it are one split' `
 foreach ($bad in @(
         '/etc/x.cml', '\x.cml', 'C:/x.cml', 'C:\x.cml', '\\srv\share\x.cml', '~/x.cml',
         '../x.cml', 'a/../x.cml', 'a/..', 'a//x.cml', './', '', '   ',
-        'inspect /etc/passwd', 'inspect ../x.cml', 'inspect C:\x', 'inspect ~/x', 'a.cml out=a/../b', 'a.cml ../y')) {
+        'inspect /etc/passwd', 'inspect ../x.cml', 'inspect C:\x', 'inspect ~/x', 'a.cml out=a/../b', 'a.cml ../y',
+        'a.cml out=/tmp/x', 'a.cml out=../x', 'a.cml out=C:\x', 'a.cml out=~/x')) {
     Check "refused: '$bad'" (Test-Refused -Text $bad)
 }
 $sub = Resolve-CamelRunRequest -Text 'inspect --facts'
@@ -73,6 +74,9 @@ Check 'a subcommand form is accepted: words not shaped like paths go through as 
     (($sub.Argv -join '|') -eq 'inspect|--facts' -and $sub.Paths.Count -eq 0)
 Check 'a path among other words is checked and written with forward slashes, the other words are kept' `
     (((Resolve-CamelRunRequest -Text 'inspect .\src\a.cml key=v std::jgir').Argv -join '|') -eq 'inspect|src/a.cml|key=v|std::jgir')
+$out = Resolve-CamelRunRequest -Text 'a.cml onnx::export out=build/m.onnx'
+Check 'a key=value word with a path-shaped value is passed as written and need not exist: only a standalone path must' `
+    (($out.Argv -join '|') -eq 'a.cml|onnx::export|out=build/m.onnx' -and ($out.Paths -join '|') -eq 'a.cml')
 Check 'no name is special: any first word is passed' `
     (((Resolve-CamelRunRequest -Text 'frobnicate x.txt').Argv -join '|') -eq 'frobnicate|x.txt')
 
