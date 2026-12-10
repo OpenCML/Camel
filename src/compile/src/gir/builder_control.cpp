@@ -3335,13 +3335,20 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     node_handle_t sequence    = nullptr;
     node_handle_t spaceDirect = nullptr;
     Type *elementType      = nullptr;
+    // Whether the loop walks an interval as the interval it is (the counted form) instead of
+    // pulling a stream of it: a finite range is a finite iteration space, so its two ends are the
+    // rounds' count and every form of the repetition that walks one -- the `loop` statement here
+    // and the comprehension in `visitEachNode` -- writes it the same way (design principles 4.2).
+    bool intervalIterable = false;
     // The elements of the sequence are the rounds, resolved in one place for the two repetitions
     // (`iterableElements`): an array's own along its first dimension, or the array a `__iter__`
     // overload answers for a string, a map, a tensor or a value of a named type.
     // `for i in a..b` reads the value the interval is (design principles 4.2, 5.4): the library's
-    // `Range`, which turns into a stream through its own `__iter__` -- the same road a stream
-    // written by the program takes. There is no loop form of an interval: `for i in 0..n` makes no
-    // array because the range's operator hands the integers out one round at a time.
+    // `Range`, whose two bounds are its normal inputs once the builder has made the interval a
+    // `:range/to_range` call (`intervalValue`, builder_composition.cpp). A finite range is an
+    // iteration space of a known count -- `(b - a + step - 1) / step` -- so the loop walks it as
+    // the counted form of a LOOP and gives a round `from + round`; no array of the range is built
+    // and no stream of it is pulled. Only a range with no end is a stream.
     if (hasIterable) {
         const auto &expr = gct->loopSequence();
         {
@@ -3351,27 +3358,55 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             sequence = functionValueOf(valueNodeOf(visit(expr)), expr);
         }
         Type *sequenceType = valueTypeOf(nodeTypeOf(sequence));
+        // The interval is the one the builder made a `:range/to_range` call for with the step `1`,
+        // and its two bounds are that call's normal inputs: read from the graph rather than from
+        // the shape of the source, so the same fact has one source here and in the comprehension.
+        // The pair of bounds is a FILL because that is what a reader of the graph asks for them
+        // (`GCGraph::intervalBoundsOf`), and the kind is the type it makes.
+        if (sequenceType != nullptr && rangeValueType() != nullptr &&
+            sequenceType->equals(rangeValueType()) &&
+            intervalLiteralNodes_.contains(
+                {currGraph_.get(), static_cast<uint32_t>(nodeIdOf(sequence))})) {
+            node_handle_t intervalFrom = currGraph_->normInputNodeOf(sequence, 0);
+            node_handle_t intervalTo   = currGraph_->normInputNodeOf(sequence, 1);
+            if (intervalFrom != nullptr && intervalTo != nullptr) {
+                Type *boundsType = TupleType::create({Type::Int64(), Type::Int64()});
+                const slot_t shape =
+                    camel::core::rtdata::toSlot(::Tuple::create(2, camel::core::mm::autoSpace()));
+                auto &draft        = currGraph_->transaction().edit();
+                node_handle_t tmpl = draft.ref(draft.materializeStaticValue(shape, boundsType));
+                sequence           = fillNodeOf(tmpl, boundsType, {intervalFrom, intervalTo});
+                // A round is given the integer the bounds count: the element type of the array the
+                // range stands for (the prelude's `to_array` gives `int[]`), so `i` in
+                // `for i in 0 .. n` is an `int`, exactly as it is for the comprehension.
+                elementType      = tt::as_ptr<ArrayType>(rangeArrayType())->firstDimensionElement();
+                intervalIterable = true;
+            }
+        }
         // `for x in s` where `s` is a stream: the rounds are the pulls of the stream's step
         // function, and the graph already has the loop for that (the `while`, with a condition
         // and no iterable), so nothing about the driver or a back end is new.
-        if (sequenceType != nullptr && sequenceType->code() == TypeCode::Stream && k > 0) {
+        if (!intervalIterable && sequenceType != nullptr &&
+            sequenceType->code() == TypeCode::Stream && k > 0) {
             LEAVE("LOOP");
             return buildStreamLoop(gct, sequence, initial, stateTypes, declaredStates, carried);
         }
-        node_handle_t streamed = nullptr;
-        elementType = iterableElements(sequence, sequenceType, expr, streamed, "gir.loop.iter");
-        if (elementType == nullptr) {
-            diags_->of(SemanticDiag::LoopSequenceNotIterable)
-                .atOrigin(expr->origin())
-                .commit(
-                    sourceTextOf(expr),
-                    sequenceType != nullptr ? sequenceType->toString() : std::string("void"));
-            throw BuildAbortException();
-        }
-        if (streamed != nullptr) {
-            // A sequence that answers with a stream is walked the same way a stream is.
-            LEAVE("LOOP");
-            return buildStreamLoop(gct, streamed, initial, stateTypes, declaredStates, carried);
+        if (!intervalIterable) {
+            node_handle_t streamed = nullptr;
+            elementType = iterableElements(sequence, sequenceType, expr, streamed, "gir.loop.iter");
+            if (elementType == nullptr) {
+                diags_->of(SemanticDiag::LoopSequenceNotIterable)
+                    .atOrigin(expr->origin())
+                    .commit(
+                        sourceTextOf(expr),
+                        sequenceType != nullptr ? sequenceType->toString() : std::string("void"));
+                throw BuildAbortException();
+            }
+            if (streamed != nullptr) {
+                // A sequence that answers with a stream is walked the same way a stream is.
+                LEAVE("LOOP");
+                return buildStreamLoop(gct, streamed, initial, stateTypes, declaredStates, carried);
+            }
         }
     }
     // The states the loop carries: the ones its head declares, and the `var`s its body writes.
@@ -3992,6 +4027,14 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     }
     registerNodeOrigin(context_, loopNode, gct, "gir.loop");
     stampPermissions(loopNode);
+    if (intervalIterable) {
+        // The LOOP takes its elements from the interval the pair of bounds is, not from an array of
+        // them (camel::core::LoopIterableForm): the kernel reads the two bounds and gives a round
+        // `from + round`, and no array of the range is written, read or counted. A comprehension's
+        // collected LOOP is written the same way (buildCollectedLoop), so the two repetitions have
+        // one form.
+        currGraph_->edit().setLoopIterableInterval(nodeIdOf(loopNode));
+    }
     if (sequence != nullptr) {
         linkNodes(LinkType::Norm, sequence, loopNode);
     }

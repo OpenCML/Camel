@@ -1,0 +1,15 @@
+// A comprehension over a finite range: the iteration space is a finite range, so what it hands out
+// is the array of the rounds' results, and its length is the round count `(b - a + step - 1) / step`
+// (design docs/design/release/repetition/values.cn.md 3.3). This is the shape the EACH node's
+// `space` says, and the compiler already writes it that way: the case is the guard that the two
+// repetitions keep one answer.
+
+func squares(n: int) => int[] {
+    return [i * i for i in 0 .. n]
+}
+
+func main() => int sync {
+    let xs = squares(3)
+    println(xs)
+    return len(xs)
+}

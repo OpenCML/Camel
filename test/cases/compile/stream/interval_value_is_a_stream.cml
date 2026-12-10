@@ -1,0 +1,15 @@
+// A range held in a variable is a value the program names, not the interval a `for` head writes
+// (design principles 4.2): the counted form is the interval's two ends in the graph, and the ends
+// of a value the loop cannot see into are not there. So the walk of the value is the stream the
+// type's `for` operator answers, while the same integers written in the head are counted. Both
+// answer 15, so the difference is the form and not the value.
+
+func sumOver(r: Range) => int {
+    return loop s = 0 for i in r do s + i
+}
+
+func main() => int sync {
+    println(sumOver(0 .. 5))
+    println(loop s = 0 for i in 0 .. 5 do s + i)
+    return 0
+}

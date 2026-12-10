@@ -2105,6 +2105,7 @@ e0b0217ccb61633b ok test/cases/compile/stream/comp_operand_generic_mixed.cml
 c90cd9046c60a9ed ok test/cases/compile/stream/comp_operand_not_unary.cml
 2c3677fb01804d82 ok test/cases/compile/stream/composition.cml
 37c8d3f8ade642c8 ok test/cases/compile/stream/composition_uses.cml
+4f172e81add7873c ok test/cases/compile/stream/comprehension_over_interval.cml
 2f1761af26229faf ok test/cases/compile/stream/consumed_in_loop.cml
 9aab31ae7bc9d5ee ok test/cases/compile/stream/consumed_twice.cml
 115b12b890e91726 ok test/cases/compile/stream/fanout_effects.cml
@@ -2138,8 +2139,11 @@ ecf4bf0df90dcb94 ok test/cases/compile/stream/interval.cml
 9f1c15030df837a5 ok test/cases/compile/stream/interval_loop.cml
 e5c0fe81052a0ae9 ok test/cases/compile/stream/interval_loop_not_materialised.cml
 020293761299d663 ok test/cases/compile/stream/interval_own_range.cml
+8f4c3fe65abc5b10 ok test/cases/compile/stream/interval_value_is_a_stream.cml
+7b0d9f7e3f498e24 ok test/cases/compile/stream/loop_over_interval.cml
 8f49e385c51e5aa1 ok test/cases/compile/stream/loop_state_consumes.cml
 ed00b14cd0370c6b ok test/cases/compile/stream/map_three_owners.cml
+e134d311779cf43f ok test/cases/compile/stream/open_range_is_a_stream.cml
 b2fa8eeb4d1c2eca ok test/cases/compile/stream/operator_for_needs_a_stream.cml
 692766bf9b189606 ok test/cases/compile/stream/operator_for_not_a_plain_function.cml
 6090852b1a88f40e ok test/cases/compile/stream/operator_for_user_type.cml
