@@ -1,7 +1,9 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The reader of the promotion red tables behind the `unfixed-new-red` reminder. What it must do, and
+// The reader of the promotion records behind the `unfixed-new-red` reminder: it reads the promotion's own
+// judgment (`comparison.new_reds` and `new_red_names` in the record) and drops the reds a card owns.
+// What it must do, and
 // what it did before: the entries `git ls-tree` returns carry the reports directory already, so a
 // reader that prefixed it again asked git for the directory twice, which is
 // nothing, and reported two tables that are on the line as tables that are not. The fixture is a real
@@ -51,8 +53,14 @@ const commit = (repo, note) => {
 // pair before it, so the fixture carries two of them.
 const promotion = (n, reds) => [
     [`internal/reports/2026-01-0${n === 128 ? 1 : 2}-promotion-${n}-reds.tsv`, ['plan\tcase'].concat(reds.map((one) => one.join('\t'))).join('\n') + '\n'],
-    [`internal/reports/2026-01-0${n === 128 ? 1 : 2}-promotion-${n}.record.json`, `${JSON.stringify({ promotion: n, cases: 3 })}\n`],
+    [
+        `internal/reports/2026-01-0${n === 128 ? 1 : 2}-promotion-${n}.record.json`,
+        `${JSON.stringify({ promotion: n, cases: 3, comparison: { new_reds: reds.length }, new_red_names: reds.map((one) => one.join(' ')) })}\n`,
+    ],
 ]
+// The reader takes the card functions and the back-end vocabulary from the line itself.
+const repoRoot = path.resolve(here, '../..')
+const LINE_FILES = ['scripts/lib/promotion-cards.mjs', 'scripts/lib/case-name-parts.mjs', 'test/vars.toml']
 
 const bare = path.join(dir, 'origin.git')
 fs.mkdirSync(bare)
@@ -62,6 +70,7 @@ fs.mkdirSync(producer)
 git(producer, ['init', '--quiet'])
 git(producer, ['checkout', '--quiet', '-b', 'integration'])
 write(producer, 'README.md', 'fixture\n')
+for (const file of LINE_FILES) write(producer, file, fs.readFileSync(path.join(repoRoot, file), 'utf8'))
 commit(producer, 'the line starts')
 for (const [file, text] of promotion(128, [['a_plan', 'old_red']])) write(producer, file, text)
 const atTtyEight = commit(producer, 'promotion 128 with one red')
@@ -94,10 +103,7 @@ check(
     'the reading says which commit it read and which tables answered',
     first.read === atTip.slice(0, 10) &&
         JSON.stringify(first.tables) ===
-            JSON.stringify([
-                'internal/reports/2026-01-02-promotion-129-reds.tsv',
-                'internal/reports/2026-01-01-promotion-128-reds.tsv',
-            ]),
+            JSON.stringify(['internal/reports/2026-01-02-promotion-129.record.json']),
     JSON.stringify({ read: first.read, tables: first.tables, tip: atTip.slice(0, 10) }),
 )
 check(

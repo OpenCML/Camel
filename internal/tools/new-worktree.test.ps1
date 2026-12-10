@@ -165,6 +165,37 @@ try {
     Check 'the branch it carried is left for whoever merged it' (((Invoke-Git $repo branch --list 'lane/next') -join '') -ne '')
     Check 'the ignored build output survived the release' (Test-Path -LiteralPath (Join-Path $s1 'build/marker'))
 
+    # --- 5b. release against a lease some other holder wrote -------------------
+    $leaseStore = Join-Path $repo '.git/camel-slot-leases.json'
+    function Set-ForeignLease {
+        param([string] $Slot, [datetime] $Expires)
+        $doc = [ordered]@{ $Slot = [ordered]@{
+                slot = $Slot; holder = 'someone@elsewhere#1'
+                claimedAt = $Expires.AddHours(-1).ToUniversalTime().ToString('o')
+                expiresAt = $Expires.ToUniversalTime().ToString('o'); sha = $tip } }
+        [System.IO.File]::WriteAllText($leaseStore, ($doc | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+    }
+    Set-ForeignLease 'slot-1' ((Get-Date).AddHours(-2))
+    $expiredRelease = Invoke-Script @('-Release', $s1, '-FromCheckout', $repo, '-NoFetch')
+    Check 'release of a slot under another holder''s expired lease succeeds (exit 0)' ($expiredRelease.Exit -eq 0) "exit $($expiredRelease.Exit): $($expiredRelease.Text)"
+    Check 'that release says whose lease had expired' ($expiredRelease.Text -match 'expired' -and $expiredRelease.Text -match 'someone@elsewhere#1') $expiredRelease.Text
+    Check 'that release cleared the lease' (-not ((Get-Content -LiteralPath $leaseStore -Raw) -match 'slot-1')) (Get-Content -LiteralPath $leaseStore -Raw)
+
+    Set-ForeignLease 'slot-1' ((Get-Date).AddHours(2))
+    $storeBefore = Get-Content -LiteralPath $leaseStore -Raw
+    $liveRelease = Invoke-Script @('-Release', $s1, '-FromCheckout', $repo, '-NoFetch')
+    Check 'release of a slot under another holder''s live lease is refused (exit 3)' ($liveRelease.Exit -eq 3) "exit $($liveRelease.Exit): $($liveRelease.Text)"
+    Check 'the refused release left the lease as it was' ((Get-Content -LiteralPath $leaseStore -Raw) -eq $storeBefore)
+    Remove-Item -LiteralPath $leaseStore -Force
+
+    # Two lanes are two checkouts: a live lease taken from one -FromCheckout is not the other's to release.
+    $laneTake = Invoke-Script @('-Reuse', $s1, '-Branch', 'lane/again', '-Base', 'origin/integration', '-FromCheckout', $repo, '-NoFetch')
+    Check 'a slot is taken under this lane''s own checkout (exit 0)' ($laneTake.Exit -eq 0) $laneTake.Text
+    $otherLane = Invoke-Script @('-Release', $s1, '-FromCheckout', $s2, '-NoFetch')
+    Check 'a different -FromCheckout is another holder: its release of a live lease is refused (exit 3)' ($otherLane.Exit -eq 3) "exit $($otherLane.Exit): $($otherLane.Text)"
+    $ownLane = Invoke-Script @('-Release', $s1, '-FromCheckout', $repo, '-NoFetch')
+    Check 'the same -FromCheckout releases its own live lease (exit 0)' ($ownLane.Exit -eq 0) $ownLane.Text
+
     # --- 6. the listing ------------------------------------------------------
     # slot-1 is released (free); slot-2 is on the second branch, clean and with nothing of its own (busy: it holds
     # a branch); slot-3 gets a commit that is not in the integration line and a change (busy, dirty).

@@ -172,7 +172,7 @@ window.__ModuleLoader__.load({
             const lanes = s.lanes || {}
             const r = s.reading || {}
             const host = r.host && r.host.load ? `${r.host.load[0]}/${r.host.cores}` : '—'
-            const develop = r.develop && r.develop.ageMinutes !== undefined ? `${r.develop.ageMinutes} 分钟前` : '—'
+            const develop = r.develop && r.develop.ageMinutes !== undefined ? `${r.stale ? '旧读数：' : ''}${r.develop.ageMinutes} 分钟前（${r.readStamp}）` : '—'
             const alerts = s.alerts || []
             const worst = alerts.some((a) => a.level === 'urgent') ? 'urgent' : alerts.some((a) => a.level === 'wake') ? 'wake' : alerts.length ? 'quiet' : 'ok'
             const slots = lanes.slots || null
