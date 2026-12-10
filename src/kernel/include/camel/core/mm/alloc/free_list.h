@@ -55,7 +55,7 @@ class FreeListAllocator : public IAllocator {
         std::lock_guard<std::mutex> lock(mutex_);
         GUARD(align == alignof(slot_t), "Alignment other than 8 bytes is not supported");
 
-        size_t total_size = alignUp(sizeof(ObjectHeader) + size, alignof(slot_t));
+        size_t total_size = totalFor(size);
 
         FreeBlock **prevPtr = &freeList_;
         FreeBlock *curr     = freeList_;
@@ -135,27 +135,39 @@ class FreeListAllocator : public IAllocator {
         }
     }
 
-    void free(void *ptr) override {
+    void free(void *payload, size_t payloadSize) override {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (UNLIKELY(!ptr))
+        if (UNLIKELY(!payload))
             return;
 
-        size_t total_size = 0;
+        const size_t total_size = totalFor(payloadSize);
+
+        // While the block's own record still exists too, a releasing site whose size statement has
+        // drifted shows up here instead of taking the wrong number of bytes out of the space.
         if (sizesFromHeaders_) {
-            total_size = headerOf(ptr)->size();
+            EXEC_WHEN_DEBUG({
+                GUARD(
+                    headerOf(payload)->size() == total_size,
+                    "The payload size stated at release does not match the block's header");
+            });
         } else {
-            auto allocIt = allocatedSizes_.find(ptr);
+            auto allocIt = allocatedSizes_.find(payload);
             GUARD(
                 allocIt != allocatedSizes_.end(),
                 "Free pointer was not allocated by this allocator.");
-            total_size = allocIt->second;
+            EXEC_WHEN_DEBUG({
+                GUARD(
+                    allocIt->second == total_size,
+                    "The payload size stated at release does not match the size the allocation "
+                    "recorded");
+            });
             allocatedSizes_.erase(allocIt);
         }
 
         GUARD(total_size % alignof(slot_t) == 0, "Object size not aligned");
         GUARD(total_size >= sizeof(ObjectHeader), "Invalid object size");
 
-        std::byte *blockData = static_cast<std::byte *>(ptr) - sizeof(ObjectHeader);
+        std::byte *blockData = static_cast<std::byte *>(payload) - sizeof(ObjectHeader);
         GUARD(blockData >= start_ && blockData < end_, "Free pointer is out of allocator range.");
         GUARD(blockData + total_size <= end_, "Free block exceeds allocator range.");
 
@@ -185,30 +197,39 @@ class FreeListAllocator : public IAllocator {
         poisonFreePayload(insertAndCoalesce(blockData, total_size));
     }
 
-    void freeBulk(const std::vector<ObjectHeader *> &objects) override {
+    void freeBulk(const std::vector<FreeRequest> &requests) override {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (UNLIKELY(objects.empty()))
+        if (UNLIKELY(requests.empty()))
             return;
 
         std::vector<std::pair<std::byte *, size_t>> blocks;
-        blocks.reserve(objects.size());
+        blocks.reserve(requests.size());
 
-        for (auto *hdr : objects) {
-            void *payload   = reinterpret_cast<std::byte *>(hdr) + sizeof(ObjectHeader);
-            size_t obj_size = 0;
+        for (const FreeRequest &request : requests) {
+            std::byte *hdr  = reinterpret_cast<std::byte *>(request.payload) - sizeof(ObjectHeader);
+            size_t obj_size = totalFor(request.payloadSize);
             if (sizesFromHeaders_) {
-                obj_size = hdr->size();
+                EXEC_WHEN_DEBUG({
+                    GUARD(
+                        reinterpret_cast<ObjectHeader *>(hdr)->size() == obj_size,
+                        "The payload size stated at release does not match the block's header");
+                });
             } else {
-                auto allocIt = allocatedSizes_.find(payload);
+                auto allocIt = allocatedSizes_.find(request.payload);
                 GUARD(
                     allocIt != allocatedSizes_.end(),
                     "Bulk free pointer was not allocated by this allocator.");
-                obj_size = allocIt->second;
+                EXEC_WHEN_DEBUG({
+                    GUARD(
+                        allocIt->second == obj_size,
+                        "The payload size stated at release does not match the size the allocation "
+                        "recorded");
+                });
                 allocatedSizes_.erase(allocIt);
             }
             GUARD(obj_size % alignof(slot_t) == 0, "Object size not aligned");
             GUARD(obj_size >= sizeof(ObjectHeader), "Invalid object size");
-            std::byte *addr = reinterpret_cast<std::byte *>(hdr);
+            std::byte *addr = hdr;
             GUARD(addr >= start_ && addr < end_, "Bulk free pointer is out of allocator range.");
             GUARD(addr + obj_size <= end_, "Bulk free block exceeds allocator range.");
             blocks.emplace_back(addr, obj_size);

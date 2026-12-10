@@ -53,9 +53,9 @@ class BumpPointerAllocator : public IAllocator {
         GUARD(align == alignof(slot_t), "Alignment other than 8 bytes is not supported");
         SharedOperationGuard guard(*this);
 
-        // Round total_size up.
+        // The block's total size, rounded up.
         // This keeps top_ aligned at all times, so we never need to call alignPointer.
-        size_t total_size = alignUp(sizeof(ObjectHeader) + size, alignof(slot_t));
+        size_t total_size = totalFor(size);
         EXEC_WHEN_DEBUG({
             invokePreAllocHook(PreAllocEvent{total_size, debugRegion_ ? debugRegion_ : "bump"});
         });
@@ -125,12 +125,21 @@ class BumpPointerAllocator : public IAllocator {
         return result;
     }
 
-    void free(void *ptr) override {
+    void free(void *payload, size_t payloadSize) override {
         withExclusiveAccess([&] {
-            GUARD(containsUnlocked(ptr), "Pointer does not belong to this allocator");
+            GUARD(containsUnlocked(payload), "Pointer does not belong to this allocator");
+
+            // While both numbers exist -- the size the releasing code states and the size the
+            // allocator wrote into the header -- a release site whose statement has drifted is
+            // caught here rather than corrupting the block handed out next.
+            EXEC_WHEN_DEBUG({
+                GUARD(
+                    totalFor(payloadSize) == headerOf(payload)->size(),
+                    "The payload size stated at release does not match the block's header");
+            });
 
             // Roll top_ back to the object header position.
-            auto *newTop = reinterpret_cast<std::byte *>(ptr) - sizeof(ObjectHeader);
+            auto *newTop = reinterpret_cast<std::byte *>(payload) - sizeof(ObjectHeader);
 
             EXEC_WHEN_DEBUG({
                 auto *oldTop = top_.load(std::memory_order_relaxed);
@@ -138,7 +147,7 @@ class BumpPointerAllocator : public IAllocator {
                     "BumpPtr",
                     "[{}] Freeing object at {}, now top at {}",
                     formatAddress(start_, true),
-                    formatAddress(ptr, true),
+                    formatAddress(payload, true),
                     formatAddress(newTop, true));
 
                 // In debug builds, fill the released space (newTop to oldTop)
@@ -257,7 +266,7 @@ class BumpPointerAllocator : public IAllocator {
         });
     }
 
-    void freeBulk(const std::vector<ObjectHeader *> & /*objects*/) override {
+    void freeBulk(const std::vector<FreeRequest> & /*requests*/) override {
         throw std::runtime_error("Bump pointer allocator does not support bulk free");
     }
 

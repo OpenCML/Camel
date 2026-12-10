@@ -54,8 +54,8 @@ class LargeObjectAllocator : public IAllocator {
         std::lock_guard<std::mutex> lock(mutex_);
         GUARD(align == alignof(slot_t), "Alignment other than 8 bytes is not supported");
 
-        // Round total_size up to slot_t alignment.
-        size_t total_size = alignUp(sizeof(ObjectHeader) + size, alignof(slot_t));
+        // The block's total size, rounded up to slot_t alignment.
+        size_t total_size = totalFor(size);
         EXEC_WHEN_DEBUG({
             if (debugRegion_) {
                 invokePreAllocHook(PreAllocEvent{total_size, debugRegion_});
@@ -76,13 +76,18 @@ class LargeObjectAllocator : public IAllocator {
         return result;
     }
 
-    void free(void *ptr) override {
+    void free(void *payload, size_t payloadSize) override {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (UNLIKELY(!ptr)) {
+        if (UNLIKELY(!payload)) {
             return;
         }
 
-        ObjectHeader *hdr = headerOf(ptr);
+        ObjectHeader *hdr = headerOf(payload);
+        EXEC_WHEN_DEBUG({
+            GUARD(
+                hdr->size() == totalFor(payloadSize),
+                "The payload size stated at release does not match the block's header");
+        });
 
         auto it = allocated_.find(hdr);
         if (LIKELY(it != allocated_.end())) {
@@ -112,9 +117,15 @@ class LargeObjectAllocator : public IAllocator {
         return allocated_.find(hdr) != allocated_.end();
     }
 
-    void freeBulk(const std::vector<ObjectHeader *> &objects) override {
+    void freeBulk(const std::vector<FreeRequest> &requests) override {
         std::lock_guard<std::mutex> lock(mutex_);
-        for (auto *hdr : objects) {
+        for (const FreeRequest &request : requests) {
+            ObjectHeader *hdr = headerOf(request.payload);
+            EXEC_WHEN_DEBUG({
+                GUARD(
+                    hdr->size() == totalFor(request.payloadSize),
+                    "The payload size stated at release does not match the block's header");
+            });
             auto it = allocated_.find(hdr);
             if (it != allocated_.end()) {
                 allocated_.erase(it);

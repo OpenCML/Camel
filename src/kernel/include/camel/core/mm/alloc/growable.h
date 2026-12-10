@@ -174,7 +174,7 @@ class GrowableFreeListAllocator final : public IAllocator, public detail::Growab
 
     /// Never returns null: throws MemoryExhausted.
     void *alloc(size_t size, size_t align = alignof(slot_t)) override;
-    void free(void *ptr) override;
+    void free(void *payload, size_t payloadSize) override;
     size_t available() const override;
     bool contains(void *ptr) const override { return segmentOf(ptr) != nullptr; }
     void iterateAllocated(const std::function<void(ObjectHeader *)> &visitor) const override;
@@ -184,7 +184,7 @@ class GrowableFreeListAllocator final : public IAllocator, public detail::Growab
         return segment != nullptr && segment->isAllocated(payload);
     }
     /// Releases many blocks at once, each into its segment, in one pass per segment.
-    void freeBulk(const std::vector<ObjectHeader *> &objects) override;
+    void freeBulk(const std::vector<FreeRequest> &requests) override;
 
     /// Structural check of every segment (see FreeListAllocator::validate).
     bool validate() const;
@@ -213,7 +213,7 @@ class GrowableBumpAllocator final : public IAllocator, public detail::GrowableSp
     /// Never returns null: throws MemoryExhausted.
     void *alloc(size_t size, size_t align = alignof(slot_t)) override;
     /// The space never releases; a call is a programming error.
-    void free(void *ptr) override;
+    void free(void *payload, size_t payloadSize) override;
     size_t available() const override;
     bool contains(void *ptr) const override;
     void iterateAllocated(const std::function<void(ObjectHeader *)> &visitor) const override;

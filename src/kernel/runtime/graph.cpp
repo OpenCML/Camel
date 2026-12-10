@@ -352,7 +352,10 @@ struct FixedBufferAllocator final : camel::core::mm::IAllocator {
         return next;
     }
 
-    void free(void *ptr) override { (void)ptr; }
+    void free(void *payload, size_t payloadSize) override {
+        (void)payload;
+        (void)payloadSize;
+    }
     bool contains(void *ptr) const override {
         auto *raw = reinterpret_cast<std::byte *>(ptr);
         return raw >= base_ && raw < end_;
@@ -2417,8 +2420,12 @@ GCGraphPayloadArena makePayloadArenaView(GCGraphNativePayload &payload, PayloadS
 
 void releaseNodeChunk(GCNodeChunk *chunk) {
     if (chunk->shares.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+        // A chunk's layout is computed from its counts at allocation; the size it was allocated
+        // with is the size its block records, and the release states that until the chunk computes
+        // its own from what it holds.
+        const size_t payloadBytes = mm::headerOf(chunk)->objSize();
         chunk->~GCNodeChunk();
-        mm::graphSpace().free(chunk);
+        mm::graphSpace().free(chunk, payloadBytes);
     }
 }
 
