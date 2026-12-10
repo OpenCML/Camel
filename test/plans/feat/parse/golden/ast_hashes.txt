@@ -375,9 +375,9 @@ e92e7e8a0105637a ok benchmarks/cc/paper-data/bounds/monte_carlo-timed.cml
 fb1e7a39c2bc4de9 ok benchmarks/cc/probes/v1_version_live.cml
 20a10345ff20b437 ok benchmarks/cc/probes/v1_version_live_vjp.cml
 029a79aba2eacf2c ok benchmarks/cc/programs/fig5/mnist_train_instrumented.cml
-b236f90fac3abc80 ok benchmarks/cc/programs/fig5/v3_no_declared_effect.cml
-176cf688fbe28c02 ok benchmarks/cc/programs/fig5/v3_pure_target.cml
-0f89f71e952a279c ok benchmarks/cc/programs/fig5/v4_draft.cml
+fb091c9566048141 ok benchmarks/cc/programs/fig5/v3_no_declared_effect.cml
+491f09d84acb1609 ok benchmarks/cc/programs/fig5/v3_pure_target.cml
+8c32377f90e27c37 ok benchmarks/cc/programs/fig5/v4_draft.cml
 f21c5316a1d0a795 ok benchmarks/cc/programs/fig5/v5_chain.cml
 e7f55453e68a7290 ok benchmarks/cc/programs/optimizer/p1_fib.cml
 8835df1f3772993b ok benchmarks/cc/programs/optimizer/p2_expr.cml
