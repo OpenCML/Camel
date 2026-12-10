@@ -879,73 +879,86 @@ function quietPass(command) {
     return spawnSync(command, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).status === 0
 }
 
-/** A check as the batch treats it: it holds, or its regenerate makes it hold. Same words as `checkLocalEntries`. */
+/**
+ * A check as the batch treats it: it holds, or its regenerate makes it hold. Same words as `checkLocalEntries`.
+ * `regenerate` is one command or the list of a group's distinct commands, each run once.
+ */
 function holdsAfterRegenerate({ check, regenerate }) {
     if (quietPass(check)) return true
-    return Boolean(regenerate) && quietPass(regenerate) && quietPass(check)
+    const commands = [regenerate].flat().filter(Boolean)
+    return commands.length > 0 && commands.every((command) => quietPass(command)) && quietPass(check)
 }
 
-/** Drop what a probe wrote: tracked files go with the next forced checkout, the entry's own file is cleaned here. */
-function forgetProbe(file) {
-    if (file) git(['clean', '-fdq', '--', file], { allowFailure: true })
+/** Drop what a probe wrote: tracked files go with the next forced checkout, the entries' own files are cleaned here. */
+function forgetProbe(files) {
+    for (const file of [files].flat()) if (file) git(['clean', '-fdq', '--', file], { allowFailure: true })
 }
 
 /**
- * The attribution of a local generated entry that stays red on the merged tree: the entry's check, and
- * its regenerate when the check fails, on the tree after each prefix of the merge chain.
+ * The attribution of a group of local generated entries (one check command) that stays red on the merged
+ * tree: the group's check, and its regenerates when the check fails, on the tree after each prefix of
+ * the merge chain. `group` is `{ check, regenerates, files }`.
  */
-function attributeEntry(one, tipNow) {
+function attributeEntry(group, tipNow) {
     if (!batchState) return undefined
     const treeOf = (k) => (k === 0 ? batchState.base : batchState.merged[k - 1].sha)
     return attributeFailure({
-        label: one.check,
+        label: group.check,
         chain: batchState.merged,
         holdsAt: (k) => {
             git(['checkout', '--quiet', '--force', '--detach', treeOf(k)])
-            const held = holdsAfterRegenerate(one)
-            forgetProbe(one.file)
+            const held = holdsAfterRegenerate({ check: group.check, regenerate: group.regenerates })
+            forgetProbe(group.files)
             return held
         },
         restore: () => git(['checkout', '--quiet', '--force', '--detach', tipNow]),
     })
 }
 
-/** One local entry's own command on the checked-out tree, in the words both passes print. */
-function runLocalEntry(what, one, command) {
-    process.stdout.write(`merge-batch: ${what} ${one.file}: ${command}\n`)
+/** One command of a group of local entries on the checked-out tree, in the words both passes print. */
+function runLocalGroup(what, files, command) {
+    process.stdout.write(`merge-batch: ${what} ${command} (${files.length} file${files.length === 1 ? '' : 's'}: ${files.join(', ')})\n`)
     const started = Date.now()
     const done = spawnSync(command, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
-    process.stdout.write(`merge-batch: ${what} ${one.file} took ${secondsSince(started)} s (exit ${done.status ?? -1})\n`)
+    process.stdout.write(`merge-batch: ${what} ${command} took ${secondsSince(started)} s (exit ${done.status ?? -1})\n`)
     return done
 }
 
 /**
- * Check each local entry on the checked-out tree, and regenerate the stale ones: the check first, so a
- * current file is not rewritten and the usual run pays one check per file; then the entry's own
- * regenerate, whose exit 0 is the reading that the file is current now.
+ * Check the local entries on the checked-out tree, and regenerate the stale ones. Entries that share a
+ * check command are one group: the command reads the same tree, so it runs once for the group and its
+ * result holds for every file in it. A group whose check fails runs each of its distinct regenerate
+ * commands once; their exit 0 is the reading that the files are current now.
  *
- * The check after a regenerate is not run here. It was the same check on the same command one
- * regenerate later, and it cost a second pass of the most expensive entry in the batch. A regenerate
- * that exits 0 without making the file current is caught by the gate before the push, which checks
- * every entry on the exact tree that is pushed; what this step pays is one check per current entry
- * and one check plus one regenerate per stale one. The batch's generated-file step and the last gate
- * before the push run this same code, so a file is checked twice only when the tree changed between
- * them, and it is checked in the same words.
+ * The check after a regenerate is not run here. A regenerate that exits 0 without making a file current
+ * is caught by the gate before the push, which checks every entry on the exact tree that is pushed; what
+ * this step pays is one check per distinct command and one regenerate per distinct command of a stale
+ * group. The batch's generated-file step and the last gate before the push run this same code, so a
+ * command is run twice only when the tree changed between them, and it is run in the same words.
  *
  * `stopped` says what the run did not do when a check cannot be made to pass.
  */
 function checkLocalEntries(entries, stopped = 'nothing was read or pushed') {
     const tipNow = head()
+    const groups = new Map()
     for (const one of entries) {
+        const group = groups.get(one.check) ?? { check: one.check, files: [], regenerates: [] }
+        group.files.push(one.file)
+        if (one.regenerate && !group.regenerates.includes(one.regenerate)) group.regenerates.push(one.regenerate)
+        groups.set(one.check, group)
+    }
+    for (const group of groups.values()) {
         const started = Date.now()
-        const checked = runLocalEntry('check', one, one.check)
+        const checked = runLocalGroup('check', group.files, group.check)
         if (checked.status === 0) continue
-        process.stdout.write(`merge-batch: ${one.file} is not current (check exit ${checked.status ?? -1}); regenerating it\n`)
-        const regenerated = runLocalEntry('regenerate', one, one.regenerate)
-        if (regenerated.status !== 0) {
-            splitOrFail(2, `regenerate of ${one.file} failed (exit ${regenerated.status ?? -1}): ${one.regenerate}\n${tailOf(regenerated)}\n${stopped}`, attributeEntry(one, tipNow))
+        process.stdout.write(`merge-batch: ${group.files.join(', ')} not current (check exit ${checked.status ?? -1}); regenerating\n`)
+        for (const regenerate of group.regenerates) {
+            const regenerated = runLocalGroup('regenerate', group.files, regenerate)
+            if (regenerated.status !== 0) {
+                splitOrFail(2, `regenerate of ${group.files.join(', ')} failed (exit ${regenerated.status ?? -1}): ${regenerate}\n${tailOf(regenerated)}\n${stopped}`, attributeEntry(group, tipNow))
+            }
         }
-        process.stdout.write(`merge-batch: ${one.file} checked and regenerated in ${secondsSince(started)} s\n`)
+        process.stdout.write(`merge-batch: ${group.files.join(', ')} checked and regenerated in ${secondsSince(started)} s\n`)
     }
 }
 
@@ -2217,7 +2230,12 @@ function main() {
             const gates = []
             for (const one of readGeneratedList(landed).filter((entry) => !entry.host)) {
                 account(`check of ${one.file}`, stepRuns)
-                if (stepRuns) gates.push({ command: one.check, entry: one })
+                if (!stepRuns) continue
+                const same = gates.find((gate) => gate.command === one.check)
+                if (same) {
+                    same.entry.files.push(one.file)
+                    if (one.regenerate && !same.entry.regenerates.includes(one.regenerate)) same.entry.regenerates.push(one.regenerate)
+                } else gates.push({ command: one.check, entry: { files: [one.file], regenerates: one.regenerate ? [one.regenerate] : [] } })
             }
             for (const script of ['check-doc-links.mjs', 'reports-index.mjs --check']) {
                 if (!fs.existsSync(path.join(seat, 'scripts', script.split(' ')[0]))) continue
@@ -2245,8 +2263,8 @@ function main() {
                             const joined = git(['merge', '--no-ff', '--no-commit', '--quiet', merged[k - 1].sha], { allowFailure: true })
                             if (joined.code !== 0) return null
                         }
-                        const held = holdsAfterRegenerate({ check: redGate.command, regenerate: redGate.entry?.regenerate })
-                        if (redGate.entry) forgetProbe(redGate.entry.file)
+                        const held = holdsAfterRegenerate({ check: redGate.command, regenerate: redGate.entry?.regenerates })
+                        if (redGate.entry) forgetProbe(redGate.entry.files)
                         return held
                     },
                     restore: () => {

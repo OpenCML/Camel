@@ -31,7 +31,7 @@ import { tierAccountingLine, tierAccountingProblems } from './tier-accounting.mj
 import { buildReadRecord, measuredAtOf, writeReadRecord } from '../../scripts/lib/read-record.mjs'
 import { defaultBackend } from '../../scripts/lib/plan-scope.mjs'
 import { cardsTable, newestPromotionTable, parseRedTable, planIdsOf, slowRedTable, verdictOf } from '../../scripts/lib/known-reds.mjs'
-import { formatIsoTime, provenanceLine, staleAllowedMark } from './provenance.mjs'
+import { formatIsoTime, provenanceLine, staleAllowedMark, treeRestoredMark } from './provenance.mjs'
 import { normalizeReading, READING_NORMAL_VERSION } from './reading-normal.mjs'
 import { describeRefusals, formatRefusalSpec, matchesRefusal, parseRefusalSpec, refusals } from './reading-refusal.mjs'
 import { judgeTranscript, openTranscript, transcriptRefusal } from './transcript.mjs'
@@ -2597,7 +2597,7 @@ function laneStartState() {
 }
 
 function printProvenance(options) {
-    console.log(`${COLORS.cyan}[provenance]${COLORS.reset} ${readProvenance(options)}${staleAllowedMark()}`)
+    console.log(`${COLORS.cyan}[provenance]${COLORS.reset} ${readProvenance(options)}${treeRestoredMark()}${staleAllowedMark()}`)
 }
 
 /**

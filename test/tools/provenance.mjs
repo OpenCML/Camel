@@ -142,6 +142,21 @@ export function provenanceLine({
  */
 export const STALE_ALLOWED_ENV = 'CAMEL_GATE_STALE_ALLOWED'
 
+/**
+ * What the wrapper discarded to put the host checkout back on the commit this run reads.
+ *
+ * `camel-remote.ps1` restores its checkout to the commit before every run; when that removed a
+ * modified or an untracked file it exports the sentence it printed (`restoring <tree> to <sha>:
+ * discarding N change(s): <paths>`), and the provenance line carries it as ` | restored <sentence>`.
+ * Empty when nothing was discarded, so a run on a tree that already was the commit reads as before.
+ */
+export const TREE_RESTORED_ENV = 'CAMEL_TREE_RESTORED'
+
+export function treeRestoredMark(env = process.env) {
+    const raw = (env[TREE_RESTORED_ENV] || '').trim()
+    return raw === '' ? '' : ` | restored ${raw}`
+}
+
 export function staleAllowedMark(env = process.env) {
     const raw = (env[STALE_ALLOWED_ENV] || '').trim()
     return raw === '' ? '' : ` ${raw}`
