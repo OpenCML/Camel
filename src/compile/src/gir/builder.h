@@ -994,13 +994,6 @@ class Builder {
     void linkCaptureSites();
     // The decorated form of each function declared with decorators, by its own graph.
     std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> decoratedOf_;
-    // The closure each fault-isolation value wraps (`attempt(f)`), by the graph that value's
-    // signature belongs to. The transform's own body is the marked call of that closure, and the
-    // closure reaches it through a capture port -- a value the walk cannot follow back to a
-    // function -- so the graph's reach is measured from the closure's own body instead
-    // (`footprintOf` reads this first; the signature is still the measurement, never a written
-    // set).
-    std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> faultIsolationBodies_;
     // The bodies whose reach is being measured right now, outermost first. A body that reaches
     // itself -- a recursion, direct or through a value another body calls -- would otherwise be
     // measured again from inside its own measurement, for as long as the stack lasts. What such a
@@ -2676,11 +2669,6 @@ class Builder {
     std::optional<SettledAnswer> settledAnswerOf(
         const oper_group_ptr_t &ops, const std::string &ruleUri,
         const camel::core::type::type_vec_t &types, Type *knownType = nullptr);
-    /// `attempt(f)` (design principles 3.9): the function value whose parameters are `f`'s and
-    /// whose result is `f`'s result plus `!`. It is a closure -- a graph of its own that captures
-    /// `f` and whose body is one marked call of it -- so no node of the calling graph stands for
-    /// the transform. `f` is the resolved argument: a function value.
-    node_handle_t attemptFunctionValue(const Argument &f, const GCT::node_ptr_t &origin);
     // The one function of the name `node` (a DREF to several overloads or to an operator
     // group) that has exactly the parameters and the result of `expected`, as a value; null
     // when none or several do.

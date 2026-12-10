@@ -1,5 +1,5 @@
 /**
- * A fault `fail` raises is isolatable: `attempt` turns it into an error value whose kind is the
+ * A fault `fail` raises is isolatable: a `try` block turns it into an error value whose kind is the
  * one the program wrote, and the program runs on (design principles 3.9). Where the call
  * succeeds the value is the call's own.
  */
@@ -16,7 +16,7 @@ func kind(r: float!) => string {
 }
 
 func main() sync {
-    println(kind(attempt(limit)(-1.0)))
-    println((attempt(limit)(2.0) !! -1.0) == 2.0)
+    println(kind(try { limit(-1.0) }))
+    println(((try { limit(2.0) }) !! -1.0) == 2.0)
     println('end')
 }

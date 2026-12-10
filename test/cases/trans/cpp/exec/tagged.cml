@@ -1,5 +1,5 @@
 /// `T?`, `T!` and error values: `??`, `!!`, `->`, `match` on them, `parse_int`, and
-/// `attempt`, which makes a fault inside a call an error value (design principles 3.9).
+/// `try`, which makes a fault inside a call an error value (design principles 3.9).
 
 func find(xs: int[], v: int) => int? {
     return if len(xs) == 0 then null
@@ -24,8 +24,8 @@ func main() sync {
     println(a, b, a ?? -1, b ?? -1)
     println(checked(4), checked(-1), checked(4) !! 0, checked(-1) !! 0)
     println(parse_int('42'), parse_int('4x2'), parse_int('7') !! 0)
-    println(attempt(risky)(5), attempt(risky)(0), attempt(risky)(0) !! -1)
-    let e = attempt(risky)(0)
+    println(try { risky(5) }, try { risky(0) }, (try { risky(0) }) !! -1)
+    let e = try { risky(0) }
     let k = match e {
         case error err => err.kind
         case _ => 'fine'

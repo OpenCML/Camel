@@ -1,5 +1,5 @@
 /**
- * The result of `attempt` returned by `main` as it is: the fault that was isolated is an error
+ * The result of `try` returned by `main` as it is: the fault that was isolated is an error
  * nobody handled, reported at the place of the fault.
  */
 
@@ -9,5 +9,5 @@ func half(x: int) => int {
 
 func main() => int! sync {
     println('before')
-    return attempt(half)(0)
+    return try { half(0) }
 }

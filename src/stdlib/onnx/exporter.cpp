@@ -476,6 +476,13 @@ class Evaluator {
         type::Type *resultType);
     [[noreturn]] void unsupported(
         Activation &act, std::string_view what, ExportError::Kind kind = ExportError::Kind::Other);
+    /// Refuses a call of a callee whose own exit is a fault boundary (a `try` block's body,
+    /// GraphExitBehavior::FaultsBecomeErrors). Its exit is where a fault that reached it becomes
+    /// the failed form of the value, so the call hands its caller a `T!` where the callee's
+    /// signature states the `T` its body gives. ONNX has no value that "may have failed", and the
+    /// boundary is not a computation with a node of its own, so there is nothing to translate:
+    /// the call is refused where the program writes it. eval() locates it at the call node.
+    void refuseFaultBoundary(Activation &act, const GCGraph *callee);
     /// "file:line:col" of a source origin, or empty.
     std::string locationOf(uint64_t origin) const;
 
@@ -773,6 +780,22 @@ void Evaluator::unsupported(Activation &act, std::string_view what, ExportError:
     throw ExportError(
         isSourceName(graph) ? std::format("in '{}': {}", graph, what) : std::string(what),
         kind);
+}
+
+void Evaluator::refuseFaultBoundary(Activation &act, const GCGraph *callee) {
+    if (callee == nullptr ||
+        callee->exitBehavior() != camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
+        return;
+    }
+    // The one shape the graph's edge check allows to differ from the signature
+    // (runtime/graph_edges.cpp): the callee's exit states the `T` its body gives and the call node
+    // is typed by the failed form of it. That is a value the export cannot read and a graph it has
+    // no node for, so no lower form of it exists: refused at the call, which is the construct the
+    // program wrote, rather than evaluated as if the exit were an ordinary one.
+    unsupported(
+        act,
+        "a call of a graph whose exit is a fault boundary cannot be exported: the exit turns a "
+        "fault into the failed form of the value, and ONNX has no value that may have failed");
 }
 
 void Evaluator::recordFates(GCGraph *g, gc_node_ref_t ref) {
@@ -1753,6 +1776,9 @@ Evaluator::Activation Evaluator::activationOf(GCGraph *callee, std::span<const V
 
 Value Evaluator::evalCall(Activation &act, gc_node_ref_t site) {
     auto *callee = programOf(act.graph).calleeOf(*act.graph, site);
+    // A callee whose exit is a fault boundary hands the failed form of its value on: the export
+    // has no translation for that, and saying so is this pass's own refusal (see the method).
+    refuseFaultBoundary(act, callee);
     const std::string name =
         isSourceName(callee->name())
             ? std::format(" to '{}'", callee->name().substr(0, callee->name().find('$')))
@@ -4300,6 +4326,9 @@ Value Evaluator::callClosure(
     if (graph == nullptr) {
         unsupported(act, "a call of a function without a body cannot be exported");
     }
+    // The same refusal as evalCall's: a closure whose graph exits at a fault boundary is a call
+    // the export cannot read, whichever way the callee reached it.
+    refuseFaultBoundary(act, graph);
     const auto withPorts = graph->withPorts();
     const auto normPorts = graph->normPorts();
     const auto captured  = graph->closureNodes();

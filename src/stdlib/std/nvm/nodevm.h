@@ -208,7 +208,4 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     __attribute__((noinline)) void evalMarkedOperator(
         camel::core::OperId oper, camel::runtime::GCGraph *graph,
         camel::runtime::gc_node_ref_t nodeRef, ctx::Frame &currFrame);
-    __attribute__((noinline)) void evalMarkedOperator_isolate(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef,
-        ctx::Frame &currFrame);
 };

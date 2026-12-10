@@ -1597,3 +1597,19 @@ expect_stdout_exact = "5\nfailed too\nNegative\n"
 expect_output_not_contains = ["[Error]", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
+
+# The same program on the parallel scheduler: the boundary is a graph's exit, and the scheduler
+# opens the fault domain where it calls such a graph (`GraphExitBehavior::FaultsBecomeErrors`), so
+# a block that fails answers with the block's error value and the lines after it still print.
+[[tests]]
+name = "try_block_value.on_prl"
+desc = "`try { ... }` on std::prl: the block's body is a graph whose exit turns a fault into the error of the value the block gives, and the scheduler opens that fault domain at the call of the graph. The fault becomes the block's error value, the program goes on, and a block whose value is already `int!` gives `int!` and not `int!!`."
+kind = "behavior"
+case = "../../../cases/compile/tagged/try_block_value.cml"
+args = ["--threads", "8", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "Negative\n4\n7\n9\n"
+expect_output_not_contains = ["[Error]", "UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000

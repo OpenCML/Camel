@@ -3,7 +3,7 @@
  * `fail('Kind', message)`, `fail('Kind')`, `error('Kind', message)`, `error('Kind')`.
  * Leaving the message out gives the empty string, not the kind used as a message, and the kind
  * is a value like any other, so a kind the program computes is the kind the fault and the
- * error value carry. `attempt` hands back what the call raised, kind and message unchanged.
+ * error value carry. the `try` block hands back what the call raised, kind and message unchanged.
  */
 
 func raise_two(kind: string) => int {
@@ -30,11 +30,11 @@ func show(r: int!) => string {
 }
 
 func main() sync {
-    println(show(attempt(raise_two)('TwoArgs')))
-    println(show(attempt(raise_one)('OneArg')))
+    println(show(try { raise_two('TwoArgs') }))
+    println(show(try { raise_one('OneArg') }))
     println(show(error_two('ErrorTwo')))
     println(show(error_one('ErrorOne')))
     let computed = 'Comp' + 'uted'
-    println(show(attempt(raise_one)(computed)))
+    println(show(try { raise_one(computed) }))
     println(show(error_one(computed)))
 }

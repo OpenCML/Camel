@@ -3,7 +3,7 @@
  * enough to be compiled: an index out of range and a remainder by zero (faults of operators,
  * raised in a helper called from compiled code), a division by zero (checked by the compiled
  * code itself) and a recursion past the limit (refused by the driver of the compiled code).
- * Each of them is first isolated with `attempt`, after which the same functions run again; then
+ * Each of them is first isolated with `try`, after which the same functions run again; then
  * the fault named by the environment variable FAULT is raised without isolation and must give
  * the same located diagnostic on every back end.
  */
@@ -52,10 +52,10 @@ func main() sync {
     println(rems(100, 7, 1, 0))
     println(quots(xs, 3, 1, 0))
     println(depth(xs, 50))
-    println(kind(attempt(picks)(xs, 0, 9, 0)))
-    println(kind(attempt(rems)(100, 7, 0, 0)))
-    println(kind(attempt(quots)(xs, 3, 0, 0)))
-    println(kind(attempt(depth)(xs, 5000)))
+    println(kind(try { picks(xs, 0, 9, 0) }))
+    println(kind(try { rems(100, 7, 0, 0) }))
+    println(kind(try { quots(xs, 3, 0, 0) }))
+    println(kind(try { depth(xs, 5000) }))
     println(picks(xs, 0, 8, 0))
     println(depth(xs, 50))
     println('isolated')

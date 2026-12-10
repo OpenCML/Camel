@@ -101,6 +101,12 @@ enum class InlineDecline : uint8_t {
                       // like): the rule is read through the call, so the call is left as it is
                       // (GCGraph::declaresRule; the same fact `opt::inline` reads as
                       // `declaration_tags`)
+    FaultBoundary,    // the callee's own exit is a fault boundary (GraphExitBehavior::
+                      // FaultsBecomeErrors): that exit is what turns a fault into the failed form
+                      // of the value, and a copy of the body carries no exit with it, so the
+                      // value the copy would hand on is the body's own, unboxed. The call is the
+                      // boundary and stays a call. A function that merely contains a `try` block
+                      // and whose own exit is not a boundary is inlined as any other.
 };
 
 /// One direct call the engine examined and did not inline, by the names of the two graphs.

@@ -1437,34 +1437,20 @@ export func foreach::<T>(xs: T[]) => void when is_array::<T[]>() {
 // ---- fault isolation ----
 //
 // A fault (a division by zero, an index out of range, a recursion that is too deep, ...) ends
-// the program with a located diagnostic. `attempt` isolates it at the boundary of one call
-// (design principles 3.9; docs/technical/33_fault_isolation.md). It is a function transform:
-// `attempt(f)` is the function whose parameters are f's and whose calls are calls of f made
-// inside the boundary. The name is provisional.
+// the program with a located diagnostic. A `try` block isolates it at the boundary of the block:
+// the block's body is a graph of its own, and a fault that reaches that graph's exit becomes the
+// error value the block gives (design principles 3.9; docs/technical/33_fault_isolation.md).
 
 /// Raises a fault of the kind the program writes, with the message it gives. The call gives no
 /// value at all: its type is the bottom type `never` (design principles 3.9), so it may stand
 /// where any type is expected, and a branch arm that raises the fault leaves the branch's type
-/// to the other arm. The fault is raised where the call is written, and `attempt` isolates it
-/// into an error value whose kind is the first argument. The message may be left out, and then
-/// it is the empty string: the kind alone says what went wrong.
-/// @fails fault `Kind` with the message, which `attempt` isolates
+/// to the other arm. The fault is raised where the call is written, and a `try` block around it
+/// isolates it into an error value whose kind is the first argument. The message may be left out,
+/// and then it is the empty string: the kind alone says what went wrong.
+/// @fails fault `Kind` with the message, which a `try` block isolates
 /// @example fail('BadLimit', 'the limit must be positive')
 #op('std:op/fail')
 export func fail(kind: string, message: string = '') => never panic
-
-/// The function f with the faults of its calls turned into error values: `attempt(f)` takes the
-/// parameters of f and gives the result of f plus `!`. A fault raised inside a call becomes an
-/// error value whose kind is the name of the fault (`DivisionByZero`, ...), with the fault's
-/// message and position; otherwise the call gives the result of f. When f itself returns `U!`,
-/// so does `attempt(f)`. What the call did before the fault is not undone; exit() and the
-/// failures of the compiler itself are not isolated. `attempt(f)` itself calls nothing: the
-/// faults are those of a call of the value.
-/// @fails fault `DivisionByZero` and every other fault of a call of f: the call gives an error value whose kind is the fault's name, with the fault's message and position; an error value f itself returns is handed on unchanged
-/// @example attempt(func (x: int) { 10 / x })(2) !! -1    // 5
-/// @example attempt(func (x: int) { 10 / x })(0) !! -1    // -1: the division fault becomes an error value
-#op('std:mark/attempt')
-export func attempt::<F>(f: F) => F!
 
 // ---- Map<K, V> and Set<T> ---------------------------------------------------------------------
 // Built-in collection types (docs/technical/31_map_and_set.md). Every operator returns a new

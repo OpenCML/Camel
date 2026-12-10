@@ -261,8 +261,6 @@ bool isIsolatableFault(RuntimeDiag diag) {
     case RuntimeDiag::SliceOutOfRange:
     case RuntimeDiag::ConversionOutOfRange:
     case RuntimeDiag::FieldNotFound:
-    // Checked before the call that does not fit: unwinding gives everything back.
-    case RuntimeDiag::MaxRecursionDepthExceeded:
     // An operator refused its operands.
     case RuntimeDiag::DimensionMismatch:
     case RuntimeDiag::InvalidNumberText:
@@ -273,6 +271,11 @@ bool isIsolatableFault(RuntimeDiag diag) {
     case RuntimeDiag::RegexInvalid:
     case RuntimeDiag::TimeFormatFailed:
         return true;
+    // A limit of the running program is not a fault of its computation: a recursion that is too
+    // deep ends the program at the position the fault carries, and no boundary it reached turns
+    // it into an error value (design principles 3.9).
+    case RuntimeDiag::MaxRecursionDepthExceeded:
+        return false;
     default:
         // Defects and limits of the compiler (PassInternalError, MemoryExhausted, ...),
         // diagnostics that are not raised while a graph runs, and everything not listed.

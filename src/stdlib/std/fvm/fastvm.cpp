@@ -1035,9 +1035,6 @@ slot_t FastVMSchedPass::invoke(
 void FastVMSchedPass::evalMarkedOperator(
     const MarkOpCode op, data_idx_t self, data_arr_t nargs, data_arr_t wargs, Frame &currFrame) {
     switch (op) {
-    case MarkOpCode::Isolate:
-        evalMarkedOperator_isolate(self, nargs, wargs, currFrame);
-        break;
     default:
         throw std::runtime_error(
             "Unsupported marked operator in FastVM.: the dispatch reached a case no handler "
@@ -1047,45 +1044,37 @@ void FastVMSchedPass::evalMarkedOperator(
 
 // The fault-isolation node (docs/technical/33_fault_isolation.md): a call of the function value
 // given first, in which a fault of the program becomes the failed form of the node's `T!`.
-//
-// The callee runs in a nested activation of call() (or in compiled code entered through
-// invokeOwnedJitFrame), so the boundary is one activation: its handlers release every frame it
-// pushed and its own frame, and bring stackDepth_ back to its base, before the fault arrives
-// here. Compiled code never has a C++ exception cross it: it returns to its wrapper with the
-// fault recorded, and the wrapper's caller throws.
-void FastVMSchedPass::evalMarkedOperator_isolate(
-    data_idx_t self, data_arr_t nargs, data_arr_t wargs, Frame &currFrame) {
-    (void)wargs;
-    Function *func = currFrame.get<Function *>(nargs[0]);
-    GUARD(func != nullptr && func->graph() != nullptr, "Fault-isolation callee is null.");
-    const HigherOrderCallSite site = higherOrderCallSite(func);
 
-    std::array<slot_t, 8> inlineArgs;
-    std::vector<slot_t> heapArgs;
-    const size_t argCount = nargs.size() - 1;
-    slot_t *args          = inlineArgs.data();
-    if (argCount > inlineArgs.size()) {
-        heapArgs.resize(argCount);
-        args = heapArgs.data();
-    }
-    for (size_t i = 0; i < argCount; ++i) {
-        args[i] = currFrame.get<slot_t>(nargs[i + 1]);
-    }
-
+/// A call whose callee graph's exit turns faults into errors opens a boundary: the callee runs
+/// nested, a fault it raises becomes the failed form of the result, and a value it returns is
+/// boxed by the type the graph's exit node carries, not by what the signature lowers to. The
+/// decision is the callee graph's own exit behaviour, not the presence of a `try` anywhere.
+///
+/// A direct call and a call through a function value answer the same way: the call site fills the
+/// callee frame, and this function owns the floor, the boundary, the nested activation and the
+/// exit, so the exit is stated once for every spelling of a call.
+void FastVMSchedPass::runFaultBoundaryNested(
+    data_idx_t self, Frame &callerFrame, camel::runtime::GCGraph *calleeGraph,
+    const std::function<void(Frame *)> &fillFrame) {
+    GUARD(calleeGraph != nullptr, "Fault-boundary callee graph is null.");
     // The room for the call is the caller's: a recursion limit reached here is a fault of the
     // enclosing graph, outside the boundary.
-    requireNestedCallRoom(&currFrame);
+    requireNestedCallRoom(&callerFrame);
     const size_t stackDepthBefore  = stackDepth_;
     const size_t nestedCallsBefore = nestedCalls_;
-    // The frames of the call are the ones a fault inside it unwinds; the caller's are not.
+    // The frames of the call are the ones a fault inside it unwinds; the caller's are not. The
+    // floor is taken before the frame is acquired: a frame acquired first would sit below the
+    // floor, and unwinding would never give it back.
     const camel::core::context::FramePool::IsolationFloor floor(framePool_);
-    Frame *frame                   = framePool_.acquire(site.runtimeGraph->frameLayout());
-    populateMarkedCallFrame(frame, func, std::span<const slot_t>(args, argCount));
+    Frame *calleeFrame = framePool_.acquire(calleeGraph->frameLayout());
+    fillFrame(calleeFrame);
 
     slot_t value = NullSlot;
     try {
         camel::core::error::FaultIsolationScope boundary;
-        value = callElement(site, frame);
+        value = callElement(
+            HigherOrderCallSite{.runtimeGraph = calleeGraph, .entryPc = graphEntryPc(calleeGraph)},
+            calleeFrame);
     } catch (const Diagnostic &fault) {
         if (!camel::core::error::isIsolatedFault(fault)) {
             throw;
@@ -1096,14 +1085,37 @@ void FastVMSchedPass::evalMarkedOperator_isolate(
         (void)stackDepthBefore;
         // callElement counts its nested activation without a guard.
         nestedCalls_ = nestedCallsBefore;
-        currFrame.set(self, camel::execute::isolatedFaultToError(fault));
+        const slot_t failed = camel::execute::faultToExitError(fault);
+        callerFrame.set(self, failed);
+        // The rows the plan has at this call's position (camel/execute/operator_call.h,
+        // `runNode`): the call neither jumped into the callee nor returned through `label_RETN`,
+        // so this is the place the node ran and the rows run here -- for the value that was born
+        // and for the uses the call made of what it was given.
+        (void)camel::execute::runNode(
+            camel::execute::siteOfSlot(callerFrame, self, camel::execute::planOf(callerFrame)),
+            [&] { return failed; });
         return;
     }
-    const auto *calleeType   = site.runtimeGraph->funcType();
-    const Type *calleeResult = calleeType ? calleeType->loweredExitType() : nullptr;
-    currFrame.set(
-        self,
-        camel::execute::wrapIsolatedResult(value, calleeResult, currFrame.typeAt<Type>(self)));
+    const Type *calleeResult = camel::execute::exitValueType(*calleeGraph);
+    const slot_t boxed       = camel::execute::wrapExitResult(value, calleeResult);
+    callerFrame.set(self, boxed);
+    (void)camel::execute::runNode(
+        camel::execute::siteOfSlot(callerFrame, self, camel::execute::planOf(callerFrame)),
+        [&] { return boxed; });
+}
+
+/// The call of a function value whose callee graph's exit turns faults into errors: the frame is
+/// the one the call site fills -- norms from `nargs`, the call's `with` arguments from `wargs`
+/// behind the function this call was read from -- and the boundary itself belongs to
+/// `runFaultBoundaryNested`.
+void FastVMSchedPass::runFaultBoundaryCall(
+    data_idx_t self, Function *func, data_arr_t nargs, data_arr_t wargs, Frame &currFrame) {
+    GUARD(func != nullptr && func->graph() != nullptr, "Fault-boundary callee is null.");
+    const HigherOrderCallSite site = higherOrderCallSite(func);
+
+    runFaultBoundaryNested(self, currFrame, site.runtimeGraph, [&](Frame *calleeFrame) {
+        populateIndirectCallFrame(&currFrame, calleeFrame, func, nargs, wargs, self);
+    });
 }
 
 #if ENABLE_FASTVM_JIT
@@ -1303,6 +1315,25 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                     fastVmCallBoundarySafepoint();
                     bc           = materializeCallTarget(pc, bc);
                     auto *target = getFuncExtraRuntimeGraph(bc);
+                    // A call of a graph whose exit turns faults into errors is a boundary, and the
+                    // driver stands outside it: `runFaultBoundaryNested` gives the callee its own
+                    // frames, catches the fault it raises as the failed form of the result and
+                    // boxes a value it returns by the exit's type, then runs the plan's rows at
+                    // this call's position. The callee is not entered as the next activation:
+                    // compiled code would run it with no boundary around it.
+                    if (target != nullptr &&
+                        target->exitBehavior() ==
+                            camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
+                        runFaultBoundaryNested(bc->result, *cur, target, [&](Frame *calleeFrame) {
+                            populateDirectCallFrame(
+                                cur,
+                                calleeFrame,
+                                bc->directCallSrcArgs(),
+                                bc->directCallDstSlots(),
+                                bc->directCallArgTypes());
+                        });
+                        break;
+                    }
                     // What the compile wrote onto this call's own bytecode: the callee's entry and
                     // whether its code is framed (bytecode.h, `getFuncExtraFramed`).
                     const JitEntryFn entry = reinterpret_cast<JitEntryFn>(getFuncExtraFn(bc));
@@ -1387,6 +1418,17 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         GUARD(function != nullptr, "JIT CALL resolved a null Function callee.");
                         auto *target = programs_.graphOf(function);
                         GUARD(target != nullptr, "JIT CALL target has no runtime graph.");
+                        // A call of a graph whose exit turns faults into errors is a boundary, and
+                        // it is one here as it is in the interpreter (gotovm.cpp, `label_CALL`):
+                        // the callee runs nested under the boundary, a fault it raises becomes the
+                        // failed form of the result and a value is boxed by the exit's type, with
+                        // the plan's rows at this call's position run by `runFaultBoundaryCall`.
+                        // Compiled code enters the callee without one otherwise.
+                        if (target->exitBehavior() ==
+                            camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
+                            runFaultBoundaryCall(bc->result, function, nargs, wargs, *cur);
+                            break;
+                        }
                         const uint32_t callCount = noteIndirectCall(target);
                         requireNestedCallRoom(cur);
                         Frame *callee = framePool_.acquire(target->frameLayout());
@@ -1682,6 +1724,33 @@ FastVMSchedPass::jitRefusalOf(camel::runtime::GCGraph *graph) const {
     return found->second;
 }
 
+bool FastVMSchedPass::callsAcrossFaultBoundary(const camel::runtime::GCGraph *graph) const {
+    if (graph == nullptr) {
+        return false;
+    }
+    const camel::runtime::Program &program = programs_.of(graph);
+    // The graphs this one names: a `try` block is a graph of its own, named by the node that
+    // applies it, and its exit is where the fault becomes a value.
+    for (const auto id : graph->refs()) {
+        const camel::runtime::GCGraph *ref = program.graph(id);
+        if (ref != nullptr &&
+            ref->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
+            return true;
+        }
+    }
+    if (!graph->hasNodePayload()) {
+        return false;
+    }
+    for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+        const camel::runtime::GCGraph *callee = program.calleeOf(*graph, it.ref());
+        if (callee != nullptr &&
+            callee->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
+            return true;
+        }
+    }
+    return false;
+}
+
 #endif
 
 size_t FastVMSchedPass::graphLengthOf(camel::runtime::GCGraph *graph) const {
@@ -1714,6 +1783,25 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
     }
     std::lock_guard lock(jitCacheMutex_);
     if (jitFnOf(graph) || jitCompileFailedOf(graph)) {
+        return;
+    }
+    // A fault boundary is opened where the interpreter's CALL arm opens it: the callee runs in an
+    // activation of its own, and a fault it raises comes back as the failed form of the result.
+    // Compiled code calls its callees directly and has no such arm, so neither the graph that is a
+    // boundary nor the graph that calls one is compiled: both run in the interpreter, where the
+    // boundary is. `try` therefore does not reach the JIT, which is the same trade the interpreted
+    // boundary already makes.
+    const bool isBoundary =
+        graph->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
+    if (isBoundary || callsAcrossFaultBoundary(graph)) {
+        JitRefusal refusal{.function = graph->name()};
+        refusal.reason = isBoundary ? "it is a fault boundary itself"
+                                    : "it calls a graph whose exit turns faults into errors";
+        if (!jitFailureReportedOf(graph)) {
+            CAMEL_LOG_INFO_S("JIT", "JIT declined graph '{}': {}", graph->name(), refusal.reason);
+            setJitFailureReportedOf(graph, true);
+        }
+        jitRefusals_[graph] = std::move(refusal);
         return;
     }
     // The machine code of one graph, as two readings of the same interval: a phase of the run

@@ -20,5 +20,5 @@ func main() sync {
     println(at(xs, 3))
     println(at(xs, 1))
     println(at(xs, 2))
-    println(attempt(at)(xs, 4))
+    println(try { at(xs, 4) })
 }

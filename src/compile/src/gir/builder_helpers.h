@@ -167,6 +167,18 @@ inline bool isMemberRead(node_handle_t node) {
 /// `builder_control.cpp`, where the aggregate helpers it stands on live.
 std::optional<size_t> accessedPartOf(node_handle_t node, const Type *type);
 
+/// The exit type of a `try` block's body: the value such a block hands its caller is its body's
+/// with the fault boundary of its exit applied -- `T` gives `T!`, and a body that already gives
+/// `U!` keeps it, because there is no `U!!` (design principles 3.9). The boundary is a property of
+/// the block's graph (GraphExitBehavior), so its type is written where the graph is built.
+inline Type *tryBlockExitType(Type *bodyResult) {
+    GUARD(bodyResult != nullptr, "A block's body says what it gives.");
+    if (bodyResult->code() == TypeCode::Tuple && tt::as_ptr<TupleType>(bodyResult)->isFallible()) {
+        return bodyResult;
+    }
+    return TupleType::fallible(bodyResult);
+}
+
 inline void setGraphReturnFromResult(
     const compile_graph_ptr_t &graph, draft_node_ref_t outputNode, draft_node_ref_t valueNode,
     Type *resultType) {

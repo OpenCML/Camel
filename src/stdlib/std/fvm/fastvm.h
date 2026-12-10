@@ -431,8 +431,23 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     void evalMarkedOperator(
         const MarkOpCode op, data_idx_t self, data_arr_t nargs, data_arr_t wargs,
         ctx::Frame &currFrame);
-    void evalMarkedOperator_isolate(
-        data_idx_t self, data_arr_t nargs, data_arr_t wargs, ctx::Frame &currFrame);
+    /// A call of a graph whose exit turns faults into errors, made through a function value: the
+    /// callee runs in an activation of its own, so a fault raised inside it becomes the failed form
+    /// of the result. `func` is the callee the call site resolved, `nargs` the call's actual
+    /// arguments and `wargs` the sites the call names -- `wargs[0]` is the function and the rest
+    /// are the call's `with` arguments, the layout `populateIndirectCallFrame` reads.
+    void runFaultBoundaryCall(
+        data_idx_t self, Function *func, data_arr_t nargs, data_arr_t wargs, ctx::Frame &currFrame);
+    /// A call whose callee graph's exit turns faults into errors, for a call site that fills the
+    /// callee frame its own way: the frames of the call are the ones a fault inside it unwinds and
+    /// the caller's are not (`FramePool::IsolationFloor`, taken before the frame is acquired), the
+    /// callee runs in an activation of its own, and the exit is the kernel's -- a fault becomes the
+    /// failed form of the result and a value is boxed by the type the graph's exit node carries.
+    /// The plan's rows at the call's position run on both paths, the way the return instruction
+    /// would have run them. `fillFrame` fills the acquired callee frame; it runs before the call.
+    void runFaultBoundaryNested(
+        data_idx_t self, ctx::Frame &callerFrame, camel::runtime::GCGraph *calleeGraph,
+        const std::function<void(ctx::Frame *)> &fillFrame);
 
   public:
     /// `hostImage`: the bytecode of a host scheduler to interpret in place of the pass's own
@@ -512,6 +527,11 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// function and, when the back end named one, the operator it refused. A report (and a test)
     /// reads this instead of parsing a log sentence.
     std::optional<JitRefusal> jitRefusalOf(camel::runtime::GCGraph *graph) const;
+
+    /// Whether `graph` calls a graph whose exit turns faults into errors. Such a call is a fault
+    /// boundary, and the boundary is opened where the interpreter's CALL arm opens it; a graph
+    /// that makes one of those calls is not compiled, so it runs where the boundary is.
+    bool callsAcrossFaultBoundary(const camel::runtime::GCGraph *graph) const;
 
     /// Whether `graph`'s version has machine code: an entry the back end compiled for that version
     /// and that is still the version's own. "Has machine code" is not "the JIT is enabled" -- a

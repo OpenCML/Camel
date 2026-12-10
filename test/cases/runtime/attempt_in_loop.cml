@@ -1,5 +1,5 @@
 /**
- * A fault that `attempt` catches does not end the loop the call stands in: the frames the fault
+ * A fault that the `try` block catches does not end the loop the call stands in: the frames the fault
  * unwinds are the ones inside the boundary, and the loop's own frame goes on with its next round.
  * The three loops: a walk over an array, a loop with a condition, and a fault caught two calls
  * down.
@@ -21,15 +21,15 @@ func main() sync {
     let texts = [' 7', '8', 'x', '9']
     loop for s in texts do {
         println('[' + s + ']')
-        println(attempt(to_int)(s))
+        println(try { to_int(s) })
     }
     let rounds = loop i = 0 while i < 4 do {
-        let r = attempt(to_int)(' 7')
+        let r = try { to_int(' 7') }
         i + 1
     }
     println(rounds)
     loop for s in texts do {
-        println(attempt(two_down)(s))
+        println(try { two_down(s) })
     }
     println('done')
 }

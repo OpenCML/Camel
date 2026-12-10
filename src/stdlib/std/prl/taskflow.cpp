@@ -1938,6 +1938,16 @@ slot_t TaskflowExecSchedPass::evalGraph(
         GUARD(target != nullptr, "Taskflow tail FUNC target graph is null.");
         GraphPlan *targetPlan = planFor(target);
         target                = targetPlan->graph;
+        // A boundary is never a tail call: replacing this graph's frame would run the callee
+        // inside this activation, and the fault domain its exit opens would then be this
+        // activation's instead of the call's. This is the scheduler's own guard -- `exec_plan`
+        // decides which calls are tail calls and refuses a boundary target there as well -- so a
+        // plan that still named one is answered by running the call on its own frame.
+        if (opensFaultBoundary(target)) {
+            return callGraph(target, targetPlan, region, [&](Frame *dest) {
+                camel::execute::fillFrameForDirectInvoke(currFrame, dest, callerGraph, tailRef);
+            });
+        }
         Frame *lastFrame      = currFrame;
         if (target == callerGraph) {
             camel::execute::fillFrameForDirectInvoke(lastFrame, currFrame, callerGraph, tailRef);
@@ -3415,6 +3425,21 @@ struct PendingCallFlow {
     PendingCallFlow &operator=(const PendingCallFlow &) = delete;
 };
 
+// The domain a boundary activation runs in: a fault raised while this thread is inside it is the
+// fault of the activation -- it becomes the error of the value the callee's exit hands on -- and
+// what the thread does after the activation is the enclosing domain's again.
+struct TaskflowDomainScope {
+    TaskflowDomainScope(TaskflowGcGate::ThreadState &t, TaskflowFaultDomain *d)
+        : thread(t), saved(t.faultDomain) {
+        thread.faultDomain = d;
+    }
+    ~TaskflowDomainScope() { thread.faultDomain = saved; }
+    TaskflowDomainScope(const TaskflowDomainScope &)            = delete;
+    TaskflowDomainScope &operator=(const TaskflowDomainScope &) = delete;
+    TaskflowGcGate::ThreadState &thread;
+    TaskflowFaultDomain *saved;
+};
+
 } // namespace
 
 bool TaskflowExecSchedPass::startPendingCall(
@@ -3457,9 +3482,13 @@ bool TaskflowExecSchedPass::startPendingCall(
     const uint32_t depth        = region.thread().callDepth + 1;
     TaskflowFaultDomain *domain = region.thread().faultDomain;
     const bool inRound          = region.thread().inRound;
+    // The activation runs on a worker, so a graph whose exit is a fault boundary opens its domain
+    // there, on the thread that runs it: the domain is the piece's, not the submitting thread's
+    // (design principles 3.9, `opensFaultBoundary`).
+    const bool boundary = opensFaultBoundary(targetGraph);
     try {
         pending.value = executor_.async(
-            [this, targetGraph, calleePlan, callee, depth, domain, inRound]() -> slot_t {
+            [this, targetGraph, calleePlan, callee, depth, domain, inRound, boundary]() -> slot_t {
                 const PendingCallFlow flow;
                 TaskflowGcRegion taskRegion;
                 const InheritedDepth inherited(taskRegion.thread(), depth, domain);
@@ -3472,7 +3501,29 @@ bool TaskflowExecSchedPass::startPendingCall(
                 // answer is about and all it is about: the scopes inside the activation are work
                 // that thread does run, and each of them asks the pool for itself (`runItems`, the
                 // branch arm's answer).
-                return evalGraph(targetGraph, callee, taskRegion, calleePlan, true);
+                if (!boundary) {
+                    return evalGraph(targetGraph, callee, taskRegion, calleePlan, true);
+                }
+                TaskflowFaultDomain pieceDomain;
+                try {
+                    FaultIsolationScope boundaryScope;
+                    pieceDomain.isolationDepth = faultIsolationDepth();
+                    const TaskflowDomainScope domainScope(taskRegion.thread(), &pieceDomain);
+                    const slot_t value =
+                        evalGraph(targetGraph, callee, taskRegion, calleePlan, true);
+                    // The exit's other outcome: a value that came back is boxed as the success of
+                    // the type the graph hands on (design principles 3.9), in the region this
+                    // activation entered.
+                    taskRegion.enter();
+                    return camel::execute::wrapExitResult(
+                        value,
+                        camel::execute::exitValueType(*targetGraph));
+                } catch (const Diagnostic &fault) {
+                    if (!isIsolatedFault(fault)) {
+                        throw;
+                    }
+                    return camel::execute::faultToExitError(fault);
+                }
             });
     } catch (...) {
         if (callee != nullptr) {
@@ -3562,6 +3613,11 @@ void TaskflowExecSchedPass::abandonPendingCall(TaskflowGcRegion &region, Pending
     }
 }
 
+bool TaskflowExecSchedPass::opensFaultBoundary(const GCGraph *callee) {
+    return callee != nullptr &&
+           callee->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
+}
+
 template <typename Fill>
 slot_t TaskflowExecSchedPass::callGraph(
     GCGraph *target, GraphPlan *plan, TaskflowGcRegion &region, Fill &&fill,
@@ -3573,21 +3629,66 @@ slot_t TaskflowExecSchedPass::callGraph(
     // The arguments move into the callee frame, and the value comes back to the caller, each
     // inside the region.
     region.enter();
-    if (plan->bytecodeEntry != kNoBytecode) {
+    // A call that enters a graph whose exit is a fault boundary is one activation of a fault
+    // domain (design principles 3.9): the graph, not a node of the caller, says where a domain is
+    // -- a `try` block's body is such a graph, and the call of it is the ordinary call written
+    // where the block stands. Everything the activation starts runs in this domain, so a fault
+    // raised anywhere inside it arrives here, and this exit is where it becomes the error of the
+    // value the callee's exit hands on.
+    //
+    // A boundary graph is never handed to an interpreter, whatever the plan says: the exit's two
+    // outcomes are this activation's, and an interpreter has no domain to give them. The hand-off
+    // refuses such a graph as well (`handoff.cpp`, "its own exit is a fault boundary"), so a
+    // bytecode entry here is a plan this walk did not make.
+    const bool boundary = opensFaultBoundary(target);
+    if (!boundary && plan->bytecodeEntry != kNoBytecode) {
         return handoff_->call(plan->bytecodeEntry, target, region, fill);
     }
     Frame *callee = framePool_.acquire(target->frameLayout());
     fill(callee);
-    slot_t result = NullSlot;
+    slot_t result       = NullSlot;
+    const auto evaluate = [&]() {
+        return evalGraph(target, callee, region, plan, callerWaitsOnCall);
+    };
     try {
-        result = evalGraph(target, callee, region, plan, callerWaitsOnCall);
-    } catch (...) {
+        if (!boundary) {
+            result = evaluate();
+        } else {
+            FaultIsolationScope boundaryScope;
+            TaskflowFaultDomain domain;
+            domain.isolationDepth = faultIsolationDepth();
+            const TaskflowDomainScope domainScope(region.thread(), &domain);
+            result = evaluate();
+        }
+    } catch (const Diagnostic &fault) {
         // The graph's frame goes back with a loop still open: the run is unwinding past the loop's
         // exit, so what the loop held comes home here, while the slots still name it
         // (camel/runtime/exec_plan.h, `applyRefEntriesOfOpenLoops`).
         camel::runtime::applyRefEntriesOfOpenLoops(callee);
         framePool_.release(callee);
+        if (!boundary || !isIsolatedFault(fault)) {
+            throw;
+        }
+        region.enter();
+        // The other half of the same exit: the fault becomes the error of the value the graph's
+        // exit hands on, decided in the kernel beside the success form above.
+        return camel::execute::faultToExitError(fault);
+    } catch (...) {
+        camel::runtime::applyRefEntriesOfOpenLoops(callee);
+        framePool_.release(callee);
         throw;
+    }
+    if (boundary) {
+        // The value a fault boundary's exit hands on is boxed there: `T` becomes `T!`, and a value
+        // that already is a `U!` keeps it, because a boundary adds no second `!` (design principles
+        // 3.9). What the value is, is what the exit node makes -- its type, not the graph's
+        // declared one, which is the boxed form already (`camel::execute::exitValueType`).
+        //
+        // The box is a value of the caller's, so it is made in the region entered: a callee's exit
+        // may have left the region on the way out (a tail call does), and the value it handed on
+        // was made before that.
+        region.enter();
+        result = camel::execute::wrapExitResult(result, camel::execute::exitValueType(*target));
     }
     // evalGraph returns inside the region and giving the frame back polls nothing: the value
     // is still safe when the caller stores it.
@@ -3657,14 +3758,15 @@ TaskflowExecSchedPass::runMarkedOperator(GCGraph *graph, gc_node_ref_t nodeRef, 
     const auto oper   = graph->nodeBodyAs<GCOperBody>(nodeRef)->oper;
     const auto *calls = OperatorTable::instance().elementCalls(oper);
     GUARD(calls != nullptr, "A marked operator declares how it calls its function.");
-    if (calls->shape != ElementShape::Isolate) {
-        const auto slot = dataIndexOf(graph, graph->normInputsOf(nodeRef).front());
-        arrayAt(frame, slot)->requireHostElements(oper);
-    }
-    switch (calls->shape) {
-    case ElementShape::Isolate:
-        return executeIsolateNode(graph, nodeRef, frame);
-    }
+    // The one shape a marked operator had was the fault boundary (`ElementShape::Isolate`): a
+    // `try` block's body is a graph whose exit carries it now, and this scheduler opens the
+    // domain where it calls such a graph (`opensFaultBoundary`). No pass builds an operator of
+    // that shape any more, so a graph that still held one was built by no pass.
+    GUARD(
+        calls->shape != ElementShape::Isolate,
+        "A fault-isolation operator reached the scheduler: a fault boundary is a graph's exit.");
+    const auto slot = dataIndexOf(graph, graph->normInputsOf(nodeRef).front());
+    arrayAt(frame, slot)->requireHostElements(oper);
     return std::nullopt;
 }
 
@@ -4416,75 +4518,6 @@ void TaskflowExecSchedPass::buildRuntimeBranchJoinRegion(
 // ---------------------------------------------------------------------------------------------
 // The fault-isolation node
 // ---------------------------------------------------------------------------------------------
-
-// The fault-isolation node (docs/technical/33_fault_isolation.md, 3.6).
-//
-// The callee runs on the calling thread, like any call, in a fault domain of its own. Tasks it
-// starts inherit the domain. Every flow is joined by the thread that started it, so when a
-// fault arrives here as an exception, no task of the boundary is still running: the node gives
-// its error value only after everything that had started inside the boundary has ended.
-slot_t
-TaskflowExecSchedPass::executeIsolateNode(GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame) {
-    const auto *node = requireNode(graph, nodeRef);
-    TaskflowGcRegion region;
-    auto &thread = region.thread();
-    region.enter();
-    const auto normInputs = graph->normInputsOf(nodeRef);
-    GUARD(!normInputs.empty(), "The fault-isolation node requires a function input.");
-    Function *func = frame->get<Function *>(dataIndexOf(graph, normInputs.front()));
-    GUARD(func != nullptr && func->graph() != nullptr, "Fault-isolation callee is null.");
-    auto *target = programs_.graphOf(func);
-
-    // The room for the call is the caller's: a recursion limit reached here is a fault of the
-    // enclosing graph, outside the boundary.
-    requireCallRoom(thread, graph, nodeRef);
-    OpenCall openCall(thread.callDepth);
-
-    std::vector<slot_t> args;
-    args.reserve(normInputs.size() - 1);
-    for (size_t i = 1; i < normInputs.size(); ++i) {
-        args.push_back(frame->get<slot_t>(dataIndexOf(graph, normInputs[i])));
-    }
-    Tuple *closure = func->tuple();
-
-    TaskflowFaultDomain domain;
-
-    slot_t value = NullSlot;
-    try {
-        FaultIsolationScope boundary;
-        domain.isolationDepth = faultIsolationDepth();
-        struct DomainScope {
-            DomainScope(TaskflowGcGate::ThreadState &t, TaskflowFaultDomain *d)
-                : thread(t), saved(t.faultDomain) {
-                thread.faultDomain = d;
-            }
-            ~DomainScope() { thread.faultDomain = saved; }
-            TaskflowGcGate::ThreadState &thread;
-            TaskflowFaultDomain *saved;
-        } domainScope(thread, &domain);
-        // Nothing polls between reading `closure` above and filling the callee frame here.
-        value = callGraph(target, nullptr, region, [&](Frame *dest) {
-            fillClosureCallFrame(dest, target, closure, args);
-        });
-    } catch (const Diagnostic &fault) {
-        if (!isIsolatedFault(fault)) {
-            throw;
-        }
-        region.enter();
-        const slot_t failed = camel::execute::isolatedFaultToError(fault);
-        frame->set(node->dataIndex, failed);
-        return failed;
-    }
-    region.enter();
-    const auto *calleeType   = target->funcType();
-    const Type *calleeResult = calleeType ? calleeType->loweredExitType() : nullptr;
-    const slot_t result      = camel::execute::wrapIsolatedResult(
-        value,
-        calleeResult,
-        frame->typeAt<Type>(node->dataIndex));
-    frame->set(node->dataIndex, result);
-    return result;
-}
 
 template void TaskflowExecSchedPass::instantiate_graph_instance_generic<tf::Taskflow>(
     tf::Taskflow &flowLike, GCGraph *runtimeGraph, Frame *frame);

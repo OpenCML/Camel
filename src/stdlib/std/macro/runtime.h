@@ -136,27 +136,23 @@ class MacroEvaluator {
     std::optional<MacroEvalResult> tryExecuteStaticOper(
         camel::runtime::GCGraph *ownerGraph, camel::runtime::gc_node_ref_t nodeRef,
         std::ostream &os);
+    /// Runs one activation of `funcObj`. A callee whose exit is a fault boundary
+    /// (GraphExitBehavior::FaultsBecomeErrors) is run inside one, so a fault that arises in it
+    /// is the value this activation answers rather than something its callers hear about (design
+    /// principles 2.2, 3.9); `callOrigin` is the position reported for such a fault, when the call
+    /// site has one.
     slot_t executeFunction(
         ::Function *funcObj,
         const std::function<void(camel::core::context::Frame *, camel::runtime::GCGraph *)>
             &fillArgs,
-        bool requireMacroGraph);
+        bool requireMacroGraph,
+        camel::source::origin_id_t callOrigin = camel::source::kInvalidOriginId);
     /// Runs the native operator `op` (the operator `oper`) with its arguments. The call has a
     /// function-call scope of its own (camel/execute/function_call.h): an operator that calls
     /// graphs calls them in this evaluator, with its depth and its stack check; any other masks
     /// the scope of whatever runs outside (design: native subgraph call, item 7).
     slot_t callNativeOperator(
         operator_t op, camel::core::OperId oper, ArgsView &withView, ArgsView &normView);
-    /// The value of a node whose operator carries no function for this back end to call
-    /// (`:mark/...`): the operator table declares how such an operator calls the function values it
-    /// receives, and the evaluator runs that declaration the way the schedulers do. Nothing is
-    /// listed by name: the table's declaration is the one rule, so an operator is available to a
-    /// macro body exactly when the table says how to run it. Nothing when the table declares no
-    /// call shape the evaluator can run, or the call shape applies and the node is not one it can
-    /// execute.
-    std::optional<slot_t> runMarkedOperator(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef,
-        camel::core::context::Frame &frame, const camel::runtime::GCNode *node);
     slot_t executeGraph(camel::core::context::Frame *frame, camel::runtime::GCGraph *runtimeGraph);
 };
 

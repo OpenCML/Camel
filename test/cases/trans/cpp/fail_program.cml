@@ -1,7 +1,7 @@
 // `fail` (:op/fail, design principles 3.9): the fault the program raises itself, under the kind
 // it wrote. It stands as a statement, as the right of a `let`, and as the arm of a branch; a
 // function declared `never` gives no value, so its call stands where an int is wanted; and the
-// fault of a call an `attempt` wraps is an error value whose kind is the one the program wrote.
+// fault of a call an the `try` block wraps is an error value whose kind is the one the program wrote.
 
 func stop(m: string) => never {
     return fail('Stopped', m)
@@ -19,9 +19,9 @@ func kind(r: float!) => string {
 }
 
 func main() sync {
-    // The kind an `attempt` catches, and the value of a call that did not fail.
-    println(kind(attempt(limit)(-1.0)))
-    println((attempt(limit)(2.0) !! -1.0) == 2.0)
+    // The kind an the `try` block catches, and the value of a call that did not fail.
+    println(kind(try { limit(-1.0) }))
+    println(((try { limit(2.0) }) !! -1.0) == 2.0)
     
     // The right of a `let` and the arm of a branch: the value that is given wins.
     let picked: int = if true then 7 else fail('NoValue', 'the arm that gives nothing')
