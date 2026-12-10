@@ -49,21 +49,54 @@ namespace {
 /// (`DirectInvokeBind`, further down).
 std::atomic<uint64_t> directInvokeBindEpoch{1};
 
+/// Whether a run that starts at `entry` may start: every graph it reaches along its call edges is
+/// in the executable state (`GCGraph::executable`, graph.h) -- `entry` itself and, transitively,
+/// the graphs it calls (`Program::dependencies`). A graph of the same program that this run does
+/// not reach is data to it (a `Handle` the code reads), not code the run executes, so the writings
+/// it holds do not decide whether this run may start.
+///
+/// One function for both entries: a program's run starts at `Program::root()`, and a call of a
+/// function *value* starts at that function's graph. The rule is the same -- what a run executes
+/// must have one writing per value -- and only the entry differs.
+void checkRunnable(
+    const camel::runtime::Program &program, const camel::runtime::GCGraph *entryGraph) {
+    if (entryGraph == nullptr) {
+        return;
+    }
+    const camel::runtime::GCGraph *entry = entryGraph;
+    std::vector<const camel::runtime::GCGraph *> pending{entry};
+    std::unordered_set<camel::runtime::GraphId> seen{entry->id()};
+    while (!pending.empty()) {
+        const camel::runtime::GCGraph *graph = pending.back();
+        pending.pop_back();
+        if (!graph->executable()) {
+            throw std::logic_error(
+                "Graph '" + graph->name() +
+                "' has values with several writings and cannot be run; extract first.");
+        }
+        for (const camel::runtime::GCGraph *callee : program.dependencies(*graph)) {
+            if (callee != nullptr && seen.insert(callee->id()).second) {
+                pending.push_back(callee);
+            }
+        }
+    }
+}
+
 } // namespace
 
 namespace camel::execute {
 
 void RunPrograms::begin(
     camel::core::context::Context &context, const camel::runtime::Program *main) {
+    beginAt(context, main, main != nullptr ? main->root() : nullptr);
+}
+
+void RunPrograms::beginAt(
+    camel::core::context::Context &context, const camel::runtime::Program *main,
+    const camel::runtime::GCGraph *entry) {
     end();
     if (main != nullptr) {
-        for (const auto *graph : main->graphs()) {
-            if (!graph->executable()) {
-                throw std::logic_error(
-                    "Graph '" + graph->name() +
-                    "' has values with several writings and cannot be run; extract first.");
-            }
-        }
+        checkRunnable(*main, entry);
     }
     std::lock_guard lock(mutex_);
     context_ = &context;
