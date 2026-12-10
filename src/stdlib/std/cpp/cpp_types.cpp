@@ -940,7 +940,7 @@ std::optional<std::string> ProgramValues::type(const Type *t) {
         out = type(static_cast<const StreamType *>(t)->stepType());
     } else if (t->code() == TypeCode::Function) {
         const auto *fn = static_cast<const FunctionType *>(t);
-        auto result    = type(fn->exitType());
+        auto result    = type(fn->loweredExitType());
         std::string args;
         bool ok = result.has_value();
         // A `var` parameter is written with the type its port has, as the function's own

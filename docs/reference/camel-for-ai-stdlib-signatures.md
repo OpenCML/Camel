@@ -137,9 +137,9 @@ fold: <f: (acc: U, item: int) => U, initial: U> (r: R) => U when is_same::<R, Ra
 len: (r: Range) => int
 print: (r: Range) => void
 last: (xs: T[]) => T panic
-slice: <axis: int, start: int, end: int, step: int = 1> (x: T[]) => T[] panic
-slice: <axis: int, start: int, end: int, step: int = 1> (x: string) => string panic
-slice: <axis: int, start: int, end: int, step: int = 1> (x: Bytes) => Bytes panic
+slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: T[]) => T[] panic
+slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: string) => string panic
+slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: Bytes) => Bytes panic
 concat: (xs: T[], ys: T[]) => T[]
 contains: <value: T> (xs: T[]) => bool
 contains: <sub: string> (s: string) => bool

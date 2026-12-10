@@ -374,32 +374,49 @@ namespace {
 // have is `SliceOutOfRange`. A bound past the axis is still a fault, so an empty range names a
 // place the axis has.
 //
-// The step and which of the start and the end the program wrote come with the call as a two-bit
-// mask (bit 0 end, bit 1 start), which is exactly the lowering the subscript writes
-// (`src/compile/src/gct/builder_expr.cpp`: `intConstant((written[1] ? 1 : 0) | (written[0] ? 2 :
-// 0))`). The two spellings of a slice -- the subscript `t[a..b]` and the call `slice(t, axis, a, b,
-// s)` -- are one node with one parameter table, and the function form fills the mask "both written"
-// (3), which is the value that same lowering gives a subscript that writes both bounds.
+// A bound the program did not write arrives as null (`t[a..]` leaves the end null, `t[..b]` the
+// start), and null is what the core's rule reads as "the axis' own end on that side, by the
+// step's direction". The two spellings of a slice -- the subscript `t[a..b]` and the call
+// `slice(t, axis, a, b, s)` -- are one node with one parameter table, and the function form
+// writes both of its bounds.
 //
 // The forward slice and the range scatter of its gradient both read the range here, so the
 // adjoint puts each element's gradient back where the forward took the element.
 using SliceRange = camel::core::SlicePositions;
 
+/// A bound the call wrote: the port's type is `int?`, so a bound the program did not write is
+/// null, and a written one arrives as the payload of the optional (a value that enters the form
+/// by being put into it keeps the plain `int` type it was written with). The type is what makes a
+/// word a nullable: the null slot is the zero slot (`camel/core/slot.h`), so a plain `int` word
+/// holding 0 is the position 0, and a bound the subscript left out is a `null` whose own type is
+/// `void`.
+std::optional<int64_t> sliceBound(ArgsView &norm, size_t at) {
+    if (at >= norm.size()) {
+        return std::nullopt;
+    }
+    const slot_t slot = norm.slot(at);
+    Type *type        = norm.type(at);
+    if (type != nullptr && type->code() == TypeCode::Void) {
+        return std::nullopt;
+    }
+    if (asNullable(type) != nullptr) {
+        if (isNullValue(slot)) {
+            return std::nullopt;
+        }
+        return static_cast<int64_t>(fromSlot<Int64>(nullablePayload(slot)));
+    }
+    return static_cast<int64_t>(fromSlot<Int64>(slot));
+}
+
 SliceRange sliceRange(
-    Int64 extent, Int64 startRaw, Int64 endRaw, Int64 step, Int64 written,
+    Int64 extent, std::optional<int64_t> start, std::optional<int64_t> end, Int64 step,
     std::string_view what = "an array") {
-    const bool wroteEnd   = (written & 1) != 0;
-    const bool wroteStart = (written & 2) != 0;
     if (step == 0) {
         throwRuntimeFault(RuntimeDiag::InvalidArgument, "[]", "a slice step must not be 0");
     }
     // The extent is the axis the call reads, so both ends stand for something here and the answer
     // is the positions this axis has.
-    const SliceRange range = *camel::core::slicePositions(
-        extent,
-        wroteStart ? std::optional<int64_t>(startRaw) : std::nullopt,
-        wroteEnd ? std::optional<int64_t>(endRaw) : std::nullopt,
-        step);
+    const SliceRange range = *camel::core::slicePositions(extent, start, end, step);
     if (range.outside) {
         throwRuntimeFault(RuntimeDiag::SliceOutOfRange, range.start, range.stop, what, extent);
     }
@@ -538,9 +555,9 @@ void scatterSliceGradient(
 } // namespace
 
 // `t[a..b]`, `t[range(a, b, s)]`, `t[..b]`, `t[a..]`, `t[..]` and `slice(t, axis, a, b, s)`: one
-// slice node, whichever of the two spellings wrote it (design principles 5.4). The six words are
-// the value, the axis, the two bounds, the step and the mask that says which of the bounds the
-// program wrote; the argument count does not tell the two spellings apart.
+// slice node, whichever of the two spellings wrote it (design principles 5.4). The five words are
+// the value, the axis, the two bounds and the step; a bound the program did not write is null, so
+// the argument count does not tell the two spellings apart and the bounds do.
 //
 // The slice holds for any rank and along any axis: the elements are the positions the range takes
 // along the axis named, with every other coordinate left as it is. A step-1 slice of the first
@@ -554,18 +571,15 @@ slot_t __slice_sub__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)ctx;
     Array *arr    = norm.arrayValue(0);
     auto *arrType = tt::as_ptr<ArrayType>(norm.type(0));
-    // The step and the mask are the last two words; a call that left them out stands for step 1
-    // and "both bounds written" (3), which is the value the declaration defaults them to and the
-    // value the subscript's own lowering gives a subscript that writes both bounds. The argument
-    // count still tells the two spellings apart until the declaration's defaults reach the call
-    // (see the report).
-    const size_t words  = norm.size();
-    const Int64 step    = words >= 5 ? norm.get<Int64>(4) : 1;
-    const Int64 written = words >= 6 ? norm.get<Int64>(5) : 3;
-    const Int64 axis    = sliceAxis(arr, norm.get<Int64>(1));
-    const auto at       = static_cast<size_t>(axis);
+    // The step is the last word; a call that left it out stands for step 1, which is the value the
+    // declaration defaults it to. The two bounds are `int?` ports, so the ones the program left
+    // out arrive as null.
+    const size_t words = norm.size();
+    const Int64 step   = words >= 5 ? norm.get<Int64>(4) : 1;
+    const Int64 axis   = sliceAxis(arr, norm.get<Int64>(1));
+    const auto at      = static_cast<size_t>(axis);
     const SliceRange range =
-        sliceRange(arr->dim(at), norm.get<Int64>(2), norm.get<Int64>(3), step, written);
+        sliceRange(arr->dim(at), sliceBound(norm, 2), sliceBound(norm, 3), step);
     std::vector<int64_t> extents = slicedExtents(arr, at, range);
     if (axis == 0 && range.step == 1 && arr->isCompact()) {
         // A slice is a view sharing the data block (design principles 5.4).
@@ -600,8 +614,7 @@ slot_t __slice_str__(ArgsView &with, ArgsView &norm, Context &ctx) {
             "[]",
             std::format("a slice axis must be between 0 and 0, not {}", axisArg));
     }
-    const Int64 step    = words >= 5 ? norm.get<Int64>(4) : 1;
-    const Int64 written = words >= 6 ? norm.get<Int64>(5) : 3;
+    const Int64 step = words >= 5 ? norm.get<Int64>(4) : 1;
     // The byte offset of every code point, and of the end: a slice takes code points by position.
     std::vector<size_t> offsets;
     offsets.reserve(text.size() + 1);
@@ -612,7 +625,7 @@ slot_t __slice_str__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const auto count = static_cast<Int64>(offsets.size());
     offsets.push_back(text.size());
     const SliceRange range =
-        sliceRange(count, norm.get<Int64>(2), norm.get<Int64>(3), step, written, "a string");
+        sliceRange(count, sliceBound(norm, 2), sliceBound(norm, 3), step, "a string");
     std::string out;
     if (range.step == 1) {
         out.assign(text.substr(
@@ -667,13 +680,11 @@ slot_t __slice_bytes__(ArgsView &with, ArgsView &norm, Context &ctx) {
             std::format("a slice axis must be between 0 and 0, not {}", axisArg));
     }
     const Int64 step       = words >= 5 ? norm.get<Int64>(4) : 1;
-    const Int64 written    = words >= 6 ? norm.get<Int64>(5) : 3;
     const SliceRange range = sliceRange(
         static_cast<Int64>(data.size()),
-        norm.get<Int64>(2),
-        norm.get<Int64>(3),
+        sliceBound(norm, 2),
+        sliceBound(norm, 3),
         step,
-        written,
         "a Bytes");
     std::string out;
     out.reserve(static_cast<size_t>(range.count));
@@ -1446,14 +1457,15 @@ slot_t __tangent_scatter_take_arr__(ArgsView &with, ArgsView &norm, Context &ctx
     return rtdata::toSlot(result);
 }
 
-// `tangent/scatter_slice_arr(dx, like, axis, start, end, step, written)`: the tangent of `like`
+// `tangent/scatter_slice_arr(dx, like, axis, start, end, step)`: the tangent of `like`
 // whose positions the slice takes along `axis` hold dx's elements, and whose other positions are
 // the zero tangent of `like`'s elements. The reverse of a slice: the gradient of the elements a
 // slice took goes back to their places in the parent's gradient. A slice takes each position at
 // most once, so a place is written rather than added. `like` is the primal array the slice was
 // taken from: its shape gives the result's, its elements give the zeros, and the result type is
 // the tangent of its type. The axis is the slice's own second word, so the adjoint scatters along
-// the axis the forward took the elements from, for any rank.
+// the axis the forward took the elements from, for any rank. A bound the forward left null is
+// read here as the same "to this axis' own end" it stood for forward.
 slot_t __tangent_scatter_slice_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)with;
     (void)ctx;
@@ -1473,12 +1485,8 @@ slot_t __tangent_scatter_slice_arr__(ArgsView &with, ArgsView &norm, Context &ct
     auto *const dx           = norm.get<Array *>(0);
     const Int64 axis         = sliceAxis(like, norm.get<Int64>(2));
     const auto at            = static_cast<size_t>(axis);
-    const SliceRange range   = sliceRange(
-        like->dim(at),
-        norm.get<Int64>(3),
-        norm.get<Int64>(4),
-        norm.get<Int64>(5),
-        norm.get<Int64>(6));
+    const SliceRange range =
+        sliceRange(like->dim(at), sliceBound(norm, 3), sliceBound(norm, 4), norm.get<Int64>(5));
     const std::vector<int64_t> sliceExtents = slicedExtents(like, at, range);
     if (static_cast<uint64_t>(dx->numel()) != numelOf(sliceExtents) || dx->rank() != like->rank()) {
         throwRuntimeFault(

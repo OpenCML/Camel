@@ -732,7 +732,7 @@ e5ac0f8ac779eb20 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 3c13f3c3b645b4ec ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-243a4cc4e29cdbc7 ok src/stdlib/prelude.cml
+2dc9d4f7f35ba1a9 ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 8f9a9b5b4701c251 ok src/stdlib/pyplot.cml
 541e8000d41e5e1a ok src/stdlib/python.cml
@@ -743,7 +743,7 @@ f3490561b9f52da8 ok src/stdlib/rewrite.cml
 27fc4f4fd00b5fb6 ok src/stdlib/sim.cml
 fbee9706a35c06e9 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-ce59d8d9edbaf6d1 ok src/stdlib/std.cml
+e674ec42e3f72780 ok src/stdlib/std.cml
 1e853ee4b632ef01 ok src/stdlib/str.cml
 a7bdf16d0ed76c0a ok src/stdlib/stream.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
@@ -760,10 +760,10 @@ c40e10cb33d0378a ok src/stdlib/types.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 cf0a8be6c6447d08 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-babb0b5990d00e8d ok src/stdlib/rulesets/jvp.cml
+d3e77691823270ec ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
-aa432da2c37f75c8 ok src/stdlib/rulesets/transpose.cml
+49409125540ca52e ok src/stdlib/rulesets/transpose.cml
 4ff6140d662b7610 ok src/stdlib/rulesets/vmap.cml
 ed0d8e78c9b5b9bf no src/stdlib/tensor/signatures/tensor.cml
 e8f8a7dd6fa0eb20 ok src/stdlib/tiles/signatures/tiles.cml
@@ -3657,7 +3657,7 @@ bc2b306bd92ea982 ok test/cases/modules/autodiff/library_reverse_softmax_layer_no
 e486f2059d58f287 ok test/cases/modules/autodiff/library_scalar_weight_f16_in_tensor_loop.cml
 4cde478601c400da ok test/cases/modules/autodiff/library_scalar_weight_in_tensor_loop.cml
 4ad0892b1f3cb49d ok test/cases/modules/autodiff/library_scalar_width.cml
-35dd0508ebfcb5be ok test/cases/modules/autodiff/library_slice_both_legs.cml
+3a8a3bf40afe1e56 ok test/cases/modules/autodiff/library_slice_both_legs.cml
 16b502ddcf54ffb8 ok test/cases/modules/autodiff/library_square_under_macro.cml
 b50c7fe7c9864728 ok test/cases/modules/autodiff/library_struct_discrete_member.cml
 0557e480af2a838b ok test/cases/modules/autodiff/library_struct_loop_state.cml
@@ -4080,7 +4080,7 @@ deafd3f4805f88b5 ok test/cases/modules/onnx/model_run_mlp.cml
 5d81696e3900f446 ok test/cases/modules/onnx/model_save_refused.cml
 7e5b5dfc33e0cb67 ok test/cases/modules/onnx/ort_argmax.cml
 7b0363ed05f6f153 ok test/cases/modules/onnx/ort_const_under_as.cml
-6062d4a7b76f09e7 ok test/cases/modules/onnx/ort_core_slice.cml
+ea45adf69bc78470 ok test/cases/modules/onnx/ort_core_slice.cml
 ab59043b2452df6c ok test/cases/modules/onnx/ort_core_slice_grad.cml
 657ed12d1aa7e850 ok test/cases/modules/onnx/ort_duplicate_outputs.cml
 f3b3f821f96699ff ok test/cases/modules/onnx/ort_dynamic_params.cml

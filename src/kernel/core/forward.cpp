@@ -49,7 +49,7 @@ constexpr std::array<WrittenOperation, 10> kWrittenOperations{{
 /// reduction's name with the axis and the flag in angle brackets -- `mean<axis, keepdims>(xs)` --
 /// so their laws are filed under `mean` at one operand, and the name inside the URI says neither
 /// ( a reduction over an axis has one name).
-const std::array<RuleKeyException, 15> kRuleKeyExceptions{{
+const std::array<RuleKeyException, 14> kRuleKeyExceptions{{
     {"std:op/idx_arr",
      "index_into",
      2,
@@ -74,40 +74,28 @@ const std::array<RuleKeyException, 15> kRuleKeyExceptions{{
 
     {"std:op/slice_sub",
      "slice",
-     6,
-     "a slice is written as a subscript (`t[a..b]`, `t[range(a, b, s)]`, `t[..b]`, `t[a..]`) or as "
-     "the "
-     "function form (`slice<axis, start, end, step>(t)`), and both spellings build the one node "
-     "whose words are read positionally: the value, the axis, the two bounds, the step, and the "
-     "mask saying which of the two bounds the program wrote. A subscript is none of `a <op> b`, "
-     "`<op> a` or `f(a, b)`, and the function form's own name takes one operand and the rest in "
-     "`<>`, so the node has no token a rule's left side could be written with; its rule is filed "
-     "under the call `slice(value, axis, start, end, step, written)`, the six words in the node's "
-     "order"},
-
-    {"std:op/slice_sub",
-     "slice",
      5,
-     "the same node with the mask left out: a caller that does not say which of the two bounds it "
-     "wrote leaves five words, and the kernel reads that as both bounds written (mask 3). Every "
-     "source spelling builds six words -- the builder adds the mask, and the step has a default -- "
-     "so five is a shape a graph handed to a transform can have, not one the compiler makes, and "
-     "no law is filed at five"},
+     "the node every spelling of a slice builds: a subscript (`t[a..b]`, `t[range(a, b, s)]`, "
+     "`t[a..]`, `t[..b]`) and the function form (`slice(t, axis, start, end, step)`) are the same "
+     "five words -- the value, the axis, the two bounds and the step. A subscript is none of "
+     "`a <op> b`, `<op> a` or `f(a, b)`, and the call's own name takes one operand and the rest in "
+     "`<>`, so the node has no token a rule's left side could be written with; its rule is filed "
+     "under the call `slice(value, axis, start, end, step)`, the five words in the node's order"},
 
     {"std:op/slice_sub",
      "slice",
      4,
-     "the function form `slice(value, axis, start, end)` leaves the step and the mask out: the "
-     "kernel "
-     "reads four words as step 1 with both bounds written (mask 3), and the builder does not add "
-     "the two words for a call written this way, so four is a shape a program can have"},
+     "the function form `slice(value, axis, start, end)` leaves the step out: the kernel reads "
+     "four words as step 1, and the builder does not add the word for a call written this way, so "
+     "four is a shape a program can have"},
 
     {"std:op/slice_sub",
      "slice_stated",
-     7,
-     "the slice with the extents of the value it was taken from stated as a seventh word: the "
+     6,
+     "the slice with the extents of the value it was taken from stated as a sixth word: the "
      "kernel "
-     "reads the first six and ignores the rest, so it is the same slice, and it is what the linear "
+     "reads the first five and ignores the rest, so it is the same slice, and it is what the "
+     "linear "
      "half of a slice is written with -- a slice forgets how long the axis it took a range of was, "
      "and the law that transposes it has to scatter into an array of that length, which the "
      "cotangent does not say (a transpose law reads only known operands)"},

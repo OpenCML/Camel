@@ -7,7 +7,7 @@
     "check-effect-facts": 0,
     "check-builtin-module-registrations": 0,
     "check-executor-factory-registrations": 0,
-    "check-operator-uri-literals": 380,
+    "check-operator-uri-literals": 379,
     "check-pass-kernel-registrations": 0,
     "check-pass-call-operator-registrations": 0,
     "check-fact-kind-registrations": 0,

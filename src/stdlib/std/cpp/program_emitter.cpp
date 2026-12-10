@@ -567,7 +567,7 @@ std::string ProgramEmitter::entryFunction(GCGraph *root, const Entry &entry) {
     // (src/kernel/execute/entry_args.cpp, writeEntryResultTo, which is what the interpreter does
     // with the same value). A declared value joins the program's output, as the command line
     // prints it -- an `int` included, which is no exit code.
-    const Type *type    = entry.main->view().funcType()->exitType();
+    const Type *type    = camel::execute::entryResultType(*context_, entry.main);
     const bool declared = context_->entryResultDeclared();
     std::string body;
     std::string value = call;

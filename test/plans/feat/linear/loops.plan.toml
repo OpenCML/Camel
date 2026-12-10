@@ -838,7 +838,7 @@ tier = "slow"
 desc = "A collection at every safepoint (`--gc-stress safepoint=1`) during 500 rounds of a compiled loop that allocates in the body: the compiled rounds reach the same safepoints as the interpreter's rounds (the same number of collections, checked by hand with std::profile gc_stats=1), so the state a round carries is always in the frame when the collector runs."
 kind = "behavior"
 case = "../../../cases/linear/loops/compiled_churn.cml"
-args = ["--gc-stress", "safepoint=1",  , "${case}", "${backend}"]
+args = ["--gc-stress", "safepoint=1", "${case}", "${backend}"]
 backends = ["fvm", "jit_hot_threshold0"]
 backends_agree = ["exit_code", "stdout_normalized"]
 envs = ["N=500"]

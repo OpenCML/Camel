@@ -28,6 +28,7 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/slice.h"
+#include "camel/core/type/composite/tuple.h"
 
 #include <algorithm>
 #include <bit>
@@ -362,13 +363,12 @@ std::optional<IndexedInstance> takeIndexing(const InferContext &ctx) {
 }
 
 /**
- * slice(t, axis, start, end, step = 1, written = 3): the core's own slice node -- `:op/slice_sub`
+ * slice(t, axis, start, end, step = 1): the core's own slice node -- `:op/slice_sub`
  * -- the one node both `t[a:b:s]` and `slice(t, axis, a, b, s)` build (design principles 5.4),
- * for any rank and any axis. The last two words are the step and the mask saying which of the
- * two bounds the source wrote; a call that leaves them out stands for step 1 and both bounds
- * written, the values the kernel defaults them to (sliceRange, src/builtin/operators/struct.cpp).
- * The mask is the core's bookkeeping about the source text rather than part of the slice, so it
- * is read here only for the positions a bound the program did not write stands for.
+ * for any rank and any axis. The bounds are `int?`, so a bound the source left out is the null of
+ * that type and a call that leaves the step out stands for 1, the value the kernel defaults it to
+ * (sliceRange, src/builtin/operators/struct.cpp). A null bound is read here for the positions it
+ * stands for and for nothing else: the interval below is a written bound's.
  *
  * A bound is a position from 0 to the axis' length, a negative one is a fault, and the end is
  * one past the last position taken (3.9): there is nothing to normalize, and the value of a
@@ -405,14 +405,12 @@ std::optional<IndexedInstance> sliceIndexing(const InferContext &ctx) {
     if (!step || *step == 0) {
         return std::nullopt;
     }
-    const bool maskGiven = ctx.has(5);
-    const auto written   = maskGiven ? ctx.constInt(5) : std::optional<int64_t>(3);
-    if (!written) {
-        return std::nullopt;
-    }
-    const bool wroteStart = (*written & 2) != 0;
-    const bool wroteEnd   = (*written & 1) != 0;
-    const bool backwards  = *step < 0;
+    // A bound is written unless the node's own word is null: the bounds are `int?`, and the one
+    // the source left out is null (`sliceRange` reads it as that side's own end), so the interval
+    // and the access below are the declaration's for a written bound and the walk's for a null one.
+    const bool wroteStart               = !ctx.isNull(2);
+    const bool wroteEnd                 = !ctx.isNull(3);
+    const bool backwards                = *step < 0;
     const std::optional<int64_t> extent = (*in)[*a];
 
     IndexBuilder b;
@@ -445,6 +443,12 @@ std::optional<IndexedInstance> sliceIndexing(const InferContext &ctx) {
             return unwritten;
         }
         const auto raw = ctx.constInt(index);
+        if (!raw && asNullable(ctx.type(index)) != nullptr) {
+            // A bound whose value only the run knows, in a port that is `int?`: the word is the
+            // optional's own box, not a number this instance can read (the kernel unboxes it and
+            // applies this same interval), so there is no instance to give.
+            return std::nullopt;
+        }
         if (raw && *raw < lowerValue) {
             return std::nullopt; // outside the interval: the fault the kernel raises
         }

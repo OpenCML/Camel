@@ -634,27 +634,18 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     }
     // The with-form of the core slice (design principles 5.4): `xs->slice<axis, start, end>` and
     // `<axis, start, end, step>` are the slice node the subscript and the function form build,
-    // whose words after the value are the axis, the two bounds, the step and the mask saying both
-    // bounds were written. The with-arguments become those ordinary words, so there is one node
-    // and one rule for every consumer of it (its derivative, its checks, its lowering).
+    // whose words after the value are the axis, the two bounds and the step. The with-arguments
+    // become those ordinary words as they stand -- a with-argument the call left out is already the
+    // declaration's default (a null bound, the step 1) -- so there is one node and one rule for
+    // every consumer of it (its derivative, its checks, its lowering).
     if (isDrefNode(targetNode)) {
         const auto &sliceTarget = nodeGraphOf(targetNode)->drefTarget(targetNode);
         if (std::holds_alternative<oper_group_ptr_t>(sliceTarget) &&
             std::get<oper_group_ptr_t>(sliceTarget)->name() == "slice" && normInputs.size() == 1 &&
             (withInputs.size() == 3 || withInputs.size() == 4)) {
-            const auto staticWord = [&](int64_t value) {
-                node_handle_t word = currGraph_->addStaticDataNode(
-                    tt::as_shared<Data>(std::make_shared<PrimaryData<int64_t>>(value)));
-                registerNodeOrigin(context_, word, gct, "gir.data");
-                return Argument{word, gct, std::nullopt};
-            };
             for (const Argument &word : withInputs) {
                 normInputs.push_back({word.node, word.expr, std::nullopt});
             }
-            if (withInputs.size() == 3) {
-                normInputs.push_back(staticWord(1));
-            }
-            normInputs.push_back(staticWord(3));
             withInputs.clear();
         }
     }
@@ -2494,22 +2485,19 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // of a range, refused where the step is written (design principles 5.4 for the
             // slice, 4.2 for the range). The two spellings of the node are one node -- the
             // subscript's
-            // `__slice__` and the function form's `slice(t, axis, start, end, step, written)`, both
+            // `__slice__` and the function form's `slice(t, axis, start, end, step)`, both
             // the core's `:op/slice_sub`, or `:op/slice_str` on a string -- so the check reads the
             // node and not the spelling: one fault has one answer, the catalog's `SliceStepZero`,
             // with the caret under the step. "This is a slice" is the operator record's answer
             // (`Record::subscript`), which the three operators state where they are registered: no
             // file spells one of their URIs, and none of them has an id. The step is the node's
             // fifth ordinary argument (the
-            // value, the axis, the two bounds, the step; the sixth is the mask that says which of
-            // the two bounds were written, and a call that stops at five words wrote no mask, so it
-            // is read as "both bounds", 3). A step that is not constant is a fault of the run
-            // instead (RuntimeDiag::InvalidArgument, and a tensor's own slice checks its step with
-            // the shape facts it holds).
+            // value, the axis, the two bounds, the step), and a call that stops at four words left
+            // it out: the kernel reads that as 1, which is not 0, so there is nothing to check.
             if (camel::core::OperatorTable::instance().subscriptFormOf(targetOperator->oper()) ==
                     camel::ops::SubscriptForm::Slice &&
-                normInputs.size() >= 5 && normInputs.size() <= 6 && withInputs.empty() &&
-                gct->size() >= 1 && gct->at(0)->type() == GCT::NodeKind::DREF) {
+                normInputs.size() == 5 && withInputs.empty() && gct->size() >= 1 &&
+                gct->at(0)->type() == GCT::NodeKind::DREF) {
                 const auto stepIsZero = [](const data_ptr_t &data) {
                     if (const auto integer = std::dynamic_pointer_cast<LongData>(data);
                         integer != nullptr) {
