@@ -593,6 +593,11 @@ std::optional<Type *> sliceResultType(const type_vec_t &norm, static_args_t stat
 /// enters the optional by being put into its form, or `void` -- the type of the `null` a bound the
 /// subscript did not write is lowered to, which is the null of no type in particular and enters the
 /// port the same way the literal does (`entersImplicitly`).
+///
+/// This is a question about the port and not about a word. It says which types a bound may have,
+/// and answers nothing about whether this bound was written: a plain `int` is accepted here and is
+/// still the position it states. Whether a word is the null a lowering left is a separate question,
+/// read off the word and its type where the word's value is known.
 bool isSliceBoundType(Type *type) {
     if (type == nullptr) {
         return false;
