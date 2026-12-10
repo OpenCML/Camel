@@ -2857,9 +2857,9 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         // the signature the stream type gives it, and nothing is converted -- the value already
         // is that function value -- so no arguments are taken and `s()` is the form.
         if (dataType != nullptr && dataType->code() == TypeCode::Stream) {
-            // A pull is one consumer of the stream (design principles 5.4: a stream is read once on
-            // each execution path), the other being a `for` over it; the check on the built graph
-            // reads this pull from the data edge the call writes.
+            // A pull is one consumer of the stream, the other being a `for` over it: calling the
+            // value steps it once and answers the element with the rest of the stream (design
+            // principles 5.4, a stream's value is its step function).
             dataType = tt::as_ptr<StreamType>(dataType)->stepType();
         }
         // A `T!` called as a function: what the call would run is the result the value may hold,
