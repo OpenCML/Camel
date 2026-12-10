@@ -107,7 +107,7 @@
   - `LOOP` 的序列是原则 3.10 的收集输出（`GCLoopRef` 的收集槽，`loop.h` 的 collection slots）：有状态时第 k 项是第 k 轮之后的状态，不含初始状态；没有状态时第 k 项是第 k 轮体的值。写了 `if` 的轮条件不成立时不占位置。最终状态不作节点的值交出，要它就对序列取 `->last` 或用 `fold`。
   - `EACH` 的序列按位置收集（`Collect`，写了 `if` 是 `Keep`），写成 `each arrived` 时按完成收集（`Arrived`，S3）。
   - 体的值是 `void` 时没有序列输出，节点的值是 `void`：为效应遍历，靠原则 3.1"效应不静默消失"执行（所在区域出口的同步前驱）。
-- **交付跟着迭代空间走**：迭代空间的类型是流、迭代空间是没有终点的范围（区间对缺上界），或 `LOOP` 是只有 `while` 没有 `for` 的形式，序列输出的类型是 `T..`；迭代空间是数组、有限范围、字符串、映射，是数组。元组迭代空间见第 8 节待定 Q5。节点是不是以流交付，由迭代空间端口的类型与 `LOOP` 的形式读出（结构上看得见，不另存标志，原则 2.3）。
+- **交付跟着迭代空间走**：迭代空间的类型是流、迭代空间是没有终点的范围（区间对缺上界），或 `LOOP` 是只有 `while` 没有 `for` 的形式，序列输出的类型是 `T..`；迭代空间是数组、有限范围、字符串、映射，是数组。元组迭代空间见第 8 节 Q5。节点是不是以流交付，由迭代空间端口的类型与 `LOOP` 的形式读出（结构上看得见，不另存标志，原则 2.3）。
 - **流是普通的数据边**：连着 `T..` 输出的边与别的数据边同一种，区别只在执行（值逐个到来）。消费者的第 k 轮读第 k 个位置，就是对生产者第 k 轮的值的依赖，与数组按下标取第 k 个相同；生产者的第 k+1 轮要等第 k 个位置被消费，这就是背压（`docs/design/release/reference/streams.cn.md` 第 8 节）。
 - **可以带状态**：`loop acc = 0 for x in xs->stream do acc + x` 交出前缀和的流；状态只在轮间传递，`n` 轮 `n` 项。
 
@@ -135,14 +135,14 @@
 
 - **键区域**：新增区域种类 `EachKey`（`GCRegionKind` 取 9，视图 `RegionKind` 取 7），属于 `EACH`；形参是这一份元素（按模式拆好的名字），结果是键。几条序列关联时（元组加 `by`），每条序列一个键区域，`index` 是第几条（与 `Arm` 的 `index` 同用法）。
 - **体区域的形参**：键，然后每条序列一个子流端口（类型 `E_i..`，按原来的先后）。模式里除键以外的名字是子流上的投影：前端在体里建成 `loop for e in sub do e.field` 一类没有状态的 `loop`（迭代空间是子流，以流交付；融合遍会消掉），所以 `each for (u, amount) in events by u` 的体里 `amount: int..`。
-- **一组一轮**：体的值就是这一组的值。各组的值怎样汇成 `each … by` 的值（体的值不是流时、是流时）见第 8 节待定 Q6；汇合方式仍是 `Collect`，由有没有键区域区分，不加 `EachJoin` 的值。
+- **一组一轮**：体的值就是这一组的值。各组的值怎样汇成 `each … by` 的值（体的值不是流时、是流时）见第 8 节 Q6；汇合方式仍是 `Collect`，由有没有键区域区分，不加 `EachJoin` 的值。
 - `by` 只跟 `each`（原则 5.4）；`loop` 写 `by` 是编译错误 `ByOnlyWithEach`。
 
 ### 1.6 良构与编码
 
 提交检查（`docs/design/release/graph-model/model.cn.md` 第 9 节）加三条，在现有检查的同一处实现（提交的校验入口 `src/kernel/runtime/graph.cpp` 的 `validateRuntimeGraphPayloadImpl`；第 2 周"五套校验合成一个入口"的车道若先合，就加在合成后的入口）：
 
-1. `LOOP`/`EACH` 的值类型与迭代空间一致：值类型是流，当且仅当迭代空间的类型是流、迭代空间是缺上界的区间对，或 `LOOP` 是 `while` 形式（元组迭代空间按待定 Q5 的结论）；元素类型是收集的值的类型（`LOOP` 有状态时是状态类型）。体区域结果是 `void` 的节点值类型是 `void`。
+1. `LOOP`/`EACH` 的值类型与迭代空间一致：值类型是流，当且仅当迭代空间的类型是流、迭代空间是缺上界的区间对，或 `LOOP` 是 `while` 形式（元组迭代空间按 Q5 的结论）；元素类型是收集的值的类型（`LOOP` 有状态时是状态类型）。体区域结果是 `void` 的节点值类型是 `void`。
 2. 流类型的值不作数组、映射、集合的元素，不作 `BIND` 绑定的实参（捕获），只出现在第 3 节"能放流的位置"。
 3. `EachKey` 区域只属于 `EACH`，个数等于迭代空间的序列数，结果类型在几条序列之间相同。
 
@@ -153,7 +153,7 @@
 - 没有 `yield` 语句，也没有生成器语法：`retStmt` 只剩 `return`，`yield` 是普通的名字（`docs/design/release/reference/lexical.cn.md`）。流由重复产生，生成器写成 `loop`（`let nats = loop i = 0 while true do i + 1`）。
 - **交付方式在建图时定**：前端按迭代空间的静态类型与循环的形式（1.1）给 `LOOP`/`EACH` 定值类型——`T..` 或数组；体的值是 `void` 时值是 `void`。元素类型：`LOOP` 有状态时是状态的类型（几个状态时是元组），没有状态时是体的类型；`EACH` 是体的类型。
 - **惰性处理数组**写 `->stream`：迭代空间上的 `xs->stream` 是装入节点（第 3 节），于是重复以流交付；`->collect` 把有限的流收成数组。
-- **交出流的函数**：头部写流类型，函数体的值是流（通常就是一个以流交付的重复）：`func nat() => int.. { loop i = 0 while true do i + 1 }`。它是普通函数，见 2.4 与第 8 节待定 Q3。
+- **交出流的函数**：头部写流类型，函数体的值是流（通常就是一个以流交付的重复）：`func nat() => int.. { loop i = 0 while true do i + 1 }`。它是普通函数，见 2.4 与第 8 节 Q3。
 - `return` 在任何位置都与别处同义（原则 3.9：给出它所在的块的值，不从更外层退出；第 8 节 D5）。
 - `by` 写在 `loop` 上：`ByOnlyWithEach`。`each arrived for …` 的解析在 S3。
 
@@ -192,7 +192,7 @@ nvm 是参考实现，先做；其余后端见 2.10。
 ### 2.4 外层遇到以流交付的构造
 
 - 外层的走法走到以流交付的 `LOOP`/`EACH` 时不执行它：从 `begin` 直接跳到 `position`，在节点的槽里放一份 `RegionStream` 配方。计划为每个这样的构造预先算好"捕获的槽位"：构造里（含嵌套区域）的节点从构造外读到的全部数据输入的槽位（原则 3.1"循环作为一个整体用到循环体从外面读的所有值"）。拓扑序保证它们在 `position` 之前都已算好。
-- 交出流的函数是普通函数：`FUNC`/`CALL` 照常调用，函数体里以流交付的构造按上一条造配方，函数的值就是这份配方（与函数交出一个函数值相同），计划不为它设特例（第 8 节待定 Q3）。
+- 交出流的函数是普通函数：`FUNC`/`CALL` 照常调用，函数体里以流交付的构造按上一条造配方，函数的值就是这份配方（与函数交出一个函数值相同），计划不为它设特例（第 8 节 Q3）。
 - 配方持有它捕获的值：对按引用计数的原地更新而言，这是一次额外的持有——`exec_plan.cpp:920-955` 的 `packsItsInputs` 今天对返回步进闭包的 `FUNC` 这样算，改成对以流交付的 `LOOP`/`EACH` 这样算。
 
 ### 2.5 只有可自由安排的轮次可以先跑
@@ -209,7 +209,7 @@ nvm 是参考实现，先做；其余后端见 2.10。
 ### 2.7 效应在消费处
 
 - 生产者的效应发生在消费处：配方创建时什么都不做；消费者每次拉取驱动生产者，生产者这一轮里的写在那一刻发生。
-- 在图上：以流交付的构造在它所在的函数体里不是写，也不是所在区域出口的同步前驱（定义一个流不执行效应；第 8 节待定 Q2）；消费者节点（迭代空间是流的 `LOOP`/`EACH`）按流类型上的资源算作对那些资源的访问，在函数体里与别的效应按书写顺序排（原则 3.3）。
+- 在图上：以流交付的构造在它所在的函数体里不是写，也不是所在区域出口的同步前驱（定义一个流不执行效应；第 8 节 Q2）；消费者节点（迭代空间是流的 `LOOP`/`EACH`）按流类型上的资源算作对那些资源的访问，在函数体里与别的效应按书写顺序排（原则 3.3）。
 - 流类型上的资源（`T.. uses fs`）由"资源纳入类型"车道给 `StreamType` 加上（第 7 节 S5）。在那之前的过渡：消费者按写"全局"资源对待（原则 3.3"没写资源的原生算子按写全局对待，最多少优化，不会算错"），生产者的效应不记在定义处。
 
 ### 2.8 故障
@@ -228,8 +228,8 @@ nvm 是参考实现，先做；其余后端见 2.10。
 
 - **以流交付的 `EACH`**（迭代空间是流或没有终点的范围）：nvm 上逐轮顺序执行。拉第 k 个位置时从迭代空间取第 k 个元素、跑第 k 轮、交出它的值（写了 `if` 时条件不成立的轮跳过、接着跑下一轮）；迭代空间完了就 `End`。按位置与 `each arrived` 在 nvm 上都交出下标顺序，后者是 `each arrived` 的一个合法结果（`docs/design/release/reference/repetition.cn.md` 第 6.2 节）。按位置交出流时各轮可以先跑、放进按轮次编号的槽位，那是 prl 驻留执行的事（`docs/design/release/reference/streams.cn.md` 第 3 节末段），条件同 2.5。
 - **迭代空间是流、体的值是 `void` 的 `EACH`**：为效应遍历，nvm 上逐个拉取、逐轮顺序执行。
-- **对流取 `->first`**：只拉第一个位置，生产者只推进到第一个命中的那一轮，命中即停由按需推进给出，不需要专门的汇合方式（第 8 节待定 Q8）。
-- **`each … by`**：活动里有路由与各键的队列。拉取时：先恢复有输入可读的组活动（每组一个走法与帧，帧是 `EACH` 活动帧的拷贝再绑上这一组的键与子流），交出就返回；某一组的子流读空了（`Pending`）就记为等待；所有组都在等，就从源头拉一个元素、算键（运行键区域）、放进这个键的队列（新键开一组）；源头 `End`，各队列关上、把等待的组跑完。各组的值怎样汇合按待定 Q6 的结论。几条序列关联（co-group）：各源轮流拉，键区域按 `index` 选；某一边没有这个键时它的子流为空。
+- **对流取 `->first`**：只拉第一个位置，生产者只推进到第一个命中的那一轮，命中即停由按需推进给出，不需要专门的汇合方式（第 8 节 Q8）。
+- **`each … by`**：活动里有路由与各键的队列。拉取时：先恢复有输入可读的组活动（每组一个走法与帧，帧是 `EACH` 活动帧的拷贝再绑上这一组的键与子流），交出就返回；某一组的子流读空了（`Pending`）就记为等待；所有组都在等，就从源头拉一个元素、算键（运行键区域）、放进这个键的队列（新键开一组）；源头 `End`，各队列关上、把等待的组跑完。各组的值怎样汇合按 Q6 的结论。几条序列关联（co-group）：各源轮流拉，键区域按 `index` 选；某一边没有这个键时它的子流为空。
 - 子流的"读空就暂停"是走法的第二种暂停：组的走法停在消费子流的那个 `LOOP` 的判定位置，返回 `Blocked`，下次从同一位置再判定（2.3 的 `run` 已经留了这个回答）。
 
 ### 2.10 其他后端
@@ -303,7 +303,7 @@ nvm 是参考实现，先做；其余后端见 2.10。
 **S3 删的**
 
 - `src/compile/src/gct/builder_expr.cpp:1909-1945` 里几个 `for` 子句物化 `zip` 的一段，解析器的 `eachFor (',' eachFor)*` 一并删（`src/parse/src/syntax/parser_expr.cpp:1668-1690`；第 8 节 D8）。
-- `find`、`race` 的文法与建图：`src/parse/src/syntax/parser_expr.cpp:97` 的 `find`/`race` 两词、`src/parse/src/ast/builder_expr.cpp:1607-1608` 与 `RepetitionForm::Find`/`Race`、`builder_control.cpp:2543-2621` 里它们的建法；`EachJoin::First`/`Fastest`（`graph.h:404-456`）与执行计划的同名汇合按待定 Q8 的结论处理；今天用 `find`/`race` 写的库函数与用例改成对 `each` 的序列取 `->first`。
+- `find`、`race` 的文法与建图：`src/parse/src/syntax/parser_expr.cpp:97` 的 `find`/`race` 两词、`src/parse/src/ast/builder_expr.cpp:1607-1608` 与 `RepetitionForm::Find`/`Race`、`builder_control.cpp:2543-2621` 里它们的建法；`EachJoin::First`/`Fastest`（`graph.h:404-456`）与执行计划的同名汇合按 Q8 的结论处理；今天用 `find`/`race` 写的库函数与用例改成对 `each` 的序列取 `->first`。
 
 **文档**：0.10 列的文档随各步改；`docs/design/io-concurrency-streams/plan.cn.md` 归档。
 
@@ -338,7 +338,7 @@ nvm 是参考实现，先做；其余后端见 2.10。
 - 图（①）：删 0.11 的局部资源端口；`LOOP`/`EACH` 的序列输出按迭代空间以数组或流交付（1.1），缺上界的区间对作迭代空间；良构 1.6 的前两条；编码与哈希去掉 `localPort`。改：`graph.h`、`graph_view.h`、`node_kind_table.h`、`draft*.cpp`、`graph_encode.cpp`、`graph.cpp`、`loop.h`、`canonical.cpp`、`block_form.cpp`。不碰 `stored_kinds.h`（`EachKey` 在 S7 才加）。
 - 前端（③）：1.7 全部（删 `yield` 文法与生成器状态机、按迭代空间定交付与值类型）；`for x in s` 建成普通 `for` 循环；`LOOP` 遍历 `Range` 值按下标；类型第 3 节除资源以外的全部（流不再是函数、装入节点 `stream`、`StreamInValuePosition`、重载排序、捕获与部分应用）。改：`token_kinds.def`、`parser.cpp`、`parser_expr.cpp`、`ast/builder.cpp`、`gct/builder_func.cpp`、`gct/builder_expr.cpp`、`gir/builder_control.cpp`、`builder_call.cpp`、`captures.cpp`、`stream.{h,cpp}`、`func.cpp`、`typevar.cpp`、`builder_generics.cpp`、诊断四件。
 - 执行（②）：2.1–2.4、2.6、2.8 前两条（按今天的故障机制）；消费者一侧进 `loop_frame.h`；nvm 在以流交付的构造一轮结束处交出（`Delivered`）；fvm 外层造配方、生产者走参考恢复；prl 同；jit 不编含流的图。`EACH` 只做迭代空间是数组或范围的那些（以流交付的 `EACH` 在 S3）。改：`src/kernel/core/rtdata/stream.{h,cpp}`（新）、`src/stdlib/std/exec/stream_runtime.{h,cpp}`、`exec_plan.{h,cpp}`（以流交付的构造的标志、捕获槽位、游标槽）、`loop_frame.h`、`nodevm.{h,cpp}`、`fvm/compile.cpp` 与对应的指令处理、`prl/taskflow.cpp`、`fvm/jit` 的不编条件。
-- 库（④）：`stream.cml` 重写成以流交付的 `loop`：`unfold`、`empty`、`iterate`（`x0, f(x0), …`，含初值）、`repeat`（新）、`stream`（`from_array` 改名，签名 `stream::<T>(xs: T[]) => T..`，另有 `Range` 一个重载；声明为核心算子 `std:op/stream`，不用 `loop` 写）、`map`、`filter`（先用没有状态的 `loop` 写：`loop for x in s do f(x)`、`loop for x in s if p(x) do x`；改成 `each` 的一份定义归序列函数库那一项）、`take`、`scan`、`chunks`、`collect`、`last`（待定 Q4）；删 `advance`、`next_where`、`pull_chunk`、`from_array`、`zip`（`zip` 在 S3 用元组迭代空间回来）。模块仍叫 `stream`，并入 prelude 是序列函数库那一项的事。
+- 库（④）：`stream.cml` 重写成以流交付的 `loop`：`unfold`、`empty`、`iterate`（`x0, f(x0), …`，含初值）、`repeat`（新）、`stream`（`from_array` 改名，签名 `stream::<T>(xs: T[]) => T..`，另有 `Range` 一个重载；声明为核心算子 `std:op/stream`，不用 `loop` 写）、`map`、`filter`（先用没有状态的 `loop` 写：`loop for x in s do f(x)`、`loop for x in s if p(x) do x`；改成 `each` 的一份定义归序列函数库那一项）、`take`、`scan`、`chunks`、`collect`、`last`（Q4）；删 `advance`、`next_where`、`pull_chunk`、`from_array`、`zip`（`zip` 在 S3 用元组迭代空间回来）。模块仍叫 `stream`，并入 prelude 是序列函数库那一项的事。
 - 删：第 5 节"S2 随换编码删的"全部。
 - **今天用例的处理原则**：`generators_*`、`yield_*` 以及别处用 `yield` 写的用例，验行为的照新写法改成以流交付的 `loop`（输出不变，用例名可留），验 `yield` 编码或 `yield` 专有规则（头部、语句位置、交给哪个构造、`yield` 之后的语句）的删；钉步进函数编码的按第 5 节。不在本页逐个列，交回说明里逐个写去向。
 - 验收用例（`test/cases/compile/stream/`，后端 nvm、fvm、prl、jit 各跑一遍）：
@@ -382,7 +382,7 @@ nvm 是参考实现，先做；其余后端见 2.10。
 
 ### S7　`each … by` 与 `segments`（第 2 周末至第 3 周初，区③②④）
 
-- 内容：1.5、2.9 第四、五条；解析器（`by name`、`by name = expr`、元组加 `by`）、`EachKey` 区域、路由执行、各组的值按待定 Q6 的结论汇合；库 `segments`（带状态的 `loop`：相邻且键相同的收成一段，交出 `(键, 数组)`）。
+- 内容：1.5、2.9 第四、五条；解析器（`by name`、`by name = expr`、元组加 `by`）、`EachKey` 区域、路由执行、各组的值按 Q6 的结论汇合；库 `segments`（带状态的 `loop`：相邻且键相同的收成一段，交出 `(键, 数组)`）。
 - 验收：`by_running_total`（有限输入，每组的体在金额子流上做 `loop` 累计）、`by_values`（体的值不是流时各组的值，按 Q6 的结论断言）、`by_infinite`（无限流上按键累计取前 10 个结果）、`cogroup`（订单与付款按键关联，一边缺键时子流为空）、`by_errors`（`ByOnlyWithEach`、`ByKeyNotInPattern`、`ByKeyReadsOutsidePattern`、`CoGroupKeyNotShared`）、`segments_window`。
 - 依赖：S3（元组空间）；待定 Q6 定下之后开工。
 
@@ -420,7 +420,7 @@ nvm 是参考实现，先做；其余后端见 2.10。
 - **D7 融合用图内核原语 `graph::fuse` 加 Camel 写的驱动。** 与 `inline`、`outline` 同类。不放行"先写 C++ 遍"的退路：原语赶不上，序列函数库就等它，不先合一份 C++ 遍再改写。
 - **D8 删逗号写法 `each for x in xs, y in ys`。** 配对一律写元组迭代空间；同一件事两种写法是两条规则。语言参考随 S3 改。
 - **D9 没有终点的范围可以进入流的位置。** 范围与数组一样是算好的值，遍历它不执行计算、没有效应，没有终点就是一条无尽的流；作迭代空间时重复以流交付。
-- **D10 以流交付的 `EACH` 在 nvm 上逐轮顺序执行。** 每一轮交出一个值，按位置与 `each arrived` 在 nvm 上都交出下标顺序（后者的一个合法结果），不设轮转窗口；只写进 nvm 的说明，不进原则。`merge` 的交错按待定 Q7。
+- **D10 以流交付的 `EACH` 在 nvm 上逐轮顺序执行。** 每一轮交出一个值，按位置与 `each arrived` 在 nvm 上都交出下标顺序（后者的一个合法结果），不设轮转窗口；只写进 nvm 的说明，不进原则。`merge` 的交错按 Q7。
 - **D11 区①先后。** S2 的区①部分（删 `Local` 端口组与 `localPort`、序列输出的交付、良构两条、编码与哈希）先单独合一小枝，`core-edges`、`core-node-kinds`、校验合一接在它后面；S2 其余部分不等它们。
 - **补充：`ticks` 与逐行读不要原生来源。** `time::ticks` 与 `fs` 的逐行读都写成只有 `while` 的 `loop`；运行时只有 `RegionStream` 与 `SequenceStream` 两种形态（2.1）。
 - **补充：穿过流求导在 0.3.0 做。** 原则 5.4 末条是已定的设计，不是倾向。做法是求导之前先融合，融合掉的流就是循环（S4 已加用例与判据）。
@@ -436,15 +436,15 @@ nvm 是参考实现，先做；其余后端见 2.10。
 - **R7 求导与导出只认融合掉的流。** 0.3.0 里自动微分、`std::cpp`、onnx、tiles 只认融合掉的流（求导经 S4 先融合）；融不掉的构造拒绝并点名。
 - **R8 文档与代码的两处说法差异已定**：出口 `GATE` 欠写按代码（普通输入），改文档；`atomic` 的图表示按代码（`Atomic` 区域作 `EACH` 的体），与"`EACH` 的属性"等价。施工车道照代码现状接，不改这两处实现。
 
-### 待决策者定
+### 流语义细则的裁定
 
-- **Q1** `loop` 的值从最终状态改成各轮之后状态的序列（数组交付那一半）、`while` 形式的 `loop` 改成交出流、库与全部用例迁移到 `fold`/`->last`，归哪一张卡？推荐单列"重复的值"一卡（区③④⑩），先于 S2 合并，S2 只在它给出的序列输出上加流交付。
-- **Q2** 体里有写、以流交付、值又没人消费的重复执行不执行？推荐不执行：效应记在流类型上、在消费处发生（`docs/design/release/reference/streams.cn.md` 第 4 节），`docs/design/release/repetition/values.cn.md` 3.6 的"同步前驱"一条只对以数组交付与值为 `void` 的重复成立，在那里补一句，并对这种定义了却没被消费的流给一条警告。
-- **Q3** 交出流的函数是不是普通函数——调用时照常执行函数体，体里以流交付的构造以外的效应在调用时发生？推荐是：流由重复产生，函数只是把它交出来，不设"调用不执行、造配方"的特例（2.4 按此写），`docs/design/release/internals/streams.cn.md` 第 5 节"出口为流的函数的直接调用也不调用"一句随之改。
-- **Q4** `->last` 不能只用 `loop` 写成（`loop` 的值是序列，取最后一项又要 `last`），`fold`、`collect` 又建在它上面，怎么提供？推荐 `last` 与 `stream` 一样声明为核心算子：数组取末项，流拉到 `End`、只留最后一个。
-- **Q5** 元组迭代空间里有一个分量以流交付、其余是数组时交出什么？推荐任一分量是流或没有终点的范围就交出流，因为按短的结束要逐个拉取那条流。
-- **Q6** `each … by` 一组一轮，各组的值怎样汇成它的值？推荐：体的值不是流时按键收成映射 `Map<K, V>`（键按首次出现的先后插入）；体的值是流时（在子流上做 `loop` 累计）各组的流按到达交错成一条流。
-- **Q7** `merge` 怎样写：几条流不能装进数组作迭代空间（流不进容器），元组迭代空间又是 zip，`docs/design/release/repetition/values.cn.md` 第 5 节"对几条流的 `each arrived`"写不出来。推荐 `merge` 声明为由运行时按到达交错几个活动的库函数（nvm 上轮转、无限流上公平），文档改成这样说。
-- **Q8** `find`、`race` 去掉之后，`EachJoin::First`/`Fastest` 与执行计划的同名汇合留不留？推荐图上的 `EachJoin` 只留 `Collect`、`Keep` 并加 `Arrived`；执行计划在 `EACH` 唯一的读者是 `first` 时自己选按下标取首或按完成取首（`docs/design/release/repetition/values.cn.md` 第 6 节"这是实现"），不进图。
-- **Q9** 递归地交出流（如树的中序遍历）不用 `yield` 怎么写？推荐库里加一个把几条流首尾相接的 `concat`（按顺序拉完一条再拉下一条），S2 的库清单带上它。
-- **Q10** `docs/design/release/reference/repetition.cn.md` 第 3 节仍列出逗号写法 `each for x in xs, y in ys`（长度不等是故障）与文法 `eachBy : 'by' ('arrival' | keyExpr)`，第 6.2 节说 `arrival` 只在 `by` 后面有这个意思，与 D8 和 `each arrived for …` 不一致。推荐以 D8 与 `each arrived` 为准，参考页随 S3 改。
+- **Q1 归属**：单列"重复的值"一卡（区③④⑩）：`loop` 的值改成各轮之后状态的序列、`while` 形式的 `loop` 交出流、库与用例迁到 `fold`/`->last`；它先于 S2 合并，S2 只在它给出的序列输出上加流交付。
+- **Q2 以流交付、没人消费的重复**：不执行。效应属于还没执行的计算、在消费处发生（`docs/design/release/reference/streams.cn.md` 第 4 节）；`docs/design/release/repetition/values.cn.md` 3.6"同步前驱"一条只对以数组交付与值为 `void` 的重复成立，那里补一句。对"定义了却没被消费的带效应的流"给不给警告，与"带效应的流被消费两次"一起待负责人定。
+- **Q3 交出流的函数**：是普通函数，调用时照常执行函数体；流由体里以流交付的重复产生，函数只是把它交出来，不设"调用不执行、造配方"的特例。`docs/design/release/internals/streams.cn.md` 第 5 节那一句随之改。
+- **Q4 `last`**：与 `stream` 一样是核心算子：数组取末项，流拉到 `End`、只留最后一个；`fold`、`collect` 建在它上面。
+- **Q5 元组迭代空间**：任一分量是流或没有终点的范围，就交出流。
+- **Q6 `each … by` 各组的值**：待负责人定。推荐：体的值不是流时按键收成映射 `Map<K, V>`（键按首次出现的先后插入）；体在子流上累计、值是流时，各组的流按到达交错成一条流。S7 等它定了再开工。
+- **Q7 `merge`**：库函数，由运行时按到达交错几个活动（nvm 上轮转、无限流上公平）；`docs/design/release/repetition/values.cn.md` 第 5 节那句改成这样说。
+- **Q8 `EachJoin`**：图上只留 `Collect`、`Keep`，加 `Arrived`；`EACH` 唯一的读者是 `first` 时，由执行计划自己选按下标取首或按完成取首，不进图。
+- **Q9 递归地交出流**：待负责人定。推荐库里加 `concat`（几条流首尾相接，拉完一条再拉下一条），树的中序遍历写成对左子树、根、右子树三条流的 `concat`。
+- **Q10 参考页**：以 D8 与 `each arrived for …` 为准，`docs/design/release/reference/repetition.cn.md` 第 3、6.2 节随 S3 改（去掉逗号写法与 `by arrival`）。
