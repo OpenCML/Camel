@@ -652,3 +652,8 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 1. `C-1210-554` 负轴统一（→ 2 依赖它） 2. `C-1210-555` softmax 轴 3. `C-1210-557` 注释里 308 处空协议写法 4. `C-1210-558` 诊断正文里的派工编号 5. `C-1210-562-stale-half-width-uris` 期望过期 6. `C-1210-596` `guard-count` 统一打印 7. `C-1210-566-dispatch-value` 分派值不值（`taskflow.cpp:1971-2008`） 8. `C-1210-720`–`727` 八条旧枝对应的卡（`bind-call-param` / `builtin-uri-protocol` / `clock-stream` / `cml-kind-sentinel` / `gate-doc-pass-forms` / `vjp-parity` / `counter-assertions` / 拼写对齐）
 
 **判**：前七条是“有主、有枝、落后 >100 笔”的，换底成本与收益要一起看 —— 换底后一次只接一件事，别把八条塞给一条车道。八条旧枝对应的卡**先不换底**：它们的枝都在 `lane/` 下、落后 100–350 笔，闸开时再按“最近一笔最值”排序。
+## `D-1207-687`：S2a 的删除依据两边其实一致（旧规格 vs 现行规格）
+
+车道交回时引“spec §5 的删除清单里没有 Local 端口这一项”，据此说口径要定；决策者裁：**现行规格**（`internal/work/release-0-3-0/streams-core-spec.cn.md`，`c52f1cd64e` 起）**§0.11** 列出局部资源端口的全部位置，**§5 第 297 行**就是删除项（端口组、草稿与冻结图上的端口、算子名、`validateRuntimeLocalPorts`、读者、测试遍与计划条目、用例），**§7 第 338 行**也写着删 0.11 ⇒ **删得对，不补行**；车道手里是**旧版规格**。
+
+⇒ 记一条口径：**车道引规格条款时，先核手里那份是不是现行版**（同一个文件在 `internal/work/` 里会随事项前进而改），否则“文档与施工不一致”会是假的不一致 —— 与“卡片引的 `file:line` 会过期”“读数是旧尖量的”是同一族错误。
