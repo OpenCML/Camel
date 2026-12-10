@@ -5361,7 +5361,7 @@ f1971537853d0055 ok test/cases/trans/cpp/main_io.cml
 422cca13b60751f6 ok test/cases/trans/cpp/math_min_max_int.cml
 e41f96c68ea4e5ce ok test/cases/trans/cpp/math_sqrt_domain.cml
 7ebe01218e5b2b8b ok test/cases/trans/cpp/mean_axis_elements.cml
-5fa3de22a4fe7301 ok test/cases/trans/cpp/mean_axis_rank.cml
+0d9dfcc37585f448 ok test/cases/trans/cpp/mean_axis_rank.cml
 f6d6f3773a8035fe ok test/cases/trans/cpp/mean_empty.cml
 2a7628649e8437d4 ok test/cases/trans/cpp/mean_rank.cml
 b870b33fc7f236be ok test/cases/trans/cpp/named_structs.cml

@@ -1219,12 +1219,21 @@ Array<T> sumAxis(
 /// principles; camel/core/math/mean.h), not a lost average -- a program that wants a floating mean
 /// writes `float(xs)` first. So the answer keeps the element type, as the whole form's does.
 ///
-/// A lane with no element is not refused here: the interpreter does not refuse it either, it
-/// divides `0.0` by `0.0` and answers the canonical NaN -- one per lane, so a `f32[2, 0]` reduced
-/// on axis 1 answers `[nan, nan]`. That NaN is the arithmetic's, not a diagnostic's.
+/// A lane with no element has no mean: `mean` has no unit element, so the reduction is
+/// `InvalidArgument` ("a reduction over no elements") at `empty`, raised before the walk reads a
+/// lane -- the interpreter's own fault, sentence and position (`tensor/kernels/reduce.cpp`,
+/// `ReduceOp::Mean` with `split.extent == 0`). One program answers one way on every back end
+/// (design principles 3.9), so a `f32[2, 0]` reduced on axis 1 is that fault and not a NaN: a
+/// NaN is what dividing nothing by nothing would give, and there is nothing to divide.
 template <typename T>
 Array<T> meanAxis(
-    const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &negative, const Site &invalid) {
+    const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &negative, const Site &invalid,
+    const Site &empty) {
+    const auto rank = static_cast<int64_t>(xs.rank());
+    if (axisArg >= 0 && rank >= 1 && axisArg < rank &&
+        xs.extent(static_cast<std::size_t>(axisArg)) == 0) [[unlikely]] {
+        fault(empty);
+    }
     return axisReduce<T, T>(
         xs,
         axisArg,

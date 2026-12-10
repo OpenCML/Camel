@@ -9,9 +9,11 @@
  * principles 5.4): `2.6666667` for an `f32[3]` of [1.0, 5.0, 2.0], a value of no dimension whose
  * `shape` is `[]`, and `[2.6666667]` when the dimension is kept.
  *
- * A lane with no element is not refused: the interpreter divides 0.0 by 0.0 and answers the canonical
- * NaN, one per lane, so an `f32[2, 0]` reduced on axis 1 answers `[nan, nan]`. The readings are the
- * lines below; `agree_with_fvm` compares them with std::fvm byte for byte.
+ * A lane with no element has no mean: `mean` has no unit element, so `f32[2, 0]` reduced on axis 1
+ * is the interpreter's `InvalidArgument`, "a reduction over no elements", reported at the call on
+ * line 32 -- not a NaN, and not a different answer on the other back end (design principles 3.9).
+ * The six readings above are the lines below; `agree_with_fvm` compares the program with std::fvm
+ * byte for byte, fault included.
  */
 import { mean, reshape, shape } from tensor
 

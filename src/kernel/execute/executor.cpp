@@ -233,62 +233,15 @@ std::optional<operator_t> ExecutorManager::find(const std::string &uri) const {
         }
         return op;
     };
-    bool coreProtocolMissed = false;
     {
         std::shared_lock lock(loadedExecutorsMutex);
         auto itExec = loadedExecutors.find(protocol);
         if (itExec != loadedExecutors.end()) {
-            if (auto op = itExec->second->find(uri.substr(pos + 1))) {
-                return traced(op);
-            }
-            // The core's operators are answered on the protocol the core takes, and their
-            // executor is the built-in one, which is registered under the empty name a core URI
-            // was written with: `std` is one module name, and its operators are filed in two
-            // places by kind (`std:op/…` in the built-in executor, `std:cxx::…` in the std
-            // library's), so a name the first does not answer is asked of the second here rather
-            // than spelled a second way at the call site.
-            if (protocol == camel::core::kCoreOperatorProtocol) {
-                if (auto itCore = loadedExecutors.find(""); itCore != loadedExecutors.end()) {
-                    return traced(itCore->second->find(uri.substr(pos + 1)));
-                }
-                // The built-in executor is loaded on first use like a module's, and the prelude's
-                // declarations are read while the module that owns it is still loading: it is not
-                // there to ask yet. The load below asks it; a name it does not answer is still
-                // "no operator", not "an operator nobody had to implement".
-                coreProtocolMissed = true;
-            } else {
-                return std::nullopt;
-            }
+            // One protocol, one table: a name this executor does not answer is not an operator of
+            // its protocol, and there is no second name to ask (a core URI has one spelling, design
+            // principles 5.1).
+            return traced(itExec->second->find(uri.substr(pos + 1)));
         }
-    }
-    if (coreProtocolMissed) {
-        static std::mutex coreLoadMutex;
-        std::lock_guard loadLock(coreLoadMutex);
-        {
-            std::shared_lock lock(loadedExecutorsMutex);
-            if (auto itCore = loadedExecutors.find(""); itCore != loadedExecutors.end()) {
-                return traced(itCore->second->find(uri.substr(pos + 1)));
-            }
-        }
-        if (!factoryRegistered("")) {
-            return std::nullopt;
-        }
-        // The built-in executor is the core's own: its factory is registered when the module that
-        // owns it loads, and that load is under way while the prelude's declarations are read, so
-        // asking the module to import rather than building the executor from the factory would
-        // answer "already loading" and leave every core URI unimplemented. Build it here.
-        std::unique_lock coreLock(loadedExecutorsMutex);
-        if (auto itCore = loadedExecutors.find(""); itCore != loadedExecutors.end()) {
-            return traced(itCore->second->find(uri.substr(pos + 1)));
-        }
-        auto itCoreFact = executorFactories.find("");
-        if (itCoreFact == executorFactories.end()) {
-            return std::nullopt;
-        }
-        auto itCore = loadedExecutors.emplace("", itCoreFact->second()).first;
-        itCore->second->setProtocol("");
-        installPassKernels(*itCore->second, "");
-        return traced(itCore->second->find(uri.substr(pos + 1)));
     }
     if (!factoryRegistered(protocol)) {
         // An operator of a module the program has not imported: the global `exit` is implemented in
