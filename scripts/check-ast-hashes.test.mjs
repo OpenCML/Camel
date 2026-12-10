@@ -160,6 +160,45 @@ try {
         const none = run(dir, {}, ['--changed'])
         check('nothing given: the default chain answers', none.code === 0 && stateOf(none.out)?.baseHow === 'fallback', `${none.code} ${none.out}`)
     }
+    // 7. the record is in the diff and lost a row: the file still in the tree is missing (exit 1), the
+    // file deleted with its row is a deletion (exit 0). No `.cml` is in the diff in the first case, so
+    // no parser is needed.
+    {
+        const golden = 'test/plans/feat/parse/golden/ast_hashes.txt'
+        const rows = ['0123456789abcdef ok test/cases/keep.cml', 'fedcba9876543210 ok test/cases/drop.cml']
+        const build = (deleteFile) => {
+            const { dir } = repo()
+            fs.mkdirSync(path.join(dir, 'test/cases'), { recursive: true })
+            fs.mkdirSync(path.dirname(path.join(dir, golden)), { recursive: true })
+            fs.writeFileSync(path.join(dir, 'test/cases/keep.cml'), 'let a = 1\n')
+            fs.writeFileSync(path.join(dir, 'test/cases/drop.cml'), 'let b = 2\n')
+            fs.writeFileSync(path.join(dir, golden), rows.join('\n') + '\n')
+            git(dir, 'add', '-A')
+            git(dir, 'commit', '-q', '-m', 'record')
+            const recordBase = git(dir, 'rev-parse', 'HEAD')
+            fs.writeFileSync(path.join(dir, golden), rows[0] + '\n')
+            if (deleteFile) fs.rmSync(path.join(dir, 'test/cases/drop.cml'))
+            git(dir, 'add', '-A')
+            git(dir, 'commit', '-q', '-m', 'lose a row')
+            return { dir, recordBase }
+        }
+        const lost = build(false)
+        const r1 = run(lost.dir, {}, ['--base', lost.recordBase])
+        const s1 = stateOf(r1.out)
+        check(
+            'record lost a row, file still in the tree: missing, exit 1',
+            r1.code === 1 && s1?.status === 'stale' && s1.missing === 1 && s1.stale === 1 && r1.out.includes('test/cases/drop.cml'),
+            `${r1.code} ${r1.out}`,
+        )
+        const deleted = build(true)
+        const r2 = run(deleted.dir, {}, ['--base', deleted.recordBase])
+        const s2 = stateOf(r2.out)
+        check(
+            'record lost a row and the file is deleted too: a deletion, not reported, exit 0',
+            r2.code === 0 && s2?.status === 'ok' && s2.stale === 0,
+            `${r2.code} ${r2.out}`,
+        )
+    }
 } finally {
     for (const dir of made) fs.rmSync(dir, { recursive: true, force: true })
 }
