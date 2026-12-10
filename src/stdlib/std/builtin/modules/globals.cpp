@@ -374,17 +374,25 @@ struct StaticSliceRange {
 
 /// The value a slice bound's word states, when the compiler knows it: `std::nullopt` for a bound
 /// whose value only the run knows, and a null `std::optional` for the null the lowering writes
-/// where the program left the bound out.
-std::optional<std::optional<int64_t>> staticSliceBound(static_args_t statics, size_t index) {
-    if (statics.size() <= index || !statics[index].value.has_value()) {
+/// where the program left the bound out. Whether a word is null is a question about its type
+/// first: the null slot is the zero slot (`camel/core/slot.h`), so a plain `int` word holding 0 is
+/// the position 0, and a bound the subscript left out is a `null` whose own type is `void`.
+std::optional<std::optional<int64_t>>
+staticSliceBound(const type_vec_t &norm, static_args_t statics, size_t index) {
+    if (statics.size() <= index || !statics[index].value.has_value() || norm.size() <= index) {
         return std::nullopt;
     }
-    const slot_t value = *statics[index].value;
-    if (isNullValue(value)) {
-        return std::optional<std::optional<int64_t>>(std::nullopt);
+    Type *type = norm[index];
+    if (type != nullptr && (type->code() == TypeCode::Void || asNullable(type) != nullptr)) {
+        const bool nullable = asNullable(type) != nullptr;
+        if (!nullable || isNullValue(*statics[index].value)) {
+            return std::optional<std::optional<int64_t>>(std::nullopt);
+        }
+        return std::optional<std::optional<int64_t>>(
+            std::optional<int64_t>(static_cast<int64_t>(nullablePayload(*statics[index].value))));
     }
     return std::optional<std::optional<int64_t>>(
-        std::optional<int64_t>(static_cast<int64_t>(value)));
+        std::optional<int64_t>(static_cast<int64_t>(*statics[index].value)));
 }
 
 std::optional<StaticSliceRange> staticSliceRange(
@@ -401,8 +409,8 @@ std::optional<StaticSliceRange> staticSliceRange(
     // A bound the program did not write arrives as null, and the rule names what an end left out
     // stands for -- the axis' own end on that side, by the step's direction. A bound whose value
     // only the run knows is not one this check can read.
-    const std::optional<std::optional<int64_t>> from = staticSliceBound(statics, 2);
-    const std::optional<std::optional<int64_t>> to   = staticSliceBound(statics, 3);
+    const std::optional<std::optional<int64_t>> from = staticSliceBound(norm, statics, 2);
+    const std::optional<std::optional<int64_t>> to   = staticSliceBound(norm, statics, 3);
     if (!from || !to) {
         return std::nullopt;
     }
@@ -583,13 +591,15 @@ std::optional<Type *> sliceResultType(const type_vec_t &norm, static_args_t stat
     return ArrayType::create(elem, extents);
 }
 
-/// Whether `type` is the port a slice bound takes: `int?`, or the plain `int` a value keeps when
-/// it enters the optional by being put into its form.
+/// Whether `type` is the port a slice bound takes: `int?`, the plain `int` a value keeps when it
+/// enters the optional by being put into its form, or `void` -- the type of the `null` a bound the
+/// subscript did not write is lowered to, which is the null of no type in particular and enters the
+/// port the same way the literal does (`entersImplicitly`).
 bool isSliceBoundType(Type *type) {
     if (type == nullptr) {
         return false;
     }
-    if (type->code() == TypeCode::Int64) {
+    if (type->code() == TypeCode::Int64 || type->code() == TypeCode::Void) {
         return true;
     }
     const TupleType *nullable = asNullable(type);

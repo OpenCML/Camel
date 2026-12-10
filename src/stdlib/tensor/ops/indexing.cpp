@@ -28,6 +28,7 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/slice.h"
+#include "camel/core/type/composite/tuple.h"
 
 #include <algorithm>
 #include <bit>
@@ -405,12 +406,11 @@ std::optional<IndexedInstance> sliceIndexing(const InferContext &ctx) {
         return std::nullopt;
     }
     // A bound is written unless the node's own word is null: the bounds are `int?`, and the one
-    // the source left out is the null of that type (`sliceRange` reads it as that side's own end),
-    // so the interval and the access below are the declaration's for a written bound and the
-    // walk's for a null one.
+    // the source left out is null (`sliceRange` reads it as that side's own end), so the interval
+    // and the access below are the declaration's for a written bound and the walk's for a null one.
     const bool wroteStart               = !ctx.isNull(2);
     const bool wroteEnd                 = !ctx.isNull(3);
-    const bool backwards  = *step < 0;
+    const bool backwards                = *step < 0;
     const std::optional<int64_t> extent = (*in)[*a];
 
     IndexBuilder b;
@@ -443,6 +443,12 @@ std::optional<IndexedInstance> sliceIndexing(const InferContext &ctx) {
             return unwritten;
         }
         const auto raw = ctx.constInt(index);
+        if (!raw && asNullable(ctx.type(index)) != nullptr) {
+            // A bound whose value only the run knows, in a port that is `int?`: the word is the
+            // optional's own box, not a number this instance can read (the kernel unboxes it and
+            // applies this same interval), so there is no instance to give.
+            return std::nullopt;
+        }
         if (raw && *raw < lowerValue) {
             return std::nullopt; // outside the interval: the fault the kernel raises
         }

@@ -49,7 +49,7 @@ constexpr std::array<WrittenOperation, 10> kWrittenOperations{{
 /// reduction's name with the axis and the flag in angle brackets -- `mean<axis, keepdims>(xs)` --
 /// so their laws are filed under `mean` at one operand, and the name inside the URI says neither
 /// ( a reduction over an axis has one name).
-const std::array<RuleKeyException, 15> kRuleKeyExceptions{{
+const std::array<RuleKeyException, 14> kRuleKeyExceptions{{
     {"std:op/idx_arr",
      "index_into",
      2,
@@ -71,6 +71,16 @@ const std::array<RuleKeyException, 15> kRuleKeyExceptions{{
      "`xs[positions]` is the same bracket form with an array of positions in its first word: it "
      "answers a copy of the value with the first dimension read at those positions, and it has no "
      "token either, so its rule is filed under the call `index_take(x, positions)`"},
+
+    {"std:op/slice_sub",
+     "slice",
+     5,
+     "the node every spelling of a slice builds: a subscript (`t[a..b]`, `t[range(a, b, s)]`, "
+     "`t[a..]`, `t[..b]`) and the function form (`slice(t, axis, start, end, step)`) are the same "
+     "five words -- the value, the axis, the two bounds and the step. A subscript is none of "
+     "`a <op> b`, `<op> a` or `f(a, b)`, and the call's own name takes one operand and the rest in "
+     "`<>`, so the node has no token a rule's left side could be written with; its rule is filed "
+     "under the call `slice(value, axis, start, end, step)`, the five words in the node's order"},
 
     {"std:op/slice_sub",
      "slice",

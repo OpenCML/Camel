@@ -997,13 +997,13 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
         const auto intConstant = [this](int64_t value) {
             return tree_->makeData(makeDataFromLiteral<int64_t>(value));
         };
-        // The value of `null` at a bound the subscript did not write: the null of the bound's own
-        // type, `int?` (`stdlib/prelude.cml`), and not the `null` of no type in particular -- the
-        // word is typed, and the readers that ask "was this bound left out" read the port
-        // (`coreSliceSubscriptResultType`, `sliceIndexing`).
-        const auto nullConstant = [this]() {
-            return tree_->makeData(Data::null(TupleType::nullable(Type::Int64())));
-        };
+        // The value of `null` at a bound the subscript did not write: the `null` literal's own
+        // value, the null of no type in particular, which enters the bound's nullable port (`int?`:
+        // `entersImplicitly`, `camel/core/type/composite/tuple.h`). A reader of the node tests the
+        // slot for the null and not the port's type, so the two spellings of "left out" -- this one
+        // and a declaration's default -- read the same (`sliceBound`, `sliceIndexing`,
+        // `boundLeftOut`).
+        const auto nullConstant = [this]() { return tree_->makeData(Data::null()); };
         // The operator of one dimension's node: the subscript's own operator, which is what a
         // diagnostic about any of the dimensions it wrote points at.
         const auto makeOperator = [&](const char *group) {
