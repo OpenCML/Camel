@@ -173,7 +173,7 @@
 
 ## C. 不改（核过，记录）
 
-- `camel_install_builtin()`、`camel_install_kernel_analysis()` 是空函数：按 D-1207-499 先建入口，内容随 S1 迁入，卡上有待办。
+- `camel_install_builtin()` 是空函数：按 D-1207-499 先建入口，内容随 S1 迁入，卡上有待办。`camel_install_kernel_analysis()` 不是空函数——它经 `detail::installKernelAnalysis()`（`src/kernel/runtime/install.cpp:45-54`）走 `registrations::kernel::installFactKinds()`，已装 6 个框架侧事实种类（`src/kernel/include/camel/registrations.kernel.generated.h:47` `factKindCount() == 6`、`:53-61`）。内核自己定义的那批种类仍在建 store 时才登记（`src/kernel/core/context/context.cpp:375`），`C-1210-794` 要把它们一并挪进安装入口。
 - `check-moved-entries` 只报告、exit 0（`4999744999`）：负责人 12-09 定的口径。
 - fvm 统计文件写不成的退出码来回两次（`006c97fbf2`→`d3c41fe55b`）：最终按 D-1207-497（观测不改变结果）定稿。
 - `time::timed` 的 C++ 翻译改由库函数体生成：随"计时是库函数"那项改的，行为正确；判据数 `rt::now()` 出现次数偏弱，不单独开卡。
