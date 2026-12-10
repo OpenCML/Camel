@@ -400,3 +400,18 @@ git merge-tree --write-tree <integration> <fsh-dev> 的树 == integration^{tree}
 2. **红了之后也不进表**：`179` 的红表里 `docs|tutorial` 一条也没有，因为整类被 fast 层排除在外。
 
 ⇒ 两件事是同一处缺口的两个面：**先是"改的时候没跑到"，后是"红了也不进表"**。`C-1210-799` 记的就是后一面；前一面靠"改一条 slow 层的期望时，除了自己的门，还要点名跑那一份计划"来补——**主动跑一次，比以后从卡表里发现便宜**。
+
+### 改源码做"临时对照"不能只放工作区——构建槽按提交还原（12-10，`790` 的正对照上量到的）
+
+想在一条枝上取"把这一处改回旧样子会怎样"的对照，顺手把源码改在工作区里就跑：**槽会把它丢掉**。原文：
+
+```
+[camel-remote] restoring /home/…/.slots/build-1 to 34c9c0d718…:
+  discarding 3 change(s): src/stdlib/std/exec/graph_runtime_support.cpp, test/cases/rewrite/, test/plans/feat/rewrite/
+```
+
+⇒ 那次构建**没有**那个临时改动，`provenance` 只写 `dirty: 2 files`（两个未跟踪目录），**读数看起来完全正常**——一条"旧判法绿了"的假读数。
+
+**唯一稳的形状**：把临时改动**做成一笔提交**，记下改动前的 sha → 跑 → `git reset --hard <那个 sha>` → 核 `porcelain 0` 与 tip 回到原处。**不新开枝、不碰别人的树**，这一笔不进批、不推。
+
+**同族**：`-Entry` 在不同树龄的工具上会被拒（"a checking run selects by `-Plan`"）、`-RunCamel` 不送未跟踪文件。**这三条都是同一件事：构建槽只认"提交里的树"，工作区的临时东西不是它读的对象。**
