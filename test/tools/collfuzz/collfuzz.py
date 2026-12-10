@@ -677,7 +677,7 @@ SHAPES = {
 }
 # A collection at every third allocation and at every safepoint, with the heap verified around it.
 # The collected heap is one non-moving mark-sweep space (V1 of
-# internal/work/release-0-3-0/value-repr-spec.cn.md), so there is no second collector to name and no
+# internal/work/release-0-3-0/value-repr.cn.md), so there is no second collector to name and no
 # moving half of the matrix: the `gc` matrix used to run every shape twice, once plain and once under
 # a moving collector, and the two halves are one now.
 STRESS = ["--gc-check", "verify=both", "--gc-stress", "alloc=3,safepoint=1"]

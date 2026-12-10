@@ -10,7 +10,7 @@ id = "stress.para.handoff_prl_poison"
 # It is here rather than in `feat/` for a reason that is not cost: the program prints one number and
 # costs about 0.2 s, but the scheduler printed a different one now and then while the collector
 # moved the heap. The heap does not move any more (the collected heap is one non-moving mark-sweep
-# space, see internal/work/release-0-3-0/value-repr-spec.cn.md): a value in flight across threads is
+# space, see internal/work/release-0-3-0/value-repr.cn.md): a value in flight across threads is
 # still in no root the collector walks, so the shape stays worth pressing on, and the sum it prints
 # is still the reading. The entry was `--gc-check poison` while the collector could move a value;
 # that mode is gone with the moving heap, and what is left is the sum.

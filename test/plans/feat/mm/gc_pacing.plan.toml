@@ -6,7 +6,7 @@ desc = """
 What asks for a collection, how much one frees, and how high the program's memory gets.
 
 The collected heap is one non-moving mark-sweep space (V1 of
-internal/work/release-0-3-0/value-repr-spec.cn.md): every value is allocated in the elder space's
+internal/work/release-0-3-0/value-repr.cn.md): every value is allocated in the elder space's
 free list and never moves, and the large-object space holds the values above the
 `--gc large_threshold_kb=` threshold. There is no younger space, so there is no window of bytes a
 collection lets through and no promotion: a collection is asked for when the free list cannot
