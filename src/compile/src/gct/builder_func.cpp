@@ -1074,8 +1074,9 @@ Builder::visitGeneratorBody(const AST::node_ptr_t &funcAst, const FunctionType *
                             cells.push_back({idxName, nullptr});
                             const auto elementAt = [&]() {
                                 node_ptr_t node = tree_->makeLink(2);
-                                *node << tree_->makeDRef("__idx__") << readCell(seqName)
-                                      << readCell(idxName);
+                                *node << tree_->makeDRef(
+                                             std::string(camel::core::subscriptOperatorGroup()))
+                                      << readCell(seqName) << readCell(idxName);
                                 return mark(node, stmt, "gct.generator.for.element");
                             };
                             const std::string binderName = loopLoad->binder().toString();

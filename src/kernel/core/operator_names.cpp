@@ -97,6 +97,22 @@ overloadableOperatorGroup(std::string_view symbol, size_t paramCount) {
     return std::nullopt;
 }
 
+std::string_view subscriptOperatorGroup() {
+    // The symbol a program writes for the subscript, and the row of the one table that answers
+    // which reserved name it is. Nothing else in the compiler states that name.
+    constexpr std::string_view symbol = "[]";
+    for (const OverloadableForm &form : kForms) {
+        if (form.symbol == symbol) {
+            return form.group;
+        }
+    }
+    return {};
+}
+
+bool isSubscriptOperatorGroup(std::string_view group) {
+    return !group.empty() && group == subscriptOperatorGroup();
+}
+
 std::optional<std::string_view> whyNotOverloadable(std::string_view symbol) {
     // `!=` is an operator of the program, but it follows `==` (design principles 4.3):
     // an overload of `==` gives it, so that the two cannot disagree. Its group stays in

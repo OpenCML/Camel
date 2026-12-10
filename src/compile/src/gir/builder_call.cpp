@@ -1455,8 +1455,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     bool indexAxisChecked     = false;
     const auto checkIndexAxis = [&] {
         if (indexAxisChecked || normInputs.size() < 3 || normInputTypes.size() < 3 ||
-            gct->at(0) == nullptr || gct->at(0)->type() != GCT::NodeKind::DREF ||
-            gct->at(0)->name() != "__idx__") {
+            !isSubscriptOperatorNode(gct->at(0))) {
             return;
         }
         const StaticArg axisArg = staticArgOf(normInputs[2].node);

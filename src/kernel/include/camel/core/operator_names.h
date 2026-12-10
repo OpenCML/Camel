@@ -180,6 +180,15 @@ std::string_view arityOf(std::string_view symbol);
 /// (`__add__`, `__neg__`, `__idx__`, ...).
 bool isOverloadableOperatorGroup(std::string_view group);
 
+/// The group the subscript `[]` is a call of: the operator's reserved name, read from the table
+/// above. This is the one place code that has to name the subscript asks, so the name is written
+/// once (in the table row) rather than in each reader.
+std::string_view subscriptOperatorGroup();
+
+/// True when `group` is that group: the question "is this the subscript?" asked of an operator's
+/// own identity instead of comparing its reserved name in each place that reads a node.
+bool isSubscriptOperatorGroup(std::string_view group);
+
 /// How a program writes the operator behind the group `group` (`+` for `__add__`, `+=` for
 /// `__assn_add__`, `[]` for `__idx__`); nullptr for a group that is not an operator of the
 /// language.
