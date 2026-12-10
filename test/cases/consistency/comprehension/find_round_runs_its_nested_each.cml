@@ -1,0 +1,26 @@
+/**
+ * The answering round of a `find` runs the repetition written in it.
+ *
+ * A repetition written as a statement of a body -- here the `each` in the round of the `find` -- is
+ * a write of the region it is written in when the region it owns writes (design principles 3.1), so
+ * the box its rounds add to holds what every round of it wrote. `x` is the round's value, `hit` is
+ * the answer, and the box is the only thing that says whether the nested rounds ran at all: the
+ * condition holds for one round of four, so the nested `each` runs its three rounds once and the box
+ * holds 1 + 2 + 3.
+ */
+
+import state
+
+func main() sync {
+    let n = state::ref(0)
+    let xs = [1, 2, 3, 4]
+    let ys = [1, 2, 3]
+    let hit = find for x in xs if x == 3 do {
+        each for y in ys do {
+            state::fetch_add(n, y)
+        }
+        x
+    }
+    println(hit)
+    println(state::get(n))
+}
