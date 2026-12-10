@@ -14,6 +14,9 @@ import { excludedFromWholeTree, planKindOf } from './plan-kinds.mjs'
 import { Slots } from './slots.mjs'
 import { CorePool, narrowMaskReason, parseCpuList, pinnableCores, pinnedLaunch, readAllowedCores, readOnlineCores } from './core-mask.mjs'
 import { parseTomlFile } from './toml-lite.mjs'
+// The table of which kind of entry reads which field, read from the checker that audits this file
+// rather than copied here: one table, one place to correct.
+import { ALWAYS_EVALUATED as KIND_ALWAYS, GATED as KIND_GATED } from './check-plan-fields.mjs'
 import { compareGirDotIsomorphic } from './gir-dot.mjs'
 import { applyNormalizers } from './normalizers.mjs'
 import {
@@ -668,6 +671,38 @@ function checkKnownFailMark(planPath, entry, inherited, where) {
  * this off from a plan file (or from the environment): a plan that the runner only partly
  * understands is not evidence.
  */
+/**
+ * The fields a plan may write, per kind: a field that some kind reads and this entry's kind does not
+ * is refused where the plan is read. The gate is `KIND_GATED` -- the same table
+ * `check-plan-fields.mjs` audits the runner against -- so a plan that writes an assertion in the
+ * wrong block is red before anything runs, with the file and the entry named.
+ */
+function checkKindFields(planPath, test, doc, where) {
+    // The kind an entry runs as is its own, else the `[defaults]` table, else `behavior` -- the order
+    // `loadPlanEntries` merges in, so an entry that inherits `kind` is judged as that kind.
+    const declared = typeof test.kind === 'string' && test.kind.length > 0 ? test.kind : doc.defaults && doc.defaults.kind
+    const kind = typeof declared === 'string' && declared.length > 0 ? declared : 'behavior'
+    const gatedForKind = new Set(KIND_GATED[kind] || [])
+    // Only the kind-gated fields are in question here: a field every kind reads belongs to the schema.
+    const gatedAnywhere = new Set(Object.values(KIND_GATED).flat())
+    const misplaced = []
+    for (const field of Object.keys(test)) {
+        if (field === 'kind' || !gatedAnywhere.has(field) || gatedForKind.has(field)) {
+            continue
+        }
+        const owners = Object.keys(KIND_GATED).filter((other) => KIND_GATED[other].includes(field))
+        misplaced.push(`${field} (read by kind ${owners.map((owner) => `'${owner}'`).join(' or ')})`)
+    }
+    if (misplaced.length === 0) {
+        return
+    }
+    const reads = [...gatedForKind]
+    throw new PlanSchemaError(
+        `${planLabel(planPath)}: ${where}: kind '${kind}' does not read ${misplaced.join(', ')}; ` +
+            `that kind reads [${reads.join(', ')}] and every kind reads [${KIND_ALWAYS.join(', ')}]`,
+    )
+}
+
 function validatePlanSchema(doc, planPath) {
     checkFields(planPath, doc, PLAN_FIELDS, 'plan')
     // The plan's own `tags` are read by a sweep (`sourceDoc.tags`), so they are a list for the same
@@ -692,6 +727,11 @@ function validatePlanSchema(doc, planPath) {
             : `test #${index + 1}`
         checkFields(planPath, test, TEST_FIELDS, where)
         checkBuildField(planPath, test, where)
+        // A field another kind reads is a field this one does not, and the runner's own validation
+        // never looks at it: `kind = "behavior"` beside `golden = "…"` would be an entry whose
+        // assertion is silently nothing. The sentence names the file, the entry, the field, and the
+        // kinds that do read it.
+        checkKindFields(planPath, test, doc, where)
     }
     for (const [index, sweep] of (doc.sweeps || []).entries()) {
         if (sweep === null || typeof sweep !== 'object' || Array.isArray(sweep)) {

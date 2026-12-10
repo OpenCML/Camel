@@ -1440,8 +1440,8 @@ export rule jvp_pow::<T>(x: T, w: T) when is_float::<T>() { x ^ w => func (dx: T
 // ---- the forward rule of `pow` (`math:pow_d`) ----
 //
 // `pow(x, w)` (`lib/math/math.cml#pow`) is the same arithmetic as `^` under another spelling, and it is
-// a different operator: `^` on two floats is `:op/pow_d`, a written token whose key the core derives
-// (`kernel/core/forward.cpp#kWrittenOperations`), while `pow` reaches the same kernel through a declared
+// a different operator: `^` on two floats is `:op/pow_d`, a written token whose key is the operator the
+// token names (`camel/core/forward.h#ruleKeyOf`), while `pow` reaches the same kernel through a declared
 // function and is `math:pow_d`, whose key is the name `pow_d` at two operands -- so the two families
 // need two rules, and until this one was written a lifted program that called `pow` was refused by
 // name (`skip=rule uri=math:pow_d reason=no forward rule bound at all`).

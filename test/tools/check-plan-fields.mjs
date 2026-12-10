@@ -223,7 +223,7 @@ const SELECTION_PATH_EXCEPTIONS = []
 // Every field `validateTest` evaluates whatever the kind is. `expect_stdout` is the legacy name of
 // `expect_stdout_exact` and the two are read in one loop; `verify_js` is the legacy name of
 // `verify_script`. All three are listed, because a plan may write any of them.
-const ALWAYS_EVALUATED = [
+export const ALWAYS_EVALUATED = [
     'expect_exit',
     'expect_signal',
     'expect_stdout_contains',
@@ -261,7 +261,7 @@ const ALWAYS_EVALUATED = [
 // The three blocks `validateTest` gates on the kind, and the fields each one reads. Written as
 // the runner reads them, not as the documentation lists them: `compareField` also accepts
 // `diagnostics`, which docs/test-plans.md does not name.
-const GATED = {
+export const GATED = {
     snapshot: ['golden', 'snapshot_stream', 'snapshot_compare'],
     differential: ['compare_to', 'compare_fields'],
     benchmark: ['perf_budget_mean_ms', 'perf_budget_tolerance_pct'],
@@ -1155,4 +1155,9 @@ function main(argv) {
     return UPDATE_BASELINE ? updateBaseline(result, BASELINE_PATH) : report(result, selection)
 }
 
-process.exitCode = main(process.argv.slice(2))
+// Read as a module by the runner's plan loader, which asks this file's table whether the kind an
+// entry names reads the fields it wrote. Importing a checker must not run it, so the
+// command line is only entered when this file is the program.
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(url.fileURLToPath(import.meta.url))) {
+    process.exitCode = main(process.argv.slice(2))
+}

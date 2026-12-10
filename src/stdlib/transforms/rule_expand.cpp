@@ -68,8 +68,7 @@ struct WrittenConstant {
 /// law that names its configuration as a parameter instead (`(x, dims: int[])`), and for an
 /// operator that takes none.
 ///
-/// The left side's operator node is found the way `rule_templates.cpp` found it when it recorded
-/// `lhsOperatorUri`: the first `Oper` node of the published left side.
+/// The left side's operator node is the first `Oper` node of the published left side.
 std::vector<WrittenConstant>
 leftSideConstantsOf(const camel::compile::gir::GenericRuleInstance &instance) {
     std::vector<WrittenConstant> written;
