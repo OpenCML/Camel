@@ -137,3 +137,29 @@ taskflow.h:369-373   workerCount = min(max(1, threadLimit), hardwareThreadCount)
 3. CPU 余量判据：已裁"退回 20 s 超时、把 `run-tests.mjs` 里 1/4 那条计时判据改成只记录不判（全局一处），墙钟超时照旧"。
 4. `graph_draft_ledger` 认搬家（`--find-renames`）：已记卡，不急、不改工具。
 5. 8 条只在散文里出现的诊断码：开卡，逐条写出路（补用例 / 具名例外 + 理由）。
+
+## 八、读数方法：今天真正反复出错的不是代码，是“一个数没有说清它是哪个数”
+
+四次都是同一形状 —— **数没错，量纲或前提错了**，而错了之后没人看得见，因为它长得像一句完整的话。
+
+| 形状 | 实例 | 更正方式 |
+|---|---|---|
+| 名字数 / 停止处数 / 签名条数混在一句话里 | `the parameter names were not compared for 16 operator(s)`：16 是名字、19 是停止处、13 是签名条 | 输出里加一行 `the stops, by the piece that made each one: 19 (a name that stops at more than one piece is counted once per piece)`，两个口径都印出来 |
+| 用 sha 判“是不是同一件事” | 12 条 try-exit 枝被判成“一条 trunk + 两份重写”；`patch-id --stable` 一算，三份核心 8 笔全同 ⇒ 实际是 1 份核心 + 各自独有 | 判“是否同一命题”一律用 `patch-id`；sha 只说明“那一刻的枝头” |
+| 一次读数被当成常设事实 | “8 条无卡红”清单是 `461436898d` 那趟的分类结果，之后没重核 ⇒ 其中 `selection_ast_scope` 一直是绿、`order_direct_user.graph` 因期望改写而绿 | 底账要写“在哪个尖、哪一趟量的”；重核时逐条给原文行 |
+| 半读半推 | 许可 4 张（跑手账本读到）、wall 40.04 s vs cpu 31.5 ms（读到）、实际 worker（跑手账本与 `meta.json` 都没有记录点）| 缺的那一项写“没有记录点”，不拿别的条目的读数顶替 |
+| 读数说了真话但被当成没说 | `no [SUMMARY] … Treated as a failed run, not a green`、`refusing to run: a reading taken through a mirror that is not the tip … Nothing was measured.`、`an unread call is not a raise that does not happen`、`the reason is unknown and must not be guessed` | 工具已经在说这些话；听见它们，比再加一条检查有用 |
+
+**由此落下的三条口径**：① 任何读数先问“什么时候、在哪棵树上、哪个构建模式、`-Jobs` 多少、`mask` 多少”；② “未取得 / 无法判定 / 没有记录点”是一等结论，不当绿也不当红；③ 判据的前提（那行代码、那项检查、那个 sha）要先核它还在不在。
+
+### 工具该有的两种话
+
+今天出现过两类完全相反的通道行为，值得记成范例与反例：
+
+| 类别 | 原文 | 为什么好 / 坏 |
+|---|---|---|
+| **说自己拒了**（好） | `refusing to run: a reading taken through a mirror that is not the tip … Nothing was measured.` | 拒跑而不是照量；`Nothing was measured` 一句话把“这次没有读数”交代清楚 |
+| **说自己没读到**（好） | `no [SUMMARY] found … Treated as a failed run, not a green` | 未读既不是 pass 也不是 unknown，它明说了 |
+| **说自己在等**（缺） | `staging push phases …` 之后 40 分钟无输出；`-NoBuild` 因并发取头文件链接而 `exit 4` | 工具在等的时候不说在等什么；人只能猜是卡死还是排长队 |
+
+决策者据此定了改法（`D-1207-591` ②）：`camel-remote` 在**staging 推送、取头文件链接、等锁**三处，每分钟打一行 `在等 X（已等 N 秒）`，超时说明卡在哪一步。**这三处正是今天白烧时间最多的地方。**
