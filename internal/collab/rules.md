@@ -443,3 +443,27 @@ debugger.dap_session 在 648 之后从 106/106 变成 4 of 106 checks failed，�
 - 是否"每天一趟整树"，**等负责人定**；在那之前不要自行安排、也不要"顺便"跑。
 
 **十七之补（12-11 我自己踩的）**：`internal/backlog.md` 里**卡行的格式不统一**——多数是 `| C-1210-843 |`，少数是紧接反引号的 `| `C-1210-707` |`。按一种形状找不到时，`$c[-1]` 在 PowerShell 里**取数组最后一行**，于是"改不到"变成"改到别处"（我把两段注记写进了另一张卡的同一行，还推了上去，随后从上一版取回重写）。**口径**：① 卡行找不到就**抛错停下**，`$k<0` 时**绝不**回退到最后一行；② 找卡行**两种形状都试**：`^\| C-1210-NNN ` 与 `^\| ` + 反引号 + `C-1210-NNN` + 反引号 + ` `；③ 写完**必须回读那一行的 parts 数与末 50 字符**，parts 数与预期不符就不推。
+
+### 廿四、三条工具的"参数形状"再补三条（12-11，合并位实测）
+
+① **`-Entry` 给多个值要用数组或逗号**（`-Entry 'a','b'`）；**写两次 `-Entry` 会直接失败**：`参数 'Entry' 被多次指定` —— 这不是"多给了一个"，是 PowerShell 参数集根本不接受重复。第一次就栽在这上面。
+② **`-Tier fast` 对"整份计划只含 slow 条目"的计划会选出 0 条**，而它的报错说得很清楚：`[FAIL] this run selected no test at all: 1 plan file(s) were read and none of their entries is in the 'fast' layer (declared: 14 in 'slow') (--tier all runs every layer)`。**`mm/gc_pacing` 必须 `-Tier slow`**。⇒ 读一条计划前先看它声明的层；**"选了 0 条"不是绿**。
+③ **探针用例会随卡消失**：最小运行曾用 `test/cases/compile/stream/last_of_a_stream.cml`，那条随 `C-1210-707` 的 B 方案撤回而**不再存在**（`-RunCamel: this tree has no file …`）⇒ 最小运行改用 `test/cases/compile/stream/capture_stream.cml std::nvm`。**别把"某条用例存在"当长期事实**：跑之前 `Test-Path` 一下，或者在交回里写明"这条用例属于哪张卡"。
+
+### 廿五、掐掉本地进程 ≠ 放掉宿主 checkout；要空出构建机必须走 `-Cancel -CancelCheckout`（12-11，合并位一次自锁）
+
+为了让批插队，合并位把正在跑的证据链"掐"了——它杀的是**本地 `pwsh`**，而宿主上的 `run.sh` 还活着，于是下一批直接失败：
+
+```
+[camel-remote] this checkout is busy: another run holds its lock, and this run did not ask to wait for it (-QueueOnTreeLock)
+state=noslot: the host did not start this run … nothing here is a reading (exit 4)
+```
+
+**这个失败读起来像"批被拒"，其实是自己把门锁上了**（持有者 `run 56204-…` 的 `since` 就是被掐那一趟的起始时刻）。正确处置：
+
+```powershell
+internal/tools/camel-remote.ps1 -Cancel -Path <树> -CancelCheckout '<worktree 名>'
+# 期望：asked run … to stop / it reports state=cancelled and exits 10 / ending pid … / the checkout is free
+```
+
+**口径**：① **打断一条在跑读数的车道之后，当轮就要去宿主核那轮的 PID 与锁**（铁律 21 已经说过一半，这里补的是"放锁"的动作）；② **不要用"等它自己超时"来腾门**——`-QueueOnTreeLock` 才是"我肯等"的写法，不带它就是要求立刻可用；③ `exit 4 / state=noslot` 一律先查"谁持有"，**先别怀疑批本身**。

@@ -1,0 +1,115 @@
+# tree: tree cc063fc8f8, named | 2026-12-11 02:01 (+0800) | host tangshan88 | -Jobs 8 | tier fast,slow | wall_ms 1753587 | run 20261211_013109_56516_h98g | build release
+# approved by: D-1207-762
+# 108 failed in this layer; class: assertion 58, exit 47, timeout 2, signal 1
+# family: isolated 43, opt_passes 12, mm_gc_pacing 11, modules_stdlib_registry 6, modules_tiles 6, jit_framed_faults 5, linear_faults_diag 4, modules_onnx 4, consistency_entering 3, docs_links 3, modules_graph_facts 3, para_exec_pred 3, compile_ref 2, linear_loops 2, linear_loop_collect 1
+# plan	test	class	evidence	family	tier
+compile.ref	ref.foreach_gives_back.fvm	assertion	verification exited 1	compile_ref	slow
+compile.ref	ref.reduce_takes_its_initial.fvm	signal	expected exit 0, got signal SIGABRT (rc=134, 121.22 ms)	compile_ref	slow
+consistency.entering	entering.fallback_chain.fold.nvm	assertion	snapshot differs from golden	consistency_entering	slow
+consistency.entering	entering.fallback_chain.inline.nvm	assertion	snapshot differs from golden	consistency_entering	slow
+consistency.entering	entering.positions.fold.nvm	assertion	snapshot differs from golden	consistency_entering	slow
+docs.links	docs.snippets_compile	exit	expected exit 0, got exit 1	docs_links	slow
+docs.links	docs.snippets_dump_excerpt_matches_up_to_renumbering	exit	expected exit 0, got exit 1	docs_links	slow
+docs.links	docs.snippets_dump_excerpt_number_may_not_be_reused	assertion	stdout does not contain 'not one run of them'	docs_links	slow
+compile.diag_fixes	fixes_apply	exit	expected exit 0, got exit 1	isolated	slow
+compile.entry_args	entry_args.struct_directory_and_result	exit	expected exit 0, got exit 1	isolated	slow
+compile.stream	stream.interval_loop_cml	exit	expected exit 1, got exit 0	isolated	slow
+compile.tagged	pipeline.fold_nvm	assertion	verification exited 1	isolated	slow
+consistency.runner	runner.backend_matrix	exit	expected exit 0, got exit 1	isolated	slow
+docs.tutorial_images	docs.tutorial_images.current	exit	expected exit 0, got exit 1	isolated	slow
+examples	examples.case_study.drop_print.fvm	assertion	snapshot differs from golden	isolated	slow
+feat.tools.exit_reporting	runner.exit_reporting_names_the_signal	exit	expected exit 0, got exit 1	isolated	slow
+gate.case_ledger	gate.case_ledger	exit	expected exit 0, got exit 1	isolated	slow
+gate.conformance	gate.conformance_matrix	exit	expected exit 0, got exit 1	isolated	slow
+gate.plan_inventory	gate.plan_inventory	exit	expected exit 0, got exit 1	isolated	slow
+gpu.tiles	nofallback.operator_without_a_program_is_a_compile_error	assertion	output does not contain '`#gpu` scope 'step''	isolated	slow
+linear.captured_writes	lambda_capture_ignored.reports_nothing	assertion	verification exited 1	isolated	slow
+mm.capacity	capacity.fold_clone_limit	exit	expected exit 1, got exit 0	isolated	slow
+mm.graph_space	graph_space.library_gradients_do_not_pile_up	assertion	verification exited 1	isolated	slow
+mm.writings	draw_classes.guard	assertion	stdout does not contain 'DRAW guard red=test/cases/mm/writings/saturate_draw.cml:'	isolated	slow
+modules.checkpoints	native_state_checkpoints	exit	expected exit 0, got exit 1	isolated	slow
+modules.import_audit	import.audit	assertion	stdout does not contain 'import.audit modules=32 a=0 b=2 c=30'	isolated	slow
+modules.rules	rules.every_exported_rule_enters_the_check	assertion	stdout does not contain 'sampled array_log_softmax_of_softmax: proposition error bound, evidence samples 100, worst error ratio '	isolated	slow
+modules.selected_protection	effect.graph.00	assertion	output does not contain 'std:io/println'	isolated	slow
+opt.progen	progen_check	exit	expected exit 0, got exit 1	isolated	slow
+tools.autodiff_migration_ledger	tools.autodiff_migration_ledger.ratchet	exit	expected exit 0, got exit 1	isolated	slow
+tools.debugger	debugger.dap_session	exit	expected exit 0, got exit 1	isolated	slow
+tools.load_class	load_class.shared_place	exit	expected exit 0, got exit 1	isolated	slow
+tools.lsp	lsp.editing	exit	expected exit 0, got exit 1	isolated	slow
+tools.lsp	lsp.navigation	exit	expected exit 0, got exit 1	isolated	slow
+tools.plan_refs	plan_refs.counted_box	assertion	verification exited 1	isolated	slow
+tools.plan_refs	plan_refs.last_use_column	assertion	verification exited 1	isolated	slow
+tools.selfchecks	selfchecks.architecture_guards	exit	expected exit 0, got exit 1	isolated	slow
+tools.selfchecks	selfchecks.child_cpu	exit	expected exit 0, got exit 1	isolated	slow
+tools.selfchecks	selfchecks.gates_timeout	exit	expected exit 0, got exit 1	isolated	slow
+tools.selfchecks	selfchecks.merge_batch	exit	expected exit 0, got exit 1	isolated	slow
+tools.selfchecks	selfchecks.merge_batch_build_touch	exit	expected exit 0, got exit 1	isolated	slow
+tools.selfchecks	selfchecks.merge_batch_docs_only	exit	expected exit 0, got exit 1	isolated	slow
+tools.selfchecks	selfchecks.merge_batch_split	exit	expected exit 0, got exit 1	isolated	slow
+tools.selfchecks	selfchecks.pre_push_tag_fast	exit	expected exit 0, got exit 1	isolated	slow
+trans.cpp	agree_with_fvm	exit	expected exit 0, got exit 1	isolated	slow
+trans.cpp	every_expect_program_links_no_runtime	exit	expected exit 0, got exit 1	isolated	slow
+trans.cpp	every_fault_program_says_what_fvm_says	exit	expected exit 0, got exit 1	isolated	slow
+transforms	vjp_api.the_two_tables_are_compared	exit	expected exit 0, got exit 1	isolated	slow
+tutorial.examples	tutorial.examples.07_errors.fvm	assertion	output does not contain 'SemanticDiag::UnusedFallibleValue'	isolated	slow
+tutorial.examples	tutorial.examples.09_errors.fvm	assertion	output does not contain 'SemanticDiag::UnusedFallibleValue'	isolated	slow
+tutorial.examples	tutorial.examples.10_same_resource.fvm	assertion	snapshot differs from golden	isolated	slow
+linear.jit_framed	framed.faults.compiled	exit	expected exit 0, got exit 1	jit_framed_faults	slow
+linear.jit_framed	framed.faults.div.fvm	assertion	expected diagnostic RuntimeDiag::DivisionByZero, line 30, column 20	jit_framed_faults	slow
+linear.jit_framed	framed.faults.index.fvm	assertion	expected diagnostic RuntimeDiag::IndexOutOfRange, line 14, column 14	jit_framed_faults	slow
+linear.jit_framed	framed.faults.isolated.fvm	exit	expected exit 0, got exit 1	jit_framed_faults	slow
+linear.jit_framed	framed.faults.rem.fvm	assertion	expected diagnostic RuntimeDiag::DivisionByZero, line 22, column 14	jit_framed_faults	slow
+linear.faults	divide_by_zero_hot.prl	assertion	expected diagnostic RuntimeDiag::DivisionByZero, 0x04000001, line 8, column 28	linear_faults_diag	slow
+linear.faults	divide_by_zero_hot.tf	assertion	expected diagnostic RuntimeDiag::DivisionByZero, 0x04000001, line 8, column 28	linear_faults_diag	slow
+linear.faults	modulo_by_zero.prl	assertion	expected diagnostic RuntimeDiag::DivisionByZero, 0x04000001, line 7, column 28	linear_faults_diag	slow
+linear.faults	modulo_by_zero.tf	assertion	expected diagnostic RuntimeDiag::DivisionByZero, 0x04000001, line 7, column 28	linear_faults_diag	slow
+linear.loop_collect	loops.collect.large.fvm	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 32 chars, got 50 chars): expected "(100000, 100000, 100000)\n100000\n", got "(100000, 100000, 100000)\n(100000, 100000, 100000)\n"	linear_loop_collect	slow
+linear.loops	loops.onnx_exported	exit	expected exit 0, got exit 1	linear_loops	slow
+linear.loops	loops.onnx_exported_prl	exit	expected exit 0, got exit 1	linear_loops	slow
+mm.gc_pacing	gc_pacing.churn_fvm	assertion	verification exited 1	mm_gc_pacing	slow
+mm.gc_pacing	gc_pacing.churn_mark_sweep	assertion	verification exited 1	mm_gc_pacing	slow
+mm.gc_pacing	gc_pacing.churn_nvm	timeout	expected exit 0, got timeout after 120000 ms	mm_gc_pacing	slow
+mm.gc_pacing	gc_pacing.churn_prl	timeout	expected exit 0, got timeout after 120000 ms	mm_gc_pacing	slow
+mm.gc_pacing	gc_pacing.default_sizes	assertion	verification exited 1	mm_gc_pacing	slow
+mm.gc_pacing	gc_pacing.live_fvm	assertion	stdout does not contain 'gc_block_pacing base=40000000'	mm_gc_pacing	slow
+mm.gc_pacing	gc_pacing.live_nvm	assertion	stdout does not contain 'gc_block_pacing base=40000000'	mm_gc_pacing	slow
+mm.gc_pacing	gc_pacing.live_steps	assertion	stdout does not contain 'gc_block_pacing base=40000000'	mm_gc_pacing	slow
+mm.gc_pacing	gc_pacing.training_400	assertion	verification exited 1	mm_gc_pacing	slow
+mm.gc_pacing	gc_pacing.training_800	assertion	verification exited 1	mm_gc_pacing	slow
+mm.gc_pacing	gc_pacing.views_once	assertion	verification exited 1	mm_gc_pacing	slow
+modules.graph_facts	persistence_round_trip	assertion	verification exited 1	modules_graph_facts	slow
+modules.graph_facts	rewrite_macro_simplify	assertion	verification exited 1	modules_graph_facts	slow
+modules.graph_facts	rewrite_opt	assertion	verification exited 1	modules_graph_facts	slow
+modules.onnx	capability_vs_torch	exit	expected exit 0, got exit 1	modules_onnx	slow
+modules.onnx	ort_core_slice	exit	expected exit 0, got exit 1	modules_onnx	slow
+modules.onnx	ort_each_if	exit	expected exit 0, got exit 1	modules_onnx	slow
+modules.onnx	pass_export_bytes_same	exit	expected exit 0, got exit 1	modules_onnx	slow
+modules.stdlib_registry	registry.declaration_load_failure_is_an_error	exit	expected exit 0, got exit 1	modules_stdlib_registry	slow
+modules.stdlib_registry	registry.docs_complete	exit	expected exit 0, got exit 1	modules_stdlib_registry	slow
+modules.stdlib_registry	registry.migrations_stay_migrated	exit	expected exit 0, got exit 1	modules_stdlib_registry	slow
+modules.stdlib_registry	registry.parameter_types_match	exit	expected exit 0, got exit 1	modules_stdlib_registry	slow
+modules.stdlib_registry	registry.result_types_match	exit	expected exit 0, got exit 1	modules_stdlib_registry	slow
+modules.stdlib_registry	registry.signatures_match	exit	expected exit 0, got exit 1	modules_stdlib_registry	slow
+modules.tiles	compiled_region_parallel	assertion	expect_stdout_exact differs: first difference at offset 15 (expected 25 chars, got 25 chars): expected "TILES_OUTLINED 2\n23296.0\n", got "TILES_OUTLINED 3\n23296.0\n"	modules_tiles	slow
+modules.tiles	host_resident_parallel	assertion	expect_stdout_exact differs: first difference at offset 15 (expected 25 chars, got 25 chars): expected "TILES_OUTLINED 2\n23296.0\n", got "TILES_OUTLINED 3\n23296.0\n"	modules_tiles	slow
+modules.tiles	native_parallel	assertion	expect_stdout_exact differs: first difference at offset 15 (expected 25 chars, got 25 chars): expected "TILES_OUTLINED 2\n23296.0\n", got "TILES_OUTLINED 3\n23296.0\n"	modules_tiles	slow
+modules.tiles	native_parallel.linear	assertion	expect_stdout_exact differs: first difference at offset 15 (expected 25 chars, got 25 chars): expected "TILES_OUTLINED 2\n23296.0\n", got "TILES_OUTLINED 3\n23296.0\n"	modules_tiles	slow
+modules.tiles	native_parallel.scheduler	assertion	expect_stdout_exact differs: first difference at offset 15 (expected 25 chars, got 25 chars): expected "TILES_OUTLINED 2\n23296.0\n", got "TILES_OUTLINED 3\n23296.0\n"	modules_tiles	slow
+modules.tiles	public_region_pass.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 32 chars, got 3466 chars): expected "364.0\n84.0\n42.0 364.0\n21.0\n84.0\n", got "TILES_PLACEMENT {\"body\":\"host\",\"body_fact\":…	modules_tiles	slow
+opt.algebra	integrated.graph.false	assertion	verification exited 1	opt_passes	slow
+opt.algebra	integrated.graph.true	assertion	verification exited 1	opt_passes	slow
+opt.camel_passes	camel_passes.cse.after_inline.reaches_the_shape	assertion	stdout does not contain '"nodes":8'	opt_passes	slow
+opt.camel_passes	camel_passes.dce.by_camel	assertion	verification exited 1	opt_passes	slow
+opt.effects_kept	pass_written.inventory.nvm	exit	expected exit 0, got exit 1	opt_passes	slow
+opt.fold_warning	constant_fault_reached.json	assertion	verification exited 1	opt_passes	slow
+opt.generic	shape_unroll.simplify.rgir	assertion	verification exited 1	opt_passes	slow
+opt.inline_use	inline_keeps_stdout.drop.nvm	assertion	stdout does not contain 'INLINE_USE_DROP erased=2'	opt_passes	slow
+opt.inline_use	inline_keeps_stdout.inline.nvm	assertion	stdout does not contain 'INLINE_USE kinds=1 console (write)=3'	opt_passes	slow
+opt.inline_use	inline_keeps_stdout.twice_inline.nvm	assertion	stdout does not contain 'INLINE_USE kinds=1 console (write)=5'	opt_passes	slow
+opt.second_pass	second_pass.concat_chain	exit	expected exit 0, got exit 1	opt_passes	slow
+opt.unused_value_chain	unused_effect_chain.graph	assertion	verification exited 1	opt_passes	slow
+para.exec_pred	fault.predecessors	assertion	verification exited 1	para_exec_pred	slow
+para.exec_pred	linear.predecessors	assertion	verification exited 1	para_exec_pred	slow
+para.exec_pred	sync_block.predecessors	assertion	verification exited 1	para_exec_pred	slow
+
+# new since the previous table: none to compare -- this is the first table of this layer

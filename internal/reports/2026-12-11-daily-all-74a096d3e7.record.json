@@ -1,0 +1,50 @@
+{
+  "kind": "daily-all",
+  "date": "2026-12-11",
+  "tip": "cc063fc8f8bb8e364054326ea3461f49287f21af",
+  "measured_tip": "cc063fc8f8bb8e364054326ea3461f49287f21af",
+  "base": null,
+  "mode": "named",
+  "tier": "fast,slow",
+  "layer_rows": "slow",
+  "backends": "default (fvm)",
+  "selection": {
+    "tier": "fast,slow",
+    "backends": "fvm",
+    "cases": "whole",
+    "perf": false
+  },
+  "scope": "test/plans (the whole plan tree)",
+  "jobs": 8,
+  "build": "release",
+  "approved_by": "D-1207-762",
+  "host": "tangshan88",
+  "measured_at": "2026-12-10T18:01:22.386Z",
+  "run": "20261211_013109_56516_h98g",
+  "summary": "D:\\Projects\\Camel-wt\\board-archive\\test\\results\\fetched\\20261211_013109_56516_h98g\\summary.json",
+  "red_table": "2026-12-11-daily-all-74a096d3e7-reds.tsv",
+  "red_table_format": "plan\ttest\tclass\tevidence\tfamily\ttier",
+  "red_table_rows": 108,
+  "families": {
+    "isolated": 43,
+    "opt_passes": 12,
+    "mm_gc_pacing": 11,
+    "modules_stdlib_registry": 6,
+    "modules_tiles": 6,
+    "jit_framed_faults": 5,
+    "linear_faults_diag": 4,
+    "modules_onnx": 4,
+    "consistency_entering": 3,
+    "docs_links": 3,
+    "modules_graph_facts": 3,
+    "para_exec_pred": 3,
+    "compile_ref": 2,
+    "linear_loops": 2,
+    "linear_loop_collect": 1
+  },
+  "comparison": {
+    "with": null,
+    "comparable": true,
+    "why": "no earlier daily-all table: this is the first reading of its selection"
+  }
+}
