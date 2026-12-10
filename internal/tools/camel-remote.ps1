@@ -977,6 +977,10 @@ Write-Host ("[camel-remote] build configuration: {0} (-Build {1})" -f $Config, $
 # What a run says while a step blocks: what it waits for, where, once a minute, and how long it took.
 # Its own file for the same reason: `camel-wait-notice.test.ps1` drives it with no host and no build.
 . (Join-Path $PSScriptRoot 'camel-wait-notice.ps1')
+# Whether a generated file the host sends back is of this tree: the host names the commit its tree sits
+# on, and the file is written here only when that is the commit this run staged. Its own file for the
+# same reason: `camel-remote-generated-tree.test.ps1` drives it with no host and no build.
+. (Join-Path $PSScriptRoot 'camel-remote-generated-tree.ps1')
 # The switches this reading stands on, printed beside the configuration for the same reason: a reading
 # is compared with another reading of the same command line, and a header that names only the build
 # leaves the tier, the back ends and the target to be remembered. A switch the caller did not name
@@ -3172,6 +3176,8 @@ $fetchRefused = $false
 # What each generated file's copy is recorded under, and the ones whose bytes moved between the
 # reading that vouched for them and the sending.
 $generatedDigests = @{}
+# The commit the host's tree sat on for the files it made (`host`) and for the ones it kept (`kept`).
+$generatedTrees = @{}
 $generatedChanged = New-Object System.Collections.Generic.List[object]
 $generatedCapture = $null
 $generatedPath = ''
@@ -4212,6 +4218,9 @@ echo '[camel-remote] the host checkout is clean again: its copy of the AST recor
     $generateStage = if ($Generate) {
         $generatedBlocks = New-Object System.Collections.Generic.List[string]
         $generatedBlocks.Add('genfail=0')
+        # The commit the tree these files are made in sits on, named before any of them is made; the
+        # caller writes them only into a tree on that same commit.
+        $generatedBlocks.Add('echo "__CAMEL_REMOTE_GENERATED_TREE__ host $(git -C "$R" rev-parse HEAD 2>/dev/null || echo unknown)"')
         $generatedBlocks.Add("echo '[camel-remote] --- generated files: the host build produces the ones marked host ---'")
         foreach ($generatedEntry in $generatedHostEntries) {
             $generatedRel = ($generatedEntry.file -replace '\\', '/')
@@ -4296,6 +4305,7 @@ if [ -d "`$R/.git" ]; then
     for gf in $keptQuoted; do
         if [ -f "`$R/`$gf" ] && [ -n "`$(git -C "`$R" status --porcelain -- "`$gf" 2>/dev/null)" ]; then
             echo "[camel-remote] keeping the host's `$gf: a run made it and the sync would replace it"
+            echo "__CAMEL_REMOTE_GENERATED_TREE__ kept `$(git -C "`$R" rev-parse HEAD 2>/dev/null || echo unknown)"
             echo "__CAMEL_REMOTE_KEPT_GENERATED__ `$gf"
             base64 "`$R/`$gf"
             echo ''
@@ -6863,6 +6873,10 @@ exit `$code
             # files whose own check still failed; the sync guard sends back a file the host had and
             # the reset would have replaced. All of them are collected here and written after the
             # run: a truncated stream must write nothing rather than half a page.
+            if ($line -match '^__CAMEL_REMOTE_GENERATED_TREE__\s+(host|kept)\s+(\S+)$') {
+                $generatedTrees[$Matches[1]] = $Matches[2]
+                return
+            }
             if ($line -match '^__CAMEL_REMOTE_GENERATED_FAILED__\s+(.+)$') {
                 $generatedFailed += $Matches[1].Trim()
                 return
@@ -7733,6 +7747,15 @@ exit `$code
             }
             if (-not $generatedOne.kept -and -not $generatedWanted.ContainsKey($generatedRel)) {
                 $generatedProblems += "the host sent back '$generatedRel', which scripts/generated-files.json does not mark host"
+                continue
+            }
+            # Which tree the host made this file in: only a file of this tree's commit is written.
+            $generatedTreeKind = if ($generatedOne.kept) { 'kept' } else { 'host' }
+            $generatedTreeVerdict = Get-CamelGeneratedTreeVerdict `
+                -HostSha ([string]$generatedTrees[$generatedTreeKind]) -StagedSha $commit `
+                -LocalSha ("$(git -C $Path rev-parse HEAD 2>$null)".Trim())
+            if (-not $generatedTreeVerdict.Write) {
+                $generatedProblems += ("'{0}': {1}" -f $generatedRel, $generatedTreeVerdict.Message)
                 continue
             }
             $generatedPayload = ($generatedOne.payload -replace '\s', '')
