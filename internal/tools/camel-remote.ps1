@@ -1169,6 +1169,7 @@ if ($CancelCheckout -ne '' -and -not $Cancel) {
 # `-FetchFile -FromThisRun`: what a run is called, what a suffix may name, and where the file lands.
 # Also its own file: `camel-remote-fetch.test.ps1` decides all three without a host.
 . (Join-Path $PSScriptRoot 'camel-remote-fetch.ps1')
+. (Join-Path $PSScriptRoot 'camel-remote-goldens.ps1')
 # The host text of one checker, and the refusal of a table row that has no command.
 . (Join-Path $PSScriptRoot 'camel-remote-checkers.ps1')
 # The full tier and the stress plans need the owner's approval; the runner refuses them without one,
@@ -3309,13 +3310,7 @@ $generatedFailed = @()
 # the host announced after the last one, and whether the host could read its own list at all. They
 # are written together or not at all -- a set that arrived in part is the tree-keeps-old-goldens
 # state the stage exists to end.
-$goldenOpen = $false
-$goldenEnded = $false
-$goldenList = @()
-$goldenPath = ''
-$goldenBuf = $null
-$goldenCount = -1
-$goldenState = ''
+$goldenBlock = New-CamelGoldenBlock
 # The row channel (`-ListKnown`): whether the block is open, whether it reached its end marker, and
 # how many rows arrived inside it. Read here rather than by a later consumer, because a truncated
 # stream leaves an open block and nothing else would say so.
@@ -4465,8 +4460,9 @@ fi
     # also catches a golden rewritten to the same bytes, which is exactly the case that has to show
     # up as "already identical" rather than as silence.
     #
-    # The listing is restricted to a `golden/` directory because that is where `run-tests.mjs`
-    # resolves `test.golden`. Anything else a run leaves behind is a `[TREE]` red, not a recording,
+    # The listing is restricted to a file a plan declares as a snapshot's `golden` (the plans are
+    # read by the runner's own loader, so a golden outside a `golden/` directory is one too) or a file
+    # in a `golden/` directory. Anything else a run leaves behind is a `[TREE]` red, not a recording,
     # and is deliberately not carried: fetching it would let a tree look tested by a file the test
     # wrote. `GOLDENS_STATE` separates "the run rewrote none" from "the list could not be read": both
     # would otherwise arrive as `GOLDENS_COUNT=0`. The AST record is excluded because the stage above
@@ -4483,10 +4479,44 @@ touch "$gmarker" || echo '[camel-remote] could not mark the start of the plan: t
 echo '__CAMEL_REMOTE_GOLDENS_BEGIN__'
 gmarker=SCRATCH/golden-marker
 glist=/tmp/camel-goldens.$$
+gdecl=/tmp/camel-goldens-declared.$$
+gjs=/tmp/camel-goldens-declared.$$.mjs
 gstate=read
+cat > "$gjs" <<'CAMEL_GOLDEN_DECLARED_JS'
+import fs from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+const root = path.resolve(process.argv[2])
+const { loadPlanTests } = await import(pathToFileURL(path.join(root, 'test/tools/run-tests.mjs')).href)
+const plans = []
+const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (e.name === 'results' || e.name === 'node_modules') continue
+        const p = path.join(dir, e.name)
+        if (e.isDirectory()) walk(p)
+        else if (e.name.endsWith('.plan.toml')) plans.push(p)
+    }
+}
+walk(path.join(root, 'test'))
+const seen = new Set()
+for (const plan of plans) {
+    let tests = []
+    try { tests = loadPlanTests(plan).tests } catch { continue }
+    for (const t of tests) {
+        if (t.kind !== 'snapshot' || typeof t.golden !== 'string') continue
+        const rel = path.relative(root, path.resolve(path.dirname(plan), t.golden)).split(path.sep).join('/')
+        if (!rel.startsWith('..') && !seen.has(rel)) { seen.add(rel); console.log(rel) }
+    }
+}
+CAMEL_GOLDEN_DECLARED_JS
+if ! node "$gjs" "$R" > "$gdecl" 2>/dev/null; then
+    : > "$gdecl"
+    echo '[camel-remote] the golden paths the plans declare could not be read on the host; only files in a golden/ directory are carried'
+fi
+rm -f "$gjs"
 if [ ! -f "$gmarker" ]; then
     gstate=unmarked
-elif ! find "$R" \( -path "$R/out" -o -path "$R/build" -o -path "$R/.git" \) -prune -o -type f -path '*/golden/*' -newer "$gmarker" -print0 > "$glist" 2>/dev/null; then
+elif ! find "$R" \( -path "$R/out" -o -path "$R/build" -o -path "$R/.git" -o -path "$R/test/results" -o -name node_modules \) -prune -o -type f -newer "$gmarker" -print0 > "$glist" 2>/dev/null; then
     gstate=unread
 fi
 if [ "$gstate" != read ]; then
@@ -4498,6 +4528,10 @@ if [ "$gstate" = read ]; then
         gpath=${gfull#"$R"/}
         # The AST record is the previous stage's, never this one's.
         if [ "$gpath" = 'test/plans/feat/parse/golden/ast_hashes.txt' ]; then continue; fi
+        case "$gpath" in
+            */golden/*) ;;
+            *) grep -qxF -- "$gpath" "$gdecl" || continue ;;
+        esac
         gcount=$((gcount + 1))
         echo "GOLDEN_PATH=$gpath"
         echo '__CAMEL_REMOTE_GOLDEN_BEGIN__'
@@ -4505,7 +4539,7 @@ if [ "$gstate" = read ]; then
         echo '__CAMEL_REMOTE_GOLDEN_END__'
     done < "$glist"
 fi
-rm -f "$glist"
+rm -f "$glist" "$gdecl"
 echo "GOLDENS_COUNT=$gcount"
 echo "GOLDENS_STATE=$gstate"
 echo '__CAMEL_REMOTE_GOLDENS_END__'
@@ -7095,42 +7129,7 @@ exit `$code
             # per file, then the count and the state of the host's own listing. Collected here and
             # written together after the run; every line inside the block is consumed, so a stage
             # message is printed under this branch rather than falling through to the parsers below.
-            if ($line -match '__CAMEL_REMOTE_GOLDENS_BEGIN__') {
-                $goldenOpen = $true
-                $goldenList = @()
-                $goldenPath = ''
-                $goldenBuf = $null
-                $goldenCount = -1
-                $goldenState = ''
-                return
-            }
-            if ($line -match '__CAMEL_REMOTE_GOLDENS_END__') {
-                $goldenOpen = $false
-                $goldenEnded = $true
-                return
-            }
-            if ($goldenOpen) {
-                if ($cleanLine -match '^GOLDEN_PATH=(.+)$') {
-                    $goldenPath = $Matches[1]
-                } elseif ($cleanLine -match '^GOLDENS_COUNT=(\d+)$') {
-                    $goldenCount = [int]$Matches[1]
-                } elseif ($cleanLine -match '^GOLDENS_STATE=(\w+)$') {
-                    $goldenState = $Matches[1]
-                } elseif ($line -match '__CAMEL_REMOTE_GOLDEN_BEGIN__') {
-                    $goldenBuf = New-Object System.Text.StringBuilder
-                } elseif ($line -match '__CAMEL_REMOTE_GOLDEN_END__') {
-                    if ($null -ne $goldenBuf -and $goldenPath) {
-                        $goldenList += [pscustomobject]@{ path = $goldenPath; payload = $goldenBuf.ToString() }
-                    }
-                    $goldenBuf = $null
-                    $goldenPath = ''
-                } elseif ($null -ne $goldenBuf) {
-                    [void]$goldenBuf.Append($cleanLine)
-                } else {
-                    Write-Host $line
-                }
-                return
-            }
+            if (Step-CamelGoldenBlock -Block $goldenBlock -Line $line -CleanLine $cleanLine) { return }
             # The row channel (`-ListKnown`): the rows arrive twice on this stream and only one copy
             # is for a person. `--list-known` prints them inline at the end of the run, and the host
             # then repeats them inside the marker block. The inline copy is dropped here and the
@@ -7832,68 +7831,18 @@ exit `$code
     # next run compares the same tree against the old ones and is red -- the "recorded green, red on
     # the next run" reading that gets attributed to a stale build or to nondeterministic output.
     #
-    # So this is all or nothing. Four conditions, and a failure writes nothing and is exit 2 (the
-    # transfer's failure, not the tests'): the block reached its end marker, the host read its own
-    # list (`GOLDENS_STATE=read`; `unread` would otherwise arrive as a count of zero), the number of
-    # payloads equals the count the host announced, and every payload decodes to a path inside this
-    # tree's `golden/` directories. The last one is also what stops a host path from reaching this
-    # checkout at all.
+    # The block is all or nothing, and a failure writes nothing and is exit 2 (the transfer's failure,
+    # not the tests'): it reached its end marker, the host read its own list (`GOLDENS_STATE=read`;
+    # `unread` would otherwise arrive as a count of zero), and the number of payloads equals the count
+    # the host announced. Inside a whole block every file is carried to its own path whether the file
+    # here was absent, empty, untracked or tracked; a file that cannot be (a path outside `test/` and
+    # the `golden/` directories, a payload that arrived damaged, a write that failed) is named with
+    # its reason and is exit 2, and the others are still written. The path rule is also what stops a
+    # host path from reaching this checkout at all (`camel-remote-goldens.ps1`).
     if ($UpdateGolden) {
-        $goldenProblems = @()
-        if (-not $goldenEnded) {
-            $goldenProblems += 'the host did not finish sending the goldens it rewrote (no end marker); nothing was written'
-        } elseif ($goldenState -ne 'read') {
-            $goldenProblems += "the host could not read the list of goldens it rewrote (GOLDENS_STATE='$goldenState'); nothing was written"
-        } elseif ($goldenCount -ne $goldenList.Count) {
-            $goldenProblems += ("the host said it rewrote {0} golden(s) and {1} arrived; nothing was written" -f $goldenCount, $goldenList.Count)
-        } else {
-            $goldenFiles = @()
-            foreach ($golden in $goldenList) {
-                $rel = ($golden.path -replace '\\', '/')
-                if ($rel.StartsWith('/') -or $rel -match '(^|/)\.\.(/|$)' -or $rel -notmatch '(^|/)golden/') {
-                    $goldenProblems += "the host named a path this write may not take: '$rel'"
-                    continue
-                }
-                $payload = ($golden.payload -replace '\s', '')
-                if ($payload.Length -eq 0 -or $payload.Length % 4 -ne 0 -or
-                    $payload -notmatch '^[A-Za-z0-9+/]*={0,2}$') {
-                    $goldenProblems += ("'{0}': the payload did not arrive intact ({1} chars, length mod 4 = {2})" -f $rel, $payload.Length, ($payload.Length % 4))
-                    continue
-                }
-                $goldenFiles += [pscustomobject]@{ path = $rel; bytes = [System.Convert]::FromBase64String($payload) }
-            }
-            if ($goldenProblems.Count -eq 0) {
-                $goldenWritten = 0
-                $goldenSame = 0
-                foreach ($golden in $goldenFiles) {
-                    $target = Join-Path $Path $golden.path
-                    $before = if (Test-Path -LiteralPath $target) { [System.IO.File]::ReadAllBytes($target) } else { $null }
-                    $identical = $null -ne $before -and $before.Length -eq $golden.bytes.Length
-                    if ($identical) {
-                        for ($i = 0; $i -lt $before.Length; $i++) {
-                            if ($before[$i] -ne $golden.bytes[$i]) { $identical = $false; break }
-                        }
-                    }
-                    if ($identical) {
-                        $goldenSame++
-                        Write-Host ("[camel-remote]   golden {0} ({1} bytes) already identical" -f $golden.path, $golden.bytes.Length)
-                        continue
-                    }
-                    $dir = Split-Path -Parent $target
-                    if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-                    [System.IO.File]::WriteAllBytes($target, $golden.bytes)
-                    $goldenWritten++
-                    Write-Host ("[camel-remote]   golden {0} ({1} bytes) written" -f $golden.path, $golden.bytes.Length)
-                }
-                # The reading that matters: how many of the goldens this run rewrote are still the
-                # old file in this tree. Zero after the write, by construction; the line says so with
-                # both counts, so "nothing to carry" and "carried nothing" cannot read alike.
-                Write-Host ("[camel-remote] goldens: {0} rewritten on the host, {1} written here, {2} already identical, {3} left stale in this tree" -f `
-                    $goldenFiles.Count, $goldenWritten, $goldenSame, 0)
-            }
-        }
-        if ($goldenProblems.Count -gt 0) {
-            foreach ($goldenProblem in $goldenProblems) { Write-Host ("[camel-remote] goldens: {0}" -f $goldenProblem) }
+        $goldenResult = Write-CamelGoldenSet -Block $goldenBlock -Root $Path
+        if ($goldenResult.Problems.Count -gt 0) {
+            foreach ($goldenProblem in $goldenResult.Problems) { Write-Host ("[camel-remote] goldens: {0}" -f $goldenProblem) }
             if ($code -eq 0) { $code = 2 }
         }
     }
