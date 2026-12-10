@@ -1,0 +1,15 @@
+/**
+ * A `#op` declaration and a declaration of the same name with a body are one overload set, written
+ * on an operator a loaded module implements (`test_support:op/overload_set_add_l`): the call whose
+ * arguments take the declaration reaches the kernel and answers 42, and the call whose arguments
+ * take the body answers `body text`. A program file cannot declare an operator of its own -- the
+ * declaration names an operator no loaded module implements (NativeDeclarationNotLoaded) -- so the
+ * set is written where the operator is: in the module beside the core that registers it.
+ */
+
+import { overload_set } from test_support
+
+func main() sync {
+    println(overload_set(19, 23))
+    println(overload_set('text'))
+}

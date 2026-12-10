@@ -136,6 +136,9 @@ std::unordered_map<std::string, operator_t> getTestSupportOpsMap() {
         {"op/impl_pass_optimizer_add_l", __test_support_add__},
         {"op/impl_kernel_arms_agreement_add_i", __test_support_add__},
         {"op/impl_kernel_arms_plain_sub_l", __test_support_sub__},
+        // The kernel beside a same-named Camel body (the overload-set fixture): the C++ `add`,
+        // so a call that takes the declaration answers 42 where the body answers `body text`.
+        {"op/overload_set_add_l", __test_support_add__},
     };
 }
 
