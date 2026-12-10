@@ -152,3 +152,37 @@ expect_exit = 1
 expect_stdout_contains = ["step: kernel installed, analysis not installed", "fact-kind: core.effects=absent", "no kind is registered under that key"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
+
+# The pass a pipeline is asked for by name is the other way into a module written in Camel: the name
+# `<module>::<function>` is answered by loading the module and compiling the function as the program
+# the pass runs, so the answer to a name is the same load the entry above asks for by file. A host
+# that installed the kernel and the standard library and handed no provider gets the compiler's own
+# report here, and the entry reads it through that path rather than through a file it names itself.
+# The pair below is the report and its control: the same name answered with the provider handed over
+# registers, so the red entry's report is the provider's absence and not the name.
+
+[[tests]]
+name = "install_diag.a_named_camel_pass_reports_the_missing_compiler"
+desc = "A host installs the kernel and the standard library, builds a context and names `camel_pass_module::layer`, a pass exported by a module written in Camel: the report is `InternalDiag::KernelHasNoCompiler` with the compiler's code, and names the entry the host did not call."
+kind = "negative"
+tool = "camel-installcheck"
+case = "../../../../test/tools/installcheck/main.cpp"
+args = ["--camel-pass", "test/cases/modules/install_diag/camel_pass_module.cml", "layer"]
+expect_exit = 1
+expect_output_contains = ["\"code\":\"0x00000002\"", "has no compiler", "camel::boot()"]
+expect_output_not_contains = ["terminate", "Assertion", "Segmentation", "SIGSEGV"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 30000
+
+[[tests]]
+name = "install_diag.a_named_camel_pass_registers_with_the_compiler"
+desc = "The same host names the same pass with the compiler's provider handed over: the module is read and the pass is filed, so nothing is reported -- the control of the entry above."
+kind = "behavior"
+tool = "camel-installcheck"
+case = "../../../../test/tools/installcheck/main.cpp"
+args = ["--camel-pass", "test/cases/modules/install_diag/camel_pass_module.cml", "layer", "--with-compiler"]
+expect_exit = 0
+expect_stdout_contains = ["step: provider handed over", "pass: registered", "module: camel_pass_module errors=no"]
+expect_output_not_contains = ["has no compiler", "terminate", "Assertion", "Segmentation", "SIGSEGV"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 30000

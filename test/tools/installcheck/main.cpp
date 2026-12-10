@@ -20,6 +20,14 @@
  *                                  entry, so a host that installed it knows the name before any
  *                                  store exists. `--without-analysis` asks the same question of a
  *                                  host that installed only the kernel, where the name is unknown.
+ *   camel-installcheck --camel-pass <path> <function> [--with-compiler]
+ *                                  a pass written in Camel is named the way the pipeline names one
+ *                                  (`<file stem>::<function>`): answering that name loads the
+ *                                  module, so a host with no compiler provider gets the report
+ *                                  about the compiler rather than one about the pass. With
+ *                                  `--with-compiler` the same name is answered with the provider
+ *                                  handed over: the control that says the red is the provider's
+ *                                  absence and not the name.
  *
  * Both halves run the same steps (`useRuntime`); only the call at the start differs, which is what
  * makes the pair a reading of the entry rather than of two programs.
@@ -35,9 +43,16 @@
 #include "camel/runtime/facts.h"
 #include "camel/runtime/install.h"
 #include "camel/std/install.h"
+// The pipeline's way to a pass written in Camel is the name-to-pass resolution, which the executor
+// layer declares to the pass table's own callers rather than to a host: this tool is one of those
+// callers, so it reaches the header where the resolution is declared (`src/kernel/execute`, on the
+// tools' include path).
+#include "kernel/execute/camel_pass.h"
 
 #include <atomic>
+#include <filesystem>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -86,6 +101,73 @@ int useWithoutCompiler(const std::string &modulePath) {
         // The JSON form carries each diagnostic's code, which is what the plan asserts on.
         module->diagnostics()->dump(std::cout, /*json=*/true);
         return module->diagnostics()->hasErrors() ? 1 : 0;
+    } catch (camel::core::error::Diagnostic &d) {
+        std::cerr << d.toText() << std::endl;
+        return 1;
+    }
+}
+
+/// The directory a file is in, made absolute: the module roots below are handed to a context, and a
+/// context resolves the names it is given against them, so a relative one would be resolved twice.
+std::string directoryOf(const std::string &path) {
+    std::error_code ec;
+    std::filesystem::path full = std::filesystem::absolute(std::filesystem::path(path), ec);
+    if (ec) full = std::filesystem::path(path);
+    return full.parent_path().string();
+}
+
+/// The name a module written in `path` is known by: its file name without the extension.
+std::string moduleNameOf(const std::string &path) {
+    return std::filesystem::path(path).stem().string();
+}
+
+/// The module root the file given on the command line lives in: a program written beside it finds it
+/// by name, which is what makes the two modes below read the file the plan named.
+camel::core::context::EntryConfig configAround(const std::string &path) {
+    camel::core::context::EntryConfig config;
+    config.entryDir = directoryOf(path);
+    config.searchPaths.push_back(directoryOf(path));
+    return config;
+}
+
+/// Names a pass written in Camel the way the pipeline names one: `<module>::<function>`. Answering
+/// the name loads the module it is in, and the load is what needs the compiler -- so a host that
+/// installed the kernel and the standard library and handed no provider gets the report about the
+/// compiler, from the same path a pipeline takes, rather than one about the pass.
+int useNamedCamelPass(const std::string &modulePath, const std::string &function, bool withCompiler) {
+    camel_install_kernel();
+    camel_install_std();
+    if (withCompiler) camel::core::module::setCompilerProvider(camel_install_compiler);
+    std::cout << "step: provider " << (withCompiler ? "handed over" : "absent") << "\n";
+    try {
+        auto context = camel::core::context::Context::create(
+            configAround(modulePath), camel::core::error::DiagsConfig{});
+        std::string problem;
+        std::optional<camel::core::error::DiagLabel> errorLocation;
+        camel::execute::MissingCamelPass missing;
+        std::cout << "step: naming " << moduleNameOf(modulePath) << "::" << function << " from "
+                  << directoryOf(modulePath) << "\n";
+        camel::execute::registerCamelPass(
+            context, moduleNameOf(modulePath), function, problem, &errorLocation, &missing);
+        std::cout << "pass: " << (problem.empty() ? "registered" : "refused") << "\n";
+        if (!problem.empty()) std::cout << "reason: " << problem << "\n";
+        std::cout << "missing: moduleHasNoSuchPass=" << (missing.moduleHasNoSuchPass ? 1 : 0)
+                  << " declaresUnexported=" << (missing.declaresUnexported ? 1 : 0)
+                  << " provided=" << missing.provided.size() << "\n";
+        // The load that answered the name reports why it could not be read; the report is the
+        // module's own, so it is dumped the way the entry above dumps the one it asked for.
+        bool reported = false;
+        std::cout << "modules: " << context->allUserModules().size() << "\n";
+        for (const auto &module : context->allUserModules()) {
+            auto written = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(module);
+            if (!written || !written->diagnostics()) continue;
+            std::cout << "module: " << written->name() << " errors="
+                      << (written->diagnostics()->hasErrors() ? "yes" : "no") << "\n";
+            if (!written->diagnostics()->hasErrors()) continue;
+            written->diagnostics()->dump(std::cout, /*json=*/true);
+            reported = true;
+        }
+        return (reported || !problem.empty()) ? 1 : 0;
     } catch (camel::core::error::Diagnostic &d) {
         std::cerr << d.toText() << std::endl;
         return 1;
@@ -203,6 +285,15 @@ int main(int argc, char **argv) {
             const bool withAnalysis =
                 !(i + 1 < argc && std::string_view(argv[i + 1]) == "--without-analysis");
             return askFactKind(withAnalysis);
+        } else if (argument == "--camel-pass" && i + 2 < argc) {
+            const std::string modulePath = argv[++i];
+            const std::string function   = argv[++i];
+            bool withCompiler            = false;
+            if (i + 1 < argc && std::string(argv[i + 1]) == "--with-compiler") {
+                withCompiler = true;
+                ++i;
+            }
+            return useNamedCamelPass(modulePath, function, withCompiler);
         } else {
             std::cerr << "camel-installcheck: unknown argument '" << argument << "'\n";
             return 2;
