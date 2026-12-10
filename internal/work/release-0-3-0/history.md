@@ -1219,3 +1219,21 @@ C++ 对聚合允许少给 ⇒ `BUILD_EXIT=0` 照样通过，实际落位是 `pre
 - **`C-1210-557`（std 注释里的旧协议拼写）**：我给的判据（`git grep -nE '[(".](op|io|…)/' -- src/stdlib | grep -v 'std:'`）**又被命中物的形态骗了** —— 它命中的 **535 行全是代码里的登记键**（`builtin.cpp` 481 处 `{"op/atoi", …}` 这类“只有路径、协议由表补”的写法），注释 0 处 ⇒ **这条判据永远不动**。可执行替代：**注释内核心旧拼写 396 → 1**（80 文件、525+/503−，机械自检“非注释改动行 = 0”），模块自己的命名空间 `test_support:op/…` 28 处不动。
 - **一处畸形不猜**：`transforms/rule_expand.cpp:336` 的 `` `:op/at od` `` 里是**空格**（应为一个下划线？还是两个词？），**改成什么都要靠猜** ⇒ 原样留着，在交回里写明“猜不出原文”。**留一处看得见的畸形，比造一处看不出的错好。**
 - **常例（今晚第三次同一个坑）**：**判据先问“它命中的是什么形态”，再问“它是不是 0”。**
+
+## 2026-12-10T14:05+08:00 lane-misc：交接
+
+- `branches` 里 12 条枝已删、有存档引用，改指存档名（旧 → 新）：
+  - `lane/C-1210-548-fvm-boundary` → `archive/C-1210-548-fvm-boundary-7ced4020`
+  - `lane/fixed-array-append-shape` → `archive/fixed-array-append-shape-dbc89b3c57`
+  - `lane/release-0-3-0-ruleset-pass-param` → `archive/release-0-3-0-ruleset-pass-param-7bead45200`
+  - `lane/release-0-3-0-control-region-one-reading` → `archive/release-0-3-0-control-region-one-reading-681def37dc`
+  - `lane/release-0-3-0-inline-cycle-reading` → `archive/release-0-3-0-inline-cycle-reading-9036618a1d`
+  - `lane/154-each-block-carried-slots` → `archive/154-each-block-carried-slots-50f2c6d05e`
+  - `lane/451-default-value-sees-the-module` → `archive/451-default-value-sees-the-module-0f08feb8e6`
+  - `lane/498-tiles-residency-closure` → `archive/498-tiles-residency-closure-9f78625fc5`
+  - `lane/499-json-print-depth` → `archive/499-json-print-depth-e317cc4c1d`
+  - `lane/500-capture-count-on-tip` → `archive/500-capture-count-on-tip-19c7663ce9`
+  - `lane/498-case-shape` → `archive/498-case-shape-74366b5bab`
+  - `lane/negative-axis-refused` → `archive/negative-axis-refused-e4856923a9`
+- `lane/C-1210-548-fvm-boundary` 存档前那 **5 笔 fvm/jit 边界开启的改动未落地**（存档名见上）。
+- 仍取不到、也没有存档引用的 18 条名字**原样留着**（删了就抹账）：`lane/389-pending-call-answer`、`dm/review-sup1-fs-read`、`lane/release-0-3-0-loop-slot-builder-2`、`lane/task-167`、`lane/prl-item-disposition`、`lane/308-fold-vs-runtime`、`lane/497-pre-registered-graph-on-tip`、`lane/506-core-operator-uri-cases`、`lane/release-0-3-0-child-cpu-three-platforms`、`lane/434-two-diffs`、`lane/release-0-3-0-prl-each-two-rounds`、`lane/498-runtime-shape-input-init`、`lane/release-0-3-0-tiles-shared-closure`、`lane/host-shape-metadata-reading`、`lane/misc-summary-tally-refile`、`lane/release-0-3-0-finite-range-interval`、`lane/C-1210-565-block-parallel-shape`、`lane/C-1210-569-heavy-scope-dispatch`
