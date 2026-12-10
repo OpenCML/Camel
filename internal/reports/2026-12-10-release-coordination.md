@@ -518,3 +518,19 @@ develop 2f8a355ea6 → b047645a4ca2（104 笔）；新红 0、消失 11 条
 `merge-batch` 的日志里，`builds N` 与“生成物重算”是**两条路**。`builds 0` 只说明**这批的 4 个文件都不是构建读的路径**，构建步骤因此不跑；只要批碰了生成物输入，生成物那条路照样跑，而且它自己会**临时建一次 install**。今晚 `701` + `known-outside-six` 那一批就是：`builds 0`，而生成物重算花了 **192.5 s**（“the install here was not built from the sources this run sent (the -NoBuild guard refused it); building it once and regenerating with that build”），总 385.5 s 的大头在生成物这半。
 
 判“绿是不是比实际宽”只看一句：日志出现 `the generated-file step is skipped` 才是跳过；只出现 `carries every generated file current` 是**跑完了**。
+### 今日 42 个推成的批：分档与长尾
+
+| 档 | 条数 | `total` 均值（min–max） | `builds` 均值（min–max） |
+|---|---|---|---|
+| 纯文档/记录（`builds 0`） | 14 | 664 s（172–1820） | — |
+| 只改测试数据（`builds 1`，<170 s） | 21 | 973 s（370–2656） | 97 s（47–167） |
+| 碰模块注册面（`builds 1`，≥170 s） | 7 | 696 s（501–974） | 200 s（170–255） |
+
+四条从表里读出来的：
+
+- **`builds` 的时长才是分档依据**：`≥170 s` 的 7 条全落在碰模块注册面（`slim2 177`、`streams0 217`、`structfield 170`、`t4-neg 201`、`506b 206`、`703 174`、`S1 255`）；`≤167 s` 全是小改。
+- **`total` 的长尾不在构建**：`seat2-513` 2656 s 而 `builds` 只有 72 s，`batch-kernel3r2` 2269 s 而 `builds` 78 s —— 长尾是生成物检查加宿主负载。
+- **`builds 0` 不等于改动小**：`batch-604` 是 `builds 0` 但 `moved-entries +2`；`graphpin` 同样 0 构建而两条是行为改动。`0 构建`只说明没有文件到达构建。
+- **自愈 5 次全推成**：`4lanes3`、`603`、`570-697`、`649-643`、`S1` —— 自愈不是失败，是省掉一次整批重来。
+
+另有 9 个批被拒、15 个 nothing-to-push；被拒的集中在 `553` 那四次与早上的非快进。
