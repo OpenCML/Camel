@@ -1,0 +1,16 @@
+/**
+ * A literal in the list after `atomic` names no resource either: the entry is refused where it
+ * stands, for what it is, and the list is read before the block runs. The reading is of the entry and
+ * not of a node the list kept for it -- a round that gives nothing lets the draft of its body go --
+ * so a literal reaches the diagnostic instead of ending on the builder's own guard.
+ */
+
+func f() {
+    each for r in [1, 2] do atomic (42) {
+        r
+    }
+}
+
+func main() {
+    f()
+}
