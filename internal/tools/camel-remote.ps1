@@ -37,10 +37,10 @@
 # are copied into it before the build. Three things keep that affordable, and they matter more as the
 # number of worktrees grows:
 #
-#   * a run whose tree is clean, whose checkout already sits on that exact commit AND whose host
-#     checkout is itself clean skips the checkout and the patch entirely -- an unchanged re-run
-#     costs one ninja pass and the plan; a host checkout left dirty by an earlier run is reset and
-#     re-patched instead, because otherwise the run silently measures the earlier run's sources;
+#   * a run whose tree is clean and whose host checkout already sits on that exact commit skips the
+#     fetch, the checkout and the patch -- an unchanged re-run costs one ninja pass and the plan; the
+#     host checkout is still put back on the commit (reset --hard, clean), and what that discards is
+#     named in the run's output and its provenance line;
 #   * at the start of each run the host removes the checkouts whose worktree no longer exists here,
 #     prunes day-old scratch directories under /tmp, prints the free space it has, and refuses to
 #     build under `-MinFreeGb` (five GB unless the run names another bound). Under that threshold it
@@ -5509,18 +5509,38 @@ fi
 if [ ! -d "`$R/.git" ]; then rm -rf "`$R"; mkdir -p "`$R"; git clone -q "$bare" "`$R" || { echo '[camel-remote] clone failed'; exit 2; }; fi
 phase_mark clone
 cd "`$R" || exit 2
+# This checkout is the tool's own tree and the run holding the lock above is its only user, so every
+# run puts it back on the commit it reads, whichever path gets it there: whatever an earlier run, a
+# probe or a person left in it (a modified tracked file, an untracked file) is discarded and named.
+# What the fast path below skips is the fetch and the forced checkout, and nothing else.
+# ``build`` and ``out`` are the checkout's own products and stay. The list is read with ``-unormal``
+# (the mode is attached to the flag; ``-u normal`` would take "normal" for a path and list nothing)
+# before anything is removed, so the sentence names what is about to go; for a tree that already is
+# the commit the list is empty and nothing is printed.
+restore_checkout_tree() {
+    restore_sha=`$1
+    restore_pending=`$(git status --porcelain -unormal 2>/dev/null | grep -vE '^.. "?(build|out)/?"?`$' || true)
+    restored_note=''
+    if [ -n "`$restore_pending" ]; then
+        restore_count=`$(printf '%s\n' "`$restore_pending" | wc -l | tr -d ' ')
+        restore_shown=`$(printf '%s\n' "`$restore_pending" | awk 'NR<=10 { printf "%s%s", (NR>1 ? ", " : ""), substr(`$0, 4) }')
+        [ "`$restore_count" -gt 10 ] && restore_shown="`$restore_shown, +`$((restore_count - 10)) more"
+        restored_note="restoring `$R to `$restore_sha: discarding `$restore_count change(s): `$restore_shown"
+        echo "[camel-remote] `$restored_note"
+    fi
+    git reset -q --hard "`$restore_sha" || return 1
+    git clean -qfd -e build -e out || return 1
+}
 cur=`$(git rev-parse HEAD 2>/dev/null || true)
-# The fast path also requires the HOST checkout to be clean. It used to compare only the commit,
-# so a checkout left dirty by an earlier run that carried uncommitted changes was reused as-is:
-# a later run from a clean local tree then skipped the checkout, skipped the (empty) patch, and
-# measured the previous run's sources. On 2026-10-23 that produced one false green and one false
-# red in the same afternoon -- "SIGFPE is not mine, I reverted and rebuilt" rebuilt the host's
-# patch. Tracked modifications are what matter, so ``git status --porcelain`` (which also sees the
-# untracked leftovers of a previous tar) decides.
-dirty=`$(git status --porcelain 2>/dev/null | head -c 1)
 phase_mark fastpath
-if [ "`$cur" = '$headSha' ] && [ -z "`$dirty" ] && [ ! -s '$remoteScratch/changes.patch' ] && [ ! -f '$remoteScratch/untracked.tar' ]; then
-    echo '[camel-remote] checkout already at this commit, clean, with nothing to apply'
+if [ "`$cur" = '$headSha' ] && [ ! -s '$remoteScratch/changes.patch' ] && [ ! -f '$remoteScratch/untracked.tar' ]; then
+    if ! restore_checkout_tree '$headSha'; then
+        echo "[camel-remote] the host checkout could not be restored to $headSha in `$R -- nothing was built or planned. Run -Clean and re-run"
+        exit 8
+    fi
+    # The same sentence goes into the run's provenance line (test/tools/provenance.mjs: treeRestoredMark).
+    export CAMEL_TREE_RESTORED="`$restored_note"
+    echo '[camel-remote] checkout already at this commit, with nothing to apply'
 else
     $keptGeneratedStage
     # Updating the host checkout is not a measurement, and its failures must not read like one. A
