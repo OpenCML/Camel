@@ -633,11 +633,6 @@ struct GCGraphNativePayload {
     gc_node_ref_t *normPorts   = nullptr;
     gc_node_ref_t *withPorts   = nullptr;
     gc_node_ref_t *closure     = nullptr;
-    // The graph's local resource port when its exit is a stream (`PortGroup::Local`): the one
-    // `PORT` of region 0 that the construction's `yield`s write and that the exit hands on. 0 or 1
-    // entries -- a graph whose exit is not a stream has none, which is every graph before the
-    // front end learns a stream producer.
-    gc_node_ref_t *localPorts = nullptr;
     // How many order edges and sync edges the nodes' input runs hold in all
     // (GCGraph::orderInputsOf, syncInputsOf): the edges themselves are runs of the input table
     // beside the data edges.
@@ -649,7 +644,6 @@ struct GCGraphNativePayload {
     gc_cnt_t normPortCount     = 0;
     gc_cnt_t withPortCount     = 0;
     gc_cnt_t closureCount      = 0;
-    gc_cnt_t localPortCount    = 0;
     gc_node_ref_t entryNode    = kInvalidNodeRef;
     gc_node_ref_t exitNode     = kInvalidNodeRef;
     gc_node_ref_t outputNode   = kInvalidNodeRef;
@@ -1171,10 +1165,6 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     std::span<const gc_node_ref_t> normPorts() const;
     std::span<const gc_node_ref_t> withPorts() const;
     std::span<const gc_node_ref_t> closureNodes() const;
-    /// The graph's local resource port when its exit is a stream (`PortGroup::Local`): the port
-    /// whose type is the stream the graph answers, and the one the body's `yield`s write. Empty
-    /// for a graph whose exit is not a stream.
-    std::span<const gc_node_ref_t> localPorts() const;
     /// The number of arms of the BRCH `brchRef` (0 for another node).
     gc_cnt_t armCountOf(gc_node_ref_t brchRef) const;
     /// The frame slot in which a run keeps the arm each branch took, per branch (by node reference,

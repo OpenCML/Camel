@@ -106,12 +106,6 @@ std::vector<NodeRef> FrozenGraphAdapter::ports(PortGroup group) const {
     case PortGroup::Capture:
         ports = graph_.closureNodes();
         break;
-    case PortGroup::Local:
-        // One port or none: a graph whose exit is a stream has exactly one, and every other graph
-        // has none. The array is the graph's, so a malformed graph with two answers two -- which is
-        // the commit check's business (`consistency.cpp`) and not this query's.
-        ports = graph_.localPorts();
-        break;
     default:
         return {};
     }

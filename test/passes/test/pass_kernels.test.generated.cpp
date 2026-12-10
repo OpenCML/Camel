@@ -98,7 +98,6 @@ std::size_t installAll() {
     camelRegisterPass_interleaveLoopRangeKernel();
     camelRegisterPass_keepFnKernel();
     camelRegisterPass_leakBranchArmKernel();
-    camelRegisterPass_localPortKernel();
     camelRegisterPass_loopCollectKernel();
     camelRegisterPass_loopCollectSummaryKernel();
     camelRegisterPass_loopInputsKernel();

@@ -442,9 +442,6 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
     remapGraphRefs(sourceGraph->normPorts(), result.normPorts);
     remapGraphRefs(sourceGraph->withPorts(), result.withPorts);
     remapGraphRefs(sourceGraph->closureNodes(), result.closureNodes);
-    result.localPort = remapNodeRef(
-        sourceGraph->localPorts().empty() ? kInvalidNodeRef : sourceGraph->localPorts().front(),
-        result.sourceToCloned);
     result.entryNode  = remapNodeRef(sourceGraph->entryNodeRef(), result.sourceToCloned);
     result.exitNode   = remapNodeRef(sourceGraph->exitNodeRef(), result.sourceToCloned);
     result.outputNode = remapNodeRef(sourceGraph->outputNodeRef(), result.sourceToCloned);
@@ -471,9 +468,6 @@ DraftGraphCloneResult cloneRuntimeGraphWhole(GraphTransaction &transaction, cons
     }
     if (!cloned.closureNodes.empty() && sourceGraph->closureType() != nullptr) {
         draft.setClosureType(const_cast<camel::core::type::TupleType *>(sourceGraph->closureType()));
-    }
-    if (cloned.localPort != kInvalidNodeRef) {
-        draft.setLocalPort(cloned.localPort);
     }
     if (cloned.entryNode != kInvalidNodeRef) {
         draft.setEntryNode(cloned.entryNode);
@@ -628,16 +622,12 @@ DraftGraphCloneResult cloneDraftGraphIntoDraft(
     remapDraftRefs(sourceDraft.normPorts(), result.normPorts);
     remapDraftRefs(sourceDraft.withPorts(), result.withPorts);
     remapDraftRefs(sourceDraft.closureNodes(), result.closureNodes);
-    result.localPort  = remapNodeRef(sourceDraft.localPort(), result.sourceToCloned);
     result.entryNode  = remapNodeRef(sourceDraft.entryNode(), result.sourceToCloned);
     result.exitNode   = remapNodeRef(sourceDraft.exitNode(), result.sourceToCloned);
     result.outputNode = remapNodeRef(sourceDraft.outputNode(), result.sourceToCloned);
     result.returnNode = remapNodeRef(sourceDraft.returnNode(), result.sourceToCloned);
     result.returnKind = sourceDraft.returnKind();
     adoptRegions(target, sourceDraft, result.sourceToCloned, intoRegion);
-    if (result.localPort != kInvalidNodeRef) {
-        owner.setLocalPort(result.localPort);
-    }
     return result;
 }
 
