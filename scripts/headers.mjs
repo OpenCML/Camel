@@ -260,15 +260,16 @@ const RULES = [
         reason: 'ported from pytorch/examples (commit acc295dc7b90714f1bf47f06004fc19a7fe235c4), BSD-3-Clause; the docstring carries the source and licence',
     },
 
-    // Allow: the passes' own C++ tests. They are C++ this repository wrote, so the two lines apply
-    // the way they do to the product; nothing pins their line numbers, which is why the cases under
-    // `test/cases/` and `test/plans/` are denied above and these are not.
+    // Allow: the test-side modules under `test/passes/` -- the pass tests and every module a test
+    // imports. They are C++ this repository wrote, so the two lines apply the way they do to the
+    // product; nothing pins their line numbers, which is why the cases under `test/cases/` and
+    // `test/plans/` are denied above and these are not.
     {
-        path: /^test\/passes\/test\//,
+        path: /^test\/passes\//,
         ext: CPP_EXT,
         member: true,
         kind: 'C/C++',
-        reason: 'the pass tests: C++ this repository wrote, and no line number of it is pinned',
+        reason: 'the test-side modules: C++ this repository wrote, and no line number of it is pinned',
     },
 
     // Allow: the standard library's declarations, in whichever root the tree keeps its library in:
