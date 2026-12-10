@@ -694,3 +694,16 @@ after the re-merge it ran: reports-index.mjs --check; skipped: the generated-fil
 改 backlog 某一行时用 `$x -replace '<旧的片段>','<新的片段>'`：片段写错一个字符（或原文里已有别的措辞），`-replace` **不报错、原样返回**，于是“改完提交”实际什么都没改。今天两次：一次是这条卡的判据段（`git commit` 报 `nothing to commit` 才发现），一次是同一条卡的另一段。
 
 ⇒ 口诀与 `$l`/`$L` 那次同源：**写完先核“变了没有”** —— 对 `-replace` 是比长度/比 `git diff`（`nothing to commit` 就是最响的警报，别跳过它），对整文件重写是比行数。
+## 共享构建槽的 `restore` 会丢别人的未提交改动
+
+一条车道取读数时，工具把槽位树 `restore` 到它自己的 sha，**丢掉的未提交改动不打任何招呼**。今天实例（`witness` 那趟 `[provenance]` 原文）：
+
+```
+[provenance] tip 95805fcab9… | binary built 2026-12-10T16:34:37 | tree /home/zjwei/camel-work/.slots/build-2
+  | restored restoring … to 95805fcab9…: discarding 3 change(s):
+    test/plans/feat/compile/golden/diag_render/sem_generic_instance.txt,
+    test/plans/feat/opt/golden/algebra_rules.divergence.cpp.jgir,
+    test/plans/feat/opt/golden/camel_passes.fold_fault.jgir
+```
+
+那三个文件正是`misc` 当时在重录的 golden。⇒ **口径**：凡要在宿主槽位上改文件（`-UpdateGolden`、`-Generate`、重录类活），**先在枝上提交成关键改动、再去取读数**；只留在槽位树里的改动随时会被别人的 `restore` 清掉，而且清掉时没有任何提示。
