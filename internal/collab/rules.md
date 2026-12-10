@@ -352,3 +352,6 @@ debugger.dap_session 在 648 之后从 106/106 变成 4 of 106 checks failed，�
 - `-Check nojit-compile` **不能配 `-NoBuild`**（它要用构建阶段 `conan install` 出的 `build/conan_toolchain.cmake`，否则 configure 死在 `find_package(fmt)`）。
 **一条总口径**：**工具的报错原话就是它的口径清单**——`unknown -Check name`、`--entry matched no entry`、`cannot be given beside -Plan` 这几句都把"正确写法"印在拒绝里；先读那句，比翻文档快。
 **另一条**：`guards.mjs` **只报"几条、超出多少"，不报位置**；要 `文件:行` 就单独跑那条守卫脚本本身（如 `node scripts/check-child-process-imports.mjs`）。
+**还有两条是预算杀手，先知道能省三四次构建**：
+- **车道树没有可读安装** ⇒ `-NoBuild` 一律 `state=build-not-requested`，于是**每一个 `-RunCamel` 与每一次探针计划都自带一次构建**；把探针攒在一趟里跑，别一条一跑（`C-1210-838` 为此花了 5 次构建，卡上写 2 次）。
+- 计划条目里的 **`${case}` 按计划文件自己的目录解析**（`test/plans/feat/x.plan.toml` ⇒ `../../../scripts/…`），**探针计划放深一层就要多一级 `../`**，否则 `MODULE_NOT_FOUND` 白跑一趟。
