@@ -5,11 +5,17 @@ project(camel)
 # leave the clock out. It writes the link time into the COFF header and mints a CodeView GUID per
 # link, so two builds a minute apart differ in bytes that mean nothing about the build; and it writes
 # the absolute path of the PDB into the binary, so two builds of one tree differ by where the tree was
-# checked out. `/Brepro` makes the stamp a function of the input and the GUID follow it, and the
-# remap reports the build directory as `/build` rather than as a machine's path.
+# checked out. `/Brepro` makes the stamp a function of the input and the GUID follow it, and it is the
+# one of the two flags both Windows linkers know. `/pathmap` makes the remap report the build
+# directory as `/build` rather than as a machine's path, and only `link.exe` has it: `lld-link`, which
+# is what a `clang++` driver on Windows links with, has no such option under any spelling and reads a
+# `/pathmap:...` it does not know as an input file, so the whole link fails -- it is asked of the
+# MSVC linker alone.
 if(WIN32)
     add_link_options("LINKER:/Brepro")
-    add_link_options("LINKER:/pathmap:${CMAKE_BINARY_DIR}=/build")
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+        add_link_options("LINKER:/pathmap:${CMAKE_BINARY_DIR}=/build")
+    endif()
 endif()
 
 # Object libraries whose undefined symbols decide what libcamel exports. Every target that
