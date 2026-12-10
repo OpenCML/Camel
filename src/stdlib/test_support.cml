@@ -193,6 +193,7 @@ export func impl_kernel_arms_agreement::<T>(a: T, b: T) => T {
 
 /// A declaration of this module that it exports: the fixtures of the compile layer reach a
 /// declaration's group through it, and one of them tags it as another module's kernel.
+/// @example at::<int>(1, 2)    // 3
 #op('test_support:op/at_add_l')
 export func at::<T>(a: T, b: T) => T panic
 
@@ -355,6 +356,7 @@ export func held_graphs_add::<T>(a: T, b: T) => T {
 /// two are one overload set (design principles 6.4), so what this module exports under the name is
 /// the whole set: a call that takes either declaration resolves, and the two answers are told apart
 /// (42 from the kernel, `body text` from the body).
+/// @example overload_set(19, 23)    // 42
 #op('test_support:op/overload_set_add_l')
 export func overload_set(a: int, b: int) => int
 
