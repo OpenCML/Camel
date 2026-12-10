@@ -3332,10 +3332,7 @@ const EXCEPTIONS = {
             'tree_leaves (ckpt:tree_leaves)#parameter':
                 'the registered signature is `tree_leaves (type-directed)`, not a list of `name: type` positions',
         },
-        'declared arity differs from rule arity': {
-            'upload (tiles:upload)#parameter':
-                'the declaration writes one parameter and the rule registers three, so there is no position-by-position pair',
-        },
+        'declared arity differs from rule arity': {},
         'untyped pack ..rest': {
             'eprintln (std:io/eprintln)#parameter':
                 'the rule writes `(x: T, ...rest)`, a pack with no type, so no position maps to the declaration',
