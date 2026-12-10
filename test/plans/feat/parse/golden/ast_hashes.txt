@@ -5360,7 +5360,7 @@ f1488263230b8512 ok test/cases/trans/cpp/empty_literal_takes_the_position.cml
 ca60f66f3ea34589 ok test/cases/trans/cpp/fault_narrow_text_range.cml
 4dedd81e347be6d0 ok test/cases/trans/cpp/fault_tensor_negative_shape.cml
 72af5bb1ab1dd4f3 ok test/cases/trans/cpp/fault_unread_cast.cml
-790fb41247d53213 ok test/cases/trans/cpp/field_name_missing.cml
+dda9c36eb8f37dcd ok test/cases/trans/cpp/field_name_missing.cml
 f6d04491fef475d3 ok test/cases/trans/cpp/field_store.cml
 e48aa7e0ad4be787 ok test/cases/trans/cpp/float_reduce.cml
 60445de0598525d5 ok test/cases/trans/cpp/fn_result_dropped.cml
